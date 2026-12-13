@@ -235,7 +235,7 @@ def table(m: str, recs: List[dict], g: Optional[dict] = None) -> dict:
     if m == "xtalk" and recs and all(((r.get("results") or {}).get("generic")) for r in recs):
         # a DAC's crosstalk reading is the channel that heard it: its L is R→L, its R L→R, said on its row
         for row in rows:
-            if str(row["reading"]).startswith(("Crosstalk", "In a third octave", "At the tone")):
+            if str(row["reading"]).startswith(("Crosstalk", "In a third octave", "At the tone", "⅓-octave crosstalk", "Selective crosstalk")):
                 row["shown"] = row["reading"] + " (L: R→L, heard on L; R: L→R, heard on R)"
     lab = labels(recs)
     return {"measurement": m,

@@ -362,9 +362,9 @@
     return Array.isArray(f.recommended) ? f.recommended : Array.isArray(QA.S.winRecommended) ? QA.S.winRecommended : [];
   };
   // An option's words: the name, "(recommended)" beside the four (the word itself, not a colour [design F4/F5 3]), and
-  // once its costs have come, its side lobes and noise bandwidth
+  // once its costs have come, its peak sidelobe level and ENBW
   const winOptLabel = (wn, rec, cst) => wn + (rec.indexOf(wn) >= 0 ? ' (recommended)' : '')
-    + (cst && !cst.error ? ' · side lobes ' + QA.dacNum(cst.highestSideLobeDb, 'dB') + ', noise bandwidth ' + QA.sig(cst.enbwBins) + ' bins' : '');
+    + (cst && !cst.error ? ' · peak sidelobe level ' + QA.dacNum(cst.highestSideLobeDb, 'dB') + ', ENBW ' + QA.sig(cst.enbwBins) + ' bins' : '');
   // An answer that comes while the list is open: its option says it at once (the panel isn't redrawn under an open select)
   const winLabel = (w) => {
     if (!document.querySelector) return;
@@ -398,8 +398,8 @@
     const at = name + ' at ' + QA.kpts(n) + ' points' + (rate > 0 ? ' and ' + String(+(rate / 1000).toFixed(1)) + ' kHz' : '');
     const text = (!cst ? at + (winIdle() ? ': its costs are being worked out.' : ': its costs are worked out when the run ends.')
       : cst.error ? at + ': its costs couldn’t be worked out (' + cst.error + ').'
-        : at + ': main lobe ' + (rate > 0 ? winWidth(cst.mainLobeBins, n, rate) : QA.sig(cst.mainLobeBins) + ' bins') + ' wide; noise bandwidth '
-          + (rate > 0 ? winWidth(cst.enbwBins, n, rate) : QA.sig(cst.enbwBins) + ' bins') + '; worst error between bins ' + QA.dacNum(cst.betweenBinsDb, 'dB') + '; highest side lobe '
+        : at + ': main lobe ' + (rate > 0 ? winWidth(cst.mainLobeBins, n, rate) : QA.sig(cst.mainLobeBins) + ' bins') + ' wide; equivalent noise bandwidth (ENBW) '
+          + (rate > 0 ? winWidth(cst.enbwBins, n, rate) : QA.sig(cst.enbwBins) + ' bins') + '; worst error between bins ' + QA.dacNum(cst.betweenBinsDb, 'dB') + '; peak sidelobe level '
           + QA.dacNum(cst.highestSideLobeDb, 'dB') + '.')
       + (longest > n ? ' The low steps run longer blocks, up to ' + QA.kpts(longest) + ' points: about the same widths in bins, so narrower in Hz.' : '');
     return `<div class="hint win-costs" data-win-costs="${esc(meas)}" data-win-n="${n}">${esc(text)}</div>`;
@@ -577,7 +577,7 @@
       return [R.sel(meas, 'scopeMs', 'Time span', [{ v: 'Auto', label: 'Auto: 10 ms, or two cycles' }].concat([1, 2, 5, 10, 20, 50, 100, 200, 500].map((v) => ({ v, label: v + ' ms' }))), 'scope'),
         R.seg(meas, 'trig', 'Trigger', ['Tone', 'Rising', 'Falling', 'Free'], 'scope', { Tone: 'Where the fundamental rises through zero.', Rising: 'Where the channel rises through the level.', Falling: 'Where it falls through the level.', Free: 'The start of the block.' }[G.trig])]
         .concat(edge ? [R.inp(meas, 'trigV', 'Trigger level', 'V', 'scope'), R.seg(meas, 'trigCh', 'Trigger source', [{ v: 'L', label: 'IN L' }, { v: 'R', label: 'IN R' }], 'scope')] : [],
-          [R.seg(meas, 'fscale', 'Spectrum’s frequency axis', ['Log', 'Linear'], 'fscale', G.fscale === 'Linear' ? 'Each hertz the same width: harmonics evenly spaced.' : 'Each octave the same width, as hearing has it.'),
+          [R.seg(meas, 'fscale', 'Frequency scale', ['Log', 'Linear'], 'fscale', G.fscale === 'Linear' ? 'Each hertz the same width: harmonics evenly spaced.' : 'Each octave the same width, as hearing has it.'),
           R.sel(meas, 'panes', 'Second pane', ['None', 'Spectrum', 'Bands', 'Waveform', 'X–Y'].filter((v) => v !== G.view), 'panes', G.panes === 'None' || G.panes === G.view ? 'Another view of the same run, under the graph.' : G.panes + ', under the graph.')]);
     };
     const outPin = S.analyzer.outRange === undefined || S.analyzer.outRange === 'Auto' ? 18 : +S.analyzer.outRange;
@@ -953,7 +953,7 @@
           .concat(F.view === 'Burst decay' ? [R.seg('fr', 'burstPeriods', 'Burst decay shows', [{ v: 10, label: '10 periods' }, { v: 20, label: '20 periods' }, { v: 40, label: '40 periods' }], 'plot_burst', 'Drawn from ' + QA.hzShort(F.burstPeriods * 3) + ' up: the last period still fits in a third of a second.')] : [])
           .concat((F.loop === 'On' && ['Gain', 'Phase', 'Bode'].indexOf(F.view) >= 0) || F.view === 'Nyquist' || F.view === 'Nichols' ? [] : F.view === 'Gain' || F.view === 'Bode' ? [R.seg('fr', 'norm', 'Gain', [{ v: '1 kHz', label: 'Relative' }, { v: 'Absolute', label: 'Absolute' }], 'fr_norm', F.norm === '1 kHz' ? 'Each channel against its own gain at ' + QA.hzShort(F.normHz) + ': reads flatness.' : 'Against the generator: reads the device’s gain.'),
               R.inp('fr', 'normHz', 'Reference frequency', 'Hz', 'fr_norm', 'Flatness and the limit are read against the gain here.'),
-              R.inp('fr', 'marks', 'Spot frequencies', 'Hz', 'fr_marks', QA.parseList(F.marks) ? 'Gain and phase at these, in Every reading: the response at your frequencies.' : 'Something in the list isn’t a number.', QA.parseList(F.marks) ? '' : 'bad', !QA.parseList(F.marks))]
+              R.inp('fr', 'marks', 'Spot frequencies', 'Hz', 'fr_marks', QA.parseList(F.marks) ? 'Gain and phase at these, in All results: the response at your frequencies.' : 'Something in the list isn’t a number.', QA.parseList(F.marks) ? '' : 'bad', !QA.parseList(F.marks))]
             : [R.seg('fr', 'delay', 'Analyzer delay', ['Removed', 'Included'], 'fr_delay', rel ? 'Both inputs share it, so it cancels in L over R.' : F.delay === 'Removed' ? 'The analyzer’s own fixed delay is taken out: only the device shows.' : 'The analyzer’s own delay stays in: for a device’s own latency.')]))];
     },
     noise(c) {
@@ -977,7 +977,7 @@
           R.seg('noise', 'floors', 'Floors on other ranges', ['On', 'Off', 'Every range'], 'floors', N.floors === 'On' ? 'Two short extra acquisitions, on +6 and +42 dBV.' : N.floors === 'Every range' ? 'Eight short extra acquisitions, one on each input range.' : 'Only the measurement’s own range.')])),
         panel('Display', 'display', ([R.seg('noise', 'units', 'Units', ['dBV', 'dBu', 'V', 'W'], 'units', { dBV: '0 dBV = 1 V RMS.', dBu: '0 dBu = 0.775 V RMS.', V: 'Microvolts for noise this small; the graph stays in dBV.', W: QA.loadOhms() ? 'The noise’s power into the ' + QA.loadOhms() + ' Ω load; the graph in dBW.' : 'Watts need a load: name it on the Project page.' }[N.units], N.units === 'W' && !QA.loadOhms() ? 'warn' : ''),
           ...(N.view === 'Bands' ? [R.seg('noise', 'rta', 'Octave resolution', [{ v: '1', label: '1' }, { v: '3', label: '3' }, { v: '6', label: '6' }, { v: '12', label: '12' }], 'rta', N.rta === '1' ? 'Whole octaves.' : 'Each a 1/' + N.rta + ' octave wide.')] : []),
-          R.seg('noise', 'fscale', 'Spectrum’s frequency axis', ['Log', 'Linear'], 'fscale', N.fscale === 'Linear' ? 'Each hertz the same width: mains multiples like a comb.' : 'Each octave the same width, as hearing has it.'),
+          R.seg('noise', 'fscale', 'Frequency scale', ['Log', 'Linear'], 'fscale', N.fscale === 'Linear' ? 'Each hertz the same width: mains multiples like a comb.' : 'Each octave the same width, as hearing has it.'),
           R.sel('noise', 'panes', 'Second pane', ['None', 'Spectrum', 'Bands', 'Waveform', 'Hum', 'Spectrogram'].filter((v) => v !== N.view), 'panes', 'Another view of the same run, under the graph.'),
           R.inp('noise', 'extGain', 'DUT gain (input-referred)', 'dB', 'extgain', N.extGain ? egHint('Noise', N.extGain, ': the device’s equivalent input noise.', false, N.units, 'noise') : 'Noise as the analyzer sees it.'),
           R.inp('noise', 'snrRef', 'SNR reference level', 'dBV', 'snrref', 'SNR is ' + QA.fig.level(N.snrRef, 1) + ' dBV minus the noise.', '', false, (v) => m(v, 1)),
@@ -1508,8 +1508,8 @@
       c.bandPanel(kind),
       panel('Readings', 'st_show', [R.sel(kind, 'show', 'Graph shows', showOpts, 'st_show', showHint),
         R.seg(kind, 'dist', 'Distortion in', tvf ? ['dB', '%'] : ['dB', '%', 'dBV'], 'st_dist', F.dist === '%' ? 'Percent on a log axis: a decade every 20 dB.' : F.dist === 'dBV' ? 'THD+N and THD as levels at the inputs: noise is a flat line, distortion rises with the level.' : 'dB against the tone.')].concat(tvf ? [] : [
-        R.sel('tvl', 'xAxis', 'Drawn against', ['As set', 'Generator level', 'Output level', 'Output volts', 'Output watts'], 'st_xaxis',
-          F.show === 'Output level' ? 'Output level is always drawn against the generator.' : F.xAxis === 'Output watts' && !(S.session.load > 0) ? 'Watts need the load, named on the Project page: volts until then.' : { 'As set': 'The way the levels were set.', 'Generator level': 'dBV at the device’s input.', 'Output level': 'dBV at the device’s output, each channel’s own.', 'Output volts': 'Volts RMS at the output, log.', 'Output watts': 'Watts into the load, log.' }[F.xAxis])]).concat([R.txt('Every step', 'In “Every step”, above the graph: both channels', 'var(--text-2)', 'steps_table')])),
+        R.sel('tvl', 'xAxis', 'X-axis', ['As set', 'Generator level', 'Output level', 'Output volts', 'Output watts'], 'st_xaxis',
+          F.show === 'Output level' ? 'Output level is always drawn against the generator.' : F.xAxis === 'Output watts' && !(S.session.load > 0) ? 'Watts need the load, named on the Project page: volts until then.' : { 'As set': 'The way the levels were set.', 'Generator level': 'dBV at the device’s input.', 'Output level': 'dBV at the device’s output, each channel’s own.', 'Output volts': 'Volts RMS at the output, log.', 'Output watts': 'Watts into the load, log.' }[F.xAxis])]).concat([R.txt('Sweep data', 'In “Sweep data”, above the graph: both channels', 'var(--text-2)', 'steps_table')])),
     ];
     if (!outside) return panels;
     // the tones come from outside: what to listen for, each step's reading, and a test file of this sweep's tones

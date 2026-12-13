@@ -2079,7 +2079,7 @@ def test_with_one_channel_playing_the_polarity_and_match_tiles_say_not_playing(a
     assert thd["results"]["match"] is None and thd["results"]["channels"]["R"]["polarity"] is None
     ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; return QA.tiles('thd');")
     text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", ans))
-    text = text[text.find("Every reading of the run"):] if "Every reading of the run" in text else text   # the tiles in their order
+    text = text[text.find("All results of the run"):] if "All results of the run" in text else text   # the tiles in their order
     pol = text[text.find("Polarity"):text.find("Gain and phase")]
     assert "R — not playing" in pol and "differ" not in pol and "Inverted" not in pol
     mt = text[text.find("Gain matching"):text.find("Crosstalk", text.find("Gain matching"))]
@@ -2100,7 +2100,7 @@ def test_the_polarity_tile_gives_the_delay_caveat_for_an_inverted_channel(app):
     r["channels"]["R"].update(phase=2.3, polarity="same")
     ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; return QA.tiles('thd');")
     text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", ans))
-    text = text[text.find("Every reading of the run"):] if "Every reading of the run" in text else text   # the tiles in their order
+    text = text[text.find("All results of the run"):] if "All results of the run" in text else text   # the tiles in their order
     pol = text[text.find("Polarity"):text.find("Gain and phase")]
     assert "L Inverted" in pol and "R Normal" in pol
     assert "Assumes the device adds no delay of its own (half a cycle at 1 kHz is 500 µs)" in pol, pol
@@ -2645,7 +2645,7 @@ def test_with_an_external_gain_every_other_level_tile_says_it_is_at_the_analyzer
     ft = _foots(ans["thd"])
     for k in THD:
         assert AT in ft[k], (k, ft[k])
-    assert "input-referred" in ft["Level"] and AT not in ft["Level"]
+    assert "input-referred" in ft["RMS level"] and AT not in ft["RMS level"]
     tables = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(c.results("thd")) + "; return QA.pages.harmonics('thd');")
     assert "dBV " + AT in tables
     c.set(thd={"extGain": 0.0}, noise={"extGain": 0.0})
@@ -3081,7 +3081,7 @@ def test_a_level_sweep_s_output_level_view_says_against_level_once_reports2_28(a
     assert c.run("tvl", wait=True)["state"] == "done"
     title = run(tmp, c, ctl, "QA.S.results.tvl = " + json.dumps(c.results("tvl"), default=str) + "; QA.S.server.view.page = 'tvl';"
                 " document.getElementById('plot').clientWidth = 0; QA.graph.render('tvl'); return QA.graph.model().title;")
-    assert title == "Output level against level"
+    assert title == "Output level vs level"
 
 
 def _tile(html, label):
@@ -3255,7 +3255,7 @@ def test_a_run_whose_input_clipped_shows_the_analyzer_s_readings_as_such_never_t
             assert tiles[name] == ["L — the input clipped", "R — the input clipped"], (name, tiles[name])
         for name in ("Level", "Output power", "Gain and phase"):
             assert all(r[2] == ">" and "at least: the input clipped" in r for r in tiles[name]), (name, tiles[name])
-        assert tiles["Level"][0].startswith("L >+8.4") and tiles["Output power"][0].startswith("L >872.") and tiles["Gain and phase"][0].startswith("L >+8.2")
+        assert tiles["RMS level"][0].startswith("L >+8.4") and tiles["Output power"][0].startswith("L >872.") and tiles["Gain and phase"][0].startswith("L >+8.2")
         assert "%" not in " ".join(tiles["THD"] + tiles["THD+N"])
     finally:
         ctl.shutdown()
@@ -3816,9 +3816,9 @@ def test_the_chosen_window_s_four_costs_stand_under_the_select_at_the_page_s_fft
     text = html.unescape(re.search(r'<div class="hint win-costs" data-win-costs="thd"[^>]*>(.*?)</div>', ans["h"], re.S).group(1))
     hz = lambda bins: _qa_sig(bins * rate / 8192) + " Hz"          # noqa: E731
     assert text == (f"Blackman-Harris at 8k points and {rate // 1000} kHz: main lobe {_qa_sig(bh['mainLobeBins'])} bins ({hz(bh['mainLobeBins'])}) wide; "
-                    f"noise bandwidth {_qa_sig(bh['enbwBins'])} bins ({hz(bh['enbwBins'])}); worst error between bins {T.num(bh['betweenBinsDb'], 'dB')}; "
-                    f"highest side lobe {T.num(bh['highestSideLobeDb'], 'dB')}."), text
-    assert "main lobe 8 bins" in text and "highest side lobe −92 dB" in text
+                    f"equivalent noise bandwidth (ENBW) {_qa_sig(bh['enbwBins'])} bins ({hz(bh['enbwBins'])}); worst error between bins {T.num(bh['betweenBinsDb'], 'dB')}; "
+                    f"peak sidelobe level {T.num(bh['highestSideLobeDb'], 'dB')}."), text
+    assert "main lobe 8 bins" in text and "peak sidelobe level −92 dB" in text
     # the others' costs are reached from the select: each option carries its side lobes and noise bandwidth; the chosen
     # one is named alone, so the closed select is never cut short (its costs stand under it)
     for o in _select_options(ans["h"], "thd.win"):
@@ -3827,7 +3827,7 @@ def test_the_chosen_window_s_four_costs_stand_under_the_select_at_the_page_s_fft
         if name == "Blackman-Harris":
             assert o == "Blackman-Harris (recommended)", o
             continue
-        assert o.endswith(f" · side lobes {T.num(w['highestSideLobeDb'], 'dB')}, noise bandwidth {_qa_sig(w['enbwBins'])} bins"), o
+        assert o.endswith(f" · peak sidelobe level {T.num(w['highestSideLobeDb'], 'dB')}, ENBW {_qa_sig(w['enbwBins'])} bins"), o
     # another page's own size: the noise page asks at 16k, Hann first
     assert ans["calls"] == ["/api/v1/windows?n=16384&name=Hann"], ans["calls"]
     assert "Hann at 16k points" in html.unescape(ans["noise"])
@@ -3852,7 +3852,7 @@ def test_the_chosen_window_s_four_costs_stand_under_the_select_at_the_page_s_fft
     line = re.search(r'<div class="hint win-costs" data-win-costs="thd"[^>]*>(.*?)</div>', flat, re.S).group(1)
     assert line.startswith("Flat top at 8k points"), line
     assert "worst error between bins −0.01 dB; " in line and T.num(ft["betweenBinsDb"], "dB") == "−0.01 dB", line
-    assert f"highest side lobe {T.num(ft['highestSideLobeDb'], 'dB')}." in line, line
+    assert f"peak sidelobe level {T.num(ft['highestSideLobeDb'], 'dB')}." in line, line
 
 
 def test_the_dac_page_shows_the_input_word_length_emphasis_and_temperature(app):

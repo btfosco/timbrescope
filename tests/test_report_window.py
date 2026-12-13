@@ -354,7 +354,7 @@ def test_the_first_page_carries_the_window_s_first_screen_and_nothing_is_said_tw
     text = flat(got)
     stored = str(ctl.run_record(runs["thd"])["results"].get("summary") or "")
     assert stored and stored[:40] not in text                                           # the stored summary, said otherwise, not again
-    assert "Every reading" in text and "The record of the setup" in text and "The checks' evidence" in text
+    assert "All results" in text and "The record of the setup" in text and "The checks' evidence" in text
     # (a flag is the head of its notice: said once, by the notice)
     for f in pres.get("flags") or []:
         assert sum(t[2].startswith(f["mark"] + " " + w.named(f["text"])) for t in got[0]) == 1

@@ -2147,7 +2147,7 @@ carry `ownBlocks`, a list of `{procedure, remainderPoints, remainderBlocks, over
 part's `points` also carry `lowpassBlock`, `{remainderPoints, remainderBlocks, overlapPct, effectiveAverages}` of the
 block the low-pass sums from 20 Hz (THD+N, dynamic range, idle noise) read a short record with, where it is not the
 default block, else null; the report and the window say it once, in words. A
-procedure that sweeps (response, phase between channels, THD+N against frequency, crosstalk, gain non-linearity,
+procedure that sweeps (response, phase between channels, THD+N vs frequency, crosstalk, gain non-linearity,
 images) keeps its sweeps in its own record's `sweepCoverage`, one entry for each channel, level and driven direction
 (`{clause, channel, keys, step, edge, rate, refHz, fixed, mostDb, slackDb, also}`, `keys` each point's reading and
 its point, in Hz or, for a level sweep, dB re L1); the clause's coverage is judged on the points whose readings stand as figures, at the procedure's
@@ -2480,6 +2480,22 @@ the report print them. `GET /api/v1/results/{m}` has the same as numbers, with t
 below say, measurement by measurement, what is in it and which settings shape it. Before any run, `results` is
 `null` (the call still answers 200).
 
+Since 0.24.0 results, checks, graphs and views carry the industry's names too (docs/terminology.md, part 2). Nothing a
+script addresses by id or key has changed: a result is found by its `id` (`present.figures[].id`, the `figure` rows
+of the CSV's readings at full precision), a check by its `family`, a view by its `id`, a setting by its key, and the
+CSV's header keys (`reading, L, R, how it stands, table`) are as they were. What changed is text: a result's, a
+check's and a view's `name` in `present` (for example `Gain matching` for `Channel match`, `Stream continuity` for
+`No dropouts`, `THD+N vs input level` for `THD+N against level`); the row names of `GET /api/v1/results/{m}/readings`
+and of the CSV's readings block (`RMS level` for `Level`, `Gain matching, R−L`, `Interchannel phase, R−L`, `SNR re 6
+dBV` for `SNR against 6 dBV`, `Out-of-band noise, 20 to 24 kHz`, `Lower −3 dB cutoff` and `Upper −3 dB cutoff` for
+`−3 dB, low` and `high`, `Round-trip delay`, `Modulus margin`, `DUT input sensitivity`, the sub-row `  sample peak`);
+the steps table's title, `Sweep data` for `Every step`; a converter's series labels and view titles, which say "vs"
+where they said "against"; the `label` of `tvl.xAxis` (`X-axis`) and of `fscale` (`Frequency scale`) in `GET
+/schema`; a standing shown in words, `below noise floor` (the stored standing is still `below the noise`); and the
+built-in sequences' noise steps (`Noise and hum, as SNR re {level}`). A limit rule kept or sent under a row's earlier
+name is read as today's row (app/terms.py, `reading_now`) and judges the same result; the verdict's
+`more[].reading` gives today's name. A run saved earlier is shown under the new names; its record is not rewritten.
+
 - `GET /api/v1/results/{m}`: the run on show, analysed with the current settings: `{measurement, runId, created, results,
   verdict, changes, annotations, own, headline}` (`created`: when the run was made; the window keeps a run's checks off
   the banners while a job started after it runs, as they are that run's). `headline {text, good}` is the run in a sentence of plain words (what
@@ -2533,7 +2549,7 @@ below say, measurement by measurement, what is in it and which settings shape it
   as the run's words give them); a checkTable row's `hover` and `topic`, checkTable `failedNames`, `notedNames` and
   `topic`; a cell's `limitOf` (the analyzer's own figure a reading limited by it was held against: noise or THD+N, by
   what the reading is); a figure's `said.words` / `said.perWords` (the standing as the card says it); and
-  `recordShared [{text, raw, kind ("departure", "clause"), count (readings)}]`, what "Every reading" says once above
+  `recordShared [{text, raw, kind ("departure", "clause"), count (readings)}]`, what "All results" says once above
   its tables (the `record` itself unchanged). Since 0.9.1 a check's name where shown (`checks[].name`, checkTable
   rows, `present.record` section titles, the rows of `/api/v1/results/…/readings`) is its plain display name, which may
   change from version to version ("Continuity" is now "Stream continuity"); its ids and the run's stored records are
@@ -2546,7 +2562,7 @@ below say, measurement by measurement, what is in it and which settings shape it
   Each figure names the tile the page draws it in (`tile`): a card is that tile, said by the same rules as the tiles
   of every other page, its stimulus beside its title and each channel's standing apart. `record` (a DAC run) is every
   reading of the run as the report's tables have it, a section per procedure, a row per reading with its L and R and
-  the producer's notes: what "Every reading" shows (an analogue run's is every tile). A DAC run's views include `kept`,
+  the producer's notes: what "All results" shows (an analogue run's is every tile). A DAC run's views include `kept`,
   the remainder floor and fitted lines the run kept, drawn under that name (and what its spectrum draws without its raw
   capture). The state's `analysisMode` gives each such page's mode for its run on show; a mode belongs to the run it
   was set for, and a run put on show, made, deleted or restored is shown as measured.
@@ -2662,7 +2678,7 @@ below say, measurement by measurement, what is in it and which settings shape it
   gains, or with IEC's method the lower leg's, the balanced source's and each leg's). Impedance's figures are of the part
   on the jig, never of a channel: their `per` key is `Part`, and `present.columns` is `[["Part", "The part"]]`; a
   response read against the right input names its columns `[["L", "L over R"], ["R", "R, the reference"]]` and says so
-  once in `present.pageNote`. `present.compact` (true on these pages) asks for Every reading's compact table: where a
+  once in `present.pageNote`. `present.compact` (true on these pages) asks for All results' compact table: where a
   figure was read beside it, each channel's standing and reason in one column, named by its channel where the two
   differ; a row's name opens its figure's Detail as a card's does. A run whose input clipped has every measured figure's
   standing `clipped` (its value, its sign and its reason kept; a value as typed, with no standing, is left as it is),
@@ -2783,7 +2799,7 @@ below say, measurement by measurement, what is in it and which settings shape it
   - The details at its head keep their keys and values; each of the run's notices is a row `notice`, its words the
     page's (on the DAC check page, all but those of its failed checks, which are its table's rows). `crosstalk readings`
     stays.
-  - The readings table is "Every reading" as the window opens it, one record a row. Its head is `reading, L, R, how it
+  - The readings table is "All results" as the window opens it, one record a row. Its head is `reading, L, R, how it
     stands, table`: the first three as before, two added. A page of steps or tables (and an analogue run) gives its
     figures a row each (`table` "The figures", the crosstalk figures' rows too; `how it stands` where it was read, its
     standing and why), each channel's figure under its own head (a run of one channel: under that channel's, the other
@@ -2807,7 +2823,7 @@ below say, measurement by measurement, what is in it and which settings shape it
   - After it, each of the page's own tables a block: a row `table, <its title>`, its head always the row under it (a
     group over the head said in each column's head: "THD+N L"), a row a record as the window draws it, then the words
     said once about it as rows `note, …` (a note row never stands between the title and the rows): a sweep's steps
-    ("Every step"), Noise & hum's mains lines, a response's marks, a maximum search's levels, a DAC run's tables. The
+    ("Sweep data"), Noise & hum's mains lines, a response's marks, a maximum search's levels, a DAC run's tables. The
     numeric step tables of an analogue sweep, maximum search and the rest stay as they were.
   - The checks: one block `check, word, detail, at` (`at` added) for every run, analogue too, after the tables (a DAC
     run's after its readings at full precision and their notes; every run's after them since they are its too): each check of the whole run a row (its page name, its
@@ -2857,7 +2873,7 @@ below say, measurement by measurement, what is in it and which settings shape it
   head the run's first page, which carries what the window's first screen carries: the run line, its notices (a flag,
   the head of its notice, said once; on the DAC check page its verdict and table first, then its cards, then its other
   notices, as the window's), the cards (each channel's figure, how it stands and why, the limit's grade), what was not
-  measured, the checks a line each and the first graph. Then the other views; "Every reading": the figures no card
+  measured, the checks a line each and the first graph. Then the other views; "All results": the figures no card
   gave (a card's row is not said again under it) and the page's own tables and steps; the evidence of the checks not
   confirmed; the DAC as the run played it; and the record of the setup (a row a setting, each chosen option as the
   settings panel names it: "Log sweep", "1/24 octave", "Relative", "H2 – H10"). A run's full record, every reading
@@ -4265,7 +4281,7 @@ out, against the tones' total, dB; `imdHum` and `imdNoHum` give it both ways, an
 (the even gap bins less the noise, summed over those bins, so td + noise = TD+N; null unless clear of the noise by the gate the stretches use, below), `even` and `odd`
 the same for the gaps on multiples of 4 (even orders) and twice an odd number (odd orders), adding to `td`, `tones [{hz, dbv,
 gain}]` (gain against what was played), `gain1k`, `flatMin`, `flatMax` (against the tone nearest 1 kHz), `rms` (dBV),
-`notches [{hz, npr, densBeside, mainsBinsOut, bins, nearBins, humIn, humDbv, humHz, nprAtLeast, humUnknown, humOther, lineAlone}]` for NPR (per notch, the density played beside it; `bins` the bins its power is read from and `mainsBinsOut` those left out; see NPR below), `segments [{lo, hi, hz, tdn, td, even, odd, noise, hum}]` (distortion against frequency: each stretch between neighbouring
+`notches [{hz, npr, densBeside, mainsBinsOut, bins, nearBins, humIn, humDbv, humHz, nprAtLeast, humUnknown, humOther, lineAlone}]` for NPR (per notch, the density played beside it; `bins` the bins its power is read from and `mainsBinsOut` those left out; see NPR below), `segments [{lo, hi, hz, tdn, td, even, odd, noise, hum}]` (distortion vs frequency: each stretch between neighbouring
 tones, `hz` its geometric centre; `tdn` all its gap bins, `noise` the noise from its odd bins and its neighbours', `td`
 the products less that noise summed over their bins, null unless their mean stands clear of the noise's where noise alone passes less than once in 1000 measurements, every stretch's td, even and odd and the band's on the channels read together (about 18 times the noise for a stretch with one product bin, never under 4 times; the noise from 16 odd bins at least, further neighbours' taken in as needed), `even` and `odd` td split by order (bins that
 are multiples of 4, and twice an odd number; null when not clear or with no such bin); dB against the tones' total. `tdn` and `noise` are the mean per bin scaled
@@ -4277,7 +4293,7 @@ figure (every gap bin in the band, summed as the mean per bin times the band's g
 says), `td`, `even`, `odd` and `noise` read as a stretch's are but over the band and against the tone, gated across the
 bands. The bands overlap and don't add up; against one of 31 equal tones a figure reads about 15 dB (10 log 31; 10 log of the count at another density) higher
 than against their total, and a band is twice a stretch. `imd.mtRef` (a view setting, Multitone at one level): `All the
-tones` (the default) draws `segments` in the Distortion against frequency view, `Each tone` draws `bands` (with `tdn`
+tones` (the default) draws `segments` in the Distortion vs frequency view, `Each tone` draws `bands` (with `tdn`
 as a thin line), and the readings name the worst of whichever is shown. `hum {dbv, db, pm, lines [{hz, dbv}]}`:
 the device's hum, taken out of every bin before the gaps are read (so `td`, `even` and `odd`, the band's and the
 stretches', never hold it) and, with `imd.mtHum` `Included`, counted back in `imd`, `noise` and `noiseDbv` and in the
@@ -4458,7 +4474,7 @@ highestSideLobeDb, sideLobeAtBins, worstInBinDb}`: what the window the readings 
 transform length the run used (in Level & distortion that is Hann where the window chosen leaks too far, as each
 channel's `noiseWindow` says; the result's `window` stays the one chosen),
 computed from the window as applied (`qa403.measure.window_costs`): the main lobe's width between its first minima,
-the noise bandwidth, what a tone half-way between two bins reads against one on a bin, the highest side lobe and
+the noise bandwidth, what a tone half-way between two bins reads against one on a bin, the peak sidelobe level and
 where it is (bins from the tone), and the largest departure anywhere within half a bin.
 
 Per channel `leakLimited` is null, or the leakage message: `{readings, window, toneHz, leakDbc, floorDbc, per,
@@ -4868,7 +4884,7 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   heard no tone), `check`), and for a tone `no-signal` (a played channel under −80 dBV), `imbalance` (the channels more than 1 dB apart) and `near-clip` (a peak within 1 dB of the input range's
   limit). `GET /api/v1/runs?suspect=1` lists only those. The flags never change a verdict.
 - A run's data: `GET /api/v1/runs/{id}/data.csv` downloads what a report's CSV holds for it: its details and notices,
-  every reading as the window's "Every reading" gives it, its page's tables, every reading at full precision (a number,
+  every reading as the window's "All results" gives it, its page's tables, every reading at full precision (a number,
   its unit and its bound each in a column, for every run), its checks and their evidence (since 0.20.0, in the page's
   words: see "Since 0.20.0" under Results), then every point of its graphs (the client's `run_csv`). `?analysis=now` (the default, as a report's) gives
   the run as the window shows it, recalculated with the analysis settings and limits in force; `?analysis=measured`

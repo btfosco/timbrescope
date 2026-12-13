@@ -197,7 +197,7 @@ def _wave(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             return PR.cell(float(v), (_sg if signed else _m)(float(v), dp), unit, "db" if unit in ("dB", "%") else "plain",
                            standing="measured", **{k: (w(x) if callable(w) else w) for k, w in kw.items()})
         return fn
-    edge = f"{_m(st['riseUs'], 2)} µs" if _ok(st.get("riseUs")) else ""         # (one figure, as Every reading has it)
+    edge = f"{_m(st['riseUs'], 2)} µs" if _ok(st.get("riseUs")) else ""         # (one figure, as All results has it)
     fs_k = f"{float(res['fs']) / 1000:g} kHz" if _ok(res.get("fs")) else ""
     drive = res.get("drive") if isinstance(res.get("drive"), dict) else None
     level_d = [["Played", f"a {str(res.get('shape') or 'wave').lower()} at {_hz(f0)}, "
@@ -483,7 +483,7 @@ def _maxout(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                          detail=[["What", f"where maximum output is 3 dB under its value at {_hz(ref) if ref else '1 kHz'}, read outward from it"]] + marks(hp)))
 
         def lo_of(key):
-            # the low end, a row of its own in Every reading, with its mark, its bound and why, as the high end
+            # the low end, a row of its own in All results, with its mark, its bound and why, as the high end
             def fn(x, c):
                 bb = x.get(key)
                 if not bb:
@@ -604,7 +604,7 @@ def _pop(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             cl["alt"] = " ".join(_v(float(x["peakAV"])))
         return cl
     # (no pop found on either input: the largest peak as read, under the threshold, what it stood out of and how long
-    # it listened the cards; what only a pop has, how long it lasts and its energy, a dash in Every reading)
+    # it listened the cards; what only a pop has, how long it lasts and its energy, a dash in All results)
     figs.append(_fig("aPeak", "A-weighted peak", per(apk, need_found=False), not none, 2,
                      detail=[["Read", "20 Hz to 20 kHz, A-weighted: how click-and-pop figures are quoted (1 mV is −60 dBV)"]]))
 
@@ -968,9 +968,9 @@ def _gen(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         side = f"{_m(w['highestSideLobeDb'], 1)} dB" if _ok(w.get("highestSideLobeDb")) else DASH
         f = _fig("window", f"The window: {res.get('window') or w.get('window') or ''}".rstrip(": "),
                  {"LR": PR.cell(None, side, "", "word", standing="measured", word=side,
-                                alt=f"main lobe {bins(w.get('mainLobeBins'))} wide · noise bandwidth {bins(w.get('enbwBins'))}"
+                                alt=f"main lobe {bins(w.get('mainLobeBins'))} wide · ENBW {bins(w.get('enbwBins'))}"
                                       + (f" · worst error between bins {_m(w['betweenBinsDb'], 2)} dB" if _ok(w.get("betweenBinsDb")) else ""))}, False, 50,
-                 detail=[["What", "the window's highest side lobe, at the length in use" + (f", {int(w['n']) // 1024}k points" if _ok(w.get("n")) else "")]])
+                 detail=[["What", "the window's peak sidelobe level, at the length in use" + (f", {int(w['n']) // 1024}k points" if _ok(w.get("n")) else "")]])
         f["both"] = True
         figs.append(f)
     if not _ok(res.get("effectiveAverages")) and any(_ok((C.get(c) or {}).get("effectiveAverages")) for c in "LR"):
@@ -1131,12 +1131,12 @@ def analogue(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]
     out.pop("checks0", None)
     _fail_on_channel(m, out, got)
     for f in out["figures"]:
-        # (each second form a figure has, said in its Detail, which a row of Every reading opens: none out of reach)
+        # (each second form a figure has, said in its Detail, which a row of All results opens: none out of reach)
         alts = [(c, str((x or {}).get("alt") or "")) for c, x in (f.get("per") or {}).items() if (x or {}).get("alt")]
         if alts and not any(d[0] == "Beside it" for d in f.get("detail") or []):
             pre = len(f["per"]) > 1
             f["detail"] = list(f.get("detail") or []) + [["Beside it", " · ".join((f"{c}: " if pre and c in ("L", "R") else "") + a for c, a in alts)]]
-    # Every reading in its compact form, as the four pages only the analyzer's generator plays have it (present.js
+    # All results in its compact form, as the four pages only the analyzer's generator plays have it (present.js
     # analogueRow): each figure with where it lies on its line, its standing and reason in one column, its name opening
     # its Detail; a run of one channel under that channel's column alone, where the other holds nothing
     out.update(source="analogue", kind="tables", checks=checks, stimuli=out.get("stimuli") or [], compact=True)

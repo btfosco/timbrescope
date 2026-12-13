@@ -366,7 +366,7 @@ def test_an_input_the_generator_did_not_play_has_no_response_in_the_readings_the
     rows = {r[0]: r for r in readings_rows("thd", th["results"])}
     for k in ("THD", "THD+N", "SNR", "Gain", "SINAD", "Fundamental"):
         assert rows[k][2] == "—" and rows[k][1] != "—", rows[k]
-    assert rows["Level"][2] != "—" and "/" not in th["results"]["summary"]
+    assert rows["RMS level"][2] != "—" and "/" not in th["results"]["summary"]
     rec = ctl.run_record(through(ctl, ctl.run("fr"))["runIds"][-1])
     rows = {r[0]: r for r in readings_rows("fr", rec["results"])}
     assert rows["Gain at 1 kHz"][2] == "—" and rows["Gain at 1 kHz"][1] != "—"
@@ -1070,7 +1070,7 @@ def test_dbr_against_the_left_level_takes_no_external_gain_off_as_the_tile_does(
     ctl.patch_settings({"thd": {"fft": 8192, "xtalk": "Off", "extGain": 20.0, "units": "dBr", "dbrRef": "Left level"}})
     rid = ctl.wait_job(ctl.run("thd")["id"], 180)["runIds"][-1]
     rows = {x[0]: x for x in csv.reader(ctl.run_csv(rid).splitlines()) if x}
-    assert rows["Level"][1] == "0.000 dBr"                 # the window's level card: the left level is 0 dBr, nothing taken off
+    assert rows["RMS level"][1] == "0.000 dBr"                 # the window's level card: the left level is 0 dBr, nothing taken off
     assert rows["level reading as the window shows it"][1].startswith("in dBr; ")
 
 
@@ -1369,7 +1369,7 @@ def test_the_readings_of_a_run_whose_input_clipped_say_so_first_and_give_levels_
     by = {r[0]: r for r in rows}
     assert by["THD+N"][1:] == ["—", "—"] and by["THD"][1:] == ["—", "—"] and by["SNR"][1:] == ["—", "—"] and by["SINAD"][1:] == ["—", "—"]
     assert by["THD+N as a level"][1:] == ["—", "—"]
-    assert by["Level"][1] == "more than 8.4 dBV" and by["Gain"][1] == "more than 8.240 dB"
+    assert by["RMS level"][1] == "more than 8.4 dBV" and by["Gain"][1] == "more than 8.240 dB"
     power = next(r for r in rows if r[0].startswith("Output power"))
     assert power[1] == "more than 0.872 W"
     assert by["Polarity"][1] == "normal"
@@ -1379,4 +1379,4 @@ def test_the_readings_of_a_run_whose_input_clipped_say_so_first_and_give_levels_
     assert noise[0][0] == "The input clipped"
     assert all(r[1] in ("—", "") for r in noise[1:]), noise
     plain = readings_rows("thd", dict(res, overloaded=False))
-    assert plain[0][0] == "Level" and {r[0]: r for r in plain}["THD+N"][1] == "-13.3 dB"
+    assert plain[0][0] == "RMS level" and {r[0]: r for r in plain}["THD+N"][1] == "-13.3 dB"

@@ -14,7 +14,7 @@ def test_title_in_the_themes_text_colour(theme):
     fig, ax = plt.subplots()
     plots.draw(ax, "imd", {"mode": "Single", "std": "Multitone", "channels": {}}, ST.defaults(), view="mtdist", theme=theme)
     assert mc.to_hex(ax._left_title.get_color()).lower() == plots.THEMES[theme]["text"].lower()          # titles sit on the left
-    assert ax.get_title(loc="left").startswith("Multitone distortion against frequency")
+    assert ax.get_title(loc="left").startswith("Multitone distortion vs frequency")
     plt.close(fig)
 
 

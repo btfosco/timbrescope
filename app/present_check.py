@@ -9,7 +9,7 @@ distortion, said so). Then the cards: the maximum input level, the output there,
 offset (a DSD check: its highest usable level, its output at 0 dB SA-CD, its DSD-to-PCM offset and the clock). Then
 "The DAC, as this run played it" (`asPlayed`): the route, device, format, what the device reported, and what was said
 of it, each as the run recorded it (the window sets what is set now beside it). The graph's views: the clock per
-block, the mains on digital zero, the level ladder. Every reading: the figures, the mains lines, and the run's other
+block, the mains on digital zero, the level ladder. All results: the figures, the mains lines, and the run's other
 readings procedure by procedure.
 
 Each figure is what the old page drew, from the same fields: the run's readings where it kept them, else its record's
@@ -245,7 +245,7 @@ def check(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     if dsd:
         # a DSD check: its levels in dB SA-CD; the highest usable level is read by the level sweep (this check plays
         # nothing above 0 dB SA-CD), the output at 0 dB SA-CD and the offset against PCM full scale by the check
-        # (its highest usable level in Every reading: the level sweep reads it, this check never does; a card is
+        # (its highest usable level in All results: the level sweep reads it, this check never does; a card is
         # kept for a reading the check makes)
         figs.insert(0, _figure("#l1sacd", {"LR": _fig(hi, "dB SA-CD", signed=True) if _ok(hi) else
                                            _dash("the level sweep reads it, not this check")}, _ok(hi), 0,
@@ -269,7 +269,7 @@ def check(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         figs.insert(2, _figure("dsdOffsetDb", per, True, 0))
 
     # the clock: its offset against the analyzer's, then its drift and scatter over the check, as the run fitted them,
-    # each named by the part it was fitted on (Every reading's "Clock" is another part's fit, named by its own)
+    # each named by the part it was fitted on (All results' "Clock" is another part's fit, named by its own)
     fitted = ([["Fitted on", next((x["name"] for x in out["stimuli"] if x["id"] == clock.get("fromPart")), "a record of this run")]]
               if clock.get("fromPart") else [])
     ppm = _first(clock.get("ppm"), ((by.get("clockPpm") or {}).get("per") or {}).get("LR", {}).get("value"))
@@ -644,7 +644,7 @@ def _listed(v: str) -> Dict[str, str]:
 
 
 def tidy_record(secs: List[Dict[str, Any]], names: Optional[Dict[str, str]] = None) -> List[Dict[str, Any]]:
-    """Every reading on the check page, readable (nothing lost): the mains lines once (their table; the record's
+    """All results on the check page, readable (nothing lost): the mains lines once (their table; the record's
     power-line section said the same), a row a signal for what the record keeps of each (its description, test level,
     input range, points, level figures and digest) in one table folded closed, last; "(by the method of AES17)" once in
     a section's title where each of its readings is so; the program's own keys left out; every cell kept whole (never

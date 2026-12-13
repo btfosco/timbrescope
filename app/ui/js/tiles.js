@@ -234,7 +234,7 @@
     return QA.sig(bins) + ' bins (' + (hz >= 1000 ? QA.sig(hz / 1000) + ' kHz' : QA.sig(hz) + ' Hz') + ')';
   };
   // The four costs [design F4/F5 2] of the window the readings were read through (res.windowCosts), at the length in
-  // use, in the words and units of the selector's: the highest side lobe large, the main lobe, the noise bandwidth and
+  // use, in the words and units of the selector's: the peak sidelobe level large, the main lobe, the ENBW and
   // the worst error between bins beside it. Where that is not the window chosen (one that leaks too far, read through
   // Hann), said so.
   QA.windowCostsSaid = (res) => {
@@ -242,7 +242,7 @@
     if (!w || typeof w !== 'object') return null;
     const name = WIN_TITLE[w.window] || String(w.window || 'the window'), n = +w.n, rate = QA.rateOf(res);
     return { name, side: ok(w.highestSideLobeDb) ? QA.dacFig(w.highestSideLobeDb, 'dB') : DASH,
-             rest: 'highest side lobe · main lobe ' + binsWide(w.mainLobeBins, n, rate) + ' wide · noise bandwidth ' + binsWide(w.enbwBins, n, rate)
+             rest: 'peak sidelobe level · main lobe ' + binsWide(w.mainLobeBins, n, rate) + ' wide · ENBW ' + binsWide(w.enbwBins, n, rate)
                + ' · worst error between bins ' + (ok(w.betweenBinsDb) ? QA.dacNum(w.betweenBinsDb, 'dB') : DASH),
              at: (n > 0 ? 'At ' + QA.kpts(n) + ' points' + (rate > 0 ? ' and ' + String(+(rate / 1000).toFixed(1)) + ' kHz' : '') : 'At the length in use')
                + (res.window && res.window !== name ? ' · the readings were read through ' + name + ' in place of the ' + res.window + ' chosen' : ', the window the readings were read through') };
@@ -872,7 +872,7 @@
     // while this page's measurement runs, what is here is the run before: dimmed, and said so
     const stale = !live && !!res && (!!QA.measuring(page) || QA.arriving(page));
     const html = (stale ? '<div class="tiles-bar stale-note"><span>These readings are from the run before; the new ones ' + (QA.measuring(page) ? 'come when this measurement ends.' : 'are on their way.') + '</span></div>' : '') + hl + list.map((h, i) => (i >= TILES_FIRST && !tileEdit ? h.replace('<div class="tile', '<div class="tile extra') : h)).join('')
-      + (tileShown > TILES_FIRST && !tileEdit ? `<div class="tiles-more"><button type="button" class="link" data-act="tiles-more" aria-expanded="${all}">${all ? 'Hide every reading' : 'Every reading (' + tileShown + ')'}</button></div>` : '')
+      + (tileShown > TILES_FIRST && !tileEdit ? `<div class="tiles-more"><button type="button" class="link" data-act="tiles-more" aria-expanded="${all}">${all ? 'Hide all results' : 'All results (' + tileShown + ')'}</button></div>` : '')
       + '';
     const tl = document.getElementById('tiles');
     if (tl) tl.classList.toggle('clamped', !all && !tileEdit);

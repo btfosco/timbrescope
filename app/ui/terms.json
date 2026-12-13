@@ -51,12 +51,12 @@
   },
   {
    "file": "app/plots.py",
-   "text": "Common-mode rejection against frequency",
+   "text": "Common-mode rejection vs frequency",
    "reason": "a graph's name, part 2 of docs/terminology.md (graphs and views), not the page's title"
   },
   {
    "file": "app/ui/js/graph.js",
-   "text": "Common-mode rejection against frequency",
+   "text": "Common-mode rejection vs frequency",
    "reason": "a graph's name, part 2 of docs/terminology.md (graphs and views), not the page's title"
   },
   {
@@ -133,6 +133,31 @@
    "file": "dac/meas/checks.py",
    "text": "Residual's level of ",
    "reason": "a converter procedure's own label or summary, stored with each run and read by its analysis (dac/names.py keeps the procedures' labels as they are); shown under the list's name (app/terms.py, shown_label)"
+  },
+  {
+   "file": "dac/meas/aes17.py",
+   "text": "THD+N against",
+   "reason": "a converter procedure's own label or summary, stored with each run and read by its analysis (dac/names.py keeps the procedures' labels as they are); shown under the list's name (app/terms.py, shown_words; a graph's \"against\" as \"vs\")"
+  },
+  {
+   "file": "dac/meas/dsd.py",
+   "text": "THD+N against",
+   "reason": "a converter procedure's own label or summary, stored with each run and read by its analysis (dac/names.py keeps the procedures' labels as they are); shown under the list's name (app/terms.py, shown_words; a graph's \"against\" as \"vs\")"
+  },
+  {
+   "file": "dac/meas/spectra.py",
+   "text": "THD+N against",
+   "reason": "a converter procedure's own label or summary, stored with each run and read by its analysis (dac/names.py keeps the procedures' labels as they are); shown under the list's name (app/terms.py, shown_words; a graph's \"against\" as \"vs\")"
+  },
+  {
+   "file": "dac/meas/aes17more.py",
+   "text": "Phase less a straight line",
+   "reason": "a converter procedure's own label or summary, stored with each run and read by its analysis (dac/names.py keeps the procedures' labels as they are); shown under the list's name (app/terms.py, shown_words; a graph's \"against\" as \"vs\")"
+  },
+  {
+   "file": "docs/api-reference.md",
+   "text": "\"Impulse\"",
+   "reason": "a choice's stored value, written for programs (shown in the window as Impulse response)"
   }
  ],
  "terms": [
@@ -2356,9 +2381,12 @@
     "How it stands"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r181"
+   ],
+   "labelOnlyWas": [
+    "How it stands"
    ]
   },
   {
@@ -2381,14 +2409,17 @@
    "hint": "Too small to tell apart from the noise.",
    "basis": "plain engineering wording",
    "was": [
-    "below the noise",
     "below what this reading can show"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r183"
-   ]
+   ],
+   "codes": [
+    "standing: below the noise (stored, unchanged)"
+   ],
+   "note": "the stored standing \"below the noise\" is shown as below noise floor (app/present.py STANDING_WORDS, present.js STAND_SAID); the phrase stays ordinary prose"
   },
   {
    "name": "Recalculate",
@@ -2413,10 +2444,28 @@
     "In a third octave"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r185"
-   ]
+   ],
+   "labelOnlyWas": [
+    "In a third octave"
+   ],
+   "codes": [
+    "xtalk.crosstalkBand (a converter's crosstalk)"
+   ],
+   "readings": {
+    "xtalk": [
+     [
+      "In a third octave{rest}",
+      "⅓-octave crosstalk{rest}"
+     ],
+     [
+      "In a third octave",
+      "⅓-octave crosstalk"
+     ]
+    ]
+   }
   },
   {
    "name": "Selective crosstalk",
@@ -2427,10 +2476,29 @@
     "At the tone"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r186"
-   ]
+   ],
+   "labelOnlyWas": [
+    "At the tone"
+   ],
+   "codes": [
+    "xtalk.crosstalkFull (a converter's crosstalk)",
+    "xtalk.worstFull"
+   ],
+   "readings": {
+    "xtalk": [
+     [
+      "At the tone{rest}",
+      "Selective crosstalk{rest}"
+     ],
+     [
+      "At the tone",
+      "Selective crosstalk"
+     ]
+    ]
+   }
   },
   {
    "name": "All results",
@@ -2441,7 +2509,7 @@
     "Every reading"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r187"
    ],
@@ -2458,7 +2526,7 @@
     "Every step"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r188"
    ],
@@ -2475,7 +2543,7 @@
     "Reading"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r189"
    ],
@@ -2488,14 +2556,13 @@
    "kind": "column",
    "hint": "The bandwidth that collects as much white noise.",
    "basis": "plain engineering wording",
-   "was": [
-    "noise bandwidth"
-   ],
+   "was": [],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r190"
-   ]
+   ],
+   "note": "was \"noise bandwidth\" in the window costs lines; an ordinary phrase in prose, not held there"
   },
   {
    "name": "worst error between bins",
@@ -2514,14 +2581,13 @@
    "kind": "column",
    "hint": "The strongest sidelobe relative to the main lobe.",
    "basis": "plain engineering wording: APx window table: \"sidelobe\"",
-   "was": [
-    "highest side lobe"
-   ],
+   "was": [],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r192"
-   ]
+   ],
+   "note": "was \"highest side lobe\" in the window costs lines; an ordinary phrase in prose, not held there"
   },
   {
    "name": "of full scale",
@@ -2558,7 +2624,7 @@
     "Card"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r195"
    ],
@@ -2655,17 +2721,13 @@
    "kind": "column",
    "hint": "What a peak is, or which setting a row records.",
    "basis": "plain engineering wording",
-   "was": [
-    "What"
-   ],
+   "was": [],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r199"
    ],
-   "labelOnlyWas": [
-    "What"
-   ]
+   "note": "was the column head \"What\" (the DAC as played, the spurs table): too common a word to hold in prose"
   },
   {
    "name": "Generator",
@@ -6087,7 +6149,7 @@
    "name": "RTA (octave spectrum)",
    "kind": "choice",
    "status": "decided",
-   "built": false,
+   "built": true,
    "hint": "The level in each octave band, or each fraction of one.",
    "basis": "confirmed: REW \"RTA Window\" (REWR)",
    "was": [
@@ -6166,7 +6228,7 @@
    "name": "Transfer characteristic",
    "kind": "choice",
    "status": "decided",
-   "built": false,
+   "built": true,
    "hint": "The residual against the fundamental's instantaneous amplitude.",
    "basis": "plain engineering wording",
    "was": [
@@ -6271,7 +6333,7 @@
    "name": "Frequency scale",
    "kind": "setting",
    "status": "decided",
-   "built": false,
+   "built": true,
    "hint": "Log: each octave the same width. Linear: each hertz.",
    "basis": "the owner's decision, 12 December 2026",
    "was": [
@@ -7405,7 +7467,7 @@
    "name": "Impulse response",
    "kind": "choice",
    "status": "decided",
-   "built": false,
+   "built": true,
    "hint": "The output for a short impulse in, against time.",
    "basis": "confirmed: APx \"Impulse Response\" result",
    "was": [
@@ -7428,7 +7490,7 @@
    "name": "Waterfall (CSD)",
    "kind": "choice",
    "status": "decided",
-   "built": false,
+   "built": true,
    "hint": "How each frequency of the impulse response dies away.",
    "basis": "confirmed: REW help: the graph is “Waterfall”, CSD one of its modes",
    "was": [
@@ -8488,7 +8550,7 @@
    "name": "X-axis",
    "kind": "setting",
    "status": "decided",
-   "built": false,
+   "built": true,
    "hint": "What the level sweep's graph is drawn against.",
    "basis": "plain engineering wording",
    "was": [
@@ -9513,18 +9575,23 @@
    ]
   },
   {
-   "name": "Distortion against frequency",
+   "name": "Distortion vs frequency",
    "kind": "choice",
-   "status": "not yet decided",
+   "status": "decided",
    "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
+   "hint": "The multitone's distortion and noise across frequency.",
+   "basis": "decided by rule 9 of docs/terminology.md (\"vs\", never \"against\", in a graph's name; the row \"...against frequency\")",
+   "was": [
+    "Distortion against frequency"
+   ],
    "where": [],
    "of": [
     "imd.view"
    ],
-   "value": "Distortion against frequency"
+   "value": "Distortion against frequency",
+   "ids": [
+    "r170"
+   ]
   },
   {
    "name": "Distortion against frequency, against",
@@ -15576,15 +15643,20 @@
    "note": "recipe becomes sequence by rule 5 of docs/terminology.md (the owner's decision, 12 December 2026); the rest of the name is not yet decided"
   },
   {
-   "name": "Every step",
+   "name": "Sweep data",
    "kind": "setting",
-   "status": "not yet decided",
+   "status": "decided",
    "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
+   "hint": "The results at each point of the sweep, above the graph.",
+   "basis": "the owner's decision, 12 December 2026 (the view Sweep data, row r188 of docs/terminology.md): the settings row that points to it",
+   "was": [
+    "Every step"
+   ],
    "where": [
     "app/ui/js/panels.js R.txt (a sweep's table, Sweep data in part 1, not built)"
+   ],
+   "labelOnlyWas": [
+    "Every step"
    ]
   },
   {
@@ -16676,7 +16748,7 @@
     "Phase less a straight line"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r158"
    ],
@@ -16694,7 +16766,7 @@
     "Density"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r160"
    ],
@@ -16714,7 +16786,7 @@
     "Impulse"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r162"
    ],
@@ -16734,7 +16806,7 @@
     "THD+N against level"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r163"
    ],
@@ -16751,7 +16823,7 @@
     "THD+N against output"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r164"
    ],
@@ -16768,7 +16840,7 @@
     "Residual in dBV"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r165"
    ],
@@ -16785,7 +16857,7 @@
     "THD+N and THD against frequency"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r166"
    ],
@@ -16802,7 +16874,7 @@
     "Multitone, gap by gap"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r169"
    ],
@@ -16819,7 +16891,7 @@
     "… against frequency"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r170"
    ],
@@ -18836,15 +18908,20 @@
    ]
   },
   {
-   "name": "Gain non-linearity, against dBFS",
+   "name": "Gain non-linearity vs dBFS",
    "kind": "view",
-   "status": "not yet decided",
+   "status": "decided",
    "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
+   "hint": "The gain's departure from proportion at each digital level.",
+   "basis": "decided by rule 9 of docs/terminology.md (\"vs\", never \"against\", in a graph's name; the row \"...against frequency\")",
+   "was": [
+    "Gain non-linearity, against dBFS"
+   ],
    "where": [
     "the presentation of tvl, view linearity-dbfs-db"
+   ],
+   "ids": [
+    "r170"
    ]
   },
   {
@@ -18886,15 +18963,20 @@
    ]
   },
   {
-   "name": "Harmonics against level, in dBc",
+   "name": "Harmonics vs level, in dBc",
    "kind": "view",
-   "status": "not yet decided",
+   "status": "decided",
    "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
+   "hint": "Each harmonic against the tone at each level.",
+   "basis": "decided by rule 9 of docs/terminology.md (\"vs\", never \"against\", in a graph's name; the row \"...against frequency\")",
+   "was": [
+    "Harmonics against level, in dBc"
+   ],
    "where": [
     "the presentation of tvl, view thdn-level-db-sa-cd-dbc"
+   ],
+   "ids": [
+    "r170"
    ]
   },
   {
@@ -19153,15 +19235,20 @@
    ]
   },
   {
-   "name": "THD+N against frequency",
+   "name": "THD+N vs frequency",
    "kind": "view",
-   "status": "not yet decided",
+   "status": "decided",
    "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
+   "hint": "THD+N at each test frequency.",
+   "basis": "decided by rule 9 of docs/terminology.md (\"vs\", never \"against\", in a graph's name; the row \"...against frequency\")",
+   "was": [
+    "THD+N against frequency"
+   ],
    "where": [
     "the presentation of tvf, view thdn-frequency"
+   ],
+   "ids": [
+    "r170"
    ]
   },
   {
@@ -21443,15 +21530,20 @@
    ]
   },
   {
-   "name": "Crosstalk against frequency",
+   "name": "Crosstalk vs frequency",
    "kind": "graph",
-   "status": "not yet decided",
+   "status": "decided",
    "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
+   "hint": "Leakage into the undriven channel at each frequency.",
+   "basis": "decided by rule 9 of docs/terminology.md (\"vs\", never \"against\", in a graph's name; the row \"...against frequency\")",
+   "was": [
+    "Crosstalk against frequency"
+   ],
    "where": [
     "the window, project x, page xtalk"
+   ],
+   "ids": [
+    "r170"
    ]
   },
   {
@@ -21494,15 +21586,20 @@
    ]
   },
   {
-   "name": "Level against time",
+   "name": "Level vs time",
    "kind": "graph",
-   "status": "not yet decided",
+   "status": "decided",
    "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
+   "hint": "The logged level over the run.",
+   "basis": "decided by rule 9 of docs/terminology.md (\"vs\", never \"against\", in a graph's name; the row \"...against frequency\")",
+   "was": [
+    "Level against time"
+   ],
    "where": [
     "the window, project x, page trend"
+   ],
+   "ids": [
+    "r170"
    ]
   },
   {
@@ -21544,15 +21641,20 @@
    ]
   },
   {
-   "name": "THD+N and THD against output power",
+   "name": "THD+N and THD vs output power",
    "kind": "graph",
-   "status": "not yet decided",
+   "status": "decided",
    "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
+   "hint": "THD+N and THD at each output power.",
+   "basis": "decided by rule 9 of docs/terminology.md (\"vs\", never \"against\", in a graph's name; the row \"...against frequency\")",
+   "was": [
+    "THD+N and THD against output power"
+   ],
    "where": [
     "the window, project x, page tvl"
+   ],
+   "ids": [
+    "r170"
    ]
   },
   {

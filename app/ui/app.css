@@ -1053,7 +1053,7 @@ details.menu:not([open]) > .menu-items { display: none; }
 .dt.every.compact td.n .ev-at { font-size: 11.5px; color: var(--text-3); white-space: normal; text-align: right; line-height: 1.3; margin-top: 2px; }
 .ck-ev .dt.steps { min-width: 0; }
 .ck-ev .table-scroll, .ck-ev .ev-box { overflow-x: auto; max-width: 100%; }
-/* Every reading's figures fit their box: headings wrap, the numbers take only their width */
+/* All results' figures fit their box: headings wrap, the numbers take only their width */
 .dt.every thead th { white-space: normal; }
 .dt.every td.n { width: 1%; }
 .dt.every td.w { min-width: 7em; }
@@ -1111,7 +1111,7 @@ details.menu:not([open]) > .menu-items { display: none; }
 .cs-moved { color: var(--warn); cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
 .cs-note { margin: 6px 14px 10px; font-size: 12px; line-height: 1.45; }
 
-/* a record's table in Every reading and Detail: a reading's long name wraps, its figures stay whole, never wider than the page */
+/* a record's table in All results and Detail: a reading's long name wraps, its figures stay whole, never wider than the page */
 .dt.rec { width: 100%; } .dt.rec th[scope="row"] { white-space: normal; overflow-wrap: break-word; } .dt.rec td.n { white-space: nowrap; }
 
 /* the check page's record: what it keeps of each signal, one table folded closed */
@@ -1199,7 +1199,7 @@ details.menu:not([open]) > .menu-items { display: none; }
 /* a panel's head: a long chip beside its title wraps in itself, so Defaults and the (i) stay inside the panel */
 .panel-head .panel-chip { white-space: normal; flex: 0 1 auto; line-height: 1.3; }
 /* the cards' buttons in the room the last row of cards leaves (QA.cardsFit, 1240 to 1439 wide): at the foot of that
-   room, wrapping there, Every reading at the right */
+   room, wrapping there, All results at the right */
 .cards-bar.in-row { flex-wrap: wrap; align-self: end; align-content: flex-end; row-gap: 6px; margin-top: 0; padding-bottom: 2px; }
 /* a measurement's settings under (or over) its results: panels as wide as the column would make them, two across in a
    column of 600 to 900, never three too narrow for their heads */
@@ -1220,6 +1220,6 @@ main.meas .panels { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
   .dt.steps td, .dt.steps th { padding-left: 4px; padding-right: 4px; }
 }
 .plot-caption { margin-top: 4px; color: var(--text-3); }     /* the traces explained, under the plot (1240 to 1439 wide) */
-/* the cards' buttons: Every step and Every reading together at the right; in the room of the last row of cards they keep
+/* the cards' buttons: Every step and All results together at the right; in the room of the last row of cards they keep
    to its right */
 .cards-links { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; white-space: nowrap; }

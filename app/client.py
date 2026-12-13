@@ -1175,7 +1175,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     sub.add_parser("disconnect", help="let the analyzer go: outputs off, left at rest")
     sub.add_parser("schema", help="every setting: its choices or range, unit, default, and what a change does")
     sub.add_parser("settings", help="the settings as they stand")
-    p = sub.add_parser("windows", help="what each window costs at a transform length: main lobe, noise bandwidth, error between bins, highest side lobe")
+    p = sub.add_parser("windows", help="what each window costs at a transform length: main lobe, ENBW, error between bins, peak sidelobe level")
     p.add_argument("n", type=int, help="the transform's length in points (65536)")
     p.add_argument("--rate", type=float, help="the sample rate in Hz: widths in Hz too")
     p.add_argument("--name", help="one window (Hann, Kaiser 14 ...); left out, every one")

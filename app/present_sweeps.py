@@ -289,7 +289,7 @@ def _tvf(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     figs.append(_figure("worstThdn", "Worst THD+N", per(worst), True, 1, rows, graded=True))
 
     # Best THD+N: among the steps whose H2 and H3 lie in the band THD+N reads (a step whose harmonics leave the band
-    # reads the noise alone there); the best over every step stays in "Every reading", said so
+    # reads the noise alone there); the best over every step stays in "All results", said so
     rows = []
 
     def best(c, x):
@@ -720,7 +720,7 @@ def _tvf_table(res: Dict[str, Any], steps: List[dict], played: str) -> Dict[str,
         row.append("; ".join(notes))
         rows.append(row)
         flags.append(notes)
-    return {"title": "Every step", "head": head, "top": top, "numeric": numeric, "rows": rows, "flags": flags,
+    return {"title": "Sweep data", "head": head, "top": top, "numeric": numeric, "rows": rows, "flags": flags,
             "axis": [st.get("f") for st in steps], "said": [_hz(st.get("f")) for st in steps], "unit": "Hz", "index": list(range(len(steps)))}
 
 
@@ -839,7 +839,7 @@ def _tvl(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         rows.append(i)
         return PR.cell(v, _m(v, 1), "dB", "ratio", standing="measured", alt=PR._pct(v), where="at " + _dbv(steps[i].get("dbv")))
     figs.append(_figure("lowestThdn", "Lowest THD+N", per(lowest), False, 20, rows))       # (its step in every step)
-    # the static curve and the noise's movement: figures of their own in "Every reading"
+    # the static curve and the noise's movement: figures of their own in "All results"
     figs += _tvl_more(res, C, played)
     figs.append(_steps_figure(res, steps, 9, "levels"))
     figs.append(_band_figure(res, 31))
@@ -977,7 +977,7 @@ def _tvl_table(res: Dict[str, Any], steps: List[dict], played: str, d: Optional[
         row.append("; ".join(notes))
         rows.append(row)
         flags.append(notes)
-    return {"title": "Every step", "head": head, "top": top, "numeric": numeric + [len(head) - 2], "rows": rows, "flags": flags,
+    return {"title": "Sweep data", "head": head, "top": top, "numeric": numeric + [len(head) - 2], "rows": rows, "flags": flags,
             "axis": [st.get("dbv") for st in steps], "said": [_dbv(st.get("dbv")) for st in steps], "unit": "dBV", "index": list(range(len(steps)))}
 
 
@@ -1166,8 +1166,8 @@ def _xtalk(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         f_["_hover"] = (f"Crosstalk each way at {name[3:]}, read between the steps either side." if between
                         else f"Crosstalk each way at the {name[3:]} step.")
         figs.append(f_)
-    # a point card that shows what Worst shows (the same step, the same figures): Worst says it, the card is in Every
-    # reading
+    # a point card that shows what Worst shows (the same step, the same figures): Worst says it, the card is in All
+    # results
     w_fig = next((f for f in figs if f["id"] == "worst"), None)
     for f in figs:
         if f["id"] in ("at1k", "at10k") and w_fig and all(
@@ -1305,7 +1305,7 @@ def _xtalk_table(res: Dict[str, Any], own: Optional[dict]) -> Dict[str, Any]:
         flags.append(notes)
         # (where the two directions were read at frequencies apart, both, on the row's frequency)
         tips.append(", ".join(f"{k} read at {_hz(v)}" for k, v in owns.items()) if len({round(v, 6) for v in owns.values()}) > 1 else "")
-    out = {"title": "Every step", "head": head, "top": top, "numeric": numeric, "rows": rows, "flags": flags,
+    out = {"title": "Sweep data", "head": head, "top": top, "numeric": numeric, "rows": rows, "flags": flags,
            "axis": list(fs_), "said": [_hz(f) for f in fs_], "unit": "Hz",
            "align": [{"f": r["f"], "lr": r["lr"], "rl": r["rl"]} for r in align]}
     if any(tips):
@@ -1323,8 +1323,8 @@ STEP_CODES = {"tvf": {"response": ("Response", "dB", 3, True), "thdn": ("THD+N",
                       "phaseBetween": ("Phase, L−R", "°", 3, True)},
               "tvl": {"thdnLevel": ("THD+N", "dB", 1, False), "thdnLevelDbv": ("Residual", "dBV", 1, False),
                       "gainNonlinearity": ("Gain non-linearity", "dB", 3, True)},
-              "xtalk": {"crosstalk": ("Crosstalk", "dB", 1, False), "crosstalkBand": ("In a third octave", "dB", 1, False),
-                        "crosstalkFull": ("At the tone", "dB", 1, False)}}
+              "xtalk": {"crosstalk": ("Crosstalk", "dB", 1, False), "crosstalkBand": ("⅓-octave crosstalk", "dB", 1, False),
+                        "crosstalkFull": ("Selective crosstalk", "dB", 1, False)}}
 XTALK_DB, XTALK_FULL_DB = -20.0, 0.0                     # app.dacsource: the two levels re L1 a DAC's crosstalk is read at
 CHECK_PROCS = ("checks.", "turnback.", "path.")             # their readings are the checks' evidence
 
@@ -1401,7 +1401,7 @@ def _dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     _said_once(table)
     for f in figs:                                     # (its rows are steps by frequency or level: the table's rows)
         f["rows"] = sorted({i for i in (_match(table["axis"], x) for x in f.get("rows") or []) if i is not None})
-    # the record's other readings, procedure by procedure, as "Every reading" prints them (the checks' own are their
+    # the record's other readings, procedure by procedure, as "All results" prints them (the checks' own are their
     # evidence)
     named = {x: _part_name(x, tests, l1) for x in tests}
     rec = []
@@ -1471,9 +1471,9 @@ def _dac_sweep_views(res: Dict[str, Any], stimuli: List[Dict[str, Any]], l1: Opt
     time: a view whose series carry a level's code offers those levels; any other draws its one."""
     views = ((res.get("graph") or {}).get("views")) or {}
     # plain, distinct names: what each draws against what (never L1 or L2)
-    names = {"response": "Response", "thdn-frequency": "THD+N against frequency", "phase": "Interchannel phase",
-             "thdn-level": "THD+N against level", "thdn-level-db-re-l2-db": "THD+N against output",
-             "thdn-level-db-re-l1-dbv": "Residual in dBV", "thdn-level-db-sa-cd-dbc": "Harmonics against level, in dBc", "linearity-dbfs-db": "Gain non-linearity, against dBFS",
+    names = {"response": "Response", "thdn-frequency": "THD+N vs frequency", "phase": "Interchannel phase",
+             "thdn-level": "THD+N vs input level", "thdn-level-db-re-l2-db": "THD+N vs output level",
+             "thdn-level-db-re-l1-dbv": "THD+N level", "thdn-level-db-sa-cd-dbc": "Harmonics vs level, in dBc", "linearity-dbfs-db": "Gain non-linearity vs dBFS",
              "linearity": "Gain non-linearity", "crosstalk": f"Crosstalk at {_level_name(XTALK_DB, l1)}, through the low-pass",
              "methods": "Two methods compared", "clock": "Clock timing", "checks": "Path checks"}
     from . import dacviews as DV
@@ -1719,7 +1719,7 @@ def _dac_xtalk(res, by, levels, unverified, l1, tests) -> List[Dict[str, Any]]:
                 cl["where"] = "at " + _hz(got[0])
                 rows_full.append(got[0])
             per[lbl] = cl
-        figs.append(_figure("worstFull", "At the tone, worst · " + _level_name(XTALK_FULL_DB, l1), per, True, 4, rows_full))
+        figs.append(_figure("worstFull", "Selective crosstalk, worst · " + _level_name(XTALK_FULL_DB, l1), per, True, 4, rows_full))
     figs.append(_figure("frequencies", "Frequencies", {"LR": PR.cell(len(xs), str(len(xs)), "", "count", word=str(len(xs)))}, False, 5))
     figs[-1]["count"] = True
     return figs
@@ -1818,7 +1818,7 @@ def _dac_table(m: str, by: Dict[str, Any], levels: Any, unverified: bool, l1: Op
         rows.append(row)
         flags.append(said)
     numeric = list(range(1, len(head) - 1))
-    return {"title": "Every step", "head": head, "top": top, "numeric": numeric, "rows": rows, "flags": flags, "_have": have,
+    return {"title": "Sweep data", "head": head, "top": top, "numeric": numeric, "rows": rows, "flags": flags, "_have": have,
             # (the axis is each step's level as its code holds it: a PCM step's from the maximum input level, a DSD step's in
             # dB SA-CD; `said` names each in dBFS)
             "axis": xs, "said": [_level_name(x, l1) if m == "tvl" else _hz(x) for x in xs],

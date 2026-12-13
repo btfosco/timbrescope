@@ -524,7 +524,7 @@ def test_a_bound_s_card_says_in_plain_words_what_its_figure_is_with_its_sign():
     for f in p["figures"]:
         if f["card"] and any((c or {}).get("bound") for c in f["per"].values()):
             said = f.get("said") or {}
-            assert said.get("words") == "below what this reading can show" or said.get("reason"), (f["name"], said)
+            assert said.get("words") == "below noise floor" or said.get("reason"), (f["name"], said)
             seen += 1
     assert seen
     assert PR.STANDING_WORDS("a bound", None, ">", False) == "at least this" and PR.STANDING_WORDS("a bound", None, "<", False) == "at most this"

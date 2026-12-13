@@ -272,7 +272,7 @@ def test_what_every_step_says_alike_is_said_once_and_a_row_says_its_own_cause_an
 
 def test_a_dac_page_s_cards_and_views_are_named_for_what_they_are_and_never_l1_or_l2():
     names = [f["name"] for f in present("xtalk", rec("dx_xtalk")["results"])["figures"] if f["card"]]
-    assert any(n.startswith("Crosstalk, worst") for n in names) and any(n.startswith("At the tone") for n in names), names
+    assert any(n.startswith("Crosstalk, worst") for n in names) and any(n.startswith("Selective crosstalk") for n in names), names
     for name in ("dc_tvl", "dc_tvf", "dx_xtalk"):
         r = rec(name)
         p = present(r["meas"], r["results"])

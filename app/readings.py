@@ -1484,7 +1484,7 @@ def _csv_cells(row: list, n: int) -> list:
 
 
 def every_rows(view: dict) -> List[List[str]]:
-    """The readings table of a run's CSV: "Every reading" as the window opens it, one record a row: [reading, L, R,
+    """The readings table of a run's CSV: "All results" as the window opens it, one record a row: [reading, L, R,
     how it stands, table] (a figure of both channels under L, R empty; what is said once of many readings a row of its
     own; a crosstalk reading of a DAC by the channel that heard it, as the line above the table says)."""
     rows: List[List[str]] = []
@@ -1749,7 +1749,7 @@ def _csv_checks(view: dict) -> List[List[str]]:
 def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None, stimulus: Optional[dict] = None,
               view: Optional[dict] = None) -> None:
     """A run's CSV: its details (the recipe, step, round and levels it was measured at, for a recipe's step) and its
-    notices, every reading as the window's "Every reading" gives it, the page's own tables, its checks and their
+    notices, every reading as the window's "All results" gives it, the page's own tables, its checks and their
     evidence, then every point of its graphs at full precision; a digital run that played several tones, the spectrum on
     show at one of them after (stimulus: dacviews.csv_rows). Its words are its page's in the window (view: the run's
     page, app.runpage.page; made from its own record where not given); its numbers as they always were."""

@@ -294,7 +294,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "peak": E("view", "Off", "Peak hold", ("Off", "On"), "peak_hold"),
         "view": E("view", "Spectrum", "Graph", ("Spectrum", "Bands", "Waveform", "Residual", "X–Y", "Transfer", "Envelope", "Spectrogram"), "graph"),
         "sgFrame": E("analysis", 2048, "Spectrogram frame", (256, 512, 1024, 2048, 4096, 8192), "plot_spectrogram", "points"),
-        "fscale": E("view", "Log", "Spectrum's frequency axis", ("Log", "Linear"), "fscale"),
+        "fscale": E("view", "Log", "Frequency scale", ("Log", "Linear"), "fscale"),
         "rta": E("analysis", "3", "Octave resolution", ("1", "3", "6", "12"), "rta"),
         "rtaBase": E("analysis", "Base 10", "Octave base", ("Base 10", "Base 2"), "rta"),
         "scopeMs": E("analysis", "Auto", "Time span", ("Auto", 1, 2, 5, 10, 20, 50, 100, 200, 500), "scope", "ms"),
@@ -379,7 +379,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "density": E("view", "Off", "Spectral density", ("Off", "On"), "noise_density"),
         "rtaBase": E("analysis", "Base 10", "Octave base", ("Base 10", "Base 2"), "rta"),
         "view": E("view", "Spectrum", "Graph", ("Spectrum", "Bands", "Waveform", "Hum", "Spectrogram", "Envelope"), "graph"),
-        "fscale": E("view", "Log", "Spectrum's frequency axis", ("Log", "Linear"), "fscale"),
+        "fscale": E("view", "Log", "Frequency scale", ("Log", "Linear"), "fscale"),
         "rta": E("analysis", "3", "Octave resolution", ("1", "3", "6", "12"), "rta"),
         "panes": E("view", "None", "Second pane", ("None", "Spectrum", "Bands", "Waveform", "Hum", "Spectrogram"), "panes"),
         "peak": E("view", "Off", "Peak hold", ("Off", "On"), "peak_hold"),
@@ -470,7 +470,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "avg": E("run", 1, "Averages per step", (1, 2, 4, 8, 16), "st_avg"),
         "show": E("view", "THD+N", "Graph shows", ("THD+N", "Output level", "Linearity", "Noise", "Noise modulation", "Gain", "Harmonics", "Even and odd"), "st_show"),
         "dist": E("view", "dB", "Distortion in", ("dB", "%", "dBV"), "st_dist"),      # dBV: the residual as a level (AMH p.86)
-        "xAxis": E("view", "As set", "Drawn against", ("As set", "Generator level", "Output level", "Output volts", "Output watts"), "st_xaxis"),
+        "xAxis": E("view", "As set", "X-axis", ("As set", "Generator level", "Output level", "Output volts", "Output watts"), "st_xaxis"),
     },
     "imp": {
         "start": N("run", 10.0, "Start frequency", 1.0, 96000.0, "Hz", "fr_range"),

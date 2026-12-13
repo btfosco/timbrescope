@@ -88,7 +88,7 @@ def unsigned0(t: Any) -> str:
 
 
 def fig_text(c: Optional[Dict[str, Any]]) -> str:
-    """A figure's text with its unit, as its card and Every reading draw it (present.js figText)."""
+    """A figure's text with its unit, as its card and All results draw it (present.js figText)."""
     c = c or {}
     v = unsigned0(c.get("text") or "—")
     u = c.get("unit")
@@ -256,7 +256,7 @@ class Page:
             if f.get("note"):
                 how = (how + " · " if how else "") + _s(f["note"])
             rows.append(row + [how])
-        head = ["Card"] + [self.col_name(c) for c in cols] + ["How it stands"]
+        head = ["Measurement"] + [self.col_name(c) for c in cols] + ["Status"]
         return table("", head, rows, numeric=list(range(1, len(cols) + 1)), kind="cards")
 
     def card_figures(self) -> List[Dict[str, Any]]:
@@ -424,11 +424,11 @@ class Page:
                 rows.append([title])
                 rows += [[_s(x.get("name")), _s(x.get("run")) if x.get("run") is not None else "— (" + SH.public(x.get("why") or "not given") + ")"]
                          for x in part]
-        return table("The DAC, as this run played it", ["What", f"As run {self.rec['id']} played it"], rows, numeric=[], kind="played")
+        return table("The DAC, as this run played it", ["Type / parameter", f"As run {self.rec['id']} played it"], rows, numeric=[], kind="played")
 
     # -- every reading --------------------------------------------------------------------------------------------------
     def every(self, skip: Optional[set] = None) -> List[Dict[str, Any]]:
-        """Every reading as the window's "Every reading" opens it: a page of steps or tables, its figures (a row each),
+        """All results as the window's "All results" opens it: a page of steps or tables, its figures (a row each),
         then its steps or its tables, then a DAC run's other readings procedure by procedure; any other DAC run, its
         readings procedure by procedure; an analogue run of another page, its figures. skip: figures said already (the
         cards above, in the report) left out of the figures' table. A table of a DAC run's full record, procedure by
@@ -448,7 +448,7 @@ class Page:
         if self.p.get("source") == "dac" and self.p.get("record"):
             shared = [f"{self.w.shown(x.get('text'))} ({x.get('count')} readings)" for x in self.p.get("recordShared") or []]
             recs = self.record_tables(self.p.get("record") or [], self.p.get("recordShared") or [])
-            title = "The other readings, procedure by procedure" if self.tabled else "Every reading, procedure by procedure"
+            title = "The other readings, procedure by procedure" if self.tabled else "All results, procedure by procedure"
             if recs:
                 recs[0]["before"] = (["Applies to several readings:"] + shared if shared else []) + recs[0]["before"]
                 recs[0]["group"] = title
@@ -456,13 +456,13 @@ class Page:
         return out
 
     def readings_count(self) -> int:
-        """How many readings the run's full record holds, as the window's Every reading counts them: a DAC run's
+        """How many readings the run's full record holds, as the window's All results counts them: a DAC run's
         record a reading a row (a departure or a sub-row not counted), else its figures."""
         if self.p.get("source") == "dac" and self.p.get("record"):
             return sum(1 for sec in self.p.get("record") or [] for r in sec.get("rows") or [] if not _s(r[0]).startswith(" "))
         return len(self.p.get("figures") or [])
 
-    # the readings of an analogue Level & distortion run that the window gives in its cards' detail and Every reading's
+    # the readings of an analogue Level & distortion run that the window gives in its cards' detail and All results'
     # tiles but no figure of its presentation stands for: kept in a table of their own, in the page's words, so nothing
     # the run read is lost from the report or the CSV (a figure's own rows are its figure's, never said twice)
     _FIGURED = {"RMS level", "Gain", "THD", "THD+N", "SNR", "SINAD", "ENOB", "Polarity", "Crest factor", "Wideband RMS",
@@ -488,7 +488,7 @@ class Page:
             return None
         two = [r for r in keep if len(r) == 3]
         numeric = [i for i in (1, 2) if two and all(not text(r[i]).strip() or is_figure(text(r[i]).strip()) for r in two)]
-        return table("The run's other readings", ["Reading", "L", "R"], keep, numeric=numeric, kind="record",
+        return table("The run's other readings", ["Result", "L", "R"], keep, numeric=numeric, kind="record",
                      before=["What the cards' detail shows beside the figures above."])
 
     def figure_tables(self, skip: Optional[set] = None) -> List[Dict[str, Any]]:
@@ -502,7 +502,7 @@ class Page:
         for t in out[1:]:                              # (one title over the figures' tables, as the window's: its name kept)
             t["hideTitle"] = True
         if out:
-            out[0]["group"] = "Every reading"
+            out[0]["group"] = "All results"
         return out
 
     def figures_table(self, figs: List[Dict[str, Any]], cols: List[str]) -> Dict[str, Any]:
@@ -540,9 +540,9 @@ class Page:
             figure = [span(fig_text(per[ks[0]]) + ("" if f.get("count") else f" ({ks[0]})"), n)] if one else cells
             rows.append([_s(f.get("name"))] + figure + extra)
         if compact:
-            head = ["Reading"] + [self.col_name(c) for c in cols] + ["How it stands"]
+            head = ["Result"] + [self.col_name(c) for c in cols] + ["Status"]
         else:
-            head = ["Reading"] + [self.col_name(c) for c in cols] + ["Read at", "How it stands", "Why"]
+            head = ["Result"] + [self.col_name(c) for c in cols] + ["Read at", "Status", "Why"]
             used = [any(_s(r[-3 + i]).strip() for r in rows) for i in range(3)]
             head = head[:n + 1] + [h for h, u in zip(head[n + 1:], used) if u]
             rows = [r[:len(r) - 3] + [x for x, u in zip(r[-3:], used) if u] for r in rows]
@@ -580,7 +580,7 @@ class Page:
         """present.js stepsHtml: every step a row, as played; a note every row says and the notes neighbouring rows say
         once above it, the key to its marks under it."""
         t = self.p.get("steps") or {}
-        title = _s(t.get("title") or "Every step")
+        title = _s(t.get("title") or "Sweep data")
         before = []
         if t.get("allRows"):
             before.append(f"{title}: " + self.w.said("; ".join(t["allRows"])))

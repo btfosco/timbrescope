@@ -272,8 +272,8 @@ def _noise(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     if isinstance(w, dict) and _ok(w.get("highestSideLobeDb")):
         # the window's four costs at the length in use (tiles.js QA.windowCostsSaid's words)
         bins = lambda b: f"{float(b):g} bins" if _ok(b) else DASH                      # noqa: E731
-        detail.append(["The window's costs", f"highest side lobe {_m(w['highestSideLobeDb'], 1)} dB · main lobe {bins(w.get('mainLobeBins'))} wide"
-                       f" · noise bandwidth {bins(w.get('enbwBins'))} · worst error between bins "
+        detail.append(["The window's costs", f"peak sidelobe level {_m(w['highestSideLobeDb'], 1)} dB · main lobe {bins(w.get('mainLobeBins'))} wide"
+                       f" · ENBW {bins(w.get('enbwBins'))} · worst error between bins "
                        + (f"{_m(w['betweenBinsDb'], 2)} dB" if _ok(w.get("betweenBinsDb")) else DASH)])
     if _ok(res.get("effectiveAverages")):
         from . import readings as RD
@@ -281,7 +281,7 @@ def _noise(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                                                      res.get("blocksAveraged") or res.get("averages"))])
     figs.append(_fig("noise", name, per, True, 1, detail=detail, graded=True))
 
-    # how far above the analyzer's own, in Every reading: a signed figure, or why there is none (never a standing of
+    # how far above the analyzer's own, in All results: a signed figure, or why there is none (never a standing of
     # another weighting); the card says it in the noise card's own words
     per = {}
     for c in "LR":
@@ -381,7 +381,7 @@ def _noise(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                      + ([["Where a dash", "the lines' skirts through this window cover the band: a window with lower side lobes reads it"]]
                         if any((C.get(c) or {}).get("hissCovered") for c in "LR") else [])))
     # the noise's density at 1 kHz, printed no finer than it is known (referred to the device's input with an external
-    # gain typed, the output's beside it); at 100 Hz and 10 kHz in "Every reading"
+    # gain typed, the output's beside it); at 100 Hz and 10 kHz in "All results"
     for i, (k, card) in enumerate((("1000", True), ("100", False), ("10000", False))):
         per = {}
         for c in "LR":
@@ -909,7 +909,7 @@ def _imd_sweep(res, figs, tables, per) -> Dict[str, Any]:
         r.append("; ".join(note))
         rows.append(r)
         flags.append(note)
-    table = {"id": "steps", "title": "Every step" + ("" if across else ", by the level at the device's input"),
+    table = {"id": "steps", "title": "Sweep data" + ("" if across else ", by the level at the device's input"),
              "head": ["Tones" if across else "Level"] + ["L", "R"] * len(keys) + ["Note"],
              "top": [["", 1]] + [[{"imd": "IMD", "d2": "d2", "d3": "d3"}[k], 2] for k in keys] + [["", 1]],
              "numeric": list(range(1, 1 + 2 * len(keys))), "rows": rows, "empty": "No step was read."}
@@ -1110,7 +1110,7 @@ def _trend(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         figs.append(_fig("dcSpan", "DC, highest less lowest", per("dc", lambda x, c: PR.cell(float(x["span"]) * 1e3, _m(float(x["span"]) * 1e3, 3), "mV", "dc", standing="measured")
                                                                    if _ok(x.get("span")) else dash("no reading")), False, 8,
                          detail=[["Note", "the inputs are AC-coupled: only a change shows"]]))
-    # each quantity's statistics, channel by channel: one row each in "Every reading"
+    # each quantity's statistics, channel by channel: one row each in "All results"
     o = 20
     for k, name, unit, dp in TREND_Q:
         if (k == "thdn" and not tone) or (hand and k in ("hz", "dc")):
@@ -1443,7 +1443,7 @@ def dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             if f"stab:{int(r[0]) - 1}" in broke:
                 r[-1] = "; ".join(x for x in (r[-1], "a dropout in its record") if x)
     if m in PR.DAC_ONLY:
-        # at most four cards, those the run read first; one the run read past them is a figure of Every reading
+        # at most four cards, those the run read first; one the run read past them is a figure of All results
         for f in [f for f in figs if f["card"] and any((x or {}).get("value") is not None or (x or {}).get("standing") == "withheld"
                                                        for x in (f.get("per") or {}).values())][CARDS_MOST:]:
             f["card"] = False
@@ -1729,7 +1729,7 @@ def _dac_readings(res: Dict[str, Any], out: Dict[str, Any]) -> List[Dict[str, An
 # == the four pages only a DAC plays: Noise modulation, Out of band, Low-level signals, J-test and jitter ===================
 # Their cards are readings the run stored (DAC_FIGS above), each said where it was read (WHERE: the band, the tone or the
 # frequency its own notes or label give); what they read band by band, tone by tone or line by line is a table a family
-# of keys, a row a key's suffix (FAMILY_TABLES); every other reading stays in "Every reading", procedure by procedure.
+# of keys, a row a key's suffix (FAMILY_TABLES); every other reading stays in "All results", procedure by procedure.
 
 def _suffix_hz(s: str) -> Optional[float]:
     """A key's suffix as the frequency it names ("12500", "31.5", "12k5"): None where it names none."""
@@ -1938,7 +1938,7 @@ def _time_text(ns: float, bound: Optional[str]) -> str:
 
 
 def _cell_standing(r: Dict[str, Any]) -> str:
-    """How a reading stands where it is more than measured, as "Every reading" says it: its standing's word and the
+    """How a reading stands where it is more than measured, as "All results" says it: its standing's word and the
     range it lies in ("limited by the test signal; between −115 and −88.3 dBc"); '' for a plain reading or a bound,
     whose sign says it."""
     c = PR._dac_cell(r, None, False)
@@ -2507,8 +2507,8 @@ def notices(m: str, table: Dict[str, Any], checks: List[Dict[str, Any]], p: Dict
     if p.get("source") == "dac":
         out = PR._notices(table, checks, names, p.get("figures") or [], again, res)
         # the readings the characterisation leaves unjudged: one definition, counted from the rows that say so, each
-        # reading of the record once (its row in Every reading, both channels together), the same in the notice, the
-        # flags, the checks' row of the analyzer's share and its evidence, and Every reading's shared note
+        # reading of the record once (its row in All results, both channels together), the same in the notice, the
+        # flags, the checks' row of the analyzer's share and its evidence, and All results' shared note
         unjudged = []
         for sec in p.get("record") or []:
             for r in sec.get("rows") or []:
@@ -2611,7 +2611,7 @@ CARD_TOPICS = {
                        "detector and band."),
     "card_hum": ("Hum", "The mains and its multiples summed through the run's weighting, each line read where it stands "
                  "clear of the noise round it, the noise under it taken off, and its share of the noise. Mains hum, line "
-                 "by line, under Every reading lists each line unweighted."),
+                 "by line, under All results lists each line unweighted."),
     "card_hum_line": ("Largest mains line", "The strongest single line of the mains or its first multiples, unweighted, "
                       "where it stands, and how far it stands over the noise round it. Hum at the other mains frequency is "
                       "reported separately and left out of this reading."),
@@ -2635,10 +2635,10 @@ CARD_TOPICS = {
     "card_offset": ("DC at the analyzer's inputs", "The DC the analyzer's own inputs read. They are AC-coupled, so a "
                     "device's DC does not show here."),
     "card_imd": ("Intermodulation", "The intermodulation products against the reference the standard names, every order "
-                 "read summed as the card's Detail says, in dB and per cent. Each product is a row under Every reading."),
+                 "read summed as the card's Detail says, in dB and per cent. Each product is a row under All results."),
     "card_imd_dim": ("DIM's nine products", "DIM (TIM) plays a square wave with a sine on it; the nine products the standard "
                      "names are read against the sine, and the card counts those that stand clear of the floor, the "
-                     "largest named. Each is a row under Every reading."),
+                     "largest named. Each is a row under All results."),
     "card_imd_orders": ("An order's products", "The products of one order against the reference tone: d2 the first pair "
                         "beside it, d3 the second. Under the noise, the bound it lies below; not read, why."),
     "card_imd_higher": ("Higher orders", "The largest of the orders above the third that stands clear of the floor, and which "
@@ -2650,7 +2650,7 @@ CARD_TOPICS = {
     "card_imd_level": ("Level, peak as a sine", "The output level given as the sine with the same peak, in watts into the "
                        "load the run named or else in dBV. A two-tone or multitone signal is set by its peak."),
     "card_mt": ("Multitone TD+N", "Distortion and noise read in the gaps between the multitone's tones, against the tones. "
-                "Each gap is a row under Every reading."),
+                "Each gap is a row under All results."),
     "card_mt_orders": ("Even and odd orders", "The products alone in the gaps where even orders land, and where odd ones "
                        "do, the noise taken off. Together they are the distortion of TD+N."),
     "card_mt_noise": ("Noise with the tones playing", "The noise read between the products while the tones play, against "
@@ -2663,9 +2663,9 @@ CARD_TOPICS = {
                      "device is over the multitone's band."),
     "card_npr": ("Noise power ratio", "Pink noise with three notches: the noise beside a notch against what the device "
                  "fills it with, higher cleaner. The worst notch, the most filled, is the card's; where a line fills it the "
-                 "figure is only what the ratio is at least. Each notch is a row under Every reading."),
+                 "figure is only what the ratio is at least. Each notch is a row under All results."),
     "card_imd_sweep": ("IMD over a sweep", "IMD read at each step of a sweep over level or frequency, the worst "
-                       "and the best of them and where. Each step is a row under Every reading."),
+                       "and the best of them and where. Each step is a row under All results."),
     "card_imd_at1": ("Output where IMD reaches 1 %", "The device's output level, as the sine with the same peak, at which "
                      "IMD first rises through 1 %, refined between the steps either side where the sweep did so."),
     "card_trend_level": ("The level over time", "The level read at each reading: its change from the first to the last, "
@@ -2679,7 +2679,7 @@ CARD_TOPICS = {
     "card_trend_dc": ("DC over time", "How far the DC at the analyzer's inputs moved over the readings. The inputs are "
                       "AC-coupled, so only a change shows."),
     "card_trend_stats": ("A statistic over the readings", "One figure of a quantity over every reading of the run, each "
-                         "channel's own. Each reading is a row under Every reading."),
+                         "channel's own. Each reading is a row under All results."),
     "card_trend_glitch": ("Glitches", "Clicks and dropouts counted in every block read, not only those kept as readings."),
     "card_trend_points": ("Readings", "How many readings the run kept: over how long and how far apart, or, taken by hand, "
                           "against what was changed between them."),
@@ -2687,27 +2687,27 @@ CARD_TOPICS = {
                       "weighting in the band, and how far it stands above the analyzer's own. On codes of exactly zero, "
                       "the same reading: a DAC that mutes reads lower there."),
     "card_dac_mains": ("Mains hum on a DAC's output", "The mains and its multiples on the DAC's output while it plays "
-                       "digital zero, each line a row under Every reading."),
+                       "digital zero, each line a row under All results."),
     "card_dac_own": ("Above the analyzer's own", "How far the idle noise stands above the analyzer's own noise, from its "
                      "characterisation for these inputs. Under 9.5 dB part of what is read is the analyzer's."),
     "card_dac_ownnoise": ("The DAC's own noise", "The noise of the DAC's output with the signal's own dither taken out, at "
                           "digital zero and under a −60 dBFS tone."),
     "card_dac_diff": ("Difference-frequency distortion", "Two tones of 18 and 20 kHz at equal level: the level in 500 Hz "
                       "bands at 2, 16 and 22 kHz, where the difference products fall, summed against the level in the same "
-                      "band at the 18 kHz tone. Each band is a row under Every reading."),
+                      "band at the 18 kHz tone. Each band is a row under All results."),
     "card_dac_mod": ("Modulation distortion", "41 Hz and 7.993 kHz at four to one: the level in 40 Hz bands at the two "
                      "sidebands, 7.952 and 8.034 kHz, summed against the level in the same band at the 7.993 kHz tone."),
     "card_dac_pairs": ("A pair's products", "Every product of the pair over the noise, summed against its tones. Each "
-                       "product is a row under Every reading."),
+                       "product is a row under All results."),
     "card_dac_multi": ("Multitone on a DAC", "What lies between the multitone's tones against them, and the worst single "
                        "gap."),
     "card_dac_phase": ("Phase and delay", "The phase's largest departure from a straight line over the band, and how much "
                        "the group delay varies across it."),
     "card_dac_gain": ("Gain stability", "How far the DAC's gain moved over the run, the tone read again and again. Each "
-                      "reading is a row under Every reading."),
+                      "reading is a row under All results."),
     "card_nmod_sig": ("Signal modulation noise", "A tone at 0.4999 of the upper band-edge (near 10 kHz for a 20 kHz band) at 5 dB under full scale; the output "
                       "rectified and read in third-octave bands from 50 to 500 Hz, each against the tone's own level. The "
-                      "card is the loudest band, and where it is; each band is a row under Every reading."),
+                      "card is the loudest band, and where it is; each band is a row under All results."),
     "card_nmod_low": ("Low-level noise modulation", "A 41 Hz tone stepped down 10 dB at a time from 40 dB under the maximum "
                       "input level until it is under the idle noise; the noise read in 100 Hz bands from 200 Hz up, and in "
                       "each band its highest level less its lowest. Beside it, what steady noise alone would show at the "
@@ -2716,14 +2716,14 @@ CARD_TOPICS = {
                        "the capture reads, in dBV. The card says the band it was summed over."),
     "card_out_images": ("Image products", "Tones stepped across the band at 20 dB under the maximum input level; for each, "
                         "everything above the band against a 997 Hz reference at the same level. The card is the worst tone; "
-                        "each tone is a row under Every reading."),
+                        "each tone is a row under All results."),
     "card_out_wide": ("Above the band, a high tone", "One high tone near the band's top, seen as far as the capture reads: "
                       "its largest image and its largest harmonic there, each against the tone, and where."),
     "card_out_filter": ("The reconstruction filter", "Read from noise played in step and from the stepped tones' images: "
                         "where the pass band ends, how far the stop band cuts at least, and the ripple in between."),
     "card_out_compression": ("Compression at full scale", "A full-scale tone stepped across the band, each read against the "
                              "same tone 20 dB lower: how far the full-scale one falls short, and its image. Each tone is a "
-                             "row under Every reading."),
+                             "row under All results."),
     "card_out_overload": ("Output 3 dB over the maximum", "A tone asked for 3 dB over the maximum input level: the output "
                           "level that comes back. Where the maximum input level is full scale itself it can't be played."),
     "card_out_peaks": ("Intersample peaks (ISP)", "Tones at fractions of the rate whose peaks fall between samples, read "
@@ -2734,16 +2734,16 @@ CARD_TOPICS = {
                       "LSB RMS, noise included."),
     "card_low_stair": ("The staircase", "A slow staircase of the smallest steps, one LSB at a time: each rise read, the "
                        "least of them, and the largest step's error against a straight line through every step. Each step "
-                       "is a row under Every reading."),
+                       "is a row under All results."),
     "card_low_offset": ("The tone on an offset", "A small tone moved along the codes by a DC offset: its level, distortion "
-                        "and noise at each offset, and how far each moves across them. Each offset is a row under Every "
-                        "reading."),
+                        "and noise at each offset, and how far each moves across them. Each offset is a row under All "
+                        "results."),
     "card_low_idle": ("Idle tones", "A slow sweep of offsets with almost no signal, the sweep filtered off and what is left "
                       "searched for lines over the floor, for a waveform unlike noise and for a repeating pattern."),
     "card_low_trunc": ("Truncation", "A low dithered tone averaged in step: the lines related to it, harmonics and their "
                        "aliases, each seen over the noise. A DAC that drops low bits adds such lines."),
     "card_jt_jtest": ("The J-test", "A tone at a quarter of the rate with a low-bit square wave under it: the lines beside "
-                      "the tone, the signal's own taken off, each a row under Every reading. Its control plays the tone "
+                      "the tone, the signal's own taken off, each a row under All results. Its control plays the tone "
                       "without the square wave, so a line in both is not caused by the bit pattern. Over USB this shows bit "
                       "activity coupling into the analogue side, not cable jitter."),
     "card_jt_jitter": ("Sidebands and skirts as jitter", "A high tone and a middle one: a sideband pair is called jitter "

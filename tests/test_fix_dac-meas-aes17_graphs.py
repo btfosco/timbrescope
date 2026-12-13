@@ -58,7 +58,7 @@ def test_a_bound_and_a_clock_rejected_point_are_a_bound_and_a_gap_in_the_graph_a
     assert s["y"][1] == pytest.approx(-50.0) and s.get("bounds") == [None, "<", None], s
     # the CSV: the bound's sign beside its point, the gap empty
     rows = DV.csv_rows(res)
-    i = next(k for k, r in enumerate(rows) if r[:2] == ["series", "THD+N against frequency"])
+    i = next(k for k, r in enumerate(rows) if r[:2] == ["series", "THD+N vs frequency"])
     assert rows[i + 1] == ["Hz", "dB", "bound"]
     assert rows[i + 2][2] == "" and rows[i + 3][2] == "<" and rows[i + 4][1] == "", rows[i + 1:i + 5]
 

@@ -664,10 +664,10 @@
       }
       await click('#graph [data-set="fr.view"][data-v="Gain"]');
       await until('gain again', () => QA.graph.model() && QA.graph.model().title === 'Gain');
-      // THD from the sweep: a row of Every reading, in dB (since 0.15.0 the page is its run's presentation; none found,
+      // THD from the sweep: a row of All results, in dB (since 0.15.0 the page is its run's presentation; none found,
       // "<" and the floor with why, is tests/test_present_analog.py's)
-      if (!$('#tiles section.detail[aria-label="Every reading"]')) await click('#tiles [data-act="present-detail"][data-fig="*"]');
-      const row = await until('THD from the sweep, in dB', () => $$('#tiles section.detail[aria-label="Every reading"] tbody tr').find((e) => /^THD from the sweep, at 1 kHz/.test(e.textContent.trim()) && /dB/.test(e.textContent)));
+      if (!$('#tiles section.detail[aria-label="All results"]')) await click('#tiles [data-act="present-detail"][data-fig="*"]');
+      const row = await until('THD from the sweep, in dB', () => $$('#tiles section.detail[aria-label="All results"] tbody tr').find((e) => /^THD from the sweep, at 1 kHz/.test(e.textContent.trim()) && /dB/.test(e.textContent)));
       await click('#tiles [data-act="present-detail"][data-fig="*"]');
       return r.results.summary + ' · ' + row.textContent.replace(/\s+/g, ' ').trim().slice(0, 60);
     });
@@ -711,7 +711,7 @@
       await choose('select[data-set="tvf.settle"]', 'null');
       await until('settings', () => QA.settings().tvf.fft === 8192 && QA.settings().tvf.settle === null && QA.settings().tvf.pts === '1');
       const r = await runOnce('tvf', 120000);
-      // every step a row of the page's one table of steps (Every step), each row picking its step's preview
+      // every step a row of the page's one table of steps (Sweep data), each row picking its step's preview
       await click('#tiles [data-act="present-detail"][data-fig="#steps"]');
       await until('the steps table', () => $$('#tiles .dt.steps tbody tr[data-act="step-pick"]').length === r.results.steps.length);
       // a step's preview: click the first, then Next, then close it
@@ -2199,7 +2199,7 @@
     });
     // the four pages only the analyzer's generator plays, each with a run on show (CMRR's made here: the sequence makes
     // none, its rewiring continued as a script continues it): drawn from their run's presentation, never the old tiles;
-    // every card's name with its hover line; Every reading opened, a row for every figure; then at the two sizes
+    // every card's name with its hover line; All results opened, a row for every figure; then at the two sizes
     def(ANALOGUE_TITLE, async () => {
       const said = [];
       for (const pg of ANALOGUE_PAGES) {
@@ -2213,11 +2213,11 @@
         const names = $$('#tiles .pc .pc-name');
         if (!names.length || names.some((n) => !n.getAttribute('data-tip'))) throw new Error(pg + ': ' + names.length + ' cards, one with no hover line');
         await click('[data-act="present-detail"][data-fig="*"]');
-        const box = await until('every reading on ' + pg, () => $('#tiles section.detail[aria-label="Every reading"]'));
+        const box = await until('every reading on ' + pg, () => $('#tiles section.detail[aria-label="All results"]'));
         const rows = box.querySelectorAll('table.every tbody tr').length;
         if (rows !== (p.figures || []).length) throw new Error(pg + ': every reading shows ' + rows + ' rows of ' + (p.figures || []).length + ' figures');
         await click('[data-act="present-detail"][data-fig="*"]');
-        await until('every reading closed on ' + pg, () => !$('#tiles section.detail[aria-label="Every reading"]'));
+        await until('every reading closed on ' + pg, () => !$('#tiles section.detail[aria-label="All results"]'));
         said.push(pg + ': ' + names.length + ' cards, ' + rows + ' readings, ' + await readAtSizes(pg));
       }
       return said.join(' · ');
@@ -2325,7 +2325,7 @@
   // what each of the check page's controls opens, seen once it is clicked
   const DAC_OPENS = { '#tiles .cs-summary [data-act="present-check"]': '#tiles .cs-summary .ck-ev', '[data-act="present-checks"]': '#tiles .checks .ck-grid',
     '#tiles .pc [data-act="present-detail"]': '#tiles section.detail[aria-label^="Detail of"]',
-    '#tiles [data-act="present-detail"][data-fig="*"]': '#tiles section.detail[aria-label="Every reading"]' };
+    '#tiles [data-act="present-detail"][data-fig="*"]': '#tiles section.detail[aria-label="All results"]' };
   // (Square & triangle, Maximum output, Switching transients, the Signal generator and Wow & flutter: an analogue run's
   // alone, read by every page's readings with the run the sequence made of each on show, opened as the four's are)
   const ANALOG2_PAGES = ['wave', 'maxout', 'pop', 'gen', 'wf'];

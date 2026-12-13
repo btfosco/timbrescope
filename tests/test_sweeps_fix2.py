@@ -175,7 +175,7 @@ def test_only_crosstalk_rows_carry_a_direction_and_the_csv_keeps_l_and_r(tmp_pat
     p = present("xtalk", r["results"])
     ways = [s for s in p["record"] if s.get("ways")]
     plain = [s for s in p["record"] if not s.get("ways")]
-    assert ways and all(re.match(r"(Crosstalk|In a third octave|At the tone|\s*departs from)", row[0]) for s in ways for row in s["rows"]), ways
+    assert ways and all(re.match(r"(Crosstalk|⅓-octave crosstalk|Selective crosstalk|\s*departs from)", row[0]) for s in ways for row in s["rows"]), ways
     assert plain and not any(row[0].startswith("Crosstalk") for s in plain for row in s["rows"])
     r["id"] = "r0001"
     f = tmp_path / "x.csv"

@@ -535,7 +535,7 @@
       [0, Math.floor(k / 4), Math.floor(k / 2), k - 1].forEach((j) => parts.push({ t: m(times[j], burst ? 1 : 2) + unit + ': ' + m(d.db[j][i], 1) + ' dB', color: chColor(c) }));
       return { x: d.f[i], parts };
     };
-    M.title = burst ? 'Burst decay' : 'Waterfall';
+    M.title = burst ? 'Burst decay' : 'Waterfall (CSD)';
     M.hint = 'dB against the first slice · each later slice ' + m(drop, drop % 1 ? 2 : 1) + ' dB lower · ' + (c === 'L' ? (res.reference === 'Right input' ? 'L over R' : 'left channel') : 'right channel');
     // each trace counts from where its own response arrives; L over R from where the signal reaches IN R where the
     // device's own delay wasn't found; a run kept before the zeros were per channel from the impulse response's time 0
@@ -571,7 +571,7 @@
       chans.forEach((c) => parts.push({ t: c + ' THD ' + (ok(H[c].thd[i]) ? m(H[c].thd[i], 1) : '—') + ' · H2 ' + (ok(H[c].h2[i]) ? m(H[c].h2[i], 1) : '—') + ' · H3 ' + (ok(H[c].h3[i]) ? m(H[c].h3[i], 1) : '—'), color: chColor(c) }));
       return { x: f[i], parts };
     };
-    M.title = 'Harmonics against frequency';
+    M.title = 'Harmonics vs frequency';
     M.hint = 'dB against the fundamental, from the one log sweep · at the frequency driven';
     M.chip = 'Solid: THD (H2–H5) · dashed H2 · dotted H3 · faint H4, H5 · grey: the floor · a harmonic above the sweep’s top isn’t read';
     return M;
@@ -1003,7 +1003,7 @@
       return { x: okey ? xOf(r, c0) : r[xkey], parts };
     };
     const ext = tvf && res.outside;                    // the tones came from outside: no generator to measure against
-    M.title = (ext && S.show === 'Gain' ? 'Response' : sh.title) + ' against ' + (tvf ? 'frequency' : drv ? (drv.unit === 'W' ? 'output power' : 'output level') : okey ? 'output level' : 'level');
+    M.title = (ext && S.show === 'Gain' ? 'Response' : sh.title) + ' vs ' + (tvf ? 'frequency' : drv ? (drv.unit === 'W' ? 'output power' : 'output level') : okey ? 'output level' : 'level');
     M.hint = (pct ? 'percent of the tone, log' : ext && S.show === 'Gain' ? 'dB against the tone at ' + QA.hzShort(res.outside.ref ? res.outside.ref.hz : 1000) : sh.hint) + (ext ? ' · log frequency · the tones of an outside source' : tvf ? ' · log frequency · ' + (res.drive ? res.drive.text + ' at 1 kHz' : m(res.level, 1) + ' dBV') : ' · ' + QA.hzShort(res.freq) + (drv ? ' · log ' + (drv.unit === 'W' ? 'watts' : 'volts') : ''));
     // the grey dots are named only when the run has them (an outside source's run, or one with the floor trace off, has none)
     const dots = rows.some((r) => chans.some((c) => r[c] && (ok(r[c].floor) || ok(r[c].floorLevel))));
@@ -1199,7 +1199,7 @@
       chans.forEach((c) => { if (chOn(c)) parts.push({ t: c + ' ' + (ok(g[c].cmrr[i]) ? m(g[c].cmrr[i], ok((g[c].dp || [])[i]) ? g[c].dp[i] : 1) + ' dB' : 'more than ' + m(Math.floor(g[c].floor[i] + 1e-9), 0) + ' dB') + ' · gain ' + sg(g[c].gainDiff[i], 2) + ' dB across the legs', color: chColor(c) }); });
       return { x: f[i], parts };
     };
-    M.title = 'Common-mode rejection against frequency';
+    M.title = 'Common-mode rejection vs frequency';
     M.hint = 'dB: how much less comes out for a voltage on both legs than for the same across them · higher is better · log frequency';
     M.chip = 'Solid: CMRR · dotted: the most the floor lets it read' + (res.cmDriveDb ? ' · one generator leg carries ' + m(-res.cmDriveDb, 0) + ' dB less than the pair: allowed for' : '');
     return M;
@@ -1225,7 +1225,7 @@
       chans.forEach((c) => { if (chOn(c)) parts.push({ t: c + ' up ' + (ok(g[c].up[i]) ? sg(g[c].up[i] * k, 2) : '—') + ' · down ' + (ok(g[c].down[i]) ? sg(g[c].down[i] * k, 2) : '—') + (k > 1 ? ' ppm' : ' %'), color: chColor(c) }); });
       return { x: g.x[i], parts };
     };
-    M.title = 'Transfer curve: departure from a straight line';
+    M.title = 'Transfer characteristic: departure from a straight line';
     M.hint = unit + ' against the tone’s own value · solid: the wave going up, dashed: coming down · ' + QA.hzShort(res.fundamentalHz);
     M.chip = 'Flat at zero: linear · ends bending inward: compression · a kink at the middle: crossover · the two halves apart: distortion that depends on direction or time';
     return M;
@@ -1279,7 +1279,7 @@
       series.forEach((s) => { if (s[0] === 'B' || chOn(s[0])) parts.push({ t: (s[0] === 'B' ? 'R−L ' : s[0] + ' ') + (ok(s[1][i]) ? (bal ? sg(s[1][i], 3) : m(s[1][i] * k, { level: 3, thdn: 1, thd: 1, hz: 3, dc: 3 }[key])) + ' ' + unit : '—'), color: s[0] === 'B' ? '--accent' : chColor(s[0]) }); });
       return { x: xs[i], parts };
     };
-    M.title = (bal ? 'Balance, right less left' : { level: 'Level', thdn: 'THD+N', thd: 'THD', hz: 'Frequency of the largest tone', dc: 'DC at the input' }[key]) + ' against ' + (H ? H.what.charAt(0).toLowerCase() + H.what.slice(1) : 'time');
+    M.title = (bal ? 'Balance, right less left' : { level: 'Level', thdn: 'THD+N', thd: 'THD', hz: 'Frequency of the largest tone', dc: 'DC at the input' }[key]) + ' vs ' + (H ? H.what.charAt(0).toLowerCase() + H.what.slice(1) : 'time');
     M.hint = unit + ' · ' + (res.signal === 'Tone' ? QA.hzShort(res.freq) + ' at ' + m(res.level, 1) + ' dBV' + (H ? ', playing for each reading' : ', playing throughout') : 'listening, nothing played');
     // (a run stopped early says so once, in its checks line: never again here)
     M.chip = H ? res.points + (res.points === 1 ? ' reading' : ' readings') + ' by hand' + (H.numeric ? '' : ' · the entries are names: placed by reading, listed under the graph')
@@ -1307,7 +1307,7 @@
       chans.forEach((c) => { if (chOn(c)) parts.push({ t: c + ' ' + (ok(g[c][key][i]) ? m(g[c][key][i] * k, { level: 3, thdn: 1, thd: 1, hz: 3, dc: 3 }[key]) + ' ' + unit : '—'), color: chColor(c) }); });
       return { x: g.t[i] / div, parts };
     };
-    M.title = { level: 'Level', thdn: 'THD+N', thd: 'THD', hz: 'Frequency of the largest tone', dc: 'DC at the input' }[key] + ' against time';
+    M.title = { level: 'Level', thdn: 'THD+N', thd: 'THD', hz: 'Frequency of the largest tone', dc: 'DC at the input' }[key] + ' vs time';
     M.hint = unit + ' · ' + (res.signal === 'Tone' ? QA.hzShort(res.freq) + ' at ' + m(res.level, 1) + ' dBV, playing throughout' : 'listening, nothing played');
     M.chip = res.points + ' readings, ' + (res.every ? 'one every ' + res.every + ' s' : 'every block') + ' of ' + QA.kpts(res.fft) + ' points';
     return M;
@@ -1348,7 +1348,7 @@
         chans.forEach((c) => { const x = p[c]; if (x && chOn(c)) parts.push({ t: c + ' ' + (ok(x.dbv) ? (bnd(x) === 'none' ? 'over the target at every level' : { eq: '', le: 'at most ', ge: 'more than ' }[bnd(x)] + (res.loadOhms ? QA.wParts(x.watts).join(' ') : QA.vParts(x.volts).join(' ')) + ' · ' + m(x.dbv, 2) + ' dBV · ' + m(x.genDbv, 1) + ' dBV in') : 'not measured'), color: chColor(c) }); });
         return { x: p.f, parts };
       };
-      M.title = 'Maximum output against frequency';
+      M.title = 'Maximum output vs frequency';
       M.hint = 'dBV at the output where ' + res.metric + ' reaches ' + res.target + ' % · log frequency';
       // the chip names the kinds of unreached point drawn: at most (the gain fell first), more than (a limit stopped it)
       const kinds = {};
@@ -1375,7 +1375,7 @@
       chans.forEach((c) => { const o = r[c]; if (o && chOn(c)) parts.push({ t: c + ' ' + (res.loadOhms ? QA.wParts(o.watts).join(' ') : QA.vParts(o.volts).join(' ')) + ' · ' + res.metric + ' ' + (ok(o[key]) ? m(o[key], 1) + ' dB, ' + QA.pct(o[key]) : '—'), color: chColor(c) }); });
       return { x: r[c0].level, parts };
     };
-    M.title = res.metric + ' against output level: the search';
+    M.title = res.metric + ' vs output level: the search';
     M.hint = 'dB relative to the tone · ' + QA.hzShort(res.freq) + ' · dashed: the target, ' + res.target + ' %' + (pct ? '' : ' (' + m(res.targetDb, 1) + ' dB)');
     M.chip = rows.length + ' levels tried: up in 3 dB steps until the target is passed, then halving to 0.1 dB';
     return M;
@@ -1424,7 +1424,7 @@
       });
       return { x: head, parts };
     };
-    M.title = 'Crosstalk against frequency';
+    M.title = 'Crosstalk vs frequency';
     M.hint = 'dB, what the undriven channel hears against the driven one · log frequency';
     M.chip = 'Solid: crosstalk (blue L→R, orange R→L) · dotted: the floor under it' + (res.method === 'Sweep' ? ' · from one log sweep each way, 6 bands to the octave' : '');
     return M;
@@ -1463,7 +1463,7 @@
       });
       return { x: segs[i].hz, parts };
     };
-    M.title = 'Multitone distortion against frequency';
+    M.title = 'Multitone distortion vs frequency';
     M.hint = per ? 'dB against the tone in each band · each tone’s band, from the tone before it to the tone after, at the tone · log frequency'
       : 'dB against the tones’ total · each stretch between two tones, at its centre · log frequency';
     M.chip = (per ? 'Thin solid: all but the tones' + (humIn ? ', as IEC 60268-21 gives it' : ', the hum left out') + ' · ' : '') + 'Solid: the products, the noise taken off · dashed: even orders · dotted: odd orders · faint dots: the noise in the same ' + (per ? 'band' : 'stretch') + ' · a gap: under the noise, or beside a hum line';
@@ -1509,7 +1509,7 @@
       chans.forEach((c) => { const o = best[c]; if (o && chOn(c)) parts.push({ t: c + ' IMD ' + (isRange(o) ? dv(o.imd, 1) + ' to ' + dv(up(o.imdMax), 1) : ok(o.imd) ? dv(o.imd, 1) : o.imdNotGiven ? 'not given' : 'below the noise') + ' · d2 ' + (ok(o.d2) ? dv(o.d2, 1) : '—') + ' · d3 ' + (ok(o.d3) ? dv(o.d3, 1) : '—') + (ok(o.floorOff) ? ' · floor ' + dv(o.floorOff, 1) : ''), color: chColor(c) }); });
       return { x: xOf(best, c0), parts };
     };
-    M.title = res.std + ' IMD against ' + (across ? 'frequency' : d ? (d.unit === 'W' ? 'output power' : 'output level') : 'level');
+    M.title = res.std + ' IMD vs ' + (across ? 'frequency' : d ? (d.unit === 'W' ? 'output power' : 'output level') : 'level');
     M.hint = (pct ? 'percent of the reference tone, log' : 'dB against the reference tone') + (across ? ' · ' + (res.kind === 'Difference' ? 'the pair ' + QA.hzShort(res.f2 - res.f1) + ' apart, drawn at its centre' : 'the upper tone stepped, over ' + QA.hzShort(res.f1)) + ' · ' + m(res.level, 1) + ' dBV' : '') + (d ? ' · log ' + (d.unit === 'W' ? 'watts' : 'volts') : '');
     M.chip = 'Solid: IMD' + (ranged ? ', of the products seen · faint dash-dot: the most it can be with those under the noise' : '') + ' · dashed: d2 · dotted: d3 · ' + (rows.some((r) => chans.some((c) => r[c] && ok(r[c].floorOff))) ? 'grey dots: the noise in the products’ lobes, generator off · ' : '') + rows.length + (across ? ' frequencies' : ' levels') + (res.stopped ? ' · stopped: ' + res.stopped : '');
     return M;
@@ -1713,7 +1713,7 @@
       return { x: best.x, parts, fx };
     };
     const against = hz ? 'frequency' : G.unit === 's' ? 'time' : 'level';
-    M.title = info.label + ' against ' + against + ', so far';
+    M.title = info.label + ' vs ' + against + ', so far';
     M.hint = 'drawn as it is measured · ' + (hz ? 'log frequency' : G.unit === 's' ? 'seconds' : 'dBV at the generator');
     M.chip = G.points.length + ' point' + (G.points.length === 1 ? '' : 's') + (traces.length > 1 || traces[0] ? ' · ' + traces.map((tr, k) => tr + (k % 2 ? ' (dashed)' : '')).join(' · ') : '') + ' · the finished readings come when the run ends';
     return M;
@@ -2174,9 +2174,10 @@
     };
     // the view's plain name, as its selector names it (never "re L1"); the run's own title where the page has none
     const pv = QA.present && QA.present.of(page) ? ((QA.present.of(page).views || []).find((v) => v.id === name) || {}).name : '';
-    M.title = String(pv || V.title || name);
+    // (a title a run kept from before 0.24.0 says "against" where a graph's name now says "vs": as the list names it)
+    M.title = QA.termWords(String(pv || V.title || name)).replace(/ against /g, ' vs ');
     // (what is drawn up the page: a run whose y axis is named only "Level" draws the quantity its view is named for,
-    // "THD+N against level" its THD+N; a lower-cased first word, never a unit's: "dBFS against Hz", never "hz")
+    // "THD+N vs input level" its THD+N; a lower-cased first word, never a unit's: "dBFS vs Hz", never "hz")
     const yq = /^Level$/.test(String((V.y && V.y.label) || '')) && /^(THD\+N|THD|Gain linearity|Gain non-linearity|Crosstalk|Noise)\b/.exec(String(V.title || pv || '')) || null;
     const yWords = yq ? axisWords(Object.assign({}, V.y, { label: yq[1] }), yUnit) : axisWords(V.y, yUnit);
     M.hint = yWords + ' against ' + axisWords(V.x, xUnit).replace(/^[A-Z][a-z]+\b/, (w) => (/^(Hz|Ohm|dB)$/.test(w) ? w : w.toLowerCase())) + (log ? ' · log ' + (xUnit === 'Hz' ? 'frequency' : 'scale') : '');
@@ -2626,7 +2627,8 @@
     if (rdNote) legend.unshift(`<span class="reading-note" role="status" data-tip="The graph changes when it is in; the page stays usable">${esc(rdNote)}</span>`);
     let views = '';
     const gres = res && QA.isGeneric(res) ? res : null;
-    const seg = (key, opts) => `<div class="seg" role="group" aria-label="Graph">${opts.map((o) => `<button type="button" data-set="${page}.${key}" data-v="${esc(o)}" class="${S[key] === o ? 'on' : ''}" aria-pressed="${S[key] === o}">${esc(o)}</button>`).join('')}</div>`;
+    // (a view a setting holds, shown by the list of names' name for it; its stored value unchanged)
+    const seg = (key, opts) => `<div class="seg" role="group" aria-label="Graph">${opts.map((o) => `<button type="button" data-set="${page}.${key}" data-v="${esc(o)}" class="${S[key] === o ? 'on' : ''}" aria-pressed="${S[key] === o}">${esc(QA.termChoice(page, key, o))}</button>`).join('')}</div>`;
     // a DAC's generic result: its own views, whatever the page's setting offers
     if (gres && QA.present && QA.present.dac(page)) views = QA.present.viewSeg(page);
     else if (gres) { const on = dacViewOf(page, gres, S); views = dacViews(gres).length ? `<div class="seg" role="group" aria-label="Graph">${dacViews(gres).map((k) => `<button type="button" data-act="dac-view" data-v="${esc(k)}" class="${on === k ? 'on' : ''}" aria-pressed="${on === k}">${esc(gres.graph.views[k].title || k)}</button>`).join('')}</div>` : ''; }
@@ -2745,7 +2747,7 @@
       if (t && t.signal === 'Tone') return (QA.settings().trend || {}).show === 'THD' ? 'THD needs a harmonic above the noise: in every reading of this run they were all below it.' : 'THD+N needs the tone heard at the inputs: no reading of this run heard it.';
       return 'THD and THD+N need a tone playing: this run only listened.';
     }
-    if (page === 'imd' && v === 'Distortion against frequency') return 'Distortion against frequency is worked out from a multitone run made by this version of the app: press Run.';
+    if (page === 'imd' && v === 'Distortion against frequency') return 'Distortion vs frequency is worked out from a multitone run made by this version of the app: press Run.';
     if ((QA.isThd(page) || page === 'noise') && v === 'Envelope') return five ? 'This run was made by a version of the app that kept no envelope.' : 'The envelope is worked out from a run made by this version of the app: press Run.';
     if (page === 'tvf' && (QA.settings().tvf || {}).show === 'Phase') return 'Phase needs the analyzer’s own generator to measure against: the tones of this run came from an outside source.';
     if (page === 'maxout' && v === 'Burst waveform') return 'The burst waveform needs the Burst mode: choose it under Search and press Run.';

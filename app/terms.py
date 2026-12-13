@@ -165,6 +165,11 @@ def _put(new: str, m: "re.Match", text: str) -> str:
     name = _fill(new, m.groups())
     if m.end() < len(text):
         name = re.sub(r"\s*\([^()]*\)$", "", name)
+        # (a word the name now ends with that the words after it already say: "THD+N against output level" is
+        # "THD+N vs output level", never "… level level")
+        last = name.rsplit(" ", 1)[-1]
+        if " " in name and re.match(r"\s" + re.escape(last) + r"(?![\w-])", text[m.end():]):
+            name = name.rsplit(" ", 1)[0]
     return name
 
 

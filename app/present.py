@@ -326,7 +326,7 @@ def card_said(f: Dict[str, Any], own_reason: Optional[str], names: Dict[str, str
         if ch and ch not in ("LR",) and len(reason.split()) < CARD_WORDS:
             reason = f"{ch}: {reason}"
     of = {c: (x or {}).get("limitOf") for c, x in (f.get("per") or {}).items()}
-    # a bound's standing in plain words with its sign: a figure under the noise is "below what this reading can show"
+    # a bound's standing in plain words with its sign: a figure under the noise is "below noise floor"
     # (said once, so its reason does not say it again); any other "<" is at most it, a ">" at least it
     sign = {c: (x or {}).get("bound") for c, x in (f.get("per") or {}).items()}
     noisy = {c: bool(re.search(r"\bnoise\b", str((x or {}).get("why") or ""))) for c, x in (f.get("per") or {}).items()}
@@ -343,15 +343,22 @@ def card_said(f: Dict[str, Any], own_reason: Optional[str], names: Dict[str, str
 
 def STANDING_WORDS(standing: Optional[str], of: Optional[str], bound: Optional[str] = None, noisy: bool = False) -> str:     # noqa: N802
     """A standing as a card's pill says it: "limited by the analyzer's own noise" where the run recorded which of its
-    figures the reading was held against; a bound by what it is, with its sign (under the noise: "below what this
-    reading can show"; else "at most this" or "at least this"); the standing's own word otherwise (never a guess)."""
+    figures the reading was held against; a bound by what it is, with its sign (under the noise: "below noise floor";
+    else "at most this" or "at least this"); the standing's own word otherwise (never a guess)."""
     if standing == "limited by the analyzer" and of:
         return f"limited by the analyzer's own {of}"
     if standing == "between":                      # (what lies between: the figure's own range, beside it)
         return "within the range given"
     if standing == "a bound" and bound in ("<", ">", "≥", "≤"):
-        return "below what this reading can show" if bound == "<" and noisy else "at most this" if bound in ("<", "≤") else "at least this"
+        return BELOW_NOISE_FLOOR if bound == "<" and noisy else "at most this" if bound in ("<", "≤") else "at least this"
+    if standing == "below the noise":              # (the stored standing's value unchanged; shown by the list's name)
+        return BELOW_NOISE_FLOOR
     return str(standing or "")
+
+
+# the state "Below noise floor" (app/ui/terms.json) as a card's pill and Every row say it, in running text: the stored
+# standing "below the noise" and a bound under the noise ("below what this reading can show" before 0.24.0)
+BELOW_NOISE_FLOOR = "below noise floor"
 
 
 # The clause and section numbers the words a run kept can hold, each as earlier releases wrote it (read from the source
@@ -1252,14 +1259,14 @@ def dac_checks_named(res: Dict[str, Any], got: Dict[str, Any], stimuli: List[Dic
     return checks
 
 
-HOIST_MIN = 4             # a caveat said of this many readings or more is said once, above "Every reading"
+HOIST_MIN = 4             # a caveat said of this many readings or more is said once, above "All results"
 HOIST_CHARS = 40          # ... where it is a caveat (a sentence), never a short setting ("detector RMS")
 # a clause that carries a reading's own figure (a signed level, a frequency, a margin) stays with its reading
 _FIGURED = re.compile(r"[−-]\d|\d+(?:\.\d+)? ?k?Hz\b|\d+\.\d+ ?dB")
 
 
 def hoist_shared(record: List[Dict[str, Any]]) -> tuple:
-    """What "Every reading" says once, above its tables: a departure from the standard repeated reading after reading,
+    """What "All results" says once, above its tables: a departure from the standard repeated reading after reading,
     and a clause of the readings' notes repeated note after note, each with the number of readings it is said of (a
     reading a channel; a reading with four notes is one). The record itself is returned as it was: the window leaves these out where it
     draws them ([records unchanged], [{text, raw, kind, count}])."""
@@ -1275,7 +1282,7 @@ def hoist_shared(record: List[Dict[str, Any]]) -> tuple:
         for n in sec.get("notes") or []:
             head, body = _note_parts(str(n))
             for c in body:
-                # (a reading a channel, as Every reading marks them and the notices count them: "(left)" and "(right)"
+                # (a reading a channel, as All results marks them and the notices count them: "(left)" and "(right)"
                 # two readings; one reading's several notes one)
                 clauses.setdefault(c, set()).add((si, head or n))
     # (a departure said as a sentence of its own, the low-pass comparison DSD requires: never "Departs from" before it)
@@ -1500,8 +1507,8 @@ REDUCED_WHY = "the raw capture was not kept: what the run kept is drawn, the flo
 
 
 # the names of the views the other DAC pages keep of their own (app.dacviews), plain and distinct
-PAGE_VIEW_NAMES = {"phase": "Phase less a straight line", "delay": "Group delay", "imd": "Products, pair by pair",
-                   "mtdist": "Multitone, gap by gap", "stability": "Gain over time", "clock-s-ns": "Clock timing over time",
+PAGE_VIEW_NAMES = {"phase": "Deviation from linear phase", "delay": "Group delay", "imd": "Products, pair by pair",
+                   "mtdist": "Multitone TD+N vs frequency", "impulse": "Impulse response", "stability": "Gain over time", "clock-s-ns": "Clock timing over time",
                    "lowpass": "With and without the low-pass",
                    "autocorr": "Autocorrelation"}
 
@@ -1516,7 +1523,7 @@ def _dac_views(res: Dict[str, Any], stimuli: List[Dict[str, Any]], display: Opti
     views = ((res.get("graph") or {}).get("views")) or {}
     procs = (res.get("dac") or {}).get("results") or []
     shown = ((display or {}).get("spectrum")) or {}
-    names = {"spectrum": "Spectrum", "density": "Density", "checks": "Checks", "methods": "Methods", "clock": "Clock"}
+    names = {"spectrum": "Spectrum", "density": "Spectral density", "checks": "Checks", "methods": "Methods", "clock": "Clock"}
     out = []
     spectrum_keys: List[str] = []
     for vid, name in names.items():
@@ -1831,8 +1838,8 @@ def _dac_checks(res: Dict[str, Any], version: Optional[str] = None, page: Option
             elif fam == "own":
                 why = lambda key: ", ".join(NM.REASONS[c]["cell"] for c in NM._codes(reasons.get(key)) if c in NM.REASONS)   # noqa: E731
                 short = [(key, r) for key, r in NM.own_rows(f, NM.reading_labels(res)) if (f.get("standings") or {}).get(key) != "verified"]
-                rows = {"head": ["Reading", "Channel", "Standing", "Why"], "rows": [r + [why(key)] for key, r in short]}
-                shown = {"head": ["Reading", "Channel", "How it stands", "Why"],
+                rows = {"head": ["Result", "Channel", "Standing", "Why"], "rows": [r + [why(key)] for key, r in short]}
+                shown = {"head": ["Result", "Channel", "Status", "Why"],
                          "rows": [[_plain_label(r[0]), r[1], OWN_STANDING_SAID.get(r[2], r[2]), why(key) or NM.NOT_RECORDED]
                                   for key, r in short]}
             else:
@@ -1919,9 +1926,9 @@ def _dac_checks(res: Dict[str, Any], version: Optional[str] = None, page: Option
             of = limit_of(r0) if r0 else None
             margin = ((r0 or {}).get("standing") or {}).get("marginDb")
             ch = c.get("channel") or (m.group("ch") if m and m.group("ch") else "")
-            rows = {"head": ["Reading", "Channel", "Standing", "Figure"],
+            rows = {"head": ["Result", "Channel", "Standing", "Figure"],
                     "rows": [[label, ch, st or "", m.group("value") if m else ""]]}
-            shown = {"head": ["Reading", "Tone", "Channel", "Figure", "Limited by", "Reading vs what limits it"],
+            shown = {"head": ["Result", "Tone", "Channel", "Figure", "Limited by", "Result vs what limits it"],
                      "numeric": [3, 5],
                      "rows": [[_plain_label(label), stim_of(part) or "", ch, m.group("value") if m else "",
                                STANDING_WORDS(st, of) if st else "", NM._fixed(margin, signed=True) if _ok(margin) else T.DASH]]}
@@ -2371,7 +2378,7 @@ GLITCH_NOTE = "where the block check flagged a glitch"
 def _touched(res: Optional[Dict[str, Any]], labels: Sequence[str]) -> Dict[str, int]:
     """The readings that use the records named (codes, "t0 one range up"): those withheld for a slip there, and those
     kept but carrying the note of a glitch there (app.dacanalyse). Counted per record, never across the run, and a
-    reading a row as "Every reading" counts them (a procedure's figure, both channels in it)."""
+    reading a row as "All results" counts them (a procedure's figure, both channels in it)."""
     want = set()
     for lb in labels:
         m = re.fullmatch(r"(.+?)(?:,? (one range up|read again))?", str(lb))

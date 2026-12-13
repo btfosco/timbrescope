@@ -628,7 +628,7 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         ax.set_aspect("equal", adjustable="datalim")
         ax.set_xlabel("IN L, V")
         ax.set_ylabel("IN R, V")
-        title += " · X–Y: the right input against the left"
+        title += " · X–Y: the right input vs the left"
     elif m in ("thd", "noise"):
         w = g["waveform"]
         scale, unit = _volts_scale(max(max((abs(v) for v in w[c]), default=0.0) for c in "LR"))
@@ -752,7 +752,7 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         if ext:                                        # no generator: each tone's level against the reference tone, and no phase
             ref = W.hz(float((ext.get("ref") or {}).get("hz") or 1000.0))
             if view == "gain":
-                title = f"Stepped frequency sweep · response against the tone at {ref}"
+                title = f"Stepped frequency sweep · response vs frequency, re the tone at {ref}"
                 ax.set_ylabel(f"dB against {ref}")
             elif view == "phase":
                 ax.text(0.5, 0.5, "An outside source has no phase: the analyzer played nothing to measure against", transform=ax.transAxes,
@@ -816,7 +816,7 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
                 ax.plot(f, [np.nan if v is None else v for v in g[c]["floor"]], color=t[c], linestyle="dotted", linewidth=0.8)
         _freq_axis(ax, min(f) / 1.15, max(f) * 1.15)
         ax.set_ylabel("dB")
-        title = "Common-mode rejection against frequency (dotted: the most the floor lets it read)"
+        title = "Common-mode rejection vs frequency (dotted: the most the floor lets it read)"
     elif m == "trend":
         tt = np.array(g["t"])
         hand = results.get("hand")
@@ -863,7 +863,7 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         f = [p["f"] for p in results["points"]] or [20, 20000]
         _freq_axis(ax, min(f) / 1.15, max(f) * 1.15)
         ax.set_ylabel("dBV at the output")
-        title = f"Maximum output at {results['target']:g} % {results['metric']} against frequency (triangles: not reached)"
+        title = f"Maximum output at {results['target']:g} % {results['metric']} vs frequency (triangles: not reached)"
     elif m == "maxout":
         key = "thdn" if results["metric"] == "THD+N" else "thd"
         for c in "RL":
@@ -883,13 +883,13 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         f = D["LR"]["f"] or [20, 20000]
         _freq_axis(ax, min(f) / 1.15, max(f) * 1.15)
         ax.set_ylabel("dB")
-        title = "Crosstalk against frequency (dotted: the floor)"
+        title = "Crosstalk vs frequency (dotted: the floor)"
     elif m == "imd" and view == "mtdist":
         # against the tones' total, each stretch between two tones; or (imd.mtRef "Each tone") each tone's band against it
         per = (settings.get("imd") or {}).get("mtRef") == "Each tone"
         segs = {c: ((results.get("channels") or {}).get(c) or {}).get("bands" if per else "segments") for c in "LR"}
         if not any(segs.values()):
-            ax.text(0.5, 0.5, "Distortion against frequency is worked out from a multitone at one level: run one", transform=ax.transAxes,
+            ax.text(0.5, 0.5, "Distortion vs frequency is worked out from a multitone at one level: run one", transform=ax.transAxes,
                     ha="center", va="center", color=t["muted"], fontsize=9)
         else:
             for c in "RL":
@@ -918,7 +918,7 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             lo, hi = ax.get_ylim()
             ax.set_ylim(lo - 0.3 * (hi - lo), hi)        # room for the legend in a row along the bottom
         ax.set_ylabel("dB against the tone in each band" if per else "dB against the tones")
-        title = "Multitone distortion against frequency"
+        title = "Multitone distortion vs frequency"
     elif m == "imd" and results.get("mode") == "Single" and (results.get("graph") or {}).get("spectrum"):
         sp = results["graph"]["spectrum"]
         n = sp["cols"]
@@ -940,7 +940,7 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         f = [st["f"] for st in results["steps"]]
         _freq_axis(ax, min(f) / 1.15, max(f) * 1.15)
         ax.set_ylabel("dB")
-        title = f"IMD, {results['std']}, against frequency"
+        title = f"{results['std']} IMD vs frequency"
     elif m == "imd":
         d = results.get("drive")
         key = ("watts" if d["unit"] == "W" else "volts") if d else None
@@ -957,7 +957,7 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             ax.set_xscale("log")
         ax.set_xlabel(((("W" if d["unit"] == "W" else "V") + " at the output") if d else "dBV at the device") + ", peak as a sine")
         ax.set_ylabel("dB")
-        title = f"IMD, {results['std']}, against level"
+        title = f"{results['std']} IMD vs level"
     elif m == "wave":
         g = results["graph"]
         on = [c for c in "LR" if g.get(c)]

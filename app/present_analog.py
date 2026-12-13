@@ -76,8 +76,8 @@ def dash(why: str, standing: str = "not measured") -> Dict[str, Any]:
 
 
 def idle() -> None:
-    """A channel the run did not play: no cell (the run line says which channels played), so a card, a row of Every
-    reading and a table stand by the channel that played, never a dash under the other's name."""
+    """A channel the run did not play: no cell (the run line says which channels played), so a card, a row of All
+    results and a table stand by the channel that played, never a dash under the other's name."""
     return None
 
 
@@ -232,11 +232,11 @@ def analogue(m: str, res: Dict[str, Any], got: Dict[str, Any], limits: Optional[
             if isinstance(ev.get("words"), str):
                 ev["words"] = ev["words"].replace("The device's gain at", "The gain read at")
         # (said once, in the run's notice, never on every row)
-    # a run of one channel: Every reading's figures under that channel's column alone
+    # a run of one channel: All results' figures under that channel's column alone
     pl = _played(res) if m != "fr" else str(res.get("channelsRead") or _played(res))
     if m != "imp" and len([c for c in "LR" if c in pl]) == 1 and "columns" not in out:
         out["columns"] = [[pl.strip()[0], pl.strip()[0]]]
-    # Every reading in its compact form: where each figure was read under it, its standing and reason in one column, so
+    # All results in its compact form: where each figure was read under it, its standing and reason in one column, so
     # its table fits the page 1280 wide with no sideways scroll
     out.update(source="analogue", checks=checks, stimuli=[], compact=True)
     out["missing"] = [{"id": f["id"], "name": f["name"], "why": PR._one_why(f)} for f in out["figures"] if f["card"] and all(

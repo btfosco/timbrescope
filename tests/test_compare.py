@@ -81,10 +81,10 @@ def test_runs_side_by_side_through_the_controller(tmp_path):
     two = c.compare("thd")                                             # the overlay first, then the run on show
     assert [r["id"] for r in two["runs"]] == [ids[0], ids[2]] and two["delta"] == "difference"
     rows = {r["reading"]: r for r in two["rows"]}
-    assert rows["Level"]["L"][0].startswith("-20.0") and rows["Level"]["L"][1].startswith("-10.0") and rows["Level"]["deltaL"].startswith("+10.0")
+    assert rows["RMS level"]["L"][0].startswith("-20.0") and rows["RMS level"]["L"][1].startswith("-10.0") and rows["RMS level"]["deltaL"].startswith("+10.0")
     assert rows["THD+N"]["deltaL"].startswith("-") and rows["THD+N"]["deltaL"].endswith(" dB")      # 10 dB more signal over the same noise
     three = c.compare("thd", ids)
-    assert three["delta"] == "spread" and {r["reading"]: r for r in three["rows"]}["Level"]["deltaL"].startswith("20.0")
+    assert three["delta"] == "spread" and {r["reading"]: r for r in three["rows"]}["RMS level"]["deltaL"].startswith("20.0")
     text = CP.to_csv(three)
     assert text.splitlines()[0].startswith('analysis,"Recalculated on ') and three["analysis"] == "now"       # first: how the runs were analysed
     assert text.splitlines()[1].startswith("reading,") and "spread L" in text.splitlines()[1] and len(text.splitlines()) == len(three["rows"]) + 2
@@ -93,7 +93,7 @@ def test_runs_side_by_side_through_the_controller(tmp_path):
     c.run_results, kept = broken, c.run_results
     off = c.compare("thd", ids[:2])
     assert all(r["note"].startswith("As measured: ") and "couldn't be recalculated: Couldn't analyse" in r["note"] for r in off["runs"])
-    assert {r["reading"]: r for r in off["rows"]}["Level"]["L"][0].startswith("-20.0") and f"{ids[0]}: As measured" in CP.to_csv(off).splitlines()[0]
+    assert {r["reading"]: r for r in off["rows"]}["RMS level"]["L"][0].startswith("-20.0") and f"{ids[0]}: As measured" in CP.to_csv(off).splitlines()[0]
     c.run_results = kept
     c.patch_settings({"noise": {"fft": 16384}})
     j = c.wait_job(c.run("noise")["id"], 60)

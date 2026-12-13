@@ -286,3 +286,17 @@ def test_a_name_a_run_kept_and_a_limit_rule_kept_under_an_earlier_name_are_read_
         for m, pairs in (e.get("readings") or {}).items():
             for old, new in pairs:
                 assert TM.reading_now(m, old) == new, (m, old, new)
+
+
+def test_no_graph_s_name_or_view_says_against():
+    """Rule 9 of docs/terminology.md: a graph's name says "vs", never "against": each title the window's graphs and the
+    report's pictures are named by, each view a kept run's presentation gives, each graph and view on the list."""
+    found = [x for x in TC.collect_presented() if x[0] == "view"]
+    found += [(e["kind"], e["name"], "the list") for e in TM.load()["terms"] if e["kind"] in ("view", "graph") and not e.get("pattern")]
+    bad = TC.graph_faults(TC.graph_titles(), found)
+    assert not bad, "\n".join(bad)
+    # the check finds one planted
+    js = "M.title = 'Gizmo against frequency';\nM.title = 'Level vs time';"
+    planted = TC.graph_faults(TC.graph_titles(js=js), [("view", "Noise against level", "p")])
+    assert any("Gizmo against frequency" in b for b in planted) and any("Noise against level" in b for b in planted), planted
+    assert not any("Level vs time" in b for b in planted), planted

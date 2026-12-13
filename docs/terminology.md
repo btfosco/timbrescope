@@ -2,11 +2,10 @@
 
 Decided by the owner on 12 December 2026; this file is the record of why each name was chosen. **Built in 0.23.0
 (part 1):** the settings, their choices and hints, the pages (Data logging, IMD, CMRR, Test sequences), Presets, the
-states (Continuous, Limit checking enabled and disabled, Generator off and on) and the button Recalculate. **Not built
-yet:** the readings and cards, checks, graphs and views of part 2, and of part 1 Below noise floor, the column heads
-(Status, Result, Measurement, Type / parameter, Equivalent noise bandwidth (ENBW), Peak sidelobe level), the views All
-results and Sweep data, and the two crosstalk results; where a name is not built the program still writes the one in
-the "Now" column. `app/ui/terms.json` marks each (`built`).
+states (Continuous, Limit checking enabled and disabled, Generator off and on) and the button Recalculate. **Built in
+0.24.0 (part 2):** the readings and cards, checks, graphs and views, and what part 1 left (Below noise floor, the
+column heads, the views All results and Sweep data, the two crosstalk results). `app/ui/terms.json` marks each
+(`built`); a name the program shows that the owner has not decided is on it as "not yet decided".
 
 ## Why
 

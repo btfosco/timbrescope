@@ -712,10 +712,10 @@
     const preview = !pk ? `<div class="muted" style="font-size: 12px; padding: 8px 2px 2px">Click a step for its spectrum and waveform.</div>`
       : `<div class="card-head" style="margin-top: 10px"><b>Step ${pk.i + 1}</b><span class="muted num" style="font-size: 12px">${pv ? esc((tvf ? QA.hz(pv.f) + ' · ' : sg(pv.dbv, 1) + ' dBV · ') + 'input +' + pv.inputRange + ' dBV · ' + pv.window + ' window') : 'loading…'}${pv && pv.overloaded ? ' · <b style="color: var(--danger)">clipped</b>' : ''}</span><span class="grow"></span><button type="button" class="small-btn" data-act="step-move" data-d="-1"${pk.i > 0 ? '' : ' disabled'}>‹ Previous</button><button type="button" class="small-btn" data-act="step-move" data-d="1"${pk.i < rows.length - 1 ? '' : ' disabled'}>Next ›</button><button type="button" class="info" data-act="step-close" aria-label="Close the preview">✕</button></div>`
         + `<div class="step-prev"><canvas id="prevSpec"></canvas><canvas id="prevWave"></canvas></div>`;
-    // a page drawn from its run's presentation has its steps in its own table (Every step): here, the picked step's
+    // a page drawn from its run's presentation has its steps in its own table (Sweep data): here, the picked step's
     // spectrum and waveform alone, and the run's data
     if (QA.present && QA.present.of(page)) {
-      return `<div class="card-head"><b>A step's spectrum and waveform</b><span class="muted" style="font-size: 12px">${pk ? '' : 'Pick a step in Every step, above.'}</span><span class="grow"></span><button type="button" class="small-btn" data-act="report" data-fmt="csv" data-run="${esc(r.runId)}">Data (CSV)</button></div>` + (pk ? preview : '');
+      return `<div class="card-head"><b>A step's spectrum and waveform</b><span class="muted" style="font-size: 12px">${pk ? '' : 'Pick a step in Sweep data, above.'}</span><span class="grow"></span><button type="button" class="small-btn" data-act="report" data-fmt="csv" data-run="${esc(r.runId)}">Data (CSV)</button></div>` + (pk ? preview : '');
     }
     // A level sweep set at the output: the generator level each step played, and what each channel put out in watts or volts.
     const d = !tvf && res.drive, U = d ? d.unit : '', ok = d ? (U === 'W' ? 'watts' : 'volts') : '';
@@ -750,7 +750,7 @@
       const on = QA.S.ui.stepPick && QA.S.ui.stepPick.run === r.runId && QA.S.ui.stepPick.i === i;
       return `<div class="table-row num pick${on ? ' on' : ''}" style="${grid}" data-act="step-pick" data-i="${i}" data-run="${esc(r.runId)}" title="Show this step’s spectrum and waveform">${cells.map(cell).join('')}${inp}${rest.map(cell).join('')}${reads}</div>`;
     }).join('');
-    return `<div class="card-head"><b>Every step</b>${QA.infoBtn('steps_table', 'About the steps table')}<span class="muted num" style="font-size: 12px">${rows.length} steps, both channels${res.stopped ? ' · stopped: ' + esc(res.stopped) : ''}</span><span class="grow"></span><button type="button" class="small-btn" data-act="report" data-fmt="csv" data-run="${esc(r.runId)}">Data (CSV)</button></div>`
+    return `<div class="card-head"><b>Sweep data</b>${QA.infoBtn('steps_table', 'About the steps table')}<span class="muted num" style="font-size: 12px">${rows.length} steps, both channels${res.stopped ? ' · stopped: ' + esc(res.stopped) : ''}</span><span class="grow"></span><button type="button" class="small-btn" data-act="report" data-fmt="csv" data-run="${esc(r.runId)}">Data (CSV)</button></div>`
       + `<div class="table-scroll"><div class="table-head num" style="${grid}">${QA.sortHead(table, heads, 'i', 1)}</div>${body}</div>` + preview;
   }
 
@@ -846,7 +846,7 @@
     const grid = 'grid-template-columns: minmax(120px, 1.6fr) repeat(' + (tone ? 5 : 3) + ', minmax(90px, 1fr))';
     const body = H.rows.map((x, i) => `<div class="table-row num" style="${grid}"><span>${esc(x.label)}<span class="muted"> · ${i + 1}</span></span><span style="color: var(--trace-l)">${QA.fig.level(x.L.level, 3)}</span><span style="color: var(--trace-r-text)">${QA.fig.level(x.R.level, 3)}</span><span style="font-weight: 600">${x.balance === null ? '—' : sg(x.balance, 3)}</span>`
       + (tone ? `<span style="color: var(--trace-l)">${m(x.L.thdn, 1)}</span><span style="color: var(--trace-r-text)">${m(x.R.thdn, 1)}</span>` : '') + '</div>').join('');
-    return `<div class="card-head"><b>Every reading</b>${QA.infoBtn('trend_hand', 'About readings by hand')}<span class="muted num" style="font-size: 12px">${H.rows.length} readings against ${esc(H.what.charAt(0).toLowerCase() + H.what.slice(1))}, in the order taken</span></div>`
+    return `<div class="card-head"><b>All results</b>${QA.infoBtn('trend_hand', 'About readings by hand')}<span class="muted num" style="font-size: 12px">${H.rows.length} readings against ${esc(H.what.charAt(0).toLowerCase() + H.what.slice(1))}, in the order taken</span></div>`
       + `<div class="table-scroll hand-table"><div class="table-head num" style="${grid}"><span>${esc(H.what)}</span><span style="color: var(--trace-l)">L · dBV</span><span style="color: var(--trace-r-text)">R · dBV</span><span>R−L · dB</span>${tone ? '<span style="color: var(--trace-l)">L · THD+N dB</span><span style="color: var(--trace-r-text)">R · THD+N dB</span>' : ''}</div>${body}</div>`;
   }
 
@@ -861,7 +861,7 @@
     let k = -1;
     // what a crosstalk limit on L or R judges: a direction (an analyzer run's L is L→R; a DAC's, the channel that heard it)
     const gen = !!(r && r.results && r.results.generic);
-    const isWay = (reading) => page === 'xtalk' && /→|^(Crosstalk|In a third octave|At the tone)/.test(String(reading || ''));
+    const isWay = (reading) => page === 'xtalk' && /→|^(Crosstalk|In a third octave|At the tone|⅓-octave crosstalk|Selective crosstalk)/.test(String(reading || ''));
     const optsOf = (reading) => (isWay(reading) ? [['LR', 'Both'], ['L', gen ? 'R→L (heard on L)' : 'L→R (driven L)'], ['R', gen ? 'L→R (heard on R)' : 'R→L (driven R)']]
       : [['LR', 'Both'], ['L', 'Left'], ['R', 'Right']]);
     const rows = all.map((rule, i) => {
@@ -931,7 +931,7 @@
       + (ownPass === true || ownPass === false ? `<span class="verdict ${ownPass ? 'pass' : 'fail'}">${esc(ownWord(ownPass))}</span>` : '') + `${r && r.results ? '<span class="muted" style="font-size: 12px">or drag its handle on the graph</span>' : ''}</div>`
       + (otherRule ? `<div class="hrow own-limit-other"><span class="muted" style="font-size: 12px">This run was graded by another rule: ${esc(otherRule)}: <span class="verdict ${ownPass0 ? 'pass' : 'fail'}">${ownPass0 ? 'PASS' : 'FAIL'}</span>. Recalculate grades it by this one.</span></div>` : '');
     return own + `<div class="card-head"><b>Limits on other readings</b>${QA.infoBtn('more_limits', 'About limits on other readings')}<span class="muted" style="font-size: 12px">${mine ? 'Beside the page’s own limit. Pass or Fail answers for all of them.' : 'None yet: any reading of this page can have a least, a most, or both.'}</span><span class="grow"></span><button type="button" class="tool" data-act="rule-add" ${names.length ? '' : 'disabled title="Run the page first: the readings to choose from come from a run"'}>Add a limit</button></div>`
-      + (mine ? `<div class="table-scroll"><div class="table-head" style="${grid}"><span>Reading</span><span>Channels</span><span>At least</span><span>At most</span><span>Margin</span><span>This run</span><span></span></div>${rows}</div>` : '') + cv;
+      + (mine ? `<div class="table-scroll"><div class="table-head" style="${grid}"><span>Result</span><span>Channels</span><span>At least</span><span>At most</span><span>Margin</span><span>This run</span><span></span></div>${rows}</div>` : '') + cv;
   }
 
   // Runs side by side: the runs laid over the graph and the run on show, every reading, and what changed.
@@ -943,7 +943,7 @@
     // (a figure kept whole with its unit needs its room: "−0.0140 ppm/s"; the table scrolls in its own box if wider)
     const grid = 'grid-template-columns: minmax(150px, 1.6fr) repeat(' + (2 * n + 2) + ', minmax(112px, 1fr))';
     const said = (x) => (QA.present && QA.present.of(page) ? QA.present.named(page, QA.present.public(x)) : x);   // the page's words
-    const head = `<div class="table-head num" style="${grid}"><span>Reading</span>`
+    const head = `<div class="table-head num" style="${grid}"><span>Result</span>`
       + ['L', 'R'].map((ch) => t.runs.map((r) => `<span style="color: var(--trace-${ch.toLowerCase()})" title="${esc(r.id + (r.summary ? ' · ' + said(r.summary) : '') + (r.note ? ' · ' + r.note : ''))}">${ch} · ${esc(r.label)}${r.note ? ' (as measured)' : ''}</span>`).join('')
         + `<span style="color: var(--trace-${ch.toLowerCase()})">${ch} · ${two ? 'change' : 'spread'}</span>`).join('') + '</div>';
     // (a figure never parted from its unit in the narrow columns: QA.keepUnits)
@@ -988,7 +988,7 @@
     const shown = QA.sortRows(rows.slice(0, 10), 'spurs', (x, k) => (k === 'hz' ? x.hz : k === 'big' ? big(x) : x[k] ? x[k].dbv : null), 'big', -1);
     const hzCol = QA.hzColumn(shown.map((x) => x.hz));
     const body = shown.map((x) => `<div class="table-row num" style="${grid}"><span>${QA.keepUnits(esc(hzCol(x.hz)))}</span>${cols.map((k) => `<span style="${colour(k[0])}">${esc(k[2](x[k[0][0]]))}</span>`).join('')}<span class="muted">${esc(x.what)}</span></div>`).join('');
-    return `<div class="card-head"><b>Spurs</b>${QA.infoBtn('spurs', 'About spurs')}<span class="muted num" style="font-size: 12px">${rows.length ? 'The largest peaks that aren’t ' + (thd ? 'the tone or its harmonics' : 'part of the noise' + (lined ? ' nor a mains line (those are in Mains hum, line by line, under Every reading)' : '')) + ', well clear of the floor around them' : 'Nothing stands clear of the floor besides ' + (thd ? 'the tone and its harmonics' : 'the noise' + (lined ? ' and the mains lines' : ''))}${rows.length ? QA.atInputsOf(page) : ''}</span></div>`
+    return `<div class="card-head"><b>Spurs</b>${QA.infoBtn('spurs', 'About spurs')}<span class="muted num" style="font-size: 12px">${rows.length ? 'The largest peaks that aren’t ' + (thd ? 'the tone or its harmonics' : 'part of the noise' + (lined ? ' nor a mains line (those are in Mains hum, line by line, under All results)' : '')) + ', well clear of the floor around them' : 'Nothing stands clear of the floor besides ' + (thd ? 'the tone and its harmonics' : 'the noise' + (lined ? ' and the mains lines' : ''))}${rows.length ? QA.atInputsOf(page) : ''}</span></div>`
       + (rows.length ? `<div class="table-scroll"><div class="table-head num" style="${grid}">${QA.sortHead('spurs', [['hz', 'Frequency', '', 'Where the peak stands']].concat(cols.map((k) => [k[0].length === 1 ? k[0] : '', k[1], colour(k[0]), (k[0][0] === 'L' ? 'Left' : 'Right') + ': ' + k[3]])).concat([['', 'What', '', 'What the peak is likely to be']]), 'big', -1)}</div>${body}</div>` : '');
   }
 
@@ -1178,7 +1178,7 @@
     ['grades', 'Against the limits: pass, marginal or fail, and by how much'], ['contents', 'A contents page'],
     ['graph', 'Each run’s graph'], ['harmonics', 'Its harmonics: a chart and the table'], ['readings', 'Its readings'], ['checks', 'Its checks'], ['settings', 'Its settings and wiring'],
     ['notes', 'Its note, and the notes on its graph'], ['combined', 'The runs of a measurement together on one chart'], ['log', 'The project’s log'],
-    ['record', 'The full record', 'Every reading, and confirmed checks’ evidence; the CSV always has them']];
+    ['record', 'The full record', 'All results, and confirmed checks’ evidence; the CSV always has them']];
   // A recipe's step run, which it is: " · Iteration check, round 2 at 0.3 V, step 1" ('' for a run of its own)
   const recipeOfRun = (r) => {
     const x = r && r.recipe;

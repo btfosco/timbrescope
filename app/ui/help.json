@@ -89,7 +89,7 @@
    "hover": "Every step of the sweep, one row each, with every channel's readings.",
    "title": "The steps table",
    "paras": [
-    "Every step of the sweep, one row each, under “Every step”: its frequency (a level sweep: the generator's level), then each channel's readings grouped under their quantity: THD+N, THD, gain and phase for a frequency sweep; the output, THD+N, gain and the input range for a level sweep. A row's note says what is particular to that step: left out of the curve, read again, never settled, a harmonic outside the band.",
+    "Every step of the sweep, one row each, under “Sweep data”: its frequency (a level sweep: the generator's level), then each channel's readings grouped under their quantity: THD+N, THD, gain and phase for a frequency sweep; the output, THD+N, gain and the input range for a level sweep. A row's note says what is particular to that step: left out of the curve, read again, never settled, a harmonic outside the band.",
     "Click a step, or press Enter on it, for its own spectrum and waveform under the graph, as it was recorded; Previous and Next walk through them. Data (CSV), under the graph, saves every reading of every step.",
     "Click a heading to sort the steps by that column, largest first; again for smallest first; again for the order they were played."
    ]
@@ -312,7 +312,7 @@
    "title": "Window",
    "paras": [
     "An FFT treats the block as if it repeated for ever. Unless a signal fits a whole number of cycles, the block’s ends don’t meet and its energy smears across the spectrum: leakage. A window tapers the ends to stop that, at the price of widening each peak.",
-    "Under the window’s choice the page shows what the chosen window costs at the page’s FFT size and rate, worked out from the window itself at that length: its main lobe, the width of a tone’s peak between its first nulls, in bins and Hz (two tones closer than about half of it run together); its noise bandwidth, how wide a band each bin gathers noise from, in bins and Hz (a wider one reads a higher floor per bin, never a different total); its worst error between bins, how much lower a tone half-way between two bins reads than one on a bin, in dB; and its highest side lobe, how far down its skirts stay, in dB, which says how small a line beside a big tone it can show. Once the list of windows is opened it gives each one’s side lobes and noise bandwidth as they come in, one window at a time, so the others can be compared without choosing them. A Level & distortion or Noise & hum result shows the same four figures, in the same words, for the window its readings were read through, at the length the run used, in a card named for the window: a reader of the result sees them without opening the selector. Where that is not the window chosen (one that leaks too far is read through Hann), the card says so.",
+    "Under the window’s choice the page shows what the chosen window costs at the page’s FFT size and rate, worked out from the window itself at that length: its main lobe, the width of a tone’s peak between its first nulls, in bins and Hz (two tones closer than about half of it run together); its equivalent noise bandwidth (ENBW), how wide a band each bin gathers noise from, in bins and Hz (a wider one reads a higher floor per bin, never a different total); its worst error between bins, how much lower a tone half-way between two bins reads than one on a bin, in dB; and its highest side lobe, how far down its skirts stay, in dB, which says how small a line beside a big tone it can show. Once the list of windows is opened it gives each one’s peak sidelobe level and ENBW as they come in, one window at a time, so the others can be compared without choosing them. A Level & distortion or Noise & hum result shows the same four figures, in the same words, for the window its readings were read through, at the length the run used, in a card named for the window: a reader of the result sees them without opening the selector. Where that is not the window chosen (one that leaks too far is read through Hann), the card says so.",
     "Four are marked recommended, by the word beside their names: Hann, the general choice for noise and THD+N; Blackman-Harris, for small lines beside a big one; the flat top, for a tone’s level, which it reads within a hundredth of a dB wherever the tone falls; and the Equiripple, for side lobes 170 dB down, the smallest lines next to the largest. Each does one job the others don’t; the other six are kept because presets name them and some match other analyzers’ lists.",
     "Hann: the general choice, narrow peaks and skirts that fall fast. Hamming: a slightly narrower peak, skirts that stop falling. Blackman-Harris: lower skirts again and a wider peak, to see small lines beside a big one. Flat top: the widest peak, but reads a tone’s level to 0.01 dB even off-bin, the choice for level and calibration. Rectangle: no taper, the sharpest of all for tones that fit the block exactly and the worst for anything else. Bartlett (a triangle): its skirts fall slowly.",
     "On a QA403’s own 1 kHz loopback, with a tone that fits the block, Hann, Hamming, Blackman-Harris and flat top agree on THD+N within half a dB. Rectangle can read several dB worse while an input’s DC is still settling: with no taper, a drift below 1 Hz leaks up into the bottom of the band. Bartlett reads far worse (about −57 dB): its skirts spill the tone past the notch.",
@@ -700,7 +700,7 @@
    ]
   },
   "xtalk": {
-   "title": "Crosstalk against frequency",
+   "title": "Crosstalk vs frequency",
    "paras": [
     "How much of one channel leaks into the other. Each output plays alone, stepped through the band (or swept, with the log sweep method), while the other channel’s input listens; then the other way round. In dB: −60 dB is a thousandth of the voltage. Both outputs play in turn. Set at the device’s output, each output is probed and set alone, so each is driven at the level set even where the two channels’ gains differ.",
     "Capacitance between the channels’ wiring makes crosstalk rise 6 dB an octave, so a valve amplifier that reads −70 dB at 1 kHz may read −50 dB at 10 kHz. A flat line is coupling through a shared ground or power supply: it often shows at low frequencies.",
@@ -1247,7 +1247,7 @@
      "Filter capacitors and the rectifier; the supply’s ripple, through a divider rated for its voltage"
     ],
     [
-     "THD+N against frequency dips at 50 or 60 Hz (or 100, 120 Hz)",
+     "THD+N vs frequency dips at 50 or 60 Hz (or 100, 120 Hz)",
      "Hum: the tone there takes it out with it in THD+N’s notch, so every other step has hum in its THD+N",
      "Noise & hum for which line; the hum rows above. The sweep’s result says so when it sees the dip"
     ],
@@ -1550,7 +1550,7 @@
     "The gaps hold products and noise, and a device’s hum would land there too: a hum line doesn’t repeat with the block, so through the rectangular window its skirt spreads over hundreds of bins, and where the FFT size happened to place it, it read as even orders, odd orders or noise. Each multiple of the mains (the Mains frequency setting) up to 3 kHz that stands clear in the odd bins is fitted, its level and exact frequency, and taken out of every bin before the gaps are read; the hum is given apart (the readings’ Hum row and the noise card) and, as Hum in TD+N and the noise says, counted back in TD+N, the noise and the SNR or left out of them (the readings give TD+N both ways), with its uncertainty where the device’s noise leaves one (“± 1.1 dB”: within that 19 times in 20; read from the odd bins alone a line’s frequency and level go together). A line almost on a bin of its own (an even one, where products land) is hardly seen by the odd bins: its own level isn’t given, and where it leaves the hum wider than 2 dB either way the hum isn’t given either, nor the noise that counts it; TD+N is then read from the gaps as they are, the hum in them, and a check says so. The few bins beside a line where the fit is too unsure to read are left out. A line further from a multiple than the fit searches (half a hertz times the multiple) can’t be taken out: the stretches it reaches are left out of TD and the even and odd orders, the hum isn’t given, and a check says so. Its skirt reaches further still, so the noise with the tones playing isn’t given, nor TD+N with the hum left out; TD+N with the hum counted is read from the gaps as they are, the line in them, unless the line lies on or beside a tone’s bin, where its power falls with the tone’s and not in the gaps: then TD+N isn’t given either, and the run isn’t graded on it; with the hum left out, TD+N isn’t given where such a line is left in. Not given is no figure and no bound: the cards, the readings and the summary say “not given” and why, never “below the noise”. In a level sweep with such steps the worst and the best aren’t given (the steps left out are the quiet ones, where the hum is largest against the tones), nor the level where TD+N reaches 1 % if such a step lies under it; a limit fails where a step given is already over it, and is otherwise not graded, with a check saying why. The worst is then only known to be at least the worst given, and the report, the readings command and a limit on the reading Worst IMD say so (“at least −60.4 dB”, failed “by at least 9.6 dB”): a rule’s ‘at most’ fails where that is already over it, and its ‘at least’ passes where that already meets it; else the rule isn’t read.",
     "Each tone’s own level, against what was played, gives the device’s response at every tone in one reading (31 points at three to an octave): the response card. The level is set by the peak, as a sine with the same peak; the RMS is about 7 to 11 dB lower (a crest factor of about 10 to 15 dB as played, depending on the FFT size, the rate and the tones to an octave; each run shows its own).",
     "With Crosstalk and SNR on, three more blocks follow the measurement at one level: the multitone on the left output alone, on the right alone, and nothing at all. The first two give crosstalk at every tone from one block each (the listening channel’s level at each tone’s frequency against the driven one’s); the silent one gives the signal-to-noise ratio, the tones’ total against the noise in the band with the generator off, the hum (the mains’ multiples that stand clear) given beside it and counted in that noise or taken out of it as it is in the gaps. A tone’s crosstalk counts when it stands about 11.5 dB clear of the noise around it (a gate set for noise alone to count a tone less than once in 1000 runs, every tone both ways together), and is read with that noise taken off. The worst is given as a figure only where it stands 30 dB clear: nearer, one bin’s noise can move a reading a few decibels up or down, so it is given as a bound (“<”). Each tone’s bound, counted or not, is its bin’s level with room for one bin’s noise, since the noise can stand against a leak as well as with it: no tone leaks more than the bound, and most leak some decibels less. The frequency beside it is the tone that sets the bound, the one that could hold the most; where the noise is higher there than at another tone, the leak may lead at that other tone. Where no tone counts, the reading is the largest bound, below the noise.",
-    "Graph: Distortion against frequency (above the graph, with Multitone at one level) shows the products in each stretch between two tones, even and odd orders apart, beside the noise (see Multitone distortion against frequency).",
+    "Graph: Distortion vs frequency (above the graph, with Multitone at one level) shows the products in each stretch between two tones, even and odd orders apart, beside the noise (see Multitone distortion vs frequency).",
     "The SNR is the tones’ total RMS over the noise with nothing playing, its hum counted or left out as Hum in TD+N and the noise says. Beside it the card gives the SNR a sine with the same peak would have (the level card is that sine’s), which is the output’s crest factor less 3 dB higher, about 7 to 11 dB: the Audio Measurement Handbook notes multitone results have no obvious reference, so both are given.",
     "Before the block that is read, whole blocks of the signal play for at least 2.5 s, or for this unit’s own settling on the input range as Check the analyzer timed it (up to 8 s): the tones’ onset through the analyzer’s AC-coupled inputs leaves a decaying step that would read as distortion. The result says how long (preRollS)."
    ]
@@ -1754,13 +1754,13 @@
    "hover": "Read the noise floor after a sweep, drawn as dots.",
    "title": "The noise-floor trace",
    "paras": [
-    "After a sweep, the generator goes silent and the noise is read once on each input range the sweep used, in the same band and weighting. Drawn against each step’s tone, it is the lowest THD+N that step could have read: the grey dotted line under the curves.",
+    "After a sweep, the generator goes silent and the noise is read once on each input range the sweep used, in the same band and weighting. Plotted against each step’s tone, it is the lowest THD+N that step could have read: the grey dotted line under the curves.",
     "Where THD+N sits on the line, you are looking at noise, the device’s and the analyzer’s, not distortion; where it lifts away, distortion has taken over. The line steps where the input range changed, since a less sensitive range has a higher floor. Turn it off under Each step to save the second or two it takes."
    ]
   },
   "st_xaxis": {
    "hover": "What the level sweep's graph is drawn against.",
-   "title": "What the level sweep is drawn against",
+   "title": "X-axis",
    "paras": [
     "A choice for the graph, made before or after the run: nothing is measured again. Generator level: dBV at the device’s input, each step as it was set. Output level: dBV at the device’s output, each channel’s own. Output volts and Output watts: the same on a log axis, watts into the load named on the Project page.",
     "As set draws the sweep the way its levels were set: against the generator, or against watts or volts when the levels were set at the output. Output level against the generator (the Graph shows choice) always stays against the generator: that is its point."
@@ -1802,7 +1802,7 @@
    "hover": "Run the sweep again at each level or frequency listed.",
    "title": "Nested sweeps: a family of sweeps",
    "paras": [
-    "One press of Run, several sweeps: the frequency sweep at each level you list, or the level sweep at each frequency. Distortion against frequency at 1, 10 and 50 W; distortion against power at 100 Hz, 1 kHz and 10 kHz: the families of curves an amplifier’s data sheet shows.",
+    "One press of Run, several sweeps: the frequency sweep at each level you list, or the level sweep at each frequency. Distortion vs frequency at 1, 10 and 50 W; distortion vs power at 100 Hz, 1 kHz and 10 kHz: the families of curves an amplifier’s data sheet shows.",
     "Type up to four values, in the unit the level is set by (dBV at the device, or volts or watts at the output) or in hertz. The listed ones run first and the one in the settings last; each is saved as its own run, and the earlier ones are overlaid on the last one’s graph, so the family shows at once. Leave it empty for a single sweep. A sequence’s step holds each listed level to the same checks as its own before anything plays (the ceiling, the analyzer’s inputs, the load’s rating), and counts the most of them as the power it reaches."
    ]
   },
@@ -1814,10 +1814,10 @@
    ]
   },
   "fr_marks": {
-   "hover": "Frequencies whose gain and phase Every reading lists.",
+   "hover": "Frequencies whose gain and phase All results lists.",
    "title": "Read at your frequencies",
    "paras": [
-    "The gain and phase at the frequencies you list, in Every reading, as the response at your frequencies: against the reference frequency’s gain, and as it stands against the generator. Type them with commas or spaces, k for thousands: 20, 100, 1k, 10k, 20k. Twelve at most; a frequency outside the sweep reads a dash. So does one that falls between two points more than a quarter octave apart, one of them outside 20 Hz – 20 kHz (a stepped sweep’s top tones, where the analyzer’s converters roll off), unless one of them lies within 5 % of it: then that point is read and named.",
+    "The gain and phase at the frequencies you list, in All results, as the response at your frequencies: against the reference frequency’s gain, and as it stands against the generator. Type them with commas or spaces, k for thousands: 20, 100, 1k, 10k, 20k. Twelve at most; a frequency outside the sweep reads a dash. So does one that falls between two points more than a quarter octave apart, one of them outside 20 Hz – 20 kHz (a stepped sweep’s top tones, where the analyzer’s converters roll off), unless one of them lies within 5 % of it: then that point is read and named.",
     "The rows keep the order of the list as typed."
    ]
   },
@@ -1888,7 +1888,7 @@
    "title": "One frequency, across frequency, or a burst",
    "paras": [
     "One frequency: the search at a single tone, 1 kHz unless you change it.",
-    "Across frequency: the same search at each frequency of a list. The curve is the output the device can give at the target distortion against frequency: its power bandwidth. Output transformers saturate in the bass and amplifiers slew at the top, so maximum output falls at both ends long before the small-signal response does. The half-power points, where it is 3 dB under its 1 kHz value, are read off for you: a frequency over the target at every level lies below the edge, so the edge is placed between it and its neighbour; where a limit stopped the search the edge is unknown beyond there (marked ?). A frequency where the gain fell (or THD’s floor rose over the target and a level read clearly over it) before the target gives only a ceiling on the maximum there, at most that: 3 dB or more under, the edge lies no further out than read (marked ≤ at the high end, ≥ at the low); less far under, the edge is unknown beyond the last maximum found (marked ?), since the true maximum may lie either side of the 3 dB. A mark < or > is an edge beyond the sweep, below its bottom or above its top. When the output at the reference frequency is already 3 dB under the reference (a rating higher than the device gives) the card says so instead of inventing an edge. Each frequency starts a little under where the last one ended, so the whole run is quicker than that many single searches.",
+    "Across frequency: the same search at each frequency of a list. The curve is the output the device can give at the target distortion, across frequency: its power bandwidth. Output transformers saturate in the bass and amplifiers slew at the top, so maximum output falls at both ends long before the small-signal response does. The half-power points, where it is 3 dB under its 1 kHz value, are read off for you: a frequency over the target at every level lies below the edge, so the edge is placed between it and its neighbour; where a limit stopped the search the edge is unknown beyond there (marked ?). A frequency where the gain fell (or THD’s floor rose over the target and a level read clearly over it) before the target gives only a ceiling on the maximum there, at most that: 3 dB or more under, the edge lies no further out than read (marked ≤ at the high end, ≥ at the low); less far under, the edge is unknown beyond the last maximum found (marked ?), since the true maximum may lie either side of the 3 dB. A mark < or > is an edge beyond the sweep, below its bottom or above its top. When the output at the reference frequency is already 3 dB under the reference (a rating higher than the device gives) the card says so instead of inventing an edge. Each frequency starts a little under where the last one ended, so the whole run is quicker than that many single searches.",
     "Burst: dynamic power, after CEA-2006 and CEA-490-A. After the search with a steady tone, the app searches again with a tone 20 dB down and one burst of 20 cycles at full level in the middle of each acquisition, reading the distortion inside the burst alone. The tone fades in from silence at each level, so about 210 cycles 20 dB down play before the burst at 1 kHz; the standards repeat 20 cycles in every 500 without a break, so a supply recovers less between bursts there than here, and the dynamic power read here can be a little higher. An amplifier whose supply sags under a steady load, as most valve amplifiers’ do, gives more for the length of a burst: 20 cycles, 20 ms at 1 kHz, 200 ms at 100 Hz. The burst is found where it came back in each recording, so a device with a delay of its own (a DSP or class-D amplifier, a digital stage) is read inside its burst too; the result gives that delay. Its cycle is a whole number of samples, 8 at least, so the burst plays the nearest frequency that allows (8.73 kHz for 9 kHz at 96 kHz), and the steady search plays the same one, so the headroom compares like with like: the result names it where it isn’t the one typed. A frequency it would move more than 5 % (9 kHz at 48 kHz, where 6 kHz is the highest) is refused before anything plays: choose one it names, or a higher sample rate. The burst search keeps to what the steady one does near THD’s floor: the burst’s THD is read with the noise in its harmonics’ bins, and where that noise lies over the target and THD stands no further over it than the noise itself, the burst is under its floor, so a channel on its noise alone goes no further than the steady search would take it. Dynamic headroom is the difference in dB: here against this amplifier’s own steady maximum, where the standards set it against rated power, and with one burst read in each acquisition, its distortion taken over the whole spectrum. Against the rating it is given too; where the load connected isn’t the one the rating is into, that comparison is of the rating’s voltage (the rated 20 V for 50 W into 8 Ω), and the readings name it.",
     "Across frequency the points always include 1 kHz (or the one nearest it, named in the result as the reference), and the half-power points are read on the frequencies as played, bin-centred. A search over the target at its first level tries one step up before coming down: a device’s hum or noise reads over the target at a low start and falls as the level rises, where distortion rises."
    ]
@@ -2366,7 +2366,7 @@
     "Settings on the right, the default: the readings and the graph take the middle and stay on screen, with the settings in a column beside them that scrolls on its own. Fold the groups you don’t use (the small button before each title) and the essentials stay at the top.",
     "Settings on the left: the same, with the settings between the list of measurements and the graph, so the window reads left to right like an instrument’s front panel: what, how, result.",
     "Settings above: a strip of settings across the top, each group scrolling inside its own card, and the graph as wide as the window. Best on a narrow window or for graphs with a great deal in them.",
-    "Graph first: the settings on the right, as in the default, and the graph straight under the page’s title and any notices, ahead of the cards, the checks and the tables, so the plot is in view as a page opens on a laptop’s screen. A card’s Detail and Every reading open under the graph, where the cards are. Where the graph has nothing to draw yet (no run, a run kept without results), the page stands as with the settings on the right until it has: a measurement in progress counts. A plot whose height you never dragged is drawn a little shorter where that brings its axis into the window; a height you drag is kept. On DAC: device and path it changes nothing: the check’s verdict and summary stay first, its graph after them, as in the other three.",
+    "Graph first: the settings on the right, as in the default, and the graph straight under the page’s title and any notices, ahead of the cards, the checks and the tables, so the plot is in view as a page opens on a laptop’s screen. A card’s Detail and All results open under the graph, where the cards are. Where the graph has nothing to draw yet (no run, a run kept without results), the page stands as with the settings on the right until it has: a measurement in progress counts. A plot whose height you never dragged is drawn a little shorter where that brings its axis into the window; a height you drag is kept. On DAC: device and path it changes nothing: the check’s verdict and summary stay first, its graph after them, as in the other three.",
     "On a window too narrow for a column of settings the page stacks as in Settings above, whichever is chosen."
    ]
   },
@@ -2774,8 +2774,8 @@
    ]
   },
   "fscale": {
-   "hover": "Spectrum's frequency axis: log or linear.",
-   "title": "The spectrum’s frequency axis",
+   "hover": "Log or linear spacing of the spectrum's frequencies.",
+   "title": "Frequency scale",
    "paras": [
     "Log, the default, gives each octave the same width, as hearing does: 20 to 40 Hz takes as much room as 10 to 20 kHz. It is the axis for anything about how a device sounds, and the one every other graph here uses.",
     "Linear gives each hertz the same width. Harmonics then stand at even spacing, so a missing or extra one shows at once; sidebands sit symmetrically about their carrier; mains multiples line up like a comb; and the top octave, where a converter’s or a switching supply’s products gather, gets half the graph instead of a sliver. The bottom of the band is squeezed into the left edge: zoom in for it, or go back to Log.",
@@ -3056,7 +3056,7 @@
    "hover": "How much of a DAC's driven channel is heard in the other.",
    "title": "A DAC's crosstalk",
    "paras": [
-    "Each channel plays alone, the other carrying digital zero, at each frequency of the sweep; the undriven channel's output is read over the driven one's. L→R is the left driven, heard on the right. Crosstalk is read through the standard's low-pass, In a third octave in a band a third of an octave wide at the tone, and At the tone at full level, where only the bin of the tone counts.",
+    "Each channel plays alone, the other carrying digital zero, at each frequency of the sweep; the undriven channel's output is read over the driven one's. L→R is the left driven, heard on the right. Crosstalk is read through the standard's low-pass, ⅓-octave crosstalk in a band a third of an octave wide round the tone, and Selective crosstalk at full level, where only the bin of the tone counts.",
     "The analyzer's own crosstalk is not part of its characterisation, so these figures are not judged against it: each card says so."
    ]
   },
@@ -3530,7 +3530,7 @@
   "oob_view": {
    "title": "Graph",
    "paras": [
-    "Spectrum: what lies above the band. Images: each image against its tone. Filter: the reconstruction filter’s response. Impulse: the impulse and step. Peaks: the tones between samples against the same tones 3 dB lower."
+    "Spectrum: what lies above the band. Images: each image against its tone. Filter: the reconstruction filter’s response. Impulse response: the impulse and step. Peaks: the tones between samples against the same tones 3 dB lower."
    ]
   },
   "oob_peaks_readings": {
@@ -3665,7 +3665,7 @@
   "recipe_dac_aes17": {
    "title": "DAC: AES17",
    "paras": [
-    "The measurements AES17-2020 sets out for a digital-to-analogue converter, in the order its method gives them: the warm-up (as the maker says, or 5 minutes); the DAC page’s check (the path, the maximum input level and the output there); gain stability, an hour at 6 dB under the maximum input level read at most a minute apart, the first measurement after the check, since its tone is set from the level the check finds, and left out unless you choose it on the sequence’s card; THD+N, dynamic range and polarity; the response and THD+N against frequency; THD+N and gain non-linearity against level; idle-channel noise and power-line products; crosstalk; the two intermodulation pairs; noise modulation; and what lies out of band. Steps that need your hands ask first: swapping the cables left for right, which measures the analyzer’s own channel balance and phase, and putting them back. The DAC’s idle noise is read with it fed digital zero, so the set has no shorting-caps step; the analyzer’s characterisation, which the figures are judged against, asks for shorting caps itself.",
+    "The measurements AES17-2020 sets out for a digital-to-analogue converter, in the order its method gives them: the warm-up (as the maker says, or 5 minutes); the DAC page’s check (the path, the maximum input level and the output there); gain stability, an hour at 6 dB under the maximum input level read at most a minute apart, the first measurement after the check, since its tone is set from the level the check finds, and left out unless you choose it on the sequence’s card; THD+N, dynamic range and polarity; the response and THD+N vs frequency; THD+N and gain non-linearity vs level; idle-channel noise and power-line products; crosstalk; the two intermodulation pairs; noise modulation; and what lies out of band. Steps that need your hands ask first: swapping the cables left for right, which measures the analyzer’s own channel balance and phase, and putting them back. The DAC’s idle noise is read with it fed digital zero, so the set has no shorting-caps step; the analyzer’s characterisation, which the figures are judged against, asks for shorting caps itself.",
     "Each figure carries the standard’s name only where every clause it rests on was met, and says which clause it departed from where one wasn’t (the high-pass filter’s reach, the analyzer’s margin, an unknown supply and the others listed under Standards). No limits are built in: the figures are to read and compare. With Formats filled in on the DAC page, the sequence runs once for each format."
    ]
   },
@@ -4084,7 +4084,7 @@
   "card_hum": {
    "title": "Noise & hum: Hum",
    "paras": [
-    "The mains and its multiples summed through the run's weighting, each line read where it stands clear of the noise round it, the noise under it taken off, and its share of the noise. Mains hum, line by line, under Every reading lists each line unweighted."
+    "The mains and its multiples summed through the run's weighting, each line read where it stands clear of the noise round it, the noise under it taken off, and its share of the noise. Mains hum, line by line, under All results lists each line unweighted."
    ]
   },
   "card_hum_line": {
@@ -4144,7 +4144,7 @@
   "card_imd": {
    "title": "IMD: Intermodulation",
    "paras": [
-    "The intermodulation products against the reference the standard names, every order read summed as the card's Detail says, in dB and per cent. Each product is a row under Every reading."
+    "The intermodulation products against the reference the standard names, every order read summed as the card's Detail says, in dB and per cent. Each product is a row under All results."
    ]
   },
   "card_imd_orders": {
@@ -4180,7 +4180,7 @@
   "card_mt": {
    "title": "IMD: Multitone TD+N",
    "paras": [
-    "Distortion and noise read in the gaps between the multitone's tones, against the tones. Each gap is a row under Every reading."
+    "Distortion and noise read in the gaps between the multitone's tones, against the tones. Each gap is a row under All results."
    ]
   },
   "card_mt_orders": {
@@ -4216,13 +4216,13 @@
   "card_npr": {
    "title": "IMD: Noise power ratio",
    "paras": [
-    "Pink noise with three notches: the noise beside a notch against what the device fills it with, higher cleaner. The worst notch, the most filled, is the card's; where a line fills it the figure is only what the ratio is at least. Each notch is a row under Every reading."
+    "Pink noise with three notches: the noise beside a notch against what the device fills it with, higher cleaner. The worst notch, the most filled, is the card's; where a line fills it the figure is only what the ratio is at least. Each notch is a row under All results."
    ]
   },
   "card_imd_sweep": {
    "title": "IMD: IMD over a sweep",
    "paras": [
-    "IMD read at each step of a sweep over level or frequency, the worst and the best of them and where. Each step is a row under Every reading."
+    "IMD read at each step of a sweep over level or frequency, the worst and the best of them and where. Each step is a row under All results."
    ]
   },
   "card_imd_at1": {
@@ -4264,7 +4264,7 @@
   "card_trend_stats": {
    "title": "Data logging: A statistic over the readings",
    "paras": [
-    "One figure of a quantity over every reading of the run, each channel's own. Each reading is a row under Every reading."
+    "One figure of a quantity over every reading of the run, each channel's own. Each reading is a row under All results."
    ]
   },
   "card_trend_glitch": {
@@ -4288,7 +4288,7 @@
   "card_dac_mains": {
    "title": "Noise & hum, DAC: Mains hum on a DAC's output",
    "paras": [
-    "The mains and its multiples on the DAC's output while it plays digital zero, each line a row under Every reading."
+    "The mains and its multiples on the DAC's output while it plays digital zero, each line a row under All results."
    ]
   },
   "card_dac_own": {
@@ -4306,7 +4306,7 @@
   "card_dac_diff": {
    "title": "IMD, DAC: Difference-frequency distortion",
    "paras": [
-    "Two tones of 18 and 20 kHz at equal level: the level in 500 Hz bands at 2, 16 and 22 kHz, where the difference products fall, summed against the level in the same band at the 18 kHz tone. Each band is a row under Every reading."
+    "Two tones of 18 and 20 kHz at equal level: the level in 500 Hz bands at 2, 16 and 22 kHz, where the difference products fall, summed against the level in the same band at the 18 kHz tone. Each band is a row under All results."
    ]
   },
   "card_dac_mod": {
@@ -4318,7 +4318,7 @@
   "card_dac_pairs": {
    "title": "IMD, DAC: A pair's products",
    "paras": [
-    "Every product of the pair over the noise, summed against its tones. Each product is a row under Every reading."
+    "Every product of the pair over the noise, summed against its tones. Each product is a row under All results."
    ]
   },
   "card_dac_multi": {
@@ -4336,7 +4336,7 @@
   "card_dac_gain": {
    "title": "Data logging, DAC: Gain stability",
    "paras": [
-    "How far the DAC's gain moved over the run, the tone read again and again. Each reading is a row under Every reading."
+    "How far the DAC's gain moved over the run, the tone read again and again. Each reading is a row under All results."
    ]
   },
   "card_dac_clock": {
@@ -4957,7 +4957,7 @@
   "card_out_images": {
    "title": "Out of band: Image products",
    "paras": [
-    "Tones stepped across the band at 20 dB under the maximum input level; for each, everything above the band against a 997 Hz reference at the same level. The card is the worst tone; each tone is a row under Every reading."
+    "Tones stepped across the band at 20 dB under the maximum input level; for each, everything above the band against a 997 Hz reference at the same level. The card is the worst tone; each tone is a row under All results."
    ]
   },
   "card_out_wide": {
@@ -4975,7 +4975,7 @@
   "card_out_compression": {
    "title": "Out of band: Compression at full scale",
    "paras": [
-    "A full-scale tone stepped across the band, each read against the same tone 20 dB lower: how far the full-scale one falls short, and its image. Each tone is a row under Every reading."
+    "A full-scale tone stepped across the band, each read against the same tone 20 dB lower: how far the full-scale one falls short, and its image. Each tone is a row under All results."
    ]
   },
   "card_out_overload": {
@@ -4999,7 +4999,7 @@
   "card_nmod_sig": {
    "title": "Noise modulation: Signal modulation noise",
    "paras": [
-    "A tone at 0.4999 of the upper band-edge (near 10 kHz for a 20 kHz band) at 5 dB under full scale; the output rectified and read in third-octave bands from 50 to 500 Hz, each against the tone's own level. The card is the loudest band, and where it is; each band is a row under Every reading."
+    "A tone at 0.4999 of the upper band-edge (near 10 kHz for a 20 kHz band) at 5 dB under full scale; the output rectified and read in third-octave bands from 50 to 500 Hz, each against the tone's own level. The card is the loudest band, and where it is; each band is a row under All results."
    ]
   },
   "card_nmod_low": {
@@ -5017,13 +5017,13 @@
   "card_low_stair": {
    "title": "Low-level signals: The staircase",
    "paras": [
-    "A slow staircase of the smallest steps, one LSB at a time: each rise read, the least of them, and the largest step's error against a straight line through every step. Each step is a row under Every reading."
+    "A slow staircase of the smallest steps, one LSB at a time: each rise read, the least of them, and the largest step's error against a straight line through every step. Each step is a row under All results."
    ]
   },
   "card_low_offset": {
    "title": "Low-level signals: The tone on an offset",
    "paras": [
-    "A small tone moved along the codes by a DC offset: its level, distortion and noise at each offset, and how far each moves across them. Each offset is a row under Every reading."
+    "A small tone moved along the codes by a DC offset: its level, distortion and noise at each offset, and how far each moves across them. Each offset is a row under All results."
    ]
   },
   "card_low_idle": {
@@ -5041,7 +5041,7 @@
   "card_jt_jtest": {
    "title": "J-test and jitter: The J-test",
    "paras": [
-    "A tone at a quarter of the rate with a low-bit square wave under it: the lines beside the tone, the signal's own taken off, each a row under Every reading. Its control plays the tone without the square wave, so a line in both is not caused by the bit pattern. Over USB this shows bit activity coupling into the analogue side, not cable jitter."
+    "A tone at a quarter of the rate with a low-bit square wave under it: the lines beside the tone, the signal's own taken off, each a row under All results. Its control plays the tone without the square wave, so a line in both is not caused by the bit pattern. Over USB this shows bit activity coupling into the analogue side, not cable jitter."
    ]
   },
   "card_jt_jitter": {
@@ -5059,7 +5059,7 @@
   "card_imd_dim": {
    "title": "IMD: DIM's nine products",
    "paras": [
-    "DIM (TIM) plays a square wave with a sine on it; the nine products the standard names are read against the sine, and the card counts those that stand clear of the floor, the largest named. Each is a row under Every reading."
+    "DIM (TIM) plays a square wave with a sine on it; the nine products the standard names are read against the sine, and the card counts those that stand clear of the floor, the largest named. Each is a row under All results."
    ]
   },
   "check_runclip": {

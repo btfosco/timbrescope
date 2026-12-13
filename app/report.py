@@ -2714,7 +2714,7 @@ def _run_pages(book, rec: dict, sec: dict, theme: str, views: List[str], band: O
     if sec["graph"]:
         h = min(0.33, max(0.22, fl.y - BOTTOM - 0.08))
         fl.graph(rec, views[0], theme, notes, first, h, said)
-        if tones and tones.get("others") and not sec["readings"]:      # (the other tones' figures: Every reading has them)
+        if tones and tones.get("others") and not sec["readings"]:      # (the other tones' figures: All results has them)
             fl.lines(["The other tones, not drawn:"] + tones["others"], 7.8)
     for vw, st in more:                                # the other views, two to a page
         fl.graph(rec, vw, theme, notes, st, 0.34, said)
@@ -2725,9 +2725,9 @@ def _run_pages(book, rec: dict, sec: dict, theme: str, views: List[str], band: O
     left = sec["readings"] and not full and [t for t in v.get("every") or [] if t.get("full")]
     left_ev = sec["checks"] and not full and [t for t in v.get("evidence") or [] if t.get("full")]
     if every or left or left_ev:
-        fl.heading("Every reading")
+        fl.heading("All results")
         for t in every:
-            if t.get("group") and t.get("group") != "Every reading" and t is not every[0]:
+            if t.get("group") and t.get("group") != "All results" and t is not every[0]:
                 fl.heading(t["group"], 10)
             fl.table(t, theme)
         if left or left_ev:                            # (said only where something was left out)
@@ -2892,7 +2892,7 @@ def _side_by_side_pages(book, m: str, recs: List[dict], pages_of: Optional[dict]
         fig = plt.figure(figsize=(PAGE_W, PAGE_H))
         fig.text(x0, 0.95, f"{ST.TITLES[m]}: {n} runs side by side" + ("" if first else " (continued)"), fontsize=14, weight="bold")
         y = _put(fig, x0, 0.928, intro, 8.5) + _line_h(8.5) - 0.033
-        fig.text(x0, y, "Reading", fontsize=7.5, weight="bold")
+        fig.text(x0, y, "Result", fontsize=7.5, weight="bold")
         for col, lines in head_cells:
             _put(fig, edges[col] - 0.004, y, lines, 6.5, _line_h(6.5), weight="bold", ha="right")
         y -= _line_h(6.5) * (head_n - 1)

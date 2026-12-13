@@ -259,7 +259,7 @@ CACHE_PARTS = 48          # parts kept analysed in-process: a few runs' worth (a
 TONE_WITHIN_DB = 20.0     # [design 8.1]: the block check times the highest-frequency tone within this of the
                           # strongest (the 20 dB is the program's choice)
 
-VIEW_TITLES = {"thdn-frequency": "THD+N against frequency", "thdn-level": "THD+N against level",
+VIEW_TITLES = {"thdn-frequency": "THD+N vs frequency", "thdn-level": "THD+N vs input level",
                "response": "Response", "phase": "Phase", "crosstalk": "Crosstalk", "levels": "Levels",
                "spectrum": "Spectrum", "linearity": "Gain linearity", "sigmod": "Signal modulation noise",
                "noisemod": "Noise modulation", "stability": "Gain stability", "delay": "Group delay",
@@ -1840,7 +1840,7 @@ def _views(results: Sequence[_M.Result], extra: Sequence[_M.Series],
         x, y = _axis(ss, "x", base), _axis(ss, "y", base)
         title = VIEW_TITLES.get(base, base.capitalize())
         if v != base:
-            title = f"{title}: {_axis_phrase(y)} against {_axis_phrase(x)[:1].lower()}{_axis_phrase(x)[1:]}"
+            title = f"{title}: {_axis_phrase(y)} vs {_axis_phrase(x)[:1].lower()}{_axis_phrase(x)[1:]}"
         series = []
         for sr in ss:
             d = _plain(sr.to_json())

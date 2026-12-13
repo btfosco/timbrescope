@@ -356,7 +356,9 @@
   const STAND = { verified: ['s-ok', '✓'], measured: ['s-plain', ''], between: ['s-plain', '↔'], 'a bound': ['s-plain', '<'], 'below the noise': ['s-noise', '<'],
     'limited by the analyzer': ['s-warn', '◐'], 'limited by the test signal': ['s-warn', '◐'], 'limited by the window': ['s-warn', '◐'], 'not judged': ['s-plain', '○'],
     withheld: ['s-bad', '✗'], clipped: ['s-bad', '✗'], 'not measured': ['s-plain', '–'] };
-  const standChip = (w, ch, words, sign) => { const s = STAND[w] || ['s-plain', '']; const mk = w === 'a bound' && sign ? sign : s[1]; return `<span class="stand ${s[0]}">${mk ? `<i aria-hidden="true">${esc(mk)}</i>` : ''}${esc((ch ? ch + ': ' : '') + (words || w))}</span>`; };
+  const standChip = (w, ch, words, sign) => { const s = STAND[w] || ['s-plain', '']; const mk = w === 'a bound' && sign ? sign : s[1]; return `<span class="stand ${s[0]}">${mk ? `<i aria-hidden="true">${esc(mk)}</i>` : ''}${esc((ch ? ch + ': ' : '') + (words || STAND_SAID[w] || w))}</span>`; };
+  // a stored standing shown by the list's name for it (app/ui/terms.json, the state Below noise floor): its value unchanged
+  const STAND_SAID = { 'below the noise': 'below noise floor' };
   // a bound's sign as its figure has it ('>' at least, '<' at most), for its standing's mark
   const signOf = (f, ch) => { const ks = ch ? [ch] : Object.keys(f.per || {}); const c = ks.map((k) => (f.per || {})[k] || {}).find((x) => x.bound === '<' || x.bound === '>' || x.bound === '≥'); return c ? c.bound : ''; };
   // the card's standing once: one word for both channels where it is true of both, else each channel's own
@@ -574,11 +576,11 @@
   // -- a stepped sweep: every step a row of one table; a card's detail, its figure channel by channel and the steps it was
   // read at marked in that table; every reading, a row a figure ------------------------------------------------------------
   P.built = { steps: 0 };                            // (the step tables built: a redraw builds only what it shows)
-  // the step table's name and its rows' word as the page names them: a stepped sweep's "Every step", an output impedance's
+  // the step table's name and its rows' word as the page names them: a stepped sweep's "Sweep data", an output impedance's
   // or a CMRR run's "Every tone" (its title)
-  const stepsTitle = (p) => ((p || {}).steps || {}).title || 'Every step';
+  const stepsTitle = (p) => ((p || {}).steps || {}).title || 'Sweep data';
   const stepWord = (p) => (/tone/i.test(stepsTitle(p)) ? 'tone' : 'step');
-  // a column of Every reading by its heading: a channel's letter, or a page's own ("The part")
+  // a column of All results by its heading: a channel's letter, or a page's own ("The part")
   const colName = (p, c) => ((p.columns || []).find((x) => x[0] === c) || [c, c])[1];
   // a table's rows as drawn: a note said once above the rows it covers (the table's groups) left out of each of them
   P.ungrouped = (t) => {
@@ -671,7 +673,7 @@
   const standWords = (f, ch) => { const s = f.said || {}, c = (f.per || {})[ch] || {}; return c.standing ? ((s.perWords || {})[ch] || (s.standing === c.standing && s.words) || c.standing) : ''; };
   const sweepFigureHtml = (page, p, f) => {
     const keys = Object.keys(f.per || {});
-    const head = [keys.some((k) => k.indexOf('→') >= 0) ? 'Direction' : keys.length && keys.every((k) => k === 'Part') ? 'Part' : 'Channel', 'Figure', 'Read at', 'How it stands', 'Why'];
+    const head = [keys.some((k) => k.indexOf('→') >= 0) ? 'Direction' : keys.length && keys.every((k) => k === 'Part') ? 'Part' : 'Channel', 'Figure', 'Read at', 'Status', 'Why'];
     const rows = keys.map((ch) => { const c = f.per[ch] || {}; return [chName(ch), figText(c), c.where ? String(c.where).replace(/^(read )?at /, '') : '', standWords(f, ch), QA.present.named(page, P.public(c.whyWhole || c.why || ''))]; });
     const used = head.map((h, i) => i < 2 || rows.some((r) => r[i]));
     const pick = (r) => r.filter((x, i) => used[i]);
@@ -741,14 +743,14 @@
       return [`<th scope="row" class="what">${QA.keepUnits(esc(f.name))}</th>${cells}`, escNb(where.join('; ')), esc(st.join('; ')), escNb(QA.present.named(page, P.public(why.join('; '))))];
     });
     if (compact) {
-      return `<table class="dt every compact"><thead><tr><th scope="col" class="what">Reading</th>${cols.map((c) => `<th scope="col" class="n">${esc(colName(p, c))}</th>`).join('')}<th scope="col" class="what">How it stands</th></tr></thead><tbody>${body.map((r) => `<tr>${r[0]}<td class="w nt">${r[1]}</td></tr>`).join('')}</tbody></table>`;
+      return `<table class="dt every compact"><thead><tr><th scope="col" class="what">Result</th>${cols.map((c) => `<th scope="col" class="n">${esc(colName(p, c))}</th>`).join('')}<th scope="col" class="what">Status</th></tr></thead><tbody>${body.map((r) => `<tr>${r[0]}<td class="w nt">${r[1]}</td></tr>`).join('')}</tbody></table>`;
     }
     // (a column that says nothing on this run is left out: never an empty "Read at" taking the width)
     const used = [1, 2, 3].map((i) => body.some((r) => String(r[i]).replace(/<[^>]*>/g, '').trim()));
-    const heads = ['Read at', 'How it stands', 'Why'];
-    return `<table class="dt every"><thead><tr><th scope="col" class="what">Reading</th>${cols.map((c) => `<th scope="col" class="n">${esc(colName(p, c))}</th>`).join('')}${heads.map((h, i) => (used[i] ? `<th scope="col" class="what">${h}</th>` : '')).join('')}</tr></thead><tbody>${body.map((r) => `<tr>${r[0]}${[1, 2, 3].map((i) => (used[i - 1] ? `<td class="w${i === 3 ? ' nt' : ''}">${r[i]}</td>` : '')).join('')}</tr>`).join('')}</tbody></table>`;
+    const heads = ['Read at', 'Status', 'Why'];
+    return `<table class="dt every"><thead><tr><th scope="col" class="what">Result</th>${cols.map((c) => `<th scope="col" class="n">${esc(colName(p, c))}</th>`).join('')}${heads.map((h, i) => (used[i] ? `<th scope="col" class="what">${h}</th>` : '')).join('')}</tr></thead><tbody>${body.map((r) => `<tr>${r[0]}${[1, 2, 3].map((i) => (used[i - 1] ? `<td class="w${i === 3 ? ' nt' : ''}">${r[i]}</td>` : '')).join('')}</tr>`).join('')}</tbody></table>`;
   };
-  // a row of Every reading on the four pages only the analyzer's generator plays: its name opens its Detail (as a card's
+  // a row of All results on the four pages only the analyzer's generator plays: its name opens its Detail (as a card's
   // does, by the keyboard too); each figure with where it was read on its line ("−77.6 dB at 722.5 Hz"); a figure of
   // both channels, a difference or a count, across the columns, centred, with where it lies (R−L and L over R named by
   // the row and its Detail, never beside the figure); each channel's standing and reason named by its channel where the two differ
@@ -769,7 +771,7 @@
     const name = `<button type="button" class="ev-name" data-act="present-detail" data-fig="${esc(f.id)}" aria-label="Detail of ${esc(f.name)}"${f.hover ? ` data-tip="${esc(f.hover)}"` : ''}>${QA.keepUnits(esc(f.name))}</button>`;
     return [`<th scope="row" class="what">${name}</th>${cells}`, escNb(said)];
   };
-  const everySweepHtml = (page, p) => `<div class="detail-sub">The figures</div>${scrollBox(everyFiguresHtml(page, p), 'Every reading', 'ev-fit')}`
+  const everySweepHtml = (page, p) => `<div class="detail-sub">The figures</div>${scrollBox(everyFiguresHtml(page, p), 'All results', 'ev-fit')}`
     + (p.kind === 'tables' ? (p.tables || []).map((t) => `<div class="detail-sub">${esc(t.title)}</div>${rowsHtml(page, t)}`).join('') : `<div class="detail-sub">${esc(stepsTitle(p))}</div>${stepsHtml(page, p)}`)
     + (p.source === 'dac' && (p.record || []).length ? `<div class="detail-sub">The other readings, procedure by procedure</div>${sharedHtml(page, p)}${scrollBox(sectionsHtml(page, p.record, p.recordShared), 'The other readings')}` : '');
   P.stepsOpen = (page) => { const o = ui('presentDetail', page); return !!(o && o.run === runOf(page) && o.fig === '#steps'); };
@@ -782,11 +784,11 @@
     }
     if (tabled(p) && everyOpen(page)) {
       const then = p.kind === 'sweep' ? QA.lowerFirst(stepsTitle(p)) : (p.tables || []).map((t) => QA.lowerFirst(t.title.split(',')[0])).join(', ');
-      return `<section class="detail" aria-label="Every reading"><div class="card-head"><b>Every reading of the run</b><span class="muted" style="font-size: 12px">${(p.figures || []).length} figures${then ? ', then ' + esc(then) : ''}</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="*" aria-label="Close every reading">×</button></div>${everySweepHtml(page, p)}</section>`;
+      return `<section class="detail" aria-label="All results"><div class="card-head"><b>All results of the run</b><span class="muted" style="font-size: 12px">${(p.figures || []).length} figures${then ? ', then ' + esc(then) : ''}</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="*" aria-label="Close every reading">×</button></div>${everySweepHtml(page, p)}</section>`;
     }
     if (everyOpen(page)) {
       const n = p.source === 'dac' ? (p.record || []).reduce((a, s) => a + (s.rows || []).filter((r) => !/^\s/.test(r[0])).length, 0) : tiles.length;
-      return `<section class="detail" aria-label="Every reading"><div class="card-head"><b>Every reading of the run</b><span class="muted" style="font-size: 12px">${n} ${p.source === 'dac' ? 'readings, procedure by procedure' : 'cards'}</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="*" aria-label="Close every reading">×</button></div>${p.source === 'dac' ? sharedHtml(page, p) : ''}${scrollBox(recordHtml(page, p, tiles), 'Every reading')}</section>`;
+      return `<section class="detail" aria-label="All results"><div class="card-head"><b>All results of the run</b><span class="muted" style="font-size: 12px">${n} ${p.source === 'dac' ? 'readings, procedure by procedure' : 'cards'}</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="*" aria-label="Close every reading">×</button></div>${p.source === 'dac' ? sharedHtml(page, p) : ''}${scrollBox(recordHtml(page, p, tiles), 'All results')}</section>`;
     }
     if (!open || open.run !== runOf(page)) return '';
     const f = (p.figures || []).find((x) => x.id === open.fig);
@@ -829,7 +831,7 @@
     if (bal) x = Object.assign({}, x, { action: null, text: String(x.text).replace(/\.?$/, '.') + ' This version makes no characterisation for balanced inputs.' });
     const act = x.action === 'characterise' ? `<button type="button" class="small-btn" data-act="nav" data-page="analyzer" aria-label="Characterise the analyzer…">Characterise it…</button>`
       : x.action === 'again' ? `<button type="button" class="small-btn" data-act="present-mode" data-v="analysed again">Recalculate</button>`
-      : x.action === 'steps' ? `<button type="button" class="small-btn" data-act="present-detail" data-fig="#steps" title="Every step, its margin over the analyzer's own in a column of its own: under 9.5 dB (three times) is not clear of it">Steps ▸</button>` : '';
+      : x.action === 'steps' ? `<button type="button" class="small-btn" data-act="present-detail" data-fig="#steps" title="Sweep data: each step's margin over the analyzer's own in a column of its own: under 9.5 dB (three times) is not clear of it">Steps ▸</button>` : '';
     const open = noticeOpen(page, x);
     const ev = (x.rows || []).length ? `<button type="button" class="small-btn" data-act="present-notice" data-id="${esc(x.id)}" aria-expanded="${open}">Evidence ${open ? '▾' : '▸'}</button>` : '';
     return `<div class="notice ${x.level === 'bad' ? 'bad' : 'warn'}" data-cause="${esc(x.cause)}"><span class="nmark" aria-hidden="true">${mark}</span><span class="ntext">${escNb(QA.present.named(page, x.text))}</span><span class="nacts">${act}${ev}</span></div>`;
@@ -1101,7 +1103,7 @@
     };
     const group = (g, title) => { const xs = rows.filter((x) => x.group === g); return xs.length ? `<tr class="cs-group"><th scope="rowgroup" colspan="3">${esc(title)}</th></tr>` + xs.map(tr).join('') : ''; };
     return `<section class="detail cs-played" aria-label="The DAC, as this run played it"><div class="card-head"><b>The DAC, as this run played it</b>${QA.infoBtn('dac_as_played', 'About the DAC as the run played it')}<span class="muted" style="font-size: 12px">as run ${esc(run)} recorded it, beside what is set now</span></div>`
-      + `<table class="dt cs-played-t"><thead><tr><th scope="col" class="what">What</th><th scope="col" class="what">As run ${esc(run)} played it</th><th scope="col" class="what">Set now</th></tr></thead><tbody>${group('device', 'The DAC and its route')}${group('said', 'What you say of it')}</tbody></table>`
+      + `<table class="dt cs-played-t"><thead><tr><th scope="col" class="what">Type / parameter</th><th scope="col" class="what">As run ${esc(run)} played it</th><th scope="col" class="what">Set now</th></tr></thead><tbody>${group('device', 'The DAC and its route')}${group('said', 'What you say of it')}</tbody></table>`
       + setNowNotes() + '</section>';
   };
   // the DAC check page with no run on show: the DAC as set now, the same rows, and what the state says of it
@@ -1143,7 +1145,7 @@
       });
       if (over) { c.classList.remove('row4'); if (live) held[page] = true; }
     });
-    // (1240 to 1439 wide: the cards' buttons, Cards… to Every reading, in the room the last row of cards leaves, where
+    // (1240 to 1439 wide: the cards' buttons, Cards… to All results, in the room the last row of cards leaves, where
     // there is a card's width of it; where the last row is full, and at every other width, a row of their own under
     // the cards. They stay in the cards' grid, where the markup puts them: only their span changes)
     const narrow = QA.band1280();
@@ -1204,7 +1206,7 @@
       : `${failed}<button type="button" class="small-btn" data-act="present-mode" data-v="analysed again" title="Analyse the run again from its recording under the page’s analysis settings of today">Recalculate</button>`;
     const stepsOn = p.kind === 'sweep' && P.stepsOpen(page);
     const steps = p.kind === 'sweep' ? `<button type="button" class="link" data-act="present-detail" data-fig="#steps" aria-expanded="${stepsOn}">${stepsOn ? 'Hide the ' + stepWord(p) + 's' : esc(stepsTitle(p))}</button>` : '';
-    const bar = `<div class="cards-bar"><button type="button" class="small-btn${editing ? ' on' : ''}" data-act="tiles-edit" aria-pressed="${editing}">${editing ? 'Done' : 'Cards…'}</button>${c.offs.length && !editing ? `<span class="muted">${c.offs.length} hidden</span>` : ''}${again}<span class="grow"></span><span class="cards-links">${steps}<button type="button" class="link" data-act="present-detail" data-fig="*" aria-expanded="${allOpen}">${allOpen ? 'Hide every reading' : 'Every reading'}</button></span></div>`;
+    const bar = `<div class="cards-bar"><button type="button" class="small-btn${editing ? ' on' : ''}" data-act="tiles-edit" aria-pressed="${editing}">${editing ? 'Done' : 'Cards…'}</button>${c.offs.length && !editing ? `<span class="muted">${c.offs.length} hidden</span>` : ''}${again}<span class="grow"></span><span class="cards-links">${steps}<button type="button" class="link" data-act="present-detail" data-fig="*" aria-expanded="${allOpen}">${allOpen ? 'Hide all results' : 'All results'}</button></span></div>`;
     // (the DAC check page: its verdict line and summary table first, open, in the checks' place; the DAC as the run
     // played it after the cards)
     // (its notices after the cards: a failed check is said by the verdict line and its row, its evidence and what to

@@ -91,8 +91,8 @@ PROCEDURE_TITLES = {
     "aes17.phase_between": "Interchannel phase (clause 6.2.7)",
     "aes17.polarity": "Polarity (clause 6.2.8)",
     "aes17.thdn": "THD+N (clause 6.3.1)",
-    "aes17.thdn_vs_freq": "THD+N against frequency (clause 6.3.2)",
-    "aes17.thdn_vs_level": "THD+N against level (clauses 6.3.3, 6.3.4)",
+    "aes17.thdn_vs_freq": "THD+N vs frequency (clause 6.3.2)",
+    "aes17.thdn_vs_level": "THD+N vs input level (clauses 6.3.3, 6.3.4)",
     "aes17.dynamic_range": "Dynamic range (clause 6.4.1)",
     "aes17.idle_noise": "Idle channel noise (clause 6.4.2)",
     "aes17.crosstalk": "Crosstalk (clause 6.5.2)",
@@ -150,6 +150,13 @@ def _finite(v: Any) -> Optional[float]:
 
 def _is_dash(r: dict) -> bool:
     return _finite(r.get("value")) is None
+
+
+def _series_label(s: dict) -> str:
+    """A series' label as a graph names it now: a label a run kept from before 0.24.0 says "against" where a graph's
+    name says "vs", and a name the list has retired as the list names it (app.terms.shown_words); nothing stored is
+    rewritten."""
+    return TM.shown_words(str(s.get("label") or s.get("key") or "").replace(" against ", " vs "))
 
 
 def _words(text: Any) -> str:
@@ -1569,7 +1576,8 @@ def draw(ax, res: dict, view: str, theme: str = "light", part: Optional[str] = N
         at = [s for s in series if f":{level}:" in f":{s.get('key') or ''}:"]
         series = at or series
     P._style(ax, t)
-    title = _words(meta.get("title") or (series[0].get("label") if series else "") or view) + (f" · {note}" if note else "")
+    # (a title or label a run kept from before 0.24.0, as a graph is named now: the list's name, "vs" for "against")
+    title = _words(TM.shown_words(str(meta.get("title") or (series[0].get("label") if series else "") or view)).replace(" against ", " vs ")) + (f" · {note}" if note else "")
     xmeta, ymeta = meta.get("x") or {}, meta.get("y") or {}
     log_x = bool((isinstance(xmeta, dict) and xmeta.get("log")) or any(s.get("logX") for s in series))
     pts = []
@@ -1609,7 +1617,7 @@ def draw(ax, res: dict, view: str, theme: str = "light", part: Optional[str] = N
             style.update(color=t["muted"], linestyle="-.", linewidth=0.9)
         if theme == "bw" and ch == "R" and role == "measured":
             style["linestyle"] = (0, (4, 2))        # the right channel dashed: no colour needed
-        name = _words(str(s.get("label") or s.get("key") or ""))
+        name = _words(_series_label(s))
         if ch and "→" not in name:                 # (a direction names its channels already)
             name += f" ({ch})"
         if role != "measured" and role not in name.lower():
@@ -1734,7 +1742,7 @@ def _series_rows(res: dict, stimulus: Optional[dict], shown) -> List[List[str]]:
             s = _json(s)
             # a point that is a bound carries its sign beside it, as its reading does; a gap (a dash) is left empty
             bounds = s.get("bounds") if isinstance(s.get("bounds"), list) else None
-            rows += [[], ["series", shown(s.get("label") or s.get("key") or ""), "view", view, "channel",
+            rows += [[], ["series", shown(_series_label(s)), "view", view, "channel",
                           str(s.get("channel") or ""), "role", str(s.get("role") or "measured")],
                      [shown(s.get("xUnit") or "x"), shown(s.get("yUnit") or "y")] + (["bound"] if bounds else [])]
             rows += [[_csv_num(x), _csv_num(y)] + ([str((bounds[i] if i < len(bounds) else None) or "")]
@@ -1772,7 +1780,7 @@ def _tone_rows(res: dict, stimulus: dict, shown=str) -> List[List[str]]:
         s = _json(s)
         if not of_part(s.get("key"), stimulus.get("id"), codes):
             continue
-        out += [[], ["series", shown(s.get("label") or s.get("key") or ""), "channel", str(s.get("channel") or "")],
+        out += [[], ["series", shown(_series_label(s)), "channel", str(s.get("channel") or "")],
                 [shown(s.get("xUnit") or "x"), shown(s.get("yUnit") or "y")]]     # (an empty row before it, as every block)
         out += [[_csv_num(x), _csv_num(y)] for x, y in zip(s.get("x") or [], s.get("y") or [])]
     return out
