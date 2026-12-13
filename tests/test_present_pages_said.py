@@ -503,7 +503,7 @@ def test_a_dac_s_lines_take_the_mains_the_run_read_and_a_range_in_the_table_as_o
 def test_the_dac_s_cards_name_each_method_and_pair_by_its_tones():
     p = pres("dc_imd")
     names = [f["name"] for f in p["figures"] if f["card"]]
-    assert "Difference frequency, 18 and 20 kHz" in names and "Modulation distortion, 41 Hz and 7.993 kHz" in names
+    assert "Difference-frequency distortion, 18 and 20 kHz" in names and "Modulation distortion, 41 Hz and 7.993 kHz" in names
     assert all(n.startswith("Products, ") for n in names if "products" in n.lower())
 
 

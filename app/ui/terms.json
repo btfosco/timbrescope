@@ -103,6 +103,36 @@
    "file": "app/ui/help.json",
    "text": "Common-mode rejection ratio",
    "reason": "the quantity the CMRR measurement reads, spelled out (the card's own name, part 2's), not the page's title"
+  },
+  {
+   "file": "dac/meas/spectra.py",
+   "text": "Spectrum floor as a density, ",
+   "reason": "a converter procedure's own label or summary, stored with each run and read by its analysis (dac/names.py keeps the procedures' labels as they are); shown under the list's name (app/terms.py, shown_label)"
+  },
+  {
+   "file": "dac/meas/spectra.py",
+   "text": "Harmonics that may fold",
+   "reason": "a converter procedure's own label or summary, stored with each run and read by its analysis (dac/names.py keeps the procedures' labels as they are); shown under the list's name (app/terms.py, shown_label)"
+  },
+  {
+   "file": "dac/meas/spectra.py",
+   "text": "Where harmonics fold: ",
+   "reason": "a converter procedure's own label or summary, stored with each run and read by its analysis (dac/names.py keeps the procedures' labels as they are); shown under the list's name (app/terms.py, shown_label)"
+  },
+  {
+   "file": "dac/meas/spectra.py",
+   "text": "Peaks between samples",
+   "reason": "a converter procedure's own label or summary, stored with each run and read by its analysis (dac/names.py keeps the procedures' labels as they are); shown under the list's name (app/terms.py, shown_label)"
+  },
+  {
+   "file": "dac/meas/aes17.py",
+   "text": "Phase between channels",
+   "reason": "a converter procedure's own label or summary, stored with each run and read by its analysis (dac/names.py keeps the procedures' labels as they are); shown under the list's name (app/terms.py, shown_label)"
+  },
+  {
+   "file": "dac/meas/checks.py",
+   "text": "Residual's level of ",
+   "reason": "a converter procedure's own label or summary, stored with each run and read by its analysis (dac/names.py keeps the procedures' labels as they are); shown under the list's name (app/terms.py, shown_label)"
   }
  ],
  "terms": [
@@ -15692,7 +15722,7 @@
     "Maximum usable level"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r113"
    ],
@@ -15709,7 +15739,7 @@
     "Output at the maximum usable level"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r114"
    ],
@@ -15720,19 +15750,21 @@
   {
    "name": "Extrapolated full-scale output",
    "kind": "result",
-   "hint": "Output at 0 dBFS, worked out from the gain at −20 dBFS.",
+   "hint": "The output a full-scale sine would make, worked out, not measured.",
    "basis": "close to the industry's wording: dScope \"Output amplitude at full-scale\"; IEC 61606-3 \"analogue full-scale … output amplitude\"",
    "was": [
     "Full-scale output"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r115"
    ],
    "codes": [
-    "dac.fullScaleV",
     "dac.#fullScale"
+   ],
+   "labelOnlyWas": [
+    "Full-scale output"
    ]
   },
   {
@@ -15745,7 +15777,7 @@
     "What came back"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r116",
     "r117"
@@ -15756,7 +15788,21 @@
    ],
    "labelOnlyWas": [
     "Level"
-   ]
+   ],
+   "readings": {
+    "thd": [
+     [
+      "Level",
+      "RMS level"
+     ]
+    ],
+    "gen": [
+     [
+      "Level",
+      "RMS level"
+     ]
+    ]
+   }
   },
   {
    "name": "THD+N level",
@@ -15767,12 +15813,12 @@
     "Residual's level"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r118"
    ],
    "codes": [
-    "dac.k1Noise"
+    "dac.k1Noise (a check's own reading)"
    ]
   },
   {
@@ -15784,7 +15830,7 @@
     "Channel match"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r119"
    ],
@@ -15793,7 +15839,27 @@
     "thd.match",
     "fr.match1k",
     "fr.matchMax"
-   ]
+   ],
+   "readings": {
+    "thd": [
+     [
+      "Channel match, R−L",
+      "Gain matching, R−L"
+     ]
+    ],
+    "gen": [
+     [
+      "Channel match, R−L",
+      "Gain matching, R−L"
+     ]
+    ],
+    "fr": [
+     [
+      "Channel match, R−L, at 1 kHz",
+      "Gain matching, R−L, at 1 kHz"
+     ]
+    ]
+   }
   },
   {
    "name": "DUT input sensitivity",
@@ -15804,13 +15870,21 @@
     "Input for it"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r120"
    ],
    "codes": [
     "maxout.input"
-   ]
+   ],
+   "readings": {
+    "maxout": [
+     [
+      "Input for it",
+      "DUT input sensitivity"
+     ]
+    ]
+   }
   },
   {
    "name": "Frequency response flatness",
@@ -15821,7 +15895,7 @@
     "Largest departure from 1 kHz"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r121"
    ],
@@ -15838,13 +15912,21 @@
     "−3 dB, low end"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r122"
    ],
    "codes": [
     "fr.lo3"
-   ]
+   ],
+   "readings": {
+    "fr": [
+     [
+      "−3 dB, low",
+      "Lower −3 dB cutoff"
+     ]
+    ]
+   }
   },
   {
    "name": "Upper −3 dB cutoff",
@@ -15855,13 +15937,21 @@
     "−3 dB, high end"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r123"
    ],
    "codes": [
     "fr.hi3"
-   ]
+   ],
+   "readings": {
+    "fr": [
+     [
+      "−3 dB, high",
+      "Upper −3 dB cutoff"
+     ]
+    ]
+   }
   },
   {
    "name": "Difference-frequency distortion",
@@ -15872,12 +15962,12 @@
     "Difference frequency, 18 and 20 kHz"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r124"
    ],
    "codes": [
-    "imd.diffFreq",
+    "imd.diffFreq (a converter's IMD)",
     "thd.diffFreq"
    ]
   },
@@ -15905,14 +15995,12 @@
     "Noise through a weighting"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r126"
    ],
    "codes": [
-    "noise.a",
-    "noise.c",
-    "noise.itu468"
+    "noise card (i): card_noise_weighted"
    ]
   },
   {
@@ -15924,7 +16012,7 @@
     "Spectrum floor as a density"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r127"
    ],
@@ -15935,19 +16023,18 @@
   {
    "name": "Spurs",
    "kind": "result",
-   "hint": "Peaks that are neither the fundamental nor its harmonics.",
+   "hint": "Peaks clear of the noise, other than the tone and its harmonics.",
    "basis": "plain engineering wording: IEC 61606-3 \"Largest spurious signal method\" (I6)",
    "was": [
     "Other peaks"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r128"
    ],
    "codes": [
-    "noise.peaks",
-    "thd.peaks"
+    "thd and noise: the spurs table"
    ]
   },
   {
@@ -15975,13 +16062,21 @@
     "Closest to −1"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r130"
    ],
    "codes": [
     "fr.closest"
-   ]
+   ],
+   "readings": {
+    "fr": [
+     [
+      "Closest to −1",
+      "Modulus margin"
+     ]
+    ]
+   }
   },
   {
    "name": "Thiele–Small parameters",
@@ -15992,12 +16087,12 @@
     "A driver's parameters"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r131"
    ],
    "codes": [
-    "imp.ts"
+    "imp card (i): card_ts"
    ]
   },
   {
@@ -16009,12 +16104,13 @@
     "Peaks between samples"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r132"
    ],
    "codes": [
-    "dac.X12 peaks"
+    "oob card (i): card_out_peaks",
+    "dac section X12 peaks"
    ]
   },
   {
@@ -16026,14 +16122,31 @@
     "largest sample"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r133"
    ],
-   "codes": [],
+   "codes": [
+    "thd and gen readings: samplePeakV",
+    "dac.largestSampleDb"
+   ],
    "labelOnlyWas": [
     "largest sample"
-   ]
+   ],
+   "readings": {
+    "thd": [
+     [
+      "  the largest sample",
+      "  sample peak"
+     ]
+    ],
+    "gen": [
+     [
+      "  the largest sample",
+      "  sample peak"
+     ]
+    ]
+   }
   },
   {
    "name": "Aliased harmonics",
@@ -16042,16 +16155,17 @@
    "basis": "plain engineering wording",
    "was": [
     "Where harmonics fold",
-    "Harmonics that may fold"
+    "Harmonics that may fold",
+    "Folded harmonics"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r134"
    ],
    "codes": [
-    "dac.X13 folding",
-    "dac.foldCandidates"
+    "dac.foldCandidates",
+    "dac section X13 folding"
    ]
   },
   {
@@ -16063,11 +16177,13 @@
     "THD+N, highest less lowest"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r135"
    ],
-   "codes": []
+   "codes": [
+    "dac.repeatSpread (a stored label of THD+N's)"
+   ]
   },
   {
    "name": "Multitone TD+N",
@@ -16078,12 +16194,12 @@
     "Multitone, between the tones"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r136"
    ],
    "codes": [
-    "imd.multitoneResidue"
+    "imd.multitoneResidue (a converter's IMD)"
    ]
   },
   {
@@ -16126,7 +16242,7 @@
     "Above the audio band"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r139"
    ],
@@ -16134,6 +16250,29 @@
     "noise.oob",
     "gen.oob",
     "thd.oobNoise"
+   ],
+   "readings": {
+    "noise": [
+     [
+      "Above the audio band, {a} to {b} kHz",
+      "Out-of-band noise, {a} to {b} kHz"
+     ]
+    ],
+    "thd": [
+     [
+      "Above the audio band, {a} to {b} kHz",
+      "Out-of-band noise, {a} to {b} kHz"
+     ]
+    ],
+    "gen": [
+     [
+      "Above the audio band, {a} to {b} kHz",
+      "Out-of-band noise, {a} to {b} kHz"
+     ]
+    ]
+   },
+   "labelOnlyWas": [
+    "Above the audio band"
    ]
   },
   {
@@ -16145,11 +16284,17 @@
     "Tone 1 kHz"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r140"
    ],
-   "codes": []
+   "codes": [
+    "the spectrum's tone marker",
+    "the Level & distortion tile's line"
+   ],
+   "labelOnlyWas": [
+    "Tone 1 kHz"
+   ]
   },
   {
    "name": "Round-trip delay",
@@ -16157,16 +16302,25 @@
    "hint": "The time from the analyzer's outputs, through the DUT, to its inputs.",
    "basis": "plain engineering wording: dScope \"Delay through device\"; APx \"DUT Delay\"",
    "was": [
-    "Delay, outputs to inputs"
+    "Delay, outputs to inputs",
+    "Delay, the analyzer's outputs to its inputs"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r141"
    ],
    "codes": [
     "fr.delay"
-   ]
+   ],
+   "readings": {
+    "fr": [
+     [
+      "Delay, the analyzer's outputs to its inputs",
+      "Round-trip delay"
+     ]
+    ]
+   }
   },
   {
    "name": "SNR re {level}",
@@ -16174,15 +16328,32 @@
    "hint": "The SNR reference level less the noise.",
    "basis": "the SNR's reference said in the name, as the setting SNR reference level names it; \"re\" as a level in dB is said re its reference",
    "was": [
-    "SNR against {level}"
+    "SNR against {level}",
+    "SNR against the rated output"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [],
    "codes": [
     "noise.snr",
     "noise.snrRated"
-   ]
+   ],
+   "readings": {
+    "noise": [
+     [
+      "SNR against the rated output, {r}",
+      "SNR re rated output, {r}"
+     ],
+     [
+      "SNR against the rated {r}",
+      "SNR re rated {r}"
+     ],
+     [
+      "SNR against {level}",
+      "SNR re {level}"
+     ]
+    ]
+   }
   },
   {
    "name": "Interchannel phase",
@@ -16195,7 +16366,7 @@
     "Right against left"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [],
    "codes": [
     "fr.phaseApart",
@@ -16204,7 +16375,27 @@
    ],
    "labelOnlyWas": [
     "Right against left"
-   ]
+   ],
+   "readings": {
+    "thd": [
+     [
+      "Phase between the channels, R−L",
+      "Interchannel phase, R−L"
+     ]
+    ],
+    "gen": [
+     [
+      "Phase between the channels, R−L",
+      "Interchannel phase, R−L"
+     ]
+    ],
+    "fr": [
+     [
+      "Phase between the channels, R−L, largest",
+      "Interchannel phase, R−L, largest"
+     ]
+    ]
+   }
   },
   {
    "name": "Averages",
@@ -16215,7 +16406,7 @@
     "Blocks averaged"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [],
    "codes": [
     "wave.blocks"
@@ -17509,19 +17700,6 @@
    "was": [],
    "where": [
     "the presentation of lowlevel, result idleFloor"
-   ]
-  },
-  {
-   "name": "Folded harmonics",
-   "kind": "result",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "the presentation of thd, result foldCandidates:t0",
-    "the presentation of thd, result foldCandidates:t1"
    ]
   },
   {
@@ -18862,18 +19040,6 @@
    "was": [],
    "where": [
     "the presentation of oob, view peaks"
-   ]
-  },
-  {
-   "name": "Phase between channels",
-   "kind": "view",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "the presentation of tvf, view phase"
    ]
   },
   {
@@ -20334,15 +20500,18 @@
    ]
   },
   {
-   "name": "Output 3 dB over the maximum usable level",
+   "name": "Output 3 dB over the maximum input level",
    "kind": "result",
    "status": "not yet decided",
    "built": true,
    "hint": "",
    "basis": "",
-   "was": [],
+   "was": [
+    "Output 3 dB over the maximum usable level"
+   ],
    "where": [
-    "the presentation of oob, result overloadLevel"
+    "the presentation of oob, result overloadLevel",
+    "the phrase maximum usable level in it is now maximum input level (decided); the name as a whole is not decided"
    ]
   },
   {
@@ -21458,6 +21627,182 @@
    "where": [
     "the window, project d, page thd"
    ]
+  },
+  {
+   "name": "Level, first to last",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "a result qualifying the level, shown as it was: its base name Level is now RMS level on Level & distortion and the Signal generator"
+   ]
+  },
+  {
+   "name": "Level, first",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "a result qualifying the level, shown as it was: its base name Level is now RMS level on Level & distortion and the Signal generator"
+   ]
+  },
+  {
+   "name": "Level, highest less lowest",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "a result qualifying the level, shown as it was: its base name Level is now RMS level on Level & distortion and the Signal generator"
+   ]
+  },
+  {
+   "name": "Level, highest",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "a result qualifying the level, shown as it was: its base name Level is now RMS level on Level & distortion and the Signal generator"
+   ]
+  },
+  {
+   "name": "Level, largest jump",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "a result qualifying the level, shown as it was: its base name Level is now RMS level on Level & distortion and the Signal generator"
+   ]
+  },
+  {
+   "name": "Level, last",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "a result qualifying the level, shown as it was: its base name Level is now RMS level on Level & distortion and the Signal generator"
+   ]
+  },
+  {
+   "name": "Level, lowest to highest",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "a result qualifying the level, shown as it was: its base name Level is now RMS level on Level & distortion and the Signal generator"
+   ]
+  },
+  {
+   "name": "Level, lowest",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "a result qualifying the level, shown as it was: its base name Level is now RMS level on Level & distortion and the Signal generator"
+   ]
+  },
+  {
+   "name": "Level, mean",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "a result qualifying the level, shown as it was: its base name Level is now RMS level on Level & distortion and the Signal generator"
+   ]
+  },
+  {
+   "name": "Level, peak as a sine",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "a result qualifying the level, shown as it was: its base name Level is now RMS level on Level & distortion and the Signal generator"
+   ]
+  },
+  {
+   "name": "Level, peak to peak",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "a result qualifying the level, shown as it was: its base name Level is now RMS level on Level & distortion and the Signal generator"
+   ]
+  },
+  {
+   "name": "Level, standard deviation",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "a result qualifying the level, shown as it was: its base name Level is now RMS level on Level & distortion and the Signal generator"
+   ]
+  },
+  {
+   "name": "Deviation from linear phase",
+   "kind": "result",
+   "hint": "The phase's largest departure from its fitted straight line.",
+   "basis": "plain engineering wording",
+   "was": [
+    "Phase less a straight line"
+   ],
+   "status": "decided",
+   "built": true,
+   "ids": [
+    "r158"
+   ],
+   "codes": [
+    "imd.phaseLinearity (a converter's IMD)"
+   ]
+  },
+  {
+   "name": "Interchannel phase",
+   "kind": "view",
+   "hint": "The right channel's phase relative to the left, across frequency.",
+   "basis": "confirmed: APx \"Interchannel Phase\" result (APX p. 483)",
+   "was": [
+    "Phase between channels"
+   ],
+   "status": "decided",
+   "built": true,
+   "ids": [],
+   "codes": [
+    "view.phase (a converter's stepped sweeps)"
+   ]
   }
  ],
  "knownRetired": {
@@ -21557,8 +21902,8 @@
   "menu": 3,
   "page": 15,
   "panel": 56,
-  "result": 291,
+  "result": 302,
   "setting": 260,
-  "view": 48
+  "view": 47
  }
 }

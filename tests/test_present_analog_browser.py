@@ -225,9 +225,9 @@ def test_before_the_impedance_s_first_run_its_planned_ends_are_said(browser, tmp
 EVERY_TEXT = "(function () { var d = document.querySelector('#tiles section.detail[aria-label=\"Every reading\"]'); return d ? d.innerText : ''; })()"
 
 
-@pytest.mark.parametrize("name,said", [("fr_loop", ["Closest to −1\t0.24 at 5 kHz", "Peaking at the closest point\t+12 dB at 5 kHz",
+@pytest.mark.parametrize("name,said", [("fr_loop", ["Modulus margin\t0.24 at 5 kHz", "Peaking at the closest point\t+12 dB at 5 kHz",
                                                     "L: measured: the device adds +62 µs; R: measured: the device adds −6 µs"]),
-                                       ("fr", ["Channel match, largest\t+0.002 dB at "]),
+                                       ("fr", ["Gain matching, largest\t+0.002 dB at "]),
                                        ("cmrr_lower", ["L: at least this: the leak at one tone beside it is below the noise; R: measured"])])
 def test_every_reading_says_where_a_figure_lies_and_each_channel_s_own_standing(browser, tmp_path, name, said):
     steps = [{"eval": CLICK % '[data-act=present-detail][data-fig="*"]'}, {"wait": 400}, {"eval": EVERY_TEXT}]

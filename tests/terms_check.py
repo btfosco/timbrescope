@@ -90,14 +90,20 @@ def shape(name: str) -> str:
     return _FIGURE.sub("#", TM.norm(name))
 
 
-_QUALIFIED = re.compile(r"^(.+?)(?:, | at | · | \(| over | from | re | to | vs |: )")
+_QUALIFIED = re.compile(r", | at | · | \(| over | from | re | to | vs |: ")
+
+
+def bases(name: str) -> List[str]:
+    """A result's name without what qualifies it ("Gain matching, largest", "Gain matching at 1 kHz", "SINAD · −1 dBFS",
+    "Deviation from linear phase, largest"): the names it may be held by when the whole is not on the list, and in which
+    a retired name is found, each part before a qualifier, the shortest first."""
+    return [str(name)[:m.start()] for m in _QUALIFIED.finditer(str(name)) if m.start() > 0]
 
 
 def base(name: str) -> str:
-    """A result's name without what qualifies it ("Gain matching, largest", "Gain matching at 1 kHz", "SINAD · −1 dBFS",
-    "THD+N, reading 2"): the name it is held by when the whole is not on the list, and a retired name in it is found."""
-    m = _QUALIFIED.match(str(name))
-    return m.group(1) if m else str(name)
+    """The shortest of bases(): the name before its first qualifier (the whole name where there is none)."""
+    b = bases(name)
+    return b[0] if b else str(name)
 
 
 PRESENTED = ("result", "check", "view")
@@ -183,7 +189,7 @@ def findings_new(found: Iterable[Tuple[str, str, str]], terms=None) -> List[str]
         n = shape(name) if kind in SHAPED else TM.norm(name)
         es = [e for k in same.get(kind, (kind,)) for e in by_kind.get((k, n), [])]
         if not es and kind == "result":                  # (a result qualified: held by the name it qualifies)
-            es = by_kind.get((kind, shape(base(name))), [])
+            es = next((by_kind[(kind, shape(b))] for b in reversed(bases(name)) if (kind, shape(b)) in by_kind), [])
         if not es:
             bad.append(f"{kind} {name!r} is not on the list of names as a {kind} (app/ui/terms.json), at {where}")
             continue
@@ -245,9 +251,10 @@ def findings_retired(found: Iterable[Tuple[str, str, str]], prose: Iterable[Tupl
             bad.append(f"{kind} {name!r} is a retired name (now {retired[n]['name']!r}), at {where}")
         elif kind in SHAPED and (kind, shape(n)) in shaped and shape(n) not in shown_shapes[kind]:
             bad.append(f"{kind} {name!r} is a retired name (now {shaped[(kind, shape(n))][1]['name']!r}), at {where}")
-        elif kind == "result" and (kind, shape(base(n))) in shaped and shape(base(n)) not in shown_shapes[kind] \
-                and shape(n) not in shown_shapes[kind]:
-            bad.append(f"{kind} {name!r} holds a retired name (now {shaped[(kind, shape(base(n)))][1]['name']!r}), at {where}")
+        elif kind == "result" and shape(n) not in shown_shapes[kind] and any(
+                (kind, shape(b)) in shaped and shape(b) not in shown_shapes[kind] for b in bases(n)):
+            b = next(b for b in bases(n) if (kind, shape(b)) in shaped and shape(b) not in shown_shapes[kind])
+            bad.append(f"{kind} {name!r} holds a retired name (now {shaped[(kind, shape(b))][1]['name']!r}), at {where}")
         if TM.norm(name) in TM.decided_names(terms):
             bad += label_faults(kind, name, where, terms)
     phrases = [(n, e) for n, e in retired.items() if not e.get("labelOnly") and n not in TM.shown_names(terms)]

@@ -293,7 +293,7 @@
   // "> 0.74 W"), where the one rule (QA.fig, app.figs) writes them to one (never a pair the rule leaves alone): on a card
   // or a tile, its rows' figures; in a table, a row's two cells of one pair in one column group (L and R, L→R and R→L,
   // "L · dBV" and "R · dBV"), each cell counted at its own column (a cell across two columns is no pair); the tables
-  // made of rows of spans (Harmonics, Other peaks) alike
+  // made of rows of spans (Harmonics, Spurs) alike
   QA.pairsApart = () => {
     const out = [], txt = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
     const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };

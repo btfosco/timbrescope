@@ -258,7 +258,7 @@ def test_the_dac_page_draws_the_run_on_show_and_a_dash_with_its_reason_where_l1_
     by = _cards(ans["html"])
     assert _readable(ans["html"]) == [], _readable(ans["html"])
     assert by["l1Dbfs"] == [("LR", "< −20 dBFS", [])] and "under the ladder's lowest step" in page
-    assert "l2V" not in by and "Output at the maximum usable level (not known while the maximum usable level is not)" in page
+    assert "l2V" not in by and "Maximum output level (not known while the maximum input level is not)" in page
     assert by["#fullScale"][0][2][0].startswith("+6.02 dBV")                   # from the gain the check read
     assert "As run r0009 played it" in page and "48.0 kHz" in page and "On battery" in page and "230 V" in page
 
@@ -270,7 +270,7 @@ def test_with_no_check_on_show_the_page_says_the_dac_as_set_now_and_why_nothing_
     ex = html.unescape(ans["extra"])
     assert ans["errors"] == [] and ans["unreadable"] == []
     assert "The DAC, as set now" in ex and "no DAC check shown" in ex
-    assert "Maximum usable level, for later runs" in ex and "— (not checked as set up now)" in ex
+    assert "Maximum input level, for later runs" in ex and "— (not checked as set up now)" in ex
     assert "Not checked" in ex                                         # the state's words: run the DAC check
 
 
@@ -740,7 +740,7 @@ def test_a_dsd_check_is_shown_in_db_sacd_with_its_output_at_0_db_sacd(app):
     assert by["#l1sacd"] == [("LR", "+2.5 dB SA-CD", [])]
     assert by["sacdV"] == [("LR", "1 V", [f"0 dBV · {dbu(1.0)} dBu"])]
     page = html.unescape(ans["html"])
-    assert "Maximum usable level" not in page and "dBFS: RMS" not in page
+    assert "Maximum input level" not in page and "dBFS: RMS" not in page
     assert next(f for f in p["figures"] if f["id"] == "#l2dsd")["per"]["LR"]["text"] == "1.4 V"   # its output at the highest level
     # no sacdV: the output at 0 dB SA-CD from the DSD-to-PCM offset and the output at full scale, and said so
     res["dac"].pop("sacdV")
@@ -814,7 +814,7 @@ def test_without_a_gain_the_full_scale_comes_from_l1_and_l2_and_says_so(app):
     by = _cards(ans["html"])
     fs = L2 * 10 ** (-L1 / 20)
     assert by["#fullScale"][0][1] == DT.num(fs, "V") and by["#fullScale"][0][2][0].startswith(DT.num(20 * math.log10(fs), "dBV", signed=True))
-    assert "from the maximum usable level and the output there: no gain measured" in by["#fullScale"][0][2]
+    assert "from the maximum input level and the output there: no gain measured" in by["#fullScale"][0][2]
     figs = {f["id"]: f for f in p["figures"]}
     # (since the closing patch of 0.14.0 the compression at full scale is shown only where the run read it: never
     # worked out from a gain and an output read at another level)

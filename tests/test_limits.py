@@ -188,9 +188,12 @@ def test_a_rule_on_a_frequency_of_a_kilohertz_or_more_is_in_the_reading_s_own_un
     assert g[0]["state"] == "fail"
     # a corner at 3 figures is graded on its own value: 19960 Hz prints 20000 Hz and fails "at least 20000"
     fr = {"meas": "fr", "refHz": 1000.0, "channels": {c: {"corners": {"hi3": {"hz": 19960.0, "beyond": False}}} for c in "LR"}}
-    assert next(r for r in RD.readings_rows("fr", fr) if r[0] == "−3 dB, high")[1] == "20000 Hz"
-    g = LM.grade_rules("fr", fr, [{"meas": "fr", "reading": "−3 dB, high", "channel": "LR", "min": 20000.0, "max": None, "margin": 0.0}])
+    assert next(r for r in RD.readings_rows("fr", fr) if r[0] == "Upper −3 dB cutoff")[1] == "20000 Hz"
+    g = LM.grade_rules("fr", fr, [{"meas": "fr", "reading": "Upper −3 dB cutoff", "channel": "LR", "min": 20000.0, "max": None, "margin": 0.0}])
     assert g[0]["state"] == "fail" and g[0]["values"]["L"] == 19960.0
+    # a rule kept under the row's name before 0.24.0 judges the same row, and the verdict names it as the table does now
+    g = LM.grade_rules("fr", fr, [{"meas": "fr", "reading": "−3 dB, high", "channel": "LR", "min": 20000.0, "max": None, "margin": 0.0}])
+    assert g[0]["state"] == "fail" and g[0]["values"]["L"] == 19960.0 and g[0]["reading"] == "Upper −3 dB cutoff"
 
 
 def test_a_response_s_curve_is_a_tolerance_measured_toward_the_side_the_response_lies_on():

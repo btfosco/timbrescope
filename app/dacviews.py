@@ -88,7 +88,7 @@ PROCEDURE_TITLES = {
     "aes17.max_levels": "Maximum levels, gain and compression (clauses 6.2.1, 6.2.6)",
     "aes17.response": "Frequency response (clause 6.2.3)",
     "aes17.gain_matching": "Gain matching (clause 6.2.4)",
-    "aes17.phase_between": "Phase between channels (clause 6.2.7)",
+    "aes17.phase_between": "Interchannel phase (clause 6.2.7)",
     "aes17.polarity": "Polarity (clause 6.2.8)",
     "aes17.thdn": "THD+N (clause 6.3.1)",
     "aes17.thdn_vs_freq": "THD+N against frequency (clause 6.3.2)",
@@ -333,9 +333,10 @@ def _claim(r: dict) -> int:
 def label(r: Any) -> str:
     """The reading's label under [design 0, rule 3]: worded with the claim its `named` makes and no other, by the one
     function every view and the run's summary share (dac.meas.aes17.labelled): "(AES17 6.3.1)", "(by the method of AES17
-    6.3.1)", "(a reading of AES17 6.8.4)" or none."""
+    6.3.1)", "(a reading of AES17 6.8.4)" or none; a name the procedure kept that the list of names has retired, as the
+    list names it now (app.terms.shown_label)."""
     from dac.meas import aes17 as A17
-    return _words(A17.claimed_label(_json(r)))
+    return _words(TM.shown_label(A17.claimed_label(_json(r))))
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -512,7 +513,7 @@ DUST_WORDS = "nothing (under −250 dB SA-CD: the arithmetic's own residue)"
 PS_UNDER_NS, US_FROM_NS = 1.0, 1000.0
 _CHANNEL_KEYS = ("L", "R")
 # The four level figures of [design 5.1] as the record holds them (LevelFigures.db), and the DSD stream's [design 5.5]
-_PCM_FIGURES = (("peakFormulaDb", "peak by formula", "dB FS peak"), ("largestSampleDb", "largest sample", "dB FS peak"),
+_PCM_FIGURES = (("peakFormulaDb", "peak by formula", "dB FS peak"), ("largestSampleDb", "sample peak", "dB FS peak"),
                 ("truePeakDb", "true peak", "dB FS peak"), ("rmsDbfs", "RMS", "dBFS"))
 _DSD_FIGURES = (("levelDbSacd", "level", "dB SA-CD"), ("peakDbSacd", "peak", "dB SA-CD"),
                 ("peakModulation", "peak modulation", ""), ("longTermDbSacd", "long-term level", "dB SA-CD"))
@@ -1369,7 +1370,7 @@ def _sections_of(res: Optional[dict], pair: bool) -> List[dict]:
         rows = _rows_of(rs, levels, pair, once) + [row for c in checks for row in _check_rows(c)]
         if not rows:
             continue
-        notes = ([_words(result["summary"])] if result.get("summary") else []) + _notes_of(rs)
+        notes = ([_words(TM.shown_words(result["summary"]))] if result.get("summary") else []) + _notes_of(rs)
         # (a figure a check's words or a note give stays as written there: a sentence's figure is never rewritten to a
         # cell's, which may be another quantity with the same digits, a tolerance or a threshold)
         blocks.append({"title": _procedure_title(str(result.get("procedure") or "")), "rows": rows, "notes": notes, "once": once})

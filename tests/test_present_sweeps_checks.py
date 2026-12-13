@@ -160,7 +160,7 @@ def test_a_card_s_why_never_repeats_its_standing_and_no_word_is_doubled():
                     assert str(c.get("why") or "").strip().lower() != c["standing"].lower(), (name, f["id"], c)
     assert PR._by_name("noise from digital zero (dither alone)", {"zero": "digital zero"}) == "noise from digital zero (dither alone)"
     js = (Path(__file__).resolve().parents[1] / "app" / "ui" / "js" / "present.js").read_text(encoding="utf-8")
-    assert "the step at the maximum usable level" in js and "re L2" in js
+    assert "the step at the maximum input level" in js and "re L2" in js
 
 
 def test_a_digital_run_s_history_flags_are_its_page_s_and_its_summary_names_its_checks_as_the_page_does():

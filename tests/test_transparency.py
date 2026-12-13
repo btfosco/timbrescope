@@ -237,7 +237,7 @@ def test_a_headphone_recipe_at_1_v_is_today_s_recipe_exactly():
         # ... and what is to be set before it starts, on the Run sheet now (`before`), its first stop the bench change alone
         assert [d[0] for d in diffs] == ["before"] + (["about", "needs", "steps[0].ask", "steps[0].name"] if rid == "headphone-valve"
                                                       else ["about", "steps[0].ask", "steps[0].name"]) + pinned[:4] + ["steps[1].ask"] + pinned[4:]
-        assert new["steps"][0]["name"] == "Noise and hum, as SNR against 1 V"
+        assert new["steps"][0]["name"] == "Noise and hum, as SNR re 1 V"
         assert "were set at 1 V and apply at the level chosen" in new["about"]      # ... saying where the limits came from
 
 
@@ -248,7 +248,7 @@ def test_the_headphone_default_is_1_mw_into_the_load_named_on_the_project_page()
     for rid, xt in (("headphone-valve", 7), ("headphone-solid", 6)):
         bound = LV.apply(now[rid])
         st = bound["steps"]
-        assert (st[0]["name"], st[1]["name"]) == ("Noise and hum, as SNR against 1 mW", "Gain and distortion at 1 mW")
+        assert (st[0]["name"], st[1]["name"]) == ("Noise and hum, as SNR re 1 mW", "Gain and distortion at 1 mW")
         assert "a reading at 1 mW, response" in bound["about"]
         assert "were set at 1 V and apply at the level chosen" in bound["about"]        # where the limits come from, said plainly
         for load, volts in ((300.0, 0.5477), (32.0, 0.1789)):

@@ -309,20 +309,23 @@ def test_noise_snr_rows_name_their_reference_and_runs_against_different_ones_are
         recs = [c.run_record(i) for i in ids]
         assert recs[0]["results"]["snrRef"] == 6.0
         labels = [row[0] for row in RD.readings_rows("noise", recs[0]["results"])]
-        assert "SNR against 6 dBV" in labels and "SNR" not in labels
+        assert "SNR re 6 dBV" in labels and "SNR" not in labels
         assert "SNR reference level,6 dBV" in c.run_csv(ids[0], analysis="measured").splitlines()
         t = CP.table("noise", recs)
-        snr = {r["reading"]: r for r in t["rows"] if r["reading"].startswith("SNR against")}
-        assert set(snr) == {"SNR against 6 dBV", "SNR against 0 dBV"}                 # two readings, each its own run's
+        snr = {r["reading"]: r for r in t["rows"] if r["reading"].startswith("SNR re")}
+        assert set(snr) == {"SNR re 6 dBV", "SNR re 0 dBV"}                 # two readings, each its own run's
         assert all(r["deltaL"] is None and r["deltaR"] is None for r in snr.values())
-        assert snr["SNR against 6 dBV"]["L"][1] == "" and snr["SNR against 0 dBV"]["L"][0] == ""
+        assert snr["SNR re 6 dBV"]["L"][1] == "" and snr["SNR re 0 dBV"]["L"][0] == ""
         # a rule kept from before, naming the bare 'SNR', still grades the row
         g = LM.grade_rules("noise", recs[0]["results"], [{"meas": "noise", "reading": "SNR", "channel": "LR", "min": 100.0, "max": None, "margin": 0.0}])
         assert g[0]["state"] in ("pass", "fail") and set(g[0]["values"]) == {"L", "R"}
         assert g[0]["values"]["L"] == pytest.approx(recs[0]["results"]["channels"]["L"]["snr"])
+        # a rule kept under the row's name before 0.24.0 ('SNR against 6 dBV') grades the same row, named as it is now
+        g = LM.grade_rules("noise", recs[0]["results"], [{"meas": "noise", "reading": "SNR against 6 dBV", "channel": "LR", "min": 100.0, "max": None, "margin": 0.0}])
+        assert g[0]["reading"] == "SNR re 6 dBV" and g[0]["values"]["L"] == pytest.approx(recs[0]["results"]["channels"]["L"]["snr"])
         # a record kept before its results held the reference takes the settings', else stays 'SNR'
         old = {k: v for k, v in recs[0]["results"].items() if k != "snrRef"}
-        assert "SNR against 6 dBV" in [row[0] for row in RD.readings_rows("noise", old, {"snrRef": 6.0})]
+        assert "SNR re 6 dBV" in [row[0] for row in RD.readings_rows("noise", old, {"snrRef": 6.0})]
         assert "SNR" in [row[0] for row in RD.readings_rows("noise", old)]
     finally:
         c.shutdown()

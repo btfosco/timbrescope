@@ -1,6 +1,6 @@
 """The DAC check page ("DAC: device and path") drawn from its run's presentation (app/present_check.py): its verdict
 line and summary table first (a row a check, what it found, how it stands and why; the polarity a finding), its cards
-(the maximum usable level, the output there, the full-scale output, the clock; a DSD check's own), "The DAC, as this
+(the maximum input level, the output there, the full-scale output, the clock; a DSD check's own), "The DAC, as this
 run played it", its views and every reading; nothing the old page said lost (each tile's figure, bound, sign and unit,
 each path check's word, the DAC card and what was said of it); a saved run opened without its recording read; and
 every sentence true of each run that can show it (a clean check, one whose stream broke, the analyzer not
@@ -223,7 +223,7 @@ def test_a_maximum_usable_level_known_only_as_a_bound_reads_as_one_and_the_outpu
     by = {f["id"]: f for f in p["figures"]}
     l1 = by["l1Dbfs"]["per"]["LR"]
     assert l1["text"] == "< −20 dBFS" and l1["bound"] == "<" and l1["why"] == "under the ladder's lowest step"
-    assert by["l2V"]["per"]["LR"]["why"] == "not known while the maximum usable level is not"
+    assert by["l2V"]["per"]["LR"]["why"] == "not known while the maximum input level is not"
     line = p["summary"]["line"]["text"]
     assert "usable to" not in line and "no step of the level ladder usable (< −20 dBFS)" in line
 
@@ -243,7 +243,7 @@ def test_without_a_gain_the_full_scale_comes_from_l1_and_l2_and_says_so_and_the_
     by = {f["id"]: f for f in pres(r=r)["figures"]}
     fs = by["#fullScale"]["per"]
     v = 1.99 * 10 ** (0.5 / 20)
-    assert fs["L"]["value"] == pytest.approx(v) and fs["L"]["where"] == "from the maximum usable level and the output there: no gain measured"
+    assert fs["L"]["value"] == pytest.approx(v) and fs["L"]["where"] == "from the maximum input level and the output there: no gain measured"
     # (the compression only where the run read it: never worked out from the gain and an output at another level)
     assert "compressionFs" not in by
     r = _planted(l1Dbfs=-6.0, l2V=1.0, l2VByChannel={"L": 1.0, "R": 1.0})
@@ -812,7 +812,7 @@ def test_the_line_says_what_the_run_gives_for_the_pair_and_each_channel_s_volts_
             if x.get("key") == "l1Dbfs" and x.get("channel") == "":
                 x["value"] = None
     line = pres(r=r)["summary"]["line"]["text"]
-    assert "usable to" not in line and "no maximum usable level for both channels" in line, line
+    assert "usable to" not in line and "no maximum input level for both channels" in line, line
     r = rec("dc_clean")                                            # (unequal maxima: R's volts read at the pair's −1 dBFS)
     d = r["results"]["dac"]
     d["l1Dbfs"] = d["record"]["l1Dbfs"] = -1.0
@@ -830,7 +830,7 @@ def test_a_channel_s_full_scale_never_comes_from_the_other_channel_s_gain_and_on
     r = _planted(l2VByChannel={"R": 2.0})
     r["results"]["channels"] = {"L": {"gainDbVfs": 6.02}, "R": {}}
     fs = next(f for f in pres(r=r)["figures"] if f["id"] == "#fullScale")["per"]
-    assert fs["R"]["where"].startswith("from the maximum usable level") and fs["R"]["value"] == pytest.approx(2.0 * 10 ** (0.5 / 20))
+    assert fs["R"]["where"].startswith("from the maximum input level") and fs["R"]["value"] == pytest.approx(2.0 * 10 ** (0.5 / 20))
     r = _planted(l2VByChannel={})
     r["results"]["channels"] = {"L": {"gainDbVfs": 6.02}}
     clock = next(f for f in pres(r=r)["figures"] if f["id"] == "clockPpm")["per"]

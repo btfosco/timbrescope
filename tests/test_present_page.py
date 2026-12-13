@@ -355,6 +355,14 @@ def _same(mine, main):
     said = lambda t: re.sub(r"(?<![\w+])\+(?=\d)", "", re.sub(r"limited by the analyzer's own (?:THD\+N|noise)", "limited by the analyzer",  # noqa: E731
                             str(t).replace("\u00a0", " ")).replace(" in part", "").replace(
         "at the maximum usable level", "at 0 dB re L1").replace("the maximum usable level", "0 dB re L1"))
+    # (renamed on purpose in 0.24.0, by the list of names: main's tile title as the list names it now, and its words for
+    # the maximum input level as the window's)
+    from app import terms as TM
+    renamed = {n: e["name"] for n, e in TM.retired().items() if e.get("kind") == "result"}      # (whole titles, the list's)
+    main = dict(main, head=renamed.get(TM.norm(main["head"]), TM.shown_label(main["head"])))
+    said0 = said
+    said = lambda t: said0(str(t).replace("at the maximum input level", "at 0 dB re L1").replace("the maximum input level", "0 dB re L1")  # noqa: E731
+                           .replace('"Tone ', '"Fundamental '))
     mine = json.loads(said(json.dumps(mine, ensure_ascii=False)))
     main = json.loads(said(json.dumps(main, ensure_ascii=False)))
     if not mine["head"].startswith(main["head"]) or mine["grade"] != main["grade"] or mine["gradeWhy"] != main["gradeWhy"]:

@@ -125,3 +125,95 @@ def shown(text: str) -> str:
     """A name a run kept as text, as it is shown today (a page's title, a state word or a column head an earlier
     version wrote): the list's name for it, else the text as kept."""
     return _stored().get(str(text), text)
+
+
+# -- names a run keeps as text, and limit rules that name a result: mapped where they are read ------------------------
+_NAMED = ("result", "check", "view", "graph")
+
+
+def _pattern(name: str) -> str:
+    """A name with {placeholders} as a pattern: each placeholder a group of what stands there."""
+    out, i = [], 0
+    for m in re.finditer(r"\{\w+\}", name):
+        out.append(re.escape(name[i:m.start()]) + "(.+?)")
+        i = m.end()
+    return "".join(out) + re.escape(name[i:])
+
+
+def _fill(name: str, got: tuple) -> str:
+    it = iter(got)
+    return re.sub(r"\{\w+\}", lambda m: next(it, ""), name)
+
+
+@functools.lru_cache(maxsize=1)
+def _labels() -> list:
+    """[(compiled pattern, new name)] of every retired name of a result, check, view or graph carried out (not one that
+    is also an ordinary word, label-only), the longest first: matched where it stands whole in stored words."""
+    out = []
+    for e in load()["terms"]:
+        if e.get("kind") in _NAMED and e.get("built", True) and e.get("status") == "decided" and not e.get("pattern"):
+            for w in e.get("was") or []:
+                if w and norm(w) != norm(e["name"]) and w not in (e.get("labelOnlyWas") or []):
+                    out.append((w, e["name"]))
+    out.sort(key=lambda x: len(x[0]), reverse=True)
+    return [(re.compile(r"(?<![\w-])" + _pattern(w) + r"(?![\w-])"), n) for w, n in out]
+
+
+def _put(new: str, m: "re.Match", text: str) -> str:
+    """The list's name for a retired one found in stored words; where more words qualify it, without its bracketed
+    tail ("Intersample peaks (ISP)" before ", compression" is "Intersample peaks")."""
+    name = _fill(new, m.groups())
+    if m.end() < len(text):
+        name = re.sub(r"\s*\([^()]*\)$", "", name)
+    return name
+
+
+def shown_label(text: Any) -> Any:
+    """A result's, check's or view's name as a run kept it (a converter's procedure keeps its readings' and series'
+    labels as it made them: "Phase between channels at 1 kHz, left less right"), as it is shown today: a retired name
+    it begins with put as the list's name, the rest as kept."""
+    if not isinstance(text, str) or not text:
+        return text
+    for rx, new in _labels():
+        m = rx.match(text)
+        if m:
+            return _put(new, m, text) + text[m.end():]
+    return text
+
+
+def shown_words(text: Any) -> Any:
+    """Words a run kept (a check's evidence, a note, a summary its procedure made) with every retired name of a result,
+    check or view in them put as the list names it today. The one place stored names are mapped when shown: the
+    presentation's public pass (app.present) and a converter's record (app.dacviews) call it, the window's passes
+    take what they show from the presentation; nothing stored is rewritten."""
+    if not isinstance(text, str) or not text:
+        return text
+    for rx, new in _labels():
+        if rx.search(text):
+            text = rx.sub(lambda m: _put(new, m, m.string), text)
+    return text
+
+
+@functools.lru_cache(maxsize=1)
+def _rows() -> list:
+    """[(measurement, compiled pattern, new row name)] of every readings-table row a result renamed (the list's
+    `readings`: {measurement: [[row name before, row name now]]})."""
+    out = []
+    for e in load()["terms"]:
+        if e.get("built", True) and e.get("status") == "decided":
+            for m, pairs in (e.get("readings") or {}).items():
+                for old, new in pairs:
+                    out.append((m, re.compile("^" + _pattern(old) + "$"), new))
+    return out
+
+
+def reading_now(meas: str, name: str) -> str:
+    """A limit rule's reading named as an earlier version's readings table named it ("Channel match, R−L", "SNR against
+    6 dBV"), as the table names that row today ("Gain matching, R−L", "SNR re 6 dBV"): the rule keeps judging the same
+    result. Read where rules are read against a run (app.limits.grade_rules); a rule made now carries today's name."""
+    for m, rx, new in _rows():
+        if m == meas:
+            got = rx.match(str(name))
+            if got:
+                return _fill(new, got.groups())
+    return name

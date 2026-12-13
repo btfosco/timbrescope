@@ -46,7 +46,7 @@
  },
  "steps": [
   {
-   "name": "Noise and hum, as SNR against the rated output (2.83 V if none is given)",
+   "name": "Noise and hum, as SNR re the rated output (2.83 V if none is given)",
    "meas": "noise",
    "settings": {
     "noise": {

@@ -379,7 +379,7 @@ def main() -> int:
         c.set(thd={"drive": "Generator", "level": -10.0, "freq": 1000.0, "range": "Auto", "fft": 32768, "avg": 1, "band": "20-20k", "weight": "None", "xtalk": "Off"},
               limits={"thd": -90.0, "fr": 0.1, "on": True})
         c.set_limit_rules([{"meas": "thd", "reading": "Gain", "min": -0.05, "max": 0.05, "margin": 0.02},
-                           {"meas": "thd", "reading": "Channel match, R−L", "channel": "L", "min": -0.05, "max": 0.05},
+                           {"meas": "thd", "reading": "Gain matching, R−L", "channel": "L", "min": -0.05, "max": 0.05},
                            {"meas": "thd", "reading": "Level", "min": 0.0}])
         r = run("thd", "Level & distortion with three limits on readings", quiet=True)
         if r:
@@ -467,7 +467,7 @@ def main() -> int:
         c.set(gen={"signal": "Sine"})
 
     if "oob" in want:
-        say("\n== Above the audio band ==")
+        say("\n== Out-of-band noise ==")
         if not c.hookup()["confirmed"]:            # a section before this one may have ended with it withdrawn (readings by hand do)
             c.confirm_hookup(key=c.hookup()["key"], by=a.by)
         for rate in (192000, 96000, 48000):

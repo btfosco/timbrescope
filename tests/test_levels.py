@@ -180,7 +180,7 @@ def test_a_line_stage_at_each_level():
     r = RAW["line-solid"]
     b = LV.apply(r, {"level": "0.5v"})
     assert b["steps"][1]["name"] == "Gain and distortion at 0.5 V" and b["steps"][1]["settings"]["thd"]["outV"] == 0.5
-    assert b["steps"][0]["name"] == "Noise and hum, as SNR against 0.5 V" and b["steps"][0]["settings"]["noise"]["snrRef"] == -6.021
+    assert b["steps"][0]["name"] == "Noise and hum, as SNR re 0.5 V" and b["steps"][0]["settings"]["noise"]["snrRef"] == -6.021
     assert b["steps"][2]["settings"]["fr"]["outV"] == 0.5 == b["steps"][7]["settings"]["xtalk"]["outV"] and "at 0.5 V out" in b["about"]
     assert "0.01 % THD+N at 1 V" in b["about"]                                           # where the limit comes from stays said
     two = LV.apply(RAW["line-valve"], {"level": "2v"})
@@ -234,7 +234,7 @@ def test_a_phono_stage_at_its_level_and_at_one_s_own():
         st = own["steps"]
         assert st[0]["settings"]["thd"]["level"] == -40.0 and st[1]["settings"]["noise"]["snrRef"] == {"fromGain": {"else": 0.0, "mv": 10.0}}
         assert st[4]["settings"]["maxout"]["startLevel"] == -46.0 and st[4]["settings"]["maxout"]["top"] == dbv + 40.0
-        assert st[1]["name"] == "Noise and hum, inputs shorted, as SNR against the output for 10 mV"
+        assert st[1]["name"] == "Noise and hum, inputs shorted, as SNR re the output for 10 mV"
 
 
 # -- the SBAF set -----------------------------------------------------------------------------------------------------------------

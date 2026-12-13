@@ -2104,8 +2104,8 @@
             between++;
             switches.add(k);
             const st = shown('steps'), lim = shown('moreLimits');
-            const peaks = st && Array.prototype.some.call(st.querySelectorAll('.card-head b'), (b) => b.textContent === 'Other peaks');
-            if (peaks || (lim && lim.querySelector('.own-limit .verdict')) || $('#tiles .pc') || $('#graphHead [data-set="thd.view"]')) throw new Error('the run line names ' + lineRun + ' while run ' + r.runId + '’s ' + (peaks ? 'other peaks' : $('#tiles .pc') ? 'cards' : $('#graphHead [data-set="thd.view"]') ? 'views' : 'limit verdict') + ' are shown');
+            const peaks = st && Array.prototype.some.call(st.querySelectorAll('.card-head b'), (b) => b.textContent === 'Spurs');
+            if (peaks || (lim && lim.querySelector('.own-limit .verdict')) || $('#tiles .pc') || $('#graphHead [data-set="thd.view"]')) throw new Error('the run line names ' + lineRun + ' while run ' + r.runId + '’s ' + (peaks ? 'spurs' : $('#tiles .pc') ? 'cards' : $('#graphHead [data-set="thd.view"]') ? 'views' : 'limit verdict') + ' are shown');
           }
           release();
           await until('run ' + to + ' drawn', () => (QA.S.results.thd || {}).runId === to && $('#tiles .pc'));
@@ -2403,7 +2403,7 @@
     return vs;
   }
   function dacSteps(def) {
-    def('DAC: device and path, checked on a simulated DAC through its hookup sheet: its verdict line and summary table first, a row a check in its result word, the cards with the maximum usable level and the output there, every view drawn', async () => {
+    def('DAC: device and path, checked on a simulated DAC through its hookup sheet: its verdict line and summary table first, a row a check in its result word, the cards with the maximum input level and the output there, every view drawn', async () => {
       await dacRun('dac');
       const t = await presentRead('dac');
       const p = t.p, sum = $('#tiles .cs-summary'), cards = $('#tiles .cards');
@@ -2420,8 +2420,8 @@
       if (words.some((w) => WORDS.indexOf(w) < 0)) throw new Error('a row whose result is no word of the list: ' + words.join(', '));
       if (rows.some((x) => !x.querySelector('th[data-tip]'))) throw new Error('a row with no hover line on its name');
       const l1 = $('#tiles .pc[data-fig="l1Dbfs"]'), l2 = $('#tiles .pc[data-fig="l2V"]');
-      if (!l1 || !/\d/.test(l1.querySelector('.tval').textContent)) throw new Error('no maximum usable level: ' + (l1 ? l1.textContent : 'no card'));
-      if (!l2 || !/\bV\b/.test(l2.textContent)) throw new Error('no output at the maximum usable level in volts: ' + (l2 ? l2.textContent : 'no card'));
+      if (!l1 || !/\d/.test(l1.querySelector('.tval').textContent)) throw new Error('no maximum input level: ' + (l1 ? l1.textContent : 'no card'));
+      if (!l2 || !/\bV\b/.test(l2.textContent)) throw new Error('no output at the maximum input level in volts: ' + (l2 ? l2.textContent : 'no card'));
       const played = $('#tiles .cs-played');
       if (!played || !/As run/.test(played.textContent)) throw new Error('no DAC as the run played it');
       return rows.length + ' rows (' + words.join(', ') + '); ' + t.cards + ' cards; ' + t.vs.length + ' views';
@@ -2871,7 +2871,7 @@
       // Level & distortion in one shard, the DAC's four pages of its own in another, after a check of their own
       dac: { setup: ['a project, the demo, a simulated DAC as the source with quick checks, its hookup confirmed',
                      async () => { await bench(); await settings({ dac: DAC_QUICK.dac }); await until('the DAC as the source', () => QA.settings().dac.source === DAC_QUICK.dac.source); await confirmHookup(); }], steps: [
-        'DAC: device and path, checked on a simulated DAC through its hookup sheet: its verdict line and summary table first, a row a check in its result word, the cards with the maximum usable level and the output there, every view drawn',
+        'DAC: device and path, checked on a simulated DAC through its hookup sheet: its verdict line and summary table first, a row a check in its result word, the cards with the maximum input level and the output there, every view drawn',
         'Level & distortion played from the DAC: each card with its stimulus and standing in words, every tone and view drawn',
         READ_AT_TITLE,
       ] },

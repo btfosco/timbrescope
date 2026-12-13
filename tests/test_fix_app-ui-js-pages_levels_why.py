@@ -21,7 +21,7 @@ def test_the_level_cards_give_the_reason_the_check_recorded(app):
     assert by["l1Dbfs"]["per"]["LR"]["why"] == why1 and by["l1Dbfs"]["per"]["LR"]["text"] == "—"
     assert by["l2V"]["per"]["LR"]["why"] == "withheld for a break in the stream"        # (its clause number, never in the window)
     page = html.unescape(ans["html"])
-    assert "Maximum usable level (the clock's gate" in page and "withheld for a break in the stream" in page
+    assert "Maximum input level (the clock's gate" in page and "withheld for a break in the stream" in page
 
 
 def test_an_upper_bound_under_l1_is_rounded_outward(app):

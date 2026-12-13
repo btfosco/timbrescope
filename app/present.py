@@ -26,6 +26,7 @@ from dac import names as NM
 from . import dacviews as DV
 from . import figs as FG
 from . import limits as LM
+from . import terms as TM
 from dac import text as T
 
 V = 2
@@ -397,7 +398,7 @@ _CODE = re.compile(r"\b[KX]\d{1,2}\b\s*")
 
 # a design section or a check's code where the words name a thing: said as the thing (the record itself keeps them)
 _SECTION_WORDS = ((re.compile(r"(low-pass(?: of 30 dB per octave)?) of " + _SEC + r"(?![\d.]|\s?[kM]?Hz)"), r"\1"),
-                  (re.compile(r"\bfound as L1 is(?: \(" + _SEC + r"\))?:"), "found the way the maximum usable level is found:"),
+                  (re.compile(r"\bfound as L1 is(?: \(" + _SEC + r"\))?:"), "found the way the maximum input level is found:"),
                   (re.compile(r"\(as " + _SEC + r" for a DAC\b"), "(as for a DAC"),
                   (re.compile(r"\bK3 for DSD: not shown: K3 is not optional for DSD \(\d+(?:\.\d+)* S\d+\), and no low-pass comparison was made in this run"),
                    "The comparison through a low-pass, required for DSD, was not made in this run"),
@@ -471,7 +472,8 @@ def _signed_columns(d: Dict[str, Any]) -> None:
 
 def _public(v: Any, key: str = "") -> Any:
     if isinstance(v, str):
-        return v if key in _KEEP else _set_aside(v, _signed_public)
+        # (a run's stored words with a name the list has retired: as the list names it now, app.terms.shown_words)
+        return v if key in _KEEP else _set_aside(v, lambda t: _signed_public(TM.shown_words(t)))
     if isinstance(v, dict):
         out = {k: (x if k in _TYPED_KEYS or k == "typed" else _public(x, k)) for k, x in v.items()}
         # a level carries its sign always (app.figs): a figure's text whose unit is beside it, and a table's column of
@@ -723,7 +725,7 @@ def _analogue(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             per[c] = cell(lv, _m(lv, 3), "dBV", "level", standing="measured")
         else:
             per[c] = dash(reason(x, c, "level") or "no reading")
-    figures.append(_figure("level", "Level", per, True, 1, stim_id))
+    figures.append(_figure("level", "RMS level", per, True, 1, stim_id))
 
     # THD
     per = {}
@@ -815,12 +817,12 @@ def _analogue(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             per[c] = cell(x["gain"], _sg(x["gain"], 3), "dB", "db", standing="measured", alt=ph)
     figures.append(_figure("gain", "Gain", per, True, 5, stim_id))
 
-    # Channel match: R−L, its own sign convention said
+    # Gain matching: R−L, its own sign convention said
     mt = res.get("match")
     per = {"R−L": dash(CLIPPED_WHY, "clipped")} if clipped else {"R−L": cell(mt["db"], _sg(mt["db"], 3), "dB", "db", standing="measured",
                        alt=f"{_sg(mt['deg'], 3)}°" if _ok(mt.get("deg")) else "", sign="right less left")
            if isinstance(mt, dict) and _ok(mt.get("db")) else dash("needs both channels playing")}
-    figures.append(_figure("match", "Channel match", per, True, 6, stim_id))
+    figures.append(_figure("match", "Gain matching", per, True, 6, stim_id))
 
     # Crosstalk: driven → heard, never reversed
     xt = res.get("crosstalk")
@@ -1337,7 +1339,7 @@ def _tones(results: Sequence[Dict[str, Any]], tests: Dict[str, Any], l1: Optiona
 SECTION_PLAIN = {"X14 jtest": "The J-test", "X15 jitter": "Sidebands and skirts as jitter", "X6 waveform": "The low-level tone",
                  "X7 staircase": "The staircase", "X8 offset": "The tone on an offset", "X8 idle tones": "Idle tones",
                  "X27 truncation": "Truncation", "X9 wide": "A high tone, seen wide", "X10 filter": "The reconstruction filter",
-                 "X11 impulse": "Impulse and step", "X12 peaks": "Peaks between samples", "X13 folding": "Where harmonics fold",
+                 "X11 impulse": "Impulse and step", "X12 peaks": "Intersample peaks (ISP)", "X13 folding": "Aliased harmonics",
                  "X25 compression": "Compression against frequency", "X23 repeat": "Repeatability",
                  "S5 ultrasonic": "DSD: noise above the band", "S6 filter": "DSD: the low-pass filter",
                  "S12 lowpass": "DSD: readings with and without the low-pass", "S15 above band": "DSD: what the stream carries above the band",
@@ -1389,7 +1391,7 @@ def dac_stimuli(res: Dict[str, Any]) -> List[Dict[str, Any]]:
 
 def _dac_stimuli(tests: Dict[str, Any], l1: Optional[float], record: Dict[str, Any]) -> List[Dict[str, Any]]:
     """Each part played, by its real level: {id (private), name, level, re, hz, default}; the default the tone 1 dB
-    below the maximum usable level (L1)."""
+    below the maximum input level (L1)."""
     out = []
     sig = record.get("signals") or {}
     for part, t in tests.items():
@@ -1410,7 +1412,7 @@ def _dac_stimuli(tests: Dict[str, Any], l1: Optional[float], record: Dict[str, A
     out.sort(key=lambda s: -(s["level"]["value"] if s["level"] else -1e9))
     best = next((s for s in out if s["re"] and s["re"]["reference"] == "L1" and abs(s["re"]["value"] + 1.0) < 1e-6), None)
     if best:
-        best["belowL1"] = True                             # 1 dB below the maximum usable level: said so on the page
+        best["belowL1"] = True                             # 1 dB below the maximum input level: said so on the page
     best = best or next((s for s in out if s.get("kind") in (None, "sine")), None) or (out[0] if out else None)
     if best:
         best["default"] = True

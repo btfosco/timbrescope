@@ -42,16 +42,16 @@ READINGS = {
     "thdnFull": "THD+N, the whole band", "dynamicRange": "Dynamic range", "dynamicRangeRemovedBins": "Dynamic range, the removed bins",
     "dynamicRangeNoNotch": "Dynamic range, no notch", "dynamicRangeUnweighted": "Dynamic range, unweighted",
     "drA": "Dynamic range, A-weighted", "drUnweighted": "Dynamic range, unweighted", "dr468Qp": "Dynamic range, ITU-R 468 quasi-peak",
-    "gainMatching": "Channel match", "polarityBurst": "Polarity, burst", "polarityTwoTone": "Polarity, two tones",
+    "gainMatching": "Gain matching", "polarityBurst": "Polarity, burst", "polarityTwoTone": "Polarity, two tones",
     "sinad": "SINAD", "snr": "SNR", "enob": "ENOB", "sfdr": "SFDR", "excessNoise": "Excess noise",
-    "floor": "Noise floor", "floorDensity": "Noise density", "foldCandidates": "Folded harmonics",
+    "floor": "Noise floor", "floorDensity": "Noise spectral density", "foldCandidates": "Aliased harmonics",
     "crosstalkFull": "Crosstalk, the whole band", "fullScaleV": "Full-scale output", "smallestSlipNs": "Smallest slip seen",
     "repeatSpread": "Spread over the repeats", "repeatSd": "Standard deviation over the repeats", "repeatMean": "Mean of the repeats",
 }
 for _h in range(2, 11):
     READINGS[f"h{_h}"] = f"H{_h}"
 # a check's own readings with no plain name of their own above ("k1Noise", "k1IdleNoise")
-CHECK_READINGS = {"noise": "Residual's level", "idleNoise": "Idle channel noise"}
+CHECK_READINGS = {"noise": "THD+N level", "idleNoise": "Idle channel noise"}
 
 # a check's family, by the code its name begins with or its path name (the procedures' own names, dac.model.PATH_CHECKS
 # and the run's own checks by id), and its plain name; FAMILIES says what each guards and the scope its producer
@@ -224,7 +224,7 @@ INFO = {
     "rate": "A tone 50 Hz under half the sample rate is played: a DAC running at the rate sent puts its image 100 Hz "
             "above it. Confirmed when the image is there; failed when it is elsewhere, or when neither the tone nor "
             "the 997 Hz reference came through.",
-    "level": "The output at the maximum usable level is held against the maker's figure (within 1 dB) and against the "
+    "level": "The output at the maximum input level is held against the maker's figure (within 1 dB) and against the "
              "same DAC's earlier runs (within 0.05 dB). Failed: it differs from one of them; check the DAC's volume "
              "and settings, then measure again.",
     "wordlength": "Tones made by toggling one bit at a time, from bit 12 down, are played; a bit in use moves the tone "
@@ -1172,7 +1172,8 @@ def reading_name(key: str, labels: Optional[Dict[str, str]] = None) -> str:
         if got:
             return got
     if labels and labels.get(code):
-        return re.sub(r"\s*\((?:by the method of|a reading of|after the method of)[^()]*\)", "", str(labels[code])).strip() or "a reading of this run"
+        from app import terms as _TM                  # (a label kept under a retired name, as the list names it today)
+        return _TM.shown_label(re.sub(r"\s*\((?:by the method of|a reading of|after the method of)[^()]*\)", "", str(labels[code])).strip()) or "a reading of this run"
     return "a reading of this run"
 
 
@@ -1239,8 +1240,8 @@ REASONS = {
                     "This version does not make these readings yet."),
     "off-bin": _r("missing", "tone off an FFT bin", "Synchronous averaging needs the tone on an FFT bin.",
                   "Synchronous averaging needs the tone on an FFT bin.", "Turn Round to FFT bin on."),
-    "l1-moved": _r("missing", "maximum level moved", "The maximum usable level differs from the earlier run's.",
-                   "The maximum usable level differs from the earlier run's, and no gain at a linear drive was given."),
+    "l1-moved": _r("missing", "maximum level moved", "The maximum input level differs from the earlier run's.",
+                   "The maximum input level differs from the earlier run's, and no gain at a linear drive was given."),
     "channel-unseen": _r("missing", "channel not seen", "A channel did not stand clear of the noise.",
                          "A channel was not seen over the noise."),
     # not checked: the recording was unusable

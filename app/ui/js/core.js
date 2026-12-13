@@ -523,7 +523,7 @@ window.QA = (() => {
   // an (i): its hover line in the window's own box (data-tip, present.js; on keyboard focus too), or where it has none,
   // the browser's title "About …"
   // an (i)'s hover line from a name: its plain words, its first word lower-cased where it is a word ("About level"),
-  // never a name's own capitals or a unit's ("About THD+N", "About ENOB (…), at the maximum usable level")
+  // never a name's own capitals or a unit's ("About THD+N", "About ENOB (…), at the maximum input level")
   QA.about = (label) => 'About ' + QA.lowerFirst(QA.present && QA.present.plain ? QA.present.plain(String(label)) : String(label));
   QA.infoBtn = (topic, label) => `<button type="button" class="info" data-topic="${QA.esc(topic)}" ${label && !/^About /.test(label) ? 'data-tip' : 'title'}="${QA.esc(label || 'More about this')}" aria-label="${QA.esc(label || 'More about this')}">${QA.INFO}</button>`;
 

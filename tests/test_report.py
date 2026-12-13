@@ -543,18 +543,18 @@ def test_a_figure_of_the_pair_of_channels_is_printed_once_across_both_columns(ct
     res, got = pages(monkeypatch, ctl, "both", [rid])
     for texts, _ in got:
         heads = [t for t in texts if t[2] == "L" and t[4] == "bold"]
-        names = [t for t in texts if t[2].startswith("Channel match") and t[0] == RP.LEFT]      # (its card: the figures under it give it once)
+        names = [t for t in texts if t[2].startswith("Gain matching") and t[0] == RP.LEFT]      # (its card: the figures under it give it once)
         if heads and names:
             break
     y = names[0][1]
-    cells = [t for t in texts if abs(t[1] - y) < 1e-9 and not t[2].startswith("Channel match") and t[5] != "left"]
+    cells = [t for t in texts if abs(t[1] - y) < 1e-9 and not t[2].startswith("Gain matching") and t[5] != "left"]
     top = min((t for t in texts if t[2] == "L" and t[4] == "bold" and t[1] > y), key=lambda t: t[1] - y)     # its table's head
     l_right = top[0]
     r_right = next(t[0] for t in texts if t[2] == "R" and t[4] == "bold" and abs(t[1] - top[1]) < 1e-9)
     assert len(cells) == 1 and cells[0][5] == "center" and l_right - 0.1 < cells[0][0] < r_right, cells       # across L and R
     assert cells[0][2].startswith("0.0") or cells[0][2].startswith("R−L ")
     rows = list(csv.reader(open(next(f for f in res["files"] if f.endswith(".csv")), encoding="utf-8")))
-    match = next(r for r in rows if r and r[0] == "Channel match")
+    match = next(r for r in rows if r and r[0] == "Gain matching")
     assert match[1].endswith("(R-L)") and match[2] == ""           # (a CSV's minus the hyphen-minus)
 
 

@@ -369,7 +369,7 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         figs.append(_fig("feedback1k", "Feedback at 1 kHz", {lab(c): (PR.cell(LP[c]["feedback1k"], _m(LP[c]["feedback1k"], 1), "dB", "db", standing="measured")
                                                                      if _ok((LP[c] or {}).get("feedback1k")) else dash("no reading")) for c in keys},
                          False, 5.1, detail=[["The loop", read_as]]))
-        figs.append(_fig("closest", "Closest to −1", {lab(c): (PR.cell(LP[c]["closest"]["dist"], _m(LP[c]["closest"]["dist"], 2), "", "ratio", standing="measured",
+        figs.append(_fig("closest", "Modulus margin", {lab(c): (PR.cell(LP[c]["closest"]["dist"], _m(LP[c]["closest"]["dist"], 2), "", "ratio", standing="measured",
                                                                        where=f"at {_hz(LP[c]['closest'].get('hz'))}")
                                                                if _ok(((LP[c] or {}).get("closest") or {}).get("dist")) else dash("no reading")) for c in keys},
                          False, 6, detail=[["Comfortable", "over 0.7; under 0.4 rings"]]))
@@ -417,8 +417,8 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     by_ref = any(a == "1 kHz" for a in kept) or (not any(kept) and run_set == "1 kHz")
     against = (f"the gain at {_hz((((C.get('L') or C.get('R') or {}).get('corners')) or {}).get('refHz') or ref_hz)}"
                if by_ref else "the passband's median")
-    figs.append(_fig("lo3", "−3 dB, low end", corner("lo3"), not LP, order3 + 0.6, detail=[["Against", against], ["Read", "outward from the reference frequency"]]))
-    figs.append(_fig("hi3", "−3 dB, high end", corner("hi3"), not LP, order3 + 0.7, detail=[["Against", against], ["Read", "outward from the reference frequency"]]))
+    figs.append(_fig("lo3", "Lower −3 dB cutoff", corner("lo3"), not LP, order3 + 0.6, detail=[["Against", against], ["Read", "outward from the reference frequency"]]))
+    figs.append(_fig("hi3", "Upper −3 dB cutoff", corner("hi3"), not LP, order3 + 0.7, detail=[["Against", against], ["Read", "outward from the reference frequency"]]))
     figs.append(_fig("lo1", "±1 dB, low end", corner("lo1"), False, order3 + 4, detail=[["Against", against], ["Read", "where the gain first strays 1 dB, either way"]]))
     figs.append(_fig("hi1", "±1 dB, high end", corner("hi1"), False, order3 + 5, detail=[["Against", against], ["Read", "where the gain first strays 1 dB, either way"]]))
 
@@ -460,7 +460,7 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     dep = per(departure)
     if rel_ok:                                      # (read against the right input only L is graded: R, the reference, is not shown under its verdict)
         dep = {"L": dep.get("L") or dash("no reading")}
-    figs.append(_fig("departure", f"Largest departure from {_hz(ref_hz)}", dep, not LP, order3, short=f"over {span}",
+    figs.append(_fig("departure", "Frequency response flatness", dep, not LP, order3, short=f"over {span}",
                      detail=detail + [["Signed", "the lowest or the highest, whichever lies further from it; the run keeps no frequency for it"]],
                      graded=True))
     figs.append(_fig("flatMin", f"Response against {_hz(ref_hz)}, lowest", flat("flatMin"), False, order3 + 2, detail=detail))
@@ -499,21 +499,21 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
 
     mo = order3 + 12
     if not both and not rel:
-        figs.append(_fig("match1k", "Channel match at 1 kHz", {"R−L": dash("needs both channels")}, False, mo))
+        figs.append(_fig("match1k", "Gain matching at 1 kHz", {"R−L": dash("needs both channels")}, False, mo))
     if mt is not None or both:
         if not (rel and res.get("referenceMissing")):
-            figs.append(_fig("match1k", "Channel match at 1 kHz", {"R−L": PR.cell(mt["at1kDb"], _sg(mt["at1kDb"], _rel_dp(mt["at1kDb"]) if rel else 3), "dB", "db", standing="measured")
+            figs.append(_fig("match1k", "Gain matching at 1 kHz", {"R−L": PR.cell(mt["at1kDb"], _sg(mt["at1kDb"], _rel_dp(mt["at1kDb"]) if rel else 3), "dB", "db", standing="measured")
                                                                      if mt and _ok(mt.get("at1kDb")) else dash("needs both channels" if not mt else "no reading")},
-                             False, mo, detail=[["Read", "right against left"]]))
-            figs.append(_fig("matchMax", "Channel match, largest", {"R−L": PR.cell(mt["bandMaxDb"], _sg(mt["bandMaxDb"], _rel_dp(mt["bandMaxDb"]) if rel else 3), "dB", "db", standing="measured",
+                             False, mo, detail=[["Read", "right less left"]]))
+            figs.append(_fig("matchMax", "Gain matching, largest", {"R−L": PR.cell(mt["bandMaxDb"], _sg(mt["bandMaxDb"], _rel_dp(mt["bandMaxDb"]) if rel else 3), "dB", "db", standing="measured",
                                                                                    where="at " + _hz(mt.get("bandMaxAt")))
                                                                       if mt and _ok(mt.get("bandMaxDb")) else dash("needs both channels" if not mt else "no reading")},
                              False, mo + 0.1, detail=[["Read over", span]]))
         if mt and _ok(mt.get("phaseDevDeg")):
-            figs.append(_fig("phaseApart", "Phase between the channels, largest", {"R−L": PR.cell(mt["phaseDevDeg"], _sg(mt["phaseDevDeg"], 2) + "°", "°", "deg",
+            figs.append(_fig("phaseApart", "Interchannel phase, largest", {"R−L": PR.cell(mt["phaseDevDeg"], _sg(mt["phaseDevDeg"], 2) + "°", "°", "deg",
                                                                                                standing="measured", where="at " + _hz(mt.get("phaseDevAt")))},
-                             False, mo + 0.2, detail=[["Read", f"right against left, over {span}: what sets the stereo image"]]))
-            figs.append(_fig("phaseApart10k", "Phase between the channels at 10 kHz", {"R−L": PR.cell(mt["phase10kDeg"], _sg(mt["phase10kDeg"], 2) + "°", "°", "deg", standing="measured")
+                             False, mo + 0.2, detail=[["Read", f"right less left, over {span}: what sets the stereo image"]]))
+            figs.append(_fig("phaseApart10k", "Interchannel phase at 10 kHz", {"R−L": PR.cell(mt["phase10kDeg"], _sg(mt["phase10kDeg"], 2) + "°", "°", "deg", standing="measured")
                                                                                      if _ok(mt.get("phase10kDeg")) else dash("no reading")},
                              False, mo + 0.3))
 
@@ -617,7 +617,7 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     how = ("the stepped method takes the analyzer's own delay as known and doesn't measure the device's" if stepped else
            f"found by the {'noise' if res.get('method') == 'Noise' else 'sweep'} where the impulse response peaks, from the outputs to the inputs"
            + (f"; {_m(dl['delayMs'], 3)} ms of it is the analyzer's own, which is what the phase has taken out" if _ok(dl.get("delayMs")) else ""))
-    figs.append(_fig("delay", "Delay, outputs to inputs", per(delay), False, order3 + 16, detail=[["How", how]]))
+    figs.append(_fig("delay", "Round-trip delay", per(delay), False, order3 + 16, detail=[["How", how]]))
 
     # -- the noise method's averaging: each channel's blocks, their overlap and the averages in effect
     if any(_ok((C.get(c) or {}).get("effectiveAverages")) for c in "LR"):
@@ -1265,7 +1265,7 @@ HELP = {
     "flatMax": ("The highest the response rises against the reference frequency.", "card_fr_flat"),
     "withinLo": ("The lowest frequency the response stays inside the limit.", "card_fr_within"),
     "withinHi": ("The highest frequency the response stays inside the limit.", "card_fr_within"),
-    "match1k": ("Right against left at 1 kHz.", "card_fr_match"),
+    "match1k": ("Right less left at 1 kHz.", "card_fr_match"),
     "matchMax": ("The largest difference between the channels, and where.", "card_fr_match"),
     "phaseApart": ("The largest phase difference between the channels, and where.", "card_fr_match"),
     "phaseApart10k": ("The phase difference between the channels at 10 kHz.", "card_fr_match"),
@@ -1361,7 +1361,7 @@ CARD_TOPICS = {
                         "far under 0 dB the gain is: the gain margin. 45° and 6 dB or more are comfortable; a small margin "
                         "below the band means motorboating."),
     "card_fr_loop": ("Loop gain", "The loop gain at 1 kHz and the feedback it gives, read from the response measured as the "
-                     "loop's own gain (the inversion taken out where the loop inverts). Closest to −1 sums up both margins: "
+                     "loop's own gain (the inversion taken out where the loop inverts). The modulus margin, its closest approach to −1, sums up both margins: "
                      "over 0.7 is comfortable, under 0.4 rings."),
     "card_fr_gain": ("Gain at 1 kHz", "The output over what the generator played, at 1 kHz, the analyzer's own path taken "
                      "out. With the right input as the reference it is the left input over the right instead."),
@@ -1371,11 +1371,11 @@ CARD_TOPICS = {
                         "first or last frequency played."),
     "card_fr_flat": ("Response, lowest and highest", "How far the gain moves from its value at the reference frequency, "
                      "lowest and highest, over the part of 20 Hz to 20 kHz the run covers, on the curve as drawn. The "
-                     "largest departure is whichever lies further, signed, and is what a limit set on it grades."),
+                     "flatness is the one of the two further from it, signed, and is what a limit set on it grades."),
     "card_fr_within": ("Inside the limit", "The frequencies between which the response stays within the flatness limit of "
                        "its gain at the reference frequency, read outward from it on the curve as drawn. A bound is past "
                        "the sweep's end."),
-    "card_fr_match": ("Channel match", "Right against left from the same run: the gain at 1 kHz and the largest "
+    "card_fr_match": ("Gain matching", "Right less left from the same run: the gain at 1 kHz and the largest "
                       "difference across the band, with where; and the phase between them, largest and at 10 kHz, what sets "
                       "the stereo image. Each needs both channels played."),
     "card_fr_phase": ("Phase and group delay", "The phase at the band's ends, the analyzer's own delay taken out, and how "
@@ -1390,7 +1390,7 @@ CARD_TOPICS = {
     "card_fr_step": ("Step response", "The response to a step worked out from the log sweep: its rise from 10 % to 90 %, "
                      "how far it overshoots, any ringing and sag. A flat device reads the figure given beside it here, set by "
                      "the sweep's own bandwidth."),
-    "card_fr_delay": ("Delay, outputs to inputs", "The time from the analyzer's outputs back to its inputs as the sweep or "
+    "card_fr_delay": ("Round-trip delay", "The time from the analyzer's outputs back to its inputs as the sweep or "
                       "noise finds it, where the impulse response peaks; what the device adds beyond the analyzer's own. "
                       "The stepped method takes the analyzer's own as known and doesn't measure it."),
     "card_fr_averages": ("Averages in effect", "The noise method's blocks are averaged; overlapping blocks count for fewer "
@@ -1416,7 +1416,7 @@ CARD_TOPICS = {
                    "comes from the low frequencies, the capacitance from how the impedance falls."),
     "card_zin_change": ("Level change", "How much the level fell with the series resistor in, at 1 kHz. About −6 dB is ideal; a few "
                        "hundredths, or tens of dB, want a resistor nearer the input's impedance."),
-    "card_ts": ("A driver's parameters", "A driver's parameters, read from the impedance curve where it shows a resonance. The resonance fs is the |Z| peak, "
+    "card_ts": ("Thiele–Small parameters", "The Thiele–Small parameters, read from the impedance curve where it shows a resonance. The resonance fs is the |Z| peak, "
                "where the phase crosses zero; Re is typed or the curve's lowest |Z|; Zmax, r0 = Zmax ÷ Re, f1 and f2 "
                "either side of fs give Qms, Qes and Qts."),
     "card_ts_mass": ("From the added mass", "A run with a mass on the cone, paired with the project's last free-air run before it. Together they "

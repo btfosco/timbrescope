@@ -2,17 +2,17 @@
 [
 "plain",
 "−20.0 dB re L1",
-"−20.0 dB from the maximum usable level"
+"−20.0 dB from the maximum input level"
 ],
 [
 "plain",
 "0 dB re L1",
-"the maximum usable level"
+"the maximum input level"
 ],
 [
 "plain",
 "at 0.0 dB re L1",
-"at the maximum usable level"
+"at the maximum input level"
 ],
 [
 "plain",
@@ -22,7 +22,7 @@
 [
 "plain",
 "the −6 dB re L1 step",
-"the step −6 dB from the maximum usable level"
+"the step −6 dB from the maximum input level"
 ],
 [
 "plain",
@@ -57,7 +57,7 @@
 [
 "checkPlain",
 "Maximum input level (L1)",
-"Maximum usable level"
+"Maximum input level"
 ],
 [
 "checkPlain",
@@ -73,7 +73,7 @@
 [
 "codeWords",
 "read on t1",
-"read on 1 dB under the maximum usable level"
+"read on 1 dB under the maximum input level"
 ],
 [
 "codeWords",

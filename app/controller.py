@@ -8083,18 +8083,18 @@ class Controller:
             # the latest check for this DAC and format could not be made: an older one doesn't stand for it
             when = self._when_words(failed[0])
             return (f"the latest DAC check for “{dev}” at {fmt}" + (f", tried {when}," if when else "")
-                    + f" could not be made ({failed[1].rstrip('.')}), so its maximum usable level "
+                    + f" could not be made ({failed[1].rstrip('.')}), so its maximum input level "
                     f"and the path aren't known as they are now. Put right what it found, then run the DAC "
                     f"check again.")
         if checked_here:
             return None
         made = self._dac_checked_otherwise(s) if last is None else None
         if made:
-            return (f"this project's DAC check for “{dev}” at {fmt} was made {made}, so its maximum usable level and the path aren't "
+            return (f"this project's DAC check for “{dev}” at {fmt} was made {made}, so its maximum input level and the path aren't "
                     f"known for the DAC as set up now. Run the DAC check again as it is set up (POST /api/v1/dac/check), or "
                     f"put it before {ST.TITLES.get(m, m)} in the same job.")
         if last is None:
-            return (f"this project has no DAC check (the dac measurement) for “{dev}” at {fmt}, so its maximum usable level and "
+            return (f"this project has no DAC check (the dac measurement) for “{dev}” at {fmt}, so its maximum input level and "
                     f"the path aren't known. Run the DAC check first (POST /api/v1/dac/check), or put it before "
                     f"{ST.TITLES.get(m, m)} in the same job.")
         bad = self._dac_failed_paths(last[2])
@@ -8762,10 +8762,10 @@ class Controller:
                 did = self._dac_device_name(s) or did    # (said by its name, never its id)
                 made = self._dac_checked_otherwise(s)
                 out["checkedWords"] = (f"Not checked as set up now: this project's DAC check for “{did}” at {fmt} was made "
-                                       f"{made}, so the path and the maximum usable level are not known here. Run the DAC check again."
+                                       f"{made}, so the path and the maximum input level are not known here. Run the DAC check again."
                                        if made else
                                        f"Not checked: no DAC check in this project for “{did}” at {fmt}, so the path and the maximum "
-                                       "usable level are not known. Run the DAC check.")
+                                       "input level are not known. Run the DAC check.")
             if not demo and d.get("source") == "Audio device":
                 from . import dacsource as DS
                 out["words"] = DS.NOT_BUILT_WORDS

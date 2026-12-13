@@ -99,14 +99,14 @@ def test_readings_rows_say_frequencies_to_three_figures_and_one_quantity_a_colum
     rows = RD.readings_rows("thd", r)
     by = {row[0]: row[1:] for row in rows}
     # a figure of the pair: one, under L with nothing under R (printed across both columns), the phase a row of its own
-    assert by["Channel match, R−L"] == ["0.012 dB", ""] and by["Phase between the channels, R−L"] == ["2.3 °", ""]
+    assert by["Gain matching, R−L"] == ["0.012 dB", ""] and by["Interchannel phase, R−L"] == ["2.3 °", ""]
     assert re.fullmatch(r"-?\d+\.\d °", by["Phase"][0]) and re.fullmatch(r"-?(\d\.\d\d|0\.\d\d\d) V", by["Positive peak"][0])
-    assert re.fullmatch(r"-?\d+\.\d dBV", by["Level"][0])
+    assert re.fullmatch(r"-?\d+\.\d dBV", by["RMS level"][0])
     fr = {"meas": "fr", "refHz": 1000.0, "channels": {c: {"gain1k": 0.0, "flatMin": -0.001, "flatMax": 0.007,
                                                            "corners": {"hi3": {"hz": 21819.4, "beyond": True}, "lo3": {"hz": 10.62, "beyond": True}},
                                                            "at": [{"hz": 1000.0, "gain": 0.0, "phase": 2.2834}]} for c in "LR"}}
     by = {row[0]: row[1:] for row in RD.readings_rows("fr", fr)}
-    assert by["−3 dB, high"] == ["beyond 21800 Hz", "beyond 21800 Hz"] and by["−3 dB, low"][0] == "beyond 10.6 Hz"     # the row's one unit
+    assert by["Upper −3 dB cutoff"] == ["beyond 21800 Hz", "beyond 21800 Hz"] and by["Lower −3 dB cutoff"][0] == "beyond 10.6 Hz"     # the row's one unit
     assert by["  phase"][0] == "2.3 °"
     imd = {"meas": "imd", "std": "SMPTE", "mode": "Single", "f1": 60.0586, "f2": 7000.49, "channels": {c: {"tone1": -12.0, "tone2": -24.0} for c in "LR"}}
     labels = [row[0] for row in RD.readings_rows("imd", imd)]

@@ -666,7 +666,7 @@
     if (S.dac.format === 'DSD') return [QA.dacNum(dbfs, 'dBFS') + ' of the PCM scale; DSD levels are read against 0 dB SA-CD (the DSD-to-PCM offset is on the DAC page).', ''];
     if (!fs) return [QA.dacNum(dbfs, 'dBFS') + ': RMS against a full-scale sine. Volts follow once the DAC check has measured its gain.', ''];
     const v = fs.v * Math.pow(10, dbfs / 20);
-    return [QA.dacNum(dbfs, 'dBFS') + ' is ' + QA.si(v, 'V') + ' RMS (' + QA.dacNum(QA.dbuOf(v), 'dBu', true) + ') at this DAC’s output, from its last check’s ' + (fs.from === 'gain' ? 'gain.' : 'maximum usable level and the output there (no gain measured).'), ''];
+    return [QA.dacNum(dbfs, 'dBFS') + ' is ' + QA.si(v, 'V') + ' RMS (' + QA.dacNum(QA.dbuOf(v), 'dBu', true) + ') at this DAC’s output, from its last check’s ' + (fs.from === 'gain' ? 'gain.' : 'maximum input level and the output there (no gain measured).'), ''];
   };
   // Each DSD modulator profile's own figures at the DSD rate set [design 12.2, 5.5], as the app gives them (GET
   // /state's dac.profiles, from dac.dsd.profiles): its highest level and its signal to noise in 20 kHz at 0 dB SA-CD
@@ -809,7 +809,7 @@
   // the four other pages only a DAC plays: what each measures
   const WHAT_HINTS = {
     nmod: { 'Signal modulation (6.4.4)': 'Noise beside a tone at half the upper band-edge, against the tone’s level.', 'Low-level noise modulation (6.4.5)': 'The noise under a low tone, stepped down in level: how far it moves.', Both: 'Both, one after the other.' },
-    oob: { 'Out-of-band noise': 'Noise above the band, up to what the capture reads.', Images: 'Images of tones folded about the sample rate.', 'Filter response': 'The reconstruction filter’s pass band, edge and stop band.', 'One high tone': 'A high tone seen wide: its images and harmonics.', 'Peaks and headroom': 'Peaks between samples, and the headroom left over full scale.', 'Impulse and step': 'The filter’s impulse and step.', 'Compression against frequency': 'How far a full-scale tone falls short, frequency by frequency.', All: 'Every one of these, one after the other.' },
+    oob: { 'Out-of-band noise': 'Noise above the band, up to what the capture reads.', Images: 'Images of tones folded about the sample rate.', 'Filter response': 'The reconstruction filter’s pass band, edge and stop band.', 'One high tone': 'A high tone seen wide: its images and harmonics.', 'Peaks and headroom': 'Intersample peaks, and the headroom left over full scale.', 'Impulse and step': 'The filter’s impulse and step.', 'Compression against frequency': 'How far a full-scale tone falls short, frequency by frequency.', All: 'Every one of these, one after the other.' },
     lowlevel: { 'Low-level tone': 'A tone a few LSB high, its waveform.', Staircase: 'The smallest steps of the codes, one at a time.', 'Tone on an offset': 'A low tone moved along the codes by an offset.', 'Idle tones': 'Tones the DAC makes by itself from very low signals.', Truncation: 'Whether the DAC keeps every bit it is given.', All: 'Every one of these, one after the other.' },
   };
   const whatPanel = (pg) => panel('Measure', pg + '_what', [R.sel(pg, 'what', 'Measure', choicesOf(pg, 'what').map((v) => ({ v, label: QA.choiceWord(v) })), pg + '_what', (WHAT_HINTS[pg] || {})[S[pg].what] || '')]);
@@ -1186,7 +1186,7 @@
         // a DAC plays it: of these it reads From, To and Points (app.settings.dac_own_reads); its levels are the test's
         return [panel('Sweep', 'xtalk', [R.inp('xtalk', 'start', 'Start frequency', 'Hz', 'fr_range'), R.inp('xtalk', 'stop', 'Stop frequency', 'Hz', 'fr_range'),
           R.sel('xtalk', 'pts', 'Sweep points', [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }], 'points'),
-          R.txt('Levels', 'Set by this test, from the maximum usable level', 'var(--text-2)', 'stepped'),
+          R.txt('Levels', 'Set by this test, from the maximum input level', 'var(--text-2)', 'stepped'),
           R.txt('Channels', 'Each channel alone, the other carrying dither', 'var(--text-2)', 'xtalk')], ['≈ ' + QA.secs(QA.estimate('xtalk'))]),
         panel('Each step', 'stepped', [c.rangeRow('xtalk', sig), c.dwellRow('xtalk')]),
         panel('The channel listening', 'xtalk', [R.txt('Its input', 'Shorted or terminated at the device: nothing drives it', 'var(--text)', 'xtalk')])];
@@ -1487,7 +1487,7 @@
     const showHint = { 'THD+N': 'Solid THD+N, dashed THD, per channel.', Level: 'The level at each input, per step.', Gain: 'Each step’s level against the generator, in dB.', 'Output level': 'Output against input: a straight line until the device compresses.', Linearity: 'How far the gain at each level departs from the gain where the sweep is cleanest: 0 is a straight line. Compression or clipping reads below 0 near the top.', Noise: 'The noise while the tone plays, as a level, beside the floor with the generator off: noise that rises with the signal shows as a gap.', Phase: 'How far each frequency is shifted, the analyzer’s own delay removed.', SNR: 'The tone against the noise in the band, harmonics left out.', Harmonics: 'H2 to H5 one by one, H6 to H10 together, and the noise: which one rises first.', 'Even and odd': 'The even harmonics together and the odd ones together: asymmetry against symmetric bending.', 'Harmonics, normalised': 'H2 to H5, each corrected for the device’s own gain at its frequency.', 'THD, normalised': 'THD with each harmonic corrected for the device’s own gain at its frequency: a roll-off above the band no longer hides distortion.' }[F.show];
     if (QA.isDigital(S)) {
       // a DAC plays the sweep: of this panel it reads the frequencies alone (a level sweep, none); its levels are the test's
-      const levels = R.txt('Levels', 'Set by this test, from the maximum usable level', 'var(--text-2)', 'stepped');
+      const levels = R.txt('Levels', 'Set by this test, from the maximum input level', 'var(--text-2)', 'stepped');
       return [panel('Sweep', 'stepped', (tvf ? planRows : []).concat([levels]), [time])].concat(
         [panel('Each step', 'stepped', [c.rangeRow(kind, sig), c.fftRowOf ? c.fftRowOf(kind) : R.sel(kind, 'fft', 'FFT size per step', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft', c.fftHint(F.fft))]),
           c.bandPanel(kind), panel('Readings', 'st_show', [R.sel(kind, 'show', 'Graph shows', ((QA.S.schema && QA.S.schema.groups[kind].show.choices) || ['THD+N']).map((v) => ({ v, label: QA.VIEW_WORDS[v] || v })), 'st_show')])]);

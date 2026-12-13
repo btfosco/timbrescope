@@ -5,7 +5,7 @@ judged again.
 First, open: one line of what this DAC and path are good for (`summary.line`), counted from the checks and the figures,
 and the summary table (`summary.rows`): a row a check (the checks' own rows, by their plain names, with what each found
 in figures, how it stands and why) or a finding the check reads (polarity, read on a DSD stream; on PCM read by Level &
-distortion, said so). Then the cards: the maximum usable level, the output there, the full-scale output and the clock
+distortion, said so). Then the cards: the maximum input level, the output there, the full-scale output and the clock
 offset (a DSD check: its highest usable level, its output at 0 dB SA-CD, its DSD-to-PCM offset and the clock). Then
 "The DAC, as this run played it" (`asPlayed`): the route, device, format, what the device reported, and what was said
 of it, each as the run recorded it (the window sets what is set now beside it). The graph's views: the clock per
@@ -31,14 +31,14 @@ NR = "not recorded with the run"                 # (the old page's words for wha
 VIEW_NAMES = {"clock": "Clock per block", "spectrum": "Mains on digital zero", "levels": "Level ladder",
               "clock-s-ns": "Timing per block"}
 VIEW_ORDER = ("clock", "spectrum", "levels", "clock-s-ns")
-NAMES = {"l1Dbfs": "Maximum usable level", "l2V": "Output at the maximum usable level", "#fullScale": "Full-scale output",
+NAMES = {"l1Dbfs": "Maximum input level", "l2V": "Maximum output level", "#fullScale": "Extrapolated full-scale output",
          "clockPpm": "Clock offset", "#drift": "Clock drift over the check", "#sigma": "Clock timing scatter",
          "gainDbVfs": "Gain", "compressionFs": "Compression at full scale", "powerLine": "Mains hum on digital zero",
          "powerLineReL2": "Mains hum against the full-level output", "#l1sacd": "Highest usable level",
          "sacdV": "Output at 0 dB SA-CD", "dsdOffsetDb": "DSD-to-PCM offset", "dsdPolarity": "Polarity",
          "#l2dsd": "Output at the highest usable level"}
 HOVER = {"l1Dbfs": "The highest level it plays before its distortion or output gives way.",
-         "l2V": "Its output voltage at the maximum usable level.",
+         "l2V": "Its output voltage at the maximum input level.",
          "#fullScale": "The output a full-scale sine would make, from the gain.",
          "clockPpm": "How fast its clock runs against the analyzer's, parts per million.",
          "#drift": "How the clock offset moved while the check played.",
@@ -46,7 +46,7 @@ HOVER = {"l1Dbfs": "The highest level it plays before its distortion or output g
          "gainDbVfs": "Full-scale output in dB re 1 V, read from −20 dBFS.",
          "compressionFs": "The output at full scale less what the gain predicts.",
          "powerLine": "The mains lines summed, with digital zero playing.",
-         "powerLineReL2": "The mains lines against the output at the maximum usable level.",
+         "powerLineReL2": "The mains lines against the output at the maximum input level.",
          "#l1sacd": "The highest DSD level it plays cleanly, in dB SA-CD.",
          "sacdV": "Its output for the DSD reference level, 0 dB SA-CD.",
          "dsdOffsetDb": "Its output at 0 dB SA-CD against its PCM full scale.",
@@ -165,7 +165,7 @@ def check(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     l1_known = _ok(hi) if dsd else _ok(l1)
 
     if not dsd:
-        # the maximum usable level: each channel's reading, else the run's figure; a bound under the ladder's lowest step;
+        # the maximum input level: each channel's reading, else the run's figure; a bound under the ladder's lowest step;
         # a dash with the reason the check recorded (its clock's gate, a break in the stream)
         per = _per_reading(by, "l1Dbfs")
         if not _has_value(per) and not (_has_why(per) and not rec.get("l1Why") and not l1_known and not _ok(rec.get("l1UnderDbfs"))):
@@ -191,7 +191,7 @@ def check(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             detail.append(["Later runs play to", f"the lower of the two channels, {T.num(l1, 'dBFS')}"])
         figs.append(_figure("l1Dbfs", per, True, next(order), detail))
 
-    # the output at the maximum usable level (L2): each channel's, else the run's; a dash with its reason
+    # the output at the maximum input level (L2): each channel's, else the run's; a dash with its reason
     l2_by = {c: v for c, v in (rec.get("l2VByChannel") or {}).items() if _ok(v) and v > 0 and c in chs}
     l2 = val("l2V")
     per = {} if dsd else _per_reading(by, "l2V")
@@ -207,10 +207,10 @@ def check(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         pass                                            # (the readings' own dashes, each with its own reason)
     else:
         why = rec.get("l2Why") or (("not known while the highest level is not" if dsd else
-                                    "not known while the maximum usable level is not") if not l1_known else "not measured")
+                                    "not known while the maximum input level is not") if not l1_known else "not measured")
         per = {"LR": _dash(why)}
     figs.append(_figure("#l2dsd" if dsd else "l2V", per, not dsd, next(order),
-                        [["At", "the highest usable level" if dsd else "the maximum usable level, through the low-pass, RMS"]]))
+                        [["At", "the highest usable level" if dsd else "the maximum input level, through the low-pass, RMS"]]))
 
     # the output a full-scale sine makes: from the gain the check read at −20 dBFS, else from L1 and L2, said which
     answers = rec.get("answers") if isinstance(rec.get("answers"), dict) else {}
@@ -228,7 +228,7 @@ def check(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         if v is not None and v > 0:
             per[c or ("LR" if len(chs) > 1 else chs[0])] = _volts(
                 v, "from the gain at −20 dBFS" if (not c or c in levels.gain_by) and fs_from[c] == DV.FULL_SCALE_FROM_GAIN else
-                "from the maximum usable level and the output there: no gain measured")
+                "from the maximum input level and the output there: no gain measured")
     if not per and dsd:
         # (a DSD check: the PCM full scale its DoP check held the decoded tone against, as that check kept it)
         dop = (_raw_checks(res).get("dop") or {}).get("figures") or {}
@@ -236,7 +236,7 @@ def check(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                for c, x in (dop.get("channels") or {}).items() if c in chs and _ok((x or {}).get("fullScaleV")) and float(x["fullScaleV"]) > 0}
     if not per:
         per = {"LR": _dash("not known: no PCM gain measured in this check" if dsd else
-                           "not known: no gain measured, and the maximum usable level or the output there not known")}
+                           "not known: no gain measured, and the maximum input level or the output there not known")}
     said_maker = "fullScaleV" in answers or "fullScaleV" in rec         # (recorded, even as not given)
     detail = [["The maker gives", W.volts(float(maker)) if _ok(maker) and float(maker) > 0 else
                (NR if maker is None and d and not said_maker else "not given")]]
@@ -801,7 +801,7 @@ def _count(rows: List[Dict[str, Any]]) -> str:
 
 def _verdict(out: Dict[str, Any], res: Dict[str, Any], rows: List[Dict[str, Any]]) -> Dict[str, str]:
     """One line: what failed (each by its fault), then what later runs can take from this check, each clause no more
-    than its record says (the image where the rate sent puts it, never the converter's own rate; the maximum usable
+    than its record says (the image where the rate sent puts it, never the converter's own rate; the maximum input
     level and the output there, or that no step of the ladder was usable; at least so many bits; left and right in
     order), then every row counted."""
     checks = [r for r in rows if r["kind"] == "check"]
@@ -832,7 +832,7 @@ def _verdict(out: Dict[str, Any], res: Dict[str, Any], rows: List[Dict[str, Any]
     pair = _first(d.get("l1Dbfs"), rec.get("l1Dbfs")) if not dsd else None
     if not dsd and top and not _ok(pair) and not any(x.get("bound") in ("<", ">") for x in top.values()):
         # (a channel's maximum with the pair's withheld: the line says only what the run gives for the pair)
-        said.append("no maximum usable level for both channels")
+        said.append("no maximum input level for both channels")
     elif not dsd and _ok(pair) and len(top) > 1:
         said.append(f"usable to {T.num(float(pair), 'dBFS')} on both channels" + (f", giving {out_v}" if out_v else ""))
     elif top and any(x.get("bound") in ("<", ">") for x in top.values()):
@@ -842,7 +842,7 @@ def _verdict(out: Dict[str, Any], res: Dict[str, Any], rows: List[Dict[str, Any]
     elif dsd and card("sacdV"):
         said.append(f"{text(card('sacdV'))} at 0 dB SA-CD")
     else:
-        said.append("no maximum usable level found")
+        said.append("no maximum input level found")
     wl = fam.get("wordlength")
     if wl and wl.get("found") and wl.get("reason") not in ("not-played", "not-measured"):
         said.append(wl["found"])
@@ -929,7 +929,7 @@ def as_played(res: Dict[str, Any]) -> List[Dict[str, Any]]:
                        "not measured by this check: the level sweep reads it"))
     else:
         l1 = _first(d.get("l1Dbfs"), rec.get("l1Dbfs"))
-        out.append(row("l1now", "device", "Maximum usable level, for later runs", T.num(float(l1), "dBFS") if _ok(l1) else None,
+        out.append(row("l1now", "device", "Maximum input level, for later runs", T.num(float(l1), "dBFS") if _ok(l1) else None,
                        rec.get("l1Why") or "not found in this check"))
     l2 = _first(d.get("l2V"), rec.get("l2V"))
     out.append(row("l2now", "device", "Output there, for later runs",

@@ -1902,7 +1902,7 @@ SEQUENCE = [
     "Frequency response, Output & input impedance, Impedance and CMRR, each with a run on show: its cards, their hover lines, every reading, and at 1280 and 1440 wide nothing past its box",
     "every page’s readings, all of them, at the narrowest a tile gets: nothing cut off, every figure a number or a dash",
     # a simulated DAC fed digital codes (23 Nov 2026): its check, Level & distortion from it, and its four pages of its own
-    "DAC: device and path, checked on a simulated DAC through its hookup sheet: its verdict line and summary table first, a row a check in its result word, the cards with the maximum usable level and the output there, every view drawn",
+    "DAC: device and path, checked on a simulated DAC through its hookup sheet: its verdict line and summary table first, a row a check in its result word, the cards with the maximum input level and the output there, every view drawn",
     "Level & distortion played from the DAC: each card with its stimulus and standing in words, every tone and view drawn",
     "Level & distortion, Noise & hum, Intermodulation and Readings over time at 1280 and 1440 wide, as opened and with their checks and a Detail open: nothing runs past its box",
     "Noise modulation from the DAC, quick: its cards and checks readable, every view of its result drawn",
@@ -2082,7 +2082,7 @@ def test_with_one_channel_playing_the_polarity_and_match_tiles_say_not_playing(a
     text = text[text.find("Every reading of the run"):] if "Every reading of the run" in text else text   # the tiles in their order
     pol = text[text.find("Polarity"):text.find("Gain and phase")]
     assert "R — not playing" in pol and "differ" not in pol and "Inverted" not in pol
-    mt = text[text.find("Channel match"):text.find("Crosstalk", text.find("Channel match"))]
+    mt = text[text.find("Gain matching"):text.find("Crosstalk", text.find("Gain matching"))]
     assert "R−L — no reading Needs both channels playing" in mt and "dB +" not in mt
 
 
@@ -2637,7 +2637,7 @@ def test_with_an_external_gain_every_other_level_tile_says_it_is_at_the_analyzer
     c.run("thd", wait=True)
     c.run("noise", wait=True)
     AT = "at the analyzer’s inputs"
-    THD = ("Residual levels", "The two peaks", "Wideband level", "Above the audio band")
+    THD = ("Residual levels", "The two peaks", "Wideband level", "Out-of-band noise")
     # (changed on purpose: Noise & hum's cards since 0.12.0 say it in their Detail: tests/test_present_pages.py)
     body = "QA.S.results.thd = %s; QA.S.results.noise = %s; return { thd: QA.tiles('thd'), noise: QA.tiles('noise') };"
     c.set(thd={"extGain": 20.0}, noise={"extGain": 20.0})

@@ -219,7 +219,7 @@
     if (QA.isThd(page) && S.markers === 'On' && res.fundamentalHz) {
       const f0 = res.fundamentalHz;
       const fund = Math.max(ok(C.L.fundamental) ? C.L.fundamental : -999, ok(C.R.fundamental) ? C.R.fundamental : -999);
-      M.markers.push({ id: 'tone', x: f0, y: fund + off, name: res.tone ? 'Tone ' + QA.hzShort(f0) : 'Fundamental', prio: 2 });
+      M.markers.push({ id: 'tone', x: f0, y: fund + off, name: res.tone ? 'Fundamental ' + QA.hzShort(f0) : 'Fundamental', prio: 2 });
       const topH = QA.harmTop(S, res);
       // the harmonics of the channels that played (one the generator didn't play into has none)
       const hc = (C.L.harmonics || []).length ? 'L' : 'R', ho = hc === 'L' ? 'R' : 'L';
@@ -2059,10 +2059,10 @@
   };
   // an axis in a unit with a step spans a few steps at least, so no two ticks print alike (a flat response at 1e-6 dB)
   const leastSpan = (unit) => { const st = QA.dacStepFor(unit); return st === null ? 1e-9 : 6 * st; };
-  // an axis in words: a level against L1 or L2 as what those are (the maximum usable level, the full-level output)
+  // an axis in words: a level against L1 or L2 as what those are (the maximum input level, the full-level output)
   const axisWords = (a, unit) => {
     let l = String((a && a.label) || ''), u = String((a && a.unit) || unit || '');
-    if (/ re L1$/.test(u)) { l = l.replace(/ re L1$/, '') + ' from the maximum usable level'; u = 'dB'; }
+    if (/ re L1$/.test(u)) { l = l.replace(/ re L1$/, '') + ' from the maximum input level'; u = 'dB'; }
     if (/ re L2$/.test(u)) { l = l.replace(/ re L2$/, '') + ' from full-level output'; u = 'dB'; }
     return l && u && l !== u ? l + ' (' + u + ')' : l || u;
   };
@@ -2442,7 +2442,7 @@
       const parts = mk.id.split(':'), c = parts[1], kind = parts[2];
       const lm = (res.loop || {})[c];
       if (lm && kind === 'closest') {
-        title = 'Closest to −1';
+        title = 'Modulus margin';
         sub = QA.hz(lm.closest.hz);
         rows = [{ c, t: lm.label + ' · ' + m(lm.closest.dist, 3) + ' from −1 · ' + sg(lm.closest.peakingDb, 1) + ' dB' }];
         note = 'The nearest the loop gain comes to −1. Feedback divides by |1 + T|, so near this frequency the closed-loop response rises by about ' + m(lm.closest.peakingDb, 1) + ' dB over what the feedback would otherwise hold it to, and a square wave rings at about this frequency. Over 0.7 away is comfortable; under 0.4 is close.';

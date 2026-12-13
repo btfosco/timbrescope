@@ -878,7 +878,7 @@ def s2_highest(inp: MeasInput) -> Result:
             prev = (lvl, thdn, comp if comp is not None else math.nan)
         prof_top = max((float((p.sent.figures or {}).get("profile", {}).get("highestDbSacd") or lvl)
                         for lvl, n, p in pts), default=TOP_DB_SACD)
-        notes = ["found the way the maximum usable level is found: 1 kHz raised until THD+N reaches −40 dB or the output falls 0.3 dB short of "
+        notes = ["found the way the maximum input level is found: 1 kHz raised until THD+N reaches −40 dB or the output falls 0.3 dB short of "
                  "following", _W.minus(f"levels played up to {_W.db(max(levels) if levels else 0.0, 'dB SA-CD', signed=True)}"),
                  _W.minus(f"the profiles' measured highest level {_W.db(prof_top, 'dB SA-CD', signed=True)}; the "
                           f"format's {_W.db(TOP_DB_SACD, 'dB SA-CD', signed=True)} (SB D.3.1)")]

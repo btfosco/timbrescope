@@ -206,7 +206,7 @@ def test_every_page_is_collected(pages):
     # (since 0.14.0 no sentence of what the path was checked for: each check is a row of the summary)
     # (read from what the page shows: its words are given once, under the first page that shows them)
     dac = pages["d"]["dac"]["visible"]
-    assert "Maximum usable level" in dac and "Output level vs maker and past runs" in dac and "Path checked for" not in dac, dac[-2500:]
+    assert "Maximum input level" in dac and "Output level vs maker and past runs" in dac and "Path checked for" not in dac, dac[-2500:]
     # the program's own word for the tones that time a record is not shown: they are its timing tones
     pil = sorted({f"{n}/{p}: {t[:120]}" for n in ("a", "d") for p, got in pages[n].items() for t in got["texts"] if re.search(r"\bpilots?\b", t)})
     assert not pil, pil
@@ -855,7 +855,7 @@ def test_the_guard_finds_each_class_and_passes_its_plain_form():
                           "About thd+n", "About enob (effective number of bits)"],
            "retired": ["Tiles… at the corner", "the run on show", "Tone wanders", "no DAC check on show", "in the tiles and the table", "The Even, odd and group tile"]}
     good = ["THD+N by the method of AES17", "Saved by version 1.0.0 (1.0.0)", "version (0.17.1)", "the notch", "Signal modulation",
-            "re the maximum usable level", "−90.1 dBV", "PASS · Pop, peak ≤ 1.0 V", "None of these figures is AES17's.", "macOS 27.2",
+            "re the maximum input level", "−90.1 dBV", "PASS · Pop, peak ≤ 1.0 V", "None of these figures is AES17's.", "macOS 27.2",
             "at 1 kHz, 3 dBu", "ratio 3.5:1", "None", "the 12.5 kHz tone", "frequency in kHz", "None: every frequency counts the same", "ANSI S3.22-1996",
             "Cards…", "this run", "Tone steady", "BS.468-4 less 5.6 dB", "AES17: read over 2.5 min", "48 kHz, 24-bit integer", "the 20 Hz – 80 kHz band",
             "Play track 3 from /Volumes/X/dac files/03 t60.wav", "The open project: DAC (/tmp/p/DAC.qa403)", "Saved to reports/2026-12-09 report.pdf",
@@ -1420,7 +1420,7 @@ def test_the_program_and_the_window_take_the_same_numbers_out_of_stored_words():
 def test_the_window_s_tables_of_names_are_the_program_s():
     """The window's names for a check (P.CHECK_NAMES) and for a part a DAC run plays (P.PART_WORDS) are the program's
     own (dac.names.CHECKS through FAMILIES; app.dacsource._SIMPLE_PART_WORDS), and a tone's code is said in the run's
-    own figures: with a maximum usable level of −3 dBFS, "t1" played at −4 dBFS."""
+    own figures: with a maximum input level of −3 dBFS, "t1" played at −4 dBFS."""
     import shutil
     import subprocess
     from app import dacsource as DS
@@ -1441,7 +1441,7 @@ def test_the_window_s_tables_of_names_are_the_program_s():
     assert names == want
     assert parts == DS._SIMPLE_PART_WORDS
     assert l1 == "read on −4 dBFS and −63 dBFS; at −23 dBFS", l1
-    assert nol1 == "read on 1 dB under the maximum usable level", nol1
+    assert nol1 == "read on 1 dB under the maximum input level", nol1
     assert part == "the record of the signal modulation noise: block 4; +3.1 dB SA-CD", part
     assert run == "In this run, confirmed: Output level vs maker and past runs; failed: No dropouts.", run
     assert flag == "No dropouts failed: left: a splice", flag
@@ -1536,7 +1536,7 @@ def test_an_old_run_s_history_card_says_the_dac_from_what_the_run_holds():
 def test_the_closing_patch_keeps_what_programs_read_and_says_each_thing_truly():
     """0.17.1's closing patch: what a program reads is as 0.17.0 gave it (an old clipped check's id and `kept`, a file
     header's start and edge), and the words say truly what each figure is (a DSD tone's level in dB SA-CD, a PCM level
-    sweep's axis from the maximum usable level, a view of harmonics named so, a band's lower edge, a check whose name
+    sweep's axis from the maximum input level, a view of harmonics named so, a band's lower edge, a check whose name
     says its fault, the output at full scale with its unit)."""
     import gzip
     import sys as _sys
@@ -1554,12 +1554,12 @@ def test_the_closing_patch_keeps_what_programs_read_and_says_each_thing_truly():
     # (a file header in /readings: where its signal starts and its pilot's edge, as figures)
     w = DV._header_words({"reads": {"L": {"number": 3, "startExact": 12345.678, "edgeErrorS": 2.1e-6}}})
     assert "capture frame 12345.678" in w and "2.1 µs" in w, w
-    # (a PCM level sweep with a maximum usable level of −3 dBFS: its axis the code's level, named for what it is)
+    # (a PCM level sweep with a maximum input level of −3 dBFS: its axis the code's level, named for what it is)
     with gzip.open(here / "words_wc_tvl.json.gz", "rt", encoding="utf-8") as f:
         t = json.load(f)
     t["results"]["dac"]["l1Dbfs"] = -3.0
     st = PR.present("tvl", got_of(t))["steps"]
-    assert st["unit"] == "dB from the maximum usable level" and st["axis"][1] == -5.0 and st["said"][1] == "−8 dBFS", (st["unit"], st["axis"][:2], st["said"][:2])
+    assert st["unit"] == "dB from the maximum input level" and st["axis"][1] == -5.0 and st["said"][1] == "−8 dBFS", (st["unit"], st["axis"][:2], st["said"][:2])
     with gzip.open(here / "words_ws_tvl.json.gz", "rt", encoding="utf-8") as f:
         d = json.load(f)
     p = PR.present("tvl", got_of(d))

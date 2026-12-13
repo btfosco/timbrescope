@@ -137,7 +137,7 @@ _PLAIN: List[tuple] = [
     (r"\bwith the At most you set at -?", lambda m: "with the level under Stop generator level at " + ("−" if m.group(0).endswith("-") else "")),
     (r"(^|[\s(])-(\d+(?:\.\d+)?[  ](?:dB|dBV|dBu|dBFS|V|mV|Hz|kHz|%)\b)", "\\1−\\2"),
     (r"\bhave pilots or a block check that could not tell\b", "could not be told either way by their timing tones or block check"),
-    (r"\bMaximum input level \((?:L1|by the method of AES17)\)", "Maximum usable level"), (r"\bMaximum output level \(L2\)", "Output at the maximum usable level"),
+    (r"\bMaximum input level \((?:L1|by the method of AES17)\)", "Maximum input level"), (r"\bMaximum output level \(L2\)", "Maximum output level"),
     (r"\s*Path checked for [^.]*\.(?=\s*In this run, )", ""),
     (r"\bpilots\b", "timing tones"), (r"\bpilot\b", "timing tone"),
     (r"\bthe capture was not brought onto the DAC's grid\b", "the recording could not be timed against the DAC's clock"),
@@ -147,17 +147,17 @@ _PLAIN: List[tuple] = [
     (r"\b" + SEC3 + r" allows\b", "the standard allows"), (r"\bL2 of the (L|R) channel itself", "the full-level output of the \\1 channel itself"),
     (r"\s*\((?:AES17(?:-2020)? )?" + SEC + r"\)", ""), (r"\((?:AES17(?:-2020)? )?" + SEC + r":\s*", "("),
     (r"(^|[\s(])(?:AES17(?:-2020)? )?" + SEC + r"'s\b", "\\1the standard's"),
-    (r"\bthe [−+-]?0(?:\.0+)?[  ]dB re L1 step\b", "the step at the maximum usable level"),
-    (r"\bthe ([−+-]?\d+(?:\.\d+)?)[  ]dB re L1 step\b", "the step \\1 dB from the maximum usable level"),
-    (r"\bat [−+-]?0(?:\.0+)?[  ]dB re L1\b", "at the maximum usable level"), (r"(?<![\d.,])[−+-]?0(?:\.0+)?[  ]dB re L1\b", "the maximum usable level"),
-    (r"(?<![\d.,])([−+-]?\d+(?:\.\d+)?)[  ]dB re L1\b", "\\1 dB from the maximum usable level"),
+    (r"\bthe [−+-]?0(?:\.0+)?[  ]dB re L1 step\b", "the step at the maximum input level"),
+    (r"\bthe ([−+-]?\d+(?:\.\d+)?)[  ]dB re L1 step\b", "the step \\1 dB from the maximum input level"),
+    (r"\bat [−+-]?0(?:\.0+)?[  ]dB re L1\b", "at the maximum input level"), (r"(?<![\d.,])[−+-]?0(?:\.0+)?[  ]dB re L1\b", "the maximum input level"),
+    (r"(?<![\d.,])([−+-]?\d+(?:\.\d+)?)[  ]dB re L1\b", "\\1 dB from the maximum input level"),
     (r"(?<![\d.,])[−+-]?0(?:\.0+)?[  ]dB re L2\b", "the full-level output"),
     (r"(?<![\d.,])([−+-]?\d+(?:\.\d+)?)[  ]dB re L2\b", "\\1 dB from the full-level output"),
-    (r"\bdB re L1\b", "dB from the maximum usable level"), (r"\bdB re L2\b", "dB from the full-level output"),
-    (r"\bre L1\b", "from the maximum usable level"), (r"\bre L2\b", "from the full-level output"),
-    (r"\brelative to L1\b", "relative to the maximum usable level"), (r"\brelative to L2\b", "relative to the full-level output"),
+    (r"\bdB re L1\b", "dB from the maximum input level"), (r"\bdB re L2\b", "dB from the full-level output"),
+    (r"\bre L1\b", "from the maximum input level"), (r"\bre L2\b", "from the full-level output"),
+    (r"\brelative to L1\b", "relative to the maximum input level"), (r"\brelative to L2\b", "relative to the full-level output"),
     (r"\s*\(dac\.levels\.full_scale\)", ""), (r"\s*\((?:design )?" + SEC + r" S\d+\)", ""), (r"\s*\(set dac\.foldingRate for an oversampling DAC\)", ""),
-    (r"\bL2 at L1\b", "the full-level output"), (r"\s*\(L[12]\)", ""), (r"\bL1\b", "the maximum usable level"), (r"\bL2\b", "the full-level output"),
+    (r"\bL2 at L1\b", "the full-level output"), (r"\s*\(L[12]\)", ""), (r"\bL1\b", "the maximum input level"), (r"\bL2\b", "the full-level output"),
     (r"\bthe the\b", "the"),
     (r"\b(\d+)(?:, (\d+)){3,}\b", _consecutive),
 ]
@@ -173,10 +173,10 @@ def _plain0(text: Any) -> str:
 
 # -- P.checkPlain: the DAC check page's own words after the shared ones -----------------------------------------------------
 _CHECK_PLAIN = [(js(rx), put) for rx, put in [
-    (r"\bMaximum input level \(L1\)", "Maximum usable level"), (r"\bMaximum output level \(L2\)", "Output at the maximum usable level"),
+    (r"\bMaximum input level \(L1\)", "Maximum input level"), (r"\bMaximum output level \(L2\)", "Maximum output level"),
     (r"\s*\((?:L1|L2)\)", ""), (r"\breason not recorded: ", ""), (r"\bSB D(?:\.\d+)+", "the Scarlet Book"),
     (r"(low-pass(?: of 30 dB per octave)?) of " + SEC + r"(?![\d.]|\s?[kM]?Hz)", "\\1"),
-    (r"^L1\b", "The maximum usable level"), (r"^L2\b", "The full-level output"), (r"\bL1\b", "the maximum usable level"),
+    (r"^L1\b", "The maximum input level"), (r"^L2\b", "The full-level output"), (r"\bL1\b", "the maximum input level"),
     (r"\bL2\b", "the full-level output"), (r"\bthe the\b", "the")]]
 
 

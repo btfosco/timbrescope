@@ -120,7 +120,7 @@ def _oob_rows(rows: list, ch: dict) -> None:
     first = o["L"] or o["R"]
     if not first:
         return
-    rows.append([f"Above the audio band, {first['from'] / 1000:g} to {first['to'] / 1000:g} kHz"] + [_fmt((o[c] or {}).get("rms"), 1, "dBV") for c in "LR"])
+    rows.append([f"Out-of-band noise, {first['from'] / 1000:g} to {first['to'] / 1000:g} kHz"] + [_fmt((o[c] or {}).get("rms"), 1, "dBV") for c in "LR"])
     rows.append(["  largest peak there"] + ["none" if not (o[c] or {}).get("peak") else f"{o[c]['peak']['dbv']:.1f} dBV at {_hz(o[c]['peak']['hz'])}" for c in "LR"])
 
 
@@ -304,10 +304,10 @@ def _window_row(rows: list, m: str, r: dict, ch: dict, key: str, g: dict) -> Non
 # than", rounded down); its distortion, noise and every ratio are no figure of the device's at all (a dash). What clipping
 # can't touch (the tone's phase and polarity, the mains frequency, the analyzer's own floors) stays as it is.
 CLIPPED_ROW = ["The input clipped", "the analyzer's readings, not the device's: choose a higher input range", ""]
-_CLIP_KEEP = ("Gain at the probe", "Polarity", "Phase", "Phase between the channels, R−L", "  noise, generator off",
+_CLIP_KEEP = ("Gain at the probe", "Polarity", "Phase", "Interchannel phase, R−L", "  noise, generator off",
               "Read with", "Mains frequency, as found", "Floor on +", "Blocks' overlap")
-_CLIP_LEAST = ("Level", "Output, volts RMS", "Fundamental", "Gain", "Positive peak", "Wideband RMS", "Peak, true (between samples)",
-               "  the largest sample")
+_CLIP_LEAST = ("RMS level", "Output, volts RMS", "Fundamental", "Gain", "Positive peak", "Wideband RMS", "Peak, true (between samples)",
+               "  sample peak")
 
 
 def _clipped_rows(m: str, rows: "_Rows") -> "_Rows":
@@ -386,17 +386,25 @@ def _dac_source_words(r: dict) -> Optional[str]:
     return (route + (f", {name}" if name else "")) or None
 
 
-def noise_snr_label(r: dict, g: Optional[dict] = None) -> str:
-    """Noise & hum's SNR row, named with the reference it is against ('SNR against 6 dBV', 'SNR against the rated 10 W
-    into 8 Ω'), as the tile is: two runs against different references are two readings, never one that changed. A run
-    kept before its results held the reference takes the settings' (g); with neither, the bare 'SNR'."""
+def noise_snr_ref(r: dict, g: Optional[dict] = None) -> Optional[str]:
+    """The reference Noise & hum's SNR is stated against, in words ('6 dBV', 'the rated 10 W into 8 Ω'): the run's, else
+    the settings' (g) for a run kept before its results held it; None with neither."""
     ref = r.get("snrRef")
     if ref is None and g:
         ref = g.get("snrRef")
     if ref is None:
-        return "SNR"
+        return None
     from .engine import snr_ref_words           # here, as readings takes engine nowhere at the top
-    return "SNR against " + snr_ref_words(float(ref), r.get("ratedDbv"), r.get("rated"))
+    return snr_ref_words(float(ref), r.get("ratedDbv"), r.get("rated"))
+
+
+def noise_snr_label(r: dict, g: Optional[dict] = None) -> str:
+    """Noise & hum's SNR row, named with its reference ('SNR re 6 dBV', 'SNR re rated 10 W into 8 Ω'), as the card is:
+    two runs against different references are two readings, never one that changed; with no reference kept, the bare
+    'SNR'. (Before 0.24.0 the row was 'SNR against …': a limit rule kept under that name is read as this row,
+    app.terms.reading_now.)"""
+    words = noise_snr_ref(r, g)
+    return "SNR" if words is None else "SNR re " + re.sub(r"^the ", "", words)
 
 
 def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
@@ -416,7 +424,7 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
         rows.append(["Played", f"{sg.get('text', '')}, {level_text(sg)} for {W.sig(sg.get('playedS', 0))} s", ""])
     win = as_window(m, g)
     if m in ("thd", "gen"):
-        both("Level", "level", 1, "dBV")
+        both("RMS level", "level", 1, "dBV")
         if win:
             _window_row(rows, m, r, ch, "level", g)
         if r.get("loadOhms"):
@@ -454,7 +462,7 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
                     for i, c in enumerate("LR"):
                         if c in on and row[1 + i] == "—":
                             row[1 + i] = "— (no tone in this signal)"
-                if row[0] == "Level" and len(row) == 3:
+                if row[0] == "RMS level" and len(row) == 3:
                     for i, c in enumerate("LR"):
                         if c in on and (rp := (ch.get(c) or {}).get("repeats")) is not None and rp < 100.0 * REPEATS_LOW and row[1 + i] != "—":
                             row[1 + i] += " (little of the noise played)"
@@ -498,13 +506,13 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
         both("THD+N as a level", "thdnLevel", 1, "dBV"); both("THD as a level", "thdLevel", 1, "dBV"); both("Noise alone", "noiseLevel", 1, "dBV")
         rows.append(["Noise density at 1 kHz, tone on"] + [density_text(((((ch.get(c) or {}).get("density") or {}).get("at") or {}).get("1000")),
                                                                    ((((ch.get(c) or {}).get("density") or {}).get("atHw") or {}).get("1000"))) for c in "LR"])
-        both("Wideband RMS", "rmsWide", 1, "dBV"); both("Peak, true (between samples)", "peakV", "sig", "V"); both("  the largest sample", "samplePeakV", "sig", "V")
+        both("Wideband RMS", "rmsWide", 1, "dBV"); both("Peak, true (between samples)", "peakV", "sig", "V"); both("  sample peak", "samplePeakV", "sig", "V")
         both("Crest factor", "crest", 2, "dB")
         # (only where both channels played: a run stored with one channel playing may still hold a match against the
         # silent input, which the window doesn't show either)
         if r.get("match") and set("LR") <= set(r.get("channelsPlayed") or (r.get("tone") or {}).get("channels") or "LR"):
-            pair(rows, "Channel match, R−L", r["match"].get("db"), 3, "dB")
-            pair(rows, "Phase between the channels, R−L", r["match"].get("deg"), 1, "°")
+            pair(rows, "Gain matching, R−L", r["match"].get("db"), 3, "dB")
+            pair(rows, "Interchannel phase, R−L", r["match"].get("deg"), 1, "°")
         if r.get("crosstalk"):
             xt = r["crosstalk"]
             # a reading to the places it carries (whole dB near its floor), a bound in whole dB rounded up
@@ -531,7 +539,7 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
             rows.append(["  mean"] + [bs(c, "mean", 1, "dBV") for c in "LR"])
             rows.append(["  standard deviation"] + [bs(c, "sd", 2, "dB") for c in "LR"])
         if r.get("rated"):
-            rows.append([f"SNR against the rated output, {r['rated']}"] + [_fmt((r.get("snrRated") or {}).get(c), 1, "dB") for c in "LR"])
+            rows.append([f"SNR re rated output, {r['rated']}"] + [_fmt((r.get("snrRated") or {}).get(c), 1, "dB") for c in "LR"])
         _oob_rows(rows, ch)
         if any((ch.get(c) or {}).get("bands") for c in "LR"):
             wide = (r.get("bandsWide") or [10.0, 20000.0])[1]
@@ -566,10 +574,10 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
         # input; the window's tile checks the same)
         mt = (r.get("match") or {}) if set("LR") <= set(played) else {}
         if mt.get("phaseDevDeg") is not None:           # one figure for the pair, across both columns (not one under L and again under R)
-            pair(rows, "Channel match, R−L, at 1 kHz", mt.get("at1kDb"), 3, "dB")
+            pair(rows, "Gain matching, R−L, at 1 kHz", mt.get("at1kDb"), 3, "dB")
             pair(rows, "  largest across " + W.hz_span(r.get("flatSpan")), mt.get("bandMaxDb"), 3, "dB")
             pair(rows, "  its largest change from 1 kHz", mt.get("bandDevDb"), 3, "dB")
-            rows.append(["Phase between the channels, R−L, largest", _fmt(mt["phaseDevDeg"], 1, "°") + " at " + _hz(mt["phaseDevAt"]), ""])
+            rows.append(["Interchannel phase, R−L, largest", _fmt(mt["phaseDevDeg"], 1, "°") + " at " + _hz(mt["phaseDevAt"]), ""])
             rows.append(["  at 1 kHz / 10 kHz / 20 kHz", " / ".join(_fmt(mt.get(k), 1, "°") for k in ("phase1kDeg", "phase10kDeg", "phase20kDeg")), ""])
         if (r.get("refHz") or 1000.0) != 1000.0:
             both(f"Gain at {ref}, the reference", "gainRef", 3, "dB")
@@ -596,7 +604,7 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
         both(f"Phase delay at {hi}", "pd20kUs", 2, "µs")
         if any((ch.get(c) or {}).get("fittedDelayFrames") is not None for c in "LR"):
             # what the sweep found from the outputs to the inputs; the analyzer's own part of it, which is what the phase has taken out; the rest
-            rows.append(["Delay, the analyzer's outputs to its inputs"] + [_fmt(None if (ch.get(c) or {}).get("fittedDelayFrames") is None else ch[c]["fittedDelayFrames"] / r["fs"] * 1000, 4, "ms") for c in "LR"])
+            rows.append(["Round-trip delay"] + [_fmt(None if (ch.get(c) or {}).get("fittedDelayFrames") is None else ch[c]["fittedDelayFrames"] / r["fs"] * 1000, 4, "ms") for c in "LR"])
             both("  the analyzer's own, taken out of the phase", "delayMs", 4, "ms")
             both("  the device adds", "extraDelayUs", 1, "µs")
         else:
@@ -609,7 +617,7 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
             if not k["beyond"]:
                 _keep(rows, label, c, k["hz"])
             return ("beyond " if k["beyond"] else "") + _sig3(k["hz"], "Hz")
-        for key, label in (("lo3", "−3 dB, low"), ("hi3", "−3 dB, high"), ("lo1", "±1 dB, low"), ("hi1", "±1 dB, high")):
+        for key, label in (("lo3", "Lower −3 dB cutoff"), ("hi3", "Upper −3 dB cutoff"), ("lo1", "±1 dB, low"), ("hi1", "±1 dB, high")):
             rows.append([label] + [corner(c, key, label) for c in "LR"])
         if any((ch.get(c) or {}).get("cohMean") is not None for c in "LR"):
             both("Coherence, mean " + W.hz_span(r.get("flatSpan")), "cohMean", 3, ""); both("  lowest", "cohMin", 3, ""); both("  at", "cohMinAt", 1, "Hz")
@@ -636,7 +644,7 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
                 lv("  phase margin", lambda v: v[k]["pm"], 1, "°")
                 lv(f"Loop phase {ph} {word} the band", lambda v: v[k]["gmHz"], 1, "Hz")
                 lv("  gain margin", lambda v: v[k]["gm"], 1, "dB")
-            lv("Closest to −1", lambda v: v["closest"]["dist"], 3, "")
+            lv("Modulus margin", lambda v: v["closest"]["dist"], 3, "")
             lv("  at", lambda v: v["closest"]["hz"], 1, "Hz")
         if any("sweepThd1k" in (ch.get(c) or {}) for c in "LR"):
             def swept(c):
@@ -838,7 +846,7 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
                 return "over the target at every level"
             return {"eq": "", "le": "at most ", "ge": "more than "}.get(bound, "more than ") + v
         rows.append([f"Maximum output at {tgt}, {_hz(r['freq'])}" + (f", into {W.ohms(r['loadOhms'])}" if r.get("loadOhms") else ""), out("L"), out("R")])
-        both("  as a level", "dbv", 1, "dBV"); both("Input for it", "genDbv", 1, "dBV"); both("Gain there", "gain", 2, "dB")
+        both("  as a level", "dbv", 1, "dBV"); both("DUT input sensitivity", "genDbv", 1, "dBV"); both("Gain there", "gain", 2, "dB")
         # a rating into another load than the one connected: the comparison is of its voltage, named
         against = f"  against the rated output's voltage ({r['ratedVoltsText']})" if r.get("ratedByVolts") and r.get("ratedVoltsText") else "  against the rated output"
         if any(pt(c).get("againstRatedDb") is not None for c in "LR"):
@@ -1606,7 +1614,7 @@ def _csv_full(view: dict) -> List[List[str]]:
     """An analogue run's readings at full precision, the head and the columns a DAC run's (CSV_FULL_HEAD), a row a
     reading and channel of its readable table: each figure of its page (procedure "figure", key the presentation's id:
     "thd", "thdn", "density:1000"), then the run's other readings (procedure "reading", key the stored row's name, a
-    sub-row's after its parent's, "Peak, true (between samples) / the largest sample"). The number as the run holds it,
+    sub-row's after its parent's, "Peak, true (between samples) / sample peak"). The number as the run holds it,
     at full precision; its unit in its column; "<" or ">" a bound's; a reading that is a word in `value`, `unit` empty;
     a figure's second figure ("0.0125 %", "phase +0.06°"), where it was read and why it stands so in `notes`; a reading
     shown as a dash with its number empty and why in `reason`. Every word in the page's words."""
@@ -1774,7 +1782,7 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None, 
                            ("loads ohms (0: open)", " then ".join(f"{x:g}" for x in r["loads"]) if r.get("loads") else None),
                            *(_fr_rows(g, r) if m == "fr" else []),
                            # the SNR's reference, which the noise's SNR row is named with
-                           *([("SNR reference level", noise_snr_label(r, g)[len("SNR against "):] or None)] if m == "noise" else []))
+                           *([("SNR reference level", noise_snr_ref(r, g))] if m == "noise" else []))
         digital = (("digital source", _dac_source_words(r)), ("format", (r.get("dac") or {}).get("format"))) if generic else ()
         for key, value in (("created (UTC)", rec.get("createdUtc")), ("analysis", rec.get("analysis")), *recipe_rows(rec, recipe_run),
                            ("name", rec.get("name")), ("note", rec.get("note")), ("answers", answers),

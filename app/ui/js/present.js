@@ -201,7 +201,7 @@
   // (present._SECTION_WORDS: a design section or a check's code where the words name a thing, said as the thing)
   // (present._SECTION_WORDS, rule for rule: tests/fixtures/present/public_cases.json holds both sides to one table)
   const SECTION_WORDS = [[new RegExp('(low-pass(?: of 30 dB per octave)?) of ' + SEC + '(?![\\d.]|\\s?[kM]?Hz)', 'g'), '$1'],
-    [new RegExp('\\bfound as L1 is(?: \\(' + SEC + '\\))?:', 'g'), 'found the way the maximum usable level is found:'],
+    [new RegExp('\\bfound as L1 is(?: \\(' + SEC + '\\))?:', 'g'), 'found the way the maximum input level is found:'],
     [new RegExp('\\(as ' + SEC + ' for a DAC\\b', 'g'), '(as for a DAC'], [/\bK3 for DSD: not shown: K3 is not optional for DSD \(\d+(?:\.\d+)* S\d+\), and no low-pass comparison was made in this run/g, 'The comparison through a low-pass, required for DSD, was not made in this run'],
     [/\b[Dd]eparts from \d+(?:\.\d+)+: K3 is not optional for DSD \(\d+(?:\.\d+)* S\d+\)/g, 'The comparison through a low-pass is required for DSD'],
     [/\bK3 is not optional for DSD \(\d+(?:\.\d+)* S\d+\)/g, 'The comparison through a low-pass is required for DSD'],
@@ -247,7 +247,7 @@
     [/(^|[\s(])-(\d+(?:\.\d+)?[ \u00a0](?:dB|dBV|dBu|dBFS|V|mV|Hz|kHz|%)\b)/g, '$1−$2'],
     [/\bhave pilots or a block check that could not tell\b/g, 'could not be told either way by their timing tones or block check'],
     // (the standard's maximum input level, as the check page names it, before its code is taken off)
-    [/\bMaximum input level \((?:L1|by the method of AES17)\)/g, 'Maximum usable level'], [/\bMaximum output level \(L2\)/g, 'Output at the maximum usable level'],
+    [/\bMaximum input level \((?:L1|by the method of AES17)\)/g, 'Maximum input level'], [/\bMaximum output level \(L2\)/g, 'Maximum output level'],
     // (a run kept with the sentence of what its route checks, then what this run found: what it found, alone)
     [/\s*Path checked for [^.]*\.(?=\s*In this run, )/g, ''],
     [/\bpilots\b/g, 'timing tones'], [/\bpilot\b/g, 'timing tone'],         // the tones that time a record, as the Guide names them
@@ -255,24 +255,24 @@
     [/\bthe capture was not brought onto the DAC's grid\b/g, "the recording could not be timed against the DAC's clock"],
     [/\bnot brought onto the DAC's grid\b/g, "not timed against the DAC's clock"], [/\bnot analysed onto the DAC's grid\b/g, "not analysed against the DAC's clock"],
     [new RegExp('\\bof ' + SEC + "['’]s third way\\b", 'g'), 'of the dither check'],          // a run kept before its words lost the design's section
-    // (a step named by its level: never "the the maximum usable level step")
+    // (a step named by its level: never "the the maximum input level step")
     // (a design or clause number said as what it is, never the number)
     [new RegExp('\\(its characterisation, ' + SEC + ', holds no such figure\\)', 'g'), '(its characterisation holds no such figure)'],
     [new RegExp('\\b' + SEC3 + ' allows\\b', 'g'), 'the standard allows'], [/\bL2 of the (L|R) channel itself/g, 'the full-level output of the $1 channel itself'],
     // (a clause number alone in brackets, or opening them before ":", or before "'s": never a file name, a version, a figure)
     [new RegExp('\\s*\\((?:AES17(?:-2020)? )?' + SEC + '\\)', 'g'), ''], [new RegExp('\\((?:AES17(?:-2020)? )?' + SEC + ':\\s*', 'g'), '('],
     [new RegExp("(^|[\\s(])(?:AES17(?:-2020)? )?" + SEC + "'s\\b", 'g'), "$1the standard's"],
-    [/\bthe [−+-]?0(?:\.0+)?[ \u00a0]dB re L1 step\b/g, 'the step at the maximum usable level'], [/\bthe ([−+-]?\d+(?:\.\d+)?)[ \u00a0]dB re L1 step\b/g, 'the step $1 dB from the maximum usable level'],
-    [/\bat [−+-]?0(?:\.0+)?[ \u00a0]dB re L1\b/g, 'at the maximum usable level'], [/(?<![\d.,])[−+-]?0(?:\.0+)?[ \u00a0]dB re L1\b/g, 'the maximum usable level'], [/(?<![\d.,])([−+-]?\d+(?:\.\d+)?)[ \u00a0]dB re L1\b/g, '$1 dB from the maximum usable level'],
+    [/\bthe [−+-]?0(?:\.0+)?[ \u00a0]dB re L1 step\b/g, 'the step at the maximum input level'], [/\bthe ([−+-]?\d+(?:\.\d+)?)[ \u00a0]dB re L1 step\b/g, 'the step $1 dB from the maximum input level'],
+    [/\bat [−+-]?0(?:\.0+)?[ \u00a0]dB re L1\b/g, 'at the maximum input level'], [/(?<![\d.,])[−+-]?0(?:\.0+)?[ \u00a0]dB re L1\b/g, 'the maximum input level'], [/(?<![\d.,])([−+-]?\d+(?:\.\d+)?)[ \u00a0]dB re L1\b/g, '$1 dB from the maximum input level'],
     // the full-level output (L2) and any other level said against L1 or L2: their meaning, never the codes
     [/(?<![\d.,])[−+-]?0(?:\.0+)?[ \u00a0]dB re L2\b/g, 'the full-level output'], [/(?<![\d.,])([−+-]?\d+(?:\.\d+)?)[ \u00a0]dB re L2\b/g, '$1 dB from the full-level output'],
-    [/\bdB re L1\b/g, 'dB from the maximum usable level'], [/\bdB re L2\b/g, 'dB from the full-level output'],
-    [/\bre L1\b/g, 'from the maximum usable level'], [/\bre L2\b/g, 'from the full-level output'],
-    [/\brelative to L1\b/g, 'relative to the maximum usable level'], [/\brelative to L2\b/g, 'relative to the full-level output'],
+    [/\bdB re L1\b/g, 'dB from the maximum input level'], [/\bdB re L2\b/g, 'dB from the full-level output'],
+    [/\bre L1\b/g, 'from the maximum input level'], [/\bre L2\b/g, 'from the full-level output'],
+    [/\brelative to L1\b/g, 'relative to the maximum input level'], [/\brelative to L2\b/g, 'relative to the full-level output'],
     // (a setting's or a function's own name in the words a run kept: left out, the words round it kept)
     [/\s*\(dac\.levels\.full_scale\)/g, ''], [new RegExp('\\s*\\((?:design )?' + SEC + ' S\\d+\\)', 'g'), ''], [/\s*\(set dac\.foldingRate for an oversampling DAC\)/g, ''],
     // (and the standard's codes for the two levels wherever else they stand, as the check page says them)
-    [/\bL2 at L1\b/g, 'the full-level output'], [/\s*\(L[12]\)/g, ''], [/\bL1\b/g, 'the maximum usable level'], [/\bL2\b/g, 'the full-level output'],
+    [/\bL2 at L1\b/g, 'the full-level output'], [/\s*\(L[12]\)/g, ''], [/\bL1\b/g, 'the maximum input level'], [/\bL2\b/g, 'the full-level output'],
     [/\bthe the\b/g, 'the'],
     [/\b(\d+)(?:, (\d+)){3,}\b/g, (m) => { const xs = m.split(', ').map(Number); return xs.every((x, i) => x === xs[0] + i) ? xs[0] + ' to ' + xs[xs.length - 1] : m; }]];
   P.plain = (t) => P.checkNames(PLAIN.reduce((a, [rx, put]) => a.replace(rx, put), String(t)));
@@ -280,12 +280,12 @@
   // not on show): said as the level it is, the way the run's page names it ("dsd:lvl:-30": −30 dB SA-CD)
   // a tone's code said as what it played (dac/aes17 and app/dacsource define them): "dsd:t20" and "dsd:lvl:−30" are
   // absolute levels in dB SA-CD; "pcm:t0" PCM full scale on the DSD stream; "t60" the tone 60 dB under the maximum
-  // usable level and "lvl:−20" the step 20 dB under it, said in dBFS from the run's own maximum usable level (`l1`,
+  // input level and "lvl:−20" the step 20 dB under it, said in dBFS from the run's own maximum input level (`l1`,
   // dBFS) where it is given, else by how far under that level they were
   const dbfs = (v) => { const x = Math.round(v * 100) / 100 + 0; return (x > 0 ? '+' : x < 0 ? '−' : '') + String(Math.abs(x)) + ' dBFS'; };
-  const underL1 = (v, l1) => (Number.isFinite(l1) ? dbfs(l1 + v) : v === 0 ? 'the maximum usable level' : String(Math.abs(v)) + ' dB ' + (v < 0 ? 'under' : 'over') + ' the maximum usable level');
+  const underL1 = (v, l1) => (Number.isFinite(l1) ? dbfs(l1 + v) : v === 0 ? 'the maximum input level' : String(Math.abs(v)) + ' dB ' + (v < 0 ? 'under' : 'over') + ' the maximum input level');
   // a part of a DAC run by its plain words (app.dacsource._SIMPLE_PART_WORDS, the same: a test holds them equal)
-  P.PART_WORDS = {"left": "Left channel", "right": "Right channel", "ratecheck": "Rate check", "zero": "Silence (idle noise)", "zero:codes": "Silence (all-zero codes)", "silence": "Silence (DSD silence pattern)", "sublsb": "Tone under one LSB", "n1": "Word length, dithered at N + 1 bits", "n": "Word length, dithered at N bits", "lowbits:offset": "Low bits, on an offset", "lowbits:plain": "Low bits", "sigmod": "Signal modulation noise", "noise:periodic": "Out-of-band noise", "wide": "One high tone, seen wide", "peaks:ref": "Peaks between samples, reference", "impulse": "Impulse", "square": "Square wave", "over": "Over full scale", "lowtone": "Low-level tone", "staircase": "Staircase", "slow": "Slow sweep", "slow:under": "Slow sweep under a tone", "floor": "Noise floor under a tone", "trunc": "Truncation", "jtest": "J-test", "jtest:control": "J-test, its control", "pol": "Polarity", "pol:two-tone": "Polarity, two tones", "pol:burst": "Polarity, burst", "multitone": "Multitone", "pair:hf": "Two tones, high-frequency pair", "pair:mod": "Two tones, modulation pair"};
+  P.PART_WORDS = {"left": "Left channel", "right": "Right channel", "ratecheck": "Rate check", "zero": "Silence (idle noise)", "zero:codes": "Silence (all-zero codes)", "silence": "Silence (DSD silence pattern)", "sublsb": "Tone under one LSB", "n1": "Word length, dithered at N + 1 bits", "n": "Word length, dithered at N bits", "lowbits:offset": "Low bits, on an offset", "lowbits:plain": "Low bits", "sigmod": "Signal modulation noise", "noise:periodic": "Out-of-band noise", "wide": "One high tone, seen wide", "peaks:ref": "Intersample peaks, reference", "impulse": "Impulse", "square": "Square wave", "over": "Over full scale", "lowtone": "Low-level tone", "staircase": "Staircase", "slow": "Slow sweep", "slow:under": "Slow sweep under a tone", "floor": "Noise floor under a tone", "trunc": "Truncation", "jtest": "J-test", "jtest:control": "J-test, its control", "pol": "Polarity", "pol:two-tone": "Polarity, two tones", "pol:burst": "Polarity, burst", "multitone": "Multitone", "pair:hf": "Two tones, high-frequency pair", "pair:mod": "Two tones, modulation pair"};
   const PART_RX = new RegExp('\\b(record of|read on|played on|on part|part) (?:(dsd|pcm):)?(' + Object.keys(P.PART_WORDS).sort((x, y) => y.length - x.length).map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')(?![\\w-]|:\\S)', 'g');
   // (and a part named alone between a check's word and what was found: "failed: sigmod: the block check …")
   const PART_ALONE = new RegExp('(: )(?:(dsd|pcm):)?(' + Object.keys(P.PART_WORDS).filter((k) => /[:\d]|^[a-z]+[a-z]{3,}$/.test(k) && !/^(?:left|right|zero|silence|impulse|square|staircase|floor|over|wide|slow|multitone)$/.test(k)).map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')(?=: )', 'g');
@@ -329,19 +329,19 @@
     return r.dac === true || ONLY.indexOf(r.meas) >= 0 ? true : x ? !!x.dac
       : CAP.indexOf(r.meas) < 0 || r.dut === 'device' || r.dut === 'jig' ? false : null;
   };
-  // the maximum usable level a run's words are said from (dBFS), its own record's, or null
+  // the maximum input level a run's words are said from (dBFS), its own record's, or null
   P.runL1 = (res) => { const d = (res || {}).dac || {}, v = d.l1Dbfs !== undefined && d.l1Dbfs !== null ? d.l1Dbfs : (d.record || {}).l1Dbfs; return typeof v === 'number' && Number.isFinite(v) ? v : null; };
   // the check page's own words, after the shared ones (P.named applies them there): the standard's L1 and L2 and the
   // Scarlet Book's annex said as what they are; every other page keeps its words as they were
   const CHECK_PLAIN = [
-    // (the standard's L1 and L2 as the page names them: the maximum usable level, and the output there, the full-level output)
-    [/\bMaximum input level \(L1\)/g, 'Maximum usable level'], [/\bMaximum output level \(L2\)/g, 'Output at the maximum usable level'],
+    // (the standard's L1 and L2 as the page names them: the maximum input level, and the output there, the full-level output)
+    [/\bMaximum input level \(L1\)/g, 'Maximum input level'], [/\bMaximum output level \(L2\)/g, 'Maximum output level'],
     [/\s*\((?:L1|L2)\)/g, ''],
     // (the Scarlet Book's annex and a design section after a low-pass: the book named, the section left out)
     // (a record's word for a check kept with no reason of its own: its words say why, and the page gives the reason)
     [/\breason not recorded: /g, ''],
     [/\bSB D(?:\.\d+)+/g, 'the Scarlet Book'], [new RegExp('(low-pass(?: of 30 dB per octave)?) of ' + SEC + '(?![\\d.]|\\s?[kM]?Hz)', 'g'), '$1'],
-    [/^L1\b/, 'The maximum usable level'], [/^L2\b/, 'The full-level output'], [/\bL1\b/g, 'the maximum usable level'], [/\bL2\b/g, 'the full-level output'], [/\bthe the\b/g, 'the'],
+    [/^L1\b/, 'The maximum input level'], [/^L2\b/, 'The full-level output'], [/\bL1\b/g, 'the maximum input level'], [/\bL2\b/g, 'the full-level output'], [/\bthe the\b/g, 'the'],
   ];
   P.checkPlain = (t) => CHECK_PLAIN.reduce((a, [rx, put]) => a.replace(rx, put), String(t));
   // (each of the window's word passes with a person's words set aside: see P.asTyped)
@@ -451,7 +451,7 @@
   P.STRIP_CHARS = 28;
   // the words a name is shortened by, in order, where its line does not fit (a fixed list: never a cut mid-word)
   P.STRIP_SHORT = [['Dynamic range', 'Dyn. range'], ['Maximum', 'Max.'], ['Minimum', 'Min.'], ['Frequency', 'Freq.'],
-    ['Crosstalk', 'Xtalk'], ['effective number of bits', 'ENOB'], ['by the method of ', ''], [', at the maximum usable level', '']];
+    ['Crosstalk', 'Xtalk'], ['effective number of bits', 'ENOB'], ['by the method of ', ''], [', at the maximum input level', '']];
   const STRIP_UNIT = /^(?:dB[\w-]*|[pnµmkM]?(?:V|W|Hz|Ω|s)|%|ppm|bits?|°)$/;
   P.stripLines = (parts, offs, budget) => {
     const n = budget || P.STRIP_CHARS, off = offs || [];
@@ -1109,7 +1109,7 @@
     const files = ((QA.S.server.settings || {}).dac || {}).source === 'Test files', dsd = ((QA.S.server.settings || {}).dac || {}).format === 'DSD';
     const keys = [['device', 'source', 'Signal source']].concat(files ? [['device', 'player', 'Playback mode']] : [['device', 'device', 'Device'], ['device', 'about', 'About it']],
       [['device', 'format', 'Format'], ['device', 'held', 'Playback device'],
-      ['device', 'reported', 'Format the device reported'], ['device', dsd ? 'hinow' : 'l1now', dsd ? 'Highest usable level, for later runs' : 'Maximum usable level, for later runs'],
+      ['device', 'reported', 'Format the device reported'], ['device', dsd ? 'hinow' : 'l1now', dsd ? 'Highest usable level, for later runs' : 'Maximum input level, for later runs'],
       ['device', 'l2now', 'Output there, for later runs'], ['device', 'gainnow', 'Gain, for later runs'], ['device', 'clocknow', 'Clock offset, as last checked'],
       ['said', 'shownRate', 'The rate its display shows'], ['said', 'shownFormat', 'PCM or DSD, as it shows'],
       ['said', 'volume', 'Its volume setting'], ['said', 'fullScaleV', 'Rated full-scale output'], ['said', 'shows', 'Filter or mode selected'],
@@ -1241,7 +1241,7 @@
   // (and the three of app/present_analog2.py that play from the analyzer's outputs: its ELSEWHERE, word for word)
   const ELSEWHERE2 = {
     wave: 'Square & triangle plays the analyzer’s own square or triangle into an analogue device, while a DAC project plays test signals through the DAC: a DAC’s step response and filter are read on Out of band.',
-    maxout: 'Maximum output raises the analyzer’s own tone until the device distorts, while a DAC project plays test signals through the DAC: a DAC’s maximum usable level is read by its check, DAC: device and path.',
+    maxout: 'Maximum output raises the analyzer’s own tone until the device distorts, while a DAC project plays test signals through the DAC: a DAC’s maximum input level is read by its check, DAC: device and path.',
     gen: 'The Signal generator plays from the analyzer’s own outputs, while a DAC project plays test signals through the DAC: a DAC’s own test tones are played and read on Level & distortion.',
   };
   Object.keys(ELSEWHERE2).forEach((k) => { ELSEWHERE[k] = ELSEWHERE2[k]; });
@@ -1272,7 +1272,7 @@
     const have = P.stimuli(page), on = P.stim(page);
     if (!on) return '';
     const word = p.stimWord || (p.source === 'dac' ? 'Tone' : 'Signal');
-    const note = p.source === 'dac' ? [on.hz ? QA.hzShort(on.hz) : '', on.belowL1 ? '1 dB below the maximum usable level' : on.re && on.re.reference !== 'L1' ? 're ' + on.re.reference : ''].filter(Boolean).join(' · ') : on.hz ? QA.hzShort(on.hz) : '';
+    const note = p.source === 'dac' ? [on.hz ? QA.hzShort(on.hz) : '', on.belowL1 ? '1 dB below the maximum input level' : on.re && on.re.reference !== 'L1' ? 're ' + on.re.reference : ''].filter(Boolean).join(' · ') : on.hz ? QA.hzShort(on.hz) : '';
     const trace = P.trace(page);
     const tone = p.source === 'dac' && (P.view(page) === 'spectrum' || P.view(page) === 'kept');
     // (its raw capture being read: said so, what the run kept drawn meanwhile)

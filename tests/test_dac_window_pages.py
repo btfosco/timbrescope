@@ -352,7 +352,7 @@ def test_level_and_distortion_from_the_dac_shows_each_figure_with_its_standing_a
                     " QA.S.ui.presentDetail = { thd: { run: QA.S.results.thd.runId, fig: 'thdn' } }; return QA.tiles('thd');",
                     ctl.state(), c.schema())
     assert "Repeatability" in detail
-    default = next(x["name"] for x in p["stimuli"] if x["default"])             # 1 dB below the maximum usable level
+    default = next(x["name"] for x in p["stimuli"] if x["default"])             # 1 dB below the maximum input level
     assert 'class="pc' in html and "· " + default in html
     # the log-frequency view takes a log axis; the spectrum's harmonic stems are drawn as lines up to their tops
     assert ans["views"]["spectrum-log"]["model"]["xLog"] is True

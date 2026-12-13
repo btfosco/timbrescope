@@ -56,7 +56,7 @@
    "onFail": "continue"
   },
   {
-   "name": "Noise and hum, inputs shorted, as SNR against the output for {level}",
+   "name": "Noise and hum, inputs shorted, as SNR re the output for {level}",
    "meas": "noise",
    "settings": {
     "noise": {

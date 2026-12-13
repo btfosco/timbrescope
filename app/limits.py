@@ -35,6 +35,7 @@ import numpy as np
 
 from . import engine as E
 from . import settings as ST
+from . import terms as TM
 from .compare import _parse
 from . import readings as RD
 
@@ -43,7 +44,7 @@ def channel_words(m: str, ch: str, generic: bool, reading: str = "") -> str:
     """What a limit on a channel judges, in words: on a crosstalk reading, a direction. The analyzer's own sweep's row puts
     L→R under L (driven L); a DAC's crosstalk reading is the channel that heard it, so its L is R→L (heard on L). Any
     other reading (a THD+N at full level, on the same run): Left and Right."""
-    way = "→" in reading or reading.startswith(("Crosstalk", "In a third octave", "At the tone"))
+    way = "→" in reading or reading.startswith(("Crosstalk", "In a third octave", "At the tone", "⅓-octave crosstalk", "Selective crosstalk"))
     if m != "xtalk" or ch not in ("L", "R") or not way:
         return {"L": "Left", "R": "Right"}.get(ch, "Both")
     if generic:
@@ -366,13 +367,15 @@ def grade_rules(m: str, results: dict, rules: List[dict]) -> List[dict]:
     graded = E.graded_channels(m, results)          # a channel that did not play has no figure to grade (as the verdict)
     out = []
     for r in mine:
-        name = r["reading"]
+        # a rule kept under the name an earlier version's readings table gave the row ('Channel match, R−L', 'SNR against
+        # 6 dBV'): read as the row's name today, so it judges the same result; the verdict names it as the table does now
+        name = TM.reading_now(m, r["reading"])
         if m == "noise" and name == "SNR" and name not in rows:
-            # a rule kept from before Noise & hum's SNR row named its reference ('SNR against 6 dBV'): it grades that row,
+            # a rule kept from before Noise & hum's SNR row named its reference ('SNR re 6 dBV'): it grades that row,
             # whatever the reference, never the one against the rated output
-            name = next((k for k in rows if k.startswith("SNR against ") and not k.startswith("SNR against the rated output")), name)
+            name = next((k for k in rows if k.startswith("SNR re ") and not k.startswith("SNR re rated output")), name)
         row = rows.get(name)
-        item = dict(r, values={}, unit="", passes={}, marginal={}, by={}, bounds={}, least={})
+        item = dict(r, reading=name if name in rows else r["reading"], values={}, unit="", passes={}, marginal={}, by={}, bounds={}, least={})
         for c, k in (("L", 1), ("R", 2)):
             if c not in r["channel"] or row is None or len(row) <= k:
                 continue

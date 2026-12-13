@@ -534,7 +534,7 @@ def test_the_player_follows_the_setting(tmp_path):
     ("zero", "Silence (idle noise)"), ("zero:codes", "Silence (all-zero codes)"),
     ("xt:20:L", "Crosstalk 20 Hz, left driven"), ("xt:20000:R:0", "Crosstalk 20 kHz, right driven, at full level"),
     ("pair:hf", "Two tones, high-frequency pair"), ("lin:-40", "Gain linearity −40 dB"),
-    ("image:16000", "Images 16 kHz"), ("peaks:8", "Peaks between samples, rate ÷ 8"), ("t60", "Tone at −60 dB"),
+    ("image:16000", "Images 16 kHz"), ("peaks:8", "Intersample peaks, rate ÷ 8"), ("t60", "Tone at −60 dB"),
     ("f:997:-20", "Frequency 997 Hz at −20 dB"), ("lowmod:-50", "Noise modulation −50 dB"), ("left", "Left channel"),
     ("stab:3", "Stability, reading 4"), ("sweep20:31.5", "Sweep at −20 dBFS, 31.5 Hz"),
     ("filter:19440", "Filter 19.44 kHz"),

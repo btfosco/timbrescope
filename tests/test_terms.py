@@ -191,8 +191,10 @@ def test_a_decided_setting_has_one_name_in_the_schema_and_on_every_row_that_show
     assert not bad, "\n".join(sorted(set(bad)))
 
 
-# the number of names not yet decided, by kind: it may only go down (a new name needs the owner's decision)
-UNDECIDED_MOST = {'check': 44, 'choice': 472, 'column': 22, 'graph': 10, 'menu': 3, 'page': 15, 'panel': 56, 'result': 291, 'setting': 260, 'view': 48}
+# the number of names not yet decided, by kind: it may only go down (a new name needs the owner's decision). (result: 302 since
+# part 2 carried out "Level", which had held the twelve results that qualify it, "Level, mean" and the rest: each on the
+# list of its own now, shown as before; no name is new)
+UNDECIDED_MOST = {'check': 44, 'choice': 472, 'column': 22, 'graph': 10, 'menu': 3, 'page': 15, 'panel': 56, 'result': 302, 'setting': 260, 'view': 47}
 
 
 def test_names_not_yet_decided_only_ever_become_fewer_and_carry_no_new_fault():
@@ -257,3 +259,30 @@ def test_a_choice_is_held_with_its_setting_and_value_and_a_conditional_row_keeps
     assert any(w.endswith("(by a condition) thd.freq") for _, _, w in found), found
     bad = TC.findings_new(found, terms=terms)
     assert any("'Acquisition length'" in b and "another setting" in b for b in bad), bad
+
+
+def test_a_name_a_run_kept_and_a_limit_rule_kept_under_an_earlier_name_are_read_as_the_list_names_them_now():
+    """Stored names are mapped where they are shown (app.terms.shown_label: a converter's procedure keeps its readings'
+    labels as it made them), limit rules where they are read (app.terms.reading_now, by the measurement: a trend's
+    "Level, mean" is not Level & distortion's "Level"); nothing stored is rewritten."""
+    assert TM.shown_label("Phase between channels at 1 kHz, left less right") == "Interchannel phase at 1 kHz, left less right"
+    assert TM.shown_label("Where harmonics fold: 3 of them") == "Aliased harmonics: 3 of them"
+    assert TM.shown_label("THD+N, highest less lowest") == "THD+N range"
+    assert TM.shown_label("Level") == "Level" and TM.shown_label("Full-scale output") == "Full-scale output"   # (ordinary words)
+    assert TM.shown_label("Peaks between samples, compression") == "Intersample peaks, compression"
+    assert TM.shown_words("Residual's level of t60 (L) is limited by the analyzer; Where harmonics fold: none.") == \
+        "THD+N level of t60 (L) is limited by the analyzer; Aliased harmonics: none."
+    assert TM.shown_words("what lies above the audio band") == "what lies above the audio band"      # (prose, label-only)
+    assert TM.shown_label("Phase between the analyzer and the DUT") == "Phase between the analyzer and the DUT"
+    assert TM.reading_now("noise", "SNR against 6 dBV") == "SNR re 6 dBV"
+    assert TM.reading_now("noise", "SNR against the rated output, 10 W into 8 Ω") == "SNR re rated output, 10 W into 8 Ω"
+    assert TM.reading_now("noise", "SNR against the rated 10 W into 8 Ω") == "SNR re rated 10 W into 8 Ω"
+    assert TM.reading_now("thd", "Level") == "RMS level" and TM.reading_now("trend", "Level") == "Level"
+    assert TM.reading_now("thd", "Channel match, R−L") == "Gain matching, R−L"
+    assert TM.reading_now("noise", "Above the audio band, 20 to 24 kHz") == "Out-of-band noise, 20 to 24 kHz"
+    assert TM.reading_now("thd", "THD+N") == "THD+N"
+    # every row a result renamed is a row its measurement's table gives today (a row named wrongly here judges nothing)
+    for e in TM.load()["terms"]:
+        for m, pairs in (e.get("readings") or {}).items():
+            for old, new in pairs:
+                assert TM.reading_now(m, old) == new, (m, old, new)

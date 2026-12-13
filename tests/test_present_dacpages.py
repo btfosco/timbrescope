@@ -306,7 +306,7 @@ def test_a_reason_that_runs_long_is_said_short_on_its_card_and_whole_in_its_deta
     p = pres("dc_oob", r)
     ov = next((f for f in p["figures"] if f["id"] == "overloadLevel"), None)
     if ov and ov["per"].get("LR", {}).get("value") is None:
-        assert ov["said"]["reason"] == "maximum usable level too near full scale"
+        assert ov["said"]["reason"] == "maximum input level too near full scale"
         assert "L1" not in ov["said"]["reason"]
 
 

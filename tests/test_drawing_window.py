@@ -139,8 +139,8 @@ def test_the_strip_names_the_readings_the_page_shows_a_line_each_never_a_figure_
     assert [x["text"] for x in got[1]] == ["THD+N: −116 dB", "ENOB: 18.5 bits"]          # (a card hidden: never named)
     got = node("return QA.present.stripLines([{ id: 'a', name: 'Dynamic range, unweighted', text: 'L 117.5, R 116.5 dB CCIR-RMS' }], []);")
     assert got[0]["text"] == "Dyn. range, unweighted: 117.5 / 116.5 dB", got
-    got = node("return QA.present.stripLines([{ id: 'a', name: 'Largest departure from 1 kHz', text: '+0.271 dB' }], []);")
-    assert got == [{"text": "Largest departure from 1 kHz: +0.271 dB", "title": "Largest departure from 1 kHz: +0.271 dB"}], got
+    got = node("return QA.present.stripLines([{ id: 'a', name: 'Frequency response flatness', text: '+0.271 dB' }], []);")
+    assert got == [{"text": "Frequency response flatness: +0.271 dB", "title": "Frequency response flatness: +0.271 dB"}], got
 
 
 @need_node

@@ -266,7 +266,7 @@ def test_the_glossary_has_the_rows_12_7_names_and_the_hookup_its_five_lines():
     the DAC hookup's five checks, each with its reason."""
     rows = {r[0]: r[1] for r in TOPICS["glossary"]["table"]}
     want = {"dBFS": "full-scale", "dB SA-CD": "DSD", "DoP": "24-bit PCM", "Digital zero": "dither",
-            "Maximum usable level, full-level output": "maximum input level"}      # (named as the window names it, 0.17.1)
+            "Maximum input level, full-level output": "maximum input level"}      # (named as the window names it, 0.17.1)
     for name, word in want.items():
         assert name in rows, name
         assert word in rows[name], (name, rows[name])
@@ -355,12 +355,12 @@ def test_the_dac_recipes_texts_say_what_their_steps_run():
     assert "placed first" not in t and "fitting shorting caps" not in t
     assert t.index("the DAC page’s check") < t.index("gain stability")
     assert "no shorting-caps step" in t and "no shorting-caps step" in recipes["dac-aes17"]["needs"]
-    # quick look: the THD+N step is named by its level against the maximum usable level, and so is its help (changed on
-    # purpose in 0.17.1: the window says "the maximum usable level", never the standard's code L1)
+    # quick look: the THD+N step is named by its level against the maximum input level, and so is its help (changed on
+    # purpose in 0.17.1: the window says "the maximum input level", never the standard's code L1)
     thd = next(s for s in recipes["dac-quick"]["steps"] if s["meas"] == "thd")
-    assert "1 dB under the maximum usable level" in thd["name"] and "maximum usable level" in recipes["dac-quick"]["about"]
+    assert "1 dB under the maximum input level" in thd["name"] and "maximum input level" in recipes["dac-quick"]["about"]
     q = _text(TOPICS["recipe_dac_quick"])
-    assert "1 dB under the maximum usable level" in q and "spectrum at −1 dBFS," not in q and "L1" not in q
+    assert "1 dB under the maximum input level" in q and "spectrum at −1 dBFS," not in q and "L1" not in q
 
 
 def test_the_api_reference_gives_not_stepped_its_analogue_words():

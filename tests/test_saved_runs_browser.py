@@ -148,7 +148,7 @@ SWITCH = UNTIL + r"""
     var line = (/\bRun (r\d+)/.exec((document.querySelector('#titlebar .sub') || {}).textContent || '') || [])[1] || null;
     var heads = Array.prototype.map.call(shown('steps').querySelectorAll('.card-head b'), function (b) { return b.textContent; });
     var box = shown('moreLimits').querySelector('.own-limit .verdict'), card = document.querySelector('#tiles .pc .fv');
-    samples.push({ line: line, res: (QA.S.results.thd || {}).runId || null, peaks: heads.indexOf('Other peaks') >= 0,
+    samples.push({ line: line, res: (QA.S.results.thd || {}).runId || null, peaks: heads.indexOf('Spurs') >= 0,
                    harmonics: heads.some(function (h) { return /^Harmonics/.test(h); }), box: box ? box.textContent : null,
                    card: card ? card.textContent : null, cards: document.querySelectorAll('#tiles .pc').length,
                    views: document.querySelectorAll('#graphHead [data-set="thd.view"]').length,

@@ -306,7 +306,7 @@
     const findBox = `<div class="nav-find"><input id="navFind" data-live type="search" value="${esc(QA.S.ui.navFind || '')}" placeholder="Find a page or setting" aria-label="Find a page or setting" autocomplete="off" spellcheck="false"></div>`;
     return badge(1, 'top: 6px; right: 8px')
       + `<div><div class="nav-head">Project</div>${item('session', sess.name || 'Project', sess.dut === 'none' ? 'Loopback check, no device' : sess.dut === 'jig' ? 'Impedance jig · ' + (sess.device || 'a part') : [sess.device || 'A device', sess.tubes].filter(Boolean).join(' · '), ICON.session, 'The open project: its name, what is connected, who is measuring; save a copy, open another')}${item('recipes', 'Test sequences', QA.recipeLine(QA.S.server) || 'A kind of device, measured whole', 'M5 6.5h14M5 12h14M5 17.5h8', 'Test sequences: a list of steps run as one job, built in for each kind of device or your own', recipeTag)}${recipeList ? `<div class="nav-subs">${recipeList}</div>` : ''}</div>`
-      + `<div><div class="nav-head">Hardware</div>${item('analyzer', 'Analyzer', a.connected ? (a.demo ? 'Demo · ' : 'QA403 · ') + (a.rate / 1000) + ' kHz' : 'Not connected', ICON.analyzer)}${item('signal', 'Signal path', (w.mixed ? 'Mixed' : S.path.mode) + ' · ' + chText(w), ICON.signal)}${S.dac ? item('dac', 'DAC', dacNavLine(S), ICON.dac, 'The DAC under test: its device and format, the path checks, its maximum usable level and the output there, its clock', dacTag) : ''}</div>`
+      + `<div><div class="nav-head">Hardware</div>${item('analyzer', 'Analyzer', a.connected ? (a.demo ? 'Demo · ' : 'QA403 · ') + (a.rate / 1000) + ' kHz' : 'Not connected', ICON.analyzer)}${item('signal', 'Signal path', (w.mixed ? 'Mixed' : S.path.mode) + ' · ' + chText(w), ICON.signal)}${S.dac ? item('dac', 'DAC', dacNavLine(S), ICON.dac, 'The DAC under test: its device and format, the path checks, its maximum input level and the output there, its clock', dacTag) : ''}</div>`
       + `<div><div class="nav-head" style="position: relative">${badge(2, 'top: -8px; left: -6px')}<span class="grow">Measurements</span>${QA.infoBtn('nav_find', 'About the list')}</div>${findBox}`
       + (q && !shownMeas ? `<div class="muted" style="font-size: 12px; padding: 6px 8px">Nothing has “${esc(QA.S.ui.navFind.trim())}” in its name or its settings.</div>` : '')
       + measList[0]
@@ -639,7 +639,7 @@
   // by its results, a measurement only a DAC plays, one no DAC plays; else null (an older entry: not said)
   // (res: the run's results, or the page's entry holding them, {runId, results})
   QA.runDac = (r, res) => QA.present.runDac(r, res);
-  QA.flagWords = (flags, l1, res) => QA.rankFlags(flags).map((f) => (f.level === 'bad' ? '✗ ' : '! ') + QA.present.reach(QA.present.codeWords(QA.present.plain(QA.present.public(QA.present.checkNames(String(f.text || '')))), l1), res));   // (l1: the run's own maximum usable level, where it is shown)
+  QA.flagWords = (flags, l1, res) => QA.rankFlags(flags).map((f) => (f.level === 'bad' ? '✗ ' : '! ') + QA.present.reach(QA.present.codeWords(QA.present.plain(QA.present.public(QA.present.checkNames(String(f.text || '')))), l1), res));   // (l1: the run's own maximum input level, where it is shown)
   QA.charWanted = () => {
     const s = QA.settings && QA.settings(), C = QA.S.char;
     if (!s || !s.dac || !s.dac.source || s.dac.source === 'Analyzer outputs' || !C || !C.connected) return '';
@@ -778,7 +778,7 @@
       + `<div class="step-prev"><canvas id="prevSpec"></canvas><canvas id="prevWave"></canvas></div>`;
   }
 
-  // The dBV columns of the harmonics and other peaks tables come from the results, at the analyzer's inputs: with an External
+  // The dBV columns of the harmonics and spurs tables come from the results, at the analyzer's inputs: with an External
   // gain on the page (taken off its level reading and graph only) the table's head says so
   QA.atInputsOf = (page) => { const g = QA.drawSettings(page, QA.resultsOn(page)) || {}; return isFinite(g.extGain) && g.extGain ? ' · dBV at the analyzer’s inputs' : ''; };
   function harmonics(page) {
@@ -837,7 +837,7 @@
       + `<div class="table-scroll"><div class="table-head num" style="${grid}">${QA.sortHead('harm', [['n', 'Order', '', 'The harmonic’s number: 2 is twice the tone’s frequency'], ['', 'Frequency', '', 'Where the harmonic falls'], ['dbcL', 'L level', cl, 'Left: the harmonic against the tone'], ['', 'L dBV', cl, 'Left: the harmonic’s own level'], ['phL', 'L phase', cl, 'Left: its phase against the tone’s'], ['dbcR', 'R level', cr, 'Right: the harmonic against the tone'], ['', 'R dBV', cr, 'Right: the harmonic’s own level'], ['phR', 'R phase', cr, 'Right: its phase against the tone’s']].concat(sim ? [['sim', 'Simulated', 'color: var(--ov3)', 'What the simulation gave for it']] : []), 'n', 1)}</div>${body}</div>`;
   }
 
-  // -- other peaks: the largest that are neither the tone nor its harmonics -------------------------------------------------------
+  // -- spurs: the largest peaks that are neither the tone nor its harmonics ------------------------------------------------
   // Readings by hand: each one as a row, by what was typed for it.
   function hand(page) {
     const r = QA.resultsOn(page), res = r && r.results;
@@ -962,9 +962,9 @@
     const r = live || QA.resultsOn(page);
     const res = r && r.results;
     if (!res || !res.channels || !res.channels.L) return '';
-    // the generator's noise, file or a signal of several lines: what it played isn't told from other peaks, and the card says so
-    const notTone = res.toneless ? 'No tone in this signal: its own bins aren’t told from other peaks' : res.notOneTone ? 'Not one steady tone: its own lines aren’t told from other peaks' : null;
-    if (!res.channels.L.spurs) return notTone && res.signal ? `<div class="card-head"><b>Other peaks</b>${QA.infoBtn('spurs', 'About other peaks')}<span class="muted num" style="font-size: 12px">${esc(notTone)}</span></div>` : '';
+    // the generator's noise, file or a signal of several lines: what it played isn't told from spurs, and the card says so
+    const notTone = res.toneless ? 'No tone in this signal: its own bins aren’t told from spurs' : res.notOneTone ? 'Not one steady tone: its own lines aren’t told from spurs' : null;
+    if (!res.channels.L.spurs) return notTone && res.signal ? `<div class="card-head"><b>Spurs</b>${QA.infoBtn('spurs', 'About spurs')}<span class="muted num" style="font-size: 12px">${esc(notTone)}</span></div>` : '';
     // one row per peak, both channels side by side when they share it (within a few bins); on Noise & hum the mains lines
     // are its own table's (Mains hum, line by line), never listed here again
     const rows = [];
@@ -988,7 +988,7 @@
     const shown = QA.sortRows(rows.slice(0, 10), 'spurs', (x, k) => (k === 'hz' ? x.hz : k === 'big' ? big(x) : x[k] ? x[k].dbv : null), 'big', -1);
     const hzCol = QA.hzColumn(shown.map((x) => x.hz));
     const body = shown.map((x) => `<div class="table-row num" style="${grid}"><span>${QA.keepUnits(esc(hzCol(x.hz)))}</span>${cols.map((k) => `<span style="${colour(k[0])}">${esc(k[2](x[k[0][0]]))}</span>`).join('')}<span class="muted">${esc(x.what)}</span></div>`).join('');
-    return `<div class="card-head"><b>Other peaks</b>${QA.infoBtn('spurs', 'About other peaks')}<span class="muted num" style="font-size: 12px">${rows.length ? 'The largest peaks that aren’t ' + (thd ? 'the tone or its harmonics' : 'part of the noise' + (lined ? ' nor a mains line (those are in Mains hum, line by line, under Every reading)' : '')) + ', well clear of the floor around them' : 'Nothing stands clear of the floor besides ' + (thd ? 'the tone and its harmonics' : 'the noise' + (lined ? ' and the mains lines' : ''))}${rows.length ? QA.atInputsOf(page) : ''}</span></div>`
+    return `<div class="card-head"><b>Spurs</b>${QA.infoBtn('spurs', 'About spurs')}<span class="muted num" style="font-size: 12px">${rows.length ? 'The largest peaks that aren’t ' + (thd ? 'the tone or its harmonics' : 'part of the noise' + (lined ? ' nor a mains line (those are in Mains hum, line by line, under Every reading)' : '')) + ', well clear of the floor around them' : 'Nothing stands clear of the floor besides ' + (thd ? 'the tone and its harmonics' : 'the noise' + (lined ? ' and the mains lines' : ''))}${rows.length ? QA.atInputsOf(page) : ''}</span></div>`
       + (rows.length ? `<div class="table-scroll"><div class="table-head num" style="${grid}">${QA.sortHead('spurs', [['hz', 'Frequency', '', 'Where the peak stands']].concat(cols.map((k) => [k[0].length === 1 ? k[0] : '', k[1], colour(k[0]), (k[0][0] === 'L' ? 'Left' : 'Right') + ': ' + k[3]])).concat([['', 'What', '', 'What the peak is likely to be']]), 'big', -1)}</div>${body}</div>` : '');
   }
 

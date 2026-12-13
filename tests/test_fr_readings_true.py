@@ -583,7 +583,7 @@ def test_a_run_with_one_channel_played_prints_no_match_between_the_channels_even
     labels = [row[0] for row in readings_rows("fr", fr)]
     assert not any("R−L" in x for x in labels), labels
     both = dict(fr, channelsPlayed="LR")
-    assert any(x.startswith("Channel match, R−L") for x in (row[0] for row in readings_rows("fr", both)))
+    assert any(x.startswith("Gain matching, R−L") for x in (row[0] for row in readings_rows("fr", both)))
     thd = {"meas": "thd", "channelsPlayed": "R", "channels": {"L": {}, "R": {}}, "match": {"db": -0.2, "deg": 1.0}}
     assert not any("R−L" in row[0] for row in readings_rows("thd", thd))
 
@@ -605,7 +605,7 @@ def test_an_input_whose_channel_did_not_play_has_no_readings_and_no_match(method
     assert r["graph"]["R"]["f"] == [] and "coh" not in r["graph"]["R"]
     assert r["channels"]["L"]["gain1k"] == pytest.approx(0.0, abs=0.05)
     rows = {row[0]: row[1:] for row in readings_rows("fr", r)}
-    assert not any(k.startswith(("Channel match", "Phase between the channels")) for k in rows), list(rows)
+    assert not any(k.startswith(("Gain matching", "Interchannel phase")) for k in rows), list(rows)
     assert rows["Gain at 1 kHz"][1] == "—" and rows["Flatness against 1 kHz, low"][1] == "—"
 
 

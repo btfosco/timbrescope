@@ -427,18 +427,18 @@ def _noise(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         else:
             per[c] = dash(f"not seen at {_m((res.get('fs') or 48000) / 1000, 0)} kHz: 96 or 192 kHz looks further" if (res.get("fs") or 48000) <= 48000 else "nothing above the band")
     oo = next(((C.get(c) or {}).get("oob") for c in "LR" if isinstance((C.get(c) or {}).get("oob"), dict)), None) or {}
-    figs.append(_fig("oob", "Above the audio band", per, False, 35,
+    figs.append(_fig("oob", "Out-of-band noise", per, False, 35,
                      detail=[["From", f"{_hz(oo.get('from'))} to {_hz(oo.get('to'))}"]] if _ok(oo.get("from")) and _ok(oo.get("to")) else []))
     ref = res.get("snrRef") if _ok(res.get("snrRef")) else 0.0
     snr_det = DETECTOR_WORDS.get(det, str(det).lower()) if read_det else "RMS"
-    figs.append(_fig("snr", f"SNR against {_sg(ref, 1)} dBV",
+    figs.append(_fig("snr", f"SNR re {_sg(ref, 1)} dBV",
                      {c: (dash(CLIP, "clipped") if clipped else PR.cell(float(C[c]["snr"]), _m(C[c]["snr"], 1), "dB", "db", standing="measured")
                           if _ok((C.get(c) or {}).get("snr")) else dash("no reading")) for c in "LR"}, True, 5, graded=True,
                      detail=[["Reference", f"{_sg(ref, 1)} dBV, set under Display"], ["Against", f"the noise, {wt}, {snr_det}"],
                              ["Read at", "the analyzer's inputs: the reference and the noise alike, the external gain not taken off" if eg else "the analyzer's inputs"]]))
     if res.get("rated"):
         sr = res.get("snrRated") or {}
-        figs.append(_fig("snrRated", "SNR against the rated output",
+        figs.append(_fig("snrRated", "SNR re rated output",
                          {c: PR.cell(float(sr[c]), _m(sr[c], 1), "dB", "db", standing="measured") if _ok(sr.get(c)) else dash("no reading")
                           for c in "LR"}, False, 41, detail=[["Rated output", str(res["rated"]) + " (Project page)"]]))
     if any(isinstance((C.get(c) or {}).get("blocks"), dict) for c in "LR"):
@@ -1206,9 +1206,9 @@ DAC_NAMES = {
     "idleNoise": "Idle channel noise", "powerLine": "Mains hum, every line", "idleNoiseZeroCodes": "Idle noise on all-zero codes",
     "zeroCodesBetter": "All-zero codes against the −60 dBFS tone's noise", "ownNoise:zero": "The DAC's own noise, at digital zero",
     "ownNoise:t60": "The DAC's own noise, with the −60 dBFS tone", "ownNoiseModulation": "The DAC's own noise, with a tone against idle",
-    "powerLineReL2": "Mains hum, against the full-level output", "diffFreq": "Difference frequency, 18 and 20 kHz",
-    "modDist": "Modulation distortion, 41 Hz and 7.993 kHz", "multitoneResidue": "Multitone, between the tones", "multitoneGapWorst": "Multitone, the worst gap",
-    "modDistAnalyzer": "Modulation distortion, the analyzer's own", "phaseLinearity": "Phase less a straight line, largest",
+    "powerLineReL2": "Mains hum, against the full-level output", "diffFreq": "Difference-frequency distortion, 18 and 20 kHz",
+    "modDist": "Modulation distortion, 41 Hz and 7.993 kHz", "multitoneResidue": "Multitone TD+N", "multitoneGapWorst": "Multitone, the worst gap",
+    "modDistAnalyzer": "Modulation distortion, the analyzer's own", "phaseLinearity": "Deviation from linear phase, largest",
     "groupDelayVariation": "Group delay, its spread", "notchDepth": "Notched noise, the notch's depth",
     "gainStability": "Gain stability", "clockPpm": "Clock offset", "clockDriftOverTime": "Clock drift over the run",
     "clockSigma": "Clock timing scatter", "clockDrift": "Clock drift within a record",
@@ -1217,7 +1217,7 @@ DAC_NAMES = {
     "oobNoise": "Out-of-band noise, digital zero", "oobNoiseReL2": "Out-of-band noise, against the full-level output",
     "images": "Image products, the worst tone", "wideImage": "Largest image above the band",
     "wideHarmonic": "Largest harmonic above the band", "wideResidual": "Everything but the tone, to the reach",
-    "stopAtten:1": "Stop-band attenuation, the least", "passEdge": "Pass-band edge", "overloadLevel": "Output 3 dB over the maximum usable level",
+    "stopAtten:1": "Stop-band attenuation, the least", "passEdge": "Pass-band edge", "overloadLevel": "Output 3 dB over the maximum input level",
     "atHalfRate": "Attenuation at half the rate", "stopEdge": "Stop-band edge", "passDeviation": "Pass-band deviation against 1 kHz",
     "ripple": "Pass-band ripple, peak to peak", "stepOvershoot": "Step overshoot", "compression": "Compression at full scale, the largest",
     "headroomClip:square": "Headroom: where a square wave's ringing clips", "headroomClip:mls": "Headroom: where a noise sequence's ringing clips",
@@ -1820,9 +1820,9 @@ FAMILY_TABLES = {
             ("compression", "Compression at full scale, tone by tone", "Tone", _row_hz,
              (("compression", "Compression", "dB"), ("image0", "Its image, dBc", "dBc")),
              "No compression against frequency was read in this run."),
-            ("peaks", "Peaks between samples, by the tone's fraction of the rate", "Tone at", None,
+            ("peaks", "Intersample peaks, by the tone's fraction of the rate", "Tone at", None,
              (("peaksCompression", "Peak against the lower copy", "dB"), ("peaksProducts", "Products against the lower copy", "dBc")),
-             "No peaks between samples were read in this run.")),
+             "No intersample peaks were read in this run.")),
     "lowlevel": (("staircase", "The staircase, step by step", "Step", _row_lsb,
                   (("staircase", "Level read", "LSB"),), "No staircase was read in this run."),
                  ("offsets", "The tone on each offset", "Offset", _row_label(r"Tone on (.+?), "),
@@ -2008,7 +2008,7 @@ CARD_TABLE = {"compression": ("compression", "compression"), "headroomClip": (No
               "offsetToneSpread": ("offsets", None), "offsetNoiseSpread": ("offsets", None), "idleSpectrum": ("idle", None),
               "stopAtten": (None, None), "whose": ("whose", "whose")}
 # a card's dash whose reason runs long, said short on the card (the whole reason in its Detail): by the reason's words
-SHORT_WHY = ((re.compile(r"^L1 is .* less than 3 dB"), "maximum usable level too near full scale"),
+SHORT_WHY = ((re.compile(r"^L1 is .* less than 3 dB"), "maximum input level too near full scale"),
              (re.compile(r"^no sideband pair holds every check"), "no sideband pair passed every check"),
              (re.compile(r"^one period only"), "one period only: no noise to judge by"),
              (re.compile(r"^fewer than two levels read"), "fewer than two levels read"),
@@ -2341,7 +2341,7 @@ def _own_tables(m: str, res: Dict[str, Any], out: Dict[str, Any]) -> List[Dict[s
             read.append(any(_ok(y) and abs(float(y) - lv) < 1e-9 for y in x.get("levelsReadDb") or []))
         note = ("" if all(read) else "its timing tones could not be read on this route" if by_part.get(lv) in untimed
                 else "not read" if not any(read) else "read on " + " and ".join(c for c, k in zip("LR", read) if k) + " only")
-        rows.append([f"{_m(lv, 0)} dB from the maximum usable level"] + cells + [note[:1].upper() + note[1:]])
+        rows.append([f"{_m(lv, 0)} dB from the maximum input level"] + cells + [note[:1].upper() + note[1:]])
     idle = [T.num(float((rec.get(c) or {})["idleDbv"]), "dBV") if _ok((rec.get(c) or {}).get("idleDbv")) else DASH for c in "LR"]
     out_t = [{"id": "levels", "title": "Levels played for the low-level noise modulation", "head": ["Level", "L", "R", "Note"],
               "top": [["", 1], [f"The {_hz(_nmod_hz())} tone as read", 2], ["", 1]], "numeric": [1, 2], "rows": rows,
@@ -2444,7 +2444,7 @@ DAC_HELP = {"idleNoise": ("dac_standing", "Digital zero played as dither: the DA
             "wideResidual": ("dac_standing", "Everything but the high tone, up to what the capture reads."),
             "stopAtten": ("dac_standing", "How far the filter cuts in its stop band, at least."),
             "passEdge": ("dac_standing", "Where the filter's pass band ends."),
-            "overloadLevel": ("dac_standing", "The output when asked for 3 dB over the maximum usable level."),
+            "overloadLevel": ("dac_standing", "The output when asked for 3 dB over the maximum input level."),
             "atHalfRate": ("dac_standing", "How far the filter cuts at half the sample rate."),
             "stopEdge": ("dac_standing", "Where the filter's stop band begins."),
             "passDeviation": ("dac_standing", "The pass band's departure from its level at 1 kHz."),
@@ -2615,7 +2615,7 @@ CARD_TOPICS = {
     "card_hum_line": ("Largest mains line", "The strongest single line of the mains or its first multiples, unweighted, "
                       "where it stands, and how far it stands over the noise round it. Hum at the other mains frequency is "
                       "reported separately and left out of this reading."),
-    "card_noise_weighted": ("Noise through a weighting", "The same noise through another weighting curve, read RMS: A "
+    "card_noise_weighted": ("Weighted noise", "The same noise through another weighting curve, read RMS: A "
                             "follows hearing at low levels, C is nearly flat, ITU-R 468 weights the band where hiss is heard "
                             "most. It is read from the same blocks as the noise."),
     "card_noise_nohum": ("Noise less the hum", "The noise in the band through the run's weighting with every mains line "
@@ -2625,7 +2625,7 @@ CARD_TOPICS = {
                            "known from the blocks read. With an external gain typed it is referred to the device's input."),
     "card_noise_band": ("Noise in a band", "The noise unweighted in a band of its own: the audio band, from 400 Hz up clear "
                         "of the hum, and as wide as the sample rate reads. It is read from the same blocks as the noise."),
-    "card_oob": ("Above the audio band", "What reaches the input above 20 kHz, as far as the sample rate shows, and its "
+    "card_oob": ("Out-of-band noise", "What reaches the input above 20 kHz, as far as the sample rate shows, and its "
                  "strongest line. A strong line there can be an oscillation, a switching supply or a transmitter."),
     "card_snr": ("Signal-to-noise", "A reference level less the noise as the detector reads it, both at the analyzer's "
                  "inputs: the level set under SNR reference level, or the rated output named on the Project page. An external "
@@ -2709,12 +2709,12 @@ CARD_TOPICS = {
                       "rectified and read in third-octave bands from 50 to 500 Hz, each against the tone's own level. The "
                       "card is the loudest band, and where it is; each band is a row under Every reading."),
     "card_nmod_low": ("Low-level noise modulation", "A 41 Hz tone stepped down 10 dB at a time from 40 dB under the maximum "
-                      "usable level until it is under the idle noise; the noise read in 100 Hz bands from 200 Hz up, and in "
+                      "input level until it is under the idle noise; the noise read in 100 Hz bands from 200 Hz up, and in "
                       "each band its highest level less its lowest. Beside it, what steady noise alone would show at the "
                       "same averaging: a figure near that is within what steady noise alone gives."),
     "card_out_noise": ("Out-of-band noise", "The DAC playing digital zero, its output summed above the audio band up to what "
                        "the capture reads, in dBV. The card says the band it was summed over."),
-    "card_out_images": ("Image products", "Tones stepped across the band at 20 dB under the maximum usable level; for each, "
+    "card_out_images": ("Image products", "Tones stepped across the band at 20 dB under the maximum input level; for each, "
                         "everything above the band against a 997 Hz reference at the same level. The card is the worst tone; "
                         "each tone is a row under Every reading."),
     "card_out_wide": ("Above the band, a high tone", "One high tone near the band's top, seen as far as the capture reads: "
@@ -2724,9 +2724,9 @@ CARD_TOPICS = {
     "card_out_compression": ("Compression at full scale", "A full-scale tone stepped across the band, each read against the "
                              "same tone 20 dB lower: how far the full-scale one falls short, and its image. Each tone is a "
                              "row under Every reading."),
-    "card_out_overload": ("Output 3 dB over the maximum", "A tone asked for 3 dB over the maximum usable level: the output "
-                          "level that comes back. Where the maximum usable level is full scale itself it can't be played."),
-    "card_out_peaks": ("Peaks between samples", "Tones at fractions of the rate whose peaks fall between samples, read "
+    "card_out_overload": ("Output 3 dB over the maximum", "A tone asked for 3 dB over the maximum input level: the output "
+                          "level that comes back. Where the maximum input level is full scale itself it can't be played."),
+    "card_out_peaks": ("Intersample peaks (ISP)", "Tones at fractions of the rate whose peaks fall between samples, read "
                        "against a copy 3 dB lower; and the headroom a square wave's ringing leaves "
                        "over full scale before it clips."),
     "card_low_tone": ("The low-level tone", "A tone a few steps of the code high, averaged in step over hundreds of "

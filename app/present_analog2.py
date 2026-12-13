@@ -27,7 +27,7 @@ ELSEWHERE = {
     "wave": "Square & triangle plays the analyzer’s own square or triangle into an analogue device, while a DAC project plays "
             "test signals through the DAC: a DAC’s step response and filter are read on Out of band.",
     "maxout": "Maximum output raises the analyzer’s own tone until the device distorts, while a DAC project plays test signals "
-              "through the DAC: a DAC’s maximum usable level is read by its check, DAC: device and path.",
+              "through the DAC: a DAC’s maximum input level is read by its check, DAC: device and path.",
     "gen": "The Signal generator plays from the analyzer’s own outputs, while a DAC project plays test signals through the "
            "DAC: a DAC’s own test tones are played and read on Level & distortion.",
 }
@@ -296,7 +296,7 @@ def _wave(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                      detail=[["Of", f"the wave played, as the analyzer made it at {fs_k}" if fs_k else "the wave played"]])
             f["both"] = True
             figs.append(f)
-    figs.append(_fig("blocks", "Blocks averaged", {"LR": PR.cell(int(res["averages"]), str(int(res["averages"])), "", "count", word=str(int(res["averages"])))}
+    figs.append(_fig("blocks", "Averages", {"LR": PR.cell(int(res["averages"]), str(int(res["averages"])), "", "count", word=str(int(res["averages"])))}
                      if _ok(res.get("averages")) else {"LR": dash("not recorded")}, False, 40,
                      detail=[["Read", "every period of every block averaged into one" + (f", on the +{int(res['inputRange'])} dBV input range" if _ok(res.get("inputRange")) else "")]]))
     figs[-1]["count"] = True
@@ -410,7 +410,7 @@ def _maxout(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         return PR.cell(vv, t, u, "volts", standing="measured",
                        why={"eq": "", "none": "the lowest level tried: already over the target"}.get(b, "the level the maximum was read at"),
                        alt=f"{_dbv(x['genDbv'], 2)} dBV" + (f" · gain {_sg(x['gain'], 2)} dB" if _ok(x.get("gain")) else ""))
-    figs.append(_fig("input", "Input for it", per(inp), True, 2,
+    figs.append(_fig("input", "DUT input sensitivity", per(inp), True, 2,
                      detail=[["What", "the generator's level at the device's input that gave the maximum: its sensitivity"],
                              ["Searched for", f"{tgt}, {_hz(res.get('freq'))}"]]))
     if any(_ok((C.get(c) or {}).get("againstRatedDb")) for c in "LR"):
@@ -639,7 +639,7 @@ def _pop(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         t, u = _signed_v(float(x["truePeakV"]))
         return PR.cell(float(x["truePeakV"]), t, u, "volts", standing="measured")
     figs.append(_fig("truePeak", "Largest peak, between the samples", per(tpeak, need_found=False), False, 12,
-                     detail=[["Read", "round the largest sample: a switch's edge sharper than the inputs' band rings over it there"]]))
+                     detail=[["Read", "round the sample peak: a switch's edge sharper than the inputs' band rings over it there"]]))
 
     def rest(x, c):
         if not _ok(x.get("restV")):
@@ -948,7 +948,7 @@ def _gen(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                          alt=(f"peak {_dbv(pk['dbv'], 1)} dBV at {_hz(pk.get('hz'))}" if _ok(pk.get("hz")) and _ok(pk.get("dbv")) else "no peak stands clear"))
             return _clip(cl) if clipped else cl
         oo = next(((C.get(c) or {}).get("oob") for c in "LR" if isinstance((C.get(c) or {}).get("oob"), dict)), None) or {}
-        figs.append(_fig("oob", "Above the audio band", {c: oob(c) for c in "LR"}, False, 35,
+        figs.append(_fig("oob", "Out-of-band noise", {c: oob(c) for c in "LR"}, False, 35,
                          detail=[["From", f"{_hz(oo.get('from'))} to {_hz(oo.get('to'))}"]] if _ok(oo.get("from")) and _ok(oo.get("to")) else []))
     # the true peak between the samples, beside the wideband level (the tile's)
     if any(_ok((C.get(c) or {}).get("peakV")) for c in "LR"):
@@ -1337,7 +1337,7 @@ HELP = {
     "wf:carrier": ("card_wf_speed", "The tone's mean frequency as heard."),
     "wf:level": ("card_wf_speed", "The test tone's level at the input."),
     "wf:seconds": ("card_wf_speed", "How long the tone was counted for."),
-    "gen:level": ("card_gen_level", "What came back, RMS in the band."),
+    "gen:level": ("card_gen_level", "Everything that came back in the band, read RMS."),
     "gen:thd": ("card_gen_dist", "The harmonics of what came back, against its tone."),
     "gen:thdn": ("card_gen_dist", "Everything but the tone, against the tone."),
     "gen:snr": ("card_gen_dist", "The tone against the noise, harmonics left out."),
@@ -1412,7 +1412,7 @@ CARD_TOPICS = {
     "card_wf_line": ("A line in the speed", "The strongest line in the speed's spectrum, and the next: a line at f Hz is a "
                      "speed change f times a second, from whatever turns or is made that often. A line is named only where "
                      "it stands clear of its own floor."),
-    "card_gen_level": ("What came back", "The level of what came back from the generator's signal: the RMS of everything in "
+    "card_gen_level": ("RMS level", "The level of what came back from the generator's signal: the RMS of everything in "
                        "the band, in the page's units. Beside it are the wideband level, its crest factor and the peaks; where "
                        "the signal is not one tone, its strongest line is a level of its own."),
     "card_gen_dist": ("Distortion of what came back", "Read as Level & distortion reads a tone, against its fundamental: "

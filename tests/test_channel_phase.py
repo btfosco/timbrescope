@@ -29,7 +29,7 @@ def test_a_difference_in_one_channels_bass_shows_as_phase_between_the_channels()
     assert abs(mt["phase10kDeg"]) < 0.3
     rows = {row[0]: row[1:] for row in RD.readings_rows("fr", r)}
     # the band's end itself, read as the marks are (channels2-23): 45° at 20 Hz, not the nearest point inside, 20.1 Hz
-    assert rows["Phase between the channels, R−L, largest"][0] == "45.0 ° at 20 Hz"
+    assert rows["Interchannel phase, R−L, largest"][0] == "45.0 ° at 20 Hz"
 
 
 def test_with_one_channel_playing_the_silent_input_has_no_polarity_phase_or_match():
@@ -49,7 +49,7 @@ def test_with_one_channel_playing_the_silent_input_has_no_polarity_phase_or_matc
         assert r["channels"]["R"]["polarity"] is None and r["channels"]["R"]["phase"] is None
         assert r["match"] is None
         rows = {row[0]: row[1:] for row in RD.readings_rows("thd", r)}
-        assert rows["Polarity"] == ["normal", "—"] and "Channel match, R−L" not in rows
+        assert rows["Polarity"] == ["normal", "—"] and "Gain matching, R−L" not in rows
         t = HL.headline("thd", r)["text"]
         assert t.startswith("THD+N is −1") and " / " not in t.split(":")[0] and "inverted" not in t   # the left's alone
     s2 = ST.validate_patch(ST.defaults(), {"thd": {"fft": 16384}})                 # both playing: the match is there
@@ -58,7 +58,7 @@ def test_with_one_channel_playing_the_silent_input_has_no_polarity_phase_or_matc
 
 
 def test_the_channel_match_across_the_band_is_labelled_as_a_change_from_1_khz():
-    """channels-15: 'largest across 20 Hz – 20 kHz' under 'Channel match, R−L, at 1 kHz' read as the largest match, where
+    """channels-15: 'largest across 20 Hz – 20 kHz' under 'Gain matching, R−L, at 1 kHz' read as the largest match, where
     it is the largest change from the 1 kHz match (a device 1 dB out flat reads 0 there)."""
     r = {"meas": "fr", "match": {"at1kDb": -1.0, "bandDevDb": 0.0, "phaseDevDeg": 0.1, "phaseDevAt": 20.0,
                                   "phase1kDeg": 0.0, "phase10kDeg": 0.0, "phase20kDeg": 0.0}}
@@ -88,7 +88,7 @@ def test_the_largest_phase_between_the_channels_reaches_the_band_s_ends():
         assert abs(mt["phase20kDeg"] - -144.0) < 0.1, (method, mt)
         assert abs(mt["phaseDevDeg"] - -144.0) < 0.1 and mt["phaseDevAt"] == 20000.0, (method, mt)
         rows = {row[0]: row[1:] for row in RD.readings_rows("fr", {"meas": "fr", "match": mt})}
-        assert rows["Phase between the channels, R−L, largest"][0] == "-144.0 ° at 20 kHz", (method, rows)
+        assert rows["Interchannel phase, R−L, largest"][0] == "-144.0 ° at 20 kHz", (method, rows)
 
 
 def test_a_response_with_one_channel_playing_gives_the_silent_one_no_figures_and_the_pair_no_match():
@@ -103,7 +103,7 @@ def test_a_response_with_one_channel_playing_gives_the_silent_one_no_figures_and
     assert r["channelsPlayed"] == "L" and r["match"] is None and "rel" not in (r.get("graph") or {})
     rows = {row[0]: row[1:] for row in RD.readings_rows("fr", r)}
     assert rows["Gain at 1 kHz"][0].startswith("0.0") and rows["Gain at 1 kHz"][1] == "—"
-    for k in ("−3 dB, low", "−3 dB, high", "±1 dB, low", "±1 dB, high", "Group delay at 20 Hz", "Phase at 20 kHz",
-              "  the device adds", "Delay, the analyzer's outputs to its inputs"):
+    for k in ("Lower −3 dB cutoff", "Upper −3 dB cutoff", "±1 dB, low", "±1 dB, high", "Group delay at 20 Hz", "Phase at 20 kHz",
+              "  the device adds", "Round-trip delay"):
         assert rows[k][1] == "—", (k, rows[k])
-    assert not any(k.startswith("Channel match") or k.startswith("Phase between the channels") for k in rows)
+    assert not any(k.startswith("Gain matching") or k.startswith("Interchannel phase") for k in rows)

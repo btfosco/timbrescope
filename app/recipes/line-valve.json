@@ -46,7 +46,7 @@
  },
  "steps": [
   {
-   "name": "Noise and hum, as SNR against {level}",
+   "name": "Noise and hum, as SNR re {level}",
    "meas": "noise",
    "settings": {
     "noise": {

@@ -1,4 +1,4 @@
-"""Other peaks (on Level & distortion and Noise & hum) and the frequency response from noise, on the QA403 through the
+"""Spurs (on Level & distortion and Noise & hum) and the frequency response from noise, on the QA403 through the
 running app's API, on a loopback: which peaks the analyzer itself shows besides the tone, and whether noise and the log
 sweep agree, with the coherence that says how far to trust the noise.
 
