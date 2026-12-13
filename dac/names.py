@@ -543,7 +543,7 @@ INFO.update({
     "ratings": "The output reached is held against the ratings of the parts named on the Project page (a load, a "
                "transformer). Failed: it went past one; let the part cool, lower the level or fit a part rated for it. "
                "Inconclusive: the input clipped, so the level reached is not known.",
-    "step": "A recipe's step can hold the level to a ceiling, refer a reading to another round or add its own note. "
+    "step": "A sequence's step can hold the level to a ceiling, refer a reading to another round or add its own note. "
             "Noted: the readings are as the step took them, said here.",
     "mains": "Shown when the tone sits on or near the mains, so THD+N reads its hum low, or a harmonic falls on it and "
              "THD reads hum as distortion, or the hum is at another mains frequency than the one set. Move the tone "
