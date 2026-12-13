@@ -204,7 +204,7 @@ def test_the_series_top_is_named_for_the_tone_played_and_nothing_counted_reads_l
     clean = run()                                                     # nothing counted either way
     assert clean["ends"] == {"lo": 20.0, "hi": 20000.0}               # one per octave: From and To themselves
     by = {row[0]: row[1:] for row in readings_rows("xtalk", clean)}
-    assert all(v.startswith("< −".replace("−", "-")) and "below the noise" in v for v in by["Worst, L→R / R→L"])
+    assert all(v.startswith("< −".replace("−", "-")) and "below noise floor" in v for v in by["Worst, L→R / R→L"])
     assert "At 20 kHz, L→R / R→L" in by
 
 
@@ -1154,5 +1154,5 @@ def test_a_stored_run_s_top_tone_the_hum_was_in_says_so_in_the_report_as_in_the_
          "worst": {"hz": 10000, "db": -110.0, "bound": False}, "counted": 2, "boundMax": -100.4, "floorBest": -140}
     by = {row[0]: row[1:] for row in readings_rows("xtalk", {"directions": {"LR": d, "RL": dict(d, hum=[])}, "level": -10})}
     top = by["At 20 kHz, L→R / R→L"]
-    assert "(a bound: the hum at a tone beside it)" in top[0] and "below the noise" not in top[0], top
-    assert "below the noise" in top[1], top                       # no hum there: as before
+    assert "(a bound: the hum at a tone beside it)" in top[0] and "below noise floor" not in top[0], top
+    assert "below noise floor" in top[1], top                       # no hum there: as before
