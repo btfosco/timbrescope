@@ -1082,7 +1082,7 @@
    "title": "Square and triangle waves",
    "paras": [
     "The oldest amplifier test on a scope, measured. A square wave shows how the device handles a sudden step: how fast it rises, whether it overshoots and rings (an output transformer’s resonance, or a feedback loop near instability), and whether its flat tops sag (the bass corner). A triangle shows how straight it keeps a steady ramp, and where it clips or runs out of slew rate.",
-    "The app plays a band-limited wave whose edges are smoothed so they don’t ring by themselves, records whole periods, averages every period into one, and reads it. The stimulus’s own edge time is shown beside the device’s: at 48 kHz nothing can rise faster than about 47 µs; at 192 kHz, 12 µs, which is what a valve amplifier’s 50 to 100 kHz bandwidth needs.",
+    "The app plays a band-limited wave whose edges are smoothed so they don’t ring by themselves, records whole periods, averages every period into one, and reads it. The stimulus rise time is shown beside the device’s: at 48 kHz nothing can rise faster than about 47 µs; at 192 kHz, 12 µs, which is what a valve amplifier’s 50 to 100 kHz bandwidth needs.",
     "Typical: 1 kHz and 10 kHz squares into the load for ringing (192 kHz rate), 40 or 50 Hz for tilt. Try a capacitor across the load (a 2 µF test) to see whether a feedback amplifier rings or oscillates."
    ]
   },
@@ -3745,7 +3745,7 @@
   },
   "check_averages": {
    "hover": "Power and synchronous averages should agree on each harmonic.",
-   "title": "Harmonics by two kinds of average",
+   "title": "Power vs synchronous averaging",
    "paras": [
     "Each harmonic is read from a power average, which keeps everything, and from an average over the signal's periods, which keeps only what is locked to the tone. Confirmed when every line both show agrees within 1 dB; failed when one shows more than the other can hold. Not shown: no harmonic could be compared.",
     "Earlier versions called this check “Two averages agree”."
@@ -3785,7 +3785,7 @@
   },
   "check_wordlength": {
    "hover": "Low bits toggled one at a time: how many move the output.",
-   "title": "Bits in use, by toggling",
+   "title": "Active word length (bit toggle)",
    "paras": [
     "Tones made by toggling one bit at a time, from bit 12 down, are played; a bit in use moves the tone by 3 to 9 dB from the bit before. Confirmed when every bit sent is shown in use; otherwise the result says how many bits were seen.",
     "Earlier versions called this check “Word length”."
@@ -3793,7 +3793,7 @@
   },
   "check_sublsb": {
    "hover": "A tone below the last 16-bit step, and what comes out.",
-   "title": "Tone smaller than one bit",
+   "title": "Sub-LSB tone",
    "paras": [
     "A tone at −110 dBFS, smaller than the last step of a 16-bit word, is played and read. Failed when it comes out gone, squared or distorted. A clean tone is never confirmed on its own: a path that dithers to a shorter word passes it too.",
     "Earlier versions called this check “Below the last bit”."
@@ -3801,7 +3801,7 @@
   },
   "check_dither": {
    "hover": "Low-level tones show whether the path dithers, rounds or truncates.",
-   "title": "How the path shortens words",
+   "title": "Word-length reduction",
    "paras": [
     "Low-level tones, with and without an offset, and the −110 dBFS tone are read against a table of what each way of shortening a word does to them. Failed: they match one such rule, named in the result; confirmed: no rounding shown; otherwise it cannot say.",
     "Earlier versions called this check “Word length, by dither”."
@@ -3809,7 +3809,7 @@
   },
   "check_continuity": {
    "hover": "Each record searched for a break in the stream.",
-   "title": "No dropouts",
+   "title": "Stream continuity",
    "paras": [
     "Every record of the run is searched for a break in the stream: the stream's own counts, blocks and periods unlike their neighbours, a splice in the samples, and the timing tones round a record. Failed: something was found in a record, said in its row; readings that use the record may be withheld or marked, the notice says which; measure again. Inconclusive: a record could not show a slip as small as one sample.",
     "Earlier versions called this check “Continuity”."
@@ -3817,7 +3817,7 @@
   },
   "check_channels": {
    "hover": "A tone on one channel should arrive on its own input.",
-   "title": "Left and right not swapped",
+   "title": "Channel identification",
    "paras": [
     "A quiet tone is played on the left only, then on the right only. Confirmed when each arrives on its own input and not on the other (or 20 dB under it); failed when it arrives on the other input or on both.",
     "Earlier versions called this check “Left and right”."
@@ -3825,7 +3825,7 @@
   },
   "check_dop": {
    "hover": "The decoded DSD tone at its level, with the stream's own noise.",
-   "title": "DSD arrives whole (DoP)",
+   "title": "DoP decoding",
    "paras": [
     "A DSD tone is sent as DoP and the decoded tone is read for its level, noise and THD+N against the stream as sent. Confirmed when they match; it shows the stream decoded, not that every bit arrived. A hiss means the DAC did not lock to DoP.",
     "Earlier versions called this check “DSD over PCM”."
@@ -3841,7 +3841,7 @@
   },
   "check_bitforbit": {
    "hover": "The codes sent should reach the DAC unchanged.",
-   "title": "Codes pass unchanged",
+   "title": "Bit-perfect",
    "paras": [
     "It would compare the codes sent with those the DAC receives. This version does not make this check, so no run shows it.",
     "Earlier versions called this check “Bit for bit”."
@@ -3849,7 +3849,7 @@
   },
   "check_staircase": {
    "hover": "Each one-step rise of a slow staircase, read for its rise.",
-   "title": "Smallest steps rise in order",
+   "title": "Monotonicity",
    "paras": [
     "A slow staircase of the smallest steps (one LSB at a time) is played, averaged over its cycles, and each step's level read, channel by channel. Confirmed when every step rises by more than three times the scatter of a rise; failed when one falls by that much; inconclusive when a step moves less.",
     "Earlier versions called this check “Staircase rises”."
@@ -3881,7 +3881,7 @@
   },
   "check_mute": {
    "hover": "Whether digital silence reads quieter than the DAC's noise.",
-   "title": "DAC mutes on silence?",
+   "title": "Zero-data auto-mute",
    "paras": [
     "Digital silence is held against the noise under the −60 dBFS tone. If silence reads quieter, or exactly silent, the DAC may mute on all-zero codes, and its idle-noise reading flatters it.",
     "Earlier versions called this check “Silence played”."
@@ -3937,7 +3937,7 @@
   },
   "check_settled": {
    "hover": "The tone's frequency moves within the analysis block.",
-   "title": "Tone’s frequency moves",
+   "title": "Frequency instability",
    "paras": [
     "Shown when the tone's frequency moves within a block (wow, drift, modulation), spreading its harmonics past their lobes or its skirt past THD+N's notch. Part of THD or THD+N may then be the tone's own spread, or not read; a steadier source or a smaller FFT reads it better.",
     "Earlier versions called this check “Tone settled”, then “Tone wanders”."
@@ -3953,7 +3953,7 @@
   },
   "check_leakage": {
    "hover": "The tone's leakage through the window nears what is read.",
-   "title": "Window leakage near the noise",
+   "title": "Spectral leakage",
    "paras": [
     "Shown when the tone's leakage through the window comes near what THD+N and SNR read. Those figures are then in doubt, or not read at all; a window with lower side lobes or a tone on a bin reads them better.",
     "Earlier versions called this check “Leakage”."
@@ -4047,7 +4047,7 @@
   },
   "check_oob": {
    "hover": "A tone or noise far above the audio band at the input.",
-   "title": "Energy above the band",
+   "title": "Out-of-band energy",
    "paras": [
     "Shown when the input carries a tone or broad energy far above the audio band that is not a harmonic of the signal. The device may be oscillating, or a switching supply or a transmitter is getting in.",
     "Earlier versions called this check “Above the band”."
@@ -4361,7 +4361,7 @@
   },
   "check_edge": {
    "hover": "How fast the square's own edges rise at this sample rate.",
-   "title": "The stimulus's own edge",
+   "title": "Stimulus rise time",
    "paras": [
     "The square played is built from its harmonics below 0.45 times the sample rate, so its edges rise in a time set by the rate. A rise time near the stimulus's own is the stimulus's, and the overshoot is the device's answer to that edge, not to a true step."
    ]
@@ -4452,7 +4452,7 @@
   },
   "check_maxgain": {
    "hover": "Whether the gain fell before the distortion reached the target.",
-   "title": "Gain held up to the target",
+   "title": "No gain compression",
    "paras": [
     "As the search climbs, the gain at each level is held against its largest so far. Where it fell before the distortion reached the target, the device is compressing or clipping where the distortion can't see it, and the maximum is at most the figure given."
    ]
@@ -4515,7 +4515,7 @@
   "card_wave_rise": {
    "title": "Square & triangle: Rise time",
    "paras": [
-    "The time the rising edge takes from 10 % to 90 % of the step, read on the period averaged over every block; the falling edge's beside it. The stimulus's own edge is given too: a rise time near it is the stimulus's, not the device's."
+    "The time the rising edge takes from 10 % to 90 % of the step, read on the period averaged over every block; the falling edge's beside it. The stimulus rise time is given too: a rise time near it is the stimulus's, not the device's."
    ]
   },
   "card_wave_ring": {

@@ -27,22 +27,22 @@
 [
 "plain",
 "In this run, confirmed: level; failed: continuity.",
-"In this run, confirmed: Output level vs maker and past runs; failed: No dropouts."
+"In this run, confirmed: Output level vs maker and past runs; failed: Stream continuity."
 ],
 [
 "plain",
 "Failed: Continuity: 997 Hz",
-"Failed: No dropouts: 997 Hz"
+"Failed: Stream continuity: 997 Hz"
 ],
 [
 "plain",
 "continuity: failed. Continuity: 0 dBFS",
-"No dropouts failed: 0 dBFS"
+"Stream continuity failed: 0 dBFS"
 ],
 [
 "plain",
 "Word length (sub-LSB tone) not shown: x",
-"Tone smaller than one bit not shown: x"
+"Sub-LSB tone not shown: x"
 ],
 [
 "plain",

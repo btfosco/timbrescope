@@ -643,7 +643,7 @@ def test_the_cell_check_finds_a_cell_past_its_column_and_passes_one_that_breaks_
 
 
 def test_an_opened_check_s_evidence_fits_its_box_at_1280_or_scrolls_in_its_own_box(tmp_path):
-    """No dropouts opened from the notice at 1280 wide: the run's table never scrolls sideways (what to do and the
+    """Stream continuity opened from the notice at 1280 wide: the run's table never scrolls sideways (what to do and the
     evidence's last column inside it), the evidence scrolls in a box of its own, held to a height above eight rows, and a
     dash for a slip not worked out says why when pointed at."""
     js = """(async function () {
@@ -1443,8 +1443,8 @@ def test_the_window_s_tables_of_names_are_the_program_s():
     assert l1 == "read on −4 dBFS and −63 dBFS; at −23 dBFS", l1
     assert nol1 == "read on 1 dB under the maximum input level", nol1
     assert part == "the record of the signal modulation noise: block 4; +3.1 dB SA-CD", part
-    assert run == "In this run, confirmed: Output level vs maker and past runs; failed: No dropouts.", run
-    assert flag == "No dropouts failed: left: a splice", flag
+    assert run == "In this run, confirmed: Output level vs maker and past runs; failed: Stream continuity.", run
+    assert flag == "Stream continuity failed: left: a splice", flag
 
 
 def test_one_band_per_reading_wherever_the_window_says_it():

@@ -200,19 +200,27 @@ window.QA = (() => {
   QA.esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   // The program's one list of names (app/ui/terms.json, read by app/terms.py too): a setting's hint shown under it
   // where its row has none of its own, and the name a choice of a setting is shown by (its value stays as stored)
-  QA.terms = { hint: {}, choice: {}, state: {} };
+  QA.terms = { hint: {}, choice: {}, state: {}, renamed: [] };
   QA.setTerms = (doc) => {
-    const T = { hint: {}, choice: {}, state: {} };
+    const T = { hint: {}, choice: {}, state: {}, renamed: [] };
     ((doc && doc.terms) || []).forEach((e) => {
       if (e.built === false || e.status === 'not yet decided') return;
       if (e.kind === 'setting' && e.hint) (e.keys || []).forEach((gk) => { if (!(gk in T.hint)) T.hint[gk] = (e.hintsByKey || {})[gk] || e.hint; });
       if (e.kind === 'choice') (e.of || []).forEach((gk) => { T.choice[gk + '|' + e.value] = e.name; });
       if (e.kind === 'state' || e.kind === 'button') T.state[e.name] = e.hint || '';
+      // a result's, check's or view's retired name, as words a run kept may hold it (app/terms.py, shown_words)
+      if (['result', 'check', 'view', 'graph'].indexOf(e.kind) >= 0 && e.status === 'decided' && !e.pattern) (e.was || []).forEach((w) => {
+        if (w && w !== e.name && (e.labelOnlyWas || []).indexOf(w) < 0 && !/\{/.test(w)) T.renamed.push([w, e.name]);
+      });
     });
+    T.renamed.sort((a, b) => b[0].length - a[0].length);
     T.failed = !!(doc && doc.failed) || !((doc && doc.terms) || []).length;      // (the self-test fails on it)
     QA.terms = T;
   };
   QA.termHint = (g, k) => QA.terms.hint[g + '.' + k] || '';
+  // words a run kept (its flags in Run history) with a retired name of a result, check or view put as the list names it
+  // now; the presentation's words come mapped already (app/terms.py, shown_words): nothing stored is rewritten
+  QA.termWords = (t) => (QA.terms.renamed || []).reduce((a, [w, n]) => a.replace(new RegExp('(^|[^\\w-])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w-])', 'g'), (m, pre, at, all) => pre + (at + m.length < all.length ? n.replace(/\s*\([^()]*\)$/, '') : n)), String(t));
   // a state's or a button's hint as the list holds it (Continuous: what pressed and released do)
   QA.termState = (name) => (QA.terms.state || {})[name] || '';
   QA.termChoice = (g, k, v) => { const n = QA.terms.choice[g + '.' + k + '|' + v]; return n === undefined ? String(v) : n; };

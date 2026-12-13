@@ -16421,7 +16421,7 @@
     "Bits in use, by toggling"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r142"
    ],
@@ -16438,7 +16438,7 @@
     "Tone smaller than one bit"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r143"
    ],
@@ -16455,7 +16455,7 @@
     "How the path shortens words"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r144"
    ],
@@ -16472,7 +16472,7 @@
     "Smallest steps rise in order"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r145"
    ],
@@ -16489,7 +16489,7 @@
     "Left and right not swapped"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r146"
    ],
@@ -16506,7 +16506,7 @@
     "No dropouts"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r147"
    ],
@@ -16523,7 +16523,7 @@
     "DSD arrives whole (DoP)"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r148"
    ],
@@ -16540,7 +16540,7 @@
     "Codes pass unchanged"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r149"
    ],
@@ -16557,7 +16557,7 @@
     "Harmonics by two kinds of average"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r150"
    ],
@@ -16574,7 +16574,7 @@
     "Tone’s frequency moves"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r151"
    ],
@@ -16591,7 +16591,7 @@
     "The stimulus's own edge"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r152"
    ],
@@ -16608,7 +16608,7 @@
     "Gain held up to the target"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r153"
    ],
@@ -16625,7 +16625,7 @@
     "DAC mutes on silence?"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r154"
    ],
@@ -16642,7 +16642,7 @@
     "Window leakage near the noise"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r155"
    ],
@@ -16659,7 +16659,7 @@
     "Energy above the band"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r156"
    ],

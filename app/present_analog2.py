@@ -211,7 +211,7 @@ def _wave(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                                  ["The edge", (f"the stimulus's own, {edge} at {fs_k}: " if edge else "the stimulus's own: ")
                                   + "a resonance above about 0.15 × the rate is barely excited by it"]]))
         figs.append(_fig("rise", "Rise time, 10 to 90 %", per(num("riseUs", 2, "µs", alt=lambda x: f"fall {_m(x['fallUs'], 2)} µs" if _ok(x.get("fallUs")) else "")),
-                         True, 2, note=f"The stimulus's own edge rises in {edge}: a rise near it is the stimulus's" if edge else "",
+                         True, 2, note=f"Stimulus rise time {edge}: a rise near it is the stimulus's" if edge else "",
                          detail=[["The stimulus's own", (edge + f" at {fs_k}") if edge else DASH],
                                  ["Read", "on the averaged period, lined up on its own rising edge"]]))
 
@@ -1370,7 +1370,7 @@ CARD_TOPICS = {
                        "and how far it swings back under it. The stimulus's edge is smoothed so it doesn't ring of its own: "
                        "a resonance above about 0.15 times the sample rate is barely excited by it."),
     "card_wave_rise": ("Rise time", "The time the rising edge takes from 10 % to 90 % of the step, read on the period averaged "
-                       "over every block; the falling edge's beside it. The stimulus's own edge is given too: a rise time near "
+                       "over every block; the falling edge's beside it. The stimulus rise time is given too: a rise time near "
                        "it is the stimulus's, not the device's."),
     "card_wave_ring": ("Ringing", "The frequency the output rings at over the half period after the rising edge, and the time "
                        "it takes to stay within 1 % of the flat top. A ring that doesn't die is too little stability margin."),

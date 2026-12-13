@@ -118,7 +118,7 @@ def test_every_reading_and_check_opens_in_one_table_without_a_code(tmp_path):
     checks = re.sub(r"<[^>]*>", " ", ans["html"][ans["html"].index('<section class="checks'):])
     # a path check listed once in the checks (by its name now: changed on purpose)
     checks = re.sub(r"\s+", " ", checks)
-    assert checks.count("No dropouts") == 1 and "Continuity" not in checks
+    assert checks.count("Stream continuity") == 1 and "Continuity" not in checks
     assert not wrong(text) and ans["bad"] == []
 
 

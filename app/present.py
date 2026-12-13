@@ -1346,8 +1346,8 @@ SECTION_PLAIN = {"X14 jtest": "The J-test", "X15 jitter": "Sidebands and skirts 
                  "S13 whose": "DSD: whose low-level noise", "S14 low level": "DSD: low-level linearity",
                  "S1 reference": "DSD: its output at 0 dB SA-CD", "S9 polarity": "DSD: polarity",
                  "S10 rates": "DSD: across rates", "S11 lock": "DSD: lock and switching",
-                 "Toggle": "Bits in use, by toggling", "Sublsb": "Tone smaller than one bit",
-                 "Dither": "How the path shortens words",
+                 "Toggle": "Active word length (bit toggle)", "Sublsb": "Sub-LSB tone",
+                 "Dither": "Word-length reduction",
                  # (a DSD procedure's and a spectrum's title by what it reads, never its code: since 0.17.1)
                  "S2 highest": "DSD: the highest usable level", "S3 thdn": "DSD: THD+N", "S4 dynamic range": "DSD: dynamic range",
                  "S7 response": "DSD: frequency response", "S8 pairs": "DSD: intermodulation pairs", "Deemphasis": "De-emphasis",
@@ -2278,9 +2278,9 @@ def check_rows(checks: List[Dict[str, Any]], stimuli: Sequence[Dict[str, Any]] =
     for r in sorted(rows_run + rows_tone, key=lambda r: LABEL_ORDER.index(r["label"])):
         counts[r["labelWord"]] = counts.get(r["labelWord"], 0) + 1
     marks = {r["labelWord"]: [r["mark"], r["label"]] for r in rows_run + rows_tone}
-    # the checks that failed or were noted, by name and where, for the one line that counts them ("1 failed: No
-    # dropouts at 2 tones")
-    # a failed check by its fault ("Dropouts in 6 records"), never its own name ("No dropouts at 6 records")
+    # the checks that failed or were noted, by name and where, for the one line that counts them ("1 failed: Stream
+    # continuity at 2 tones")
+    # a failed check by its fault ("Dropouts in 6 records"), never its own name ("Stream continuity at 6 records")
     def one_record(r: Dict[str, Any]) -> bool:          # (the records it names, each once whatever its minus sign)
         return len({str(a).replace(MINUS, "-") for a in r.get("at") or []}) <= 1
     failed = [(("A dropout" if one_record(r) else FAULT_NAMES[r["family"]])
@@ -2457,7 +2457,7 @@ def _notices(table: Dict[str, Any], checks: List[Dict[str, Any]], names: Dict[st
             for k in ms:                           # (each failed member of it: the same first step and the same look)
                 k["do"] = r["do"]
             # (the kind of finding only where it is one record's: several records, the rows say each)
-            # (one name for it: a dropout, as the check "No dropouts" names it; what the record found beside it)
+            # (one name for it: a dropout, as the check "Stream continuity" looks for it; what the record found beside it)
             first = (f"A dropout{where}: {_found_words(checks, r)[:1].lower() + _found_words(checks, r)[1:]}." if len(codes) <= 1
                      else f"Dropouts{where}.") + touch
             text = f"{first} Measure again; {look}."

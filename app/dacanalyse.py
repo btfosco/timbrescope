@@ -1760,7 +1760,7 @@ def _paths_words(paths: Sequence[_M.Check]) -> str:
     bits = []
     for word in ["confirmed", "failed"] + [w for w in by if w not in ("confirmed", "failed")]:
         if by.get(word):
-            # each by the name the page gives it ("No dropouts", never "continuity")
+            # each by the name the page gives it ("Stream continuity", never "continuity")
             names = [_NM.family(n)[1] + (RATE_CONFIRMED_NOTE if word == "confirmed" and n == "rate" else "") for n in by[word]]
             bits.append(f"{word}: {', '.join(names)}")
     return "In this run, " + "; ".join(bits) + "."

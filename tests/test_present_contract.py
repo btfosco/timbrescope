@@ -481,7 +481,7 @@ def test_a_producer_check_with_no_known_id_keeps_its_words_severity_and_scope_an
     gate = next(k for k in p["checks"] if "clock's gate" in k["evidence"].get("words", ""))
     glitch = next(k for k in p["checks"] if "flagged the record" in k["evidence"].get("words", ""))
     # an older run's words: named by what they are (the names changed on purpose: each says what the check does)
-    assert (gate["name"], glitch["name"]) == ("Readings held for clock timing", "No dropouts")
+    assert (gate["name"], glitch["name"]) == ("Readings held for clock timing", "Stream continuity")
     assert gate["severity"] == "warn" and gate["verdict"] == "cannot tell" and gate["material"]
     assert glitch["coverage"] == "−1 dBFS" and glitch["severity"] == "warn"
 

@@ -2536,7 +2536,7 @@ below say, measurement by measurement, what is in it and which settings shape it
   `recordShared [{text, raw, kind ("departure", "clause"), count (readings)}]`, what "Every reading" says once above
   its tables (the `record` itself unchanged). Since 0.9.1 a check's name where shown (`checks[].name`, checkTable
   rows, `present.record` section titles, the rows of `/api/v1/results/…/readings`) is its plain display name, which may
-  change from version to version ("Continuity" is now "No dropouts"); its ids and the run's stored records are
+  change from version to version ("Continuity" is now "Stream continuity"); its ids and the run's stored records are
   unchanged, so a program matches on `checks[].family` and `id`, a checkTable row's `family` and `members`, a
   `present.record` section's `family`, and the run's own `checks` (stored names and ids), never on the words. A
   check's verdict:

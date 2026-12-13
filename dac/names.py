@@ -132,7 +132,7 @@ FAMILIES = {
     "split": ("Tones plus noise equal the total", "Fitted tones plus leftover noise should match the raw capture's power.",
               "tone"),
     # dac.meas.checks.k8_averages
-    "averages": ("Harmonics by two kinds of average", "Power and synchronous averages should agree on each harmonic.",
+    "averages": ("Power vs synchronous averaging", "Power and synchronous averages should agree on each harmonic.",
                  "tone"),
     # dac.clock.turnback.k5_methods (_part_result)
     "clock": ("Harmonics: resampled vs not", "Harmonics read without resampling should match the reported ones.",
@@ -146,24 +146,24 @@ FAMILIES = {
     "level": ("Output level vs maker and past runs", "The output at the maximum level, against the maker's and past runs.",
               "run"),
     # dac.pathcheck.wordlength_toggle
-    "wordlength": ("Bits in use, by toggling", "Low bits toggled one at a time: how many move the output.", "run"),
+    "wordlength": ("Active word length (bit toggle)", "Low bits toggled one at a time: how many move the output.", "run"),
     # dac.pathcheck._sublsb_ch
-    "sublsb": ("Tone smaller than one bit", "A tone below the last 16-bit step, and what comes out.", "run"),
+    "sublsb": ("Sub-LSB tone", "A tone below the last 16-bit step, and what comes out.", "run"),
     # dac.pathcheck._dither_way_ch
-    "dither": ("How the path shortens words", "Low-level tones show whether the path dithers, rounds or truncates.",
+    "dither": ("Word-length reduction", "Low-level tones show whether the path dithers, rounds or truncates.",
                "run"),
     # dac.pathcheck._continuity_long, and the run's stream.slip and stream.glitch (app.dacanalyse)
-    "continuity": ("No dropouts", "Each record searched for a break in the stream.", "run"),
+    "continuity": ("Stream continuity", "Each record searched for a break in the stream.", "run"),
     # dac.pathcheck._channels
-    "channels": ("Left and right not swapped", "A tone on one channel should arrive on its own input.", "run"),
+    "channels": ("Channel identification", "A tone on one channel should arrive on its own input.", "run"),
     # dac.pathcheck._dop
-    "dop": ("DSD arrives whole (DoP)", "The decoded DSD tone at its level, with the stream's own noise.", "run"),
+    "dop": ("DoP decoding", "The decoded DSD tone at its level, with the stream's own noise.", "run"),
     # dac.pathcheck._deemphasis
     "deemphasis": ("No de-emphasis applied", "The response stays flat where CD de-emphasis would cut treble.", "run"),
     # (dac.model.PATH_CHECKS names it; no producer makes it in this version)
-    "bitforbit": ("Codes pass unchanged", "The codes sent should reach the DAC unchanged.", "run"),
+    "bitforbit": ("Bit-perfect", "The codes sent should reach the DAC unchanged.", "run"),
     # dac.meas.lowlevel (the staircase check)
-    "staircase": ("Smallest steps rise in order", "Each one-step rise of a slow staircase, read for its rise.",
+    "staircase": ("Monotonicity", "Each one-step rise of a slow staircase, read for its rise.",
                   "run"),
     # dac.dsd.checks (the profile's checks)
     "dsdprofile": ("DSD modulator behaves", "Checks on the DSD modulator that made the test signals.", "run"),
@@ -173,7 +173,7 @@ FAMILIES = {
     "limited": ("Readings limited by analyzer or signal", "Readings under about 9.5 dB clear of the analyzer's or signal's own.",
                 "run"),
     # app.dacanalyse._checks (dac.mute)
-    "mute": ("DAC mutes on silence?", "Whether digital silence reads quieter than the DAC's noise.", "run"),
+    "mute": ("Zero-data auto-mute", "Whether digital silence reads quieter than the DAC's noise.", "run"),
     # app.dacanalyse._checks (clock.gate)
     "gate": ("Readings held for clock timing", "Readings shown as dashes because the DAC's clock was not timed.",
              "run"),
@@ -294,9 +294,9 @@ FORMERLY = {
 _CLIPPED = ("clipped", "Input clipped", "The analyzer's input clipped during the reading.")
 _THDTHDN = ("thdthdn", "THD read above THD+N", "THD counts harmonics past the band THD+N stops at.")
 _WINDOW = ("window", "Window changed for distortion", "The distortion readings were taken through another window.")
-_SETTLED = ("settled", "Tone’s frequency moves", "The tone's frequency moves within the analysis block.")
+_SETTLED = ("settled", "Frequency instability", "The tone's frequency moves within the analysis block.")
 _NOTCH = ("notch", "THD+N's notch differs", "THD+N's notch was widened, or departs from AES17's.")
-_LEAK = ("leakage", "Window leakage near the noise", "The tone's leakage through the window nears what is read.")
+_LEAK = ("leakage", "Spectral leakage", "The tone's leakage through the window nears what is read.")
 _APART = ("apart", "Harmonics not resolved", "Harmonics too close to the tone or each other to read.")
 _RANGE = ("range", "Input range settled", "Whether the tone settled after the attenuator changed range.")
 _TONE = ("tone", "No tone found", "No tone stands clear of the noise to read against.")
@@ -308,7 +308,7 @@ _RATINGS = ("ratings", "Within the parts' ratings", "The output against the rati
 _STEP = ("step", "Sequence step", "How this run was taken within its sequence.")
 _MAINS = ("mains", "Mains hum", "The tone near the mains, or hum at another mains frequency.")
 _BAND = ("band", "Band cut short", "The band asked for reaches past what this rate reads.")
-_OOB = ("oob", "Energy above the band", "A tone or noise far above the audio band at the input.")
+_OOB = ("oob", "Out-of-band energy", "A tone or noise far above the audio band at the input.")
 _INPEAK = ("inpeak", "Input peak too high", "An input read more than the peak this program allows.")
 # the stepped sweeps' own (engine._sweep_checks and the checks beside it, app.xtalk, app.outside): each a step or a
 # list of steps where it was found (the check's `at`)
@@ -682,7 +682,7 @@ INFO.update({
 # always opens it with, as the check it is (each producer's function beside it); the reason each records beside its word
 _INVERTED = ("inverted", "Output inverted", "Output falls as the stimulus rises: inverted or half a cycle late.")
 _SQMAINS = ("sqmains", "Square's harmonics clear of the mains", "Whether the square's low harmonics sit on multiples of the mains.")
-_EDGE = ("edge", "The stimulus's own edge", "How fast the square's own edges rise at this sample rate.")
+_EDGE = ("edge", "Stimulus rise time", "How fast the square's own edges rise at this sample rate.")
 _FLATTOP = ("flattop", "Flat top reached before the next edge", "Whether the output settled on its flat top before the next edge.")
 _FLATPEAKS = ("flatpeaks", "Peaks no flatter than the stimulus's", "Whether the triangle's peaks stay flat longer than the stimulus's.")
 _LOST = ("lost", "Every block of the listening kept", "Whether blocks were lost while the computer fell behind the stream.")
@@ -695,7 +695,7 @@ _GENPLAYED = ("genplayed", "Played at the frequencies asked", "Whether the signa
 _GENTONE = ("gentone", "One steady tone to read against", "Whether the signal has one steady tone for THD, THD+N and SNR.")
 _GENBACK = ("genback", "The noise played came back", "Whether each input heard the noise the generator played.")
 _RECOVERY = ("recovery", "Recovery after the burst read", "Whether the device's recovery after a burst could be read.")
-_MAXGAIN = ("maxgain", "Gain held up to the target", "Whether the gain fell before the distortion reached the target.")
+_MAXGAIN = ("maxgain", "No gain compression", "Whether the gain fell before the distortion reached the target.")
 _MAXFLOOR = ("maxfloor", "THD seen down to the target", "Whether THD's floor lay under the target, so its crossing was seen.")
 _MAXCOLLAPSE = ("maxcollapse", "Output held up as the level rose", "Whether the output collapsed: muting, protection or fold-back.")
 _MAXREACH = ("maxreach", "Target reached in the search", "Whether each channel's distortion reached the target before the search stopped.")

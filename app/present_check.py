@@ -709,7 +709,6 @@ _REC_WORDS = [(re.compile(r", as \d+\.\d+ words "), ": "), (re.compile(r" \(Dunn
               (re.compile(r" \(\d+\.\d+, Appendix [A-Z]\)"), ""), (re.compile(r" \(AES17 [a-z]\)"), ""),
               (re.compile(r"the Scarlet Book's [A-Z]\.\d+(?:\.\d+)*"), "the Scarlet Book's"),
               (re.compile(r"^SB [A-Z]\.\d+(?:\.\d+)*: "), "the Scarlet Book: "), (re.compile(r"\bfrom part "), "from "),
-              (re.compile(r"\bSub-LSB tone"), "Tone below one bit"), (re.compile(r"\bsub-LSB tone"), "tone below one bit"),
               (re.compile(r" \(dac\.[a-z_.]+\)"), ""), (re.compile(r"\bnot judged: not judged\b"), "not judged")]
 
 

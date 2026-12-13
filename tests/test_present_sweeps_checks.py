@@ -172,7 +172,7 @@ def test_a_digital_run_s_history_flags_are_its_page_s_and_its_summary_names_its_
         page = present(r["meas"], r["results"])["flags"]
         assert [f["text"] for f in flags] == [f["text"] for f in page][:6], (name, flags, page)
     words = DA._paths_words([PathCheck("continuity", "failed", "...", {}), PathCheck("de-emphasis", "confirmed", "...", {})])
-    assert "No dropouts" in words and "No de-emphasis applied" in words and "continuity" not in words, words
+    assert "Stream continuity" in words and "No de-emphasis applied" in words and not re.search(r"(?<!Stream )continuity", words), words
 
 
 # -- item 9: the (i) beside a thing explains that thing -----------------------------------------------------------------

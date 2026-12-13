@@ -218,7 +218,7 @@
   // and a level relative to L1 said as what L1 is (the record itself keeps its words)
   // a path check by the name the check page gives it (dac.names.CHECKS through FAMILIES, the same: a test holds them
   // equal), where a run's kept words name it by its own: "In this run, confirmed: level", "Continuity failed: Continuity: …"
-  P.CHECK_NAMES = {"K1": "Analyzer's share of each reading", "K2": "Same harmonics on two input ranges", "K3 with and without": "Same readings through a low-pass", "K3 for DSD": "Same readings through a low-pass", "K4": "Known distortion read back", "K5 two methods": "Figures: FFT vs filters", "K5 split": "Tones plus noise equal the total", "K8": "Harmonics by two kinds of average", "two two-clock methods": "Harmonics: resampled vs not", "readback": "Device reports the format sent", "rate": "DAC runs at the rate sent", "level": "Output level vs maker and past runs", "word length (toggle)": "Bits in use, by toggling", "word length (sub-LSB tone)": "Tone smaller than one bit", "word length (dither)": "How the path shortens words", "continuity": "No dropouts", "channels": "Left and right not swapped", "dop": "DSD arrives whole (DoP)", "de-emphasis": "No de-emphasis applied", "bit for bit": "Codes pass unchanged", "staircase monotonic": "Smallest steps rise in order", "DSD profile check": "DSD modulator behaves", "lock and switching": "DSD locks and stays locked"};
+  P.CHECK_NAMES = {"K1": "Analyzer's share of each reading", "K2": "Same harmonics on two input ranges", "K3 with and without": "Same readings through a low-pass", "K3 for DSD": "Same readings through a low-pass", "K4": "Known distortion read back", "K5 two methods": "Figures: FFT vs filters", "K5 split": "Tones plus noise equal the total", "K8": "Power vs synchronous averaging", "two two-clock methods": "Harmonics: resampled vs not", "readback": "Device reports the format sent", "rate": "DAC runs at the rate sent", "level": "Output level vs maker and past runs", "word length (toggle)": "Active word length (bit toggle)", "word length (sub-LSB tone)": "Sub-LSB tone", "word length (dither)": "Word-length reduction", "continuity": "Stream continuity", "channels": "Channel identification", "dop": "DoP decoding", "de-emphasis": "No de-emphasis applied", "bit for bit": "Bit-perfect", "staircase monotonic": "Monotonicity", "DSD profile check": "DSD modulator behaves", "lock and switching": "DSD locks and stays locked"};
   const CK_KEYS = Object.keys(P.CHECK_NAMES).sort((x, y) => y.length - x.length), ckRx = (k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const CK_ANY = '(' + CK_KEYS.map(ckRx).join('|') + ')';
   const ckName = (k) => P.CHECK_NAMES[k] || P.CHECK_NAMES[CK_KEYS.find((x) => x.toLowerCase() === String(k).toLowerCase())] || k;
@@ -879,7 +879,7 @@
     const failed = t.failedNames || [];
     const counts = Object.keys(t.counts || {}).map((w) => {
       const m = (t.marks || {})[w] || ['', ''];
-      // what failed by name ("1 failed: No dropouts"), two at most
+      // what failed by name ("1 failed: Stream continuity"), two at most
       const which = w === 'failed' ? failed : w === 'noted' ? (t.notedNames || []) : [];
       const named = which.length ? ': ' + which.slice(0, 2).join(', ') + (which.length > 2 ? ' and ' + (which.length - 2) + ' more' : '') : '';
       const n = w === 'failed' && t.failedCount ? t.failedCount : t.counts[w];

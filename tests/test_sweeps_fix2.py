@@ -226,7 +226,7 @@ def test_the_picture_s_legend_names_a_direction_without_a_trailing_channel():
 
 def test_the_checks_line_names_a_failed_check_by_its_fault_and_its_hover_is_true_for_both_layouts():
     p = present("xtalk", rec("dx_xtalk")["results"])
-    assert p["checkTable"]["failedNames"] and all(not n.startswith("No dropouts") for n in p["checkTable"]["failedNames"])
+    assert p["checkTable"]["failedNames"] and all(not n.startswith("Stream continuity") for n in p["checkTable"]["failedNames"])
     assert p["checkTable"]["failedNames"][0].startswith(("Dropout", "A dropout")), p["checkTable"]["failedNames"]      # (one record: "A dropout")
     js = (JS / "present.js").read_text(encoding="utf-8")
     assert "Each check counted once, by its worst result" in js
@@ -360,4 +360,4 @@ def test_one_name_for_a_dropout_and_history_in_the_checks_table_s_words():
     from dac.model import PathCheck
     assert NM.REASONS["flagged"]["cell"] == "dropout found"
     words = DA._paths_words([PathCheck("continuity", "not shown", "...", {}, reason="missing")])
-    assert "not checked: No dropouts" in words, words
+    assert "not checked: Stream continuity" in words, words

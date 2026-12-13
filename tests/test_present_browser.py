@@ -269,7 +269,7 @@ def test_a_check_s_hover_line_is_reached_by_the_keyboard_and_each_row_has_its_ow
     ev = h["head"][-1]
     assert ev["t"] == "Evidence" and not ev["sr"] and ev["w"] > 0, h["head"]
     assert "1 failed: A dropout at 0 dBFS on the +18 dBV range" in h["line"].replace("\u00a0", " "), h["line"]      # (by its fault: 0.11.0)
-    assert h["name"].startswith("No dropouts")
+    assert h["name"].startswith("Stream continuity")
 
 
 # a unit drawn re-cased (a header in capitals) and a unit on a line of its own: each said, with its passing control

@@ -15,4 +15,4 @@ def test_a_confirmed_rate_check_in_the_summary_does_not_claim_the_converters_rat
     # (changed on purpose in 0.11.0: each check by the name the page gives it)
     assert words.startswith("In this run, confirmed: DAC runs at the rate sent (") and words.endswith("), Output level vs maker and past runs."), words
     other = DA._paths_words([PathCheck("rate", "failed", "...", {}), PathCheck("continuity", "cannot tell", "...", {})])
-    assert other == "In this run, failed: DAC runs at the rate sent; inconclusive: No dropouts.", other
+    assert other == "In this run, failed: DAC runs at the rate sent; inconclusive: Stream continuity.", other

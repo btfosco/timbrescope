@@ -100,7 +100,7 @@ def test_each_rule_of_the_table_says_what_it_should():
     assert w.shown("THD+N (by the method of AES17 6.3.1), at 0 dB re L1") == "THD+N (by the method of AES17), at the maximum input level"
     assert w.shown("K2 two ranges (t1) cannot tell: L: no harmonic stood") == "two ranges (−1 dBFS) inconclusive: L: no harmonic stood"
     assert w.plain("K2 two ranges (t1) cannot tell: L: x").startswith("Same harmonics on two input ranges (t1) cannot tell")
-    assert w.plain("In this run, confirmed: level; failed: continuity.") == "In this run, confirmed: Output level vs maker and past runs; failed: No dropouts."
+    assert w.plain("In this run, confirmed: level; failed: continuity.") == "In this run, confirmed: Output level vs maker and past runs; failed: Stream continuity."
     assert w.named("read on t1 and t60") == "read on −1 dBFS and −60 dBFS"
     assert SH.Words("dac", dac).named("Maximum input level (L1): 0 dBFS") == "Maximum input level: 0 dBFS"
     # a person's own words are never changed

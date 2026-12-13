@@ -215,15 +215,15 @@ def test_the_dac_page_draws_its_run_summary_first_with_the_four_words_and_readab
     assert _readable(page) == [], _readable(page)
     word = lambda r: re.match(r"^\W*(confirmed|failed|not checked|inconclusive)", r).group(1)      # noqa: E731
     assert [(n, word(r)) for n, f, r in rows[:4]] == [
-        ("No dropouts", "failed"), ("DAC runs at the rate sent", "confirmed"), ("Output level vs maker and past runs", "not checked"),
-        ("Bits in use, by toggling", "inconclusive")], rows
+        ("Stream continuity", "failed"), ("DAC runs at the rate sent", "confirmed"), ("Output level vs maker and past runs", "not checked"),
+        ("Active word length (bit toggle)", "inconclusive")], rows
     assert "passed" not in page.lower()
     assert page.index("cs-summary") < page.index('class="cards')                  # (the summary first, then the cards)
     # (each path check that is not confirmed: its reason from its own figures, else its own first words, the standard's
     # L2 said as what it is on this page; a confirmed one says no why)
     for pth in PATHS:
         r = next(r for n, f, r in rows if n == {"rate": "DAC runs at the rate sent", "level": "Output level vs maker and past runs",
-                                               "word length (toggle)": "Bits in use, by toggling", "continuity": "No dropouts"}[pth["name"]])
+                                               "word length (toggle)": "Active word length (bit toggle)", "continuity": "Stream continuity"}[pth["name"]])
         if pth["word"] == "confirmed":
             assert r.strip().endswith("confirmed"), (pth, r)
         else:

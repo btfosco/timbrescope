@@ -639,7 +639,7 @@
   // by its results, a measurement only a DAC plays, one no DAC plays; else null (an older entry: not said)
   // (res: the run's results, or the page's entry holding them, {runId, results})
   QA.runDac = (r, res) => QA.present.runDac(r, res);
-  QA.flagWords = (flags, l1, res) => QA.rankFlags(flags).map((f) => (f.level === 'bad' ? '✗ ' : '! ') + QA.present.reach(QA.present.codeWords(QA.present.plain(QA.present.public(QA.present.checkNames(String(f.text || '')))), l1), res));   // (l1: the run's own maximum input level, where it is shown)
+  QA.flagWords = (flags, l1, res) => QA.rankFlags(flags).map((f) => (f.level === 'bad' ? '✗ ' : '! ') + QA.present.reach(QA.present.codeWords(QA.present.plain(QA.present.public(QA.present.checkNames(QA.termWords(String(f.text || ''))))), l1), res));   // (l1: the run's own maximum input level, where it is shown)
   QA.charWanted = () => {
     const s = QA.settings && QA.settings(), C = QA.S.char;
     if (!s || !s.dac || !s.dac.source || s.dac.source === 'Analyzer outputs' || !C || !C.connected) return '';
