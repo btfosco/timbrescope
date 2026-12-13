@@ -231,8 +231,10 @@ def grade(meas: str, verdict: Optional[dict], margin_db: float = MARGIN_DB) -> O
     if not verdict:
         return None
     unit = UNITS.get(meas, "dB")
-    failed = [x.get("reading") or x.get("metric") or "a reading" for x in (verdict.get("more") or []) if x.get("ok") is False]
-    inside = [x.get("reading") or x.get("metric") or "a reading" for x in (verdict.get("more") or []) if x.get("state") == "marginal"]
+    # (a verdict a run kept "as measured" names a rule as the readings table did then: as the table names it now)
+    said = lambda x: (TM.rule_reading(meas, x["reading"]) if x.get("reading") else None) or x.get("metric") or "a reading"     # noqa: E731
+    failed = [said(x) for x in (verdict.get("more") or []) if x.get("ok") is False]
+    inside = [said(x) for x in (verdict.get("more") or []) if x.get("state") == "marginal"]
     curve = verdict.get("curve")
     covered = None
     if curve is not None and curve.get("pass") is None and curve.get("channels"):

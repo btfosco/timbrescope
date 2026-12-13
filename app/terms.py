@@ -273,3 +273,15 @@ def reading_now(meas: str, name: str) -> str:
             if got:
                 return _fill(new, got.groups())
     return name
+
+
+def rule_reading(meas: str, name: str, rows=None) -> str:
+    """The row a limit rule kept under `name` reads today: its analogue row by the list's `readings` (reading_now), else
+    a converter's row, whose name is its reading's label as the list names it now (shown_label, its qualifier kept:
+    "Phase between channels at 20 Hz, left less right"). `rows`, today's row names where known: a name found there is
+    taken as it stands."""
+    n = reading_now(meas, name)
+    if rows is not None and n in rows:
+        return n
+    alt = shown_label(n)
+    return alt if rows is None or alt in rows else n

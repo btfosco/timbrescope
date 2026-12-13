@@ -867,21 +867,23 @@
     const rows = all.map((rule, i) => {
       if (rule.meas !== page) return '';
       k += 1;
+      // (a rule kept under an earlier name of its row: shown, matched and offered under today's, QA.termReading)
+      const rn = QA.termReading(page, rule.reading);
       // the run's grade beside this rule only where this rule graded it: the same reading (its reference in its name),
       // channels, least, most and margin; a grade by another rule on the same reading is said as that, with its rule
       const num0 = (x) => (x === null || x === undefined || x === '' ? null : +x);
-      const g0 = graded[k] && graded[k].reading === rule.reading ? graded[k] : null;
+      const g0 = graded[k] && graded[k].reading === rn ? graded[k] : null;
       const whole = !!g0 && String(g0.channel || '') === String(rule.channel || '') && num0(g0.min) === num0(rule.min) && num0(g0.max) === num0(rule.max)
         && (num0(g0.margin) || 0) === (num0(rule.margin) || 0);
       const g = whole ? g0 : null;
       const other = g0 && !whole && g0.state && g0.state !== 'not read' ? 'graded by another rule: ' + [g0.channel, num0(g0.min) !== null ? 'at least ' + m(g0.min, 3) : '', num0(g0.max) !== null ? 'at most ' + m(g0.max, 3) : '', num0(g0.margin) ? 'margin ' + m(g0.margin, 3) : ''].filter(Boolean).join(', ') + ': ' + String(g0.state).toUpperCase() : '';
-      const opts = (names.indexOf(rule.reading) < 0 ? [rule.reading] : []).concat(names);
+      const opts = (names.indexOf(rn) < 0 ? [rn] : []).concat(names);
       const val = g && g.state !== 'not read' ? ['L', 'R'].filter((c) => g.values[c] !== undefined).map((c) => c + ' ' + (g.least && g.least[c] ? 'at least ' : '') + m(g.values[c], 3)).join(' · ') + (g.unit ? ' ' + g.unit : '') : '';
       // with no verdict for it (none at all when no rule's reading is in the run), a rule on a reading the run on show hasn't is not read
-      const badge = other ? `<span class="muted rule-other">${esc(other)}</span>` : !g ? (r && r.results && names.length && names.indexOf(rule.reading) < 0 ? '<span class="muted">not read</span>' : '') : g.state === 'pass' ? '<span class="verdict pass">PASS</span>' : g.state === 'marginal' ? '<span class="verdict marginal">MARGINAL</span>' : g.state === 'fail' ? '<span class="verdict fail">FAIL</span>' : '<span class="muted">not read</span>';
+      const badge = other ? `<span class="muted rule-other">${esc(other)}</span>` : !g ? (r && r.results && names.length && names.indexOf(rn) < 0 ? '<span class="muted">not read</span>' : '') : g.state === 'pass' ? '<span class="verdict pass">PASS</span>' : g.state === 'marginal' ? '<span class="verdict marginal">MARGINAL</span>' : g.state === 'fail' ? '<span class="verdict fail">FAIL</span>' : '<span class="muted">not read</span>';
       const num = (f, ph) => `<input type="text" inputmode="decimal" class="num" data-rule="${f}" data-i="${i}" value="${rule[f] === null || rule[f] === undefined || (f === 'margin' && !rule[f]) ? '' : esc(String(rule[f]))}" placeholder="${ph}" aria-label="${ph}">`;
-      return `<div class="table-row" style="${grid}; align-items: center"><span><select data-rule="reading" data-i="${i}" aria-label="Reading">${opts.map((o) => `<option${o === rule.reading ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></span>`
-        + `<span><select data-rule="channel" data-i="${i}" aria-label="Channels">${optsOf(rule.reading).map((o) => `<option value="${o[0]}"${o[0] === rule.channel ? ' selected' : ''}>${o[1]}</option>`).join('')}</select></span>`
+      return `<div class="table-row" style="${grid}; align-items: center"><span><select data-rule="reading" data-i="${i}" aria-label="Reading">${opts.map((o) => `<option${o === rn ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></span>`
+        + `<span><select data-rule="channel" data-i="${i}" aria-label="Channels">${optsOf(rn).map((o) => `<option value="${o[0]}"${o[0] === rule.channel ? ' selected' : ''}>${o[1]}</option>`).join('')}</select></span>`
         + `<span>${num('min', 'at least')}</span><span>${num('max', 'at most')}</span><span>${num('margin', 'margin')}</span>`
         + `<span class="num">${badge} <span class="muted">${esc(val)}</span></span><span><button type="button" class="tool" data-act="rule-del" data-i="${i}" title="Remove this limit" aria-label="Remove this limit">×</button></span></div>`;
     }).join('');

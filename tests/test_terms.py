@@ -281,11 +281,36 @@ def test_a_name_a_run_kept_and_a_limit_rule_kept_under_an_earlier_name_are_read_
     assert TM.reading_now("thd", "Channel match, R−L") == "Gain matching, R−L"
     assert TM.reading_now("noise", "Above the audio band, 20 to 24 kHz") == "Out-of-band noise, 20 to 24 kHz"
     assert TM.reading_now("thd", "THD+N") == "THD+N"
-    # every row a result renamed is a row its measurement's table gives today (a row named wrongly here judges nothing)
-    for e in TM.load()["terms"]:
-        for m, pairs in (e.get("readings") or {}).items():
-            for old, new in pairs:
-                assert TM.reading_now(m, old) == new, (m, old, new)
+
+
+def test_a_rule_kept_under_any_row_name_main_gave_reads_the_same_row_today():
+    """Every readings-table row name main (dca59a12) gave each kept run (tests/fixtures/present/main_rows.json.gz, made
+    from main's source by make_main_rows.py), analogue and converter alike: a rule kept under it reads a row today's
+    table gives the same run (app.terms.rule_reading), the row in the same place among them; a sub-row (its name begins
+    with spaces) is left out, as a rule cannot address one (the name is stripped when kept)."""
+    import gzip
+    from app import engine as _E  # noqa: F401  (imported first, as the program imports it)
+    from app import readings as RD
+    sys.path.insert(0, str(TC.ROOT / "tests" / "fixtures" / "present"))
+    import make_main_stored as MS
+    main = json.load(gzip.open(TC.ROOT / "tests" / "fixtures" / "present" / "main_rows.json.gz", "rt", encoding="utf-8"))
+    bad, seen, renamed = [], 0, 0
+    for n, r in MS.fixtures():
+        m = r.get("meas") or ("thd" if r["results"].get("dac") else None)
+        old = main.get(f"{n}|{m}")
+        if not m or not isinstance(old, list):
+            continue
+        now = [row[0] for row in RD.readings_rows(m, r["results"], (r.get("settings") or {}).get(m))]
+        assert len(now) == len(old), (n, len(old), len(now))
+        for i, name in enumerate(old):
+            if name.startswith(" ") or not name.strip():
+                continue
+            seen += 1
+            got = TM.rule_reading(m, name, set(now))
+            renamed += got != name
+            if got != now[i]:
+                bad.append((n, name, got, now[i]))
+    assert seen > 3000 and renamed > 100 and not bad, (seen, renamed, bad[:10])
 
 
 def test_no_graph_s_name_or_view_says_against():
@@ -327,10 +352,12 @@ vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(dir + '/core.js', 'utf8'), ctx, { filename: 'core.js' });
 const QA = vm.runInContext('window.QA', ctx);
 QA.setTerms(terms);
-process.stdout.write(JSON.stringify(cases.filter((c) => c[0] === 'words').map((c) => [c[1], QA.termWords(c[1], c[2]), QA.termWords(QA.termWords(c[1], c[2]), c[2])])));
+const fn = (c) => (c[0] === 'words' ? (t) => QA.termWords(t, c[2]) : (t) => QA.termLabel(t));
+process.stdout.write(JSON.stringify(cases.map((c) => [c[0] + '|' + c[1], fn(c)(c[1]), fn(c)(fn(c)(c[1]))]).concat([['reading', QA.termReading('noise', 'SNR against the rated 10 W into 8 Ω'), QA.termReading('thd', 'Channel match, R−L')]])));
 """
     p = subprocess.run(["node", "-e", js, str(TC.ROOT / "app" / "ui" / "js"), str(TM.FILE),
                         str(TC.ROOT / "tests" / "fixtures" / "shown_names_cases.json")], capture_output=True, text=True, timeout=60, check=True)
     got = {t: (a, b) for t, a, b in json.loads(p.stdout)}
-    bad = [(t, got[t], want) for mode, t, own, want in cases if mode == "words" and got[t] != (want, want)]
+    bad = [(t, got[mode + "|" + t], want) for mode, t, own, want in cases if got[mode + "|" + t] != (want, want)]
     assert not bad, bad
+    assert got["reading"] == (TM.reading_now("noise", "SNR against the rated 10 W into 8 Ω"), TM.reading_now("thd", "Channel match, R−L"))

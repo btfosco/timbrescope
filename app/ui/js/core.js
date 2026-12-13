@@ -200,7 +200,7 @@ window.QA = (() => {
   QA.esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   // The program's one list of names (app/ui/terms.json, read by app/terms.py too): a setting's hint shown under it
   // where its row has none of its own, and the name a choice of a setting is shown by (its value stays as stored)
-  QA.terms = { hint: {}, choice: {}, state: {}, renamed: [] };
+  QA.terms = { hint: {}, choice: {}, state: {}, renamed: [], readings: [] };
   QA.setTerms = (doc) => {
     const T = { hint: {}, choice: {}, state: {}, renamed: [] };
     ((doc && doc.terms) || []).forEach((e) => {
@@ -217,6 +217,11 @@ window.QA = (() => {
       });
     });
     T.renamed.sort((a, b) => b[0].length - a[0].length);
+    T.readings = [];                                   // a result's readings-table rows renamed: [measurement, before, now]
+    ((doc && doc.terms) || []).forEach((e) => {
+      if (e.built === false || e.status !== 'decided') return;
+      Object.keys(e.readings || {}).forEach((m) => (e.readings[m] || []).forEach((p) => T.readings.push([m, p[0], p[1]])));
+    });
     T.failed = !!(doc && doc.failed) || !((doc && doc.terms) || []).length;      // (the self-test fails on it)
     QA.terms = T;
   };
@@ -229,7 +234,35 @@ window.QA = (() => {
   const TERM_VERDICTS = ['failed', 'confirmed', 'inconclusive', 'not checked', 'not played', 'not judged'];
   const termPat = (w) => w.split(/(\{\w+\})/).map((x) => (/^\{\w+\}$/.test(x) ? '((?:(?!against)[^,;:·])+?)'
     : x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/['\u2019]/g, "['\u2019]"))).join('');
-  const termRx = {};
+  const termRx = {}, termLx = {};
+  const termFill = (n, got) => { let k = 0; return n.replace(/\{\w+\}/g, () => got[k++] || ''); };
+  // a field that holds a name (a reading's label as a run kept it): a retired name it begins with, whole or before its
+  // qualifier, as the list names it (app/terms.py, shown_label)
+  QA.termLabel = (t) => {
+    const text = String(t);
+    for (const [w, n] of (QA.terms.renamed || [])) {
+      const rx = termLx[w] || (termLx[w] = new RegExp('^' + termPat(w) + '(?=$|[,;:(]| · | (?![\\d.]))', 'u'));
+      const m = rx.exec(text);
+      if (!m) continue;
+      let name = termFill(n, m.slice(1));
+      const tail = text.slice(m[0].length);
+      if (/^(?:,| at | of | \()/.test(tail)) name = name.replace(/\s*\([^()]*\)$/, '');
+      const last = name.split(' ').pop();
+      if (name.indexOf(' ') >= 0 && new RegExp('^\\s' + last.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}\\p{N}_-])', 'u').test(tail)) name = name.slice(0, name.lastIndexOf(' '));
+      return name + tail;
+    }
+    return text;
+  };
+  // a limit rule's reading kept under an earlier name, as today's table names the row (app/terms.py, rule_reading)
+  QA.termReading = (meas, name) => {
+    const text = String(name || '');
+    for (const [m, w, n] of (QA.terms.readings || [])) {
+      if (m !== meas) continue;
+      const got = new RegExp('^' + termPat(w) + '$', 'u').exec(text);
+      if (got) return termFill(n, got.slice(1));
+    }
+    return QA.termLabel(text);
+  };
   QA.termWords = (t, own) => {
     let text = String(t);
     const kept = [];

@@ -361,7 +361,8 @@ def grade_rules(m: str, results: dict, rules: List[dict]) -> List[dict]:
         return []
     if m in ("thd", "noise") and results.get("overloaded") is True:
         # the input clipped: no reading of the run is the device's (as engine.verdict), so no rule is read for it
-        return [dict(r, values={}, unit="", passes={}, marginal={}, by={}, bounds={}, least={}, state="not read", ok=None) for r in mine]
+        return [dict(r, reading=TM.rule_reading(m, r["reading"]), values={}, unit="", passes={}, marginal={}, by={}, bounds={}, least={},
+                     state="not read", ok=None) for r in mine]
     rows_, raw, _, raw_least = RD.readings_rows_raw(m, results)     # this call's own values, never another request's
     rows = {row[0]: row for row in rows_}
     graded = E.graded_channels(m, results)          # a channel that did not play has no figure to grade (as the verdict)
@@ -369,13 +370,13 @@ def grade_rules(m: str, results: dict, rules: List[dict]) -> List[dict]:
     for r in mine:
         # a rule kept under the name an earlier version's readings table gave the row ('Channel match, R−L', 'SNR against
         # 6 dBV'): read as the row's name today, so it judges the same result; the verdict names it as the table does now
-        name = TM.reading_now(m, r["reading"])
+        name = TM.rule_reading(m, r["reading"], rows)
         if m == "noise" and name == "SNR" and name not in rows:
             # a rule kept from before Noise & hum's SNR row named its reference ('SNR re 6 dBV'): it grades that row,
             # whatever the reference, never the one against the rated output
             name = next((k for k in rows if k.startswith("SNR re ") and not k.startswith("SNR re rated output")), name)
         row = rows.get(name)
-        item = dict(r, reading=name if name in rows else r["reading"], values={}, unit="", passes={}, marginal={}, by={}, bounds={}, least={})
+        item = dict(r, reading=name, values={}, unit="", passes={}, marginal={}, by={}, bounds={}, least={})
         for c, k in (("L", 1), ("R", 2)):
             if c not in r["channel"] or row is None or len(row) <= k:
                 continue
