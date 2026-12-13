@@ -223,7 +223,7 @@ def test_the_squares_blocks_start_where_its_cycle_is_flat_at_any_dac_offset(rate
 
 def _settings(rate, read_s, what="Impulse and step"):
     from test_dac_app_acquire import _settings as base
-    s = base(source="Audio device", device="sim-sharp-filter", rate=rate, readS=read_s,
+    s = base(source="Audio device", device="sim-sharp-filter", rate=rate, acquisitionS=read_s,
              checks="Rate, level and continuity")
     s.setdefault("oob", {})["what"] = what
     return s

@@ -12,7 +12,7 @@ from tests.test_dac_controller import (SLOW, _native_dir, _noise_from_dac, check
 
 def test_a_repeat_pass_at_a_format_never_checked_neither_opens_nor_plays(ctl, monkeypatch):
     _noise_from_dac(monkeypatch, keys=("xtalk",))
-    digital(ctl, device=SLOW, readS=0.25, rate=48000)
+    digital(ctl, device=SLOW, acquisitionS=0.25, rate=48000)
     checked(ctl)
     confirm(ctl)
     opened = []

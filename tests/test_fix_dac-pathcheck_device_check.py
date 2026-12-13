@@ -43,7 +43,7 @@ def _stub(monkeypatch, played):
 def test_a_failed_device_check_stops_thd_alone_and_in_a_sequence(ctl, monkeypatch):
     played = []
     _stub(monkeypatch, played)
-    digital(ctl, device=SLOW, readS=0.25)
+    digital(ctl, device=SLOW, acquisitionS=0.25)
     confirm(ctl)
     checked(ctl)                                                     # a good check first
     j = wait_state(ctl, ctl.run_sequence(["dac", "thd"], show=False)["id"], ("done", "failed", "cancelled"), 60)
@@ -88,7 +88,7 @@ def test_a_check_counts_only_for_the_dac_and_the_analyzer_it_was_made_with(ctl):
 
 
 def test_a_toggle_failed_on_one_channel_and_unsure_on_the_other_carries_no_word_length(ctl):
-    digital(ctl, device=SLOW, readS=0.25)
+    digital(ctl, device=SLOW, acquisitionS=0.25)
     per = {"L": {"bitsInUse": 20, "word": "failed"}, "R": {"bitsInUse": 17, "word": "cannot tell"}}
     checked(ctl, paths=[{"name": TOGGLE, "word": "failed", "figures": {"bitsInUse": 17, "bits": 24, "channels": per}}])
     with ctl.lock:

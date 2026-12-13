@@ -28,6 +28,7 @@ import numpy as np
 from . import canned
 from . import jsonin
 from . import recipes as RC
+from . import settings as ST
 from .engine import Raw
 
 from . import APP_NAME, APP_VERSION, CONFIG_DIR, LEGACY_PROJECTS_DIR       # noqa: E402,F401 (CONFIG_DIR is taken from here by others)
@@ -949,7 +950,7 @@ class Session:
     def update_run(self, rid: str, **fields) -> dict:
         """Change fields of a run's record (annotations, a note): in its own file and in the project's index."""
         p = self.path / "runs" / f"{rid}.json"
-        rec = self.run_record(rid)
+        rec = self._stored_record(rid)                  # (what it holds kept as it was written)
         rec.update(fields)
         _dump(p, rec)
         for info in self.data["runs"]:
@@ -964,6 +965,15 @@ class Session:
                 self._raw_cache.popitem(last=False)
 
     def run_record(self, rid: str) -> dict:
+        """A run's record as today's program reads it: settings keys renamed since the version that kept it under their
+        new names (settings.renamed_keys); the file itself is never rewritten for it."""
+        rec = self._stored_record(rid)
+        if isinstance(rec, dict) and isinstance(rec.get("settings"), dict):
+            rec["settings"] = ST.renamed_keys(rec["settings"])
+        return rec
+
+    def _stored_record(self, rid: str) -> dict:
+        """A run's record exactly as its file holds it."""
         p = self.path / "runs" / f"{rid}.json"
         if not p.exists():
             raise KeyError(rid)

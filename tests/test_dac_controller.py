@@ -270,7 +270,7 @@ def test_a_dac_run_switches_the_capture_rate_holds_the_device_and_release_puts_i
     # an earlier dac run's record (L1 and L2) for this DAC and format, and a characterisation kept for this unit at the
     # DAC's capture rate
     sess = ctl.session
-    digital(ctl, device=SLOW, readS=0.25)
+    digital(ctl, device=SLOW, acquisitionS=0.25)
     checked(ctl)
     serial = ctl.qa.info.serial if ctl.qa.info else ""
     # unbalanced inputs: the wiring characterisations are made for in this version (a balanced one is "not built",
@@ -381,7 +381,7 @@ def test_in_demo_the_test_file_route_is_played_by_the_simulated_player(ctl, monk
         return raws[-1]
     monkeypatch.setitem(E.ACQUIRE, "noise", acquire)
     monkeypatch.setitem(E.ANALYSE, "noise", lambda raw, s: {"summary": "DAC run", "checks": [], "channels": {"L": {}, "R": {}}})
-    ctl.patch_settings({"dac": {"source": "Test files", "readS": 0.3}, "analyzer": {"rate": 192000}})
+    ctl.patch_settings({"dac": {"source": "Test files", "acquisitionS": 0.3}, "analyzer": {"rate": 192000}})
     checked(ctl)
     confirm(ctl)
     j = wait_state(ctl, ctl.run("noise")["id"], ("done", "failed", "cancelled"))
@@ -442,7 +442,7 @@ def test_dac_signal_answers_the_four_figures_of_a_minus_1_dbfs_sine(ctl):
 
 
 def test_dac_testfiles_writes_the_files_and_their_manifest(ctl, tmp_path):
-    ctl.patch_settings({"dac": {"readS": 0.25, "zero": "Dither alone (AES17)"}})
+    ctl.patch_settings({"dac": {"acquisitionS": 0.25, "zero": "Dither alone (AES17)"}})
     folder = tmp_path / "files"
     out = ctl.dac_testfiles(str(folder), ["noise"])
     names = [f["name"] for f in out["files"]]
@@ -465,7 +465,7 @@ def test_dac_testfiles_are_the_parts_a_run_plays_at_the_word_length_carried_from
     from dac.signals import make
     # no length stated, the last check's toggle found 20 bits in use on the 24-bit stream: a run dithers its tonal parts
     # at 20 bits (acquire), so the files written for an outside player must be those same parts, digest for digest
-    ctl.patch_settings({"dac": {"readS": 0.25, "zero": "Dither alone (AES17)"}})
+    ctl.patch_settings({"dac": {"acquisitionS": 0.25, "zero": "Dither alone (AES17)"}})
     checked(ctl, paths=[{"name": "word length (toggle)", "word": "failed", "figures": {"bitsInUse": 20}}])
     with ctl.lock:
         levels, s = ctl._dac_levels(), ctl.settings
@@ -580,7 +580,7 @@ def _noise_from_dac(monkeypatch, keys=("noise",)):
 def test_a_recipe_step_that_is_a_dac_run_is_refused_as_a_run_would_be_and_captures_at_the_dac_rate(ctl, monkeypatch):
     rates = _noise_from_dac(monkeypatch)
     ctl.patch_settings({"session": {"dut": "device", "device": "A DAC"}})
-    digital(ctl, device=SLOW, readS=0.25)
+    digital(ctl, device=SLOW, acquisitionS=0.25)
     rid = ctl.save_recipe({"name": "DAC noise only", "session": {"dut": "device"},
                            "steps": [{"meas": "noise", "name": "Noise", "settings": {}}]}, None, "replace")["id"]
     with pytest.raises(ApiError) as e:                               # the DAC hookup, asked before anything starts
@@ -612,7 +612,7 @@ def test_a_recipe_step_that_plays_from_the_analyzer_is_refused_while_a_dac_is_th
 
 def test_a_repeat_of_a_dac_run_says_the_capture_rate_switch_with_its_run(ctl, monkeypatch):
     rates = _noise_from_dac(monkeypatch, keys=("xtalk",))
-    digital(ctl, device=SLOW, readS=0.25)
+    digital(ctl, device=SLOW, acquisitionS=0.25)
     checked(ctl)
     confirm(ctl)
     job = ctl.repeat("xtalk", show=False)
@@ -654,7 +654,7 @@ def test_a_dac_run_waiting_at_a_prompt_stops_when_its_dac_hookup_changes(ctl, mo
 
 def test_a_dac_measurement_needs_the_dac_checked_for_the_device_and_format_in_force(ctl, monkeypatch):
     _noise_from_dac(monkeypatch)
-    digital(ctl, device=SLOW, readS=0.25)
+    digital(ctl, device=SLOW, acquisitionS=0.25)
     confirm(ctl)
     with pytest.raises(ApiError) as e:                               # [design 12.6]: no dac run at all
         ctl.run("noise")
@@ -695,7 +695,7 @@ def test_l1_and_l2_are_the_checked_dacs_own_for_its_format(ctl, monkeypatch):
 
 def test_a_held_dac_is_given_back_when_the_source_goes_back_to_the_analyzer_outputs(ctl, monkeypatch):
     rates = _noise_from_dac(monkeypatch)
-    digital(ctl, device=SLOW, readS=0.25)
+    digital(ctl, device=SLOW, acquisitionS=0.25)
     checked(ctl)
     confirm(ctl)
     j = wait_state(ctl, ctl.run("noise")["id"], ("done", "failed", "cancelled"))
@@ -735,7 +735,7 @@ def test_the_toggles_bits_in_use_are_carried_from_the_dac_check_and_none_without
     plans = DS.plans                                                 # the check's toggles alone, at 16 bits: quick
     monkeypatch.setattr(DS, "plans", lambda meas, s, l1_dbfs=None: [p for p in plans(meas, s, l1_dbfs=l1_dbfs)
                                                                     if p.name.startswith("toggle:")])
-    digital(ctl, device=SLOW, readS=0.25, bits=16, checks="All")
+    digital(ctl, device=SLOW, acquisitionS=0.25, bits=16, checks="All")
     confirm(ctl)
     j = wait_state(ctl, ctl.dac_check(show=False)["id"], ("done", "failed", "cancelled"), timeout=60)
     assert j["state"] == "done", j
@@ -769,7 +769,7 @@ def test_a_dac_runs_export_takes_the_gain_before_the_inputs_out_of_its_scale_and
     plans = DS.plans                                                 # one toggle part at 16 bits: quick
     monkeypatch.setattr(DS, "plans", lambda meas, s, l1_dbfs=None: [p for p in plans(meas, s, l1_dbfs=l1_dbfs)
                                                                     if p.name.startswith("toggle:")][:1])
-    digital(ctl, device=SLOW, readS=0.25, bits=16, checks="All")
+    digital(ctl, device=SLOW, acquisitionS=0.25, bits=16, checks="All")
     ctl.patch_settings({"path": {"extL": -20.0}})                    # a 10:1 divider before IN L
     confirm(ctl)
     j = wait_state(ctl, ctl.dac_check(show=False)["id"], ("done", "failed", "cancelled"), timeout=60)

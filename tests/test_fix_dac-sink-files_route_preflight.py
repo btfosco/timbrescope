@@ -26,7 +26,7 @@ def _native_dir(monkeypatch, tmp_path_factory):
 
 def _settings():
     s = ST.defaults()
-    s["dac"] = dict(s.get("dac") or {}, source="Test files", readS=0.3, zero="Dither alone (AES17)")
+    s["dac"] = dict(s.get("dac") or {}, source="Test files", acquisitionS=0.3, zero="Dither alone (AES17)")
     s["noise"]["mains"] = 50
     return s
 

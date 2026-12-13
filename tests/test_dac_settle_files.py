@@ -513,9 +513,9 @@ def test_a_set_written_for_one_wait_is_not_played_with_another(tmp_path):
 
 def _dsd(root, wait):
     """A DSD part on the route, the wait set as given: its file and its record."""
-    s = _settings(wait, 48000, format="DSD", readS=0.3)
+    s = _settings(wait, 48000, format="DSD", acquisitionS=0.3)
     plan = next(p for p in DS.plans("thd", s) if p.name == "dsd:pol")
-    return _Run(root, "thd", wait, [plan], fs=48000, coupled=False, analyse=False, format="DSD", readS=0.3)
+    return _Run(root, "thd", wait, [plan], fs=48000, coupled=False, analyse=False, format="DSD", acquisitionS=0.3)
 
 
 @pytest.mark.parametrize("wait", (0.0, WAIT))
@@ -669,9 +669,9 @@ def test_every_reading_starts_at_the_one_deadline_even_with_the_latest_timestamp
 
 
 def test_the_closing_pilot_s_record_is_bounded_as_the_others_are(tmp_path):
-    s = _settings(WAIT, 48000, readS=0.5)
+    s = _settings(WAIT, 48000, acquisitionS=0.5)
     zero = next(p for p in DS.plans("noise", s) if p.name == "zero")
-    run = _Run(tmp_path, "noise", WAIT, [zero], fs=48000, coupled=False, analyse=False, readS=0.5)
+    run = _Run(tmp_path, "noise", WAIT, [zero], fs=48000, coupled=False, analyse=False, acquisitionS=0.5)
     assert run.rows["zero"]["meta"].get("closingPilot"), run.rows["zero"]["meta"].get("pilots")
     from dac.files import header as H
     span = DS._chunks((DS.PLAY_AFTER_S + DS.PLAY_START_MOST_S + H.header_seconds() + WAIT) * 48000
@@ -685,7 +685,7 @@ def test_a_set_exported_for_another_word_length_is_not_used_and_fresh_files_are_
     from dac.sink.files import write_set
 
     def part(bits):
-        s = _settings(WAIT, 48000, bits=bits, readS=0.5)
+        s = _settings(WAIT, 48000, bits=bits, acquisitionS=0.5)
         return dataclasses.replace(next(p for p in DS.plans("thd", s) if p.name == "t20"), ranges="one")
     write_set(tmp_path / "export", [part(24)], settle_s=WAIT)
 

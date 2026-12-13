@@ -45,7 +45,7 @@ DAC = {
     "level": ("number", "run", -1.0, (-140, 0), "dac_level"),
     "bandEdge": ("number", "analysis", 20000.0, (10000, 96000), "dac_band_edge"),
     "capture": ("enum", "run", 192000, (192000, 384000), "dac_capture"),
-    "readS": ("number", "run", 1.4, (0.25, 60), "dac_read"),
+    "acquisitionS": ("number", "run", 1.4, (0.25, 60), "dac_read"),
     "settleS": ("number", "run", 2.0, (0, 30), "dac_settle"),
     "checks": ("enum", "run", "All", ("All", "Rate, level and continuity"), "dac_checks"),
     "fullScaleV": ("number", "label", 0.0, (0, 100), "dac_full_scale"),
@@ -117,7 +117,7 @@ def test_the_defaults_are_the_dac_package_s_own():
     from dac.signals import tones
     from dac.sink import files
     d = ST.SCHEMA["dac"]
-    assert d["readS"].default == T.READ_S_DEFAULT and d["capture"].default == T.CAPTURE_RATE_DEFAULT
+    assert d["acquisitionS"].default == T.ACQUISITION_S_DEFAULT and d["capture"].default == T.CAPTURE_RATE_DEFAULT
     assert d["bandEdge"].default == T.UPPER_BAND_EDGE_HZ and d["notchQ"].default == T.AES17_NOTCH_Q
     assert d["gateExcessNs"].default == pytest.approx(T.GATE_EXCESS_MAX_S * 1e9, abs=1e-9) and d["gateMarginDb"].default == T.GATE_MARGIN_DB
     assert d["dsdRate"].choices == T.DSD_RATES and d["rate"].choices == files.PCM_RATES
@@ -142,7 +142,7 @@ def test_the_measurement_tables_are_unchanged():
 def test_bad_values_are_refused():
     s = ST.defaults()
     for bad in ({"rate": 32000}, {"rate": "44.1k"}, {"format": "MQA"}, {"bits": 32}, {"dsdRate": 2800000}, {"transport": "Native"},
-                {"seed": 1.5}, {"seed": -1}, {"level": 1.0}, {"readS": 0.1}, {"notchQ": 2.0}, {"source": "Bluetooth"}):
+                {"seed": 1.5}, {"seed": -1}, {"level": 1.0}, {"acquisitionS": 0.1}, {"notchQ": 2.0}, {"source": "Bluetooth"}):
         with pytest.raises(ST.SettingsError) as e:
             ST.validate_patch(s, {"dac": bad})
         assert e.value.group == "dac" and e.value.key == next(iter(bad)), bad

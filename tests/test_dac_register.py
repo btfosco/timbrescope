@@ -33,7 +33,7 @@ from conftest import run_native_dir  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 NEW = ("dac", "nmod", "oob", "lowlevel", "jtest")
 # a digital run kept short: the quick path checks, the shortest readings the settings allow
-DIGITAL = {"source": "Audio device", "checks": "Rate, level and continuity", "readS": 0.3}
+DIGITAL = {"source": "Audio device", "checks": "Rate, level and continuity", "acquisitionS": 0.3}
 QUICK = {"tvf": {"pts": "1"}, "xtalk": {"pts": "1"}, "trend": {"duration": 3.0}}
 WAV_LEAST = 44 + 8 * 1024                            # a WAV's header and 8 KB of samples at least
 
@@ -120,7 +120,7 @@ def test_the_tables_list_the_same_keys_the_dac_ones_after_the_others():
 
 def test_every_run_field_of_the_dac_group_marks_a_digital_run_and_only_the_source_an_analogue_one():
     run_fields = [k for k, f in ST.SCHEMA["dac"].items() if f.kind == "run"]
-    assert "seed" in run_fields and "capture" in run_fields and "readS" in run_fields
+    assert "seed" in run_fields and "capture" in run_fields and "acquisitionS" in run_fields
     for m in ST.DAC_CAPABLE + ST.DAC_ONLY:
         keys = ST.SHARED_RUN_KEYS[m]
         if m != "dac":                               # the dac measurement's own group is its own
@@ -135,10 +135,10 @@ def test_every_run_field_of_the_dac_group_marks_a_digital_run_and_only_the_sourc
     s["dac"]["source"] = "Audio device"
     assert {(x["group"], x["key"]) for x in ST.changes("thd", s, was)["run"]} == {("dac", "seed"), ("dac", "source")}
     digital = json.loads(json.dumps(s))
-    s["dac"]["readS"] = 2.0
-    assert [(x["group"], x["key"]) for x in ST.changes("noise", s, digital)["run"]] == [("dac", "readS")]
-    assert [(x["group"], x["key"]) for x in ST.changes("nmod", s, digital)["run"]] == [("dac", "readS")]
-    assert [(x["group"], x["key"]) for x in ST.changes("dac", s, digital)["run"]] == [("dac", "readS")]   # once
+    s["dac"]["acquisitionS"] = 2.0
+    assert [(x["group"], x["key"]) for x in ST.changes("noise", s, digital)["run"]] == [("dac", "acquisitionS")]
+    assert [(x["group"], x["key"]) for x in ST.changes("nmod", s, digital)["run"]] == [("dac", "acquisitionS")]
+    assert [(x["group"], x["key"]) for x in ST.changes("dac", s, digital)["run"]] == [("dac", "acquisitionS")]   # once
 
 
 def test_needs_tone_and_the_level_played_for_every_digital_run():

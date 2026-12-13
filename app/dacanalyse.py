@@ -436,7 +436,7 @@ def _sent(spec: _M.SignalSpec, entry: Dict[str, Any], fs: int, route: str = "") 
         if secs is not None:
             return _R.render(spec, seconds=secs)
         plan = (entry.get("meta") or {}).get("plan") or {}
-        seconds = float(plan.get("seconds") or _T.READ_S_DEFAULT)
+        seconds = float(plan.get("seconds") or _T.ACQUISITION_S_DEFAULT)
         ranges = str(plan.get("ranges") or "two")
         if route.strip().lower().startswith("test files"):
             from dac.sink import files as _FILES

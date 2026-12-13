@@ -170,7 +170,7 @@ def test_a_dac_level_and_distortion_s_column_speaks_of_the_dac_page_s_readings_a
     try:
         c = Client(api_file=tmp_path / "api.json")
         c.new_project("DAC", dut="none")
-        c.set(dac={"source": "Test files", "player": "This computer", "readS": 0.25})
+        c.set(dac={"source": "Test files", "player": "This computer", "acquisitionS": 0.25})
         st = ctl.state()
         st["view"]["page"] = "thd"
         col = window_js(tmp_path, "return QA.panels('thd');", st, c.schema(), {})

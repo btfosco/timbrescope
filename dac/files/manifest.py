@@ -190,7 +190,7 @@ class Manifest:
 
     def to_json(self) -> Dict[str, Any]:
         return {"version": int(self.version), "made": self.made, "header": _M._plain(self.header),
-                "readS": float(_T.READ_S_DEFAULT), "files": [f.to_json() for f in self.files]}
+                "acquisitionS": float(_T.ACQUISITION_S_DEFAULT), "files": [f.to_json() for f in self.files]}
 
     @staticmethod
     def from_json(d: Dict[str, Any]) -> "Manifest":

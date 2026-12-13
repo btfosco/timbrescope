@@ -61,7 +61,7 @@ __all__ = [
     "Plan", "Analyzer", "Runner", "Stopped", "InputOver", "analyse_part", "record_frames", "reading_periods",
     "STEADY_BLOCK_S", "STEADY_MIN_CYCLES", "STEADY_GIVE_UP_S", "PROBE_S", "MAX_FRAMES", "PILOT_GUARD_S",
     "PILOT_FADE_S", "PILOT_TRIM_S", "PILOT_ENV_BLOCK_S", "PILOT_ENV_WIDE_S", "PILOT_TAIL_S", "ALIGN_MOST_S", "ALIGN_MAX_S",
-    "ALIGN_SIGN_TIE", "DSD_WAIT_S", "DSD_SPARE_S", "RANGES", "READ_S_MOST", "PILOT_DOWN_MOST_DB", "NOT_YET_CODES",
+    "ALIGN_SIGN_TIE", "DSD_WAIT_S", "DSD_SPARE_S", "RANGES", "ACQUISITION_S_MOST", "PILOT_DOWN_MOST_DB", "NOT_YET_CODES",
     "SETTLE_S", "SETTLE_MOST_S",
 ]
 
@@ -81,11 +81,11 @@ NOT_YET_CODES = ("no_strong_line", "fit_failed")
 # [design 7.2 item 1]: the shortest probe that reads the peak for the range when there is no tone to wait for.
 PROBE_S = 0.1
 # The longest record asked of the analyzer in one acquisition, frames: enough for the longest reading a plan may ask (a
-# measurement's readS, READ_S_MOST) with the margins of [design 8.2] at 384 kHz capture, the highest rate
+# measurement's acquisitionS, ACQUISITION_S_MOST) with the margins of [design 8.2] at 384 kHz capture, the highest rate
 # ([design 8.2 "Speed"] names a 60 s record at 384 kHz). A capture that needs more is refused with the longest reading
 # allowed, never shortened. Whether the analyzer's driver takes this much in one acquisition is to be confirmed at the
 # bench.
-READ_S_MOST = 60.0
+ACQUISITION_S_MOST = 60.0
 MAX_FRAMES = 1 << 25
 # [design 8.5], pilots: the signal is read only this far inside its own span, clear of each pilot's edge and the
 # filter's ringing there; each pilot fades in and out over PILOT_FADE_S (so its ends are no clicks); a pilot is timed
@@ -163,7 +163,7 @@ class Plan:
     the first range again [design 7.2]) and whether pilots time the clock [design 8.5]."""
     name: str
     spec: _M.SignalSpec
-    seconds: float = _T.READ_S_DEFAULT
+    seconds: float = _T.ACQUISITION_S_DEFAULT
     ranges: str = "two"
     pilots: bool = False
 
@@ -686,7 +686,7 @@ class Runner:
         return self._sent[key]
 
     def _dsd_default(self) -> float:
-        return _T.READ_S_DEFAULT + DSD_SPARE_S + DSD_WAIT_S
+        return _T.ACQUISITION_S_DEFAULT + DSD_SPARE_S + DSD_WAIT_S
 
     # -- plumbing
     def _say(self, k: int, n: int, words: str) -> None:

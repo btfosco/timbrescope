@@ -111,7 +111,7 @@ def make(tmp: Path) -> dict:
         c.patch_settings({"limits": {"on": False}})
         clipped(tmp / "clip", save)
         # 0.6.0 had no wait for the input to settle: the run made today is made as that one was, without it
-        c.patch_settings({"dac": {"source": "Audio device", "checks": "Rate, level and continuity", "readS": 0.25,
+        c.patch_settings({"dac": {"source": "Audio device", "checks": "Rate, level and continuity", "acquisitionS": 0.25,
                                   "settleS": 0}})
         c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="the fixture maker")
         run(c, "dac")

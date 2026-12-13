@@ -126,7 +126,7 @@
     return d.source === 'Audio device' || (d.source === 'Test files' && d.format !== 'DSD' && d.player !== 'I play them') ? Math.max(0, +d.settleS || 0) : 0;
   };
   QA.dacPartS = (S) => {
-    const d = (S || QA.settings()).dac || {}, w = QA.dacWait(S), r = +d.readS || 1.4;
+    const d = (S || QA.settings()).dac || {}, w = QA.dacWait(S), r = +d.acquisitionS || 1.4;
     return d.source === 'Test files' ? 0.1 + 2.3 + Math.max(0.25, w) + r + 1.4 : w + r + 0.5;
   };
   // (with: the settings of a step about to run, over the page's: a recipe's prompt gives them)
@@ -344,7 +344,7 @@
       const dacIns = 'IN L, R ' + (w.in === 'balanced' ? 'balanced' : 'unbalanced') + (+S.path.extL || +S.path.extR ? ' behind ' + sg(Math.min(+S.path.extL || 0, +S.path.extR || 0), 0) + ' dB' : '');
       // (the DAC's outputs named as the DAC's: on a row of their own under the computer's, "its" would read as the computer's;
       // the wait for the input to settle said where it acts on files: those this computer plays, PCM, above nought)
-      return [from, 'the DAC’s ' + String(d.output || 'Unbalanced').toLowerCase() + ' outputs', dacIns, 'captured at ' + QA.hzShort(+d.capture) + ', ' + QA.sig(+d.readS) + ' s a reading' + (d.source === 'Test files' && QA.dacWait(S) > 0 ? ' after ' + QA.sig(QA.dacWait(S)) + ' s to settle' : '')];
+      return [from, 'the DAC’s ' + String(d.output || 'Unbalanced').toLowerCase() + ' outputs', dacIns, 'captured at ' + QA.hzShort(+d.capture) + ', ' + QA.sig(+d.acquisitionS) + ' s a reading' + (d.source === 'Test files' && QA.dacWait(S) > 0 ? ' after ' + QA.sig(QA.dacWait(S)) + ' s to settle' : '')];
     }
     // a page that only listens says what for (an outside source's tones, a switch's pop), as the hookup sheet does
     const quiet = QA.needsTone(page) ? '' : QA.playText(page), listens = /^nothing: (it listens .*)$/.exec(quiet);

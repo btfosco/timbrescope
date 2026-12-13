@@ -249,7 +249,7 @@ def dac(tmp: Path, store: str) -> None:
             assert j["state"] == "done", j
         c.patch_settings({"analyzer": {"rate": 48000}})
         c.new_project("DAC, test files", {"dut": "none"})
-        c.patch_settings({"path": {"mode": "Unbalanced"}, "dac": {"source": "Test files", "checks": "Rate, level and continuity", "readS": 0.25},
+        c.patch_settings({"path": {"mode": "Unbalanced"}, "dac": {"source": "Test files", "checks": "Rate, level and continuity", "acquisitionS": 0.25},
                           "trend": {"duration": 8.0, "every": 0}})
         c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="the fixture maker")
         if store == "dx":

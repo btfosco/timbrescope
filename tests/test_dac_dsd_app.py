@@ -145,7 +145,7 @@ def test_a_dsd_thd_run_end_to_end_in_demo(native, tmp_path, monkeypatch):
     quick settings (a 0.25 s reading, 48 kHz capture, a shorter wait for the stream's lead)."""
     from app import dacanalyse as DA
     monkeypatch.setattr(RUN, "DSD_WAIT_S", 1.0)
-    s = _settings(readS=0.25)
+    s = _settings(acquisitionS=0.25)
     raw, res = _demo(tmp_path, "thd", s)
     assert [p["name"] for p in raw.meta["parts"]] == ["dsd:t0", "dsd:t20", "dsd:t60", "dsd:pol", "pcm:t0"]
     d = res["dac"]
@@ -177,7 +177,7 @@ def test_the_dsd_device_check_end_to_end_with_an_earlier_rate(native, tmp_path, 
     (dsd:t60 is played) and the earlier rate the controller gathered, and the modulator dither as set is recorded as
     not applied."""
     monkeypatch.setattr(RUN, "DSD_WAIT_S", 1.0)
-    s = _settings(readS=0.25, modDither="Off")
+    s = _settings(acquisitionS=0.25, modDither="Off")
     earlier = {"5644800": {"dynamicRange": {"L": 119.0, "R": 118.0}, "thdn": {"L": -105.0, "R": -104.0}}}
     raw, res = _demo(tmp_path, "dac", s, dac_dsd_rates=earlier)
     assert "dsd:t60" in [p["name"] for p in raw.meta["parts"]] and raw.meta["dsdRates"] == earlier

@@ -105,7 +105,7 @@ def kept(tmp_path_factory, native_dir):
         c.patch_settings({"analyzer": {"settle": 0.1}, "session": {"dut": "device", "device": "A DAC"}, "limits": {"on": True}})
         c.connect()
         c.patch_settings({"dac": {"source": "Audio device", "device": SLOW, "checks": "Rate, level and continuity",
-                                  "readS": 0.25}})
+                                  "acquisitionS": 0.25}})
         c.patch_settings(WHAT)
         c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="the test")
         runs = {m: through(c, m) for m in ("dac",) + tuple(m for m in ST.DAC_ONLY if m != "dac")}     # the check first

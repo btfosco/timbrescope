@@ -246,7 +246,7 @@ def test_the_refusal_without_the_sheets_confirmation_says_where_to_get_it(ctl):
 # ---- the test-file route: a caller's own files are never deleted or written over ----------------------------------
 
 def _testfile_settings(c):
-    c.patch_settings({"dac": {"readS": 0.25, "zero": "Dither alone (AES17)"}})
+    c.patch_settings({"dac": {"acquisitionS": 0.25, "zero": "Dither alone (AES17)"}})
 
 
 def test_the_route_refuses_a_folder_with_someone_elses_manifest_and_deletes_nothing(ctl, tmp_path):

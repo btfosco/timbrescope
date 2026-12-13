@@ -42,7 +42,7 @@ WORDS = ("confirmed", "not shown", "cannot tell", "failed")
 STANDING_SAID = {"verified": "verified", "interval": "between", "bound": "a bound", "limited by the analyzer": "limited by the analyzer",
                  "limited by the test signal": "limited by the test signal", "not judged": "not judged"}
 # quick settings for each DAC page (as tests/test_api_audit.py's QUICK has them, the reading at its shortest)
-QUICK_DAC = {"source": "Audio device", "checks": "Rate, level and continuity", "readS": 0.25}
+QUICK_DAC = {"source": "Audio device", "checks": "Rate, level and continuity", "acquisitionS": 0.25}
 QUICK = {"nmod": {"what": "Signal modulation (6.4.4)"}, "oob": {"what": "Out-of-band noise"}, "lowlevel": {"what": "Low-level tone"},
          "jtest": {"bits": 24}}
 MORE_KINDS = ("peaks_products", "peaks_line", "pair_on_image")       # readings shown beside the headline (tiles.js DAC_MORE)

@@ -34,7 +34,7 @@ def _setup(ctl, monkeypatch, keep, factory, tries=1):
                                                           "channels": {"L": {}, "R": {}}})
     if factory is not None:
         monkeypatch.setattr(DS, "file_player", lambda s, qa, folder=None, sim_dac=None: factory(sim_dac, qa))
-    ctl.patch_settings({"dac": {"source": "Test files", "readS": 0.3, "zero": "Dither alone (AES17)"},
+    ctl.patch_settings({"dac": {"source": "Test files", "acquisitionS": 0.3, "zero": "Dither alone (AES17)"},
                         "analyzer": {"rate": 192000}})
     checked(ctl)
     confirm(ctl)

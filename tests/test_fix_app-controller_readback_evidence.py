@@ -45,7 +45,7 @@ def _watch(monkeypatch, seen, readback):
 
 def test_a_read_back_that_cannot_be_had_refuses_the_next_play(tmp_path, monkeypatch):
     fake, qa = _analyzer()
-    s = _settings(source="Audio device", device=SLOW, readS=0.3, zero="Dither alone (AES17)")
+    s = _settings(source="Audio device", device=SLOW, acquisitionS=0.3, zero="Dither alone (AES17)")
     assert len(DS.plans("noise", s)) > 1
     seen = {}
 
@@ -63,7 +63,7 @@ def test_a_read_back_that_cannot_be_had_refuses_the_next_play(tmp_path, monkeypa
 
 def test_the_read_back_recorded_at_the_start_is_the_one_judged(tmp_path, monkeypatch):
     fake, qa = _analyzer()
-    s = _settings(source="Audio device", device=SLOW, readS=0.3, zero="Dither alone (AES17)")
+    s = _settings(source="Audio device", device=SLOW, acquisitionS=0.3, zero="Dither alone (AES17)")
     seen = {}
 
     def readback(seen, real):

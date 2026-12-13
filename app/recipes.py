@@ -668,7 +668,7 @@ def check(recipe: Any) -> dict:
             raise RecipeError(f"{where}: no measurement {m!r}: " + ", ".join(ST.MEASUREMENTS), i, "meas")
         if m == "imp":
             raise RecipeError(f"{where}: Impedance needs the jig in place of a device: it runs on its own", i, "meas")
-        settings = st.get("settings") or {}
+        settings = ST.renamed_keys(st.get("settings") or {})       # (a recipe file of an earlier version: today's keys)
         if not isinstance(settings, dict):
             raise RecipeError(f"{where}: settings is an object of groups: {{\"{m}\": {{...}}}}", i, "settings")
         for g, kv in settings.items():

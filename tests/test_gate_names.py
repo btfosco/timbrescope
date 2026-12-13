@@ -85,7 +85,7 @@ def _native_dir(tmp_path_factory):
 
 def _settings():
     s = ST.defaults()
-    s["dac"].update(source="Audio device", device="sim-test", capture=FS, readS=SECONDS)
+    s["dac"].update(source="Audio device", device="sim-test", capture=FS, acquisitionS=SECONDS)
     return s
 
 
@@ -96,7 +96,7 @@ def _demo(case):
         need_native("the compiled DSD modulator")
     s = ST.defaults()
     s["dac"].update(format=fmt, source="Audio device", device="sim-dsd" if fmt == "DSD" else "sim-sharp-filter",
-                    capture=fs, readS=DEMO_READ_S)
+                    capture=fs, acquisitionS=DEMO_READ_S)
     s[meas].update(group)
     s["noise"]["mains"] = 50
     every = DS.plans

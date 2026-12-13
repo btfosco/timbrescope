@@ -27,7 +27,7 @@ def _native_dir(monkeypatch, tmp_path_factory):
 def test_dac_quick_checks_through_a_simulated_audio_device(tmp_path):
     fake, qa = _analyzer()
     # the slow filter passes the rate-check tone (50 Hz under half the rate [design 5.3]) that a sharp one removes
-    s = _settings(source="Audio device", device=SLOW, checks="Rate, level and continuity", readS=0.3,
+    s = _settings(source="Audio device", device=SLOW, checks="Rate, level and continuity", acquisitionS=0.3,
                   zero="Dither alone (AES17)", rate=44100)
     said = []
     ctx = _ctx(qa, s, tmp_path, progress=lambda k, n, w: said.append(w))
@@ -82,7 +82,7 @@ def test_dac_quick_checks_through_a_simulated_audio_device(tmp_path):
 
 def test_thd_with_an_audio_device_takes_t1_on_two_ranges(tmp_path):
     fake, qa = _analyzer()
-    s = _settings(source="Audio device", device=SLOW, readS=0.3, checks="Rate, level and continuity")   # no K4 parts
+    s = _settings(source="Audio device", device=SLOW, acquisitionS=0.3, checks="Rate, level and continuity")   # no K4 parts
     raw = DS.acquire(_ctx(qa, s, tmp_path), "thd")
     rows = {r["name"]: r for r in raw.meta["parts"]}
     assert set(rows) == {"t1", "t0", "t20", "t60", "t90", "pol:two-tone", "pol:burst"}

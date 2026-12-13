@@ -38,7 +38,7 @@ from conftest import char_confirm  # noqa: E402
 SHARP, SLOW, DSD = "sim-sharp-filter", "sim-slow-filter", "sim-dsd"
 SLOW_DEV, SLOW_SIM = next((dev, make()) for dev, make in DEMO_DACS if dev.id == SLOW)
 BY = "the DAC API test, at the bench"
-QUICK_CHECK = {"source": "Audio device", "device": SLOW, "checks": "Rate, level and continuity", "readS": 0.25}
+QUICK_CHECK = {"source": "Audio device", "device": SLOW, "checks": "Rate, level and continuity", "acquisitionS": 0.25}
 
 
 @pytest.fixture(autouse=True)
@@ -197,7 +197,7 @@ def test_a_kept_restore_record_is_dismissed_but_never_one_another_session_holds(
 
 def test_test_files_and_their_manifest_are_written_into_the_folder_asked(app, monkeypatch):
     c, ctl, srv, tmp = app
-    c.set(dac={"source": "Test files", "readS": 0.25, "zero": "Dither alone (AES17)"})
+    c.set(dac={"source": "Test files", "acquisitionS": 0.25, "zero": "Dither alone (AES17)"})
     folder = tmp / "files"
     out = c.dac_testfiles(str(folder), ["noise"])
     names = [f["name"] for f in out["files"]]
@@ -408,7 +408,7 @@ def test_the_command_line_has_each_dac_command(app, monkeypatch, capsys, tmp_pat
     assert code == 1 and out["error"]["code"] == "confirm_needed"
     code, out = run("characterisation")
     assert code == 0 and out["figures"] is None and out["steps"]
-    c.set(dac={"source": "Test files", "readS": 0.25})
+    c.set(dac={"source": "Test files", "acquisitionS": 0.25})
     code, out = run("dac-testfiles", "--path", str(tmp_path / "cli"), "--measurement", "noise", "--measurement", "thd")
     assert code == 0 and out["measurements"] == ["noise", "thd"] and (tmp_path / "cli" / "manifest.json").is_file()
     code, out = run("dac-release")

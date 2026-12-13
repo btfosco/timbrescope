@@ -173,7 +173,7 @@ def test_readings_on_the_normal_range_sequence_lie_in_the_settled_signal(tmp_pat
     level not known the header is recorded on the highest range and every reading is a further record."""
     from tests.test_dac_file_player import _analyzer as mk
     fake, qa = mk(settle_s=settle, gap_s=0.1, settling=True)
-    s = _settings(readS=0.5)
+    s = _settings(acquisitionS=0.5)
     plan = _plans_as_planned(monkeypatch, "thd", ("t60",), s)[0]
     assert plan.ranges == "two"
     ctx = _ctx(qa, s, tmp_path)
@@ -197,7 +197,7 @@ def test_a_reading_whose_header_ended_late_is_not_taken_from_the_header_idle(tmp
     range lies in the signal, not in the half second of dither after the symbols."""
     from tests.test_dac_file_player import _analyzer as mk
     fake, qa = mk(settle_s=0.3, gap_s=0.1, settling=True)
-    s = _settings(readS=0.5)
+    s = _settings(acquisitionS=0.5)
     _plans_as_planned(monkeypatch, "thd", ("t60",), s)
     monkeypatch.setattr(DS, "PLAY_AFTER_S", 0.6)          # the player sounds late in the span's allowance
     ctx = _ctx(qa, s, tmp_path)
@@ -229,7 +229,7 @@ def _check_run(tmp_path, monkeypatch, gone, levels=None):
     """A DAC check of t20 and the ladder alone, the parts in `gone` never heard; analysed."""
     from app import dacanalyse as DA
     fake, qa = _analyzer()
-    s = _settings(readS=0.3)
+    s = _settings(acquisitionS=0.3)
     names = ("t20",) + tuple(f"ladder:{x:g}" for x in DS.LADDER_DBFS)
     _plans_as_planned(monkeypatch, "dac", names, s)
     monkeypatch.setattr(DS, "LEAD_INS", (("", 0.0),))
@@ -409,7 +409,7 @@ def test_readings_over_time_keep_their_step_when_the_program_plays(tmp_path, mon
     """[AES17 6.2.5]: the trend's readings are taken their step apart, first frame to first frame, as the plan has
     them, not one straight after the other."""
     fake, qa = _analyzer()
-    s = _settings(readS=0.3)
+    s = _settings(acquisitionS=0.3)
     s["trend"].update(by="Time", duration=30.0, every=10)
     ps = DS.plans("trend", s)
     step = DS._stab(s, 0.3).step_s
@@ -569,7 +569,7 @@ def test_a_player_that_stops_during_the_range_up_has_the_part_played_again(tmp_p
     reading one range up is recorded (an error, or its own early end): that record is never kept as a reading; the
     part is played again."""
     fake, qa = _analyzer()
-    s = _settings(readS=0.5)
+    s = _settings(acquisitionS=0.5)
     _plans_as_planned(monkeypatch, "thd", ("t60",), s)
     sim = _dac()
     fake.source = sim
@@ -632,7 +632,7 @@ def test_with_no_notice_of_its_start_a_record_places_no_reading_by_estimate(tmp_
     fake = Silent(realtime=False, seed=5)
     qa = QA403(fake, sample_rate=48000, settle_s=0.02, relock_s=0.0)
     qa.connect()
-    s = _settings(readS=0.5, player="I play them")
+    s = _settings(acquisitionS=0.5, player="I play them")
     _plans_as_planned(monkeypatch, "thd", ("t60",), s)
     folder = tmp_path / "files"
     player = DS.demo_player(folder, _dac(), qa=qa, stop_first=True)
@@ -648,7 +648,7 @@ def test_the_closing_pilot_is_looked_for_in_its_own_interval_alone(tmp_path, mon
     """A part between pilots whose own body is a 997 Hz tone (t20, at the pilot's level), its closing pilot muted: the
     body is never taken for the closing pilot; the part has no pilots' fit, and says why."""
     fake, qa = _analyzer()
-    s = _settings(readS=0.3)
+    s = _settings(acquisitionS=0.3)
     by = {p.name: p for p in DS.plans("thd", s)}
     monkeypatch.setattr(DS, "plans", lambda meas, s, l1_dbfs=None, **kw: [
         Plan("t20", by["t20"].spec, seconds=0.3, ranges="one", pilots=True)])
@@ -693,7 +693,7 @@ def test_a_parts_time_is_its_readings_own_first_frame_whatever_the_waits_after_i
     up and the first again (1.5 s each here) never move it. The truth is where the simulated DAC played the frame."""
     from tests.test_dac_file_player import _analyzer as mk
     fake, qa = mk(settle_s=1.5, gap_s=0.1, settling=True)
-    s = _settings(readS=0.5)
+    s = _settings(acquisitionS=0.5)
     by = {p.name: p for p in DS.plans("thd", s)}
     monkeypatch.setattr(DS, "plans", lambda meas, s, l1_dbfs=None, **kw: [
         Plan("t60", by["t60"].spec, seconds=0.5, ranges="two"), Plan("t0", by["t0"].spec, seconds=0.5, ranges="one")])

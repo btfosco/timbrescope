@@ -95,7 +95,7 @@ def test_a_dac_stream_past_the_inputs_limit_stops_at_once_and_withdraws_the_hook
         finally:
             del ctx.sink.play
     monkeypatch.setitem(E.ACQUIRE, "noise", acquire)
-    ctl.patch_settings({"dac": {"source": "Audio device", "device": SLOW, "readS": 0.25}})
+    ctl.patch_settings({"dac": {"source": "Audio device", "device": SLOW, "acquisitionS": 0.25}})
     _checked(ctl)
     _confirm(ctl)
     j = _wait(ctl, ctl.run("noise", show=False)["id"])
@@ -115,7 +115,7 @@ def test_a_test_file_past_the_inputs_limit_stops_before_another_file_is_asked_fo
         return made
     monkeypatch.setattr(PR, "DEMO_DACS", [(dev, loud(mk)) for dev, mk in PR.DEMO_DACS])
     # the person plays the files: asked for file by file (the demo's player stands in for them)
-    ctl.patch_settings({"dac": {"source": "Test files", "player": "I play them", "readS": 0.25},
+    ctl.patch_settings({"dac": {"source": "Test files", "player": "I play them", "acquisitionS": 0.25},
                         "analyzer": {"rate": 192000}})
     _checked(ctl)
     _confirm(ctl)
@@ -149,7 +149,7 @@ def test_a_test_file_the_program_plays_past_the_inputs_limit_stops_the_player_an
         return stop(self)
     monkeypatch.setattr(DP.SimulatedPlayer, "play", counted)
     monkeypatch.setattr(DP.SimulatedPlayer, "stop", stopped)
-    ctl.patch_settings({"dac": {"source": "Test files", "readS": 0.25}, "analyzer": {"rate": 192000}})
+    ctl.patch_settings({"dac": {"source": "Test files", "acquisitionS": 0.25}, "analyzer": {"rate": 192000}})
     _checked(ctl)
     _confirm(ctl)
     j = _wait(ctl, ctl.run("noise", show=False)["id"])

@@ -37,7 +37,7 @@ def test_a_check_only_recipe_over_pcm_and_dsd_asks_for_the_dsd_hookup_before_dsd
     played: list = []
     _short(monkeypatch, played)
     ctl.patch_settings({"session": {"dut": "device", "device": "A DAC"}})
-    digital(ctl, device=DSD_DAC, rate=44100, bits=16, readS=0.25, formats="44.1k/16, 48k/24, DSD64")
+    digital(ctl, device=DSD_DAC, rate=44100, bits=16, acquisitionS=0.25, formats="44.1k/16, 48k/24, DSD64")
     ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="test")
     pcm_key = ctl.hookup_info()["key"]
     assert "|PCM|" in pcm_key
@@ -81,7 +81,7 @@ def test_a_recipe_over_pcm_and_dsd_is_taken_with_the_dsd_hookup_confirmed_first(
     played: list = []
     _short(monkeypatch, played)
     ctl.patch_settings({"session": {"dut": "device", "device": "A DAC"}})
-    digital(ctl, device=DSD_DAC, format="DSD", readS=0.25, formats="44.1k/16, DSD64")
+    digital(ctl, device=DSD_DAC, format="DSD", acquisitionS=0.25, formats="44.1k/16, DSD64")
     ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="test")
     rid = ctl.save_recipe({"name": "Check each format", "session": {"dut": "device"}, "everyFormat": True,
                            "steps": [{"meas": "dac", "name": "DAC check"}]}, None, "replace")["id"]
@@ -133,7 +133,7 @@ def test_the_device_is_not_opened_in_pcm_before_the_pcm_hookup_is_confirmed(ctl,
     played: list = []
     _short(monkeypatch, played)
     ctl.patch_settings({"session": {"dut": "device", "device": "A DAC"}})
-    digital(ctl, device=DSD_DAC, format="DSD", readS=0.25, formats="44.1k/16, DSD64")
+    digital(ctl, device=DSD_DAC, format="DSD", acquisitionS=0.25, formats="44.1k/16, DSD64")
     ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="test")
     opened = _opened(monkeypatch)
     rid = ctl.save_recipe({"name": "Check each format", "session": {"dut": "device"}, "everyFormat": True,
@@ -155,7 +155,7 @@ def test_the_device_is_not_opened_in_dsd_before_the_dsd_hookup_is_confirmed(ctl,
     played: list = []
     _short(monkeypatch, played)
     ctl.patch_settings({"session": {"dut": "device", "device": "A DAC"}})
-    digital(ctl, device=DSD_DAC, rate=44100, bits=16, readS=0.25, formats="DSD64, 44.1k/16")
+    digital(ctl, device=DSD_DAC, rate=44100, bits=16, acquisitionS=0.25, formats="DSD64, 44.1k/16")
     ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="test")
     opened = _opened(monkeypatch)
     rid = ctl.save_recipe({"name": "Check each format", "session": {"dut": "device"}, "everyFormat": True,

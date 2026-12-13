@@ -25,7 +25,7 @@ def _native_dir(monkeypatch, tmp_path_factory):
 def _run(tmp_path, duration, every, read_s=0.3):
     s = ST.defaults()
     d = dict(s.get("dac") or {})
-    d.update(source="Audio device", device="sim-sharp-filter", readS=read_s, rate=48000, bits=24, capture=48000,
+    d.update(source="Audio device", device="sim-sharp-filter", acquisitionS=read_s, rate=48000, bits=24, capture=48000,
              format="PCM")
     s["dac"] = d
     s["noise"]["mains"] = 50

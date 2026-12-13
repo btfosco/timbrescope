@@ -422,9 +422,9 @@ def test_record_frames_is_the_reading_and_its_margins_in_whole_chunks():
         reach = R.kernel_table(fs, R.grid_rate(RATE, fs)).reach
         need = 2 * fs + R.margin_frames(fs, reach, 0.0, 1500.0, 2 * fs)
         assert need <= n < need + 2048
-    # [design 8.2 "Speed"] names a 60 s record at 384 kHz, the longest readS: never cut short
+    # [design 8.2 "Speed"] names a 60 s record at 384 kHz, the longest acquisitionS: never cut short
     tone = signals.make(_sine(1000.0))
-    for secs, fs in ((30.0, 384000), (44.0, 192000), (RUN.READ_S_MOST, 192000), (RUN.READ_S_MOST, 384000)):
+    for secs, fs in ((30.0, 384000), (44.0, 192000), (RUN.ACQUISITION_S_MOST, 192000), (RUN.ACQUISITION_S_MOST, 384000)):
         n = RUN.record_frames(secs, tone, fs)
         reach = R.kernel_table(fs, R.grid_rate(RATE, fs)).reach
         assert n >= secs * fs + R.margin_frames(fs, reach, 0.0, 1500.0, int(secs * fs)), (secs, fs)
@@ -455,5 +455,5 @@ def test_plan_refuses_nonsense():
     with pytest.raises(ValueError):
         RUN.Plan("x", _sine(), seconds=0.0)
     p = RUN.Plan("x", _sine())
-    assert p.seconds == T.READ_S_DEFAULT and p.to_json()["ranges"] == "two"
+    assert p.seconds == T.ACQUISITION_S_DEFAULT and p.to_json()["ranges"] == "two"
     assert isinstance(QA403(FakeAnalyzer()), RUN.Analyzer)

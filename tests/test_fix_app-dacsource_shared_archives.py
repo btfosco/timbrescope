@@ -56,7 +56,7 @@ def _legacy(st):
 def test_a_new_test_file_capture_keeps_the_layout_and_not_the_folder(tmp_path):
     s = ST.defaults()
     d = dict(s.get("dac") or {})
-    d.update(source="Test files", readS=0.3, zero="Dither alone (AES17)", rate=48000, bits=24, capture=48000)
+    d.update(source="Test files", acquisitionS=0.3, zero="Dither alone (AES17)", rate=48000, bits=24, capture=48000)
     s["dac"] = d
     s["noise"]["mains"] = 50
     fake = FakeAnalyzer(realtime=False, seed=5)

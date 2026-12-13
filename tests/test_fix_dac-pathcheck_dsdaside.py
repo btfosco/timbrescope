@@ -33,7 +33,7 @@ def oob(native, tmp_path_factory):
     mp = pytest.MonkeyPatch()
     mp.setattr(RUN, "DSD_WAIT_S", 1.0)
     try:
-        raw, res = _demo(tmp_path_factory.mktemp("oob"), "oob", _settings(readS=0.25))
+        raw, res = _demo(tmp_path_factory.mktemp("oob"), "oob", _settings(acquisitionS=0.25))
     finally:
         mp.undo()
     return raw, res

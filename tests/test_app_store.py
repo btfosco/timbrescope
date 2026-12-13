@@ -438,7 +438,7 @@ def digital_runs(tmp_path_factory):
         c.new_project("Digital runs")
         c.patch_settings({"analyzer": {"settle": 0.1}, "session": {"dut": "device", "device": "A DAC"}})
         c.connect()
-        c.patch_settings({"dac": {"source": "Audio device", "device": "sim-slow-filter", "readS": 0.25}})
+        c.patch_settings({"dac": {"source": "Audio device", "device": "sim-slow-filter", "acquisitionS": 0.25}})
         res = {"summary": "", "checks": [], "channels": {"L": {}, "R": {}},
                "dac": {"record": {"l1Dbfs": -0.5, "l2V": 1.99, "l2VByChannel": {"L": 1.99, "R": 1.99}}, "paths": [],
                        "sentence": "", "l1Dbfs": -0.5, "l2V": 1.99}}

@@ -537,6 +537,15 @@ while one runs, and the quarter of an hour counts from when a try can first be m
 - `PATCH /api/v1/settings` `{group: {key: value, ...}, ...}`: change any number at once. The whole patch is checked
   first (types, ranges, the ceiling, From below To, frequencies below the Nyquist limit) and applies all or nothing.
   Returns `{settings, changes, liveStopped, stamps}`; a bad value gives `400 invalid_setting` with `group` and `key`.
+  Since 0.23.0 the setting the window calls "Acquisition length" (the stretch of recording analysed for one reading of a
+  DAC run, "Each reading lasts" before) is `dac.acquisitionS`; it was `dac.readS`. A patch that still sends `dac.readS`
+  is taken as `dac.acquisitionS`, and the reply then carries `notes` saying so; `GET /settings`, `GET /schema` and
+  everything the app writes carry the new key only. A project, a preset, a recipe file, a run's record or a test-file
+  manifest written by an earlier version with `readS` is read as `acquisitionS` (the file is not rewritten). A script
+  written for 0.22.0 keeps working. Since 0.23.0 the window's names follow the industry's terms (docs/terminology.md):
+  a setting's `label` in the schema, and the words of what a run's presentation shows, may differ from 0.22.0's; no
+  other key, value or choice a program sends or reads has changed (a choice keeps its stored value, `Triangular`,
+  `468`, `Outside source`, whatever the window shows it as).
   Settings may be changed while a job runs: each measurement takes the settings as they stand when it starts. While a
   recipe runs, though, what its run was checked against before anything played stays as it stood: the Project page's
   rated output, its unit, the load the rating is into, the load on the device's output and what's connected
@@ -1877,7 +1886,7 @@ asked: `dac.player`; the app listens). The `dac` group holds the rest: `player` 
 default, or `DSDIFF`: the file DSD test files are written as, shown with the DSD rows), `dither` (`Triangular` or
 `Off`), `zero` (what digital silence is: dither alone, all-zero codes, or both), `profile`, `modDither` and `seed` (the
 DSD modulator and the dither's seed), `level` (dBFS), `bandEdge` (20 kHz), `capture` (the analyzer's capture rate for
-DAC work, 192 kHz; 384 kHz is refused while it is greyed out), `readS` (seconds a reading lasts), `settleS` (the least time, in
+DAC work, 192 kHz; 384 kHz is refused while it is greyed out), `acquisitionS` (seconds a reading lasts), `settleS` (the least time, in
 seconds, from a signal starting or the input range changing to a reading, 2 by default, 0 to 30, 0 for no wait; on the
 audio-device route the level last seen moving counts too, time already spent counting, and the record starts at least
 that long after, later by one acquisition's own overhead; on the test-file route with PCM played by `This computer`
@@ -2202,7 +2211,7 @@ long enough for every reading taken from one play of it with the wait before eac
 `settleS`; one written while `dac.player` is `I play them` has no wait. A file whose header isn't read is
 taken as the one asked for, by the manifest's order, and its part says so (`namedBy` `"user"`, `namedByWords`). `manifest.json` beside them, as the answer gives it:
 `{version, made, header: {pilotHz, pilotDbfs, pilotS, tonesHz, symbolS, symbols, idleS, rampS, numberBits, checkBits,
-seconds}, readS, files: [{number, name, path, digest, framesDigest, fileDigest, spec, seconds, fileSeconds, format,
+seconds}, acquisitionS, files: [{number, name, path, digest, framesDigest, fileDigest, spec, seconds, fileSeconds, format,
 container, rate, bits, signalBits, frames, headerFrames, signalAt, signalFrames, asSent, notes, closingPilotAt?,
 settleS?}]}` (`closingPilotAt` only in a file that has a closing pilot, `settleS` only in one written for a wait to
 settle), and the answer adds

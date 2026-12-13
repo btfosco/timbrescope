@@ -192,7 +192,7 @@ def dac(tmp: Path, store: str) -> None:
         src = ({"source": "Test files", "player": "This computer"} if store == "wc"
                else {"source": "Test files", "player": "I play them"} if store == "wp"
                else {"source": "Audio device", "device": "sim-dsd", "format": "DSD"} if store == "ws" else {"source": "Audio device"})
-        c.patch_settings({"dac": dict(src, checks="Rate, level and continuity", readS=0.25),
+        c.patch_settings({"dac": dict(src, checks="Rate, level and continuity", acquisitionS=0.25),
                           "trend": {"duration": 8.0, "every": 0}, "wf": {"duration": 8.0}, "pop": {"duration": 4.0}})
         for m in (DSD if store == "ws" else ("dac", "thd") if store == "wp" else DAC):
             _run(c, store, m, keep=store != "wp")
@@ -206,7 +206,7 @@ def dac(tmp: Path, store: str) -> None:
             # a built-in recipe run whole: its pauses (a step's ask, a reading to type) as the window is sent them
             NOW.update(store=store, page="recipes")
             c.new_project("DAC, a recipe", {"dut": "device", "device": "Sharp-filter DAC"})     # (a recipe is for a device)
-            c.patch_settings({"dac": dict(src, checks="Rate, level and continuity", readS=0.25)})
+            c.patch_settings({"dac": dict(src, checks="Rate, level and continuity", acquisitionS=0.25)})
             c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="the fixture maker")
             print("wc recipe:", _through(c, c.run_recipe("dac-quick"))["state"], flush=True)
     finally:

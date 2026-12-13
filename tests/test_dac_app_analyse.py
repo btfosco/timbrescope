@@ -127,7 +127,7 @@ def settings(**dac):
     s["noise"]["mains"] = 60
     s["dac"] = {"source": "Audio device", "device": DEV, "format": "PCM", "rate": RATE, "bits": 24,
                 "dither": "Triangular", "seed": 1, "level": -1.0, "bandEdge": 20000.0, "capture": 192000,
-                "readS": 1.0, "checks": "Rate, level and continuity", "fullScaleV": 0.0, "output": "Unbalanced",
+                "acquisitionS": 1.0, "checks": "Rate, level and continuity", "fullScaleV": 0.0, "output": "Unbalanced",
                 "control": "No volume control", "shows": "filter: sharp", "shownRate": "48 kHz",
                 "shownFormat": "PCM", "volume": "fixed", "supply": "its own mains supply", "mainsV": 230.0,
                 "computer": "Earthed", "warmupMin": 5.0, "notchQ": 3.0, "gateExcessNs": 100.0,

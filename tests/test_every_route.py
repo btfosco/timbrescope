@@ -244,7 +244,7 @@ def test_every_route_answers_over_http(tmp_path, monkeypatch):
         assert c.wait(ch["id"], 120)["state"] == "done"
         assert "shorted" in c.characterisation()["figures"]["stepsRun"]
         c.set(path={"mode": mode}, dac={"source": "Audio device", "device": "sim-slow-filter",
-                                        "checks": "Rate, level and continuity", "readS": 0.25})
+                                        "checks": "Rate, level and continuity", "acquisitionS": 0.25})
         assert c.hookup()["key"].startswith("dac|Audio device|sim-slow-filter|")
         c.confirm_hookup(key=c.hookup()["key"], by=BY)
         plans = DS.plans                                                             # the DAC check, short: one level and full scale

@@ -81,7 +81,7 @@ def bench(tmp_path, monkeypatch):
         c.new_project("Chain")
         c.patch_settings({"analyzer": {"settle": 0.1}})
         c.connect()
-        c.patch_settings({"dac": {"source": "Audio device", "device": DEVICE, "bits": 24, "readS": PART_S,
+        c.patch_settings({"dac": {"source": "Audio device", "device": DEVICE, "bits": 24, "acquisitionS": PART_S,
                                   "checks": "All", "zero": "Dither alone (AES17)"},
                           "lowlevel": {"what": "Tone on an offset"}})
         c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="the test")

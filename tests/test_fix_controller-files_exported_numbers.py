@@ -40,7 +40,7 @@ def _noise_run(ctl, monkeypatch):
 def test_a_run_plays_the_numbers_of_the_set_written_for_the_player(ctl, monkeypatch):
     _register_like(monkeypatch)
     _cut(monkeypatch)
-    ctl.patch_settings({"dac": {"source": "Test files", "readS": 0.3, "zero": "Dither alone (AES17)"},
+    ctl.patch_settings({"dac": {"source": "Test files", "acquisitionS": 0.3, "zero": "Dither alone (AES17)"},
                         "analyzer": {"rate": 192000}})
     checked(ctl)
     confirm(ctl)
@@ -57,7 +57,7 @@ def test_a_run_plays_the_numbers_of_the_set_written_for_the_player(ctl, monkeypa
 def test_without_such_a_set_the_run_writes_its_own(ctl, monkeypatch):
     _register_like(monkeypatch)
     _cut(monkeypatch)
-    ctl.patch_settings({"dac": {"source": "Test files", "readS": 0.3, "zero": "Dither alone (AES17)"},
+    ctl.patch_settings({"dac": {"source": "Test files", "acquisitionS": 0.3, "zero": "Dither alone (AES17)"},
                         "analyzer": {"rate": 192000}})
     checked(ctl)
     confirm(ctl)

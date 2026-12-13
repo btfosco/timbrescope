@@ -2302,7 +2302,7 @@
   // source.
   // Out of band plays the peaks test: the out-of-band noise alone has no view, so "every view drawn" proved nothing there,
   // and the peaks test has views, its products and lines beside the headline and parts timed by their pilots
-  const DAC_QUICK = { dac: { source: 'Audio device', checks: 'Rate, level and continuity', readS: 0.25 },
+  const DAC_QUICK = { dac: { source: 'Audio device', checks: 'Rate, level and continuity', acquisitionS: 0.25 },
     nmod: { what: 'Signal modulation (6.4.4)' }, oob: { what: 'Peaks and headroom' }, lowlevel: { what: 'Low-level tone' }, jtest: { bits: 24 } };
   const DAC_RUN_MS = 240000;
   // The pages read at the window's two usual sizes, as opened and with everything they hold open (their checks, their
@@ -2380,7 +2380,7 @@
     return 'nothing past its box at ' + READ_AT_SIZES.map((x) => x.join('×')).join(' and ');
   }                  // a DAC run is analysed at length (the two-clock fit of every part)
   async function dacRun(page) {
-    if (QA.settings().dac.source !== DAC_QUICK.dac.source || QA.settings().dac.readS !== DAC_QUICK.dac.readS) await settings({ dac: DAC_QUICK.dac });
+    if (QA.settings().dac.source !== DAC_QUICK.dac.source || QA.settings().dac.acquisitionS !== DAC_QUICK.dac.acquisitionS) await settings({ dac: DAC_QUICK.dac });
     if (page !== 'dac' && DAC_QUICK[page]) await settings({ [page]: DAC_QUICK[page] });
     await until('the DAC as the source', () => QA.settings().dac.source === DAC_QUICK.dac.source);
     await nav(page);

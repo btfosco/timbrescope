@@ -28,7 +28,7 @@ def ctl(tmp_path_factory):
     c.patch_settings({"analyzer": {"settle": 0.1}})
     c.connect()
     c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="the tones test")
-    c.patch_settings({"dac": {"source": "Audio device", "checks": "Rate, level and continuity", "readS": 0.25}})
+    c.patch_settings({"dac": {"source": "Audio device", "checks": "Rate, level and continuity", "acquisitionS": 0.25}})
     c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="the tones test")
     for m in ("dac", "thd"):
         assert c.wait_job(c.run(m)["id"], 600)["state"] == "done"

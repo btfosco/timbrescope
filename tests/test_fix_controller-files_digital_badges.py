@@ -40,11 +40,11 @@ def test_what_a_digital_run_reads_is_still_a_change():
     snap = _digital()
     now = copy.deepcopy(snap)
     now["dac"]["notchQ"] = 1.41
-    now["dac"]["readS"] = 2.0
+    now["dac"]["acquisitionS"] = 2.0
     now["tvf"]["start"] = 40.0
     now["noise"]["mains"] = 50
     assert ("dac", "notchQ") in {(x["group"], x["key"]) for x in ST.changes("thd", now, snap)["applied"]}
-    assert ("dac", "readS") in {(x["group"], x["key"]) for x in ST.changes("thd", now, snap)["run"]}
+    assert ("dac", "acquisitionS") in {(x["group"], x["key"]) for x in ST.changes("thd", now, snap)["run"]}
     assert ("tvf", "start") in _keys(ST.changes("tvf", now, snap))
     assert ("noise", "mains") in _keys(ST.changes("noise", now, snap))
 

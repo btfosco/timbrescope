@@ -34,7 +34,7 @@ def app(tmp_path):
 
 
 def _played(stream_bits, asked):
-    P = DS._Pcm(rate=48000, bits=stream_bits, dither="tpdf", seed=1, read_s=1.0, l1=0.0, edge=20000.0)
+    P = DS._Pcm(rate=48000, bits=stream_bits, dither="tpdf", seed=1, acquisition_s=1.0, l1=0.0, edge=20000.0)
     return [p for p in DS._jtest_plans(P, {}, {"jtest": {"bits": asked}}) if p.name == "jtest"][0].spec.bits
 
 

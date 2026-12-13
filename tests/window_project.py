@@ -60,7 +60,7 @@ def serve_converter(tmp: Path):
     ctl.new_project("Converter", {"dut": "none"})
     ctl.connect()
     ctl.patch_settings({"analyzer": {"settle": 0.1},
-                        "dac": {"source": "Audio device", "checks": "Rate, level and continuity", "readS": 0.25}})
+                        "dac": {"source": "Audio device", "checks": "Rate, level and continuity", "acquisitionS": 0.25}})
     ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the test")
     job = ctl.run("dac")
     for _ in range(6):

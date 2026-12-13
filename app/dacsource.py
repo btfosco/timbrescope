@@ -149,7 +149,7 @@ LIN_DOWN_TO_DB = {16: -100.0, 24: -125.0}
 # -40 to -100 dB, 7 levels, at 16 bits; -40 to -130 dB, 10 levels, at 24 bits). It can't stop at the first level
 # under the idle noise: that noise is read in the same run, after the plan is made, so the plan plays down to a floor
 # any DAC's idle noise lies over at that word length (an assumption, as LIN_DOWN_TO_DB's), and the levels past the
-# first one under the noise are played too, one reading (dac.readS) each. The analysis (aes17more.noise_mod_low)
+# first one under the noise are played too, one reading (dac.acquisitionS) each. The analysis (aes17more.noise_mod_low)
 # reads the levels down to and including the first whose tone is under the idle noise and no further, and prints a
 # departure when no level played falls under it.
 LOWMOD_DOWN_TO_DB = {16: -100.0, 24: -130.0}
@@ -188,7 +188,7 @@ JITTER_LOWER_DB = -20.0                # [design 10.2 X15]: the high tone again 
                                        # sidebands scale with level? (the step is the program's choice)
 # [design 5.1]: a signal averaged over its period needs a period clear of the mains in the record it is averaged over;
 # a reading too short to hold one is lengthened, doubling at most this many times (the part then reads longer than
-# dac.readS)
+# dac.acquisitionS)
 AVERAGED_LONGER_TRIES = 5              # ... so the shortest reading the settings allow (0.25 s) reaches 8 s; the staircase
                                        # needs over 4.8 s for a period clear of the mains at every rate
 # [design 5.2; MT-013 p. 6]: an undithered tone the library would refuse is moved by at most this share, inside the
@@ -452,7 +452,7 @@ _DAC_FALLBACK: Dict[str, Any] = {
     "source": "Analyzer outputs", "device": "", "format": "PCM", "rate": 48000, "bits": 24, "dsdRate": 2822400,
     "transport": "DoP", "dither": "Triangular", "zero": "Both", "profile": "Quiet", "modDither": "As profiled",
     "seed": 1, "level": -1.0, "bandEdge": _T.UPPER_BAND_EDGE_HZ, "capture": _T.CAPTURE_RATE_DEFAULT,
-    "readS": _T.READ_S_DEFAULT, "checks": "All", "fullScaleV": 0.0, "output": "Unbalanced",
+    "acquisitionS": _T.ACQUISITION_S_DEFAULT, "checks": "All", "fullScaleV": 0.0, "output": "Unbalanced",
     "control": "No volume control", "shows": "", "shownRate": "", "shownFormat": "Not asked", "volume": "",
     "supply": "", "mainsV": 0.0, "computer": "Not stated", "warmupMin": 5.0, "notchQ": _T.AES17_NOTCH_Q,
     "gateExcessNs": _T.GATE_EXCESS_MAX_S * 1e9, "gateMarginDb": _T.GATE_MARGIN_DB, "formats": "", "view": "Checks"}
@@ -477,7 +477,7 @@ def dac_settings(s: dict) -> Dict[str, Any]:
         out.update(ST.defaults().get("dac") or {})
     except Exception:
         pass
-    out.update((s or {}).get("dac") or {})
+    out.update(ST.renamed_keys(s or {}).get("dac") or {})        # (a run an earlier version kept: today's keys)
     return out
 
 
@@ -520,7 +520,7 @@ class _Pcm:
     bits: int
     dither: str
     seed: int
-    read_s: float
+    acquisition_s: float
     l1: float
     edge: float
     word: Optional[int] = None        # the DAC's input word length where it is under the stream's
@@ -563,7 +563,7 @@ class _Pcm:
         return _undithered_hz(self.rate, f)
 
     def plan(self, part: str, kind: str, *, ranges: str = "one", pilots: bool = False, **kw) -> Plan:
-        return Plan(part, self.spec(kind, **kw), seconds=self.read_s, ranges=ranges, pilots=pilots)
+        return Plan(part, self.spec(kind, **kw), seconds=self.acquisition_s, ranges=ranges, pilots=pilots)
 
     def averaged(self, part: str, kind: str, *, ranges: str = "one", pilots: bool = False, **kw) -> Plan:
         """A part whose signal is averaged over its period in step [design 8.3] (staircase, impulse, multitone,
@@ -571,7 +571,7 @@ class _Pcm:
         short for a period clear of the mains [design 5.1] it is made longer, doubling (AVERAGED_LONGER_TRIES at
         most), and the part reads that long."""
         from dac import signals as _S
-        secs = self.read_s
+        secs = self.acquisition_s
         for k in range(AVERAGED_LONGER_TRIES + 1):
             spec = self.spec(kind, record_s=secs, **kw)
             try:
@@ -701,7 +701,7 @@ def _thd_plans(P: _Pcm, d, s) -> List[Plan]:
     from qa403 import measure as _QM
     # [design 10.2 X3]: the 468-weighted quasi-peak reading of t60 [BS.468-4 §2] starts a second in
     # (qa403.measure.QP_SETTLE_S) and needs as long again after it, so t60 reads that long at least, whatever
-    # dac.readS is
+    # dac.acquisitionS is
     qp_s = T60_QP_SETTLES * _QM.QP_SETTLE_S
     out = []
     # [design 7.2 item 2]: a second reading one range up (and the first again) at every level harmonics are reported
@@ -750,7 +750,7 @@ STAB_TOO_LONG_WORDS = ('Readings over time takes {n} readings at most, at most {
                        'most at this spacing. Shorten Run for to {longest} or less.')
 
 
-def _stab(s: dict, read_s: float) -> _Stab:
+def _stab(s: dict, acquisition_s: float) -> _Stab:
     """The stab parts' count and spacing: readings `every` apart (at least a reading's length), spread wider where
     STAB_MOST of them would not span the duration asked, but never wider than the minute of [AES17 6.2.5] (or
     `every`, when that is set wider); a duration no spacing allowed spans is refused, naming the longest."""
@@ -758,7 +758,7 @@ def _stab(s: dict, read_s: float) -> _Stab:
     asked = max(0.0, float(g.get("duration") or 0.0))
     every = float(g.get("every") or 0.0)
     from dac.meas import aes17more as _AM
-    base = max(every, read_s)
+    base = max(every, acquisition_s)
     widest = max(base, _AM.STAB_GAP_S)
     longest = (STAB_MOST - 1) * widest
     if asked > longest * (1 + 1e-9):
@@ -839,7 +839,7 @@ def _lowlevel_plans(P: _Pcm, d, s) -> List[Plan]:
     out: List[Plan] = []
     if every or what == "Low-level tone":
         if str(g.get("toneAt", LOWTONE_AT[0])) == LOWTONE_AT[1]:
-            f, secs = _lowtone_clear(P.rate, P.read_s)
+            f, secs = _lowtone_clear(P.rate, P.acquisition_s)
             out.append(Plan("lowtone", P.spec("lowlevel-undithered", freq=f), seconds=secs, ranges="one",
                             pilots=True))
         else:
@@ -910,8 +910,8 @@ def _lowtone_clear(rate: int, read_s: float) -> Tuple[float, float]:
     """(frequency, seconds): the low-level tone's frequency nearest 1 kHz whose exact loop (k cycles in N frames, k
     and N co-prime) keeps [design 5.1]'s list (50 and 60 Hz to the fifth harmonic, the USB frame rates) more than
     MAINS_CLEAR_BINS bins of the averaged record clear of its own bins (dac.grid.mains_clear), in a reading of
-    dac.readS, doubled (AVERAGED_LONGER_TRIES at most) where none fits, as averaged parts are. Candidates nearest 1 kHz
-    are tried first; a MeasureError (the person can lengthen dac.readS) when none fits even at the longest reading."""
+    dac.acquisitionS, doubled (AVERAGED_LONGER_TRIES at most) where none fits, as averaged parts are. Candidates nearest 1 kHz
+    are tried first; a MeasureError (the person can lengthen dac.acquisitionS) when none fits even at the longest reading."""
     secs = float(read_s)
     for _ in range(AVERAGED_LONGER_TRIES + 1):
         most = min(LOWTONE_MOST_PERIODS, int(secs * rate // (2 * _T.MAINS_CLEAR_BINS + 2)))
@@ -996,14 +996,14 @@ def _dsd_plans(meas: str, d: Dict[str, Any], s: dict) -> List[Plan]:
     rate = int(d["dsdRate"])
     prof = PROFILE_NAMES.get(str(d.get("profile")), "quiet")
     other = "high-level" if prof == "quiet" else "quiet"
-    seed, read_s = int(d.get("seed", 1)), float(d.get("readS", _T.READ_S_DEFAULT))
+    seed, acquisition_s = int(d.get("seed", 1)), float(d.get("acquisitionS", _T.ACQUISITION_S_DEFAULT))
     ref = float(_D.REF_HZ)
 
     def sp(part, kind, level=None, freq=None, profile=None, **params):
         spec = _M.spec(kind, rate, bits=1, fmt="dsd", profile=profile or prof, seed=seed, dither="tpdf",
                        zero="dither", level=None if level is None else float(level),
                        freq=None if freq is None else float(freq), params=params)
-        return Plan(part, spec, seconds=read_s, ranges="one")
+        return Plan(part, spec, seconds=acquisition_s, ranges="one")
 
     t = {db: sp(f"dsd:t{_nm(-db)}", "sine", db, ref) for db in (0.0, -20.0, -60.0)}
     zero, silence = sp("dsd:zero", "zero"), sp("dsd:silence", "silence")
@@ -1011,7 +1011,7 @@ def _dsd_plans(meas: str, d: Dict[str, Any], s: dict) -> List[Plan]:
     pcm: List[Plan] = []
     if str(d.get("source")) == "Audio device":
         pcm = [Plan("pcm:t0", _M.spec("sine", _DOP.carrier_rate(rate), bits=24, level=PCM_T0_DBFS, freq=ref,
-                                      dither="tpdf", zero="dither", seed=seed), seconds=read_s, ranges="one")]
+                                      dither="tpdf", zero="dither", seed=seed), seconds=acquisition_s, ranges="one")]
     edge = float(d.get("bandEdge", _T.UPPER_BAND_EDGE_HZ))
     # [design 10.3 S2, 9.2, 5.5]: up to +3.10 dB SA-CD, the format's highest peak level [SA-CD Part 2 D.3.1]; the levels
     # above the chosen profile's measured highest are played with the other profile where it reaches higher (a quiet
@@ -1109,7 +1109,7 @@ def plans(meas: str, s: dict, *, l1_dbfs: Optional[float] = None, input_bits: Op
         return _dsd_plans(meas, d, s)
     l1 = float(l1_dbfs) if l1_dbfs is not None else 0.0
     P = _Pcm(rate=int(d["rate"]), bits=int(d["bits"]), dither="tpdf" if d.get("dither") == "Triangular" else "off",
-             seed=int(d.get("seed", 1)), read_s=float(d.get("readS", _T.READ_S_DEFAULT)), l1=l1,
+             seed=int(d.get("seed", 1)), acquisition_s=float(d.get("acquisitionS", _T.ACQUISITION_S_DEFAULT)), l1=l1,
              edge=float(d.get("bandEdge", _T.UPPER_BAND_EDGE_HZ)), word=_word(d, input_bits))
     if meas == "dac":
         return _dac_plans(P, d, s)
@@ -1167,7 +1167,7 @@ def plans(meas: str, s: dict, *, l1_dbfs: Optional[float] = None, input_bits: Op
     if meas == "trend":
         from dac.meas import aes17more as _AM
         # [AES17 6.2.5]: 997 Hz at -6 dB re L1, read at most a minute apart
-        return [P.sine(f"stab:{k}", l1 + _AM.STAB_LEVEL_DB) for k in range(_stab(s, P.read_s).count)]
+        return [P.sine(f"stab:{k}", l1 + _AM.STAB_LEVEL_DB) for k in range(_stab(s, P.acquisition_s).count)]
     if meas == "nmod":
         from dac.meas import aes17more as _AM
         what = str(_group(s, "nmod").get("what"))
@@ -1240,7 +1240,7 @@ def _sweep_notes(meas: str, s: dict, d: Dict[str, Any], ps: Sequence[Plan]) -> L
                                              steps="octaves" if step == "octave" else "third octaves",
                                              lo=_X.num(lo, "Hz", n=4), hi=_X.num(hi, "Hz", n=4))]
         return []
-    P = _Pcm(rate=rate, bits=int(d["bits"]), dither="tpdf", seed=1, read_s=1.0, l1=0.0, edge=edge)
+    P = _Pcm(rate=rate, bits=int(d["bits"]), dither="tpdf", seed=1, acquisition_s=1.0, l1=0.0, edge=edge)
     own = set(_points(g, meas, P))
     added = [f for f in _sweep(g, meas, P, ref=meas == "tvf") if f not in own]
     if not added:
@@ -1269,9 +1269,9 @@ def plan_notes(meas: str, s: dict, ps: Sequence[Plan], *, input_bits: Optional[i
         b = int(d["bits"])
         out.append(SHORT_PATH_WORDS.format(bits=b, less=b - 1, more=b + 1))
     if meas == "trend":
-        st = _stab(s, float(d.get("readS", _T.READ_S_DEFAULT)))
+        st = _stab(s, float(d.get("acquisitionS", _T.ACQUISITION_S_DEFAULT)))
         g = _group(s, "trend")
-        base = max(float(g.get("every") or 0.0), float(d.get("readS", _T.READ_S_DEFAULT)))
+        base = max(float(g.get("every") or 0.0), float(d.get("acquisitionS", _T.ACQUISITION_S_DEFAULT)))
         if st.step_s > base * (1 + 1e-9):
             out.append(STAB_SPREAD_WORDS.format(n=STAB_MOST, step=_X.num(st.step_s, "s"), every=_X.num(base, "s"),
                                                 asked=_X.num(st.asked_s, "s")))
@@ -1292,7 +1292,7 @@ def plan_notes(meas: str, s: dict, ps: Sequence[Plan], *, input_bits: Optional[i
                    LOWTONE_CLEAR_WORDS.format(f=_X.num(f, "Hz", n=6), secs=_X.num(by["lowtone"].seconds, "s")))
     if any(nm.startswith("offset:") for nm in by):
         P = _Pcm(rate=int(d["rate"]), bits=w, dither="tpdf" if d.get("dither") == "Triangular" else "off",
-                 seed=int(d.get("seed", 1)), read_s=1.0, l1=0.0, edge=float(d.get("bandEdge", _T.UPPER_BAND_EDGE_HZ)),
+                 seed=int(d.get("seed", 1)), acquisition_s=1.0, l1=0.0, edge=float(d.get("bandEdge", _T.UPPER_BAND_EDGE_HZ)),
                  word=word)
         fs = float(2 ** (P.bits_for("offset-tone") - 1))
         for asked, lsb in _offset_lsbs(P, _group(s, "lowlevel")):
@@ -1718,7 +1718,7 @@ def acquire(ctx: Any, meas: str) -> E.Raw:
         meta["dcWords"] = dc                # each offset's DC level, said before the part plays (a decision made
                                             # after version 1.12 [design errata])
     if meas == "trend" and d.get("format") != "DSD":
-        meta["trend"] = _stab(s, float(d.get("readS", _T.READ_S_DEFAULT))).to_json()
+        meta["trend"] = _stab(s, float(d.get("acquisitionS", _T.ACQUISITION_S_DEFAULT))).to_json()
     # docs/api.md, the rules, item 3: the analyzer plays nothing here, so its silent records are held to the inputs'
     # limit for the run (qa403.analyzer's limit_silent); one past it ends the run
     was = getattr(ctx.qa, "limit_silent", False)
@@ -1794,7 +1794,7 @@ def _acquire_direct(ctx, meas, d, ps, meta, characterisation, mains) -> List[Tup
                              gate=getattr(ctx, "play_gate", None), live=lambda: _live_or_refuse(stream),
                              full_scale_v=fit_full_scale(d, getattr(ctx, "dac_levels", None)),
                              settle_s=float(d.get("settleS", ST.DAC_SETTLE_S)), clock=clock)
-        every = (_stab(ctx.settings, float(d.get("readS", _T.READ_S_DEFAULT))).step_s
+        every = (_stab(ctx.settings, float(d.get("acquisitionS", _T.ACQUISITION_S_DEFAULT))).step_s
                  if any(p.name.startswith("stab:") for p in ps) else 0.0)
         if dc_words:
             # [design errata, "Decisions made after version 1.12"]: every DC level the run will play, said before its
@@ -2224,7 +2224,7 @@ def _acquire_files(ctx, meas, d, ps, meta, characterisation, mains) -> List[Tupl
             fl._lead_from = next((i for i, (k, sec) in enumerate(LEAD_INS)
                                   if k == str(was[0]) and abs(sec - float(was[1])) < 1e-9), 0)
         log = getattr(ctx, "dac_log", None)
-        every = (_stab(ctx.settings, float(d.get("readS", _T.READ_S_DEFAULT))).step_s
+        every = (_stab(ctx.settings, float(d.get("acquisitionS", _T.ACQUISITION_S_DEFAULT))).step_s
                  if player is not None and any(p.name.startswith("stab:") for p in ps) else 0.0)
         stab_first: Optional[float] = None       # the first stab reading's first frame, on the run's clock
         stab_n = 0

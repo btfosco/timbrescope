@@ -321,7 +321,7 @@ def test_low_tones_are_turned_back_at_the_programs_reading_length():
     lobe = S.LOBE_BINS["hft248d"] + 2
     for f, blocks in ((41.0, TB.MIN_BLOCKS), (60.0, TB.MIN_BLOCKS), (20.0, TB.MIN_BLOCKS_SHORT)):
         sig = signals.make(spec("sine", 48000, level=-1.0, freq=f))
-        frames = RUN.record_frames(T.READ_S_DEFAULT, sig, FS)
+        frames = RUN.record_frames(T.ACQUISITION_S_DEFAULT, sig, FS)
         n = TB.block_length(FS, f, frames=frames)
         assert TB.block_count(frames, n) >= blocks, (f, n, frames)
         assert f * n / FS >= 2 * lobe + TB.SPACING_GAP_BINS and n % TB.NICE == 0, (f, n)
@@ -361,7 +361,7 @@ T3_MORE = (("41 Hz", 41.0, -50.0, 0.0, 0.0, None), ("20 Hz", 20.0, 0.01, 0.0, 0.
 
 
 def _reading_s(sig, seconds):
-    return seconds if seconds is not None else RUN.record_frames(T.READ_S_DEFAULT, sig, FS) / FS
+    return seconds if seconds is not None else RUN.record_frames(T.ACQUISITION_S_DEFAULT, sig, FS) / FS
 
 
 @pytest.fixture(scope="module")

@@ -1295,6 +1295,7 @@ class Controller:
     @staticmethod
     def _merge_defaults(saved: dict) -> dict:
         s = ST.defaults()
+        saved = ST.renamed_keys(saved)                      # keys renamed since the version that saved it
         for g, kv in saved.items():
             if g in s and isinstance(kv, dict):
                 for k, v in kv.items():
@@ -1818,6 +1819,8 @@ class Controller:
         return dict(self.patch_settings(patch), changed=sum(len(v) for v in patch.values()))
 
     def patch_settings(self, patch: dict, record: bool = True, limit_as: Optional[dict] = None) -> dict:
+        renamed: List[str] = []
+        patch = ST.renamed_keys(patch, renamed)          # a key renamed since an earlier version: taken, and said
         with self.lock:
             rate = self.qa.sample_rate if self.qa is not None else None
             asked = patch.get("analyzer") if isinstance(patch, dict) and isinstance(patch.get("analyzer"), dict) else {}
@@ -1974,7 +1977,10 @@ class Controller:
                         self._reanalyse(m)             # (the spectrum's columns are made for its frequency axis: log or linear)
             self._save_settings()
             self._bump()
-            return {"settings": copy.deepcopy(self.settings), "changes": self.all_changes(), "liveStopped": stop_reason, "stamps": dict(self._stamps)}
+            out = {"settings": copy.deepcopy(self.settings), "changes": self.all_changes(), "liveStopped": stop_reason, "stamps": dict(self._stamps)}
+            if renamed:
+                out["notes"] = renamed
+            return out
 
     # what a recipe's run was checked against before anything played, held while it runs (final pass, L4)
     HELD_WHILE_RECIPE = ("rated", "ratedUnit", "ratedLoad", "load", "dut")
@@ -6951,7 +6957,7 @@ class Controller:
             " / ".join(f"{(base['thd'].get(c) or {}).get('thdn')}" for c in "LR")), job=job.id)
         return {"wiring": wiring, "rate": base["rate"], "flags": [{"noise": "noise", "thd": "distortion"}[m] for m in failed]}
 
-    RELOCK_READ_S = 1.0            # the relock is timed by a THD+N reading about this often ...
+    RELOCK_POLL_S = 1.0            # the relock is timed by a THD+N reading about this often ...
     RELOCK_STEADY_N = 5            # ... steady once this many in a row lie within RELOCK_STEADY_DB of each other
     RELOCK_STEADY_DB = 1.0
     RELOCK_MAX_S = 120.0           # and given up after this long (the wait then stays at its minimum, flagged)
@@ -7013,7 +7019,7 @@ class Controller:
                 if len(last) == self.RELOCK_STEADY_N and max(last) - min(last) < self.RELOCK_STEADY_DB:
                     steady_from = reads[-self.RELOCK_STEADY_N]["t"]
                     break
-                left = self.RELOCK_READ_S - (time.monotonic() - t0 - reads[-1]["t"])
+                left = self.RELOCK_POLL_S - (time.monotonic() - t0 - reads[-1]["t"])
                 if left > 0:
                     stop.wait(left)
         finally:

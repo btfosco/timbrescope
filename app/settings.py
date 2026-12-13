@@ -770,7 +770,7 @@ SCHEMA["dac"] = {
     "level": N("run", DAC_LEVEL_DBFS, "Level, outside the AES17 set", -140.0, 0.0, "dBFS", "dac_level"),   # [design Decision 7]
     "bandEdge": N("analysis", _DT.UPPER_BAND_EDGE_HZ, "Upper band-edge", 10000.0, 96000.0, "Hz", "dac_band_edge"),     # [AES17 4.3]
     "capture": E("run", _DT.CAPTURE_RATE_DEFAULT, "Capture rate", DAC_CAPTURE, "dac_capture", "Hz"),
-    "readS": N("run", _DT.READ_S_DEFAULT, "Each reading lasts", 0.25, 60.0, "s", "dac_read"),
+    "acquisitionS": N("run", _DT.ACQUISITION_S_DEFAULT, "Each reading lasts", 0.25, 60.0, "s", "dac_read"),
     # the least time from a signal starting or the input range changing to a reading (dac.run.Runner._reading_record
     # on the audio-device route; on the test-file route, where this computer plays PCM files, the reading placed that
     # long into its file's signal and after the last change of range, the files longer to match:
@@ -924,6 +924,34 @@ def defaults() -> dict:
     return {g: {k: f.default for k, f in fields.items()} for g, fields in SCHEMA.items()}
 
 
+# Keys renamed since an earlier version: {(group, old key): new key}. A file an earlier version wrote (a project, a
+# preset, a recipe file, a run's record) is read in by renamed_keys, which is the one place that knows the old names;
+# the API takes the old key from a script as the new one and says so in its reply's notes. Nothing stored is rewritten.
+RENAMED_KEYS: Dict[Tuple[str, str], str] = {
+    ("dac", "readS"): "acquisitionS",          # 0.23.0: "Each reading lasts" became "Acquisition length"
+}
+
+
+def renamed_keys(s: Any, notes: Optional[List[str]] = None) -> Any:
+    """`s` ({group: {key: value}}) with every key renamed since an earlier version under its new name (the new key wins
+    where both are given); `s` itself where it holds none. Each rename made is said in `notes` when one is given."""
+    if not isinstance(s, dict):
+        return s
+    out = None
+    for (g, old), new in RENAMED_KEYS.items():
+        grp = s.get(g)
+        if isinstance(grp, dict) and old in grp:
+            if out is None:
+                out = dict(s)
+            grp = dict(grp)
+            v = grp.pop(old)
+            grp.setdefault(new, v)
+            out[g] = grp
+            if notes is not None:
+                notes.append(f"{g}.{old} is the old name of {g}.{new} (since 0.23.0): taken as {g}.{new}.")
+    return s if out is None else out
+
+
 # A recipe level is the device's OUTPUT level (what comes out of it, into its load) or its INPUT level (what the generator
 # plays into it): which side a step's setting is on, for the settings a recipe level can be bound to. A level bound to a
 # setting of the other side is refused (recipes.check), and the creator offers Use the recipe's level only beside a
@@ -1038,6 +1066,7 @@ def validate_patch(settings: dict, patch: dict, rate: Optional[int] = None, capt
     so one switch governs analyzer.capture384 and dac.capture alike)."""
     if not isinstance(patch, dict):
         raise SettingsError("settings", "*", "expected {group: {key: value}}")
+    patch = renamed_keys(patch)                 # a key renamed since an earlier version, taken as its new name
     out = copy.deepcopy(settings)
     for group, kv in patch.items():
         if group not in SCHEMA:
@@ -1277,6 +1306,7 @@ def changes(meas: str, settings: dict, snapshot: Optional[dict], unused: Sequenc
     out = {"run": [], "applied": []}
     if not snapshot:
         return out
+    snapshot = renamed_keys(snapshot)                    # a run an earlier version kept, under today's keys
     g, g0 = settings[meas], snapshot.get(meas)
     if g0 is None:
         return out

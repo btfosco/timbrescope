@@ -276,7 +276,7 @@ def test_a_recipe_with_every_format_runs_a_round_for_each_format_at_its_rate(ctl
     monkeypatch.setitem(E.ANALYSE, "noise", lambda raw, s: {"summary": "DAC run", "checks": [], "channels": {"L": {}, "R": {}}})
     ctl.patch_settings({"session": {"dut": "device", "device": "A DAC"}})
     for rate, bits, l1 in ((44100, 16, -0.5), (48000, 24, -1.5)):   # each checked [design 12.6], an L1 its own
-        digital(ctl, rate=rate, bits=bits, readS=0.25)
+        digital(ctl, rate=rate, bits=bits, acquisitionS=0.25)
         checked(ctl, l1=l1)
     digital(ctl, formats="44.1k/16, 48k/24")
     ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="test")
@@ -300,7 +300,7 @@ def test_in_a_run_over_formats_a_dac_check_counts_only_at_its_own_format(ctl):
     """A DAC check in round 1 (at 44.1 kHz 16-bit) is not round 2's (at 48 kHz 24-bit): a step there that comes before
     its own round's check is refused before anything plays, naming that format [design 12.6; 9.1]."""
     ctl.patch_settings({"session": {"dut": "device", "device": "A DAC"}})
-    digital(ctl, rate=44100, bits=16, readS=0.25)
+    digital(ctl, rate=44100, bits=16, acquisitionS=0.25)
     checked(ctl, l1=-0.5)                                           # only the first format has a check in the project
     digital(ctl, formats="44.1k/16, 48k/24")
     ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="test")
@@ -352,7 +352,7 @@ def test_dac_quick_runs_over_two_formats_each_round_checked_first_at_its_own_for
     for m in ("dac", "thd", "noise", "tvf"):
         monkeypatch.setitem(E.ANALYSE, m, analysed(m))
     ctl.patch_settings({"session": {"dut": "device", "device": "A DAC"}})
-    digital(ctl, readS=0.25, formats="44.1k/16, 48k/24")
+    digital(ctl, acquisitionS=0.25, formats="44.1k/16, 48k/24")
     ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="test")
     with ctl.lock:
         assert ctl._dac_last() is None                              # no check in the project at either format

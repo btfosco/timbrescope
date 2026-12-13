@@ -31,7 +31,7 @@ from qa403.fake import FakeAnalyzer
 # copy)
 DAC_71 = {"source": "Analyzer outputs", "device": "", "format": "PCM", "rate": 48000, "bits": 24, "dsdRate": 2822400,
           "transport": "DoP", "dither": "Triangular", "zero": "Both", "profile": "Quiet", "modDither": "As profiled",
-          "seed": 1, "level": -1.0, "bandEdge": 20000.0, "capture": 192000, "readS": 1.4, "checks": "All",
+          "seed": 1, "level": -1.0, "bandEdge": 20000.0, "capture": 192000, "acquisitionS": 1.4, "checks": "All",
           "fullScaleV": 0.0, "output": "Unbalanced", "control": "No volume control", "shows": "", "shownRate": "",
           "shownFormat": "Not asked", "volume": "", "supply": "", "mainsV": 0.0, "computer": "Not stated",
           "warmupMin": 5.0, "notchQ": 3.0, "gateExcessNs": 100.0, "gateMarginDb": 10.0, "formats": "",
@@ -96,7 +96,7 @@ REPEATED = ("sine", "pair", "known-distortion", "offset-tone")   # kinds made on
 
 
 def test_plans_follow_76_and_every_signal_can_be_made():
-    s = _settings(rate=48000, bits=24, readS=0.5)
+    s = _settings(rate=48000, bits=24, acquisitionS=0.5)
     s["tvf"].update(pts="Custom", list="100, 1k, 10k")
     s["xtalk"].update(pts="Custom", list="1k")   # the xtalk group's own points (step_points)
     s["xtalk"]["pts"] = "Custom"
@@ -113,7 +113,7 @@ def test_plans_follow_76_and_every_signal_can_be_made():
         made = set()
         for p in ps:
             # [design 10.2 X3]: the thd run's t60 reads two of the quasi-peak meter's settling times at least (2 s),
-            # whatever readS (the quasi-peak meter is [BS.468-4]'s; the 2 s is the program's choice)
+            # whatever acquisitionS (the quasi-peak meter is [BS.468-4]'s; the 2 s is the program's choice)
             short = 2.0 if (meas, p.name) == ("thd", "t60") else 0.5
             if p.spec.kind in REPEATED and (p.spec.kind, p.spec.channels) in made:
                 assert p.seconds == short    # these differ only in level, frequency or phase: one of each made
@@ -214,7 +214,7 @@ def test_plans_follow_76_and_every_signal_can_be_made():
 
 def test_trend_readings_carry_their_time_from_the_streams_frames(tmp_path):
     fake, qa = _analyzer()
-    s = _settings(source="Audio device", device=SHARP, readS=0.3)
+    s = _settings(source="Audio device", device=SHARP, acquisitionS=0.3)
     s["trend"].update(duration=1.2, every=0.6)
     raw = DS.acquire(_ctx(qa, s, tmp_path), "trend")
     rows = [r for r in raw.meta["parts"] if r["name"].startswith("stab:")]
@@ -254,7 +254,7 @@ def test_every_part_carries_its_time_and_x18_reads_a_planted_drift(tmp_path, mon
         return [p for p in plans(meas, s, **kw) if p.name in keep]
     monkeypatch.setattr(DS, "plans", few)
     fake, qa = _analyzer()
-    s = _settings(source="Audio device", device=SHARP, readS=0.3, checks="Rate, level and continuity",
+    s = _settings(source="Audio device", device=SHARP, acquisitionS=0.3, checks="Rate, level and continuity",
                   zero="Dither alone (AES17)")
     raw = DS.acquire(_ctx(qa, s, tmp_path), "dac")
     at = [r["meta"].get("atS") for r in raw.meta["parts"]]
@@ -279,7 +279,7 @@ def test_on_the_test_file_route_x18_reads_a_planted_drift_on_the_analyzers_time_
     keep = ("left", "ratecheck", "t20", "ladder:-6", "ladder:0", "zero")
     monkeypatch.setattr(DS, "plans", lambda meas, s, **kw: [p for p in plans(meas, s, **kw) if p.name in keep])
     fake, qa = _analyzer()
-    s = _settings(source="Test files", device=SHARP, readS=0.3, checks="Rate, level and continuity",
+    s = _settings(source="Test files", device=SHARP, acquisitionS=0.3, checks="Rate, level and continuity",
                   zero="Dither alone (AES17)")
     dac = next(make for dev, make in DEMO_DACS if dev.id == SHARP)()
     dac.drift_ppm_per_s, dac.wander_ppm = 0.05, 0.0
@@ -312,7 +312,7 @@ def test_stab_parts_beside_other_parts_are_timed_from_the_runs_origin(tmp_path, 
         return ([p for p in plans("dac", s, **kw) if p.name == "left"] + ps) if meas == "trend" else ps
     monkeypatch.setattr(DS, "plans", mixed)
     fake, qa = _analyzer()
-    s = _settings(source="Audio device", device=SHARP, readS=0.3)
+    s = _settings(source="Audio device", device=SHARP, acquisitionS=0.3)
     s["trend"].update(duration=0.6, every=0.6)
     raw = DS.acquire(_ctx(qa, s, tmp_path), "trend")
     rows = raw.meta["parts"]
@@ -363,7 +363,7 @@ def test_audio_device_on_a_real_analyzer_is_not_built(tmp_path):
 
 def test_a_cancel_stops_playback_and_a_lent_stream_stays_open(tmp_path):
     fake, qa = _analyzer()
-    s = _settings(source="Audio device", device=SHARP, readS=0.3, zero="Dither alone (AES17)")
+    s = _settings(source="Audio device", device=SHARP, acquisitionS=0.3, zero="Dither alone (AES17)")
     sink = demo_sink(tmp_path / "lent", qa, guard=False)
     from dac.sink.base import OpenRequest
     stream = sink.open(OpenRequest(SHARP, 48000, 24))
@@ -403,7 +403,7 @@ def test_sink_for_opens_the_named_demo_device(tmp_path):
 
 def test_test_files_are_played_heard_and_cut(tmp_path):
     fake, qa = _analyzer()
-    s = _settings(source="Test files", readS=0.3, zero="Dither alone (AES17)")
+    s = _settings(source="Test files", acquisitionS=0.3, zero="Dither alone (AES17)")
     dac = next(make for dev, make in DEMO_DACS if dev.id == SHARP)()
     folder = tmp_path / "files"
     player = DS.demo_player(folder, dac, qa=qa)
@@ -461,7 +461,7 @@ def test_test_files_are_played_heard_and_cut(tmp_path):
 
 def test_the_file_route_needs_someone_to_play_the_files(tmp_path):
     fake, qa = _analyzer()
-    ctx = _ctx(qa, _settings(source="Test files", readS=0.3), tmp_path)
+    ctx = _ctx(qa, _settings(source="Test files", acquisitionS=0.3), tmp_path)
     ctx.dac_files_dir = tmp_path / "files"
     with pytest.raises(DS.Refusal) as e:
         DS.acquire(ctx, "noise")
@@ -471,7 +471,7 @@ def test_the_file_route_needs_someone_to_play_the_files(tmp_path):
 def test_a_file_never_heard_is_refused_with_words(tmp_path, monkeypatch):
     fake, qa = _analyzer()
     monkeypatch.setattr(DS, "LISTEN_MOST_S", 0.3)
-    ctx = _ctx(qa, _settings(source="Test files", readS=0.3, zero="Dither alone (AES17)"), tmp_path,
+    ctx = _ctx(qa, _settings(source="Test files", acquisitionS=0.3, zero="Dither alone (AES17)"), tmp_path,
                pause=lambda w, d: None)              # nobody plays anything
     ctx.dac_files_dir = tmp_path / "files"
     with pytest.raises(DS.Refusal) as e:
@@ -482,7 +482,7 @@ def test_a_file_never_heard_is_refused_with_words(tmp_path, monkeypatch):
 
 def test_a_file_part_on_two_ranges_takes_one_range_up_and_again_from_the_same_play(tmp_path, monkeypatch):
     fake, qa = _analyzer()
-    s = _settings(source="Test files", readS=0.3)
+    s = _settings(source="Test files", acquisitionS=0.3)
     only = [p for p in DS.plans("thd", s) if p.name == "t1"]
     monkeypatch.setattr(DS, "plans", lambda meas, s, l1_dbfs=None: only)
     dac = next(make for dev, make in DEMO_DACS if dev.id == SHARP)()
@@ -515,7 +515,7 @@ def test_late_plays_over_the_file_befores_tone_give_whole_readings_on_the_right_
     after, over file 2's -60 dBFS one. Every reading is whole, cut from its own header's span, on the lowest range
     holding it, each file heard at the first ask."""
     fake, qa = _analyzer()
-    s = _settings(source="Test files", readS=0.3)
+    s = _settings(source="Test files", acquisitionS=0.3)
     by = {p.name: p for p in DS.plans("thd", s)}
     only = [Plan(n, by[n].spec, seconds=0.3, ranges="one") for n in ("t0", "t60", "t20")]
     monkeypatch.setattr(DS, "plans", lambda meas, s, l1_dbfs=None: only)
@@ -557,7 +557,7 @@ def test_a_high_output_dac_is_read_on_the_lowest_range_and_every_record_carries_
     who named it and (for zero, which has no tone) the pilots' fit [design 4.3, 8.5]."""
     from dac.sim.dac import SimulatedDac
     fake, qa = _analyzer()
-    s = _settings(source="Test files", readS=0.3, zero="Dither alone (AES17)")
+    s = _settings(source="Test files", acquisitionS=0.3, zero="Dither alone (AES17)")
     by = {p.name: p for p in DS.plans("noise", s)}
     only = [Plan("zero", by["zero"].spec, seconds=0.3, ranges="two", pilots=True), by["t60"]]
     monkeypatch.setattr(DS, "plans", lambda meas, s, l1_dbfs=None: only)
@@ -596,7 +596,7 @@ def test_a_play_over_a_tone_at_the_pilots_level_is_asked_for_again(tmp_path, mon
     hear: it is never taken for the header (the reading would be cut from the wrong place); the person is asked
     again, told to stop the player first, and the stopped-then-played file is heard."""
     fake, qa = _analyzer()
-    s = _settings(source="Test files", readS=0.3)
+    s = _settings(source="Test files", acquisitionS=0.3)
     by = {p.name: p for p in DS.plans("dac", s)}
     only = [Plan(n, by[n].spec, seconds=0.3, ranges="one") for n in ("t20", "ladder:-20")]
     assert by["t20"].spec.level == by["ladder:-20"].spec.level == -20.0
@@ -631,7 +631,7 @@ def test_the_response_always_has_its_997_hz_reference():
     997 Hz as its reference; without one every response point is a dash. The ISO third-octave points have 1000 Hz."""
     from dac.meas import aes17 as A
     for pts, lst in (("ISO3", None), ("ISO", None), ("Custom", "20, 997, 20k"), ("Custom", "50, 5k")):
-        s = _settings(rate=48000, readS=0.5)
+        s = _settings(rate=48000, acquisitionS=0.5)
         s["tvf"]["pts"] = pts
         if lst:
             s["tvf"]["list"] = lst
@@ -642,12 +642,12 @@ def test_the_response_always_has_its_997_hz_reference():
 
 
 def test_the_staircase_is_planned_from_the_shortest_reading_allowed(monkeypatch):
-    """[design 5.1]: the staircase needs over 4.8 s for a period clear of the mains; a short dac.readS is doubled
+    """[design 5.1]: the staircase needs over 4.8 s for a period clear of the mains; a short dac.acquisitionS is doubled
     until one fits
     (0.25 s, the least the setting allows, reaches 8 s). Where none fits, the refusal is a MeasureError the person can
     act on, not a bare ValueError out of the plans."""
     for read_s in (0.25, 0.3):
-        s = _settings(rate=48000, bits=24, readS=read_s)
+        s = _settings(rate=48000, bits=24, acquisitionS=read_s)
         s["noise"]["mains"] = 50
         s.setdefault("lowlevel", {})["what"] = "Staircase"
         st = [p for p in DS.plans("lowlevel", s) if p.name == "staircase"]
@@ -663,7 +663,7 @@ def test_undithered_tones_at_96_and_192_khz_are_all_made():
     is one that dac.grid moves onto a bin of one cycle (20 Hz asked at 96 kHz is made at 96000/4799 Hz). Every tone
     the stepped sweeps and crosstalk plan with dither off is made, within [AES17 5.1.4]'s 0.05 % of the point."""
     for rate in (96000, 192000):
-        s = _settings(rate=rate, bits=24, dither="Off", readS=0.5)
+        s = _settings(rate=rate, bits=24, dither="Off", acquisitionS=0.5)
         s["tvf"].update(pts="Custom", list="20, 25, 40, 50, 1k, 16k")
         s["xtalk"].update(pts="Custom", list="20, 40, 1k")
         for meas in ("tvf", "xtalk"):
@@ -674,7 +674,7 @@ def test_undithered_tones_at_96_and_192_khz_are_all_made():
                 assert abs(tone / asked - 1) < 5e-4, (rate, p.name, tone)
         signals.clear_cache()
     # the asked tone that is itself a sub-multiple moves too, and dithered tones stay where asked
-    s = _settings(dither="Off", rate=48000, readS=0.5)
+    s = _settings(dither="Off", rate=48000, acquisitionS=0.5)
     s["tvf"].update(pts="Custom", list="1k")
     off = {p.name: p for p in DS.plans("tvf", s)}
     assert off["f:1000:-20"].spec.freq != 1000.0
@@ -686,7 +686,7 @@ def test_undithered_tones_at_96_and_192_khz_are_all_made():
 def test_crosstalks_undriven_channel_carries_dither_with_dither_off():
     """[design 10.1; AES17 6.5.2]: the undriven channel carries dither (digital zero, [AES17 3.14]), never all-zero
     codes, whatever dac.dither says; the result says dither was kept on."""
-    s = _settings(dither="Off", rate=48000, readS=0.5)
+    s = _settings(dither="Off", rate=48000, acquisitionS=0.5)
     s["xtalk"].update(pts="Custom", list="1k")
     ps = [p for p in DS.plans("xtalk", s) if p.name.startswith("xt:1000:")]
     # the full-level parts ([design 10.2 X3], xt:<hz>:<ch>:0) keep the undriven channel dithered too
@@ -707,7 +707,7 @@ def test_trend_readings_span_the_duration_asked():
     """[AES17 6.2.5]: an hour, read at most a minute apart. At 'every 0' the readings are spread to span the hour (at
     most STAB_MOST of them), and the result says so; a duration no spacing within a minute spans is refused, naming
     the longest."""
-    s = _settings(readS=1.4)
+    s = _settings(acquisitionS=1.4)
     s["trend"].update(duration=3600.0, every=0)
     ps = DS.plans("trend", s)
     st = DS._stab(s, 1.4)
@@ -738,7 +738,7 @@ def test_a_dsd_run_of_a_key_with_no_dsd_form_is_not_built():
 def test_the_images_sweep_runs_from_20_hz_to_the_band_edge_by_third_octaves():
     """[AES17 6.6.7]: the reference (997 Hz at -20 dB re L1), then the tone from 20 Hz to the upper band-edge in steps
     of a third of an octave at most: [AES17 5.4] Table 3's 31 third-octave frequencies, 20 Hz to 20 kHz."""
-    s = _settings(rate=48000, readS=0.5)
+    s = _settings(rate=48000, acquisitionS=0.5)
     s.setdefault("oob", {})["what"] = "Images"
     names = [p.name for p in DS.plans("oob", s)]
     assert names[:4] == ["t20", "image:20", "image:25", "image:31.5"]
@@ -746,7 +746,7 @@ def test_the_images_sweep_runs_from_20_hz_to_the_band_edge_by_third_octaves():
 
 
 def test_notes_on_parts_that_play_otherwise_than_named():
-    s = _settings(rate=44100, bits=16, readS=0.5)
+    s = _settings(rate=44100, bits=16, acquisitionS=0.5)
     hi = {p.name: p for p in DS.plans("jtest", s)}["hi:20000"]
     assert hi.spec.freq == pytest.approx(19845.0)
     notes = DS.plan_notes("jtest", s, DS.plans("jtest", s))
@@ -760,7 +760,7 @@ def test_a_stream_opened_here_is_closed_whatever_its_read_back_raises(tmp_path, 
     """[design 4.1]: a stream opened for the run is stopped and closed (the DAC detached) even when reading its
     settings back fails with something other than a refusal."""
     fake, qa = _analyzer()
-    s = _settings(source="Audio device", device=SHARP, readS=0.3, zero="Dither alone (AES17)")
+    s = _settings(source="Audio device", device=SHARP, acquisitionS=0.3, zero="Dither alone (AES17)")
     opened = []
     real_open = DS._open
 

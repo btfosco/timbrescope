@@ -30,7 +30,7 @@ def test_sole_use_lost_between_two_runs_refuses_the_next_before_it_plays(ctl, mo
                                                                     if p.name == "t60"])
     monkeypatch.setitem(E.ACQUIRE, "noise", lambda ctx: DS.acquire(ctx, "noise"))
     monkeypatch.setitem(E.ANALYSE, "noise", lambda raw, s: {"summary": "DAC run", "checks": [], "channels": {"L": {}, "R": {}}})
-    digital(ctl, device=SLOW, readS=0.25)
+    digital(ctl, device=SLOW, acquisitionS=0.25)
     checked(ctl)
     confirm(ctl)
     j = wait_state(ctl, ctl.run("noise")["id"], ("done", "failed", "cancelled"))
@@ -56,7 +56,7 @@ def test_sole_use_lost_between_two_runs_refuses_the_next_before_it_plays(ctl, mo
 
 def test_sole_use_lost_during_a_reading_refuses_before_the_next_play(tmp_path, monkeypatch):
     fake, qa = _analyzer()
-    s = _settings(source="Audio device", device=SLOW, readS=0.3, zero="Dither alone (AES17)")
+    s = _settings(source="Audio device", device=SLOW, acquisitionS=0.3, zero="Dither alone (AES17)")
     assert len(DS.plans("noise", s)) > 1                          # a reading follows the one in which it is lost
     seen = {}
     real_open = DS._open

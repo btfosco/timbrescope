@@ -917,7 +917,7 @@ def _noise(spec: _M.SignalSpec) -> _M.PcmSignal:
                      f"averaged in step.")
     else:
         rs = spec.p("record_s")
-        record_s = _T.READ_S_DEFAULT if rs is None else _float_param(spec, "record_s", None)
+        record_s = _T.ACQUISITION_S_DEFAULT if rs is None else _float_param(spec, "record_s", None)
         period = int(math.ceil(record_s * rate))
         notes.append(f"Not periodic within {_W.num(record_s, 's')}: it repeats after {period} frames.")
     k = np.arange(period // 2 + 1)

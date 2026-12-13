@@ -43,7 +43,7 @@ def _native_dir(monkeypatch, tmp_path_factory):
 
 def _run(tmp_path, monkeypatch, plan=None):
     s = ST.defaults()
-    s["dac"] = dict(s.get("dac") or {}, source="Test files", readS=0.3, zero="Dither alone (AES17)")
+    s["dac"] = dict(s.get("dac") or {}, source="Test files", acquisitionS=0.3, zero="Dither alone (AES17)")
     s["noise"]["mains"] = 50
     zero = next(p for p in DS.plans("noise", s) if p.name == "zero")
     only = [plan or Plan("zero", zero.spec, seconds=READ_S, ranges="one", pilots=True)]

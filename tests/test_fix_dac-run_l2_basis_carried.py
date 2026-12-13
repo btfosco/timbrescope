@@ -43,7 +43,7 @@ def test_a_later_run_puts_l2_on_its_recorded_basis(tmp_path, monkeypatch):
     plans = DS.plans
     monkeypatch.setattr(DS, "plans", lambda m, s, **kw: [p for p in plans(m, s, **kw) if p.name == "t60"])
     fake, qa = _analyzer()
-    s = _settings(source="Audio device", device=SHARP, readS=0.3)
+    s = _settings(source="Audio device", device=SHARP, acquisitionS=0.3)
     ctx = _ctx(qa, s, tmp_path)
     ctx.dac_levels = dict(LEVELS)
     raw = DS.acquire(ctx, "thd")

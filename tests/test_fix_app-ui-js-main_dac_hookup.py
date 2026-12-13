@@ -22,7 +22,7 @@ from app.store import Store  # noqa: E402
 
 # the run is started without being awaited (main.js go): the promise jobs it queues are let run before the answer
 SETTLE = "var settle = async function () { for (var k = 0; k < 50; k++) await Promise.resolve(); };\n"
-QUICK_DAC = {"source": "Audio device", "checks": "Rate, level and continuity", "readS": 0.25}
+QUICK_DAC = {"source": "Audio device", "checks": "Rate, level and continuity", "acquisitionS": 0.25}
 
 
 @pytest.fixture(autouse=True)

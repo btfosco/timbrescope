@@ -55,14 +55,14 @@ def _run(tmp_path, monkeypatch, levels, route="Audio device"):
     fake, qa = _analyzer()
     _with_usb_line(qa)
     if route == "Test files":
-        s = _settings(source="Test files", readS=READ_S)
+        s = _settings(source="Test files", acquisitionS=READ_S)
         dac = next(make for dev, make in DEMO_DACS if dev.id == SLOW)()
         folder = tmp_path / "files"
         player = DS.demo_player(folder, dac, qa=qa)
         ctx = _ctx(qa, s, tmp_path, pause=lambda words, details: player(details["number"]))
         ctx.dac_files_dir = folder
     else:
-        s = _settings(source="Audio device", device=SLOW, readS=READ_S)
+        s = _settings(source="Audio device", device=SLOW, acquisitionS=READ_S)
         ctx = _ctx(qa, s, tmp_path)
     if levels is not None:
         ctx.dac_levels = dict(levels)

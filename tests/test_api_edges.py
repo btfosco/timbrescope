@@ -173,7 +173,7 @@ def test_the_relock_leaves_the_api_free_and_outputs_off_stops_it(ctl, monkeypatc
     monkeypatch.setattr(ctl, "connect", lambda **kw: None)            # the simulated analyzer stays: never a real one
     ctl.settings["analyzer"]["demo"] = False
     confirm(ctl)                                                       # a confirmation is the analyzer's it was given on
-    ctl.RELOCK_STEADY_N, ctl.RELOCK_READ_S, ctl.RELOCK_MAX_S = 10_000, 0.05, 20.0      # never steady: it reads until stopped
+    ctl.RELOCK_STEADY_N, ctl.RELOCK_POLL_S, ctl.RELOCK_MAX_S = 10_000, 0.05, 20.0      # never steady: it reads until stopped
     reading = threading.Event()
     rec = ctl.qa.record
 
@@ -218,7 +218,7 @@ def _relock_reading(ctl, monkeypatch, steady_n=10_000, gate=None):
     monkeypatch.setattr(ctl, "connect", lambda **kw: None)            # the simulated analyzer stays: never a real one
     ctl.settings["analyzer"]["demo"] = False
     confirm(ctl)                                                       # a confirmation is the analyzer's it was given on
-    ctl.RELOCK_STEADY_N, ctl.RELOCK_READ_S, ctl.RELOCK_MAX_S = steady_n, 0.05, 20.0
+    ctl.RELOCK_STEADY_N, ctl.RELOCK_POLL_S, ctl.RELOCK_MAX_S = steady_n, 0.05, 20.0
     reading = threading.Event()
     rec = ctl.qa.record
 

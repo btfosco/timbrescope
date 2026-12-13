@@ -268,7 +268,7 @@ def _plan_parts(plan: Any) -> Tuple[str, _M.SignalSpec, float, str]:
         spec = _M.SignalSpec.from_json(spec)
     if not isinstance(spec, _M.SignalSpec):
         raise ValueError(f"a plan needs a SignalSpec, not {type(spec).__name__}")
-    seconds = _T.READ_S_DEFAULT if seconds is None else float(seconds)
+    seconds = _T.ACQUISITION_S_DEFAULT if seconds is None else float(seconds)
     if not (math.isfinite(seconds) and seconds > 0):
         raise ValueError(f"a plan's reading must last a positive number of seconds, not {seconds!r}")
     ranges = "two" if ranges is None else str(ranges)
@@ -585,7 +585,7 @@ class FileSink(Sink):
         if sig is not None and int(sig.spec.rate) != rate:
             raise ValueError(f"the signal is at {int(sig.spec.rate)} Hz; the stream was opened for {rate} Hz")
         notes: List[str] = []
-        reading = float(_T.READ_S_DEFAULT if seconds is None else seconds)
+        reading = float(_T.ACQUISITION_S_DEFAULT if seconds is None else seconds)
         if not (math.isfinite(reading) and reading > 0):
             raise ValueError(f"a reading lasts a positive number of seconds, not {seconds!r}")
         sent = _sent_for_length(sig, rate)
@@ -598,7 +598,7 @@ class FileSink(Sink):
                 # no reading asked and fewer frames than the default one: the longest reading is what the file holds
                 reading = n / float(rate)
                 notes.append(f"The feed holds {_X.num(reading, 's')}, less than the default reading of "
-                             f"{_X.num(_T.READ_S_DEFAULT, 's')}: no longer reading can be taken from this file.")
+                             f"{_X.num(_T.ACQUISITION_S_DEFAULT, 's')}: no longer reading can be taken from this file.")
             if n < play_seconds(reading, sent, ranges, settle_s, relay_s) * rate:
                 notes.append(f"The file holds {_X.num(n / rate, 's')} of signal, less than the "
                              f"{_X.num(play_seconds(reading, sent, ranges, settle_s, relay_s), 's')} a run takes its readings "
@@ -673,7 +673,7 @@ class FileSink(Sink):
         if int(stream.rate) != rate:
             raise ValueError(f"the stream is at {int(stream.rate)} Hz; the stream was opened for {rate} Hz")
         proper = _proper(stream)
-        reading = float(_T.READ_S_DEFAULT if seconds is None else seconds)
+        reading = float(_T.ACQUISITION_S_DEFAULT if seconds is None else seconds)
         if seconds is not None and proper < reading * rate:
             raise ValueError(f"the stream holds {_X.num(proper / rate, 's')} of signal, less than the "
                              f"{_X.num(reading, 's')} reading asked of it: render it longer")
@@ -681,7 +681,7 @@ class FileSink(Sink):
         if seconds is None and proper < reading * rate:
             reading = proper / float(rate)
             notes.append(f"The stream holds {_X.num(reading, 's')} of signal, less than the default reading of "
-                         f"{_X.num(_T.READ_S_DEFAULT, 's')}: no longer reading can be taken from this file.")
+                         f"{_X.num(_T.ACQUISITION_S_DEFAULT, 's')}: no longer reading can be taken from this file.")
         need = play_seconds(reading, stream, ranges)
         if proper < need * rate:
             notes.append(f"The file holds {_X.num(proper / rate, 's')} of signal, less than the {_X.num(need, 's')} a "
@@ -755,7 +755,7 @@ class FileStream(Stream):
              name: Optional[str] = None, ranges: str = "two", pilots: bool = False,
              settle_s: float = 0.0, relay_s: float = RELAY_S_DEFAULT) -> FileEntry:
         """Write the feed as the next file: its header, then its frames for play_seconds(seconds, signal, ranges)
-        when the feed is endless or looped (the readings of `seconds`, READ_S_DEFAULT when not given, as a run takes
+        when the feed is endless or looped (the readings of `seconds`, ACQUISITION_S_DEFAULT when not given, as a run takes
         them from one play, on "one" or "two" ranges); a finite feed is written whole (refused when shorter than the
         reading asked; when no reading is asked and it holds less than the default, its own length is the reading).
         `name` names the file (the signal's kind when not given). pilots: the part is timed by pilots [design 8.5],

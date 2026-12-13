@@ -154,7 +154,7 @@ def dac(tmp: Path, name: str) -> None:
         c.patch_settings({"analyzer": {"rate": 48000}})
         c.new_project("DAC, test files", {"dut": "none"})
         c.patch_settings({"path": {"mode": "Unbalanced"},
-                          "dac": {"source": "Test files", "checks": "Rate, level and continuity", "readS": 0.25}})
+                          "dac": {"source": "Test files", "checks": "Rate, level and continuity", "acquisitionS": 0.25}})
         c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="the fixture maker")
         assert _through(c, c.run("dac"))["state"] == "done"
         for m in (("tvf", "tvl", "xtalk") if name == "dc" else ("xtalk",)):

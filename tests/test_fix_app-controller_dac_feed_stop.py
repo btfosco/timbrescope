@@ -13,7 +13,7 @@ from tests.test_dac_controller import SLOW, _native_dir, checked, confirm, ctl, 
 
 @pytest.mark.parametrize("how", ("cancel", "outputs off", "withdraw"))
 def test_each_stop_ends_the_dac_feed_before_it_returns(ctl, monkeypatch, how):
-    digital(ctl, device=SLOW, readS=0.25)
+    digital(ctl, device=SLOW, acquisitionS=0.25)
     checked(ctl)
     confirm(ctl)
     inside, release = threading.Event(), threading.Event()

@@ -480,24 +480,24 @@ def test_x3_variants_name_their_band_weighting_and_detector(tones16):
 
 def test_x3_quasi_peak_reads_on_the_thd_runs_own_t60():
     # [design 10.2 X3]: the thd run plays t60 for at least two of the quasi-peak meter's settling times, whatever
-    # dac.readS is: a t60 of
-    # that length reads the 468-weighted quasi-peak dynamic range; one read for a short dac.readS (whole 1 s periods of
-    # 997 Hz: 1 s for any readS up to 1 s) is a dash
+    # dac.acquisitionS is: a t60 of
+    # that length reads the 468-weighted quasi-peak dynamic range; one read for a short dac.acquisitionS (whole 1 s periods of
+    # 997 Hz: 1 s for any acquisitionS up to 1 s) is a dash
     from app import dacsource as DS
     from dac.run import reading_periods
     from qa403 import measure as QM
     for read_s in (0.5, 1.4):
-        s = {"dac": {"rate": 48000, "bits": 16, "dither": "Triangular", "readS": read_s}}
+        s = {"dac": {"rate": 48000, "bits": 16, "dither": "Triangular", "acquisitionS": read_s}}
         t60 = next(p for p in DS.plans("thd", s) if p.name == "t60")
         assert t60.seconds >= 2 * QM.QP_SETTLE_S, read_s
         assert next(p for p in DS.plans("thd", s) if p.name == "t20").seconds == read_s
     sig = signals.make(t60.spec)
     got = {}
-    for name, secs in (("played", t60.seconds), ("readS", 0.5)):
+    for name, secs in (("played", t60.seconds), ("acquisitionS", 0.5)):
         part = _part("t60", sig, SimulatedDac(), periods=reading_periods(secs, sig)[0])
         got[name] = _get(meas.run("spectra.x3_variants", _inp({"t60": part})), "dr468Qp")
     assert not got["played"].is_dash and 75.0 < got["played"].value < 90.0, got["played"].words()
-    assert got["readS"].is_dash and "quasi-peak" in got["readS"].reason
+    assert got["acquisitionS"].is_dash and "quasi-peak" in got["acquisitionS"].reason
 
 
 def _leak(k, k_into_r=None):

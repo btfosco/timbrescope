@@ -41,8 +41,8 @@ def nmod(tmp_path_factory):
                 self.stop()
                 return
             super().play(path, **kw)
-    return {0.0: _Run(tmp_path_factory.mktemp("nm0"), "nmod", 0.0, fs=48000, coupled=False, readS=0.3),
-            WAIT: _Run(tmp_path_factory.mktemp("nm2"), "nmod", WAIT, fs=48000, coupled=False, readS=0.3,
+    return {0.0: _Run(tmp_path_factory.mktemp("nm0"), "nmod", 0.0, fs=48000, coupled=False, acquisitionS=0.3),
+            WAIT: _Run(tmp_path_factory.mktemp("nm2"), "nmod", WAIT, fs=48000, coupled=False, acquisitionS=0.3,
                        player_cls=Deaf)}
 
 
@@ -129,7 +129,7 @@ MAIN_FILES = json.loads((Path(__file__).resolve().parent / "fixtures" / "settle"
 
 def _files(tmp_path, meas, player):
     s = ST.defaults()
-    s["dac"].update(source="Test files", player=player, format="PCM", rate=48000, bits=24, readS=0.3, settleS=0)
+    s["dac"].update(source="Test files", player=player, format="PCM", rate=48000, bits=24, acquisitionS=0.3, settleS=0)
     if meas == "nmod":
         s["nmod"]["what"] = "Both"
     if meas in ("oob", "lowlevel"):
@@ -179,7 +179,7 @@ def test_a_part_with_no_line_the_capture_can_time_by_gets_the_closing_pilot(tmp_
     got = {}
     for capture in (192000, 384000):
         s = ST.defaults()
-        s["dac"].update(source="Test files", player="This computer", format="PCM", rate=384000, bits=24, readS=0.3,
+        s["dac"].update(source="Test files", player="This computer", format="PCM", rate=384000, bits=24, acquisitionS=0.3,
                         settleS=0, capture=capture)
         s["oob"]["what"] = "Filter response"
         plan = next(p for p in DS.plans("oob", s) if p.name == "filter:153600")
@@ -191,7 +191,7 @@ def test_a_part_with_no_line_the_capture_can_time_by_gets_the_closing_pilot(tmp_
 def test_a_set_written_for_this_computer_is_not_played_by_the_person(tmp_path):
     """A set exported while this computer played (its weak parts with closing pilots), the person playing now, the
     wait at 0: the set is passed over, and the run writes and reads main's files."""
-    s = _settings(0.0, 48000, readS=0.3)
+    s = _settings(0.0, 48000, acquisitionS=0.3)
     by = {p.name: p for m in ("thd", "tvl") for p in DS.plans(m, s)}
     ps = [by["t90"], by["lin:-100"]]
     write_set(tmp_path / "export", ps, weak_pilots=True, capture_hz=48000)
@@ -199,22 +199,22 @@ def test_a_set_written_for_this_computer_is_not_played_by_the_person(tmp_path):
     def exported(run):
         run.ctx.dac_export_dirs = [tmp_path / "export"]
     run = _Run(tmp_path / "run", "tvl", 0.0, ps, fs=48000, coupled=False, analyse=False, person=True,
-               player="I play them", readS=0.3, before=exported)
+               player="I play them", acquisitionS=0.3, before=exported)
     assert fingerprint(run) == MAIN_PERSON_WEAK
 
 
 def test_with_the_person_playing_a_weak_part_is_read_as_on_main(tmp_path):
-    s = _settings(WAIT, 48000, readS=0.3, player="I play them")
+    s = _settings(WAIT, 48000, acquisitionS=0.3, player="I play them")
     by = {p.name: p for m in ("thd", "tvl") for p in DS.plans(m, s)}
     run = _Run(tmp_path, "tvl", WAIT, [by["t90"], by["lin:-100"]], fs=48000, coupled=False, analyse=False,
-               person=True, player="I play them", readS=0.3)
+               person=True, player="I play them", acquisitionS=0.3)
     assert fingerprint(run) == MAIN_PERSON_WEAK
 
 
 @pytest.fixture(scope="module")
 def weak(tmp_path_factory):
     """Level & distortion's lowest parts and the gain linearity's lowest steps on the route, the wait at 0."""
-    s = _settings(0.0, 48000, readS=0.3)
+    s = _settings(0.0, 48000, acquisitionS=0.3)
     by = {p.name: p for m in ("thd", "tvl") for p in DS.plans(m, s)}
     ps = [by[n] for n in ("t60", "t90", "lin:-100", "lin:-110", "lin:-120")]
     spans = {}
@@ -229,7 +229,7 @@ def weak(tmp_path_factory):
     mp.setattr(DS._FileListener, "part", part)
     try:
         run = _Run(tmp_path_factory.mktemp("weak"), "tvl", 0.0, ps, fs=48000, coupled=False, analyse=False,
-                   readS=0.3)
+                   acquisitionS=0.3)
     finally:
         mp.undo()
     run.spans = spans
@@ -245,7 +245,7 @@ def test_a_part_too_weak_to_time_itself_is_timed_by_its_pilots_and_read(weak, na
 
 def test_a_part_that_times_itself_is_not_held_for_its_closing_pilot(tmp_path, monkeypatch):
     # t60 times itself by its longer reading: its file is main's, with no closing pilot
-    s = _settings(0.0, 48000, readS=0.3)
+    s = _settings(0.0, 48000, acquisitionS=0.3)
     t60 = next(p for p in DS.plans("thd", s) if p.name == "t60")
     from dac.sink import files as FS
     monkeypatch.setattr(FS, "weak_tone", lambda *a, **k: True)       # (here given one all the same)
@@ -258,7 +258,7 @@ def test_a_part_that_times_itself_is_not_held_for_its_closing_pilot(tmp_path, mo
         spans[plan.name] = (t0, float(listener.qa.transport.source_time_s), entry)
         return out
     monkeypatch.setattr(DS._FileListener, "part", part)
-    run = _Run(tmp_path, "thd", 0.0, [t60], fs=48000, coupled=False, analyse=False, readS=0.3)
+    run = _Run(tmp_path, "thd", 0.0, [t60], fs=48000, coupled=False, analyse=False, acquisitionS=0.3)
     t0, t1, entry = spans["t60"]
     assert entry.closing_pilot_at is not None and "closingPilot" not in run.rows["t60"]["meta"]
     assert run.parts["t60"].grid.fit.source.startswith("tone"), run.parts["t60"].grid.fit.source

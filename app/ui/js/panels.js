@@ -498,7 +498,7 @@
     const fftOpts = (list, noTime) => list.map((n) => ({ v: n, label: QA.kpts(n) + (noTime ? '' : ' · ' + QA.secs(n / rate)) + ' · ' + (rate / n < 1 ? (rate / n).toFixed(3) : (rate / n).toFixed(1)) + ' Hz bins' }));
     const fftHint = (n) => QA.kpts(n) + ' points: ' + QA.secs(n / rate) + ' per reading, bins ' + (rate / n).toFixed(rate / n < 1 ? 3 : 2) + ' Hz apart. Doubling halves the bins and doubles the time; THD+N stays the same.';
     // (a DAC run: its readings are the DAC page's, each of a set length; this size is the spectrum drawn of each tone)
-    const dacFftHint = (n) => QA.kpts(n) + ' points: the spectrum drawn of each tone, bins ' + (rate / n).toFixed(rate / n < 1 ? 3 : 2) + ' Hz apart. The readings are the DAC page’s, ' + QA.sig(+S.dac.readS) + ' s each.';
+    const dacFftHint = (n) => QA.kpts(n) + ' points: the spectrum drawn of each tone, bins ' + (rate / n).toFixed(rate / n < 1 ? 3 : 2) + ' Hz apart. The readings are the DAC page’s, ' + QA.sig(+S.dac.acquisitionS) + ' s each.';
     const winOpts = ['Rectangle', 'Bartlett', 'Hamming', 'Hann', 'Blackman-Harris', 'Flat top', 'Kaiser 5', 'Kaiser 7', 'Kaiser 14', 'Equiripple'];
     // A page's window select [design F4/F5 2, 3]: each window by its name, the four the app recommends (the
     // schema's `recommended`, app/settings.py WINDOWS_RECOMMENDED) with the word beside it, and once its costs at this
@@ -716,7 +716,7 @@
     const capOpts = choicesOf('dac', 'capture').map((r) => (+r === 384000 && !can384 ? { v: r, label: kHz(+r), off: '384 kHz capture is greyed out for now: it isn’t yet confirmed on the analyzer.' } : { v: r, label: kHz(+r) }));
     const reach = 0.45 * (+d.capture || 192000);
     const rows = [R.seg('dac', 'capture', 'Capture rate', capOpts, 'dac_capture', 'The analyzer captures at ' + kHz(+d.capture) + ': it reads to ' + kHz(reach) + '.'),
-      R.inp('dac', 'readS', 'Each reading lasts', 's', 'dac_read'),
+      R.inp('dac', 'acquisitionS', 'Each reading lasts', 's', 'dac_read'),
       ...(d.source === 'Audio device' || (d.source === 'Test files' && d.format !== 'DSD' && d.player !== 'I play them') ? [R.inp('dac', 'settleS', 'Wait for the input to settle', 's', 'dac_settle', +d.settleS > 0 ? (d.source === 'Test files' ? 'Each reading starts at least this long after its tone starts or the range changes; each file is longer to match.' : 'Each reading starts at least this long after a tone starts or the range changes.') : 'Off: a reading may start while the input still settles.')] : []),
       R.inp('dac', 'bandEdge', 'Upper band-edge', 'Hz', 'dac_band_edge', 'AES17’s band ends at 20 kHz; at most ' + kHz(reach) + ' at this capture rate.')];
     if (withChecks) rows.push(R.seg('dac', 'checks', 'Path checks', choicesOf('dac', 'checks'), 'dac_checks', d.checks === 'All' ? 'Every check of the path: rate, level, word length, continuity and channels.' : 'The quick set: rate, level and continuity.'));
@@ -1086,7 +1086,7 @@
     trend(c) {
       const X = S.trend, tone = X.signal === 'Tone', lh = c.levelHint(X.level);
       // (a DAC run reads a file of its own at least the DAC page's reading length apart)
-      const per = Math.max(X.every, QA.isDigital(S) ? +(S.dac || {}).readS || 0.25 : X.fft / c.rate), n = Math.floor(X.duration / per) + 1;
+      const per = Math.max(X.every, QA.isDigital(S) ? +(S.dac || {}).acquisitionS || 0.25 : X.fft / c.rate), n = Math.floor(X.duration / per) + 1;
       // (a DAC run reads by the clock whatever "A reading" was left at: its Run for and A reading every always offered)
       const byHand = X.by === 'By hand' && !QA.isDigital(S);
       return [

@@ -74,7 +74,7 @@ def test_the_pairs_play_at_l1_the_multitone_and_polarity_at_l1_less_20():
     """[AES17 6.3.5, 6.3.6]: each pair's peak that of a sine at L1 (they played 1 dB under it); [AES17 6.8.3]: the
     multitone at -20 dB re L1 (it played at -10); [AES17 6.2.8]: polarity at -20 dB re L1 (it played at -1).
     [design 10.2 X16]'s other pairs at the DAC group's level, as the jitter tones are."""
-    s = _settings(readS=0.5, level=-6.0)
+    s = _settings(acquisitionS=0.5, level=-6.0)
     imd = _by("imd", s, l1_dbfs=-3.0)
     for n in ("pair:hf", "pair:mod"):
         assert imd[n].spec.level == pytest.approx(-3.0 + AM.PAIR_LEVEL_DB) == pytest.approx(-3.0), n
@@ -97,7 +97,7 @@ def test_tvl_and_nmod_measure_the_idle_noise_first_whatever_zero_and_dither_say(
     """[AES17 6.3.7 and 6.4.5]: the idle channel noise [AES17 6.4.2] is measured first: digital zero as [AES17 3.14] has
     it (dither alone, between pilots), even with dither off and all-zero codes chosen for the run's own zero."""
     for kw in ({}, {"dither": "Off", "zero": "All-zero codes"}):
-        s = _settings(readS=0.5, **kw)
+        s = _settings(acquisitionS=0.5, **kw)
         s["nmod"]["what"] = "Low-level noise modulation (6.4.5)"
         for meas in ("tvl", "nmod"):
             ps = DS.plans(meas, s)
@@ -113,7 +113,7 @@ def test_nmods_levels_go_down_in_10_db_steps_to_the_floor_by_word_length():
     noise_mod_low stops reading where the tone falls under the idle noise. The tone at 41 Hz [AES17 6.4.5]."""
     assert DS.LOWMOD_DOWN_TO_DB == {16: -100.0, 24: -130.0}
     for bits, floor in ((16, -100), (24, -130), (20, -130)):
-        s = _settings(bits=bits, readS=0.5)
+        s = _settings(bits=bits, acquisitionS=0.5)
         s["nmod"]["what"] = "Low-level noise modulation (6.4.5)"
         ps = [p for p in DS.plans("nmod", s, l1_dbfs=-2.0) if p.name.startswith("lowmod:")]
         dbs = [float(p.name.split(":")[1]) for p in ps]
@@ -130,7 +130,7 @@ def test_the_floors_follow_the_input_word_length_the_tones_are_dithered_at():
     24 bits set it (-130, -125)."""
     for kw, mod, lin in (({"inputBits": 16}, -100.0, -100.0), ({"inputBits": 16, "dither": "Off"}, -130.0, -125.0),
                          ({}, -130.0, -125.0)):
-        s = _settings(bits=24, readS=0.5, **kw)
+        s = _settings(bits=24, acquisitionS=0.5, **kw)
         s["nmod"]["what"] = "Low-level noise modulation (6.4.5)"
         lows = [float(p.name.split(":")[1]) for p in DS.plans("nmod", s) if p.name.startswith("lowmod:")]
         lins = [float(p.name.split(":")[1]) for p in DS.plans("tvl", s) if p.name.startswith("lin:")]
@@ -149,7 +149,7 @@ def test_the_default_sweeps_meet_their_clauses_at_every_rate(rate):
     [AES17 6.6.7] (a third of an octave at most), each from 20 Hz to the upper band-edge:
     dac.grid.aes17_sweep_shortfalls finds nothing to print for the default settings, and the tvf points 'ISO' (octaves)
     alike."""
-    s = _settings(rate=rate, readS=0.5)
+    s = _settings(rate=rate, acquisitionS=0.5)
     s["oob"]["what"] = "Images"
     tvf = DS.plans("tvf", s)
     for suffix in (":-20", ":-1"):
@@ -179,7 +179,7 @@ def test_the_default_sweeps_meet_their_clauses_at_every_rate(rate):
 def test_points_of_ones_own_get_the_ends_and_997_hz_added():
     """Any other choice of points keeps the person's (under the band-edge and 0.49 of the rate) with 20 Hz, the
     sweep's top and, for the response, 997 Hz added where missing, and the result says what was added."""
-    s = _settings(readS=0.5)
+    s = _settings(acquisitionS=0.5)
     s["tvf"].update(pts="Custom", list="50, 1k, 5k, 30k")
     f = _freqs(DS.plans("tvf", s), ":-20")
     assert f == [20.0, 50.0, 997.0, 1000.0, 5000.0, 20000.0]
@@ -195,7 +195,7 @@ def test_a_40_khz_band_edge_holds_every_tone_under_it(rate):
     """[AES17 4.3, 3.4]: with bandEdge 40 kHz no tone of a tvf part lies above 40 kHz as made (at 192 kHz a
     40 kHz tone with no edge given moves up to 40001.95 Hz). The edge reaches each tonal description; with the
     default 20 kHz edge no description carries it and every digest is as it was."""
-    s = _settings(rate=rate, readS=0.5, bandEdge=40000.0)
+    s = _settings(rate=rate, acquisitionS=0.5, bandEdge=40000.0)
     ps = DS.plans("tvf", s)
     asked = [p.spec.freq for p in ps]
     assert max(asked) == 40000.0 and min(asked) == 20.0
@@ -228,7 +228,7 @@ PAIR_HF_48K = "sha256:123d88ad95e76a43e744c45575e3856f4c3488846351e17346faba3918
 
 
 def test_the_high_pairs_tones_stay_under_the_edge_and_its_digest_is_pinned():
-    p = _by("imd", _settings(rate=48000, bits=24, readS=1.4))["pair:hf"]
+    p = _by("imd", _settings(rate=48000, bits=24, acquisitionS=1.4))["pair:hf"]
     sig = signals.make(p.spec)
     assert max(ln.freq for ln in sig.lines) <= 20000.0
     assert sig.digest == PAIR_HF_48K
@@ -237,10 +237,10 @@ def test_the_high_pairs_tones_stay_under_the_edge_and_its_digest_is_pinned():
 
 def test_at_the_default_edge_no_description_carries_it_and_digests_stay():
     for (rate, meas, name), digest in DIGESTS.items():
-        s = _settings(rate=rate, bits=24, readS=1.4)
+        s = _settings(rate=rate, bits=24, acquisitionS=1.4)
         p = _by(meas, s)[name]
         assert signals.make(p.spec).digest == digest, (rate, name)
-    s = _settings(readS=0.5)
+    s = _settings(acquisitionS=0.5)
     for k in ("oob", "lowlevel"):
         s[k]["what"] = "All"
     s["nmod"]["what"] = "Both"
@@ -261,7 +261,7 @@ def test_a_stated_word_length_under_the_streams_dithers_at_it():
     [AES17 5.1.3: dither at the input word length], so its triangular dither is +-1 LSB of 16 bits (+-256 of the
     stream's codes) and every code it sends a multiple of 256; parts with a word length of their own, undithered ones
     and the exact signals keep theirs. The result says so."""
-    s = _settings(bits=24, inputBits=16, readS=0.5)
+    s = _settings(bits=24, inputBits=16, acquisitionS=0.5)
     dac = _by("dac", s)
     for n in ("left", "t20", "ladder:0", "zero"):
         assert dac[n].spec.bits == 16 and dac[n].spec.dither == "tpdf", n
@@ -297,7 +297,7 @@ def test_a_stated_word_length_under_the_streams_dithers_at_it():
             assert p.spec.bits == 24, n                    # defined by their codes, never dithered [design 5.2]
     # with dither off for the run nothing undithered is made at the input word length (X8's floor and the truncation
     # tone are dithered whatever the run's dither, so at 16 bits still)
-    off = _settings(bits=24, inputBits=16, readS=0.5, dither="Off")
+    off = _settings(bits=24, inputBits=16, acquisitionS=0.5, dither="Off")
     off["lowlevel"]["what"] = "All"
     for p in DS.plans("lowlevel", off):
         assert p.spec.bits == (16 if p.spec.dither == "tpdf" else 24), p.name
@@ -309,7 +309,7 @@ def test_a_stated_word_length_under_the_streams_dithers_at_it():
     notes = DS.plan_notes("dac", s, list(dac.values()))
     assert notes == [DS.INPUT_WORD_WORDS.format(n=16, how="as stated", w=24, k=8)]
     # given by keyword (the toggle's, carried from the last device check), and said so
-    by = _by("thd", _settings(bits=24, readS=0.5), input_bits=20)
+    by = _by("thd", _settings(bits=24, acquisitionS=0.5), input_bits=20)
     assert by["t1"].spec.bits == 20 and by["known:0"].spec.bits == 20
     notes = DS.plan_notes("thd", _settings(bits=24), list(by.values()), input_bits=20)
     assert "as the 6.7.3 toggle found it in the last device check" in notes[0]
@@ -329,7 +329,7 @@ def test_a_carried_toggle_figure_lands_in_the_raw_and_the_parts_play_at_it(tmp_p
     bitsInUse, and with no stated length the run's dithered parts are made and played at it on the 24-bit stream. A stand-in for
     plans() that takes l1_dbfs alone (as tests write them) still runs."""
     fake, qa = _analyzer()
-    s = _settings(source="Audio device", device=SHARP, readS=0.3, zero="Dither alone (AES17)")
+    s = _settings(source="Audio device", device=SHARP, acquisitionS=0.3, zero="Dither alone (AES17)")
     ctx = _ctx(qa, s, tmp_path)
     ctx.dac_levels = {"bitsInUse": 20}
     raw = DS.acquire(ctx, "noise")
@@ -351,7 +351,7 @@ def test_the_readings_no_plan_reached_have_their_parts():
     """[design 10.2] X7's staircase between pilots (it has no tone to fit the clock by); X8's floor (1 kHz at -80 dBFS,
     dithered) under Idle tones and All only; X15's digital zero and the high tone again 20 dB lower; X16's three other
     pairs; K4's known-distortion parts, only with dac.checks All."""
-    s = _settings(readS=0.5, level=-3.0)
+    s = _settings(acquisitionS=0.5, level=-3.0)
     s["lowlevel"]["what"] = "All"
     low = _by("lowlevel", s)
     assert low["staircase"].pilots and low["staircase"].spec.kind == "staircase"
@@ -388,7 +388,7 @@ def test_the_readings_no_plan_reached_have_their_parts():
 def test_the_default_offsets_are_a_half_a_quarter_and_an_eighth_of_full_scale():
     # the program's default offsets for [design 10.2 X8]; the design names no fractions
     for bits in (16, 24):
-        s = _settings(bits=bits, readS=0.5)
+        s = _settings(bits=bits, acquisitionS=0.5)
         s["lowlevel"]["what"] = "Tone on an offset"
         ps = DS.plans("lowlevel", s)
         fs = 2 ** (bits - 1)
@@ -403,7 +403,7 @@ def test_one_offset_at_full_scale_is_lowered_under_it_and_said_so():
     1 LSB would pass full scale, so it is lowered to the largest that fits, every code of the signal inside the word,
     and the result says so. 0.5 plays as asked."""
     for x in (-1.0, 1.0):
-        s = _settings(readS=0.5)
+        s = _settings(acquisitionS=0.5)
         s["lowlevel"].update(what="Tone on an offset", offsetPlan="One offset", offset=x)
         ps = DS.plans("lowlevel", s)
         assert len(ps) == 1
@@ -447,7 +447,7 @@ def test_the_dc_level_is_told_before_each_offset_part_plays(tmp_path):
     """[design 10.2 X8]: the DC level is stated before it plays: in the words the run tells as each offset part starts
     (the audio-device route), in volts where the last device check's L1 and L2 give full scale."""
     fake, qa = _analyzer()
-    s = _settings(source="Audio device", device=SHARP, readS=0.3)
+    s = _settings(source="Audio device", device=SHARP, acquisitionS=0.3)
     s["lowlevel"].update(what="Tone on an offset", offsetPlan="One offset", offset=0.25)
     said = []
     ctx = _ctx(qa, s, tmp_path, progress=lambda k, n, w: said.append(w))
@@ -482,7 +482,7 @@ def test_the_dc_level_is_told_when_the_file_is_asked_for_and_stab_files_are_time
     def pause(words, details):
         asked.append(words)
         player(details["number"])
-    s = _settings(source="Test files", readS=0.3, fullScaleV=2.0)
+    s = _settings(source="Test files", acquisitionS=0.3, fullScaleV=2.0)
     s["lowlevel"].update(what="Tone on an offset", offsetPlan="One offset", offset=0.125)
     ctx = _ctx(qa, s, tmp_path, pause=pause)
     ctx.dac_files_dir = folder
@@ -490,7 +490,7 @@ def test_the_dc_level_is_told_when_the_file_is_asked_for_and_stab_files_are_time
     # the DC level it plays, said before the play
     assert asked == ["It plays a DC offset of +0.125 of full scale, +0.354 V DC at the DAC's output (from the maker's full "
                      "scale). Play track 1, Tone on an offset, on the player now"]
-    s = _settings(source="Test files", readS=0.3)
+    s = _settings(source="Test files", acquisitionS=0.3)
     s["trend"].update(duration=0.3, every=0.3)
     ticks = iter((100.0, 160.5, 999.0))
     ctx = _ctx(qa, s, tmp_path, pause=pause)
@@ -512,7 +512,7 @@ def test_every_file_part_carries_its_time_from_the_computers_clock(tmp_path):
     dac = next(make for dev, make in DEMO_DACS if dev.id == SHARP)()
     folder = tmp_path / "files"
     player = DS.demo_player(folder, dac, qa=qa)
-    ctx = _ctx(qa, _settings(source="Test files", readS=0.3, zero="Dither alone (AES17)"), tmp_path,
+    ctx = _ctx(qa, _settings(source="Test files", acquisitionS=0.3, zero="Dither alone (AES17)"), tmp_path,
                pause=lambda words, details: player(details["number"]))
     ctx.dac_files_dir = folder
     ticks = iter((50.0, 72.25, 999.0))
@@ -542,7 +542,7 @@ def _burst_run(tmp_path, monkeypatch, inverted):
     monkeypatch.setattr(DS, "sink_from_settings", sink)
     monkeypatch.setattr(DS, "plans", burst)
     fake, qa = _analyzer()
-    s = _settings(source="Audio device", device=SHARP, readS=0.3, checks="Rate, level and continuity")
+    s = _settings(source="Audio device", device=SHARP, acquisitionS=0.3, checks="Rate, level and continuity")
     raw = DS.acquire(_ctx(qa, s, tmp_path), "thd")
     from app import dacanalyse as DA
     return DA.analyse(raw, s)
@@ -573,7 +573,7 @@ def test_the_low_tone_near_1_khz_keeps_the_mains_and_usb_lines_clear(rate):
     """[design 10.2 X6, 5.1]: lowlevel.toneAt's second choice plays the low-level tone at the frequency nearest 1 kHz
     whose loop keeps 50 and 60 Hz to the fifth harmonic and the USB frame rates (1 and 8 kHz) clear of its bins in the
     reading (dac.grid.mains_clear); 1 kHz itself, the default, sits on the USB line. A note names the frequency."""
-    s = _settings(rate=rate, readS=1.4)
+    s = _settings(rate=rate, acquisitionS=1.4)
     s["lowlevel"].update(what="Low-level tone", toneAt=DS.LOWTONE_AT[1])
     p = _by("lowlevel", s)["lowtone"]
     f = p.spec.freq
@@ -609,7 +609,7 @@ def test_a_demo_level_sweep_measures_the_idle_noise_first(tmp_path, monkeypatch)
     monkeypatch.setattr(DS, "TVL_LEVELS", (0.0, -10.0))
     monkeypatch.setattr(DS, "LIN_DOWN_TO_DB", {16: -15.0, 24: -15.0})
     fake, qa = _analyzer()
-    s = _settings(source="Audio device", device=SHARP, readS=0.3, bits=24)
+    s = _settings(source="Audio device", device=SHARP, acquisitionS=0.3, bits=24)
     raw = DS.acquire(_ctx(qa, s, tmp_path), "tvl")
     assert [r["name"] for r in raw.meta["parts"]][:2] == ["zero", "lvl:0"]
     res = DA.analyse(raw, s)

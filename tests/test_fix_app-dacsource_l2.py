@@ -33,7 +33,7 @@ def _run(tmp_path, monkeypatch, meas, keep):
         return [p for p in plans(m, s, **kw) if p.name in keep]
     monkeypatch.setattr(DS, "plans", few)
     fake, qa = _analyzer()
-    s = _settings(source="Audio device", device=SHARP, readS=0.3)
+    s = _settings(source="Audio device", device=SHARP, acquisitionS=0.3)
     ctx = _ctx(qa, s, tmp_path)
     ctx.dac_levels = dict(LEVELS)
     raw = DS.acquire(ctx, meas)

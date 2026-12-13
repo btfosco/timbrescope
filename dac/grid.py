@@ -31,7 +31,7 @@ MAINS_HZ = _T.MAINS_HZ
 MAINS_ORDERS = _T.MAINS_ORDERS
 USB_FRAME_HZ = _T.USB_FRAME_HZ
 # "Bins" in mains_clear_period are bins of the record the signal is averaged over, so the caller passes that record's
-# length (record_s): there is no default, because one reading's 1.4 s (dac.thresholds READ_S_DEFAULT) allows only
+# length (record_s): there is no default, because one reading's 1.4 s (dac.thresholds ACQUISITION_S_DEFAULT) allows only
 # periods of under about 2 800 frames at 48 kHz, and a usual multitone period needs the whole averaged length.
 MAINS_CLEAR_SEARCH = 0.5      # how far from near_frames a mains-clear period is looked for, as a fraction of it
 

@@ -27,7 +27,7 @@ QUICK = {"analyzer": {"settle": 0.1}, "thd": {"fft": 8192, "level": -6.0, "range
          "pop": {"duration": 2.0, "range": 0}, "gen": {"duration": 1.0, "fft": 8192}, "imp": {"len": 65536},
          "wf": {"duration": 8.0, "source": "The analyzer", "depth": 0.1},
          # the DAC's own measurements: a simulated DAC of the demo plays them (the quick checks, short readings)
-         "dac": {"source": "Audio device", "checks": "Rate, level and continuity", "readS": 0.3},
+         "dac": {"source": "Audio device", "checks": "Rate, level and continuity", "acquisitionS": 0.3},
          "nmod": {"what": "Signal modulation (6.4.4)"}, "oob": {"what": "Out-of-band noise"}, "lowlevel": {"what": "Low-level tone"},
          "jtest": {"bits": 24}}
 

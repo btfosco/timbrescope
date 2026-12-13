@@ -154,7 +154,7 @@ TONE_BLOCK_S = 0.3
 TONE_BLOCKS = 4
 NOISE_BLOCK_S = 0.17            # noise: Hann blocks of about this length, half overlapped, power averaged [design 7.3;
                                 # Heinzel 2002, 10]
-NOISE_READ_S = 1.4              # ... over a record of this length (the program's reading, dac.readS's default)
+NOISE_ACQUISITION_S = 1.4              # ... over a record of this length (the program's reading, dac.acquisitionS's default)
 # [AES17 6.5.1]: the analyzer's own power-line figure, read from each shorted-input record for every mains frequency
 # (the project's may change after the characterisation), in the bands aes17more.power_line reads: the first
 # POWER_LINE_ORDERS multiples, each POWER_LINE_BAND_SHARE of the mains frequency wide (the standard's widest
@@ -563,7 +563,7 @@ def _noise(job: _Job) -> None:
             continue
         qa = job.qa
         fs = qa.sample_rate
-        n = _chunks(fs * NOISE_READ_S)
+        n = _chunks(fs * NOISE_ACQUISITION_S)
         for rng in _C.RANGES_DBV:
             job.progress(f"Noise of the {_W.num(rng, 'dBV', signed=True)} range at {_W.num(fs / 1000, 'kHz')}, inputs shorted")
             qa.set_input_range(rng)

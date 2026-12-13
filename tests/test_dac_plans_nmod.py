@@ -32,7 +32,7 @@ def test_a_demo_noise_modulation_run_reaches_under_the_idle_noise(tmp_path):
     qa = QA403(fake, sample_rate=48000, settle_s=0.02, relock_s=0.0)
     qa.connect()
     s = ST.defaults()
-    s["dac"].update(source="Audio device", device="sim-sharp-filter", rate=48000, bits=24, readS=0.3)
+    s["dac"].update(source="Audio device", device="sim-sharp-filter", rate=48000, bits=24, acquisitionS=0.3)
     s["noise"]["mains"] = 50
     s["nmod"]["what"] = "Low-level noise modulation (6.4.5)"
     ctx = E.Ctx(qa=qa, settings=s)
