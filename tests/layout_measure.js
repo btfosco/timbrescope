@@ -127,10 +127,12 @@ window.LAYOUT = async function (states) {
       if (window.__settle) await window.__settle(5000, 60); else await sleep(60);
       rec.sideways = sideways();
       rec.graph = graphAt();
-      if (st.quick) { out.push(rec); continue; }              // (only what the state's own code reads, and the two above)
+      rec.foot = Math.round($('#foot').getBoundingClientRect().height);     // (the footer's height: one line, or two)
+      if (st.quick) { if (st.after) await (0, eval)(st.after); out.push(rec); continue; }   // (only what the state's own code reads, and the two above)
       rec.unreadable = QA.unreadable();
       rec.past = past('#bar, #panels, #film, #main table, #main .table-scroll, #tilesHead, #tiles, #guide, #pageExtra, #steps, #titlebar, #welcome, .overlay:not(.hidden)');
       rec.overlaps = overlaps('#bar, #bar .bar-run, .fcard, .fcard .fbtns, .fcard .fopen, .panel-head, .titlebar, .chips, .cards-bar, .ck-line, .notice, .cs-line, .cs-note-row');
+      if (st.after) await (0, eval)(st.after);                // (what the state set up, put back once it is measured)
     } catch (e) { rec.error = String(e && e.message || e); }
     out.push(rec);
   }

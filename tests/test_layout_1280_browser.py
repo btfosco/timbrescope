@@ -164,6 +164,23 @@ def serve_kind(tmp: Path, kind: str):
     return ctl, srv, runs, empty, path
 
 
+# The build label the footer ends with pinned short: the window's real label ("3f0439d modified on a-branch") is as
+# long as the checkout makes it, and a long one wraps the footer to a second line, 36 px taken from the first screen
+# (shown with the label pinned "0000000" and "0000000 modified on a-long-branch-name": the graph's share of the first
+# screen 61 px against 25). Every state here is measured with the footer on one line, and asserted so (measure).
+BUILD = "0000000"
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _short_build_label():
+    import app.controller as AC
+    import app.server as AS
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(AC, "app_build", lambda: BUILD)
+        mp.setattr(AS, "app_build", lambda: BUILD)
+        yield
+
+
 @pytest.fixture(scope="module")
 def browser(tmp_path_factory):
     with Browser(tmp_path_factory.mktemp("browser")) as b:
@@ -174,6 +191,8 @@ def measure(browser, srv, states, timeout=600):
     got = browser.run(srv.url + "/", W, H, "!!(window.QA && QA.S && QA.S.server && QA.S.server.project && QA.page)",
                       [{"eval": LAYOUT_JS + f"\n;LAYOUT({json.dumps(states)})"}], timeout=timeout)[0]
     assert len(got) == len(states), got
+    # (the footer on one line in every state: the first screen's foot where the window leaves it with a short label)
+    assert all(g.get("foot") is None or g["foot"] <= 40 for g in got), [(g["page"], g["state"], g.get("foot")) for g in got if (g.get("foot") or 0) > 40]
     keep = os.environ.get("TIMBRESCOPE_LAYOUT_OUT")         # (what was measured, kept for a comparison by hand)
     if keep:
         Path(keep).mkdir(parents=True, exist_ok=True)
@@ -391,8 +410,10 @@ def test_with_the_graph_first_a_page_with_nothing_to_draw_stands_as_with_the_set
     try:
         got = measure(browser, srv, [{"page": p, "state": "graph first, nothing run yet", "arr": "D", "tb": True, "js": ORDER} for p in runs])
         # (a measurement of the page started, its first block not yet in: something to draw from the moment it starts)
+        # (measured while the job is up, put back only after: "after" runs once the state is measured)
         started = measure(browser, srv, [{"page": p, "state": "graph first, a measurement starting", "arr": "D", "tb": True, "quick": True,
-                                          "js": "(function () { " + STARTING + "; QA.render(); QA.renderNow && QA.renderNow(); var o = " + ORDER + "; " + BACK + "; return o; })()"} for p in ("thd", "tvl")])
+                                          "js": "(function () { " + STARTING + "; QA.render(); QA.renderNow && QA.renderNow(); return " + ORDER + "; })()",
+                                          "after": "(function () { " + BACK + "; QA.render(); QA.renderNow && QA.renderNow(); return true; })()"} for p in ("thd", "tvl")])
     finally:
         ctl.open_project(path)
     bad = findings(got)
@@ -649,7 +670,9 @@ def test_the_top_bar_and_the_other_pages_fit_the_window(browser, served):
     states += [{"page": "thd", "state": "the report dialog", "open": ['#titlebar [data-act="report-open"]'], "tb": True},
                {"page": "recipes", "state": "the recipe creator", "open": ['[data-act="creator-open"]'], "tb": True},
                {"page": "fr" if kind == "an" else "tvf", "state": "the limits on other readings and a curve's editor",
-                "open": ['#titlebar [data-set="limits.on"]', '[data-act="curve-edit"]'], "tb": True}]
+                "open": ['#titlebar [data-set="limits.on"]', '[data-act="curve-edit"]'], "tb": True,
+                # (the limits put back off, as the project had them, once measured: the next test starts as before)
+                "after": "(async function () { QA.S.ui.curveEdit = null; await QA.set('limits', 'on', false); QA.render(); return true; })()"}]
     got = measure(browser, srv, states)
     assert all(g.get("expect", True) for g in got), [(g["page"], g["state"]) for g in got if not g.get("expect", True)]
     bad = findings(got)
@@ -805,7 +828,8 @@ def test_the_top_bar_with_the_hookup_confirmed_keeps_the_name_whole(browser, tmp
 # has a row of its own under the cards (imp, xtalk) and where it stands in the room the last row of cards leaves (thd)
 FOCUS = """(function () { var b = document.querySelector('#tiles .cards-bar [data-act=tiles-edit]'); b.focus();
   return { on: !!b.closest('.ck-line'), inRow: b.closest('.cards-bar').classList.contains('in-row'), focused: document.activeElement === b }; })()"""
-STILL = "(async function () { QA.render(); QA.renderNow && QA.renderNow(); await (window.__settle ? window.__settle(5000, 300) : new Promise(function (r) { setTimeout(r, 300); })); var a = document.activeElement; return !!a && a.getAttribute('data-act') === 'tiles-edit'; })()"
+# (300 ms of real time on purpose: the keyboard must still be where it was after it, whatever the window does meanwhile)
+STILL = "(async function () { QA.render(); QA.renderNow && QA.renderNow(); await new Promise(function (r) { setTimeout(r, 300); }); var a = document.activeElement; return !!a && a.getAttribute('data-act') === 'tiles-edit'; })()"
 
 
 @pytest.mark.parametrize("kind,page,in_row", (("an", "imp", False), ("an", "xtalk", False), ("dc", "thd", True)))
