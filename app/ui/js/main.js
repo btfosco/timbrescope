@@ -2421,9 +2421,12 @@
     $('app').className = QA.theme() + ' arr-' + QA.S.ui.arr;
     QA.renderers.push(renderAll);
     try {
-      const [help, schema] = await Promise.all([fetch('/ui/help.json').then((r) => r.json()), QA.get('/api/v1/schema')]);
+      // (the program's one list of names, app/ui/terms.json: a setting's hint and a choice's name are taken from it)
+      const [help, schema, terms] = await Promise.all([fetch('/ui/help.json').then((r) => r.json()), QA.get('/api/v1/schema'),
+        fetch('/ui/terms.json').then((r) => r.json()).catch(() => ({ terms: [] }))]);
       QA.S.help = help;
       QA.S.schema = schema;
+      QA.setTerms(terms);
     } catch (e) { QA.report('boot', e); }
     QA.ready = true;
     follow();

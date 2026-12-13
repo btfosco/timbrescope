@@ -82,6 +82,18 @@ COLLECT = r"""
       if (!c.textContent.trim()) return;
       got.push({ kind: 'column', text: c.textContent.trim(), info: !!c.querySelector('.info'), title: hov(c) });
     });
+    // (for the list of names, tests/test_terms.py: each settings panel's title, each choice a setting offers by name, each
+    // page the menu lists; not the project's own name, a recipe's or a value written as a figure)
+    document.querySelectorAll('#panels .panel-head > .panel-fold > b').forEach(function (b) { got.push({ kind: 'panel', text: b.textContent.trim() }); });
+    document.querySelectorAll('#panels .row .segs > button[data-v], #panels .row select[data-set] > option, #panels .row select[data-set] > optgroup > option').forEach(function (o) {
+      var v = o.getAttribute('data-v') !== null ? o.getAttribute('data-v') : o.value, t = o.textContent.trim();
+      if (!t || /^[-−+]?[\d.]+$/.test(v) || /\d/.test(t) && /^[-−+]?[\d.]/.test(t)) return;
+      got.push({ kind: 'choice', text: t, key: (o.getAttribute('data-set') || (o.closest('select') || {}).getAttribute && o.closest('select').getAttribute('data-set') || '') + ' ' + v });
+    });
+    document.querySelectorAll('#nav .nav-item[data-page]:not([data-page="session"])').forEach(function (b) {
+      if (b.closest('.nav-subs')) return;
+      var h = b.querySelector('.grow > b'); if (h && h.firstChild && h.firstChild.nodeType === 3) got.push({ kind: 'menu', text: h.firstChild.nodeValue.trim() });
+    });
     return got;
   };
   var untidy = UNTIDY;
@@ -314,6 +326,22 @@ RETIRED = ("Single run", "Run repeatedly", "film strip", "Film strip", "No colou
            "Not held by this program", "Hookup withdrawn", "Withdraw<", "the jig’s series resistor", "on the jig'")
 
 
+def test_every_name_the_window_shows_is_on_the_list_of_names(pages):
+    """Every setting's label, choice, settings panel's title, page in the menu and column head the window shows, for
+    both kinds of project (a DAC run, an analogue run, a project with a run of every analogue measurement, a converter),
+    is on the program's list of names (app/ui/terms.json): one that is not is named with the page it was found on."""
+    import terms_check as TC
+    found = [(n["kind"], n["text"], f"the window, project {name}, page {page}" + (f" ({n['key']})" if n.get("key") else ""))
+             for name, by_page in pages.items() for page, got in by_page.items() for n in got["names"]
+             if n["kind"] in ("setting", "column", "panel", "choice", "menu")]
+    keep = os.environ.get("TIMBRESCOPE_TERMS_OUT")             # (what was found, kept for the list's upkeep)
+    if keep:
+        Path(keep).write_text(json.dumps(found, ensure_ascii=False), encoding="utf-8")
+    assert len({k for k, _, _ in found}) == 5, sorted({k for k, _, _ in found})
+    bad = TC.findings_new(found)
+    assert not bad, f"{len(bad)} names the window shows are not on the list:\n" + "\n".join(bad)
+
+
 def _sentences(text):
     return re.split(r"(?<=[.;:])\s+", text)
 
@@ -327,6 +355,14 @@ def test_no_retired_name_is_shown_outside_a_note_of_earlier_versions(pages):
     words += [e[0] for e in h["explain"]]
     words += [t for got in (p for by in pages.values() for p in by.values()) for t in got["texts"] + got["attrs"]]
     bad = sorted({s for w in words for s in _sentences(w) if any(r in s for r in RETIRED) and "earlier versions" not in s})
+    assert not bad, "\n".join(bad)
+    # and the names the list retired (app/ui/terms.json: the `was` of each entry carried out, not one marked label-only),
+    # in what the window shows
+    from app import terms as TM
+    old = [e["wasShown"][n] for n, e in TM.retired().items() if not e.get("labelOnly") and n not in TM.shown_names()]
+    shown = [t for got in (p for by in pages.values() for p in by.values()) for t in got["texts"] + got["attrs"]]
+    bad = sorted({f"{o!r} in: {t[:140]}" for t in shown for o in old
+                  if re.search(r"(?<![\w-])" + re.escape(TM.norm(o)) + r"(?![\w-])", TM.norm(t))})
     assert not bad, "\n".join(bad)
 
 

@@ -198,6 +198,20 @@ window.QA = (() => {
   // name in capitals (THD+N, Ω, IN L): for a phrase put after a colon or into a sentence
   QA.lowerFirst = (t) => { const s = String(t || ''); return /^([A-Z][a-z]|A\s)/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s; };
   QA.esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // The program's one list of names (app/ui/terms.json, read by app/terms.py too): a setting's hint shown under it
+  // where its row has none of its own, and the name a choice of a setting is shown by (its value stays as stored)
+  QA.terms = { hint: {}, choice: {} };
+  QA.setTerms = (doc) => {
+    const T = { hint: {}, choice: {} };
+    ((doc && doc.terms) || []).forEach((e) => {
+      if (e.built === false) return;
+      if (e.kind === 'setting' && e.hint) (e.keys || []).forEach((gk) => { if (!(gk in T.hint)) T.hint[gk] = e.hint; });
+      if (e.kind === 'choice') (e.of || []).forEach((gk) => { T.choice[gk + '|' + e.value] = e.name; });
+    });
+    QA.terms = T;
+  };
+  QA.termHint = (g, k) => QA.terms.hint[g + '.' + k] || '';
+  QA.termChoice = (g, k, v) => { const n = QA.terms.choice[g + '.' + k + '|' + v]; return n === undefined ? String(v) : n; };
   QA.titles = { thd: 'Level & distortion', fr: 'Frequency response', noise: 'Noise & hum', tvf: 'Stepped frequency sweep', tvl: 'Stepped level sweep', zout: 'Output & input impedance', wave: 'Square & triangle', imd: 'Intermodulation', xtalk: 'Crosstalk sweep', imp: 'Impedance', maxout: 'Maximum output', trend: 'Readings over time', cmrr: 'Common-mode rejection', pop: 'Switching transients', gen: 'Signal generator', wf: 'Wow & flutter',
     dac: 'DAC: device and path', nmod: 'Noise modulation', oob: 'Out of band', lowlevel: 'Low-level signals', jtest: 'J-test and jitter',
     session: 'Project', analyzer: 'Analyzer', signal: 'Signal path' };
