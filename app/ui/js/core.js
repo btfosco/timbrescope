@@ -208,6 +208,7 @@ window.QA = (() => {
       if (e.kind === 'setting' && e.hint) (e.keys || []).forEach((gk) => { if (!(gk in T.hint)) T.hint[gk] = (e.hintsByKey || {})[gk] || e.hint; });
       if (e.kind === 'choice') (e.of || []).forEach((gk) => { T.choice[gk + '|' + e.value] = e.name; });
     });
+    T.failed = !!(doc && doc.failed) || !((doc && doc.terms) || []).length;      // (the self-test fails on it)
     QA.terms = T;
   };
   QA.termHint = (g, k) => QA.terms.hint[g + '.' + k] || '';

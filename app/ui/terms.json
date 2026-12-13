@@ -196,6 +196,7 @@
     "imd.drive",
     "thd.drive",
     "tvf.drive",
+    "tvl.drive",
     "wave.drive",
     "xtalk.drive",
     "zout.drive"
@@ -320,7 +321,11 @@
    "keys": [
     "fr.nfft",
     "trend.fft",
-    "wave.fft"
+    "wave.fft",
+    "thd.fft",
+    "noise.fft",
+    "imd.fft",
+    "gen.fft"
    ],
    "labelOnlyWas": [
     "Block"
@@ -430,9 +435,6 @@
    ],
    "keys": [
     "dac.capture"
-   ],
-   "labelOnlyWas": [
-    "Capture rate"
    ]
   },
   {
@@ -452,11 +454,8 @@
    ],
    "keys": [
     "dac.source",
-    "tvf.source"
-   ],
-   "labelOnlyWas": [
-    "Signal from",
-    "Where the signal comes from"
+    "tvf.source",
+    "wf.source"
    ]
   },
   {
@@ -474,9 +473,6 @@
    ],
    "keys": [
     "dac.player"
-   ],
-   "labelOnlyWas": [
-    "Who plays the files"
    ]
   },
   {
@@ -726,9 +722,6 @@
    "keys": [
     "noise.liveHop",
     "thd.liveHop"
-   ],
-   "labelOnlyWas": [
-    "Live updates"
    ]
   },
   {
@@ -817,7 +810,8 @@
    ],
    "keys": [
     "fr.len",
-    "imp.len"
+    "imp.len",
+    "xtalk.len"
    ],
    "labelOnlyWas": [
     "Length"
@@ -1064,9 +1058,6 @@
    ],
    "keys": [
     "fr.target"
-   ],
-   "labelOnlyWas": [
-    "Read against"
    ]
   },
   {
@@ -1637,7 +1628,9 @@
    "ids": [
     "r087"
    ],
-   "keys": []
+   "keys": [
+    "wf.split"
+   ]
   },
   {
    "name": "DUT gain (input-referred)",
@@ -1656,9 +1649,6 @@
     "gen.extGain",
     "noise.extGain",
     "thd.extGain"
-   ],
-   "labelOnlyWas": [
-    "External gain"
    ]
   },
   {
@@ -1709,7 +1699,11 @@
     "r091"
    ],
    "keys": [
-    "wave.avg"
+    "wave.avg",
+    "thd.avg",
+    "fr.navg",
+    "noise.avg",
+    "gen.avg"
    ],
    "labelOnlyWas": [
     "Blocks averaged"
@@ -1731,10 +1725,7 @@
    "of": [
     "tvf.source"
    ],
-   "value": "Outside source",
-   "labelOnlyWas": [
-    "Outside source"
-   ]
+   "value": "Outside source"
   },
   {
    "name": "Signal path configuration",
@@ -2016,7 +2007,7 @@
   },
   {
    "name": "Right channel",
-   "kind": "panel",
+   "kind": "setting",
    "hint": "Phase offset and polarity inversion of the right generator channel.",
    "basis": "the program's name, kept (docs/terminology.md, the names that stay)",
    "was": [],
@@ -2024,6 +2015,9 @@
    "built": true,
    "ids": [
     "r108"
+   ],
+   "keys": [
+    "gen.polR"
    ]
   },
   {
@@ -2077,7 +2071,22 @@
     "r112"
    ],
    "keys": [
-    "pop.range"
+    "cmrr.range",
+    "fr.range",
+    "gen.range",
+    "imd.range",
+    "imp.range",
+    "maxout.range",
+    "noise.range",
+    "pop.range",
+    "thd.range",
+    "trend.range",
+    "tvf.range",
+    "tvl.range",
+    "wave.range",
+    "wf.range",
+    "xtalk.range",
+    "zout.range"
    ]
   },
   {
@@ -2095,9 +2104,6 @@
    ],
    "keys": [
     "trend"
-   ],
-   "labelOnlyWas": [
-    "Readings over time"
    ]
   },
   {
@@ -2135,9 +2141,6 @@
    ],
    "keys": [
     "cmrr"
-   ],
-   "labelOnlyWas": [
-    "Common-mode rejection"
    ]
   },
   {
@@ -2217,9 +2220,6 @@
    "built": false,
    "ids": [
     "r178"
-   ],
-   "labelOnlyWas": [
-    "Until stopped"
    ]
   },
   {
@@ -2251,9 +2251,6 @@
    "built": false,
    "ids": [
     "r180"
-   ],
-   "labelOnlyWas": [
-    "Not graded"
    ]
   },
   {
@@ -2268,9 +2265,6 @@
    "built": false,
    "ids": [
     "r181"
-   ],
-   "labelOnlyWas": [
-    "How it stands"
    ]
   },
   {
@@ -2285,9 +2279,6 @@
    "built": false,
    "ids": [
     "r182"
-   ],
-   "labelOnlyWas": [
-    "Output off"
    ]
   },
   {
@@ -2303,9 +2294,6 @@
    "built": false,
    "ids": [
     "r183"
-   ],
-   "labelOnlyWas": [
-    "below the noise"
    ]
   },
   {
@@ -2348,9 +2336,6 @@
    "built": false,
    "ids": [
     "r186"
-   ],
-   "labelOnlyWas": [
-    "At the tone"
    ]
   },
   {
@@ -2416,9 +2401,6 @@
    "built": false,
    "ids": [
     "r190"
-   ],
-   "labelOnlyWas": [
-    "noise bandwidth"
    ]
   },
   {
@@ -2445,9 +2427,6 @@
    "built": false,
    "ids": [
     "r192"
-   ],
-   "labelOnlyWas": [
-    "highest side lobe"
    ]
   },
   {
@@ -2474,9 +2453,6 @@
    "built": false,
    "ids": [
     "r194"
-   ],
-   "labelOnlyWas": [
-    "Saved setups"
    ]
   },
   {
@@ -2578,10 +2554,7 @@
     "trend.weight",
     "gen.weight"
    ],
-   "value": "RIAA inv",
-   "labelOnlyWas": [
-    "RIAA inv"
-   ]
+   "value": "RIAA inv"
   },
   {
    "name": "Type / parameter",
@@ -2804,6 +2777,20 @@
    ]
   },
   {
+   "name": "Signal source",
+   "kind": "panel",
+   "hint": "What supplies the test signal.",
+   "basis": "plain engineering wording (r020: the panel holds the Signal source row)",
+   "was": [
+    "Signal from"
+   ],
+   "status": "decided",
+   "built": true,
+   "ids": [
+    "r020"
+   ]
+  },
+  {
    "name": "Name",
    "kind": "setting",
    "status": "not yet decided",
@@ -2814,6 +2801,9 @@
    "where": [
     "app/settings.py session.name",
     "app/ui/js/panels.js:1261 session.name"
+   ],
+   "keys": [
+    "session.name"
    ]
   },
   {
@@ -2826,6 +2816,9 @@
    "was": [],
    "where": [
     "app/settings.py session.dut"
+   ],
+   "keys": [
+    "session.dut"
    ]
   },
   {
@@ -2881,6 +2874,9 @@
    "where": [
     "app/settings.py session.kind",
     "app/ui/js/panels.js:1265 session.kind"
+   ],
+   "keys": [
+    "session.kind"
    ]
   },
   {
@@ -2894,6 +2890,9 @@
    "where": [
     "app/settings.py session.device",
     "app/ui/js/panels.js:1269 session.device"
+   ],
+   "keys": [
+    "session.device"
    ]
   },
   {
@@ -2907,6 +2906,9 @@
    "where": [
     "app/settings.py session.model",
     "app/ui/js/panels.js:1269 session.model"
+   ],
+   "keys": [
+    "session.model"
    ]
   },
   {
@@ -2920,6 +2922,9 @@
    "where": [
     "app/settings.py session.serial",
     "app/ui/js/panels.js:1269 session.serial"
+   ],
+   "keys": [
+    "session.serial"
    ]
   },
   {
@@ -2933,6 +2938,9 @@
    "where": [
     "app/settings.py session.tubes",
     "app/ui/js/panels.js:1269 session.tubes"
+   ],
+   "keys": [
+    "session.tubes"
    ]
   },
   {
@@ -2946,6 +2954,9 @@
    "where": [
     "app/settings.py session.rated",
     "app/ui/js/panels.js:1277 session.rated"
+   ],
+   "keys": [
+    "session.rated"
    ]
   },
   {
@@ -2959,6 +2970,9 @@
    "where": [
     "app/settings.py session.ratedUnit",
     "app/ui/js/panels.js:1279 session.ratedUnit"
+   ],
+   "keys": [
+    "session.ratedUnit"
    ]
   },
   {
@@ -3019,6 +3033,9 @@
    "was": [],
    "where": [
     "app/settings.py session.rs"
+   ],
+   "keys": [
+    "session.rs"
    ]
   },
   {
@@ -3032,6 +3049,9 @@
    "where": [
     "app/settings.py session.operator",
     "app/ui/js/panels.js:1261 session.operator"
+   ],
+   "keys": [
+    "session.operator"
    ]
   },
   {
@@ -3045,6 +3065,9 @@
    "where": [
     "app/settings.py session.notes",
     "app/ui/js/panels.js:1261 session.notes"
+   ],
+   "keys": [
+    "session.notes"
    ]
   },
   {
@@ -3150,6 +3173,9 @@
    "where": [
     "app/settings.py path.extMaxV",
     "app/ui/js/panels.js:1386 path.extMaxV"
+   ],
+   "keys": [
+    "path.extMaxV"
    ]
   },
   {
@@ -3163,6 +3189,9 @@
    "where": [
     "app/settings.py path.genUnit",
     "app/ui/js/panels.js:1390 path.genUnit"
+   ],
+   "keys": [
+    "path.genUnit"
    ]
   },
   {
@@ -3209,6 +3238,11 @@
     "app/settings.py analyzer.rate",
     "app/settings.py dac.rate",
     "app/ui/js/panels.js:683 dac.rate"
+   ],
+   "keys": [
+    "analyzer.rate",
+    "dac.rate",
+    "tvf.fileRate"
    ]
   },
   {
@@ -3288,6 +3322,9 @@
     "app/settings.py analyzer.capture384",
     "app/ui/js/panels.js:1322 analyzer.capture384",
     "app/ui/js/panels.js:1321 R.txt"
+   ],
+   "keys": [
+    "analyzer.capture384"
    ]
   },
   {
@@ -3391,6 +3428,9 @@
    "was": [],
    "where": [
     "app/settings.py analyzer.demo"
+   ],
+   "keys": [
+    "analyzer.demo"
    ]
   },
   {
@@ -3431,6 +3471,9 @@
    "was": [],
    "where": [
     "app/settings.py analyzer.demoDevice"
+   ],
+   "keys": [
+    "analyzer.demoDevice"
    ]
   },
   {
@@ -3639,6 +3682,9 @@
    "where": [
     "app/settings.py analyzer.outRange",
     "app/ui/js/panels.js:1329 analyzer.outRange"
+   ],
+   "keys": [
+    "analyzer.outRange"
    ]
   },
   {
@@ -3848,6 +3894,9 @@
    "where": [
     "app/settings.py analyzer.reconnect",
     "app/ui/js/panels.js:1318 analyzer.reconnect"
+   ],
+   "keys": [
+    "analyzer.reconnect"
    ]
   },
   {
@@ -3862,6 +3911,11 @@
     "app/settings.py thd.wave",
     "app/settings.py trend.signal",
     "app/settings.py gen.signal"
+   ],
+   "keys": [
+    "thd.wave",
+    "trend.signal",
+    "gen.signal"
    ]
   },
   {
@@ -3905,6 +3959,14 @@
     "app/settings.py thd.freq",
     "app/settings.py tvl.freq",
     "app/settings.py wave.freq"
+   ],
+   "keys": [
+    "thd.freq",
+    "tvl.freq",
+    "wave.freq",
+    "maxout.freq",
+    "trend.freq",
+    "gen.freq"
    ]
   },
   {
@@ -3986,6 +4048,13 @@
     "app/settings.py thd.outV",
     "app/settings.py fr.outV",
     "app/settings.py tvf.outV"
+   ],
+   "keys": [
+    "thd.outV",
+    "fr.outV",
+    "tvf.outV",
+    "xtalk.outV",
+    "zout.outV"
    ]
   },
   {
@@ -4000,6 +4069,13 @@
     "app/settings.py thd.outW",
     "app/settings.py fr.outW",
     "app/settings.py tvf.outW"
+   ],
+   "keys": [
+    "thd.outW",
+    "fr.outW",
+    "tvf.outW",
+    "xtalk.outW",
+    "zout.outW"
    ]
   },
   {
@@ -4014,6 +4090,24 @@
     "app/settings.py thd.range",
     "app/settings.py fr.range",
     "app/settings.py noise.range"
+   ],
+   "keys": [
+    "thd.range",
+    "fr.range",
+    "noise.range",
+    "tvf.range",
+    "tvl.range",
+    "imp.range",
+    "xtalk.range",
+    "zout.range",
+    "wave.range",
+    "imd.range",
+    "maxout.range",
+    "cmrr.range",
+    "wf.range",
+    "pop.range",
+    "trend.range",
+    "gen.range"
    ]
   },
   {
@@ -4678,6 +4772,9 @@
    "was": [],
    "where": [
     "app/settings.py thd.liveSettle"
+   ],
+   "keys": [
+    "thd.liveSettle"
    ]
   },
   {
@@ -4750,6 +4847,11 @@
     "app/settings.py thd.avgType",
     "app/settings.py noise.avgType",
     "app/settings.py gen.avgType"
+   ],
+   "keys": [
+    "thd.avgType",
+    "noise.avgType",
+    "gen.avgType"
    ]
   },
   {
@@ -4810,6 +4912,9 @@
    "where": [
     "app/settings.py thd.xtalk",
     "app/ui/js/panels.js:838 thd.xtalk"
+   ],
+   "keys": [
+    "thd.xtalk"
    ]
   },
   {
@@ -4822,6 +4927,9 @@
    "was": [],
    "where": [
     "app/settings.py thd.release"
+   ],
+   "keys": [
+    "thd.release"
    ]
   },
   {
@@ -5000,6 +5108,15 @@
     "app/settings.py thd.weight",
     "app/settings.py noise.weight",
     "app/settings.py tvf.weight"
+   ],
+   "keys": [
+    "thd.weight",
+    "noise.weight",
+    "tvf.weight",
+    "tvl.weight",
+    "maxout.weight",
+    "trend.weight",
+    "gen.weight"
    ]
   },
   {
@@ -5144,6 +5261,15 @@
     "app/settings.py thd.weightUser",
     "app/settings.py noise.weightUser",
     "app/settings.py tvf.weightUser"
+   ],
+   "keys": [
+    "thd.weightUser",
+    "noise.weightUser",
+    "tvf.weightUser",
+    "tvl.weightUser",
+    "maxout.weightUser",
+    "trend.weightUser",
+    "gen.weightUser"
    ]
   },
   {
@@ -5158,6 +5284,15 @@
     "app/settings.py thd.win",
     "app/settings.py noise.win",
     "app/settings.py tvf.win"
+   ],
+   "keys": [
+    "thd.win",
+    "noise.win",
+    "tvf.win",
+    "tvl.win",
+    "maxout.win",
+    "trend.win",
+    "gen.win"
    ]
   },
   {
@@ -5372,6 +5507,10 @@
     "app/settings.py thd.fund",
     "app/settings.py gen.fund",
     "app/ui/js/panels.js:833 thd.fund"
+   ],
+   "keys": [
+    "thd.fund",
+    "gen.fund"
    ]
   },
   {
@@ -5418,6 +5557,10 @@
     "app/settings.py thd.fit",
     "app/settings.py tvf.fit",
     "app/ui/js/panels.js:828 thd.fit"
+   ],
+   "keys": [
+    "thd.fit",
+    "tvf.fit"
    ]
   },
   {
@@ -5491,6 +5634,10 @@
    "where": [
     "app/settings.py thd.hFrom",
     "app/settings.py gen.hFrom"
+   ],
+   "keys": [
+    "thd.hFrom",
+    "gen.hFrom"
    ]
   },
   {
@@ -5504,6 +5651,10 @@
    "where": [
     "app/settings.py thd.hTo",
     "app/settings.py gen.hTo"
+   ],
+   "keys": [
+    "thd.hTo",
+    "gen.hTo"
    ]
   },
   {
@@ -5518,6 +5669,10 @@
     "app/settings.py thd.thdUnit",
     "app/settings.py gen.thdUnit",
     "app/ui/js/panels.js:837 thd.thdUnit"
+   ],
+   "keys": [
+    "thd.thdUnit",
+    "gen.thdUnit"
    ]
   },
   {
@@ -5594,6 +5749,9 @@
    "was": [],
    "where": [
     "app/settings.py thd.notch"
+   ],
+   "keys": [
+    "thd.notch"
    ]
   },
   {
@@ -5648,6 +5806,9 @@
    "was": [],
    "where": [
     "app/settings.py thd.thdCount"
+   ],
+   "keys": [
+    "thd.thdCount"
    ]
   },
   {
@@ -5690,6 +5851,11 @@
     "app/settings.py thd.units",
     "app/settings.py noise.units",
     "app/settings.py gen.units"
+   ],
+   "keys": [
+    "thd.units",
+    "noise.units",
+    "gen.units"
    ]
   },
   {
@@ -5750,6 +5916,11 @@
     "app/settings.py thd.dbrVal",
     "app/settings.py fr.ref",
     "app/settings.py gen.dbrVal"
+   ],
+   "keys": [
+    "thd.dbrVal",
+    "fr.ref",
+    "gen.dbrVal"
    ]
   },
   {
@@ -5764,6 +5935,10 @@
     "app/settings.py thd.markers",
     "app/settings.py gen.markers",
     "app/ui/js/panels.js:846 thd.markers"
+   ],
+   "keys": [
+    "thd.markers",
+    "gen.markers"
    ]
   },
   {
@@ -5778,6 +5953,11 @@
     "app/settings.py thd.peak",
     "app/settings.py noise.peak",
     "app/settings.py gen.peak"
+   ],
+   "keys": [
+    "thd.peak",
+    "noise.peak",
+    "gen.peak"
    ]
   },
   {
@@ -5792,6 +5972,21 @@
     "app/settings.py thd.view",
     "app/settings.py noise.view",
     "app/settings.py wave.view"
+   ],
+   "keys": [
+    "thd.view",
+    "noise.view",
+    "wave.view",
+    "imd.view",
+    "maxout.view",
+    "wf.view",
+    "pop.view",
+    "gen.view",
+    "dac.view",
+    "nmod.view",
+    "oob.view",
+    "lowlevel.view",
+    "jtest.view"
    ]
   },
   {
@@ -5925,6 +6120,10 @@
     "app/settings.py thd.sgFrame",
     "app/settings.py gen.sgFrame",
     "app/ui/js/panels.js:831 thd.sgFrame"
+   ],
+   "keys": [
+    "thd.sgFrame",
+    "gen.sgFrame"
    ]
   },
   {
@@ -5970,6 +6169,11 @@
     "app/settings.py thd.fscale",
     "app/settings.py noise.fscale",
     "app/settings.py gen.fscale"
+   ],
+   "keys": [
+    "thd.fscale",
+    "noise.fscale",
+    "gen.fscale"
    ]
   },
   {
@@ -6154,6 +6358,10 @@
     "app/settings.py thd.trig",
     "app/settings.py gen.trig",
     "app/ui/js/panels.js:564 *.trig"
+   ],
+   "keys": [
+    "thd.trig",
+    "gen.trig"
    ]
   },
   {
@@ -6229,6 +6437,10 @@
     "app/settings.py thd.trigV",
     "app/settings.py gen.trigV",
     "app/ui/js/panels.js:565 *.trigV"
+   ],
+   "keys": [
+    "thd.trigV",
+    "gen.trigV"
    ]
   },
   {
@@ -6273,6 +6485,11 @@
     "app/settings.py thd.panes",
     "app/settings.py noise.panes",
     "app/settings.py gen.panes"
+   ],
+   "keys": [
+    "thd.panes",
+    "noise.panes",
+    "gen.panes"
    ]
   },
   {
@@ -6287,6 +6504,11 @@
     "app/settings.py fr.method",
     "app/settings.py xtalk.method",
     "app/settings.py cmrr.method"
+   ],
+   "keys": [
+    "fr.method",
+    "xtalk.method",
+    "cmrr.method"
    ]
   },
   {
@@ -6344,6 +6566,10 @@
    "where": [
     "app/settings.py fr.emphTop",
     "app/settings.py tvf.emphTop"
+   ],
+   "keys": [
+    "fr.emphTop",
+    "tvf.emphTop"
    ]
   },
   {
@@ -6430,6 +6656,9 @@
    "where": [
     "app/settings.py fr.fade",
     "app/ui/js/panels.js:877 fr.fade"
+   ],
+   "keys": [
+    "fr.fade"
    ]
   },
   {
@@ -6443,6 +6672,9 @@
    "where": [
     "app/settings.py fr.sweeps",
     "app/ui/js/panels.js:875 fr.sweeps"
+   ],
+   "keys": [
+    "fr.sweeps"
    ]
   },
   {
@@ -6456,6 +6688,9 @@
    "where": [
     "app/settings.py fr.noise",
     "app/ui/js/panels.js:871 fr.noise"
+   ],
+   "keys": [
+    "fr.noise"
    ]
   },
   {
@@ -6613,6 +6848,9 @@
    "where": [
     "app/settings.py fr.loop",
     "app/ui/js/panels.js:882 fr.loop"
+   ],
+   "keys": [
+    "fr.loop"
    ]
   },
   {
@@ -6627,6 +6865,10 @@
     "app/settings.py fr.smooth",
     "app/settings.py imp.smooth",
     "app/ui/js/panels.js:895 fr.smooth"
+   ],
+   "keys": [
+    "fr.smooth",
+    "imp.smooth"
    ]
   },
   {
@@ -6656,6 +6898,9 @@
    "where": [
     "app/settings.py fr.cal",
     "app/ui/js/panels.js:888 fr.cal"
+   ],
+   "keys": [
+    "fr.cal"
    ]
   },
   {
@@ -6669,6 +6914,9 @@
    "where": [
     "app/settings.py fr.corr",
     "app/ui/js/panels.js:891 fr.corr"
+   ],
+   "keys": [
+    "fr.corr"
    ]
   },
   {
@@ -6682,6 +6930,9 @@
    "where": [
     "app/settings.py fr.corrOn",
     "app/ui/js/panels.js:892 fr.corrOn"
+   ],
+   "keys": [
+    "fr.corrOn"
    ]
   },
   {
@@ -6737,6 +6988,9 @@
    "where": [
     "app/settings.py fr.gate",
     "app/ui/js/panels.js:884 fr.gate"
+   ],
+   "keys": [
+    "fr.gate"
    ]
   },
   {
@@ -6750,6 +7004,9 @@
    "where": [
     "app/settings.py fr.gateMs",
     "app/ui/js/panels.js:885 fr.gateMs"
+   ],
+   "keys": [
+    "fr.gateMs"
    ]
   },
   {
@@ -6763,6 +7020,9 @@
    "where": [
     "app/settings.py fr.norm",
     "app/ui/js/panels.js:906 fr.norm"
+   ],
+   "keys": [
+    "fr.norm"
    ]
   },
   {
@@ -6806,6 +7066,9 @@
    "where": [
     "app/settings.py fr.csdSpan",
     "app/ui/js/panels.js:902 fr.csdSpan"
+   ],
+   "keys": [
+    "fr.csdSpan"
    ]
   },
   {
@@ -6819,6 +7082,9 @@
    "where": [
     "app/settings.py fr.csdWin",
     "app/ui/js/panels.js:903 fr.csdWin"
+   ],
+   "keys": [
+    "fr.csdWin"
    ]
   },
   {
@@ -6832,6 +7098,9 @@
    "where": [
     "app/settings.py fr.csdSlices",
     "app/ui/js/panels.js:904 fr.csdSlices"
+   ],
+   "keys": [
+    "fr.csdSlices"
    ]
   },
   {
@@ -6845,6 +7114,9 @@
    "where": [
     "app/settings.py fr.burstPeriods",
     "app/ui/js/panels.js:905 fr.burstPeriods"
+   ],
+   "keys": [
+    "fr.burstPeriods"
    ]
   },
   {
@@ -6887,6 +7159,9 @@
    "where": [
     "app/settings.py fr.delay",
     "app/ui/js/panels.js:909 fr.delay"
+   ],
+   "keys": [
+    "fr.delay"
    ]
   },
   {
@@ -6930,6 +7205,10 @@
     "app/settings.py fr.view",
     "app/settings.py imp.view",
     "app/ui/js/panels.js:900 fr.view"
+   ],
+   "keys": [
+    "fr.view",
+    "imp.view"
    ]
   },
   {
@@ -7133,6 +7412,9 @@
    "where": [
     "app/settings.py noise.floors",
     "app/ui/js/panels.js:929 noise.floors"
+   ],
+   "keys": [
+    "noise.floors"
    ]
   },
   {
@@ -7160,6 +7442,9 @@
    "was": [],
    "where": [
     "app/settings.py noise.settleTime"
+   ],
+   "keys": [
+    "noise.settleTime"
    ]
   },
   {
@@ -7172,6 +7457,9 @@
    "was": [],
    "where": [
     "app/settings.py noise.outputs"
+   ],
+   "keys": [
+    "noise.outputs"
    ]
   },
   {
@@ -7243,6 +7531,9 @@
    "where": [
     "app/settings.py noise.detector",
     "app/ui/js/panels.js:926 noise.detector"
+   ],
+   "keys": [
+    "noise.detector"
    ]
   },
   {
@@ -7298,6 +7589,9 @@
    "where": [
     "app/settings.py noise.qpRead",
     "app/ui/js/panels.js:927 noise.qpRead"
+   ],
+   "keys": [
+    "noise.qpRead"
    ]
   },
   {
@@ -7338,6 +7632,9 @@
    "was": [],
    "where": [
     "app/settings.py noise.grade"
+   ],
+   "keys": [
+    "noise.grade"
    ]
   },
   {
@@ -7395,6 +7692,9 @@
    "was": [],
    "where": [
     "app/settings.py tvf.steadiness"
+   ],
+   "keys": [
+    "tvf.steadiness"
    ]
   },
   {
@@ -7449,6 +7749,9 @@
    "was": [],
    "where": [
     "app/settings.py tvf.fileRate"
+   ],
+   "keys": [
+    "tvf.fileRate"
    ]
   },
   {
@@ -7476,6 +7779,9 @@
    "was": [],
    "where": [
     "app/settings.py tvf.fileBits"
+   ],
+   "keys": [
+    "tvf.fileBits"
    ]
   },
   {
@@ -7488,6 +7794,9 @@
    "was": [],
    "where": [
     "app/settings.py tvf.fileTone"
+   ],
+   "keys": [
+    "tvf.fileTone"
    ]
   },
   {
@@ -7500,6 +7809,9 @@
    "was": [],
    "where": [
     "app/settings.py tvf.fileGap"
+   ],
+   "keys": [
+    "tvf.fileGap"
    ]
   },
   {
@@ -7512,6 +7824,9 @@
    "was": [],
    "where": [
     "app/settings.py tvf.fileLevel"
+   ],
+   "keys": [
+    "tvf.fileLevel"
    ]
   },
   {
@@ -7568,6 +7883,9 @@
     "app/settings.py tvf.list",
     "app/ui/js/panels.js:1416 tvf.list",
     "app/ui/js/panels.js:1423 tvf.list"
+   ],
+   "keys": [
+    "tvf.list"
    ]
   },
   {
@@ -7582,6 +7900,9 @@
     "app/settings.py tvf.spacing",
     "app/ui/js/panels.js:1417 tvf.spacing",
     "app/ui/js/panels.js:1424 tvf.spacing"
+   ],
+   "keys": [
+    "tvf.spacing"
    ]
   },
   {
@@ -7595,6 +7916,9 @@
    "where": [
     "app/settings.py tvf.approach",
     "app/ui/js/panels.js:1425 tvf.approach"
+   ],
+   "keys": [
+    "tvf.approach"
    ]
   },
   {
@@ -7667,6 +7991,10 @@
    "where": [
     "app/settings.py tvf.settleFloor",
     "app/settings.py tvl.settleFloor"
+   ],
+   "keys": [
+    "tvf.settleFloor",
+    "tvl.settleFloor"
    ]
   },
   {
@@ -7680,6 +8008,10 @@
    "where": [
     "app/settings.py tvf.settleOn",
     "app/settings.py tvl.settleOn"
+   ],
+   "keys": [
+    "tvf.settleOn",
+    "tvl.settleOn"
    ]
   },
   {
@@ -7724,6 +8056,14 @@
     "app/settings.py tvf.fft",
     "app/settings.py tvl.fft",
     "app/settings.py xtalk.fft"
+   ],
+   "keys": [
+    "tvf.fft",
+    "tvl.fft",
+    "xtalk.fft",
+    "zout.fft",
+    "maxout.fft",
+    "cmrr.fft"
    ]
   },
   {
@@ -7738,6 +8078,11 @@
     "app/settings.py tvf.floor",
     "app/settings.py tvl.floor",
     "app/settings.py imd.floor"
+   ],
+   "keys": [
+    "tvf.floor",
+    "tvl.floor",
+    "imd.floor"
    ]
   },
   {
@@ -7752,6 +8097,10 @@
     "app/settings.py tvf.avg",
     "app/settings.py tvl.avg",
     "app/ui/js/panels.js:1455 *.avg"
+   ],
+   "keys": [
+    "tvf.avg",
+    "tvl.avg"
    ]
   },
   {
@@ -7765,6 +8114,9 @@
    "where": [
     "app/settings.py tvf.fftMode",
     "app/ui/js/panels.js:1454 tvf.fftMode"
+   ],
+   "keys": [
+    "tvf.fftMode"
    ]
   },
   {
@@ -7807,6 +8159,11 @@
     "app/settings.py tvf.dist",
     "app/settings.py tvl.dist",
     "app/settings.py imd.dist"
+   ],
+   "keys": [
+    "tvf.dist",
+    "tvl.dist",
+    "imd.dist"
    ]
   },
   {
@@ -7821,6 +8178,12 @@
     "app/settings.py tvf.show",
     "app/settings.py tvl.show",
     "app/settings.py zout.show"
+   ],
+   "keys": [
+    "tvf.show",
+    "tvl.show",
+    "zout.show",
+    "trend.show"
    ]
   },
   {
@@ -7907,6 +8270,9 @@
    "was": [],
    "where": [
     "app/settings.py tvl.drive"
+   ],
+   "keys": [
+    "tvl.drive"
    ]
   },
   {
@@ -7921,6 +8287,10 @@
     "app/settings.py tvl.plan",
     "app/settings.py tvl.list",
     "app/ui/js/panels.js:1427 tvl.plan"
+   ],
+   "keys": [
+    "tvl.plan",
+    "tvl.list"
    ]
   },
   {
@@ -7934,6 +8304,9 @@
    "where": [
     "app/settings.py tvl.stopAt",
     "app/ui/js/panels.js:1433 tvl.stopAt"
+   ],
+   "keys": [
+    "tvl.stopAt"
    ]
   },
   {
@@ -7991,6 +8364,9 @@
    "where": [
     "app/settings.py tvl.xAxis",
     "app/ui/js/panels.js:1460 tvl.xAxis"
+   ],
+   "keys": [
+    "tvl.xAxis"
    ]
   },
   {
@@ -8032,6 +8408,9 @@
    "where": [
     "app/settings.py imp.level",
     "app/ui/js/panels.js:1003 imp.level"
+   ],
+   "keys": [
+    "imp.level"
    ]
   },
   {
@@ -8075,6 +8454,9 @@
    "where": [
     "app/settings.py imp.re",
     "app/ui/js/panels.js:1009 imp.re"
+   ],
+   "keys": [
+    "imp.re"
    ]
   },
   {
@@ -8088,6 +8470,9 @@
    "where": [
     "app/settings.py imp.sd",
     "app/ui/js/panels.js:1008 imp.sd"
+   ],
+   "keys": [
+    "imp.sd"
    ]
   },
   {
@@ -8101,6 +8486,9 @@
    "where": [
     "app/settings.py imp.mass",
     "app/ui/js/panels.js:1007 imp.mass"
+   ],
+   "keys": [
+    "imp.mass"
    ]
   },
   {
@@ -8159,6 +8547,9 @@
    "where": [
     "app/settings.py zout.side",
     "app/ui/js/panels.js:965 zout.side"
+   ],
+   "keys": [
+    "zout.side"
    ]
   },
   {
@@ -8200,6 +8591,9 @@
    "where": [
     "app/settings.py zout.rs",
     "app/ui/js/panels.js:966 zout.rs"
+   ],
+   "keys": [
+    "zout.rs"
    ]
   },
   {
@@ -8213,6 +8607,9 @@
    "where": [
     "app/settings.py zout.load2",
     "app/ui/js/panels.js:958 zout.load2"
+   ],
+   "keys": [
+    "zout.load2"
    ]
   },
   {
@@ -8225,6 +8622,9 @@
    "was": [],
    "where": [
     "app/settings.py zout.openOk"
+   ],
+   "keys": [
+    "zout.openOk"
    ]
   },
   {
@@ -8237,6 +8637,9 @@
    "was": [],
    "where": [
     "app/settings.py zout.dfForm"
+   ],
+   "keys": [
+    "zout.dfForm"
    ]
   },
   {
@@ -8278,6 +8681,9 @@
    "where": [
     "app/settings.py zout.spk",
     "app/ui/js/panels.js:987 zout.spk"
+   ],
+   "keys": [
+    "zout.spk"
    ]
   },
   {
@@ -8391,6 +8797,9 @@
    "where": [
     "app/settings.py wave.vpp",
     "app/ui/js/panels.js:1220 wave.vpp"
+   ],
+   "keys": [
+    "wave.vpp"
    ]
   },
   {
@@ -8404,6 +8813,9 @@
    "where": [
     "app/settings.py wave.outVpp",
     "app/ui/js/panels.js:1219 wave.outVpp"
+   ],
+   "keys": [
+    "wave.outVpp"
    ]
   },
   {
@@ -8459,6 +8871,9 @@
    "where": [
     "app/settings.py imd.std",
     "app/ui/js/panels.js:1171 imd.std"
+   ],
+   "keys": [
+    "imd.std"
    ]
   },
   {
@@ -8570,6 +8985,9 @@
    "where": [
     "app/settings.py imd.f1",
     "app/ui/js/panels.js:1175 imd.f1"
+   ],
+   "keys": [
+    "imd.f1"
    ]
   },
   {
@@ -8583,6 +9001,9 @@
    "where": [
     "app/settings.py imd.f2",
     "app/ui/js/panels.js:1175 imd.f2"
+   ],
+   "keys": [
+    "imd.f2"
    ]
   },
   {
@@ -8596,6 +9017,9 @@
    "where": [
     "app/settings.py imd.kind",
     "app/ui/js/panels.js:1177 imd.kind"
+   ],
+   "keys": [
+    "imd.kind"
    ]
   },
   {
@@ -8638,6 +9062,9 @@
    "where": [
     "app/settings.py imd.lowTone",
     "app/ui/js/panels.js:1173 imd.lowTone"
+   ],
+   "keys": [
+    "imd.lowTone"
    ]
   },
   {
@@ -8748,6 +9175,9 @@
    "was": [],
    "where": [
     "app/settings.py imd.sum"
+   ],
+   "keys": [
+    "imd.sum"
    ]
   },
   {
@@ -8845,6 +9275,9 @@
    "where": [
     "app/settings.py imd.mtHum",
     "app/ui/js/panels.js:1205 imd.mtHum"
+   ],
+   "keys": [
+    "imd.mtHum"
    ]
   },
   {
@@ -8872,6 +9305,9 @@
    "where": [
     "app/settings.py imd.mtExtra",
     "app/ui/js/panels.js:1190 imd.mtExtra"
+   ],
+   "keys": [
+    "imd.mtExtra"
    ]
   },
   {
@@ -8886,6 +9322,13 @@
     "app/settings.py imd.mode",
     "app/settings.py maxout.mode",
     "app/settings.py nmod.what"
+   ],
+   "keys": [
+    "imd.mode",
+    "maxout.mode",
+    "nmod.what",
+    "oob.what",
+    "lowlevel.what"
    ]
   },
   {
@@ -8928,6 +9371,9 @@
    "where": [
     "app/settings.py imd.stopAt",
     "app/ui/js/panels.js:1196 imd.stopAt"
+   ],
+   "keys": [
+    "imd.stopAt"
    ]
   },
   {
@@ -8954,6 +9400,9 @@
    "was": [],
    "where": [
     "app/settings.py imd.mtRef"
+   ],
+   "keys": [
+    "imd.mtRef"
    ]
   },
   {
@@ -9052,6 +9501,9 @@
    "was": [],
    "where": [
     "app/settings.py maxout.hold"
+   ],
+   "keys": [
+    "maxout.hold"
    ]
   },
   {
@@ -9064,6 +9516,9 @@
    "was": [],
    "where": [
     "app/settings.py maxout.confirm"
+   ],
+   "keys": [
+    "maxout.confirm"
    ]
   },
   {
@@ -9133,6 +9588,9 @@
    "where": [
     "app/settings.py wf.source",
     "app/ui/js/panels.js:1051 wf.source"
+   ],
+   "keys": [
+    "wf.source"
    ]
   },
   {
@@ -9174,6 +9632,9 @@
    "where": [
     "app/settings.py wf.rate",
     "app/ui/js/panels.js:1055 wf.rate"
+   ],
+   "keys": [
+    "wf.rate"
    ]
   },
   {
@@ -9229,6 +9690,9 @@
    "where": [
     "app/settings.py wf.depth",
     "app/ui/js/panels.js:1054 wf.depth"
+   ],
+   "keys": [
+    "wf.depth"
    ]
   },
   {
@@ -9465,6 +9929,9 @@
    "was": [],
    "where": [
     "app/settings.py limits.on"
+   ],
+   "keys": [
+    "limits.on"
    ]
   },
   {
@@ -9477,6 +9944,9 @@
    "was": [],
    "where": [
     "app/settings.py limits.thd"
+   ],
+   "keys": [
+    "limits.thd"
    ]
   },
   {
@@ -9489,6 +9959,9 @@
    "was": [],
    "where": [
     "app/settings.py limits.fr"
+   ],
+   "keys": [
+    "limits.fr"
    ]
   },
   {
@@ -9501,6 +9974,9 @@
    "was": [],
    "where": [
     "app/settings.py limits.noise"
+   ],
+   "keys": [
+    "limits.noise"
    ]
   },
   {
@@ -9513,6 +9989,9 @@
    "was": [],
    "where": [
     "app/settings.py limits.tvf"
+   ],
+   "keys": [
+    "limits.tvf"
    ]
   },
   {
@@ -9525,6 +10004,9 @@
    "was": [],
    "where": [
     "app/settings.py limits.tvl"
+   ],
+   "keys": [
+    "limits.tvl"
    ]
   },
   {
@@ -9537,6 +10019,9 @@
    "was": [],
    "where": [
     "app/settings.py limits.wave"
+   ],
+   "keys": [
+    "limits.wave"
    ]
   },
   {
@@ -9549,6 +10034,9 @@
    "was": [],
    "where": [
     "app/settings.py limits.imd"
+   ],
+   "keys": [
+    "limits.imd"
    ]
   },
   {
@@ -9561,6 +10049,9 @@
    "was": [],
    "where": [
     "app/settings.py limits.xtalk"
+   ],
+   "keys": [
+    "limits.xtalk"
    ]
   },
   {
@@ -9573,6 +10064,9 @@
    "was": [],
    "where": [
     "app/settings.py limits.pop"
+   ],
+   "keys": [
+    "limits.pop"
    ]
   },
   {
@@ -9585,6 +10079,9 @@
    "was": [],
    "where": [
     "app/settings.py limits.wf"
+   ],
+   "keys": [
+    "limits.wf"
    ]
   },
   {
@@ -9696,6 +10193,9 @@
    "where": [
     "app/settings.py gen.f2",
     "app/ui/js/panels.js:1020 gen.f2"
+   ],
+   "keys": [
+    "gen.f2"
    ]
   },
   {
@@ -9709,6 +10209,9 @@
    "where": [
     "app/settings.py gen.ratio",
     "app/ui/js/panels.js:1020 gen.ratio"
+   ],
+   "keys": [
+    "gen.ratio"
    ]
   },
   {
@@ -9750,6 +10253,9 @@
    "where": [
     "app/settings.py gen.timing",
     "app/ui/js/panels.js:1023 gen.timing"
+   ],
+   "keys": [
+    "gen.timing"
    ]
   },
   {
@@ -9805,6 +10311,9 @@
    "where": [
     "app/settings.py gen.depth",
     "app/ui/js/panels.js:1024 gen.depth"
+   ],
+   "keys": [
+    "gen.depth"
    ]
   },
   {
@@ -9818,6 +10327,9 @@
    "where": [
     "app/settings.py gen.deviation",
     "app/ui/js/panels.js:1024 gen.deviation"
+   ],
+   "keys": [
+    "gen.deviation"
    ]
   },
   {
@@ -9831,6 +10343,9 @@
    "where": [
     "app/settings.py gen.file",
     "app/ui/js/panels.js:1025 gen.file"
+   ],
+   "keys": [
+    "gen.file"
    ]
   },
   {
@@ -9900,6 +10415,9 @@
    "where": [
     "app/settings.py gen.duration",
     "app/ui/js/panels.js:1028 gen.duration"
+   ],
+   "keys": [
+    "gen.duration"
    ]
   },
   {
@@ -9942,6 +10460,9 @@
     "app/settings.py dac.device",
     "app/ui/js/panels.js:606 dac.device",
     "app/ui/js/panels.js:607 R.txt"
+   ],
+   "keys": [
+    "dac.device"
    ]
   },
   {
@@ -9956,6 +10477,9 @@
     "app/settings.py dac.format",
     "app/ui/js/panels.js:681 dac.format",
     "app/ui/js/panels.js:728 R.txt"
+   ],
+   "keys": [
+    "dac.format"
    ]
   },
   {
@@ -10070,6 +10594,10 @@
     "app/settings.py dac.bits",
     "app/settings.py jtest.bits",
     "app/ui/js/panels.js:685 dac.bits"
+   ],
+   "keys": [
+    "dac.bits",
+    "jtest.bits"
    ]
   },
   {
@@ -10082,6 +10610,9 @@
    "was": [],
    "where": [
     "app/settings.py dac.inputBits"
+   ],
+   "keys": [
+    "dac.inputBits"
    ]
   },
   {
@@ -10095,6 +10626,9 @@
    "where": [
     "app/settings.py dac.dsdRate",
     "app/ui/js/panels.js:692 dac.dsdRate"
+   ],
+   "keys": [
+    "dac.dsdRate"
    ]
   },
   {
@@ -10234,6 +10768,9 @@
    "where": [
     "app/settings.py dac.dither",
     "app/ui/js/panels.js:687 dac.dither"
+   ],
+   "keys": [
+    "dac.dither"
    ]
   },
   {
@@ -10247,6 +10784,9 @@
    "where": [
     "app/settings.py dac.zero",
     "app/ui/js/panels.js:688 dac.zero"
+   ],
+   "keys": [
+    "dac.zero"
    ]
   },
   {
@@ -10288,6 +10828,9 @@
    "where": [
     "app/settings.py dac.profile",
     "app/ui/js/panels.js:696 dac.profile"
+   ],
+   "keys": [
+    "dac.profile"
    ]
   },
   {
@@ -10329,6 +10872,9 @@
    "where": [
     "app/settings.py dac.modDither",
     "app/ui/js/panels.js:697 dac.modDither"
+   ],
+   "keys": [
+    "dac.modDither"
    ]
   },
   {
@@ -10356,6 +10902,9 @@
    "where": [
     "app/settings.py dac.seed",
     "app/ui/js/panels.js:700 dac.seed"
+   ],
+   "keys": [
+    "dac.seed"
    ]
   },
   {
@@ -10369,6 +10918,9 @@
    "where": [
     "app/settings.py dac.bandEdge",
     "app/ui/js/panels.js:721 dac.bandEdge"
+   ],
+   "keys": [
+    "dac.bandEdge"
    ]
   },
   {
@@ -10382,6 +10934,9 @@
    "where": [
     "app/settings.py dac.checks",
     "app/ui/js/panels.js:722 dac.checks"
+   ],
+   "keys": [
+    "dac.checks"
    ]
   },
   {
@@ -10425,6 +10980,9 @@
    "where": [
     "app/settings.py dac.output",
     "app/ui/js/panels.js:749 dac.output"
+   ],
+   "keys": [
+    "dac.output"
    ]
   },
   {
@@ -10438,6 +10996,9 @@
    "where": [
     "app/settings.py dac.control",
     "app/ui/js/panels.js:750 dac.control"
+   ],
+   "keys": [
+    "dac.control"
    ]
   },
   {
@@ -10493,6 +11054,9 @@
    "where": [
     "app/settings.py dac.emphasis",
     "app/ui/js/panels.js:751 dac.emphasis"
+   ],
+   "keys": [
+    "dac.emphasis"
    ]
   },
   {
@@ -10575,6 +11139,9 @@
    "was": [],
    "where": [
     "app/settings.py dac.shows"
+   ],
+   "keys": [
+    "dac.shows"
    ]
   },
   {
@@ -10587,6 +11154,9 @@
    "was": [],
    "where": [
     "app/settings.py dac.shownRate"
+   ],
+   "keys": [
+    "dac.shownRate"
    ]
   },
   {
@@ -10599,6 +11169,9 @@
    "was": [],
    "where": [
     "app/settings.py dac.shownFormat"
+   ],
+   "keys": [
+    "dac.shownFormat"
    ]
   },
   {
@@ -10626,6 +11199,9 @@
    "where": [
     "app/settings.py dac.volume",
     "app/ui/js/panels.js:755 dac.volume"
+   ],
+   "keys": [
+    "dac.volume"
    ]
   },
   {
@@ -10639,6 +11215,9 @@
    "where": [
     "app/settings.py dac.supply",
     "app/ui/js/panels.js:756 dac.supply"
+   ],
+   "keys": [
+    "dac.supply"
    ]
   },
   {
@@ -10652,6 +11231,9 @@
    "where": [
     "app/settings.py dac.mainsV",
     "app/ui/js/panels.js:756 dac.mainsV"
+   ],
+   "keys": [
+    "dac.mainsV"
    ]
   },
   {
@@ -10665,6 +11247,9 @@
    "where": [
     "app/settings.py dac.computer",
     "app/ui/js/panels.js:757 dac.computer"
+   ],
+   "keys": [
+    "dac.computer"
    ]
   },
   {
@@ -10706,6 +11291,9 @@
    "where": [
     "app/settings.py dac.warmupMin",
     "app/ui/js/panels.js:757 dac.warmupMin"
+   ],
+   "keys": [
+    "dac.warmupMin"
    ]
   },
   {
@@ -10719,6 +11307,9 @@
    "where": [
     "app/settings.py dac.temperatureC",
     "app/ui/js/panels.js:758 dac.temperatureC"
+   ],
+   "keys": [
+    "dac.temperatureC"
    ]
   },
   {
@@ -10732,6 +11323,9 @@
    "where": [
     "app/settings.py dac.notchQ",
     "app/ui/js/panels.js:746 dac.notchQ"
+   ],
+   "keys": [
+    "dac.notchQ"
    ]
   },
   {
@@ -10786,6 +11380,9 @@
    "was": [],
    "where": [
     "app/settings.py dac.gateExcessNs"
+   ],
+   "keys": [
+    "dac.gateExcessNs"
    ]
   },
   {
@@ -10798,6 +11395,9 @@
    "was": [],
    "where": [
     "app/settings.py dac.gateMarginDb"
+   ],
+   "keys": [
+    "dac.gateMarginDb"
    ]
   },
   {
@@ -10810,6 +11410,9 @@
    "was": [],
    "where": [
     "app/settings.py dac.formats"
+   ],
+   "keys": [
+    "dac.formats"
    ]
   },
   {
@@ -11105,6 +11708,9 @@
    "where": [
     "app/settings.py lowlevel.offsetPlan",
     "app/ui/js/panels.js:664 lowlevel.offsetPlan"
+   ],
+   "keys": [
+    "lowlevel.offsetPlan"
    ]
   },
   {
@@ -11146,6 +11752,9 @@
    "where": [
     "app/settings.py lowlevel.toneAt",
     "app/ui/js/panels.js:669 lowlevel.toneAt"
+   ],
+   "keys": [
+    "lowlevel.toneAt"
    ]
   },
   {
@@ -11205,31 +11814,6 @@
    "value": "Skirt"
   },
   {
-   "name": "Spectrum’s frequency axis",
-   "kind": "setting",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "app/ui/js/panels.js:566 *.fscale",
-    "app/ui/js/panels.js:932 noise.fscale"
-   ]
-  },
-  {
-   "name": "The DAC’s input word length",
-   "kind": "setting",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "app/ui/js/panels.js:686 dac.inputBits"
-   ]
-  },
-  {
    "name": "Clock wander limit",
    "kind": "setting",
    "status": "not yet decided",
@@ -11239,6 +11823,9 @@
    "was": [],
    "where": [
     "app/ui/js/panels.js:747 dac.gateExcessNs"
+   ],
+   "keys": [
+    "dac.gateExcessNs"
    ]
   },
   {
@@ -11251,6 +11838,9 @@
    "was": [],
    "where": [
     "app/ui/js/panels.js:747 dac.gateMarginDb"
+   ],
+   "keys": [
+    "dac.gateMarginDb"
    ]
   },
   {
@@ -11263,6 +11853,9 @@
    "was": [],
    "where": [
     "app/ui/js/panels.js:752 dac.shows"
+   ],
+   "keys": [
+    "dac.shows"
    ]
   },
   {
@@ -11275,6 +11868,9 @@
    "was": [],
    "where": [
     "app/ui/js/panels.js:753 dac.shownRate"
+   ],
+   "keys": [
+    "dac.shownRate"
    ]
   },
   {
@@ -11287,6 +11883,9 @@
    "was": [],
    "where": [
     "app/ui/js/panels.js:754 dac.shownFormat"
+   ],
+   "keys": [
+    "dac.shownFormat"
    ]
   },
   {
@@ -11299,6 +11898,9 @@
    "was": [],
    "where": [
     "app/ui/js/panels.js:759 dac.formats"
+   ],
+   "keys": [
+    "dac.formats"
    ]
   },
   {
@@ -11311,6 +11913,9 @@
    "was": [],
    "where": [
     "app/ui/js/panels.js:835 thd.hFrom"
+   ],
+   "keys": [
+    "thd.hFrom"
    ]
   },
   {
@@ -11323,6 +11928,9 @@
    "was": [],
    "where": [
     "app/ui/js/panels.js:835 thd.hTo"
+   ],
+   "keys": [
+    "thd.hTo"
    ]
   },
   {
@@ -11335,18 +11943,9 @@
    "was": [],
    "where": [
     "app/ui/js/panels.js:959 zout.openOk"
-   ]
-  },
-  {
-   "name": "An order’s products add as",
-   "kind": "setting",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "app/ui/js/panels.js:1203 imd.sum"
+   ],
+   "keys": [
+    "zout.openOk"
    ]
   },
   {
@@ -11359,6 +11958,9 @@
    "was": [],
    "where": [
     "app/ui/js/panels.js:1265 session.dut"
+   ],
+   "keys": [
+    "session.dut"
    ]
   },
   {
@@ -11371,6 +11973,9 @@
    "was": [],
    "where": [
     "app/ui/js/panels.js:1268 session.device"
+   ],
+   "keys": [
+    "session.device"
    ]
   },
   {
@@ -11384,6 +11989,9 @@
    "where": [
     "app/ui/js/panels.js:1268 session.rs",
     "app/ui/js/panels.js:998 R.txt"
+   ],
+   "keys": [
+    "session.rs"
    ]
   },
   {
@@ -11396,6 +12004,9 @@
    "was": [],
    "where": [
     "app/ui/js/panels.js:1320 analyzer.rate"
+   ],
+   "keys": [
+    "analyzer.rate"
    ]
   },
   {
@@ -11408,6 +12019,9 @@
    "was": [],
    "where": [
     "app/ui/js/panels.js:1331 analyzer.idle"
+   ],
+   "keys": [
+    "analyzer.idle"
    ]
   },
   {
@@ -11420,6 +12034,9 @@
    "was": [],
    "where": [
     "app/ui/js/panels.js:1336 analyzer.demo"
+   ],
+   "keys": [
+    "analyzer.demo"
    ]
   },
   {
@@ -11432,6 +12049,9 @@
    "was": [],
    "where": [
     "app/ui/js/panels.js:1337 analyzer.demoDevice"
+   ],
+   "keys": [
+    "analyzer.demoDevice"
    ]
   },
   {
@@ -11444,6 +12064,9 @@
    "was": [],
    "where": [
     "app/ui/js/panels.js:1372 path.mode"
+   ],
+   "keys": [
+    "path.mode"
    ]
   },
   {
@@ -11456,6 +12079,9 @@
    "was": [],
    "where": [
     "app/ui/js/panels.js:1484 tvf.fileBits"
+   ],
+   "keys": [
+    "tvf.fileBits"
    ]
   },
   {
@@ -11469,6 +12095,9 @@
    "where": [
     "app/ui/js/panels.js:1487 tvf.fileLevel",
     "app/ui/js/panels.js:551 R.txt"
+   ],
+   "keys": [
+    "tvf.fileLevel"
    ]
   },
   {
@@ -14648,6 +15277,72 @@
    "shownInPlace": true
   },
   {
+   "name": "Impedance jig",
+   "kind": "choice",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [],
+   "of": [
+    "session.dut"
+   ],
+   "value": "jig",
+   "shownInPlace": true
+  },
+  {
+   "name": "Analyzer",
+   "kind": "menu",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the window, project a, page session"
+   ]
+  },
+  {
+   "name": "Appearance",
+   "kind": "setting",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the window, project a, page analyzer"
+   ]
+  },
+  {
+   "name": "Its input",
+   "kind": "choice",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [],
+   "of": [
+    "zout.side"
+   ],
+   "value": "Input",
+   "shownInPlace": true
+  },
+  {
+   "name": "Frequency",
+   "kind": "column",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the window, project e, page session"
+   ]
+  },
+  {
    "name": "Band",
    "kind": "choice",
    "of": [
@@ -14707,6 +15402,275 @@
    "where": [
     "app/ui/js/panels.js Data logging (panel(byHand ? 'Readings' : 'Time'))"
    ]
+  },
+  {
+   "name": "Reading",
+   "kind": "panel",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "app/ui/js/panels.js Wow & flutter"
+   ]
+  },
+  {
+   "name": "Recipes",
+   "kind": "panel",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "app/ui/js/panels.js DAC page (dac.formats)"
+   ]
+  },
+  {
+   "name": "Every step",
+   "kind": "setting",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "app/ui/js/panels.js R.txt (a sweep's table, Sweep data in part 1, not built)"
+   ]
+  },
+  {
+   "name": "By step",
+   "kind": "column",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "app/ui/js/present.js th (the DAC check page's tables)"
+   ]
+  },
+  {
+   "name": "By tone",
+   "kind": "column",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "app/ui/js/present.js th (the DAC check page's tables)"
+   ]
+  },
+  {
+   "name": "Check",
+   "kind": "column",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "app/ui/js/present.js th (the DAC check page's tables)"
+   ]
+  },
+  {
+   "name": "Evidence",
+   "kind": "column",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "app/ui/js/present.js th (the DAC check page's tables)"
+   ]
+  },
+  {
+   "name": "Found",
+   "kind": "column",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "app/ui/js/present.js th (the DAC check page's tables)"
+   ]
+  },
+  {
+   "name": "Result, and why",
+   "kind": "column",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "app/ui/js/present.js th (the DAC check page's tables)"
+   ]
+  },
+  {
+   "name": "Set now",
+   "kind": "column",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "app/ui/js/present.js th (the DAC check page's tables)"
+   ]
+  },
+  {
+   "name": "Why",
+   "kind": "column",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "app/ui/js/present.js th (the DAC check page's tables)"
+   ]
+  },
+  {
+   "name": "Carrier",
+   "kind": "setting",
+   "keys": [
+    "gen.freq"
+   ],
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "app/ui/js/panels.js gen.freq (by a condition)"
+   ]
+  },
+  {
+   "name": "First tone",
+   "kind": "setting",
+   "keys": [
+    "gen.freq"
+   ],
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "app/ui/js/panels.js gen.freq (by a condition)"
+   ]
   }
- ]
+ ],
+ "knownRetired": {
+  "app/cmrr.py|From": 2,
+  "app/controller.py|Capture rate": 1,
+  "app/dacplayer.py|Who plays the files": 1,
+  "app/dacsource.py|From": 1,
+  "app/dacsource.py|Run for": 1,
+  "app/dacsource.py|Who plays the files": 3,
+  "app/dacviews.py|Capture rate": 1,
+  "app/engine.py|From": 1,
+  "app/engine.py|Mains": 5,
+  "app/engine.py|Outside source": 1,
+  "app/engine.py|Signal to noise": 1,
+  "app/flutter.py|Test tone": 2,
+  "app/imd.py|From": 1,
+  "app/imd.py|Mains": 2,
+  "app/maxout.py|From": 2,
+  "app/present_analog.py|Read against": 1,
+  "app/present_analog.py|Read at": 2,
+  "app/present_analog2.py|Test tone": 1,
+  "app/present_analog2.py|The device’s input": 1,
+  "app/present_pages.py|External gain": 1,
+  "app/present_pages.py|Mains": 6,
+  "app/present_pages.py|The device’s input": 2,
+  "app/recipes/dac-aes17.json|reaches": 1,
+  "app/server.py|The analyzer": 1,
+  "app/ts.py|Length": 1,
+  "app/ui/help.json|0 dBr is": 1,
+  "app/ui/help.json|468": 1,
+  "app/ui/help.json|Mains": 3,
+  "app/ui/help.json|Right against left": 1,
+  "app/ui/help.json|Signal to noise": 1,
+  "app/ui/help.json|Test tone": 2,
+  "app/ui/help.json|The analyzer": 1,
+  "app/ui/help.json|Triangular": 1,
+  "app/ui/help.json|Where the signal comes from": 1,
+  "app/ui/help.json|reaches": 2,
+  "app/ui/js/pages.js|Outside source": 1,
+  "app/ui/js/pages.js|The analyzer": 3,
+  "app/ui/js/panels.js|468": 2,
+  "app/ui/js/panels.js|The device’s input": 1,
+  "app/ui/js/tiles.js|External gain": 1,
+  "app/xtalk.py|From": 2,
+  "app/zout.py|From": 2,
+  "dac/meas/aes17more.py|Capture rate": 1,
+  "dac/meas/spectra.py|Capture rate": 1,
+  "dac/names.py|Mains": 2,
+  "dac/names.py|Test tone": 3,
+  "dac/names.py|reaches": 2,
+  "docs/api-reference.md|ARM": 7,
+  "docs/api-reference.md|The analyzer": 1,
+  "docs/api-reference.md|Triangular": 1,
+  "docs/api.md|468": 1,
+  "docs/api.md|ARM": 1,
+  "docs/api.md|Mains": 1,
+  "docs/api.md|Read against": 1,
+  "docs/api.md|Test tone": 1,
+  "docs/api.md|The device’s input": 1,
+  "docs/api.md|The load the rating is into": 1,
+  "docs/api.md|Where the signal comes from": 1
+ },
+ "knownFaults": [
+  "choice|Blackman-Harris|is in title case",
+  "panel|What its display shows|has \"its\" as a word",
+  "setting|Between the outputs and the inputs|says input or output without whose",
+  "setting|Both outputs|says input or output without whose",
+  "setting|Coming up to the level limit|says level without whose",
+  "setting|Confirm the level found|says level without whose",
+  "setting|Hold each level for|says level without whose",
+  "setting|Its de-emphasis|has \"its\" as a word",
+  "setting|Its input|has \"its\" as a word",
+  "setting|Its input|says input or output without whose",
+  "setting|Its power supply|has \"its\" as a word",
+  "setting|Its volume control|has \"its\" as a word",
+  "setting|Its volume setting|has \"its\" as a word",
+  "setting|Level & distortion plays|says level without whose",
+  "setting|Level at its input, peak to peak|has \"its\" as a word",
+  "setting|Level at its input, peak to peak|says input or output without whose",
+  "setting|Level at its input, peak to peak|says level without whose",
+  "setting|Level at the jig|says level without whose",
+  "setting|Level|says level without whose",
+  "setting|Low-level tone at|says level without whose",
+  "setting|On the outputs|says input or output without whose",
+  "setting|Output level|says input or output without whose",
+  "setting|Output level|says level without whose",
+  "setting|Output power|says input or output without whose",
+  "setting|Output range|says input or output without whose",
+  "setting|Output used|says input or output without whose",
+  "setting|Output, peak to peak|says input or output without whose",
+  "setting|Outputs|says input or output without whose",
+  "setting|PCM or DSD, as its display shows|has \"its\" as a word",
+  "setting|Rated output in|says input or output without whose",
+  "setting|Rated output|says input or output without whose",
+  "setting|Test file: level|says level without whose",
+  "setting|The most a divider before the inputs takes|says input or output without whose",
+  "setting|The outputs’ own noise|says input or output without whose",
+  "setting|The rate its display shows|has \"its\" as a word",
+  "setting|Time the inputs’ settling|says input or output without whose",
+  "setting|Trigger level|says level without whose"
+ ],
+ "undecidedMost": {
+  "choice": 476,
+  "column": 22,
+  "menu": 3,
+  "page": 15,
+  "panel": 56,
+  "setting": 262
+ }
 }

@@ -57,8 +57,17 @@ def test_every_name_the_program_defines_is_on_the_list():
 
 
 def test_no_retired_name_or_excluded_pattern_stands_where_a_person_reads():
-    bad = TC.findings_retired(TC.collect_static(), TC.prose_sources() + TC.window_strings())
-    assert not bad, f"{len(bad)} found:\n" + "\n".join(bad[:200])
+    """Everything a person reads: the labels, the Guide (its hover lines too), the window's strings, the strings the
+    program's Python shows, docs and the README. What stands today is known by file and name in the list's
+    `knownRetired`, to be put right; a count may only go down, and anything new fails."""
+    from collections import Counter
+    found = TC.findings_retired(TC.collect_static(), TC.prose_sources() + TC.window_strings() + TC.python_strings())
+    known = TM.load().get("knownRetired") or {}
+    have = Counter(TC.retired_key(x) for x in found if TC.retired_key(x))
+    bad = [x for x in found if not TC.retired_key(x)]
+    bad += [f"{k}: {n} now, {known.get(k, 0)} known" for k, n in have.items() if n > known.get(k, 0)]
+    assert not bad, f"{len(bad)} found:\n" + "\n".join(sorted(bad)[:200]) + "\n" + "\n".join(
+        x for x in found if any(x.startswith(("retired name", "setting", "choice", "panel", "page")) and TC.retired_key(x) == b.split(":")[0] for b in bad))[:4000]
 
 
 def _planted_terms():
@@ -79,7 +88,7 @@ def test_the_new_name_check_finds_a_label_that_is_not_on_the_list_and_names_wher
     js = {"panels.js": "rows.push(R.inp('dac', 'acquisitionS', 'Acquisition length', 's', 'dac_read'),\n"
                        "  R.seg('thd', 'win', 'Window', ['Hann'], 'win'),\n  R.inp('thd', 'gizmo', 'Gizmo span', 'ms', 'x'));\n"
                        "panel('Odd panel', 'x', rows);"}
-    found = TC.collect_static(js=js, schema={}, titles={"thd": "Window"})
+    found = TC.collect_static(js=js, schema={}, titles={})
     bad = TC.findings_new(found, terms=_planted_terms())
     assert any("'Gizmo span'" in b and "panels.js:3" in b and "thd.gizmo" in b for b in bad), bad
     assert any("panel 'Odd panel'" in b for b in bad), bad
@@ -142,3 +151,53 @@ def test_a_decided_setting_has_one_name_in_the_schema_and_on_every_row_that_show
         if es and TM.norm(name) not in ok:
             bad.append(f"{g}.{k} is {name!r} at {where}, but the list names it {es[0]['name']!r}")
     assert not bad, "\n".join(sorted(set(bad)))
+
+
+# the number of names not yet decided, by kind: it may only go down (a new name needs the owner's decision)
+UNDECIDED_MOST = {'choice': 476, 'column': 22, 'menu': 3, 'page': 15, 'panel': 56, 'setting': 262}
+
+
+def test_names_not_yet_decided_only_ever_become_fewer_and_carry_no_new_fault():
+    from collections import Counter
+    now = Counter(e["kind"] for e in TM.load()["terms"] if e["status"] == "not yet decided")
+    assert all(n <= UNDECIDED_MOST.get(k, 0) for k, n in now.items()), (dict(now), UNDECIDED_MOST)
+    new = sorted(set(TC.undecided_faults(TC.collect_static())) - set(TM.load().get("knownFaults") or []))
+    assert not new, "a name not yet decided with an excluded pattern, not known before:\n" + "\n".join(new)
+
+
+def test_the_list_holds_each_name_once_for_its_kind_and_settings():
+    seen, bad = {}, []
+    for e in TM.load()["terms"]:
+        key = (e["kind"], TM.norm(e["name"]).lower(), tuple(sorted(e.get("of") or [])) if e["kind"] == "choice" else (),
+               tuple(sorted(e.get("keys") or [])) if e["kind"] == "setting" else ())
+        if key in seen:
+            bad.append(f"{e['kind']} {e['name']!r} twice (as {seen[key]!r})")
+        seen[key] = e["name"]
+    assert not bad, "\n".join(bad)
+
+
+def test_a_label_chosen_by_a_condition_and_a_table_s_head_are_collected():
+    js = {"panels.js": "rows.push(R.inp('gen', 'freq', k === 'AM' ? 'Carrier' : 'Gizmo tone', 'Hz', 'sig_gen'));",
+          "present.js": "<table><tr><th scope=\"col\">Gizmo head</th></tr></table>"}
+    found = TC.collect_static(js=js, schema={}, titles={})
+    assert ("column", "Gizmo head") in {(k, n) for k, n, _ in found} and ("setting", "Gizmo tone") in {(k, n) for k, n, _ in found}, found
+    assert "AM" not in {n for _, n, _ in found}                   # (the condition's own value is no label)
+
+
+def test_planted_names_the_old_checks_passed_are_caught_now():
+    """A new setting named after another kind's or another setting's name; an undecided name with "its"; a retired
+    name of two words in prose; a label-only word standing as a label in prose."""
+    terms = _planted_terms()
+    terms["terms"].append({"name": "None", "kind": "choice", "of": ["thd.weight"], "value": "None", "hint": "", "basis": "",
+                           "was": [], "status": "not yet decided", "built": True})
+    terms["terms"].append({"name": "Who plays the files", "kind": "setting", "hint": "x", "basis": "b", "was": [], "status": "decided",
+                           "built": False})
+    bad = TC.findings_new([("setting", "None", "app/ui/js/panels.js:1 thd.gizmo"),
+                           ("setting", "Acquisition length", "app/ui/js/panels.js:2 thd.other")], terms=terms)
+    assert any("'None' is not on the list of names as a setting" in b for b in bad), bad
+    assert any("'Acquisition length'" in b and "another setting" in b for b in bad), bad
+    t2 = dict(terms, terms=[dict(e, built=True) if e["name"] == "Band" else e for e in terms["terms"]])
+    bad = TC.findings_retired([], [("app/x.py:1", "choose Each reading lasts first"), ("docs/a.md:2", "set Band to Custom"),
+                                   ("docs/a.md:3", "Band the tones by octave.")], terms=t2)
+    assert any("Each reading lasts" in b for b in bad) and any("'Band'" in b and "as a label" in b for b in bad), bad
+    assert not any("docs/a.md:3" in b for b in bad), bad

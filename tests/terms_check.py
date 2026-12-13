@@ -17,9 +17,11 @@ from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
 
 ROOT = Path(__file__).resolve().parents[1]
-JS_FILES = ("panels.js", "pages.js", "creator.js")
+JS_FILES = ("panels.js", "pages.js", "creator.js", "present.js")
 _ROW = re.compile(r"R\.(inp|sel|seg|area)\(\s*(?:'(\w+)'|\w+),\s*'(\w+)',\s*'((?:[^'\\]|\\.)*)'")
 _TXT = re.compile(r"R\.txt\(\s*'((?:[^'\\]|\\.)*)'")
+_COND = re.compile(r"R\.(inp|sel|seg|area)\(\s*(?:'\w+'|\w+),\s*('\w+'|[^,]+),\s*((?:[^,()'`]|'(?:[^'\\]|\\.)*'|\([^()]*\))*\?(?:[^,()'`]|'(?:[^'\\]|\\.)*'|\([^()]*\))*),")
+_TH = re.compile(r"<th[^>]*>([A-Z][^<${}]*)</th>")
 _PANEL = re.compile(r"(?<![\w.])panel\(\s*'((?:[^'\\]|\\.)*)'")
 _TAIL = re.compile(r"\s*\((?:0|blank|empty|0 or less)\b[^)]*\)$")
 
@@ -51,6 +53,13 @@ def collect_static(js: Optional[Dict[str, str]] = None, schema=None, titles=None
         for m in _ROW.finditer(text):
             line = text.count("\n", 0, m.start()) + 1
             out.append(("setting", _unq(m.group(4)), f"app/ui/js/{name}:{line} {m.group(2) or '*'}.{m.group(3)}"))
+        for m in _COND.finditer(text):                   # a label chosen by a condition: each branch's words
+            line = text.count("\n", 0, m.start()) + 1
+            for lit in re.findall(r"[?:]\s*'((?:[^'\\]|\\.)*)'", m.group(3)):
+                out.append(("setting", _unq(lit), f"app/ui/js/{name}:{line} {m.group(2)}.{m.group(3)[:0]}".rstrip(".") + " (by a condition)"))
+        for m in _TH.finditer(text):                     # a table's real column heads
+            line = text.count("\n", 0, m.start()) + 1
+            out.append(("column", _unq(m.group(1)).strip(), f"app/ui/js/{name}:{line} th"))
         for m in _TXT.finditer(text):
             line = text.count("\n", 0, m.start()) + 1
             out.append(("setting", _unq(m.group(1)), f"app/ui/js/{name}:{line} R.txt"))
@@ -63,14 +72,29 @@ def collect_static(js: Optional[Dict[str, str]] = None, schema=None, titles=None
 
 
 def findings_new(found: Iterable[Tuple[str, str, str]], terms=None) -> List[str]:
-    """Each name found that the list does not hold (as a name, or as the name an entry not yet built still shows)."""
+    """Each name found that the list does not hold for its own kind (a menu entry as a menu entry or a page, a column
+    head as a column head), and, for a setting found with its key, as the name of that setting: a new setting called
+    "None" or "Spectrum" does not pass on a choice's or another setting's name."""
     from app import terms as TM
     terms = TM.load() if terms is None else terms
-    known = TM.shown_names(terms)
     bad = []
+    by_kind = {}
+    for e in terms["terms"]:
+        names = {TM.norm(e["name"])} | ({TM.norm(w) for w in e.get("was") or []} if not e.get("built", True) else set())
+        for n in names:
+            by_kind.setdefault((e["kind"], n), []).append(e)
+    same = {"menu": ("menu", "page"), "page": ("page", "menu")}
     for kind, name, where in found:
-        if TM.norm(name) not in known:
-            bad.append(f"{kind} {name!r} is not on the list of names (app/ui/terms.json), at {where}")
+        n = TM.norm(name)
+        es = [e for k in same.get(kind, (kind,)) for e in by_kind.get((k, n), [])]
+        if not es:
+            bad.append(f"{kind} {name!r} is not on the list of names as a {kind} (app/ui/terms.json), at {where}")
+            continue
+        m = re.search(r" (\w+)\.(\w+)$", where) if kind == "setting" and not where.endswith("R.txt") else None
+        if m and m.group(1) != "*":
+            gk = f"{m.group(1)}.{m.group(2)}"
+            if not any(not e.get("keys") or gk in e["keys"] for e in es):
+                bad.append(f"setting {name!r} at {where} is the list's name of another setting ({', '.join(es[0]['keys'][:3])}), not of {gk}")
     return sorted(set(bad))
 
 
@@ -112,14 +136,21 @@ def findings_retired(found: Iterable[Tuple[str, str, str]], prose: Iterable[Tupl
         if TM.norm(name) in TM.decided_names(terms):
             bad += label_faults(kind, name, where, terms)
     phrases = [(n, e) for n, e in retired.items() if not e.get("labelOnly") and n not in TM.shown_names(terms)]
+    single = [(n, e) for n, e in retired.items() if e.get("labelOnly") and n not in TM.shown_names(terms)]
     allowed = [(a["file"], TM.norm(a["text"])) for a in terms.get("allowed") or []]
     shown = TM.shown_names(terms)
     # (a name on the list that holds a retired one, "Level at its input, peak to peak": accounted for there, blanked)
     holding = sorted({s for s in shown for n, _ in phrases if n in s and s != n}, key=len, reverse=True)
+    from app import settings as ST
+    values = {TM.norm(str(c)) for g in ST.SCHEMA.values() for f in g.values() for c in f.choices}
+    quoted = sorted((v for v in values if " " in v or v in ("468", "arm")), key=len, reverse=True)
     for where, text in prose:
         t = TM.norm(text)
-        if t in shown:
-            continue                                     # (a name on the list, as it stands: accounted for there)
+        if t in shown or t in values:
+            continue                                     # (a name on the list, or a stored value as code compares it)
+        for v in quoted:                                 # (a stored value written as one, for programs: "Outside source")
+            if v in t:
+                t = t.replace(f'"{v}"', " ").replace(f"`{v}`", " ").replace(f"'{v}'", " ")
         for s in holding:
             if s in t:
                 t = t.replace(s, " ")
@@ -127,8 +158,18 @@ def findings_retired(found: Iterable[Tuple[str, str, str]], prose: Iterable[Tupl
             if where.startswith(f) and a in t:
                 t = t.replace(a, " ")
         for n, e in phrases:
-            if re.search(r"(?<![\w-])" + re.escape(n) + r"(?![\w-])", t):
+            # (a name of two words or more: as written, capitalised, wherever it stands; in lower case, where it stands
+            # as a label: quoted, before a colon, after under/choose/set/raise. "read against the reference" is English)
+            low = n[:1].lower() + n[1:]
+            if re.search(r"(?<![\w-])" + re.escape(n) + r"(?![\w-])", t) or (low != n and re.search(
+                    r"[‘“'\"]" + re.escape(low) + r"[’”'\"]|(?<![\w-])" + re.escape(low) + r":(?!\d)|\b(?:under|choose|set|raise|lower) "
+                    + re.escape(low) + r"(?![\w-])", t)):
                 bad.append(f"retired name {e['wasShown'][n]!r} (now {e['name']!r}) in {where}: {text[:120]}")
+        for n, e in single:                              # (an ordinary word: only where it stands as a label in prose)
+            w = re.escape(n)
+            if re.search(r"[‘“'\"]" + w + r"[’”'\"]|(?<![\w-])" + w + r":(?!\d)|\b(?:under|choose|set|raise|lower) " + w + r"(?![\w-])"
+                         r"|[a-z,;] " + w + r" (?:is|to|on|set|says|and|or)\b", t):
+                bad.append(f"retired name {e['wasShown'][n]!r} (now {e['name']!r}) as a label in {where}: {text[:120]}")
     for e in terms["terms"]:
         if e.get("kind") == "setting" and e.get("status") == "decided":
             h = str(e.get("hint") or "")
@@ -145,7 +186,7 @@ def prose_sources() -> List[Tuple[str, str]]:
     out = []
     h = json.loads((ROOT / "app" / "ui" / "help.json").read_text(encoding="utf-8"))
     for key, t in (h.get("topics") or {}).items():
-        for i, p in enumerate([t.get("title", "")] + list(t.get("paras") or []) + list(t.get("items") or [])):
+        for i, p in enumerate([t.get("title", ""), t.get("hover", "")] + list(t.get("paras") or []) + list(t.get("items") or [])):
             if isinstance(p, str):
                 out.append((f"app/ui/help.json topic {key}", p))
     for key, g in (h.get("guides") or {}).items():
@@ -185,4 +226,51 @@ def window_strings() -> List[Tuple[str, str]]:
             if s and " " in s:
                 line = text.count("\n", 0, m.start()) + 1
                 out.append((f"app/ui/js/{f.name}:{line}", _unq(s)))
+    return out
+
+
+def python_strings() -> List[Tuple[str, str]]:
+    """[(where, text)] of the strings the program's Python code holds that a person may read (messages, notices, table
+    words, the report's and the CSV's): every string constant with a space in it, docstrings aside, of app/*.py and
+    dac/**/*.py. (A string that matches a stored value or another sense is allowed by the list, with its reason.)"""
+    import ast
+    out = []
+    files = sorted((ROOT / "app").glob("*.py")) + sorted((ROOT / "dac").rglob("*.py"))
+    for f in files:
+        src = f.read_text(encoding="utf-8")
+        tree = ast.parse(src)
+        docs = set()
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and node.body:
+                first = node.body[0]
+                if isinstance(first, ast.Expr) and isinstance(getattr(first, "value", None), ast.Constant):
+                    docs.add(id(first.value))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docs and " " in node.value:
+                out.append((f"{f.relative_to(ROOT)}:{node.lineno}", node.value))
+    return out
+
+
+def retired_key(finding: str) -> str:
+    """'file|retired name' of a retired-name finding (its line left out, so the known list doesn't move with edits)."""
+    m = re.match(r"(?:retired name |\w+ )'(.+?)' (?:\(now|is a retired name).*? (?:in|at) ([^ :]+)", finding)
+    return f"{m.group(2)}|{m.group(1)}" if m else ""
+
+
+def undecided_faults(found) -> List[str]:
+    """The excluded patterns ("its", "your", input/output/level without whose, title case) in names not yet decided:
+    'kind|name|fault'."""
+    from app import terms as TM
+    terms = TM.load()
+    und = {TM.norm(e["name"]) for e in terms["terms"] if e["status"] == "not yet decided"}
+    out = []
+    for kind, name, where in found:
+        if TM.norm(name) not in und:
+            continue
+        faults = [x.split(", at ")[0].split(f"{name!r} ")[-1] for x in label_faults(kind, name, where, terms)]
+        if re.search(r"\byour\b", name, re.I):
+            faults.append("has \"your\"")
+        if kind == "setting" and re.search(r"\blevel\b", name, re.I) and not re.search(TM.WHOSE, name):
+            faults.append("says level without whose")
+        out += [f"{kind}|{name}|{x}" for x in faults]
     return out

@@ -150,6 +150,11 @@
 
   // The app starts on the welcome screen: make a project there, as a person would.
   function welcome(def, name) {
+    def('the list of names loaded (app/ui/terms.json): choices and hints are taken from it', async () => {
+      if (!QA.terms || QA.terms.failed) throw new Error('the list of names did not load: choices show their stored values');
+      if (QA.termChoice('dac', 'dither', 'Triangular') !== 'TPDF dither') throw new Error('a choice is not shown by the list’s name');
+      return Object.keys(QA.terms.hint).length + ' hints, ' + Object.keys(QA.terms.choice).length + ' choices';
+    });
     def('what are you testing: every recipe in a pulldown on the welcome screen', async () => {
       const sel = await until('the welcome screen', () => $('#welcome:not(.hidden) select#wKind'));
       const canned = (QA.S.server.recipes || []).filter((r) => r.kind === 'builtin').map((r) => r.id);

@@ -2423,7 +2423,7 @@
     try {
       // (the program's one list of names, app/ui/terms.json: a setting's hint and a choice's name are taken from it)
       const [help, schema, terms] = await Promise.all([fetch('/ui/help.json').then((r) => r.json()), QA.get('/api/v1/schema'),
-        fetch('/ui/terms.json').then((r) => r.json()).catch(() => ({ terms: [] }))]);
+        fetch('/ui/terms.json').then((r) => r.json()).catch((e) => { console.error('The list of names (/ui/terms.json) did not load: choices show their stored values and settings their own hints only.', e); return { terms: [], failed: true }; })]);
       QA.S.help = help;
       QA.S.schema = schema;
       QA.setTerms(terms);
