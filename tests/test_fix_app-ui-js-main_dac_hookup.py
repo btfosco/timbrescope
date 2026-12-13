@@ -102,7 +102,7 @@ def test_the_dsd_recipe_from_a_confirmed_pcm_hookup_names_the_setting_it_needs_n
         return Promise.resolve({});
       };
       await QA.actions['recipe-run']({ dataset: { id: 'dac-dsd' } }); await settle();
-      // the recipe's own `before` (the warm-up, the volume) is asked first, on its own: the confirmed PCM hookup is not
+      // the sequence's own `before` (the warm-up, the volume) is asked first, on its own: the confirmed PCM hookup is not
       // shown again; ticked, Run sends the run
       var first = QA.S.ui.sheet ? { before: !!QA.S.ui.sheet.before, held: !!QA.S.ui.sheet.hookupHeld, checks: QA.S.ui.sheet.checks.length } : null;
       if (QA.S.ui.sheet) { QA.S.ui.sheet.beforeOk = true; await QA.actions['hookup-confirm'](); await settle(); }

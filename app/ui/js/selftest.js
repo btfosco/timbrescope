@@ -162,10 +162,10 @@
       if (sel.value !== '' || !$('#wKind option[value=""]') || canned.length < 12 || offered.join() !== canned.join()) throw new Error('the pulldown: ' + offered.length + ' built in of ' + canned.length + ', chosen “' + sel.value + '”');
       await choose('#wKind', 'amp-valve');
       const amp = QA.recipeOf('amp-valve');
-      await until('a valve power amplifier chosen, what it is about and what it needs under it', () => QA.S.ui.wKind === 'amp-valve' && $('#wKind').value === 'amp-valve' && /Its recipe opens/.test($('#welcome').textContent)
+      await until('a valve power amplifier chosen, what it is about and what it needs under it', () => QA.S.ui.wKind === 'amp-valve' && $('#wKind').value === 'amp-valve' && /Its sequence opens/.test($('#welcome').textContent)
         && $$('#welcome .wabout').length === 3 && $('#welcome').textContent.indexOf(amp.needs) >= 0 && $('#welcome').textContent.indexOf(amp.before) >= 0);
       await choose('#wKind', '');
-      await until('something else again', () => !QA.S.ui.wKind && !/Its recipe opens/.test($('#welcome').textContent) && !$('#welcome .wabout'));
+      await until('something else again', () => !QA.S.ui.wKind && !/Its sequence opens/.test($('#welcome').textContent) && !$('#welcome .wabout'));
       return canned.length + ' built-in recipes and Manual mode; choosing one shows what it is about and needs';
     });
     def('a new project from the welcome screen', async () => {

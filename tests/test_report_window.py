@@ -911,7 +911,7 @@ def test_a_csv_keeps_what_a_person_typed_and_the_series_summary_has_plain_signs(
     t = {"rows": [{"step": 1, "name": "+3 dB step", "figure": "THD+N", "cells": [{"text": "+1.5 dB", "grade": "PASS", "runId": "r0001"}]}],
          "rounds": [{"round": 1, "level": "−20 dBV", "id": "q0001", "outcome": "done"}], "notes": []}
     p = tmp_path / "series_summary.csv"
-    RP._write_series_csv(p, [("A recipe", t)])
+    RP._write_series_csv(p, [("A sequence", t)])
     got = [c for r in csv.reader(p.read_text(encoding="utf-8").splitlines()) for c in r]
     assert "1.5 dB" in got and "+3 dB step" in got and not [c for c in got if c != "+3 dB step" and re.match(r"^\+\d", c)]
 

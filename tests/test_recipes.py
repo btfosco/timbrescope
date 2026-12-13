@@ -152,7 +152,7 @@ def through(c, job, answers=None, limit=40):
         asked.append(dict(j["prompt"]))
         note = j["prompt"].get("note")
         c.continue_job(j["id"], by="the test", answer=(answers or {}).get(note, "noted" if note else None))
-    raise AssertionError("the recipe never ended")
+    raise AssertionError("the sequence never ended")
 
 
 def test_the_analyzer_s_own_recipe_runs_through_on_a_loopback(tmp_path):
@@ -405,7 +405,7 @@ def _lower_at_the_33_stop(c, job, watts):
             c.patch_settings({"session": {"loadWatts": watts}})
             assert c.get_settings()["session"]["load"] == 330.0 and c.get_settings()["session"]["loadWatts"] == watts
         c.continue_job(j["id"], by="the test")
-    raise AssertionError("the recipe never ended")
+    raise AssertionError("the sequence never ended")
 
 
 def test_a_rating_lowered_by_hand_during_a_run_is_the_one_a_step_connecting_that_load_again_takes(tmp_path):
@@ -633,7 +633,7 @@ def test_a_phono_recipe_at_every_level_puts_the_shorting_plugs_in_and_takes_them
                      flat(raw["steps"][2]["ask"]) + " Then it reads: Frequency response."], texts   # each once, the plugs out right after in
     assert [(r["pass"], r["step"]) for r in j["results"]] == [(p, i) for p in (0, 1) for i in (0, 1, 2, 3, 5)] + [(1, 4)]
     log = [e["text"] for e in c.log() if e.get("job") == j["id"]]
-    assert not any("is the recipe's setup" in t for t in log) and any(t.startswith("Before it started: ") for t in log)
+    assert not any("is the sequence's setup" in t for t in log) and any(t.startswith("Before it started: ") for t in log)
     assert any(t.startswith("Step 3, RIAA accuracy: its instruction") and "step 2 wasn't recorded again in this round" in t for t in log), log
     noise = [r for r in j["results"] if r["step"] == 1]
     assert "referred" not in noise[0] and noise[1]["referred"] == {"round": 0, "run": noise[0]["runId"]}

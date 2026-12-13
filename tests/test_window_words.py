@@ -85,7 +85,7 @@ COLLECT = r"""
     return got;
   };
   // (for the list of names, tests/test_terms.py: each settings panel's title, each choice a setting offers by name, each
-  // page the menu lists; not the project's own name, a recipe's or a value written as a figure)
+  // page the menu lists; not the project's own name, a sequence's or a value written as a figure)
   var termNames = function () {
     var got = [];
     document.querySelectorAll('#panels .panel-head > .panel-fold > b').forEach(function (b) { got.push({ kind: 'panel', text: b.textContent.trim() }); });
@@ -124,7 +124,7 @@ COLLECT = r"""
       if (x.closest('#guide')) return;
       ['title', 'aria-label', 'data-tip'].forEach(function (a) { var t = x.getAttribute(a); if (t && once(t)) attrs.push(t); });
     });
-    // what is shown without opening anything: a recipe card's words, a settings hint's and a log entry's characters
+    // what is shown without opening anything: a sequence card's words, a settings hint's and a log entry's characters
     var shown = function (sel) { return Array.prototype.map.call(document.querySelectorAll(sel), function (x) { return x.innerText.replace(/\s+/g, ' ').trim(); }); };
     out[page] = { termNames: termNames(), texts: texts, attrs: attrs, cards: shown('.recipe-card'), hints: shown('#panels .hint:not(.warn):not(.bad)'),
                   log: shown('#pageExtra .table-row > span:last-child'), visible: document.getElementById('main').innerText, names: names(), untidy: untidy(), alone: QA.unitsAsWritten(true), overflow: QA.cellsOverflow ? QA.cellsOverflow() : ['no check'],
@@ -505,7 +505,7 @@ def test_run_once_runs_once_and_repeat_repeats_whatever_until_stopped_says(tmp_p
 
 # The project's log as it was written: names and anything typed kept whole, brackets and figures and all; a run's line
 # without a standard's clause number; a refusal, a failure or a stop shown whole, never folded
-LOGGED = [("project", "The recipe “Trial (2)” runs at −10 dBV in this project"),
+LOGGED = [("project", "The sequence “Trial (2)” runs at −10 dBV in this project"),
           ("project", "Level & distortion: the setup 'Bench (7.3) AES17 6.3.1' applied"),
           ("project", "Saved as the template 'Valve (6.4.4)'"),
           ("project", "Exported to /Users/someone/Projects/Amp (2), rev 3.5:1.qa403"),
@@ -774,7 +774,7 @@ EXEMPT_FILES = [
     ("the project's own folder", re.compile(r"^The open project: |^Folder: |^(?:~|/)[^\s]*$|^/(?:Users|private|tmp|var|Volumes)/[^\n]*(?:\.qa403|/[^/.]*)$|^Show (?:the|its) folder\b|^Open (?:the|its) folder\b|\.qa403\b"),
      re.compile(r"\((?:~|/)[^()]*\.qa403\)|\(?" + _PATH + r"\.qa403\)?|^/(?:Users|private|tmp|var|Volumes)/.*$|^" + _PATH + r"$|\b[\w ,.-]+\.qa403\b")),
     # (the folder a recipe file is kept in, named in the recipe creator so the file can be found)
-    ("the recipes' folder", re.compile(r"^Its file is named after it, in "), re.compile(r"(?<=, in )(?:~|/).*$")),
+    ("the sequences' folder", re.compile(r"^Its file is named after it, in "), re.compile(r"(?<=, in )(?:~|/).*$")),
     # (the kind of file a setup is kept in, named where the person chooses one to apply)
     ("a setup file the person chooses", re.compile(r"\.qa403setup\.json file\b"), re.compile(r"\.qa403setup\.json")),
     # (a file the person chose: a loudspeaker's impedance file, the generator's own file)
@@ -885,7 +885,7 @@ def _guard_states(runs: dict, prompts: list, pages: list, nothing: bool, kind: s
         # creator and a recipe's progress, the limit curve editor, and the live view (an analogue project's)
         thd = (runs.get("thd") or [(None, "")])[0][0]
         states += [{"page": "thd", "state": "the Guide", "ui": "guide", "run": thd}, {"page": "thd", "state": "the Report dialog", "ui": "report", "run": thd},
-                   {"page": "recipes", "state": "the recipe creator", "ui": "creator"}, {"page": "thd", "state": "a recipe's progress", "ui": "progress", "run": thd}]
+                   {"page": "recipes", "state": "the sequence creator", "ui": "creator"}, {"page": "thd", "state": "a sequence's progress", "ui": "progress", "run": thd}]
         if kind == "an":
             # (the limit curve is Frequency response's, an analogue page; live mode an analogue project's)
             states.append({"page": "fr", "state": "the limit curve editor", "ui": "curve", "run": (runs.get("fr") or [(None, "")])[0][0]})
@@ -1007,7 +1007,7 @@ DSD_PAGES = ("dac", "thd", "tvf", "tvl", "noise", "imd", "oob", "lowlevel")
 def test_the_words_guard_over_every_page_state_and_source(tmp_path, kind):
     got = guard_collect(tmp_path, kind)
     # (every measurement page read with a run of it on show, where the project's kind reads that page)
-    shown = {g["page"] for g in got if g["project"] == "the project" and g.get("texts") and not g["state"].startswith(("no run", "a stop", "the ", "a recipe"))
+    shown = {g["page"] for g in got if g["project"] == "the project" and g.get("texts") and not g["state"].startswith(("no run", "a stop", "the ", "a sequence"))
              and g["state"] not in (RESULTS_READ, RAW_READ)}       # (a page is never covered by its loading states alone)
     want = {"thd", "tvf", "tvl", "xtalk", "noise", "imd", "trend"} | ({"dac", "nmod", "oob", "lowlevel", "jtest", "pop", "wf"} if kind != "an"
                                                                        else {"fr", "zout", "imp", "cmrr", "wave", "maxout", "pop", "gen", "wf"})
@@ -1077,7 +1077,7 @@ def _said_of(node, consts: dict):
 # (what is made for a script or a file's writer alone, named so: an answer of the program's interface for scripts names
 # the request's own fields and routes, as its Guide pages do (GUIDE_EXEMPT); a recipe file's own keys are named so the
 # person writing the file can mend it)
-SCRIPT_ONLY = re.compile(r"/api/v1|^(?:3: )?[a-z]+[A-Za-z.]* is |\(one recipe run: recipeRun|as restorePending gives|condition names the one that failed|"
+SCRIPT_ONLY = re.compile(r"/api/v1|^(?:3: )?[a-z]+[A-Za-z.]* is |\(one sequence run: recipeRun|as restorePending gives|condition names the one that failed|"
                          r"^session\.kind: |^dac\.formats: |with recipeRun |^A spectrum belongs to thd")
 FILE_KEYS = ("recipes.py",)
 _RAISERS = ("ApiError", "Refusal", "MeasureError", "LevelError", "RecipeError", "_HookupLost", "Cancelled", "SettingError", "PlayerError")
@@ -1343,7 +1343,7 @@ def test_a_person_s_own_words_pass_through_the_window_untouched(tmp_path):
         ctl.connect()
         ctl.new_project("Bench " + TYPED, {"dut": "device", "device": "Amp " + TYPED})
         ctl.patch_settings({"dac": {"source": "Audio device", "shows": "Now " + TYPED}, "gen": {"signal": "File", "file": "take " + TYPED + ".wav"}})
-        ctl.save_recipe({"name": "Recipe " + TYPED, "device": "amp", "steps": [{"name": "Step " + TYPED, "meas": "thd"}]})
+        ctl.save_recipe({"name": "Sequence " + TYPED, "device": "amp", "steps": [{"name": "Step " + TYPED, "meas": "thd"}]})
         rid = ctl.session.add_run("dac", chk["settings"], E.Raw("dac", 48000, {}), chk["results"], chk.get("verdict"))["id"]
         ctl.set_run_name(rid, "Run " + TYPED)
         ctl.set_note(rid, "Note " + TYPED)

@@ -35,7 +35,7 @@ def test_a_project_saved_with_the_old_key_opens_with_its_value():
 
 
 def test_a_recipe_file_with_the_old_key_is_read_as_the_new():
-    recipe = {"name": "Old DAC recipe", "steps": [{"meas": "dac", "settings": {"dac": {"readS": 2.5}}}]}
+    recipe = {"name": "Old DAC sequence", "steps": [{"meas": "dac", "settings": {"dac": {"readS": 2.5}}}]}
     out = RC.check(json.loads(json.dumps(recipe)))
     assert out["steps"][0]["settings"]["dac"] == {"acquisitionS": 2.5}
 

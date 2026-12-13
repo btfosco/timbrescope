@@ -226,7 +226,7 @@ def test_an_ended_recipe_is_drawn_from_its_kept_run_and_the_left_list_says_it_co
     assert ans["line"] == "Two steps · done, 1 of 2 ran, 1 couldn’t run · 1 passed, 0 failed"     # not "1 passed, 0 failed" alone
     # with no recipe job in the state (another project's, a restart), the project's last kept run, drawn the same way
     ans2 = run(tmp, c, ctl, "var st = QA.S.server; st.job = null; return { card: QA.recipeRunCard(st), line: QA.recipeLine(st) };")
-    assert "Couldn’t run" in ans2["card"] and "the last recipe run here" in ans2["card"] and ans2["line"] == ans["line"]
+    assert "Couldn’t run" in ans2["card"] and "the last sequence run here" in ans2["card"] and ans2["line"] == ans["line"]
 
 
 def test_a_step_whose_run_is_in_the_trash_is_said_not_linked(app):
@@ -599,7 +599,7 @@ def test_a_watts_rating_into_the_load_named_with_it_says_so_beside_a_step_s_load
     c.set(session={"rated": 7})                                                           # the rating edited: still into the 8 Ω
     se = _shown(run(tmp, c, ctl, "return QA.panels('session');"))
     # the review's S1: a button names the 4 Ω above as the rating's, as with none named
-    assert ("Into the 8 Ω named with it: the 4 Ω above was connected by a recipe’s step. Naming a load puts the rating "
+    assert ("Into the 8 Ω named with it: the 4 Ω above was connected by a sequence’s step. Naming a load puts the rating "
             "into it; Rated into 4 Ω names that one. Taken as at 1 % THD+N") in se and 'data-act="rated-into"' in se
     assert ">Rated into 4 Ω<" in se
     c.set(session={"load": 16})                                                           # a load named: the rating is into it
@@ -621,10 +621,10 @@ def test_while_a_recipe_runs_the_project_page_shows_the_rating_and_the_load_held
     job = c.run_recipe(rid, wait=True, timeout=120, show=False)
     assert job["state"] == "waiting"
     se = run(tmp, c, ctl, "return QA.panels('session');")
-    assert ("While the recipe Waits runs, what’s connected, the load on its output and the rated output stay as its run was "
+    assert ("While the sequence Waits runs, what’s connected, the load on its output and the rated output stay as its run was "
             "checked against: stop it to change them.") in se
     # each held field says why where it is (its tooltip), and shows its value without a box to type in (class held)
-    tip = 'title="Held while the recipe Waits runs: its run was checked against it. Stop it to change it."'
+    tip = 'title="Held while the sequence Waits runs: its run was checked against it. Stop it to change it."'
     for key in ("session.load", "session.rated"):
         assert re.search(r'<input disabled aria-disabled="true" ' + tip + ' data-set="' + key + '"', se), key
     assert se.count('<div ' + tip + ' class="field held ') == 2 and se.count('<div ' + tip + ' class="segs held ') == 2
@@ -633,7 +633,7 @@ def test_while_a_recipe_runs_the_project_page_shows_the_rating_and_the_load_held
     assert ('data-act="rated-into" disabled aria-disabled="true" ' + tip) in se                                     # Your loads too
     assert ('<select disabled aria-disabled="true" class="held" ' + tip + ' data-part="loads"') in se
     # the rating's hint says it is held, and no longer offers Rated into beside a button that can't be pressed
-    assert "Held while the recipe runs: stop it to change it. Into the 8 Ω named with it" in _shown(se) and "names that one" not in se
+    assert "Held while the sequence runs: stop it to change it. Into the 8 Ω named with it" in _shown(se) and "names that one" not in se
     assert re.search(r'<input data-set="session.device"', se) and re.search(r'<input data-set="session.model"', se)
     c.request("POST", f"/api/v1/jobs/{job['id']}/cancel", {})
     ctl.wait_job(job["id"], 60)
@@ -652,7 +652,7 @@ def test_a_watts_rating_into_no_load_says_so_beside_a_step_s_load_and_offers_to_
     c.set(session={"load": 0, "rated": 6, "ratedUnit": "W"})
     ctl.patch_settings({"session": {"load": 4.0, "ratedLoad": -1.0}})                   # as a recipe's step leaves it
     se = run(tmp, c, ctl, "return QA.panels('session');")
-    assert "Watts need the load they’re into, and the 4 Ω above was connected by a recipe’s step, which doesn’t stand in for it" in se
+    assert "Watts need the load they’re into, and the 4 Ω above was connected by a sequence’s step, which doesn’t stand in for it" in se
     assert 'data-act="rated-into"' in se and ">Rated into 4 Ω</button>" in se and "Taken as at 1 % THD+N" not in se
     c.set(session={"load": 4})                                                            # what the button sends
     assert ctl.settings["session"]["ratedLoad"] == 0.0
@@ -756,9 +756,9 @@ def test_the_creator_s_preview_follows_the_default_and_its_level_button_reads_pl
               " var j = L.choices.findIndex(function (x) { return x.rated === -4.7712 || x.id === 'third'; }); QA.creator.choiceField('level', j, 'default', true);"
               " cr.open = 1; cr.draft.steps[1].settings.thd.outW = 2; return { pick: cr.picks.level, def: L.default, view: QA.creator.view() };")
     assert ans["pick"] == ans["def"]                                    # the preview is on the new default at once
-    assert "Use the recipe’s level as the output level: a third of the rated power" in ans["view"]
+    assert "Use the sequence’s level as the output level: a third of the rated power" in ans["view"]
     assert "(Project page))" not in ans["view"]
-    assert "says Use the recipe’s level" not in ans["view"]
+    assert "says Use the sequence’s level" not in ans["view"]
 
 
 def test_the_progress_line_moves_inside_a_long_capture(app):
@@ -800,14 +800,14 @@ def test_a_series_shows_every_round_by_a_pulldown_under_a_heading_that_sums_it_u
     assert f'data-id="{rounds[1]["steps"][0]["runId"]}"' in card and f'data-id="{rounds[0]["steps"][0]["runId"]}"' not in card
     assert f'data-act="recipe-report" data-run="{rounds[1]["id"]}" data-series="{job["id"]}"' in card
     assert ans["line"] == "Every level · 2 rounds: 1 passed, 1 failed"
-    assert "2 recipe runs kept here, the last at " in ans["title"] and "run 2 times" not in ans["title"]
+    assert "2 sequence runs kept here, the last at " in ans["title"] and "run 2 times" not in ans["title"]
     # the first round chosen: the table is that round's kept run
     card = run(tmp, c, ctl, "return QA.recipeRunCard(QA.S.server);", ui={"roundPick": rounds[0]["id"]})
     assert f'<option value="{rounds[0]["id"]}" selected>' in card
     assert f'data-id="{rounds[0]["steps"][0]["runId"]}"' in card and f'data-id="{rounds[1]["steps"][0]["runId"]}"' not in card
     # with no job in the state (a restart), the same series from the project's kept runs
     ans = run(tmp, c, ctl, "var st = QA.S.server; st.job = null; return { card: QA.recipeRunCard(st), line: QA.recipeLine(st) };")
-    assert ">round 1 of 2 · at 0.1 V</option>" in ans["card"] and "2 rounds: 1 passed, 1 failed · the last recipe run here" in ans["card"]
+    assert ">round 1 of 2 · at 0.1 V</option>" in ans["card"] and "2 rounds: 1 passed, 1 failed · the last sequence run here" in ans["card"]
     assert ans["line"] == "Every level · 2 rounds: 1 passed, 1 failed"
 
 
@@ -839,8 +839,8 @@ def test_from_twelve_recipe_runs_the_whole_list_is_asked_for_and_counted(app):
       QA.S.rrAll.list = """ + json.dumps([one(i) for i in range(1, 16)]) + """;              // the whole list, as GET /recipe-runs answers
       return { asked: asked, before: before, after: QA.pages.titlebar() };""", st, c.schema())
     assert ans["asked"] == ["/api/v1/recipe-runs"]
-    assert "12 or more recipe runs kept here" in ans["before"]
-    assert "15 recipe runs kept here, the last on " in ans["after"] and " at 09:15" in ans["after"]
+    assert "12 or more sequence runs kept here" in ans["before"]
+    assert "15 sequence runs kept here, the last on " in ans["after"] and " at 09:15" in ans["after"]
 
 
 def test_report_this_run_opens_the_report_builder_on_the_round_or_its_series(app):
@@ -1248,27 +1248,27 @@ def test_what_a_recipe_set_is_said_on_the_page_without_undo_and_there_is_no_undo
     bench(c, ctl)
     st = ctl.state()
     st["view"]["page"] = "thd"
-    said = "Set by the recipe “Line stage”, step 2"
+    said = "Set by the sequence “Line stage”, step 2"
     st["changes"]["thd"] = {"run": [{"group": "thd", "key": "outV", "label": "Output level", "recipe": said}], "applied": [{"group": "thd", "key": "win", "label": "Window"}]}
     st["history"] = {"undo": {"labels": ["Window"], "where": ["Level & distortion"], "n": 1}, "redo": None}
     ans = window_js(tmp, "return { title: QA.pages.titlebar(), col: QA.panels('thd') };", st, c.schema())
     # (since 0.17.0 the settings column says it, on the setting's row; the title bar has no note about changes)
     assert 'class="note amber"' not in ans["title"] and 'data-act="revert' not in ans["title"]
     row = re.split(r'data-chg(?:-top)?="thd.outV"', ans["col"])[1].split('<div class="was">')[1].split("</div>")[0]
-    assert "set by the recipe “Line stage”, step 2" in row and "revert" not in row
+    assert "set by the sequence “Line stage”, step 2" in row and "revert" not in row
     assert 'data-act="revert-one" data-g="thd" data-k="win"' in ans["col"]          # the person's own change keeps its Undo
     # the page's settings as the recipe left them, the same as the run on show: said in a plain note
     st["changes"]["thd"] = {"run": [], "applied": []}
     st["recipeSet"] = {"thd": {"text": said, "name": "Line stage", "step": 2, "keys": ["outV"]}}
     ans = window_js(tmp, "return QA.pages.titlebar();", st, c.schema())
-    assert f'<span class="note plain" title="As the recipe’s step set them: ' in ans and f">{said}</span>" in ans
+    assert f'<span class="note plain" title="As the sequence’s step set them: ' in ans and f">{said}</span>" in ans
     # a recipe running: no Undo in the title bar, nor in the bar
     st["changes"]["thd"] = {"run": [{"group": "thd", "key": "fft", "label": "FFT size"}], "applied": []}
     st["job"] = {"id": "j0001", "kind": "recipe", "state": "running", "recipe": {"name": "Line stage", "steps": [], "run": "q0001"}, "progress": {"measurement": "thd", "index": 0, "of": 1, "k": 0, "n": 1}, "results": []}
     ans = window_js(tmp, "return { title: QA.pages.titlebar(), bar: QA.pages.bar() };", st, c.schema())
     assert 'data-act="revert"' not in ans["title"]
     undo = ans["bar"].split('data-act="settings-undo"')[1].split(">")[0]
-    assert "disabled" in undo and "A recipe is running" in undo
+    assert "disabled" in undo and "A sequence is running" in undo
 
 
 def test_the_every_tick_is_read_from_the_project_and_kept_there_when_changed(app):
@@ -1516,14 +1516,14 @@ def test_the_tick_counts_the_levels_run_says_the_series_and_an_overlap_shows_bef
     assert opts[1] == "A third of rated power (same as 1 W into 8 Ω)"                 # its short words: the long ones don't fit at 1024
     # the hookup sheet before a run with the tick on says the series, not the one pick
     plays = window_js(tmp, "return QA.recipePlays(QA.recipeOf('amp-solid'));", dict(st, recipeSeries={"amp-solid": pv}), c.schema(), every)
-    assert "(the recipe’s level: all 3 levels in “Measurement level” in turn)" in plays
+    assert "(the sequence’s level: all 3 levels in “Measurement level” in turn)" in plays
     # every level comes to the same here: one round, said as one, and Run is a plain Run
     one = dict(st, recipeSeries={"amp-solid": {"level": "level", "rounds": 1, "skipped": [{"entry": "2.83 V", "same": "1 W"}]}})
     on = _card(window_js(tmp, "return QA.pages.recipes();", one, c.schema(), every), "amp-solid")
     assert "Run at all levels in “Measurement level”: one level here" in on and ">Run</button>" in on and "Run all" not in on
-    assert "1 round (2.83 V is 1 W here): on this project they all come to the same level, so the recipe runs once, kept as a run of its own." in on
+    assert "1 round (2.83 V is 1 W here): on this project they all come to the same level, so the sequence runs once, kept as a run of its own." in on
     plays = window_js(tmp, "return QA.recipePlays(QA.recipeOf('amp-solid'));", one, c.schema(), every)
-    assert "in turn" not in plays and "(the recipe’s level: 1 W)" in plays
+    assert "in turn" not in plays and "(the sequence’s level: 1 W)" in plays
     # the SBAF set's 33 Ω level: its hint counts rounds, never the bare rule words of its entries (S1)
     sbaf = _card(window_js(tmp, "return QA.pages.recipes();", st, c.schema()), "headphone-sbaf")
     assert "Run at all 2 levels in “Level into 33 Ω”" in sbaf and "2 rounds, each kept as a run of its own" in sbaf
@@ -1568,7 +1568,7 @@ def test_how_a_run_ended_is_a_state_never_a_verdict_in_the_left_list_and_the_rou
     assert 'var(--warn)">Couldn’t run through</span>' in recipes_item(a["nav"]) and 'var(--warn)">Couldn’t run through</span>' in a["card"]
     # the heading's date and time are never split between two lines
     when = a["card"].split('class="muted num rr-head">')[1].split("</span>")[0]
-    assert "the last recipe run here · " in when and " " not in when.split("the last recipe run here · ")[1]
+    assert "the last sequence run here · " in when and " " not in when.split("the last sequence run here · ")[1]
     # a series: each round in the pulldown says how it ended unless it ran through; the series' mark counts every round
     r = lambda i, steps, state="done": dict(base, id=f"q000{i + 1}", job="j0004", state=state, passed=0, failed=0, levels={"level": ["1 V", "2 V"][i]},
                                             series={"level": "level", "index": i, "of": 2}, steps=steps)
@@ -1698,7 +1698,7 @@ def test_an_input_level_in_the_creator_sets_aside_the_entries_it_can_t_take_and_
     assert "Run at all 4 levels in “Measurement level”" in run(tmp, c, ctl, "QA.creator.openImport(" + json.dumps(dict(raw, every="level")) + ", null, 'd.json'); return QA.creator.view();")
     # the hint under it says the rounds go from the lowest level to the highest, as the run takes them (final pass, F6)
     hint = run(tmp, c, ctl, "QA.creator.openImport(" + json.dumps(dict(raw, every="level")) + ", null, 'g.json'); return QA.creator.view();")
-    assert "the recipe runs once at each entry above, from the lowest level to the highest, as one job" in hint and ", in order, as one job" not in hint
+    assert "the sequence runs once at each entry above, from the lowest level to the highest, as one job" in hint and ", in order, as one job" not in hint
 
 
 # -- the Impedance page's Driver tiles (a loudspeaker driver's parameters, app/ts.py) --------------------------------------------
@@ -1809,7 +1809,7 @@ PAGES = ["page " + p for p in ("session", "analyzer", "signal", "thd", "fr", "no
 # The demo sequence's steps as they were when it was split into shards (17 Nov 2026), in its order: a step added to it, or
 # renamed, is added here too, and to a shard.
 SEQUENCE = [
-    "what are you testing: every recipe in a pulldown on the welcome screen",
+    "what are you testing: every sequence in a pulldown on the welcome screen",
     "a new project from the welcome screen",
     "connect (demo)",
     *PAGES,
@@ -1855,7 +1855,7 @@ SEQUENCE = [
     "output impedance: the load swap waits for Continue, then the hookup lapses",
     "an overlay on the spectrum",
     "an LTspice transient beside the measured harmonics: ticks on the spectrum, a column in the table",
-    "a recipe of your own into two loads: it stops for each, the outputs off, and its card has a row for each step",
+    "a sequence of your own into two loads: it stops for each, the outputs off, and its card has a row for each step",
     "nothing to tick: Run runs the page; several measurements started from outside run as one job, and a report of them",
     "the report builder: every run, black and white, with the log",
     "Explain, the guide and a topic",
@@ -1863,12 +1863,12 @@ SEQUENCE = [
     "theme: light, auto, dark again; a date form; a panel folded and back",
     "every view of every page with a run draws, or says what it needs",
     "save a copy, close, open again from the recent list",
-    "the recipe creator from the welcome screen, no project open: a copy of a built-in recipe changed and saved",
+    "the sequence creator from the welcome screen, no project open: a copy of a built-in sequence changed and saved",
     "the overwrite prompt: change the name, or overwrite it",
-    "a built-in recipe’s name refused: read-only, change the name",
-    "export a recipe to a file and import it again: its name is taken, so the creator asks",
-    "a level chosen on the Recipes page: the steps’ names follow it, and the project keeps it",
-    "the self-test’s recipes deleted: the lists no longer have them",
+    "a built-in sequence’s name refused: read-only, change the name",
+    "export a sequence to a file and import it again: its name is taken, so the creator asks",
+    "a level chosen on the Test sequences page: the steps’ names follow it, and the project keeps it",
+    "the self-test’s sequences deleted: the lists no longer have them",
     "the analyzer’s own figures from the welcome screen: the card, the sheet, a choice at the prompt, the ending and its readout",
     "a template: save it, apply it, delete it",
     "a setup saved under a name, a setting changed, the setup applied, then deleted",
@@ -1879,7 +1879,7 @@ SEQUENCE = [
     "384 kHz capture: off until asked for, listens to 192 kHz, refuses to play, and back",
     "a raised ceiling: on the Project page, asked about in the hookup check, where the search for maximum output stops",
     "the tone kept between runs: the output light stops it, and so does its setting",
-    "recipes: a built-in one run through, a copy changed and run with a question and a note, and deleted",
+    "sequences: a built-in one run through, a copy changed and run with a question and a note, and deleted",
     "the bench’s parts: a load with its rating kept, chosen, and a level beyond it refused",
     "readings by hand: three typed and read, the balance, the table, and Finish ends it",
     "a limit curve made by hand: from the run on show, a point changed until it fails, saved, removed",
@@ -1887,7 +1887,7 @@ SEQUENCE = [
     "what the menu bar is told: the commands that would do nothing, and those in force",
     "typing: 2k, 100 mV and 0 dBu understood; a value refused stays, marked, with its reason",
     "the Guide: searched, browsed, the tutorial and the glossary",
-    "the list: Find narrows it by name and by setting; a recipe opens from it",
+    "the list: Find narrows it by name and by setting; a sequence opens from it",
     "Check: the hookup drawn and confirmed without running anything",
     "the hookup drawn at 300, 380, 640 and 900 px and in the guide: every word 11 px or more, nothing cut",
     "the four arrangements: settings on the right, on the left, above, and the graph first",
@@ -1951,8 +1951,8 @@ def test_the_self_test_s_shards_hold_every_step_of_the_sequence_once_in_its_orde
     assert all(SMOKE_SHARDS[shard_of[n]] > 1 for n in SEQUENCE if shard_of[n] not in {shard_of[c] for c in CLOCKED})
     # the analyzer's sequence (--smoke-hw) is as it was: one sequence, in one window
     assert t["hw"] == SEQUENCE[:2] + ["connect (QA403)"] + PAGES + ["Level & distortion, listening only (outputs off)", "Noise & hum (outputs off)"] + [
-        n for n in SEQUENCE if n.startswith(("the recipe creator from", "the overwrite prompt", "a built-in recipe’s name", "export a recipe",
-                                             "a level chosen on the Recipes", "the self-test’s recipes deleted"))]
+        n for n in SEQUENCE if n.startswith(("the sequence creator from", "the overwrite prompt", "a built-in sequence’s name", "export a sequence",
+                                             "a level chosen on the Test sequences", "the self-test’s sequences deleted"))]
 
 
 def test_a_tone_too_few_bins_up_and_hum_too_coarse_say_why_in_their_tiles(app):
@@ -4036,7 +4036,7 @@ def test_a_recipe_choice_that_is_not_a_level_has_no_level_badge_and_no_run_at_ev
             "steps": [{"meas": "thd", "name": "Distortion at {level}", "settings": {"thd": {"drive": "Generator", "level": {"level": "dBV"}, "fft": 8192}}}]}
     rid = c.save_recipe(loud)["id"]
     page = run(tmp, c, ctl, "return QA.pages.recipes();", ui={"recipeFocus": rid})
-    assert "A step up to 0.1 dB over the ceiling plays at the ceiling; one further over stops the recipe before it starts, naming the step." in page
+    assert "A step up to 0.1 dB over the ceiling plays at the ceiling; one further over stops the sequence before it starts, naming the step." in page
 
 
 def test_what_the_path_was_checked_for_follows_what_the_checks_read_and_the_device_held_says_what_is_known(app):

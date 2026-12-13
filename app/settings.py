@@ -800,7 +800,7 @@ SCHEMA["dac"] = {
     "notchQ": E("analysis", _DT.AES17_NOTCH_Q, "Notch Q", DAC_NOTCH_Q, "dac_notch"),
     "gateExcessNs": N("analysis", round(_DT.GATE_EXCESS_MAX_S * 1e9, 6), "Clock gate: most excess scatter", 1.0, 100000.0, "ns", "dac_gate"),   # [design 8.4]
     "gateMarginDb": N("analysis", _DT.GATE_MARGIN_DB, "Clock gate: margin", 0.0, 40.0, "dB", "dac_gate"),                           # [design 8.4]
-    "formats": T("", "Formats a recipe repeats over (44.1k/16, 48k/24, DSD64)", "dac_formats", "run"),
+    "formats": T("", "Formats a sequence repeats over (44.1k/16, 48k/24, DSD64)", "dac_formats", "run"),
     "view": E("view", "Checks", "Graph", ("Checks", "Levels", "Spectrum", "Clock"), "dac_view"),
 }
 # The new measurements' own groups [design 12.4] (registered as measurements further down): nmod for signal

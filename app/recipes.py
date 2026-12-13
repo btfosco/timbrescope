@@ -83,7 +83,7 @@ TPL_RECIPE_KEYS = ("aboutTpl", "needsTpl", "beforeTpl")
 TPL_STEP_KEYS = ("nameTpl", "askTpl", "settingsTpl")
 BACK_STEP_KEYS = ("title", "off") + TPL_STEP_KEYS     # what public() adds to a step: tolerated on the way back, dropped
 BOUND_REFUSED = ("a level token bound to a choice (with \"is\") is the app's own: send it as written, {\"level\": unit, …}, "
-                 "or a plain value. GET /api/v1/recipes/{id}?raw=1 gives the recipe as written.")
+                 "or a plain value. GET /api/v1/recipes/{id}?raw=1 gives the sequence as written.")
 DUT_WORDS = {"device": "a device", "none": "cables only", None: "either"}
 FORMS = ('a plain value, a level token {"level": unit}, {"timesLoad": x}, {"timesRate": x}, {"ceiling": true}, '
          '{"fromGain": {"mv": x, "else"?: y}}, {"rated": dB, "unit"?: "W" | "V", "else"?: y}, {"ratedDbv": dB, "else"?: y}, '
@@ -116,7 +116,7 @@ def _path_words(path: tuple) -> Tuple[str, Optional[int], Optional[str]]:
         shown = ".".join(rest[:6]) + (".…" if len(rest) > 6 else "")
         return f"step {path[1] + 1}" + (f": {shown}" if shown else ""), path[1], (rest[0] if rest else None)
     keys = [str(k) for k in path]
-    return (".".join(keys[:6]) + (".…" if len(keys) > 6 else "")) or "the recipe", None, (keys[0] if keys else None)
+    return (".".join(keys[:6]) + (".…" if len(keys) > 6 else "")) or "the sequence", None, (keys[0] if keys else None)
 
 
 def sound(recipe: Any) -> None:
@@ -130,14 +130,14 @@ def sound(recipe: Any) -> None:
         if isinstance(v, float) and not math.isfinite(v):
             where, step, field = _path_words(path)
             word = "NaN" if math.isnan(v) else "Infinity" if v > 0 else "-Infinity"
-            raise RecipeError(f"{where} is {word}: the numbers in a recipe are finite", step, field)
+            raise RecipeError(f"{where} is {word}: the numbers in a sequence are finite", step, field)
         if isinstance(v, int) and not isinstance(v, bool) and abs(v) > sys.float_info.max:
             where, step, field = _path_words(path)
-            raise RecipeError(f"{where} is too large: the numbers in a recipe are finite", step, field)
+            raise RecipeError(f"{where} is too large: the numbers in a sequence are finite", step, field)
         if isinstance(v, (dict, list)):
             if len(path) >= MAX_DEPTH:
                 where, step, field = _path_words(path)
-                raise RecipeError(f"{where}: nested too deeply: a recipe's objects and lists go {MAX_DEPTH} deep at most", step, field)
+                raise RecipeError(f"{where}: nested too deeply: a sequence's objects and lists go {MAX_DEPTH} deep at most", step, field)
             stack.extend((x, path + (k,)) for k, x in (v.items() if isinstance(v, dict) else enumerate(v)))
 
 
@@ -384,7 +384,7 @@ def _level_sides(levels: dict, steps: list) -> Tuple[Dict[str, str], Dict[str, D
             for k, v in (kv or {}).items() if isinstance(kv, dict) else ():
                 for t, sd in _level_bindings(g, k, v):
                     if sd is None:
-                        raise RecipeError(f"step {i + 1}: {g}.{k} isn't a level the recipe's level can set", i, "settings")
+                        raise RecipeError(f"step {i + 1}: {g}.{k} isn't a level the sequence's level can set", i, "settings")
                     n = t.get("param", "level")
                     said = f"step {i + 1} ({(ST.SCHEMA[g][k].label or k) if g in ST.SCHEMA and k in ST.SCHEMA[g] else k})"
                     if n in bound and said not in bound[n][sd]:
@@ -620,7 +620,7 @@ def _placeholder_problem(text: str, names: Iterable[str], what: str, filled: boo
         if not filled:
             return f"{what} has {{{n}}}, and it isn't filled in there: {what} is kept as written"
         if n not in names:
-            return (f"{what} has {{{n}}}, and the recipe has no level of that name"
+            return (f"{what} has {{{n}}}, and the sequence has no level of that name"
                     + (": " + ", ".join(f"{{{q}}}" for q in names) if names else ": it has no levels"))
     return None
 
@@ -632,22 +632,22 @@ def check(recipe: Any) -> dict:
     and doing something as the step sets the rest (no_effect). A recipe as public() gives it is made the stored form
     first (unbind). Raises RecipeError saying what is wrong."""
     if not isinstance(recipe, dict):
-        raise RecipeError("a recipe is an object: {name, about, steps: [...]}")
+        raise RecipeError("a sequence is an object: {name, about, steps: [...]}")
     sound(recipe)
     if _is_public(recipe):
         recipe = unbind(recipe)
     name = _text(recipe.get("name"), "name", None, "name")
     if not name:
-        raise RecipeError("a recipe needs a name", None, "name")
+        raise RecipeError("a sequence needs a name", None, "name")
     texts = {k: _text(recipe.get(k), k, None, k) for k in ("about", "needs", "before")}
     session = recipe.get("session")
     if session is not None and not isinstance(session, dict):
         raise RecipeError("session is an object, {\"dut\": \"device\" | \"none\"}, or left out", None, "session")
     steps = recipe.get("steps")
     if not isinstance(steps, list) or not steps:
-        raise RecipeError("a recipe needs at least one step", None, "steps")
+        raise RecipeError("a sequence needs at least one step", None, "steps")
     if len(steps) > MAX_STEPS:
-        raise RecipeError(f"a recipe holds {MAX_STEPS} steps at most", None, "steps")
+        raise RecipeError(f"a sequence holds {MAX_STEPS} steps at most", None, "steps")
     try:
         levels = LV.check(recipe.get("levels"))
     except LV.LevelError as e:
@@ -682,9 +682,9 @@ def check(recipe: Any) -> dict:
                 if k not in ST.SCHEMA[g]:
                     raise RecipeError(f"{where}: no setting {g}.{k}", i, "settings")
                 if g == "dac" and k in DAC_NOT_IN_STEPS:
-                    raise RecipeError(f"{where}: dac.{k} is the project's own, never a recipe's: "
+                    raise RecipeError(f"{where}: dac.{k} is the project's own, never a sequence's: "
                                       + ("the audio device is chosen on the DAC page, and left out of anything shared"
-                                         if k == "device" else "the formats a recipe repeats over are read from the DAC page "
+                                         if k == "device" else "the formats a sequence repeats over are read from the DAC page "
                                          "as the run starts"), i, "settings")
                 if _holds_bound(v):
                     raise RecipeError(f"{where}: {g}.{k}: {BOUND_REFUSED}", i, "settings")
@@ -776,8 +776,8 @@ def check(recipe: Any) -> dict:
         if sw not in (None, "", False):
             if not isinstance(sw, str) or not LV.is_switch(levels.get(sw)):
                 offered = [n for n in levels if LV.is_switch(levels[n])]
-                raise RecipeError(f"{where}: switch names a level of the recipe that is a switch (\"switch\": true), whose "
-                                  f"entries turn the step on or off: " + (", ".join(offered) or "this recipe has none"), i, "switch")
+                raise RecipeError(f"{where}: switch names a level of the sequence that is a switch (\"switch\": true), whose "
+                                  f"entries turn the step on or off: " + (", ".join(offered) or "this sequence has none"), i, "switch")
             step["switch"] = sw
         if "bench" in step:                            # last, as a recipe's step is written (STEP_KEYS)
             step["bench"] = step.pop("bench")
@@ -793,7 +793,7 @@ def check(recipe: Any) -> dict:
                     # keys a saved setup may set are left to the run's check, which applies it
                     why = no_effect(g, k, kv, base_defaults=st.get("base") == "defaults" and not st.get("preset"))
                     if why:
-                        raise RecipeError(f"step {i + 1}: {g}.{k} ({ST.SCHEMA[g][k].label}) follows the recipe's level, but has no "
+                        raise RecipeError(f"step {i + 1}: {g}.{k} ({ST.SCHEMA[g][k].label}) follows the sequence's level, but has no "
                                           f"effect as the step sets it: {why}", i, "settings")
                 why = _crest_problem(g, k, v, kv)
                 if why:
@@ -826,8 +826,8 @@ def check(recipe: Any) -> dict:
     if ev not in (None, "", False):                  # the recipe is to run at every entry of this level in turn
         if not isinstance(ev, str) or ev not in LV.steppable(levels):
             offered = ", ".join(f"{n} ({levels[n]['label']})" for n in LV.steppable(levels))
-            raise RecipeError("every is the name of the level whose entries the recipe runs at in turn, one that offers more than "
-                              "one: " + (offered or "this recipe has none")
+            raise RecipeError("every is the name of the level whose entries the sequence runs at in turn, one that offers more than "
+                              "one: " + (offered or "this sequence has none")
                               + (" (true, the run call's word for the first level, isn't taken in a file)" if ev is True else ""), None, "every")
         out["every"] = ev
     ef = recipe.get("everyFormat")
@@ -836,7 +836,7 @@ def check(recipe: Any) -> dict:
             raise RecipeError("everyFormat is true (once for each format in the DAC page's list), \"PCM\" or \"DSD\" (once "
                               "for each of that kind), or left out", None, "everyFormat")
         if out.get("every"):
-            raise RecipeError("a recipe runs at each entry of a level in turn (every) or once for each format (everyFormat), "
+            raise RecipeError("a sequence runs at each entry of a level in turn (every) or once for each format (everyFormat), "
                               "not both", None, "everyFormat")
         out["everyFormat"] = ef
     out["steps"] = out_steps
@@ -891,7 +891,7 @@ def _resolve(value: Any, settings: dict, prior: Optional[dict], unit: Optional[s
                     return LV.resolve(value, settings)
                 except LV.LevelError as e:
                     raise RecipeError(str(e)) from None
-            raise RecipeError("a level token is bound to the recipe's entry before it is worked out")
+            raise RecipeError("a level token is bound to the sequence's entry before it is worked out")
         if "timesRate" in value:
             rate = float(((settings or {}).get("analyzer") or {}).get("rate") or 0)
             return float(round(float(value["timesRate"]) * rate))
@@ -1173,7 +1173,7 @@ def clash(name: str, user: Dict[str, dict], unreadable: Iterable[dict] = (), edi
 
 
 def builtin_name_message(name: str) -> str:
-    return f"“{name}” is a built-in recipe’s name, and built-in recipes are read-only: choose another name."
+    return f"“{name}” is a built-in sequence’s name, and built-in sequences are read-only: choose another name."
 
 
 # -- words -----------------------------------------------------------------------------------------------------------------------

@@ -20,7 +20,7 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | GET | `/api/v1/windows` |  | What each window costs at a transform length: ?n= (points, 64 to 1,048,576), ?rate= (Hz: each width in Hz too), ?name= (one window; left out, every one). {n, rate, binHz, recommended, windows: [{name, window, recommended, mainLobeBins, mainLobeHz, enbwBins, enbwHz, betweenBinsDb, worstInBinDb, highestSideLobeDb, sideLobeAtBins, sideLobeAtHz}]}. The first ask at a long length takes a second or two a window. |
 | GET | `/api/v1/settings` |  | All settings, by group. |
 | PATCH | `/api/v1/settings` | a settings group, {group: {key: value}} (see Settings): `session`, `path`, `analyzer`, `thd`, `fr`, `noise`, `tvf`, `tvl`, `imp`, `xtalk`, `zout`, `wave`, `imd`, `maxout`, `cmrr`, `wf`, `pop`, `trend`, `limits`, `gen`, `dac`, `nmod`, `oob`, `lowlevel`, `jtest` | Change settings: {group: {key: value}}. Returns settings and changes. |
-| POST | `/api/v1/settings/revert` | `measurement`, `kind`, `group`, `key` | Put one measurement's settings back to those of the run on show: {measurement, kind: 'run' (what waits for the next run) / 'applied' (the analysis settings) / 'all' (every change but a recipe step's)}, or {measurement, group, key}: that one setting. |
+| POST | `/api/v1/settings/revert` | `measurement`, `kind`, `group`, `key` | Put one measurement's settings back to those of the run on show: {measurement, kind: 'run' (what waits for the next run) / 'applied' (the analysis settings) / 'all' (every change but a sequence step's)}, or {measurement, group, key}: that one setting. |
 | POST | `/api/v1/settings/undo` | none | Take back the last change to the settings (graph views aren't steps). |
 | POST | `/api/v1/settings/redo` | none | Make again the change last undone. |
 | POST | `/api/v1/settings/defaults` | `keys` | Put settings back to a new project's: {keys: ['thd.fft', ...]}. |
@@ -30,16 +30,16 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | POST | `/api/v1/hookup/revoke` | none | Withdraw the hookup confirmation (stops live and the idle tone). |
 | POST | `/api/v1/run` | `measurement`, `show` | Run one measurement: {measurement: thd/fr/noise/tvf/tvl/xtalk/zout/cmrr/wave/imd/maxout/trend/pop/gen/imp/wf/dac/nmod/oob/lowlevel/jtest, show?: bool}. Returns the job. The window goes to the measurement's page unless show is false (left out: as the preference followRuns has it). |
 | POST | `/api/v1/repeat` | `measurement`, `show` | Run one measurement again and again: {measurement}. Each pass replaces the results on show; cancel the job to stop, and the last pass is kept as a run. Returns the job (kind repeat, with cycle). show?: as for a run. |
-| POST | `/api/v1/sequence` | `measurements`, `show` | Run several measurements one after the other as one job, each as its page is set: {measurements: [...], show?: bool}. Returns the job. The window goes to each measurement as its turn comes unless show is false. (Steps with settings, loads and questions of their own: a recipe.) |
+| POST | `/api/v1/sequence` | `measurements`, `show` | Run several measurements one after the other as one job, each as its page is set: {measurements: [...], show?: bool}. Returns the job. The window goes to each measurement as its turn comes unless show is false. (Steps with settings, loads and questions of their own: a sequence.) |
 | GET | `/api/v1/jobs/{jobId}` |  | A job: state, progress, run ids, results, error. |
 | GET | `/api/v1/jobs/{jobId}/points` |  | The points of the sweep a job is running, as they are measured: ?after=N (the points you hold), ?series=S (the curve you hold them of). {measurement, series, xUnit, count, after, points: [{trace, x, L: {reading: value}, R: {...}}]}. The job's progress carries points and series, so a change in the state says when to ask. |
 | GET | `/api/v1/jobs/{jobId}/wait` |  | Wait for a job to finish: ?timeout=S (default 120, at most 600). It answers sooner when the job stops to wait for the bench (state waiting), and with the job still running when the timeout passes. |
 | POST | `/api/v1/jobs/{jobId}/cancel` | none | Cancel a job (it stops at the next step, outputs silent). |
-| GET | `/api/v1/recipes` |  | Every recipe: the built-in ones, your own, and what is planned (kind planned: not to be run), each at its default levels; folder: the recipe folder; unreadable: [{file, error}], the files in it that can't be read as recipes. |
-| POST | `/api/v1/recipes` | `name`, `about`, `needs`, `before`, `device`, `session`, `levels`, `every`, `everyFormat`, `steps`, `from`, `ifExists`; taken back and ignored (a recipe as GET gives it): `id`, `kind`, `file`, `order`, `made`, `changed`, `format`, `version`, `builtin`, `picks`, `levelText`, `aboutTpl`, `needsTpl`, `beforeTpl` | Keep a recipe of your own, as a file in the recipe folder: {name, about?, needs?, before? (what to know or set before it starts: shown on the Run sheet, never a stop), device?, session?, levels?, every?, everyFormat?, steps: [{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, note?, limit?, onFail?, base?, series?, switch?}], from?, ifExists?: rename (the default: the first free id) / refuse (409 recipe_exists when the name is taken) / replace}. A recipe as GET gives it may be sent back as it is: the fields that are the app's own (id, kind, file, order, made, changed, format, version, builtin, picks, levelText, aboutTpl, needsTpl, beforeTpl) are taken and ignored. |
-| POST | `/api/v1/recipes/check` | `recipe`, `original`, `editing`, `levels` | Check a recipe without keeping it: {recipe, original?: an id or a recipe, editing?: the id being edited, levels?: {level: choice}} -> {ok, problem, problems, id, file, clash, changes, steps, picks, levelText, worked, text}. Needs no project. |
-| POST | `/api/v1/recipes/import` | `path`, `ifExists`, `save`, `name` | Read a recipe file in as one of your own: {path, ifExists?: refuse (the default) / replace / rename, save?: true}. With save false, only read: {recipe, id, file, clash}. name is not taken (the recipe keeps the name its file gives) and is ignored. |
-| GET | `/api/v1/recipe-runs` |  | The open project's runs of recipes, oldest first: which recipe, when, how it ended, each step's outcome. |
+| GET | `/api/v1/recipes` |  | Every sequence: the built-in ones, your own, and what is planned (kind planned: not to be run), each at its default levels; folder: the sequence folder; unreadable: [{file, error}], the files in it that can't be read as sequences. |
+| POST | `/api/v1/recipes` | `name`, `about`, `needs`, `before`, `device`, `session`, `levels`, `every`, `everyFormat`, `steps`, `from`, `ifExists`; taken back and ignored (a recipe as GET gives it): `id`, `kind`, `file`, `order`, `made`, `changed`, `format`, `version`, `builtin`, `picks`, `levelText`, `aboutTpl`, `needsTpl`, `beforeTpl` | Keep a sequence of your own, as a file in the sequence folder: {name, about?, needs?, before? (what to know or set before it starts: shown on the Run sheet, never a stop), device?, session?, levels?, every?, everyFormat?, steps: [{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, note?, limit?, onFail?, base?, series?, switch?}], from?, ifExists?: rename (the default: the first free id) / refuse (409 recipe_exists when the name is taken) / replace}. A sequence as GET gives it may be sent back as it is: the fields that are the app's own (id, kind, file, order, made, changed, format, version, builtin, picks, levelText, aboutTpl, needsTpl, beforeTpl) are taken and ignored. |
+| POST | `/api/v1/recipes/check` | `recipe`, `original`, `editing`, `levels` | Check a sequence without keeping it: {recipe, original?: an id or a sequence, editing?: the id being edited, levels?: {level: choice}} -> {ok, problem, problems, id, file, clash, changes, steps, picks, levelText, worked, text}. Needs no project. |
+| POST | `/api/v1/recipes/import` | `path`, `ifExists`, `save`, `name` | Read a sequence file in as one of your own: {path, ifExists?: refuse (the default) / replace / rename, save?: true}. With save false, only read: {recipe, id, file, clash}. name is not taken (the sequence keeps the name its file gives) and is ignored. |
+| GET | `/api/v1/recipe-runs` |  | The open project's runs of sequences, oldest first: which sequence, when, how it ended, each step's outcome. |
 | GET | `/api/v1/speaker` |  | The project's own loudspeaker impedance, for the response Output impedance predicts into it. |
 | PUT | `/api/v1/speaker` | `points`, `name`, `path`, `run` | Set the project's loudspeaker impedance (what Into a loudspeaker predicts the response into): {points: [[Hz, ohms, degrees]]}, {path} to a ZMA-style text file, or {run} naming an Impedance run; {name?}. |
 | DELETE | `/api/v1/speaker` | none | Remove the project's loudspeaker impedance. |
@@ -63,14 +63,14 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | POST | `/api/v1/dac/dismiss` | `device` | Dismiss the restore records kept from an earlier session for devices not attached (restorePending): nothing is put back for them. {device?: the device's id; left out, every one}. One another running session holds is never dismissed. {dismissed: [device ids], dac}. |
 | POST | `/api/v1/dac/testfiles` | `path`, `measurements` | Write the test files of DAC measurements, each with its audible header, and their manifest: {path?: a folder (the project's recordings folder without one), measurements?: [dac, thd, ...] (left out: dac)}. Returns the manifest with folder, measurements and format. |
 | POST | `/api/v1/dac/signal` | `spec` | A signal description read as sent, no hardware: {spec: {kind, rate, bits, level?, freq?, channels?, params?, dither?, zero?, seed?}}. Returns its description, period, lines, the four level figures (figures.db: rmsDbfs, peakFormulaDb, largestSampleDb, truePeakDb), notes, rounding, digest and asSent (THD+N, noise, its own strongest lines). |
-| GET | `/api/v1/recipes/{id}` |  | One recipe, with its steps, at its default levels or ?pick.<level>=<choice id or a number> (pick.level=2v); ?raw=1: as its file has it (levels, tokens and placeholders as written). |
-| PUT | `/api/v1/recipes/{id}` | `name`, `about`, `needs`, `before`, `device`, `session`, `levels`, `every`, `everyFormat`, `steps`, `from`; taken back and ignored (a recipe as GET gives it): `id`, `kind`, `file`, `order`, `made`, `changed`, `format`, `version`, `builtin`, `picks`, `levelText`, `aboutTpl`, `needsTpl`, `beforeTpl` | Replace one of your own recipes: the recipe, as POST /recipes takes it but without ifExists ({name, about?, needs?, before?, device?, session?, levels?, every?, everyFormat?, steps, from?}, and the app's own fields id, kind, file, order, made, changed, format, version, builtin, picks, levelText, aboutTpl, needsTpl, beforeTpl taken and ignored); its id and file stay what they are (a built-in one can't be changed: copy it). |
-| DELETE | `/api/v1/recipes/{id}` | none | Delete one of your own recipes. |
-| POST | `/api/v1/recipes/{id}/copy` | `name` | A copy of any recipe as one of your own, to change: {name?}. |
-| GET | `/api/v1/recipes/{id}/levels` |  | The levels a recipe runs at in the open project: {id, levels: those the project keeps for it (chosen on its card, only those away from the default), picks: every level's, levelText: their words, every: the level it runs through in turn as its card's tick was left, or null, worked: what each entry from the project comes to, in words, series: what a run at every level would make of it as the project stands, {level, rounds, entries, skipped: [{entry, same, id, sameId}], unmet: [{entry, id}] (entries the project can't give yet: the run is refused until it does)}, or null}. Without a project, its defaults. |
-| PUT | `/api/v1/recipes/{id}/levels` | `levels`, `every` | Keep in the open project the levels a recipe is to run at, as chosen on its card: {levels: {level: choice id or a number in its own unit}, every?: a level's name, true or false}; a level not given is back at its default ({} forgets them); every is the card's tick Run at every level in turn, kept until changed (with every sent, levels may be left out). Kept in the project file per recipe id; a run that names no level, or no every, runs at these. Answers as GET. |
-| POST | `/api/v1/recipes/{id}/run` | `show`, `levels`, `every` | Run a recipe as one job (202). It waits wherever a step asks something: POST /jobs/{id}/continue. {show?: bool, levels?: {level: choice id or a number}, every?: a level's name or true}: with every, the recipe runs at each entry of that level in turn, a round each, kept as a recipe run of its own (a step that doesn't follow the level runs once; an entry that comes to the same level as one before is left out); left out, every is as the project keeps it for the recipe: the window goes to each step's page unless show is false; a level not given runs at the one the project keeps for the recipe (PUT /recipes/{id}/levels), else at its default. |
-| POST | `/api/v1/recipes/{id}/export` | `path` | Write a recipe out as a file of its own, to post or keep: {path} -> {path, bytes}. |
+| GET | `/api/v1/recipes/{id}` |  | One sequence, with its steps, at its default levels or ?pick.<level>=<choice id or a number> (pick.level=2v); ?raw=1: as its file has it (levels, tokens and placeholders as written). |
+| PUT | `/api/v1/recipes/{id}` | `name`, `about`, `needs`, `before`, `device`, `session`, `levels`, `every`, `everyFormat`, `steps`, `from`; taken back and ignored (a recipe as GET gives it): `id`, `kind`, `file`, `order`, `made`, `changed`, `format`, `version`, `builtin`, `picks`, `levelText`, `aboutTpl`, `needsTpl`, `beforeTpl` | Replace one of your own sequences: the sequence, as POST /recipes takes it but without ifExists ({name, about?, needs?, before?, device?, session?, levels?, every?, everyFormat?, steps, from?}, and the app's own fields id, kind, file, order, made, changed, format, version, builtin, picks, levelText, aboutTpl, needsTpl, beforeTpl taken and ignored); its id and file stay what they are (a built-in one can't be changed: copy it). |
+| DELETE | `/api/v1/recipes/{id}` | none | Delete one of your own sequences. |
+| POST | `/api/v1/recipes/{id}/copy` | `name` | A copy of any sequence as one of your own, to change: {name?}. |
+| GET | `/api/v1/recipes/{id}/levels` |  | The levels a sequence runs at in the open project: {id, levels: those the project keeps for it (chosen on its card, only those away from the default), picks: every level's, levelText: their words, every: the level it runs through in turn as its card's tick was left, or null, worked: what each entry from the project comes to, in words, series: what a run at every level would make of it as the project stands, {level, rounds, entries, skipped: [{entry, same, id, sameId}], unmet: [{entry, id}] (entries the project can't give yet: the run is refused until it does)}, or null}. Without a project, its defaults. |
+| PUT | `/api/v1/recipes/{id}/levels` | `levels`, `every` | Keep in the open project the levels a sequence is to run at, as chosen on its card: {levels: {level: choice id or a number in its own unit}, every?: a level's name, true or false}; a level not given is back at its default ({} forgets them); every is the card's tick Run at every level in turn, kept until changed (with every sent, levels may be left out). Kept in the project file per sequence id; a run that names no level, or no every, runs at these. Answers as GET. |
+| POST | `/api/v1/recipes/{id}/run` | `show`, `levels`, `every` | Run a sequence as one job (202). It waits wherever a step asks something: POST /jobs/{id}/continue. {show?: bool, levels?: {level: choice id or a number}, every?: a level's name or true}: with every, the sequence runs at each entry of that level in turn, a round each, kept as a sequence run of its own (a step that doesn't follow the level runs once; an entry that comes to the same level as one before is left out); left out, every is as the project keeps it for the sequence: the window goes to each step's page unless show is false; a level not given runs at the one the project keeps for the sequence (PUT /recipes/{id}/levels), else at its default. |
+| POST | `/api/v1/recipes/{id}/export` | `path` | Write a sequence out as a file of its own, to post or keep: {path} -> {path, bytes}. |
 | POST | `/api/v1/jobs/{jobId}/continue` | `prompt`, `by`, `answer`, `choice` | A waiting job (state waiting, its prompt says what to do at the bench): carry on, {prompt, by?, answer?, choice?}. Only once the person at the bench has done it. prompt: the number of the prompt answered (the job's prompt.n, as shown to them): one no longer up is 409 prompt_changed and nothing carries on. by: who said so, and how; without a usable one it is recorded as the project's operator, else this computer's user. A plain Continue is never taken as an answer: a prompt whose needs is choice takes choice (the id of one of its choices), answer takes something typed in answer (its note names what), choice or answer either; without it the Continue is refused, 400 answer_needed, saying what is needed, and the prompt stays up. |
 | POST | `/api/v1/live/start` | `measurement`, `show` | Start live mode, readings that keep updating until stopped: {measurement: thd/noise, show?: bool} (the window goes to its page unless show is false). |
 | POST | `/api/v1/live/peak/reset` | none | Start live mode's peak hold again from the next block. |
@@ -154,7 +154,7 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | GET | `/api/v1/log` |  | The open project's event log (the app's own on the welcome screen): ?after=N; ?all=1 with the older entries archived beside the project. |
 | POST | `/api/v1/report` | `format`, `runIds`, `scope`, `sections`, `views`, `marginDb`, `theme`, `title`, `recipeRun`, `series`, `analysis`, `tones`, `stimulus`, `selection` | Make a report: {format: pdf/csv/both, runIds? / scope?: shown/latest/all / recipeRun?: q id / series?: job id, sections?: {cover, summary, grades, contents, graph, harmonics, readings, checks, settings, notes, combined, log, record (off unless asked: a run's full record, every reading procedure by procedure and the confirmed checks' evidence; its CSV holds it always)}, views?: shown/all/[view]/{measurement: [view]}, analysis?: now/measured, marginDb?, theme?: light/bw, title?, tones?: default/shown/every (a run that played several tones: the default tone with the others in a table, the tone on screen, every tone), stimulus? (the tone on screen, or {measurement: tone}), selection? ({measurement: what the window's graph drew of the run on show: {runId, view, analysis, stimulus, kept, fitted, channels}}, taken whole)}. |
 | GET | `/api/v1/files` |  | Download a file the app made (a report): ?path= (inside the projects folder or the open project). |
-| POST | `/api/v1/reveal` | `path` | Show a file the app made in the Finder: {path} (inside the projects folder, the open project or the recipe folder). |
+| POST | `/api/v1/reveal` | `path` | Show a file the app made in the Finder: {path} (inside the projects folder, the open project or the sequence folder). |
 | POST | `/api/v1/selftest` | `mode`, `done`, `ok`, `steps`, `errors`, `beat`, `current`, `peek`, `visibility`, `userAgent` | The window posts its self-test result here (python -m app --smoke): {mode, done, ok, steps, errors?, beat?, current?, peek?, visibility?, userAgent?}. |
 | POST | `/api/v1/selftest/reads` | `hold` | The self-test's hook, refused unless the app runs its self-test (python -m app --smoke): {hold: bool}. While held, a read of a run's recording waits before its result is shown, so the window can be watched meanwhile. |
 | GET | `/api/v1/selftest` |  | The window's last self-test result, or null. |
@@ -748,7 +748,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `notchQ` | Notch Q | 1.2, 1.41, 3.0 | `3.0` |  | analysis | always |
 | `gateExcessNs` | Clock gate: most excess scatter | 1 … 100000 | `100.0` | ns | analysis | always |
 | `gateMarginDb` | Clock gate: margin | 0 … 40 | `10.0` | dB | analysis | always |
-| `formats` | Formats a recipe repeats over (44.1k/16, 48k/24, DSD64) | text, up to 500 characters | `""` |  | run | always |
+| `formats` | Formats a sequence repeats over (44.1k/16, 48k/24, DSD64) | text, up to 500 characters | `""` |  | run | always |
 | `view` | Graph | "Checks", "Levels", "Spectrum", "Clock" | `"Checks"` |  | view | always |
 
 ### `nmod`
@@ -801,11 +801,11 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `bad_calibration` | 400 | Run … holds too little to calibrate from. |
 | `bad_command` | 400 | command is one of: |
 | `bad_curve` | 400 | points is a list of [Hz, dB]. |
-| `bad_file` | 400 | Couldn't read a recipe from …: …. |
+| `bad_file` | 400 | Couldn't read a sequence from …: …. |
 | `bad_format` | 400 | format is pdf, csv or both |
 | `bad_host` | 403 | This server answers only http://127.0.0.1 and http://localhost. |
 | `bad_json` | 400 | The request body isn't taken: …. |
-| `bad_level` | 400 | every names a level the recipe offers: …. |
+| `bad_level` | 400 | every names a level the sequence offers: …. |
 | `bad_limit` | 400 | A limit curve belongs to the frequency response (fr) or the frequency sweep (tvf). |
 | `bad_location` | 400 | Couldn't make the project there: … |
 | `bad_margin` | 400 | marginDb is a number of dB. |
@@ -821,7 +821,7 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `bad_recipe` | 400 | …: … |
 | `bad_request` | 400 | demo is true (the simulated analyzer) or false (the real one). |
 | `bad_scale` | 400 | scale is one of …, not …. |
-| `bad_scope` | 400 | scope is shown, latest or all (one recipe run: recipeRun; a series: series) |
+| `bad_scope` | 400 | scope is shown, latest or all (one sequence run: recipeRun; a series: series) |
 | `bad_section` | 400 | sections are … |
 | `bad_signal` | 400 | The test files couldn't be made: … |
 | `bad_stimulus` | 400 | Run … has no level … |
@@ -829,7 +829,7 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `bad_theme` | 400 | theme is light, dark or bw. |
 | `bad_view` | 400 | … has no view …: one of … |
 | `bad_views` | 400 | views is "shown", "all", a list of views, or …. |
-| `builtin_recipe` | 409 | A built-in recipe can't be changed: copy it, and change the copy. |
+| `builtin_recipe` | 409 | A built-in sequence can't be changed: copy it, and change the copy. |
 | `busy` | 409 | A measurement is running (job …): wait for it or cancel it before you …. |
 | `cannot_undo` | 409 | That change can't be … as things stand: …. … |
 | `capture_only` | 409 | 384 kHz is capture only: … plays a signal, so it can't run at this |
@@ -868,7 +868,7 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `no_preset` | 404 | No setup … for …. |
 | `no_project` | 409 | Open or create a project before you …: POST /api/v1/projects |
 | `no_range` | 409 | … has no input range recorded with it, so it can't be scaled to the range: export it in volts. |
-| `no_recipe` | 404 | No recipe …. |
+| `no_recipe` | 404 | No sequence …. |
 | `no_recording` | 409, 500 | Couldn't read …'s recordings: … |
 | `no_reference` | 404 | No reference … in this project. |
 | `no_run` | 404, 409 | No run … in this project. |
@@ -878,9 +878,9 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `no_such_job` | 404 | No job …. |
 | `no_such_measurement` | 409 | … is a run of …, which this version of the program doesn't analyse. |
 | `no_such_project` | 404 | No project at …. |
-| `no_such_recipe_run` | 404 | No recipe run … in this project: GET /api/v1/recipe-runs lists them. |
+| `no_such_recipe_run` | 404 | No sequence run … in this project: GET /api/v1/recipe-runs lists them. |
 | `no_such_run` | 404, 409 | No run … in this project. |
-| `no_such_series` | 404 | … is not a run at every level in turn: it ran the recipe run |
+| `no_such_series` | 404 | … is not a run at every level in turn: it ran the sequence run |
 | `no_such_setting` | 400 | …: there is no such setting. |
 | `no_template` | 404 | No template …. |
 | `no_tone` | 409 | No tone came back on IN …: is the loop closed through the …? |
@@ -911,12 +911,12 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `project_changed` | 409 | The project was closed or opened again while … was being analysed: nothing was kept, so that no run kept since is written over. Analyse it again in the project now open. |
 | `prompt_changed` | 409 | Job …'s prompt changed since it was read: prompt … |
 | `rate_mismatch` | 409 | The analyzer runs at … kHz but the Analyzer page says |
-| `recipe_exists` | 409 | A recipe of yours is already called “…” (…). Change the name, or overwrite it. |
+| `recipe_exists` | 409 | A sequence of yours is already called “…” (…). Change the name, or overwrite it. |
 | `recording` | 409 | Already recording. |
 | `relock_stopped` | 409 | The relock measurement was stopped (the outputs turned off, or the hookup |
 | `run_gone` | 409 | Run … was deleted while the report was made: nothing was written. |
 | `same_project` | 400 | That is the project that's open: its runs are here already. |
-| `set_by_recipe` | 409 | … was set by a recipe’s step: change it |
+| `set_by_recipe` | 409 | … was set by a sequence’s step: change it |
 | `step_unfit` | 409 | …: … |
 | `still_playing` | 409 | What was playing could not be confirmed stopped within |
 | `still_reading` | 409, 503 | Run …'s recording is still being read after |

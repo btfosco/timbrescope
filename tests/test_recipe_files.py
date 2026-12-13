@@ -102,7 +102,7 @@ def test_recipes_json_is_moved_into_the_folder_once_and_kept_as_migrated(tmp_pat
                       "made": "2026-01-01T10:00:00", "changed": "2026-01-02T10:00:00", "from": "Valve power amplifier"},
            "quick": {"name": "Quick, mine", "about": "", "needs": "", "device": None, "session": {}, "steps": [step], "made": "2026-01-03T10:00:00"},
            "bad id!": {"name": "Odd one", "about": "", "needs": "", "device": None, "session": {}, "steps": [step]},
-           "junk": "not a recipe"}
+           "junk": "not a sequence"}
     raw = json.dumps(old).encode()
     (cfg / "recipes.json").write_bytes(raw)
     s = store(tmp_path)

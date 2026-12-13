@@ -207,7 +207,7 @@ def test_the_path_sentence_follows_the_route():
         assert "test files" in low and "audio device" in low, name
     # the README doesn't give level and continuity to a run from test files
     flat = re.sub(r"\s+", " ", (ROOT / "README.md").read_text(encoding="utf-8"))
-    bullet = flat[flat.index("- **DACs**"):flat.index("- **Recipes**")]
+    bullet = flat[flat.index("- **DACs**"):flat.index("- **Test sequences**")]
     assert "rate and word length only" in bullet
     assert "(rate, level, word length, continuity" not in bullet
     i = bullet.index("level and continuity")

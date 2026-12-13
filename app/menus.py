@@ -24,7 +24,7 @@ MEASURE: List[Item] = [("Run", "run", "r", False), ("Run Once", "once", "r", Tru
                        ("Check the Hookup…", "check", "k", False), None,
                        ("Undo the Last Setting", "undo", "z", False, True), ("Redo the Setting", "redo", "z", True, True), None,
                        ("Older Run", "run-older", "[", False), ("Newer Run", "run-newer", "]", False)]
-GO: List[Item] = ([("Project", "page-session", "0", False), ("Recipes", "page-recipes", "", False),
+GO: List[Item] = ([("Project", "page-session", "0", False), ("Test sequences", "page-recipes", "", False),
                    ("Analyzer", "page-analyzer", "", False), ("Signal Path", "page-signal", "", False), None]
                   + [(ST.TITLES[m], "page-" + m, str(i + 1) if i < 9 else "", False) for i, m in enumerate(ST.MEASUREMENTS)])
 VIEW: List[Item] = [("Settings on the Right", "layout-A", "", False), ("Settings on the Left", "layout-B", "", False),

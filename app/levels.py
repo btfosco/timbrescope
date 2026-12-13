@@ -226,11 +226,11 @@ def _check_choice(c: Any, where: str, pids: List[str], pid: str, switch: bool = 
     else:
         other = c.get("same")
         if other == pid:
-            raise LevelError(f"{where}: {ch}: same names this level itself: it names another level of this recipe, "
-                             + (", ".join(repr(q) for q in pids if q != pid) or "and the recipe has no other"))
+            raise LevelError(f"{where}: {ch}: same names this level itself: it names another level of this sequence, "
+                             + (", ".join(repr(q) for q in pids if q != pid) or "and the sequence has no other"))
         if other not in pids:
-            raise LevelError(f"{where}: {ch}: same names {other!r}, and the recipe has no level of that name: it names another level of this recipe, "
-                             + (", ".join(repr(q) for q in pids if q != pid) or "and the recipe has no other"))
+            raise LevelError(f"{where}: {ch}: same names {other!r}, and the sequence has no level of that name: it names another level of this sequence, "
+                             + (", ".join(repr(q) for q in pids if q != pid) or "and the sequence has no other"))
         if c.get("keep") not in ("V", "W"):
             raise LevelError(f"{where}: {ch}: keep is \"V\" (the same voltage) or \"W\" (the same power)")
         at = _num(c.get("at"), f"{where}: {ch}: at (the load, ohms, the other level is set into)")
@@ -256,7 +256,7 @@ def check(levels: Any) -> dict:
     if not isinstance(levels, dict):
         raise LevelError("levels is an object: {\"level\": {label, default, choices: [...], custom?}}")
     if len(levels) > MAX_LEVELS:
-        raise LevelError(f"a recipe has {MAX_LEVELS} levels at most")
+        raise LevelError(f"a sequence has {MAX_LEVELS} levels at most")
     pids = list(levels)
     out = {}
     labels: Dict[str, str] = {}
@@ -374,7 +374,7 @@ def check_tokens(recipe: dict, levels: Optional[dict] = None) -> None:
             raise LevelError(f"{where}: a level token is {{\"level\": unit, \"dB\"?, \"times\"?, \"param\"?}}, not {extra[0]!r}")
         pid = t.get("param", "level")
         if pid not in lv:
-            raise LevelError(f"{where}: the recipe has no level named {pid!r}" + (": declare it under levels" if not lv else ""))
+            raise LevelError(f"{where}: the sequence has no level named {pid!r}" + (": declare it under levels" if not lv else ""))
         if is_switch(lv[pid]):
             raise LevelError(f"{where}: “{lv[pid]['label']}” is a switch: it turns steps on or off, and has no level for "
                              f"a setting to follow")
@@ -400,7 +400,7 @@ def picks(levels: dict, asked: Optional[dict] = None) -> Dict[str, Any]:
         raise LevelError("levels is an object: {name: an entry's id, or a number in the level's own unit}")
     for pid in asked:
         if pid not in levels:
-            raise LevelError(f"this recipe has no level {pid!r}" + (": it has " + ", ".join(levels) if levels else ": it has none"))
+            raise LevelError(f"this sequence has no level {pid!r}" + (": it has " + ", ".join(levels) if levels else ": it has none"))
     out = {}
     for pid, p in levels.items():
         v = asked.get(pid, p["default"])
@@ -694,7 +694,7 @@ def apply(recipe: dict, asked: Optional[dict] = None) -> dict:
 def resolve(token: dict, settings: dict) -> float:
     """A bound token's value against the project as it stands (its load, its rated output)."""
     if not is_bound(token):
-        raise LevelError("a level token is bound to the recipe's entry (levels.apply) before it is worked out")
+        raise LevelError("a level token is bound to the sequence's entry (levels.apply) before it is worked out")
     from . import engine as E
     sess = (settings or {}).get("session") or {}
     load = E.load_ohms({"session": sess})           # none with nothing connected, whatever load was named before

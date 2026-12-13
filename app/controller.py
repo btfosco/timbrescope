@@ -1713,7 +1713,7 @@ class Controller:
     def _no_undo_in_recipe(self, what: str) -> None:
         job = self._recipe_running()
         if job is not None:
-            raise ApiError(409, "busy", f"A recipe is running (job {job.id}, {job.recipe['name']}): its steps set the settings, so "
+            raise ApiError(409, "busy", f"A sequence is running (job {job.id}, {job.recipe['name']}): its steps set the settings, so "
                                         f"nothing is {what} until it ends.")
 
     def undo_info(self) -> dict:
@@ -1751,7 +1751,7 @@ class Controller:
 
     def recipe_set_info(self) -> Dict[str, dict]:
         """The settings recipes set and nobody has changed since, by group: {group: {text, recipe, name, step, stepName,
-        keys}} (`step` counting from 1; `text`: "Set by the recipe “Line stage”, step 2"). The last step to set any of a
+        keys}} (`step` counting from 1; `text`: "Set by the sequence “Line stage”, step 2"). The last step to set any of a
         group's settings names it."""
         with self.lock:
             out: Dict[str, dict] = {}
@@ -1762,7 +1762,7 @@ class Controller:
                 e["keys"].append(k)
             for e in out.values():
                 e.pop("seq", None)
-                e["text"] = f"Set by the recipe “{e['name']}”, step {e['step']}"
+                e["text"] = f"Set by the sequence “{e['name']}”, step {e['step']}"
             return out
 
     def _step(self, back: bool) -> dict:
@@ -2007,7 +2007,7 @@ class Controller:
             why = ", and naming a load puts the rating into it"
         first = moved[0]
         # the field's label quoted, as the page shows it: "“Rated output in” can't be changed", never "Rated output in can't"
-        raise ApiError(409, "busy", f"“{ST.SCHEMA['session'][first].label}” can't be changed while a recipe runs (job {job.id}, "
+        raise ApiError(409, "busy", f"“{ST.SCHEMA['session'][first].label}” can't be changed while a sequence runs (job {job.id}, "
                                     f"{job.recipe['name']}){why}. Its run was checked against the Project page's rated output, "
                                     "its unit, the load the rating is into, the load on the device's output and what's connected "
                                     "as they stood, and they stay so until it ends. Stop it to change them.",
@@ -2465,7 +2465,7 @@ class Controller:
 
     def all_changes(self) -> dict:
         """Each measurement's settings changed since its run on show ({run, applied}); an item a recipe's step set says
-        so in `recipe` ("Set by the recipe “Line stage”, step 2"), and offers no Undo in the window; an applied item says
+        so in `recipe` ("Set by the sequence “Line stage”, step 2"), and offers no Undo in the window; an applied item says
         in `inReadings` whether the readings on show use it (false on a run shown as measured, but for what every page
         draws its run in with today's settings: DRAWN_IN, as patch_settings has it). `limits`: true when the limits it is graded against have moved since
         that run was kept (_limits_moved), so the runs list's verdict for it is not the page's. `extras`: true when what
@@ -2496,7 +2496,7 @@ class Controller:
             for item in out["run"] + out["applied"]:
                 by = self.recipe_set.get((item["group"], item["key"]))
                 if by is not None:
-                    item["recipe"] = f"Set by the recipe “{by['name']}”, step {by['step']}"
+                    item["recipe"] = f"Set by the sequence “{by['name']}”, step {by['step']}"
         return out
 
     def revert(self, meas: str, kind: str = "", group: str = "", key: str = "") -> dict:
@@ -2534,7 +2534,7 @@ class Controller:
                 if one:
                     items = [c for c in items if c["group"] == group and c["key"] == key]
                     if items and (group, key) in by_recipe:
-                        raise ApiError(409, "set_by_recipe", f"{ST.SCHEMA[group][key].label} was set by a recipe’s step: change it "
+                        raise ApiError(409, "set_by_recipe", f"{ST.SCHEMA[group][key].label} was set by a sequence’s step: change it "
                                                              "and it is yours again; it is not put back.", group=group, key=key)
                 else:
                     items = [c for c in items if (c["group"], c["key"]) not in by_recipe]
@@ -2581,7 +2581,7 @@ class Controller:
             held = [gk for gk in moved if gk in recipe_held]
             if held:
                 g, k = held[0]
-                raise ApiError(409, "set_by_recipe", f"Putting this back would change {ST.SCHEMA[g][k].label} too, which a recipe’s "
+                raise ApiError(409, "set_by_recipe", f"Putting this back would change {ST.SCHEMA[g][k].label} too, which a sequence’s "
                                                      "step set: nothing was put back.", group=g, key=k)
             before = copy.deepcopy(self.settings)
         out = self.patch_settings(patch)
@@ -3428,7 +3428,7 @@ class Controller:
         bad = [m for m in ms if m not in ST.SEQUENCED]
         if bad:
             why = "stops for a load swap" if bad[0] == "zout" else "stops for a rewiring" if bad[0] == "cmrr" else "needs the impedance jig"
-            raise ApiError(400, "not_in_sequence", f"{ST.TITLES.get(bad[0], bad[0])} {why}: run it on its own" + (", or as a step of a recipe." if bad[0] != "imp" else "."))
+            raise ApiError(400, "not_in_sequence", f"{ST.TITLES.get(bad[0], bad[0])} {why}: run it on its own" + (", or as a step of a sequence." if bad[0] != "imp" else "."))
         return self._start_job("sequence", ms, show)
 
     def _start_job(self, kind: str, ms: List[str], show: Optional[bool] = None) -> dict:
@@ -3504,14 +3504,14 @@ class Controller:
         """What the store did with the recipe folder at start-up, in the app's log: one line for each thing it did."""
         if rep.get("migratedTo"):
             moved = ", ".join(f"{a} as {b}.json" if a != b else f"{b}.json" for a, b in rep.get("migrated") or [])
-            self._log("app", (f"Your recipes moved from recipes.json into the recipe folder: {moved}" if moved else
-                              "recipes.json held no recipes of yours") + f"; the old file is kept as {rep['migratedTo']}")
+            self._log("app", (f"Your sequences moved from recipes.json into the sequence folder: {moved}" if moved else
+                              "recipes.json held no sequences of yours") + f"; the old file is kept as {rep['migratedTo']}")
         for old, new in rep.get("moved") or []:
-            self._log("app", f"A recipe file of yours, {old}, had a built-in recipe's file name: it is now {new}")
+            self._log("app", f"A sequence file of yours, {old}, had a built-in sequence's file name: it is now {new}")
         for rid in rep.get("rewritten") or []:
-            self._log("app", f"The built-in recipe {rid}.json was written again: it differed from this version's")
+            self._log("app", f"The built-in sequence {rid}.json was written again: it differed from this version's")
         for rid in rep.get("removed") or []:
-            self._log("app", f"The built-in recipe {rid}.json was taken out of the recipe folder: this version no longer has it")
+            self._log("app", f"The built-in sequence {rid}.json was taken out of the sequence folder: this version no longer has it")
         for text in rep.get("errors") or []:
             self._log("app", text)
 
@@ -3555,7 +3555,7 @@ class Controller:
             return str(e)
         if isinstance(e, RecursionError):
             return NESTED_WORDS
-        return f"it can't be read as a recipe ({type(e).__name__}: {e})"
+        return f"it can't be read as a sequence ({type(e).__name__}: {e})"
 
     def _own_recipes(self) -> Tuple[Dict[str, dict], List[dict]]:
         """The user's recipes as kept ({id: the stored form, checked}), and the files in the recipe folder that can't be
@@ -3573,7 +3573,7 @@ class Controller:
 
     def _check_kind(self, kind: Any, holds: Optional[str]) -> None:
         if not self._kind_ok(kind, holds):
-            raise ApiError(400, "invalid_setting", f"session.kind: no recipe “{kind}”: one of the recipes' ids, or empty",
+            raise ApiError(400, "invalid_setting", f"session.kind: no sequence “{kind}”: one of the sequences' ids, or empty",
                            group="session", key="kind")
 
     def _recipe_listing(self) -> Tuple[List[dict], List[dict]]:
@@ -3610,7 +3610,7 @@ class Controller:
         with self.lock:
             own, _ = self._own_recipes()
         if rid not in own:
-            raise ApiError(404, "no_recipe", f"No recipe {rid!r}.")
+            raise ApiError(404, "no_recipe", f"No sequence {rid!r}.")
         return dict(copy.deepcopy(own[rid]), id=rid, kind="user", file=f"{rid}.json")
 
     def recipe(self, rid: str, raw: bool = False, levels: Optional[dict] = None) -> dict:
@@ -3650,9 +3650,9 @@ class Controller:
             canned_names = {RC.fold(r["name"]): r["name"] for r in canned.load()}
             if rid is not None:
                 if rid in builtin_ids:
-                    raise ApiError(409, "builtin_recipe", "A built-in recipe can't be changed: copy it, and change the copy.")
+                    raise ApiError(409, "builtin_recipe", "A built-in sequence can't be changed: copy it, and change the copy.")
                 if rid not in own:
-                    raise ApiError(404, "no_recipe", f"No recipe {rid!r}.")
+                    raise ApiError(404, "no_recipe", f"No sequence {rid!r}.")
                 nm = RC.fold(clean["name"])
                 if nm in canned_names and nm != RC.fold(own[rid].get("name")):
                     raise ApiError(409, "builtin_recipe", RC.builtin_name_message(canned_names[nm]))
@@ -3676,10 +3676,10 @@ class Controller:
                 if cl is not None and mode == "refuse":
                     extra = {k: cl[k] for k in ("id", "name", "file", "by", "error") if k in cl}
                     if cl["by"] == "name":
-                        raise ApiError(409, "recipe_exists", f"A recipe of yours is already called “{cl['name']}” ({cl['file']}). Change the name, or overwrite it.", **extra)
+                        raise ApiError(409, "recipe_exists", f"A sequence of yours is already called “{cl['name']}” ({cl['file']}). Change the name, or overwrite it.", **extra)
                     if cl["by"] == "id":
-                        raise ApiError(409, "recipe_exists", f"This name makes the file {cl['file']}, which holds your recipe “{cl['name']}”. Change the name, or overwrite it.", **extra)
-                    raise ApiError(409, "recipe_exists", f"A file of that name, {cl['file']}, is in the recipe folder but couldn't be read: {cl.get('error')}. Change the name, or overwrite it.", **extra)
+                        raise ApiError(409, "recipe_exists", f"This name makes the file {cl['file']}, which holds your sequence “{cl['name']}”. Change the name, or overwrite it.", **extra)
+                    raise ApiError(409, "recipe_exists", f"A file of that name, {cl['file']}, is in the sequence folder but couldn't be read: {cl.get('error')}. Change the name, or overwrite it.", **extra)
                 rid = cl["id"] if cl is not None else RC.slug(clean["name"], set())
             prev = own.get(rid) or {}
             frm = recipe["from"][:80] if isinstance(recipe.get("from"), str) and recipe["from"] else prev.get("from")
@@ -3688,9 +3688,9 @@ class Controller:
                 self.store.save_user_recipe(rid, stored, through=rid in own)     # (a link listed as theirs: written through)
             except OSError as e:                       # the recipe folder, or the folder of a linked recipe's file, can't take it
                 where = Path(e.filename).parent if e.filename else self.recipe_folder()
-                raise ApiError(400, "bad_path", f"Couldn't write the recipe in {where}: {self._os_words(e)}.") from None
+                raise ApiError(400, "bad_path", f"Couldn't write the sequence in {where}: {self._os_words(e)}.") from None
             self._own_cache = None
-            self._log("app", f"Saved the recipe “{clean['name']}” ({rid}.json)")
+            self._log("app", f"Saved the sequence “{clean['name']}” ({rid}.json)")
             self._bump()
             return RC.public(dict(stored, id=rid, kind="user", file=f"{rid}.json"))
 
@@ -3712,13 +3712,13 @@ class Controller:
             own, _ = self._own_recipes()
             if rid not in own:
                 if rid in set(canned.ids()) | {r["id"] for r in RC.PLANNED}:
-                    raise ApiError(409, "builtin_recipe", "A built-in recipe can't be deleted.")
-                raise ApiError(404, "no_recipe", f"No recipe {rid!r}.")
+                    raise ApiError(409, "builtin_recipe", "A built-in sequence can't be deleted.")
+                raise ApiError(404, "no_recipe", f"No sequence {rid!r}.")
             try:
                 self.store.delete_user_recipe(rid)
                 self._own_cache = None
             except KeyError:
-                raise ApiError(404, "no_recipe", f"No recipe {rid!r}.") from None
+                raise ApiError(404, "no_recipe", f"No sequence {rid!r}.") from None
             for field in ("recipeLevels", "recipeEvery"):   # the levels and the tick the open project kept for it go with it
                 kept = self.session.data.get(field) if self.session is not None else None
                 if isinstance(kept, dict) and rid in kept:
@@ -3728,7 +3728,7 @@ class Controller:
                     else:
                         self.session.data.pop(field, None)
                     self.session.save()                # at once: a log line's save may wait
-            self._log("app", f"Deleted the recipe “{own[rid].get('name')}” ({rid}.json)")
+            self._log("app", f"Deleted the sequence “{own[rid].get('name')}” ({rid}.json)")
             self._bump()
             return {"deleted": rid}
 
@@ -3739,9 +3739,9 @@ class Controller:
         relative values in words with what they work out at now (`steps`), and its words at `levels` (`text`). Needs
         no project and no analyzer."""
         if not isinstance(recipe, dict):
-            raise ApiError(400, "bad_request", "recipe is the recipe to check: {recipe: {...}, original?, editing?, levels?}")
+            raise ApiError(400, "bad_request", "sequence is the sequence to check: {recipe: {...}, original?, editing?, levels?}")
         if editing is not None and not isinstance(editing, str):
-            raise ApiError(400, "bad_request", "editing is the id of the recipe being edited, as text, or left out")
+            raise ApiError(400, "bad_request", "editing is the id of the sequence being edited, as text, or left out")
         out: dict = {"ok": False, "problem": None, "problems": [], "id": "", "file": "", "clash": None, "changes": None,
                      "steps": [], "picks": {}, "levelText": {}, "worked": {}}
         try:                                             # a NaN or a nesting too deep: the problem alone, nothing echoed back
@@ -3822,7 +3822,7 @@ class Controller:
                         entry["tokens"].setdefault(g, {})[k] = "a value worked out when the step runs"
                     if bound is None and LV.tokens({"steps": [{"settings": {g: {k: v}}}]}):     # the levels aren't sound: that is why, not the token
                         entry["preview"].setdefault(g, {})[k] = None
-                        entry["why"].setdefault(g, {})[k] = "the recipe's levels can't be worked out" + (f": {unbound}" if unbound else "")
+                        entry["why"].setdefault(g, {})[k] = "the sequence's levels can't be worked out" + (f": {unbound}" if unbound else "")
                         continue
                     bv = ((bst.get("settings") or {}).get(g) or {}).get(k, v) if bst else v
                     try:
@@ -3878,7 +3878,7 @@ class Controller:
         mode = if_exists or "refuse"
         if mode not in ("rename", "refuse", "replace"):
             raise ApiError(400, "bad_request", "ifExists is refuse, replace or rename")
-        p = self._full_path(path, "bad_file", "the recipe file to read")
+        p = self._full_path(path, "bad_file", "the sequence file to read")
         try:
             try:
                 st = os.stat(p)                        # (following links)
@@ -3887,23 +3887,23 @@ class Controller:
             if not _stat.S_ISREG(st.st_mode):          # a folder, a device, a pipe: nothing to read a recipe from (and a pipe would wait)
                 raise ValueError("it is a folder, not a file." if _stat.S_ISDIR(st.st_mode) else "it isn't a file.")
             if st.st_size > IMPORT_MAX:
-                raise ValueError("it is over 1 MB: not a recipe file.")
+                raise ValueError("it is over 1 MB: not a sequence file.")
             data = jsonin.loads(p.read_text(encoding="utf-8"))
         except RecursionError:
-            raise ApiError(400, "bad_file", f"Couldn't read a recipe from {p}: {NESTED_WORDS}.") from None
+            raise ApiError(400, "bad_file", f"Couldn't read a sequence from {p}: {NESTED_WORDS}.") from None
         except jsonin.TwiceError as e:
-            raise ApiError(400, "bad_file", f"Couldn't read a recipe from {p}: {e}.") from None
+            raise ApiError(400, "bad_file", f"Couldn't read a sequence from {p}: {e}.") from None
         except OSError as e:
-            raise ApiError(400, "bad_file", f"Couldn't read a recipe from {p}: {self._os_words(e)}.") from None
+            raise ApiError(400, "bad_file", f"Couldn't read a sequence from {p}: {self._os_words(e)}.") from None
         except (UnicodeDecodeError, ValueError) as e:
-            raise ApiError(400, "bad_file", f"Couldn't read a recipe from {p}: {e}") from None
+            raise ApiError(400, "bad_file", f"Couldn't read a sequence from {p}: {e}") from None
         if not isinstance(data, dict):
-            raise ApiError(400, "bad_file", f"{p.name} isn't a recipe file: it holds no recipe.")
+            raise ApiError(400, "bad_file", f"{p.name} isn't a sequence file: it holds no sequence.")
         if data.get("format", canned.FORMAT) != canned.FORMAT:
-            raise ApiError(400, "bad_file", f"{p.name} isn't a recipe file (its format is {data.get('format')!r}).")
+            raise ApiError(400, "bad_file", f"{p.name} isn't a sequence file (its format is {data.get('format')!r}).")
         v = data.get("version", canned.VERSION)
         if isinstance(v, bool) or not isinstance(v, (int, float)) or v > canned.VERSION:
-            raise ApiError(400, "bad_file", f"{p.name} was written by a newer version of the app (recipe file version {v}): "
+            raise ApiError(400, "bad_file", f"{p.name} was written by a newer version of the app (sequence file version {v}): "
                                             f"this one reads version {canned.VERSION}.")
         for k in ("builtin", "order", "made", "changed"):
             data.pop(k, None)
@@ -3954,7 +3954,7 @@ class Controller:
             p.write_bytes(data)
         except OSError as e:
             raise ApiError(400, "bad_path", f"Couldn't write {p}: {self._os_words(e)}.") from None
-        self._log("app", f"Exported the recipe “{src['name']}” to {p}")
+        self._log("app", f"Exported the sequence “{src['name']}” to {p}")
         return {"path": str(p), "bytes": len(data)}
 
     def recipe_runs(self) -> List[dict]:
@@ -4070,13 +4070,13 @@ class Controller:
         if every is True:
             every = next(iter(decl), None)
         if not isinstance(every, str) or every not in decl:
-            raise ApiError(400, "bad_level", f"every names a level the recipe offers: {', '.join(decl)}." if decl else
-                           "every runs the recipe at each entry of a level in turn, and this recipe has no levels: leave every out.")
+            raise ApiError(400, "bad_level", f"every names a level the sequence offers: {', '.join(decl)}." if decl else
+                           "every runs the sequence at each entry of a level in turn, and this sequence has no levels: leave every out.")
         if LV.is_switch(decl[every]):
             raise ApiError(400, "bad_level", f"“{decl[every]['label']}” is a switch, turning steps on or off: choose its entry; "
                                              "a run at each entry in turn goes through a level.")
         if len(decl[every].get("choices") or []) < 2:
-            raise ApiError(400, "bad_level", f"every runs the recipe at each entry of “{decl[every]['label']}” in turn, and it offers one entry only.")
+            raise ApiError(400, "bad_level", f"every runs the sequence at each entry of “{decl[every]['label']}” in turn, and it offers one entry only.")
         return every
 
     def _kept_every(self, rid: str, decl: dict) -> Any:
@@ -4210,7 +4210,7 @@ class Controller:
             raise ApiError(400, "bad_level", str(e)) from None
         tick = self._every_of(decl, every) if sent_every else None
         with self.lock:
-            s = self._need_project("keep a recipe's level")
+            s = self._need_project("keep a sequence's level")
             if picks is None:
                 keep = self._kept_levels(rid, decl)
                 picks = LV.picks(decl, keep)
@@ -4230,7 +4230,7 @@ class Controller:
                 else:
                     s.data.pop("recipeLevels", None)
                 words = ", ".join(f"{decl[n]['label'][:1].lower() + decl[n]['label'][1:]} {LV.short(decl, n, v, picks)}" for n, v in picks.items())
-                self._log("project", f"The recipe “{src.get('name') or rid}” runs at {words} in this project"
+                self._log("project", f"The sequence “{src.get('name') or rid}” runs at {words} in this project"
                                      + ("" if keep else " (its default)"), recipe=rid)
                 changed = True
             if sent_every:
@@ -4246,7 +4246,7 @@ class Controller:
                         s.data["recipeEvery"] = ticks
                     else:
                         s.data.pop("recipeEvery", None)
-                    self._log("project", f"The recipe “{src.get('name') or rid}” runs " + (
+                    self._log("project", f"The sequence “{src.get('name') or rid}” runs " + (
                         f"at each entry of “{decl[tick]['label']}” in turn" if tick else "once, at the entry chosen")
                               + " in this project" + (" (as it asks itself)" if want is None else ""), recipe=rid)
                     changed = True
@@ -4304,9 +4304,9 @@ class Controller:
                 offered = ", ".join(f"{n} ({decl[n]['label']})" for n in several)
                 one = (f" ({every} is a switch, turning steps on or off)" if isinstance(every, str) and LV.is_switch(decl.get(every))
                        else f" ({every} offers one)" if isinstance(every, str) and every in decl else "")
-                raise ApiError(400, "bad_level", f"every names a level the recipe offers with more than one entry: {offered}{one}.")
+                raise ApiError(400, "bad_level", f"every names a level the sequence offers with more than one entry: {offered}{one}.")
             if not several:
-                raise ApiError(400, "bad_level", "every runs the recipe at each entry of a level in turn, and this recipe has "
+                raise ApiError(400, "bad_level", "every runs the sequence at each entry of a level in turn, and this sequence has "
                                                  + ("no level that offers more than one entry" if decl else "no levels") + ": leave every out.")
             entries = [ch["id"] for ch in (decl[every].get("choices") or [])]
             if every in asked:                         # a pick sent for the level stepped through: checked, then every entry runs in its place
@@ -4338,7 +4338,7 @@ class Controller:
         recipe = passes[0]
         shows = self._shows(show)
         with self.lock:
-            self._need_project("run a recipe")
+            self._need_project("run a sequence")
             self._need_qa()
             self._need_rate_in_force()
             self._need_idle_analyzer("start another")
@@ -4355,7 +4355,7 @@ class Controller:
                                                                     "GET /api/v1/hookup, then POST /api/v1/hookup/confirm.")
                 raise ApiError(409, "hookup_not_confirmed", "Confirm the hookup before anything plays: GET /api/v1/hookup, then POST /api/v1/hookup/confirm.")
             if int(self.settings["analyzer"]["rate"]) == P.CAPTURE_RATE:
-                raise ApiError(409, "capture_only", "384 kHz is capture only: a recipe plays signals. Choose 192 kHz or lower.")
+                raise ApiError(409, "capture_only", "384 kHz is capture only: a sequence plays signals. Choose 192 kHz or lower.")
             entries = len(passes)
             passes, plan, steps_of, once_in, after, skipped, kept_first, refer = self._plan_rounds(passes, every)
             # every step of every round, against the project, before anything is asked: in the order the run takes them,
@@ -4408,7 +4408,7 @@ class Controller:
             job.recipe_run = f"q{n:04d}"
             self.job, self.jobs[job.id] = job, job
             self._clear_for_new_run(job.id)
-            self._log("job", f"Recipe started: {recipe['name']}, {len(recipe['steps'])} steps" + (
+            self._log("job", f"Sequence started: {recipe['name']}, {len(recipe['steps'])} steps" + (
                       f", once for each format of the DAC page's list: {len(passes)} round{'s' if len(passes) != 1 else ''} "
                       f"({', '.join((p.get('levelText') or {}).get(every, '') for p in passes)})"
                       + (f" of its {entries} entries" if len(passes) < entries else "")
@@ -4723,13 +4723,13 @@ class Controller:
             if (was.get(m) or {}).get(k) != s[m].get(k) or (f.relevant is not None and not f.relevant(s[m])):
                 continue                               # its setup set it, or it does nothing as the step sets the rest
             r0, i0, name = by
-            words = (f"{m}.{k} ({f.label}) is left to the page, where step {i0 + 1}, {name}, sets it from the recipe's level"
+            words = (f"{m}.{k} ({f.label}) is left to the page, where step {i0 + 1}, {name}, sets it from the sequence's level"
                      + (f" in round {r0 + 1}" if series and r0 != r else ""))
             if series and once and i0 not in once_in:
                 return (f"{words}: this step doesn't follow the level and runs once, so it would play one round's level as "
-                        "its own. Give it the recipe's level too (it then runs in every round), or a level of its own.")
+                        "its own. Give it the sequence's level too (it then runs in every round), or a level of its own.")
             if series and r0 != r and i0 not in once_in:
-                return (f"{words}: in round {r + 1} this step would play that round's level as its own. Give it the recipe's "
+                return (f"{words}: in round {r + 1} this step would play that round's level as its own. Give it the sequence's "
                         "level too, or a level of its own.")
             unit = LV.setting_unit(m, k)
             have = s[m][k]
@@ -4744,7 +4744,7 @@ class Controller:
                 into = E.load_ohms(s)
                 return (f"{words} as it works it out for itself: here it would play {said(have)}"
                         + (f" into {W.ohms(into)}" if into > 0 else "") + ("" if want is None else f", where the level is {said(want)}")
-                        + ". Give this step the recipe's level too, or a level of its own.")
+                        + ". Give this step the sequence's level too, or a level of its own.")
         return None
 
     @staticmethod
@@ -4773,9 +4773,9 @@ class Controller:
         why = RC.no_effect(g, k, given, page=page.get(g), left=by)
         if not why:
             return None
-        return (f"{g}.{k} ({ST.SCHEMA[g][k].label}) follows the recipe's level, but has no effect as the page stands "
+        return (f"{g}.{k} ({ST.SCHEMA[g][k].label}) follows the sequence's level, but has no effect as the page stands "
                 + ("now, so the step would play another level than its own" if now else "then") + f": {why}. "
-                + ("Set it in this step." if said else "Set it in the recipe's step, or on the page."))
+                + ("Set it in this step." if said else "Set it in the sequence's step, or on the page."))
 
     def _second_load_unfit(self, s: dict) -> Optional[str]:
         """Output impedance's second pass plays the level the first set into the second load, so a level set at the
@@ -4848,9 +4848,9 @@ class Controller:
                     "which only a phono stage's playback curve takes off again. Set Generator EQ to None in the step; "
                     f"for a phono stage, say so on the Project page ({label}).")
         told = (f"and the Project page says the device is not one ({label} “{named}”)" if kind is not None else
-                f"and nothing says the device is one (the Project page's {label} names no kind of device, and the recipe "
+                f"and nothing says the device is one (the Project page's {label} names no kind of device, and the sequence "
                 "isn't for a phono stage)")
-        return (f"Generator EQ is “{g['emph']}”{src}, while the level is the recipe's, at the generator: the inverse "
+        return (f"Generator EQ is “{g['emph']}”{src}, while the level is the sequence's, at the generator: the inverse "
                 "RIAA curve plays up to about 20 dB above it at the top of the band, which only a phono stage's playback "
                 f"curve takes off again, {told}. Set Generator EQ to None in the step; for a phono stage, say so on "
                 f"the Project page ({label}).")
@@ -5395,7 +5395,7 @@ class Controller:
             with self.lock:
                 gone = bool(st.get("preset")) and st["preset"] in ((job.presets_seen or {}).get(m) or {}) \
                     and st["preset"] not in (self.store.presets().get(m) or {})
-            raise E.MeasureError(f"{where}: {bad.rstrip('.')}" + (": it was taken out while the recipe ran" if gone else "")
+            raise E.MeasureError(f"{where}: {bad.rstrip('.')}" + (": it was taken out while the sequence ran" if gone else "")
                                  + ". Nothing was asked for it, and nothing played.")
         if job.level_tokens.get(i):
             # a level token with no effect as the page will stand for the step (a drive an earlier step left, this round's
@@ -5424,7 +5424,7 @@ class Controller:
         if early:
             job.setup_shown = True
             with self.lock:
-                self._log("job", f"Step 1's instruction (“{self._flat(setup)}”) is the recipe's setup: it is shown before step {i + 1}, "
+                self._log("job", f"Step 1's instruction (“{self._flat(setup)}”) is the sequence's setup: it is shown before step {i + 1}, "
                                  f"{st['name']}, the first step the series runs, and step 1 runs later without it.", job=job.id)
             first_st = (job.recipe["steps"] or [None])[0]
             parts = self._ask_parts(setup, None, first_st["meas"] if first_st else m, first_st,
@@ -5526,7 +5526,7 @@ class Controller:
             new_lines = [x for x in self.hookup_lines_of(now_s) if x not in old]
             if lines:
                 steps_all = lines + [f"Change the wiring for this step: {changed}."] + new_lines
-                head = head_own or "what the recipe asks, then the wiring for this step"
+                head = head_own or "what the sequence asks, then the wiring for this step"
             else:
                 steps_all, head = new_lines, f"change the wiring for this step: {changed}"
             done = ("Done: rewired, inputs " + ("shorted" if quiet["noise"]["input"] == "Shorted" else "terminated")
@@ -5665,7 +5665,7 @@ class Controller:
                                  f"and {why}.", job=job.id)
         if setup_again:
             with self.lock:
-                self._log("job", f"{where}: its instruction (“{self._flat(st['ask'])}”) is the recipe's setup, shown in the first round only.", job=job.id)
+                self._log("job", f"{where}: its instruction (“{self._flat(st['ask'])}”) is the sequence's setup, shown in the first round only.", job=job.id)
         if ((ask and not ask_shown) or st["note"]) and not hold:
             if i == 0 and ask:
                 job.setup_shown = True
@@ -5758,7 +5758,7 @@ class Controller:
             except (ApiError, RC.RecipeError) as e:
                 if isinstance(e, ApiError) and e.code == "hookup_not_confirmed":   # the API's wording names routes: this is read in the window
                     raise _HookupLost(f"{where}: the hookup isn't confirmed (it was withdrawn, or the wiring or what's connected "
-                                      "changed), so nothing more was played. Confirm the hookup, then run the recipe again.") from None
+                                      "changed), so nothing more was played. Confirm the hookup, then run the sequence again.") from None
                 raise E.MeasureError(f"{where}: {e}") from None
             self._bump()
             later = hold and E.finds_its_level(m, self.settings)
@@ -5907,7 +5907,7 @@ class Controller:
             lines.append(f"Type {note[0].lower() + note[1:]} to keep with the run.")
         own_head = head is not None
         if head is None:
-            head = "a reading to note for this step" if note and len(lines) == 1 else "what the recipe asks at the bench"
+            head = "a reading to note for this step" if note and len(lines) == 1 else "what the sequence asks at the bench"
         out = self._bench_prompt(head, lines, meas=m, drawing=drawing, caution=caution, done=done, settings=page, step=page)
         if made:
             out["made"] = True
@@ -5924,8 +5924,8 @@ class Controller:
         return drawing
 
     # the heads a stop has where the recipe gave no heading of its own
-    HEADS_IN_PLACE = ("what the recipe asks at the bench", "a reading to note for this step",
-                      "what the recipe asks, then the wiring for this step")
+    HEADS_IN_PLACE = ("what the sequence asks at the bench", "a reading to note for this step",
+                      "what the sequence asks, then the wiring for this step")
 
     @staticmethod
     def _spoken(said: Dict[str, Any]) -> str:
@@ -6186,10 +6186,10 @@ class Controller:
         level has a verdict of each round's own). `why` (_ungraded_why): the step couldn't be graded, and stops for
         that; its recording is the same for every round, so every round stops there, referred or not."""
         if why:
-            job.note = (f"Stopped after step {i + 1}, {rstep['name']}: {why}, so it couldn't be graded, and the recipe says "
+            job.note = (f"Stopped after step {i + 1}, {rstep['name']}: {why}, so it couldn't be graded, and the sequence says "
                         f"to stop at a step that fails.")
         else:
-            job.note = f"Stopped after step {i + 1}, {rstep['name']}: it failed its limit, and the recipe says to stop there."
+            job.note = f"Stopped after step {i + 1}, {rstep['name']}: it failed its limit, and the sequence says to stop there."
         job.stopped_passes.add(pi)                     # kept as stopped, the last round and a single run too
         job.stopped_at[pi] = i
         if job.in_series() and i in job.once_in and (why or i not in job.refer) and job.stop_once is None:
@@ -6420,13 +6420,13 @@ class Controller:
         was = (((job.presets_seen or {}).get(g) or {}).get(preset) or {}).get("settings") or {} if preset else {}
         is_ = ((self.store.presets().get(g) or {}).get(preset) or {}).get("settings") or {} if preset else {}
         if not load and job.set_edits is not None and (g, k) in job.set_edits:
-            cause = f"it was changed on the {title} page while the recipe ran, after the step had set the page up"
+            cause = f"it was changed on the {title} page while the sequence ran, after the step had set the page up"
         elif not load and isinstance(own, dict) and k in own:
             cause = "the step's own setting, worked out against the Project page as it stands now"
         elif not load and preset and (k in was or k in is_) and was.get(k, _ABSENT) != is_.get(k, _ABSENT):
-            cause = f"the saved setup “{preset}” for {title} was changed while the recipe ran"
+            cause = f"the saved setup “{preset}” for {title} was changed while the sequence ran"
         elif (g, k) in job.page_edits:
-            cause = f"it was changed on the {'Project' if g == 'session' else title} page while the recipe ran"
+            cause = f"it was changed on the {'Project' if g == 'session' else title} page while the sequence ran"
         else:
             mark = None if load else self.recipe_set.get((g, k))
             if mark and mark.get("job") == job.id and mark.get("step") != i + 1:
@@ -6641,11 +6641,11 @@ class Controller:
             job.stopped_at[pi] = j
             if job.stop_why:
                 job.note = (f"Stopped at step {j + 1}, {job.recipe['steps'][j]['name']}, which runs once in the series: "
-                            f"{job.stop_why} in round {job.once_in.get(j, 0) + 1}, so it couldn't be graded, and the recipe "
+                            f"{job.stop_why} in round {job.once_in.get(j, 0) + 1}, so it couldn't be graded, and the sequence "
                             f"says to stop at a step that fails.")
             else:
                 job.note = (f"Stopped at step {j + 1}, {job.recipe['steps'][j]['name']}, which runs once in the series: it failed its "
-                            f"limit in round {job.once_in.get(j, 0) + 1}, and the recipe says to stop there.")
+                            f"limit in round {job.once_in.get(j, 0) + 1}, and the sequence says to stop there.")
             self._log("job", job.note, job=job.id)
         if pi not in job.stopped_passes:
             return False
@@ -6893,18 +6893,18 @@ class Controller:
         and the recipe runs it was kept as."""
         k = job.kept
         if not k:
-            return f"Recipe {job.state}: {job.recipe['name']}, nothing kept"
+            return f"Sequence {job.state}: {job.recipe['name']}, nothing kept"
 
         def tidy(note: str) -> str:                    # each step's reason ends with its own stop: never ".; "
             return note.replace(".; ", "; ")
         if not job.in_series():
             x = k[-1]
-            return (f"Recipe {x['state']}: {job.recipe['name']}, {x['run']} of {x['of']} steps run, {x['passed']} passed, "
+            return (f"Sequence {x['state']}: {job.recipe['name']}, {x['run']} of {x['of']} steps run, {x['passed']} passed, "
                     f"{x['failed']} failed; kept as {x['id']}" + (f". {tidy(job.final_note)}" if job.final_note and job.couldnt else ""))
         # a round that went on past steps that couldn't run never reads a plain done (round three, R5)
         rounds = "; ".join(f"{x['id']} at {x['level']}, {x['state']}" + (f", {x['run']} of {x['of']} ran" if x["state"] == "done" and x["run"] < x["of"] else "")
                            for x in k)
-        line = (f"Recipe {job.state}: {job.recipe['name']} at every level in turn, {len(k)} of {len(job.passes)} round"
+        line = (f"Sequence {job.state}: {job.recipe['name']} at every level in turn, {len(k)} of {len(job.passes)} round"
                 f"{'s' if len(job.passes) != 1 else ''} kept ({rounds}); {sum(x['passed'] for x in k)} steps passed, {sum(x['failed'] for x in k)} failed")
         return line + (f". {tidy(job.series_note)}" if job.series_note else "")
 
@@ -7643,9 +7643,9 @@ class Controller:
                         # the run not kept is said, and the ending goes on: the hookup withdrawn where the bench was
                         # changed, the job ended (the program's own way)
                         if job.state == "done":
-                            job.state, job.error = "failed", f"The recipe run couldn't be kept: {e}"
+                            job.state, job.error = "failed", f"The sequence run couldn't be kept: {e}"
                             self.error = f"{job.recipe['name']} failed: {job.error}"
-                        self._log("error", f"The recipe run couldn't be kept: {e}", job=job.id, trace=traceback.format_exc(limit=6))
+                        self._log("error", f"The sequence run couldn't be kept: {e}", job=job.id, trace=traceback.format_exc(limit=6))
                     restore = getattr(job, "demo_restore", None)
                     if restore is not None:                # demo mode: the first load back on the simulated stage
                         restore[0].load_ohm = restore[1]
@@ -8088,11 +8088,11 @@ class Controller:
         if made:
             return (f"this project's DAC check for “{dev}” at {fmt} was made {made}, so its maximum usable level and the path aren't "
                     f"known for the DAC as set up now. Run the DAC check again as it is set up (POST /api/v1/dac/check), or "
-                    f"put it before {ST.TITLES.get(m, m)} in the same sequence or recipe.")
+                    f"put it before {ST.TITLES.get(m, m)} in the same job.")
         if last is None:
             return (f"this project has no DAC check (the dac measurement) for “{dev}” at {fmt}, so its maximum usable level and "
                     f"the path aren't known. Run the DAC check first (POST /api/v1/dac/check), or put it before "
-                    f"{ST.TITLES.get(m, m)} in the same sequence or recipe.")
+                    f"{ST.TITLES.get(m, m)} in the same job.")
         bad = self._dac_failed_paths(last[2])
         if bad:
             # [design 6]: only "failed" stops a measurement, and a measurement that depends on the check stops with it.
@@ -12871,7 +12871,7 @@ class Controller:
                         ignored.append(f"{g}.{k}")
                         continue
                     if (g, k) == ("session", "kind") and not self._kind_ok(v, self.settings["session"].get("kind")):
-                        ignored.append(f"session.kind: no recipe {v!r} here")
+                        ignored.append(f"session.kind: no sequence {v!r} here")
                         continue
                     if not self.capture_384 and g == "analyzer" and ((k == "capture384" and v == "On") or (k == "rate" and str(v) == str(P.CAPTURE_RATE))):
                         ignored.append(f"{g}.{k}: 384 kHz capture is greyed out for now")

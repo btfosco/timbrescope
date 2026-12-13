@@ -42,7 +42,7 @@ def _native_dir(monkeypatch, tmp_path_factory):
 @pytest.fixture
 def ctl(tmp_path):
     c = Controller(Store(tmp_path / "projects", config_dir=tmp_path / "config"), demo=True, fake_realtime=False)
-    c.new_project("DAC recipes")
+    c.new_project("DAC sequences")
     c.patch_settings(QUICK)
     c.connect()
     yield c
@@ -221,7 +221,7 @@ def test_aes17_puts_gain_stability_first_and_leaves_it_off_unless_chosen(ctl):
         RC.check(dict(raw_of("dac-aes17"), every="stability", everyFormat=None))
     pub = RC.public(raw_of("dac-aes17"))                            # read and sent back as the window and the API have it
     assert pub["steps"][1]["off"] is True and RC.check(pub)["steps"] == clean["steps"]
-    with pytest.raises(RC.RecipeError, match="switch names a level of the recipe that is a switch"):
+    with pytest.raises(RC.RecipeError, match="switch names a level of the sequence that is a switch"):
         RC.check({"name": "x", "steps": [{"meas": "thd", "switch": "level"}],
                   "levels": {"level": {"label": "L", "default": "a", "choices": [{"id": "a", "label": "1 V", "volts": 1.0}]}}})
     with pytest.raises(LV.LevelError, match="is a switch: it turns steps on or off"):

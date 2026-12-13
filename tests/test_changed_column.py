@@ -86,7 +86,7 @@ def test_everything_at_once_is_put_back_by_kind_all(ctl):
 def test_a_recipe_steps_setting_is_refused_alone_and_left_by_all(ctl):
     ctl.patch_settings({"thd": {"freq": 2000.0, "win": "Flat top"}})
     ctl.recipe_set[("thd", "freq")] = {"name": "Line stage", "step": 2}
-    assert items(ctl)[("thd", "freq")]["recipe"] == "Set by the recipe “Line stage”, step 2"
+    assert items(ctl)[("thd", "freq")]["recipe"] == "Set by the sequence “Line stage”, step 2"
     e = refused(ctl.revert, "thd", group="thd", key="freq")
     assert (e.status, e.code) == (409, "set_by_recipe") and ctl.settings["thd"]["freq"] == 2000.0
     ctl.revert("thd", "all")

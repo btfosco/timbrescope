@@ -698,7 +698,7 @@ def test_a_series_runs_the_steps_that_don_t_follow_the_level_once_and_the_load_s
         assert runs[1]["steps"][0]["round"] == 0 and runs[1]["steps"][3]["round"] == 0
         assert [r["state"] for r in runs] == ["done", "done"] and all(r["series"]["of"] == 2 for r in runs)
         assert j["recipe"]["note"] == "2 V was left out: on this project it comes to the same level as 0.5 W."
-        start = next(e["text"] for e in c.log() if e.get("job") == j["id"] and e["text"].startswith("Recipe started"))
+        start = next(e["text"] for e in c.log() if e.get("job") == j["id"] and e["text"].startswith("Sequence started"))
         assert "2 rounds of its 3 entries" in start and "steps that don't follow the level run once (3 of 4)" in start
         # a single run keeps the recipe's order: the swap comes third, as written
         confirm(c)
@@ -771,7 +771,7 @@ def test_a_round_that_stops_before_a_step_run_once_hands_it_on_and_the_marks_nam
         assert [[(s["state"], s.get("round")) for s in r["steps"]] for r in runs] == [
             [("done", None), ("done", None), ("not run", None)], [("done", None), ("once", 0), ("not run", None)]]
         assert runs[1]["note"] == ("Stopped at step 2, Noise, which runs once in the series: it failed its limit in round 1, "
-                                   "and the recipe says to stop there.")
+                                   "and the sequence says to stop there.")
     finally:
         c.shutdown()
 
@@ -938,7 +938,7 @@ def test_an_ask_that_undoes_the_step_before_is_shown_right_after_it_wherever_the
         plan, asked, ran, log = run("Unmarked", [short, clip, gain])
         assert plan == ran == [(0, 0), (0, 1), (0, 2), (1, 2)]
         assert asked == [(0, _reads("Short the inputs.", "noise")), (1, _reads("Connect the outputs again.", "maxout"))]
-        start = next(t for t in log if t.startswith("Recipe started"))
+        start = next(t for t in log if t.startswith("Sequence started"))
         assert ("Step 2, Clipping, stays in the first round, right after step 1, whose change to the bench its instruction may "
                 "put back (in the creator, “The instruction undoes the step before” or “Once, after the last round” moves it "
                 "after the rounds)") in start
@@ -1416,7 +1416,7 @@ def test_a_step_that_differs_between_rounds_only_in_how_it_is_read_is_recorded_o
                 "this round's level; nothing was asked or played.") in log
         assert ("Step 2, Gain at 1 V: its instruction (“Connect the outputs again.”) wasn't shown: it undoes what step 1 changed on "
                 "the bench, and step 1 wasn't recorded again in this round (round 1's recording is referred to this round's level).") in log
-        start = next(t for t in log if t.startswith("Recipe started"))
+        start = next(t for t in log if t.startswith("Sequence started"))
         assert "the first at 0.5 V" in start and ("step 1, Noise, as SNR against 0.5 V, is recorded once, in the first round, and each "
                                                   "other round refers that recording to its own level") in start
         # a single run: recorded as ever, nothing referred
@@ -1737,7 +1737,7 @@ def test_the_first_step_s_ask_that_the_second_undoes_is_asked_in_every_round_the
         off, back = _reads("Take the right channel's input lead off."), _reads("Put the right channel's input lead back.")
         assert [(x[0], x[2], x[3]) for x in seen] == [(0, 0, off), (0, 1, back), (1, 0, off), (1, 1, back)]
         assert [(r["pass"], r["step"]) for r in j["results"]] == [(0, 0), (0, 1), (1, 0), (1, 1)]
-        assert not any("recipe's setup" in e["text"] for e in c.log() if e.get("job") == j["id"])
+        assert not any("sequence's setup" in e["text"] for e in c.log() if e.get("job") == j["id"])
         # a first step whose ask the second doesn't undo: its setup, in the first round only, as before
         rid = c.save_recipe({"name": "Warm up, then measure", "levels": _two_levels(0.5, 1.0), "session": {"dut": "device"}, "steps": [
             {"meas": "thd", "name": "First at {level}", "ask": "Let the amplifier warm up.", "settings": {"thd": dict(THD_OUT, outV={"level": "V"})}},
@@ -1775,9 +1775,9 @@ def test_a_setup_whose_step_runs_after_the_rounds_is_shown_before_the_first_step
         assert seen == [(0, 1, True, _reads(setup))] and results_at == [0]   # once, before anything played
         assert [(r["pass"], r["step"]) for r in j["results"]] == [(0, 1), (1, 1), (1, 0)]
         log = [e["text"] for e in c.log() if e.get("job") == j["id"]]
-        assert (f"Step 1's instruction (“{setup}”) is the recipe's setup: it is shown before step 2, THD at 0.5 V, the first step "
+        assert (f"Step 1's instruction (“{setup}”) is the sequence's setup: it is shown before step 2, THD at 0.5 V, the first step "
                 "the series runs, and step 1 runs later without it.") in log
-        assert f"Step 1, Clipping: its instruction (“{setup}”) is the recipe's setup, shown in the first round only." in log
+        assert f"Step 1, Clipping: its instruction (“{setup}”) is the sequence's setup, shown in the first round only." in log
     finally:
         c.shutdown()
 
@@ -1845,11 +1845,11 @@ def test_a_level_sweep_s_top_from_the_level_with_your_own_list_of_levels_is_refu
         with pytest.raises(ApiError) as e:
             c.run_recipe(rid, show=False, levels={"level": "a"}, every=False)
         assert (e.value.status, e.value.code) == (409, "step_unfit") and e.value.message == (
-            "Step 1, Up to 0.5 V: tvl.toV (Stop DUT output level) follows the recipe's level, but has no effect as the page stands "
-            "then: Levels is “Custom” (it takes effect with anything but “Custom”). Set it in the recipe's step, or on the page.")
+            "Step 1, Up to 0.5 V: tvl.toV (Stop DUT output level) follows the sequence's level, but has no effect as the page stands "
+            "then: Levels is “Custom” (it takes effect with anything but “Custom”). Set it in the sequence's step, or on the page.")
         with pytest.raises(ApiError) as e:
             c.save_recipe(dict(rec, steps=[dict(rec["steps"][0], settings={"tvl": dict(sweep, plan="Custom")})]), None, "replace")
-        assert e.value.code == "bad_recipe" and "tvl.toV (Stop DUT output level) follows the recipe's level, but has no effect as the step " \
+        assert e.value.code == "bad_recipe" and "tvl.toV (Stop DUT output level) follows the sequence's level, but has no effect as the step " \
                                                 "sets it: Levels is “Custom”" in e.value.message
         c.patch_settings({"tvl": {"plan": "Steps"}})
         confirm(c)
@@ -1879,8 +1879,8 @@ def test_a_level_a_step_leaves_to_the_page_after_a_step_set_it_from_the_level_mu
             c.run_recipe(rid, show=False, levels={"level": "hi"}, every=False)
         assert (e.value.code, e.value.extra["step"]) == ("step_unfit", 1) and e.value.message == (
             "Step 2, Into 4 Ω, the page's level: thd.outV (Output level) is left to the page, where step 1, Volts at 1 W, sets it "
-            "from the recipe's level as it works it out for itself: here it would play 2.83 V into 4 Ω, where the level is 2 V. "
-            "Give this step the recipe's level too, or a level of its own.")
+            "from the sequence's level as it works it out for itself: here it would play 2.83 V into 4 Ω, where the level is 2 V. "
+            "Give this step the sequence's level too, or a level of its own.")
         assert c.recipe_runs() == []
         watts = dict(volts, name="Watts left", steps=[
             {"meas": "thd", "name": "Watts at {level}", "settings": {"thd": dict(THD_OUT, drive="Output watts", outW={"level": "W"})}},
@@ -1896,8 +1896,8 @@ def test_a_level_a_step_leaves_to_the_page_after_a_step_set_it_from_the_level_mu
             c.run_recipe(wid, show=False, every="level")
         assert e.value.message == (
             "Step 2, Into 4 Ω, the page's level: thd.outW (Output power) is left to the page, where step 1, Watts at 1 W, sets it "
-            "from the recipe's level: this step doesn't follow the level and runs once, so it would play one round's level as its "
-            "own. Give it the recipe's level too (it then runs in every round), or a level of its own. (a step run once in a run "
+            "from the sequence's level: this step doesn't follow the level and runs once, so it would play one round's level as its "
+            "own. Give it the sequence's level too (it then runs in every round), or a level of its own. (a step run once in a run "
             "at every level, after the rounds)")
         same = dict(volts, name="Volts kept", levels=_two_levels(0.5, 1.0), steps=[volts["steps"][0], {"meas": "thd", "name": "Again", "settings": {"thd": dict(THD_PAGE)}}])
         sid = c.save_recipe(same, None, "replace")["id"]
@@ -1914,8 +1914,8 @@ def test_a_level_a_step_leaves_to_the_page_after_a_step_set_it_from_the_level_mu
             c.run_recipe(wid, show=False, every="level")
         assert e.value.message == (
             "Step 1, Up to 1 V: tvl.fromV (Start DUT output level) is left to the page, where step 2, From 20 dB under 0.5 V, sets "
-            "it from the recipe's level in round 1: in round 2 this step would play that round's level as its own. Give it the "
-            "recipe's level too, or a level of its own. (the entry '1 V' of a run at every level, round 2 of 2)")
+            "it from the sequence's level in round 1: in round 2 this step would play that round's level as its own. Give it the "
+            "sequence's level too, or a level of its own. (the entry '1 V' of a run at every level, round 2 of 2)")
     finally:
         c.shutdown()
 
@@ -1965,7 +1965,7 @@ def test_a_round_none_of_whose_own_steps_could_run_is_done_once_it_gets_its_refe
         assert [(x["state"], x["run"], x["of"]) for x in kept] == [("done", 2, 2), ("done", 1, 2), ("done", 1, 2)]
         assert j["recipe"]["note"].startswith("2 of 3 rounds went on past steps that couldn't run: Round 2 of 3, at 12 V: 1 of 2 steps couldn't run")
         assert "couldn't run through" not in j["recipe"]["note"]                # each ran a step: done, as the card counts it
-        end = [e["text"] for e in c.log() if e.get("job") == j["id"] and e["text"].startswith("Recipe done")]
+        end = [e["text"] for e in c.log() if e.get("job") == j["id"] and e["text"].startswith("Sequence done")]
         assert end and "q0002 at 12 V, done" in end[0] and "failed;" not in end[0] and "1 of 1 step" not in end[0]
     finally:
         c.shutdown()
@@ -2077,7 +2077,7 @@ def test_a_step_that_leaves_its_drive_to_the_page_is_worked_out_from_the_page_th
         with pytest.raises(ApiError) as e:
             c.run_recipe(rid, show=False, every="level")
         assert (e.value.status, e.value.code, e.value.extra["step"]) == (409, "step_unfit", 0)
-        assert e.value.message == ("Step 1, Volts at 1 V: thd.outV (Output level) follows the recipe's level, but has no effect as "
+        assert e.value.message == ("Step 1, Volts at 1 V: thd.outV (Output level) follows the sequence's level, but has no effect as "
                                    "the page stands then: Level control is “Generator”, as step 2, The generator at -30 dBV, "
                                    "leaves it in round 1 (it takes effect with “Output volts”). Set it in this step. (the entry "
                                    "'1 V' of a run at every level, round 2 of 2)")
@@ -2094,7 +2094,7 @@ def test_a_step_that_leaves_its_drive_to_the_page_is_worked_out_from_the_page_th
         with pytest.raises(ApiError) as e:
             c.run_recipe(rid, show=False, levels={"level": "a"}, every=False)
         assert e.value.code == "step_unfit" and e.value.message.endswith(
-            "Level control is “Generator” (it takes effect with “Output volts”). Set it in the recipe's step, or on the page.")
+            "Level control is “Generator” (it takes effect with “Output volts”). Set it in the sequence's step, or on the page.")
         rec["steps"][0]["settings"]["thd"]["drive"] = "Output volts"                         # the step sets its drive
         c.save_recipe(rec, rid, "replace")
         confirm(c)
@@ -2122,9 +2122,9 @@ def test_a_step_whose_level_token_does_nothing_as_the_page_stands_when_it_runs_i
             {"meas": "thd", "name": "Volts at {level}", "ask": "Connect the outputs again.", "settings": {"thd": dict(THD_PAGE, outV={"level": "V"})}},
             {"meas": "thd", "name": "Generator at -30 dBV", "settings": {"thd": dict(THD_PAGE, drive="Generator", level=-30.0)}}]},
             None, "replace")["id"]
-        idle = ("thd.outV (Output level) follows the recipe's level, but has no effect as the page stands now, so the step would "
+        idle = ("thd.outV (Output level) follows the sequence's level, but has no effect as the page stands now, so the step would "
                 "play another level than its own: Level control is “Generator” (it takes effect with “Output volts”). Set it in "
-                "the recipe's step, or on the page. ")
+                "the sequence's step, or on the page. ")
         for at, end in ((0, "Nothing was asked for it, and nothing played."), (1, "Nothing played for it.")):
             c.patch_settings({"thd": {"drive": "Output volts"}})
             confirm(c)
@@ -3479,7 +3479,7 @@ def _edit_at(c, job, at, edit, by="the mid-run test"):
             edit()
             done = True
         c.continue_job(job["id"], by=by)
-    raise AssertionError("the recipe never ended")
+    raise AssertionError("the sequence never ended")
 
 
 THIRD = {"level": {"label": "Measurement level", "side": "output", "default": "t", "choices": [
@@ -3511,7 +3511,7 @@ def test_a_step_whose_page_or_saved_setup_was_changed_while_the_recipe_ran_is_ke
         assert played == []
         assert j["recipe"]["note"] == (
             "1 of 2 steps couldn't run: Step 2, Output impedance at a third of rated: zout.load2 (Second load) is 1 Ω here, where "
-            "the check before the run worked out 4 Ω: it was changed on the Output & input impedance page while the recipe "
+            "the check before the run worked out 4 Ω: it was changed on the Output & input impedance page while the sequence "
             "ran. Nothing was asked for it, and nothing played.")
         # the saved setup a step takes, saved again with the generator shaped by the inverse RIAA curve
         c.save_preset("fr", "Flat", {"method": "Stepped", "ppo": "1", "start": 1000.0, "stop": 20000.0, "emph": "None", "range": "Auto"})
@@ -3527,7 +3527,7 @@ def test_a_step_whose_page_or_saved_setup_was_changed_while_the_recipe_ran_is_ke
         assert j["recipe"]["note"] == (
             "1 of 2 steps couldn't run: Step 2, Response at a third of rated: fr.emph (Generator EQ) is “RIAA inv” here, "
             "where the check before the run worked out “None”: the saved setup “Flat” for Frequency response was changed while "
-            "the recipe ran. Nothing was asked for it, and nothing played.")
+            "the sequence ran. Nothing was asked for it, and nothing played.")
         # taken out
         c.save_preset("fr", "Flat", {"method": "Stepped", "ppo": "1", "start": 1000.0, "stop": 20000.0, "emph": "None", "range": "Auto"})
         confirm(c)
@@ -3535,7 +3535,7 @@ def test_a_step_whose_page_or_saved_setup_was_changed_while_the_recipe_ran_is_ke
         assert j["state"] == "done" and played == []
         assert j["recipe"]["note"] == (
             "1 of 2 steps couldn't run: Step 2, Response at a third of rated: no saved setup “Flat” for Frequency response: it was "
-            "taken out while the recipe ran. Nothing was asked for it, and nothing played.")
+            "taken out while the sequence ran. Nothing was asked for it, and nothing played.")
         # unchanged, it runs as the check worked it out
         c.save_preset("fr", "Flat", {"method": "Stepped", "ppo": "1", "start": 1000.0, "stop": 20000.0, "emph": "None", "range": "Auto"})
         confirm(c)
@@ -3567,7 +3567,7 @@ def test_a_step_changed_by_hand_at_its_own_stop_is_checked_again_once_set_up(tmp
         assert j["state"] == "done" and played == [4.0]
         assert j["recipe"]["note"] == (
             "1 of 2 steps couldn't run: Step 2, Distortion at 2 kHz, as step 1 left it: thd.outW (Output power) is 12 W here, "
-            "where the check before the run worked out 4 W: it was changed on the Level & distortion page while the recipe "
+            "where the check before the run worked out 4 W: it was changed on the Level & distortion page while the sequence "
             "ran. Nothing played for it.")
     finally:
         c.shutdown()
@@ -3606,7 +3606,7 @@ def test_a_step_changed_by_hand_at_its_note_asked_after_it_is_set_up_doesn_t_pla
         assert played == [pytest.approx(-26.02, abs=0.01)]                    # round 2 never played
         assert c.jobs[job["id"]].couldnt[(1, 0)] == (
             "thd.level (Generator level) is -3 dBV here, where the check before the run worked out -20 dBV: it was changed on "
-            "the Level & distortion page while the recipe ran, after the step had set the page up. Nothing played for it.")
+            "the Level & distortion page while the sequence ran, after the step had set the page up. Nothing played for it.")
     finally:
         c.shutdown()
 
@@ -3636,7 +3636,7 @@ def test_a_change_through_the_api_after_a_step_is_set_up_and_before_it_plays_is_
         assert j["state"] == "failed" and seen == [] and played == []
         assert c.jobs[j["id"]].couldnt[(0, 0)] == (
             "thd.outW (Output power) is 12 W here, where the check before the run worked out 1 W: it was changed on the Level & "
-            "distortion page while the recipe ran, after the step had set the page up. Nothing played for it.")
+            "distortion page while the sequence ran, after the step had set the page up. Nothing played for it.")
     finally:
         c.shutdown()
 
@@ -4757,7 +4757,7 @@ def test_a_step_that_stops_on_a_fail_stops_where_it_couldnt_be_graded(tmp_path, 
             return j
         j = run("Stops", "stop")
         assert [r["name"] for r in j["results"]] == ["First"] and j["results"][0]["verdict"] is None
-        assert j["recipe"]["note"] == (f"Stopped after step 1, First: {why}, so it couldn't be graded, and the recipe says "
+        assert j["recipe"]["note"] == (f"Stopped after step 1, First: {why}, so it couldn't be graded, and the sequence says "
                                        "to stop at a step that fails.")
         j = run("Carries on", None)
         assert [r["name"] for r in j["results"]] == ["First", "Louder"] and j["results"][0]["verdict"] is None

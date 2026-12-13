@@ -71,7 +71,7 @@ IN R+, the IN− sockets terminated; 47 kΩ and 47 pF, the low-frequency filter 
   under its tone upward; the same request then set 0.5 V to within 0.004 dB, the gain read as 44.354 / 44.355 dB.
 - With the generator shaped by the inverse RIAA curve and the response read against the RIAA curve (both built that
   evening): within −0.07 / +0.19 dB (left) and −0.09 / +0.21 dB (right), the two ways agreeing within 0.03 dB.
-- The recipe Phono stage, moving magnet, without its first step (noise with the inputs shorted: nobody fitted the
+- The sequence Phono stage, moving magnet, without its first step (noise with the inputs shorted: nobody fitted the
   plugs): at 5 mV, THD −106.8 / −110.9 dB and THD+N −63.3 / −63.5 dB, 98 % of that hum; distortion across the band
   no worse than −63.0 dB THD+N; 1 % THD at 11.6 V out, 70.8 mV in, 23 dB over the nominal 5 mV; crosstalk −89.5 /
   −88.1 dB at 1 kHz. Every graded step passed.
@@ -87,7 +87,7 @@ IN R+, the IN− sockets terminated; 47 kΩ and 47 pF, the low-frequency filter 
   the computer's port to a powered hub, it read the same (−122.1 dBV, and −64.9 dBV through the stage).
 - That move was the first real unplugging the app has met: it logged the analyzer lost, looked for it, and was
   connected again by itself 14 seconds later, the hookup's confirmation withdrawn as it should be.
-- Last that night, a built-in recipe from start to finish: Phono stage, solid-state, moving coil, at 0.5 mV, the
+- Last that night, a built-in sequence from start to finish: Phono stage, solid-state, moving coil, at 0.5 mV, the
   stage's gain switches moved since the runs above. Its two stops were answered in the window by the person at the
   bench (the terminators fitted, then the generator's leads back), and the six steps took five minutes with them.
   Noise with the inputs on 50 Ω: −90.0 / −90.2 dBV A-weighted. Gain 49.24 / 49.25 dB; within −0.09 / +0.19 dB (left)
@@ -107,7 +107,7 @@ IN R+, the IN− sockets terminated; 47 kΩ and 47 pF, the low-frequency filter 
   as before to 0.005 dB, no THD claimed, the floor 46 dB higher at 30 Hz than at 1 kHz.
 - Two readings were worded badly and are mended: crosstalk's summary said "at 0.0205 kHz" for 20.5 Hz, and the
   gain's note "at 999.8 Hz" for a 1 kHz tone moved onto its bin.
-- The recipe once more, in a new project, for its pages to be read by the person at the bench. That project was
+- The sequence once more, in a new project, for its pages to be read by the person at the bench. That project was
   left at its default wiring, balanced, with the stage on one leg of each output: it got half the level, so the gain
   read 6.02 dB low (43.22 dB), the hum stood 6 dB nearer the tone and THD+N missed its limit, and the overload
   search ran out of generator. Those figures are a wrong setup's and are not kept. What the reading of the pages
@@ -117,7 +117,7 @@ IN R+, the IN− sockets terminated; 47 kΩ and 47 pF, the low-frequency filter 
   only where seen: a tile's figure is a number or a dash, "<" and the floor where a reading is below the noise with
   the reason beside it; text wraps and is never cut; a response read against the RIAA curve has its step read
   against it too; and the window's self-test now fails on any of these, on every page at a tile's narrowest.
-- Not run: the valve phono recipes (there was no valve stage to run them on; they differ from these in their
+- Not run: the valve phono sequences (there was no valve stage to run them on; they differ from these in their
   limits and a warm-up line), and a moving-coil level taken through an attenuator.
 
 ## 12 November 2026, evening
@@ -139,7 +139,7 @@ Balanced stereo loopback, cables untouched since the pass before.
 - `captures/2026-11-12_evening_window_hw`: the window as a display for the API, this time with tones
   (`scripts/window_follows_api.py --hw --tones`, the real window kept off screen): 84 steps followed, none unmet.
   A run started over HTTP brought its page up; a sweep drew itself point by point; a list of measurements and a
-  recipe took the window through their pages; live mode read live and followed a level change; runs, limits, curves
+  sequence took the window through their pages; live mode read live and followed a level change; runs, limits, curves
   and the project followed; and every look a script can ask for (a cursor and pins with their readings, a marker, a
   channel hidden, tiles, a panel folded, dates, the graph's height, a table sorted, the ranges typed under Axes) was
   done and read back. With it, the window's own self-test on the QA403 with the outputs off: 23 steps passed.
@@ -169,7 +169,7 @@ Balanced stereo loopback (`captures/2026-11-11_*`).
   reading an input still settling from the sweep before; a readings-over-time run exporting a 196-byte "recording".
   `scripts/bench_pass.py` repeats the pass and re-checks each of those.
 - Built that day and checked where a loopback can show it (`_recipes_baseline_hw`, `_hum_hiss_hw`,
-  `_shape_recovery_hw`, `_out_of_band_hw`): recipes and the baseline, hum and hiss, runs side by side, limits and a
+  `_shape_recovery_hw`, `_out_of_band_hw`): sequences and the baseline, hum and hiss, runs side by side, limits and a
   limit curve, readings by hand, polarity, peaks and the transfer curve, the recovery reading on a burst that isn't
   overloaded, what lies above the audio band at 96 and 192 kHz.
 

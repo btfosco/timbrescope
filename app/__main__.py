@@ -772,7 +772,7 @@ def _already_running_words(r: dict) -> str:
         how.append(f"kill {r['pid']}")
     ways = ", ".join(how[:-1]) + ("," if len(how) > 2 else "") + " or " + how[-1] + tail
     return (f"{APP_NAME} is already running ({', '.join(x for x in who if x)}), so this one doesn't start: two would share "
-            f"the analyzer, the recipe folder and ~/.timbrescope/api.json. Quit that one first: {ways}. Then start again.")
+            f"the analyzer, the sequence folder and ~/.timbrescope/api.json. Quit that one first: {ways}. Then start again.")
 
 
 def _alert(title: str, text: str) -> None:

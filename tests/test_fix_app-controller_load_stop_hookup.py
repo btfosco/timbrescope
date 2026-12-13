@@ -50,7 +50,7 @@ def _through(c, job, at_stop):
         seen.append(dict(j["prompt"]))
         at_stop(j["prompt"])
         c.continue_job(job["id"], by="the test")
-    raise AssertionError("the recipe never ended")
+    raise AssertionError("the sequence never ended")
 
 
 def test_a_pad_changed_at_a_load_swap_is_not_confirmed_by_its_continue(tmp_path):

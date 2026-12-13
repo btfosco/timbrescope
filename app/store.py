@@ -44,7 +44,7 @@ RECENT_MAX = 10
 RECIPE_FOLDER = "recipes"       # the recipe folder, in the app's own folder: the user's recipe files and the built-in ones' copies
 BUILTIN_LIST = ".builtin-ids"   # in it: the built-in recipes the app put there at its last start, one id per line
 RECIPE_MAX = 1_000_000          # a recipe file bigger than this isn't read
-NESTED_WORDS = "it is nested too deeply to be a recipe"
+NESTED_WORDS = "it is nested too deeply to be a sequence"
 DANGLING_WORDS = "it is a link that points to nothing"
 MARKER_WORDS = ("carries the built-in marker (\"builtin\": true), so it isn't read as one of yours: take that line out to "
                 "make the file yours")
@@ -1415,12 +1415,12 @@ class Store:
         try:
             d.mkdir(parents=True, exist_ok=True)
         except OSError as e:
-            rep["errors"].append(f"The recipe folder {d} can't be made: {e}")
+            rep["errors"].append(f"The sequence folder {d} can't be made: {e}")
             return rep
         try:
             self._migrate_recipes(rep)
         except OSError as e:
-            rep["errors"].append(f"recipes.json couldn't be moved into the recipe folder: {e}")
+            rep["errors"].append(f"recipes.json couldn't be moved into the sequence folder: {e}")
         ids = canned.ids()
         for rid in ids:                                    # a file of the user's where a built-in recipe goes: moved aside
             p = d / f"{rid}.json"
@@ -1432,14 +1432,14 @@ class Store:
                     os.rename(p, d / f"{rid}-{k}.json")
                     rep["moved"].append([p.name, f"{rid}-{k}.json"])
             except OSError as e:
-                rep["errors"].append(f"{p.name} couldn't be moved aside for the built-in recipe of that name: {e}")
+                rep["errors"].append(f"{p.name} couldn't be moved aside for the built-in sequence of that name: {e}")
         for rid in ids:                                    # the built-in recipes, as this version ships them
             p = d / f"{rid}.json"
             try:
                 new = canned.raw_bytes(rid)
                 if p.exists():
                     if not self._marked(p):
-                        rep["errors"].append(f"{p.name} isn't the built-in recipe's (it has no marker): left as it is")
+                        rep["errors"].append(f"{p.name} isn't the built-in sequence's (it has no marker): left as it is")
                         continue
                     if p.read_bytes() == new:
                         if (p.stat().st_mode & 0o777) != 0o444:
@@ -1448,7 +1448,7 @@ class Store:
                     rep["rewritten"].append(rid)
                 self._write_file(p, new, 0o444)
             except OSError as e:
-                rep["errors"].append(f"The built-in recipe {rid}.json couldn't be written into the recipe folder: {e}")
+                rep["errors"].append(f"The built-in sequence {rid}.json couldn't be written into the sequence folder: {e}")
         listed = d / BUILTIN_LIST
         try:
             if listed.exists():                            # those it put there that this version no longer ships
@@ -1459,7 +1459,7 @@ class Store:
                         rep["removed"].append(rid)
             self._write_file(listed, "".join(f"{rid}\n" for rid in ids).encode("utf-8"), 0o644)
         except OSError as e:
-            rep["errors"].append(f"The list of the built-in recipes in the recipe folder couldn't be kept: {e}")
+            rep["errors"].append(f"The list of the built-in sequences in the sequence folder couldn't be kept: {e}")
         return rep
 
     def _migrate_recipes(self, rep: dict) -> None:
@@ -1478,14 +1478,14 @@ class Store:
             rep["errors"].append(f"recipes.json can't be read: {e} (left as it is)")
             return
         if not isinstance(data, dict):
-            rep["errors"].append("recipes.json can't be read: it isn't an object of recipes (left as it is)")
+            rep["errors"].append("recipes.json can't be read: it isn't an object of sequences (left as it is)")
             return
         d = self.recipe_dir
         canned_ids = set(canned.ids()) | {r["id"] for r in RC.PLANNED}
         for rid in sorted(data):
             rec = data[rid]
             if not isinstance(rec, dict):
-                rep["errors"].append(f"recipes.json: {rid!r} isn't a recipe: left out")
+                rep["errors"].append(f"recipes.json: {rid!r} isn't a sequence: left out")
                 continue
             body = {"format": canned.FORMAT, "version": canned.VERSION}
             body.update({k: v for k, v in rec.items() if k not in ("format", "version", "builtin", "id", "kind", "order", "file")})
@@ -1509,7 +1509,7 @@ class Store:
         """("builtin", None) for a built-in recipe's copy, ("user", content) for one of the user's, ("bad", why)."""
         try:
             if p.stat().st_size > RECIPE_MAX:
-                return ("bad", "it is over 1 MB: not a recipe")
+                return ("bad", "it is over 1 MB: not a sequence")
             d = jsonin.loads(p.read_text(encoding="utf-8"))
         except RecursionError:
             return ("bad", NESTED_WORDS)
@@ -1518,25 +1518,25 @@ class Store:
         except (OSError, UnicodeDecodeError, ValueError) as e:
             return ("bad", f"it isn't JSON ({e})")
         if not isinstance(d, dict):
-            return ("bad", "it isn't a recipe: a recipe file holds one object")
+            return ("bad", "it isn't a sequence: a sequence file holds one object")
         try:
             RC.sound(d)                                # NaN, Infinity or nested too deep: nothing below could copy or send it
         except RC.RecipeError as e:
             return ("bad", str(e))
         if d.get("format", canned.FORMAT) != canned.FORMAT:
-            return ("bad", f"it isn't a recipe file (format {d.get('format')!r})")
+            return ("bad", f"it isn't a sequence file (format {d.get('format')!r})")
         v = d.get("version", canned.VERSION)
         if isinstance(v, bool) or not isinstance(v, (int, float)):
             return ("bad", "its version isn't a number")
         if v > canned.VERSION:
-            return ("bad", f"written by a newer version of the app (recipe file version {v:g})")
+            return ("bad", f"written by a newer version of the app (sequence file version {v:g})")
         stem = p.name[:-len(".json")]
         if d.get("builtin") is True:
             return ("builtin", None) if stem in canned_ids else ("bad", MARKER_WORDS)
         if not RC.ID_RE.match(stem):
-            return ("bad", "its name isn't a recipe's id: letters, digits, - and _ only (80 at most), then .json")
+            return ("bad", "its name isn't a sequence's id: letters, digits, - and _ only (80 at most), then .json")
         if stem in canned_ids:
-            return ("bad", "a built-in recipe has that file name: rename the file to read it as one of yours")
+            return ("bad", "a built-in sequence has that file name: rename the file to read it as one of yours")
         return ("user", d)
 
     def user_recipes(self) -> Tuple[Dict[str, dict], List[dict]]:
@@ -1553,7 +1553,7 @@ class Store:
             entries = sorted(os.scandir(self.recipe_dir), key=lambda e: e.name)
         except OSError as e:
             why = (e.strerror or str(e)).strip()
-            return {}, [{"file": str(self.recipe_dir), "error": f"the recipe folder can't be read ({why[:1].lower() + why[1:]})"}]
+            return {}, [{"file": str(self.recipe_dir), "error": f"the sequence folder can't be read ({why[:1].lower() + why[1:]})"}]
         for e in entries:
             if e.name.startswith(".") or not e.name.endswith(".json"):
                 continue
@@ -1573,7 +1573,7 @@ class Store:
                 try:
                     read = self._read_recipe_file(Path(e.path), canned_ids)
                 except Exception as x:                     # noqa: BLE001  (one file, whatever is wrong with it, never stops the listing)
-                    read = ("bad", f"it can't be read as a recipe ({type(x).__name__}: {x})")
+                    read = ("bad", f"it can't be read as a sequence ({type(x).__name__}: {x})")
                 hit = (key, read)
                 self._recipe_cache[e.name] = hit
             seen.add(e.name)

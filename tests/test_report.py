@@ -118,7 +118,7 @@ def test_marginal_has_a_floor_and_a_step_may_grade_pass_or_fail_only():
     assert thd(-79.0, marginalOff=True)["grade"] == "fail" and fr(0.5, 0.45, marginalOff=True)["grade"] == "pass"
     off = thd(-81.0, marginalOff=True)
     assert off["marginalOff"] and RP._grade_line(dict(off, runId="r0002", measurement="thd")).endswith(
-        "PASS by 1.0 dB (its recipe step grades pass or fail only)")
+        "PASS by 1.0 dB (its sequence step grades pass or fail only)")
     assert RP._grade_line(dict(thd(-95.0, marginalOff=True), runId="r0003", measurement="thd")).endswith("PASS by 15.0 dB")   # said where it mattered
 
 
@@ -178,7 +178,7 @@ def test_a_recipe_step_marked_marginal_false_is_graded_pass_or_fail_only(ctl, tm
     grades = {g["runId"]: g for g in res["grades"]}
     text = " ".join(" ".join(t[2] for texts, _ in got for t in texts).split())
     assert f"{a} · Graded with a margin (Level & distortion)" in text and "MARGINAL passes by" in text
-    assert "PASS by" in text and "(its recipe step grades pass or fail only)" in text
+    assert "PASS by" in text and "(its sequence step grades pass or fail only)" in text
     assert grades[a]["grade"] == "marginal" and grades[b]["grade"] == "pass" and grades[b]["marginalOff"], grades      # THD+N about −100 dB
     assert ctl.results("thd")["runId"] == b and ctl.results("thd")["verdict"]["marginalOff"] is True      # the page, on show
     assert ctl.run_results(b)["verdict"]["marginalOff"] is True and "marginalOff" not in ctl.run_results(a)["verdict"]
@@ -460,12 +460,12 @@ def test_a_report_groups_runs_under_their_recipe_run_and_lists_a_round_that_coul
     assert res["recipeRuns"] == [q1, r1, r2, r3] and res["pages"] == len(got)
     words = [t[2] for texts, _ in got for t in texts]
     text = " ".join(" ".join(words).split())
-    assert "Recipe runs: 4" in words
+    assert "Sequence runs: 4" in words
     assert f"“Report levels amp” at each entry of “Measurement level” in turn · {x['series']}: 3 rounds, 2 ran through, 1 couldn't run through" in text
     assert failed["state"] == "failed" and failed["note"].startswith("2 of 2 steps couldn't run: Step 1, Gain and distortion at 20 W: ")
     assert f"Round 3 of 3 · at 20 W · {r3}: ⚠ couldn't run: " in text and "20 W into 8 Ω" in text      # the round's line carries its reason
     e1 = x["rr"][q1]
-    assert "Runs not from a recipe" in words and f"“Report levels amp” · at 0.5 W · {q1}: ran through, {e1['passed']} passed, {e1['failed']} failed" in text
+    assert "Runs not from a sequence" in words and f"“Report levels amp” · at 0.5 W · {q1}: ran through, {e1['passed']} passed, {e1['failed']} failed" in text
     # the contents: each recipe run, its runs under it; the series, its rounds that kept runs, theirs under them
     contents = next(texts for texts, _ in got if any(t[2] == "Contents" for t in texts))
     entries = [t[2].strip() for t in contents if t[5] != "right" and t[2] != "Contents"]
@@ -514,11 +514,11 @@ def test_a_report_of_one_recipe_run_or_of_a_series(ctl, tmp_path):
     assert whole["runs"] == [s["runId"] for q in (r1, r2) for s in x["rr"][q]["steps"]] and whole["recipeRuns"] == [r1, r2, r3]
     assert RP.make_report(ctl, "csv", recipe_run=q1)["runs"] == x["single"]["runIds"]
     for kw, status, code, words in ((dict(recipe_run=r3), 409, "nothing_to_report", f"{r3} kept no runs: it couldn't run: "),
-                                    (dict(recipe_run="q0099"), 404, "no_such_recipe_run", "No recipe run q0099"),
+                                    (dict(recipe_run="q0099"), 404, "no_such_recipe_run", "No sequence run q0099"),
                                     (dict(series="j0099"), 404, "no_such_series", "No series j0099"),
                                     (dict(series=x["series"], scope="all"), 400, "bad_request", "one way"),
                                     (dict(recipe_run=r1, run_ids=["r0001"]), 400, "bad_request", "one way"),
-                                    (dict(recipe_run=3), 400, "bad_request", "recipeRun is a recipe run's id")):
+                                    (dict(recipe_run=3), 400, "bad_request", "recipeRun is a sequence run's id")):
         with pytest.raises(ApiError) as e:
             RP.make_report(ctl, "csv", **kw)
         assert (e.value.status, e.value.code) == (status, code) and words in e.value.message, (kw, e.value.message)
@@ -582,9 +582,9 @@ def test_series_are_told_apart_and_their_rounds_worded_from_the_records_alone():
     ref = {"run": "q0001", "id": "amp", "name": "Amp", "step": 0, "stepName": "Gain at 1 W", "pass": 0, "level": "1 W"}
     gone = RP._stand_in(ref, rr[4:])                                       # older than the oldest kept: it went with the cut
     assert RP._recipe_title(gone) == "“Amp” · round 1 · at 1 W"
-    assert RP._outcome(gone) == "no longer kept in the project (the newest 200 recipe runs are kept)"
+    assert RP._outcome(gone) == "no longer kept in the project (the newest 200 sequence runs are kept)"
     for kept in (rr, []):                                                   # any other id the project hasn't: not said to be cut
-        assert RP._outcome(RP._stand_in(ref, kept)) == "not among the project's kept recipe runs"
+        assert RP._outcome(RP._stand_in(ref, kept)) == "not among the project's kept sequence runs"
 
 
 def test_a_round_that_went_on_past_a_step_that_couldn_t_run_counts_as_done_with_its_steps_that_ran_and_says_why():
@@ -662,7 +662,7 @@ def test_a_report_made_while_a_recipe_runs_names_its_recipe_run_in_progress(ctl,
     q = j["recipe"]["run"]
     assert ctl.recipe_runs() == [] and len(ctl.session.runs) == 1
     res, words, text = summary(scope="all")
-    assert res["recipeRuns"] == [q] and "Recipe runs: 1, still in progress" in words
+    assert res["recipeRuns"] == [q] and "Sequence runs: 1, still in progress" in words
     assert f"“Live levels” · at 0.2 V · {q}: in progress, waiting at step 2 of 2: " in text and "so far" in text
     assert "no longer kept" not in text and "not among" not in text
     assert any(w.startswith(f"{q} · started ") and "in progress, waiting at step 2 of 2" in w for w in words)    # the band
@@ -675,7 +675,7 @@ def test_a_report_made_while_a_recipe_runs_names_its_recipe_run_in_progress(ctl,
     first, now = [e["id"] for e in ctl.recipe_runs() if e.get("job") == j["id"]], j["recipe"]["run"]
     assert len(first) == 1 and now not in first
     res, words, text = summary(scope="all")
-    assert res["recipeRuns"] == [q, first[0], now] and "Recipe runs: 3, one of them still in progress" in words
+    assert res["recipeRuns"] == [q, first[0], now] and "Sequence runs: 3, one of them still in progress" in words
     assert f"“Live levels” at each entry of “Measurement level” in turn · {j['id']}: 2 of 3 rounds, 1 ran through, 1 in progress" in text
     assert f"Round 2 of 3 · at 0.2 V · {now}: in progress, waiting at step 2 of 2: " in text
     assert "no longer kept" not in text and "not among" not in text
@@ -709,8 +709,8 @@ def test_the_summary_lists_the_runs_not_from_a_recipe_once_after_the_recipe_runs
     b = through(ctl, ctl.run("thd"))["runIds"][-1]
     _, got = pages(monkeypatch, ctl, "pdf", scope="all")
     words = [t[2] for texts, _ in got for t in texts]
-    assert words.count("Runs not from a recipe") == 1
-    k = words.index("Runs not from a recipe")
+    assert words.count("Runs not from a sequence") == 1
+    k = words.index("Runs not from a sequence")
     assert any(w.startswith(f"“One look” · {q}:") for w in words[:k])
     end = next(i for i, w in enumerate(words) if w.startswith("Against the limits"))
     assert [w.split()[0] for w in words[k + 1:end] if re.match(r"r\d{4} · ", w)] == [a, b]

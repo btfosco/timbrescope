@@ -545,8 +545,8 @@ def _route_sample(pattern: str) -> str:
 # Bodies the window builds where this reading of its code can't follow them, and what they hold.
 WINDOW_BODIES_BY_HAND = {
     ("main.js", "v"): "setView(v): every caller passes {page}",
-    ("creator.js", "C.body(c)"): "the recipe draft (asDraft: the recipe as read, the app's own fields taken off)",
-    ("creator.js", "Object.assign(C.body(c), { ifExists: how })"): "the recipe draft, and ifExists",
+    ("creator.js", "C.body(c)"): "the sequence draft (asDraft: the sequence as read, the app's own fields taken off)",
+    ("creator.js", "Object.assign(C.body(c), { ifExists: how })"): "the sequence draft, and ifExists",
     ("selftest.js", "body"): "outside(body): {measurement, show} as a script would send",
     ("selftest.js", "patch"): "settings(patch): a shard's setup, settings groups as PATCH /settings takes them",
     ("main.js", "p"): "partsNow(): a copy of the state's parts, {loads, dividers}",

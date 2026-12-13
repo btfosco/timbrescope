@@ -16,7 +16,7 @@ from app import settings as ST
 
 RAW = {r["id"]: r for r in canned.load()}
 A_MERGED = "timesRate" in getattr(RC, "RELATIVE_TOKENS", ())       # the recipe model that reads level tokens (package A)
-NOT_YET = "until package A is merged: the recipe model that binds and resolves level tokens"
+NOT_YET = "until package A is merged: the sequence model that binds and resolves level tokens"
 
 # Each kind's levels: (default, the choices in order, the unit of a value of one's own).
 EXPECTED = {
@@ -704,7 +704,7 @@ def test_the_level_module_s_messages_name_what_the_person_reads():
     same = lambda o: {"level": {"label": "Measurement level", "default": "s", "choices": [{"id": "s", "label": "The same", "same": o, "keep": "V", "at": 8}]}}   # noqa: E731
     with pytest.raises(LV.LevelError, match="same names this level itself"):
         LV.check(same("level"))
-    with pytest.raises(LV.LevelError, match="same names 'nope', and the recipe has no level of that name"):
+    with pytest.raises(LV.LevelError, match="same names 'nope', and the sequence has no level of that name"):
         LV.check(same("nope"))
     with pytest.raises(LV.LevelError, match="level “Measurement level”: an input level is a voltage .*the entry “1 W” is a power"):
         LV.check({"level": dict(lv["level"], side="input")})
@@ -721,9 +721,9 @@ def test_a_step_is_named_once_where_a_level_s_side_is_said():
 def test_placeholders_that_name_no_level_and_texts_that_aren_t_text_are_refused():
     lv = volts()
     base = one_step("thd", "outV", {"level": "V"}, lv)
-    for change, field, why in (({"steps": [dict(base["steps"][0], name="At {levle}")]}, "name", "step 1: its name has {levle}, and the recipe has no level of that name: {level}"),
+    for change, field, why in (({"steps": [dict(base["steps"][0], name="At {levle}")]}, "name", "step 1: its name has {levle}, and the sequence has no level of that name: {level}"),
                                ({"steps": [dict(base["steps"][0], note="Volts at {level}")]}, "note", "step 1: the reading asked for has {level}, and it isn't filled in there"),
-                               ({"about": "At {nope}"}, "about", "about has {nope}, and the recipe has no level of that name"),
+                               ({"about": "At {nope}"}, "about", "about has {nope}, and the sequence has no level of that name"),
                                ({"levels": None, "steps": [{"meas": "thd", "name": "At {level}"}]}, "name", "it has no levels"),
                                ({"about": {"level": "V"}}, "about", "about is text"), ({"name": {"x": 1}}, "name", "name is text"),
                                ({"needs": 5}, "needs", "needs is text"), ({"steps": [dict(base["steps"][0], ask=["x"])]}, "ask", "is text"),
@@ -731,7 +731,7 @@ def test_placeholders_that_name_no_level_and_texts_that_aren_t_text_are_refused(
         with pytest.raises(RC.RecipeError) as e:
             RC.check(dict(base, **change))
         assert why in str(e.value) and e.value.field == field, (change, str(e.value))
-    long = "A recipe with a very long name " * 10
+    long = "A sequence with a very long name " * 10
     cut = RC.check(dict(base, name=long, steps=[dict(base["steps"][0], name=long)]))
     assert len(cut["name"]) <= 80 and long.startswith(cut["name"]) and long[len(cut["name"])] == " " and cut["steps"][0]["name"] == cut["name"]
 
@@ -903,7 +903,7 @@ def test_a_level_token_with_no_effect_as_the_step_sets_it_is_refused():
     lv = volts(0.5)
     with pytest.raises(RC.RecipeError) as e:
         RC.check({"name": "x", "levels": lv, "steps": [{"meas": "thd", "settings": {"thd": {"drive": "Output volts", "level": {"level": "dBV"}}}}]})
-    assert str(e.value) == ("step 1: thd.level (" + ST.SCHEMA["thd"]["level"].label + ") follows the recipe's level, but has no effect as the step "
+    assert str(e.value) == ("step 1: thd.level (" + ST.SCHEMA["thd"]["level"].label + ") follows the sequence's level, but has no effect as the step "
                             "sets it: Level control is “Output volts” (it takes effect with “Generator”)") and e.value.step == 0
     with pytest.raises(RC.RecipeError, match="Level control is “Generator” \\(it takes effect with “Output volts”\\)"):
         RC.check(one_step("thd", "outV", {"level": "V"}, lv, base="defaults"))         # the app's defaults: Generator

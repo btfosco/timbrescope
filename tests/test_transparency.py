@@ -38,10 +38,10 @@ ALLOWED = {
 # new: the DAC recipes of the DAC measurement design (specification 12.5, the owner's decisions of 22 Nov 2026): no recipe
 # of before is changed by them, and the fixtures stay as fd63fee gave them
 for _rid in DAC_IDS:
-    ALLOWED[(_rid, "*")] = "new: a built-in DAC recipe (specification 12.5), none of before changed by it"
+    ALLOWED[(_rid, "*")] = "new: a built-in DAC sequence (specification 12.5), none of before changed by it"
 # the audit of 16 Nov 2026: the line stages' second load named and their input-overload prompt worded for a step that
 # stopped at the ceiling (W-16); the analyzer's About with the minus sign the window prints (L-F36)
-LINE_STAGE = "the line-stage recipe worded for a line stage (audit of 16 Nov 2026, W-16)"
+LINE_STAGE = "the line-stage sequence worded for a line stage (audit of 16 Nov 2026, W-16)"
 for _rid in ("line-valve", "line-solid"):
     ALLOWED[(_rid, "needs")] = LINE_STAGE
     ALLOWED[(_rid, "steps[6].ask")] = LINE_STAGE
@@ -92,7 +92,7 @@ for _rid, _i in (("amp-solid", 6), ("amp-valve", 8)):
 # it, so each step pins, at the app's default, every setting another built-in leaves on the page: Check the analyzer's
 # noise grade and its response's target; the device recipes' range floors, outputs' noise, settling and release; the
 # response's target and sweeps everywhere but the phono recipes, which set their own
-PINNED = "pinned at the default, so a step reads the same whichever built-in recipe ran before (audit of 18 Nov 2026, recipes2-1, 2, 17)"
+PINNED = "pinned at the default, so a step reads the same whichever built-in sequence ran before (audit of 18 Nov 2026, recipes2-1, 2, 17)"
 _NOISE = ("floors", "outputs", "settleTime")
 for _path in ("steps[0].settings.noise.grade", "steps[0].settings.noise.input", "steps[0].settings.noise.snrRef",
               "steps[2].settings.fr.sweeps", "steps[2].settings.fr.target"):
@@ -170,6 +170,18 @@ for _rid in ("line-valve", "line-solid", "amp-valve", "amp-solid", "headphone-va
 for _rid in ("phono-valve", "phono-solid", "phono-valve-mc", "phono-solid-mc"):
     ALLOWED[(_rid, "steps[1].ask")] = STEPPED
     ALLOWED[(_rid, "steps[2].ask")] = STEPPED
+
+
+# the program's terminology, part 1 (docs/terminology.md, the owner's decision of 12 December 2026): words only, no
+# measurement or setting moved: the IMD page's step named by its page's new name, the phono stages' Needs naming
+# External attenuation (was Attenuator after the outputs) and the sequence beside them (recipes are sequences)
+TERMS = "words only: the program's terminology, part 1 (docs/terminology.md, 12 December 2026)"
+ALLOWED[("amp-valve", "steps[9].name")] = TERMS
+ALLOWED[("amp-solid", "steps[7].name")] = TERMS
+for _rid in ("phono-valve", "phono-solid", "phono-valve-mc", "phono-solid-mc"):
+    ALLOWED[(_rid, "needs")] = TERMS
+for _rid in ("phono-valve", "phono-solid"):
+    ALLOWED[(_rid, "about")] = TERMS
 
 
 def test_each_canned_file_at_its_default_level_is_the_recipe_it_was():
@@ -270,7 +282,7 @@ def test_the_defaults_are_what_they_were():
 ATTRS = ("kind", "type", "choices", "default", "min", "max", "unit")
 SCHEMA_ALLOWED = {
     ("session", "kind"): ({"type": "text"}, {"choices"},
-                          "type enum, now text, no choices: any recipe's id is accepted now that the user's recipes are files (DESIGN 6.4)"),
+                          "type enum, now text, no choices: any sequence's id is accepted now that the user's sequences are files (DESIGN 6.4)"),
     ("session", "ratedUnit"): ({"choices": ["W", "V", "mW"]}, set(),
                                "mW added after W and V: a headphone amplifier's rating, the unit following the kind of device (decision W-36)"),
     ("analyzer", "demoDevice"): ({"choices": ["Loopback", "Line stage", "Push-pull amp", "Single-ended amp", "Feedback loop", "Loudspeaker driver"]}, set(),

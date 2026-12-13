@@ -244,10 +244,10 @@ def test_import_and_export_paths_are_full_text_paths_and_their_refusals_say_why(
     c, ctl, tmp, _ = app
     (tmp / "adir").mkdir()
     os.mkfifo(tmp / "fifo.json")
-    for path, words in ((str(tmp / "adir"), f"Couldn't read a recipe from {tmp / 'adir'}: it is a folder, not a file."),
-                        ("/dev/zero", "Couldn't read a recipe from /dev/zero: it isn't a file."),
-                        (str(tmp / "fifo.json"), f"Couldn't read a recipe from {tmp / 'fifo.json'}: it isn't a file."),
-                        (str(tmp / "missing.json"), f"Couldn't read a recipe from {tmp / 'missing.json'}: there is no file there."),
+    for path, words in ((str(tmp / "adir"), f"Couldn't read a sequence from {tmp / 'adir'}: it is a folder, not a file."),
+                        ("/dev/zero", "Couldn't read a sequence from /dev/zero: it isn't a file."),
+                        (str(tmp / "fifo.json"), f"Couldn't read a sequence from {tmp / 'fifo.json'}: it isn't a file."),
+                        (str(tmp / "missing.json"), f"Couldn't read a sequence from {tmp / 'missing.json'}: there is no file there."),
                         (5, "as text"), (["a"], "as text"), ("", "as text"), (None, "as text"), ("x.json", "x.json isn't one")):
         e = refused(c.request, "POST", "/api/v1/recipes/import", {"path": path})
         assert (e.status, e.code) == (400, "bad_file") and words in e.message, (path, e.message)
@@ -701,13 +701,13 @@ def test_a_link_that_isnt_one_of_your_recipes_is_replaced_never_written_through(
     folder = Path(ctl.recipe_folder())
     other = tmp / "elsewhere" / "settings.json"
     other.parent.mkdir()
-    other.write_text('{"not": "a recipe", "keep": "me"}')
+    other.write_text('{"not": "a sequence", "keep": "me"}')
     os.symlink(other, folder / "notes.json")
     assert any(u["file"] == "notes.json" for u in c.state()["recipeUnreadable"])
     clash = c.check_recipe({"name": "Notes", "steps": [{"meas": "thd"}]})["clash"]
     assert clash["by"] == "file" and clash["file"] == "notes.json" and clash.get("error")
     assert c.save_recipe({"name": "Notes", "steps": [{"meas": "thd"}]}, if_exists="replace")["id"] == "notes"
-    assert other.read_text() == '{"not": "a recipe", "keep": "me"}'                    # the outside file untouched
+    assert other.read_text() == '{"not": "a sequence", "keep": "me"}'                    # the outside file untouched
     assert not (folder / "notes.json").is_symlink() and json.loads((folder / "notes.json").read_text())["name"] == "Notes"
     assert ((folder / "notes.json").stat().st_mode & 0o777) == 0o644
     marked = next(p for p in sorted(folder.iterdir()) if p.is_file() and not p.is_symlink() and '"builtin": true' in p.read_text())

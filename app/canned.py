@@ -32,7 +32,7 @@ def load() -> List[dict]:
         for p in files():
             d = jsonin.loads(p.read_text(encoding="utf-8"))
             if not isinstance(d, dict) or d.get("format") != FORMAT or d.get("builtin") is not True:
-                raise ValueError(f"{p.name} isn't a built-in recipe file")
+                raise ValueError(f"{p.name} isn't a built-in sequence file")
             for k in FILE_KEYS:
                 d.pop(k, None)
             d["id"] = p.stem

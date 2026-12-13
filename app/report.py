@@ -429,7 +429,7 @@ def _stand_in(ref: dict, rr: List[dict]) -> dict:
     """A recipe run the project has no entry for, from what its run's record says of it. `missing`: "old", one older
     than the oldest the project keeps (it keeps the newest 200, and this one went); "unknown", any other."""
     n, kept = _q_number(ref["run"]), [k for k in (_q_number(x.get("id")) for x in rr) if k is not None]
-    e = {"id": ref["run"], "recipe": ref.get("id"), "name": ref.get("name") or ref.get("id") or "a recipe",
+    e = {"id": ref["run"], "recipe": ref.get("id"), "name": ref.get("name") or ref.get("id") or "a sequence",
          "missing": "old" if n is not None and kept and n < min(kept) else "unknown", "levels": dict(ref.get("levels") or {})}
     if ref.get("pass") is not None:
         e["series"], e["levelText"] = {"index": ref["pass"], "of": None}, ref.get("level")
@@ -482,7 +482,7 @@ def _round_words(e: dict) -> str:
 
 def _recipe_title(e: dict, own_round: bool = True) -> str:
     """A recipe run's heading: '“Line stage” · round 2 of 3 · at 1 V' (a round of a series), '“Line stage” · at 1 V'."""
-    bits = [f"“{e.get('name') or e.get('recipe') or 'a recipe'}”"]
+    bits = [f"“{e.get('name') or e.get('recipe') or 'a sequence'}”"]
     if isinstance(e.get("series"), dict):
         if own_round:
             bits.append(_round_words(e))
@@ -520,9 +520,9 @@ def _outcome(e: dict) -> str:
     and failed are verdicts, couldn't run is not one), 'cancelled (the hookup was withdrawn), 0 passed, 0 failed', or one
     still going: 'in progress, waiting at step 2 of 2: 1 passed, 0 failed so far'."""
     if e.get("missing") == "old":
-        return f"no longer kept in the project (the newest {KEPT} recipe runs are kept)"
+        return f"no longer kept in the project (the newest {KEPT} sequence runs are kept)"
     if e.get("missing"):
-        return "not among the project's kept recipe runs"
+        return "not among the project's kept sequence runs"
     if e.get("live"):
         at = e.get("at") or {}
         where = f", {'waiting at' if e.get('state') == 'waiting' else 'at'} step {int(at.get('index') or 0) + 1} of {at['of']}" if at.get("of") else ""
@@ -575,7 +575,7 @@ def _outcome_sentence(e: dict) -> str:
 
 def _series_title(rounds: List[dict], label: str) -> str:
     """A series' heading: '“Line stage” at each entry of “Measurement level” in turn'."""
-    return f"“{rounds[0].get('name') or rounds[0].get('recipe') or 'a recipe'}” at each entry of “{label}” in turn"
+    return f"“{rounds[0].get('name') or rounds[0].get('recipe') or 'a sequence'}” at each entry of “{label}” in turn"
 
 
 def _round_kind(e: dict) -> str:
@@ -869,7 +869,7 @@ def _write_series_csv(path: Path, tables: List[tuple]) -> None:
                 w.writerow([row["step"], row["name"], row["figure"]] + [v for cell in row["cells"] for v in (cell["text"], cell["grade"], cell["runId"] or "")],
                            typed=(row["name"],))
             w.writerow([])
-            w.writerow(["round", "level", "recipe run", "outcome"])
+            w.writerow(["round", "level", "sequence run", "outcome"])
             for c in t["rounds"]:
                 w.writerow([c["round"], c["level"], c["id"], c["outcome"]])
             if t["notes"]:
@@ -960,20 +960,20 @@ def _scoped(ctl, rr: List[dict], recipe_run: Optional[str], series: Optional[str
     if recipe_run is not None:
         e = next((x for x in rr if x.get("id") == recipe_run), None)
         if e is None:
-            raise ApiError(404, "no_such_recipe_run", f"No recipe run {recipe_run} in this project: GET /api/v1/recipe-runs lists them.")
+            raise ApiError(404, "no_such_recipe_run", f"No sequence run {recipe_run} in this project: GET /api/v1/recipe-runs lists them.")
         wanted, what = [e], recipe_run
     else:
         groups = [g for g in _series_groups(rr) if g[0].get("job") == series]
         if len(groups) > 1:
             raise ApiError(409, "ambiguous_series", f"{series} names {len(groups)} series in this project (its job id was used again "
-                           "after a restart, before ids were kept across launches): report one of their recipe runs with recipeRun ("
+                           "after a restart, before ids were kept across launches): report one of their sequence runs with recipeRun ("
                            + "; ".join(", ".join(e["id"] for e in g) for g in groups) + ").")
         if not groups:
             single = [x.get("id") for x in rr if x.get("job") == series]
             if single:                                 # the job of a recipe run on its own: not taken for a series
-                raise ApiError(404, "no_such_series", f"{series} is not a run at every level in turn: it ran the recipe run "
+                raise ApiError(404, "no_such_series", f"{series} is not a run at every level in turn: it ran the sequence run "
                                f"{', '.join(single)} on its own. Report it with recipeRun \"{single[-1]}\".")
-            raise ApiError(404, "no_such_series", f"No series {series} in this project: a series is named by its recipe runs' job "
+            raise ApiError(404, "no_such_series", f"No series {series} in this project: a series is named by its sequence runs' job "
                            "(GET /api/v1/recipe-runs lists them).")
         wanted, what = groups[0], f"the series {series}"
     qs = {x.get("id") for x in wanted}
@@ -1015,19 +1015,19 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
     if len(named) > 1:
         raise ApiError(400, "bad_request", f"Name the runs to report one way: {' or '.join(named)}, not more than one.")
     if scope is not None and scope not in SCOPES:
-        raise ApiError(400, "bad_scope", "scope is shown, latest or all (one recipe run: recipeRun; a series: series)")
+        raise ApiError(400, "bad_scope", "scope is shown, latest or all (one sequence run: recipeRun; a series: series)")
     if recipe_run is not None and (not isinstance(recipe_run, str) or not recipe_run.strip()):
-        raise ApiError(400, "bad_request", "recipeRun is a recipe run's id, such as \"q0003\" (GET /api/v1/recipe-runs lists them).")
+        raise ApiError(400, "bad_request", "recipeRun is a sequence run's id, such as \"q0003\" (GET /api/v1/recipe-runs lists them).")
     if series is not None and (not isinstance(series, str) or not series.strip()):
         raise ApiError(400, "bad_request", "series is the job id a run at every level in turn kept its rounds under, such as \"j0004\" "
-                       "(a recipe run's job).")
+                       "(a sequence run's job).")
     if theme not in ("light", "bw"):
         raise ApiError(400, "bad_theme", "theme is light or bw")
     if analysis is not None and analysis not in ANALYSES:
         raise ApiError(400, "bad_analysis", 'analysis is "now" (as the window shows each run) or "measured" (as each run was made).')
     if analysis == "now" and (recipe_run is not None or series is not None):
-        raise ApiError(400, "bad_analysis", "A recipe run's or a series' report gives its runs as measured: each step was graded "
-                       'against its recipe\'s own limits. Leave analysis out, or give "measured".')
+        raise ApiError(400, "bad_analysis", "A sequence run's or a series' report gives its runs as measured: each step was graded "
+                       'against its sequence\'s own limits. Leave analysis out, or give "measured".')
     how = analysis or ("measured" if recipe_run is not None or series is not None else "now")
     sec = dict(DEFAULT_SECTIONS)
     for k, v in (sections or {}).items():
@@ -1487,7 +1487,7 @@ def _grade_line(g: dict, head: Optional[str] = None, margin_db: float = MARGIN_D
     if g["grade"] == "pass" and g.get("tight") and (g.get("used") or 0) > TOLERANCE_USED:
         why.append(f"a tolerance under ±{LM.TOLERANCE_FLOOR:g} dB isn't graded marginal")
     if g["grade"] == "pass" and g.get("marginalOff") and _close(g.get("used"), bool(g.get("tight")), g.get("byDb"), g.get("curveUsed"), margin_db):
-        why.append("its recipe step grades pass or fail only")
+        why.append("its sequence step grades pass or fail only")
     failed = [_failed_words(x, g) for x in g.get("failed") or []]
     more = (" (failed: " + ", ".join(failed) + ")") if failed else ""
     kept = "" if g.get("limit") is None or not g.get("values") else (       # the room its own limit kept, where it passed
@@ -1569,7 +1569,7 @@ def _write(book, job: dict, toc_in: Optional[list]) -> list:
         if kept:                                       # counted as the Recipes page counts them: each round a recipe run
             going = any(e.get("live") for b in blocks for e in (b["rounds"] if b["kind"] == "series" else
                                                                 [b["entry"]] if b["kind"] == "recipe" else []))
-            lines.append(f"Recipe runs: {len(kept)}" + ("" if not going else ", still in progress" if len(kept) == 1 else ", one of them still in progress"))
+            lines.append(f"Sequence runs: {len(kept)}" + ("" if not going else ", still in progress" if len(kept) == 1 else ", one of them still in progress"))
 
         def run_line(rec, pad=""):
             v = rec.get("verdict")
@@ -1600,7 +1600,7 @@ def _write(book, job: dict, toc_in: Optional[list]) -> list:
                 lines += [run_line(rec, "      ") for rec in b["recs"]]
         loose = [b["rec"] for b in blocks if b["kind"] == "run"]
         if loose and kept:
-            lines.append("**Runs not from a recipe")
+            lines.append("**Runs not from a sequence")
         lines += [run_line(rec) for rec in loose]
         lines.append(None)
     if sec["grades"] and job["grades"] and not single:

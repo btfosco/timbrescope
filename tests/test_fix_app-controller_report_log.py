@@ -33,8 +33,8 @@ def test_the_login_a_recipe_s_hookup_lines_repeat_is_left_out(ctl, monkeypatch):
     assert who == LOGIN
     # continue_job's line, then the hookup lines a recipe's Continue confirms (the wiring, a load, a DAC format family)
     ctl._log("job", f"Continued by {who} ({how}): Connect the 4 ohm load. Then Continue.", by=who)
-    ctl._log("hookup", f"Load changed to 4 ohm during A recipe: confirmed by Continue ({who})")
-    ctl._log("hookup", f"Wiring changed during A recipe, for step 2 (the inputs' wiring, from balanced to unbalanced): "
+    ctl._log("hookup", f"Load changed to 4 ohm during A sequence: confirmed by Continue ({who})")
+    ctl._log("hookup", f"Wiring changed during A sequence, for step 2 (the inputs' wiring, from balanced to unbalanced): "
                        f"confirmed by Continue ({who})")
     text = _text(monkeypatch, ctl, rid)
     assert "Project log" in text and "confirmed by Continue" in text
@@ -66,5 +66,5 @@ def test_two_paths_in_a_line_keep_the_words_between_them():
 def test_a_recipe_name_holding_noted_does_not_carry_its_export_folder(tmp_path):
     dest = tmp_path / FOLDER / "r.json"
     got = RP._log_line({"at": "2026-11-24T10:00:00", "kind": "app",
-                        "text": f"Exported the recipe “Hum Noted: mains” to {dest}"})
+                        "text": f"Exported the sequence “Hum Noted: mains” to {dest}"})
     assert FOLDER not in got and str(tmp_path) not in got and got.endswith("to …/r.json"), got

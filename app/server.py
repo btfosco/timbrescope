@@ -378,7 +378,7 @@ class Handler(BaseHTTPRequestHandler):
     def patch_settings(self):
         self._json(200, self.ctl.patch_settings(self._body()))
 
-    @route("POST", r"/api/v1/settings/revert", "Put one measurement's settings back to those of the run on show: {measurement, kind: 'run' (what waits for the next run) | 'applied' (the analysis settings) | 'all' (every change but a recipe step's)}, or {measurement, group, key}: that one setting.")
+    @route("POST", r"/api/v1/settings/revert", "Put one measurement's settings back to those of the run on show: {measurement, kind: 'run' (what waits for the next run) | 'applied' (the analysis settings) | 'all' (every change but a sequence step's)}, or {measurement, group, key}: that one setting.")
     def post_revert(self):
         b = self._body()
         self._json(200, self.ctl.revert(b.get("measurement", ""), b.get("kind", ""), b.get("group", ""), b.get("key", "")))
@@ -422,7 +422,7 @@ class Handler(BaseHTTPRequestHandler):
         body = self._body()
         self._json(202, self.ctl.repeat(body.get("measurement", ""), body.get("show")))
 
-    @route("POST", r"/api/v1/sequence", "Run several measurements one after the other as one job, each as its page is set: {measurements: [...], show?: bool}. Returns the job. The window goes to each measurement as its turn comes unless show is false. (Steps with settings, loads and questions of their own: a recipe.)")
+    @route("POST", r"/api/v1/sequence", "Run several measurements one after the other as one job, each as its page is set: {measurements: [...], show?: bool}. Returns the job. The window goes to each measurement as its turn comes unless show is false. (Steps with settings, loads and questions of their own: a sequence.)")
     def post_sequence(self):
         body = self._body()
         self._json(202, self.ctl.run_sequence(body.get("measurements"), body.get("show")))
@@ -443,32 +443,32 @@ class Handler(BaseHTTPRequestHandler):
     def post_job_cancel(self, jid):
         self._json(200, self.ctl.cancel_job(jid))
 
-    @route("GET", r"/api/v1/recipes", "Every recipe: the built-in ones, your own, and what is planned (kind planned: not to be run), each at its default levels; folder: the recipe folder; unreadable: [{file, error}], the files in it that can't be read as recipes.")
+    @route("GET", r"/api/v1/recipes", "Every sequence: the built-in ones, your own, and what is planned (kind planned: not to be run), each at its default levels; folder: the sequence folder; unreadable: [{file, error}], the files in it that can't be read as sequences.")
     def get_recipes(self):
         recipes, unreadable = self.ctl._recipe_listing()
         self._json(200, {"recipes": recipes, "folder": self.ctl.recipe_folder(), "unreadable": unreadable})
 
-    @route("POST", r"/api/v1/recipes", "Keep a recipe of your own, as a file in the recipe folder: {name, about?, needs?, before? (what to know or set before it starts: shown on the Run sheet, never a stop), device?, session?, levels?, every?, everyFormat?, steps: [{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, note?, limit?, onFail?, base?, series?, switch?}], from?, ifExists?: rename (the default: the first free id) | refuse (409 recipe_exists when the name is taken) | replace}. A recipe as GET gives it may be sent back as it is: the fields that are the app's own (id, kind, file, order, made, changed, format, version, builtin, picks, levelText, aboutTpl, needsTpl, beforeTpl) are taken and ignored.")
+    @route("POST", r"/api/v1/recipes", "Keep a sequence of your own, as a file in the sequence folder: {name, about?, needs?, before? (what to know or set before it starts: shown on the Run sheet, never a stop), device?, session?, levels?, every?, everyFormat?, steps: [{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, note?, limit?, onFail?, base?, series?, switch?}], from?, ifExists?: rename (the default: the first free id) | refuse (409 recipe_exists when the name is taken) | replace}. A sequence as GET gives it may be sent back as it is: the fields that are the app's own (id, kind, file, order, made, changed, format, version, builtin, picks, levelText, aboutTpl, needsTpl, beforeTpl) are taken and ignored.")
     def post_recipes(self):
         b = self._body()
         self._json(200, self.ctl.save_recipe(b, if_exists=b.get("ifExists")))
 
-    @route("POST", r"/api/v1/recipes/check", "Check a recipe without keeping it: {recipe, original?: an id or a recipe, editing?: the id being edited, levels?: {level: choice}} -> {ok, problem, problems, id, file, clash, changes, steps, picks, levelText, worked, text}. Needs no project.")
+    @route("POST", r"/api/v1/recipes/check", "Check a sequence without keeping it: {recipe, original?: an id or a sequence, editing?: the id being edited, levels?: {level: choice}} -> {ok, problem, problems, id, file, clash, changes, steps, picks, levelText, worked, text}. Needs no project.")
     def post_recipe_check(self):
         b = self._body()
         out = self.ctl.check_recipe(b.get("recipe"), b.get("original"), b.get("editing"), b.get("levels"))
         unknown = [k for k in b["recipe"] if k not in RECIPE_BODY] if isinstance(b.get("recipe"), dict) else []
         if unknown:                                  # what saving it would refuse first (POST and PUT /recipes take these fields only)
             out = dict(out, ok=False, problem={"step": None, "field": unknown[0],
-                                               "message": unknown_fields_words("A recipe", unknown, RECIPE_BODY, "")})
+                                               "message": unknown_fields_words("A sequence", unknown, RECIPE_BODY, "")})
         self._json(200, out)
 
-    @route("POST", r"/api/v1/recipes/import", "Read a recipe file in as one of your own: {path, ifExists?: refuse (the default) | replace | rename, save?: true}. With save false, only read: {recipe, id, file, clash}. name is not taken (the recipe keeps the name its file gives) and is ignored.")
+    @route("POST", r"/api/v1/recipes/import", "Read a sequence file in as one of your own: {path, ifExists?: refuse (the default) | replace | rename, save?: true}. With save false, only read: {recipe, id, file, clash}. name is not taken (the sequence keeps the name its file gives) and is ignored.")
     def post_recipe_import(self):
         b = self._body()
         self._json(200, self.ctl.import_recipe(b.get("path"), b.get("ifExists"), b.get("save", True) is not False))
 
-    @route("GET", r"/api/v1/recipe-runs", "The open project's runs of recipes, oldest first: which recipe, when, how it ended, each step's outcome.")
+    @route("GET", r"/api/v1/recipe-runs", "The open project's runs of sequences, oldest first: which sequence, when, how it ended, each step's outcome.")
     def get_recipe_runs(self):
         self._json(200, {"recipeRuns": self.ctl.recipe_runs()})
 
@@ -577,39 +577,39 @@ class Handler(BaseHTTPRequestHandler):
     def post_dac_signal(self):
         self._json(200, self.ctl.dac_signal(self._body().get("spec")))
 
-    @route("GET", r"/api/v1/recipes/([A-Za-z0-9_-]+)", "One recipe, with its steps, at its default levels or ?pick.<level>=<choice id or a number> (pick.level=2v); ?raw=1: as its file has it (levels, tokens and placeholders as written).")
+    @route("GET", r"/api/v1/recipes/([A-Za-z0-9_-]+)", "One sequence, with its steps, at its default levels or ?pick.<level>=<choice id or a number> (pick.level=2v); ?raw=1: as its file has it (levels, tokens and placeholders as written).")
     def get_recipe(self, rid):
         raw = self.query.get("raw", "") not in ("", "0", "false", "no")
         picks = {k[len("pick."):]: v for k, v in self.query.items() if k.startswith("pick.") and len(k) > len("pick.")}
         self._json(200, self.ctl.recipe(rid, raw=raw, levels=None if raw or not picks else picks))
 
-    @route("PUT", r"/api/v1/recipes/([A-Za-z0-9_-]+)", "Replace one of your own recipes: the recipe, as POST /recipes takes it but without ifExists ({name, about?, needs?, before?, device?, session?, levels?, every?, everyFormat?, steps, from?}, and the app's own fields id, kind, file, order, made, changed, format, version, builtin, picks, levelText, aboutTpl, needsTpl, beforeTpl taken and ignored); its id and file stay what they are (a built-in one can't be changed: copy it).")
+    @route("PUT", r"/api/v1/recipes/([A-Za-z0-9_-]+)", "Replace one of your own sequences: the sequence, as POST /recipes takes it but without ifExists ({name, about?, needs?, before?, device?, session?, levels?, every?, everyFormat?, steps, from?}, and the app's own fields id, kind, file, order, made, changed, format, version, builtin, picks, levelText, aboutTpl, needsTpl, beforeTpl taken and ignored); its id and file stay what they are (a built-in one can't be changed: copy it).")
     def put_recipe(self, rid):
         self._json(200, self.ctl.save_recipe(self._body(), rid))
 
-    @route("DELETE", r"/api/v1/recipes/([A-Za-z0-9_-]+)", "Delete one of your own recipes.")
+    @route("DELETE", r"/api/v1/recipes/([A-Za-z0-9_-]+)", "Delete one of your own sequences.")
     def delete_recipe(self, rid):
         self._json(200, self.ctl.delete_recipe(rid))
 
-    @route("POST", r"/api/v1/recipes/([A-Za-z0-9_-]+)/copy", "A copy of any recipe as one of your own, to change: {name?}.")
+    @route("POST", r"/api/v1/recipes/([A-Za-z0-9_-]+)/copy", "A copy of any sequence as one of your own, to change: {name?}.")
     def post_recipe_copy(self, rid):
         self._json(200, self.ctl.copy_recipe(rid, self._body().get("name")))
 
-    @route("GET", r"/api/v1/recipes/([A-Za-z0-9_-]+)/levels", "The levels a recipe runs at in the open project: {id, levels: those the project keeps for it (chosen on its card, only those away from the default), picks: every level's, levelText: their words, every: the level it runs through in turn as its card's tick was left, or null, worked: what each entry from the project comes to, in words, series: what a run at every level would make of it as the project stands, {level, rounds, entries, skipped: [{entry, same, id, sameId}], unmet: [{entry, id}] (entries the project can't give yet: the run is refused until it does)}, or null}. Without a project, its defaults.")
+    @route("GET", r"/api/v1/recipes/([A-Za-z0-9_-]+)/levels", "The levels a sequence runs at in the open project: {id, levels: those the project keeps for it (chosen on its card, only those away from the default), picks: every level's, levelText: their words, every: the level it runs through in turn as its card's tick was left, or null, worked: what each entry from the project comes to, in words, series: what a run at every level would make of it as the project stands, {level, rounds, entries, skipped: [{entry, same, id, sameId}], unmet: [{entry, id}] (entries the project can't give yet: the run is refused until it does)}, or null}. Without a project, its defaults.")
     def get_recipe_levels(self, rid):
         self._json(200, self.ctl.recipe_levels(rid))
 
-    @route("PUT", r"/api/v1/recipes/([A-Za-z0-9_-]+)/levels", "Keep in the open project the levels a recipe is to run at, as chosen on its card: {levels: {level: choice id or a number in its own unit}, every?: a level's name, true or false}; a level not given is back at its default ({} forgets them); every is the card's tick Run at every level in turn, kept until changed (with every sent, levels may be left out). Kept in the project file per recipe id; a run that names no level, or no every, runs at these. Answers as GET.")
+    @route("PUT", r"/api/v1/recipes/([A-Za-z0-9_-]+)/levels", "Keep in the open project the levels a sequence is to run at, as chosen on its card: {levels: {level: choice id or a number in its own unit}, every?: a level's name, true or false}; a level not given is back at its default ({} forgets them); every is the card's tick Run at every level in turn, kept until changed (with every sent, levels may be left out). Kept in the project file per sequence id; a run that names no level, or no every, runs at these. Answers as GET.")
     def put_recipe_levels(self, rid):
         b = self._body()
         self._json(200, self.ctl.set_recipe_levels(rid, b.get("levels"), **({"every": b["every"]} if "every" in b else {})))
 
-    @route("POST", r"/api/v1/recipes/([A-Za-z0-9_-]+)/run", "Run a recipe as one job (202). It waits wherever a step asks something: POST /jobs/{id}/continue. {show?: bool, levels?: {level: choice id or a number}, every?: a level's name or true}: with every, the recipe runs at each entry of that level in turn, a round each, kept as a recipe run of its own (a step that doesn't follow the level runs once; an entry that comes to the same level as one before is left out); left out, every is as the project keeps it for the recipe: the window goes to each step's page unless show is false; a level not given runs at the one the project keeps for the recipe (PUT /recipes/{id}/levels), else at its default.")
+    @route("POST", r"/api/v1/recipes/([A-Za-z0-9_-]+)/run", "Run a sequence as one job (202). It waits wherever a step asks something: POST /jobs/{id}/continue. {show?: bool, levels?: {level: choice id or a number}, every?: a level's name or true}: with every, the sequence runs at each entry of that level in turn, a round each, kept as a sequence run of its own (a step that doesn't follow the level runs once; an entry that comes to the same level as one before is left out); left out, every is as the project keeps it for the sequence: the window goes to each step's page unless show is false; a level not given runs at the one the project keeps for the sequence (PUT /recipes/{id}/levels), else at its default.")
     def post_recipe_run(self, rid):
         b = self._body()
         self._json(202, self.ctl.run_recipe(rid, b.get("show"), b.get("levels"), b.get("every")))
 
-    @route("POST", r"/api/v1/recipes/([A-Za-z0-9_-]+)/export", "Write a recipe out as a file of its own, to post or keep: {path} -> {path, bytes}.")
+    @route("POST", r"/api/v1/recipes/([A-Za-z0-9_-]+)/export", "Write a sequence out as a file of its own, to post or keep: {path} -> {path, bytes}.")
     def post_recipe_export(self, rid):
         self._json(200, self.ctl.export_recipe(rid, self._body().get("path")))
 
@@ -1096,7 +1096,7 @@ class Handler(BaseHTTPRequestHandler):
             roots.append(self.ctl.store.recipe_dir.resolve())
         return any(r == p or r in p.parents for r in roots)
 
-    @route("POST", r"/api/v1/reveal", "Show a file the app made in the Finder: {path} (inside the projects folder, the open project or the recipe folder).")
+    @route("POST", r"/api/v1/reveal", "Show a file the app made in the Finder: {path} (inside the projects folder, the open project or the sequence folder).")
     def post_reveal(self):
         p = Path(str(self._body().get("path", ""))).resolve()
         if not self._allowed(p):
@@ -1243,7 +1243,7 @@ def unknown_fields_words(what: str, unknown, allowed, tail: str = " Nothing was 
     shown = [x for x in allowed if not (recipe and x in RECIPE_READ_BACK)]
     takes = (": it takes " + ", ".join(shown)) if shown else ": it takes no body"
     if len(shown) < len(allowed):
-        takes += " (and the app's own fields a recipe read with GET carries, taken back and ignored)"
+        takes += " (and the app's own fields a sequence read with GET carries, taken back and ignored)"
     return f"{what} doesn't take {names(unknown)}{takes}.{tail}"
 
 

@@ -1154,8 +1154,8 @@ CLI_EPILOG = """examples:
   python -m app.client run thd --wait                 run Level & distortion and wait for it
   python -m app.client readings thd                   its readings as a table
   python -m app.client plot thd --out thd.png         its graph as a picture
-  python -m app.client recipe analyzer --wait         a recipe, start to finish (it stops where a step asks something)
-  python -m app.client recipe line-solid --level level=0.5v   a recipe at another of its levels
+  python -m app.client recipe analyzer --wait         a sequence, start to finish (it stops where a step asks something)
+  python -m app.client recipe line-solid --level level=0.5v   a sequence at another of its levels
 
 Everything prints JSON (readings prints a table). It ends 1 with {"error": {status, code, message}} when the app
 refuses, when it was never started (code no_app) or isn't running now (code unreachable). The app is started with
@@ -1186,7 +1186,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p = sub.add_parser("revert", help="one measurement's settings back to those of the run on show")
     p.add_argument("measurement", help=ms)
     p.add_argument("kind", help="run: what waits for the next run; applied: the analysis settings; all: every change but a "
-                                "recipe step's; or one setting as group.key (thd.freq)")
+                                "sequence step's; or one setting as group.key (thd.freq)")
     sub.add_parser("hookup", help="what the next run plays, and the checks to be true of the bench before it does")
     p = sub.add_parser("confirm", help="confirm the hookup (only after the person at the bench has said it is so)")
     p.add_argument("--by", required=True, help="who confirmed it, and how: kept in the project's log")
@@ -1204,18 +1204,18 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("measurements", nargs="+", choices=list(MEASUREMENTS))
     p.add_argument("--wait", action="store_true", help="wait for the job")
     p.add_argument("--no-show", action="store_true", help="leave the window on the page it shows")
-    sub.add_parser("recipes", help="the recipes: built in, your own, and what is planned")
-    p = sub.add_parser("recipe", help="run a recipe as one job")
-    p.add_argument("id", help="the recipe's id, from recipes (analyzer, quick, line-valve, ...)")
+    sub.add_parser("recipes", help="the sequences: built in, your own, and what is planned")
+    p = sub.add_parser("recipe", help="run a sequence as one job")
+    p.add_argument("id", help="the sequence's id, from sequences (analyzer, quick, line-valve, ...)")
     p.add_argument("--level", action="append", default=[], metavar="NAME=CHOICE",
                    help="a level to run it at, by its name and a choice's id or a number in its own unit (level=2v); as often as it has levels")
     p.add_argument("--wait", action="store_true", help="wait for it (it returns when a step asks something: see continue)")
     p.add_argument("--no-show", action="store_true", help="leave the window on the page it shows")
-    p = sub.add_parser("recipe-import", help="read a recipe file in as one of your own")
-    p.add_argument("path", help="the recipe file (.json)")
-    p.add_argument("--replace", action="store_true", help="write over a recipe of yours of that name (without it, a taken name is refused)")
-    p = sub.add_parser("recipe-export", help="write a recipe out as a file of its own, to post or keep")
-    p.add_argument("id", help="the recipe's id, from recipes")
+    p = sub.add_parser("recipe-import", help="read a sequence file in as one of your own")
+    p.add_argument("path", help="the sequence file (.json)")
+    p.add_argument("--replace", action="store_true", help="write over a sequence of yours of that name (without it, a taken name is refused)")
+    p = sub.add_parser("recipe-export", help="write a sequence out as a file of its own, to post or keep")
+    p.add_argument("id", help="the sequence's id, from sequences")
     p.add_argument("path", help="the file to write (.json)")
     p = sub.add_parser("job", help="a job: state, progress, runs kept, what it asks while it waits")
     p.add_argument("id", help="the job's id, as run printed it (j0001)")
@@ -1229,7 +1229,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p = sub.add_parser("continue", help="a waiting job (a load to swap, a question): carry on, only once the person at the bench has done it")
     p.add_argument("id", help="the job's id")
     p.add_argument("--by", help="who did it, and how they said so (left out: the project's operator, else this computer's user)")
-    p.add_argument("--answer", help="what the job asked to have typed (a recipe's note, a reading taken by hand)")
+    p.add_argument("--answer", help="what the job asked to have typed (a sequence's note, a reading taken by hand)")
     p.add_argument("--choice", help="the id of the choice made, where the prompt offers choices (the job command lists "
                                     "them: check or skip at the characterisation's polarity, finish for readings by hand)")
     p.add_argument("--prompt", type=int, required=True, help="the number of the prompt answered (the job's prompt.n, as the job "

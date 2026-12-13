@@ -191,7 +191,7 @@
       + `<div><button type="button" class="linkish" data-act="creator-plain" data-i="${cr.step}" data-g="${g}" data-k="${k}" title="Put a number in its place: the step then plays it whatever level is chosen">Make it a plain value</button></div></div>`;
   };
   // Beside a level in volts, watts or dBV, in a recipe that has levels: make it follow the level instead
-  const crFollow = (g, k) => { const u = cr.canFollow(g, k); if (!u) return ''; const sd = cr.sideOf ? cr.sideOf(g, k) : null; return `<div><button type="button" class="linkish" data-act="creator-follow" data-i="${cr.step}" data-g="${g}" data-k="${k}" data-unit="${u}" title="The step then plays at the recipe’s measurement level${cr.levelWords ? ', now ' + esc(cr.levelWords) : ''}, as the device’s ${sd === 'input' ? 'input level (the generator)' : 'output level'} in ${esc(u)}: change the level and the step follows">Use the recipe’s level as the ${sd === 'input' ? 'generator level' : 'output level'}${cr.levelWords ? ': ' + esc(QA.lowerFirst(String(cr.levelWords).replace(/\s*\([^()]*(\([^()]*\)[^()]*)*\)\s*$/, ''))) : ''}</button></div>`; };
+  const crFollow = (g, k) => { const u = cr.canFollow(g, k); if (!u) return ''; const sd = cr.sideOf ? cr.sideOf(g, k) : null; return `<div><button type="button" class="linkish" data-act="creator-follow" data-i="${cr.step}" data-g="${g}" data-k="${k}" data-unit="${u}" title="The step then plays at the sequence’s measurement level${cr.levelWords ? ', now ' + esc(cr.levelWords) : ''}, as the device’s ${sd === 'input' ? 'input level (the generator)' : 'output level'} in ${esc(u)}: change the level and the step follows">Use the sequence’s level as the ${sd === 'input' ? 'generator level' : 'output level'}${cr.levelWords ? ': ' + esc(QA.lowerFirst(String(cr.levelWords).replace(/\s*\([^()]*(\([^()]*\)[^()]*)*\)\s*$/, ''))) : ''}</button></div>`; };
   const optV = (o) => (o !== null && typeof o === 'object' ? o.v : o);
   const optL = (o) => (o !== null && typeof o === 'object' ? o.label : String(o));
   // a choice of a setting as it is shown: its own label where the row gives one, else the list of names' (app/ui/terms.json),
@@ -795,7 +795,7 @@
       panel('Power and warm-up', 'dac_power', [R.inp('dac', 'supply', 'Its power supply', '', 'dac_power'), R.inp('dac', 'mainsV', 'Mains voltage', 'V', 'dac_power', +d.mainsV > 0 ? '' : '0: not known.'),
         R.seg('dac', 'computer', 'The computer', choicesOf('dac', 'computer'), 'dac_power'), R.inp('dac', 'warmupMin', 'Warm-up', 'min', 'dac_warmup', 'AES17 asks for the maker’s warm-up, or 5 minutes when none is given. 0 when not stated; recorded as you state it, not timed.'),
         R.inp('dac', 'temperatureC', 'Room temperature', '°C', 'dac_temperature', temperatureHint()[0], temperatureHint()[1])]),
-      panel('Recipes', 'dac_formats', [R.inp('dac', 'formats', 'Formats a recipe repeats over', '', 'dac_formats', d.formats ? 'A recipe that repeats over formats runs once for each.' : 'Empty: the format above alone. For example 44.1k/16, 48k/24, DSD64.')])];
+      panel('Sequences', 'dac_formats', [R.inp('dac', 'formats', 'Formats a sequence repeats over', '', 'dac_formats', d.formats ? 'A sequence that repeats over formats runs once for each.' : 'Empty: the format above alone. For example 44.1k/16, 48k/24, DSD64.')])];
   };
   // the four other pages only a DAC plays: what each measures
   const WHAT_HINTS = {
@@ -1279,10 +1279,10 @@
       // connected, the load on the output, the rated output, its unit and the load it is into are shown, not changed, and
       // the reason is said once, above them
       const runJob = QA.jobActive(QA.S.server.job) && QA.S.server.job.kind === 'recipe' ? QA.S.server.job : null;
-      const heldWhy = runJob ? 'While the recipe ' + ((runJob.recipe || {}).name || '') + ' runs, what’s connected, the load on its output and the rated output stay as its run was checked against: stop it to change them.' : '';
+      const heldWhy = runJob ? 'While the sequence ' + ((runJob.recipe || {}).name || '') + ' runs, what’s connected, the load on its output and the rated output stay as its run was checked against: stop it to change them.' : '';
       // each held field says why where it is too (its tooltip), the reason above being out of view lower down the page;
       // a held field shows its value without the box of one to type in, and a held pulldown likewise (app.css .held)
-      const heldTip = runJob ? esc('Held while the recipe ' + ((runJob.recipe || {}).name || '') + ' runs: its run was checked against it. Stop it to change it.') : '';
+      const heldTip = runJob ? esc('Held while the sequence ' + ((runJob.recipe || {}).name || '') + ' runs: its run was checked against it. Stop it to change it.') : '';
       const held = (html) => (runJob ? html.replace(/<input data-set=/g, `<input disabled aria-disabled="true" title="${heldTip}" data-set=`).replace(/<button type="button" data-set=/g, `<button type="button" disabled aria-disabled="true" title="${heldTip}" data-set=`)
         .replace(/data-act="rated-into"/g, `data-act="rated-into" disabled aria-disabled="true" title="${heldTip}"`).replace(/<select data-part="loads"/g, `<select disabled aria-disabled="true" class="held" title="${heldTip}" data-part="loads"`)
         .replace(/<div class="field /g, `<div title="${heldTip}" class="field held `).replace(/<div class="segs /g, `<div title="${heldTip}" class="segs held `) : html);
@@ -1294,14 +1294,14 @@
       const armed = ui.delArm === info.path;
       // what it is: the same recipes as the welcome screen's pulldown; a kind whose recipe isn't in the folder here is kept, and said
       const RG = QA.recipeGroups(), kindGone = !!s.kind && !QA.recipeOf(s.kind);
-      const kindOpts = [{ v: '', label: 'Manual mode: no recipe' }].concat(kindGone ? [{ v: s.kind, label: s.kind + ' (not in the recipe folder)', disabled: true }] : [],
+      const kindOpts = [{ v: '', label: 'Manual mode: no sequence' }].concat(kindGone ? [{ v: s.kind, label: s.kind + ' (not in the sequence folder)', disabled: true }] : [],
         RG.canned.map((r) => ({ v: r.id, label: r.name, group: 'Built in' })), RG.own.map((r) => ({ v: r.id, label: r.name, group: 'Yours' })));
       return [
         panel('Project', 'project', [R.inp('session', 'name', 'Name', '', 'session_name'), R.inp('session', 'operator', 'Operator', '', 'session_operator'), R.area('session', 'notes', 'Notes', 'session_notes'),
           R.txt('Made', (info.created || '').replace('T', ' ') + ' · ' + info.runs + ' run' + (info.runs === 1 ? '' : 's'), 'var(--text-2)', 'project'),
           R.txt('Kept in', info.path, 'var(--text-3)', 'session_saved'),
           `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Show in Finder', 'reveal', `data-path="${esc(info.path)}"`)}${R.button('Close', 'project-close', 'title="Back to the welcome screen"')}${armed ? R.button('Click again: delete it and its ' + info.runs + ' run' + (info.runs === 1 ? '' : 's'), 'project-delete', '', 'danger') : R.button('Delete…', 'project-delete', 'title="Delete the project folder, runs and all (asks again)"')}</div></div>`]),
-        panel('What’s connected', 'session_dut', [R.sel('session', 'kind', 'What are you testing?', kindOpts, 'session_kind', kindGone ? 'Its recipe isn’t in the recipe folder on this Mac: it comes back when the file does.' : s.kind ? 'Its recipe is put forward on the Recipes page and in the list.' : 'No recipe is put forward.', kindGone ? 'warn' : ''), ...(runJob ? [`<div class="row">${hint(heldWhy, 'warn')}</div>`] : []), held(R.seg('session', 'dut', 'Between the outputs and the inputs', [{ v: 'none', label: 'Loopback' }, { v: 'device', label: 'A device' }, { v: 'jig', label: 'Impedance jig' }], 'session_dut',
+        panel('What’s connected', 'session_dut', [R.sel('session', 'kind', 'What are you testing?', kindOpts, 'session_kind', kindGone ? 'Its sequence isn’t in the sequence folder on this Mac: it comes back when the file does.' : s.kind ? 'Its sequence is put forward on the Test sequences page and in the list.' : 'No sequence is put forward.', kindGone ? 'warn' : ''), ...(runJob ? [`<div class="row">${hint(heldWhy, 'warn')}</div>`] : []), held(R.seg('session', 'dut', 'Between the outputs and the inputs', [{ v: 'none', label: 'Loopback' }, { v: 'device', label: 'A device' }, { v: 'jig', label: 'Impedance jig' }], 'session_dut',
           none ? 'Cables only: ' + cables + '. The readings are the analyzer’s own.' : s.dut === 'jig' ? 'A series resistor and a part to measure: only Impedance plays into it. Wired unbalanced, OUT L only.' : 'Its details go on every run and into the report.'))]
           .concat(none ? [R.txt('Wired as', (c.w.mixed ? 'mixed' : c.w.out) + ', ' + (c.w.outs.length === 2 ? 'both channels' : 'one channel') + ' (Signal path)', 'var(--text-2)', 'wiring'), ceilRow()]
             : s.dut === 'jig' ? [R.inp('session', 'device', 'Part under test', '', 'session_device'), R.inp('session', 'rs', 'Series resistor', 'Ω', 'imp_rs', 'OUT L+ through it to the part; IN L+ before it, IN R+ after it. Choose it near the impedances you want to read.')]
@@ -1313,7 +1313,7 @@
               // A rating in watts with no load to put them into: none named, or none named when a recipe's step connected the
               // one above (ratedLoad -1), which never stands in for it; a button names that one as the rating's, as it does
               // while the rating is into the load named with it and a step left another above (ratedElse)
-              held(R.inp('session', 'rated', 'Rated output', s.ratedUnit === 'V' || s.ratedUnit === 'mW' ? s.ratedUnit : 'W', 'rated', s.rated > 0 ? (ratedNoLoad ? (s.ratedUnit === 'mW' ? 'Milliwatts' : 'Watts') + (s.load > 0 ? ' need the load they’re into, and the ' + s.load + ' Ω above was connected by a recipe’s step, which doesn’t stand in for it: name the load the rating is into, or give the rating in volts.' : ' need the load above: name it, or give the rating in volts.') : (runJob ? 'Held while the recipe runs: stop it to change it. ' : '') + (ratedElse ? 'Into the ' + s.ratedLoad + ' Ω named with it: the ' + s.load + ' Ω above was connected by a recipe’s step. ' + (runJob ? '' : 'Naming a load puts the rating into it; Rated into ' + s.load + ' Ω names that one. ') : '') + 'Taken as at 1 % THD+N: Noise, Maximum output and the recipes state their results against it.') : 'As its maker states it, at 1 % THD+N (50 W into 8 Ω, 100 mW into 32 Ω, 2 V): 0 if not known.', ratedNoLoad ? 'warn' : '')),
+              held(R.inp('session', 'rated', 'Rated output', s.ratedUnit === 'V' || s.ratedUnit === 'mW' ? s.ratedUnit : 'W', 'rated', s.rated > 0 ? (ratedNoLoad ? (s.ratedUnit === 'mW' ? 'Milliwatts' : 'Watts') + (s.load > 0 ? ' need the load they’re into, and the ' + s.load + ' Ω above was connected by a sequence’s step, which doesn’t stand in for it: name the load the rating is into, or give the rating in volts.' : ' need the load above: name it, or give the rating in volts.') : (runJob ? 'Held while the sequence runs: stop it to change it. ' : '') + (ratedElse ? 'Into the ' + s.ratedLoad + ' Ω named with it: the ' + s.load + ' Ω above was connected by a sequence’s step. ' + (runJob ? '' : 'Naming a load puts the rating into it; Rated into ' + s.load + ' Ω names that one. ') : '') + 'Taken as at 1 % THD+N: Noise, Maximum output and the sequences state their results against it.') : 'As its maker states it, at 1 % THD+N (50 W into 8 Ω, 100 mW into 32 Ω, 2 V): 0 if not known.', ratedNoLoad ? 'warn' : '')),
               ...((ratedNoLoad && s.load > 0) || ratedElse ? [held(`<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Rated into ' + s.load + ' Ω', 'rated-into', 'title="The rating is into the load above"')}</div></div>`)] : []),
               held(R.seg('session', 'ratedUnit', 'Rated output in', ['W', 'mW', 'V'], 'rated')),
               held(partsRow('loads')), ceilRow()]),
@@ -1381,7 +1381,7 @@
           R.txt('Recordings', 'On those pages, while Run reads live, Record above their graph writes what the inputs hear to a WAV file.', 'var(--text-2)', 'recorder')]),
         panel('Scripts and the API', 'api_follow', [R.txt('Address', location.origin + '/api/v1', 'var(--text)', 'api', 'On this Mac only. Everything the window does, a script can: the (i) says how.'),
           R.txt('Projects folder', (QA.S.server.app || {}).dataDir || '', 'var(--text-2)', 'api'), R.txt('Version', ((QA.S.server.app || {}).version || '') + ((QA.S.apiInfo || {}).pid ? ' · pid ' + QA.S.apiInfo.pid : ''), 'var(--text-2)', 'api'),
-          `<div class="row">${label('A run started elsewhere', 'api_follow', null)}<div class="segs" role="group" aria-label="A run started elsewhere">${[[true, 'Show it here'], [false, 'Stay on this page']].map(([v, l]) => `<button type="button" data-act="pref-follow" data-v="${v}" class="${follows === v ? 'on' : ''}" aria-pressed="${follows === v}">${l}</button>`).join('')}</div><div class="hint">${follows ? 'The window goes to each measurement a script or a recipe starts: you see it run, and its readings when it ends; a recipe ends on its last step’s page, its table on the Recipes page.' : 'The window stays where you are; the progress line still says what runs, and a recipe’s card links each step’s run.'}</div></div>`],
+          `<div class="row">${label('A run started elsewhere', 'api_follow', null)}<div class="segs" role="group" aria-label="A run started elsewhere">${[[true, 'Show it here'], [false, 'Stay on this page']].map(([v, l]) => `<button type="button" data-act="pref-follow" data-v="${v}" class="${follows === v ? 'on' : ''}" aria-pressed="${follows === v}">${l}</button>`).join('')}</div><div class="hint">${follows ? 'The window goes to each measurement a script or a sequence starts: you see it run, and its readings when it ends; a sequence ends on its last step’s page, its table on the Test sequences page.' : 'The window stays where you are; the progress line still says what runs, and a sequence’s card links each step’s run.'}</div></div>`],
           [follows ? 'Follows' : 'Stays', follows ? 'var(--accent-weak)' : 'transparent', follows ? 'var(--accent)' : 'var(--text-3)']),
         panel('Appearance', 'appearance', [
           `<div class="row">${label('Appearance', 'appearance', null)}<div class="segs" role="group" aria-label="Appearance">${['dark', 'light', 'auto'].map((v) => `<button type="button" data-act="theme" data-v="${v}" class="${QA.S.ui.theme === v ? 'on' : ''}" aria-pressed="${QA.S.ui.theme === v}">${{ dark: 'Dark', light: 'Light', auto: 'Auto' }[v]}</button>`).join('')}</div>${hint(QA.S.ui.theme === 'auto' ? 'Follows the Mac’s own appearance.' : 'Stays ' + QA.S.ui.theme + '.')}</div>`,
@@ -1583,7 +1583,7 @@
     'wf.split', 'wf.peak', 'cmrr.method', 'gen.harm', 'gen.hFrom', 'gen.hTo', 'gen.thdUnit', 'gen.extGain', 'gen.rtaBase'];
   QA.NO_CONTROL = NO_CONTROL;
   const ownWhere = (it) => (chg.suppress[it.id] ? 'Its row is under “' + chg.suppress[it.id] + '”'
-    : NO_CONTROL.indexOf(it.id) >= 0 ? 'Set by a recipe or a script (no control in the window)' : 'No control showing now');
+    : NO_CONTROL.indexOf(it.id) >= 0 ? 'Set by a sequence or a script (no control in the window)' : 'No control showing now');
   // a value of a setting set on another page, as that page's control writes it: the page's panels drawn over the
   // settings with that value (nothing kept, nothing asked of the app), its control read; else as the setting is written
   const ownerWords = (to, g, k, v) => {
@@ -1626,8 +1626,8 @@
     chg.inCard = true;
     const n = list.length, recipes = list.filter((it) => it.recipe), own = list.filter((it) => !it.recipe);
     // the recipes that set any of them, by name and step (said in the card, where its row may be folded or listed)
-    const names = recipes.map((it) => String(it.recipe).replace(/^Set by the recipe /, '')).filter((v, i, x) => x.indexOf(v) === i);
-    const byWords = recipes.length ? ', ' + recipes.length + ' by the recipe ' + names.join('; ') : '';
+    const names = recipes.map((it) => String(it.recipe).replace(/^Set by the sequence /, '')).filter((v, i, x) => x.indexOf(v) === i);
+    const byWords = recipes.length ? ', ' + recipes.length + ' by the sequence ' + names.join('; ') : '';
     const lost = list.filter((it) => !chg.claimed[it.id]), onRows = n - lost.length;
     const folded = list.filter((it) => chg.claimed[it.id] && chg.folded[it.id]).length;
     // (its count a button where there is a row or a fold to go to: each press brings the next into view; plain words when
@@ -1638,9 +1638,9 @@
     const moves = own.some((it) => it.kind === 'applied' && it.inReadings !== false);
     const dflt = own.filter((it) => it.recorded === false).length;
     const allTip = (own.length === 1 && n === 1 ? (dflt ? 'Put it back to its default' : 'Put it back as ' + chg.ref.had)
-      : (recipes.length ? 'Put back the ' + own.length + ' not set by the recipe' : 'Put all ' + n + ' back as ' + chg.ref.hadThem)
+      : (recipes.length ? 'Put back the ' + own.length + ' not set by the sequence' : 'Put all ' + n + ' back as ' + chg.ref.hadThem)
         + (dflt ? ', ' + dflt + ' to ' + (dflt === 1 ? 'its default' : 'their defaults') : '')) + (moves ? ', readings too' : '');
-    const all = chg.busy ? '<span class="chg-busy">No undo while a recipe runs</span>'
+    const all = chg.busy ? '<span class="chg-busy">No undo while a sequence runs</span>'
       : !own.length ? '' : `<button type="button" class="chg-all" data-act="revert-all" data-tip="${esc(allTip)}" aria-description="${esc(allTip)}">${recipes.length ? 'Undo the other ' + own.length : n === 1 ? 'Undo' : 'Undo all'}</button>`;
     const allErr = (QA.S.ui.revertErr || {})['*'];
     // where they are: on their rows (folded ones counted), or listed here under the page each is set on (a link to it)
@@ -1706,7 +1706,7 @@
   // a DSD run of these two pages plays a fixed set (app/dacsource.py _dsd_plans): the page's own choices unread
   const DSD_UNUSED = { oob: { oob_what: 'Measure' }, lowlevel: { lowlevel_what: 'Measure', lowlevel_offsets: 'Offsets', lowlevel_tone_at: 'The tone’s frequency' } };
   // (the DAC check reads every panel of its page but Recipes: the formats a recipe repeats over, which a recipe reads)
-  const DAC_UNUSED = { dac: { dac_formats: 'Recipes' }, thd: { generator: 'Generator', input: 'Input', band: 'Band & weighting', lt_tran: 'LTspice' },
+  const DAC_UNUSED = { dac: { dac_formats: 'Sequences' }, thd: { generator: 'Generator', input: 'Input', band: 'Band & weighting', lt_tran: 'LTspice' },
     // (Noise & hum's DAC run reads Mains alone, its graph the run's own; IMD's reads nothing of its page, its
     // graph no spectrum of its own; Data logging's reads Run for and Logging interval)
     noise: { noise_gen: 'Generator', input: 'Input', band: 'Band & weighting', display: 'Display' }, imd: { imd: 'Signal', input: 'Input', analysis: 'Analysis' },

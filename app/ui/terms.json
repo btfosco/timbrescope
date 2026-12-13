@@ -2167,7 +2167,7 @@
     "Recipes"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r174"
    ],
@@ -11416,19 +11416,22 @@
    ]
   },
   {
-   "name": "Formats a recipe repeats over (44.1k/16, 48k/24, DSD64)",
+   "name": "Formats a sequence repeats over (44.1k/16, 48k/24, DSD64)",
    "kind": "setting",
    "status": "not yet decided",
    "built": true,
    "hint": "",
    "basis": "",
-   "was": [],
+   "was": [
+    "Formats a recipe repeats over (44.1k/16, 48k/24, DSD64)"
+   ],
    "where": [
     "app/settings.py dac.formats"
    ],
    "keys": [
     "dac.formats"
-   ]
+   ],
+   "note": "recipe becomes sequence by rule 5 of docs/terminology.md (the owner's decision, 12 December 2026); the rest of the name is not yet decided"
   },
   {
    "name": "Checks",
@@ -11904,19 +11907,22 @@
    ]
   },
   {
-   "name": "Formats a recipe repeats over",
+   "name": "Formats a sequence repeats over",
    "kind": "setting",
    "status": "not yet decided",
    "built": true,
    "hint": "",
    "basis": "",
-   "was": [],
+   "was": [
+    "Formats a recipe repeats over"
+   ],
    "where": [
     "app/ui/js/panels.js:759 dac.formats"
    ],
    "keys": [
     "dac.formats"
-   ]
+   ],
+   "note": "recipe becomes sequence by rule 5 of docs/terminology.md (the owner's decision, 12 December 2026); the rest of the name is not yet decided"
   },
   {
    "name": "Harmonic group, from H",
@@ -13582,19 +13588,22 @@
    ]
   },
   {
-   "name": "Manual mode: no recipe",
+   "name": "Manual mode: no sequence",
    "kind": "choice",
    "status": "not yet decided",
    "built": true,
    "hint": "",
    "basis": "",
-   "was": [],
+   "was": [
+    "Manual mode: no recipe"
+   ],
    "where": [],
    "of": [
     "session.kind"
    ],
    "value": "",
-   "shownInPlace": true
+   "shownInPlace": true,
+   "note": "recipe becomes sequence by rule 5 of docs/terminology.md (the owner's decision, 12 December 2026); the rest of the name is not yet decided"
   },
   {
    "name": "Check the analyzer",
@@ -15431,16 +15440,19 @@
    ]
   },
   {
-   "name": "Recipes",
+   "name": "Sequences",
    "kind": "panel",
    "status": "not yet decided",
    "built": true,
    "hint": "",
    "basis": "",
-   "was": [],
+   "was": [
+    "Recipes"
+   ],
    "where": [
     "app/ui/js/panels.js DAC page (dac.formats)"
-   ]
+   ],
+   "note": "recipe becomes sequence by rule 5 of docs/terminology.md (the owner's decision, 12 December 2026); the rest of the name is not yet decided"
   },
   {
    "name": "Every step",

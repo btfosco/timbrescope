@@ -33,7 +33,7 @@ MINE = {"name": "My valve amplifier", "device": "amp", "session": {"dut": "devic
                    "note": "Mains volts", "settings": {"thd": {"drive": "Output watts", "outW": {"level": "W"}, "fft": 8192, "range": "Auto", "xtalk": "Off"}}},
                   {"name": "Into 4 Ω at {level4}", "meas": "thd", "load": 4,
                    "settings": {"thd": {"drive": "Output watts", "outW": {"level": "W", "param": "level4"}, "fft": 8192, "range": "Auto", "xtalk": "Off"}}}]}
-BY = "the recipe API test, on the simulated analyzer"
+BY = "the sequence API test, on the simulated analyzer"
 
 
 @pytest.fixture
@@ -67,7 +67,7 @@ def through(ctl, job, answers=None):
         if j["state"] != "waiting":
             return j
         ctl.continue_job(j["id"], by=BY, answer=(answers or {}).get(j["prompt"].get("note")))
-    raise AssertionError("the recipe never ended")
+    raise AssertionError("the sequence never ended")
 
 
 def device_project(c, ctl, name="Levels", **session):
@@ -398,7 +398,7 @@ def test_a_template_s_kind_that_is_no_recipe_here_is_left_out_and_said(app):
     setup = ctl.setup()
     setup["settings"]["session"]["kind"] = "a-recipe-from-elsewhere"
     got = ctl.apply_setup(setup)
-    assert "session.kind: no recipe 'a-recipe-from-elsewhere' here" in got["ignored"] and c.settings()["session"]["kind"] == ""
+    assert "session.kind: no sequence 'a-recipe-from-elsewhere' here" in got["ignored"] and c.settings()["session"]["kind"] == ""
     setup["settings"]["session"]["kind"] = "amp-valve"
     assert ctl.apply_setup(setup)["ignored"] == [] and c.settings()["session"]["kind"] == "amp-valve"
     with pytest.raises(ApiError):
@@ -466,10 +466,10 @@ def test_a_recipe_runs_at_every_level_in_turn_each_pass_kept_as_its_own_run(app,
     from app.report import _run_name
     assert _run_name(recs[3]) == f"{j['runIds'][3]} · 4 Ω"                     # a report's title for the run says its load
     # the log closes the series with how it ended, what it counted and the recipe runs it was kept as
-    start = [e["text"] for e in c.log() if e["text"].startswith("Recipe started: My valve amplifier")][-1]
+    start = [e["text"] for e in c.log() if e["text"].startswith("Sequence started: My valve amplifier")][-1]
     assert "at every level in turn (Measurement level): 2 rounds of its 3 entries, the first at 1 W" in start
     assert "2.83 V was left out" in start
-    end = [e for e in c.log() if e["text"].startswith("Recipe done: My valve amplifier at every level in turn")][-1]
+    end = [e for e in c.log() if e["text"].startswith("Sequence done: My valve amplifier at every level in turn")][-1]
     assert end["job"] == j["id"] and all(f"{r['id']} at {r['levels']['level']}, done" in end["text"] for r in runs)
     assert "2 of 2 rounds kept" in end["text"] and "4 steps passed, 0 failed" in end["text"]
     # an entry the project can't give is refused before anything plays, naming it
@@ -497,7 +497,7 @@ def test_a_recipe_runs_at_every_level_in_turn_each_pass_kept_as_its_own_run(app,
     one = c.recipe_runs()[-1]
     assert j["state"] == "done" and one["state"] == "stopped" and [s["state"] for s in one["steps"]] == ["done", "not run"]
     assert "Stopped after step 1" in one["note"] and one["passed"] == 0 and one["failed"] == 1
-    assert f"Recipe stopped: Strict, 1 of 2 steps run, 0 passed, 1 failed; kept as {one['id']}" in [e["text"] for e in c.log()[-4:]]
+    assert f"Sequence stopped: Strict, 1 of 2 steps run, 0 passed, 1 failed; kept as {one['id']}" in [e["text"] for e in c.log()[-4:]]
 
 
 def test_a_recipe_can_ask_to_run_at_every_level_itself(app):
@@ -558,7 +558,7 @@ def test_a_step_that_can_t_run_is_kept_as_such_and_the_rest_of_the_run_goes_on(a
     assert runs[2]["note"].startswith("1 of 2 steps couldn't run: Step 1, Gain and distortion at 20 W: ") and runs[2]["note"].lower().count("step 1,") == 1
     assert not runs[1].get("note") and not runs[0].get("note")                    # the series' note is the job's, not a round's
     assert len(j["runIds"]) == 5 and c.status()["armed"] is False
-    end = [e for e in c.log() if e["text"].startswith("Recipe done: Hot at every level in turn")][-1]["text"]
+    end = [e for e in c.log() if e["text"].startswith("Sequence done: Hot at every level in turn")][-1]["text"]
     assert f"{runs[2]['id']} at 20 W, done" in end and "1 of 3 rounds went on past steps that couldn't run" in end
     assert "couldn't run through" not in end
     # a round that went on past a step that couldn't run never reads a plain done in the log either (R5), and its reasons
@@ -595,7 +595,7 @@ def test_a_step_that_can_t_run_is_kept_as_such_and_the_rest_of_the_run_goes_on(a
     runs = c.recipe_runs()[-2:]
     assert j["state"] == "failed" and [r["state"] for r in runs] == ["failed", "failed"] and j["runIds"] == []
     assert j["recipe"]["note"].startswith("2 of 2 rounds couldn't run through") and j["error"] == j["recipe"]["note"]
-    assert any(e["text"].startswith("Recipe failed: Hot all at every level in turn, 2 of 2 rounds kept") for e in c.log()[-4:])
+    assert any(e["text"].startswith("Sequence failed: Hot all at every level in turn, 2 of 2 rounds kept") for e in c.log()[-4:])
     # a single run: none of its steps could run, so it failed, naming each step once
     c.edit_project(load=8.0)
     c.confirm_hookup(key=c.hookup()["key"], by=BY)
@@ -611,7 +611,7 @@ def test_a_step_that_can_t_run_is_kept_as_such_and_the_rest_of_the_run_goes_on(a
     assert j["state"] == "done" and j["error"] is None and [s["state"] for s in one["steps"]] == ["failed", "done"]
     assert j["recipe"]["note"] == one["note"] and one["note"].startswith("1 of 2 steps couldn't run: Step 1, Gain and distortion at 20 W: ")
     assert len(j["runIds"]) == 1 and one["steps"][1]["runId"] == j["runIds"][0]
-    assert any(e["text"].startswith(f"Recipe done: Hot all, 1 of 2 steps run, ") and "1 of 2 steps couldn't run" in e["text"] for e in c.log()[-4:])
+    assert any(e["text"].startswith(f"Sequence done: Hot all, 1 of 2 steps run, ") and "1 of 2 steps couldn't run" in e["text"] for e in c.log()[-4:])
 
 
 def test_a_level_within_a_tenth_of_a_db_of_the_ceiling_plays_at_the_ceiling():
@@ -739,7 +739,7 @@ def test_the_check_never_answers_500_and_a_step_s_why_points_at_the_levels_when_
     unsound = dict(copy.deepcopy(MINE), levels=dict(copy.deepcopy(LEVELS), level=dict(LEVELS["level"], default="nope")))
     r = c.check_recipe(unsound)
     assert r["problem"]["field"] == "levels" and r["steps"][0]["preview"] == {"thd": {"outW": None}}
-    assert r["steps"][0]["why"]["thd"]["outW"].startswith("the recipe's levels can't be worked out: ")
+    assert r["steps"][0]["why"]["thd"]["outW"].startswith("the sequence's levels can't be worked out: ")
     big = int("9" * 400)                                                               # an integer too large to be a number
     for st, field in (({"meas": "zout", "settings": {"zout": {"load2": {"timesLoad": big}}}}, "settings"), ({"meas": "thd", "limit": big}, "limit"),
                       ({"meas": "thd", "load": big}, "load"), ({"meas": "thd", "settings": {"thd": {"outW": {"level": "W", "dB": big}}}}, "settings")):
@@ -799,7 +799,7 @@ def test_every_on_the_run_call_is_as_strict_as_the_file_and_a_pick_sent_for_it_i
         ctl.cancel_job(job["id"])
         ctl.wait_job(job["id"], 60)
         c.confirm_hookup(key=c.hookup()["key"], by=BY)                    # a run cancelled after its first step asked withdraws the hookup, rightly
-        return job, next(x["text"] for x in c.log() if x.get("job") == job["id"] and x["text"].startswith("Recipe started"))
+        return job, next(x["text"] for x in c.log() if x.get("job") == job["id"] and x["text"].startswith("Sequence started"))
     job, line = started({"level": "2.83v"})
     assert job["series"]["entries"] == ["1 W", "a third of rated power"]                    # 2.83 V is 1 W into 8 Ω (W-14)
     assert job["series"]["skipped"] == [{"entry": "2.83 V", "same": "1 W"}]
@@ -815,7 +815,7 @@ def test_the_api_reference_catalogues_bad_recipe_and_bad_level_by_their_usual_wo
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
     import gen_api_reference as G
     errs = G.errors()
-    assert errs["bad_recipe"][0] == "400" and errs["bad_level"][1].startswith("every names a level the recipe offers")
+    assert errs["bad_recipe"][0] == "400" and errs["bad_level"][1].startswith("every names a level the sequence offers")
 
 
 def test_a_copy_keeps_every_and_a_deleted_recipe_s_kept_level_goes_with_it(app):
@@ -935,7 +935,7 @@ def test_a_run_that_can_t_finish_is_refused_before_anything_is_asked(app):
     follows = {"name": "Follows", "levels": HALF, "steps": [first, {"meas": "thd", "name": "At {level}", "settings": {"thd": {"outV": {"level": "V"}}}}]}
     ctl.patch_settings({"thd": {"drive": "Generator"}})
     e = unfit(follows)
-    assert e.code == "step_unfit" and e.message.startswith("Step 2, At 500 mV: thd.outV (Output level) follows the recipe's level, but has no effect as "
+    assert e.code == "step_unfit" and e.message.startswith("Step 2, At 500 mV: thd.outV (Output level) follows the sequence's level, but has no effect as "
                                                             "the page stands then: Level control is “Generator”")
     ctl.patch_settings({"thd": {"drive": "Output volts"}})
     j = through(ctl, c.run_recipe(c.save_recipe(follows, if_exists="replace")["id"], show=False))
@@ -1165,13 +1165,13 @@ def test_while_a_recipe_runs_the_rating_its_unit_the_load_and_what_is_connected_
     for edit in ({"rated": 7.0}, {"ratedUnit": "V"}, {"load": 4.0}, {"dut": "none"}, {"ratedLoad": 4.0}):
         e = refused(c.edit_project, **edit)
         assert (e.status, e.code) == (409, "busy") and e.body["group"] == "session" and e.body["key"] == next(iter(edit)), edit
-        assert "can't be changed while a recipe runs" in e.message and "Waits, then into 4 Ω" in e.message and "Stop it to change them" in e.message
+        assert "can't be changed while a sequence runs" in e.message and "Waits, then into 4 Ω" in e.message and "Stop it to change them" in e.message
         # the field's label quoted, so it never reads as the sentence's own words ("Rated output in can't be changed")
         label = {"rated": "Rated output", "ratedUnit": "Rated output in", "load": "Load impedance", "dut": "What's connected",
                  "ratedLoad": "Rated load impedance"}[next(iter(edit))]
-        assert e.message.startswith(f"“{label}” can't be changed while a recipe runs"), e.message
+        assert e.message.startswith(f"“{label}” can't be changed while a sequence runs"), e.message
     e = refused(c.set, session={"rated": 7.0})
-    assert (e.status, e.code) == (409, "busy") and e.message.startswith("“Rated output” can't be changed while a recipe runs")
+    assert (e.status, e.code) == (409, "busy") and e.message.startswith("“Rated output” can't be changed while a sequence runs")
     # a setup that would change one is refused as a whole: nothing of it applied, what goes beside the settings neither
     setup = copy.deepcopy(c.setup())
     setup["settings"]["session"]["load"] = 4.0
@@ -1425,7 +1425,7 @@ def test_generator_shaping_on_the_recipe_s_input_level_is_refused_but_for_a_phon
         e = refused(c.run_recipe, rid, show=False)
         assert (e.status, e.code, e.body["step"]) == (409, "step_unfit", 0)
         assert e.message == (
-            "Step 1, Response at 5 mV: Generator EQ is “RIAA inv”, as the step sets it, while the level is the recipe's, at "
+            "Step 1, Response at 5 mV: Generator EQ is “RIAA inv”, as the step sets it, while the level is the sequence's, at "
             "the generator: the inverse RIAA curve plays up to about 20 dB above it at the top of the band, which only a phono "
             "stage's playback curve takes off again, and the Project page says the device is not one (What are you testing? "
             f"“{next(r for r in canned.load() if r['id'] == 'amp-solid')['name']}”). Set Generator EQ to None in the step; for a phono stage, say so on "
@@ -1434,7 +1434,7 @@ def test_generator_shaping_on_the_recipe_s_input_level_is_refused_but_for_a_phon
     c.confirm_hookup(key=c.hookup()["key"], by=BY)
     e = refused(c.run_recipe, amp["id"], show=False)                   # nothing says it is a phono stage
     assert (e.status, e.code) == (409, "step_unfit") and ("and nothing says the device is one (the Project page's What are "
-                                                          "you testing? names no kind of device, and the recipe isn't for a "
+                                                          "you testing? names no kind of device, and the sequence isn't for a "
                                                           "phono stage)") in e.message
     assert through(ctl, c.run_recipe(phono["id"], show=False))["state"] == "done"     # a phono recipe, nothing said otherwise
     c.edit_project(kind="phono-solid")
@@ -1652,10 +1652,10 @@ def test_every_naming_a_level_with_one_entry_is_refused_on_the_run_call(app):
                                                                      {"meas": "fr", "settings": {"fr": {"drive": "Output volts", "outV": {"level": "V"}}}}]})
     for every in ("level", True):                                                            # true: the first level, which offers one
         e = refused(c.run_recipe, r["id"], every=every)
-        assert (e.status, e.code) == (400, "bad_level") and e.message == "every names a level the recipe offers with more than one entry: level2 (Two) (level offers one)."
+        assert (e.status, e.code) == (400, "bad_level") and e.message == "every names a level the sequence offers with more than one entry: level2 (Two) (level offers one)."
     one = c.save_recipe({"name": "Only one", "levels": {"level": two["level"]}, "steps": [{"meas": "thd", "settings": {"thd": dict(THD, drive="Output volts", outV={"level": "V"})}}]})
     e = refused(c.run_recipe, one["id"], every=True)
-    assert e.code == "bad_level" and "this recipe has no level that offers more than one entry: leave every out" in e.message
+    assert e.code == "bad_level" and "this sequence has no level that offers more than one entry: leave every out" in e.message
     assert c.state()["job"] is None
 
 
@@ -1760,7 +1760,7 @@ def test_a_token_whose_effect_a_saved_setup_decides_is_judged_with_the_saved_set
     assert (played["drive"], played["outV"]) == ("Output volts", 0.5)
     other = c.save_recipe(dict(r, name="Saved setup at the generator", steps=[dict(r["steps"][0], preset="Generator")]))
     e = refused(c.run_recipe, other["id"], show=False)
-    assert e.code == "step_unfit" and "thd.outV (Output level) follows the recipe's level, but has no effect" in e.message
+    assert e.code == "step_unfit" and "thd.outV (Output level) follows the sequence's level, but has no effect" in e.message
     e = refused(c.save_recipe, dict(r, name="No saved setup", steps=[dict(r["steps"][0], preset="")]))     # the defaults alone: at the check
     assert e.code == "bad_recipe" and "Level control is “Generator”" in e.message
 
@@ -1972,13 +1972,13 @@ def test_settings_a_recipe_set_say_so_and_undo_doesn_t_step_back_through_them(ap
     assert j["state"] == "done", j.get("error")
     st = c.state()
     rs = st["recipeSet"]
-    assert rs["thd"]["text"] == "Set by the recipe “Sets”, step 1" and {"fft", "range", "xtalk"} <= set(rs["thd"]["keys"])
+    assert rs["thd"]["text"] == "Set by the sequence “Sets”, step 1" and {"fft", "range", "xtalk"} <= set(rs["thd"]["keys"])
     assert rs["thd"]["recipe"] == rid and rs["thd"]["stepName"] == "Distortion" and rs["thd"]["job"] == j["id"]
-    assert rs["fr"]["text"] == "Set by the recipe “Sets”, step 2"
-    assert rs["session"]["text"] == "Set by the recipe “Sets”, step 2" and set(rs["session"]["keys"]) == {"load", "loadWatts", "ratedLoad"}
+    assert rs["fr"]["text"] == "Set by the sequence “Sets”, step 2"
+    assert rs["session"]["text"] == "Set by the sequence “Sets”, step 2" and set(rs["session"]["keys"]) == {"load", "loadWatts", "ratedLoad"}
     # the Level & distortion page: its run on show was at 8 Ω, the recipe then connected 4 Ω: said as the recipe's
     load = next(x for x in st["changes"]["thd"]["run"] if x["key"] == "load")
-    assert load["recipe"] == "Set by the recipe “Sets”, step 2"
+    assert load["recipe"] == "Set by the sequence “Sets”, step 2"
     # Undo steps back through the person's change only, without what the recipe set since (the FFT size)
     assert st["history"]["recipe"] is False and st["history"]["undo"]["labels"] == ["Averages"]
     c.undo()

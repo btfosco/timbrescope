@@ -2,13 +2,13 @@
 
 Everything the app's window does goes through a local HTTP API, so a script can do anything the window
 can: connect, change any setting, confirm the hookup (after the person at the bench has), run
-measurements and recipes, go live, read results, graphs and readings, overlay runs, make reports, open and make
+measurements and sequences, go live, read results, graphs and readings, overlay runs, make reports, open and make
 projects. The window follows along: a run started from a script shows in the window as it happens, and a setting
 changed in the window is in the next `GET /api/v1/state`.
 
 New here? Read [A first script](#a-first-script), then [Safety](#safety-what-a-script-may-and-may-not-do). Words this
 page leans on: a **project** is the folder a device's runs are kept in (a run needs one open); a **run** is one
-measurement, kept, with its recording; a **job** is the app doing something that takes time (a run, a recipe) and is
+measurement, kept, with its recording; a **job** is the app doing something that takes time (a run, a sequence) and is
 what you wait for; the **run on show** is the one a measurement's page and `GET /results/{m}` give; the **hookup** is
 what is wired to what, which the person at the bench confirms before anything plays; the outputs are **armed** only
 while something is allowed to play.
@@ -35,9 +35,9 @@ This page says how to use them.
 - [The hookup check](#the-hookup-check)
 - [Runs and jobs](#runs-and-jobs)
   - [A sweep's points while it runs](#a-sweeps-points-while-it-runs)
-- [Recipes](#recipes)
-  - [The recipe folder](#the-recipe-folder)
-  - [A recipe's levels](#a-recipes-levels)
+- [Test sequences](#recipes)
+  - [The sequence folder](#the-recipe-folder)
+  - [A sequence's levels](#a-recipes-levels)
   - [The analyzer's baseline](#the-analyzers-baseline)
 - [The DAC: a digital source](#the-dac-a-digital-source)
   - [The DAC hookup](#the-dac-hookup)
@@ -234,8 +234,8 @@ The app enforces these; a script must also respect them in what it asks for.
    among them), the confirmation lapses by itself and must be given again; the log says what changed ("Hookup
    confirmation lapsed: the attenuator after the outputs, from 40 dB to none"). Putting the setting back, by hand or by
    Undo, doesn't bring the confirmation back: it has to be given again. What plays by it then stops: live mode
-   (`liveStopped` says why), the tone kept between runs, and a sequence, which plays none of its later measurements
-   (it ends `failed`, its error saying the hookup changed). A measurement already running (a sequence's current one
+   (`liveStopped` says why), the tone kept between runs, and a `/sequence` job, which plays none of its later measurements
+   (it ends `failed`, its error saying the hookup changed). A measurement already running (a `/sequence` job's current one
    among them) plays on to its end by the hookup it started with: the attenuator, the gain before the inputs and the
    ceiling it was confirmed with, whatever the settings now say. If the bench itself changed under it, stop it
    (`POST /api/v1/outputs/off`).
@@ -267,7 +267,7 @@ The app enforces these; a script must also respect them in what it asks for.
    70.9 V peak, more than the analyzer's inputs take (40 V peak). Lower the level, or put a divider before them
    (Signal path), then confirm the hookup again." in the log, and `alerts.inputLimit`). A run of that one block is
    kept as read; a run that would have taken another block ends `failed`, its error saying so ("IN L read 70.9 V peak,
-   more than the 40 V peak this app lets the analyzer's inputs take: the outputs were silenced."); a sequence plays
+   more than the 40 V peak this app lets the analyzer's inputs take: the outputs were silenced."); a `/sequence` job plays
    none of its later measurements; a Repeat keeps that pass (or, where the pass had another block to take, the pass
    before it) and ends `cancelled`, saying why; a stepped sweep keeps the steps it read and stops there, `stopped`
    saying why; Data logging, the Signal generator and Wow & flutter playing the analyzer's own tone end `failed`,
@@ -301,13 +301,13 @@ The app enforces these; a script must also respect them in what it asks for.
 - A body carries only the fields its call takes: each call's description says them (`GET /api/v1` lists them, and
   the Body column of [api-reference.md](api-reference.md#endpoints) gives them as the app checks them). A field a call
   doesn't take is refused, never ignored: 400 `bad_request` naming it, with `fields` (those refused) and `allowed`
-  (those the call takes), and nothing is done. A misspelt `level` for `levels` on a recipe's run, say, no longer runs
+  (those the call takes), and nothing is done. A misspelt `level` for `levels` on a sequence's run, say, no longer runs
   it at its default. A call that takes no body takes `{}` or none at all. The check is of the body's own fields; what
-  they hold (a settings group's keys, a recipe's steps) is checked by the call. A recipe read with `GET` may be sent
+  they hold (a settings group's keys, a sequence's steps) is checked by the call. A sequence read with `GET` may be sent
   back as it is: the fields the app adds to it (`id`, `kind`, `file`, `order`, `made`, `changed`, `format`,
   `version`, `builtin`, `picks`, `levelText`, `aboutTpl`, `needsTpl`) are taken back and ignored.
 - Send full paths in a body. The app takes a relative one from its own working folder, which isn't the caller's (a
-  recipe's import and export refuse one), so `python -m app.client` and the `Client` class make every path they send
+  sequence's import and export refuse one), so `python -m app.client` and the `Client` class make every path they send
   whole from their own working folder (and expand `~`) first; a project made or opened by a relative path is kept by
   its full path.
 - JSON in and out, UTF-8. Bodies are JSON objects. A body may be sent with a `Content-Length` or chunked. A list comes inside an object named for it: `GET /runs` answers
@@ -338,7 +338,7 @@ The app enforces these; a script must also respect them in what it asks for.
   response `gain1k`, `gainRef`, flatness, phase, delays, corners, coherence and the marks' gain and phase (`playing:
   false`; the right input as the reference keeps its own where it carries the signal). Its plain levels (level,
   wideband RMS, peaks, noise alone, density, DC) stand. Nothing plays on an output `path.chan` leaves out (the hookup confirmed doesn't name it):
-  Crosstalk, which plays each output in turn, is refused with one channel playing (`400 drive_unmet`; a recipe's step
+  Crosstalk, which plays each output in turn, is refused with one channel playing (`400 drive_unmet`; a sequence's step
   `409 step_unfit`).
 - Measurements are `thd` (Level & distortion), `fr` (Frequency response), `noise` (Noise & hum), `tvf` (Stepped
   frequency sweep), `tvl` (Stepped level sweep), `xtalk` (Crosstalk sweep), `zout` (Output & input impedance), `cmrr` (Common-
@@ -349,8 +349,8 @@ The app enforces these; a script must also respect them in what it asks for.
   `session` (the Project page; `project` is accepted too), `analyzer`, `signal` and `recipes`.
 - Runs are `r0001`, `r0002` … within a project; jobs are `j0001` …, never the same twice within a project (the project
   keeps the count, and an app start goes on from it).
-- A recipe's run, kept whole (each of its steps a run of its own), is `q0001`, `q0002` … within a project: see
-  [Recipes](#recipes).
+- A sequence's run, kept whole (each of its steps a run of its own), is `q0001`, `q0002` … within a project: see
+  [Test sequences](#recipes).
 
 ## Following the app: state and revisions
 
@@ -373,7 +373,7 @@ The app enforces these; a script must also respect them in what it asks for.
 | `liveFrozen` | Live mode's last view, held after it stopped: `{measurement, id, seq, at, why, canKeep}`, or `null`. See [Live mode](#live-mode) |
 | `hookup` | As `GET /hookup` |
 | `runs` | The project's last 60 runs (the film strip) |
-| `alerts` | Sticky warnings until cleared: `clipped` (a run's or a live block's input overloaded), `dropped` (live mode lost blocks or the output ran dry), `glitch` (a crackle or dropout caught in live mode) `ranged` (Noise & hum live raised its input range after a clipped block, its average started again) and `inputLimit` (a block read more than 40.5 V peak on an analyzer input, on an input range of +30 dBV and up: the outputs were silenced and the hookup withdrawn) and `dacRestored` (a DAC's settings were put back at the start as a session that ended without giving the device back had found them; `where` names the device), each `{count, first, last, where}` when set. `POST /api/v1/alerts/clear` `{kind?}` clears one, or all. A run starting (a measurement, a sequence, a Repeat, a recipe, the characterisation, live mode) clears those a run raises (all but `dacRestored`, and `inputLimit` while the driver's stop for it is still latched) and `error`, unless it says why the analyzer isn't connected: what the run before left is never read as the new run's. Each goes into the log first, under the new job ("Cleared as job j0007 started: The input clipped twice, last in Level & distortion, r0012 at 14:02."), and the run's own record keeps its checks. Opening, making, copying or closing a project clears them all (they name the last project's runs), and `error` with them unless it says why the analyzer isn't connected (a Connect that failed, or one lost and looked for): a job's failure, live mode's stop or an analysis that failed goes with its project, whether the analyzer is connected or not |
+| `alerts` | Sticky warnings until cleared: `clipped` (a run's or a live block's input overloaded), `dropped` (live mode lost blocks or the output ran dry), `glitch` (a crackle or dropout caught in live mode) `ranged` (Noise & hum live raised its input range after a clipped block, its average started again) and `inputLimit` (a block read more than 40.5 V peak on an analyzer input, on an input range of +30 dBV and up: the outputs were silenced and the hookup withdrawn) and `dacRestored` (a DAC's settings were put back at the start as a session that ended without giving the device back had found them; `where` names the device), each `{count, first, last, where}` when set. `POST /api/v1/alerts/clear` `{kind?}` clears one, or all. A run starting (a measurement, a `/sequence` job, a Repeat, a sequence, the characterisation, live mode) clears those a run raises (all but `dacRestored`, and `inputLimit` while the driver's stop for it is still latched) and `error`, unless it says why the analyzer isn't connected: what the run before left is never read as the new run's. Each goes into the log first, under the new job ("Cleared as job j0007 started: The input clipped twice, last in Level & distortion, r0012 at 14:02."), and the run's own record keeps its checks. Opening, making, copying or closing a project clears them all (they name the last project's runs), and `error` with them unless it says why the analyzer isn't connected (a Connect that failed, or one lost and looked for): a job's failure, live mode's stop or an analysis that failed goes with its project, whether the analyzer is connected or not |
 | `dac` | The DAC as set up, as `GET /api/v1/dac`: the source, the device and whether it is held, the last DAC check's path checks, L1, L2, the gain, the clock, `restorePending` and `silent` (see [The DAC check, and what GET /dac says](#the-dac-check-and-what-get-dac-says)) |
 | `error` | The last error worth showing, or `null` |
 | `prefs` | The app's preferences: `{openLastAtStart, followRuns}` |
@@ -384,14 +384,14 @@ The app enforces these; a script must also respect them in what it asks for.
 | `analysisMode` | Per page built on its presentation, how its run on show is shown: `"as measured"` or `"analysed again"` |
 | `windowAsk` | The last thing asked of the window itself (`POST /api/v1/window`): `{n, command, args}`, or `null` |
 | `quitAsk` | The question the window puts before quitting while something plays, `{n, question}`, or `null` (see [quitting](#the-window-pages-self-test-quitting)) |
-| `recipes`, `recipeRuns` | Every recipe, and the open project's runs of recipes (see [Recipes](#recipes)) |
-| `recipeFolder`, `recipeUnreadable` | The recipe folder (`null` when the app keeps nothing on disk), and the files in it that can't be read as recipes, `[{file, error}]` |
-| `recipeLevels` | The levels the open project keeps for its recipes, as chosen on their cards, `{id: {level: pick}}` (only those away from the default, for recipes there now and the levels and choices they still offer; `{}` with no project): see [Recipes](#recipes) |
-| `recipeEvery` | The open project's kept ticks "Run at every level in turn", `{id: level name, or false}`, only where one differs from what the recipe's file asks (`{}` with no project): see [Recipes](#recipes) |
-| `recipeSet` | The settings recipes' steps set and nobody has changed since, by group: `{group: {text, recipe, name, step, stepName, job, keys}}` (`text` "Set by the recipe “Line stage”, step 2", `step` from 1; the last step to set any of a group's settings names it). A setting leaves it when it is changed by anyone but a recipe; `{}` after a project change |
+| `recipes`, `recipeRuns` | Every sequence, and the open project's runs of sequences (see [Test sequences](#recipes)) |
+| `recipeFolder`, `recipeUnreadable` | The sequence folder (`null` when the app keeps nothing on disk), and the files in it that can't be read as sequences, `[{file, error}]` |
+| `recipeLevels` | The levels the open project keeps for its sequences, as chosen on their cards, `{id: {level: pick}}` (only those away from the default, for sequences there now and the levels and choices they still offer; `{}` with no project): see [Test sequences](#recipes) |
+| `recipeEvery` | The open project's kept ticks "Run at every level in turn", `{id: level name, or false}`, only where one differs from what the sequence's file asks (`{}` with no project): see [Test sequences](#recipes) |
+| `recipeSet` | The settings sequences' steps set and nobody has changed since, by group: `{group: {text, recipe, name, step, stepName, job, keys}}` (`text` "Set by the sequence “Line stage”, step 2", `step` from 1; the last step to set any of a group's settings names it). A setting leaves it when it is changed by anyone but a sequence; `{}` after a project change |
 | `baseline` | The connected analyzer's own readings at this rate and wiring, or `null` (see [The analyzer's baseline](#the-analyzers-baseline)) |
 | `parts` | The bench's loads and dividers with their ratings |
-| `history` | What undo and redo would do next: `{undo, redo, depth, recipe}` (`recipe` true while a recipe runs: neither is offered then) |
+| `history` | What undo and redo would do next: `{undo, redo, depth, recipe}` (`recipe` true while a sequence runs: neither is offered then) |
 | `presets`, `templates` | The saved setups by measurement, and the templates new projects can start from |
 | `references` | The project's LTspice imports: `[{id, name, kind, shown}]` |
 | `trash` | The project's deleted runs |
@@ -404,7 +404,7 @@ in one to three places of a block, not repeating as distortion does. `POST /api/
 600) records what the inputs hear to a 2-channel 32-bit float WAV (1.0 = 1 V at the device: the calibration applied, any gain before the inputs taken out, so behind a −20 dB divider 1.0 is 0.1 V at the analyzer's input; only processed blocks are written, so a dropped block, an unsettled stretch or a range change leaves an unmarked splice) in the project's `recordings/`;
 `POST /api/v1/live/record/stop` ends it early. `POST /api/v1/diagnostics/bundle` → `{path, bytes, runs}`: one zip of the
 logs (of the app's own log, `events.log`, the open project's lines and the app's own only), settings, the last five runs' records,
-taken together at one moment (a run kept while the zip is written changes none of them), the analyzer's status (without the unit's export label, `unitLabel`) and calibration, the recent requests and versions. In every member this computer's home folder shows as `~`, and any other folder on this computer as `(a folder, left out)`; the serial of every analyzer the program has seen, connected or not, is left out, and so is the name this computer's user signs in under, where the program records it (a Continue that named no one: its words, its `by`, and a recipe's hookup confirmed by that Continue), out of the logs' entries only (never out of a setting), one entry of `events.log` or `app.log` at a time, with the names taken from the project's older logs as well. Only text values are touched: no key and no setting is rewritten. The open project's lines of `events.log` are told by its mark (below), so a project of the same name elsewhere doesn't bring its own.
+taken together at one moment (a run kept while the zip is written changes none of them), the analyzer's status (without the unit's export label, `unitLabel`) and calibration, the recent requests and versions. In every member this computer's home folder shows as `~`, and any other folder on this computer as `(a folder, left out)`; the serial of every analyzer the program has seen, connected or not, is left out, and so is the name this computer's user signs in under, where the program records it (a Continue that named no one: its words, its `by`, and a sequence's hookup confirmed by that Continue), out of the logs' entries only (never out of a setting), one entry of `events.log` or `app.log` at a time, with the names taken from the project's older logs as well. Only text values are touched: no key and no setting is rewritten. The open project's lines of `events.log` are told by its mark (below), so a project of the same name elsewhere doesn't bring its own.
 
 To follow changes without polling, pass the last `rev` you saw: `GET /api/v1/state?after=REV&timeout=20` returns as
 soon as something changes, or after `timeout` seconds (at most 60) with the same `rev`. The window works this way.
@@ -512,7 +512,7 @@ device, model, valves, load and jig resistor, and what's connected follows while
 a device, load, resistor or rating typed in (nor one sent in the same change). The wiring a device needs (the feedback loop's
 and the driver's unbalanced) is set too. `Loudspeaker driver` is a 6.5-inch woofer in free air on the impedance jig (fs 42 Hz,
 Qts about 0.38, Re 5.6 Ω, Vas about 19.7 litres for an Sd of 132 cm²): its jig has the resistor `session.rs` names, and the
-mass `imp.mass` names goes on its cone for the run. So a script can try a device recipe with nothing connected. A rate change clicks the outputs and the inputs' DC settles for
+mass `imp.mass` names goes on its cone for the run. So a script can try a device sequence with nothing connected. A rate change clicks the outputs and the inputs' DC settles for
 a few seconds.
 
 ### A lost analyzer
@@ -541,7 +541,7 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   DAC run; "Each reading lasts" before) is `dac.acquisitionS`; it was `dac.readS`. What keeps working with the old key:
   `PATCH /settings` takes `dac.readS` as `dac.acquisitionS` and its reply's `notes` say so (where both are sent,
   `dac.acquisitionS` is used and the note says `dac.readS` was not); `POST /settings/defaults` and
-  `POST /settings/revert` take it as a key; a preset, a setup file (`POST /setup`), a template, a recipe file, a
+  `POST /settings/revert` take it as a key; a preset, a setup file (`POST /setup`), a template, a sequence file, a
   project, a run's record and a kept capture recalculated on its own (`python -m app.reanalyse`) that hold `readS` are read as
   `acquisitionS`. `GET /settings`, `GET /schema`, presets as listed and everything the app writes carry the new key. A
   project written by an earlier version is saved with the new key the next time it is saved or closed; the presets
@@ -556,15 +556,15 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   `CCIR-ARM`, `Inverse RIAA`) and a DAC run's route by its name (`File playback` for `Test files`, `Generator` for
   `Analyzer outputs`); its numbers and the columns' order are unchanged.
   Settings may be changed while a job runs: each measurement takes the settings as they stand when it starts. While a
-  recipe runs, though, what its run was checked against before anything played stays as it stood: the Project page's
+  sequence runs, though, what its run was checked against before anything played stays as it stood: the Project page's
   rated output, its unit, the load the rating is into, the load on the device's output and what's connected
   (`session.rated`, `ratedUnit`, `ratedLoad`, `load`, `dut`) can't be changed, and a change that would move one of them
   by itself is refused too: the unit following `kind` while no rating is given; naming a load, which puts the rating
-  into it (`ratedLoad`), the load a recipe's step left on the page sent again among them (Rated into sends it), though
+  into it (`ratedLoad`), the load a sequence's step left on the page sent again among them (Rated into sends it), though
   its value is the same; a demo device filling in the load. Each is 409 `busy`, with `group` and `key` (the first of
-  them it would change; "“Rated output in” can't be changed while a recipe runs …"), the whole patch refused, until the
+  them it would change; "“Rated output in” can't be changed while a sequence runs …"), the whole patch refused, until the
   run ends or is stopped. Any other value sent again as it stands changes nothing and is taken; the project's other
-  details may be typed meanwhile; the load a recipe's step connects is the run's own change. The window shows those
+  details may be typed meanwhile; the load a sequence's step connects is the run's own change. The window shows those
   fields held, saying why.
   `changes` (and the state's) lists per measurement the settings changed since its run on show, each item `{group,
   key, label, was, recorded, used}` (the last three since 0.17.0): `was` is the value the run on show had, or the
@@ -575,20 +575,20 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   reads a view setting, which only says where a control shows, is judged with today's view); neither changes which
   settings are listed. An `applied` item carries `inReadings` (since 0.17.0): false where the readings on show do not use
   it yet (a run shown as measured), but for what every page draws its run in with today's settings at once (its units,
-  THD's unit, a level's dBr reference and value). An item a recipe's step set carries `recipe`, "Set by the recipe “Line stage”, step 2" (see the
+  THD's unit, a level's dBr reference and value). An item a sequence's step set carries `recipe`, "Set by the sequence “Line stage”, step 2" (see the
   state's `recipeSet`). While live readings of a measurement run its `changes` list nothing (every change applies at once).
 - `POST /api/v1/settings/revert` `{measurement, kind: "run"|"applied"|"all"}` or `{measurement, group, key}`: puts
   settings of one measurement back to those of the run on show (a live view held after a stop: as it stopped), and only
   what its `changes` list now: where they list nothing (no change, or live readings of it running) nothing changes
   (`reverted` empty). `run`: what waits for the next run; `applied`: the analysis settings; `all` (since 0.17.0): every
-  change listed but those a recipe's step set (the window's Undo all). By kind nothing is left behind: a setting listed
+  change listed but those a sequence's step set (the window's Undo all). By kind nothing is left behind: a setting listed
   only once the rest is back (Frequency, skipped while the signal is listen-only) goes back with them; `group` and `key` (since 0.17.0): that one
-  setting, if listed (the Undo on a changed row in the window), refused 409 `set_by_recipe` when a recipe's step set
+  setting, if listed (the Undo on a changed row in the window), refused 409 `set_by_recipe` when a sequence's step set
   it; one not listed is taken with nothing changed. The load put back alone keeps the rating into the load it is into
   (`session.ratedLoad` said as it stands); put back by kind, the rating's load goes back too, as the run had it. Where
   putting the settings back moves another (the rules that tie settings together: Noise & hum's weighting and its
   detector, a sweep's fit and window; the rating's load), the answer names it in `with` ({group, key, label, value}),
-  taken from the settings before against after; where that other is one a recipe's step set,
+  taken from the settings before against after; where that other is one a sequence's step set,
   nothing changes: 409 `set_by_recipe` naming it (`group`, `key`). Where what is put back is not valid with what stays
   (a sweep's start above its stop: one side of a pair only valid together), nothing changes: 400 `invalid_setting`
   with the app's words, `group` and `key`. A `measurement`, `kind`, `group` or `key` that is not text, a kind beside a
@@ -596,7 +596,7 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   `stamps`, `liveStopped`) with `reverted` ({group, key} of each put back), `with` and `history` (what the top bar's Undo
   and Redo would now do, as the state's `history` has it: a revert is one step for them). Taking back the last change,
   whatever it was, is `/settings/undo` ([Undo, redo and defaults](#undo-redo-and-defaults)); a revert is one step for
-  it. While a recipe runs it answers 409 `busy`: the recipe's steps are setting the settings.
+  it. While a sequence runs it answers 409 `busy`: the sequence's steps are setting the settings.
 
 `kind` decides what a change does:
 
@@ -679,9 +679,9 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   settings is dropped, so the older steps can still be reached, and the message says which).
   How a graph is looked at (view settings) is not a step; the limits are. Up to sixty steps, per project, for as long
   as the app runs. Each answers `{settings, changes, did: {labels, where, n}, undo, redo}`, and the state carries
-  `history {undo, redo, depth, recipe}`: what each would do next (`{labels, where, n}` or null). What a recipe's step
+  `history {undo, redo, depth, recipe}`: what each would do next (`{labels, where, n}` or null). What a sequence's step
   sets is no step: Undo never steps back through it (a step from before that touched those settings keeps only its
-  others), and while a recipe runs neither is offered (`history.recipe` true, both null) and both answer 409 `busy`.
+  others), and while a sequence runs neither is offered (`history.recipe` true, both null) and both answer 409 `busy`.
 - `POST /api/v1/settings/defaults` `{keys: ["thd.fft", "thd.win"]}` puts those settings back to a new project's
   values, as one step. The project's and the analyzer's own details (`session.*`, `analyzer.*`) have no defaults.
 
@@ -694,7 +694,7 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   `drive_unmet` (a square or triangle by its RMS: half its peak to peak, or its peak over √3; an IMD level,
   `imd.outV` or `outW` peak as a sine, by the RMS of what it plays, a 1:1 pair 0.7071 of it and a 4:1 pair 0.8246, a
   multitone, NPR or DIM's square and sine as their own signal has it, the refusal giving both: "25.69 V RMS peak as a
-  sine: 18.17 V RMS in all, 1 W, more than the 0.75 W …"; a recipe's load stops count its power the same way; the
+  sine: 18.17 V RMS in all, 1 W, more than the 0.75 W …"; a sequence's load stops count its power the same way; the
   analyzer's inputs' 40 V peak is held to the level itself), a sweep or a search
   stops before a step it expects to pass it, or after the first step that does (`stopped` says so; the first step can,
   where the level is set at the generator and the device's gain isn't known yet), and a run whose readings went past
@@ -752,7 +752,7 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   stays once the load has been past its rating, though the level is lowered meanwhile. The two checks above read it
   whenever the run is analysed again.
 - `session.ratedLoad`: the load a rated output in watts (or milliwatts) is into (0: the load named, `session.load`;
-  −1: none). The app sets it: when a recipe's step connects another load, the rating stays into the one the Project
+  −1: none). The app sets it: when a sequence's step connects another load, the rating stays into the one the Project
   page named, so it still reads "50 W into 8 Ω" and the SNR against the rated output is still stated against its
   20 V, as are maximum output's readings against the rating (`againstRatedDb`, `ratedBandwidth`, `headroomRatedDb`:
   see [Maximum output](#maximum-output-maxout)); a level taken from it is a
@@ -760,7 +760,7 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   8.16 V into the 4 Ω a step connects: see [Levels](#a-recipes-levels)). With no load named on the Project page when
   a step connects one, it is −1: no load a step connects stands in for the one the rating is into, so the rating
   can't be worked out (`rated` and `ratedDbv` in the results are null, an entry from it takes its `else`, and one
-  without is refused with 409 `level_unmet`), though the step's load stays on the page after the recipe. Only naming
+  without is refused with 409 `level_unmet`), though the step's load stays on the page after the sequence. Only naming
   a load changes the load the rating is into: when `session.load` is changed otherwise (another load named), it goes
   back to 0, so the rating is into that load; changing the rating, its unit or what is connected leaves it as it is (a
   rating of 50 W into 8 Ω, edited to 60 W while a step's 4 Ω is on the page, is 60 W into 8 Ω, and the Project page's
@@ -769,7 +769,7 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   −1, or into the load named with it and a step has left another), so a step's load never becomes the rating's
   without being named, and is named in one go.
 - `GET /api/v1/parts`: `{loads: [{name, ohms, watts}], dividers: [{name, db, maxV}]}`, kept with the app for every
-  project (the state carries it as `parts`); `PUT /api/v1/parts` replaces the list (400 `bad_parts`). A recipe's step that
+  project (the state carries it as `parts`); `PUT /api/v1/parts` replaces the list (400 `bad_parts`). A sequence's step that
   has another load connected takes that load's rating from this list (the least, where several have the same ohms;
   none given when it isn't listed).
 
@@ -889,9 +889,9 @@ Level & distortion with `thd.wave = "Off: listen only"`, play nothing and need n
   other, each as its page is set, as one job (kind `sequence`; its runs carry the job's id as `sequence`). `thd`,
   `fr`, `noise`, `tvf`, `tvl`, `xtalk`, `wave`, `imd`, `maxout`, `trend`, `pop`, `gen`, `wf` and the DAC's `dac`, `nmod`,
   `oob`, `lowlevel` and `jtest` may be listed; `zout`, `cmrr`
-  and `imp` stop for the bench to be changed and run on their own or as a recipe's step (`400 not_in_sequence`). No
+  and `imp` stop for the bench to be changed and run on their own or as a sequence's step (`400 not_in_sequence`). No
   list is `400 empty_sequence`. It is a script's shorthand and has no button in the window: steps with settings,
-  loads and questions of their own, kept under a name, are a [recipe](#recipes).
+  loads and questions of their own, kept under a name, are a [sequence](#recipes).
 - `GET /api/v1/jobs/{id}`: the job now. `GET /api/v1/jobs/{id}/wait?timeout=S` waits until it finishes or stops to wait for the bench (`state` `waiting`: its `prompt` says for what; default 120 s,
   at most 600) and returns it. `POST /api/v1/jobs/{id}/cancel` stops it at the next step; the outputs go silent at once.
 - `POST /api/v1/jobs/{id}/continue` `{prompt, by?, answer?, choice?}`: a job in state `waiting` carries on. Its `prompt`
@@ -902,11 +902,11 @@ Level & distortion with `thd.wave = "Off: listen only"`, play nothing and need n
   Continue is pressed, the polarity's cell), `notes` (what else its words say: what a result rests on, why a pass is
   taken) and `reads` (what is read next); `next` gives how long that takes, as `{seconds}` where it is known or
   `{meas, share}` (that measurement's share of its run, for the window's own estimate, with `settings`, the
-  measurement's own, its path and its settle, where a recipe's step is about to run with settings the page doesn't
+  measurement's own, its path and its settle, where a sequence's step is about to run with settings the page doesn't
   hold yet; none where the app can't estimate it); `emphasis` lists the connectors its words name (IN L+, OUT R−), for the window to set them apart, whole;
   `continueLabel` names its Continue for what was done ("Done: load swapped"); and where the bench changes, `drawing` is
   the bench as it is to be, in the form of `GET /hookup`'s, what changes marked `changed`. The plain `text` is the banner
-  flattened once, each part once, in its order: the head (the recipe's own heading, where it gives one), what to know
+  flattened once, each part once, in its order: the head (the sequence's own heading, where it gives one), what to know
   first, each thing to do, the notes, what is done once Continue is pressed or the choices offered, and "Then it reads:
   …" ("Connect the 4 Ω load. The load must be rated for the power this step reaches. Connect the 4 Ω load across each
   measured output, in place of the 8 Ω one. Keep the analyzer's inputs across the outputs. Then it reads: Level &
@@ -915,7 +915,7 @@ Level & distortion with `thd.wave = "Off: listen only"`, play nothing and need n
   bundle. A plain Continue is never taken as an answer: `needs` says what the Continue
   must bring, `null` for nothing (Done), `choice` for one of the prompt's `choices` (`[{id, label}]`, each label named
   for what it does: the characterisation's polarity offers `check`, "Check polarity now", and `skip`, "Skip it"), sent as
-  `choice: <id>`; `answer` for something typed (`note` names what: a reading taken by hand, a recipe step's note where the
+  `choice: <id>`; `answer` for something typed (`note` names what: a reading taken by hand, a sequence step's note where the
   step says `noteRequired`; any other note may be left empty, and a plain Continue takes it), sent as `answer` (text: anything
   else is `400 bad_request`); `choice or answer` for either (a reading by hand from the third on also offers `finish`, "Finish: no more
   readings"). A Continue without what `needs` asks for, a choice the prompt doesn't offer, or nothing but spaces typed is
@@ -961,10 +961,10 @@ A job:
 `error` says why). `progress` counts the job's measurements (`index` of `of`), the parts of the one running (`k` of `n`,
 with `message`), and, while the analyzer streams a block, `capture {s, of}`: how many seconds of the block's length have
 gone; the state is bumped once a second meanwhile, so a long capture visibly moves. A job also has `cycle` (the passes a repeat has made), `prompt` (`null` unless waiting) and, for a
-recipe, `recipe` (and `progress.recipe`, see [Recipes](#recipes)). A job stopped by something other than a cancel (the
+sequence, `recipe` (and `progress.recipe`, see [Test sequences](#recipes)). A job stopped by something other than a cancel (the
 hookup withdrawn, the analyzer lost while it waited, the app quitting) is `cancelled` with `cancelReason` saying what.
-A job, a sequence, a recipe or a repeat is said to have ended (`state` and `GET /jobs/{id}/wait`) only once its ending
-is done: the outputs disarmed, the hookup withdrawn where the bench was changed, a recipe's run kept; until then
+A job, a `/sequence` job, a sequence or a repeat is said to have ended (`state` and `GET /jobs/{id}/wait`) only once its ending
+is done: the outputs disarmed, the hookup withdrawn where the bench was changed, a sequence's run kept; until then
 nothing else (Live, another run, a change of project) can start on what it leaves. Each finished measurement becomes a run, is saved with the project (settings, results, verdict and
 the raw recordings) and goes on show.
 
@@ -984,7 +984,7 @@ app runs; `state.job` is only the latest.
 
 A stepped measurement hands on each point as it is measured, so a curve can be drawn while the job is still running
 (the window does: the graph grows point by point). `progress.points` counts them and `progress.series` counts the
-curves the job has begun: one for each measurement of a sequence or a recipe, each pass of a repeat, each value of a
+curves the job has begun: one for each measurement of a `/sequence` job or a sequence, each pass of a repeat, each value of a
 nested sweep.
 
 `GET /api/v1/jobs/{id}/points?after=N&series=S` → `{job, state, measurement, series, xUnit, count, after, points,
@@ -1014,21 +1014,21 @@ Typical times at 48 kHz: Level & distortion at 128k with crosstalk 9 s; Noise & 
 the stepped response at ISO third-octaves 26 s; the stepped frequency sweep with settling 52 s; the level sweep, 21
 levels, 19 s.
 
-## Recipes
+## Test sequences
 
-A recipe measures a kind of device whole: a list of steps run in order as one job. `GET /api/v1/recipes` lists them:
+A sequence measures a kind of device whole: a list of steps run in order as one job. `GET /api/v1/recipes` lists them:
 `kind` `builtin` (Check the analyzer, a valve and a solid-state line stage, a valve and a solid-state power amplifier, a
 valve and solid-state headphone amplifiers, `headphone-sbaf` "Headphone amplifier, 330 Ω and 33 Ω (SBAF)" (named "Headphone amplifier, SBAF set" before 0.9.2), a valve and a solid-state phono stage, each for moving magnet and for moving coil, a quick check, and four for a
 DAC: `dac-aes17` "DAC: AES17", `dac-quick` "DAC: quick look", `dac-posting` "DAC: graphs for a review (SBAF)" ("DAC: posting set" before 0.9.2) and `dac-dsd` "DAC: DSD"), `user`
 (your own, kept with the app for every project) and `planned` (shown, not to be run: none just now). Each has `id`, `name`, `about`, `needs`, `session` (`{dut}` when it is for cables only or
 for a device), `device` (the kind of device it is written for: `line`, `amp`, `headphone`, `phono`, `dac` or `analyzer`;
-a project whose `session.kind` names a recipe for a `dac` takes its rated output in volts, the full-scale output;
-`null` for any other), `from` (the name of the recipe it was copied from, set by `POST /recipes/{id}/copy` and by
+a project whose `session.kind` names a sequence for a `dac` takes its rated output in volts, the full-scale output;
+`null` for any other), `from` (the name of the sequence it was copied from, set by `POST /recipes/{id}/copy` and by
 the export of a built-in one, and kept through a save or an import; `null` otherwise), `file` and `steps`, each step
 with `title`, its measurement's name as the window heads it; a built-in one has `order` (its place in the list), one
-of yours `made` and `changed`, a recipe that offers its level as a choice `levels`, `picks` and `levelText` (see
-[Levels](#a-recipes-levels)), and one run once for each format of the DAC page's list `everyFormat` (below). The answer is `{recipes, folder, unreadable}`: `folder` is the recipe folder (below), and
-`unreadable` lists the files in it that can't be read as recipes, `[{file, error}]`, each with why.
+of yours `made` and `changed`, a sequence that offers its level as a choice `levels`, `picks` and `levelText` (see
+[Levels](#a-recipes-levels)), and one run once for each format of the DAC page's list `everyFormat` (below). The answer is `{recipes, folder, unreadable}`: `folder` is the sequence folder (below), and
+`unreadable` lists the files in it that can't be read as sequences, `[{file, error}]`, each with why.
 
 A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, note?, limit?, marginal?, onFail?, base?, series?, switch?}`:
 - `meas`: the measurement (any but `imp`); the same one may appear as often as wanted.
@@ -1066,7 +1066,7 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   the project's last DAC check for the device and format the step plays, looked up as the step is set up, so a DAC
   check earlier in the run counts; 0 dBFS when none has found it, or found only a bound; in DSD 20 dB under 0 dB SA-CD;
   its dB from −140 to 0, the level it gives held at −140 dBFS at the least, as `dac.level` takes), or a level token,
-  `{"level": "V"}` (see [Levels](#a-recipes-levels)). Each form is checked when the recipe is saved or checked, and
+  `{"level": "V"}` (see [Levels](#a-recipes-levels)). Each form is checked when the sequence is saved or checked, and
   refused with the step and setting named: its numbers are numbers (`timesLoad` and `timesRate` over 0, `fromGain`'s
   `mv` millivolts over 0, `inputMax`'s `dB` between −20 and 0 and its `rated` between −60 and +20 dB), it has only its own keys (`fromGain` an object with `mv` and an optional
   `else`; `ceiling` and `inputMax` are `true`), and it sits on a setting of its kind: `timesLoad` on one in ohms,
@@ -1089,24 +1089,24 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   …, in any form) plays that level alone, flat, from the analyzer: unless it sets them itself (or its saved setup
   does), `tvf.nest` and `tvl.nest` (Nested sweep levels, Nested sweep frequencies) are empty, `fr.emph` and
   `tvf.emph` (Generator EQ) `"None"` and `tvf.source` `"The analyzer"`, whatever the page holds, so levels typed
-  there, the inverse RIAA curve (20 dB more at 20 kHz) or an outside source never come with a level the recipe states.
+  there, the inverse RIAA curve (20 dB more at 20 kHz) or an outside source never come with a level the sequence states.
   A step that leaves its level to the page plays the page's, with all that goes with it. Generator shaping other than
   `"None"` (`fr.emph`, `tvf.emph`) on a step whose level is set at the device's output (`drive` `"Output volts"` or
   `"Output watts"`), whether the step sets it, its saved setup does or the page holds it, is refused before anything
   plays (409 `step_unfit`, naming the step and where the shaping comes from): the inverse RIAA curve plays up to about
   20 dB above that level at the top of the band. Not where the Project page says the device is a phono stage
-  (`session.kind` names a recipe for one, built in or of one's own: its `device` `"phono"`), whose playback curve takes
-  it off again. Where the level is the recipe's set at the generator (an input level, the step's own token or one a
+  (`session.kind` names a sequence for one, built in or of one's own: its `device` `"phono"`), whose playback curve takes
+  it off again. Where the level is the sequence's set at the generator (an input level, the step's own token or one a
   step before it left on the page), the same is refused where the Project page names a kind of device that isn't a
-  phono stage, or names none and the recipe's own `device` isn't `"phono"` (a phono recipe's cartridge levels are
+  phono stage, or names none and the sequence's own `device` isn't `"phono"` (a phono sequence's cartridge levels are
   stated at 1 kHz, as the curve has them): into anything else the top of the band plays 20 dB above the level's words
-  (100 mV in, 45 W at 20 kHz from an amplifier rated 12 W). A level typed at the generator, not the recipe's, is the
+  (100 mV in, 45 W at 20 kHz from an amplifier rated 12 W). A level typed at the generator, not the sequence's, is the
   level at 1 kHz with the curve around it, and isn't refused. A level setting a step
-  leaves to the page, where a step before it set it from the recipe's level (a token), is the level as that step
+  leaves to the page, where a step before it set it from the sequence's level (a token), is the level as that step
   worked it out: for its load, in its round. It is refused before anything plays (409 `step_unfit`) where that isn't
   this step's level too (a power stated in volts into another load: 2.83 V for 1 W into 8 Ω is 2 W into 4 Ω; in a
   run at every level, a step run once after one that follows the level, or one taking the round before's), naming the
-  step that set it: give the step the recipe's level too, or a level of its own.
+  step that set it: give the step the sequence's level too, or a level of its own.
 - `load`: ohms. If it differs from the project's load the job waits (`prompt.step` `load`) with the outputs off ("Connect
   the 8 Ω load across each measured output, rated for the power this step reaches, in place of the 4 Ω one. Then
   Continue."; with none connected before it, without "in place of …"); the Continue is the person's word that it is
@@ -1152,7 +1152,7 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   anything plays works each step out at the load it will run into: its own, else the first one, put back. A step
   that can't run waits for the next that can, as in a round after the first (below); a run that ends with none after
   it says so in the log.
-- `askAfterPrevious`: `true` marks the step's `ask` as undoing what the recipe's step before it changed on the bench
+- `askAfterPrevious`: `true` marks the step's `ask` as undoing what the sequence's step before it changed on the bench
   ("Connect the analyzer's outputs to the amplifier's inputs again." after "Short the amplifier's inputs."). The ask is
   then shown right after that step, whenever it runs, and nowhere else: by the step itself when it is taken up next (in
   a single run always, as before); in a run at every level where another step comes next (this one runs after the last
@@ -1165,11 +1165,11 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   the bench as it asks: nothing is put back between. A run that ends right after the step before, with nothing after
   it to put back, says so in the log. Refused (400 `bad_recipe`,
   `field` `askAfterPrevious`) on the first step, on a step without an `ask`, and
-  as anything but `true` or `false`; `false` keeps nothing. The built-in amplifier, line and headphone recipes mark their
-  step 2, the phono recipes their step 3.
-- `switch`: the name of one of the recipe's levels that is a switch (see [Levels](#a-recipes-levels)): the step runs only
-  while that level's pick is an entry that is on, and otherwise in no round (it stays in the recipe's steps, read back
-  with `off: true`, as in the job's `recipe.steps`, and its kept recipe run lists it `not run` with `off: true`). Anything else is refused (400
+  as anything but `true` or `false`; `false` keeps nothing. The built-in amplifier, line and headphone sequences mark their
+  step 2, the phono sequences their step 3.
+- `switch`: the name of one of the sequence's levels that is a switch (see [Levels](#a-recipes-levels)): the step runs only
+  while that level's pick is an entry that is on, and otherwise in no round (it stays in the sequence's steps, read back
+  with `off: true`, as in the job's `recipe.steps`, and its kept sequence run lists it `not run` with `off: true`). Anything else is refused (400
   `bad_recipe`, `field` `switch`). DAC: AES17's hour of gain stability is one, its level `stability`, `skip` unless
   `hour` is chosen.
 - `series`: `"first"` or `"last"`: where a step that doesn't follow the level runs once in a run at every level (see
@@ -1186,29 +1186,29 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   words come first, above them, in their order (`caution`). A cable swap is a step of its own: `bench` on a step that
   also sets the wiring (`settings.path`) or a load is refused (400 `bad_recipe`, `field` `bench`, "a cable swap is a step
   of its own: put the wiring or load change in the step before it"). Anything else, or one on a step without an `ask`, is refused (400 `bad_recipe`, `field`
-  `bench`). The built-in DAC AES17 recipe marks its cable swap and the swap back. The recipe creator offers it under the
+  `bench`). The built-in DAC AES17 sequence marks its cable swap and the swap back. The sequence creator offers it under the
   instruction, and clearing the instruction clears it. An ask before a Noise & hum step whose input is shorted or
   terminated draws that reading's wiring, and one that undoes such a step draws the hookup again.
 - `ask`: a line shown before the step (the job waits): for a change at the bench only (a cable swap, shorting plugs,
   a load, a control turned). Written on several lines (`\n` between them), each line is a step of the prompt, one thing
   to do, in order; a first line ending in a colon is the prompt's head. The API's and the log's `text` is the lines joined. What the person must know or set before the run begins (a warm-up, the volume, the tone
-  controls) is the recipe's own `before` instead (below), never a stop once the run has begun. In a run at every level the recipe's first step's `ask` is its
+  controls) is the sequence's own `before` instead (below), never a stop once the run has begun. In a run at every level the sequence's first step's `ask` is its
   setup (connect the stage as it will be used, let it warm up): it is shown the first time that step runs, in the
-  first round, and not again (the log says so in each round after: "Step 1, …: its instruction (“…”) is the recipe's
+  first round, and not again (the log says so in each round after: "Step 1, …: its instruction (“…”) is the sequence's
   setup, shown in the first round only."). Where the first step isn't the first the series runs (it runs after the last
   round), the setup is shown before the step that is, in the first round (`prompt.setup` true, `prompt.recipeStep` that
-  step), the log saying so ("Step 1's instruction (“…”) is the recipe's setup: it is shown before step 2, …, the first
+  step), the log saying so ("Step 1's instruction (“…”) is the sequence's setup: it is shown before step 2, …, the first
   step the series runs, and step 1 runs later without it."), and the first step runs later without it. Not a setup:
   a first step's `ask` that the second step's undoes (`askAfterPrevious`): it changes the bench for the first step
   ("Take the right channel's input lead off."), so it is asked in every round the first step runs, and the undo right
   after. `note`: something for the person to type, sent as `answer`
   with the Continue and kept on the step's run as `answers {note: answer}` (`prompt.note` says what is asked for).
-  The answers gather as the recipe goes: each step's run, its row in the job's `results` and the recipe run carry
+  The answers gather as the sequence goes: each step's run, its row in the job's `results` and the sequence run carry
   every answer typed so far in that run (a run at every level starts each round with none), so a reading noted at
   the first step (the mains volts, say) is kept with every step measured after it.
   `name`, `ask`, `note` and `preset` are text (anything else is refused); a `name` over 80 characters is cut at a word.
-  A placeholder (`{level}`) in `name` or `ask` names one of the recipe's levels, and `note` takes none (it is the name
-  the reading is kept under, never filled in): either is refused otherwise, as the recipe's `about` and `needs` are.
+  A placeholder (`{level}`) in `name` or `ask` names one of the sequence's levels, and `note` takes none (it is the name
+  the reading is kept under, never filled in): either is refused otherwise, as the sequence's `about` and `needs` are.
 - `limit`: a number in the measurement's unit to grade the step against (it becomes the project's limit for that
   measurement, and turns `limits.on` true). A noise step's own limit is a level in dBV, and the step grades the level
   (`noise.grade` `Level` is set with it), unless its settings or its saved setup set `noise.grade` to the S/N, when it
@@ -1216,7 +1216,7 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   when the run started, and still true when the step runs); with them off the step has no verdict, and so never fails
   (an `onFail: stop` doesn't stop there) (`graded` stays `true`, and its job row and kept step
   carry `limitsOff: true`; its run is kept with `limits.on` false in its settings, so the runs list gives it
-  `limitsOn: false`), even after an earlier step's own limit turned them on (a noise step's only where the limit was set while the Noise & hum page graded as the step does, the S/N or the level: by hand, or by a step's own limit or saved setup, in this run or an earlier one. The project keeps what its limit was set as, across runs and whatever grade the page has been switched to since, by hand or by a step (Undo or Redo putting a limit back puts back what it was set as, and the settings that stay on when a project is closed keep it, into a new project made from them); a limit it holds no record of (a project from an earlier version) counts as set as the page grades when the settings are next changed or a recipe next runs. The project's limit is otherwise the other quantity, a level in dBV or an S/N floor in dB, and the step has no limit: no verdict, `graded` stays `true`); `false`: not graded. `marginal`: `false` grades the step pass
+  `limitsOn: false`), even after an earlier step's own limit turned them on (a noise step's only where the limit was set while the Noise & hum page graded as the step does, the S/N or the level: by hand, or by a step's own limit or saved setup, in this run or an earlier one. The project keeps what its limit was set as, across runs and whatever grade the page has been switched to since, by hand or by a step (Undo or Redo putting a limit back puts back what it was set as, and the settings that stay on when a project is closed keep it, into a new project made from them); a limit it holds no record of (a project from an earlier version) counts as set as the page grades when the settings are next changed or a sequence next runs. The project's limit is otherwise the other quantity, a level in dBV or an S/N floor in dB, and the step has no limit: no verdict, `graded` stays `true`); `false`: not graded. `marginal`: `false` grades the step pass
   or fail only, never marginal (a production test's verdict); left out (or `true`), a pass close to its limit reads
   marginal as anywhere else. Anything but `true`, `false` or nothing is refused. The step's run record and its entry in
   `GET /api/v1/runs` carry `recipe.marginal: false`, its verdict `marginal: false` and `marginalOff: true` (and each
@@ -1227,15 +1227,15 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   there, and the job's note says why).
 
 - `POST /api/v1/recipes/{id}/run` `{show?, levels?, every?}`: 202 and a job of `kind` `recipe`, with `recipe {id, name, run,
-  note, steps}` (and, for a recipe with levels, `levels`: the levels it runs at, in words). `levels` chooses them:
+  note, steps}` (and, for a sequence with levels, `levels`: the levels it runs at, in words). `levels` chooses them:
   `{"level": "2v"}`, a choice's id or a number in the level's own unit (400 `bad_level` for a level or choice it
-  doesn't have; 400 `bad_request` when `levels` isn't an object); a level not given runs at the one the project keeps for the recipe (below), else at its default.
-  `every` (a level's name, or `true` for the recipe's first level; 400 `bad_level` on a recipe with no levels, or when
+  doesn't have; 400 `bad_request` when `levels` isn't an object); a level not given runs at the one the project keeps for the sequence (below), else at its default.
+  `every` (a level's name, or `true` for the sequence's first level; 400 `bad_level` on a sequence with no levels, or when
   the level named, or the first, offers one entry, as the file check refuses it) runs the
-  recipe at each entry of that level in turn, as one job, from the lowest level to the highest as the project works
+  sequence at each entry of that level in turn, as one job, from the lowest level to the highest as the project works
   them out (the level at the device's output, into the load the level's first step runs into, so a power and a level
   from the rating are compared as they play; the generator's level for a level of the device's input), entries that
-  come to the same level in the order the recipe lists them, so no clean round follows a round at rated power (1 W,
+  come to the same level in the order the sequence lists them, so no clean round follows a round at rated power (1 W,
   a third of a rating of 5 W into 4 Ω, 2.83 V, then rated power). Where the steps that play the level run into more
   than one load, a power keeps its power into each and a voltage its voltage, so entries that mix the two can rise in
   another order at each load (2.83 V is 1 W into 8 Ω but 2 W into 4 Ω): the rounds then run by the most power each
@@ -1245,10 +1245,10 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   plays 1 W into 8 Ω after the rated round's 1.5 W). Where one order rises at every load, it is that order. Each go is
   a **round**
   (a pick sent in `levels` for that level is checked as any pick is, 400 `bad_level` when the level doesn't offer it,
-  then gives way to every entry; the app log's line for the run says so when it isn't the pick kept for the recipe, or
-  its default). Left out, `every` is as the project keeps it for the recipe (the card's tick, below), else as the
-  recipe's file asks. The job carries `series {level, index, of, entries, skipped, once, referred}`, its
-  `recipe` is the round now running (`run` its recipe-run id, `levels` its words), and each round is kept as a recipe
+  then gives way to every entry; the app log's line for the run says so when it isn't the pick kept for the sequence, or
+  its default). Left out, `every` is as the project keeps it for the sequence (the card's tick, below), else as the
+  sequence's file asks. The job carries `series {level, index, of, entries, skipped, once, referred}`, its
+  `recipe` is the round now running (`run` its recipe-run id, `levels` its words), and each round is kept as a sequence
   run of its own (`series {level, index, of, skipped?}` on the record), so the records read "at 1 W", "at a third of rated power"
   and so on. The field names say `pass` and `series.index` where the words say round.
   How the rounds are made up:
@@ -1264,9 +1264,9 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
     would work them out (a level in watts into the step's own load, the one it names, else the one it was recorded
     into, never the one the round connected last), and graded as the step is (one marked `marginal: false` pass or
     fail only, its record's `recipe.marginal` false): nothing is asked and nothing plays for it, so the inputs are shorted once a series and
-    connected again once (the built-in line, headphone and phono recipes' noise steps). Such a run is in its round's
+    connected again once (the built-in line, headphone and phono sequences' noise steps). Such a run is in its round's
     place, or, where the recording is made after the last round, right after it, and is that round's: its row in the
-    job's `results` and its recipe run step carry `referred {round, run}` (the round that recorded it, from 0, and the
+    job's `results` and its sequence run step carry `referred {round, run}` (the round that recorded it, from 0, and the
     recording's run id), its record `recipe.referred` the same, and it says so, as a check ("The noise recorded in
     round 1 (run r0003), referred to this round's level: the same recording, read with this round's settings.") and at
     the end of its `summary` ("· recorded in round 1"), however often it is analysed again; the page's analysis
@@ -1279,48 +1279,48 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
     longer in the project, so there is nothing to refer to this round's level."), and the series goes on.
   - A step whose settings come out the same in every round doesn't follow the level and runs **once per series** (where
     a Maximum output search starts, its `startLevel`, doesn't count: it finds the same maximum from any start): in the
-    first round, in the recipe's order; or once after the last round, as part of the last round's run, where it
-    changes the bench (it measures into another load than the one the recipe's first step runs into, its own or else
+    first round, in the sequence's order; or once after the last round, as part of the last round's run, where it
+    changes the bench (it measures into another load than the one the sequence's first step runs into, its own or else
     the Project page's, or on wiring whose hookup is another than that step's, or it stops to swap a load or rewire:
     Output impedance, CMRR), so each swap or rewiring is made once, or where it drives the device to its limits, so no clean round follows a clipping run: a Maximum output
     search, and a level sweep (`tvl`, or `imd` with `mode` `Sweep`) that runs to a distortion stop (`stopAt`), or to the
     inputs' limit or the ceiling (its top an `inputMax` or a `ceiling` value, or a level at the generator at the
     project's ceiling), each step's settings taken as it will find the page. After the last round those run on the load
-    it left connected first, then each other load's, in the order the recipe first comes to it, in the recipe's order
-    within a load (a recipe that clips into 330 Ω and into 33 Ω, its rounds ending on 33 Ω: the 33 Ω search, then the
+    it left connected first, then each other load's, in the order the sequence first comes to it, in the sequence's order
+    within a load (a sequence that clips into 330 Ω and into 33 Ω, its rounds ending on 33 Ω: the 33 Ω search, then the
     330 Ω one, one swap). No step moves across one among them with an `ask` of its own (not `askAfterPrevious`): what
-    it asks holds for the steps the recipe puts after it ("Turn the volume down"), so it keeps its place, and the steps
+    it asks holds for the steps the sequence puts after it ("Turn the volume down"), so it keeps its place, and the steps
     after it, up to the next such step, are grouped from its own load; a load may then be connected again after it (a
-    recipe on two loads with a clipping search and an input overload search with the volume turned down on each runs
-    them in the recipe's order, never one load's clipping search after the other's volume was turned down). But one
+    sequence on two loads with a clipping search and an input overload search with the volume turned down on each runs
+    them in the sequence's order, never one load's clipping search after the other's volume was turned down). But one
     of them with an `ask` of its own, not marked `askAfterPrevious`, that comes right after a step with an `ask` run once in the first round stays there, right after it: its ask may put back what that
     step changed ("Connect the outputs again." after "Short the inputs."), and the rounds must not run without it; the
     app log's line for the start of the run names it. A step's own `series` (above) places it instead. With one round
-    left (every entry came to the same level) the recipe's order stands, but for a step whose `series` is `"last"`. The
-    other steps run in every round, in order. The job's `series.once` says it step by step, in the recipe's order: `null` for a step that
+    left (every entry came to the same level) the sequence's order stands, but for a step whose `series` is `"last"`. The
+    other steps run in every round, in order. The job's `series.once` says it step by step, in the sequence's order: `null` for a step that
     has a run in every round (it follows the level, or it is recorded once and referred to each round's level), else
     `{round, after}`, the round it runs once in and whether that is after the last round; `series.referred` likewise
     `{round, after}` for a step recorded once and referred to each round's level (where it is recorded), else `null`.
-    In the rounds where a step doesn't run, its recipe run step reads `once`, with `round` the
+    In the rounds where a step doesn't run, its sequence run step reads `once`, with `round` the
     index of the round that ran it (or kept it as couldn't run); where no round did, `not run`; a step run once after
     the last round carries `after: true` in every round's run.
   - A round that stops at a failed step (`onFail` `stop`) before a step it was to run once hands that step on to the
-    next round, in the recipe's order (the stopped round's run reads `not run` for it); with no round after it, it
+    next round, in the sequence's order (the stopped round's run reads `not run` for it); with no round after it, it
     isn't run. The check made before the run is made again for the order the run then takes (the steps the stopped
     round skipped left out, as they leave nothing on the page): where the step no longer fits there as that check
     worked it out (a step that leaves its level to the page, planned after a step run once that sets one of its own,
     would find the level a step of the next round set from that round's entry), it is kept as couldn't run in that
     round, saying why ("round 1 stopped before it, and in round 2 it no longer fits as the check before the run worked
     it out: …"), with nothing asked or played, and the app log says so. A step run once after the last round still
-    runs there when any round got to its place in the recipe (did not stop at a step before it), and the last round's note says so. A step that doesn't follow the level and fails
+    runs there when any round got to its place in the sequence (did not stop at a step before it), and the last round's note says so. A step that doesn't follow the level and fails
     with `onFail` `stop` would fail in every round: every round stops there, and the steps after it run in none.
-  - Each step names the load it measures into (the one an earlier step of the recipe connected, or the Project
+  - Each step names the load it measures into (the one an earlier step of the sequence connected, or the Project
     page's), so a round that finds another load on the bench asks for it first. With no load on the Project page, a
-    step before any step of the recipe connects one measures into none: a round that finds the load a later step
+    step before any step of the sequence connects one measures into none: a round that finds the load a later step
     connected still on asks for it to be taken off first (`prompt.step` `restore`, `prompt.load` 0: "Take the 8 Ω load
     off each measured output, as the hookup has it, then Continue."), the project's `session.load` goes back to none
     and the hookup's confirmation moves with it, as for a load connected: only one that still holds at the stop. Where a step sets the wiring it needs (`path`), each step names the
-    wiring it runs on too (the settings of `path` any step sets: its own, else as the steps before it in the recipe
+    wiring it runs on too (the settings of `path` any step sets: its own, else as the steps before it in the sequence
     leave them, else the Project page's), so a round that finds other wiring stops for it to be changed first
     (`prompt.step` `wiring`). A step that follows the level and
     changes the bench (an Output impedance step that follows it) runs in every round, and the step after it, in its
@@ -1356,7 +1356,7 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
     that sags as the level rises, past what the ceiling allows) asks nothing; its reason says so ("… Nothing louder was
     played. Nothing was asked for it.").
   A round (or a single run) that stops at a failed step (`onFail` `stop`) is kept `stopped`. A step that can't run (a
-  level the ceiling doesn't allow, a target out of reach, a setting that doesn't fit) is kept as such, its recipe run
+  level the ceiling doesn't allow, a target out of reach, a setting that doesn't fit) is kept as such, its sequence run
   step `failed` with the reason as `why`, and the rest of the run goes on, in a single run as in a round: the run ends
   `done` with a `note` counting them ("1 of 9 steps couldn't run: Step 4, *the step's name*: *why*", each step named
   once), and `failed` when not one of its steps could run (`error` saying the same). A generator level within 0.1 dB
@@ -1366,19 +1366,19 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   held to the 0 dBV ceiling (asked 1.005 V, played 1 V): …", so a gain read from it is never taken for one at the
   level asked. In a series the job ends `done`, or `failed` when not one round could run; once some
   round had a step that couldn't run, the job's `recipe.note` is the series' own note, counting those rounds as the
-  Recipes card counts them and giving each one's reasons: first those that went on past steps that couldn't run ("1 of
+  Test sequences card counts them and giving each one's reasons: first those that went on past steps that couldn't run ("1 of
   3 rounds went on past steps that couldn't run: Round 2 of 3, at 20 W: 1 of 2 steps couldn't run: …"), then those
   where not one step could ("1 of 3 rounds couldn't run through: Round 3 of 3, at 40 W: 2 of 2 steps couldn't run:
   …"; for a series that failed, `error` says the same), while each round's own note stays on its kept run. The hookup lapsing
   mid-run (the wiring, what's connected, the load or its rating changed) ends the job `failed`: nothing more may play. Withdrawing it
   (`POST /hookup/revoke`) disarms the outputs and stops the job at once, kept `cancelled` with `cancelReason` "the
-  hookup was withdrawn" (the recipe run's note says so); a series tries no further round.
+  hookup was withdrawn" (the sequence run's note says so); a series tries no further round.
   An entry that can't be worked out from the project is refused before anything plays, as a level asked for is.
   The "Your own" entry is not among the rounds. A level that is a switch is never stepped through (400 `bad_level`).
-  A recipe with `everyFormat` (`true`, `"PCM"` or `"DSD"`, in its file) runs instead once for each format of the DAC
+  A sequence with `everyFormat` (`true`, `"PCM"` or `"DSD"`, in its file) runs instead once for each format of the DAC
   page's list (`dac.formats`, as `GET /api/v1/settings` has it; `"PCM"` and `"DSD"` take only the entries of that kind),
   in the list's order, as a run at every level does: every step of a round plays its format (`dac.format` with
-  `dac.rate` and `dac.bits`, or `dac.dsdRate`, in place of any the step sets), each round is kept as a recipe run of its
+  `dac.rate` and `dac.bits`, or `dac.dsdRate`, in place of any the step sets), each round is kept as a sequence run of its
   own with `format` (its words, "PCM 44.1 kHz 16-bit") and `series.level` `"dac.formats"`, and the job's `series.entries`
   are the formats' words. Each round needs its own DAC check (409 `dac_not_checked`, before anything plays): one kept
   in the project for the device at that format, or a `dac` step earlier in the run at that same device and format, so
@@ -1388,12 +1388,12 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   asking first](#several-loads-and-asking-first)). With the list empty, or none of the kind, it runs once as the DAC
   page stands. It goes
   beside `every`, never with it: a file with both is refused (400 `bad_recipe`, `field` `everyFormat`), and a run of
-  such a recipe sent `every` (or with the card's tick on) while the list holds formats is refused with 400 `bad_level`.
-  A recipe can ask for this itself: `every` in its file, a level's name
+  such a sequence sent `every` (or with the card's tick on) while the list holds formats is refused with 400 `bad_level`.
+  A sequence can ask for this itself: `every` in its file, a level's name
   (the creator's and the card's "Run at all 3 levels in “<the level's name>”"; `true` isn't taken in a file); a run that leaves `every` out then goes through that level's entries,
   `every: false` runs once at the pick, and the card starts with its tick on.
   The job's `results` have one row per step run, every round's: `{step, name, measurement, runId, summary, verdict,
-  load, answers, graded, limitsOff?, cancelled?, referred?}` (`graded`: false for a step the recipe doesn't grade, `limit: false`;
+  load, answers, graded, limitsOff?, cancelled?, referred?}` (`graded`: false for a step the sequence doesn't grade, `limit: false`;
   `limitsOff`: true for a step that left its limit to the project while `limits.on` was false as the run started, or
   had been turned off before the step ran, so wasn't graded; `cancelled`:
   true for a sweep a cancel cut short, kept as far as it got with no verdict; `referred`: a round's run of a recording
@@ -1403,9 +1403,9 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   round's recording carries that round's). `recipe.note` says how the run ended when it didn't end
   at its last step, or what couldn't run (as above for a series), and `series {level, index, of, entries, skipped, once, referred}` says
   which round is running (or ran last), at which entry of which level. While a step runs, the job's `progress` carries
-  `recipe {name, stepName, round, rounds, level}` beside its `index` and `of` (the step's place in the recipe):
+  `recipe {name, stepName, round, rounds, level}` beside its `index` and `of` (the step's place in the sequence):
   `round` (from 0), `rounds` and `level` (the entry, in words) are null outside a series, so a progress line can read
-  "Line stage, round 2 of 3 at 0.3 V · step 2 of 9 · Frequency response". It needs the hookup confirmed if any step plays, a recipe for cables only refuses
+  "Line stage, round 2 of 3 at 0.3 V · step 2 of 9 · Frequency response". It needs the hookup confirmed if any step plays, a sequence for cables only refuses
   when the Project page names a device (and the other way round) with 409 `wrong_bench`, and every step of every round
   is worked out against the project before anything is asked at the bench, in the order the run takes them, each from
   the page as the steps before it leave it (within a round, and from the round before in a run at every level: a step
@@ -1430,12 +1430,12 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   where a level in volts is that voltage across the second load; into a larger second load that is the least it takes,
   the output's own impedance raising the voltage, up to R2 ÷ R1 times, which isn't known before the run: the second
   pass stops at the load's rating as it plays, see Output impedance), the generator shaped (`fr.emph`, `tvf.emph`) on a
-  level set at the device's output but for a phono stage, or on the recipe's level at the generator where the device
+  level set at the device's output but for a phono stage, or on the sequence's level at the generator where the device
   isn't one (see `base`, above), a saved setup that isn't there, or a level token
   whose setting does nothing as the page then stands, the drive in force being another, naming the step that leaves
   it so: "Level control is “Generator”, as step 2, *its name*, leaves it in round 1 (it takes effect with “Output
   volts”). Set it in this step.", or a level setting the step leaves to the page where a step before set it from the
-  recipe's level, which isn't this step's level there: see `base`, above), each naming the step once ("Step 4, *the
+  sequence's level, which isn't this step's level there: see `base`, above), each naming the step once ("Step 4, *the
   step's name*: *why*"; for a run at every level, the entry and the round too: "(the entry '1 V' of a run at every
   level, round 2 of 2)", or for a step the series runs once, where: "(a step run once in a run at every level, after
   the rounds)", "(… in round 1 of 3)"; "recorded once" for one recorded once and referred to each round) and carrying it as
@@ -1443,20 +1443,20 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   anything is asked for the step and once its settings are set: one with no effect there (the page changed by hand
   since the check) is kept as couldn't run with the reason ("… has no effect as the page stands now, so the step would
   play another level than its own: …"), and never plays another level than its own. The pages aren't held while a
-  recipe runs; in their place, at those same two moments, each step is worked out again as the check before the run
+  sequence runs; in their place, at those same two moments, each step is worked out again as the check before the run
   worked it out (the page as the steps before it left it, with whatever was changed by hand since, and its saved setup
   as it stands now), and where what it would play differs from what the check worked out for it (the load it plays
   into, the drive, a level, a sweep's levels or its stop, the generator's shaping, the tones' source, Also at these
   levels, Output impedance's side or second load) it is kept as couldn't run, nothing asked for it or played, its
   reason saying what changed and where: "zout.load2 (Second load) is 1 Ω here, where the check before the run worked
-  out 4 Ω: it was changed on the Output & input impedance page while the recipe ran.", "… the saved setup “Flat” for
-  Frequency response was changed while the recipe ran.", "no saved setup “Flat” for Frequency response: it was taken
-  out while the recipe ran.", or the step that was to leave it so and couldn't run. Both checks, the level tokens'
+  out 4 Ω: it was changed on the Output & input impedance page while the sequence ran.", "… the saved setup “Flat” for
+  Frequency response was changed while the sequence ran.", "no saved setup “Flat” for Frequency response: it was taken
+  out while the sequence ran.", or the step that was to leave it so and couldn't run. Both checks, the level tokens'
   and this, are made once more as the run copies the page for the measurement, after every stop asked for the step (in
   a round after the first, a step whose note is all it asks, at a level the generator sets, asks it once it is set up)
   and with nothing, the window or the API, able to change the page in between; a change made after the step set the
   page up reads "thd.level (Generator level) is -3 dBV here, where the check before the run worked out -20 dBV: it
-  was changed on the Level & distortion page while the recipe ran, after the step had set the page up. Nothing played
+  was changed on the Level & distortion page while the sequence ran, after the step had set the page up. Nothing played
   for it." A setting worked out from the gain a step before measures (`fromGain`) is left out of that, the check not knowing it.
   The check is made again, from the page and the saved setups as it found them, where the run takes the steps in
   another order (the steps after the last round regrouped, a step moved into the next round, a round stopped at a
@@ -1464,28 +1464,28 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   What can only be known once something plays (a level set at the output that the measured gain puts above the
   ceiling) is found at the step itself, which is then kept as couldn't run, as above (in a round after the first, a
   step with something to ask is worked out with the gain measured so far before it is asked, and a step's note waits
-  for its level: above). A recipe that
+  for its level: above). A sequence that
   stopped to ask anything ends with the hookup withdrawn.
 - The job's `recipe.steps` are `[{name, meas, load}]`: `load` is the load in ohms the step asks to have connected, as
-  the recipe gives it, or `null` where it gives none (the step then measures into whatever is connected). In a run at
+  the sequence gives it, or `null` where it gives none (the step then measures into whatever is connected). In a run at
   every level each step names the load it measures into, as above, so every round starts on the load the job started
   with: where a step of the round before changed it, the job waits there for the swap (or, with no load on the Project
   page, for the load to be taken off). The load a step did run into
-  is its `results` row's `load` and its recipe run step's `load` (ohms; `null` with no load named).
-- `PUT /api/v1/recipes/{id}/levels` `{levels, every?}` keeps in the open project the levels a recipe is to run at, as its card
-  on the Recipes page does when a level is chosen there: `{"level": "0.5v"}`, a choice's id or a number in the level's
+  is its `results` row's `load` and its sequence run step's `load` (ohms; `null` with no load named).
+- `PUT /api/v1/recipes/{id}/levels` `{levels, every?}` keeps in the open project the levels a sequence is to run at, as its card
+  on the Test sequences page does when a level is chosen there: `{"level": "0.5v"}`, a choice's id or a number in the level's
   own unit. A level not given is back at its default, so `{}` forgets them all. Only what differs from the default is
-  kept, in the project file under the recipe's id, so each project remembers its own and the card shows it again
+  kept, in the project file under the sequence's id, so each project remembers its own and the card shows it again
   when the project is opened again. `every` is the card's tick "Run at every level in turn": a level's name, `true`
-  (the recipe's first level) or `false`/`null` (once, at the pick); it is kept the same way, per recipe, until it is
-  changed again (only where it differs from what the recipe's file asks), and a run that leaves `every` out runs as
+  (the sequence's first level) or `false`/`null` (once, at the pick); it is kept the same way, per sequence, until it is
+  changed again (only where it differs from what the sequence's file asks), and a run that leaves `every` out runs as
   kept. With `every` sent, `levels` may be left out: the levels kept stay as they are. It answers `{id, levels, picks,
   levelText, every, worked, series}`: `levels` what is kept, `picks` every level's pick, `levelText` their words, `every` the level the
-  recipe runs through in turn as things stand (kept, or as its file asks), `null` for once, and `worked` what each entry
+  sequence runs through in turn as things stand (kept, or as its file asks), `null` for once, and `worked` what each entry
   worked out from the project (from the rated output, or the same as another level) comes to as the project stands,
   `{level: {entry id: words}}`: "3.33 W" (a rating in watts in watts, one in volts in volts), or "needs the load",
   "needs the rated output" (the card shows "a third of rated power (3.33 W)"); where the level's steps run into a load
-  other than the one the rating is into (a step of the recipe connects another, or the Project page now names another
+  other than the one the rating is into (a step of the sequence connects another, or the Project page now names another
   while the rating stays into the one named with it), beside it the other unit into each load they run into: "16.7 W
   (8.16 V into 4 Ω)", "16.7 W (11.5 V into 8 Ω, 8.16 V into 4 Ω)" (the card's pulldown shows "A third of the rated
   power (Project page: 16.7 W)", and under it, for the entry chosen, "16.7 W (8.16 V into 4 Ω) on this project"). With
@@ -1494,7 +1494,7 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   into another load, the other unit as it plays there: "1 V (250 mW into 4 Ω)"; one without an `else` says "needs the
   load" (watts with no load named) or "needs the rated output", and the run is refused. An entry held the same
   as another level says what it keeps, in that level's own unit, and beside it the other kind into the load its own
-  steps run into (the load a step of the recipe connected for them, else the Project page's): "1 mW (0.182 V)",
+  steps run into (the load a step of the sequence connected for them, else the Project page's): "1 mW (0.182 V)",
   "0.574 V (10 mW)" (the card shows "Same power as 330 Ω — 1 mW (0.182 V)"), or into each where they run into more
   than one, "16.7 W (11.5 V into 8 Ω, 8.16 V into 4 Ω)" (the card's pulldown shows "Same power as 8 Ω — 16.7 W" and the
   rest under it; with the card's tick on, one held the same as the level the run steps through shows its rule alone,
@@ -1515,40 +1515,40 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   saved setup or its defaults), taken in the order the run takes them, as the check before a run walks
   them (a run at every level, as the card's tick is kept, runs a step that follows the level in every round before a
   step run once after the rounds). `series` is what a run at every
-  level would make of the recipe as the project stands, before it is run, worked out as the run's own plan does:
+  level would make of the sequence as the project stands, before it is run, worked out as the run's own plan does:
   `{level, rounds, entries, order: [{entry, id}], skipped: [{entry, same, id, sameId}], unmet: [{entry, id}]}`, the level it would go through (as the card's tick was
-  left in this project, else the one the recipe's file asks for, else its first level with more than one entry), the
+  left in this project, else the one the sequence's file asks for, else its first level with more than one entry), the
   rounds it would run of that many entries, the entries of those rounds in the order they would run (`order`: from the
   lowest level to the highest, as above; one the project can't give yet last), and the entries it would leave out as coming to the same level as one
   before ("2.83 V" is "1 W" into 8 Ω: their words, as the job's `series.skipped` gives them, and their entry ids), the
-  other levels at the picks kept; `null` for a recipe with no level of more than one entry. An
+  other levels at the picks kept; `null` for a sequence with no level of more than one entry. An
   entry the project can't give yet (it needs the load or the rated output, and the Project page gives none) is never
   counted the same as another, and `unmet` lists them (their words and entry ids): while it holds any, a run at every
   level is refused (409 `level_unmet`, as above), so a card can say why rather than offer the run. 409 `no_project` without a
-  project, 400 `bad_level` for a level or choice the recipe doesn't have, and for an `every` naming no level of the
-  recipe, a level with one entry only, or `true` on a recipe without levels. `GET /api/v1/recipes/{id}/levels` answers the same (the defaults with no project open, or
-  nothing kept); a kept entry the recipe no longer offers is left out, so its default stands, and so is a value of one's
+  project, 400 `bad_level` for a level or choice the sequence doesn't have, and for an `every` naming no level of the
+  sequence, a level with one entry only, or `true` on a sequence without levels. `GET /api/v1/recipes/{id}/levels` answers the same (the defaults with no project open, or
+  nothing kept); a kept entry the sequence no longer offers is left out, so its default stands, and so is a value of one's
   own once the level's `custom` unit has changed (the project keeps the unit it was typed in with it, and never reads it
   again in another: the default stands). The state carries the same `worked` (worked out from the steps as written:
-  each Output impedance step's second load and side as above) for every recipe that has such an entry as `recipeWorked`, `{id: {level: {entry id: words}}}`, at the picks kept for it, and `series` for every recipe with a
+  each Output impedance step's second load and side as above) for every sequence that has such an entry as `recipeWorked`, `{id: {level: {entry id: words}}}`, at the picks kept for it, and `series` for every sequence with a
   level of more than one entry as `recipeSeries`, `{id: {level, rounds, entries, order, skipped, unmet}}` (worked out again
-  only when the recipes, the project's settings or its kept levels and ticks change). The state carries the
-  open project's as `recipeLevels`, `{id: {level: pick}}`, only for recipes there now and the levels and choices they
-  still offer, and the kept ticks as `recipeEvery`, `{id: level name, or false}`; deleting a recipe of yours takes both
-  out of the open project, so a new recipe given its id
-  starts at its defaults there (a project that wasn't open keeps its entry: in it, a new recipe given the id starts at
+  only when the sequences, the project's settings or its kept levels and ticks change). The state carries the
+  open project's as `recipeLevels`, `{id: {level: pick}}`, only for sequences there now and the levels and choices they
+  still offer, and the kept ticks as `recipeEvery`, `{id: level name, or false}`; deleting a sequence of yours takes both
+  out of the open project, so a new sequence given its id
+  starts at its defaults there (a project that wasn't open keeps its entry: in it, a new sequence given the id starts at
   the kept pick where its levels offer it). A run that names no level runs at these; the run records say the levels
   either way.
-- `POST /api/v1/jobs/{id}/continue` `{prompt, by?, answer?}` carries a waiting recipe on (`prompt`: the `prompt.n`
+- `POST /api/v1/jobs/{id}/continue` `{prompt, by?, answer?}` carries a waiting sequence on (`prompt`: the `prompt.n`
   answered), as any waiting job (without a usable
   `by`, recorded as the project's operator, else this computer's user). A load the step connects is confirmed by that
   Continue, under the same name.
-- `GET /api/v1/recipe-runs`: the project's runs of recipes, oldest first, `{id, recipe, name, job, started, finished,
+- `GET /api/v1/recipe-runs`: the project's runs of sequences, oldest first, `{id, recipe, name, job, started, finished,
   state, note, answers, passed, failed, marginal, steps: [{name, meas, runId, summary, pass, marginal?, ungraded?, graded, limitsOff?, load, state, why?, round?, after?, referred?, runs?, checks?, trashed?}]}` (and,
-  for a recipe with levels, `levels` in words and `picks`; for a round of a run at every level, `series {level, index,
+  for a sequence with levels, `levels` in words and `picks`; for a round of a run at every level, `series {level, index,
   of, skipped?}`). `job` is the id of the job that ran it: the rounds of a run at every level share it, and each round has its own
-  `id`, `started` and `finished`. `state` is `done`, `stopped` (at a failed step, as the recipe said), `failed` (not one
-  step could run, or the run ended on an error) or `cancelled`. A step's `graded` is false for a step not graded (`limit: false`), `limitsOff` true for one not graded because the project's limits were off as the run started or as it ran (the card reads Limits off), `pass` is `null` where it had no verdict, `marginal` is true where it passed and a run of it passed inside its margin (`marginal` on the recipe run counts those steps, which `passed` counts too); `ungraded {L, R}` where it passed on some channels only (an IMD or Crosstalk channel not graded: its runs' verdicts' `unsure`, the words): the card reads "✓ Pass on R, L not graded", the words in its title, and the tallies of the card and the report say "1 passed (1 on one channel only)"; such a step carries on as a pass would (a bound that settles nothing is no sign of danger, unlike a clipped input); a step that ran at more than one level (its page's Nested sweep levels) has a run at each, listed in `runs` (`runId` is the last, the page's own level): it fails if any of them failed (and a step with `onFail: stop` stops there), and its `summary` gives each level's, `; ` between; `checks` `[{level: warn|bad, text}]` are the warnings its runs carry, each once;
+  `id`, `started` and `finished`. `state` is `done`, `stopped` (at a failed step, as the sequence said), `failed` (not one
+  step could run, or the run ended on an error) or `cancelled`. A step's `graded` is false for a step not graded (`limit: false`), `limitsOff` true for one not graded because the project's limits were off as the run started or as it ran (the card reads Limits off), `pass` is `null` where it had no verdict, `marginal` is true where it passed and a run of it passed inside its margin (`marginal` on the sequence run counts those steps, which `passed` counts too); `ungraded {L, R}` where it passed on some channels only (an IMD or Crosstalk channel not graded: its runs' verdicts' `unsure`, the words): the card reads "✓ Pass on R, L not graded", the words in its title, and the tallies of the card and the report say "1 passed (1 on one channel only)"; such a step carries on as a pass would (a bound that settles nothing is no sign of danger, unlike a clipped input); a step that ran at more than one level (its page's Nested sweep levels) has a run at each, listed in `runs` (`runId` is the last, the page's own level): it fails if any of them failed (and a step with `onFail: stop` stops there), and its `summary` gives each level's, `; ` between; `checks` `[{level: warn|bad, text}]` are the warnings its runs carry, each once;
   `load` is the load it ran into (ohms, `null` with none named), its `state` is `done`, `cancelled` (its sweep was cut
   short by a cancel: kept as far as it got, with no verdict, never counted as passed), `failed` (it couldn't run:
   `why` says why), `once` (a step that doesn't follow the level, run in the round `round` of the series) or
@@ -1556,18 +1556,18 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   `referred` `{round, run}` on a round's run of a step recorded once in another round and referred to this round's
   level (above: `state` `done`, its own `runId`; where that recording was never made, the step reads `once`); and
   `trashed` is true once the step's run went to the trash (it opens again only if it is restored). The
-  project keeps the newest 200 recipe runs: past that the oldest go as each new one is kept, but never part of a
+  project keeps the newest 200 sequence runs: past that the oldest go as each new one is kept, but never part of a
   series: the cut moves on to the end of a series it would split, so the oldest series goes whole; the runs of their
   steps stay on file. The state carries the last twelve as `recipeRuns`, and each step's run record says
-  `recipe {id, name, run, step, stepName}` (with `levels` for a recipe that has them, for a round of a run at every
+  `recipe {id, name, run, step, stepName}` (with `levels` for a sequence that has them, for a round of a run at every
   level `pass` and `level`, its entry in words, `referred {round, run}` on a round's run of a recording made in another
   round, and `marginal: false` for a step graded pass or fail only) and `load`, the load the step had connected.
-- `GET /api/v1/recipes/{id}`: one recipe, bound at its default levels, or at `?pick.<level>=<choice id or number>`
+- `GET /api/v1/recipes/{id}`: one sequence, bound at its default levels, or at `?pick.<level>=<choice id or number>`
   (`?pick.level=2v&pick.level33=same-voltage`): its words and values as they would run. `?raw=1`: as its file has it,
   levels, tokens and placeholders as written, with `id`, `kind` and `file` (any `pick.` is then ignored). To change the
   levels themselves (a choice's words or value), start from `?raw=1`: a bound form sent back with its `levels` edited
   no longer matches its own templates, so a plain value worked out from an edited choice is kept as sent and stops
-  following the level, and so do its step's name and question. A recipe read without `raw` and sent back with `PUT`
+  following the level, and so do its step's name and question. A sequence read without `raw` and sent back with `PUT`
   keeps its levels: beside every text with a placeholder and every setting that follows a level it carries the
   template as written (`aboutTpl`, `needsTpl`, and on a step `nameTpl`, `askTpl`, `settingsTpl`), and whatever you
   changed is kept as you sent it. `picks` and `levelText` say what the form was read at and aren't kept: what you
@@ -1576,31 +1576,31 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   makes it was never changed and follows the level, whatever levels or `picks` were sent with it; one whose token you
   changed (its unit, `dB` or `times`) is kept as a token of your own, without `is` (`{"level": "W", "dB": -3}`). A
   name, question, about or needs left as the form's `levelText` words made it follows the level too while every
-  setting of its step does (of the recipe, for the about and needs), so it says the level that is played.
-- `POST /api/v1/recipes` `{name, about?, needs?, session?, levels?, every?, steps, ifExists?}` keeps a new recipe of your own,
+  setting of its step does (of the sequence, for the about and needs), so it says the level that is played.
+- `POST /api/v1/recipes` `{name, about?, needs?, session?, levels?, every?, steps, ifExists?}` keeps a new sequence of your own,
   its `id` made from its name. `ifExists` says what happens when the name is taken: `rename` (the default) takes the
   first free id (`my-amp-2`); `refuse` answers 409 `recipe_exists` with what is in the way; `replace` writes over it.
   `PUT /api/v1/recipes/{id}` replaces one of yours (its id and file stay what they were, whatever its name becomes),
-  `DELETE /api/v1/recipes/{id}` deletes one; `POST /api/v1/recipes/{id}/copy` `{name?}` copies any recipe, a built-in
-  one too, as yours to change (its levels and `every` with it). A built-in recipe can't be changed or deleted (409
-  `builtin_recipe`); a recipe that isn't sound, or holds a value that doesn't fit its setting (what the check lists as
+  `DELETE /api/v1/recipes/{id}` deletes one; `POST /api/v1/recipes/{id}/copy` `{name?}` copies any sequence, a built-in
+  one too, as yours to change (its levels and `every` with it). A built-in sequence can't be changed or deleted (409
+  `builtin_recipe`); a sequence that isn't sound, or holds a value that doesn't fit its setting (what the check lists as
   `problems`: a step would stop there; the first is named, "step 2: thd.fft: choose one of …"; an import with `save:
   false` only reads it, problems and all), is refused with 400 `bad_recipe`, its `step` (counting from 0, as the
   check's `problem` counts; null when the fault isn't one step's, and the message's words count from 1: "step 2: …")
   and `field` saying where: `{"error": {"code": "bad_recipe", "message": "step 2: no setting thd.nope", "step": 1, "field": "settings"}}`.
-  The recipe's `name`, `about` and `needs` are text and `session` an object (anything else is refused); a name over 80
-  characters is cut at a word. A recipe's numbers are finite (a `NaN` or an `Infinity` anywhere in it is refused, as
+  The sequence's `name`, `about` and `needs` are text and `session` an object (anything else is refused); a name over 80
+  characters is cut at a word. A sequence's numbers are finite (a `NaN` or an `Infinity` anywhere in it is refused, as
   JSON can't carry them back out, and so is a whole number too large to be a float), and its objects and lists go 32
   deep at most (the built-in ones go 9); a body nested deeper than the server can read is refused with 400 `bad_json`,
   and so is a body that gives a key twice in one object (`{"levels": {"level": …, "level": …}}`: which one was meant
-  can't be told, so neither is read last-wins); a recipe file that does is unreadable (listed in `unreadable`, or 400
+  can't be told, so neither is read last-wins); a sequence file that does is unreadable (listed in `unreadable`, or 400
   `bad_file` on import).
-- When a name is taken: with `ifExists` `refuse` or `replace`, a built-in recipe's name (or the id it makes) is
-  refused with 409 `builtin_recipe` (the built-in recipes are read-only); then a recipe of yours with that name
+- When a name is taken: with `ifExists` `refuse` or `replace`, a built-in sequence's name (or the id it makes) is
+  refused with 409 `builtin_recipe` (the built-in sequences are read-only); then a sequence of yours with that name
   (`by: "name"`), one whose id the name makes (`by: "id"`), or a file of that name in the folder that can't be read
   (`by: "file"`, with its `error`) is what is in the way. The 409 says which in `error {id, name, file, by, error?}`,
-  beside `code` and `message`. `PUT` refuses a name changed to a built-in recipe's.
-- `POST /api/v1/recipes/check` `{recipe, original?, editing?, levels?}` checks a recipe without keeping it (no project
+  beside `code` and `message`. `PUT` refuses a name changed to a built-in sequence's.
+- `POST /api/v1/recipes/check` `{recipe, original?, editing?, levels?}` checks a sequence without keeping it (no project
   or analyzer needed), and answers
 
   ```json
@@ -1617,60 +1617,60 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
 
   `problem` is the first thing the check refuses (`step` counts from 0), `problems` the values that don't fit their
   setting (its type, bounds and choices; the rate and the project aren't looked at), and `ok` is true when there are
-  neither. A recipe holding a `NaN`, an `Infinity` or a number too large, or nested too deeply, is answered with that `problem` alone and
-  the rest empty. `editing` is text (400 `bad_request` otherwise). `id` and `file` are what saving would take (with `editing`, the recipe being edited), and `clash` what is in
-  the way (the rule above; `builtin: true` for a built-in recipe's name; editing, only the name counts). `changes` is
+  neither. A sequence holding a `NaN`, an `Infinity` or a number too large, or nested too deeply, is answered with that `problem` alone and
+  the rest empty. `editing` is text (400 `bad_request` otherwise). `id` and `file` are what saving would take (with `editing`, the sequence being edited), and `clash` what is in
+  the way (the rule above; `builtin: true` for a built-in sequence's name; editing, only the name counts). `changes` is
   the change summary: `fromDefaults`, each setting a step gives that differs from the app's default (`kind` `value`),
   follows a level or the project (`relative`), a step not graded (`ungraded`) or graded against another limit, a step
   graded pass or fail only (`passfail`, its `marginal` false), a saved setup it takes first (`preset`) and a step that leaves the rest as the page stands (`page`), each `{step, stepName,
   meas, group, key, label, unit, kind, value, default, inEffect, text}` (`inEffect` false: the setting does nothing as
   the step sets the rest: by the app's defaults for a step that starts from them, else by the step's own settings alone,
-  since what it leaves to the page is known only when it runs); `fromOriginal`, given `original` (a recipe's id, read as written, or a recipe), what changed
+  since what it leaves to the page is known only when it runs); `fromOriginal`, given `original` (a sequence's id, read as written, or a sequence), what changed
   from it: the name (when editing), about, needs, what it runs with and its levels, then steps `added`, `removed` and
   `changed` with their `fields`, steps paired by measurement and name. `steps` gives each step's level and relative
   values in words, with what they work out at now (`preview`, against the open project, or the app's settings with
   none open; `null` with the reason in `why` when it can't be), `worked` what the draft's entries worked out from the
-  project come to as it stands (as the levels answers below give it), and `text` the recipe's words at `levels`.
-- `POST /api/v1/recipes/import` `{path, ifExists?, save?}` reads a recipe file in as one of yours: `ifExists` `refuse`
-  by default (409 `recipe_exists` or `builtin_recipe`, carrying the checked recipe as `recipe` so it can be opened and
-  renamed), `replace` or `rename`: the first free id and, when the file's name is already a recipe's (yours or a
+  project come to as it stands (as the levels answers below give it), and `text` the sequence's words at `levels`.
+- `POST /api/v1/recipes/import` `{path, ifExists?, save?}` reads a sequence file in as one of yours: `ifExists` `refuse`
+  by default (409 `recipe_exists` or `builtin_recipe`, carrying the checked sequence as `recipe` so it can be opened and
+  renamed), `replace` or `rename`: the first free id and, when the file's name is already a sequence's (yours or a
   built-in one), a name of its own as well, "My amp (2)", so the two can be told apart in every list. The name is the
   file's: a `name` sent in the body is ignored (change it afterwards with `PUT`, or in the file). `path` is the file's
   full path, as text, from `/` or `~` (the app's own folder isn't
   the caller's, so a relative path is refused; `python -m app.client` and the `Client` class make a relative path whole
   from their own working folder before sending it, for export too). A path that isn't one, a file that isn't there, something that isn't a
-  file (a folder, a device), a file that can't be read, isn't a recipe file, is over 1 MB or is from a newer version is
+  file (a folder, a device), a file that can't be read, isn't a sequence file, is over 1 MB or is from a newer version is
   refused with 400 `bad_file`; one that isn't sound with 400 `bad_recipe`. Its `builtin`, `order`, `made` and
   `changed` are left out. `save: false` only reads it: `{recipe, id, file, clash}`.
-- `POST /api/v1/recipes/{id}/export` `{path}` writes a recipe out as a file of its own (`.json` added when the path has
+- `POST /api/v1/recipes/{id}/export` `{path}` writes a sequence out as a file of its own (`.json` added when the path has
   no suffix): `{path, bytes}`, or 400 `bad_path`, saying why in words: `path` not a full path as text (from `/` or
   `~`), a folder (name the file to write in it), or a place that can't be written. A file already there is written
   over. A built-in one is written without its marker and place, with `from` its name, so the file is yours to post,
   import or drop into the folder. A step's Generator file (`settings.gen.file`) that is a path on this computer is left
-  out of the file: where the recipe is run, such a step plays the file chosen on the Generator page.
+  out of the file: where the sequence is run, such a step plays the file chosen on the Generator page.
 
-### The recipe folder
+### The sequence folder
 
-Every recipe is a JSON file, named by its id: `~/.timbrescope/recipes/<id>.json` (the state's `recipeFolder`, the
-answer's `folder`). At every start the app writes the built-in recipes there as this version ships them, read-only
+Every sequence is a JSON file, named by its id: `~/.timbrescope/recipes/<id>.json` (the state's `recipeFolder`, the
+answer's `folder`). At every start the app writes the built-in sequences there as this version ships them, read-only
 (mode 0444) and carrying `"builtin": true`; they are there to read, copy and share, and what runs is always what the app
 ships, whatever the folder's copy says (a changed one is written again at the next start, and the app log says so). A
-built-in recipe a later version no longer ships is removed from the folder; nothing without the marker is ever written
+built-in sequence a later version no longer ships is removed from the folder; nothing without the marker is ever written
 over or removed, and a file carrying the marker that the app didn't put there (a copy made in the Finder) is listed as
-unreadable until that line is taken out. Your recipes are the other files there, writable; a file dropped in appears
-at once, and one that can't be read is listed in `unreadable` with the reason (a file that isn't a sound recipe, one
-holding a `NaN`, one nested too deeply, a link that points to nothing), never stopping the listing or the state. The recipes of earlier versions, kept as one file
+unreadable until that line is taken out. Your sequences are the other files there, writable; a file dropped in appears
+at once, and one that can't be read is listed in `unreadable` with the reason (a file that isn't a sound sequence, one
+holding a `NaN`, one nested too deeply, a link that points to nothing), never stopping the listing or the state. The sequences of earlier versions, kept as one file
 (`~/.timbrescope/recipes.json`), were moved into the folder once, the old file renamed `recipes.json.migrated`.
 
-A file there may be a symbolic link to a recipe file kept elsewhere: it is listed as one of yours, by the link's name,
+A file there may be a symbolic link to a sequence file kept elsewhere: it is listed as one of yours, by the link's name,
 and saving it (`PUT /recipes/{id}`, or `POST` with `ifExists: "replace"`) writes through to the linked file, keeping
 the link and that file's mode; deleting it removes the link only, never the file it points to. A link that isn't read
-as one of your recipes (one that points to nothing, to a file that isn't a recipe, or to a built-in recipe's marked
+as one of your sequences (one that points to nothing, to a file that isn't a sequence, or to a built-in sequence's marked
 copy) stays unreadable, and replacing it writes a file of its own in its place, leaving what it pointed to as it was.
-A recipe that can't be written (the folder, or the linked file and its folder, can't be written) is refused with 400
+A sequence that can't be written (the folder, or the linked file and its folder, can't be written) is refused with 400
 `bad_path` naming the folder.
 
-A recipe file (one of yours, or an exported one):
+A sequence file (one of yours, or an exported one):
 
 ```json
 {
@@ -1702,17 +1702,17 @@ read. The id is the file's name, never stored inside it.
 
 `before` (text, up to 1000 characters, placeholders as in `about`; left out where there is nothing): what the person
 must know or set before the run starts, a warm-up, the volume at maximum or in its line mode, the tone controls flat
-(the owner, 26 November: a recipe never stops after it has begun to ask for these). The window shows it on the sheet
+(the owner, 26 November: a sequence never stops after it has begun to ask for these). The window shows it on the sheet
 Run opens, with the hookup, confirmed once; the job's `recipe.before` carries it and the log says it as the run starts
 ("Before it started: …"). The API doesn't stop for it: a script reads it before it starts, bound at the levels it will
 run at (`GET /api/v1/recipes/{id}?pick.level=…` gives `before` with its placeholders filled; `check` gives it in
-`text.before`), shows it to the person at the bench, and runs the recipe once they have done it. A copy keeps it. A
-file without it reads as it always did, its steps' asks still stops. The built-in recipes'
+`text.before`), shows it to the person at the bench, and runs the sequence once they have done it. A copy keeps it. A
+file without it reads as it always did, its steps' asks still stops. The built-in sequences'
 start-of-run instructions are their `before`: each step's `ask` that remains changes the bench (the inputs shorted and
-connected again, the cables swapped and put back, the volume turned down before Maximum output), and the DAC recipes
+connected again, the cables swapped and put back, the volume turned down before Maximum output), and the DAC sequences
 stop only for the AES17 set's two cable swaps.
 
-### A recipe's levels
+### A sequence's levels
 
 Every level has a `side`: `"output"`, the device's output level (volts or watts out of it, into its load: a
 quiet probe reads the gain first and the generator is set so the output comes to the level, never above the
@@ -1720,7 +1720,7 @@ ceiling), or `"input"`, what the generator plays into the device (volts, millivo
 set at an input, so watts on an input level are refused, and so is an entry taken from the rated output or held the
 same as a level of the device's output, which are the device's output, not what the generator plays). A file that leaves `side` out gets it worked out from
 what its steps bind (a level token on `outV`/`outW`, or on a watts or volts-out sweep end, is the output; one on
-`level`, a generator sweep end or inside `fromGain` is the input; nothing bound: output), and a recipe whose level
+`level`, a generator sweep end or inside `fromGain` is the input; nothing bound: output), and a sequence whose level
 is bound to both sides, or against its declared side, is refused. `GET /api/v1/schema` lists which settings are
 which as `levelSides` (`{"thd.outV": "output", "thd.level": "input", ...}`), and as `alone` what a step that sets its
 own level plays beside it in place of the page's (`{"tvf": {"nest": "", "emph": "None", "source": "The analyzer"},
@@ -1730,7 +1730,7 @@ A token inside `fromGain` is the input's, in its `else` as in its `mv`, where a 
 `ratedDbv` takes its setting's side. `fromGain` is the output that the gain a Level & distortion step measured (the mean
 of the channels it played: an input it played nothing into reads no gain; the last such step before it, and none where
 that one's input clipped, its gain then being only a lower bound) makes of an input level (`mv`), and its `else` stands in for that output when no gain was measured: the same input level with a
-gain assumed, in the token's `dB`. The phono recipes put it so: `{"fromGain": {"mv": {"level": "mV"}, "else": {"level":
+gain assumed, in the token's `dB`. The phono sequences put it so: `{"fromGain": {"mv": {"level": "mV"}, "else": {"level":
 "dBV", "dB": 40}}}` on `noise.snrRef` is the output for the cartridge level, or that level and 40 dB of gain, so the one
 level, the cartridge's, drives both. A level bound there and to an output setting as well is refused, as any level
 bound to both sides is.
@@ -1740,7 +1740,7 @@ A level may instead be a switch, `{label, default, switch: true, choices}`, each
 `switch` names it runs only while its pick is an entry that is on. Its pick is chosen as any level's, and its words
 fill `{name}` placeholders as any level's do.
 
-A recipe may offer the level it measures at as a choice: `levels` names up to four, each `{label, default, choices,
+A sequence may offer the level it measures at as a choice: `levels` names up to four, each `{label, default, choices,
 custom?, side?}` with 1 to 12 choices (`side` as above: read back, every level has it) and a label of its own (two
 levels labelled alike, whatever the case, are refused: their pulldowns on the card couldn't be told apart). A choice is `{id, label,
 short?}` and its level, one way: in units (`volts`, `mv`, `dbv`, or `watts`, `mw`;
@@ -1752,7 +1752,7 @@ has connected: a power that power, a voltage that voltage. An entry from a rated
 power: a third of a rating of 50 W into 8 Ω is 16.7 W, 11.5 V into the 8 Ω and 8.16 V into the 4 Ω a later step
 connects (never the 33 W that the 11.5 V would put into 4 Ω); from a rating in volts it is a voltage, the same into
 any load; an entry held the same as another keeps the power or the voltage its `keep` says. The rating's own words
-stay the Project page's: the results still say "50 W into 8 Ω" after the recipe, and the SNR against the rated output
+stay the Project page's: the results still say "50 W into 8 Ω" after the sequence, and the SNR against the rated output
 is stated against its 20 V (`session.ratedLoad`, under [The bench's parts and their
 ratings](#the-benchs-parts-and-their-ratings)). A rating in watts is a power into the load the Project page names; with
 none named, no load a step connects stands in for it: the rating can't be worked out, in the card's words, the check
@@ -1769,7 +1769,7 @@ A step follows a level with a token in place of a value: `{"level": "V"}` is the
 themselves and watts likewise; between volts and watts the load named on the Project page when the step runs is used,
 and with none named the run is refused before anything plays, in one message whatever asks for the load: "Step 2,
 *the step's name*: 1 mW needs the load on the device's output: name it on the Project page, or choose a level in
-volts". A value the recipe fixes is named by its setting, and the only way out is the load: "“Second load” (twice
+volts". A value the sequence fixes is named by its setting, and the only way out is the load: "“Second load” (twice
 the load) needs the load on the device's output: name it on the Project page" (`timesLoad`, `rated` in the other
 kind than the rating, watts from volts or volts from watts, `inputMax` on a setting in watts).
 A token sits as a setting's whole value, in `fromGain`'s `mv` or `else`, or as the `else` of `rated` or `ratedDbv`;
@@ -1795,11 +1795,11 @@ check's `steps[].tokens` words say the unit the value plays in. A token on a set
 the step's other settings leave unused (`thd.level` with `drive` `"Output volts"`, `outV` with `"Generator"`, `imd.outV`
 in a sweep, a level sweep's Start generator level and Stop generator level with `tvl.plan` `"Custom"`, whose list plays in their place) is refused too,
 naming the step, the setting and what is in force ("step 1: thd.level (…) follows the
-recipe's level, but has no effect as the step sets it: Level control is “Output volts” (it takes effect with
+sequence's level, but has no effect as the step sets it: Level control is “Output volts” (it takes effect with
 “Generator”)"), so a record never names a level that wasn't played; where the step leaves what decides it to the page
 (`base` `"page"` and no `drive` given, a level sweep's `plan` left to the page: `tvl.toW` with Levels `"Custom"`
 plays the list), or to a saved setup (`preset`), the run checks it against the page as it then
-stands, the saved setup applied: the page as the recipe's steps before it leave it, the round before's too in a run at
+stands, the saved setup applied: the page as the sequence's steps before it leave it, the round before's too in a run at
 every level (409 `step_unfit`, before anything plays), and again as the step is set up (kept as couldn't run).
 
 Changing a level's side moves its tokens to the other side's settings, each in the unit that setting takes. A level
@@ -1808,7 +1808,7 @@ of 1 V on the output side is `{"level": "V"}` on `thd.outV` with `drive` `"Outpu
 `"Generator"` (`{"level": "V"}` there plays the same 0 dBV). A level stated in watts is the output's only (an input
 level is never a power): `{"level": "W"}` on `thd.outW` with `"Output watts"`, or `{"level": "V"}` on `thd.outV`,
 worked out through the load. A placeholder, `{level}`, in the about, the needs and a step's name and
-question becomes the chosen choice's `short` words; one that names no level of the recipe is refused. A choice held
+question becomes the chosen choice's `short` words; one that names no level of the sequence is refused. A choice held
 the same as another level reads as what it comes to at that level's pick (worked out at the load `at`, in that level's
 own unit of the kind kept, else in V, or W as mW below 1 W), then its rule, built from `keep` and `at`: "1 mW (same
 power as 330 Ω)", "0.574 V (same V as 330 Ω)"; when that needs the project (the other level is taken from the rated
@@ -1818,7 +1818,7 @@ rounded as the other relative values are.
 
 ### The analyzer's baseline
 
-When the built-in recipe `analyzer` ("Check the analyzer", cables only) runs through and its noise and distortion
+When the built-in sequence `analyzer` ("Check the analyzer", cables only) runs through and its noise and distortion
 pass, its readings are kept as that analyzer's baseline, per serial, sample rate and input wiring, with the app (not
 the project): the noise on every input range (its noise step runs with `noise.floors` `Every range`), THD and THD+N at
 0 dBV, the response's flatness and the crosstalk.
@@ -1908,7 +1908,7 @@ be told from a newer one), for DSD test files or the analyzer's own outputs), `c
 `Rate, level and continuity` for a quicker DAC check), the DAC as described (`fullScaleV`, the maker's full-scale
 output in V, 0 when not given; `output`, `control`, `shows`, `shownRate`, `shownFormat`, `volume`, `supply`, `mainsV`,
 `computer`, `warmupMin`, and `inputBits`, `emphasis` and `temperatureC`: see [What is said of a DAC, and the low-level
-signals](#what-is-said-of-a-dac-and-the-low-level-signals)), the analysis (`notchQ`, `gateExcessNs`, `gateMarginDb`), and `formats` (the formats a recipe
+signals](#what-is-said-of-a-dac-and-the-low-level-signals)), the analysis (`notchQ`, `gateExcessNs`, `gateMarginDb`), and `formats` (the formats a sequence
 repeats over: `"44.1k/16, 48k/24, DSD64"`). `GET /api/v1/schema` gives each one's choices, range and help.
 `bandEdge` is refused (400 `invalid_setting`) above what the capture reads, 0.45 of `capture`, and with a digital PCM
 source also above half the stream's `rate`, the folding frequency. With a digital source the sweeps' To (`tvf.stop`,
@@ -1968,7 +1968,7 @@ own input), the rate-check tone, a ladder of levels up to full scale, digital si
 step above a channel's L1 that could not be read leaves it standing, with a note) and L2
 (`l2V`, the maximum output level, V RMS), the gain (`gainDbVfs`, dBV against full scale), the DAC's clock against the
 analyzer's (`ppm`, `driftPpmPerS`), and the path checks. Every other DAC measurement needs a DAC check in the project
-for the device and format in force, or the `dac` measurement before it in the same sequence or recipe: 409
+for the device and format in force, or the `dac` measurement before it in the same job: 409
 `dac_not_checked` otherwise (another DAC's, or another format's, L1 and L2 are never this one's). A check counts for
 the device, the format, the analyzer it was made on (simulated or the bench), the output used (`dac.output`) and, for
 test files in demo mode, the simulated DAC that played them; where the project holds a check for the device and
@@ -2301,7 +2301,7 @@ the plays that `missed` (`{play, leadIn, leadInS, kind, why, timings, words, kep
 `short` (the record held less of the pilot than the header reader needs), `header` (no header read whole), `wrong`,
 `ended`, `player`, `listen`) and the timings of the play that was read (`listenS`, `onsetS`, `rangeS`, `recordS`,
 `playerS`, `playerAfterS`: seconds from the play's start, or from the record's for the player; `pilotHeldS`, the pilot
-the record held; `startAllowS`; `range`). A failed job, and a recipe's step that couldn't run, keep the parts left
+the record held; `startAllowS`; `range`). A failed job, and a sequence's step that couldn't run, keep the parts left
 out with every play in the job's `leftOut` (`[{measurement, step?, leftOut}]`). The job's progress names the part in plain
 words ("Rate check", "Level step −20 dBFS", "Word length, bit 17", "Silence (idle noise)"), never a file; retries are
 counted in the record, not shown. This computer's player plays PCM only: with DSD the run is refused
@@ -2370,7 +2370,7 @@ the key read out to the person earlier (one changed since is refused); at a term
 checks with their key and takes a typed `yes`; with neither (a script, a pipe) it refuses and sends nothing. The Python
 client's `characterise(confirm=...)` takes the `{key, checks}` shown. `baseline`:
 `unbalanced` or `balanced` also keeps the analyzer's baseline for analogue readings ("Check the analyzer"'s readings:
-noise per range, distortion, response, low corner, crosstalk, each graded as that recipe grades it) for the capture rate
+noise per range, distortion, response, low corner, crosstalk, each graded as that sequence grades it) for the capture rate
 in force and that wiring, in the same job; no runs are kept in a project for it. Nothing to run (`steps` empty, no
 `baseline`) is `400 nothing_ticked`. The parts run in the order that rewires least, whatever order they are ticked in:
 every shorted-input reading, then the unbalanced loopback (the characterisation's loopback readings, the rate waits, then
@@ -2682,7 +2682,7 @@ below say, measurement by measurement, what is in it and which settings shape it
   input impedance run shown as measured so, nothing of its recording read, until analysed again; whether an added-mass
   Impedance run's pairing has moved is answered without loading any recording. On a converter project these four
   pages offer no Run, Until stopped or Check hookup (each disabled, its hover the page's line), draw no graph and no
-  Limits, and a run of one of them asked for there, by the API or a recipe, answers 409 `dac_source_set` with the
+  Limits, and a run of one of them asked for there, by the API or a sequence, answers 409 `dac_source_set` with the
   page's own line ("Not read on a DAC project. …"). A saved Frequency response run's graph draws its own reference and
   offers the views its stimulus gave (L over R where it was read against the right input; Coherence for a noise run),
   whatever is chosen today. Their result keys, their
@@ -2762,7 +2762,7 @@ below say, measurement by measurement, what is in it and which settings shape it
   - Signs for programs and spreadsheets: every minus sign is the hyphen-minus "-" (U+002D), never "−" (U+2212), and no
     cell begins with "+" (a spreadsheet takes it for a formula): the window's "+0.9 dBV" is "0.9 dBV" here, its "−1.1
     dBV" "-1.1 dBV", in names and notes too ("R-L"), in the series summary too. What a person typed (a run's name, its
-    note, a device's name, a recipe step's) stays as typed, a "+" at its head and "−" in it included. The report (PDF)
+    note, a device's name, a sequence step's) stays as typed, a "+" at its head and "−" in it included. The report (PDF)
     and the pictures keep the window's signs.
   - The details at its head keep their keys and values; each of the run's notices is a row `notice`, its words the
     page's (on the DAC check page, all but those of its failed checks, which are its table's rows). `crosstalk readings`
@@ -2937,7 +2937,7 @@ below say, measurement by measurement, what is in it and which settings shape it
   (`overloaded`) has a first row `The input clipped` saying its readings are the analyzer's, not the device's; its
   distortion, noise and ratio rows are `—`, and its levels, output power, volts, gain and peaks read `more than X` (rounded
   down: a clipped wave reads low); its `headline` says the same and gives no figure, and a Level & distortion run's
-  `summary` (the run list, the log, a recipe's step) reads `The input clipped: no reading of the device's`. A reading below the noise is `<` the bound it is under
+  `summary` (the run list, the log, a sequence's step) reads `The input clipped: no reading of the device's`. A reading below the noise is `<` the bound it is under
   (IMD's IMD and each order, `d2`, `d3`, `d4`…, under its own; the worst crosstalk with nothing counted).
   Every reading is at the analyzer's inputs, in the unit its row names. With `units` other than dBV or an `extGain`
   (Level & distortion, the generator page, Noise & hum), the level the window's tile shows that way follows its row
@@ -3114,7 +3114,7 @@ limit grades it; `detector` names the meter in force, which is `RMS` when the re
 (the most it reached) picks which is `detected`, and both come back as `detectedMean` and `detectedHighest`, the
 choice as `qpRead`), `rated`, `ratedDbv`, `snrRated {L, R}` (the device's rated output from `session.rated` and
 `session.ratedUnit`, in words and dBV, and the signal-to-noise ratio against it; null when none is given, or it is
-in watts and no load is named on the Project page, whatever load a recipe's step connected), `inputCondition` (what the device's input saw, from `noise.input`: `Shorted`, `Terminated` with
+in watts and no load is named on the Project page, whatever load a sequence's step connected), `inputCondition` (what the device's input saw, from `noise.input`: `Shorted`, `Terminated` with
 `noise.inputOhms`, or `Generator, silent`; in words, and in the summary; null when `Not stated`), `band`, `weighting` (None, A, C, 468: ITU-R BS.468 0 dB at 1 kHz, or ARM: the same 0 dB at
 2 kHz, also offered as CCIR-RMS, AES17-2020's name for it; read as RMS), `weightingUser` (true with `weightUser` On) and `weightingUserName` (the name of the user's curve where the figure went through it, by Weighting `User` or `weightUser` On; null where it didn't: the window, the headline and the verdict's `qualifier` name it with the weighting), `window`, `averages`, `inputRange`, `overloaded`, `overloadedBlocks` (live: how many blocks of the average clipped; the flag is set while any did), `mains`, `densityOffsetDb` (add it to the
 spectrum's dBV for dBV/√Hz), `floors {"6": {L, R}, "42": {L, R}}` (or `null`; all eight ranges with `noise.floors` `Every range`), and per channel `rms` (band and
@@ -3288,7 +3288,7 @@ before anything plays). The response is still worked out against what was played
 `"RIAA"` (an analysis setting) takes the RIAA playback curve out of the response, in gain and phase, so that
 `flatMin` / `flatMax`, the graph, the limit and a limit curve are the deviation from the curve: the stage's RIAA
 accuracy. The results say which with `target` (`Flat`, `RIAA`, or `RIAA + IEC 7950 µs`: the 1976 IEC replay pole added, −3 dB at 20 Hz) and `emphasis`; `fr.emphTop` (`Unlimited`, `3.18 µs pole`, `Flat above 20 kHz`) caps the inverse curve's rise. `tvf.emph` shapes the stepped
-frequency sweep the same way (each step's `dbv` is its own level, and its gain is against that). The recipes
+frequency sweep the same way (each step's `dbv` is its own level, and its gain is against that). The sequences
 `phono-valve` and `phono-solid` use both at 5 mV (moving magnet), `phono-valve-mc` and `phono-solid-mc` at 0.5 mV.
 
 ### Stepped sweeps (`tvf`, `tvl`)
@@ -3447,7 +3447,7 @@ is saved with what it measured, `stopped` reading `cancelled before step k of n`
 where Stop came while step k was being taken: that step is left out, or `cancelled during the noise floor: every step
 was measured, the floor is left out`, where Stop came during the generator-off floor pass after the last step: the run
 has no floor, since a pair of ranges not read would borrow another output range's floor), and the job still ends `cancelled`
-with the run in its `runIds`. Such a run has no verdict, in any job (a measurement, a sequence, a repeat, a recipe's
+with the run in its `runIds`. Such a run has no verdict, in any job (a measurement, a `/sequence` job, a repeat, a sequence's
 step): `verdict` is null in its record, in `GET /results/{m}` while it is on show and in `GET /runs/{id}/results`, so it
 never counts as passed. The view setting `dist` (`dB`, `%`; in `tvf`, `tvl` and `imd`) labels the distortion views' axis in percent on a log scale, in the
 window and in report plots; the numbers in the results stay in dB. The view
@@ -3486,7 +3486,7 @@ only with `zout.openOk`). Refused before anything plays (`400 zout_setup`) witho
 or with no load unless allowed. With the level set at the generator, the output is read once at 1 kHz before the
 sweeps; where it passes what the bench's parts allow (the load's rating `session.loadWatts`, a divider's
 `path.extMaxV`) the run fails there, saying so. The pause before the second pass says what the second load takes at
-the highest level the first pass read, at any of its tones (V² ÷ R2: the recipe card has it at 1 kHz, but a response that
+the highest level the first pass read, at any of its tones (V² ÷ R2: the sequence card has it at 1 kHz, but a response that
 rises away from 1 kHz puts more into the load there; into a smaller second load, or after no load, the level falls by the
 output impedance's share at every tone, so it says "at most"; into a larger one it rises, up to R2 ÷ R1 times the
 voltage where the output impedance is far above both loads, so it says "at least" and "up to" V² × R2 ÷ R1²) and asks
@@ -3554,7 +3554,7 @@ through a jig (`session.dut = "jig"`, its series resistor `session.rs`; unbalanc
 log sweep on OUT L alone, IN L before the resistor and IN R after it, `Z = rs x V(R) / (V(L) - V(R))`, the analyzer's
 input (`imp.rin`, 100 kΩ) taken off. Refused before anything plays without the jig (`400 imp_setup`); with the jig
 named, every other tone is refused (`409 jig_connected`). Results: `rs`, `part`, `inputOhms`, `channels.Z {z20, z1k,
-phase1k, z20k, min {hz, ohm}, max {hz, ohm}, at1k {r, rFigures, x, lH, cF, xBoundOhm, xWhy?}}`, `graph {f, mag, phase, r, x}` and `ts`. Not in sequences.
+phase1k, z20k, min {hz, ohm}, max {hz, ohm}, at1k {r, rFigures, x, lH, cF, xBoundOhm, xWhy?}}`, `graph {f, mag, phase, r, x}` and `ts`. Not in `/sequence` jobs.
 `z20`, `z1k` and `z20k` are read at their frequency, or at the curve's end where it stops up to 5 % short of it, and are
 `null` further out: a sweep that doesn't reach 1 kHz has `z1k`, `phase1k` and `at1k` `null` (its summary says "1 kHz
 not in it"), never the end's value. `at1k` is the part there as a resistance `r` in series with a reactance `x` (ohms),
@@ -3619,7 +3619,7 @@ them; `imp.mass` (g) is a run setting.
 
 stepped tones (`xtalk.start`, `stop`, `pts`) at one level (`level`, or set at the output),
 first on the left output alone, then on the right. Both outputs play in turn, so `path.chan` must be `Both`: with one
-channel playing it is refused before anything plays (`400 drive_unmet`, a recipe's step `409 step_unfit`). Set at the
+channel playing it is refused before anything plays (`400 drive_unmet`, a sequence's step `409 step_unfit`). Set at the
 output, each output is probed and its level set alone, as it then plays, both before anything is recorded, so each
 driven output gets the level set whatever the two channels' gains: `levels {LR, RL}` gives each direction's generator
 level in dBV and `drives {LR, RL}` each one's drive record (null at the generator's level); `level` and `drive` are
@@ -3797,11 +3797,11 @@ with the band, weighting and window the search ran with, and is not read again: 
 the check names the ones it was read with ("as the search ran").
 
 With a rated output given (`session.rated`, `session.ratedUnit`: watts or milliwatts into the load the Project page
-names, never one a recipe's step connected with none named, or volts), each channel also has
+names, never one a sequence's step connected with none named, or volts), each channel also has
 `againstRatedDb` (how far the maximum output is over it; only where the maximum was reached, `reached` true), across frequency `ratedBandwidth {lo, hi}` (the power
 bandwidth: where the maximum output falls to half the rated power, 3 dB under the rated output's voltage; its edges as `bandwidth`'s), and the burst `headroomRatedDb` (dynamic headroom
 against rated, as the standards set it). All three are against the rating's own voltage, into the load the Project page
-named with it (`session.ratedLoad`), whatever load a recipe's step has connected: with a rating of 50 W into 8 Ω, a
+named with it (`session.ratedLoad`), whatever load a sequence's step has connected: with a rating of 50 W into 8 Ω, a
 maximum of 60 W into a 4 Ω step (15.5 V) reads −2.2 dB against the rating's 20 V. The result carries `ratedVolts`
 (the rating's voltage), `ratedVoltsText` ("20 V"), `ratedLoad` (the load a rating in watts or milliwatts is into; null
 for one in volts) and `ratedByVolts` (true where that load isn't the one connected, `loadOhms`): then the summary, the
@@ -3834,7 +3834,7 @@ of 15 readings, each within about ±0.3 dB)" and name no tone), `counted`, `floo
 floor, tones}`: read between the two tones either side in log frequency, `tones` naming them, or a bound where either is under the floor: the smaller of the uncounted tone's bound and the other tone's reading, `mixed` true where the other tone came through, so the bound may be a reading over the noise, `hum` true where an uncounted tone beside it is a bound because the hum was in its reading (listed in `graph.L.hum` or `mainsOther`): the words beside it then say "(a bound: the hum at a tone beside it)"; a run stored before marks carried `hum` is read from those lists, in the window and in the report, CSV and comparison alike). Tones are kept 6 bins or more from every mains multiple as Crosstalk's are: moved to the nearest clear bin between their neighbours (`moved`, and a check), or left out where there is none (`dropped`, and a check; a mark between two tones with one left out between them is null). A common-mode tone whose reading doesn't stand the threshold over what the input holds in its lobe in every other step of that pass, or over what the mains' own lines put in its lobe through the window's skirt (as Crosstalk's: hum beside it), is not counted: its `floor` is at most the rejection it read (more than that), the tone is listed in `graph.L.hum` / `graph.R.hum`, and a check names it. Where a common-mode pass's input hums at the other nominal's multiples (as Crosstalk tells it), a `warn` check says so, the tones beside those lines are given as such bounds (`graph.L.mainsOther`), the result's `mainsOther {L, R}` gives `{hz, lines}` (null where none), and a lowest figure that is such a bound says "(a bound: the hum there)".
 The first pass's tones prove themselves as a stepped sweep's do (`retaken`, `missing`); the passes after it read what
 the input rejects, which may lie under the noise by design, so they prove nothing and play only the tones the first
-pass kept. It runs on its own, not in a sequence, and the hookup is withdrawn afterwards. No verdict.
+pass kept. It runs on its own, not in a `/sequence` job, and the hookup is withdrawn afterwards. No verdict.
 
 ### Repeat
 
@@ -3861,7 +3861,7 @@ overlay) at a time; a newer one waits for it and takes the place of any still wa
 result of the one at work is then dropped: changes made quickly never pile up and an older result never lands over a
 newer one. A unit or another setting that is only drawn moves nothing of a read. Opening another run, "Show as
 measured", a run sent to the Trash, another project and quitting drop the reads they make unwanted: nothing of them is
-shown, listed or kept. While a measurement captures (a job running: a measurement, a sequence, a Repeat, a recipe,
+shown, listed or kept. While a measurement captures (a job running: a measurement, a `/sequence` job, a Repeat, a sequence,
 the characterisation), a read waits before it starts, its `state` `held`, and the window says it waits for the
 measurement to finish: the capture and its timing come first. A live view is not such a capture: reads start beside
 it, so a saved run opens while live listening runs, as in 0.17.1. The state's `reading` lists the reads at work,
@@ -3947,14 +3947,14 @@ itself always takes and returns levels in dBV.
 
 ### Several loads, and asking first
 
-a [recipe](#recipes)'s steps do both. A step with `load` stops for that load
+a [sequence](#recipes)'s steps do both. A step with `load` stops for that load
 to be connected (`prompt {step: "load", load}`), one whose `path` needs another hookup stops for the wiring to be
 changed (`step: "wiring"`), and one with `ask` or `note` puts a question (`step: "prompt"`), each
-until `POST /api/v1/jobs/{id}/continue`. A recipe run once for each format of a list with both PCM and DSD entries
+until `POST /api/v1/jobs/{id}/continue`. A sequence run once for each format of a list with both PCM and DSD entries
 (`everyFormat`) is taken when some of its DAC steps play on the DAC hookup confirmed; before the first step in the
 other format family it stops, nothing of that family played, with `prompt {step: "hookup", dac: true, checks}`
 (`checks`: that family's DAC hookup checks), and Continue confirms that family's DAC hookup once the step's settings
-are set. A recipe whose DAC steps are all in the other family is still refused, 409 `dac_hookup_not_confirmed`; every run is saved with the load it was made into. A job that waited
+are set. A sequence whose DAC steps are all in the other family is still refused, 409 `dac_hookup_not_confirmed`; every run is saved with the load it was made into. A job that waited
 withdraws the hookup when it ends.
 
 ### Overlays and exported pictures
@@ -4468,7 +4468,7 @@ in the row "Limited by the window's leakage".
 it; `metric` names which), a square's overshoot at most (`wave`; a triangle
 has none), IMD at most (`imd`), worst crosstalk at most (`xtalk`), the largest peak at most (`pop`), wow and flutter at
 most as `wf.standard` quotes it (`wf`), none for the others. A Level & distortion or Noise & hum run whose input clipped
-(`overloaded` true) has no verdict (`null`, never a pass, a recipe step on it neither passed nor failed) and no limit on
+(`overloaded` true) has no verdict (`null`, never a pass, a sequence step on it neither passed nor failed) and no limit on
 its readings is read (`state` `not read`): its figures are the analyzer's clipped input, not the device's. A played
 channel that read nothing (`noSignal` true on it: an input not connected) is not graded: `unsure {L, R}` gives the words
 ("R: nothing came back on it, so R is not graded."), and a pass on the other channel is that channel's only ("PASS on L",
@@ -4476,12 +4476,12 @@ as for an IMD or Crosstalk channel not graded); with none read, there is no verd
 its steps: a channel with none of the signal on it at some steps only (`noSignalSteps`) fails where the steps read are
 already over the limit (its value then in `lowerBound`), and is otherwise not graded ("R: none of the signal played was
 on this input at 1 of 5 steps, so the sweep's worst isn't known and R is not graded."), never passed on the steps read
-alone; "nothing came back" is said only where no step read. Verdicts are always worked out (but for a recipe step that leaves its limit to the project
+alone; "nothing came back" is said only where no step read. Verdicts are always worked out (but for a sequence step that leaves its limit to the project
 while `limits.on` was false when the run started: it has none), and each carries `limitsOn`: whether `limits.on` was true when it was
 graded. The window shows a verdict on the graph's head and the tiles while `limits.on` is true, and the runs list, the
 film strip and a report's tally of runs leave out a verdict whose `limitsOn` is false; a film-strip card and a report as
-measured keep a verdict graded with limits on after they are turned off. A recipe step graded with `limitsOn` false (one
-taking the project's limit while limits are off as the run starts) has no verdict in its recipe run: its `pass` is `null`, its run's
+measured keep a verdict graded with limits on after they are turned off. A sequence step graded with `limitsOn` false (one
+taking the project's limit while limits are off as the run starts) has no verdict in its sequence run: its `pass` is `null`, its run's
 `passed` and `failed`, its card and its line in a report count it neither way, and its `onFail: stop` doesn't stop there.
 A response's verdict (`fr`) also has `within {L, R}`: each channel's `{lo, hi}`, the frequencies out to which, either
 side of the reference, it stays within the limit, each `{hz, beyond}` (`beyond` true when it is still inside at the
@@ -4578,7 +4578,7 @@ Each measurement has one limit of its own (`settings.limits`). A project can hol
   reference narrower than 0.2 dB on the reading's side, and a reading that isn't a number aren't measured (`used` null
   when no point is). A report grades a pass with more than 0.75 used
   as marginal. `marginalOff: true` (with `marginal` false, and each rule's `state` pass where it would read marginal) on
-  the verdict of a recipe step marked `marginal: false`. With no rule or curve for a measurement its verdict is as before.
+  the verdict of a sequence step marked `marginal: false`. With no rule or curve for a measurement its verdict is as before.
   A rule whose reading a run doesn't have fails nothing and passes nothing: on a measurement with no limit of its own
   (the signal generator, output impedance, maximum output, CMRR, impedance, a trend), a run none of whose rules was read
   and with no curve has no verdict (`null`), as with no limit at all, and is not graded in the runs list, the log or a
@@ -4612,7 +4612,7 @@ outputs were turned off` or the PATCH reply's `liveStopped`; a session that had 
 `GET /live/latest` returns that last result and verdict as they were: a settings change doesn't analyse or grade it
 again (`changes` for its measurement lists every change since it stopped under `run`, and `POST /settings/revert`
 `{kind: "run"}` puts them back). `POST /live/keep` stores it as a run exactly as Keep while live does, analysed with
-the settings it stopped with, puts it on show and lets the view go. The view also goes when a job, a recipe, a path or
+the settings it stopped with, puts it on show and lets the view go. The view also goes when a job, a sequence, a path or
 relock measurement or live starts, when a run of its measurement is opened (`POST /runs/{id}/open`), when the project
 is closed or another opened, and at quitting. A session stopped before it analysed a block holds nothing.
 - `POST /api/v1/outputs/off`: silence the analyzer, whatever is playing. A running job is cancelled (the outputs
@@ -4647,7 +4647,7 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
 - `GET /api/v1/runs`: the project's runs, oldest first: `{runs: [{id, meas, created, summary, verdict (true/false/null),
   limitsOn, passOn?, wiring, dut, device, name?, note?, flags?, live?, repeat?, sequence?, nest?, load?, recipe?, importedFrom?}]}`
   (`passOn`: the channels a pass covers, where its verdict passes some only, an IMD or Crosstalk channel not graded: its card reads "PASS on R"; `sequence`: the id of the `POST /sequence` job that took it; `nest`: which value of a nested sweep; `load`: the load
-  a recipe's step had connected; `recipe {id, run, step, pass?, level?, marginal?}`: the recipe, its recipe run and
+  a sequence's step had connected; `recipe {id, run, step, pass?, level?, marginal?}`: the sequence, its sequence run and
   step, in a run at every level the pass and its entry in words, and `marginal: false` for a step graded pass or fail
   only; `limitsOn`: whether limits were on when the run was kept, and `verdict` is null when they were off, since a
   verdict then is neither shown nor counted). `summary` and `verdict` are as measured: written when the run was kept,
@@ -4699,10 +4699,10 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
 - `POST /api/v1/runs/{id}/open` `{settings?, wait?}` (`wait: false`: answered at once, as `GET /results/{m}?wait=0`): put it on show (its page opens in the window), as "Opening a run" below
   says: `settings` `page` (the default, as with no body) keeps the page's analysis settings as they stand; `run` first puts the page's
   analysis settings of its measurement to the run's own, as `POST /settings/revert` `{measurement, kind: "applied"}`
-  does (one step for Undo; a recipe's step no longer marked as having set them), so the run shows as it was graded when
-  kept: the recipe card's step names open a round's run this way, so a round at 0.5 V reads S/N against −6.02 dBV, not
+  does (one step for Undo; a sequence's step no longer marked as having set them), so the run shows as it was graded when
+  kept: the sequence card's step names open a round's run this way, so a round at 0.5 V reads S/N against −6.02 dBV, not
   the last round's level. The limits are the project's either way (`changes.limits` says when they differ from the
-  run's). `run` is refused while a measurement runs or the relock is being measured (409 `busy`): the recipe card's
+  run's). `run` is refused while a measurement runs or the relock is being measured (409 `busy`): the sequence card's
   step names then open the run with the page's settings and say so; another value is 400 `bad_request`.
   **Opening a run** (since 0.11.0): opening a run never analyses its recording on a page built on its presentation
   (Level & distortion, the three stepped sweeps and, since 0.12.0, Noise & hum, IMD and Data
@@ -4738,7 +4738,7 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   to pin one; a signal that doesn't fit a pinned range is refused (`AboveCeiling`). Like `analyzer.settle` and
   `analyzer.relock`, it goes to the analyzer at once between measurements (live included, which starts again on it);
   changed while a job runs or the relock is measured, the measurement plays on as its record says and the change
-  takes effect when it ends (the next measurement of a sequence or recipe, and the next pass of a Repeat, take it up).
+  takes effect when it ends (the next measurement of a `/sequence` job or a sequence, and the next pass of a Repeat, take it up).
 - `path.pad` (dB, 0 to 60): an attenuator between each output and the device, fitted at the device's end of the lead.
   Every level, the ceiling and every reading stay the device's; the analyzer plays that much more (through 40 dB,
   −66 dBV at the device is −26 dBV at the outputs), so what its outputs add of their own, hum and noise, comes down
@@ -4795,7 +4795,7 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   `On`, as `PUT /weighting` does). A project file whose curves fail those checks opens without them (at start-up too, as `openLastAtStart` opens it) (a limit on a reading or a limit curve
   that fails is left out on its own, the others kept), and the log and `error` say what was left out (`error` after
   the analyzer has followed the project's sample rate, and kept through a Connect that succeeds, as the launch's own; where an error of the analyzer's is on show, the log alone).
-  While a recipe runs, a setup that would
+  While a sequence runs, a setup that would
   change what its run was checked against (as `PATCH /settings` holds it: the rating, its unit and load, the load,
   `dut`) is refused as a whole, 409 `busy` with `group` and `key`, nothing of it applied (its weighting curve,
   response correction and limits on readings neither); one that leaves them as they stand is applied as ever.
@@ -4810,7 +4810,7 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   out of the archive), here and in `/runs/export`; in either archive the
   project file, the run records (and `/runs/export`'s `runs.json`) leave out the Generator's file (`gen.file`) where it
   is a path on this computer, and carry this computer's home folder as `~` and the name its user signs in under as `(this computer's user)`
-  only where the program records it (a Continue that named no one: its words, its `by`, and a recipe's hookup
+  only where the program records it (a Continue that named no one: its words, its `by`, and a sequence's hookup
   confirmed by that Continue), in the project's log and its older logs alike; keys and settings are never rewritten;
   the files kept in the project are left as they are; no `path`, or a blank one, is refused (400 `bad_path`).
   The project file is written and the project's files taken as one state of the project: the project file read and
@@ -4840,7 +4840,7 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   project from such an archive, from a project's export (`/project/export`'s zip) or straight from a project folder
   (`Name.qa403`): all of them, or the ones named by the source's numbers. Each copy gets this project's next number,
   keeps its date, settings, results, note, name, notes on its graph (`annotations`) and recordings, and carries `importedFrom {project, id}` in its record
-  and in the runs list (a step of a recipe's run there takes its `recipe` with it as `importedFrom.recipe`: its recipe
+  and in the runs list (a step of a sequence's run there takes its `recipe` with it as `importedFrom.recipe`: its sequence
   run is the source's, not one of this project's). In a report its page says "Imported from Project A, its r0001 (measured
   there)" under its title, its line in the summary ends "· imported from Project A, its r0001", and its CSV has an
   `imported from` row; nothing on show changes, and the source isn't touched. `{path, list: true}` only lists what a
@@ -4979,33 +4979,33 @@ form, `U-` and eight characters, or one that is another unit's serial) is never 
   files, runs, recipeRuns, pages, grades, views, analysis}`: a PDF and/or a CSV per run (with `series_summary.csv` beside them for a report that covers a series,
   below), in a new folder under the project's `reports/` (never written over: two in the same second get `-2`). While it is written its project stays open (opening, making, importing, copying or closing a project answers
   409 `busy`), so the report and its line in the log are that project's. The runs: `runIds`, or `scope` (the runs on show, the
-  default; the latest of each measurement, the newest by when it was made, an imported run by its own date; every run), or `recipeRun` (one recipe run's: its steps' runs, a nested
+  default; the latest of each measurement, the newest by when it was made, an imported run by its own date; every run), or `recipeRun` (one sequence run's: its steps' runs, a nested
   sweep's every value among them), or `series` (a run at every level in turn: the job id its rounds were kept under,
-  each recipe run's `job`; every round's runs). One of them only: two give 400 `bad_request`. A run moved to the trash
-  since is left out of a recipe run's or a series' report. An empty `runIds` is refused with 409 `nothing_to_report` (leave it
-  out for the runs on show), and one that isn't a list of run ids with 400 `bad_request`; a recipe run or series that
+  each sequence run's `job`; every round's runs). One of them only: two give 400 `bad_request`. A run moved to the trash
+  since is left out of a sequence run's or a series' report. An empty `runIds` is refused with 409 `nothing_to_report` (leave it
+  out for the runs on show), and one that isn't a list of run ids with 400 `bad_request`; a sequence run or series that
   kept no runs (a round that couldn't run, say) with 409 `nothing_to_report` saying how it ended; an id the project
-  doesn't have with 404 `no_such_recipe_run` or `no_such_series`, as is the job of a recipe run on its own given as
-  `series` (the message names the recipe run to give as `recipeRun`); and a job id that a project from before job ids
-  were kept across launches used for two series with 409 `ambiguous_series` (name one of their recipe runs instead).
+  doesn't have with 404 `no_such_recipe_run` or `no_such_series`, as is the job of a sequence run on its own given as
+  `series` (the message names the sequence run to give as `recipeRun`); and a job id that a project from before job ids
+  were kept across launches used for two series with 409 `ambiguous_series` (name one of their sequence runs instead).
   `analysis`: what each run's figures, verdict, settings and graph are. `now` (the default for `runIds` and `scope`):
   as the window shows the run, analysed again from its recording with the analysis settings, view and limits in force
   when the report is made (the run on show is the window's own; any other as opening it or laying it over the graph
   would show it, `GET /runs/{id}/results`); `measured`: as the run was made and graded. A report of a `recipeRun` or a
-  `series` is always as measured (its steps were graded against the recipe's own limits; `analysis` `now` with them
+  `series` is always as measured (its steps were graded against the sequence's own limits; `analysis` `now` with them
   gives 400 `bad_analysis`). Each run's page says which, under its title ("Analysed again on 18 Nov 2026 14:02 with the
   analysis settings and limits then in force, as the window shows it", "As measured: analysed and graded on …"), as do
   the cover or summary and its CSV's `analysis` row; a run that can't be analysed again is given as measured and says
   why. The response's `analysis` is the one used.
-  A recipe run still in progress (a report made while a recipe waits at a prompt between its steps) is reported as it
+  A sequence run still in progress (a report made while a sequence waits at a prompt between its steps) is reported as it
   stands: its runs so far, under its heading, which says it is in progress and at which step; in a series it is one of
   the rounds ("2 of 3 rounds, 1 ran through, 1 in progress"), and `recipeRun` or `series` may name it.
-  The PDF groups the runs under their recipe run: the first page of a recipe run's runs is headed by it (the recipe,
+  The PDF groups the runs under their sequence run: the first page of a sequence run's runs is headed by it (the sequence,
   its round of how many and its level, its id, when it started and how it ended), each run's page is titled by its
   step, with the measurement and the step's place ("step 1 of “…”, round 2 of 3 at 1 W (q0003)") on the line under
   it; a series gets a page of its own listing every round, those that kept no runs too (a round that couldn't run,
   with its reason). A series opens with a table (with `sections.summary`, a page or more before its rounds, and in the
-  contents as "…: each step at each level"): each step of the recipe down, each round across, headed by its level,
+  contents as "…: each step at each level"): each step of the sequence down, each round across, headed by its level,
   "round 2 · q0004" and how it went; in each cell the step's figure there and its grade (`PASS`, `MARGINAL`, `FAIL`,
   `not graded` for a step marked not graded, `no limit` where nothing grades it, nothing where a limit had no reading
   to grade, as an IMD under the noise; a grade that came from a rule or the limit curve names it, `FAIL (the limit
@@ -5026,18 +5026,18 @@ form, `U-` and eight characters, or one that is another unit's serial) is never 
   again, and why a step couldn't run is under the band of rounds that holds it. It is made from every run of the series
   still in the project, those the report doesn't print too. `series_summary.csv` is the same table, each series of the
   report in turn: a `series` row, then `step, name, figure` and per round `round 1, 1 W: reading`, `…: grade` and
-  `…: run` (the run's id), then each round with its level, recipe run and outcome, then the steps that couldn't run
-  with why; its signs are plain ASCII ("-111.8 dB", "20-20k", straight quotes), as each run's CSV writes them. The summary lists the recipe runs the same way, each with its runs under it, counts them ("Recipe
-  runs: 4", each round one, as the Recipes page counts them) and each series' rounds as the Recipes card counts them
+  `…: run` (the run's id), then each round with its level, sequence run and outcome, then the steps that couldn't run
+  with why; its signs are plain ASCII ("-111.8 dB", "20-20k", straight quotes), as each run's CSV writes them. The summary lists the sequence runs the same way, each with its runs under it, counts them ("Sequence
+  runs: 4", each round one, as the Test sequences page counts them) and each series' rounds as the Test sequences card counts them
   ("3 rounds, 1 ran through, 1 done (2 of 3 ran), 1 couldn't run through": a round that went on past a step that
   couldn't run is done, its steps that ran counted with the others' of its kind, and says which step and why; couldn't
-  run through is a round where not one step could). How a recipe run ended reads as a state, never a verdict: "ran
+  run through is a round where not one step could). How a sequence run ended reads as a state, never a verdict: "ran
   through", "couldn't run", "stopped at a step that failed its limit", "cancelled", and for one that went on past steps
   that couldn't run "done, 6 of 8 ran" (the steps of its own that ran) with each reason after "Couldn't run:", marked ⚠
-  (amber in colour) wherever it heads its runs; `passed` and `failed` count verdicts. Then the runs not from a recipe, together; `recipeRuns` in the response lists the
-  recipe runs the report names (with `recipeRun`, that one alone: its series' other rounds aren't listed). A recipe run
+  (amber in colour) wherever it heads its runs; `passed` and `failed` count verdicts. Then the runs not from a sequence, together; `recipeRuns` in the response lists the
+  sequence runs the report names (with `recipeRun`, that one alone: its series' other rounds aren't listed). A sequence run
   the project no longer keeps (older than the oldest it keeps: it keeps the newest 200) is named from its runs' records,
-  as is one not among those kept for any other reason, each saying which. A run's CSV starts with the recipe it was a step of:
+  as is one not among those kept for any other reason, each saying which. A run's CSV starts with the sequence it was a step of:
   `recipe`, `recipe run`, `recipe step` (`1, Gain and distortion at 1 W`), `recipe round` (`2 of 3`, a round of a
   series) and `recipe levels` (its levels in words). `sections` turns parts of the PDF on or off: `cover` (the
   session, the device, the analyzer; the device under test and the operator are the reported runs' own, as each run's
@@ -5066,10 +5066,10 @@ form, `U-` and eight characters, or one that is another unit's serial) is never 
   Gain inside its margin; its own limit passed by 15.0 dB", and in a series table's cell, `MARGINAL (Gain inside its
   margin)`). Never marginal, pass or fail only: a ± tolerance tighter than
   0.2 dB (`tight` true: its marginal band would lie inside the analyzer's own flatness; a curve's side that narrow isn't
-  measured either), and a run whose recipe step is marked `marginal: false` (`marginalOff` true); the grade's line says
+  measured either), and a run whose sequence step is marked `marginal: false` (`marginalOff` true); the grade's line says
   why where a pass would otherwise have read marginal), `contents` (a contents page; pages are numbered either way, and `pages` is the count),
   `harmonics` (for `thd` and `gen` runs: bars against the tone and the table) and `combined` (the report's runs of one
-  measurement on one chart: the newest as itself, up to four before it laid on it). What was typed at a recipe's step
+  measurement on one chart: the newest as itself, up to four before it laid on it). What was typed at a sequence's step
   (the run's `answers`) is printed under the run's title, and is the `answers` row of its CSV. `views`: which graphs a run gets:
   `"shown"` (the default: the view its settings show, which with `analysis` `now` is the view the window shows for its
   measurement, and as measured the view it was made with), `"all"` (every view the measurement has, the others two to a
@@ -5102,14 +5102,14 @@ measuring, live mode, reports and runs need one: they answer 409 `no_project` un
   opened most recently (`[{path, name, opened, exists}]`) and the preferences.
 - `POST /api/v1/projects` `{name, fields?, location? | folder?, template?}` → `{project}`: make one and open it.
   `fields` are the project's own settings, the `session` group, the Project page's: `dut` (`"none"`, `"device"` or
-  `"jig"`: nothing, a device, or the impedance jig), `kind` (a recipe's id, or empty), `device`, `model`, `serial`,
+  `"jig"`: nothing, a device, or the impedance jig), `kind` (a sequence's id, or empty), `device`, `model`, `serial`,
   `tubes`, `load`, `loadWatts`, `loadTol`, `rated`, `ratedUnit`, `ceiling`, `rs`, `operator`, `notes`, checked as
   `PATCH /settings` checks them (400 `invalid_setting`, its message naming the setting). Those left out start at a
   new project's values; every other setting carries over from the settings in force, the limits turned off
   (`limits.on` false, their figures kept); a `template` then puts its own back. `ratedUnit` is `W`, `mW` or
   `V`: here, unless sent, it follows `kind` (a rating sent without its unit is read in the kind's: `{kind:
   "line-solid", rated: 2}` is 2 V); later, while no rating is given (`rated` 0), it follows `kind` whenever that changes,
-  unless sent with it: `W` for a power amplifier's recipe, `mW` for a headphone amplifier's, `V` for a line or phono stage's. `location` is the project's own
+  unless sent with it: `W` for a power amplifier's sequence, `mW` for a headphone amplifier's, `V` for a line or phono stage's. `location` is the project's own
   folder (`.qa403` is added); `folder` is the folder to put it in, named after the project; with neither, the
   projects folder. A place already taken gives 409 `project_exists`. The hookup must be confirmed again.
 - `POST /api/v1/projects/open` `{path}` → `{project}` (404 `no_such_project`, 409 `session_unreadable`, 409
@@ -5119,11 +5119,11 @@ measuring, live mode, reports and runs need one: they answer 409 `no_project` un
   otherwise takes the project's `analyzer.outRange`, `analyzer.settle` and `analyzer.relock` at once. If it can't be
   opened at that rate the project still opens, the analyzer is left disconnected and `status.error` says why.
 - `PATCH /api/v1/project` `{name?, dut?, device?, load?, ...}` → `{project}`: edit its fields, any of those
-  `POST /projects` takes, as `PATCH /settings` `{session: {...}}` would (the folder keeps its name; while a recipe
+  `POST /projects` takes, as `PATCH /settings` `{session: {...}}` would (the folder keeps its name; while a sequence
   runs, its rating, the rating's unit and load, the load and `dut` are held: 409 `busy`, see `PATCH /settings`).
 - `POST /api/v1/project/save-as` `{name?, location? | folder?, includeRuns?: true}` → `{project}`: copy it and continue in the
   copy; the original is left as it was. Without its runs the copy is a template for the next unit of the same design:
-  no runs, log, trash or recipe runs, and the levels each recipe is to run at kept, as are the reference curves
+  no runs, log, trash or sequence runs, and the levels each sequence is to run at kept, as are the reference curves
   (`/references`, the design's simulations), their files with them.
 - `POST /api/v1/project/close`: back to the welcome screen. `DELETE /api/v1/project` `{confirm: its name}`: close it
   and delete its folder, runs and all (400 `confirm_name` if the name doesn't match).
@@ -5165,7 +5165,7 @@ Every measurement is started the same way and gives its data the same way:
 | --- | --- |
 | Its settings, panel by panel | `PATCH /api/v1/settings` `{measurement: {...}}`; `GET /api/v1/schema` lists every setting, its choices and limits |
 | Run (Once, on the pages that go live) | `POST /api/v1/run` `{measurement}` → a job; `GET /api/v1/jobs/{id}/wait` |
-| A run that stops to ask (a load swap, a rewiring, a recipe's question) | the job is `waiting` with `prompt`; `POST /api/v1/jobs/{id}/continue` |
+| A run that stops to ask (a load swap, a rewiring, a sequence's question) | the job is `waiting` with `prompt`; `POST /api/v1/jobs/{id}/continue` |
 | Stop | `POST /api/v1/jobs/{id}/cancel` (a sweep keeps the steps it made) |
 | The tiles and the tables under the graph | `GET /api/v1/results/{m}` (`results.channels`, `steps`, `harmonics`, `at`…); `/readings` for them as rows of text |
 | The graph, every view of it | the arrays in `results.graph`; `GET /api/v1/results/{m}/plot.png?view=`; `POST /api/v1/export/png` (overlays, zoom, title, stamp) |
@@ -5207,7 +5207,7 @@ What differs from page to page:
 | The DAC's own (device and path, noise modulation, out of band, low-level signals, J-test and jitter) | `dac`, `nmod`, `oob`, `lowlevel`, `jtest` | need `dac.source` `"Audio device"` or `"Test files"`; the analyzer's outputs play nothing |
 | Several measurements as one job (no button: a script's shorthand) | | `POST /api/v1/sequence` `{measurements}` |
 | A sweep drawing itself while it runs | | `GET /api/v1/jobs/{id}/points` |
-| Recipes | | `GET`/`POST /api/v1/recipes`, `/recipes/{id}` (`GET`, `PUT`, `DELETE`), `/copy`, `/run`, `/export`, `/levels`; `POST /api/v1/recipes/check`, `/recipes/import`; `GET /api/v1/recipe-runs`; the analyzer's baseline: `/api/v1/baseline` |
+| Test sequences | | `GET`/`POST /api/v1/recipes`, `/recipes/{id}` (`GET`, `PUT`, `DELETE`), `/copy`, `/run`, `/export`, `/levels`; `POST /api/v1/recipes/check`, `/recipes/import`; `GET /api/v1/recipe-runs`; the analyzer's baseline: `/api/v1/baseline` |
 | Analyzer, Signal path, Project | | `/api/v1/connect`, `/status`, `/calibration`, `/hookup`, `/generator-reference`, `/weighting`, `/project`, `/projects`, `/setup`, `/templates`, `/presets`, `/runs/export`, `/runs/import`, `/log`, `/diagnostics/bundle`, `/parts`, `/prefs`; what to do when the analyzer is unplugged: `analyzer.reconnect` |
 
 How the window looks is the window's own, not the app's: the appearance and layout, the date form, folded panels,
@@ -5225,7 +5225,7 @@ open, whatever a script does shows there as it happens, without a click:
 | --- | --- |
 | changes a setting, undoes one, applies a setup | the field in its panel, the "Next run" box at the head of the settings, and the changed rows and the card that counts them follow |
 | confirms or withdraws the hookup | the hookup chip, and Check in the bar |
-| starts a run, a repeat, a sequence, a recipe | goes to the measurement's page (each one's in turn), shows the progress line step by step and Stop in the bar, and draws a sweep's curve point by point as it is measured; when it ends, the tiles, the graph, the verdict and a new card in the film strip |
+| starts a run, a repeat, a `/sequence` job, a sequence | goes to the measurement's page (each one's in turn), shows the progress line step by step and Stop in the bar, and draws a sweep's curve point by point as it is measured; when it ends, the tiles, the graph, the verdict and a new card in the film strip |
 | a job waits for the bench | the waiting banner with what to do, and Continue (either side may answer) |
 | starts live mode, changes a level while live, keeps, stops | goes to the page and reads live, block after block |
 | puts a run on show, lays runs over the graph, names, notes, deletes or restores one, writes notes on its graph | the page, the graph and the film strip follow |
@@ -5234,9 +5234,9 @@ open, whatever a script does shows there as it happens, without a click:
 
 Going to the page of what runs is the one thing done for a script's sake. `show: false` with the call leaves the
 window where it is; the preference `followRuns` (`PATCH /api/v1/prefs`, or Scripts and the API on the window's
-Analyzer page) turns it off for every call that doesn't say `show: true`. The window's own recipes leave `show` to the
+Analyzer page) turns it off for every call that doesn't say `show: true`. The window's own sequences leave `show` to the
 preference: with it on, the window goes to each step as it runs and ends on the last step's page with its graph and
-readings, while the Recipes page keeps the run's table; turned off, whoever started one there stays where they were.
+readings, while the Test sequences page keeps the run's table; turned off, whoever started one there stays where they were.
 
 ### Asking the window, and reading how it looks
 
@@ -5352,7 +5352,7 @@ shown to a person.
 | 400 | `imp_setup` | impedance needs the jig named on the Project page, its resistor, and unbalanced wiring |
 | 409 | `jig_connected` | the Project page says the impedance jig is connected: only Impedance plays into it |
 | 400 | `zout_setup` | output impedance can't run as set: no device, the same load twice, or no load without `zout.openOk` |
-| 400 | `not_in_sequence` | `zout`, `cmrr` and `imp` stop for the bench to be changed: each runs on its own, or as a recipe's step |
+| 400 | `not_in_sequence` | `zout`, `cmrr` and `imp` stop for the bench to be changed: each runs on its own, or as a sequence's step |
 | 400 | `empty_sequence` | `POST /sequence` without its list of measurements |
 | 400 | `bad_command` | `POST /window` with a command the window doesn't have |
 | 409 | `not_waiting` | continue was sent to a job that isn't waiting |
@@ -5367,8 +5367,8 @@ shown to a person.
 | 405 | `method_not_allowed` | |
 | 409 | `hookup_not_confirmed` | a tone needs the hookup confirmed |
 | 409 | `not_connected`, `analyzer_not_found`, `analyzer_busy` | the analyzer isn't there or is held elsewhere |
-| 409 | `rate_mismatch` | a run, recipe or live start while the analyzer runs at a sample rate other than `analyzer.rate`: connect again (`POST /api/v1/connect`) first |
-| 409 | `busy` | a job is running or waiting, or the relock is being measured (while a recipe runs, also a change to the Project page's rating, its unit and load, the load or what's connected); a report being written holds its project open (opening, making, importing, copying or closing a project); the app is quitting (every start refused from the first moment of shutdown) |
+| 409 | `rate_mismatch` | a run, sequence or live start while the analyzer runs at a sample rate other than `analyzer.rate`: connect again (`POST /api/v1/connect`) first |
+| 409 | `busy` | a job is running or waiting, or the relock is being measured (while a sequence runs, also a change to the Project page's rating, its unit and load, the load or what's connected); a report being written holds its project open (opening, making, importing, copying or closing a project); the app is quitting (every start refused from the first moment of shutdown) |
 | 409 | `not_live` | recording, or resetting the peak hold, with live mode off |
 | 409 | `nothing_live`, `nothing_on_show`, `nothing_to_report` | |
 | 409 | `session_unreadable` | the project's file can't be read, or is from a newer version |
@@ -5377,15 +5377,15 @@ shown to a person.
 | 409 | `no_such_run` | a run analysed again through the programming interface was to be kept, but it went to the trash during the analysis: nothing was kept, and no run number was used |
 | 409 | `no_project` | measuring, live, runs and reports need an open project |
 | 409 | `project_exists` | a new project or a copy would go where something already is |
-| 409 | `recipe_exists` | a recipe of yours already has that name, or the file that name makes already holds one, or a file of that name is in the folder but can't be read: `id`, `name`, `file`, `by` (`name`, `id` or `file`) and, for an unreadable file, `error` say which; send `ifExists: "replace"` to write over it |
-| 409 | `builtin_recipe` | a built-in recipe can't be changed or deleted; and its name is refused on `POST /recipes` with `ifExists` `refuse` or `replace`, and on `PUT` when the name changes to one |
-| 400 | `bad_level` | a level or choice the recipe doesn't have, or a value of one's own out of range or not offered (and a generator reference's level that isn't a number); `every` on a recipe with no levels, or naming a level with one entry |
-| 400 | `bad_recipe` | a recipe that isn't sound (saved, imported, exported or run): `step` (counting from 0, null when it isn't one step's) and `field` say where |
-| 404 | `no_recipe` | no recipe of that id |
-| 409 | `level_unmet` | a recipe's step needs what the Project page doesn't give (the load, the rated output) or a gain no step before it measures: `step` says which (from 0) |
-| 409 | `step_unfit` | a recipe's step, worked out against the project before anything is asked, doesn't fit (a value out of range, an input level above the ceiling, more than the inputs or the load take, a saved setup that isn't there, a level token with no effect as the page stands): `step` says which |
-| 400 | `bad_file` | an imported file that can't be read, isn't a file, isn't a recipe file, is over 1 MB, or is from a newer version; a recipe import's `path` that isn't a full path as text |
-| 400 | `bad_path` | a file the app was asked to write (a recipe saved or exported, a runs export, a report) couldn't be written there, or no path was given; a recipe export's `path` that isn't a full path as text, or is a folder |
+| 409 | `recipe_exists` | a sequence of yours already has that name, or the file that name makes already holds one, or a file of that name is in the folder but can't be read: `id`, `name`, `file`, `by` (`name`, `id` or `file`) and, for an unreadable file, `error` say which; send `ifExists: "replace"` to write over it |
+| 409 | `builtin_recipe` | a built-in sequence can't be changed or deleted; and its name is refused on `POST /recipes` with `ifExists` `refuse` or `replace`, and on `PUT` when the name changes to one |
+| 400 | `bad_level` | a level or choice the sequence doesn't have, or a value of one's own out of range or not offered (and a generator reference's level that isn't a number); `every` on a sequence with no levels, or naming a level with one entry |
+| 400 | `bad_recipe` | a sequence that isn't sound (saved, imported, exported or run): `step` (counting from 0, null when it isn't one step's) and `field` say where |
+| 404 | `no_recipe` | no sequence of that id |
+| 409 | `level_unmet` | a sequence's step needs what the Project page doesn't give (the load, the rated output) or a gain no step before it measures: `step` says which (from 0) |
+| 409 | `step_unfit` | a sequence's step, worked out against the project before anything is asked, doesn't fit (a value out of range, an input level above the ceiling, more than the inputs or the load take, a saved setup that isn't there, a level token with no effect as the page stands): `step` says which |
+| 400 | `bad_file` | an imported file that can't be read, isn't a file, isn't a sequence file, is over 1 MB, or is from a newer version; a sequence import's `path` that isn't a full path as text |
+| 400 | `bad_path` | a file the app was asked to write (a sequence saved or exported, a runs export, a report) couldn't be written there, or no path was given; a sequence export's `path` that isn't a full path as text, or is a folder |
 | 409 | `no_window` | a dialog was asked for with no window (headless) |
 | 409 | `too_long` | a run's recording too long for one WAV file (over 4 GiB with its notes), downloaded or written: nothing is written |
 | 400 | `confirm_name`, `bad_location` | deleting needs the project's name; a location that can't be written |
@@ -5395,7 +5395,7 @@ shown to a person.
 | 502 | `analyzer_error`, `live_failed` | the analyzer failed; the outputs are silent |
 | 400 | `dac_source_needed` | a DAC's own measurement (`dac`, `nmod`, `oob`, `lowlevel`, `jtest`) with the analyzer's outputs as the source: set `dac.source` to `"Audio device"` or `"Test files"` |
 | 409 | `dac_hookup_not_confirmed` | something would play to the DAC without the DAC hookup confirmed |
-| 409 | `dac_not_checked` | a DAC measurement with no DAC check in the project for the device and format in force (run `POST /dac/check`, or `dac` first in the same sequence or recipe), or its latest DAC check failed a path check other than word length |
+| 409 | `dac_not_checked` | a DAC measurement with no DAC check in the project for the device and format in force (run `POST /dac/check`, or `dac` first in the same job), or its latest DAC check failed a path check other than word length |
 | 409 | `dac_path_not_exact` | the audio device didn't read back as set: `condition` says which (`rate`, `format`, `volume`, `sole_use`, `transport`) |
 | 409 | `dac_device_busy`, `dac_device_gone` | the audio device is held by another program or session, or isn't attached |
 | 400 | `dac_format_not_offered` | the device doesn't take the format asked (DSD to a device without DoP; DSD test files with `dac.player` `"This computer"`, whose player plays PCM only) |
@@ -5518,7 +5518,7 @@ prints them all). It finds the app through `~/.timbrescope/api.json`, raises `Cl
 | Settings | `schema`, `settings`, `windows`, `set`, `undo`, `redo`, `set_defaults`, `revert`, `presets`, `save_preset`, `apply_preset`, `delete_preset`, `setup`, `apply_setup`, `export_setup`, `templates`, `save_template`, `delete_template`, `set_prefs` |
 | The hookup and the outputs | `hookup`, `confirm_hookup`, `revoke_hookup`, `outputs_off`, `clear_alerts` |
 | Running | `run`, `repeat`, `sequence`, `job`, `job_points`, `wait`, `cancel`, `continue_job` |
-| Recipes and the baseline | `recipes`, `recipe`, `recipe_folder`, `save_recipe`, `check_recipe`, `import_recipe`, `export_recipe`, `copy_recipe`, `delete_recipe`, `run_recipe`, `recipe_runs`, `recipe_levels`, `set_recipe_levels`, `baseline`, `forget_baseline`, `measure_relock`, `measure_path` |
+| Test sequences and the baseline | `recipes`, `recipe`, `recipe_folder`, `save_recipe`, `check_recipe`, `import_recipe`, `export_recipe`, `copy_recipe`, `delete_recipe`, `run_recipe`, `recipe_runs`, `recipe_levels`, `set_recipe_levels`, `baseline`, `forget_baseline`, `measure_relock`, `measure_path` |
 | Live mode | `live_start`, `live_stop`, `live_latest`, `live_keep`, `live_peak_reset`, `live_record`, `live_record_stop` |
 | Results | `results`, `results_analysis`, `readings`, `spectrum`, `plot`, `compare`, `save_compare`, `step_preview`, `run_stretch`, `run_residual`, `export_run_residual` |
 | Runs on file | `runs`, `run_record`, `run_results`, `analyse_run`, `open_run`, `delete_run`, `restore_run`, `trash`, `empty_trash`, `set_run_name`, `set_note`, `set_annotations`, `overlays`, `run_csv`, `run_audio`, `export_run_audio`, `export_png`, `export_runs`, `runs_in`, `import_runs` |

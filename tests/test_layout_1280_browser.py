@@ -668,7 +668,7 @@ def test_the_top_bar_and_the_other_pages_fit_the_window(browser, served):
                    {"page": first, "state": "the analyzer not connected, " + a, "arr": a, "tb": True, "js": UNPLUGGED, "expect": UNPLUGGED_SHOWN},
                    {"page": "thd", "state": "connected again", "tb": True, "js": BACK, "expect": BACK_SHOWN}]
     states += [{"page": "thd", "state": "the report dialog", "open": ['#titlebar [data-act="report-open"]'], "tb": True},
-               {"page": "recipes", "state": "the recipe creator", "open": ['[data-act="creator-open"]'], "tb": True},
+               {"page": "recipes", "state": "the sequence creator", "open": ['[data-act="creator-open"]'], "tb": True},
                {"page": "fr" if kind == "an" else "tvf", "state": "the limits on other readings and a curve's editor",
                 "open": ['#titlebar [data-set="limits.on"]', '[data-act="curve-edit"]'], "tb": True,
                 # (the limits put back off, as the project had them, once measured: the next test starts as before)

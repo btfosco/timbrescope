@@ -28,7 +28,7 @@ def _continue_and_hookup(ctl, monkeypatch, filler: int):
     ctl._log("job", f"Continued by {who} ({how}): Connect the 4 ohm load. Then Continue.", by=who)
     for k in range(filler):
         ctl._log("app", f"Filler line {k}")
-    ctl._log("hookup", f"Wiring changed during A recipe, for step 90 (the inputs' wiring, from balanced to unbalanced): "
+    ctl._log("hookup", f"Wiring changed during A sequence, for step 90 (the inputs' wiring, from balanced to unbalanced): "
                        f"confirmed by Continue ({who})")
     return rid
 

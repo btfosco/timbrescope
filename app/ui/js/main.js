@@ -831,7 +831,7 @@
       QA.setHTML($('foot'), QA.pages.foot());
       const tw = QA.S.ui.toast;
       if (show('toast', !!tw) && tw) QA.setHTML($('toast'), `<span>${QA.esc(tw.text)}</span>`);
-      document.title = 'QA403 · ' + (cr ? 'Recipe creator' : 'Projects');
+      document.title = 'QA403 · ' + (cr ? 'Sequence creator' : 'Projects');
       scrollCues();                                                // the readout's tables on the welcome screen too
       return;
     }
@@ -1003,7 +1003,7 @@
     const there = 'the ' + QA.titles.dac + ' page';
     return 'Step ' + (i + 1) + ', ' + step.name + ': it plays to the DAC through another hookup than the one confirmed. '
       + (set.length ? 'Set ' + set.join(', ') + ' on ' + there : 'Set ' + there + ' as this step plays')
-      + ', confirm that hookup, then run the recipe again.';
+      + ', confirm that hookup, then run the sequence again.';
   }
   // Run: the page on show; continuously where the page can (Level & distortion, Noise & hum), with Once beside it
   QA.on('run', () => { const pg = QA.page(); start(!QA.runsUntilStopped(pg) ? 'run' : QA.runWays(pg) === 'live' && canLive() ? 'live' : 'repeat'); });
@@ -1182,7 +1182,7 @@
     Object.keys(ask || {}).forEach((n) => { if (!L[n] || ask[n] !== L[n].default) q['pick.' + n] = ask[n]; });
     if (r && Object.keys(q).length) {
       bound = await call(() => QA.get('/api/v1/recipes/' + r.id, q));
-      if (!bound) { QA.S.ui.pendingRecipe = null; QA.toast('The recipe’s words for these levels could not be read: nothing was started.'); return; }
+      if (!bound) { QA.S.ui.pendingRecipe = null; QA.toast('The sequence’s words for these levels could not be read: nothing was started.'); return; }
     }
     const before = (bound && bound.before) || '';
     if (!QA.S.server.hookup.confirmed) { QA.S.ui.sheet = { action: 'recipe', meas: QA.page(), checks: QA.S.server.hookup.checks.map(() => false), why: false, key: QA.S.server.hookup.key, before, beforeOk: false }; QA.render(); return; }
@@ -1217,12 +1217,12 @@
   // Recipe files: export one (a native save dialog), import one (an open dialog), show the folder they are kept in
   QA.on('recipe-export', async (t) => {
     const id = t.dataset.id;
-    const d = await call(() => QA.post('/api/v1/dialog', { kind: 'save', types: ['Recipes (*.json)'], name: id + '.json', start: QA.S.server.app.dataDir }));
+    const d = await call(() => QA.post('/api/v1/dialog', { kind: 'save', types: ['Sequences (*.json)'], name: id + '.json', start: QA.S.server.app.dataDir }));
     if (d && d.path) await call(() => QA.exportRecipe(id, d.path));
   });
   QA.on('recipe-import', async () => {
     const st = QA.S.server;
-    const d = await call(() => QA.post('/api/v1/dialog', { kind: 'open', types: ['Recipes (*.json)'], start: st.recipeFolder || st.app.dataDir }));
+    const d = await call(() => QA.post('/api/v1/dialog', { kind: 'open', types: ['Sequences (*.json)'], start: st.recipeFolder || st.app.dataDir }));
     if (d && d.path) await QA.importRecipe(d.path);
   });
   QA.on('recipe-folder', () => call(() => QA.post('/api/v1/reveal', { path: QA.S.server.recipeFolder })));
@@ -1230,7 +1230,7 @@
     if (QA.S.ui.recipeAsk !== t.dataset.id) { QA.S.ui.recipeAsk = t.dataset.id; QA.render(); setTimeout(() => { QA.S.ui.recipeAsk = null; QA.render(); }, 5000); return; }
     QA.S.ui.recipeAsk = null;
     const r = await call(() => QA.del('/api/v1/recipes/' + t.dataset.id));
-    if (r) QA.toast('Recipe deleted.');
+    if (r) QA.toast('Sequence deleted.');
   });
   // The project's own loudspeaker impedance, for the response Output impedance predicts into it
   QA.on('speaker-import', async () => {
@@ -1764,7 +1764,7 @@
       QA.S.ui.wName = ''; QA.S.ui.wFolder = null; QA.S.ui.wKind = '';
       if (kind) {                                                   // its recipe, opened and marked: the next thing to do
         QA.S.ui.recipeFocus = kind;
-        QA.toast('Made ' + r.project.name + '. The recipe “' + rcp.name + '” is marked below' + (dut === 'device' ? ': name the device and its load on the Project page first.' : '.'), 9000);
+        QA.toast('Made ' + r.project.name + '. The sequence “' + rcp.name + '” is marked below' + (dut === 'device' ? ': name the device and its load on the Project page first.' : '.'), 9000);
         setView({ page: 'recipes' });
       } else QA.toast('Made ' + r.project.name + '.');
     }
