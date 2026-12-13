@@ -1563,7 +1563,7 @@ def test_the_closing_patch_keeps_what_programs_read_and_says_each_thing_truly():
     with gzip.open(here / "words_ws_tvl.json.gz", "rt", encoding="utf-8") as f:
         d = json.load(f)
     p = PR.present("tvl", got_of(d))
-    assert p["steps"]["unit"] == "dB SA-CD" and "Harmonics against level, in dBc" in [v["name"] for v in p["views"]]
+    assert p["steps"]["unit"] == "dB SA-CD" and "Harmonics vs level, in dBc" in [v["name"] for v in p["views"]]
     # (the remainder's low-pass, the output at full scale with its unit, a clipped reading's notice)
     assert "remainder through the low-pass, its band from 20 Hz" in (Path(__file__).resolve().parents[1] / "app" / "dacviews.py").read_text(encoding="utf-8")
     assert DV._flat({"gainDbVfs": 6.02, "l2VByChannel": {"L": 2.0}}) == "output at full scale: 6.02 dBV; L2 by channel (L: 2 V)"
