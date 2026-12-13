@@ -275,11 +275,6 @@ and feedback are queued in issue #6.
           the graph's head: 22 points of plot fewer in the graph-first arrangement
     - [ ] a converter's stored procedure labels keep the earlier names ("Phase between channels", "THD+N against
           level"): shown under the new names, kept as they are where the analysis reads them
-    - [ ] the five checks named for a fault or a question (Word-length reduction, Zero-data auto-mute, Frequency
-          instability, Spectral leakage, Out-of-band energy): an evidence title now says the finding before the verdict
-          ("Word-length reduction: found no rounding to 16 bits shown · confirmed"); a converter run's stored sentence
-          "In this run, confirmed: …" still lists them under the bare verdict (stored text, left as it is). The three
-          analogue ones are shown only when raised, with their reason beside them
     - [ ] a limit rule cannot address a sub-row (its name begins with spaces, "  sample peak": the name is stripped
           when kept); two DSD steps share one row name and the last wins (both older than 0.24.0)
     - [ ] Frequency response flatness drops the frequency it is read from in its name ("Largest departure from 1 kHz"

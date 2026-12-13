@@ -226,7 +226,8 @@ def shown_label(text: Any, own=()) -> Any:
     def one(t: str) -> str:
         for rx, new in _labels():
             m = rx.match(t)
-            if m:
+            # (a name today that begins with the retired one is already today's: "Spectral leakage below noise")
+            if m and not t.startswith(_fill(new, m.groups())):
                 return _put(new, m, t) + t[m.end():]
         return t
     return _aside(text, own, one)

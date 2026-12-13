@@ -159,7 +159,7 @@ FAMILIES = {
     # dac.pathcheck._dop
     "dop": ("DoP decoding", "The decoded DSD tone at its level, with the stream's own noise.", "run"),
     # dac.pathcheck._deemphasis
-    "deemphasis": ("No de-emphasis applied", "The response stays flat where CD de-emphasis would cut treble.", "run"),
+    "deemphasis": ("De-emphasis", "Whether the response falls where CD de-emphasis would cut treble.", "run"),
     # (dac.model.PATH_CHECKS names it; no producer makes it in this version)
     "bitforbit": ("Bit-perfect", "The codes sent should reach the DAC unchanged.", "run"),
     # dac.meas.lowlevel (the staircase check)
@@ -274,6 +274,21 @@ INFO = {
     "parts": "Every signal played must be heard, match what was sent and be analysed. One not heard whole is left out "
              "of the run; one that could not be matched or analysed is named. Measure again to read them.",
 }
+# the checks named for the fault or the thing they look for (the owner, 13 December 2026): beside the name and the
+# verdict stands what was found ("Gain compression: none found · confirmed"), from the check's own words (its Found,
+# its fault, its short reason), "none found" where a pass has none; a name that states a property ("Frequency
+# stability", "Stream continuity") reads right with its verdict alone, and one that says what was found ("Input heard
+# no signal", app.present.FAULT_SAID) is that finding; said where it passed or failed (app.present, a row's `finding`)
+FAULT_NAMED = ("maxgain", "dither", "mute", "oob", "deemphasis")
+NONE_FOUND = "none found"
+
+
+def with_finding(name: str, finding: Optional[str], word: Optional[str] = None) -> str:
+    """A check's name with its finding before its verdict: "Word-length reduction: none found · confirmed"; without a
+    verdict, "Word-length reduction: none found"; the name alone where there is no finding."""
+    return name + (f": {finding}" if finding else "") + (f" · {word}" if word else "")
+
+
 # the name each check had before this version, so the help's search finds it by either
 FORMERLY = {
     "note": "After-run note", "own": "Analyzer's own margin", "ranges": "Range consistency", "lowpass": "With and without the low-pass",
@@ -281,11 +296,11 @@ FORMERLY = {
     "averages": "Two averages agree", "clock": "Two clock methods agree", "readback": "What the device plays",
     "rate": "Sample rate", "level": "Level", "wordlength": "Word length", "sublsb": "Below the last bit",
     "dither": "Word length, by dither", "continuity": "Continuity", "channels": "Left and right", "dop": "DSD over PCM",
-    "deemphasis": "De-emphasis", "bitforbit": "Bit for bit", "staircase": "Staircase rises", "dsdprofile": "DSD profile",
+    "deemphasis": "No de-emphasis applied", "maxgain": "Gain held up to the target", "bitforbit": "Bit for bit", "staircase": "Staircase rises", "dsdprofile": "DSD profile",
     "procedure": "Each procedure ran", "limited": "Readings at a limit", "mute": "Silence played",
     "gate": "The clock's gate", "notbuilt": "Not built yet", "parts": "Every part read",
-    "clipped": "Input headroom", "thdthdn": "THD against THD+N", "window": "Window", "settled": ("Tone settled", "Tone wanders"),
-    "notch": "Notch", "leakage": "Leakage", "apart": "Harmonics apart", "range": "Range settled", "tone": "A tone to read",
+    "clipped": "Input headroom", "thdthdn": "THD against THD+N", "window": "Window", "settled": ("Tone settled", "Tone wanders", "Tone’s frequency moves"),
+    "notch": "Notch", "leakage": ("Leakage", "Window leakage near the noise"), "apart": "Harmonics apart", "range": "Range settled", "tone": ("A tone to read", "No tone found"),
     "bin": "Tone on a bin", "connected": "What is connected", "gain": "Gain", "heard": "Each input hears",
     "ratings": "Parts' ratings", "band": "The band read", "oob": "Above the band", "inpeak": "Input peak",
 }
@@ -294,12 +309,12 @@ FORMERLY = {
 _CLIPPED = ("clipped", "Input clipped", "The analyzer's input clipped during the reading.")
 _THDTHDN = ("thdthdn", "THD read above THD+N", "THD counts harmonics past the band THD+N stops at.")
 _WINDOW = ("window", "Window changed for distortion", "The distortion readings were taken through another window.")
-_SETTLED = ("settled", "Frequency instability", "The tone's frequency moves within the analysis block.")
+_SETTLED = ("settled", "Frequency stability", "Whether the tone's frequency holds within the analysis block.")
 _NOTCH = ("notch", "THD+N's notch differs", "THD+N's notch was widened, or departs from AES17's.")
-_LEAK = ("leakage", "Spectral leakage", "The tone's leakage through the window nears what is read.")
+_LEAK = ("leakage", "Spectral leakage below noise", "Whether the tone's window leakage stays below what is read.")
 _APART = ("apart", "Harmonics not resolved", "Harmonics too close to the tone or each other to read.")
 _RANGE = ("range", "Input range settled", "Whether the tone settled after the attenuator changed range.")
-_TONE = ("tone", "No tone found", "No tone stands clear of the noise to read against.")
+_TONE = ("tone", "Tone found", "Whether a tone stands clear of the noise to read against.")
 _BIN = ("bin", "Tone and FFT bins", "The tone was moved onto an FFT bin, or is off one.")
 _CONNECTED = ("connected", "Matches what is connected", "The gain and delay against what the Project page says.")
 _GAIN = ("gain", "Device gain", "The device's gain at the tone, as read.")
@@ -695,7 +710,7 @@ _GENPLAYED = ("genplayed", "Played at the frequencies asked", "Whether the signa
 _GENTONE = ("gentone", "One steady tone to read against", "Whether the signal has one steady tone for THD, THD+N and SNR.")
 _GENBACK = ("genback", "The noise played came back", "Whether each input heard the noise the generator played.")
 _RECOVERY = ("recovery", "Recovery after the burst read", "Whether the device's recovery after a burst could be read.")
-_MAXGAIN = ("maxgain", "No gain compression", "Whether the gain fell before the distortion reached the target.")
+_MAXGAIN = ("maxgain", "Gain compression", "Whether the gain fell before the distortion reached the target.")
 _MAXFLOOR = ("maxfloor", "THD seen down to the target", "Whether THD's floor lay under the target, so its crossing was seen.")
 _MAXCOLLAPSE = ("maxcollapse", "Output held up as the level rose", "Whether the output collapsed: muting, protection or fold-back.")
 _MAXREACH = ("maxreach", "Target reached in the search", "Whether each channel's distortion reached the target before the search stopped.")

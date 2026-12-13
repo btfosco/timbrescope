@@ -3832,11 +3832,11 @@
    ]
   },
   "check_deemphasis": {
-   "hover": "The response stays flat where CD de-emphasis would cut treble.",
-   "title": "No de-emphasis applied",
+   "hover": "Whether the response falls where CD de-emphasis would cut treble.",
+   "title": "De-emphasis",
    "paras": [
     "The response is read where CD de-emphasis (50/15 µs) would cut it by 0.3 dB or more. Confirmed when it stays flat there; failed when it follows that curve.",
-    "Earlier versions called this check “De-emphasis”."
+    "Earlier versions called this check “No de-emphasis applied”."
    ]
   },
   "check_bitforbit": {
@@ -3936,11 +3936,11 @@
    ]
   },
   "check_settled": {
-   "hover": "The tone's frequency moves within the analysis block.",
-   "title": "Frequency instability",
+   "hover": "Whether the tone's frequency holds within the analysis block.",
+   "title": "Frequency stability",
    "paras": [
     "Shown when the tone's frequency moves within a block (wow, drift, modulation), spreading its harmonics past their lobes or its skirt past THD+N's notch. Part of THD or THD+N may then be the tone's own spread, or not read; a steadier source or a smaller FFT reads it better.",
-    "Earlier versions called this check “Tone settled”, then “Tone wanders”."
+    "Earlier versions called this check “Tone settled”, then “Tone wanders”, then “Tone’s frequency moves”."
    ]
   },
   "check_notch": {
@@ -3952,11 +3952,11 @@
    ]
   },
   "check_leakage": {
-   "hover": "The tone's leakage through the window nears what is read.",
-   "title": "Spectral leakage",
+   "hover": "Whether the tone's window leakage stays below what is read.",
+   "title": "Spectral leakage below noise",
    "paras": [
     "Shown when the tone's leakage through the window comes near what THD+N and SNR read. Those figures are then in doubt, or not read at all; a window with lower side lobes or a tone on a bin reads them better.",
-    "Earlier versions called this check “Leakage”."
+    "Earlier versions called this check “Leakage”, then “Window leakage near the noise”."
    ]
   },
   "check_apart": {
@@ -3976,11 +3976,11 @@
    ]
   },
   "check_tone": {
-   "hover": "No tone stands clear of the noise to read against.",
-   "title": "No tone found",
+   "hover": "Whether a tone stands clear of the noise to read against.",
+   "title": "Tone found",
    "paras": [
     "Shown when no tone stands clear of the noise in the band (or none near the frequency typed), so THD, THD+N and SNR have nothing to be read against. Check the signal, its level and the frequency.",
-    "Earlier versions called this check “A tone to read”."
+    "Earlier versions called this check “A tone to read”, then “No tone found”."
    ]
   },
   "check_bin": {
@@ -4452,9 +4452,10 @@
   },
   "check_maxgain": {
    "hover": "Whether the gain fell before the distortion reached the target.",
-   "title": "No gain compression",
+   "title": "Gain compression",
    "paras": [
-    "As the search climbs, the gain at each level is held against its largest so far. Where it fell before the distortion reached the target, the device is compressing or clipping where the distortion can't see it, and the maximum is at most the figure given."
+    "As the search climbs, the gain at each level is held against its largest so far. Where it fell before the distortion reached the target, the device is compressing or clipping where the distortion can't see it, and the maximum is at most the figure given.",
+    "Earlier versions called this check “Gain held up to the target”."
    ]
   },
   "check_maxfloor": {

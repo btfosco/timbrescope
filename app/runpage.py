@@ -30,6 +30,7 @@ from . import APP_VERSION
 from . import figs as FG
 from . import settings as ST
 from . import shown as SH
+from dac import names as NM
 
 NO_FIGURE = "Measured, no figure"                 # (present.js NO_FIGURE)
 CARDS = 8                                         # the cards a page shows at most (present.js CARDS)
@@ -115,11 +116,6 @@ def _ungrouped(t: Dict[str, Any]) -> List[List[Any]]:
             r[-1] = "; ".join(x for x in r[-1].split("; ") if x and x not in drop[i])
         out.append(r)
     return out
-
-
-# the checks named for the fault or the question they look into (the owner's names): their verdict word alone reads
-# backwards ("Word-length reduction: confirmed" is no reduction found), so where one stands with it, its finding does too
-FAULT_NAMED = ("Word-length reduction", "Zero-data auto-mute", "Frequency instability", "Spectral leakage", "Out-of-band energy")
 
 
 class Page:
@@ -380,6 +376,9 @@ class Page:
 
     def _run_check_line(self, r: Dict[str, Any]) -> str:
         extra, why = self.run_check_said(r)
+        if r.get("finding"):                           # (a check named for the fault: its finding before its verdict)
+            return f"{r.get('mark', '')} {NM.with_finding(r.get('name'), self.w.named(r['finding']), r.get('labelWord', ''))}" + \
+                (f" ({extra})" if extra and extra != r["finding"] else "") + (f": {why}" if why else "")
         return f"{r.get('mark', '')} {r.get('name')} — {r.get('labelWord', '')}" + (f" ({extra})" if extra else "") + (f": {why}" if why else "")
 
     def run_check_said(self, r: Dict[str, Any]) -> tuple:
@@ -669,13 +668,12 @@ class Page:
         and what to do, then its rows (one record a row), its own words, its members'; the checks made tone by tone (or
         step by step) as their table, and the evidence of each tone or step that fell short."""
         t = self.p.get("checkTable") or {}
-        found_of = {x.get("id"): x for x in (self.p.get("summary") or {}).get("rows") or []}
         out = []
         for r in sorted(t.get("run") or [], key=lambda r: r.get("label") != "failed"):
-            # (a check named for the fault it looks for, "Word-length reduction", with what it found before its verdict:
-            # "Word-length reduction: found no rounding to 16 bits shown · confirmed", never the bare word)
-            found = (found_of.get(r.get("id")) or {}).get("found") if r.get("name") in FAULT_NAMED else None
-            got = self._evidence_of(r, (f"{r.get('mark', '')} {r.get('name')}: found {self.w.named(found)} · {r.get('labelWord', '')}" if found else
+            # (a check named for the fault it looks for, with what it found before its verdict: "Word-length reduction:
+            # no rounding to 16 bits shown · confirmed", never the bare word; dac.names.FAULT_NAMED)
+            found = r.get("finding")
+            got = self._evidence_of(r, (f"{r.get('mark', '')} {NM.with_finding(r.get('name'), self.w.named(found), r.get('labelWord', ''))}" if found else
                                         f"{r.get('mark', '')} {r.get('name')} — {r.get('labelWord', '')}").strip())
             out += [dict(e, full=True) for e in got] if r.get("label") == "confirmed" else got     # (a confirmed check's: the full record's)
         if t.get("tone"):

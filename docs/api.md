@@ -2490,7 +2490,8 @@ reads as "below noise floor". What a new run stores is what 0.23.0 stored (a con
 its parts' `partWords` as before, its procedures' labels and summaries as before: each shown under today's names, at
 the places a name stands), with three exceptions: a run's flags name a failed check by today's name ("Channel
 identification failed" for "Left and right not swapped failed"), a converter run's path-checks sentence names its
-checks so ("In this run, confirmed: Stream continuity"), and a DSD check's note reads "found the way the maximum input
+checks so, a check named for a fault with its finding ("In this run, confirmed: Stream continuity, De-emphasis (none
+found)"), and a DSD check's note reads "found the way the maximum input
 level is found". What changed is text, read as the window shows it:
 
 - a result's, a check's and a view's `name` in `present` (`Gain matching` for `Channel match`, `Stream continuity` for
@@ -2508,6 +2509,13 @@ level is found". What changed is text, read as the window shows it:
   `label` of `tvl.xAxis` (`X-axis`) and of `fscale` (`Frequency scale`) in `GET /schema`;
 - the built-in sequence files' descriptions and step names (`Noise and hum, as SNR re {level}`, "THD+N vs input level
   and gain non-linearity", "the maximum input level", "intersample peaks and headroom").
+
+Checks are named for the thing tested, never with a leading "No" (13 December 2026): "No gain compression" is `Gain
+compression`, "Frequency instability" `Frequency stability`, "Spectral leakage" `Spectral leakage below noise`, "No
+de-emphasis applied" `De-emphasis`, "No tone found" `Tone found` (each check's `family` unchanged); a check named for
+the fault it looks for carries its `finding` (checkTable's rows, above), and where it failed the checks line, its
+notice and the run's flags say it ("De-emphasis: de-emphasis applied"), as does a converter run's stored sentence of
+its path checks ("confirmed: De-emphasis (none found)").
 
 A limit rule kept or sent under a row's earlier name is read as today's row (app/terms.py, `rule_reading`, a
 converter's row by its label with its qualifier) and judges the same result; the verdict's `more[].reading` gives
@@ -2547,7 +2555,11 @@ today's name. A run saved earlier is shown under the new names; its record is no
   n}}`; `stored` the long words of a run kept before, where no rows say them), checkTable {run
   [rows of the whole run], tone [rows made tone by tone, each with `cells` by part], columns [{id, name}], flat (one
   tone: one table), counts {label word: n} (worst first), marks {label word: [mark, label]}} (a row a check by its
-  plain name, its label its weakest member's),
+  plain name, its label its weakest member's; since 0.24.0 a row of a check named for the fault it looks for, Gain
+  compression, Word-length reduction, Zero-data auto-mute, Out-of-band energy or De-emphasis (dac/names.py
+  `FAULT_NAMED`), carries `finding`: what it found, read beside `name` and `labelWord` ("Gain compression", "none
+  found", "confirmed": no compression found), the check page's Found where it has one, its short reason or fault
+  where it failed, "none found" where it passed with no words of its own, absent otherwise),
   notices [{id, level ("bad", "warn"), cause, text, head, count?, rows, action}] (one per cause, failed first, at most
   160 characters; `head` the few words its flag says), flags [{level, mark, text}] (the run's worst, then its first
   reservation: each the head of its notice), figures' `said {standing,

@@ -1722,6 +1722,8 @@ def _csv_checks(view: dict) -> List[List[str]]:
             detail = "; ".join(x for x in (("found " + pg.w.named(s["found"])) if s.get("found") else "", pg.w.named(s.get("why") or "")) if x)
         else:
             detail = "; ".join(x for x in pg.run_check_said(r) if x)
+        if r.get("finding") and r.get("label") == "confirmed" and not detail:
+            detail = str(r["finding"])                 # (a check named for the fault, passed: "none found")
         rows.append([str(r.get("name") or ""), str(r.get("labelWord") or ""), detail, ""])
     cols = {c.get("id"): str(c.get("name") or "") for c in t.get("columns") or []}
     for r in t.get("tone") or []:

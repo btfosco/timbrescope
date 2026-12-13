@@ -246,6 +246,7 @@ window.QA = (() => {
       const m = rx.exec(text);
       if (!m) continue;
       let name = termFill(n, m.slice(1));
+      if (text.startsWith(name)) continue;          // (a name today that begins with the retired one is already today's)
       const tail = text.slice(m[0].length);
       if (/^(?:,| at | of | \()/.test(tail)) name = name.replace(/\s*\([^()]*\)$/, '');
       const last = name.split(' ').pop();

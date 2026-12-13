@@ -145,7 +145,7 @@
 "words",
 "Gain held up to the target: confirmed",
 [],
-"No gain compression: confirmed"
+"Gain compression: confirmed"
 ],
 [
 "words",
@@ -254,5 +254,29 @@
 "Full-scale output",
 [],
 "Full-scale output"
+],
+[
+"label",
+"Spectral leakage below noise",
+[],
+"Spectral leakage below noise"
+],
+[
+"label",
+"Spectral leakage",
+[],
+"Spectral leakage below noise"
+],
+[
+"words",
+"Gain held up to the target failed",
+[],
+"Gain compression failed"
+],
+[
+"words",
+"No de-emphasis applied: confirmed",
+[],
+"De-emphasis: confirmed"
 ]
 ]

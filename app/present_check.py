@@ -760,7 +760,10 @@ def summary(out: Dict[str, Any], res: Dict[str, Any], got: Optional[Dict[str, An
                 notes.append({"id": r["id"], "name": r["name"], "text": text, "hover": r.get("hover") or "",
                               "topic": r.get("topic"), "label": r["label"]})
             continue
-        rows.append({"id": r["id"], "kind": "check", "name": r["name"], "family": r.get("family"), "found": found(r, checks, res),
+        fnd = found(r, checks, res)
+        if fnd and r.get("family") in NM.FAULT_NAMED and r.get("label") in ("confirmed", "failed"):  # (its finding: the table's Found)
+            r["finding"] = fnd
+        rows.append({"id": r["id"], "kind": "check", "name": r["name"], "family": r.get("family"), "found": fnd,
                      "label": r["label"], "mark": r["mark"], "labelWord": r["labelWord"],
                      "why": "" if r["label"] == "confirmed" else _why(r), "do": "" if r["label"] == "confirmed" else (r.get("do") or ""),
                      "reason": r.get("reason") or "",

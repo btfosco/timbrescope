@@ -908,15 +908,53 @@ def test_a_spectrum_kept_by_its_procedure_alone_keeps_its_view():
     assert "spectrum" in [v["id"] for v in pres(r=r)["views"]]
 
 
-def test_a_check_named_for_a_fault_shows_its_finding_with_its_verdict_where_the_verdict_stands_alone(tmp_path):
-    """Word-length reduction, confirmed, means no reduction was found: its evidence's title in the CSV (and the report,
-    app.runpage) says what it found before the verdict, never "Word-length reduction — confirmed"; a check named for
-    what it confirms keeps "— confirmed"."""
+def test_a_check_named_for_a_fault_shows_its_finding_between_its_name_and_its_verdict(tmp_path):
+    """The owner, 13 December 2026: a check named for the fault it looks for (dac.names.FAULT_NAMED: Gain compression,
+    Word-length reduction, Zero-data auto-mute, Out-of-band energy, De-emphasis) says what it found between its name
+    and its verdict wherever the two stand together: its row's `finding` (what a program reads beside `name` and
+    `labelWord`), the checks line and a notice where it failed, the CSV's checks and evidence, the report's line; "none
+    found" where it passed with no words of its own. A check named for a property keeps "— confirmed"."""
+    from app import engine as E
     from app import readings as RD
+    from app import runpage as RPG
+    # the converter check page: Word-length reduction confirmed, its finding the summary's Found
     r = json.loads(gzip.open(HERE / "check_dc_clean.json.gz").read())
+    p = PR.present("dac", {"results": r["results"], "verdict": None, "runId": None, "own": None, "appVersion": "x"})
+    row = next(x for x in p["checkTable"]["run"] if x["family"] == "dither")
+    assert (row["name"], row["finding"], row["labelWord"]) == ("Word-length reduction", "no rounding to 16 bits shown", "confirmed")
     f = tmp_path / "a.csv"
     RD.write_csv(f, r.get("meas") or "thd", r)
     heads = [ln.split(",", 1)[1] for ln in f.read_text(encoding="utf-8").splitlines() if ln.startswith("evidence,")]
-    assert "Word-length reduction: found no rounding to 16 bits shown · confirmed" in heads, heads
+    assert "Word-length reduction: no rounding to 16 bits shown · confirmed" in heads, heads
     assert not any(h.startswith("Word-length reduction —") for h in heads)
-    assert "Channel identification — confirmed" in heads
+    assert "Channel identification — confirmed" in heads and not any(x.get("finding") for x in p["checkTable"]["run"] if x["family"] == "channels")
+    # a sweep's De-emphasis: "none found" where it passed, in the table's row, the CSV's checks and the report's line
+    t = gzip.open(HERE / "sweep_dc_tvf.json.gz").read().decode("utf-8")
+    r = json.loads(t)
+    p = PR.present("tvf", {"results": r["results"], "verdict": None, "runId": None, "own": None, "appVersion": "x"})
+    row = next(x for x in p["checkTable"]["run"] if x["family"] == "deemphasis")
+    assert (row["name"], row["finding"], row["labelWord"]) == ("De-emphasis", "none found", "confirmed")
+    lines = RPG.Page("tvf", r, p).check_lines()
+    assert any(ln.endswith("De-emphasis: none found · confirmed") for ln in lines), lines
+    f = tmp_path / "b.csv"
+    RD.write_csv(f, "tvf", r)
+    assert "De-emphasis,confirmed,none found," in f.read_text(encoding="utf-8")
+    # ... and where it failed, what it found in the checks line, the notice and the run's flags, never "De-emphasis failed"
+    r = json.loads(t.replace('{"name": "de-emphasis", "word": "confirmed"', '{"name": "de-emphasis", "word": "failed"')
+                   .replace('"de-emphasis": "confirmed"', '"de-emphasis": "failed"'))
+    p = PR.present("tvf", {"results": r["results"], "verdict": None, "runId": None, "own": None, "appVersion": "x"})
+    assert p["checkTable"]["failedNames"] == ["De-emphasis: de-emphasis applied"], p["checkTable"]["failedNames"]
+    assert any(n.get("head") == "De-emphasis: de-emphasis applied" for n in p.get("notices") or [])
+    assert [x["text"] for x in E.run_flags("tvf", r["results"])][:1] == ["De-emphasis: de-emphasis applied"]
+
+
+def test_no_check_is_named_with_a_leading_no_or_not():
+    """The owner, 13 December 2026: a check is named for the thing tested, never "No gain compression": every check the
+    program has (the converter's and the analogue registry, the Guide's topics, the list of names) and none begins
+    with "No " or "Not "."""
+    terms = json.loads((Path(__file__).resolve().parent.parent / "app" / "ui" / "terms.json").read_text(encoding="utf-8"))
+    names = ([v[0] for v in NM.FAMILIES.values()] + [n for _, n, _ in NM.ANALOGUE.values() if n] + [NM.ANALOGUE_UNNAMED[1]]
+             + [v["title"] for v in NM.check_topics().values()] + [e["name"] for e in terms["terms"] if e["kind"] == "check"])
+    assert len(names) > 100
+    bad = sorted({n for n in names if re.match(r"(?:No|Not)\b", n)})
+    assert not bad, bad

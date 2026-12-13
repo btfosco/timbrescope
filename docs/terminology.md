@@ -32,7 +32,9 @@ it, and the plain explanation stays beside it as the hint.
    files is "Playback mode" (automatic or manual).
 7. **Checks keep their own words** (confirmed, inconclusive, not checked, failed): they judge the measurement, not
    the device. Pass and fail belong to "Limit check", which replaces "Graded". A check's name must read right
-   beside its verdict: "No gain compression: confirmed".
+   beside its verdict. (13 December 2026, the owner: a check is named for the thing tested, never with a leading
+   "No"; where the name is the fault or the thing looked for, what was found stands between the name and the
+   verdict: "Gain compression: none found · confirmed".)
 8. **The standings stay plain**: verified, measured, not judged, limited by the analyzer, withheld. No other
    analyzer has them, and the nearest borrowed word would mislead ("verified" is not a pass).
 9. **Sentence case** for every name; **"vs"**, not "against", in a graph's name; a run analysed again is
@@ -213,6 +215,16 @@ engineer reads correctly.
 | DAC mutes on silence? | Zero-data auto-mute | plain engineering wording |
 | Window leakage near the noise | Spectral leakage | plain engineering wording |
 | Energy above the band | Out-of-band energy | plain engineering wording |
+
+13 December 2026, the owner: "Since we're sticking with "Word length reduction" for the check instead of using the
+"No" wording, we need to be consistent with other checks as well. Example, "No gain compression" should change to
+"Gain compression". Check for consistency across the entire tool." So "No gain compression" becomes **Gain
+compression**, "Frequency instability" **Frequency stability**, "Spectral leakage" **Spectral leakage below noise**,
+the check "No de-emphasis applied" **De-emphasis** and "No tone found" **Tone found**; Word-length reduction,
+Zero-data auto-mute and Out-of-band energy stay. Gain compression, Word-length reduction, Zero-data auto-mute,
+Out-of-band energy and De-emphasis are named for the fault they look for: each says what it found before its verdict
+("Word-length reduction: no rounding to 16 bits shown · confirmed", "De-emphasis: de-emphasis applied · failed"),
+"none found" where a pass has no words of its own.
 
 ### Graphs and views
 

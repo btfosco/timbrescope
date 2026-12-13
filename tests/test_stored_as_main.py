@@ -8,8 +8,8 @@ renamed thing, a check's failure in the flags, "Left and right not swapped faile
 failed", for the six pages of present/check_dx_swap.json.gz; no other stored entry of a kept run moved. A new run
 otherwise stores what 0.23.0 stored, a converter's view titles, its parts' partWords, its labels and summaries
 included; two more stored sentences name a renamed thing, which no kept run holds: a DSD check's note, "found the way the
-maximum input level is found", and a converter run's path-checks sentence, its checks by today's names ("In this run,
-confirmed: Stream continuity"). The CSV's readings at full precision keep each row's key and stored standing.)"""
+maximum input level is found", and a converter run's path-checks sentence, its checks by today's names and a check named
+for a fault with its finding ("In this run, confirmed: De-emphasis (none found)"). The CSV's readings at full precision keep each row's key and stored standing.)"""
 from __future__ import annotations
 
 import json

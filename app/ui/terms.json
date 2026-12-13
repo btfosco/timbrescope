@@ -233,6 +233,76 @@
    "file": "docs/api-reference.md",
    "text": "\"Step\"",
    "reason": "a choice's stored value, written for programs (shown in the window as Step response)"
+  },
+  {
+   "file": "app/ui/help.json",
+   "text": "Earlier versions called this check “Gain held up to the target”",
+   "reason": "the check's earlier name in the Guide's history line (dac.names.FORMERLY), so its search finds it by either"
+  },
+  {
+   "file": "app/ui/help.json",
+   "text": "Earlier versions called this check “No de-emphasis applied”",
+   "reason": "the check's earlier name in the Guide's history line (dac.names.FORMERLY), so its search finds it by either"
+  },
+  {
+   "file": "app/ui/help.json",
+   "text": "then “No tone found”",
+   "reason": "the check's earlier name in the Guide's history line (dac.names.FORMERLY), so its search finds it by either"
+  },
+  {
+   "file": "app/ui/help.json",
+   "text": "then “Tone’s frequency moves”",
+   "reason": "the check's earlier name in the Guide's history line (dac.names.FORMERLY), so its search finds it by either"
+  },
+  {
+   "file": "app/ui/help.json",
+   "text": "then “Window leakage near the noise”",
+   "reason": "the check's earlier name in the Guide's history line (dac.names.FORMERLY), so its search finds it by either"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "\"No gain compression\" is `Gain",
+   "reason": "the text a program read before 0.24.0, named for programs beside what it reads now"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "\"Frequency instability\" `Frequency stability`",
+   "reason": "the text a program read before 0.24.0, named for programs beside what it reads now"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "\"Spectral leakage\" `",
+   "reason": "the text a program read before 0.24.0, named for programs beside what it reads now"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "\"No tone found\" `Tone found`",
+   "reason": "the text a program read before 0.24.0, named for programs beside what it reads now"
+  },
+  {
+   "file": "dac/names.py",
+   "text": "Gain held up to the target",
+   "reason": "the check's earlier name in the Guide's history line (dac.names.FORMERLY), so its search finds it by either"
+  },
+  {
+   "file": "dac/names.py",
+   "text": "No de-emphasis applied",
+   "reason": "the check's earlier name in the Guide's history line (dac.names.FORMERLY), so its search finds it by either"
+  },
+  {
+   "file": "dac/names.py",
+   "text": "No tone found",
+   "reason": "the check's earlier name in the Guide's history line (dac.names.FORMERLY), so its search finds it by either"
+  },
+  {
+   "file": "dac/names.py",
+   "text": "Tone’s frequency moves",
+   "reason": "the check's earlier name in the Guide's history line (dac.names.FORMERLY), so its search finds it by either"
+  },
+  {
+   "file": "dac/names.py",
+   "text": "Window leakage near the noise",
+   "reason": "the check's earlier name in the Guide's history line (dac.names.FORMERLY), so its search finds it by either"
   }
  ],
  "terms": [
@@ -16732,12 +16802,13 @@
    ]
   },
   {
-   "name": "Frequency instability",
+   "name": "Frequency stability",
    "kind": "check",
-   "hint": "The tone's frequency moves within the analysis block.",
-   "basis": "the owner's decision, 12 December 2026",
+   "hint": "Whether the tone's frequency holds within the analysis block.",
+   "basis": "the owner, 13 December 2026: a check is named for the thing tested, never with a leading \"No\"",
    "was": [
-    "Tone’s frequency moves"
+    "Tone’s frequency moves",
+    "Frequency instability"
    ],
    "status": "decided",
    "built": true,
@@ -16766,12 +16837,13 @@
    ]
   },
   {
-   "name": "No gain compression",
+   "name": "Gain compression",
    "kind": "check",
    "hint": "Whether the gain fell before the distortion reached the target.",
-   "basis": "plain engineering wording",
+   "basis": "the owner, 13 December 2026: a check is named for the thing tested, never with a leading \"No\"",
    "was": [
-    "Gain held up to the target"
+    "Gain held up to the target",
+    "No gain compression"
    ],
    "status": "decided",
    "built": true,
@@ -16800,12 +16872,13 @@
    ]
   },
   {
-   "name": "Spectral leakage",
+   "name": "Spectral leakage below noise",
    "kind": "check",
-   "hint": "The window's leakage from the tone nears what is read.",
-   "basis": "plain engineering wording",
+   "hint": "Whether the tone's window leakage stays below what is read.",
+   "basis": "the owner, 13 December 2026: a check is named for the thing tested, never with a leading \"No\"",
    "was": [
-    "Window leakage near the noise"
+    "Window leakage near the noise",
+    "Spectral leakage"
    ],
    "status": "decided",
    "built": true,
@@ -17304,15 +17377,17 @@
    ]
   },
   {
-   "name": "No de-emphasis applied",
+   "name": "De-emphasis",
    "kind": "check",
-   "status": "not yet decided",
+   "status": "decided",
    "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "the presentation of tvf, check deemphasis"
+   "hint": "Whether the response falls where CD de-emphasis would cut treble.",
+   "basis": "the owner, 13 December 2026: a check is named for the thing tested, never with a leading \"No\"",
+   "was": [
+    "No de-emphasis applied"
+   ],
+   "codes": [
+    "check.deemphasis"
    ]
   },
   {
@@ -22026,6 +22101,20 @@
    ],
    "codes": [
     "view.transfer (Level & distortion, the Signal generator)"
+   ]
+  },
+  {
+   "name": "Tone found",
+   "kind": "check",
+   "hint": "Whether a tone stands clear of the noise to read against.",
+   "basis": "the owner, 13 December 2026: a check is named for the thing tested, never with a leading \"No\"",
+   "was": [
+    "No tone found"
+   ],
+   "status": "decided",
+   "built": true,
+   "codes": [
+    "check.tone"
    ]
   }
  ],
