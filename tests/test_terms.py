@@ -201,3 +201,21 @@ def test_planted_names_the_old_checks_passed_are_caught_now():
                                    ("docs/a.md:3", "Band the tones by octave.")], terms=t2)
     assert any("Each reading lasts" in b for b in bad) and any("'Band'" in b and "as a label" in b for b in bad), bad
     assert not any("docs/a.md:3" in b for b in bad), bad
+
+
+def test_a_choice_is_held_with_its_setting_and_value_and_a_conditional_row_keeps_its_key():
+    """A choice passes only as the list's choice of that setting and stored value (a choice "Generator" of thd.weight does
+    not pass on dac.source's); a label chosen by a condition is held as the name of its own setting."""
+    terms = _planted_terms()
+    terms["kinds"].append("choice")
+    terms["terms"].append({"name": "Generator", "kind": "choice", "of": ["dac.source"], "value": "Analyzer outputs", "hint": "",
+                           "basis": "b", "was": [], "status": "decided", "built": True})
+    ok = TC.findings_new([("choice", "Generator", "app/settings.py dac.source choice 'Analyzer outputs'")], terms=terms)
+    assert not ok, ok
+    bad = TC.findings_new([("choice", "Generator", "app/settings.py thd.weight choice 'A'")], terms=terms)
+    assert any("not as thd.weight's choice of value 'A'" in b for b in bad), bad
+    js = {"panels.js": "rows.push(R.inp('thd', 'freq', k === 'AM' ? 'Acquisition length' : 'Window', 'Hz', 'sig_gen'));"}
+    found = TC.collect_static(js=js, schema={}, titles={})
+    assert any(w.endswith("(by a condition) thd.freq") for _, _, w in found), found
+    bad = TC.findings_new(found, terms=terms)
+    assert any("'Acquisition length'" in b and "another setting" in b for b in bad), bad

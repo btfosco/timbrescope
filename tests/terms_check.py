@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 JS_FILES = ("panels.js", "pages.js", "creator.js", "present.js")
 _ROW = re.compile(r"R\.(inp|sel|seg|area)\(\s*(?:'(\w+)'|\w+),\s*'(\w+)',\s*'((?:[^'\\]|\\.)*)'")
 _TXT = re.compile(r"R\.txt\(\s*'((?:[^'\\]|\\.)*)'")
-_COND = re.compile(r"R\.(inp|sel|seg|area)\(\s*(?:'\w+'|\w+),\s*('\w+'|[^,]+),\s*((?:[^,()'`]|'(?:[^'\\]|\\.)*'|\([^()]*\))*\?(?:[^,()'`]|'(?:[^'\\]|\\.)*'|\([^()]*\))*),")
+_COND = re.compile(r"R\.(inp|sel|seg|area)\(\s*('\w+'|\w+),\s*('\w+'|[^,]+),\s*((?:[^,()'`]|'(?:[^'\\]|\\.)*'|\([^()]*\))*\?(?:[^,()'`]|'(?:[^'\\]|\\.)*'|\([^()]*\))*),")
 _TH = re.compile(r"<th[^>]*>([A-Z][^<${}]*)</th>")
 _PANEL = re.compile(r"(?<![\w.])panel\(\s*'((?:[^'\\]|\\.)*)'")
 _TAIL = re.compile(r"\s*\((?:0|blank|empty|0 or less)\b[^)]*\)$")
@@ -55,8 +55,11 @@ def collect_static(js: Optional[Dict[str, str]] = None, schema=None, titles=None
             out.append(("setting", _unq(m.group(4)), f"app/ui/js/{name}:{line} {m.group(2) or '*'}.{m.group(3)}"))
         for m in _COND.finditer(text):                   # a label chosen by a condition: each branch's words
             line = text.count("\n", 0, m.start()) + 1
-            for lit in re.findall(r"[?:]\s*'((?:[^'\\]|\\.)*)'", m.group(3)):
-                out.append(("setting", _unq(lit), f"app/ui/js/{name}:{line} {m.group(2)}.{m.group(3)[:0]}".rstrip(".") + " (by a condition)"))
+            g, k = m.group(2).strip("'"), m.group(3).strip("'")
+            gk = f"{g}.{k}" if re.fullmatch(r"\w+", g) and re.fullmatch(r"\w+", k) and m.group(2).startswith("'") and m.group(3).startswith("'") else "*.*"
+            for lit in re.findall(r"[?:]\s*'((?:[^'\\]|\\.)*)'", m.group(4)):
+                # (the row's key kept, so the label is held as the name of that setting)
+                out.append(("setting", _unq(lit), f"app/ui/js/{name}:{line} (by a condition) {gk}"))
         for m in _TH.finditer(text):                     # a table's real column heads
             line = text.count("\n", 0, m.start()) + 1
             out.append(("column", _unq(m.group(1)).strip(), f"app/ui/js/{name}:{line} th"))
@@ -89,6 +92,17 @@ def findings_new(found: Iterable[Tuple[str, str, str]], terms=None) -> List[str]
         es = [e for k in same.get(kind, (kind,)) for e in by_kind.get((k, n), [])]
         if not es:
             bad.append(f"{kind} {name!r} is not on the list of names as a {kind} (app/ui/terms.json), at {where}")
+            continue
+        cm = re.search(r" (\w+)\.(\w+) choice (.+)$", where) if kind == "choice" else None
+        if cm:                                         # a choice: held with its setting and its stored value together
+            gk, v = f"{cm.group(1)}.{cm.group(2)}", cm.group(3)
+            try:
+                import ast as _ast
+                v = str(_ast.literal_eval(v))
+            except (ValueError, SyntaxError):
+                pass
+            if not any(gk in (e.get("of") or []) and str(e.get("value")) == v for e in es):
+                bad.append(f"choice {name!r} at {where} is on the list, but not as {gk}'s choice of value {v!r}")
             continue
         m = re.search(r" (\w+)\.(\w+)$", where) if kind == "setting" and not where.endswith("R.txt") else None
         if m and m.group(1) != "*":
