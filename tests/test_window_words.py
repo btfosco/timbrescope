@@ -360,6 +360,11 @@ def test_every_name_the_window_shows_is_on_the_list_of_names(pages):
     assert len({k for k, _, _ in found}) == 9, sorted({k for k, _, _ in found})
     bad = TC.findings_new(found)
     assert not bad, f"{len(bad)} names the window shows are not on the list:\n" + "\n".join(bad)
+    # ... and none of them retired, and no graph's title or view saying "against" (rule 9: "vs")
+    old = [x for x in TC.findings_retired(found, []) if x.startswith(("setting", "column", "panel", "choice", "menu", "result", "check", "view", "graph"))]
+    assert not old, "\n".join(sorted(set(old))[:60])
+    vs = TC.graph_faults([], found)
+    assert not vs, "\n".join(sorted(set(vs))[:60])
 
 
 def _sentences(text):

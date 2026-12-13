@@ -288,9 +288,15 @@ def findings_retired(found: Iterable[Tuple[str, str, str]], prose: Iterable[Tupl
                     + re.escape(low) + r"(?![\w-])", t)):
                 bad.append(f"retired name {e['wasShown'][n]!r} (now {e['name']!r}) in {where}: {text[:120]}")
         for n, e in single:                              # (an ordinary word: only where it stands as a label in prose)
+            if any(n in h and h != n and h in t for h in shown):
+                t0 = t
+                for h in sorted((h for h in shown if n in h and h != n), key=len, reverse=True):
+                    t0 = t0.replace(h, " ")
+            else:
+                t0 = t
             w = re.escape(n)
             if re.search(r"[‘“'\"]" + w + r"[’”'\"]|(?<![\w-])" + w + r":(?!\d)|\b(?:under|choose|set|raise|lower) " + w + r"(?![\w-])"
-                         r"|[a-z,;] " + w + r" (?:is|to|on|set|says|and|or)\b", t):
+                         r"|[a-z,;] " + w + r" (?:is|to|on|set|says|and|or)\b", t0):
                 bad.append(f"retired name {e['wasShown'][n]!r} (now {e['name']!r}) as a label in {where}: {text[:120]}")
     for e in terms["terms"]:
         if e.get("kind") in ("setting", "result", "check", "view", "graph") and e.get("status") == "decided":

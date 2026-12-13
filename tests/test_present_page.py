@@ -352,20 +352,19 @@ def _same(mine, main):
     standing as its card does, "limited by the analyzer's own THD+N", a departure as "in part" beside the method, and a
     level re L1 as what L1 is; and since 0.18.1 a level carries its sign always, "+2.917 dBV": a sign before a figure
     is read on neither side.)"""
-    said = lambda t: re.sub(r"(?<![\w+])\+(?=\d)", "", re.sub(r"limited by the analyzer's own (?:THD\+N|noise)", "limited by the analyzer",  # noqa: E731
-                            str(t).replace("\u00a0", " ")).replace(" in part", "").replace(
-        "at the maximum usable level", "at 0 dB re L1").replace("the maximum usable level", "0 dB re L1"))
-    # (renamed on purpose in 0.24.0, by the list of names: main's tile title as the list names it now, and its words for
-    # the maximum input level as the window's)
+    # (renamed on purpose in 0.24.0, by the list of names: main's words put as the list names them now, main's side
+    # alone, and compared with this page's words as they are)
     from app import terms as TM
     renamed = {n: e["name"] for n, e in TM.retired().items() if e.get("kind") == "result"}      # (whole titles, the list's)
     main = dict(main, head=renamed.get(TM.norm(main["head"]), TM.shown_label(main["head"])))
-    said0 = said
-    said = lambda t: said0(str(t).replace("at the maximum input level", "at 0 dB re L1").replace("the maximum input level", "0 dB re L1")  # noqa: E731
-                           .replace('"Tone ', '"Fundamental ').replace("peak sidelobe level", "highest side lobe").replace(" ENBW ", " noise bandwidth ")
-                           .replace("below noise floor", "below what this reading can show"))
+    main_now = lambda t: (str(t).replace("maximum usable level", "maximum input level").replace('"Tone ', '"Fundamental ')    # noqa: E731
+                          .replace("highest side lobe", "peak sidelobe level").replace(" noise bandwidth ", " ENBW ")
+                          .replace("below what this reading can show", "below noise floor"))
+    said = lambda t: re.sub(r"(?<![\w+])\+(?=\d)", "", re.sub(r"limited by the analyzer's own (?:THD\+N|noise)", "limited by the analyzer",  # noqa: E731
+                            str(t).replace("\u00a0", " ")).replace(" in part", "").replace(
+        "at the maximum input level", "at 0 dB re L1").replace("the maximum input level", "0 dB re L1"))
     mine = json.loads(said(json.dumps(mine, ensure_ascii=False)))
-    main = json.loads(said(json.dumps(main, ensure_ascii=False)))
+    main = json.loads(said(main_now(json.dumps(main, ensure_ascii=False))))
     if not mine["head"].startswith(main["head"]) or mine["grade"] != main["grade"] or mine["gradeWhy"] != main["gradeWhy"]:
         return False
     if main["key"] in CHANGED_TILES:

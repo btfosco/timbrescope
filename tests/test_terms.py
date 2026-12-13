@@ -194,7 +194,7 @@ def test_a_decided_setting_has_one_name_in_the_schema_and_on_every_row_that_show
 # the number of names not yet decided, by kind: it may only go down (a new name needs the owner's decision). (result: 302 since
 # part 2 carried out "Level", which had held the twelve results that qualify it, "Level, mean" and the rest: each on the
 # list of its own now, shown as before; no name is new)
-UNDECIDED_MOST = {'check': 44, 'choice': 472, 'column': 22, 'graph': 10, 'menu': 3, 'page': 15, 'panel': 56, 'result': 302, 'setting': 260, 'view': 47}
+UNDECIDED_MOST = {'check': 44, 'choice': 470, 'column': 22, 'graph': 7, 'menu': 3, 'page': 15, 'panel': 56, 'result': 301, 'setting': 259, 'view': 44}
 
 
 def test_names_not_yet_decided_only_ever_become_fewer_and_carry_no_new_fault():
