@@ -33,7 +33,9 @@ def mods(tmp_path_factory):
         need_native("the compiled modulator loop")
         prior = {name: sys.modules.get(name) for name in SCRIPTS}
         out = {name: importlib.import_module(name) for name in SCRIPTS}
-        mp.setattr(out["profile_probe"], "_SCRATCH", folder)
+        # (the probe built in a folder of this module's own: it compiles and loads in place, with no lock; only the
+        # compiled library's folder is the run's)
+        mp.setattr(out["profile_probe"], "_SCRATCH", tmp_path_factory.mktemp("probe"))
         mp.setattr(out["profile_probe"], "_LIB", None)
         yield out
         N.reset()
