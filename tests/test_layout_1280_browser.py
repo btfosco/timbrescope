@@ -52,8 +52,10 @@ FIRST_SCREEN = {
 # every page with a graph: the points of its plot in the first screen it keeps at least (as measured, less 8); a page
 # whose plot is below the first screen keeps its plot's top no lower than measured, plus 8 (BELOW). (Every graph stood
 # 28 to 45 points higher once the next run's path left the title block for the settings column.)
-# (0.24.0: the industry's names are longer in places: Level & distortion's views, RTA (octave spectrum) and Transfer
-# characteristic, take a second row of the graph's head at 1280, and a card name a second line; as measured)
+# (0.24.0, measured on 0.23.0 and on 0.24.0 with the notices hidden: on Level & distortion and the Signal generator the
+# views RTA (octave spectrum) and Transfer characteristic take a seventh row of the graph's head, 156 points to 184; the
+# graph's top (583, 359) and the cards' box (369, 184) are unchanged, the RMS level card on the Signal generator 15
+# points taller within a row its 148-point neighbour sets: the plot 28 points lower on both, the whole difference)
 BELOW = {"dc": {"dac": 1624}, "an": {"thd": 781}}
 FLOOR = {
     "dc": {"dac": 0, "imd": 102, "jtest": 166, "lowlevel": 232, "nmod": 169, "noise": 144, "oob": 254, "pop": 269,
