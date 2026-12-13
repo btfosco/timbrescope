@@ -251,7 +251,7 @@ Last full pass: 12 November 2026, evening, on that day's code (`captures/2026-11
 
 - **Every measurement that runs on a loopback**, at 48, 96 and 192 kHz: Level & distortion, Frequency response (log
   sweep and stepped), Noise & hum, the stepped sweeps, Crosstalk (stepped and swept), Square & triangle, every kind
-  of Intermodulation, Maximum output, Readings over time, Switching transients and the Signal generator's signals;
+  of IMD, Maximum output, Data logging, Switching transients and the Signal generator's signals;
   live mode, Repeat, a list of measurements as one job, the recipes made for a loopback and the baseline; and each
   stepped measurement's points read while it ran. `scripts/bench_pass.py`, all sections: no expectation unmet.
 - **The figures**, through the API at 48 kHz: THD+N −107.4 / −107.3 dB at 1 kHz and 0 dBV, flat within ±0.015 dB

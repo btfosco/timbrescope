@@ -733,7 +733,7 @@ class Handler(BaseHTTPRequestHandler):
         self._json(200, self.ctl.export_run_audio(rid, b.get("path"), b.get("part"), norm is True,
                                                   scale=b.get("scale") or "volts", serial=b.get("serial") is True))
 
-    @route("GET", r"/api/v1/runs/(r[0-9]+)/residual\.wav", "What's left of a run, to be heard: a Level & distortion or Signal generator run's residual (the record less its fundamental, in the band), or an SMPTE / DIN Intermodulation run's demodulated products; a WAV, 2 channels, 16 bits, raised to a comfortable level (the X-Gain-Db header says how far). 409 nothing_to_hear for other runs.")
+    @route("GET", r"/api/v1/runs/(r[0-9]+)/residual\.wav", "What's left of a run, to be heard: a Level & distortion or Signal generator run's residual (the record less its fundamental, in the band), or an SMPTE / DIN IMD run's demodulated products; a WAV, 2 channels, 16 bits, raised to a comfortable level (the X-Gain-Db header says how far). 409 nothing_to_hear for other runs.")
     def get_run_residual(self, rid):
         wav, info = self.ctl.run_listen(rid)
         self._send(200, wav, "audio/wav", {"Content-Disposition": f'attachment; filename="{rid}_{info["measurement"]}_residual.wav"',

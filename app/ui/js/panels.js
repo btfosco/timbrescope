@@ -834,7 +834,7 @@
       const hText = (top) => (top > 2 ? 'H2 to H' + top : top === 2 ? 'H2 only' : 'nothing: H2 is above ' + hStop);
       const listen = T.wave !== 'Sine';
       const gen = [R.sel('thd', 'wave', 'Signal', [{ v: 'Sine', label: 'Sine' }, { v: 'Off: listen only', label: 'Off: listen only' }], 'gen_signal',
-        listen ? 'The outputs stay off: for a device making its own signal, such as a DAC playing a test file.' : 'One pure tone: level, THD, THD+N and SNR. Two tones, multitone and notched noise are under Intermodulation; noise also drives Frequency response.')];
+        listen ? 'The outputs stay off: for a device making its own signal, such as a DAC playing a test file.' : 'One pure tone: level, THD, THD+N and SNR. Two tones, multitone and notched noise are under IMD; noise also drives Frequency response.')];
       if (!listen) {
         gen.push(R.inp('thd', 'freq', 'Frequency', 'Hz', 'gen_freq', (T.round === 'On' ? (Math.abs(fr - f) < 0.0005 ? 'Plays ' + f + ' Hz, already on a bin of the ' + QA.kpts(nfft) + ' FFT.' : 'Plays ' + fr.toFixed(fr < 100 ? 3 : 2) + ' Hz: ' + f + ' Hz moved to the nearest bin of the ' + QA.kpts(nfft) + ' FFT.') : 'Plays exactly ' + f + ' Hz.') + ' THD counts ' + hText(hTop) + '.', hTop < 2 ? 'warn' : ''),
           R.seg('thd', 'round', 'Round to FFT bin', ['On', 'Off'], 'gen_round', T.round === 'On' ? 'A whole number of cycles in the block: little leakage with most windows.' : 'Exactly as typed: the window has to hide the leakage, and Rectangle can’t.'),
@@ -1707,8 +1707,8 @@
   const DSD_UNUSED = { oob: { oob_what: 'Measure' }, lowlevel: { lowlevel_what: 'Measure', lowlevel_offsets: 'Offsets', lowlevel_tone_at: 'The tone’s frequency' } };
   // (the DAC check reads every panel of its page but Recipes: the formats a recipe repeats over, which a recipe reads)
   const DAC_UNUSED = { dac: { dac_formats: 'Recipes' }, thd: { generator: 'Generator', input: 'Input', band: 'Band & weighting', lt_tran: 'LTspice' },
-    // (Noise & hum's DAC run reads Mains alone, its graph the run's own; Intermodulation's reads nothing of its page, its
-    // graph no spectrum of its own; Readings over time's reads Run for and Logging interval)
+    // (Noise & hum's DAC run reads Mains alone, its graph the run's own; IMD's reads nothing of its page, its
+    // graph no spectrum of its own; Data logging's reads Run for and Logging interval)
     noise: { noise_gen: 'Generator', input: 'Input', band: 'Band & weighting', display: 'Display' }, imd: { imd: 'Signal', input: 'Input', analysis: 'Analysis' },
     trend: { trend: 'Signal', band: 'Band & weighting', trend_show: 'Graph' },
     tvf: { 'stepped|Each step': 'Each step', band: 'Band & weighting', st_show: 'Readings' },

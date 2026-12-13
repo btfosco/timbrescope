@@ -841,7 +841,7 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         ax.set_ylabel({"level": "dBV", "thdn": "dB", "thd": "dB", "hz": "Hz", "dc": "mV", "balance": "dB, right less left"}[view])
         if view == "hz":
             ax.ticklabel_format(axis="y", useOffset=False)
-        title = ("Readings by hand · " if hand else "Readings over time · ") + {
+        title = ("Readings by hand · " if hand else "Data logging · ") + {
             "level": "level", "thdn": "THD+N", "thd": "THD", "hz": "frequency of the largest tone", "dc": "DC", "balance": "balance"}[view]
     elif m == "maxout" and view == "burst":
         wv = (results.get("burst") or {}).get("waveform")
@@ -927,7 +927,7 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             ax.plot(f, np.array(sp[c + "mx"]) / 10, color=t[c], linewidth=0.7, label="IN " + c)
         _freq_axis(ax, sp["fmin"], sp["fmax"])
         ax.set_ylabel("dBV")
-        title = f"Intermodulation, {results['std']} · spectrum"
+        title = f"IMD, {results['std']} · spectrum"
     elif m == "imd" and results.get("mode") == "Frequency":
         for c in "RL":
             rows = [st for st in results["steps"] if st[c] is not None and st[c]["imd"] is not None]
@@ -940,7 +940,7 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         f = [st["f"] for st in results["steps"]]
         _freq_axis(ax, min(f) / 1.15, max(f) * 1.15)
         ax.set_ylabel("dB")
-        title = f"Intermodulation, {results['std']}, against frequency"
+        title = f"IMD, {results['std']}, against frequency"
     elif m == "imd":
         d = results.get("drive")
         key = ("watts" if d["unit"] == "W" else "volts") if d else None
@@ -957,7 +957,7 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             ax.set_xscale("log")
         ax.set_xlabel(((("W" if d["unit"] == "W" else "V") + " at the output") if d else "dBV at the device") + ", peak as a sine")
         ax.set_ylabel("dB")
-        title = f"Intermodulation, {results['std']}, against level"
+        title = f"IMD, {results['std']}, against level"
     elif m == "wave":
         g = results["graph"]
         on = [c for c in "LR" if g.get(c)]

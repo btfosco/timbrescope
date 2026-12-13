@@ -1236,7 +1236,7 @@
     fr: 'A DAC’s frequency response is read with steady stepped tones, on the Stepped frequency sweep page.',
     zout: 'Output and input impedance play the analyzer’s own outputs into the device, while a DAC project plays test signals through the DAC: they are read in a project for an analogue device.',
     imp: 'Impedance reads a part on the impedance jig, not a DAC: it is read in a project whose What’s connected is Impedance jig.',
-    cmrr: 'Common-mode rejection plays the analyzer’s own outputs into the device’s balanced input, while a DAC project plays test signals through the DAC: it is read in a project for an analogue device.',
+    cmrr: 'CMRR plays the analyzer’s own outputs into the device’s balanced input, while a DAC project plays test signals through the DAC: it is read in a project for an analogue device.',
   };
   // (and the three of app/present_analog2.py that play from the analyzer's outputs: its ELSEWHERE, word for word)
   const ELSEWHERE2 = {

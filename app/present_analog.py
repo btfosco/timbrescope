@@ -25,14 +25,14 @@ from . import present_sweeps as SW
 DASH = "—"
 MINUS = "−"
 PAGES = ("fr", "zout", "imp", "cmrr")
-TITLES = {"fr": "Frequency response", "zout": "Output & input impedance", "imp": "Impedance", "cmrr": "Common-mode rejection"}
+TITLES = {"fr": "Frequency response", "zout": "Output & input impedance", "imp": "Impedance", "cmrr": "CMRR"}
 # why each of these pages is not read on a DAC project, and where instead (the window's ELSEWHERE, word for word)
 ELSEWHERE = {
     "fr": "A DAC’s frequency response is read with steady stepped tones, on the Stepped frequency sweep page.",
     "zout": "Output and input impedance play the analyzer’s own outputs into the device, while a DAC project plays test signals "
             "through the DAC: they are read in a project for an analogue device.",
     "imp": "Impedance reads a part on the impedance jig, not a DAC: it is read in a project whose What’s connected is Impedance jig.",
-    "cmrr": "Common-mode rejection plays the analyzer’s own outputs into the device’s balanced input, while a DAC project plays "
+    "cmrr": "CMRR plays the analyzer’s own outputs into the device’s balanced input, while a DAC project plays "
             "test signals through the DAC: it is read in a project for an analogue device.",
 }
 CARDS_MOST = 4                 # (two rows of two at 1280 by 800: the run line, the cards and the top of the graph in sight)
@@ -1426,7 +1426,7 @@ CARD_TOPICS = {
                   "where."),
     "card_imp_series": ("As a series circuit at 1 kHz", "The part at 1 kHz as a resistance in series with an inductance or a "
                         "capacitance. A reactance within its own noise is named neither: a bound it lies below."),
-    "card_cmrr": ("Common-mode rejection", "How much less comes out for the same voltage on both legs than across them: the "
+    "card_cmrr": ("CMRR", "How much less comes out for the same voltage on both legs than across them: the "
                   "lowest across the sweep, and at the mains, 1 kHz and 10 kHz, read between the tones either side. Where "
                   "nothing came through clear of the floor, or the hum was in the reading, the figure is a bound."),
     "card_cmrr_counted": ("The common-mode pass", "How many tones came through clear of the floor in the common-mode pass; the others are bounds. "
@@ -1439,7 +1439,7 @@ def card_topics() -> Dict[str, Dict[str, Any]]:
     """Every card topic of these pages as app/ui/help.json holds it (a test holds the two the same), titled by its page."""
     page = lambda k: ("Frequency response" if k.startswith("card_fr") else "Output impedance" if k.startswith("card_zout")
                       else "Input impedance" if k.startswith("card_zin") else "Impedance" if k.startswith(("card_imp", "card_ts"))
-                      else "Common-mode rejection" if k.startswith("card_cmrr") else "Stepped runs")      # noqa: E731
+                      else "CMRR" if k.startswith("card_cmrr") else "Stepped runs")      # noqa: E731
     return {k: {"title": f"{page(k)}: {t}", "paras": [p]} for k, (t, p) in CARD_TOPICS.items()}
 
 

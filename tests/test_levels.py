@@ -203,7 +203,7 @@ def test_a_power_amplifier_at_each_level():
     eight = device(load=8.0, rated=60.0)
     # "at 2.83 V": the noise step names 2.83 V too, as the reference it falls back to with no rating
     assert [st["name"] for st in b["steps"] if "at 2.83 V" in st["name"]] == [
-        "Gain and distortion at 2.83 V", "Response at 2.83 V", "Intermodulation at 2.83 V",
+        "Gain and distortion at 2.83 V", "Response at 2.83 V", "IMD at 2.83 V",
         "High-frequency intermodulation at 2.83 V", "Crosstalk at 2.83 V"]
     assert LV.resolve(b["steps"][1]["settings"]["thd"]["outW"], eight) == 1.001                 # 2.83 V into 8 ohms
     third = LV.apply(r, {"level": "third"})

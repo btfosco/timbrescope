@@ -213,7 +213,7 @@ window.QA = (() => {
   };
   QA.termHint = (g, k) => QA.terms.hint[g + '.' + k] || '';
   QA.termChoice = (g, k, v) => { const n = QA.terms.choice[g + '.' + k + '|' + v]; return n === undefined ? String(v) : n; };
-  QA.titles = { thd: 'Level & distortion', fr: 'Frequency response', noise: 'Noise & hum', tvf: 'Stepped frequency sweep', tvl: 'Stepped level sweep', zout: 'Output & input impedance', wave: 'Square & triangle', imd: 'Intermodulation', xtalk: 'Crosstalk sweep', imp: 'Impedance', maxout: 'Maximum output', trend: 'Readings over time', cmrr: 'Common-mode rejection', pop: 'Switching transients', gen: 'Signal generator', wf: 'Wow & flutter',
+  QA.titles = { thd: 'Level & distortion', fr: 'Frequency response', noise: 'Noise & hum', tvf: 'Stepped frequency sweep', tvl: 'Stepped level sweep', zout: 'Output & input impedance', wave: 'Square & triangle', imd: 'IMD', xtalk: 'Crosstalk sweep', imp: 'Impedance', maxout: 'Maximum output', trend: 'Data logging', cmrr: 'CMRR', pop: 'Switching transients', gen: 'Signal generator', wf: 'Wow & flutter',
     dac: 'DAC: device and path', nmod: 'Noise modulation', oob: 'Out of band', lowlevel: 'Low-level signals', jtest: 'J-test and jitter',
     session: 'Project', analyzer: 'Analyzer', signal: 'Signal path' };
   // the last five measure a DAC fed digital codes (the app's DAC_ONLY): their pages draw the generic result (QA.DAC_ONLY)

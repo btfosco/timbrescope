@@ -2664,7 +2664,7 @@ CARD_TOPICS = {
     "card_npr": ("Noise power ratio", "Pink noise with three notches: the noise beside a notch against what the device "
                  "fills it with, higher cleaner. The worst notch, the most filled, is the card's; where a line fills it the "
                  "figure is only what the ratio is at least. Each notch is a row under Every reading."),
-    "card_imd_sweep": ("IMD over a sweep", "Intermodulation read at each step of a sweep over level or frequency, the worst "
+    "card_imd_sweep": ("IMD over a sweep", "IMD read at each step of a sweep over level or frequency, the worst "
                        "and the best of them and where. Each step is a row under Every reading."),
     "card_imd_at1": ("Output where IMD reaches 1 %", "The device's output level, as the sine with the same peak, at which "
                      "IMD first rises through 1 %, refined between the steps either side where the sweep did so."),
@@ -2818,10 +2818,10 @@ def card_topics() -> Dict[str, Dict[str, Any]]:
     """Every card topic as app/ui/help.json holds it (a test holds the two the same), titled by its page so the Guide
     tells it from the page's own topic of the same name."""
     page = lambda k: ("Noise & hum" if k.startswith(("card_noise", "card_hum", "card_oob", "card_snr", "card_blocks", "card_offset"))
-                      else "Intermodulation" if k.startswith(("card_imd", "card_mt", "card_npr"))
-                      else "Readings over time" if k.startswith("card_trend") else
-                      "Readings over time, DAC" if k in ("card_dac_gain", "card_dac_clock") else
-                      "Intermodulation, DAC" if k in ("card_dac_diff", "card_dac_mod", "card_dac_pairs", "card_dac_multi", "card_dac_phase")
+                      else "IMD" if k.startswith(("card_imd", "card_mt", "card_npr"))
+                      else "Data logging" if k.startswith("card_trend") else
+                      "Data logging, DAC" if k in ("card_dac_gain", "card_dac_clock") else
+                      "IMD, DAC" if k in ("card_dac_diff", "card_dac_mod", "card_dac_pairs", "card_dac_multi", "card_dac_phase")
                       else "Noise modulation" if k.startswith("card_nmod") else "Out of band" if k.startswith("card_out")
                       else "Low-level signals" if k.startswith("card_low") else "J-test and jitter" if k.startswith("card_jt")
                       else "Noise & hum, DAC")       # noqa: E731

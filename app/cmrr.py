@@ -166,7 +166,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     s, qa = ctx.settings, ctx.qa
     g, w = s["cmrr"], wiring(s["path"])
     if ctx.pause is None:
-        raise E.MeasureError("Common-mode rejection stops for the person at the bench to rewire the input: run it from the app.")
+        raise E.MeasureError("CMRR stops for the person at the bench to rewire the input: run it from the app.")
     chans = w["channels"]
     dut = str((s.get("session") or {}).get("dut") or "device")
     fs, n = qa.sample_rate, int(g["fft"])

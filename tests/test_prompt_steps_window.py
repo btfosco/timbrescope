@@ -30,7 +30,7 @@ def test_a_stepped_prompt_is_drawn_head_steps_after_reads_and_the_bench(app):  #
                               "after": ["Within two seconds, touch IN L+."], "continueLabel": "Continue, then the cell",
                               "reads": "the common-mode pass", "next": {"seconds": 12}, "emphasis": ["OUT L+", "IN L+", "IN L−"],
                               "drawing": d})
-    assert "Common-mode rejection is waiting for you: tie the two legs of the input together." in html.unescape(b)
+    assert "CMRR is waiting for you: tie the two legs of the input together." in html.unescape(b)
     assert b.count('<ol class="wait-steps"') == 2 and '<ol class="wait-steps" start="3">' in b
     assert "Once you press Continue, then the cell:" in html.unescape(b)
     assert '<b class="conn">OUT L+</b>' in b and '<b class="conn">IN L−</b>' in b

@@ -231,7 +231,7 @@
    "onFail": "continue"
   },
   {
-   "name": "Intermodulation at {level}",
+   "name": "IMD at {level}",
    "meas": "imd",
    "settings": {
     "imd": {

@@ -57,7 +57,7 @@ This page says how to use them.
   - [Impedance (imp)](#impedance-imp)
   - [Crosstalk sweep (xtalk)](#crosstalk-sweep-xtalk)
   - [Maximum output (maxout)](#maximum-output-maxout)
-  - [Common-mode rejection (cmrr)](#common-mode-rejection-cmrr)
+  - [CMRR (cmrr)](#cmrr-cmrr)
   - [Repeat](#repeat)
   - [A spectrum at full resolution](#a-spectrum-at-full-resolution)
   - [Notes on a graph](#notes-on-a-graph)
@@ -69,12 +69,12 @@ This page says how to use them.
   - [A frequency sweep from an outside source (tvf.source)](#a-frequency-sweep-from-an-outside-source-tvfsource)
   - [Switching transients (pop)](#switching-transients-pop)
   - [Wow & flutter (wf)](#wow--flutter-wf)
-  - [Readings over time (trend)](#readings-over-time-trend)
-  - [Intermodulation (imd)](#intermodulation-imd)
-  - [Intermodulation, your own pair and the orders read](#intermodulation-your-own-pair-and-the-orders-read)
+  - [Data logging (trend)](#data-logging-trend)
+  - [IMD (imd)](#imd-imd)
+  - [IMD, your own pair and the orders read](#imd-your-own-pair-and-the-orders-read)
   - [Multitone crosstalk and SNR](#multitone-crosstalk-and-snr)
   - [DIM (dynamic intermodulation)](#dim-dynamic-intermodulation)
-  - [Intermodulation against frequency](#intermodulation-against-frequency)
+  - [IMD against frequency](#imd-against-frequency)
   - [Averaging](#averaging)
   - [Verdicts](#verdicts)
   - [A device's input impedance](#a-devices-input-impedance)
@@ -270,7 +270,7 @@ The app enforces these; a script must also respect them in what it asks for.
    more than the 40 V peak this app lets the analyzer's inputs take: the outputs were silenced."); a sequence plays
    none of its later measurements; a Repeat keeps that pass (or, where the pass had another block to take, the pass
    before it) and ends `cancelled`, saying why; a stepped sweep keeps the steps it read and stops there, `stopped`
-   saying why; Readings over time, the Signal generator and Wow & flutter playing the analyzer's own tone end `failed`,
+   saying why; Data logging, the Signal generator and Wow & flutter playing the analyzer's own tone end `failed`,
    keeping nothing read after the outputs fell silent; live stops, `live.error` saying why. A DAC run (route Audio
    device or Test files), where the analyzer plays nothing, holds its records to the same limit: the first that reads
    past it ends the run `failed` and withdraws the hookup, as for the analyzer's own outputs ("IN L read 70.9 V peak,
@@ -342,7 +342,7 @@ The app enforces these; a script must also respect them in what it asks for.
   `409 step_unfit`).
 - Measurements are `thd` (Level & distortion), `fr` (Frequency response), `noise` (Noise & hum), `tvf` (Stepped
   frequency sweep), `tvl` (Stepped level sweep), `xtalk` (Crosstalk sweep), `zout` (Output & input impedance), `cmrr` (Common-
-  mode rejection), `wave` (Square & triangle), `imd` (Intermodulation), `maxout` (Maximum output), `trend` (Readings
+  mode rejection), `wave` (Square & triangle), `imd` (IMD), `maxout` (Maximum output), `trend` (Readings
   over time), `pop` (Switching transients), `gen` (Signal generator), `imp` (Impedance), `wf` (Wow & flutter), and the
   DAC's own: `dac` (DAC: device and path), `nmod` (Noise modulation), `oob` (Out of band), `lowlevel` (Low-level
   signals), `jtest` (J-test and jitter). Pages are those plus
@@ -569,7 +569,7 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   `changes` (and the state's) lists per measurement the settings changed since its run on show, each item `{group,
   key, label, was, recorded, used}` (the last three since 0.17.0): `was` is the value the run on show had, or the
   setting's default where its record does not hold it, `recorded` false then (a run made before the setting existed;
-  an earlier version may not have read it as that default does: Intermodulation's runs before "An order's products add
+  an earlier version may not have read it as that default does: IMD's runs before "An order's products add
   as" added powers); `used` false where the run on show did not read it (not relevant under the run's own settings, or
   of the other route: a DAC's settings on a run from the analyzer's outputs, the analyzer's on a DAC run; a rule that
   reads a view setting, which only says where a control shows, is judged with today's view); neither changes which
@@ -691,7 +691,7 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   a divider before the inputs takes, volts RMS (0: not given; it counts while `path.extL` or `extR` is negative).
   With either, the most a run may reach at the device's output is the lower of the two (the volts that put the rated
   power into the load) and what the analyzer's inputs take: a level set at the output beyond it is refused with 400
-  `drive_unmet` (a square or triangle by its RMS: half its peak to peak, or its peak over √3; an Intermodulation level,
+  `drive_unmet` (a square or triangle by its RMS: half its peak to peak, or its peak over √3; an IMD level,
   `imd.outV` or `outW` peak as a sine, by the RMS of what it plays, a 1:1 pair 0.7071 of it and a 4:1 pair 0.8246, a
   multitone, NPR or DIM's square and sine as their own signal has it, the refusal giving both: "25.69 V RMS peak as a
   sine: 18.17 V RMS in all, 1 W, more than the 0.75 W …"; a recipe's load stops count its power the same way; the
@@ -1282,7 +1282,7 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
     first round, in the recipe's order; or once after the last round, as part of the last round's run, where it
     changes the bench (it measures into another load than the one the recipe's first step runs into, its own or else
     the Project page's, or on wiring whose hookup is another than that step's, or it stops to swap a load or rewire:
-    Output impedance, Common-mode rejection), so each swap or rewiring is made once, or where it drives the device to its limits, so no clean round follows a clipping run: a Maximum output
+    Output impedance, CMRR), so each swap or rewiring is made once, or where it drives the device to its limits, so no clean round follows a clipping run: a Maximum output
     search, and a level sweep (`tvl`, or `imd` with `mode` `Sweep`) that runs to a distortion stop (`stopAt`), or to the
     inputs' limit or the ceiling (its top an `inputMax` or a `ceiling` value, or a level at the generator at the
     project's ceiling), each step's settings taken as it will find the page. After the last round those run on the load
@@ -2478,7 +2478,7 @@ below say, measurement by measurement, what is in it and which settings shape it
   `gradedNow` is true where the limits changed since the run and its stored readings were graded against today's;
   `drawnAgain` where only its spectrum, a display, was drawn again for today's frequency axis. `POST
   /api/v1/results/{m}/analysis {mode}` sets it for Level & distortion, the three stepped sweeps, Noise & hum,
-  Intermodulation and Readings over time (`"as measured"` or
+  IMD and Data logging (`"as measured"` or
   `"analysed again"`; 400 for a page not built on its presentation).
   `present` is the page's presentation, made from the run as it was kept (app/present.py): `{v (2: `problems` and
   `checkRows` of version 1 are gone, their content in `notices`, `flags` and `checkTable`; `line` and
@@ -2555,13 +2555,13 @@ below say, measurement by measurement, what is in it and which settings shape it
   were). A crosstalk point within three times (9.54 dB) of the analyzer's own loopback curve stands "limited by the
   analyzer"; one given as a bound keeps its bound and takes no standing from the curve. Opening a run: as "Opening a
   run" under `POST /runs/{id}/open` says.
-  Since 0.12.0 Noise & hum, Intermodulation and Readings over time (`noise`, `imd`, `trend`) carry `analysis`,
+  Since 0.12.0 Noise & hum, IMD and Data logging (`noise`, `imd`, `trend`) carry `analysis`,
   `gradedNow`, `drawnAgain` and `present` too, from either source (app/present_pages.py), are shown as measured when
   put on show, and `POST /api/v1/results/{noise|imd|trend}/analysis` sets their mode as for `thd`. Their `present` has
   the same keys, and beside them: `kind: "tables"`; `tables [{id, title, head, top, numeric, rows, note?, empty,
   allRows?}]`, what the run read as rows (Noise & hum: `lines`, each mains line, and `floors`, the noise read on each
-  input range where the run read them; Intermodulation: `products`, each product of the pair (a DAC run's, pair by
-  pair), `gaps` (a multitone's), `notches` (noise power ratio) or `steps` (a sweep's); Readings over time: `readings`,
+  input range where the run read them; IMD: `products`, each product of the pair (a DAC run's, pair by
+  pair), `gaps` (a multitone's), `notches` (noise power ratio) or `steps` (a sweep's); Data logging: `readings`,
   one a row), all strings, `top` the names a header splits into columns; a figure's `table` and `rows` (the table it
   was read in and its rows there), `detail`, `hover`, `topic` and a cell's `where`, as on the sweeps; a DAC run's
   `stimWord` ("Signal"). The run line's `stopped` says where a run of readings over time was stopped ("at 3:52 of
@@ -2573,9 +2573,9 @@ below say, measurement by measurement, what is in it and which settings shape it
   `noise` (named by its weighting and detector), `ownMargin` (how far above the analyzer's own: a dash and "no
   analyzer figure for …" where the weighting, detector or band has none), `hum`, `largestLine`, `a`, `c`, `hiss`,
   `density:1000` (and `:100`, `:10000`), `band:audio`, `band:noHum`, `band:wide`, `oob`, `snr`, `offset`, …; a DAC's
-  `idleNoise`, `powerLine`, `#largestLine`, `#ownMargin`, `ownNoise:zero`, …; Intermodulation `imd` (or `npr`, or a
+  `idleNoise`, `powerLine`, `#largestLine`, `#ownMargin`, `ownNoise:zero`, …; IMD `imd` (or `npr`, or a
   sweep's `worst`, `best`, `at1pct`), `d2`, `d3`, `higher`, `level`, …; a DAC's `diffFreq`, `modDist`,
-  `pairProducts:<pair>`, `multitoneResidue`, …; Readings over time `levelDrift`, `levelSpan`, `levelJump`, `thdnMax`,
+  `pairProducts:<pair>`, `multitoneResidue`, …; Data logging `levelDrift`, `levelSpan`, `levelJump`, `thdnMax`,
   `thdnMin`, `balance`, `hz`, and each quantity's statistics (`level:first`, `thdn:sd`, …); a DAC's `gainStability`,
   `clockPpm`, `clockDriftOverTime`, `clockSigma`. `GET /api/v1/live/latest` gives Noise & hum's live result its
   `present` beside it, so its page draws the live view with the same cards and tables.
@@ -2871,7 +2871,7 @@ below say, measurement by measurement, what is in it and which settings shape it
   device's input", "At the analyzer's inputs"); `ownMargin` is no card (its margin is the noise card's `where`), `snr`
   is; `blocksMean` is new, and a multitone's `noiseOff`, `td` and `gain1k`, a by-hand run's `levelRange`. A DAC's
   Noise & hum cards `idleNoise` (its margin in its `where`), `idleNoiseZeroCodes`, `powerLine`, `#largestLine`;
-  Intermodulation's `tables` hold `bands` (difference-frequency distortion's 500 Hz bands) beside `products`.
+  IMD's `tables` hold `bands` (difference-frequency distortion's 500 Hz bands) beside `products`.
   `present.grade.rule` is the rule a grade was graded by, from the grade itself ("S/N against −6.02 dBV, at least
   115.0 dB"), and the line's `limit` says it. A bound's standing words carry its sign: "below what this reading can
   show" under the noise, else "at most this" or "at least this".
@@ -2938,7 +2938,7 @@ below say, measurement by measurement, what is in it and which settings shape it
   distortion, noise and ratio rows are `—`, and its levels, output power, volts, gain and peaks read `more than X` (rounded
   down: a clipped wave reads low); its `headline` says the same and gives no figure, and a Level & distortion run's
   `summary` (the run list, the log, a recipe's step) reads `The input clipped: no reading of the device's`. A reading below the noise is `<` the bound it is under
-  (Intermodulation's IMD and each order, `d2`, `d3`, `d4`…, under its own; the worst crosstalk with nothing counted).
+  (IMD's IMD and each order, `d2`, `d3`, `d4`…, under its own; the worst crosstalk with nothing counted).
   Every reading is at the analyzer's inputs, in the unit its row names. With `units` other than dBV or an `extGain`
   (Level & distortion, the generator page, Noise & hum), the level the window's tile shows that way follows its row
   on one of its own: `  in dBu, input-referred (less the 34 dB external gain)` under `Noise (band, weighting)` (or
@@ -3809,7 +3809,7 @@ readings and the tiles name the voltage ("−2.2 dB against the rated 20 V (50 W
 voltage (20 V)", "Power bandwidth (3 dB under the rated output's voltage, 20 V)"), since by power the comparison would
 differ (60 W is +0.8 dB on 50 W) and the power bandwidth's edge is not half the rated power there.
 
-### Common-mode rejection (`cmrr`)
+### CMRR (`cmrr`)
 
 two passes of stepped tones (`cmrr.start`, `stop`, `pts`, `level`), with a wait
 between them, as Output impedance has: after the first (the hookup as confirmed: differential) the job is `waiting`
@@ -4012,7 +4012,7 @@ live mode's own results (`/live/latest`), or a block under two frames; a run kep
 
 `GET /api/v1/runs/{id}/residual.wav` is what's left of a run, to be heard (Cabot: listening to the distortion products
 tells what kind they are): for Level & distortion and the generator, each block less its own least-squares fundamental
-and DC, through the run's band (edges rounded over a sixth of an octave); for an Intermodulation run in `Single` mode by
+and DC, through the run's band (edges rounded over a sixth of an octave); for an IMD run in `Single` mode by
 sidebands (SMPTE, DIN, a pair of your own), the high tone's demodulated envelope (the low tone filtered off, the high
 tone's analytic signal's magnitude, its mean and the carrier filtered off again), as an analogue SMPTE analyzer outputs
 it. Every block in turn with 10 ms fades, repeated to at least 4 s (20 s at most), raised so its peak is half of full
@@ -4140,7 +4140,7 @@ for 5 s or more of measuring time where fewer were counted. `asked` is the liste
 A tone that reads within 0.5 % of the other offered `wf.carrier` (3000 Hz with 3150 chosen, or the reverse) gets a `warn`
 check naming that tone and saying to set Test tone to it; any other speed error over 5 % gets a `warn` check too.
 
-### Readings over time (`trend`)
+### Data logging (`trend`)
 
 a data logger: the analyzer streams without a break for `trend.duration` seconds, its
 tone (`signal` `Tone`: `freq`, `level`) playing throughout or nothing (`Listen`), and one block of `fft` frames is read
@@ -4165,7 +4165,7 @@ thdn, thd, hz, dc}, R: {...}}]}`, and `graph.t` holds each reading's place: the 
 with one and no two are the same (`numeric`), else 1, 2, 3. Either way `graph.balance` is the right input's level less
 the left's, reading by reading, and `balance {worst, at, first, last}` sums it up (`trend.show` `Balance` graphs it).
 
-### Intermodulation (`imd`)
+### IMD (`imd`)
 
 `imd.std` SMPTE (60 Hz + 7 kHz, 4:1: sidebands 7 kHz ± n × 60 Hz out to about ±750 Hz as Audio Precision's SMPTE reads them, n = 1..12, orders 2-13, or
 n = 1..15 with a 50 Hz low tone, or 1..14 where the FFT size and rate put it a little above 50 Hz (50.17 or
@@ -4295,7 +4295,7 @@ says so. The graph's view `imd.view`
 NPR: `npr` (dB, the worst notch), `notches [{hz, npr, ...}]`, `rms`, and `imd` = −`npr` (so sweeps and limits read it as
 distortion). A notch read from `bins` bins lies within 1.96 × 4.34 / √`bins` dB of its power 19 times in 20 (one rectangular block): the summary, readings, tiles and graph print a notch's `npr`, and the worst, to 0.1 dB where that is under 1 dB (73 bins or more), else to the whole dB; the results keep two decimals. With `noise.mains` set, the device's hum lines (a line isn't periodic in the block: its skirt fills a notch and reaches the others, from however far off: a -60 dBV line at 50 Hz read the 250 Hz notch 22 dB low) are fitted on the notches' own bins, which hold nothing played, by least squares with the rectangular window's exact kernel. The hum's own fundamental is found first, where some notch holds a line at all, within 1 % of `noise.mains`, on a grid fine enough for each notch's highest multiple in turn: one line on every multiple of a trial fundamental within a notch or one multiple beside it, fitted on the notches' bins, the trial that leaves least, used where those lines stand clear of what is left in a notch (else the nominal; a series on 50.15 Hz, its lines fitted on 50 Hz's multiples, read the 250 Hz notch 22 dB low). On the multiples of that fundamental: those in a notch found and their frequency refined as for Multitone's hum (below), and every other multiple up to 3 kHz (or four notch widths past the notch), in it or outside it, fitted at the multiple on that notch's bins and kept where the fit stands clear of what is left (noise alone passes less than once in 1000 measurements). A line in a notch is taken out of every bin; one outside it only out of that notch's bins, since across a notch the skirts of lines further off are nearly alike and one fitted there may stand for several. What the lines beyond a notch still leave across it is e^(iπk/n) times a function smooth there (its poles lie outside the notch): a polynomial in the bin of order up to 6, each order kept while it stands clear of what is left (and every order where lines beyond the notch were fitted on its bins, since they stand for the series beyond only roughly), is fitted on the notch's bins with the notch's own lines (their frequencies searched again within half a bin) and taken out of that notch. The degrees of freedom the fits take are counted bin by bin, each bin's share of them (the fit's leverage there), off the bins read: they fall mostly beside a line, where the fit is unsure and the bins aren't read (counted as whole bins, a hum series read the 250 Hz notch 1 to 1.5 dB low). A notch with a line taken out is read from all its bins but those where the fit is unsure (`mainsBinsOut` counts them); with none, the bins within 4 of a mains multiple are left out (`mainsBinsOut`, and `nearBins` the notch's bins within 4 of a multiple). Per notch, `humIn` true where a line was taken out of it or found beside it, or the skirts of those beyond were fitted and taken out, `humDbv` the level of the lines in it taken out (dBV; null where none, or only lines outside it, whose fitted level isn't theirs). Where a line still stands (its bins within 4 of a multiple 10 dB over the rest, and clear of them where noise alone passes less than once in 1000 measurements, every notch and channel together, after that; a line the fit left; one sine anywhere in the notch, its frequency searched, standing clear of what is left by the same rate over four trials a bin, such as a line on no multiple; or the other mains' family standing clear in the notch, `humOther`), `nprAtLeast` is true, `humHz` names the multiple (or the line, or the other mains' multiple nearest the notch; `lineAlone` true where it is a line standing on its own, found where it stands, which the fits didn't take: the check, the readings' row, the notch tiles and the graph's notch mark call it a line, not hum, as do a sweep's Worst and Best IMD rows and tiles where any notch a line fills at any step holds one), and `npr` is a bound, read from the bins clear of the multiples with room for their noise (a reading from few bins can lie well under their power: 30 dB is added for one bin, 16 dB for two, under 1 dB for hundreds; the device's NPR lies under the bound less than once in 1000): the NPR is at least that, the hum filling the notch, not distortion; the summary, readings and tiles show it with ">" and a warn check names the line. The channel's `nprAtLeast` and, for sweeps, `imdAtMost` are true where the worst notch is such a bound (the IMD, −NPR, is then at most the figure). The channel's `humOtherMains` is the other nominal (60 for 50, 50 for 60) where its family of lines stands clear in a notch once the set mains' lines are out, two or more of its multiples standing clear on their own (one line near one of its multiples, a -80 dBV line at 1020 Hz with Mains 50, is no family), else null: Mains is set to the wrong one, its hum isn't taken out, the notches it fills are bounds, and a warn check says which mains the hum is on. `humUnknown` is true where fewer than 4 of a notch's bins lie clear of the multiples, but not none of them (250 Hz at 192 kHz on 32768 points: with 50 Hz mains every bin, with 60 Hz all but one): what lies near them can't be tested against the rest, all its bins are read (`mainsBinsOut` 0, unless a line was taken out) and a warn check says hum there can't be told from distortion and names an FFT size that leaves half the notch, and 4 bins, clear. The readings add a row naming, per channel, the notches a hum line was taken out of. `d2`, `d3`, `floor`, `tone1`, `tone2` are null for both.
 
-### Intermodulation, your own pair and the orders read
+### IMD, your own pair and the orders read
 
 `imd.std` `Custom` plays `imd.f1` and `imd.f2` at `imd.ratio`:1,
 read as `imd.kind` `Sidebands` (f2 ± n·f1, against f2) or `Difference` (k(f2 − f1), and (k+1)f1 − k·f2, (k+1)f2 − k·f1,
@@ -4396,7 +4396,7 @@ peak to peak), and reads the nine products `|15 kHz − k × 3.15 kHz|`, k = 1..
 their true order, each summed as powers: `"2"` the five with k odd (the sine against one of the square's odd harmonics,
 second order), `"3"` the four with k even (the sine against two of them, third order); `products` lists all nine. At one level or against level, not against frequency.
 
-### Intermodulation against frequency
+### IMD against frequency
 
 `imd.mode` `Frequency` holds the level (`level`, or `outV`/`outW`) and moves the
 tones through `imd.fStart`..`imd.fStop` (`imd.fPts`): a difference pair keeps its spacing and steps its centre, a
@@ -4472,7 +4472,7 @@ most as `wf.standard` quotes it (`wf`), none for the others. A Level & distortio
 its readings is read (`state` `not read`): its figures are the analyzer's clipped input, not the device's. A played
 channel that read nothing (`noSignal` true on it: an input not connected) is not graded: `unsure {L, R}` gives the words
 ("R: nothing came back on it, so R is not graded."), and a pass on the other channel is that channel's only ("PASS on L",
-as for an IMD or Crosstalk channel not graded); with none read, there is no verdict. An Intermodulation sweep goes by
+as for an IMD or Crosstalk channel not graded); with none read, there is no verdict. An IMD sweep goes by
 its steps: a channel with none of the signal on it at some steps only (`noSignalSteps`) fails where the steps read are
 already over the limit (its value then in `lowerBound`), and is otherwise not graded ("R: none of the signal played was
 on this input at 1 of 5 steps, so the sweep's worst isn't known and R is not graded."), never passed on the steps read
@@ -4705,8 +4705,8 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   run's). `run` is refused while a measurement runs or the relock is being measured (409 `busy`): the recipe card's
   step names then open the run with the page's settings and say so; another value is 400 `bad_request`.
   **Opening a run** (since 0.11.0): opening a run never analyses its recording on a page built on its presentation
-  (Level & distortion, the three stepped sweeps and, since 0.12.0, Noise & hum, Intermodulation and Readings over
-  time): it shows what the run stored, as measured (`analysis: "as
+  (Level & distortion, the three stepped sweeps and, since 0.12.0, Noise & hum, IMD and Data
+  logging): it shows what the run stored, as measured (`analysis: "as
   measured"`), whatever changed since; changed analysis settings are then said as "Not applied", not "Applied". A
   digital run of another page is shown from its record where it was made by this version and nothing it reads (its
   page's own reads, the dac group's analysis fields, the mains frequency) has changed. Its recording is analysed on
@@ -4715,11 +4715,11 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   holds no results, on a page not built on its presentation. Level & distortion's spectrum drawn again for a changed
   frequency axis (its readings the stored ones) and a DAC tone's spectrum from its raw capture are read off the
   window's path since the saved-runs build (see below). Since 0.14.0 every page a digital run can be on is built on its
-  presentation (the DAC check page last), so no digital run is analysed on opening. Noise & hum, Intermodulation and
-  Readings over time (and since 0.13.0 the four pages only a DAC plays, since 0.14.0 the DAC check, since 0.15.0
+  presentation (the DAC check page last), so no digital run is analysed on opening. Noise & hum, IMD and
+  Data logging (and since 0.13.0 the four pages only a DAC plays, since 0.14.0 the DAC check, since 0.15.0
   Frequency response, Output & input impedance, Impedance and CMRR) read nothing of a
   recording on opening (since the 0.12.0 fix round): their stored spectrum stands on the axis it was made for, also
-  where an older run kept no axis (`drawnAgain` false), a DAC's Intermodulation draws no tone's spectrum from its
+  where an older run kept no axis (`drawnAgain` false), a DAC's IMD draws no tone's spectrum from its
   capture, and a run of any page built on its presentation whose record holds no results is shown as that, `results`
   null and `noResults` true, its recording read only by "Analyse again now"; so is an overlay of one asked
   `?analysis=measured` (a report or a picture asked for reads it then). Opening a run of the page live listening is on
@@ -4755,7 +4755,7 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   0 dB at 1 kHz), `RIAA inv`, `User`, `CCIR-RMS` (the ARM curve under AES17-2020's name, 5.2.7); `weightUser` `On` applies the project's curve on top of a standard one.
 - `PUT /api/v1/weighting` `{name?, points: [[Hz, dB], ...]}` or `{path}` (a text file, two columns) sets the project's
   own weighting curve, used where a weighting setting is `User` or `weightUser` is `On` (Level & distortion, Noise & hum,
-  the stepped sweeps, Maximum output, Readings over time); the runs on show that use it are worked out again (their `stamps` go up);
+  the stepped sweeps, Maximum output, Data logging); the runs on show that use it are worked out again (their `stamps` go up);
   `{points: null}` removes it; a body with neither a points list nor a path, or points that aren't 2 to 2000 finite
   `[Hz, dB]` pairs, from 1 Hz to 200 kHz with gains within ±120 dB and one gain per frequency (what an index column or Hz read as dB give), is 400 `bad_curve` and the curve set stays. A frequency written with kHz or a k after it (`1 kHz`, `1k`) is read in Hz, and `Hz`, `Hertz`, `dB`, `dBr`, `dBA`, `dB(A)`, `dB SPL`, `deg`, `degrees` and `°` after the numbers are passed over; a line led by a number but holding other words (`48 kHz 24 bit`, `1 kHz = 0 dB`, `20 -50.5 lower limit`) may be a title or a point with a note, which can't be told apart, and is 400 `bad_curve`, naming the line: start a title or a note with `#` (a note after `#` on a point's line is passed over). A file written with decimal commas (`31,5;-39,4`: no decimal point in the file, the fields separated by semicolons, tabs or spaces) is read as such; cells in double quotes are read (a quoted number with a comma inside it, `"-1,25"`, is refused: a decimal comma and a thousands separator can't be told apart), and a quoted line that isn't a number (a microphone file's note) is skipped; a file with decimal points on some lines and decimal commas on others (a comma between digits on a line that also has a semicolon, a tab or a space between fields, or a comma-separated line with another number of fields than the file's others), or a line with another count of numbers than the curve takes, is refused, naming the line, rather than read as other numbers (400 `bad_curve`). In a comma-separated file, a decimal comma on a line that keeps the file's number of fields can't be told from a separator and is read as one (`31,5` among `20,-1.25` lines is 31 Hz, +5 dB): write every number with a decimal point. It is kept in `settings.userWeighting`, saved with each
   run and carried by setups.
@@ -4861,7 +4861,7 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   response; a frequency sweep with `tvf.fftMode` `Adaptive` gives the range of its steps' own sizes, `adaptive, 8192
   to 131072`, and every stepped sweep's table has each step's `FFT size` as its last column), the band by its setting
   and its edges as read (`Custom, 400 Hz to 8 kHz`), and the weighting with the user's curve by its name when
-  `weightUser` is on (`None, with the user curve "my curve"`). Intermodulation's levels are those of the sine with
+  `weightUser` is on (`None, with the user curve "my curve"`). IMD's levels are those of the sine with
   the same peak, and its columns say so (`level at its input dBV, peak as a sine`, `L level dBV, peak as a sine`,
   `L volts, peak as a sine`, `L watts, peak as a sine`; a multitone's true power is several times less). A frequency
   sweep from an outside source leaves `level at its input dBV` empty (nothing played) and heads each tone's level
@@ -4963,7 +4963,7 @@ form, `U-` and eight characters, or one that is another unit's serial) is never 
   without it, the view the run's settings show), `&width=&height=` in pixels, `&theme=light|dark`.
 - `PUT /api/v1/runs/{id}/annotations` `{annotations: [{view, x, y, text}]}`: replace a run's notes on its graph (at
   most 40; `view` is the label its page's view setting holds, such as `Gain` or `Spectrum`, `""` on pages with one
-  view and on Intermodulation's spectrum (`Distortion against frequency` for a multitone's second view); `x`, `y` in that view's own units). They come back in `GET /results/{m}` as `annotations`, in the run's
+  view and on IMD's spectrum (`Distortion against frequency` for a multitone's second view); `x`, `y` in that view's own units). They come back in `GET /results/{m}` as `annotations`, in the run's
   record, on its PNGs and in the report.
 - `POST /api/v1/export/png` `{runId? | measurement?, view?, theme: light|dark|bw, width?, height?, overlays?, zoom?, title?, stamp?}`
   → `{path, bytes, overlays?: {drawn, leftOut: [{id, why}], cut?: [{id, why}]}}` (see [Overlays and exported pictures](#overlays-and-exported-pictures)):
@@ -5195,11 +5195,11 @@ What differs from page to page:
 | Frequency sweep, Level sweep | `tvf`, `tvl` | nested runs come back as several `runIds` of one job; repeat; tones from an outside source and a test file of them: `tvf.source`, `POST /api/v1/tvf/testfile` |
 | Crosstalk sweep | `xtalk` | repeat |
 | Output & input impedance | `zout` | stops for the load swap, or (`zout.side` `Input`) for the series resistors: continue the job; into a loudspeaker: `/api/v1/speaker` |
-| Common-mode rejection | `cmrr` | stops for the rewiring: continue the job |
+| CMRR | `cmrr` | stops for the rewiring: continue the job |
 | Square & triangle | `wave` | repeat |
-| Intermodulation | `imd` | repeat |
+| IMD | `imd` | repeat |
 | Maximum output | `maxout` | repeat |
-| Readings over time | `trend` | readings, not a recording: no WAV |
+| Data logging | `trend` | readings, not a recording: no WAV |
 | Switching transients | `pop` | listens only |
 | Wow & flutter | `wf` | listens only, unless `wf.source` is `"The analyzer"` |
 | Signal generator | `gen` | a file to play is the setting `gen.file`; repeat |

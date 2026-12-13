@@ -74,8 +74,8 @@ def ceiling(s: dict) -> float:
     return max(CEILING_DBV, min(CEILING_MAX_DBV, float(ses.get("ceiling", CEILING_DBV) or 0.0)))
 TITLES = {"thd": "Level & distortion", "fr": "Frequency response", "noise": "Noise & hum",
           "tvf": "Stepped frequency sweep", "tvl": "Stepped level sweep", "zout": "Output & input impedance",
-          "wave": "Square & triangle", "imd": "Intermodulation", "xtalk": "Crosstalk sweep", "imp": "Impedance",
-          "maxout": "Maximum output", "trend": "Readings over time", "cmrr": "Common-mode rejection", "wf": "Wow & flutter", "pop": "Switching transients", "gen": "Signal generator",
+          "wave": "Square & triangle", "imd": "IMD", "xtalk": "Crosstalk sweep", "imp": "Impedance",
+          "maxout": "Maximum output", "trend": "Data logging", "cmrr": "CMRR", "wf": "Wow & flutter", "pop": "Switching transients", "gen": "Signal generator",
           # the DAC's own measurements [design 12.4]
           "dac": "DAC: device and path", "nmod": "Noise modulation", "oob": "Out of band", "lowlevel": "Low-level signals",
           "jtest": "J-test and jitter"}

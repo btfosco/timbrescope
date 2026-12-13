@@ -48,6 +48,21 @@
    "file": "app/ui/help.json",
    "text": "QuantAsylum calls it External gain",
    "reason": "what another maker's program calls the setting"
+  },
+  {
+   "file": "app/plots.py",
+   "text": "Common-mode rejection against frequency",
+   "reason": "a graph's name, part 2 of docs/terminology.md (graphs and views), not the page's title"
+  },
+  {
+   "file": "app/ui/js/graph.js",
+   "text": "Common-mode rejection against frequency",
+   "reason": "a graph's name, part 2 of docs/terminology.md (graphs and views), not the page's title"
+  },
+  {
+   "file": "app/ui/help.json",
+   "text": "Common-mode rejection (CMRR) says how well",
+   "reason": "the quantity the page measures, spelled out once beside its abbreviation, not the page's title"
   }
  ],
  "terms": [
@@ -2098,7 +2113,7 @@
     "Readings over time"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r171"
    ],
@@ -2115,7 +2130,7 @@
     "Intermodulation"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r172"
    ],
@@ -2135,7 +2150,7 @@
     "Common-mode rejection"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r173"
    ],

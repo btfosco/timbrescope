@@ -531,7 +531,7 @@ def listen_signal(meas: str, raw: Raw, results: dict) -> Tuple[Dict[str, np.ndar
             env = env - env.mean()
             return _band_only(np.concatenate([env, env[::-1]]), fs, 5.0, min(f_hi - cut, 0.45 * fs))[:len(env)]
     else:
-        raise MeasureError("Listening is for a Level & distortion or Signal generator run's residual, or an Intermodulation run read by sidebands (SMPTE, DIN).")
+        raise MeasureError("Listening is for a Level & distortion or Signal generator run's residual, or an IMD run read by sidebands (SMPTE, DIN).")
     out, rms = {}, {}
     for c in "LR":
         a = raw.arrays[c]
