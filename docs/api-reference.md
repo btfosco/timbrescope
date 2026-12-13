@@ -414,7 +414,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `freq` | Frequency | 1 … 96000 | `1000.0` | Hz | run | always |
 | `from` | Start generator level | -120 … 0 | `-40.0` | dBV | run | drive == "Generator" and plan != "Custom" |
 | `to` | Stop generator level | -120 … 0 | `0.0` | dBV | run | drive == "Generator" and plan != "Custom" |
-| `drive` | Set the levels by | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | always |
+| `drive` | Level control | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | always |
 | `fromV` | Start DUT output level | 0.0001 … 100 | `0.01` | V | run | drive == "Output volts" and plan != "Custom" |
 | `toV` | Stop DUT output level | 0.0001 … 100 | `1.0` | V | run | drive == "Output volts" and plan != "Custom" |
 | `fromW` | Start DUT output level | 0.00001 … 1000 | `0.01` | W | run | drive == "Output watts" and plan != "Custom" |

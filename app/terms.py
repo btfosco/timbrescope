@@ -102,7 +102,7 @@ def _hints() -> Dict[str, str]:
     for e in load()["terms"]:
         if e.get("kind") == "setting" and e.get("hint") and e.get("built", True):
             for gk in e.get("keys") or []:
-                out.setdefault(gk, e["hint"])
+                out.setdefault(gk, (e.get("hintsByKey") or {}).get(gk) or e["hint"])
     return out
 
 

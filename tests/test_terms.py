@@ -119,4 +119,26 @@ def test_the_window_reads_the_same_list_and_a_choice_and_a_hint_come_from_it():
             assert TM.choice_label(g, k, e["value"]) == e["name"]
         if e["kind"] == "setting" and e.get("built") and e.get("status") == "decided" and e.get("keys"):
             g, k = e["keys"][0].split(".")
-            assert TM.hint(g, k) == e["hint"], e["name"]
+            assert TM.hint(g, k) == (e.get("hintsByKey") or {}).get(f"{g}.{k}", e["hint"]), e["name"]
+
+
+def test_a_decided_setting_has_one_name_in_the_schema_and_on_every_row_that_shows_it():
+    """A row's label and the schema's label for the same key are the list's name (a difference fails unless the entry
+    gives its reason in `labelDiffers`): one setting, one name."""
+    import re
+    bykey = {}
+    for e in TM.load()["terms"]:
+        if e["kind"] == "setting" and e["status"] == "decided" and e.get("built"):
+            for gk in e.get("keys") or []:
+                bykey.setdefault(gk, []).append(e)
+    bad = []
+    for kind, name, where in TC.collect_static():
+        m = re.search(r" (\w+|\*)\.(\w+)$", where)
+        if kind != "setting" or not m:
+            continue
+        g, k = m.groups()                               # (a row whose group is a variable is held by the window test)
+        es = bykey.get(f"{g}.{k}") or []
+        ok = {TM.norm(e["name"]) for e in es} | {TM.norm(x) for e in es for x in (e.get("labelDiffers") or {})}
+        if es and TM.norm(name) not in ok:
+            bad.append(f"{g}.{k} is {name!r} at {where}, but the list names it {es[0]['name']!r}")
+    assert not bad, "\n".join(sorted(set(bad)))

@@ -441,7 +441,8 @@
     const pad = S.session.dut === 'jig' ? 0 : Math.max(0, +S.path.pad || 0);
     const padNote = (lv) => (pad ? '; ' + vt(lv) + ' at the device, after the ' + m(pad, pad % 1 ? 1 : 0) + ' dB attenuator' : '');
     const legText = (lv) => (!isFinite(lv) ? 'Set from the probe’s gain: never above ' + QA.ceilingText() + ' at the device' : (w.bal ? vt(lv + pad - 6.0206) + ' on each leg (' + m(lv + pad - 6.02, 1) + ' dBV), ' + vt(lv + pad) + ' across ' + (w.outs.length === 2 ? 'each pair' : 'the pair') : vt(lv + pad) + ' on ' + (w.outs.length === 2 ? 'each OUT+' : 'OUT+') + '; OUT− open') + padNote(lv));
-    const levelHint = (lv) => (!isFinite(lv) ? ['Type a level in dBV.', 'bad'] : lv > 0 ? [QA.over0(), 'bad'] : [m(lv, 1) + ' dBV is ' + vt(lv) + ' RMS at the device' + (w.bal ? ', half of it on each leg' : '') + (pad ? '; the analyzer plays ' + m(lv + pad, 1) + ' dBV into the ' + m(pad, pad % 1 ? 1 : 0) + ' dB attenuator' : '') + '.', '']);
+    // (eq: a level given as the equivalent sine, the RMS of a sine with the same peak, not the waveform's own RMS)
+    const levelHint = (lv, eq) => (!isFinite(lv) ? ['Type a level in dBV.', 'bad'] : lv > 0 ? [QA.over0(), 'bad'] : [m(lv, 1) + ' dBV is ' + vt(lv) + (eq ? ' RMS as an equivalent sine at the device' : ' RMS at the device') + (w.bal ? ', half of it on each leg' : '') + (pad ? '; the analyzer plays ' + m(lv + pad, 1) + ' dBV into the ' + m(pad, pad % 1 ? 1 : 0) + ' dB attenuator' : '') + '.', '']);
     const modeOpts = [{ v: 'Unbalanced', label: 'Unbalanced', tip: 'OUT+ to the device, its output back to IN+, terminators on IN−' },
       { v: 'Balanced', label: 'Balanced', tip: 'OUT+ and OUT− to the device, its + and − back to IN+ and IN−' },
       { v: 'Mixed', label: 'Mixed', tip: 'Outputs and inputs wired differently: set each on the Signal path page' }];
@@ -547,7 +548,7 @@
       { v: 'Output volts', label: 'Volts out', tip: 'Volts RMS at the device’s output' }, { v: 'Output watts', label: 'Watts out', tip: 'Watts into the load named on the Project page' }];
     const driveRows = (meas) => {
       const d = QA.drive(meas), tvl = QA.swept(meas, S[meas]);
-      const rows = [R.seg(meas, 'drive', tvl ? 'Set the levels by' : 'Level control', driveOpts, 'drive',
+      const rows = [R.seg(meas, 'drive', 'Level control', driveOpts, 'drive',
         !d ? 'The level the analyzer plays, at the device’s input.' : 'At the device’s output: a quiet probe measures the gain first, and the generator is set from it, never above ' + QA.ceilingText() + (QA.ceiling() > 0 ? ', this project’s ceiling.' : '.'))];
       if (!d) return rows;
       const U = d.unit, at = (dbv) => (U === 'W' ? QA.volts(dbv) + ' RMS across ' + d.R + ' Ω' : m(dbv, 2) + ' dBV');
@@ -558,7 +559,7 @@
         rows.push(R.inp(meas, 'from' + U, 'Start DUT output level', U, 'drive', isFinite(d.fromDbv) ? at(d.fromDbv) + '.' : '', '', false));
         rows.push(R.inp(meas, 'to' + U, 'Stop DUT output level', U, 'drive', ph[0], ph[1], !!d.err));
       } else {
-        rows.push(R.inp(meas, 'out' + U, U === 'W' ? 'Output power' : 'Output level, RMS', U, 'drive', ph[0], ph[1], !!d.err));
+        rows.push(R.inp(meas, 'out' + U, meas === 'imd' ? (U === 'W' ? 'DUT output power (equivalent sine)' : 'DUT output voltage (equivalent sine)') : U === 'W' ? 'Output power' : 'Output level, RMS', U, 'drive', ph[0], ph[1], !!d.err));
       }
       return rows;
     };
@@ -804,7 +805,7 @@
         listen ? 'The outputs stay off: for a device making its own signal, such as a DAC playing a test file.' : 'One pure tone: level, THD, THD+N and SNR. Two tones, multitone and notched noise are under Intermodulation; noise also drives Frequency response.')];
       if (!listen) {
         gen.push(R.inp('thd', 'freq', 'Frequency', 'Hz', 'gen_freq', (T.round === 'On' ? (Math.abs(fr - f) < 0.0005 ? 'Plays ' + f + ' Hz, already on a bin of the ' + QA.kpts(nfft) + ' FFT.' : 'Plays ' + fr.toFixed(fr < 100 ? 3 : 2) + ' Hz: ' + f + ' Hz moved to the nearest bin of the ' + QA.kpts(nfft) + ' FFT.') : 'Plays exactly ' + f + ' Hz.') + ' THD counts ' + hText(hTop) + '.', hTop < 2 ? 'warn' : ''),
-          R.seg('thd', 'round', 'Round to FFT bin', ['On', 'Off'], 'gen_round', T.round === 'On' ? 'A whole number of cycles in the block: no leakage, whatever the window.' : 'Exactly as typed: the window has to hide the leakage, and Rectangle can’t.'),
+          R.seg('thd', 'round', 'Round to FFT bin', ['On', 'Off'], 'gen_round', T.round === 'On' ? 'A whole number of cycles in the block: little leakage with most windows.' : 'Exactly as typed: the window has to hide the leakage, and Rectangle can’t.'),
           ...c.driveRows('thd'));
         if (!QA.drive('thd')) gen.push(R.inp('thd', 'level', 'Generator level', 'dBV', 'gen_level', lh[0], lh[1], lv > 0, (v) => m(v, 1)));
       }
@@ -910,7 +911,7 @@
             R.seg('fr', 'csdSlices', 'Slices', [12, 24, 48], 'plot_csd')] : [])
           .concat(F.view === 'Burst decay' ? [R.seg('fr', 'burstPeriods', 'Burst decay shows', [{ v: 10, label: '10 periods' }, { v: 20, label: '20 periods' }, { v: 40, label: '40 periods' }], 'plot_burst', 'Drawn from ' + QA.hzShort(F.burstPeriods * 3) + ' up: the last period still fits in a third of a second.')] : [])
           .concat((F.loop === 'On' && ['Gain', 'Phase', 'Bode'].indexOf(F.view) >= 0) || F.view === 'Nyquist' || F.view === 'Nichols' ? [] : F.view === 'Gain' || F.view === 'Bode' ? [R.seg('fr', 'norm', 'Gain', [{ v: '1 kHz', label: 'Relative' }, { v: 'Absolute', label: 'Absolute' }], 'fr_norm', F.norm === '1 kHz' ? 'Each channel against its own gain at ' + QA.hzShort(F.normHz) + ': reads flatness.' : 'Against the generator: reads the device’s gain.'),
-              R.inp('fr', 'normHz', 'Reference frequency', 'Hz', 'fr_norm', 'Flatness, the limit and the response at your frequencies (Every reading) read against the gain here.'),
+              R.inp('fr', 'normHz', 'Reference frequency', 'Hz', 'fr_norm', 'Flatness and the limit are read against the gain here.'),
               R.inp('fr', 'marks', 'Spot frequencies', 'Hz', 'fr_marks', QA.parseList(F.marks) ? 'Gain and phase at these, in Every reading: the response at your frequencies.' : 'Something in the list isn’t a number.', QA.parseList(F.marks) ? '' : 'bad', !QA.parseList(F.marks))]
             : [R.seg('fr', 'delay', 'Analyzer delay', ['Removed', 'Included'], 'fr_delay', rel ? 'Both inputs share it, so it cancels in L over R.' : F.delay === 'Removed' ? 'The analyzer’s own fixed delay is taken out: only the device shows.' : 'The analyzer’s own delay stays in: for a device’s own latency.')]))];
     },
@@ -1019,7 +1020,7 @@
       ];
     },
     gen(c) {
-      const G = S.gen, k = G.signal, tonal = ['White noise', 'Pink noise', 'File'].indexOf(k) < 0, lh = c.levelHint(G.level);
+      const G = S.gen, k = G.signal, tonal = ['White noise', 'Pink noise', 'File'].indexOf(k) < 0, lh = c.levelHint(G.level, tonal);
       const sig = [R.sel('gen', 'signal', 'Signal', ['Sine', 'Square', 'Triangle', 'Sawtooth', 'Two tones', 'White noise', 'Pink noise', { v: 'Burst', label: 'Tone burst' }, { v: 'AM', label: 'Amplitude modulation' }, { v: 'FM', label: 'Frequency modulation' }, { v: 'File', label: 'A WAVE file…' }], 'sig_gen',
         { Sine: 'One pure tone.', Square: 'Built from its odd harmonics below 0.45 × the rate.', Triangle: 'Odd harmonics falling fast: nearly a sine with corners.', Sawtooth: 'Every harmonic, falling 6 dB an octave.', 'Two tones': 'Any two, at any ratio.', 'White noise': 'Equal power per hertz: every frequency at once.', 'Pink noise': 'Equal power per octave: closer to music.', Burst: 'So many cycles on in every so many.', AM: 'A tone whose level another tone moves.', FM: 'A tone whose frequency another tone moves.', File: 'Any WAVE file at the analyzer’s sample rate, looped.' }[k])]
         .concat(tonal ? [R.inp('gen', 'freq', k === 'Two tones' ? 'First tone' : k === 'AM' || k === 'FM' ? 'Carrier' : 'Frequency', 'Hz', 'sig_gen')] : [],
@@ -1056,7 +1057,7 @@
       return [
         panel('The test tone', 'wf', [R.seg('wf', 'source', 'Signal source', QA.isDigital(S) ? ['Outside source'] : ['Outside source', 'The analyzer'], 'wf_source', own ? 'The analyzer plays it, with a flutter of its own added if asked: a check of the reading through cables, or of the bench.' : QA.isDigital(S) ? 'A steady tone you play to the converter, into the inputs. Nothing plays from the analyzer.' : 'A test record’s or tape’s wow-and-flutter band, played into the inputs. Nothing plays from the analyzer.'),
           R.seg('wf', 'carrier', 'Carrier frequency', [{ v: 3150, label: '3150 Hz' }, { v: 3000, label: '3000 Hz' }], 'wf', X.carrier === 3150 ? 'IEC 386 and DIN 45507.' : 'NAB and JIS.'),
-          R.inp('wf', 'duration', 'Acquisition length', 's', 'wf', QA.isDigital(S) ? 'Ten seconds or more.' : 'Ten seconds or more: a platter at 33⅓ turns once in 1.8 s.')]
+          R.inp('wf', 'duration', 'Acquisition length', 's', 'wf', QA.isDigital(S) ? 'Ten seconds or more is best; 7 s at the least.' : 'Ten seconds or more is best (7 s at the least): a platter at 33⅓ turns once in 1.8 s.')]
           .concat(own ? [R.inp('wf', 'level', 'Generator level', 'dBV', 'gen_level'), R.inp('wf', 'depth', 'Flutter added, peak', '%', 'wf_source', +X.depth > 0 ? 'The tone’s frequency swings ±' + X.depth + ' %: what a check should read back.' : '0: a steady tone, to see the bench’s own.'),
             R.seg('wf', 'rate', 'Flutter added, at', [0.5, 1, 2, 4, 10, 20].map((v) => ({ v, label: v + ' Hz' })), 'wf_source', 'The weighting is 0 dB at 4 Hz.')] : [])
           .concat([c.rangeRow('wf')])),
@@ -1167,7 +1168,7 @@
         Multitone: { 3: '31', 6: '61', 12: '121' }[I.mtDensity || 3] + ' tones across the band at once, like music: the distortion fills the gaps between them (TD+N), and each tone’s level gives the response. Crest factor about 10 to 15 dB.',
         NPR: 'Pink noise with three notches (250 Hz, 1 and 4 kHz): how far the distortion fills them, the noise power ratio. Crest factor about 13 dB.' }[I.std];
       const periodic = I.std === 'Multitone' || I.std === 'NPR';
-      const lh = c.levelHint(top);
+      const lh = c.levelHint(top, true);
       const own = I.std === 'Custom', diff = I.std === 'CCIF' || (own && I.kind === 'Difference');
       // SMPTE reads every pair to about 750 Hz from the low tone as played, as Audio Precision does (bin-centred, as
       // app/imd.py standard_max_order): 50 Hz on a 131k block at 48 kHz plays 50.17 Hz and reads to the 15th, 49.80 Hz to
@@ -1334,7 +1335,7 @@
         panel('Generator safety', 'ceiling', [R.txt('Ceiling', ceilLine(), QA.ceiling() > 0 ? 'var(--warn)' : 'var(--text)', 'ceiling'),
           R.sel('analyzer', 'outRange', 'Output range', [{ v: 'Auto', label: 'Auto: the smallest that fits' }, { v: -12, label: '−12 dBV, pinned' }, { v: -2, label: '−2 dBV, pinned' }, { v: 8, label: '+8 dBV, pinned' }, { v: 18, label: '+18 dBV, pinned' }], 'out_range',
             A.outRange === 'Auto' ? 'Lowest output noise for each signal; the relay clicks when it changes.' : 'Stays on ' + (A.outRange > 0 ? '+' : '') + A.outRange + ' dBV: no clicks in a sweep; a signal that doesn’t fit is refused.'),
-          R.seg('analyzer', 'idle', 'Between runs', [{ v: 'Off', label: 'Outputs off' }, { v: 'Keep playing', label: 'Keep playing' }], 'idle', A.idle === 'Off' ? 'Silent whenever nothing is measuring: the safe choice.' : 'The Level & distortion tone carries on after a run; the output pill stays red.', A.idle === 'Off' ? '' : 'warn')]),
+          R.seg('analyzer', 'idle', 'Idle output', [{ v: 'Off', label: 'Outputs off' }, { v: 'Keep playing', label: 'Keep playing' }], 'idle', A.idle === 'Off' ? 'Silent whenever nothing is measuring: the safe choice.' : 'The Level & distortion tone carries on after a run; the output pill stays red.', A.idle === 'Off' ? '' : 'warn')]),
         panel('Input timing', 'settle', [R.sel('analyzer', 'settle', 'Range settling time', [{ v: 'Measured', label: 'Measured: this unit’s own' }, { v: 0.1, label: '0.1 s' }, { v: 0.3, label: '0.3 s' }, { v: 1, label: '1 s' }, { v: 2, label: '2 s' }], 'settle',
           A.settle === 'Measured' ? 'From this unit’s attenuator release as Check the analyzer timed it, half again to spare and never under 0.3 s; 1.5 s until it has been timed.'
             : A.settle <= 0.1 ? 'Quick; the DC is still settling, which shows below 20 Hz.' : A.settle <= 0.3 ? 'Enough for audio-band readings.' : 'For noise readings down to a few hertz.'),
@@ -1375,7 +1376,7 @@
       const dut = s.dut === 'none' ? (w.bal && w.balIn ? 'None: four cables, each output leg to the input leg of the same name' : 'None: OUT L+ to IN L+ and OUT R+ to IN R+, terminators on IN−')
         : [s.device || 'A device', s.tubes, s.model].filter(Boolean).join(' · ');
       return [
-        panel('Wiring', 'wiring', [R.seg('path', 'mode', 'Both ends', c.modeOpts, 'wiring', w.mixed ? 'Outputs and inputs wired differently: set each below.' : QA.isDigital(S) ? c.digiHint(w.bal) : w.bal ? 'OUT+ and OUT− to the device; its + and − back to IN+ and IN−.' : 'OUT+ to the device; its output back to IN+, a terminator on IN−.')], [w.mixed ? 'Mixed' : S.path.mode, 'var(--accent-weak)', 'var(--accent)']),
+        panel('Wiring', 'wiring', [R.seg('path', 'mode', 'Signal path configuration', c.modeOpts, 'wiring', w.mixed ? 'Outputs and inputs wired differently: set each below.' : QA.isDigital(S) ? c.digiHint(w.bal) : w.bal ? 'OUT+ and OUT− to the device; its + and − back to IN+ and IN−.' : 'OUT+ to the device; its output back to IN+, a terminator on IN−.')], [w.mixed ? 'Mixed' : S.path.mode, 'var(--accent-weak)', 'var(--accent)']),
         panel('Outputs', 'generator', [w.mixed ? R.seg('path', 'out', 'Generator output configuration', ['Unbalanced', 'Balanced'], 'wiring') : R.txt('Wired', (w.bal ? 'Balanced' : 'Unbalanced') + ', from Wiring', 'var(--text-2)', 'wiring'),
           R.seg('path', 'chan', 'Generator channels', ['Left', 'Right', 'Both'], 'channels'),
           R.txt('Level & distortion plays', QA.isDigital(S) ? 'nothing from the analyzer: the DAC plays its own signals' : S.thd.wave !== 'Sine' ? 'nothing: listen only' : ((dr) => (dr && !dr.err ? QA.hzShort(S.thd.freq) + ' for ' + dr.text + ' out, the generator set from the gain read first'
@@ -1489,7 +1490,7 @@
         R.seg('tvf', 'fileRate', 'Sample rate', [44100, 48000, 96000, 192000].map((v) => ({ v, label: (v / 1000) + ' kHz' })), 'st_testfile', +F.fileRate === 44100 ? 'A CD’s rate.' : 'The tones above ' + QA.hzShort(0.45 * F.fileRate) + ' are left out.'),
         R.seg('tvf', 'fileBits', 'Bits', [{ v: 16, label: '16' }, { v: 24, label: '24' }], 'st_testfile', +F.fileBits === 16 ? 'A CD’s; dithered.' : 'Dithered.'),
         R.inp('tvf', 'fileTone', 'Tone duration', 's', 'st_testfile', short ? 'Shorter than the ' + m(need, 1) + ' s this sweep needs to record a tone.' : 'Long enough: this sweep needs ' + m(need, 1) + ' s.', short ? 'bad' : ''),
-        R.inp('tvf', 'fileGap', 'Inter-tone interval', 's', 'st_testfile', 'A gap marks each tone as new, even one at the same frequency.'),
+        R.inp('tvf', 'fileGap', 'Inter-tone interval', 's', 'st_testfile', 'A gap marks each tone as new, even at one frequency.'),
         R.inp('tvf', 'fileLevel', 'Level', 'dBFS', 'st_testfile', 'The sine’s peak against full scale.'),
         `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Make the test file…', 'tvf-testfile', 'title="A WAV file of these tones, to play through a DAC or burn to a CD"' + (n ? '' : ' disabled'))}</div></div>`]),
         [n + ' tones · ' + QA.clock(1 + n * (+F.fileTone + +F.fileGap))]),

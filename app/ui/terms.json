@@ -71,6 +71,10 @@
     "pop.duration",
     "wf.duration"
    ],
+   "hintsByKey": {
+    "pop.duration": "How long the analyzer records; nothing plays.",
+    "wf.duration": "How long the analyzer records the tone."
+   },
    "labelOnlyWas": [
     "Listen for"
    ]
@@ -95,7 +99,7 @@
   {
    "name": "Settling tolerance",
    "kind": "setting",
-   "hint": "Two readings in a row must agree within this to count.",
+   "hint": "Two results in a row must agree within this to count.",
    "basis": "confirmed: APx \"Settling Tolerance represents the amount of variability\" (APX p. 842)",
    "was": [
     "Settling"
@@ -709,7 +713,7 @@
   {
    "name": "FFT overlap",
    "kind": "setting",
-   "hint": "How often a new result reaches the display.",
+   "hint": "Overlapping blocks for faster results, or one result per block.",
    "basis": "confirmed: APx \"Overlap\"; REW \"Max Overlap\"",
    "was": [
     "Live updates"
@@ -1251,7 +1255,7 @@
   {
    "name": "Amplitude ratio",
    "kind": "setting",
-   "hint": "The lower tone's level relative to the upper tone's.",
+   "hint": "The lower tone's amplitude to the upper tone's, as n:1.",
    "basis": "close to the industry's wording: APx \"FB:FA Level Ratio\" (APX, IMD)",
    "was": [
     "Lower tone to upper"
@@ -2603,7 +2607,7 @@
     "dac.source"
    ],
    "value": "Analyzer outputs",
-   "hint": "",
+   "hint": "The analyzer's outputs play the signal.",
    "basis": "the owner's decision, 12 December 2026 (fam-source)",
    "was": [
     "Analyzer outputs"
@@ -2624,7 +2628,7 @@
     "dac.source"
    ],
    "value": "Test files",
-   "hint": "",
+   "hint": "Files written by the program, played to the DAC.",
    "basis": "the owner's decision, 12 December 2026 (fam-source)",
    "was": [
     "Test files"
@@ -2646,7 +2650,7 @@
     "wf.source"
    ],
    "value": "The analyzer",
-   "hint": "",
+   "hint": "The analyzer's outputs play the tones.",
    "basis": "the owner's decision, 12 December 2026 (fam-source)",
    "was": [
     "The analyzer"
@@ -2667,7 +2671,7 @@
     "wf.source"
    ],
    "value": "Outside source",
-   "hint": "",
+   "hint": "A record, tape, disc or player plays the tone.",
    "basis": "the owner's decision, 12 December 2026 (fam-source)",
    "was": [
     "Outside source"
@@ -2688,7 +2692,7 @@
     "dac.player"
    ],
    "value": "This computer",
-   "hint": "",
+   "hint": "This computer plays each file when its turn comes.",
    "basis": "the owner's decision, 12 December 2026 (fam-source)",
    "was": [
     "This computer"
@@ -2709,7 +2713,7 @@
     "dac.player"
    ],
    "value": "I play them",
-   "hint": "",
+   "hint": "You play each file on the DAC when asked.",
    "basis": "the owner's decision, 12 December 2026 (fam-source)",
    "was": [
     "I play them"
@@ -2730,7 +2734,7 @@
     "trend.by"
    ],
    "value": "Time",
-   "hint": "",
+   "hint": "A result at each logging interval.",
    "basis": "the owner's decision, 12 December 2026 (r034)",
    "was": [
     "Time"
@@ -2751,7 +2755,7 @@
     "trend.by"
    ],
    "value": "By hand",
-   "hint": "",
+   "hint": "A result each time you ask for one.",
    "basis": "the owner's decision, 12 December 2026 (r034)",
    "was": [
     "By hand"

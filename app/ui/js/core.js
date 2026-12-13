@@ -205,7 +205,7 @@ window.QA = (() => {
     const T = { hint: {}, choice: {} };
     ((doc && doc.terms) || []).forEach((e) => {
       if (e.built === false || e.status === 'not yet decided') return;
-      if (e.kind === 'setting' && e.hint) (e.keys || []).forEach((gk) => { if (!(gk in T.hint)) T.hint[gk] = e.hint; });
+      if (e.kind === 'setting' && e.hint) (e.keys || []).forEach((gk) => { if (!(gk in T.hint)) T.hint[gk] = (e.hintsByKey || {})[gk] || e.hint; });
       if (e.kind === 'choice') (e.of || []).forEach((gk) => { T.choice[gk + '|' + e.value] = e.name; });
     });
     QA.terms = T;

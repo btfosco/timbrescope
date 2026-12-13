@@ -444,7 +444,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "freq": N("run", 1000.0, "Frequency", 1.0, 96000.0, "Hz", "st_freq"),
         "from": N("run", -40.0, "Start generator level", -120.0, CEILING_DBV, "dBV", "gen_level", relevant=_stepped(by_gen)),
         "to": N("run", 0.0, "Stop generator level", -120.0, CEILING_DBV, "dBV", "gen_level", relevant=_stepped(by_gen)),
-        "drive": E("run", "Generator", "Set the levels by", DRIVES, "drive"),
+        "drive": E("run", "Generator", "Level control", DRIVES, "drive"),
         "fromV": N("run", 0.01, "Start DUT output level", 1e-4, 100.0, "V", "drive", relevant=_stepped(by_v)),
         "toV": N("run", 1.0, "Stop DUT output level", 1e-4, 100.0, "V", "drive", relevant=_stepped(by_v)),
         "fromW": N("run", 0.01, "Start DUT output level", 1e-5, 1000.0, "W", "drive", relevant=_stepped(by_w)),
