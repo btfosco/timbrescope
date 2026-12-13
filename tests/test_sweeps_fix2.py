@@ -58,9 +58,11 @@ def _start(c):
     box = {}
     t = threading.Thread(target=lambda: box.setdefault("got", _try(lambda: c.set_analysis("tvf", "analysed again"))))
     t.start()
-    for _ in range(200):
-        if c.analysing.get("tvf"):
-            break
+    # (the analysis at work before the caller goes on, however loaded the machine: a test that changed a setting
+    # before it started would test nothing; 30 s and it is a failure)
+    end = time.monotonic() + 30.0
+    while not c.analysing.get("tvf"):
+        assert time.monotonic() < end and t.is_alive() or c.analysing.get("tvf"), f"the analysis never started: {box}"
         time.sleep(0.01)
     return t, box
 
