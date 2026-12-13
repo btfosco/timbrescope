@@ -1338,7 +1338,7 @@ BODY: Dict[str, tuple] = {
 # errors table is gathered from the code (scripts/gen_api_reference.py); tests/test_dac_api.py holds each status to
 # what the controller answers. One raised inside a job ends it failed, its error the refusal's words.
 DAC_REFUSALS = (
-    ApiError(400, "dac_source_needed", "{title} measures a DAC fed a digital signal: under Where the signal comes from, choose Audio device or Test files (the analyzer's own outputs play nothing in it)."),
+    ApiError(400, "dac_source_needed", "{title} measures a DAC fed a digital signal: under Signal source, choose Audio device or File playback (the analyzer's own outputs play nothing in it)."),
     ApiError(409, "dac_hookup_not_confirmed", "Confirm the DAC hookup before anything plays to the DAC: GET /api/v1/hookup, then POST /api/v1/hookup/confirm."),
     ApiError(409, "dac_not_checked", "The DAC has not been checked for the device and format in force: run the DAC check first (POST /api/v1/dac/check)."),
     ApiError(409, "dac_path_not_exact", "The path to the DAC can't be made exact: {words} (condition names the one that failed: rate, format, volume, sole_use or transport)."),

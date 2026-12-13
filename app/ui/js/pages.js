@@ -36,9 +36,9 @@
       // a DAC plays [design 12.3, 12.4]: codes to the device, or test files this computer (or the person) plays, never
       // the analyzer's outputs; a DAC's own page before a digital source is chosen says one is needed
       const d = S.dac, dev = QA.dacDevice(S);
-      return (!QA.isDigital(S) ? 'codes to a DAC once a digital source is chosen under Signal from'
+      return (!QA.isDigital(S) ? 'codes to a DAC once a digital source is chosen under Signal source'
         : d.source === 'Test files' ? (d.player === 'I play them' ? 'test files you play to the DAC, ' : 'signals this computer plays to the DAC, ') + QA.dacFormat(d)
-          : 'codes to ' + (dev ? dev.name : 'the audio device, once one is chosen under Signal from') + ', ' + QA.dacFormat(d)) + '; the analyzer’s outputs stay silent';
+          : 'codes to ' + (dev ? dev.name : 'the audio device, once one is chosen under Signal source') + ', ' + QA.dacFormat(d)) + '; the analyzer’s outputs stay silent';
     }
     if (meas === 'noise') return 'nothing: the outputs stay off';
     if (meas === 'gen') return QA.genText(S.gen) + ' at ' + m(S.gen.level, 1) + ' dBV (a peak as a sine’s) for about ' + QA.secs(QA.genPlays(S.gen).s) + ' (whole blocks), without a break, ' + where;
@@ -340,7 +340,7 @@
       // a DAC fed codes [design 12.3]: the computer (or the files) plays them, the DAC's outputs go to the analyzer's
       // inputs, the analyzer's outputs stay unconnected and silent; read at the DAC capture rate
       const dev = QA.dacDevice(S), d = S.dac;
-      const from = !QA.isDigital(S) ? 'No digital source chosen (Signal from)' : d.source === 'Test files' ? (d.player === 'I play them' ? 'Test files you play, ' : 'This computer, to its sound output, ') + QA.dacFormat(d) : (dev ? dev.name : 'no audio device chosen') + ', fed ' + QA.dacFormat(d);
+      const from = !QA.isDigital(S) ? 'No digital source chosen (Signal source)' : d.source === 'Test files' ? (d.player === 'I play them' ? 'Test files you play, ' : 'This computer, to its sound output, ') + QA.dacFormat(d) : (dev ? dev.name : 'no audio device chosen') + ', fed ' + QA.dacFormat(d);
       const dacIns = 'IN L, R ' + (w.in === 'balanced' ? 'balanced' : 'unbalanced') + (+S.path.extL || +S.path.extR ? ' behind ' + sg(Math.min(+S.path.extL || 0, +S.path.extR || 0), 0) + ' dB' : '');
       // (the DAC's outputs named as the DAC's: on a row of their own under the computer's, "its" would read as the computer's;
       // the wait for the input to settle said where it acts on files: those this computer plays, PCM, above nought)
@@ -1537,7 +1537,7 @@
     const tone = sh.action === 'check' || dacRun ? QA.needsTone(sh.meas) : true;
     const what = sh.action === 'recipe' ? QA.recipePlays(QA.recipeOf(QA.S.ui.pendingRecipe))
       : dacRun ? 'The analyzer’s outputs play nothing: a DAC plays this measurement’s signals, fed codes (' + QA.settings().dac.source + ').'
-        : dacHk && tone ? QA.titles[sh.meas] + ' plays from the analyzer’s outputs, which the DAC hookup leaves unconnected: it runs only with the analyzer chosen under Signal from, and that hookup confirmed.'
+        : dacHk && tone ? QA.titles[sh.meas] + ' plays from the analyzer’s outputs, which the DAC hookup leaves unconnected: it runs only with Generator chosen under Signal source, and that hookup confirmed.'
           : 'The analyzer will play ' + QA.playText(sh.meas) + '.';
     const all = sh.checks.every(Boolean) && (!sh.before || sh.beforeOk);
     const T = QA.S.help.topics.hookup;

@@ -121,7 +121,7 @@ def test_the_dac_hookup_key_follows_route_device_format_and_output_and_lapses_wh
 def test_dac_measurements_are_refused_without_a_digital_source_or_the_dac_hookup(ctl):
     with pytest.raises(ApiError) as e:                               # a DAC-only measurement, the analyzer's outputs
         ctl.dac_check()
-    assert e.value.status == 400 and e.value.code == "dac_source_needed" and "Audio device or Test files" in e.value.message
+    assert e.value.status == 400 and e.value.code == "dac_source_needed" and "Audio device or File playback" in e.value.message
     confirm(ctl)                                                     # the analogue hookup is not the DAC's
     digital(ctl)
     with pytest.raises(ApiError) as e:                               # a DAC-capable one with a digital source

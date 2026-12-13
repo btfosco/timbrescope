@@ -92,7 +92,7 @@ recipe is put forward.
   Bode, group and phase delay, impulse and step (gated if wanted), waterfall, burst decay, harmonics against
   frequency, Nyquist and Nichols; a stored calibration and a correction curve; readings at chosen frequencies; for a
   phono stage, the generator shaped by the inverse RIAA curve and the response read against the RIAA curve.
-- **Noise & hum**: band and weighted noise (A, C, 468, ARM, RIAA, a curve of your own), hum lines, density, a
+- **Noise & hum**: band and weighted noise (A, C, ITU-R 468, CCIR-ARM, RIAA, a curve of your own), hum lines, density, a
   spectrogram; live.
 - **Stepped sweeps** against frequency and level: THD+N, harmonics, gain, phase, with a noise-floor trace, adaptive
   FFT sizes, lists of your own, a parameter stepped across several runs, and levels set at the device's output in

@@ -59,6 +59,7 @@ from typing import Tuple, Any, Callable, Dict, Iterable, List, Optional
 from . import canned
 from . import levels as LV
 from . import settings as ST
+from . import terms as TM
 
 FAIL_ACTIONS = ("continue", "stop")
 BASES = ("page", "defaults")
@@ -1242,6 +1243,12 @@ def _token_words(v: Any, levels: Optional[dict], unit: Optional[str]) -> str:
     return "a value worked out when the step runs"
 
 
+def _shown_choice(g: str, k: str, v: Any) -> Any:
+    """A choice of a setting by the name the window shows it by (the list of names'), its stored value kept elsewhere."""
+    n = TM.choice_label(g, k, v)
+    return n if n != str(v) else v
+
+
 def _fmt(v: Any, unit: str = "") -> str:
     if isinstance(v, bool):
         return "on" if v else "off"
@@ -1308,7 +1315,7 @@ def changes(draft: dict, original: Optional[dict] = None, presets: Optional[dict
                     words = token_words(v, levels, f.unit)
                     entry.update(kind="relative", text=f"{where}: {f.label} " + (f"follows the {words}" if LV.is_token(v) else f"is {words}") + tail)
                 elif not _same(v, D[g][k]):
-                    entry.update(kind="value", text=f"{where}: {f.label} {_fmt(v, f.unit)} (the app’s default is {_fmt(D[g][k], f.unit)}){tail}")
+                    entry.update(kind="value", text=f"{where}: {f.label} {_fmt(_shown_choice(g, k, v), f.unit)} (the app’s default is {_fmt(_shown_choice(g, k, D[g][k]), f.unit)}){tail}")
                 else:
                     continue
                 away.append(entry)

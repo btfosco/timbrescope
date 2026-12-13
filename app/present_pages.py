@@ -76,7 +76,7 @@ def _lt(v: float, dp: int = 1, unit: str = "dB") -> str:
 
 
 WEIGHT_WORDS = {None: "unweighted", "None": "unweighted", "A": "A-weighted", "C": "C-weighted", "468": "ITU-R 468",
-                "ARM": "CCIR-ARM", "CCIR-RMS": "CCIR-RMS", "RIAA": "RIAA playback", "RIAA inv": "RIAA inverse"}
+                "ARM": "CCIR-ARM", "CCIR-RMS": "CCIR-RMS", "RIAA": "RIAA playback", "RIAA inv": "Inverse RIAA"}
 DETECTOR_WORDS = {"RMS": "RMS", "Quasi-peak": "quasi-peak", "Average": "average-responding"}
 
 
@@ -2557,7 +2557,7 @@ def notices(m: str, table: Dict[str, Any], checks: List[Dict[str, Any]], p: Dict
         if cid == "run.clipped":
             mm = re.search(r"in (\d+) reading", text)
             head = "The input clipped" + (f" in {mm.group(1)} reading{'s' if mm.group(1) != '1' else ''}" if mm else "")
-            do = "No figure read then is the device's. Raise Range, dBV, then measure again."
+            do = "No figure read then is the device's. Raise the Analyzer input range, then measure again."
         elif cid in ("mains.other", "npr.other_mains"):
             mm = re.search(r"reads (\d+(?:\.\d+)?) Hz", text) or re.search(r"hum on (\d+(?:\.\d+)?) Hz mains", text)
             other = mm.group(1) if mm else None
@@ -2628,7 +2628,7 @@ CARD_TOPICS = {
     "card_oob": ("Above the audio band", "What reaches the input above 20 kHz, as far as the sample rate shows, and its "
                  "strongest line. A strong line there can be an oscillation, a switching supply or a transmitter."),
     "card_snr": ("Signal-to-noise", "A reference level less the noise as the detector reads it, both at the analyzer's "
-                 "inputs: the level set under SNR against, or the rated output named on the Project page. An external "
+                 "inputs: the level set under SNR reference level, or the rated output named on the Project page. An external "
                  "gain is taken off neither."),
     "card_blocks": ("Across the blocks", "The noise read block by block: the loudest block, and how far the blocks spread "
                     "about their mean. Pops, crackle or a beating hum spread them; steady hiss does not."),

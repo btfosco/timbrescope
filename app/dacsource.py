@@ -73,11 +73,11 @@ ROUTES = ("Analyzer outputs", "Audio device", "Test files")
 DAC_ONLY = tuple(getattr(ST, "DAC_ONLY", ("dac", "nmod", "oob", "lowlevel", "jtest")))
 DAC_CAPABLE = tuple(getattr(ST, "DAC_CAPABLE", ("thd", "noise", "tvf", "tvl", "xtalk", "imd", "trend")))
 
-SOURCE_NEEDED_WORDS = ("{title} measures a DAC fed a digital signal: under Where the signal comes from, choose "
-                       "Audio device or Test files (the analyzer's own outputs play nothing in it).")
+SOURCE_NEEDED_WORDS = ("{title} measures a DAC fed a digital signal: under Signal source, choose "
+                       "Audio device or File playback (the analyzer's own outputs play nothing in it).")
 NOT_BUILT_WORDS = ("Playing through the computer's audio output waits for its bench trial with a real DAC "
-                   "(specification 15.2): it is not built yet. Test files work now: choose Test files under Where the "
-                   "signal comes from, and the program plays each one to this computer's sound output itself (or you "
+                   "(specification 15.2): it is not built yet. File playback works now: choose File playback under Signal "
+                   "source, and the program plays each one to this computer's sound output itself (or you "
                    "play them on the DAC's own player when asked, with Who plays the files set to I play them).")
 FORMAT_NOT_OFFERED_WORDS = ("{device} does not accept DSD over DoP: choose PCM, or a device that offers DSD.")
 NO_PERSON_WORDS = ("Test files are played by someone at the bench, file by file, when asked: this run has no one to "

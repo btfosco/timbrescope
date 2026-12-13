@@ -237,7 +237,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `drive` | Level control | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | wave == "Sine" |
 | `outV` | Output level | 0.0001 … 100 | `1.0` | V | run | wave == "Sine" and drive == "Output volts" |
 | `outW` | Output power | 0.00001 … 1000 | `1.0` | W | run | wave == "Sine" and drive == "Output watts" |
-| `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `6` | dBV | run | always |
+| `range` | Analyzer input range (dBV) | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `6` | dBV | run | always |
 | `fft` | FFT size | 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576 | `131072` |  | run | always |
 | `avg` | Averages | 1, 2, 4, 8, 16, 32, 64, 100 | `1` |  | run | always |
 | `liveHop` | FFT overlap | "Faster", "Every block" | `"Faster"` |  | view | always |
@@ -293,7 +293,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `drive` | Level control | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | always |
 | `outV` | Output level | 0.0001 … 100 | `1.0` | V | run | drive == "Output volts" |
 | `outW` | Output power | 0.00001 … 1000 | `1.0` | W | run | drive == "Output watts" |
-| `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `6` | dBV | run | always |
+| `range` | Analyzer input range (dBV) | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `6` | dBV | run | always |
 | `len` | Sweep length | 65536, 131072, 262144, 524288, 1048576 | `131072` |  | run | method == "Chirp" |
 | `fade` | Fade at the ends | 0, 1, 5, 10 | `5` | ms | run | method == "Chirp" |
 | `sweeps` | Sweeps to average | 1, 2, 4, 8, 16 | `1` |  | run | method == "Chirp" |
@@ -326,7 +326,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 
 | Key | Label | Values | Default | Unit | Kind | Matters when |
 |---|---|---|---|---|---|---|
-| `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `0` | dBV | run | always |
+| `range` | Analyzer input range (dBV) | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `0` | dBV | run | always |
 | `fft` | FFT size | 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576 | `32768` |  | run | always |
 | `avg` | Averages | 1, 2, 4, 8, 16, 32, 64, 100, 200, 500, 1000 | `1` |  | run | always |
 | `liveHop` | FFT overlap | "Faster", "Every block" | `"Faster"` |  | view | always |
@@ -387,7 +387,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `drive` | Level control | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | source == "The analyzer" |
 | `outV` | Output level | 0.0001 … 100 | `1.0` | V | run | source == "The analyzer" and drive == "Output volts" |
 | `outW` | Output power | 0.00001 … 1000 | `1.0` | W | run | source == "The analyzer" and drive == "Output watts" |
-| `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
+| `range` | Analyzer input range (dBV) | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `dwell` | Dwell time | 0.0, 0.1, 0.5, 1.0, 2.0 | `0.0` | s | run | source == "The analyzer" |
 | `regulate` | Output regulation | "Off", "On" | `"Off"` |  | run | source == "The analyzer" and drive != "Generator" and emph != "RIAA inv" |
 | `approach` | Coming up to the level limit | "Normal", "Careful" | `"Normal"` |  | run | source == "The analyzer" and drive != "Generator" |
@@ -424,7 +424,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `list` | Levels | text, up to 500 characters | `"-40, -30, -20, -10, -6, -3, 0"` |  | run | plan == "Custom" |
 | `nest` | Nested sweep frequencies | text, up to 500 characters | `""` |  | run | always |
 | `stopAt` | Stop when THD+N exceeds | "Off", 1, 3, 10 | `"Off"` | % | run | always |
-| `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
+| `range` | Analyzer input range (dBV) | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `dwell` | Dwell time | 0.0, 0.1, 0.5, 1.0, 2.0 | `0.0` | s | run | always |
 | `settle` | Settling tolerance | null, 0.1, 0.05, 0.01 | `null` | dB | run | always |
 | `settleFloor` | Settling floor | -200 … 60 | `-100.0` | dBV | run | g.get("settle") is not None |
@@ -449,7 +449,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `start` | Start frequency | 1 … 96000 | `10.0` | Hz | run | always |
 | `stop` | Stop frequency | 10 … 96000 | `23000.0` | Hz | run | always |
 | `level` | Level at the jig | -120 … 0 | `-6.0` | dBV | run | always |
-| `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
+| `range` | Analyzer input range (dBV) | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `len` | Sweep length | 65536, 131072, 262144, 524288, 1048576 | `131072` |  | run | always |
 | `smooth` | Smoothing | "None", "48", "24", "12", "6", "3" | `"24"` |  | analysis | always |
 | `rin` | Analyzer input impedance | 100000, 200000 | `100000` | Ω | analysis | always |
@@ -471,7 +471,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `drive` | Level control | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | always |
 | `outV` | Output level | 0.0001 … 100 | `1.0` | V | run | drive == "Output volts" |
 | `outW` | Output power | 0.00001 … 1000 | `1.0` | W | run | drive == "Output watts" |
-| `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
+| `range` | Analyzer input range (dBV) | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `dwell` | Dwell time | 0.0, 0.1, 0.5, 1.0, 2.0 | `0.0` | s | run | method == "Stepped" |
 | `fft` | FFT size per step | 8192, 16384, 32768, 65536, 131072 | `32768` |  | run | method == "Stepped" |
 | `len` | Sweep length | 65536, 131072, 262144, 524288, 1048576 | `131072` |  | run | method == "Sweep" |
@@ -491,7 +491,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `drive` | Level control | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | always |
 | `outV` | Output level | 0.0001 … 100 | `1.0` | V | run | drive == "Output volts" |
 | `outW` | Output power | 0.00001 … 1000 | `0.5` | W | run | drive == "Output watts" |
-| `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
+| `range` | Analyzer input range (dBV) | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `dwell` | Dwell time | 0.0, 0.1, 0.5, 1.0, 2.0 | `0.0` | s | run | always |
 | `fft` | FFT size per step | 8192, 16384, 32768, 65536, 131072 | `16384` |  | run | always |
 | `rin` | Analyzer input impedance | 100000, 200000 | `100000` | Ω | analysis | always |
@@ -510,7 +510,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `drive` | Level control | "Generator", "Output volts" | `"Generator"` |  | run | always |
 | `vpp` | Level at its input, peak to peak | 0.001 … 2.8284 | `1.0` | Vpp | run | drive == "Generator" |
 | `outVpp` | Output, peak to peak | 0.001 … 80 | `2.0` | Vpp | run | drive == "Output volts" |
-| `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
+| `range` | Analyzer input range (dBV) | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `fft` | FFT size | 16384, 32768, 65536, 131072, 262144 | `65536` |  | run | always |
 | `avg` | Averages | 1, 2, 4, 8, 16 | `4` |  | run | always |
 | `view` | Graph | "One period", "Rising edge", "Falling edge" | `"One period"` |  | view | always |
@@ -548,7 +548,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `step` | Step size | 0.1 … 20 | `2.0` | dB | run | mode == "Sweep" |
 | `stopAt` | Stop when IMD exceeds | "Off", 1, 3, 10 | `"Off"` | % | run | mode == "Sweep" |
 | `floor` | Noise-floor trace | "On", "Off" | `"On"` |  | run | mode == "Sweep" |
-| `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
+| `range` | Analyzer input range (dBV) | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `fft` | FFT size | 32768, 65536, 131072, 262144 | `65536` |  | run | always |
 | `dist` | Distortion in | "dB", "%" | `"dB"` |  | view | mode != "Single" |
 | `view` | Graph | "Spectrum", "Distortion against frequency" | `"Spectrum"` |  | view | std == "Multitone" and mode == "Single" |
@@ -567,7 +567,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `target` | Target distortion | 0.1, 0.3, 0.5, 1, 2, 3, 5, 10 | `1` | % | run | always |
 | `startLevel` | Start generator level | -80 … 0 | `-30.0` | dBV | run | always |
 | `top` | Stop generator level | -80 … 17.5 | `0.0` | dBV | run | always |
-| `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
+| `range` | Analyzer input range (dBV) | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `fft` | FFT size per step | 8192, 16384, 32768, 65536, 131072 | `16384` |  | run | always |
 | `win` | Window | "Rectangle", "Bartlett", "Hamming", "Hann", "Blackman-Harris", "Flat top", "Kaiser 5", "Kaiser 7", "Kaiser 14", "Equiripple" | `"Hann"` |  | analysis | always |
 | `band` | Measurement bandwidth | "20-20k", "22-22k", "10-24k", "20-30k", "20-80k", "Custom" | `"20-20k"` |  | analysis | always |
@@ -587,7 +587,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `stop` | Stop frequency | 10 … 96000 | `20000.0` | Hz | run | always |
 | `pts` | Sweep points | "ISO3", "ISO", "1", "3", "6" | `"ISO"` |  | run | always |
 | `level` | Generator level | -120 … 0 | `-10.0` | dBV | run | always |
-| `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
+| `range` | Analyzer input range (dBV) | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `dwell` | Dwell time | 0.0, 0.1, 0.5, 1.0, 2.0 | `0.0` | s | run | always |
 | `fft` | FFT size per step | 8192, 16384, 32768, 65536, 131072 | `32768` |  | run | always |
 | `method` | Method | "Balanced source", "IEC 60268-3, 10 \u03a9 imbalance" | `"Balanced source"` |  | run | always |
@@ -602,7 +602,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `level` | Generator level | -60 … 0 | `-10.0` | dBV | run | source == "The analyzer" |
 | `rate` | Flutter added, at | 0.5, 1.0, 2.0, 4.0, 10.0, 20.0 | `4.0` | Hz | run | source == "The analyzer" |
 | `depth` | Flutter added, peak | 0 … 5 | `0.0` | % | run | source == "The analyzer" |
-| `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
+| `range` | Analyzer input range (dBV) | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `standard` | Weighting standard | "IEC/DIN", "NAB", "JIS", "Unweighted" | `"IEC/DIN"` |  | analysis | always |
 | `peak` | Peak detector | "2\u03c3 (95th percentile)", "2 \u00d7 standard deviation", "Highest peak", "Quasi-peak meter (IEC 60386 Method 2)" | `"2\u03c3 (95th percentile)"` |  | analysis | always |
 | `split` | Wow and flutter split | "Flutter to 200 Hz (IEC, AMH)", "Flutter to 100 Hz (AES6)" | `"Flutter to 200 Hz (IEC, AMH)"` |  | analysis | always |
@@ -627,7 +627,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `what` | Sweep variable | text, up to 500 characters | `""` |  | run | by == "By hand" |
 | `duration` | Measurement duration | 2 … 86400 | `60.0` | s | run | by == "Time" |
 | `every` | Logging interval | 0, 1, 2, 5, 10, 30, 60 | `0` | s | run | by == "Time" |
-| `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
+| `range` | Analyzer input range (dBV) | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `fft` | FFT size | 8192, 16384, 32768, 65536, 131072 | `32768` |  | run | always |
 | `win` | Window | "Rectangle", "Bartlett", "Hamming", "Hann", "Blackman-Harris", "Flat top", "Kaiser 5", "Kaiser 7", "Kaiser 14", "Equiripple" | `"Hann"` |  | run | always |
 | `band` | Measurement bandwidth | "20-20k", "22-22k", "10-24k", "20-30k", "20-80k", "Custom" | `"20-20k"` |  | run | always |
@@ -674,7 +674,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `polR` | Right channel | "Normal", "Inverted" | `"Normal"` |  | run | always |
 | `noiseTop` | Generator noise bandwidth | "20 kHz", "The band's top", "0.45 \u00d7 the rate" | `"20 kHz"` |  | run | signal in ('White noise', 'Pink noise') |
 | `duration` | Play for | 1 … 3600 | `5.0` | s | run | always |
-| `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
+| `range` | Analyzer input range (dBV) | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `fft` | FFT size | 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576 | `131072` |  | run | always |
 | `avg` | Averages | 1, 2, 4, 8, 16, 32, 64, 100 | `1` |  | run | always |
 | `avgType` | Averaging | "Power", "Synchronous", "Exponential" | `"Power"` |  | analysis | avg > 1 |
@@ -847,7 +847,7 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `dac_not_checked` | 409 | The DAC has not been checked: |
 | `dac_path_not_exact` | 409 | The path to the DAC can't be made exact: … (condition names the one that failed: rate, format, volume, sole_use or transport). |
 | `dac_refused` | 409 | The DAC's path refused: … (condition is the refusal behind it, one with no code of its own here). |
-| `dac_source_needed` | 400 | … measures a DAC fed a digital signal: under Where the signal comes from, choose Audio device or Test files (the analyzer's own outputs play nothing in it). |
+| `dac_source_needed` | 400 | … measures a DAC fed a digital signal: under Signal source, choose Audio device or File playback (the analyzer's own outputs play nothing in it). |
 | `dac_source_set` | 409 | … plays from the analyzer's outputs, which the DAC hookup leaves |
 | `demo` | 409 | The simulated analyzer has no clock to relock: nothing to measure. |
 | `dop_not_locked` | 409 | The DAC did not lock to the DoP stream: the DSD it carries was not decoded. |

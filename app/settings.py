@@ -257,7 +257,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "round": E("run", "On", "Round to FFT bin", ("On", "Off"), "gen_round", relevant=lambda g: g["wave"] == "Sine"),
         "level": N("run", 0.0, "Generator level", -120.0, CEILING_DBV, "dBV", "gen_level", relevant=cond('wave == "Sine" and drive == "Generator"', lambda g: sine(g) and by_gen(g))),
         **drive_fields(when=sine),
-        "range": E("run", 6, "Input range", ("Auto",) + RANGES, "range", "dBV"),
+        "range": E("run", 6, "Analyzer input range (dBV)", ("Auto",) + RANGES, "range", "dBV"),
         "fft": E("run", 131072, "FFT size", FFT_ALL, "fft"),
         "avg": E("run", 1, "Averages", AVERAGES, "avg"),
         "liveHop": E("view", "Faster", "FFT overlap", ("Faster", "Every block"), "live_hop"),
@@ -313,7 +313,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
                      relevant=lambda g: g["method"] != "Noise" and g.get("emph") == "RIAA inv"),
         "target": E("analysis", "Flat", "Target curve", ("Flat", "RIAA", "RIAA + IEC 7950 µs"), "fr_target"),
         **drive_fields(),
-        "range": E("run", 6, "Input range", ("Auto",) + RANGES, "range", "dBV"),
+        "range": E("run", 6, "Analyzer input range (dBV)", ("Auto",) + RANGES, "range", "dBV"),
         "len": E("run", 131072, "Sweep length", FR_LEN, "fr_len", relevant=lambda g: g["method"] == "Chirp"),
         "fade": E("run", 5, "Fade at the ends", (0, 1, 5, 10), "fr_fade", "ms", relevant=lambda g: g["method"] == "Chirp"),
         "sweeps": E("run", 1, "Sweeps to average", (1, 2, 4, 8, 16), "fr_sweeps", relevant=cond('method == "Chirp"', lambda g: g["method"] == "Chirp")),
@@ -350,7 +350,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
                   "fr_view"),
     },
     "noise": {
-        "range": E("run", 0, "Input range", ("Auto",) + RANGES, "range", "dBV"),
+        "range": E("run", 0, "Analyzer input range (dBV)", ("Auto",) + RANGES, "range", "dBV"),
         "fft": E("run", 32768, "FFT size", FFT_ALL, "fft"),
         "avg": E("run", 1, "Averages", NOISE_AVERAGES, "avg"),
         "liveHop": E("view", "Faster", "FFT overlap", ("Faster", "Every block"), "live_hop"),
@@ -413,7 +413,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "spacing": E("run", "Log", "Spacing", ("Log", "Linear"), "spacing", relevant=lambda g: g["pts"] not in ("ISO", "ISO3")),
         "level": N("run", 0.0, "Generator level", -120.0, CEILING_DBV, "dBV", "gen_level", relevant=by_gen),
         **drive_fields(),
-        "range": E("run", "Auto", "Input range", ("Auto",) + RANGES, "range", "dBV"),
+        "range": E("run", "Auto", "Analyzer input range (dBV)", ("Auto",) + RANGES, "range", "dBV"),
         "dwell": E("run", 0.0, "Dwell time", (0.0, 0.1, 0.5, 1.0, 2.0), "dwell", "s"),
         # held at the output: the generator moved at each step until the device's output is back at the target, for a
         # device whose gain changes across the band (a tone control, an equaliser, a transformer: AMH p.139)
@@ -454,7 +454,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "list": T("-40, -30, -20, -10, -6, -3, 0", "Levels", "st_levels", "run", cond('plan == "Custom"', lambda g: g.get("plan") == "Custom")),
         "nest": T("", "Nested sweep frequencies", "st_nest", "run"),
         "stopAt": E("run", "Off", "Stop when THD+N exceeds", ("Off", 1, 3, 10), "st_stop", "%"),
-        "range": E("run", "Auto", "Input range", ("Auto",) + RANGES, "range", "dBV"),
+        "range": E("run", "Auto", "Analyzer input range (dBV)", ("Auto",) + RANGES, "range", "dBV"),
         "dwell": E("run", 0.0, "Dwell time", (0.0, 0.1, 0.5, 1.0, 2.0), "dwell", "s"),
         "settle": E("run", None, "Settling tolerance", (None, 0.1, 0.05, 0.01), "settling", "dB"),
         "settleFloor": N("run", -100.0, "Settling floor", -200.0, 60.0, "dBV", "settling", relevant=lambda g: g.get("settle") is not None),
@@ -476,7 +476,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "start": N("run", 10.0, "Start frequency", 1.0, 96000.0, "Hz", "fr_range"),
         "stop": N("run", 23000.0, "Stop frequency", 10.0, 96000.0, "Hz", "fr_range"),
         "level": N("run", -6.0, "Level at the jig", -120.0, CEILING_DBV, "dBV", "gen_level"),
-        "range": E("run", "Auto", "Input range", ("Auto",) + RANGES, "range", "dBV"),
+        "range": E("run", "Auto", "Analyzer input range (dBV)", ("Auto",) + RANGES, "range", "dBV"),
         "len": E("run", 131072, "Sweep length", FR_LEN, "fr_len"),
         "smooth": E("analysis", "24", "Smoothing", ("None", "48", "24", "12", "6", "3"), "smooth"),
         "rin": E("analysis", 100000, "Analyzer input impedance", (100000, 200000), "zout_rin", "Ω"),
@@ -496,7 +496,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "pts": E("run", "ISO", "Sweep points", ("ISO3", "ISO", "1", "3", "6"), "points", relevant=cond('method == "Stepped"', lambda g: g.get("method", "Stepped") == "Stepped")),
         "level": N("run", 0.0, "Generator level", -120.0, CEILING_DBV, "dBV", "gen_level", relevant=by_gen),
         **drive_fields(),
-        "range": E("run", "Auto", "Input range", ("Auto",) + RANGES, "range", "dBV"),
+        "range": E("run", "Auto", "Analyzer input range (dBV)", ("Auto",) + RANGES, "range", "dBV"),
         "dwell": E("run", 0.0, "Dwell time", (0.0, 0.1, 0.5, 1.0, 2.0), "dwell", "s", relevant=cond('method == "Stepped"', lambda g: g.get("method", "Stepped") == "Stepped")),
         "fft": E("run", 32768, "FFT size per step", FFT_STEP, "fft", relevant=cond('method == "Stepped"', lambda g: g.get("method", "Stepped") == "Stepped")),
         "len": E("run", 131072, "Sweep length", FR_LEN, "fr_len", relevant=cond('method == "Sweep"', lambda g: g.get("method") == "Sweep")),
@@ -511,7 +511,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "pts": E("run", "ISO", "Sweep points", ("ISO3", "ISO", "1", "3", "6"), "points"),
         "level": N("run", -20.0, "Generator level", -120.0, CEILING_DBV, "dBV", "gen_level", relevant=by_gen),
         **drive_fields(volts=1.0, watts=0.5),
-        "range": E("run", "Auto", "Input range", ("Auto",) + RANGES, "range", "dBV"),
+        "range": E("run", "Auto", "Analyzer input range (dBV)", ("Auto",) + RANGES, "range", "dBV"),
         "dwell": E("run", 0.0, "Dwell time", (0.0, 0.1, 0.5, 1.0, 2.0), "dwell", "s"),
         "fft": E("run", 16384, "FFT size per step", FFT_STEP, "fft"),
         "rin": E("analysis", 100000, "Analyzer input impedance", (100000, 200000), "zout_rin", "Ω"),
@@ -528,7 +528,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "vpp": N("run", 1.0, "Level at its input, peak to peak", 0.001, round(2 * math.sqrt(2) * 10 ** (CEILING_DBV / 20), 4), "Vpp",
                  "wave_level", relevant=by_gen),
         "outVpp": N("run", 2.0, "Output, peak to peak", 0.001, 80.0, "Vpp", "drive", relevant=by_v),
-        "range": E("run", "Auto", "Input range", ("Auto",) + RANGES, "range", "dBV"),
+        "range": E("run", "Auto", "Analyzer input range (dBV)", ("Auto",) + RANGES, "range", "dBV"),
         "fft": E("run", 65536, "FFT size", (16384, 32768, 65536, 131072, 262144), "fft"),
         "avg": E("run", 4, "Averages", (1, 2, 4, 8, 16), "avg"),
         "view": E("view", "One period", "Graph", ("One period", "Rising edge", "Falling edge"), "wave_view"),
@@ -575,7 +575,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "step": N("run", 2.0, "Step size", 0.1, 20.0, "dB", "st_step", relevant=cond('mode == "Sweep"', lambda g: g["mode"] == "Sweep")),
         "stopAt": E("run", "Off", "Stop when IMD exceeds", ("Off", 1, 3, 10), "st_stop", "%", relevant=cond('mode == "Sweep"', lambda g: g["mode"] == "Sweep")),
         "floor": E("run", "On", "Noise-floor trace", ("On", "Off"), "imd_mode", relevant=cond('mode == "Sweep"', lambda g: g["mode"] == "Sweep")),
-        "range": E("run", "Auto", "Input range", ("Auto",) + RANGES, "range", "dBV"),
+        "range": E("run", "Auto", "Analyzer input range (dBV)", ("Auto",) + RANGES, "range", "dBV"),
         "fft": E("run", 65536, "FFT size", (32768, 65536, 131072, 262144), "fft"),
         "dist": E("view", "dB", "Distortion in", ("dB", "%"), "st_dist", relevant=cond('mode != "Single"', lambda g: g["mode"] != "Single")),
         "view": E("view", "Spectrum", "Graph", ("Spectrum", "Distortion against frequency"), "plot_mtdist",
@@ -593,7 +593,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "target": E("run", 1, "Target distortion", (0.1, 0.3, 0.5, 1, 2, 3, 5, 10), "maxout_target", "%"),
         "startLevel": N("run", -30.0, "Start generator level", -80.0, CEILING_DBV, "dBV", "maxout_target"),
         "top": N("run", CEILING_DBV, "Stop generator level", -80.0, CEILING_MAX_DBV, "dBV", "maxout_target"),
-        "range": E("run", "Auto", "Input range", ("Auto",) + RANGES, "range", "dBV"),
+        "range": E("run", "Auto", "Analyzer input range (dBV)", ("Auto",) + RANGES, "range", "dBV"),
         "fft": E("run", 16384, "FFT size per step", FFT_STEP, "fft"),
         "win": E("analysis", "Hann", "Window", WINDOWS, "win"),
         "band": E("analysis", "20-20k", "Measurement bandwidth", BANDS, "band"),
@@ -610,7 +610,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "stop": N("run", 20000.0, "Stop frequency", 10.0, 96000.0, "Hz", "fr_range"),
         "pts": E("run", "ISO", "Sweep points", ("ISO3", "ISO", "1", "3", "6"), "points"),
         "level": N("run", -10.0, "Generator level", -120.0, CEILING_DBV, "dBV", "gen_level"),
-        "range": E("run", "Auto", "Input range", ("Auto",) + RANGES, "range", "dBV"),
+        "range": E("run", "Auto", "Analyzer input range (dBV)", ("Auto",) + RANGES, "range", "dBV"),
         "dwell": E("run", 0.0, "Dwell time", (0.0, 0.1, 0.5, 1.0, 2.0), "dwell", "s"),
         "fft": E("run", 32768, "FFT size per step", FFT_STEP, "fft"),
         "method": E("run", "Balanced source", "Method", ("Balanced source", "IEC 60268-3, 10 Ω imbalance"), "cmrr"),
@@ -623,7 +623,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "level": N("run", -10.0, "Generator level", -60.0, CEILING_DBV, "dBV", "gen_level", relevant=cond('source == "The analyzer"', lambda g: g["source"] == "The analyzer")),
         "rate": E("run", 4.0, "Flutter added, at", (0.5, 1.0, 2.0, 4.0, 10.0, 20.0), "wf_source", "Hz", relevant=cond('source == "The analyzer"', lambda g: g["source"] == "The analyzer")),
         "depth": N("run", 0.0, "Flutter added, peak", 0.0, 5.0, "%", "wf_source", relevant=cond('source == "The analyzer"', lambda g: g["source"] == "The analyzer")),
-        "range": E("run", "Auto", "Input range", ("Auto",) + RANGES, "range", "dBV"),
+        "range": E("run", "Auto", "Analyzer input range (dBV)", ("Auto",) + RANGES, "range", "dBV"),
         "standard": E("analysis", "IEC/DIN", "Weighting standard", ("IEC/DIN", "NAB", "JIS", "Unweighted"), "wf_standard"),
         "peak": E("analysis", "2σ (95th percentile)", "Peak detector", ("2σ (95th percentile)", "2 × standard deviation", "Highest peak", "Quasi-peak meter (IEC 60386 Method 2)"), "wf_standard"),
         "split": E("analysis", "Flutter to 200 Hz (IEC, AMH)", "Wow and flutter split", ("Flutter to 200 Hz (IEC, AMH)", "Flutter to 100 Hz (AES6)"), "wf_standard"),
@@ -642,7 +642,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "what": T("", "Sweep variable", "trend_hand", "run", cond('by == "By hand"', lambda g: g["by"] == "By hand")),
         "duration": N("run", 60.0, "Measurement duration", 2.0, 86400.0, "s", "trend_time", relevant=cond('by == "Time"', lambda g: g["by"] == "Time")),
         "every": E("run", 0, "Logging interval", (0, 1, 2, 5, 10, 30, 60), "trend_time", "s", relevant=cond('by == "Time"', lambda g: g["by"] == "Time")),
-        "range": E("run", "Auto", "Input range", ("Auto",) + RANGES, "range", "dBV"),
+        "range": E("run", "Auto", "Analyzer input range (dBV)", ("Auto",) + RANGES, "range", "dBV"),
         "fft": E("run", 32768, "FFT size", FFT_STEP, "fft"),
         "win": E("run", "Hann", "Window", WINDOWS, "win"),
         "band": E("run", "20-20k", "Measurement bandwidth", BANDS, "band"),
@@ -1200,12 +1200,12 @@ def check_consistency(s: dict, rate: Optional[int] = None, patch: Optional[dict]
         raise SettingsError("trend", "freq", f"below {nyq * 0.95:g} Hz at this sample rate")
     mo = s["maxout"]
     if mo["startLevel"] > mo["top"]:
-        raise SettingsError("maxout", "startLevel", "'Start at' can't be above 'At most'")
+        raise SettingsError("maxout", "startLevel", "'Start generator level' can't be above 'Stop generator level'")
     if mo["mode"] != "Across frequency" and mo["freq"] >= nyq * 0.45:
         raise SettingsError("maxout", "freq", f"below {nyq * 0.45:g} Hz at this sample rate, so its second harmonic is read")
     for g in ("fr", "tvf", "zout", "xtalk", "imp", "cmrr") + (("maxout",) if mo["mode"] == "Across frequency" else ()):
         if not s[g]["start"] < s[g]["stop"]:
-            raise SettingsError(g, "stop", "'To' must be above 'From'")
+            raise SettingsError(g, "stop", "'Stop frequency' must be above 'Start frequency'")
         if g in DAC_GROUP_READS and dac_digital(s):
             # a digital run's sweep plays at the DAC's rate, under 0.49 of it (app.dacsource._points), and is captured
             # at dac.capture, read to DAC_READ_SHARE of it [design 2.3, 12.8]: the analyzer's own rate is no part of it
@@ -1215,17 +1215,17 @@ def check_consistency(s: dict, rate: Optional[int] = None, patch: Optional[dict]
             if d.get("format", "PCM") == "PCM":
                 top = min(top, 0.49 * float(d["rate"]))
             if s[g]["stop"] >= top:
-                raise SettingsError(g, "stop", f"below {top:g} Hz at this DAC's sample rate and capture rate")
+                raise SettingsError(g, "stop", f"below {top:g} Hz at this DAC's sample rate and the analyzer sample rate")
             continue
         if s[g]["stop"] >= nyq * 0.98:
             raise SettingsError(g, "stop", f"below {nyq * 0.98:g} Hz at this sample rate")
     t = s["tvl"]
     if by_gen(t) and not t["from"] < t["to"]:
-        raise SettingsError("tvl", "to", "'To' must be above 'From'")
+        raise SettingsError("tvl", "to", "'Stop generator level' must be above 'Start generator level'")
     if by_v(t) and not t["fromV"] < t["toV"]:
-        raise SettingsError("tvl", "toV", "'To' must be above 'From'")
+        raise SettingsError("tvl", "toV", "'Stop DUT output level' must be above 'Start DUT output level'")
     if by_w(t) and not t["fromW"] < t["toW"]:
-        raise SettingsError("tvl", "toW", "'To' must be above 'From'")
+        raise SettingsError("tvl", "toW", "'Stop DUT output level' must be above 'Start DUT output level'")
     m = s["imd"]
     if m["mode"] == "Frequency":
         if m["std"] in ("Multitone", "NPR"):
@@ -1233,7 +1233,7 @@ def check_consistency(s: dict, rate: Optional[int] = None, patch: Optional[dict]
         if m["std"] in ("DIM30", "DIM100"):
             raise SettingsError("imd", "mode", "DIM's two frequencies are fixed: at one level, or against level")
         if not m["fStart"] < m["fStop"]:
-            raise SettingsError("imd", "fStop", "'To' must be above 'From'")
+            raise SettingsError("imd", "fStop", "'Stop frequency' must be above 'Start frequency'")
     if m["std"] == "Custom":
         if not m["f1"] < m["f2"]:
             raise SettingsError("imd", "f2", "the upper tone must be above the lower one")
@@ -1242,7 +1242,7 @@ def check_consistency(s: dict, rate: Optional[int] = None, patch: Optional[dict]
     if m["mode"] == "Sweep":
         for a, b in (("from", "to"), ("fromV", "toV"), ("fromW", "toW")):
             if not m[a] < m[b]:
-                raise SettingsError("imd", b, "'To' must be above 'From'")
+                raise SettingsError("imd", b, "'Stop generator level' must be above 'Start generator level'" if b == "to" else "'Stop DUT output level' must be above 'Start DUT output level'")
     if s["wave"]["freq"] > WAVE_MAX * 2 * nyq * 1.0001:
         raise SettingsError("wave", "freq", f"at most {WAVE_MAX * 2 * nyq:g} Hz at this sample rate: a square wave needs its 9th harmonic")
     if s["tvl"]["freq"] >= nyq * 0.95:

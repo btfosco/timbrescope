@@ -24,6 +24,7 @@ from dac import names as NM
 from dac import text as T
 
 from . import present as PR
+from . import terms as TM
 from . import words as W
 
 NR = "not recorded with the run"                 # (the old page's words for what a run did not record)
@@ -912,7 +913,7 @@ def as_played(res: Dict[str, Any]) -> List[Dict[str, Any]]:
     def row(key, group, name, v, why=NR):
         return {"key": key, "group": group, "name": name, "run": v if v not in (None, "") else None,
                 "why": None if v not in (None, "") else why}
-    out = [row("source", "device", "Signal source", route)]
+    out = [row("source", "device", "Signal source", TM.choice_label("dac", "source", route) if route else route)]   # (the stored value by its name)
     if not (files and str(dev.get("name") or "").lower() == str(route or "").lower()):
         out.append(row("device", "device", "Device", dev.get("name")))      # (on the test-file route the route is the device)
     out += [
@@ -920,7 +921,7 @@ def as_played(res: Dict[str, Any]) -> List[Dict[str, Any]]:
            row("held", "device", "Playback device", held),
            row("reported", "device", "Format the device reported", reported, "not known on this route" if files else NR)]
     if files:
-        out.append(row("player", "device", "Playback mode", play.get("player")))
+        out.append(row("player", "device", "Playback mode", TM.choice_label("dac", "player", play.get("player")) if play.get("player") else None))
     # (what later runs of this DAC and format take from a check: this run's, beside the project's now)
     if PR.is_dsd(res):
         hi = _first(d.get("l1DbSacd"), rec.get("l1DbSacd"))

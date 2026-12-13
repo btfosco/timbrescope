@@ -289,9 +289,9 @@
     "A curve applied to the noise and distortion before they are added up, so that what counts matches what’s heard. None: every frequency counts the same. It shapes the residual only (THD+N, SNR, noise): the tone’s level, THD and the single harmonics stay unweighted, as on an analyzer whose filter follows its notch.",
     "A: the ear at low levels. Deep bass and the top octave count much less; on one QA403’s own floor, A read about 2 dB below unweighted. The usual for noise specs.",
     "C: nearly flat from 31.5 Hz to 8 kHz, falling at both ends. Unlike A, it keeps hum in the reading.",
-    "ITU-R 468 (broadcast, Europe) weights noise as the ear finds hiss annoying: down 30 dB at 31.5 Hz, up 12 dB at 6.3 kHz. The standard reads it with a quasi-peak meter: choose Quasi-peak under Detector to read it so; read RMS it is a few dB lower on hiss. CCIR-ARM (Dolby) is the same curve set 0 dB at 2 kHz, 5.6 dB below 468, and meant for an average-responding meter: Detector, Average; read RMS it is about 1 dB higher on hiss than such a meter shows. CCIR-RMS is the same curve again, under AES17-2020’s name: the 468 curve less 5.63 dB, read RMS, as the standard’s noise and dynamic-range figures are (“dB CCIR-RMS”): choosing it turns the noise page’s Detector to RMS, and a quasi-peak or average detector is refused with it, since a figure read with another meter isn’t comparable and never shares its name (choose 468 or ARM for those). Where AES17-2020’s text and its table disagree (at 6.3 kHz the network is 0.012 dB under the table’s 6.6 dB, just outside its ±0.01 dB tolerance), the program follows the text, which is the response of ITU-R BS.468-4’s own network. On white noise from 20 Hz to 20 kHz it reads 1.67 dB over unweighted, 468 7.30 dB over and A 2.05 dB under.",
+    "ITU-R 468 (broadcast, Europe) weights noise as the ear finds hiss annoying: down 30 dB at 31.5 Hz, up 12 dB at 6.3 kHz. The standard reads it with a quasi-peak meter: choose Quasi-peak under Detector to read it so; read RMS it is a few dB lower on hiss. CCIR-ARM (Dolby) is the same curve set 0 dB at 2 kHz, 5.6 dB below 468, and meant for an average-responding meter: Detector, Average; read RMS it is about 1 dB higher on hiss than such a meter shows. CCIR-RMS is the same curve again, under AES17-2020’s name: the 468 curve less 5.63 dB, read RMS, as the standard’s noise and dynamic-range figures are (“dB CCIR-RMS”): choosing it turns the noise page’s Detector to RMS, and a quasi-peak or average detector is refused with it, since a figure read with another meter isn’t comparable and never shares its name (choose ITU-R 468 or CCIR-ARM for those). Where AES17-2020’s text and its table disagree (at 6.3 kHz the network is 0.012 dB under the table’s 6.6 dB, just outside its ±0.01 dB tolerance), the program follows the text, which is the response of ITU-R BS.468-4’s own network. On white noise from 20 Hz to 20 kHz it reads 1.67 dB over unweighted, 468 7.30 dB over and A 2.05 dB under.",
     "User: your own curve, imported from a text file of two columns, frequency in Hz and gain in dB (a microphone’s correction, a filter you want the readings through, a house curve); straight lines between the points in log frequency, the end values beyond. Make it 0 dB at 1 kHz, as the standard ones are, so readings stay comparable. A file written with decimal commas (31,5;−39,4) is read as such, and cells in double quotes are read too, except a quoted number with a comma inside it (\"−1,25\"), which is refused because a decimal comma and a thousands separator can’t be told apart there; a line with another count of numbers than the curve takes is refused, naming the line, and so is a line with a decimal comma among decimal points where it shows: beside a semicolon, a tab or a space, or giving the line another count of fields. In a file whose fields are separated by commas, a decimal comma that leaves the line with as many fields as the others can’t be told from a separator and is read as one (31,5 among lines such as 20,−1.25 is read as 31 Hz, +5 dB): write every number with a decimal point. A frequency written with kHz or a k after it (1 kHz, 1k) is read in Hz, and Hz, dB and degrees written after the numbers are passed over. A line led by a number but holding other words (48 kHz 24 bit, 1 kHz = 0 dB, 20 −50.5 lower limit) may be a title or a point with a note, which can’t be told apart: the file is refused, naming the line. Start a title or a note with # (a note after # on a point’s line is passed over). A curve with a point below 1 Hz or above 200 kHz, a gain beyond ±120 dB, or two gains at one frequency is refused, saying which (a column of line numbers or Hz read as dB give those). It belongs to the project and goes with each run, so a run is always worked out with the curve it was measured with.",
-    "RIAA is the playback curve a phono stage applies (bass up 19 dB at 20 Hz, treble down 20 dB at 20 kHz, 0 dB at 1 kHz; time constants 3180, 318 and 75 µs); RIAA inv is the recording curve, its opposite. Use them to read a flat stage’s noise as it would sound after equalisation, or a phono stage’s output referred back to its input. With the user curve: your own curve applied on top of the standard one chosen, for example A-weighting through a microphone’s correction. A figure read through your curve says so wherever its weighting is named: “A-weighted + your curve (its name)”, or “through your curve” with no standard one."
+    "RIAA is the playback curve a phono stage applies (bass up 19 dB at 20 Hz, treble down 20 dB at 20 kHz, 0 dB at 1 kHz; time constants 3180, 318 and 75 µs); Inverse RIAA is the recording curve, its opposite. Use them to read a flat stage’s noise as it would sound after equalisation, or a phono stage’s output referred back to its input. With the user curve: your own curve applied on top of the standard one chosen, for example A-weighting through a microphone’s correction. A figure read through your curve says so wherever its weighting is named: “A-weighted + your curve (its name)”, or “through your curve” with no standard one."
    ]
   },
   "analysis": {
@@ -722,7 +722,7 @@
    "title": "Flatness",
    "paras": [
     "How far the gain moves from its value at the reference frequency (1 kHz unless you change it under Display) between 20 Hz and 20 kHz, lowest and highest, read from the smoothed response (so Smoothing counts: None shows the most ripple). The band’s ends are read where the points reach them; where they lie in a gap of more than a quarter octave between points (1/3 octave smoothing, a stepped sweep’s tones) the flatness stops at the last point inside, and the card names the span it read. A stepped sweep that stopped early (a limit it would pass, the input overloading, Stop) and so never read the reference frequency or the band’s top it was asked for gives no flatness, and no verdict: the summary says how many points it read. A QA403’s own response is flat to about ±0.015 dB; anything more is the device. A line stage is usually within ±0.5 dB, a valve power amplifier within ±1 dB.",
-    "Read against The RIAA curve (a phono stage), it is the largest deviation from that curve instead: its RIAA accuracy."
+    "With the Target curve set to The RIAA curve (a phono stage), it is the largest deviation from that curve instead: its RIAA accuracy."
    ]
   },
   "ph": {
@@ -852,7 +852,7 @@
   "snrnoise": {
    "title": "Signal-to-noise",
    "paras": [
-    "The reference level set under Display (SNR against) minus the noise: how far a full-level signal would stand above the hiss."
+    "The reference level set under Display (SNR reference level) minus the noise: how far a full-level signal would stand above the hiss."
    ]
   },
   "plot_spectrum": {
@@ -1520,10 +1520,10 @@
    ]
   },
   "fr_noise": {
-   "title": "Noise, block and averages",
+   "title": "Noise, FFT size and averages",
    "paras": [
     "Pink noise has equal energy in every octave, so every band is measured about equally well, as with music. White noise has equal energy per hertz: most of it in the treble, the bass thin and noisier.",
-    "Block: each comparison’s length. The frequency step is the rate over the block, 2.9 Hz for 16k at 48 kHz; the bass, where an amplifier’s response falls steeply, needs fine steps (64k: 0.7 Hz) or it reads a few tenths of a dB off below 30 Hz. Averages: how many blocks, overlapping by half. More is steadier, and makes the coherence trustworthy: with few blocks it reads high even where output and input are unrelated, about 1 over the number of averages (0.25 with 4, 0.02 with 64).",
+    "FFT size: each comparison’s length. The frequency step is the rate over the block, 2.9 Hz for 16k at 48 kHz; the bass, where an amplifier’s response falls steeply, needs fine steps (64k: 0.7 Hz) or it reads a few tenths of a dB off below 30 Hz. Averages: how many blocks, overlapping by half. More is steadier, and makes the coherence trustworthy: with few blocks it reads high even where output and input are unrelated, about 1 over the number of averages (0.25 with 4, 0.02 with 64).",
     "The noise is Periodic unless set to Random: periodic random noise, as a two-channel FFT analyzer plays it. Each average is a new block’s worth of noise, every FFT bin between Start frequency and Stop frequency at the same level (or falling 3 dB an octave for pink) and nothing between them, played twice over: the first time while the device settles, the second read whole with no window. Nothing leaks from one bin into the next, so the response is exact at every bin, which matters on steep slopes and sharp resonances; a new noise for each average lets hum and distortion average out as with random noise. It takes about three and a half times as long as random noise: Random is the quicker look.",
     "Random noise is read in Hann-windowed blocks overlapping by half. Either way the coherence shows hum, noise and distortion: what isn’t the response to the noise. Without a window, a strong hum’s leakage reaches a little further either side of it with periodic noise, though far less deep. A device with a delay of its own (a DSP crossover, a Bluetooth link) is lined up with the noise first, however long the delay, as long as the record holds a block (random) or a noise played twice (periodic) after it; the part of the record the delay takes costs averages, and a check says how many were left."
    ]
@@ -1680,7 +1680,7 @@
    "title": "LTspice simulations",
    "paras": [
     "Draw a circuit’s simulated response beside the measured one. In LTspice, run an AC analysis (.ac dec 100 10 100k, say), open its plot with the traces you want (V(out), V(fb)…), then File, Export data as text, in either format. Import it here: each trace, and each run of a .step, becomes a dashed curve on the gain and phase.",
-    "With Gain against 1 kHz, each curve is shown against its own 1 kHz gain, so the shapes compare whatever the simulated drive level; Absolute shows it as simulated. Read against the RIAA curve (or RIAA + IEC), the measurement is the stage’s departure from the curve, so each simulation has the same curve taken out of its gain and phase: a stage that matches its simulation lies on it. The imports belong to the project: tick one to show or hide it, ✕ to delete it.",
+    "With Gain against 1 kHz, each curve is shown against its own 1 kHz gain, so the shapes compare whatever the simulated drive level; Absolute shows it as simulated. With the Target curve set to the RIAA curve (or RIAA + IEC), the measurement is the stage’s departure from the curve, so each simulation has the same curve taken out of its gain and phase: a stage that matches its simulation lies on it. The imports belong to the project: tick one to show or hide it, ✕ to delete it.",
     "Phase in LTspice includes any inversion (an inverting stage reads near ±180°), and the analyzer’s delay is already taken out of the measurement, so the two line up directly.",
     "The simulator’s own .raw file can be imported instead of the text export: nothing to export first, and a stepped analysis comes with every step. A .raw holds every node and current, so V(out) is taken if there is one (label the output net ‘out’), otherwise the first few voltages.",
     "The fundamental found from the zero crossings is kept unrounded and refined to where it leaks least into the bins beside it (rounded to five figures, a simulation at 1234.5678 Hz read THD −86 dB for a pure sine), and THD counts the harmonics Level & distortion’s Maximum harmonic order names, so the overlay is comparable with the measured figure."
@@ -1776,7 +1776,7 @@
    ]
   },
   "st_avg": {
-   "hover": "Blocks averaged at each step: steadier, slower.",
+   "hover": "Averages at each step: steadier, slower.",
    "title": "Averages per step",
    "paras": [
     "Each step records this many blocks in one go and averages their spectra’s power. The noise keeps its level but reads steadier, about √n less scatter from step to step, so THD+N and the harmonics near the floor draw a smooth curve instead of a ragged one. Phase comes from the first block; gain from all of them.",
@@ -1923,7 +1923,7 @@
    "hover": "How long the run lasts and how often it reads.",
    "title": "How long, and how often",
    "paras": [
-    "Run for is the whole length in seconds: 60 for a quick look, 1800 for a warm-up, 86 400 for a day. Logging interval sets the time between readings; Every block takes each block as it comes, as fast as the block length allows (0.7 s at 32k points and 48 kHz).",
+    "Measurement duration is the whole length in seconds: 60 for a quick look, 1800 for a warm-up, 86 400 for a day. Logging interval sets the time between readings; Every block takes each block as it comes, as fast as the block length allows (0.7 s at 32k points and 48 kHz).",
     "The tone, when there is one, plays the whole time, between readings too, so the device stays under signal. At most 20 000 readings a run."
    ]
   },
@@ -1992,7 +1992,7 @@
     "The signals: a sine, square, triangle or sawtooth (built from their harmonics below 0.45 of the sample rate, so they don’t alias); two tones at any ratio; white or pink noise (every frequency from 20 Hz up with random phases, the same each time round, so its spectrum is steady); a tone burst (so many cycles on in every so many, silent or a fixed amount down between); a tone amplitude- or frequency-modulated by another; or a WAVE file, looped, which must be at the analyzer’s sample rate. A file is scaled by the peak of the loop as it plays round and round, between the samples too: a square or a hard-limited master overshoots at the ends of its flat tops, and the step from the file’s end back to its start can overshoot too, so it plays at the level’s peak and never over it.",
     "The level is the RMS of the sine with the same peak, whatever the signal: the ceiling at the device is a peak, and this holds every signal to it alike. So noise at 0 dBV reads about 10 dB lower on an RMS meter, a square about 1.5 dB higher (its 18 % overshoot sets the peak; an ideal square would read 3 dB), two tones and 50 % AM about 3 dB lower, a sawtooth 3 dB lower, a triangle 1.6 dB lower (its band-limited edges overshoot, which costs a little more). The summary and the readings give the signal’s own RMS beside the setting.",
     "What the cards read depends on the signal. A sine and the shaped waves (square, triangle, sawtooth) are one steady tone, and get every reading Level & distortion gives. Two tones, AM, FM and a burst are not: the second tone would read as a harmonic, the modulation’s sidebands as hum, a burst’s quiet part as the noise, so THD, THD+N, SNR, SINAD, the noise and its make-up are a dash marked not one steady tone (and for a burst or AM the two peaks, which are read from one middle cycle), and nothing is said of the mains frequency, since the signal’s own lines stand where hum would; the level, the wideband reading, the true peak, the crest factor, the spectrum and the frequency stand, with a burst’s recovery. Noise and a file have no tone at all: they get the level, the wideband reading, the crest factor and the spectrum, and no strongest line is named.",
-    "Right against left sets how far the right channel leads the left, in degrees of the signal’s fundamental (90 for quadrature, 180 with Inverted for a pair in anti-phase); it is exact, a fraction of a sample where it needs one. It applies to signals that have a fundamental.",
+    "Interchannel phase sets how far the right channel leads the left, in degrees of the signal’s fundamental (90 for quadrature, 180 with Inverted for a pair in anti-phase); it is exact, a fraction of a sample where it needs one. It applies to signals that have a fundamental.",
     "The signal repeats once an FFT block, so an AM or FM tone’s modulation makes a whole number of cycles in the block: it plays at a multiple of the sample rate over the FFT size (1 Hz asked plays 5.86 Hz with an 8k block at 48 kHz, 1.1 Hz with 128k). The panel, the text and the summary give the rate it plays, and the result says when it is more than 1 % off; a larger FFT size brings it nearer. Two tones are each moved onto a bin of the FFT block in the same way (7 kHz plays 6984 Hz at 192 kHz with a 4k block): the panel, the text and the summary give both as played, and the result says when the second is more than 1 % off. A burst’s cycle is a whole number of frames, so its frequency can be well off the one typed (7 kHz plays 6857 Hz at 48 kHz; 15 and 20 kHz both 12 kHz): the result says when it is more than 1 % off. A frequency the sample rate divides evenly plays as typed.",
     "Generator noise bandwidth: white and pink noise stop at 20 kHz by default, or at the band’s top, or run to 0.45 × the sample rate: filled to 0.45 × the rate, white noise at 192 kHz put 77 % of its power above 20 kHz, to the device and its tweeters, and its audio-band level fell 6 to 8 dB against the same setting at 48 kHz.",
     "A noise or a file has no tone: THD, THD+N, SNR, SINAD and the harmonics are a dash with that reason (no tone in this signal), Other peaks lists none (a bin of the noise played is no other peak), and the level is everything that came back in the band. White and pink noise repeat once a block, so what came back of them repeats from block to block while an input’s own noise doesn’t. A steady hum can repeat too (a block that holds close to a whole number of its cycles), so every steady line, the mains and its harmonics among them, is taken out of what repeats and left in what was read: an input where less than half of what it read repeats with the noise played (a lead out, the device off) says little of the noise played under its level, and a warning gives the share."
@@ -2611,7 +2611,7 @@
      "The largest sine an input reads before it clips, in dBV. Lower ranges are quieter."
     ],
     [
-     "Block, averages",
+     "FFT size, averages",
      "A block is one stretch of recording the size of the FFT. Averages combine several into one steadier reading."
     ],
     [
@@ -2636,7 +2636,7 @@
     ],
     [
      "Dwell, settling",
-     "Dwell: a wait at each step before it is measured. Settling: measuring a step again until two readings agree."
+     "Dwell: a wait at each step before it is measured. Settling tolerance: measuring a step again until two results agree."
     ],
     [
      "Terminator",
@@ -2836,7 +2836,7 @@
    "hover": "The curve the response is compared with, such as RIAA.",
    "title": "The response read against the RIAA curve",
    "paras": [
-    "A phono stage is not meant to be flat: it is meant to follow the RIAA playback curve, +19.3 dB at 20 Hz and −19.6 dB at 20 kHz against 1 kHz (time constants 3180, 318 and 75 µs). Read against The RIAA curve, that curve is taken out of the response, in gain and in phase, and what is left is how far the stage is from it: the figure a phono stage’s specification gives as RIAA accuracy.",
+    "A phono stage is not meant to be flat: it is meant to follow the RIAA playback curve, +19.3 dB at 20 Hz and −19.6 dB at 20 kHz against 1 kHz (time constants 3180, 318 and 75 µs). With the Target curve set to The RIAA curve, that curve is taken out of the response, in gain and in phase, and what is left is how far the stage is from it: the figure a phono stage’s specification gives as RIAA accuracy.",
     "Everything that reads the response then reads the deviation: the graph, Flatness (now the largest deviation from the curve between 20 Hz and 20 kHz), the limit and a limit curve, the phase, the readings at chosen frequencies (their relative column and phase; their gain column, like Gain at 1 kHz and at the reference, stays the gain against the generator). A good stage holds ±0.5 dB; ±0.2 dB is very good. A slope across the whole band is a wrong time constant; a step near 50 Hz, 500 Hz or 2.1 kHz points at the part that sets that corner; a droop at the very bottom is a subsonic filter or a coupling capacitor, and a few stages add the IEC roll-off below 20 Hz on purpose.",
     "It is an analysis setting: change it and this run is read again at once. The gain at 1 kHz is untouched, since the curve is 0 dB there. Flat is right for everything else.",
     "RIAA + IEC 7950 µs adds the 1976 IEC amendment’s replay pole, a 20 Hz high-pass (−3.0 dB at 20 Hz, −0.6 at 50 Hz, nothing above 200 Hz): a stage built to it reads a 3 dB ‘error’ at 20 Hz against the plain curve, and flat against this one."
@@ -2972,7 +2972,7 @@
    "hover": "Whether the analyzer or a record or tape plays the tone.",
    "title": "Where the tone comes from",
    "paras": [
-    "Outside source: a test record or a test tape plays it, and the analyzer only listens. Put the record on, lower the arm into the band, and press Run once the tone has started.",
+    "External source: a test record or a test tape plays it, and the analyzer only listens. Put the record on, lower the arm into the band, and press Run once the tone has started.",
     "The analyzer: it plays the tone itself, at Generator level, to check the reading or the bench. With Flutter added at 0, a cable from the outputs to the inputs reads the bench’s own steadiness, far below any turntable’s or tape deck’s. With Flutter added above 0, the tone’s frequency swings that far either side at that rate, and the checks say what the reading should be: the swing as given at 4 Hz, less at other rates by the weighting there; quoted Unweighted, the swing as given at any rate from 0.5 to 200 Hz."
    ]
   },
@@ -3007,11 +3007,11 @@
   "st_outside": {
    "title": "Sweeps from an outside source",
    "paras": [
-    "Signal source: Outside source turns the frequency sweep round. A test record, a test CD, a tape or a DAC playing a file plays the tones, and the analyzer only listens: nothing plays from its outputs. This is how a DAC is measured, or a cartridge and phono stage together, or a tape deck from a test tape.",
+    "Signal source: External source turns the frequency sweep round. A test record, a test CD, a tape or a DAC playing a file plays the tones, and the analyzer only listens: nothing plays from its outputs. This is how a DAC is measured, or a cartridge and phono stage together, or a tape deck from a test tape.",
     "Press Run and start the source. The app looks at the last half second over and over; when one tone holds most of what it hears and three looks in a row agree on its frequency (within 0.2 %) and level (within 0.5 dB), it records the tone for one step (the FFT size per step, times the averages) and reads it as the analyzer’s own sweep would: level, THD, THD+N, harmonics. The next tone is a new step when its frequency moves by 1 % or its level by 3 dB, or after a silence. A step is finished only once a whole look after it is still the same tone; a tone that ends sooner (the next tone, or silence) is cut where it ended and kept if it holds a whole step, so the next tone’s start is never read into it. So each tone must last a little longer than the step, shown under Sweep; a glide, music or speech is never recorded.",
     "It ends after Silence timeout, once a tone has been recorded, or at Acquisition timeout. Silence threshold must sit above the hum and hiss between the tones and below the tones themselves: a record’s silent grooves have rumble and hum.",
     "With no generator to measure against there is no gain or phase: Gain becomes the response, each tone’s level against the tone nearest Reference frequency (1 kHz unless set), so a flat source draws a line at 0 dB. A test record’s own level steps show up here too: read its sleeve. The run’s CSV heads that column level against the tone at 1 kHz (or the frequency set), and leaves the level at the device’s input empty, since nothing of it is known.",
-    "The tones fall between the FFT’s bins, since the analyzer’s clock doesn’t set them. Read the tone by: Resampling (the default) puts each step’s tone on a bin and reads it through the window as the analyzer’s own tones are read (see Reading a tone from outside). With Its window, the record is read as it is: choosing Outside source (or Its window) then switches a window that leaks (Hann, Hamming, Bartlett, Rectangle, Flat top) to Kaiser 14, and the run’s checks say so if one of those is chosen again. Input range Auto measures once at Run and moves up if a tone clips; the tone playing then is dropped unless it lasts long enough after.",
+    "The tones fall between the FFT’s bins, since the analyzer’s clock doesn’t set them. Read the tone by: Resampling (the default) puts each step’s tone on a bin and reads it through the window as the analyzer’s own tones are read (see Reading a tone from outside). With Its window, the record is read as it is: choosing External source (or Its window) then switches a window that leaks (Hann, Hamming, Bartlett, Rectangle, Flat top) to Kaiser 14, and the run’s checks say so if one of those is chosen again. Input range Auto measures once at Run and moves up if a tone clips; the tone playing then is dropped unless it lasts long enough after.",
     "While the source plays, each point is read as the analysis will read it (the tone put on a bin), its gain against the first tone heard, and the curve is marked provisional: the analysis then rebases every tone against the one nearest the reference frequency. THD normalised to frequency isn’t read for an outside source, since the level curve is the source’s own.",
     "The source holds a tone: how steady three looks must be before a tone is recorded. Digital (CD, file): within 0.2 % in frequency and 0.5 dB in level, right for a steady player; Record: 0.5 % and 1 dB, for a turntable’s wow; Tape: 1 % and 2 dB, for a cassette’s level wobble (±1 dB at 0.7 Hz is common). The whole stretch recorded must hold within twice those, so a slow glide ends a tone. Looks that weren’t one steady tone are counted and reported, so a tone heard but never steady is known about rather than silently missed."
    ]
@@ -3019,7 +3019,7 @@
   "st_testfile": {
    "title": "A test file to match",
    "paras": [
-    "Make the test file writes a WAV file of the sweep’s own tones (Start frequency, Stop frequency and Sweep points under A test file to match), each lasting Tone duration with Inter-tone interval after it, after a second of silence. Play it from a computer through a DAC, or burn it to a CD (44.1 kHz, 16 bits), and run this sweep with the tones coming from Outside source.",
+    "Make the test file writes a WAV file of the sweep’s own tones (Start frequency, Stop frequency and Sweep points under A test file to match), each lasting Tone duration with Inter-tone interval after it, after a second of silence. Play it from a computer through a DAC, or burn it to a CD (44.1 kHz, 16 bits), and run this sweep with the tones coming from External source.",
     "Each tone must last longer than the sweep needs to record it: the panel says when it is too short. The level is the sine’s peak against full scale; −6 dBFS leaves room for a DAC’s filters. Both channels play the same tone. The file is dithered (one step, triangular).",
     "The sample rate of the file and the analyzer’s needn’t match: the app measures the frequency it hears."
    ]
@@ -3257,8 +3257,8 @@
   "dac_source": {
    "title": "Where the signal comes from",
    "paras": [
-    "Analyzer outputs: the analyzer plays the tones, as for any device. The other two are for a digital-to-analogue converter (DAC), which plays codes the program makes, while the analyzer only listens.",
-    "Audio device: the program plays to a DAC through this computer’s audio output, after taking sole use of it and checking its rate, word length and volume. Test files: the program writes the signals as files (WAV for PCM, DSF or DSDIFF for DSD) and plays each one itself, through this computer’s sound output, as its part of the measurement comes up; or, with Who plays the files set to I play them, you play them from any player when asked. Either way the program recognises each by the short header it starts with. On that route nothing can be read back, so results say the path was checked for rate and word length only: a player’s volume, normalisation or equaliser can pass every measured check.",
+    "Generator: the analyzer plays the tones, as for any device. The other two are for a digital-to-analogue converter (DAC), which plays codes the program makes, while the analyzer only listens.",
+    "Audio device: the program plays to a DAC through this computer’s audio output, after taking sole use of it and checking its rate, word length and volume. File playback: the program writes the signals as files (WAV for PCM, DSF or DSDIFF for DSD) and plays each one itself, through this computer’s sound output, as its part of the measurement comes up; or, with Playback mode set to Manual, you play them from any player when asked. Either way the program recognises each by the short header it starts with. On that route nothing can be read back, so results say the path was checked for rate and word length only: a player’s volume, normalisation or equaliser can pass every measured check.",
     "It is kept with the project. The existing per-measurement choices (an outside source, listen only) stay as they are."
    ]
   },
@@ -3266,9 +3266,9 @@
    "hover": "Whether this computer or you play the test files.",
    "title": "Playback mode",
    "paras": [
-    "This computer: the program plays each test file itself, to the sound output the Mac has selected (System Settings, Sound), as its part of the measurement comes up. It starts listening first, so the whole header is heard, and nobody is asked anything: the progress line names the part being measured. Choose the DAC as the Mac’s output, set its format in Audio MIDI Setup to the rate and word length on this page, and put the Mac’s volume and the DAC’s at full. PCM only: DSD needs a player that sends DoP untouched.",
+    "Automatic: the program plays each test file itself, to the sound output the Mac has selected (System Settings, Sound), as its part of the measurement comes up. It starts listening first, so the whole header is heard, and nobody is asked anything: the progress line names the part being measured. Choose the DAC as the Mac’s output, set its format in Audio MIDI Setup to the rate and word length on this page, and put the Mac’s volume and the DAC’s at full. PCM only: DSD needs a player that sends DoP untouched.",
     "A part that isn’t heard is played again at once, up to five times in all, each time after a longer lead-in (none, then 1.5 s and 3 s of very quiet noise, then a quiet 200 Hz tone), for a DAC that mutes or takes a while to lock when a stream starts. A part still not heard is left out, and the result says which and why in one line; the rest of the measurement stands. The run’s record keeps every play’s timings. If nothing at all is heard in the first two parts, the run stops and says so.",
-    "I play them: for a source this computer can’t drive (a streamer, a disc player, a phone). The run stops at each file and asks you to play it by its number; you start the player, then press Continue."
+    "Manual: for a source this computer can’t drive (a streamer, a disc player, a phone). The run stops at each file and asks you to play it by its number; you start the player, then press Continue."
    ]
   },
   "dac_device": {
@@ -3590,7 +3590,7 @@
   "dbfs": {
    "title": "dBFS",
    "paras": [
-    "Decibels against digital full scale: the unit of a level inside a DAC’s input, used only when the signal comes from a digital source (Audio device or Test files). AES17-2020 defines full-scale level as the level of a 997 Hz sine whose positive peak, undithered, just reaches the highest code, and dBFS as an RMS level in decibels against it. So a full-scale sine reads 0 dBFS, a tone at −20 dBFS has a tenth of its voltage, and a square wave reaching the highest and lowest codes reads +3.01 dBFS.",
+    "Decibels against digital full scale: the unit of a level inside a DAC’s input, used only when the signal comes from a digital source (Audio device or File playback). AES17-2020 defines full-scale level as the level of a 997 Hz sine whose positive peak, undithered, just reaches the highest code, and dBFS as an RMS level in decibels against it. So a full-scale sine reads 0 dBFS, a tone at −20 dBFS has a tenth of its voltage, and a square wave reaching the highest and lowest codes reads +3.01 dBFS.",
     "dBFS is always an RMS level. A signal’s peaks are given beside its level and named as peaks: the largest sample, and the true peak, which can fall between samples and go past full scale while every sample stays inside it (a 3 kHz tone at 48 kHz whose crest lies midway between two samples reads 0.17 dB low by its samples alone). A full-level signal that is dithered is lowered so that its dithered peak just reaches full scale, as the standard asks.",
     "Test levels are set against the maximum usable level, which for most DACs is full scale (see Maximum usable level). The DAC’s output is given in volts, with dBV and dBu beside. With the analyzer’s outputs as the source there is no dBFS anywhere."
    ]
@@ -3610,7 +3610,7 @@
     "The way DSD reaches a DAC over a link that carries PCM only, as a computer’s audio output does. Each 24-bit PCM frame carries 16 DSD bits for its channel, oldest first, under an 8-bit marker that alternates between two values from one frame to the next (the DoP open standard, version 1.1). The PCM rate is the DSD rate over 16: 176.4 kHz for DSD64, 352.8 kHz for DSD128, 705.6 kHz for DSD256 (192, 384 and 768 kHz for the 48 kHz family), so the highest PCM rate the DAC accepts sets the DSD rates within reach.",
     "A DAC switches to DSD after 32 frames in a row carry the marker on every channel, and back to PCM at one missing marker. So the program runs the markers without a break from before the signal to after it, with half a second or more of DSD’s silence pattern at each end and the signal faded in and out.",
     "DoP needs the 24-bit path exact: any volume change or rate conversion destroys it. A DAC that doesn’t recognise the stream plays it as PCM: a hiss near −50 dBFS, with the test tone about 54 dB under full scale. That is also what “not locked” looks like, so the program’s witness is the decoded tone at its expected level, its noise and distortion beside the stream’s own as sent. The marker’s own tone, at half the PCM rate, is not used: at DSD64 only 384 kHz capture would reach it, and a DAC’s filter may remove it.",
-    "Test files for DSD are written as DSF or DSDIFF; the player sends them on as DoP. Native DSD from the program itself has a place kept for it and is not built."
+    "DSD test files are written as DSF or DSDIFF; the player sends them on as DoP. Native DSD from the program itself has a place kept for it and is not built."
    ]
   },
   "digital_zero": {
@@ -4126,7 +4126,7 @@
   "card_snr": {
    "title": "Noise & hum: Signal-to-noise",
    "paras": [
-    "A reference level less the noise as the detector reads it, both at the analyzer's inputs: the level set under SNR against, or the rated output named on the Project page. An external gain is taken off neither."
+    "A reference level less the noise as the detector reads it, both at the analyzer's inputs: the level set under SNR reference level, or the rated output named on the Project page. An external gain is taken off neither."
    ]
   },
   "card_blocks": {
@@ -4658,7 +4658,7 @@
    "hover": "Whether the sweep is long enough to gate its harmonics out.",
    "title": "Harmonics gated out of the response",
    "paras": [
-    "A log sweep's harmonics land ahead of its response and are gated out of it, if the sweep is long enough. Shown when it is too short at this rate: a distorting device's harmonics then ripple the low end. A longer Length gates them."
+    "A log sweep's harmonics land ahead of its response and are gated out of it, if the sweep is long enough. Shown when it is too short at this rate: a distorting device's harmonics then ripple the low end. A longer Sweep length gates them."
    ]
   },
   "check_frcal": {
@@ -4728,7 +4728,7 @@
    "hover": "Whether the resonance's peak spans enough of the sweep's frequency steps.",
    "title": "Resonance spans enough steps",
    "paras": [
-    "Shown when the resonance's peak spans few of the sweep's frequency steps: Qms and Zmax read low, and Qes and Qts may too; where it spans very few, they are not given. A longer Length reads it."
+    "Shown when the resonance's peak spans few of the sweep's frequency steps: Qms and Zmax read low, and Qes and Qts may too; where it spans very few, they are not given. A longer Sweep length reads it."
    ]
   },
   "check_tsind": {
@@ -5066,7 +5066,7 @@
    "hover": "The analyzer's input clipped while the run read.",
    "title": "Input clipped on a reading",
    "paras": [
-    "Shown when the analyzer's input clipped while the run read: what it read then is the input clipping, not the device. Choose a higher Range, dBV and measure again."
+    "Shown when the analyzer's input clipped while the run read: what it read then is the input clipping, not the device. Choose a higher Analyzer input range and measure again."
    ]
   },
   "check_imdmains": {
@@ -5133,10 +5133,10 @@
    ]
   },
   "check_settle": {
-   "hover": "Each step read until its readings agreed within Settling.",
+   "hover": "Each step read until its results agreed within Settling tolerance.",
    "title": "Each step settled",
    "paras": [
-    "With Settling set, each step is read again until two readings agree within it, up to a number of tries. A step that never agreed keeps its last try, or the try nearest the tries' median where that is chosen; a tone near a mains multiple can beat with hum and never settle."
+    "With Settling tolerance set, each step is read again until two readings agree within it, up to a number of tries. A step that never agreed keeps its last try, or the try nearest the tries' median where that is chosen; a tone near a mains multiple can beat with hum and never settle."
    ]
   },
   "check_reach": {
@@ -5394,7 +5394,7 @@
     "A rise at the low end often comes from coupling capacitors or an output transformer.",
     "Above 10 kHz the harmonics leave the 20 kHz band, so THD has nothing to measure.",
     "The table under the graph has every step.",
-    "To sweep a DAC, choose it under Signal from (Audio device or Test files): the program plays the tones itself. For a test record, a tape or a player the program can’t reach, set Signal source to Outside source: the analyzer listens and records each tone the source plays; Make the test file writes the tones to play."
+    "To sweep a DAC, choose it under Signal source (Audio device or File playback): the program plays the tones itself. For a test record, a tape or a player the program can’t reach, set Signal source to External source: the analyzer listens and records each tone the source plays; Make the test file writes the tones to play."
    ]
   },
   "tvl": {
@@ -5486,7 +5486,7 @@
    ]
   },
   "imd": {
-   "what": "Plays two tones at once, or a multitone or notched noise, and measures the products a nonlinear device makes between them: at one level, against level, or against frequency. Fed from a DAC (Audio device or Test files), it plays AES17-2020’s two pairs with their peak that of a sine at the maximum usable level, three other pairs at the DAC page’s level, and the multitone 20 dB under the maximum usable level.",
+   "what": "Plays two tones at once, or a multitone or notched noise, and measures the products a nonlinear device makes between them: at one level, against level, or against frequency. Fed from a DAC (Audio device or File playback), it plays AES17-2020’s two pairs with their peak that of a sine at the maximum usable level, three other pairs at the DAC page’s level, and the multitone 20 dB under the maximum usable level.",
    "steps": [
     "Choose the standard: SMPTE for an amplifier, CCIF for the top of the band, DIM for slewing, Multitone or NPR for a load like music",
     "At one level for the spectrum, against level or against frequency for a curve",
@@ -5551,10 +5551,10 @@
    ]
   },
   "trend": {
-   "what": "Takes the same reading again and again and draws it against time: warm-up drift, a level that wanders, a hum that comes and goes. By hand, it takes one reading each time you say, for a volume control’s tracking or valves tried in turn.",
+   "what": "Takes the same reading again and again and draws it against time: warm-up drift, a level that wanders, a hum that comes and goes. In Manual trigger mode, it takes one result each time you say, for a volume control’s tracking or valves tried in turn.",
    "steps": [
     "Under Signal, choose Tone to play one, or Listen to read a device that makes its own signal",
-    "Set how long to run and how often to read; or By hand, with a name for each reading",
+    "Set how long to run and how often to read; or Manual trigger mode, with a name for each result",
     "Press Run and confirm the hookup; the curve grows as the readings come"
    ],
    "reading": [
@@ -5615,9 +5615,9 @@
   "dac": {
    "what": "Checks a digital-to-analogue converter (DAC) and the path to it, before anything else is measured: the analyzer only listens while the DAC plays a quiet tone on each channel in turn, a rate-check tone, a ladder of levels up to full scale and digital zero, and with Path checks at All the word-length signals. It finds the maximum usable level (in dBFS) and the output there (in volts), the gain in dB(V/FS), the DAC’s clock against the analyzer’s and, for DSD, the offset against PCM; each check of the path ends in one of four words.",
    "steps": [
-    "Under Signal from, choose where the signal comes from (Test files or Audio device); on this page, the format, rate and word length; describe the DAC’s output, its control and what it shows",
+    "Under Signal source, choose File playback or Audio device; on this page, the format, rate and word length; describe the DAC’s output, its control and what it shows",
     "Wire the DAC’s outputs to IN L and IN R, nothing on the analyzer’s outputs and nothing else on the DAC’s; confirm the DAC hookup’s lines when asked",
-    "Press Run. With Test files, the program writes the files and plays each one itself through this computer’s sound output, nobody asked (with Who plays the files at I play them, it asks you to play them from your player in order, and you start nothing until asked); it recognises each by the short header it starts with",
+    "Press Run. With File playback, the program writes the files and plays each one itself through this computer’s sound output, nobody asked (with Playback mode at Manual, it asks you to play them from your player in order, and you start nothing until asked); it recognises each by the short header it starts with",
     "Read the path checks first, then the maximum usable level, the output there and the offsets; answer what the DAC’s display shows (its rate, PCM or DSD, its volume)"
    ],
    "reading": [

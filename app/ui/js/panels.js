@@ -602,7 +602,7 @@
       { v: 'Audio device', label: 'Audio device', tip: 'This computer plays codes to a DAC' }, { v: 'Test files', label: QA.termChoice('dac', 'source', 'Test files'), tip: 'Files played to the DAC' }], 'dac_source', h[0], h[1])];
     if (d.source === 'Test files') {
       rows.push(R.seg('dac', 'player', 'Playback mode', choicesOf('dac', 'player'), 'dac_player',
-        byMe ? 'You play each file when asked, on any player.' : (d.format === 'DSD' ? 'This computer plays PCM only: for DSD choose I play them.' : 'This computer plays each file through its sound output when its turn comes; you do nothing.'),
+        byMe ? 'You play each file when asked, on any player.' : (d.format === 'DSD' ? 'This computer plays PCM only: for DSD choose Manual.' : 'This computer plays each file through its sound output when its turn comes; you do nothing.'),
         !byMe && d.format === 'DSD' ? 'warn' : ''));
     }
     if (d.source === 'Audio device') {
@@ -1121,7 +1121,7 @@
         .concat([R.seg('maxout', 'metric', 'Target metric', ['THD+N', 'THD'], 'maxout_target', X.metric === 'THD' ? 'The harmonics alone: noise doesn’t count.' : 'Harmonics and noise together, the usual.'),
           R.sel('maxout', 'target', 'Target distortion', [0.1, 0.3, 0.5, 1, 2, 3, 5, 10].map((v) => ({ v, label: v + ' % (' + m(20 * Math.log10(v / 100), 1) + ' dB)' })), 'maxout_target', X.target === 1 ? 'The usual definition of rated power.' : ''),
           R.inp('maxout', 'startLevel', 'Start generator level', 'dBV', 'maxout_target', 'The search climbs from here, 3 dB at a time.', '', false, (v) => m(v, 1)),
-          R.inp('maxout', 'top', 'Stop generator level', 'dBV', 'maxout_target', !(X.top > X.startLevel) ? 'Above Start at, or the search has nowhere to go.' : X.top > QA.ceiling() ? 'Above this project’s ' + QA.ceilingText() + ' ceiling: the search stops there. For a device that needs more, raise the ceiling on the Project page.' : 'The generator goes no higher: ' + QA.volts(X.top) + ' RMS.', !(X.top > X.startLevel) ? 'bad' : X.top > QA.ceiling() ? 'warn' : '', !(X.top > X.startLevel), (v) => m(v, 1))]);
+          R.inp('maxout', 'top', 'Stop generator level', 'dBV', 'maxout_target', !(X.top > X.startLevel) ? 'Above the Start generator level, or the search has nowhere to go.' : X.top > QA.ceiling() ? 'Above this project’s ' + QA.ceilingText() + ' ceiling: the search stops there. For a device that needs more, raise the ceiling on the Project page.' : 'The generator goes no higher: ' + QA.volts(X.top) + ' RMS.', !(X.top > X.startLevel) ? 'bad' : X.top > QA.ceiling() ? 'warn' : '', !(X.top > X.startLevel), (v) => m(v, 1))]);
       return [
         panel('Search', 'maxout', rows.concat(c.outRows(X.top)), ['≈ ' + QA.secs(QA.estimate('maxout'))]),
         panel('Each step', 'stepped', [c.rangeRow('maxout', NaN),
@@ -1415,7 +1415,7 @@
     const ownPts = tvf && F.pts === 'Custom';
     const lh = c.levelHint(top);
     const outside = tvf && F.source === 'Outside source';
-    const srcRow = R.seg('tvf', 'source', 'Signal source', ['The analyzer', 'Outside source'], 'st_outside', QA.isDigital(S) ? 'Not used by a DAC run: the DAC plays the tones, from Signal from above.' : outside ? 'A test record, CD, tape or DAC plays them; the analyzer only listens, and records each new tone once it holds steady.' : 'The analyzer plays each tone and measures it.');
+    const srcRow = R.seg('tvf', 'source', 'Signal source', ['The analyzer', 'Outside source'], 'st_outside', QA.isDigital(S) ? 'Not used by a DAC run: the DAC plays the tones, from Signal source above.' : outside ? 'A test record, CD, tape or DAC plays them; the analyzer only listens, and records each new tone once it holds steady.' : 'The analyzer plays each tone and measures it.');
     const planRows = tvf ? (ownPts ? [] : [R.inp('tvf', 'start', 'Start frequency', 'Hz', 'fr_range'), R.inp('tvf', 'stop', 'Stop frequency', 'Hz', 'fr_range')]).concat([
       R.sel('tvf', 'pts', 'Sweep points', ptsOpts, 'points', n ? n + ' tones: ' + plan.slice(0, 4).map((x) => QA.hzShort(x)).join(', ') + (n > 4 ? ' …' : '') : ownPts ? 'Check the list.' : 'Check Start frequency and Stop frequency' + (F.pts === 'PPO' || F.pts === 'N' ? ', and the number: 400 steps at most.' : '.'), n ? '' : 'bad')],
       F.pts === 'PPO' ? [R.inp('tvf', 'perOct', 'Points per octave', '', 'points', 'From 1 to 96.')] : [],

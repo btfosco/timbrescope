@@ -8202,15 +8202,16 @@ for _m in ST.DAC_ONLY:
 # Live mode is not offered for a digital source at first [design 12.4]: live plays the analyzer's own tone and
 # reads it block by block, which a DAC fed codes is not. The controller refuses it with these words (409
 # dac_live_not_offered).
-LIVE_DIGITAL_WORDS = ("Live mode isn't offered for a DAC fed from a digital source. Where the signal comes from is {source}: "
-                      "run the measurement once with Run, or choose Analyzer outputs to go live.")
+LIVE_DIGITAL_WORDS = ("Live mode isn't offered for a DAC fed from a digital source. The Signal source is {source}: "
+                      "run the measurement once with Run, or choose Generator to go live.")
 
 
 def live_digital_words(meas: str, settings: dict) -> Optional[str]:
     """Why `meas` can't go live with these settings, or None: a DAC run (dac_run) has no live mode [design 12.4]."""
     if not dac_run(meas, settings):
         return None
-    return LIVE_DIGITAL_WORDS.format(source=str((settings.get("dac") or {}).get("source") or ""))
+    from . import terms as _TM
+    return LIVE_DIGITAL_WORDS.format(source=_TM.choice_label("dac", "source", (settings.get("dac") or {}).get("source") or ""))
 
 
 # The level a DAC run plays at the device, for the ceiling check: nothing comes from the analyzer's outputs, so nothing

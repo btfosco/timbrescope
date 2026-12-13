@@ -1053,13 +1053,13 @@
     const v = (x, why) => (x === null || x === undefined || x === '' ? { t: null, why } : { t: String(x) });
     const finite = (x) => x !== null && x !== undefined && x !== '' && isFinite(x);
     switch (key) {
-      case 'source': return v(d.source, 'not given');
+      case 'source': return v(d.source ? QA.termChoice('dac', 'source', d.source) : d.source, 'not given');
       // (none chosen is said so, never the device the program last held: the next-run line says the same)
-      case 'device': return v(d.device && sd.device ? sd.device.name : null, digital ? (d.source === 'Audio device' ? 'none chosen: choose one under Signal from' : 'none') : 'the analyzer plays');
+      case 'device': return v(d.device && sd.device ? sd.device.name : null, digital ? (d.source === 'Audio device' ? 'none chosen: choose one under Signal source' : 'none') : 'the analyzer plays');
       case 'format': return v(digital ? QA.dacFormat(d) : null, 'no digital source');
       case 'held': return v(d.source === 'Test files' ? 'No readback on this route' : QA.dacHeldWords ? QA.dacHeldWords(sd) : null, '');
       case 'reported': { const rb = sd.readback; return v(rb ? P.readbackWords(rb) : null, sd.open ? 'the device answered nothing' : 'no device opened'); }
-      case 'player': return v(d.source === 'Test files' ? d.player : null, 'not on this route');
+      case 'player': return v(d.source === 'Test files' ? QA.termChoice('dac', 'player', d.player) : null, 'not on this route');
       case 'about': return v(sd.device && sd.device.about, '');
       // (what a later run of this DAC and format takes now: the project's last check's, or the level sweep's for DSD)
       // (a PCM level beside a DSD format set now, or the other way: not this format's, said so)

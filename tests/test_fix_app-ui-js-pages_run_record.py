@@ -35,7 +35,7 @@ def test_the_rows_read_the_route_full_scale_and_warm_up_the_run_recorded(app):
     # the settings changed since: another route, another maker's figure, no warm-up stated
     c.set(dac={"source": "Audio device", "device": DEVICE, "fullScaleV": 4.0, "warmupMin": 0})
     kv, p = _played(c, ctl, tmp, res)
-    assert kv["Signal source"] == ("Test files", "Audio device")
+    assert kv["Signal source"] == ("File playback", "Audio device")
     assert kv["Warm-up"] == ("15 min, as stated, not timed", "— (not stated)")
     assert kv["Rated full-scale output"] == ("2 V", "4 V") and _maker(p) == "2 V"
     # a run that recorded none of the three: each unknown, never the settings in force

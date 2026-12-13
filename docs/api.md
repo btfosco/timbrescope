@@ -550,7 +550,11 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   Since 0.23.0 the window's names follow the industry's terms (docs/terminology.md): a setting's `label` in the
   schema, and the words of what a run's presentation and its CSV show, may differ from 0.22.0's; no other key,
   value or choice a program sends or reads has changed (a choice keeps its stored value, `Triangular`, `468`,
-  `Outside source`, whatever the window shows it as).
+  `Outside source`, whatever the window shows it as). A run's CSV says the same: its details name settings by their new
+  names (`generator level dBV`, `generator level dBV (equivalent sine)`, `probe / preamp gain L / R dB`, `SNR reference
+  level`, `Sweep length`, `FFT size`, "less the … dB DUT gain (input-referred)"), a weighting by its name (`ITU-R 468`,
+  `CCIR-ARM`, `Inverse RIAA`) and a DAC run's route by its name (`File playback` for `Test files`, `Generator` for
+  `Analyzer outputs`); its numbers and the columns' order are unchanged.
   Settings may be changed while a job runs: each measurement takes the settings as they stand when it starts. While a
   recipe runs, though, what its run was checked against before anything played stays as it stood: the Project page's
   rated output, its unit, the load the rating is into, the load on the device's output and what's connected

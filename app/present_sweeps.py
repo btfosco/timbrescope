@@ -435,7 +435,7 @@ def _band_figure(res: Dict[str, Any], order: float) -> Dict[str, Any]:
     band = res.get("band") or []
     w = res.get("weighting")
     words = {None: "unweighted", "None": "unweighted", "A": "A-weighted", "C": "C-weighted", "468": "ITU-R 468",
-             "ARM": "CCIR-ARM", "CCIR-RMS": "CCIR-RMS", "RIAA": "RIAA playback", "RIAA inv": "RIAA inverse"}
+             "ARM": "CCIR-ARM", "CCIR-RMS": "CCIR-RMS", "RIAA": "RIAA playback", "RIAA inv": "Inverse RIAA"}
     said = (f"{_hz(band[0])} to {_hz(band[1])}" if len(band) == 2 and all(_ok(x) for x in band) else "") + (
         ", " + (str(res.get("weightingUserName") or "your curve") if w == "User" else words.get(w, str(w))) if band else "")
     if res.get("weightingUser") is True and w != "User":
@@ -1899,7 +1899,7 @@ NOTICE = {
     "sweep.harmonics_beside": ("The tone's skirt covers its harmonics at {n}", "Hann or Blackman-Harris, under Window, reads them."),
     "sweep.points_left_out": ("Left out of the curve: {n}", "Give the device a longer Dwell time."),
     "sweep.never_settled": ("Never settled: {n}", ""),
-    "tvl.range_changed": ("The input range changed: noise modulation not judged", "Set Range, dBV to the loudest step's range."),
+    "tvl.range_changed": ("The input range changed: noise modulation not judged", "Set the Analyzer input range to the loudest step's range."),
     "sweep.left_off_mains": ("No bin clear of the mains at {n}", "Raise FFT size per step, then measure again."),
     "xtalk.late": ("Response too late for the sweep's gate", "Use the Stepped method."),
 }
@@ -1983,7 +1983,7 @@ def notices(m: str, table: Dict[str, Any], checks: List[Dict[str, Any]], p: Dict
         h = head.format(n=_steps_said(len(idx), said)) if idx else re.sub(r"(?: at|:) \{n\}", "", head).format(n="")
         if cid == "tvl.range_changed":
             loud = max((st.get("inputRange") for st in res.get("steps") or [] if isinstance(st, dict) and _ok(st.get("inputRange"))), default=None)
-            do = (f"Set Range, dBV to {_sg(loud, 0)} dBV, the loudest step's, then measure again." if _ok(loud) else do)
+            do = (f"Set the Analyzer input range to {_sg(loud, 0)} dBV, the loudest step's, then measure again." if _ok(loud) else do)
         h = h[:1].upper() + h[1:]
         text = h + "." + (f" {do}" if do else "")
         out.append({"id": "do:" + cid, "level": "warn", "cause": cid, "text": PR._shorten(text), "head": h,
@@ -1991,7 +1991,7 @@ def notices(m: str, table: Dict[str, Any], checks: List[Dict[str, Any]], p: Dict
     steps = [st for st in res.get("steps") or [] if isinstance(st, dict)]
     if m in ("tvf", "tvl") and steps and all(st.get("overloaded") for st in steps):
         out.insert(0, {"id": "do:overloaded", "level": "bad", "cause": "overloaded", "head": "Every step overloaded the input",
-                       "text": "Every step overloaded the analyzer's input: no figure is the device's. Raise Range, dBV, then measure again.",
+                       "text": "Every step overloaded the analyzer's input: no figure is the device's. Raise the Analyzer input range, then measure again.",
                        "rows": [], "action": None, "steps": list(range(len(steps)))})
     if m == "xtalk":
         out += _own_notice(p)

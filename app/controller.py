@@ -43,6 +43,7 @@ from qa403.sweep import LOOPBACK_DELAY_FRAMES
 from . import APP_VERSION, CONFIG_DIR, app_build
 from . import baseline as BL
 from . import canned
+from . import terms as TM
 from . import engine as E
 from . import headline as HL
 from . import hookupdraw as HD
@@ -8019,7 +8020,7 @@ class Controller:
         the source: the DAC hookup leaves those outputs unconnected [design 12.3]."""
         if ST.dac_digital(self.settings):
             raise ApiError(409, "dac_source_set", f"{what} plays from the analyzer's outputs, which the DAC hookup leaves "
-                                                  "unconnected: choose Analyzer outputs under Where the signal comes from, "
+                                                  "unconnected: choose Generator under Signal source, "
                                                   "and confirm that hookup, first.")
 
     def _plays_past_dac(self, m: str, s: dict) -> Optional[str]:
@@ -8034,7 +8035,7 @@ class Controller:
                 return "Not read on a DAC project. " + A2.ELSEWHERE[m]
         if ST.dac_digital(s) and E.needs_tone(m, s) and not self._dac_run(m, s):
             return (f"{ST.TITLES.get(m, m)} plays from the analyzer's outputs, which the DAC hookup leaves unconnected: "
-                    "choose Analyzer outputs under Where the signal comes from, and confirm that hookup, to run it.")
+                    "choose Generator under Signal source, and confirm that hookup, to run it.")
         return None
 
     def _dac_ident(self, s: dict) -> Tuple[str, str]:
@@ -8129,7 +8130,7 @@ class Controller:
         except ApiError:
             if switched is not None:
                 self.patch_settings({"analyzer": {k: was[k] for k in ("rate", "capture384") if k in was}}, record=False)
-                self._log("analyzer", f"Capture rate put back to {was['rate'] / 1000:g} kHz: the DAC run was refused.")
+                self._log("analyzer", f"Analyzer sample rate put back to {was['rate'] / 1000:g} kHz: the DAC run was refused.")
             raise
         return switched
 
@@ -8359,7 +8360,7 @@ class Controller:
         if want == P.CAPTURE_RATE:
             patch["capture384"] = "On"
         self.patch_settings({"analyzer": patch}, record=False)
-        self._log("analyzer", f"Capture rate switched from {have / 1000:g} kHz to {want / 1000:g} kHz for DAC work "
+        self._log("analyzer", f"Analyzer sample rate switched from {have / 1000:g} kHz to {want / 1000:g} kHz for DAC work "
                               "(the capture rate a DAC run needs).")
         return {"fromHz": have, "toHz": want}
 
@@ -9020,7 +9021,7 @@ class Controller:
         if not getattr(job, "char_plays", True):      # nothing of it plays (the shorted inputs, the polarity)
             return None
         if self.session is not None and ST.dac_digital(s):
-            return (f"Where the signal comes from is now a DAC ({s['dac']['source']}): the analyzer's outputs are not to "
+            return (f"The Signal source is now a DAC ({TM.choice_label('dac', 'source', s['dac']['source'])}): the analyzer's outputs are not to "
                     "play, so the characterisation stopped, nothing more played.")
         if self.session is not None and float(ST.ceiling(s)) + 1e-9 < float(job.char_level or 0.0):
             return (f"The project's ceiling is now {self.char_level_words(ST.ceiling(s))}, under the "
@@ -9106,10 +9107,10 @@ class Controller:
             if plays and ST.dac_digital(cs):
                 # the analyzer's outputs never play while the signal is to come from a DAC: refused first, whatever else
                 # the request says
-                raise ApiError(409, "dac_source_set", "Where the signal comes from is "
-                               f"{cs['dac']['source']}: the analyzer's outputs are not to play. The "
+                raise ApiError(409, "dac_source_set", "The Signal source is "
+                               f"{TM.choice_label('dac', 'source', cs['dac']['source'])}: the analyzer's outputs are not to play. The "
                                "characterisation's loopback, swap and wait after a rate change, and the baseline, play "
-                               "from them: choose Analyzer outputs under Where the signal comes from first, or tick "
+                               "from them: choose Generator under Signal source first, or tick "
                                "only the shorted inputs and the polarity.")
             if confirm is None:
                 raise ApiError(400, "confirm_needed", "A characterisation starts only on its own sheet's confirmation: "
@@ -9613,8 +9614,8 @@ class Controller:
             wirings = standing_of(mine, rate, self._unit_firmware(qa) if connected else None)
             base = base_of(mine, rate, wiring)
             unb_st = wirings[0]
-            blocked = (f"Where the signal comes from is {cs['dac']['source']}: the analyzer's outputs are not "
-                       "to play, so only the shorted inputs and the polarity can be read. Choose Analyzer outputs first "
+            blocked = (f"The Signal source is {TM.choice_label('dac', 'source', cs['dac']['source'])}: the analyzer's outputs are not "
+                       "to play, so only the shorted inputs and the polarity can be read. Choose Generator first "
                        "for the rest." if ST.dac_digital(cs) else None)
             top = self._char_ceiling()
 
@@ -9697,8 +9698,8 @@ class Controller:
             if E.live_digital_words(meas, self.settings):   # a DAC fed codes: no live mode [design 12.4], before anything plays
                 # (the words are E.LIVE_DIGITAL_WORDS', written out so the API reference lists them; a test holds them equal)
                 raise ApiError(409, "dac_live_not_offered", "Live mode isn't offered for a DAC fed from a digital source. "
-                                                            f"Where the signal comes from is {self.settings['dac']['source']}: run the "
-                                                            "measurement once with Run, or choose Analyzer outputs to go live.")
+                                                            f"The Signal source is {TM.choice_label('dac', 'source', self.settings['dac']['source'])}: run the "
+                                                            "measurement once with Run, or choose Generator to go live.")
             self._need_tone_ok(meas)
             self._stop_live_and_idle(None)             # a view held from before goes: this one takes its place
             self.lives += 1

@@ -11,6 +11,7 @@ import threading
 from typing import List, Optional
 
 from . import settings as ST
+from . import terms as TM
 from . import words as W
 
 
@@ -378,7 +379,7 @@ def _dac_source_words(r: dict) -> Optional[str]:
     """A digital run's source in words for its CSV: the route and the device it played to."""
     d = r.get("dac") or {}
     dev = d.get("device") if isinstance(d.get("device"), dict) else {}
-    route = str(d.get("route") or "")
+    route = TM.choice_label("dac", "source", d.get("route")) if d.get("route") else ""     # (the route as the window names it)
     name = str(dev.get("name") or "")
     return (route + (f", {name}" if name else "")) or None
 
@@ -1339,6 +1340,7 @@ def _weighting_words(rec: dict, g: dict, r: Optional[dict] = None) -> Optional[s
     name = ((rec.get("settings") or {}).get("userWeighting") or {}).get("name") or "User"
     if w == "User":
         return f'User, the curve "{name}"'
+    w = TM.choice_label("thd", "weight", w)            # (a weighting by the name the window shows it by: ITU-R 468, CCIR-ARM)
     return f'{w}, with the user curve "{name}"' if user else w
 
 
@@ -1759,7 +1761,7 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None, 
         answers = "; ".join(f"{k}: {v}" for k, v in (rec.get("answers") or {}).items() if str(v).strip())     # typed at a recipe's step
         generic = _generic(r)
         win = None if generic else as_window(m, g)
-        shown = None if not win else (f"in {win[0]}" + (f", less the {win[1]:g} dB external gain (input-referred)" if win[1] else "")
+        shown = None if not win else (f"in {win[0]}" + (f", less the {win[1]:g} dB DUT gain (input-referred)" if win[1] else "")
                                       + "; every other reading at the analyzer's inputs, in its own unit")
         # a digital run (generic result): where its codes came from and their format, in place of the analogue
         # page's own settings (its FFT size, window, band, load and level are not what it was read with)
@@ -1770,13 +1772,13 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None, 
                            ("loads ohms (0: open)", " then ".join(f"{x:g}" for x in r["loads"]) if r.get("loads") else None),
                            *(_fr_rows(g, r) if m == "fr" else []),
                            # the SNR's reference, which the noise's SNR row is named with
-                           *([("SNR against", noise_snr_label(r, g)[len("SNR against "):] or None)] if m == "noise" else []))
+                           *([("SNR reference level", noise_snr_label(r, g)[len("SNR against "):] or None)] if m == "noise" else []))
         digital = (("digital source", _dac_source_words(r)), ("format", (r.get("dac") or {}).get("format"))) if generic else ()
         for key, value in (("created (UTC)", rec.get("createdUtc")), ("analysis", rec.get("analysis")), *recipe_rows(rec, recipe_run),
                            ("name", rec.get("name")), ("note", rec.get("note")), ("answers", answers),
                            ("imported from", origin_words(rec)),
                            ("device under test", device_words((rec.get("settings") or {}).get("session") or {})),
-                           ("gain before IN L / IN R dB", ext), ("level reading as the window shows it", shown),
+                           ("probe / preamp gain L / R dB", ext), ("level reading as the window shows it", shown),
                            ("analyzer", _describe_analyzer(a) if a else None),
                            ("sample rate Hz", a.get("rate")), *digital, *analogue):
             if key is not None and value not in (None, ""):
@@ -1808,7 +1810,7 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None, 
             # (the cell is left empty) and the "gain" is each tone's level against the reference tone
             ext = r.get("outside")
             gain = f"level against the tone at {_csv_hz((ext.get('ref') or {}).get('hz') or 1000.0)} dB" if ext else "gain dB"
-            w.writerow(["step", "set", "frequency Hz", "level at its input dBV", "target at output dBV", "input range"] +
+            w.writerow(["step", "set", "frequency Hz", "generator level dBV", "target at output dBV", "input range"] +
                        [f"{c} {k}" for c in "LR" for k in ("level dBV", "volts", "watts", gain, "phase deg", "THD dB",
                                                            "THD+N dB", "SNR dB", "even dB", "odd dB",
                                                            "floor, generator off dB")] + ["FFT size"])
@@ -1858,7 +1860,7 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None, 
                 w.writerow(([hand["labels"][i], t] if hand else [t]) + [g[c][k][i] for c in "LR" for k in ("level", "fund", "thdn", "thd", "hz", "dc")]
                            + [(g.get("balance") or [None] * len(g["t"]))[i]])
         elif m == "maxout":
-            w.writerow(["step", "frequency Hz", "level at its input dBV", "input range"] +
+            w.writerow(["step", "frequency Hz", "generator level dBV", "input range"] +
                        [f"{c} {k}" for c in "LR" for k in ("level dBV", "volts", "watts", "THD dB", "THD+N dB")])
             for i, st in enumerate(r["steps"], 1):
                 row = [i, st["f"], st["dbv"], st["inputRange"]]
@@ -1870,7 +1872,7 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None, 
             # the levels are those of the sine with the same peak (as the readings say): a multitone's true RMS is less
             # Multitone and NPR: the band played, from its lowest tone (or bin) to its highest, not a pair of tones
             band = r.get("std") in ("Multitone", "NPR")
-            w.writerow(["step", "level at its input dBV, peak as a sine", "target at output dBV", "drawn at Hz"] + (["band from Hz", "band to Hz"] if band else ["tone 1 Hz", "tone 2 Hz"]) + [f"{c} {k}" for c in "LR" for k in
+            w.writerow(["step", "generator level dBV (equivalent sine)", "target at output dBV", "drawn at Hz"] + (["band from Hz", "band to Hz"] if band else ["tone 1 Hz", "tone 2 Hz"]) + [f"{c} {k}" for c in "LR" for k in
                        ("level dBV, peak as a sine", "volts, peak as a sine", "watts, peak as a sine", "IMD dB", "IMD at most dB", "d2 dB", "d3 dB", "tone 1 dBV", "tone 2 dBV",
                         "floor, generator off dB")])
             for i, st in enumerate(r["steps"], 1):

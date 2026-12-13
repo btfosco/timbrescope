@@ -313,7 +313,7 @@ _INPEAK = ("inpeak", "Input peak too high", "An input read more than the peak th
 # the stepped sweeps' own (engine._sweep_checks and the checks beside it, app.xtalk, app.outside): each a step or a
 # list of steps where it was found (the check's `at`)
 _RETAKE = ("retake", "Points retaken or left out", "Steps whose first reading missed the tone, read again or left out.")
-_SETTLE = ("settle", "Each step settled", "Each step read until its readings agreed within Settling.")
+_SETTLE = ("settle", "Each step settled", "Each step read until its results agreed within Settling tolerance.")
 _REACH = ("reach", "Harmonics inside the band", "Whether each step's harmonics fall where THD and THD+N read.")
 _LOUDER = ("louder", "A line stronger than the tone", "Steps where another line was stronger than the tone.")
 _REGULATE = ("regulate", "Output held at its target", "With the output held, whether each step reached its target.")
@@ -561,7 +561,7 @@ INFO.update({
               "expect, is read again after a longer dwell. Noted: the second reading is kept. Not checked: even the second "
               "missed it, so the step is left out of the curve, the figures and the grade; give the device a longer Dwell "
               "time.",
-    "settle": "With Settling set, each step is read again until two readings agree within it, up to a number of tries. "
+    "settle": "With Settling tolerance set, each step is read again until two readings agree within it, up to a number of tries. "
               "A step that never agreed keeps its last try, or the try nearest the tries' median where that is chosen; a "
               "tone near a mains multiple can beat with hum and never settle.",
     "reach": "THD counts harmonics up to 0.45 of the sample rate, THD+N only up to the top of its band. A step whose "
@@ -602,7 +602,7 @@ INFO.update({
     "graded": "A worst figure known only as a bound can straddle the crosstalk limit: under it, it settles a pass; over "
               "it, it settles nothing. Shown when a channel is left ungraded for that.",
     "runclip": "Shown when the analyzer's input clipped while the run read: what it read then is the input clipping, not "
-               "the device. Choose a higher Range, dBV and measure again.",
+               "the device. Choose a higher Analyzer input range and measure again.",
     "imdmains": "Shown when the low tone, a product or a sideband the IMD reading counts falls on the mains or one of its "
                 "multiples. Hum or the device's supply ripple there reads as IMD, so the figure may read high. A low tone "
                 "clear of the mains avoids it; for SMPTE, SMPTE low tone: Off the mains does that.",
@@ -638,7 +638,7 @@ INFO.update({
                "More tones an octave follow it.",
     "frgate": "A log sweep's harmonics land ahead of its response and are gated out of it, if the sweep is long enough. "
               "Shown when it is too short at this rate: a distorting device's harmonics then ripple the low end. A longer "
-              "Length gates them.",
+              "Sweep length gates them.",
     "frcal": "With Calibration on, the stored loopback run is taken out of the gain and phase. Shown when none is stored, "
              "or when it was made at another rate, wiring or input range than this run, or covers less of the band, or "
              "looks like a curve rather than a path.",
@@ -663,7 +663,7 @@ INFO.update({
     "ifar": "The part is read against the series resistor. Shown when its impedance runs far from the resistor's value: "
             "there the reading is less precise, and a resistor nearer the impedances of interest reads them better.",
     "tsres": "Shown when the resonance's peak spans few of the sweep's frequency steps: Qms and Zmax read low, and Qes and "
-             "Qts may too; where it spans very few, they are not given. A longer Length reads it.",
+             "Qts may too; where it spans very few, they are not given. A longer Sweep length reads it.",
     "tsind": "An inductance-free driver's f1 × f2 equals fs². Shown when it falls short: the voice coil's inductance then "
              "makes Qes and Qts read a few per cent high, and Qms a little.",
     "tsre": "A driver's lowest |Z| is seldom more than a few per cent above its DC resistance. Shown when the Re typed is "
@@ -1528,7 +1528,7 @@ REASONS = {
                              "No step below the one that stopped the sweep was read."),
     "range-changed": _r("inconclusive", "input range changed", "The input range changed, moving the analyzer's own floor.",
                         "The input range changed over the sweep, and the analyzer's own floor with it.",
-                        "Set Range, dBV to the loudest step's range."),
+                        "Set the Analyzer input range to the loudest step's range."),
     "calibrated": _r("noted", "calibration taken out", "The stored loopback calibration is taken out of gain and phase."),
     "outside-curve": _r("noted", "not read: outside source", "THD normalised to frequency is not read for an outside source."),
     "listened": _r("noted", "listened", "How long it listened and how many tones it recorded."),

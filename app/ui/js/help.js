@@ -27,7 +27,7 @@
   function hookupBoxes(page) {
     const S = QA.settings(), w = QA.wiring(S.path), s = S.session, hk = (QA.S.server && QA.S.server.hookup) || {};
     if (QA.dacRun(page, S)) {
-      if (!hk.dac) return `<p class="hint warn">${esc('No digital source: choose Audio device or Test files under Signal from, and the DAC’s hookup is drawn here.')}</p>`;
+      if (!hk.dac) return `<p class="hint warn">${esc('No digital source: choose Audio device or File playback under Signal source, and the DAC’s hookup is drawn here.')}</p>`;
       return QA.hookupDraw(hk.drawing) + `<p>${esc(dacNote(S))}</p>`;
     }
     const none = s.dut === 'none';
@@ -42,7 +42,7 @@
         + 'Both inputs are measured; terminate a pair with nothing on it.';
     // a page the analyzer plays, with a DAC as the source: the hookup confirmed now is the DAC's, which this page
     // doesn't use, so nothing is drawn, and that is said
-    const why = hk.dac ? `<p class="hint">${esc('No drawing here: the hookup in force is the DAC’s, and this page plays from the analyzer’s outputs. Choose the analyzer under Signal from to have its hookup drawn.')}</p>` : '';
+    const why = hk.dac ? `<p class="hint">${esc('No drawing here: the hookup in force is the DAC’s, and this page plays from the analyzer’s outputs. Choose Generator under Signal source to have its hookup drawn.')}</p>` : '';
     return (hk.dac ? why : QA.hookupDraw(drawn)) + `<p>${esc(note)}</p>`;
   }
 

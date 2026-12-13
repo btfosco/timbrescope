@@ -1040,7 +1040,7 @@ def test_with_external_gain_or_other_units_the_report_gives_the_window_s_level_t
     rows = {r[0]: r for r in csv.reader(open(next(f for f in res["files"] if f.endswith(".csv")), encoding="utf-8")) if r}
     said = next(k for k in rows if k.startswith("Noise, "))
     assert rows[said][1] == RD.csv_text(noise["per"]["L"]["text"] + " dBu")       # (a CSV's minus the hyphen-minus)
-    assert rows["level reading as the window shows it"][1].startswith("in dBu, less the 34 dB external gain (input-referred)")
+    assert rows["level reading as the window shows it"][1].startswith("in dBu, less the 34 dB DUT gain (input-referred)")
     # volts, watts into the run's load (a dash without one) and dBr, as the tiles' QA.fmtLevel works them out
     r = {"channels": {"L": {"level": 20.0}, "R": {"level": 14.0}}, "loadOhms": 8.0}
     rows = {x[0]: x[1:] for x in readings_rows("thd", r, {"units": "V", "extGain": 20.0})}

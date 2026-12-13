@@ -218,7 +218,7 @@ def test_an_outside_source_s_csv_and_gain_graph_say_what_each_tone_is_against(tm
     k = next(i for i, row in enumerate(rows) if row and row[0] == "step")
     head, steps = rows[k], rows[k + 1:k + 4]
     assert "L level against the tone at 1 kHz dB" in head and "L gain dB" not in head
-    i = head.index("level at its input dBV")
+    i = head.index("generator level dBV")
     assert [row[i] for row in steps] == ["", "", ""]
     pytest.importorskip("matplotlib")
     import matplotlib.pyplot as plt
