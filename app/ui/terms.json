@@ -109,7 +109,7 @@
   {
    "name": "Acquisition length",
    "kind": "setting",
-   "hint": "The stretch of recording analysed for one reading. The tone plays longer.",
+   "hint": "The stretch of recording analysed for one result. The tone plays longer.",
    "basis": "confirmed: APx \"Acq Length\": \"Set the acquisition length here\" (APX p. 660)",
    "was": [
     "Each reading lasts",
@@ -127,8 +127,8 @@
     "wf.duration"
    ],
    "hintsByKey": {
-    "pop.duration": "How long the analyzer records; nothing plays.",
-    "wf.duration": "How long the analyzer records the tone."
+    "pop.duration": "Press Run, then switch the device on or off within this time.",
+    "wf.duration": "Ten seconds or more is best; 7 s at the least."
    },
    "labelOnlyWas": [
     "Listen for"
@@ -154,7 +154,7 @@
   {
    "name": "Settling tolerance",
    "kind": "setting",
-   "hint": "Two results in a row must agree within this to count.",
+   "hint": "Successive fundamental levels must agree within this to end the retries.",
    "basis": "confirmed: APx \"Settling Tolerance represents the amount of variability\" (APX p. 842)",
    "was": [
     "Settling"
@@ -255,7 +255,10 @@
     "wave.drive",
     "xtalk.drive",
     "zout.drive"
-   ]
+   ],
+   "hintsByKey": {
+    "wave.drive": "Peak-to-peak voltage, set at the generator or at the DUT output."
+   }
   },
   {
    "name": "Output regulation",
@@ -346,7 +349,7 @@
   {
    "name": "Round to FFT bin",
    "kind": "setting",
-   "hint": "Moves the tone to a bin centre: whole cycles, no leakage.",
+   "hint": "Moves the tone to a bin centre: whole cycles, little leakage.",
    "basis": "close to the industry's wording: QA40x log line: \"Rounding: True\" (QAAPI). APx Flat Top: \"move to bin center\" (APX)",
    "was": [
     "Round to the FFT"
@@ -799,7 +802,7 @@
   {
    "name": "Start frequency",
    "kind": "setting",
-   "hint": "The first frequency of the sweep.",
+   "hint": "The sweep's lower end; a grid's first tone may lie above.",
    "basis": "plain engineering wording: APx \"Start Frequency\"",
    "was": [
     "From"
@@ -826,7 +829,7 @@
   {
    "name": "Stop frequency",
    "kind": "setting",
-   "hint": "The last frequency of the sweep.",
+   "hint": "The sweep's upper end; a grid's last tone may lie below.",
    "basis": "plain engineering wording: APx \"Stop Frequency\"",
    "was": [
     "To"
@@ -875,7 +878,7 @@
   {
    "name": "Sweep points",
    "kind": "setting",
-   "hint": "How many frequencies are measured, both ends included.",
+   "hint": "How many frequencies are measured, or the grid they lie on.",
    "basis": "confirmed: APx \"sweep points table\", field \"Points\" (APX ch. 83)",
    "was": [
     "Steps"
@@ -941,7 +944,7 @@
   {
    "name": "Start generator level",
    "kind": "setting",
-   "hint": "The generator level the sweep starts at.",
+   "hint": "The generator level the sweep or search starts at.",
    "basis": "close to the industry's wording: APx \"Start Level\" (APX ch. 83)",
    "was": [
     "From, at the device",
@@ -962,7 +965,7 @@
   {
    "name": "Stop generator level",
    "kind": "setting",
-   "hint": "The generator level the sweep ends at.",
+   "hint": "The generator level the sweep ends at, or the search's ceiling.",
    "basis": "close to the industry's wording: APx \"Stop Level\"",
    "was": [
     "To, at the device",
@@ -1078,7 +1081,7 @@
   {
    "name": "Reference frequency",
    "kind": "setting",
-   "hint": "The frequency where the relative response reads 0 dB.",
+   "hint": "The recorded tone nearest this frequency reads 0 dB.",
    "basis": "confirmed: APx \"Enter a global reference frequency here\" (APX, References)",
    "was": [
     "Relative to",
@@ -1250,7 +1253,7 @@
   {
    "name": "THD reference",
    "kind": "setting",
-   "hint": "THD divided by the fundamental, or by the whole signal.",
+   "hint": "Reference for distortion ratios: the fundamental or the whole signal.",
    "basis": "plain engineering wording",
    "was": [
     "THD and THD+N against"
@@ -2063,7 +2066,7 @@
   {
    "name": "Right channel",
    "kind": "setting",
-   "hint": "Phase offset and polarity inversion of the right generator channel.",
+   "hint": "Inverts the right generator channel's polarity, or leaves it as is.",
    "basis": "the program's name, kept (docs/terminology.md, the names that stay)",
    "was": [],
    "status": "kept",
@@ -2283,7 +2286,7 @@
   {
    "name": "Limit checking enabled",
    "kind": "state",
-   "hint": "Results are checked against the limits: pass or fail.",
+   "hint": "Checked against an applicable limit where the reading can be judged.",
    "basis": "close to the industry's wording: APx \"Limits\", \"Pass/Fail\", \"Apply Limit checkbox\" (APX)",
    "was": [
     "Graded"
@@ -2565,7 +2568,7 @@
   {
    "name": "CCIR-ARM",
    "kind": "choice",
-   "hint": "The 468 curve set to 0 dB at 2 kHz, read average.",
+   "hint": "The 468 curve normalised to 0 dB at 2 kHz.",
    "basis": "close to the industry's wording: APx \"CCIR-2k\" (\"Dolby\" weighting filter curve)",
    "was": [
     "ARM"
