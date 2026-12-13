@@ -1475,7 +1475,8 @@ def _dac_sweep_views(res: Dict[str, Any], stimuli: List[Dict[str, Any]], l1: Opt
              "thdn-level": "THD+N vs input level", "thdn-level-db-re-l2-db": "THD+N vs output level",
              "thdn-level-db-re-l1-dbv": "THD+N level", "thdn-level-db-sa-cd-dbc": "Harmonics vs level, in dBc", "linearity-dbfs-db": "Gain non-linearity vs dBFS",
              "linearity": "Gain non-linearity", "crosstalk": f"Crosstalk at {_level_name(XTALK_DB, l1)}, through the low-pass",
-             "methods": "Two methods compared", "clock": "Clock timing", "checks": "Path checks"}
+             "methods": "Two methods compared", "clock": "Clock timing", "checks": "Path checks",
+             "impulse": "Impulse response", "density": "Spectral density", "mtdist": "Multitone TD+N vs frequency"}
     from . import dacviews as DV
     full = DV.full_crosstalk_view(res) if DV.FULL_XTALK_VIEW not in views else None
     names[DV.FULL_XTALK_VIEW] = f"Crosstalk at {_level_name(XTALK_FULL_DB, l1)}, at the tone"

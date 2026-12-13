@@ -871,5 +871,5 @@ def dash(key: str, label: str, unit: str, reason: str, channel: str = "", **kw: 
 
 
 def readings_words(readings: Sequence[Reading]) -> List[str]:
-    """All results as printed, in order (raises on a dash without its reason)."""
+    """Every reading as printed, in order (raises on a dash without its reason)."""
     return [r.words() for r in readings]
