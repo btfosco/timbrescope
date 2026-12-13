@@ -305,7 +305,7 @@ _CONNECTED = ("connected", "Matches what is connected", "The gain and delay agai
 _GAIN = ("gain", "Device gain", "The device's gain at the tone, as read.")
 _HEARD = ("heard", "Input heard no signal", "An input played to read no signal.")
 _RATINGS = ("ratings", "Within the parts' ratings", "The output against the ratings of the parts named.")
-_STEP = ("step", "Recipe step", "How this run was taken within its recipe.")
+_STEP = ("step", "Sequence step", "How this run was taken within its sequence.")
 _MAINS = ("mains", "Mains hum", "The tone near the mains, or hum at another mains frequency.")
 _BAND = ("band", "Band cut short", "The band asked for reaches past what this rate reads.")
 _OOB = ("oob", "Energy above the band", "A tone or noise far above the audio band at the input.")
@@ -1223,7 +1223,7 @@ REASONS = {
     "no-sent-level": _r("missing", "level sent unknown", "The level the added harmonic was sent at is not known.",
                         "The level the harmonic was sent at is not known."),
     "no-reference": _r("missing", "no maker's figure", "Rated full-scale output was not given.", "",
-                       "Give the maker's full-scale output on the DAC page."),
+                       "Give Rated full-scale output on the DAC page."),
     "no-l2-now": _r("missing", "no level this run", "This run has no full-scale output to hold against earlier runs.",
                     "This run gives no full-level output to hold against the earlier run's."),
     "no-tone-sent": _r("missing", "no tone sent", "No tone was sent on this channel.", "No tone was sent on this channel."),
