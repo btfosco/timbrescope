@@ -331,7 +331,7 @@ def test_an_output_left_silent_has_no_distortion_snr_or_gain_on_its_input():
         assert R[k] is None, k
     assert R["harmonics"] == [] and R["level"] is not None
     rows = {row[0]: row for row in readings_rows("gen", r)}
-    assert rows["THD+N"][2] == "—" and rows["SNR"][2] == "—" and rows["Level"][2] != "—"
+    assert rows["THD+N"][2] == "—" and rows["SNR"][2] == "—" and rows["RMS level"][2] != "—"
 
 
 def test_a_signal_that_is_not_one_steady_tone_gets_no_reading_against_one():
@@ -390,7 +390,7 @@ def test_a_noise_that_did_not_come_back_is_said():
         warn = [c["text"] for c in r["checks"] if c["level"] == "warn"]
         assert len(warn) == 1 and warn[0].startswith("IN R: little of the noise played came back") and "dBV" in warn[0], warn
         rows = {row[0]: row[1:] for row in readings_rows("gen", r)}
-        assert rows["Level"][1].endswith("(little of the noise played)") and "little" not in rows["Level"][0]
+        assert rows["RMS level"][1].endswith("(little of the noise played)") and "little" not in rows["RMS level"][0]
         assert rows["THD+N"] == ["— (no tone in this signal)"] * 2 and rows["SNR"] == ["— (no tone in this signal)"] * 2
     # both leads in: nothing said
     _, r, _ = play(bench(), signal="White noise", level=-20.0)

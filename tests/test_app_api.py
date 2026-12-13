@@ -197,7 +197,7 @@ def test_readings_overlays_selftest_and_quit(app):
     with pytest.raises(ClientError):
         c.spectrum("thd", 1100, 900)
     rows = c.readings("thd")
-    assert rows["runId"] == j2["runIds"][0] and [r[0] for r in rows["rows"]][:2] == ["Level", "Fundamental"]
+    assert rows["runId"] == j2["runIds"][0] and [r[0] for r in rows["rows"]][:2] == ["RMS level", "Fundamental"]
     assert rows["rows"][0][1].endswith("dBV") and rows["verdict"]["metric"] == "THD+N"
     c.set(thd={"win": "Flat top"})
     again = c.run_results(first)

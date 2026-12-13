@@ -1024,7 +1024,7 @@ def test_listening_to_noise_alone_finds_no_signal(n, avg, fund):
     assert any(k["level"] == "warn" and k["text"].startswith("No tone stands clear of the noise") for k in r["checks"])
     from app import headline as H, readings as RD
     rows = {row[0]: row[1:] for row in RD.readings_rows("thd", r, s["thd"])}
-    assert all(rows[k] == ["— (no signal found)"] * 2 for k in ("Fundamental", "THD", "THD+N", "SNR")) and rows["Level"][0] != "—"
+    assert all(rows[k] == ["— (no signal found)"] * 2 for k in ("Fundamental", "THD", "THD+N", "SNR")) and rows["RMS level"][0] != "—"
     assert H.headline("thd", r)["text"] == "No signal found."
 
 

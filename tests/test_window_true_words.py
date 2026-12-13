@@ -52,7 +52,7 @@ def test_dbr_against_the_left_level_reads_the_left_channel_at_0_dbr_whatever_ext
     c.set(thd={"units": "dBr", "dbrRef": "Left level", "extGain": 20})
     r = c.results("thd")
     t = tiles(tmp, c, ctl, "thd", r)
-    assert t["Level"][0][0].startswith("L 0.000 dBr"), t["Level"]
+    assert t["RMS level"][0][0].startswith("L 0.000 dBr"), t["RMS level"]
     off = run(tmp, c, ctl, "return [QA.unitOff({units: 'dBr', dbrRef: 'Left level', extGain: 20}, {channels: {L: {level: 3}}}, 'thd'),"
                            " QA.unitOff({units: 'dBr', dbrRef: 'Typed', dbrVal: 3, extGain: 20}, {channels: {L: {level: 3}}}, 'thd')];")
     assert off == [-3, -23]                              # a typed reference keeps what it did
