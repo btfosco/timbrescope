@@ -126,6 +126,7 @@ def _where(group: str, key: str) -> str:
 def change_refusal(group: str, key: str) -> Optional[Refused]:
     """Why `group.key` can't be given a new value for a re-analysis, or None when it can (a field of the analysis or
     view kind, or one of the dac group's analysis fields) [design F10 step 1, 2]."""
+    key = ST.renamed_key(group, key)                      # (dac.readS: an earlier version's key for dac.acquisitionS)
     f = (ST.SCHEMA.get(group) or {}).get(key)
     if f is None:
         return Refused("no_such_setting", f"{_where(group, key)}: there is no such setting.")
@@ -199,6 +200,7 @@ def check_changes(settings: dict, changes: Optional[dict]) -> Tuple[dict, List[d
         raise Refused("bad_request", "settings is {group: {key: value}}, such as {\"thd\": {\"win\": \"Hann\"}}.")
     out = copy.deepcopy(settings)
     changed: List[dict] = []
+    changes = ST.renamed_keys(changes)                    # (a key of an earlier version, dac.readS, under its name now)
     for group, kv in changes.items():
         for key, value in kv.items():
             why = change_refusal(group, key)

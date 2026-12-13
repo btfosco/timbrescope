@@ -381,6 +381,8 @@ def _dac_source_words(r: dict) -> Optional[str]:
     dev = d.get("device") if isinstance(d.get("device"), dict) else {}
     route = TM.choice_label("dac", "source", d.get("route")) if d.get("route") else ""     # (the route as the window names it)
     name = str(dev.get("name") or "")
+    if name and name.lower() == str(d.get("route") or "").lower():
+        name = ""                                     # (the file route's own device, "Test files": the route says it)
     return (route + (f", {name}" if name else "")) or None
 
 

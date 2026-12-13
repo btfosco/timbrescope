@@ -142,3 +142,25 @@ def test_an_old_capture_recalculated_on_its_own_keeps_its_acquisition():
     rec = {"appVersion": "0.22.0", "settings": {"dac": {"readS": 6.0}}}
     s, assumed = RA.own_settings(rec)
     assert s["dac"]["acquisitionS"] == 6.0 and not any("acquisitionS" in a["setting"] for a in assumed)
+
+
+def test_an_old_key_in_a_recalculation_override_is_refused_as_a_capture_setting_not_as_unknown():
+    from app import reanalyse as RA
+    why = RA.change_refusal("dac", "readS")
+    assert why is not None and why.code == "capture_setting", why
+    assert RA.change_refusal("dac", "noSuchKey").code == "no_such_setting"
+
+
+def test_a_draft_that_is_not_sound_is_checked_under_today_s_keys(tmp_path):
+    ctl = _ctl(tmp_path)
+    draft = {"name": "Odd", "steps": [{"meas": "dac", "settings": {"dac": {"readS": 2.5}}}, {"meas": "nope"}]}   # (not sound)
+    out = ctl.check_recipe(draft)
+    assert out["problem"] is not None
+    got = [(c["key"], c["value"]) for c in out["changes"]["fromDefaults"]]
+    assert ("acquisitionS", 2.5) in got and not any(k == "readS" for k, _ in got), got
+
+
+def test_the_file_route_s_own_device_is_not_said_twice_and_a_real_device_keeps_its_name():
+    from app import readings as RD
+    assert RD._dac_source_words({"dac": {"route": "Test files", "device": {"name": "Test files"}}}) == "File playback"
+    assert RD._dac_source_words({"dac": {"route": "Audio device", "device": {"name": "Test files"}}}) == "Audio device, Test files"

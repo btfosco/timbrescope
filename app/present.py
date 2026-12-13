@@ -430,7 +430,7 @@ def public(text: str) -> str:
 # The rows of a run's record that hold a person's own words or a name the system gave (a device's, a player's, the
 # computer's, what the DAC shows, what was typed of it): their words are never put through the list above, so that
 # "fw (5.1.3)" or "macOS (15.2)" stays as it was written. The window holds the same list (P.TYPED_ROWS).
-TYPED_ROWS = ("Device", "The device's identifier", "Player, as the user names it", "The DAC's supply", "The computer",
+TYPED_ROWS = ("Device", "The device's identifier", "Playback mode", "The DAC's supply", "The computer",
               "System version", "The device's connection", "Rate the DAC shows", "Format the DAC shows", "Volume as set",
               "What the DAC shows and how it is set", "What the DAC shows and how it is set (the DAC's settings)",
               "Volume as set (the DAC's settings)", "Answers", "The DAC's settings")

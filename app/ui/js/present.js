@@ -183,7 +183,7 @@
   // the same list): taken out only where no word says what the number is, so a version alone in brackets ("(1.0.0)") or a
   // figure ("(2.83)") is never taken out of the words
   // the rows of a run's record that hold a person's own words or a name the system gave (present.TYPED_ROWS, the same)
-  P.TYPED_ROWS = ["Device", "The device's identifier", "Player, as the user names it", "The DAC's supply", "The computer",
+  P.TYPED_ROWS = ["Device", "The device's identifier", "Playback mode", "The DAC's supply", "The computer",
     'System version', "The device's connection", 'Rate the DAC shows', 'Format the DAC shows', 'Volume as set',
     'What the DAC shows and how it is set', "What the DAC shows and how it is set (the DAC's settings)",
     "Volume as set (the DAC's settings)", 'Answers', "The DAC's settings"];

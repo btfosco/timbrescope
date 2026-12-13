@@ -543,14 +543,22 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   `dac.acquisitionS` is used and the note says `dac.readS` was not); `POST /settings/defaults` and
   `POST /settings/revert` take it as a key; a preset, a setup file (`POST /setup`), a template, a sequence file, a
   project, a run's record and a kept capture recalculated on its own (`python -m app.reanalyse`) that hold `readS` are read as
-  `acquisitionS`. `GET /settings`, `GET /schema`, presets as listed and everything the app writes carry the new key. A
-  project written by an earlier version is saved with the new key the next time it is saved or closed; the presets
-  file when the presets are next saved; a run's record and a test-file manifest are never rewritten (a manifest's own
-  top-level `readS`, the files' design length, keeps that name). A script written for 0.22.0 keeps working.
+  `acquisitionS` (so are an override for `python -m app.reanalyse --set` and a draft sent to `POST /recipes/check`). What
+  a script must change: replies carry the new key only (`GET /settings`, `GET /schema`, `/state`, a run's record as
+  listed, presets as listed), so a script that READS `dac.readS` from a reply must read `dac.acquisitionS`; a script that
+  sends a whole group it read back with `readS` added gets the `acquisitionS` it read, as where both keys are sent the
+  new one wins. Newly saved settings carry the new key: a project written by an earlier version is saved with it the
+  next time it is saved or closed, the presets file when the presets are next saved. Records an earlier version kept
+  are not rewritten: a run's record, a test-file manifest (its own top-level `readS`, the files' design length, keeps
+  that name) and sequence files moved from an earlier version's single list may keep `readS`, and are read as before.
   Since 0.23.0 the window's names follow the industry's terms (docs/terminology.md): a setting's `label` in the
   schema, and the words of what a run's presentation and its CSV show, may differ from 0.22.0's; no other key,
-  value or choice a program sends or reads has changed (a choice keeps its stored value, `Triangular`, `468`,
-  `Outside source`, whatever the window shows it as). A run's CSV says the same: its details name settings by their new
+  stored value or choice a program sends has changed (a choice keeps its stored value, `Triangular`, `468`,
+  `Outside source`, whatever the window shows it as). What a program reads that did change is text: the words below,
+  a DAC run's record as the window and its readings show it (row labels by the window's names, such as Playback mode,
+  and a stored player or route shown by its name: `Automatic` and `Manual` for `This computer` and `I play them`, `File
+  playback` for `Test files`; a real device's name always as it gave it), and the built-in sequences' step names
+  (`IMD at {level}`, was `Intermodulation at {level}`). A run's CSV says the same: its details name settings by their new
   names (`generator level dBV`, `generator level dBV (equivalent sine)`, `probe / preamp gain L / R dB`, `SNR reference
   level`, `Sweep length`, `FFT size`, "less the … dB DUT gain (input-referred)"), a weighting by its name (`ITU-R 468`,
   `CCIR-ARM`, `Inverse RIAA`) and a DAC run's route by its name (`File playback` for `Test files`, `Generator` for
@@ -558,7 +566,8 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   as the window names them: a run's CSV line `run` names its page by its new title,
   `Data logging`, `IMD` or `CMRR`; recipes are called sequences and saved setups presets in
   messages, log lines ("Sequence started: …") and the report, while the API keeps its paths and keys (`/recipes`,
-  `recipe`, `recipeRun`, `/presets`, the CSV header's `recipe` lines) and its page id `recipes`. A setting a
+  `recipe`, `recipeRun`, `/presets`, the CSV header's `recipe` lines and the series summary's `recipe run` column) and
+  its page id `recipes`. A setting a
   sequence's step set says "Set by the sequence “…”, step n" in `changes` (it said recipe).
   Settings may be changed while a job runs: each measurement takes the settings as they stand when it starts. While a
   sequence runs, though, what its run was checked against before anything played stays as it stood: the Project page's
@@ -2225,7 +2234,7 @@ long enough for every reading taken from one play of it with the wait before eac
 `settleS`; one written while `dac.player` is `I play them` has no wait. A file whose header isn't read is
 taken as the one asked for, by the manifest's order, and its part says so (`namedBy` `"user"`, `namedByWords`). `manifest.json` beside them, as the answer gives it:
 `{version, made, header: {pilotHz, pilotDbfs, pilotS, tonesHz, symbolS, symbols, idleS, rampS, numberBits, checkBits,
-seconds}, acquisitionS, files: [{number, name, path, digest, framesDigest, fileDigest, spec, seconds, fileSeconds, format,
+seconds}, readS, files: [{number, name, path, digest, framesDigest, fileDigest, spec, seconds, fileSeconds, format,
 container, rate, bits, signalBits, frames, headerFrames, signalAt, signalFrames, asSent, notes, closingPilotAt?,
 settleS?}]}` (`closingPilotAt` only in a file that has a closing pilot, `settleS` only in one written for a wait to
 settle), and the answer adds

@@ -3759,6 +3759,10 @@ class Controller:
             clean = RC.check(recipe)
         except RC.RecipeError as e:
             out["problem"] = {"step": e.step, "field": e.field, "message": str(e)}
+        if clean is None and isinstance(recipe, dict) and isinstance(recipe.get("steps"), list):
+            # (a draft that isn't sound is still compared and bound under today's keys: dac.readS read as dac.acquisitionS)
+            recipe = dict(recipe, steps=[dict(st, settings=ST.renamed_keys(st["settings"])) if isinstance(st, dict) and isinstance(st.get("settings"), dict)
+                                         else st for st in recipe["steps"]])
         work = clean if clean is not None else recipe
         try:
             out["problems"] = RC.problems(work)

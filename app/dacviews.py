@@ -713,7 +713,8 @@ def _record_rows(res: Optional[dict], levels: _Levels) -> List[List[str]]:
     dev = _first(d.get("device"), rec.get("device"))
     dev_d = dev if isinstance(dev, dict) else {}
     devname = _first(dev_d.get("name"), dev_d.get("id")) if dev_d else dev
-    row("Device", _plain_value(TM.choice_label("dac", "source", devname) if isinstance(devname, str) else devname))   # ("Test files": its name)
+    # (a real device's name as it gave it; the file route's own stand-in, "Test files", by the route's name)
+    row("Device", _plain_value(TM.choice_label("dac", "source", devname) if isinstance(devname, str) and devname.lower() == route.lower() else devname))
     if dev_d.get("id") and dev_d.get("name"):
         row("The device's identifier", _plain_value(dev_d["id"]))
 
@@ -1039,7 +1040,7 @@ def _record_rows(res: Optional[dict], levels: _Levels) -> List[List[str]]:
     row("Sole use of the device", None if sole is None else ("held" if sole else "not held"),
         "not known on this route" if route.lower().startswith("test files") else NOT_RECORDED)
     if pb.get("player") or route.lower().startswith("test files"):
-        row("Player, as the user names it", _flat(TM.choice_label("dac", "player", pb["player"]) if isinstance(pb.get("player"), str) else pb.get("player")), "not named")
+        row("Playback mode", _flat(TM.choice_label("dac", "player", pb["player"]) if isinstance(pb.get("player"), str) else pb.get("player")), "not named")
     rest("Playback", pb, ("system", "device", "transport", "soleUse", "player"))
 
     # the DAC's settings as described [design 11.1, 6.3] (what it shows and its volume are the answers above)

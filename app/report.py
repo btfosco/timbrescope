@@ -869,7 +869,7 @@ def _write_series_csv(path: Path, tables: List[tuple]) -> None:
                 w.writerow([row["step"], row["name"], row["figure"]] + [v for cell in row["cells"] for v in (cell["text"], cell["grade"], cell["runId"] or "")],
                            typed=(row["name"],))
             w.writerow([])
-            w.writerow(["round", "level", "sequence run", "outcome"])
+            w.writerow(["round", "level", "recipe run", "outcome"])          # (a column a program reads: its name kept)
             for c in t["rounds"]:
                 w.writerow([c["round"], c["level"], c["id"], c["outcome"]])
             if t["notes"]:
