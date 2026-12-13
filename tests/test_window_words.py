@@ -1343,7 +1343,7 @@ def test_a_person_s_own_words_pass_through_the_window_untouched(tmp_path):
         ctl.connect()
         ctl.new_project("Bench " + TYPED, {"dut": "device", "device": "Amp " + TYPED})
         ctl.patch_settings({"dac": {"source": "Audio device", "shows": "Now " + TYPED}, "gen": {"signal": "File", "file": "take " + TYPED + ".wav"}})
-        ctl.save_recipe({"name": "Sequence " + TYPED, "device": "amp", "steps": [{"name": "Step " + TYPED, "meas": "thd"}]})
+        ctl.save_recipe({"name": "Recipe " + TYPED, "device": "amp", "steps": [{"name": "Step " + TYPED, "meas": "thd"}]})
         rid = ctl.session.add_run("dac", chk["settings"], E.Raw("dac", 48000, {}), chk["results"], chk.get("verdict"))["id"]
         ctl.set_run_name(rid, "Run " + TYPED)
         ctl.set_note(rid, "Note " + TYPED)

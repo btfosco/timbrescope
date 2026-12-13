@@ -554,7 +554,12 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   names (`generator level dBV`, `generator level dBV (equivalent sine)`, `probe / preamp gain L / R dB`, `SNR reference
   level`, `Sweep length`, `FFT size`, "less the … dB DUT gain (input-referred)"), a weighting by its name (`ITU-R 468`,
   `CCIR-ARM`, `Inverse RIAA`) and a DAC run's route by its name (`File playback` for `Test files`, `Generator` for
-  `Analyzer outputs`); its numbers and the columns' order are unchanged.
+  `Analyzer outputs`); its numbers and the columns' order are unchanged. Pages and words a person reads are named
+  as the window names them: a run's CSV line `run` names its page by its new title,
+  `Data logging`, `IMD` or `CMRR`; recipes are called sequences and saved setups presets in
+  messages, log lines ("Sequence started: …") and the report, while the API keeps its paths and keys (`/recipes`,
+  `recipe`, `recipeRun`, `/presets`, the CSV header's `recipe` lines) and its page id `recipes`. A setting a
+  sequence's step set says "Set by the sequence “…”, step n" in `changes` (it said recipe).
   Settings may be changed while a job runs: each measurement takes the settings as they stand when it starts. While a
   sequence runs, though, what its run was checked against before anything played stays as it stood: the Project page's
   rated output, its unit, the load the rating is into, the load on the device's output and what's connected
