@@ -2060,7 +2060,7 @@
       await QA.post('/api/v1/selftest/reads', { hold: true });
       try {
         QA.actions['present-mode']({ dataset: { v: 'analysed again' } });
-        said = (await until('being analysed again, said in place', () => $('#tiles .cards-bar .mode-busy') && /being analysed again/.test(line()) ? $('#tiles .cards-bar') : null, 10000)).textContent;
+        said = (await until('being recalculated, said in place', () => $('#tiles .cards-bar .mode-busy') && /being recalculated/.test(line()) ? $('#tiles .cards-bar') : null, 10000)).textContent;
         for (let i = 0; i < 5; i++) { const t0 = performance.now(); await QA.get('/api/v1/state'); worst = Math.max(worst, performance.now() - t0); await sleep(100); }
         const t1 = performance.now();
         await nav('noise');

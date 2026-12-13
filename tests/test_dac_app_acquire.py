@@ -722,7 +722,7 @@ def test_trend_readings_span_the_duration_asked():
     s["trend"].update(duration=8000.0, every=0)
     with pytest.raises(E.MeasureError) as e:
         DS.plans("trend", s)
-    assert "7140 s" in str(e.value) and "Shorten Run for" in str(e.value)
+    assert "7140 s" in str(e.value) and "Shorten Measurement duration" in str(e.value)
 
 
 def test_a_dsd_run_of_a_key_with_no_dsd_form_is_not_built():

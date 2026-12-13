@@ -83,6 +83,26 @@
    "file": "docs/api.md",
    "text": "the window says \"Not graded\" where the verdict would stand",
    "reason": "a figure the limits could not judge while they are on (a channel whose range straddles the limit): another state than limit checking disabled, shown as it was; its name is on the owner's list of names not yet decided"
+  },
+  {
+   "file": "README.md",
+   "text": "of Intermodulation, Maximum output, Readings over time, Switching transients",
+   "reason": "history: what an earlier version or a dated bench run did, in the words of the time (the owner's decision for the closing round)"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "at once, as measured, during \"Analyse again now\"",
+   "reason": "history: what an earlier version or a dated bench run did, in the words of the time (the owner's decision for the closing round)"
+  },
+  {
+   "file": "app/present_analog.py",
+   "text": "Common-mode rejection ratio",
+   "reason": "the quantity the CMRR measurement reads, spelled out (the card's own name, part 2's), not the page's title"
+  },
+  {
+   "file": "app/ui/help.json",
+   "text": "Common-mode rejection ratio",
+   "reason": "the quantity the CMRR measurement reads, spelled out (the card's own name, part 2's), not the page's title"
   }
  ],
  "terms": [

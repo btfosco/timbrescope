@@ -232,6 +232,8 @@ window.QA = (() => {
   // the Stepped frequency sweep listens to an external source: tvf.source says so and the route is the analyzer's (a
   // digital Signal source plays the tones from the DAC whatever tvf.source holds, as the engine runs it)
   QA.tvfListens = (S) => !!S && !!S.tvf && S.tvf.source === 'Outside source' && !QA.dacRun('tvf', S);
+  // a run's analysis mode as a person reads it: the stored value "analysed again" is said "recalculated"
+  QA.modeWords = (mode) => (mode === 'analysed again' ? 'recalculated' : mode);
   QA.isGeneric = (r) => !!r && r.generic === 'dac';     // a digital run's generic result (its own tiles and views)
   // dac.model.WORDS: a path check ends in one of these four, exactly [design 6, 12.7]; nothing says "passed"
   // [design 0, rule 2]

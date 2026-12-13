@@ -285,7 +285,7 @@ def test_a_run_s_csv_a_file_the_app_made_and_the_preferences_over_http(app):
         made = c.report("csv", run_ids=[rid])["files"][0]
         same = lambda t: [x for x in t.splitlines()[1:] if not x.startswith("analysis,")]      # noqa: E731  (its minute may differ)
         assert same(c.download(made, out=str(tmp / "copy.csv")).decode("utf-8")) == same(text)
-    assert [x for x in text.splitlines() if x.startswith("analysis,")][0].startswith('analysis,"Analysed again on ')
+    assert [x for x in text.splitlines() if x.startswith("analysis,")][0].startswith('analysis,"Recalculated on ')
     assert 'analysis,"As measured: ' in c.run_csv(rid, analysis="measured")
     assert c.set_prefs(openLastAtStart=True)["openLastAtStart"] is True and c.projects()["prefs"]["openLastAtStart"] is True
     here = c.project()["path"]
@@ -830,7 +830,7 @@ def test_runs_side_by_side_are_analysed_as_the_page_is_set_unless_asked_as_measu
     c.overlays("noise", [first])
     t = c.compare("noise")
     assert [r["id"] for r in t["runs"]] == [first, second] and t["analysis"] == "now"
-    assert t["analysisWords"].startswith("Analysed again on ") and t["differs"] == [] and all(r["note"] is None for r in t["runs"])
+    assert t["analysisWords"].startswith("Recalculated on ") and t["differs"] == [] and all(r["note"] is None for r in t["runs"])
     cells = next(r for r in t["rows"] if r["reading"] == "Noise (band, weighting)")["L"]
     a, b = (float(x.split()[0]) for x in cells)
     assert abs(a - b) < 0.3                                              # the same noise, analysed alike
@@ -842,7 +842,7 @@ def test_runs_side_by_side_are_analysed_as_the_page_is_set_unless_asked_as_measu
     assert b2 - a2 < -2.0 and m["analysis"] == "measured" and "Weighting" in m["differs"]
     assert m["analysisWords"].startswith("As measured") and "Weighting differs between the runs" in m["analysisWords"]
     text = c.compare("noise", csv=True)
-    assert text.splitlines()[0].startswith('analysis,"Analysed again on ') and text.splitlines()[1].startswith("reading,")
+    assert text.splitlines()[0].startswith('analysis,"Recalculated on ') and text.splitlines()[1].startswith("reading,")
     assert "Weighting differs" in c.compare("noise", csv=True, analysis="measured").splitlines()[0]
     saved = c.save_compare("noise", analysis="measured")
     assert saved["analysis"] == "measured" and Path(saved["path"]).read_text(encoding="utf-8").startswith('analysis,"As measured')

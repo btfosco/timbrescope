@@ -3739,7 +3739,7 @@ class Controller:
         relative values in words with what they work out at now (`steps`), and its words at `levels` (`text`). Needs
         no project and no analyzer."""
         if not isinstance(recipe, dict):
-            raise ApiError(400, "bad_request", "sequence is the sequence to check: {recipe: {...}, original?, editing?, levels?}")
+            raise ApiError(400, "bad_request", "recipe is the sequence to check: {recipe: {...}, original?, editing?, levels?}")
         if editing is not None and not isinstance(editing, str):
             raise ApiError(400, "bad_request", "editing is the id of the sequence being edited, as text, or left out")
         out: dict = {"ok": False, "problem": None, "problems": [], "id": "", "file": "", "clash": None, "changes": None,
@@ -4847,16 +4847,16 @@ class Controller:
             src = self._left_words(by, r, series) or ", as the page stands"
         label = ST.SCHEMA["session"]["kind"].label
         if not at_gen:
-            return (f"Generator EQ is “{g['emph']}”{src}, while the level is set at the device's output (Level control "
-                    f"is “{drive}”): the inverse RIAA curve plays up to about 20 dB above that level at the top of the band, "
-                    "which only a phono stage's playback curve takes off again. Set Generator EQ to None in the step; "
+            return (f"Generator EQ is “{TM.choice_label(m, 'emph', g['emph'])}”{src}, while the level is set at the device's output (Level control "
+                    f"is “{TM.choice_label(m, 'drive', drive)}”): the inverse RIAA curve plays up to about 20 dB above that level at the top of the band, "
+                    "which only a phono stage's playback curve takes off again. Set Generator EQ to Flat in the step; "
                     f"for a phono stage, say so on the Project page ({label}).")
         told = (f"and the Project page says the device is not one ({label} “{named}”)" if kind is not None else
                 f"and nothing says the device is one (the Project page's {label} names no kind of device, and the sequence "
                 "isn't for a phono stage)")
-        return (f"Generator EQ is “{g['emph']}”{src}, while the level is the sequence's, at the generator: the inverse "
+        return (f"Generator EQ is “{TM.choice_label(m, 'emph', g['emph'])}”{src}, while the level is the sequence's, at the generator: the inverse "
                 "RIAA curve plays up to about 20 dB above it at the top of the band, which only a phono stage's playback "
-                f"curve takes off again, {told}. Set Generator EQ to None in the step; for a phono stage, say so on "
+                f"curve takes off again, {told}. Set Generator EQ to Flat in the step; for a phono stage, say so on "
                 f"the Project page ({label}).")
 
     def _kind_device(self, kind: Any) -> Tuple[Optional[str], str]:
@@ -9113,7 +9113,7 @@ class Controller:
                 # the request says
                 raise ApiError(409, "dac_source_set", "The Signal source is "
                                f"{TM.choice_label('dac', 'source', cs['dac']['source'])}: the analyzer's outputs are not to play. The "
-                               "characterisation's loopback, swap and wait after a rate change, and the baseline, play "
+                               "characterisation's loopback, swap and sample-rate settling time, and the baseline, play "
                                "from them: choose Generator under Signal source first, or tick "
                                "only the shorted inputs and the polarity.")
             if confirm is None:
@@ -9656,7 +9656,7 @@ class Controller:
                          "ticked": not (unb or {}).get("polarityKnown"),
                          "beside": "Needs a 1.5 V dry cell to hand. Checked once: DAC polarity readings are then "
                                    "absolute, not relative to an unverified input."},
-                        {"key": "rate-wait", "label": "The wait after a rate change", "enabled": not blocked, "ticked": False,
+                        {"key": "rate-wait", "label": "Sample-rate settling time", "enabled": not blocked, "ticked": False,
                          "beside": "A few minutes: times how long readings take to come right after each change of "
                                    "capture rate, so DAC runs wait no longer than they need."}],
                     # how loud this run may play, chosen here (0 dBV unless another is chosen): the louder points follow
@@ -11632,7 +11632,7 @@ class Controller:
             except ApiError as e:                      # its recording unreadable, or an analysis that fails now: as made, saying why
                 if e.code == "project_changed":
                     raise
-                rec["analysis"] = as_measured_words(rec.get("created"), f"it couldn't be analysed again: {e.message}")
+                rec["analysis"] = as_measured_words(rec.get("created"), f"it couldn't be recalculated: {e.message}")
                 try:                                   # (as the window shows a run as measured: graded with today's limits
                     got = self.run_results(rid, "measured")       # where they have changed since)
                     if not got.get("noResults"):
@@ -11664,7 +11664,7 @@ class Controller:
         released (app.reads, "overlay"): the request waits for it, and a newer analysis of the same run asked meanwhile
         (the settings changed) answers in its place."""
         if analysis not in ("now", "measured"):
-            raise ApiError(400, "bad_analysis", 'analysis is "now" (analysed again) or "measured" (as it was made).')
+            raise ApiError(400, "bad_analysis", 'analysis is "now" (recalculated) or "measured" (as it was made).')
         outer = self.lock._is_owned()
         end = time.monotonic() + self.READ_WAIT_S        # (one limit for the whole request)
         while True:
@@ -12478,7 +12478,7 @@ class Controller:
             raise ApiError(404, "bad_measurement", f"No measurement {m!r}.")
         name = " ".join(str(name or "").split())[:60]
         if not name:
-            raise ApiError(400, "bad_request", "A setup needs a name.")
+            raise ApiError(400, "bad_request", "A preset needs a name.")
         with self.lock:
             src = self.settings
             if settings is not None:
@@ -12494,7 +12494,7 @@ class Controller:
             saved = self.store.presets()
             many = saved.setdefault(m, {})
             if name not in many and len(many) >= 40:
-                raise ApiError(409, "too_many", f"{ST.TITLES[m]} has 40 setups already: delete one first.")
+                raise ApiError(409, "too_many", f"{ST.TITLES[m]} has 40 presets already: delete one first.")
             many[name] = {"made": _now(), "settings": {k: copy.deepcopy(src[m][k]) for k in ST.SCHEMA[m] if k in src[m]},
                           "limit": src["limits"].get(m) if m in ST.SCHEMA["limits"] else None}
             self.store.save_presets(saved)
@@ -12506,8 +12506,8 @@ class Controller:
         with self.lock:
             p = (self.store.presets().get(m) or {}).get(str(name)) if m in ST.MEASUREMENTS else None
             if p is None:
-                raise ApiError(404, "no_preset", f"No setup {name!r} for {ST.TITLES.get(m, m)}.")
-            self._need_project("apply a setup")
+                raise ApiError(404, "no_preset", f"No preset {name!r} for {ST.TITLES.get(m, m)}.")
+            self._need_project("apply a preset")
             ignored = [f"{m}.{k}" for k in p.get("settings", {}) if k not in ST.SCHEMA[m]]
             grp = {k: v for k, v in (p.get("settings") or {}).items() if k in ST.SCHEMA[m]}
             try:
@@ -12539,7 +12539,7 @@ class Controller:
         with self.lock:
             saved = self.store.presets()
             if m not in ST.MEASUREMENTS or str(name) not in (saved.get(m) or {}):
-                raise ApiError(404, "no_preset", f"No setup {name!r} for {ST.TITLES.get(m, m)}.")
+                raise ApiError(404, "no_preset", f"No preset {name!r} for {ST.TITLES.get(m, m)}.")
             del saved[m][str(name)]
             self.store.save_presets(saved)
             self._bump()
@@ -12600,7 +12600,7 @@ class Controller:
                 except ApiError as e:                  # its recording unreadable, or an analysis that fails now: as made, saying why
                     if e.code in ("still_reading", "held_for_measurement"):
                         raise                          # (the window's form: the table is asked again once the reads end)
-                    notes[rec["id"]] = as_measured_words(rec.get("created"), f"it couldn't be analysed again: {e.message}")
+                    notes[rec["id"]] = as_measured_words(rec.get("created"), f"it couldn't be recalculated: {e.message}")
             words = as_now_words(made)
             differs: List[str] = []
         else:

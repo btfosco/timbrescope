@@ -199,7 +199,7 @@ def prose_sources() -> List[Tuple[str, str]]:
         if e and isinstance(e[0], str):
             out.append(("app/ui/help.json explain", e[0]))
     for f in sorted((ROOT / "docs").glob("*.md")):
-        if f.name in ("changes.md", "terminology.md", "backlog.md"):
+        if f.name in ("changes.md", "terminology.md", "backlog.md", "bench-log.md"):      # (history: the words of the time)
             continue
         for i, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
             out.append((f"docs/{f.name}:{i}", line))

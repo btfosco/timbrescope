@@ -821,7 +821,7 @@ def test_the_series_table_says_where_a_step_ran_and_why_it_didn_t(tmp_path):
     rounds[0]["steps"][1]["graded"] = False
     noise = dict(records[("q0001", 1)], verdict=None)
     t3 = RP._series_table({"rounds": rounds[:1]}, {**records, ("q0001", 1): noise}, 3.0)
-    assert (t3["rows"][1]["cells"][0]["text"], t3["rows"][1]["cells"][0]["grade"]) == ("−90.0 dB", "not graded")   # the figure its limit would grade
+    assert (t3["rows"][1]["cells"][0]["text"], t3["rows"][1]["cells"][0]["grade"]) == ("−90.0 dB", "Limit checking disabled")   # the figure its limit would grade
     # graded, but nothing its limit could read (an IMD under the noise): its figure, and no grade; no limit at all: said
     imd = {"id": "r0009", "meas": "imd", "verdict": None, "settings": {"limits": {"imd": -30.0}}, "recipe": {"run": "q0001", "step": 1},
            "results": {"channels": {"L": {"imd": None}}, "channelsPlayed": "L", "summary": "SMPTE IMD below the noise (< 0.000281 %)"}}
@@ -952,10 +952,10 @@ def test_a_report_gives_its_runs_as_the_window_shows_them_or_as_measured_and_say
     g = res["grades"][0]
     assert g["grade"] == "fail" and g["limit"] == -150.0 and g["values"] == shown["verdict"]["values"]
     text = " ".join(t[2] for p in got for t in p[0])
-    assert "FAIL" in text and "PASS" not in text and "analysed again" in text       # the run line, as the window's
-    assert "Analysed again on " in text and "as the window shows it" in text
+    assert "FAIL" in text and "PASS" not in text and "recalculated" in text       # the run line, as the window's
+    assert "Recalculated on " in text and "as the window shows it" in text
     rows = dict((r[0], r[1]) for r in csv.reader(open(next(f for f in res["files"] if f.endswith(".csv")), encoding="utf-8")) if len(r) > 1)
-    assert rows["analysis"].startswith("Analysed again on ") and rows["band"] == "20-80k, 20 Hz to 21.6 kHz" and rows["weighting"] == "A"   # the band as read: cut at 48 kHz
+    assert rows["analysis"].startswith("Recalculated on ") and rows["band"] == "20-80k, 20 Hz to 21.6 kHz" and rows["weighting"] == "A"   # the band as read: cut at 48 kHz
     # as measured: the figures, verdict, settings and view of the time, and it says so
     res, got = pages(monkeypatch, ctl, "both", scope="shown", analysis="measured")
     assert res["analysis"] == "measured" and res["views"] == {rid: ["spectrum"]}

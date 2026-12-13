@@ -187,7 +187,8 @@ class Page:
         elif dut == "device" and sess.get("device"):
             parts.append(sess["device"])
         if self.p:
-            parts.append(rec.get("_mode") or (self.p.get("mode") or {}).get("analysis") or "as measured")
+            mode = rec.get("_mode") or (self.p.get("mode") or {}).get("analysis") or "as measured"
+            parts.append("recalculated" if mode == "analysed again" else mode)     # (the stored value, as a person reads it)
             if _older(self.p.get("appVersion")):
                 parts.append("saved by version " + _s(self.p.get("appVersion")))
         wiring = _wiring(st)

@@ -1426,7 +1426,7 @@ CARD_TOPICS = {
                   "where."),
     "card_imp_series": ("As a series circuit at 1 kHz", "The part at 1 kHz as a resistance in series with an inductance or a "
                         "capacitance. A reactance within its own noise is named neither: a bound it lies below."),
-    "card_cmrr": ("CMRR", "How much less comes out for the same voltage on both legs than across them: the "
+    "card_cmrr": ("Common-mode rejection ratio", "How much less comes out for the same voltage on both legs than across them: the "
                   "lowest across the sweep, and at the mains, 1 kHz and 10 kHz, read between the tones either side. Where "
                   "nothing came through clear of the floor, or the hum was in the reading, the figure is a bound."),
     "card_cmrr_counted": ("The common-mode pass", "How many tones came through clear of the floor in the common-mode pass; the others are bounds. "

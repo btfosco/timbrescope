@@ -528,7 +528,7 @@ def test_a_report_of_the_run_on_show_as_the_window_shows_it_uses_its_stored_read
     r = make_report(ctl, "csv", [rid], analysis="now")
     assert r["grades"] and r["grades"][0]["runId"] == rid and r["grades"][0]["grade"] == "fail"
     text = Path(r["files"][0]).read_text(encoding="utf-8")
-    assert "As measured" in text and "graded again" in text and "Analysed again" not in text
+    assert "As measured" in text and "graded again" in text and "Recalculated" not in text
 
 
 def test_a_report_under_today_s_settings_never_takes_the_controller_s_cached_result(ctl):
@@ -542,7 +542,7 @@ def test_a_report_under_today_s_settings_never_takes_the_controller_s_cached_res
     ctl._results["thd"] = fake                                        # a recalculation held while the run is shown as measured
     r = make_report(ctl, "csv", [rid], analysis="now")
     text = Path(r["files"][0]).read_text(encoding="utf-8")
-    assert "-12.345" not in text and "As measured" in text and "Analysed again" not in text    # its result and its label one
+    assert "-12.345" not in text and "As measured" in text and "Recalculated" not in text    # its result and its label one
 
 
 # -- what is only drawn is never analysed again ---------------------------------------------------------------------------------
@@ -671,4 +671,4 @@ def test_a_run_kept_without_results_is_never_labelled_as_measured(ctl, monkeypat
     monkeypatch.setattr(ctl.session, "run_record", bare)
     r = make_report(ctl, "csv", [rid], analysis="now")
     text = Path(r["files"][0]).read_text(encoding="utf-8")
-    assert "As measured" not in text and "nalysed again" in text
+    assert "As measured" not in text and "Recalculated" in text

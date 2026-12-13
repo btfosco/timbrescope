@@ -90,3 +90,26 @@ def test_cannot_undo_is_described_as_it_is_said():
     said = guide.split("409 `cannot_undo`", 1)[1].split(";", 1)[0]
     assert "recipe" not in said and "measurement or the relock" in said
     assert "kept" not in G.errors()["cannot_undo"][1] and "dropped" not in G.errors()["cannot_undo"][1]
+
+
+def _slug(heading: str) -> str:
+    """A heading's anchor as GitHub makes it: lower case, punctuation but hyphens left out, each space a hyphen."""
+    import re as _re
+    t = _re.sub(r"`", "", heading.strip().lower())
+    t = _re.sub(r"[^\w\- ]", "", t, flags=_re.UNICODE)
+    return t.replace(" ", "-")
+
+
+def test_every_in_page_anchor_of_the_docs_has_its_heading():
+    """A link to #something inside a docs page leads to a heading of that page (a heading renamed takes its links with it)."""
+    import re as _re
+    root = Path(__file__).resolve().parents[1]
+    bad = []
+    for f in sorted((root / "docs").glob("*.md")):
+        text = f.read_text(encoding="utf-8")
+        body = _re.sub(r"^```.*?^```", "", text, flags=_re.S | _re.M)
+        heads = {_slug(m.group(1)) for m in _re.finditer(r"^#{1,6}\s+(.+?)\s*$", body, _re.M)}
+        for m in _re.finditer(r"\]\(#([^)\s]+)\)", body):
+            if m.group(1) not in heads:
+                bad.append(f"{f.name}: #{m.group(1)}")
+    assert not bad, "\n".join(sorted(set(bad)))

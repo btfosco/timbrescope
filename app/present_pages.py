@@ -2613,8 +2613,8 @@ CARD_TOPICS = {
                  "clear of the noise round it, the noise under it taken off, and its share of the noise. Mains hum, line "
                  "by line, under Every reading lists each line unweighted."),
     "card_hum_line": ("Largest mains line", "The strongest single line of the mains or its first multiples, unweighted, "
-                      "where it stands, and how far it stands over the noise round it. Hum at another mains frequency than "
-                      "Mains frequency is set to is said, not read as a line."),
+                      "where it stands, and how far it stands over the noise round it. Hum at the other mains frequency is "
+                      "reported separately and left out of this reading."),
     "card_noise_weighted": ("Noise through a weighting", "The same noise through another weighting curve, read RMS: A "
                             "follows hearing at low levels, C is nearly flat, ITU-R 468 weights the band where hiss is heard "
                             "most. It is read from the same blocks as the noise."),

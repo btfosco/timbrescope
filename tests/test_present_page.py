@@ -181,7 +181,7 @@ def test_the_run_line_says_how_the_run_is_shown_and_offers_the_other(tmp_path):
     assert 'data-v="analysed again"' in a and "Recalculate" in a and got["runId"] not in re.sub(r"<[^>]*>", " ", a)
     got["present"]["mode"]["analysis"] = "analysed again"
     b = _drawn(tmp_path, got, " return QA.tiles('thd');")
-    assert "Analysed again under today’s settings" in b and "Show as measured" in b
+    assert "Recalculated under today’s settings" in b and "Show as measured" in b
 
 
 # -- a card's detail: its tile, or its rows of the record, never a rendering of its own ------------------------------

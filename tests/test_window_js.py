@@ -4256,10 +4256,10 @@ def test_a_read_held_for_a_measurement_is_said_to_wait_everywhere_it_is_named(ap
             " return { line: QA.pages.runLine('thd'), page: QA.present.page('thd'), graph: QA.graphReading('thd', null),"
             "  ov: QA.overlayState('thd', 'r0090', null).state };")
     got = run(tmp, c, ctl, body)
-    assert "analysed again once the measurement ends" in got["line"], got["line"]
+    assert "recalculated once the measurement ends" in got["line"], got["line"]
     # (said in few enough words to stay on one line at 1440 wide: "Waits for the measurement to finish, then analyses its
     # recording again" took two)
-    assert "Analysed again once the measurement ends" in got["page"] and "Analysing its recording again" not in got["page"]
+    assert "Recalculated once the measurement ends" in got["page"] and "Recalculating…" not in got["page"]
     assert "Waits for the measurement to finish, then analyses" not in got["page"]
     assert got["graph"].startswith("Waits for the measurement to finish") and got["ov"] == "held", got
 
@@ -4274,7 +4274,7 @@ def test_the_earlier_analysis_is_never_called_today_s_before_the_new_figures_are
     body = ("QA.S.results.thd = " + json.dumps(main) + "; QA.S.server.view.page = 'thd'; QA.S.server.current.thd = " + json.dumps(rid) + ";"
             " QA.S.server.reading = []; return { page: QA.present.page('thd'), line: QA.pages.runLine('thd') };")
     got = run(tmp, c, ctl, body)
-    assert "The new analysis is on its way" in got["page"] and "Analysed again under today’s settings" not in got["page"], got["page"][-600:]
+    assert "The new analysis is on its way" in got["page"] and "Recalculated under today’s settings" not in got["page"], got["page"][-600:]
     assert "new analysis on its way" in got["line"], got["line"]
 
 

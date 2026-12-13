@@ -1126,7 +1126,7 @@ def test_the_change_summary_against_the_original_states_a_limit_with_its_unit():
     assert said({"meas": "wave", "limit": 10}, {"meas": "wave", "limit": 5}) == ["Limit: was 10 %, now 5 %"]
     snr = {"noise": {"grade": "S/N against the reference"}}
     assert said({"meas": "noise", "limit": -110}, {"meas": "noise", "limit": 90, "settings": snr}) == ["Limit: was -110 dBV, now 90 dB"]
-    assert said({"meas": "thd", "limit": None}, {"meas": "thd", "limit": False}) == ["Limit: was the project’s, now not graded"]
+    assert said({"meas": "thd", "limit": None}, {"meas": "thd", "limit": False}) == ["Limit: was the project’s, now Limit checking disabled"]
 
 
 def _wired_device(tmp_path):

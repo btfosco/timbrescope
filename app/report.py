@@ -814,7 +814,7 @@ def _series_table(b: dict, records: dict, margin: float) -> dict:
                 g = grade(rec["meas"], rec.get("verdict"), margin) if state == "done" else None
                 cell.update(kind="ran", text=fig, mark=g["grade"] if g else None,
                             grade=("cancelled part-way" if state == "cancelled" else _cell_grade(g, margin) if g else
-                                   "not graded" if st.get("graded") is False else
+                                   "Limit checking disabled" if st.get("graded") is False else
                                    "" if _had_limit(rec) else "no limit"))     # a limit, and nothing it could read: no grade
                 if st.get("after"):                    # run once after the last round: not at this round's level
                     cell["where"] = "once, after the rounds"
@@ -1026,8 +1026,8 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
     if analysis is not None and analysis not in ANALYSES:
         raise ApiError(400, "bad_analysis", 'analysis is "now" (as the window shows each run) or "measured" (as each run was made).')
     if analysis == "now" and (recipe_run is not None or series is not None):
-        raise ApiError(400, "bad_analysis", "A sequence run's or a series' report gives its runs as measured: each step was graded "
-                       'against its sequence\'s own limits. Leave analysis out, or give "measured".')
+        raise ApiError(400, "bad_analysis", "A sequence run's or a series' report gives its runs as measured: each step's results and verdict "
+                       'as it was measured. Leave analysis out, or give "measured".')
     how = analysis or ("measured" if recipe_run is not None or series is not None else "now")
     sec = dict(DEFAULT_SECTIONS)
     for k, v in (sections or {}).items():
@@ -1385,10 +1385,10 @@ def _analyse_again(ctl, rec: dict, made) -> None:
         if e.code == "run_gone":
             raise
         rec.update(kept)
-        rec["analysis"], rec["_mode"] = _as_measured(rec, f"it couldn't be analysed again: {e.message}"), "as measured"
+        rec["analysis"], rec["_mode"] = _as_measured(rec, f"it couldn't be recalculated: {e.message}"), "as measured"
     except Exception as e:                             # noqa: BLE001  (its recording unreadable, or an analysis that fails now)
         rec.update(kept)
-        rec["analysis"], rec["_mode"] = _as_measured(rec, f"it couldn't be analysed again: {getattr(e, 'message', None) or e}"), "as measured"
+        rec["analysis"], rec["_mode"] = _as_measured(rec, f"it couldn't be recalculated: {getattr(e, 'message', None) or e}"), "as measured"
 
 
 def _num(v: float, unit: str, tolerance: bool = False) -> str:

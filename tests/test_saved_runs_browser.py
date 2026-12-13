@@ -114,9 +114,9 @@ def test_the_window_answers_while_a_run_is_analysed_again_and_says_so_in_place(b
     _hold_analysis(monkeypatch, gate)
     got = browser.run(srv.url + "/", 1440, 900, READY, [{"eval": _async(RESPONSIVE)}])[0]
     assert got["worst"] < 1000 and all(n < 1500 for n in got["navs"]), got      # the state, another page and back: at once
-    assert got["still"] and "Analysing its recording again" in got["bar"] and "the earlier analysis is shown meanwhile" in got["bar"], got
-    assert "being analysed again" in got["run"] and got["tag"] == "Being applied", got
-    assert got["after"] == "Analysed again under today’s settings" and not got["busyAfter"], got    # landed, in the same window
+    assert got["still"] and "Recalculating…" in got["bar"] and "the earlier analysis is shown meanwhile" in got["bar"], got
+    assert "being recalculated" in got["run"] and got["tag"] == "Being applied", got
+    assert got["after"] == "Recalculated under today’s settings" and not got["busyAfter"], got    # landed, in the same window
 
 
 FAILED = UNTIL + r"""

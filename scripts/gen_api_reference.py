@@ -38,7 +38,7 @@ def body(handler: str) -> str:
     own = [f for f in fields if f not in RECIPE_READ_BACK] if set(RECIPE_READ_BACK) <= set(fields) else list(fields)
     text = ", ".join(f"`{f}`" for f in own)
     if len(own) < len(fields):
-        text += "; taken back and ignored (a recipe as GET gives it): " + ", ".join(f"`{f}`" for f in RECIPE_READ_BACK)
+        text += "; taken back and ignored (a sequence as GET gives it): " + ", ".join(f"`{f}`" for f in RECIPE_READ_BACK)
     return text
 
 

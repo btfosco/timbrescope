@@ -652,7 +652,7 @@ class Client:
         return self.request("GET", "/api/v1/presets")["presets"]
 
     def save_preset(self, measurement: str, name: str, settings: Optional[dict] = None, limit: Optional[float] = None):
-        """Save a setup: {name, settings?, limit?} (without settings: the measurement's settings in force and its
+        """Save a preset: {name, settings?, limit?} (without settings: the measurement's settings in force and its
         limit)."""
         body = {"name": name}
         if settings is not None:
@@ -1206,7 +1206,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--no-show", action="store_true", help="leave the window on the page it shows")
     sub.add_parser("recipes", help="the sequences: built in, your own, and what is planned")
     p = sub.add_parser("recipe", help="run a sequence as one job")
-    p.add_argument("id", help="the sequence's id, from sequences (analyzer, quick, line-valve, ...)")
+    p.add_argument("id", help="the sequence's id, from recipes (analyzer, quick, line-valve, ...)")
     p.add_argument("--level", action="append", default=[], metavar="NAME=CHOICE",
                    help="a level to run it at, by its name and a choice's id or a number in its own unit (level=2v); as often as it has levels")
     p.add_argument("--wait", action="store_true", help="wait for it (it returns when a step asks something: see continue)")
@@ -1215,7 +1215,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("path", help="the sequence file (.json)")
     p.add_argument("--replace", action="store_true", help="write over a sequence of yours of that name (without it, a taken name is refused)")
     p = sub.add_parser("recipe-export", help="write a sequence out as a file of its own, to post or keep")
-    p.add_argument("id", help="the sequence's id, from sequences")
+    p.add_argument("id", help="the sequence's id, from recipes")
     p.add_argument("path", help="the file to write (.json)")
     p = sub.add_parser("job", help="a job: state, progress, runs kept, what it asks while it waits")
     p.add_argument("id", help="the job's id, as run printed it (j0001)")
@@ -1244,7 +1244,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("measurement", help=ms)
     p = sub.add_parser("run-results", help="a run on file, analysed with the settings as they stand")
     p.add_argument("run", help="the run's id (r0001)")
-    p = sub.add_parser("run-analyse", help="a run on file analysed again from its recording with its own settings, nothing played")
+    p = sub.add_parser("run-analyse", help="a run on file recalculated from its recording with its own settings, nothing played")
     p.add_argument("run", help="the run's id (r0001)")
     p.add_argument("--set", action="append", default=[], metavar="GROUP.KEY=VALUE",
                    help="an analysis or view setting to read it with instead of its own (thd.win=Hann); repeat for more")

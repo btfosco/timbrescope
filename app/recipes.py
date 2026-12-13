@@ -566,8 +566,9 @@ def no_effect(g: str, k: str, given: dict, base_defaults: bool = False, page: Op
             continue                                  # left to the page: the run checks it as the page then stands
         lab = ST.SCHEMA[g][key].label
         by = (left(key) or "") if left is not None and key not in (given or {}) else ""
-        said.append(f"{lab} is “{leaves.get(key)}”{by} (it takes effect with "
-                    + (f"“{want}”)" if op == "==" else f"anything but “{want}”)"))
+        shown = lambda v: TM.choice_label(g, key, v)          # (a choice by the name the window shows it by)
+        said.append(f"{lab} is “{shown(leaves.get(key))}”{by} (it takes effect with "
+                    + (f"“{shown(want)}”)" if op == "==" else f"anything but “{shown(want)}”)"))
     return "; ".join(said) or None
 
 
@@ -721,7 +722,7 @@ def check(recipe: Any) -> dict:
         if base not in BASES:
             raise RecipeError(f"{where}: base is \"page\" (what the step doesn't set, as the page stands) or \"defaults\" "
                               f"(the app's defaults)", i, "base")
-        said = {k: _text(st.get(k), {"name": "its name", "preset": "preset (a preset's name)", "ask": "ask (the instruction shown first)",
+        said = {k: _text(st.get(k), {"name": "its name", "preset": "preset (a saved preset's name)", "ask": "ask (the instruction shown first)",
                                      "note": "note (the reading asked for)"}[k], i, k) for k in ("name", "preset", "ask", "note")}
         for k, what, filled in (("name", "its name", True), ("ask", "the instruction shown first", True), ("note", "the reading asked for", False)):
             why = _placeholder_problem(said[k], levels, what, filled)
@@ -1324,7 +1325,7 @@ def changes(draft: dict, original: Optional[dict] = None, presets: Optional[dict
             lu = limit_unit(meas, settings, kept_settings(st, presets))
             entry = dict(head, group="limits", key="limit", label="Limit", unit=lu, default=D["limits"][meas], value=limit, inEffect=True)
             if limit is False:
-                away.append(dict(entry, kind="ungraded", text=f"{where}: not graded"))
+                away.append(dict(entry, kind="ungraded", text=f"{where}: Limit checking disabled"))
             elif limit is not None and not isinstance(limit, bool) and not _same(limit, D["limits"][meas]):
                 away.append(dict(entry, kind="value", text=f"{where}: limit {_fmt(limit, lu)} (the app’s default is {_fmt(D['limits'][meas], lu)})"))
         if st.get("marginal") is False:
@@ -1485,7 +1486,7 @@ def _pair_changes(o: Any, d: Any, presets: Optional[dict] = None) -> List[dict]:
         if not _same(was, now):
             def lim(x, st):                            # in its unit, the step's own (dB for a noise step graded on its S/N)
                 if x is False:
-                    return "not graded"
+                    return "Limit checking disabled"
                 if x is None:
                     return "the project’s"
                 m = st.get("meas")

@@ -48,7 +48,7 @@
     if (meas === 'fr') return (S.fr.method === 'Stepped' ? QA.stepPoints(S.fr, 'fr').length + ' steady tones from ' + span(QA.stepPoints(S.fr, 'fr'), S.fr) : (S.fr.method === 'Noise' ? (S.fr.noise === 'Pink' ? 'pink' : 'white') + ' noise, peaks as a sine’s,' : 'a log sweep') + ' from ' + QA.hzShort(S.fr.start) + ' to ' + QA.hzShort(S.fr.stop)) + ' at ' + atLv(S.fr.level) + ' ' + where;
     if (meas === 'tvf' && QA.tvfListens(S)) return 'nothing: it listens for up to ' + QA.secs(+S.tvf.listen) + ' to the tones an outside source plays, and records each as a step';
     if (meas === 'tvf') return QA.stepPoints(S.tvf, 'tvf').length + ' tones ' + (S.tvf.pts === 'Custom' ? 'from your list' : 'from ' + span(QA.stepPoints(S.tvf, 'tvf'), S.tvf)) + ' at ' + atLv(S.tvf.level) + ' ' + where;
-    if (meas === 'cmrr') return QA.stepPoints({ start: S.cmrr.start, stop: S.cmrr.stop, pts: S.cmrr.pts, spacing: 'Log' }, 'tvf').length + ' tones from ' + span(QA.stepPoints({ start: S.cmrr.start, stop: S.cmrr.stop, pts: S.cmrr.pts, spacing: 'Log' }, 'tvf'), S.cmrr) + ' at ' + at(S.cmrr.level) + ' ' + where + ', then, after you rewire the input for common mode, the same again';
+    if (meas === 'cmrr') return QA.stepPoints({ start: S.cmrr.start, stop: S.cmrr.stop, pts: S.cmrr.pts, spacing: 'Log' }, 'tvf').length + ' tones from ' + span(QA.stepPoints({ start: S.cmrr.start, stop: S.cmrr.stop, pts: S.cmrr.pts, spacing: 'Log' }, 'tvf'), S.cmrr) + ' at ' + at(S.cmrr.level) + ' ' + where + (String(S.cmrr.method || '').indexOf('IEC') === 0 ? ', then the same in three more passes: the input rewired for common mode, then 10 Ω in each leg in turn' : ', then, after you rewire the input for common mode, the same again');
     if (meas === 'trend') return S.trend.signal === 'Tone' ? QA.hzShort(S.trend.freq) + ' at ' + at(S.trend.level) + ' for ' + QA.clock(S.trend.duration) + ', without a break, ' + where : 'nothing: it listens for ' + QA.clock(S.trend.duration);
     if (meas === 'maxout') {
       const X = S.maxout;
@@ -440,7 +440,7 @@
     // the mode on show, beside the run (its flags: the line under); while it is analysed again, that (what is shown
     // meanwhile is said over the cards)
     const rdA = pres ? QA.readingOf(page, 'analysis', r.runId) : null;
-    if (pres) parts.push(rdA ? (rdA.state === 'held' ? 'analysed again once the measurement ends' : 'being analysed again') : (r.reading || []).some((x) => x.for === 'analysis') ? 'new analysis on its way' : r.readFailed && pres.mode.analysis === 'analysed again' ? 'analysed again before the last change' : pres.mode.analysis);
+    if (pres) parts.push(rdA ? (rdA.state === 'held' ? 'recalculated once the measurement ends' : 'being recalculated') : (r.reading || []).some((x) => x.for === 'analysis') ? 'new analysis on its way' : r.readFailed && pres.mode.analysis === 'analysed again' ? 'recalculated before the last change' : QA.modeWords(pres.mode.analysis));
     if (pres && QA.olderVersion(pres.appVersion)) parts.push('saved by version ' + pres.appVersion);    // (an earlier version's run, either source)
     if ((run.flags || []).length && !pres) {
       // its first clause (a decimal point is not its end); only a leading word lower-cased: Ω, Hz, THD+N keep their case. A
@@ -1200,7 +1200,7 @@
       + `<div class="row"><label class="rl" for="rsTitle">Title</label><div class="field"><input type="text" id="rsTitle" data-rs-title="1" value="${esc(rs.title)}" placeholder="QA403 measurement report" maxlength="120" autocomplete="off"></div></div>`
       + `<div class="rs-grid"><div><h3>Runs</h3>${rs.recipeRun ? radio('scope', 'recipeRun', rs.series ? 'This round, ' + rs.recipeRun : 'This sequence run, ' + rs.recipeRun, '(' + (rs.nRun || 0) + ')') : ''}${rs.series ? radio('scope', 'series', 'Its whole series: ' + rs.rounds + ' round' + (rs.rounds === 1 ? '' : 's'), '(' + (rs.nSeries || 0) + ')') : ''}${radio('scope', 'shown', 'The runs shown on their pages', '(' + shown + ')')}${radio('scope', 'latest', 'The latest of each measurement', '(' + latest + ')')}${radio('scope', 'all', 'Every run in the project', '(' + (st.project ? st.project.runs : runs.length) + ')')}${radio('scope', 'pick', 'Runs I pick', rs.scope === 'pick' ? '(' + picked + ')' : '')}${pick}`
       + `<h3>Files</h3>${radio('format', 'pdf', 'PDF')}${radio('format', 'both', 'PDF and a CSV per run')}${radio('format', 'csv', 'CSV per run only')}`
-      + `<h3>Figures and verdicts</h3>${rs.scope === 'recipeRun' || rs.scope === 'series' ? '<div class="muted" style="font-size: 12px">As measured: each step graded against its sequence’s own limits</div>' : radio('analysis', 'now', 'As the window shows them now', '· the analysis settings and limits in force') + radio('analysis', 'measured', 'As measured', '· with the settings and limits of their time')}</div>`
+      + `<h3>Figures and verdicts</h3>${rs.scope === 'recipeRun' || rs.scope === 'series' ? '<div class="muted" style="font-size: 12px">As measured: each step’s results and verdict as it was measured</div>' : radio('analysis', 'now', 'As the window shows them now', '· the analysis settings and limits in force') + radio('analysis', 'measured', 'As measured', '· with the settings and limits of their time')}</div>`
       + `<div><h3>In the PDF</h3>${RS_SECTIONS.map((s) => `<label class="check"><input type="checkbox" data-act="rs-sec" data-k="${s[0]}" ${rs.sections[s[0]] ? 'checked' : ''} ${pdf ? '' : 'disabled'}><span>${esc(s[1])}${s[2] ? ` <span class="muted">· ${esc(s[2])}</span>` : ''}</span></label>`).join('')}`
       + `<h3>Graphs</h3>${radio('views', 'shown', rs.scope === 'recipeRun' || rs.scope === 'series' || rs.analysis === 'measured' ? 'The view each run was measured with' : 'The view the window shows, drawn whole')}${radio('views', 'all', 'Every view of each run', '· two to a page')}`
         + `<h3>Graphs of a run with several tones</h3>${radio('tones', 'default', 'The default tone, the others in a table')}${radio('tones', 'shown', 'The tone on screen')}${radio('tones', 'every', 'Every tone', '· a graph each')}`
@@ -1536,7 +1536,7 @@
     const dacHk = !!hk.dac;
     const tone = sh.action === 'check' || dacRun ? QA.needsTone(sh.meas) : true;
     const what = sh.action === 'recipe' ? QA.recipePlays(QA.recipeOf(QA.S.ui.pendingRecipe))
-      : dacRun ? 'The analyzer’s outputs play nothing: a DAC plays this measurement’s signals, fed codes (' + QA.settings().dac.source + ').'
+      : dacRun ? 'The analyzer’s outputs play nothing: a DAC plays this measurement’s signals, fed codes (' + QA.termChoice('dac', 'source', QA.settings().dac.source) + ').'
         : dacHk && tone ? QA.titles[sh.meas] + ' plays from the analyzer’s outputs, which the DAC hookup leaves unconnected: it runs only with Generator chosen under Signal source, and that hookup confirmed.'
           : 'The analyzer will play ' + QA.playText(sh.meas) + '.';
     const all = sh.checks.every(Boolean) && (!sh.before || sh.beforeOk);
@@ -2041,7 +2041,7 @@
         : x.pass === true && x.marginal ? '<span class="status-tag" style="background: var(--warn-weak); color: var(--warn)" title="It passed, inside its margin">Marginal</span>'
         : x.pass === true && x.ungraded ? `<span class="status-tag" style="background: var(--ok-weak); color: var(--ok)" title="${esc(Object.keys(x.ungraded).sort().map((c) => x.ungraded[c]).join(' '))}">✓ Pass on ${['L', 'R'].filter((c) => !(c in x.ungraded)).join('')}, ${Object.keys(x.ungraded).sort().join(' and ')} not graded</span>`
         : x.pass === true ? '<span class="status-tag" style="background: var(--ok-weak); color: var(--ok)">✓ Pass</span>' : x.pass === false ? '<span class="status-tag" style="background: var(--danger-weak); color: var(--danger)">✕ Fail</span>'
-          : x.limitsOff && x.graded !== false ? '<span class="muted" title="Show limits was off as the run started, or as this step ran, so this step wasn’t graded. Its page grades its run against the limits in force while they are on, as it does any run.">Limits off</span>'
+          : x.limitsOff && x.graded !== false ? '<span class="muted" title="Limits was off as the run started, or as this step ran, so this step wasn’t graded. Its page grades its run against the limits in force while they are on, as it does any run.">Limits off</span>'
           : `<span class="muted">${x.graded === false ? 'Limit checking disabled' : 'No limit'}</span>`);
     // a step's name opens its run while the run is in the project; a run since put in the trash is said, not linked.
     // A number keeps its unit: a narrow cell wraps between words, never between "1" and "W".
@@ -2310,7 +2310,7 @@
     const kv = [['Channel difference, level', cd ? db2(cd.levelDb) + ' dB (L less R)' : '— (the swap was not read)'],
       ['Channel difference, phase', cd ? Object.keys(pd).map((f) => QA.hzShort(+f) + ': ' + db2(pd[f]) + '°').join(' · ') || '—' : '—'],
       ['Polarity', ro.polarityKnown ? 'checked: neither input inverts' : ro.polarity ? 'L ' + (ro.polarity.L || '—') + ' · R ' + (ro.polarity.R || '—') : 'not checked']];
-    const CH_WHAT = { clip: 'clip points', harmonics: 'harmonics', imd: 'modulation distortion', lowFreq: 'low frequencies', rangeSteps: 'range steps', closeIn: 'close-in skirt', swap: 'the swap', rateWait: 'the wait after a rate change' };
+    const CH_WHAT = { clip: 'clip points', harmonics: 'harmonics', imd: 'modulation distortion', lowFreq: 'low frequencies', rangeSteps: 'range steps', closeIn: 'close-in skirt', swap: 'the swap', rateWait: 'the sample-rate settling time' };
     // what was not read, grouped by cause, as a table (the owner): no clause numbers, no wall of prose
     const ng2 = 'grid-template-columns: minmax(120px, 1fr) minmax(160px, 1.6fr) minmax(120px, 1fr)';
     const nrr = ro.notReadRows || [];

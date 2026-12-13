@@ -1,7 +1,12 @@
 # Terminology: the plan of record
 
-Decided by the owner on 12 December 2026. **Not built yet**: this file is what the build is to do, and the record of
-why each name was chosen. Until it is built the program writes the names in the "Now" column.
+Decided by the owner on 12 December 2026; this file is the record of why each name was chosen. **Built in 0.23.0
+(part 1):** the settings, their choices and hints, the pages (Data logging, IMD, CMRR, Test sequences), Presets, the
+states (Continuous, Limit checking enabled and disabled, Generator off and on) and the button Recalculate. **Not built
+yet:** the readings and cards, checks, graphs and views of part 2, and of part 1 Below noise floor, the column heads
+(Status, Result, Measurement, Type / parameter, Equivalent noise bandwidth (ENBW), Peak sidelobe level), the views All
+results and Sweep data, and the two crosstalk results; where a name is not built the program still writes the one in
+the "Now" column. `app/ui/terms.json` marks each (`built`).
 
 ## Why
 

@@ -422,7 +422,7 @@ class Handler(BaseHTTPRequestHandler):
         body = self._body()
         self._json(202, self.ctl.repeat(body.get("measurement", ""), body.get("show")))
 
-    @route("POST", r"/api/v1/sequence", "Run several measurements one after the other as one job, each as its page is set: {measurements: [...], show?: bool}. Returns the job. The window goes to each measurement as its turn comes unless show is false. (Steps with settings, loads and questions of their own: a sequence.)")
+    @route("POST", r"/api/v1/sequence", "Run several measurements one after the other as one job, each as its page is set: {measurements: [...], show?: bool}. Returns the job. The window goes to each measurement as its turn comes unless show is false. (Steps with settings, loads and questions of their own: a saved test sequence, POST /api/v1/recipes/{id}/run, job kind recipe.)")
     def post_sequence(self):
         body = self._body()
         self._json(202, self.ctl.run_sequence(body.get("measurements"), body.get("show")))
@@ -850,7 +850,7 @@ class Handler(BaseHTTPRequestHandler):
     def get_presets_of(self, m):
         self._json(200, {"measurement": m, "presets": self.ctl.presets(m)})
 
-    @route("PUT", r"/api/v1/presets/" + M_RE, "Save a setup: {name, settings?, limit?} (without settings: the measurement's settings in force and its limit).")
+    @route("PUT", r"/api/v1/presets/" + M_RE, "Save a preset: {name, settings?, limit?} (without settings: the measurement's settings in force and its limit).")
     def put_preset(self, m):
         b = self._body()
         self._json(200, self.ctl.save_preset(m, b.get("name"), b.get("settings"), b.get("limit")))

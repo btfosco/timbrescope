@@ -78,7 +78,7 @@ Ten minutes, cables only, nothing at risk. The same steps are in the window: Gui
    line that is true of your bench and confirm. Nothing plays before that.
 5. In a minute or two it has read the analyzer's noise, level, distortion, response and crosstalk, and says Pass or
    Fail for each. A pass also keeps these as the analyzer's baseline, which later results are set against.
-6. Open Level & distortion and press Once. The sentence over the tiles says what was measured in plain words; the
+6. Open Level & distortion, turn Continuous off and press Run. The sentence over the tiles says what was measured in plain words; the
    (i) beside anything explains it.
 
 After that, make a project for a real device: choose it under What are you testing? on the welcome screen and its
@@ -116,10 +116,11 @@ sequence is put forward.
   noise modulation, the J-test); every headline figure verified, an interval or a bound against the analyzer's own.
   The signals reach the DAC as test files for now (above).
 - **Test sequences**: a kind of device measured whole, as one job of steps that each set themselves up, ask what they must
-  and are graded: built in for the analyzer itself, line stages, power amplifiers and headphone amplifiers, each
+  and are checked against limits where a step asks for it: built in for the analyzer itself, line stages, power amplifiers and headphone amplifiers, each
   valve and solid-state, and phono stages, valve and solid-state, each at a moving-magnet and a moving-coil level; copied, changed, or written from nothing. A sequence is the way to run several measurements
   in a row; Run on a page runs that page. What must be known or set first (a warm-up, the volume) is on the sheet Run
-  opens, confirmed once; after that a sequence stops only where the bench must change (a cable swap, a load).
+  opens, confirmed once; after that a sequence stops where the bench must change (a cable swap, a load), and where a
+  step has an instruction or asks for a reading.
 - **Reading what was measured**: a sentence in plain words over every result and what counts as good; the analyzer's
   own baseline, with how far above it a result stands; hum split from hiss and what a THD+N is made of; polarity, the
   two peaks, the transfer curve's bend; what lies above the audio band; overload recovery after a burst; the response
@@ -251,8 +252,8 @@ Last full pass: 12 November 2026, evening, on that day's code (`captures/2026-11
 
 - **Every measurement that runs on a loopback**, at 48, 96 and 192 kHz: Level & distortion, Frequency response (log
   sweep and stepped), Noise & hum, the stepped sweeps, Crosstalk (stepped and swept), Square & triangle, every kind
-  of IMD, Maximum output, Data logging, Switching transients and the Signal generator's signals;
-  live mode, Repeat, a list of measurements as one job, the sequences made for a loopback and the baseline; and each
+  of Intermodulation, Maximum output, Readings over time, Switching transients and the Signal generator's signals;
+  live mode, Repeat, a list of measurements as one job, the recipes made for a loopback and the baseline; and each
   stepped measurement's points read while it ran. `scripts/bench_pass.py`, all sections: no expectation unmet.
 - **The figures**, through the API at 48 kHz: THD+N −107.4 / −107.3 dB at 1 kHz and 0 dBV, flat within ±0.015 dB
   from 20 Hz to 20 kHz, the analyzer's own noise −112.2 / −112.2 dBV; THD+N −107.6 / −107.5 dB at 96 kHz and
@@ -261,7 +262,7 @@ Last full pass: 12 November 2026, evening, on that day's code (`captures/2026-11
 - **A raised ceiling**, taken to +17.4 dBV, on the +18 dBV output range (11 November).
 - **What a run gives back**: its record, CSV, every view as a picture, its recording, a report, copies between
   projects.
-- **A phono stage** (one solid-state unit, 12 November): the phono sequence's steps at 5 mV, and the sequence Phono
+- **A phono stage** (one solid-state unit, 12 November): the phono recipe's steps at 5 mV, and the recipe Phono
   stage, solid-state, moving coil from start to finish at 0.5 mV, its two stops answered in the window at the bench.
   Gain 44.35 dB at one setting and 49.24 dB at another, within 0.21 dB of the RIAA curve from 20 Hz to 20 kHz at
   both (a flat sweep with the curve subtracted by hand agreed within 0.03 dB), THD −107 / −111 dB at 5 mV, noise
@@ -280,10 +281,10 @@ These need a device, loads or a jig on the bench, which a loopback is not:
 
 - Output impedance and input impedance (a device, two loads or a series resistor), common-mode rejection (the inputs
   rewired between passes), impedance through the jig.
-- The device sequences with their loads, a load's rating capping a run, overload recovery of something actually
+- The device recipes with their loads, a load's rating capping a run, overload recovery of something actually
   overloaded, the response into a loudspeaker (it needs an output impedance run), a level set at the output in
   watts (in volts it was set at a phono stage's output, above).
-- The valve phono sequences (the stage on the bench was solid-state; they differ from the solid-state ones in their
+- The valve phono recipes (the stage on the bench was solid-state; they differ from the solid-state ones in their
   limits and a warm-up line), and anything through an attenuator after the outputs (none on the bench yet).
 - A limit curve typed by hand or drawn on the graph, the harmonics as bars, and the menu bar's items (its keys were
   checked in the window; nobody clicked the items).

@@ -1354,10 +1354,10 @@ def test_generator_shaping_with_the_level_set_at_the_output_is_refused_but_for_a
         {"meas": "fr", "name": "Response at 10 mW", "settings": {"fr": dict(fr, emph="RIAA inv", drive="Output watts", outW=0.01)}}]})
     e = refused(c.run_recipe, own["id"], show=False)
     assert (e.status, e.code, e.body["step"]) == (409, "step_unfit", 0)
-    assert e.message == ("Step 1, Response at 10 mW: Generator EQ is “RIAA inv”, as the step sets it, while the level is set "
+    assert e.message == ("Step 1, Response at 10 mW: Generator EQ is “Inverse RIAA”, as the step sets it, while the level is set "
                          "at the device's output (Level control is “Output watts”): the inverse RIAA curve plays up to about "
                          "20 dB above that level at the top of the band, which only a phono stage's playback curve takes off "
-                         "again. Set Generator EQ to None in the step; for a phono stage, say so on the Project page "
+                         "again. Set Generator EQ to Flat in the step; for a phono stage, say so on the Project page "
                          "(What are you testing?).")
     c.save_preset("tvf", "Shaped", {"pts": "3", "start": 1000.0, "stop": 20000.0, "emph": "RIAA inv", "range": "Auto"})
     preset = c.save_recipe({"name": "Shaped, its preset", "device": "amp", "session": {"dut": "device"}, "steps": [
@@ -1366,7 +1366,7 @@ def test_generator_shaping_with_the_level_set_at_the_output_is_refused_but_for_a
          "settings": {"tvf": {"drive": "Output watts", "outW": 1.0, "fft": 8192}}}]})
     e = refused(c.run_recipe, preset["id"], show=False)
     assert (e.status, e.code, e.body["step"]) == (409, "step_unfit", 1)
-    assert e.message.startswith("Step 2, Distortion across the band at 1 W: Generator EQ is “RIAA inv”, as its preset "
+    assert e.message.startswith("Step 2, Distortion across the band at 1 W: Generator EQ is “Inverse RIAA”, as its preset "
                                 "“Shaped” sets it, while the level is set at the device's output (Level control is “Output watts”)")
     gen = c.save_recipe({"name": "Shaped, by the generator", "device": "amp", "session": {"dut": "device"}, "steps": [
         {"meas": "fr", "name": "Response, shaped", "settings": {"fr": dict(fr, emph="RIAA inv", drive="Generator", level=-30.0)}}]})
@@ -1393,7 +1393,7 @@ def test_a_phono_stage_of_one_s_own_named_on_the_project_page_takes_shaping_on_a
     c.confirm_hookup(key=c.hookup()["key"], by=BY)
     e = refused(c.run_recipe, mine["id"], show=False)
     assert (e.status, e.code, e.body["step"]) == (409, "step_unfit", 0)
-    assert e.message.endswith("Set Generator EQ to None in the step; for a phono stage, say so on the Project page "
+    assert e.message.endswith("Set Generator EQ to Flat in the step; for a phono stage, say so on the Project page "
                               "(What are you testing?).")
     c.edit_project(kind=mine["id"])
     c.confirm_hookup(key=c.hookup()["key"], by=BY)
@@ -1425,10 +1425,10 @@ def test_generator_shaping_on_the_recipe_s_input_level_is_refused_but_for_a_phon
         e = refused(c.run_recipe, rid, show=False)
         assert (e.status, e.code, e.body["step"]) == (409, "step_unfit", 0)
         assert e.message == (
-            "Step 1, Response at 5 mV: Generator EQ is “RIAA inv”, as the step sets it, while the level is the sequence's, at "
+            "Step 1, Response at 5 mV: Generator EQ is “Inverse RIAA”, as the step sets it, while the level is the sequence's, at "
             "the generator: the inverse RIAA curve plays up to about 20 dB above it at the top of the band, which only a phono "
             "stage's playback curve takes off again, and the Project page says the device is not one (What are you testing? "
-            f"“{next(r for r in canned.load() if r['id'] == 'amp-solid')['name']}”). Set Generator EQ to None in the step; for a phono stage, say so on "
+            f"“{next(r for r in canned.load() if r['id'] == 'amp-solid')['name']}”). Set Generator EQ to Flat in the step; for a phono stage, say so on "
             "the Project page (What are you testing?).")
     c.edit_project(kind="")
     c.confirm_hookup(key=c.hookup()["key"], by=BY)

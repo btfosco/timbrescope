@@ -35,9 +35,9 @@ This page says how to use them.
 - [The hookup check](#the-hookup-check)
 - [Runs and jobs](#runs-and-jobs)
   - [A sweep's points while it runs](#a-sweeps-points-while-it-runs)
-- [Test sequences](#recipes)
-  - [The sequence folder](#the-recipe-folder)
-  - [A sequence's levels](#a-recipes-levels)
+- [Test sequences](#test-sequences)
+  - [The sequence folder](#the-sequence-folder)
+  - [A sequence's levels](#a-sequences-levels)
   - [The analyzer's baseline](#the-analyzers-baseline)
 - [The DAC: a digital source](#the-dac-a-digital-source)
   - [The DAC hookup](#the-dac-hookup)
@@ -341,16 +341,16 @@ The app enforces these; a script must also respect them in what it asks for.
   Crosstalk, which plays each output in turn, is refused with one channel playing (`400 drive_unmet`; a sequence's step
   `409 step_unfit`).
 - Measurements are `thd` (Level & distortion), `fr` (Frequency response), `noise` (Noise & hum), `tvf` (Stepped
-  frequency sweep), `tvl` (Stepped level sweep), `xtalk` (Crosstalk sweep), `zout` (Output & input impedance), `cmrr` (Common-
-  mode rejection), `wave` (Square & triangle), `imd` (IMD), `maxout` (Maximum output), `trend` (Readings
-  over time), `pop` (Switching transients), `gen` (Signal generator), `imp` (Impedance), `wf` (Wow & flutter), and the
+  frequency sweep), `tvl` (Stepped level sweep), `xtalk` (Crosstalk sweep), `zout` (Output & input impedance), `cmrr` (CMRR),
+  `wave` (Square & triangle), `imd` (IMD), `maxout` (Maximum output), `trend` (Data
+  logging), `pop` (Switching transients), `gen` (Signal generator), `imp` (Impedance), `wf` (Wow & flutter), and the
   DAC's own: `dac` (DAC: device and path), `nmod` (Noise modulation), `oob` (Out of band), `lowlevel` (Low-level
   signals), `jtest` (J-test and jitter). Pages are those plus
   `session` (the Project page; `project` is accepted too), `analyzer`, `signal` and `recipes`.
 - Runs are `r0001`, `r0002` … within a project; jobs are `j0001` …, never the same twice within a project (the project
   keeps the count, and an app start goes on from it).
 - A sequence's run, kept whole (each of its steps a run of its own), is `q0001`, `q0002` … within a project: see
-  [Test sequences](#recipes).
+  [Test sequences](#test-sequences).
 
 ## Following the app: state and revisions
 
@@ -364,7 +364,7 @@ The app enforces these; a script must also respect them in what it asks for.
 | `project` (also as `session`) | `{id, name, path, created, fields, runs}`, or `null` on the welcome screen |
 | `recent` | The recent projects, as in `GET /projects` |
 | `settings` | Every setting, by group |
-| `changes` | Per measurement, the settings changed since the run on show: `{run: [...], applied: [...], limits, extras}`, each item `{group, key, label}`; `limits` is true when the limits that run is graded against have moved since it was kept (Limits on or off, the measurement's own limit, its limits on readings or its limit curve), so its `verdict` in `GET /runs` is no longer the page's; `extras` is true when what analysis takes beside the page's settings differs from what was kept with that run (`userWeighting`, `frCorrection`, `speaker` or `noise.mains`, whatever the measurement makes of them; for an Impedance run with an added mass, the free-air run it pairs with, which a deleted or restored run can change), so its `summary` and `verdict` there, worked out with the kept ones, may not be the page's. On a DAC-capable page (`thd`, `noise`, `tvf`, `tvl`, `xtalk`, `imd`, `trend`) the changes follow the route of the run on show and of the next run: a digital run reads only the `dac` group, the inputs' wiring and gain (`path.mode`, `path.in`, `path.extL`, `path.extR`), `analyzer.settle` and, of its own page, the sweep's tones and timings (and Noise & hum's mains); a setting neither reads is not listed, one only an analogue next run reads is under `run`, and the digital run on show is analysed again only for what it reads |
+| `changes` | Per measurement, the settings changed since the run on show: `{run: [...], applied: [...], limits, extras}`, each item `{group, key, label}`; `limits` is true when the limits that run is graded against have moved since it was kept (Limits on or off, the measurement's own limit, its limits on readings or its limit curve), so its `verdict` in `GET /runs` is no longer the page's; `extras` is true when what analysis takes beside the page's settings differs from what was kept with that run (`userWeighting`, `frCorrection`, `speaker` or `noise.mains`, whatever the measurement makes of them; for an Impedance run with an added mass, the free-air run it pairs with, which a deleted or restored run can change), so its `summary` and `verdict` there, worked out with the kept ones, may not be the page's. On a DAC-capable page (`thd`, `noise`, `tvf`, `tvl`, `xtalk`, `imd`, `trend`) the changes follow the route of the run on show and of the next run: a digital run reads only the `dac` group, the inputs' wiring and gain (`path.mode`, `path.in`, `path.extL`, `path.extR`), `analyzer.settle` and, of its own page, the sweep's tones and timings (and Noise & hum's mains); a setting neither reads is not listed, one only an analogue next run reads is under `run`, and the digital run on show is recalculated only for what it reads |
 | `current` | Per measurement, the run on show (`null` before the first) |
 | `overlays` | Per measurement, the runs drawn on its graph |
 | `view` | `{page}`: the page the window shows |
@@ -377,17 +377,17 @@ The app enforces these; a script must also respect them in what it asks for.
 | `dac` | The DAC as set up, as `GET /api/v1/dac`: the source, the device and whether it is held, the last DAC check's path checks, L1, L2, the gain, the clock, `restorePending` and `silent` (see [The DAC check, and what GET /dac says](#the-dac-check-and-what-get-dac-says)) |
 | `error` | The last error worth showing, or `null` |
 | `prefs` | The app's preferences: `{openLastAtStart, followRuns}` |
-| `stamps` | Per measurement, a number that goes up whenever the results on show are replaced or have to be analysed again, whatever the cause (a run, an analysis setting, the mains frequency, a correction or weighting curve, a limit on a reading or a limit curve that grades it, a setup that brings any of those, a note on the graph, anyone's call, and a read of the run's recording that has brought what it was for: see [Reading a run's recording](#reading-a-runs-recording-off-the-windows-path)): fetch `GET /results/{m}` again when it changes |
-| `reading` | What is being read of a kept run's recording just now, off the window's path: `[{page, run, for, state, since}]`, `for` one of `analysis` (the run on show analysed again under today's settings), `spectrum` (a DAC tone's spectrum drawn from its raw capture), `axis` (a spectrum's columns for today's frequency axis), `zoom` (a zoomed stretch) and `overlay` (a run laid over the graph, analysed as the page is set); `state` `waiting` (behind another of the same kind) or `reading`. See [Reading a run's recording](#reading-a-runs-recording-off-the-windows-path) |
+| `stamps` | Per measurement, a number that goes up whenever the results on show are replaced or have to be recalculated, whatever the cause (a run, an analysis setting, the mains frequency, a correction or weighting curve, a limit on a reading or a limit curve that grades it, a setup that brings any of those, a note on the graph, anyone's call, and a read of the run's recording that has brought what it was for: see [Reading a run's recording](#reading-a-runs-recording-off-the-windows-path)): fetch `GET /results/{m}` again when it changes |
+| `reading` | What is being read of a kept run's recording just now, off the window's path: `[{page, run, for, state, since}]`, `for` one of `analysis` (the run on show recalculated under today's settings), `spectrum` (a DAC tone's spectrum drawn from its raw capture), `axis` (a spectrum's columns for today's frequency axis), `zoom` (a zoomed stretch) and `overlay` (a run laid over the graph, analysed as the page is set); `state` `waiting` (behind another of the same kind) or `reading`. See [Reading a run's recording](#reading-a-runs-recording-off-the-windows-path) |
 | `readsLanded` | Per measurement, how many of those reads have brought its page something; each moves its stamp too (the window's overlays follow the stamp less this count) |
-| `analysing` | Per measurement, the run on show being analysed again (the `analysis` entries of `reading`, by page) |
+| `analysing` | Per measurement, the run on show being recalculated (the `analysis` entries of `reading`, by page) |
 | `analysisMode` | Per page built on its presentation, how its run on show is shown: `"as measured"` or `"analysed again"` |
 | `windowAsk` | The last thing asked of the window itself (`POST /api/v1/window`): `{n, command, args}`, or `null` |
 | `quitAsk` | The question the window puts before quitting while something plays, `{n, question}`, or `null` (see [quitting](#the-window-pages-self-test-quitting)) |
-| `recipes`, `recipeRuns` | Every sequence, and the open project's runs of sequences (see [Test sequences](#recipes)) |
+| `recipes`, `recipeRuns` | Every sequence, and the open project's runs of sequences (see [Test sequences](#test-sequences)) |
 | `recipeFolder`, `recipeUnreadable` | The sequence folder (`null` when the app keeps nothing on disk), and the files in it that can't be read as sequences, `[{file, error}]` |
-| `recipeLevels` | The levels the open project keeps for its sequences, as chosen on their cards, `{id: {level: pick}}` (only those away from the default, for sequences there now and the levels and choices they still offer; `{}` with no project): see [Test sequences](#recipes) |
-| `recipeEvery` | The open project's kept ticks "Run at every level in turn", `{id: level name, or false}`, only where one differs from what the sequence's file asks (`{}` with no project): see [Test sequences](#recipes) |
+| `recipeLevels` | The levels the open project keeps for its sequences, as chosen on their cards, `{id: {level: pick}}` (only those away from the default, for sequences there now and the levels and choices they still offer; `{}` with no project): see [Test sequences](#test-sequences) |
+| `recipeEvery` | The open project's kept ticks "Run at every level in turn", `{id: level name, or false}`, only where one differs from what the sequence's file asks (`{}` with no project): see [Test sequences](#test-sequences) |
 | `recipeSet` | The settings sequences' steps set and nobody has changed since, by group: `{group: {text, recipe, name, step, stepName, job, keys}}` (`text` "Set by the sequence “Line stage”, step 2", `step` from 1; the last step to set any of a group's settings names it). A setting leaves it when it is changed by anyone but a sequence; `{}` after a project change |
 | `baseline` | The connected analyzer's own readings at this rate and wiring, or `null` (see [The analyzer's baseline](#the-analyzers-baseline)) |
 | `parts` | The bench's loads and dividers with their ratings |
@@ -714,13 +714,13 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   where the level is set at the generator and the device's gain isn't known yet), and a run whose readings went past
   it carries a `bad` check saying by how much ("The output reached 8.241 V RMS, 8.49 W into the 8 Ω load at its
   loudest: more than the 5 W …"; where a block clipped the input, which reads low, "reached at least …", the check
-  ending "(a block clipped the input, so it reads low)", and Level over time's stop "put at least …"), in every measurement and in live mode (`/live/latest`, and the run `live/keep` saves): from the run's
+  ending "(a block clipped the input, so it reads low)", and Data logging's stop "put at least …"), in every measurement and in live mode (`/live/latest`, and the run `live/keep` saves): from the run's
   `meta.reach` (below), the highest RMS over any 0.2 s that either input read in any block of the run, gain probes,
   retakes and settling tries included (IMD's `level` is the level of the sine with the same peak, not an RMS; Output
   impedance reads its first load's level, as its second load has a rating of its own, and a Frequency response
   against the right input reads IN L alone). A run kept before `meta.reach` was reads the highest level in its
   results on either input, a reading over time's highest, and for Frequency response, Square & triangle, Crosstalk
-  and IMD the highest RMS of the recordings, read as `meta.reach` reads a block (below). Level over time with a tone fails after its
+  and IMD the highest RMS of the recordings, read as `meta.reach` reads a block (below). Data logging with a tone fails after its
   first reading instead, Crosstalk by sweep after the first output's sweep, and Output impedance after its first look
   at the output. Crosstalk by sweep at the generator's level on an Auto input range first plays a 1 kHz tone of 8192
   frames on each output alone, and a Frequency response by Chirp or Noise there a short piece of its own, 32768 frames
@@ -764,14 +764,14 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   its own level; null for silence; the stops during a run that read a recording's level read it the same way), `peakV` the largest peak on the analyzer's input itself, volts, DC included; both to 3 decimals. Live mode
   counts from its start, and afresh when it restarts (a new FFT size, a new target at the output), so its red check
   stays once the load has been past its rating, though the level is lowered meanwhile. The two checks above read it
-  whenever the run is analysed again.
+  whenever the run is recalculated.
 - `session.ratedLoad`: the load a rated output in watts (or milliwatts) is into (0: the load named, `session.load`;
   −1: none). The app sets it: when a sequence's step connects another load, the rating stays into the one the Project
   page named, so it still reads "50 W into 8 Ω" and the SNR against the rated output is still stated against its
   20 V, as are maximum output's readings against the rating (`againstRatedDb`, `ratedBandwidth`, `headroomRatedDb`:
   see [Maximum output](#maximum-output-maxout)); a level taken from it is a
   power, that power into whatever load is connected (a third of the rated power is 16.7 W, 11.5 V into the 8 Ω and
-  8.16 V into the 4 Ω a step connects: see [Levels](#a-recipes-levels)). With no load named on the Project page when
+  8.16 V into the 4 Ω a step connects: see [Levels](#a-sequences-levels)). With no load named on the Project page when
   a step connects one, it is −1: no load a step connects stands in for the one the rating is into, so the rating
   can't be worked out (`rated` and `ratedDbv` in the results are null, an entry from it takes its `else`, and one
   without is refused with 409 `level_unmet`), though the step's load stays on the page after the sequence. Only naming
@@ -903,9 +903,11 @@ Level & distortion with `thd.wave = "Off: listen only"`, play nothing and need n
   other, each as its page is set, as one job (kind `sequence`; its runs carry the job's id as `sequence`). `thd`,
   `fr`, `noise`, `tvf`, `tvl`, `xtalk`, `wave`, `imd`, `maxout`, `trend`, `pop`, `gen`, `wf` and the DAC's `dac`, `nmod`,
   `oob`, `lowlevel` and `jtest` may be listed; `zout`, `cmrr`
-  and `imp` stop for the bench to be changed and run on their own or as a sequence's step (`400 not_in_sequence`). No
+  and `imp` stop for the bench to be changed and none can be in a `/sequence` job (`400 not_in_sequence`): `zout` and `cmrr` run on their own or as a
+  step of a saved test sequence, `imp` on its own. No
   list is `400 empty_sequence`. It is a script's shorthand and has no button in the window: steps with settings,
-  loads and questions of their own, kept under a name, are a [sequence](#recipes).
+  loads and questions of their own, kept under a name, are a saved [test sequence](#test-sequences), run by
+  `POST /api/v1/recipes/{id}/run` (job kind `recipe`).
 - `GET /api/v1/jobs/{id}`: the job now. `GET /api/v1/jobs/{id}/wait?timeout=S` waits until it finishes or stops to wait for the bench (`state` `waiting`: its `prompt` says for what; default 120 s,
   at most 600) and returns it. `POST /api/v1/jobs/{id}/cancel` stops it at the next step; the outputs go silent at once.
 - `POST /api/v1/jobs/{id}/continue` `{prompt, by?, answer?, choice?}`: a job in state `waiting` carries on. Its `prompt`
@@ -975,7 +977,7 @@ A job:
 `error` says why). `progress` counts the job's measurements (`index` of `of`), the parts of the one running (`k` of `n`,
 with `message`), and, while the analyzer streams a block, `capture {s, of}`: how many seconds of the block's length have
 gone; the state is bumped once a second meanwhile, so a long capture visibly moves. A job also has `cycle` (the passes a repeat has made), `prompt` (`null` unless waiting) and, for a
-sequence, `recipe` (and `progress.recipe`, see [Test sequences](#recipes)). A job stopped by something other than a cancel (the
+saved test sequence (job kind `recipe`), `recipe` (and `progress.recipe`, see [Test sequences](#test-sequences)). A job stopped by something other than a cancel (the
 hookup withdrawn, the analyzer lost while it waited, the app quitting) is `cancelled` with `cancelReason` saying what.
 A job, a `/sequence` job, a sequence or a repeat is said to have ended (`state` and `GET /jobs/{id}/wait`) only once its ending
 is done: the outputs disarmed, the hookup withdrawn where the bench was changed, a sequence's run kept; until then
@@ -1041,7 +1043,7 @@ a project whose `session.kind` names a sequence for a `dac` takes its rated outp
 the export of a built-in one, and kept through a save or an import; `null` otherwise), `file` and `steps`, each step
 with `title`, its measurement's name as the window heads it; a built-in one has `order` (its place in the list), one
 of yours `made` and `changed`, a sequence that offers its level as a choice `levels`, `picks` and `levelText` (see
-[Levels](#a-recipes-levels)), and one run once for each format of the DAC page's list `everyFormat` (below). The answer is `{recipes, folder, unreadable}`: `folder` is the sequence folder (below), and
+[Levels](#a-sequences-levels)), and one run once for each format of the DAC page's list `everyFormat` (below). The answer is `{recipes, folder, unreadable}`: `folder` is the sequence folder (below), and
 `unreadable` lists the files in it that can't be read as sequences, `[{file, error}]`, each with why.
 
 A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, note?, limit?, marginal?, onFail?, base?, series?, switch?}`:
@@ -1080,7 +1082,7 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   the project's last DAC check for the device and format the step plays, looked up as the step is set up, so a DAC
   check earlier in the run counts; 0 dBFS when none has found it, or found only a bound; in DSD 20 dB under 0 dB SA-CD;
   its dB from −140 to 0, the level it gives held at −140 dBFS at the least, as `dac.level` takes), or a level token,
-  `{"level": "V"}` (see [Levels](#a-recipes-levels)). Each form is checked when the sequence is saved or checked, and
+  `{"level": "V"}` (see [Levels](#a-sequences-levels)). Each form is checked when the sequence is saved or checked, and
   refused with the step and setting named: its numbers are numbers (`timesLoad` and `timesRate` over 0, `fromGain`'s
   `mv` millivolts over 0, `inputMax`'s `dB` between −20 and 0 and its `rated` between −60 and +20 dB), it has only its own keys (`fromGain` an object with `mv` and an optional
   `else`; `ceiling` and `inputMax` are `true`), and it sits on a setting of its kind: `timesLoad` on one in ohms,
@@ -1094,7 +1096,7 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   kept: one left out of the curve, its block not holding the tone, reached nothing), its run says what
   capped it, at the end of its `summary` and as a check: "sweep top 26.7 V (88.9 W): the analyzer's 40 V peak input; a
   divider in Signal path reaches further" ("a larger divider" where one is fitted; "level …" on a setting that isn't a
-  sweep's top). The words are kept with the recording, so the run says them however often it is analysed again.
+  sweep's top). The words are kept with the recording, so the run says them however often it is recalculated.
   `preset`: a preset of that measurement by name, applied first.
 - `base`: what the settings the step doesn't give are: `"page"` (the default: as the measurement's page stands when
   the step runs) or `"defaults"` (every run and analysis setting of the measurement put back to the app's default
@@ -1181,7 +1183,7 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   `field` `askAfterPrevious`) on the first step, on a step without an `ask`, and
   as anything but `true` or `false`; `false` keeps nothing. The built-in amplifier, line and headphone sequences mark their
   step 2, the phono sequences their step 3.
-- `switch`: the name of one of the sequence's levels that is a switch (see [Levels](#a-recipes-levels)): the step runs only
+- `switch`: the name of one of the sequence's levels that is a switch (see [Levels](#a-sequences-levels)): the step runs only
   while that level's pick is an entry that is on, and otherwise in no round (it stays in the sequence's steps, read back
   with `off: true`, as in the job's `recipe.steps`, and its kept sequence run lists it `not run` with `off: true`). Anything else is refused (400
   `bad_recipe`, `field` `switch`). DAC: AES17's hour of gain stability is one, its level `stability`, `skip` unless
@@ -1262,7 +1264,7 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   then gives way to every entry; the app log's line for the run says so when it isn't the pick kept for the sequence, or
   its default). Left out, `every` is as the project keeps it for the sequence (the card's tick, below), else as the
   sequence's file asks. The job carries `series {level, index, of, entries, skipped, once, referred}`, its
-  `recipe` is the round now running (`run` its recipe-run id, `levels` its words), and each round is kept as a sequence
+  `recipe` is the round now running (`run` its sequence run's id, `levels` its words), and each round is kept as a sequence
   run of its own (`series {level, index, of, skipped?}` on the record), so the records read "at 1 W", "at a third of rated power"
   and so on. The field names say `pass` and `series.index` where the words say round.
   How the rounds are made up:
@@ -1283,7 +1285,7 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
     job's `results` and its sequence run step carry `referred {round, run}` (the round that recorded it, from 0, and the
     recording's run id), its record `recipe.referred` the same, and it says so, as a check ("The noise recorded in
     round 1 (run r0003), referred to this round's level: the same recording, read with this round's settings.") and at
-    the end of its `summary` ("· recorded in round 1"), however often it is analysed again; the page's analysis
+    the end of its `summary` ("· recorded in round 1"), however often it is recalculated; the page's analysis
     settings follow it, as a step's settings would. A round that stops before it hands the recording on to the next
     round, as below; the referred runs each have their own verdict, so one that fails with `onFail` `stop` stops its own
     round only. A round's run of a recording made after the last round counts among that round's steps: a round none of
@@ -1436,7 +1438,7 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   and a setting that doesn't fit as worked out with 409 `step_unfit` (a value out of its setting's range, an input
   level above the ceiling by more than 0.1 dB, a level set at the output past the inputs' 40 V or the load's rating, watts or volts the
   attenuator after the outputs can't give, each of a stepped frequency sweep's Nested sweep levels (`tvf.nest`, which
-  it plays before its own) held to the same as its own level and said with where they come from ("Also at these
+  it plays before its own) held to the same as its own level and said with where they come from ("Nested sweep
   levels, as its preset “T” sets them, 12 W: 12 W into 8 Ω is more than the 5 W the 8 Ω load is rated for …"),
   output impedance's loads, its second load taking more than the parts list
   rates a load of its ohms for (its second pass plays the level the first set: a level set at the output puts V² ÷ R2
@@ -1460,7 +1462,7 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   sequence runs; in their place, at those same two moments, each step is worked out again as the check before the run
   worked it out (the page as the steps before it left it, with whatever was changed by hand since, and its preset
   as it stands now), and where what it would play differs from what the check worked out for it (the load it plays
-  into, the drive, a level, a sweep's levels or its stop, the generator's shaping, the tones' source, Also at these
+  into, the drive, a level, a sweep's levels or its stop, the generator's shaping, the tones' source, Nested sweep
   levels, Output impedance's side or second load) it is kept as couldn't run, nothing asked for it or played, its
   reason saying what changed and where: "zout.load2 (Second load) is 1 Ω here, where the check before the run worked
   out 4 Ω: it was changed on the Output & input impedance page while the sequence ran.", "… the preset “Flat” for
@@ -1716,7 +1718,7 @@ read. The id is the file's name, never stored inside it.
 
 `before` (text, up to 1000 characters, placeholders as in `about`; left out where there is nothing): what the person
 must know or set before the run starts, a warm-up, the volume at maximum or in its line mode, the tone controls flat
-(the owner, 26 November: a sequence never stops after it has begun to ask for these). The window shows it on the sheet
+(the owner, 26 November: a recipe never stops after it has begun to ask for these). The window shows it on the sheet
 Run opens, with the hookup, confirmed once; the job's `recipe.before` carries it and the log says it as the run starts
 ("Before it started: …"). The API doesn't stop for it: a script reads it before it starts, bound at the levels it will
 run at (`GET /api/v1/recipes/{id}?pick.level=…` gives `before` with its placeholders filled; `check` gives it in
@@ -1811,7 +1813,7 @@ in a sweep, a level sweep's Start generator level and Stop generator level with 
 naming the step, the setting and what is in force ("step 1: thd.level (…) follows the
 sequence's level, but has no effect as the step sets it: Level control is “Output volts” (it takes effect with
 “Generator”)"), so a record never names a level that wasn't played; where the step leaves what decides it to the page
-(`base` `"page"` and no `drive` given, a level sweep's `plan` left to the page: `tvl.toW` with Levels `"Custom"`
+(`base` `"page"` and no `drive` given, a level sweep's `plan` left to the page: `tvl.toW` with Levels “Your own list” (`"Custom"`)
 plays the list), or to a preset (`preset`), the run checks it against the page as it then
 stands, the preset applied: the page as the sequence's steps before it leave it, the round before's too in a run at
 every level (409 `step_unfit`, before anything plays), and again as the step is set up (kept as couldn't run).
@@ -1904,7 +1906,7 @@ the bench plays.
 `"Audio device"` (the computer plays the codes to the DAC named by `dac.device`) or `"Test files"` (the app writes
 files and plays them itself, one by one, to this computer's sound output; or a player at the bench plays them when
 asked: `dac.player`; the app listens). The `dac` group holds the rest: `player` (`"This computer"`, the default, or
-`"I play them"`: who plays the test files, shown with the Test files source),
+`"I play them"`: who plays the test files, shown when File playback is selected),
 `format` (`PCM` or `DSD`), `rate` and `bits` (16 or 24), `dsdRate` and `transport` (DoP), `dsdFile` (`DSF`, the
 default, or `DSDIFF`: the file DSD test files are written as, shown with the DSD rows), `dither` (`Triangular` or
 `Off`), `zero` (what digital silence is: dither alone, all-zero codes, or both), `profile`, `modDither` and `seed` (the
@@ -2289,8 +2291,8 @@ stopped when its part has been taken, on a Stop, on Outputs off, when the hookup
 unplugged and when the job ends. A part not heard is played again at once, up to `5` plays in all, each after a longer
 lead-in, the copy with quiet signal in front of it: none, then 1.5 s and 3 s of noise at −80 dBFS, then 3 s and 5 s of
 a 200 Hz tone at −60 dBFS (never digital zero, which a DAC may mute on). Once a lead-in has worked, the parts after it
-start with it, and the run's `dac.record.plays.leadIn` keeps it: a run after that DAC check starts there too. Readings
-over time keep their step between parts, each part's time being its reading's own first frame on the acquisition
+start with it, and the run's `dac.record.plays.leadIn` keeps it: a run after that DAC check starts there too. Data
+logging keeps its step between parts, each part's time being its reading's own first frame on the acquisition
 clock. A record whose start the analyzer could not tell gives no reading placed by estimate; the closing pilot is
 looked for in its own interval of the file alone. A play is a miss whenever its player stops (with an error, or
 before its part has played through) during any record of it: the readings one range up and the first range again
@@ -2486,7 +2488,7 @@ below say, measurement by measurement, what is in it and which settings shape it
   and no channel could be graded against it (IMD, Crosstalk: each one's range straddles the limit, so `verdict` is null):
   the words for each channel; the window says "Not graded" where the verdict would stand, the words in its title.
 - Level & distortion (`thd`), from either source, also carries how its page shows the run: `analysis` is `"as
-  measured"` (the run's stored results and grade, never analysed again: the default for every run put on show) or
+  measured"` (the run's stored results and grade, never recalculated: the default for every run put on show) or
   `"analysed again"` (under today's analysis settings: so after an analysis setting is changed, or when asked; see
   "Opening a run" under `POST /runs/{id}/open`);
   `gradedNow` is true where the limits changed since the run and its stored readings were graded against today's;
@@ -2693,7 +2695,7 @@ below say, measurement by measurement, what is in it and which settings shape it
   `reference-missing`, `stopped-early`, `nothing-through`), and each that is not confirmed says what to do where there
   is something to do. `PUT /api/v1/speaker` with a curve also chooses it (`zout.spk` `Imported`). A loudspeaker curve
   imported or cleared, like a setup's response correction, leaves an Output &
-  input impedance run shown as measured so, nothing of its recording read, until analysed again; whether an added-mass
+  input impedance run shown as measured so, nothing of its recording read, until recalculated; whether an added-mass
   Impedance run's pairing has moved is answered without loading any recording. On a converter project these four
   pages offer no Run, Continuous or Check hookup (each disabled, its hover the page's line), draw no graph and no
   Limits, and a run of one of them asked for there, by the API or a sequence, answers 409 `dac_source_set` with the
@@ -2707,7 +2709,7 @@ below say, measurement by measurement, what is in it and which settings shape it
   in the same form as the four above: `GET /api/v1/results/{wave|maxout|pop|gen|wf}` carries `analysis`, `gradedNow`,
   `drawnAgain` and `present`, the run is shown as measured when put on show (nothing of its recording read; the
   Signal generator's spectrum on another frequency axis, or zoomed by `GET /api/v1/results/gen/spectrum`, is drawn from
-  its columns alone, nothing of it analysed again, as Level & distortion's), and a run whose stored result is empty
+  its columns alone, nothing of it recalculated, as Level & distortion's), and a run whose stored result is empty
   answers `noResults` (no presentation is built from it; so does `GET /api/v1/runs/{id}/results?analysis=measured`, and
   its picture is analysed for the picture, as an overlay's). Their `present` is of the pages of tables (`kind:
   "tables"`, `compact: true`, `columns` for a square or a search of one channel), each figure a reading the run stored
@@ -2880,7 +2882,7 @@ below say, measurement by measurement, what is in it and which settings shape it
   (they were two spaces each side).
   Since the 0.12.0 fix round: Noise & hum's `noise` figure is in the Display panel's `noise.units` of today (dBV, dBu,
   V, or W into the run's load; dBqps for the quasi-peak through the 468 curve in dBu), referred to the device's input
-  through the external gain the run was read with (today's for a live view or a run analysed again), its `alt` the same
+  through the external gain the run was read with (today's for a live view or a run recalculated), its `alt` the same
   level in volts or dBV; with an external gain typed a card's `note` says where its figure is read ("Referred to the
   device's input", "At the analyzer's inputs"); `ownMargin` is no card (its margin is the noise card's `where`), `snr`
   is; `blocksMean` is new, and a multitone's `noiseOff`, `td` and `gain1k`, a by-hand run's `levelRange`. A DAC's
@@ -2912,8 +2914,8 @@ below say, measurement by measurement, what is in it and which settings shape it
   whatever the tone setting; the report draws it whole (its full range, both channels, no overlays: only a picture
   takes those), and a view of no one tone (Checks, Clock) adds no "on show" section to the CSV. Under `analysis:
   "now"` a run on show of such a page is reported as the page shows it: as measured (its stored readings, graded again
-  with today's limits where they changed, and said so) or analysed again; any other run, and one kept without its
-  results, is analysed again and says so; the cover names no mode of its own, each run's page says which.
+  with today's limits where they changed, and said so) or recalculated; any other run, and one kept without its
+  results, is recalculated and says so; the cover names no mode of its own, each run's page says which.
   A note on such a page's graph is kept under a short place of its own, the view and the tone (`spectrum:t60`,
   `density:t1`), matched alike by the window, a picture and a report; a note kept under the view's plain label before
   shows on every tone of the view that label drew.
@@ -2922,7 +2924,7 @@ below say, measurement by measurement, what is in it and which settings shape it
   most eight); left out, they are the runs laid over the graph, then the run on show. `?analysis=now` (the default)
   analyses every run again with the page's analysis settings and limits as they stand, as its overlay and the page's
   tiles show it, so a change a setting made between the runs (Weighting None, then A) is not read as a change in the
-  device; a run that can't be analysed again is given as measured and its `note` says why (null otherwise). As the
+  device; a run that can't be recalculated is given as measured and its `note` says why (null otherwise). As the
   page's readings do, the level reading (Level, Noise) gets a row of its own under it in the page's Units and less its
   DUT gain (input-referred) (`  in dBV, input-referred (less the 20 dB external gain)`) where the tile shows it so.
   `?analysis=measured` gives each run as it was made, without that row, and `differs` names the analysis settings (by their labels) that
@@ -2952,7 +2954,7 @@ below say, measurement by measurement, what is in it and which settings shape it
   distortion, noise and ratio rows are `—`, and its levels, output power, volts, gain and peaks read `more than X` (rounded
   down: a clipped wave reads low); its `headline` says the same and gives no figure, and a Level & distortion run's
   `summary` (the run list, the log, a sequence's step) reads `The input clipped: no reading of the device's`. A reading below the noise is `<` the bound it is under
-  (IMD's IMD and each order, `d2`, `d3`, `d4`…, under its own; the worst crosstalk with nothing counted).
+  (the overall IMD and each order, `d2`, `d3`, `d4`…, under its own; the worst crosstalk with nothing counted).
   Every reading is at the analyzer's inputs, in the unit its row names. With `units` other than dBV or an `extGain`
   (Level & distortion, the generator page, Noise & hum), the level the window's tile shows that way follows its row
   on one of its own: `  in dBu, input-referred (less the 34 dB external gain)` under `Noise (band, weighting)` (or
@@ -3023,7 +3025,7 @@ that isn't one steady tone.
 | `thdBound` | the most the harmonics sought could hold and still read as they did, dB against the fundamental: THD is under this when no harmonic stands clear (`thd` null), and the window, the readings and the reports show it as `<`. Each harmonic's part is (√lobe + √(gate × floor))², its lobe's power read and the gate that lets noise through in about 1 measurement in 1000 (so the noise in its lobe is under gate × floor), summed over every harmonic sought: on a clean tone about 12 dB over `thdFloor` on one Hann spectrum, 9 dB with four averaged, 7.5 dB with sixteen. The floors summed would be broken by a harmonic between its floor and the gate, which isn't counted (a 5 kHz tone with H2 and H3 at about twice their floors read under it in every case) |
 | `noSignal` | true (on the result and each channel) when the fundamental goes by the peak (`thd.fund` `Strongest peak`, or `Generator` with nothing played) and neither input's strongest peak in the band stands clear of the noise beside it, by the gate that lets noise alone past in at most 1 measurement in 1000 over every place in the band and both inputs: `fundamentalHz` is null, and `fundamental`, `thd`, `thdn`, `snr`, `sinad`, `enob`, `gain`, `made` and the other readings against a tone are null, `harmonics` empty (the levels, the noise and the spurs stay); the summary reads `No signal found`, a check says so, and nothing is graded. Silence was read as a tone at its largest noise bin, THD+N +22 to +32 dB, graded FAIL |
 | `harmonicsUnread` | true when the tone is so few FFT bins up that its harmonics can't be told apart (a larger FFT reads them), and a check says so; also on each step of a frequency sweep. Two causes: H2's lobe overlaps the fundamental's (`thd`, `thdn`, `snr` and `made` are null), or the harmonics' lobes fill the bins between them, leaving fewer than 8 bins near a harmonic that hold no line to read its floor from (`thd`, `snr` and `made` are null; `thdn` still reads). Also true with `harmonicsBeside` (below), which has its own check |
-| `harmonicsBeside` | true when, for a tone between bins a few bins up (or through a window whose sidelobes never vanish), its skirt through the window stands over its harmonics' bins so that a harmonic there can't be told from it, and a check says so (Round to FFT bin On, or Read the tone by Resample, reads them; for a tone already on a bin, Hann or Blackman-Harris, and the check says that instead); also on each step of a stepped sweep, with a check naming the steps. Taking the skirt's power off can't take off its cross term with a harmonic, whose phase is locked to the tone's: 2 g sqrt(P1 P) at most for a harmonic of power P, with g found from the window's own kernel at the worst phases (a 27.7 Hz tone at FFT 16384 through Hann: H2 at -80 dBc read 2.5 dB either side by the two's phases). A harmonic is given only where that is at most a tenth of it (0.4 dB); and where the harmonics the skirt hides (one that lost its figure to that, or one under a floor the skirt raised, by the model's error, its beat with the noise or the cross term, over what the band's noise alone allows) could hold more than a tenth of what `thd` counted, or `thd` counted none but one stood clear of its floor and lost its figure to the skirt, `thd`, the harmonics and `snr` are null with `harmonicsUnread` true (`thdn` still reads); with none counted and none lost, `thd` is null under `thdBound`, which takes the cross term in. Where what the model's error and the cross term could hide (not the skirt's beat with the noise, which stays the noise's) is more than a tenth of the SNR's noise, `snr` alone is null. Before, a 27.7 Hz tone at FFT 16384 with H2 at -80 dBc read THD -90.3 dB from H3 alone, for a true -79.6 |
+| `harmonicsBeside` | true when, for a tone between bins a few bins up (or through a window whose sidelobes never vanish), its skirt through the window stands over its harmonics' bins so that a harmonic there can't be told from it, and a check says so (Round to FFT bin On, or Read the tone by Resampling, reads them; for a tone already on a bin, Hann or Blackman-Harris, and the check says that instead); also on each step of a stepped sweep, with a check naming the steps. Taking the skirt's power off can't take off its cross term with a harmonic, whose phase is locked to the tone's: 2 g sqrt(P1 P) at most for a harmonic of power P, with g found from the window's own kernel at the worst phases (a 27.7 Hz tone at FFT 16384 through Hann: H2 at -80 dBc read 2.5 dB either side by the two's phases). A harmonic is given only where that is at most a tenth of it (0.4 dB); and where the harmonics the skirt hides (one that lost its figure to that, or one under a floor the skirt raised, by the model's error, its beat with the noise or the cross term, over what the band's noise alone allows) could hold more than a tenth of what `thd` counted, or `thd` counted none but one stood clear of its floor and lost its figure to the skirt, `thd`, the harmonics and `snr` are null with `harmonicsUnread` true (`thdn` still reads); with none counted and none lost, `thd` is null under `thdBound`, which takes the cross term in. Where what the model's error and the cross term could hide (not the skirt's beat with the noise, which stays the noise's) is more than a tenth of the SNR's noise, `snr` alone is null. Before, a 27.7 Hz tone at FFT 16384 with H2 at -80 dBc read THD -90.3 dB from H3 alone, for a true -79.6 |
 | `spreadHz`, `spreadCrowded`, `spreadOver`, `spreadByHarmonics` | `spreadHz`: where the tone wanders within the block (a record's wow, a tape's flutter, drift or modulation) and so spreads past the window's main lobe once the bins are finer than the wandering, the half-width (Hz) holding 99.9 % of its power in the notch; null for a steady tone. It is judged where the lobe holds under 97 % of the tone's power in the notch (less the noise and, for a tone between bins, its modelled leakage past the lobe), which no steady tone, on a bin or between, through any window, comes near; but not where the harmonics that stand clear enough to tell (H2 to H10, each looked at over h times the notch) keep their power in their lobes: a tone that wanders spreads its h-th harmonic h times as far, so the notch then holds separate lines (an interferer a few hertz off, a supply's sidebands), not the tone, and the tone is read as steady (a 1000 Hz tone with a line 5 Hz off at -12 dBc read the fundamental 0.27 dB high and was said to wander). It is judged too where the fundamental's lobe still holds it but a harmonic stands past its own lobe, in the run of bins next to it, clear of the noise and of the skirt a steady tone leaves through the window (at FFT 16384 the 3150 Hz tone with 0.1 % wow read SNR 82 dB for 110.7, the harmonics' skirts taken for noise): `spreadByHarmonics` is then true, the fundamental and each harmonic are summed at least one bin past the lobe (the h-th as far past as it shows), and the check says the fundamental stays within the lobe and the harmonics don't. The fundamental is then summed over that width and each harmonic h times as far past the lobe (at 131072 points through Hann, a 3150 Hz tone with 0.1 % wow read the fundamental 3.9 dB low and THD 2.5 dB too good summed over the lobe alone); no leakage model is taken off; THD+N's notch (`notchHz`) reaches past it as far as its skirt stands ten times over the noise, at most a quarter octave, and each harmonic's skirt that far is left out of the SNR's noise. A check says so and that a smaller FFT keeps the tone within the lobe. `spreadCrowded`: the harmonics, spread h times as far, reach halfway to each other: `harmonicsUnread` true, `thd`, the harmonics and `snr` null, `thdn` still read, with its own check. `spreadOver`: the skirt still stands ten times over the noise at that quarter octave, and what it leaves past the notch (summed from the notch's edge out, by how fast it falls there) is more than a tenth of what THD+N or SNR would read: that one, or both, is null with `leakageOver` true and a check (through Rectangle or Hamming, whose sidelobes fall slowly, the 3150 Hz tone read THD+N -43.7 dB and SNR 45 dB for -49.6 and 110.7). Each step of a stepped sweep (Level & distortion vs frequency or level) carries `spreadHz`, `spreadOver` and `spreadCrowded` too, read from the step's block (a block with a gap, or whose tone changes part way, spreads as a wandering one does), and one of the sweep's checks names the steps where they left THD, THD+N or SNR reading nothing; the library's `qa403.sweep.Reading` has them as `spread_hz`, `spread_over`, `spread_crowded`. The Signal generator's signals that are not one steady tone carry none of the four |
 | `notchHz` | the half-width of the notch round the fundamental THD+N and SNR were read with (Hz): the stated one (`notchNominalHz`, ±10 Hz or the main lobe and a bin), or wider where a tone between bins (or a bin-centred one through Kaiser 14) leaks ten times over the noise past it, at most a quarter octave; with `notch` One octave, the octave's lower side, f0 less f0/√2 (the octave reaches f0/√2 to f0·√2, so further above: 293 Hz below a 1 kHz tone and 414 Hz above), or the one widened for leakage where that is wider |
 | `notchQ`, `notchWords` | `notchQ`: the Q of the notch THD+N and SNR were read with where `notch` is AES17-2020, second-order (3: the residual's bins weighted by a second-order notch of that Q, AES17-2020 5.2.8), null for the others; `notchWords`: that notch's shape in words, printed with the reading ("notch Q 3, second-order (AES17-2020), the tone's lobe ±4.39 Hz removed", "notch ±10 Hz, removed bins", or the octave taken as the signal). The AES17 notch removes the tone's own lobe and a bin (not ±10 Hz) and weights every other bin by its response; it still widens where the tone leaks over the noise, as ±10 Hz does, with the same check. The THD+N tile's foot prints each channel's `notchWords` where that channel's THD+N is given (both, each with its channel, where they differ). Where the combined Q (the second-order notch with the band removed beside it) falls outside the 1.2 to 3 of AES17-2020 5.2.8, a warn check names the combined Q and the limit, and says THD+N and SNR depart from its notch (a 20.5 Hz tone through Hann at 16384 points: 1.17) |
@@ -3202,7 +3204,7 @@ a curve on both inputs cancels in L over R, so `curve` is null, `curveCancelled`
 a body with neither a points list nor a path, or points that aren't 2 to 5000 finite pairs (or triples), is 400 `bad_curve`
 and the curve set stays. A frequency written with kHz or a k after it is read in Hz, units after the numbers are passed over, and a line led by a number but holding other words is 400 `bad_curve`, naming the line, as for the user weighting curve. A file written with decimal commas (`31,5;-39,4`: no decimal point in the file, the fields separated by semicolons, tabs or spaces) is read as such; cells in double quotes are read (a quoted number with a comma inside it, `"-1,25"`, is refused: a decimal comma and a thousands separator can't be told apart), and a quoted line that isn't a number (a microphone file's note) is skipped; a file with decimal points on some lines and decimal commas on others (a comma between digits on a line that also has a semicolon, a tab or a space between fields, or a comma-separated line with another number of fields than the file's others), or a line with another count of numbers than the curve takes, is refused, naming the line, rather than read as other numbers (400 `bad_curve`). In a comma-separated file, a decimal comma on a line that keeps the file's number of fields can't be told from a separator and is read as one (`31,5,-1.0` among `20,-1.25,10.0` lines is 31 Hz, +5 dB, -1 degree): write every number with a decimal point.
 `GET /api/v1/fr/correction` says what is stored. Both belong to the project, travel in its setup, and apply to any run
-analysed again),
+recalculated),
 `sweeps` (`fr.sweeps`, 1 to 16: the log sweep played that many times and the recordings averaged in time before
 anything is worked out, so noise falls 3 dB a doubling; with two or more, `graph.{L,R}.coh` and `cohMean`, `cohMin`,
 `cohMinAt` say how alike the sweeps read in each band, 1 / `sweeps` at the lowest),
@@ -3867,7 +3869,7 @@ time).
 Whatever needs a kept run's recording is read in a thread of its own with the program's lock released, so the window,
 its other pages, Stop and every other request answer meanwhile: an analysis again under today's settings ("Analyse
 again now", or an analysis setting, a correction or weighting curve, the mains frequency or a setup changed while the
-page shows its run analysed again), a DAC tone's spectrum drawn from its raw capture, a spectrum's columns for today's
+page shows its run recalculated), a DAC tone's spectrum drawn from its raw capture, a spectrum's columns for today's
 frequency axis, a zoomed stretch (`GET /results/{m}/spectrum`) and a run laid over the graph analysed as the page is set
 (`GET /runs/{id}/results`). Each such read has an identity (what it fills, the project, the run, what it is for and the
 settings it is read with): the same read asked again joins the one at work. One read is at work for a page (or an
@@ -3886,14 +3888,14 @@ answered from there.
 What a script written for 0.17.1 meets, and what to do:
 
 - **The second "Recalculate" joins the first** (0.17.1: 409 `busy`): both answer the same analysis. Nothing to do.
-- **`GET /results/{m}` waits while the run on show is analysed again**, "Recalculate" included (0.17.1 answered
-  at once, as measured, during "Recalculate"; after a changed setting, `PATCH /settings` itself waited). A script
+- **`GET /results/{m}` waits while the run on show is recalculated**, "Recalculate" included (0.17.1 answered
+  at once, as measured, during "Analyse again now"; after a changed setting, `PATCH /settings` itself waited). A script
   that changes a setting and then asks for the results gets the new analysis, as before. It waits at most
   `READ_WAIT_S` (600 s), then answers 503 `still_reading` (never the answer from before the wait): ask again.
   `?wait=0` (the window's) answers at once with what is to hand: the last analysis or the run as measured, `reading`
   saying what is read; a DAC run's `display` left out till its spectrum is in; Level & distortion's stored columns on
   their own axis (`drawnAgain` false) till today's are in. `GET /results/{m}/readings` takes `?wait=0` too.
-- **The stamp moves twice**: when the run on show is to be analysed again, and when the analysis is in. A script that
+- **The stamp moves twice**: when the run on show is to be recalculated, and when the analysis is in. A script that
   follows the stamps fetches twice; the first answer waits for the second unless `?wait=0`.
 - **A failed analysis again is in the results, not in the state's `error`**: `readFailed` (why) and `readFailedKeys`
   (the settings it could not apply); the earlier analysis, or the run as measured, stays on show and is said so.
@@ -3922,7 +3924,7 @@ What a script written for 0.17.1 meets, and what to do:
   (`?wait=0`, `wait: false`) and asks again when the state's `reading` empties.
 - **DUT gain (input-referred), one truth**: `extGainShown` is the DUT gain the run on show's figures are drawn and said
   with everywhere (cards, the spectrum, Bands, the headline, `/readings`, a picture): its own shown as measured, 0 dB
-  where it kept none (made before the setting: nothing was taken off its levels), today's analysed again.
+  where it kept none (made before the setting: nothing was taken off its levels), today's recalculated.
   `measuredWith {extGain}` is what the run kept (`null`: none). Level & distortion's Level card is less that gain (in
   0.17.1 the card was at the analyzer's inputs while the spectrum took today's gain off).
 - `POST /api/v1/export/png` waits as `GET /results` does while the run on show is read.
@@ -3961,7 +3963,7 @@ itself always takes and returns levels in dBV.
 
 ### Several loads, and asking first
 
-a [sequence](#recipes)'s steps do both. A step with `load` stops for that load
+a [sequence](#test-sequences) can include both load changes and prompts. A step with `load` stops for that load
 to be connected (`prompt {step: "load", load}`), one whose `path` needs another hookup stops for the wiring to be
 changed (`step: "wiring"`), and one with `ask` or `note` puts a question (`step: "prompt"`), each
 until `POST /api/v1/jobs/{id}/continue`. A sequence run once for each format of a list with both PCM and DSD entries
@@ -3979,7 +3981,7 @@ channel the fainter line. The window draws each in the units of the run on show,
 unit run by run (V, mV or µV; seconds or minutes; % or ppm); one it can't draw there (another quantity across or up, or
 no lines in that view, or a run that kept no results) keeps its legend entry, which says "nothing to draw in this view"
 and why. While an overlay is fetched (again, after a change) its legend says so ("reading its recording" where it is
-analysed again) and it is not drawn with the analysis it had before. An earlier DAC sweep is laid on a DAC sweep where
+recalculated) and it is not drawn with the analysis it had before. An earlier DAC sweep is laid on a DAC sweep where
 both runs have the view on show. `POST /api/v1/export/png` takes `overlays` (run ids, or `true` for the ones on the window's
 graph), `zoom {x0, x1, y0, y1}` in the axes' own units, `title` and `stamp` (`true`: the date, the run ids drawn and the
 project along the bottom; or your own text), besides `width` and `height` in pixels; the window's PNG button sends its
@@ -4152,7 +4154,7 @@ cancelled, the run has no verdict (in its record, in `GET /results/wf` while it 
 and a check says "Stopped early: 4.27 s of the 30 s asked were read (2.67 s counted); no verdict.", adding that AES6 asks
 for 5 s or more of measuring time where fewer were counted. `asked` is the listen asked for (s; `wf.duration`, or null).
 A tone that reads within 0.5 % of the other offered `wf.carrier` (3000 Hz with 3150 chosen, or the reverse) gets a `warn`
-check naming that tone and saying to set Test tone to it; any other speed error over 5 % gets a `warn` check too.
+check naming that tone and saying to set Carrier frequency to it; any other speed error over 5 % gets a `warn` check too.
 
 ### Data logging (`trend`)
 
@@ -4676,7 +4678,7 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   unit's calibration, where an export's range form puts 1.0; runs kept before it was recorded have none), and
   `appVersion`, the version of the program that made it (absent from records kept before records named it).
 - `GET /api/v1/runs/{id}/results`: the same run analysed with the current analysis settings (what an overlay draws).
-- `POST /api/v1/runs/{id}/analyse` `{settings?, keep?}`: the run analysed again from its kept recording, with no
+- `POST /api/v1/runs/{id}/analyse` `{settings?, keep?}`: the run recalculated from its kept recording, with no
   analyzer or audio device opened and nothing played, with its own settings as its record keeps them (not the page's
   of the moment). `settings` (`{group: {key: value}}`) gives other values to settings of the analysis and view kinds
   only (weighting, band, window, notch, limits, the dac group's `bandEdge`, `notchQ` and clock gate); a setting that
@@ -4869,16 +4871,16 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   every reading as the window's "Every reading" gives it, its page's tables, every reading at full precision (a number,
   its unit and its bound each in a column, for every run), its checks and their evidence (since 0.20.0, in the page's
   words: see "Since 0.20.0" under Results), then every point of its graphs (the client's `run_csv`). `?analysis=now` (the default, as a report's) gives
-  the run as the window shows it, analysed again with the analysis settings and limits in force; `?analysis=measured`
+  the run as the window shows it, recalculated with the analysis settings and limits in force; `?analysis=measured`
   as it was made; its `analysis` row says which. The details name the size the run was read with by its setting
-  (`FFT size`, `FFT size per step`, a sweep's `Length`, a block's `Block`; none where none applies, as a stepped
+  (`FFT size`, `FFT size per step`, a sweep's `Sweep length`, a block's `FFT size`; none where none applies, as a stepped
   response; a frequency sweep with `tvf.fftMode` `Adaptive` gives the range of its steps' own sizes, `adaptive, 8192
   to 131072`, and every stepped sweep's table has each step's `FFT size` as its last column), the band by its setting
   and its edges as read (`Custom, 400 Hz to 8 kHz`), and the weighting with the user's curve by its name when
   `weightUser` is on (`None, with the user curve "my curve"`). IMD's levels are those of the sine with
-  the same peak, and its columns say so (`level at its input dBV, peak as a sine`, `L level dBV, peak as a sine`,
+  the same peak, and its columns say so (`generator level dBV (equivalent sine)`, `L level dBV, peak as a sine`,
   `L volts, peak as a sine`, `L watts, peak as a sine`; a multitone's true power is several times less). A frequency
-  sweep from an outside source leaves `level at its input dBV` empty (nothing played) and heads each tone's level
+  sweep from an outside source leaves `generator level dBV` empty (nothing played) and heads each tone's level
   against the reference tone `L level against the tone at 1 kHz dB` in place of `L gain dB`. A response's say what its gain is against (`gain against`: the gain at `fr.normHz`, 0 dB there, which its
   gain columns' heading names, `L gain dB against 1 kHz`, or the generator), naming what the analysis took out of it
   first (the loopback calibration, a correction curve, the RIAA curve: read against the curve, the column is how far
@@ -4941,7 +4943,7 @@ form, `U-` and eight characters, or one that is another unit's serial) is never 
   not the record: 32-bit float rounds, and only the run kept in the project analyses again to its figures exactly.
 - `PUT /api/v1/runs/{id}/name` `{name}`: a run's own name beside its number (one line, 60 characters; empty removes
   it), in its record, the runs list, overlays' labels, the report and its CSV. The number stays the run's identity.
-- Presets (presets): one measurement's settings and its limit under a name, kept with the app rather than a
+- Presets: one measurement's settings and its limit under a name, kept with the app rather than a
   project. `GET /api/v1/presets` → `{presets: {measurement: [{name, made, settings, limit}]}}` (also in the state);
   `GET /api/v1/presets/{m}`; `PUT /api/v1/presets/{m}` `{name, settings?, limit?}` saves one (replacing one of that
   name; without `settings`, the settings in force; given, they are checked as a patch would be and not applied; 40 per
@@ -5003,13 +5005,13 @@ form, `U-` and eight characters, or one that is another unit's serial) is never 
   `series` (the message names the sequence run to give as `recipeRun`); and a job id that a project from before job ids
   were kept across launches used for two series with 409 `ambiguous_series` (name one of their sequence runs instead).
   `analysis`: what each run's figures, verdict, settings and graph are. `now` (the default for `runIds` and `scope`):
-  as the window shows the run, analysed again from its recording with the analysis settings, view and limits in force
+  as the window shows the run, recalculated from its recording with the analysis settings, view and limits in force
   when the report is made (the run on show is the window's own; any other as opening it or laying it over the graph
   would show it, `GET /runs/{id}/results`); `measured`: as the run was made and graded. A report of a `recipeRun` or a
-  `series` is always as measured (its steps were graded against the sequence's own limits; `analysis` `now` with them
+  `series` is always as measured (each step's results and verdict as it was measured; `analysis` `now` with them
   gives 400 `bad_analysis`). Each run's page says which, under its title ("Analysed again on 18 Nov 2026 14:02 with the
   analysis settings and limits then in force, as the window shows it", "As measured: analysed and graded on …"), as do
-  the cover or summary and its CSV's `analysis` row; a run that can't be analysed again is given as measured and says
+  the cover or summary and its CSV's `analysis` row; a run that can't be recalculated is given as measured and says
   why. The response's `analysis` is the one used.
   A sequence run still in progress (a report made while a sequence waits at a prompt between its steps) is reported as it
   stands: its runs so far, under its heading, which says it is in progress and at which step; in a series it is one of
@@ -5185,7 +5187,7 @@ Every measurement is started the same way and gives its data the same way:
 | The graph, every view of it | the arrays in `results.graph`; `GET /api/v1/results/{m}/plot.png?view=`; `POST /api/v1/export/png` (overlays, zoom, title, stamp) |
 | Zooming into a spectrum | `GET /api/v1/results/{m}/spectrum?fmin=&fmax=` |
 | A step's own spectrum and waveform (the sweeps) | `GET /api/v1/runs/{id}/steps/{i}` |
-| The film strip: a run on file | `GET /api/v1/runs`, `GET /api/v1/runs/{id}` (settings, results, verdict, flags), `/results` (analysed again), `/plot.png` |
+| The film strip: a run on file | `GET /api/v1/runs`, `GET /api/v1/runs/{id}` (settings, results, verdict, flags), `/results` (recalculated), `/plot.png` |
 | Data (CSV) | `GET /api/v1/runs/{id}/data.csv`, or `POST /api/v1/report` `{format: "csv"}` |
 | WAV | `GET /api/v1/runs/{id}/audio.wav`, `POST /api/v1/runs/{id}/audio` |
 | Overlay, note, name, notes on the graph, delete, restore | `PUT /api/v1/overlays/{m}`, `PUT /api/v1/runs/{id}/note`, `/name`, `/annotations`, `DELETE /api/v1/runs/{id}`, `POST /api/v1/trash/{id}/restore` |
@@ -5366,7 +5368,7 @@ shown to a person.
 | 400 | `imp_setup` | impedance needs the jig named on the Project page, its resistor, and unbalanced wiring |
 | 409 | `jig_connected` | the Project page says the impedance jig is connected: only Impedance plays into it |
 | 400 | `zout_setup` | output impedance can't run as set: no device, the same load twice, or no load without `zout.openOk` |
-| 400 | `not_in_sequence` | `zout`, `cmrr` and `imp` stop for the bench to be changed: each runs on its own, or as a sequence's step |
+| 400 | `not_in_sequence` | `zout`, `cmrr` and `imp` stop for the bench to be changed: none can be in a `/sequence` job; `zout` and `cmrr` run on their own or in a saved test sequence, `imp` on its own |
 | 400 | `empty_sequence` | `POST /sequence` without its list of measurements |
 | 400 | `bad_command` | `POST /window` with a command the window doesn't have |
 | 409 | `not_waiting` | continue was sent to a job that isn't waiting |
@@ -5387,8 +5389,8 @@ shown to a person.
 | 409 | `nothing_live`, `nothing_on_show`, `nothing_to_report` | |
 | 409 | `session_unreadable` | the project's file can't be read, or is from a newer version |
 | 409 | `project_in_use` | the project is held by another running process (another Timbrescope, or a command keeping a run in it) |
-| 409 | `project_changed` | a run analysed again through the programming interface was to be kept, but the project was closed or opened again during the analysis: nothing was kept; or a run moved to the trash or back, the trash emptied or the project deleted after waiting for an archive being written, while another project was opened: nothing was done |
-| 409 | `no_such_run` | a run analysed again through the programming interface was to be kept, but it went to the trash during the analysis: nothing was kept, and no run number was used |
+| 409 | `project_changed` | a run recalculated through the programming interface was to be kept, but the project was closed or opened again during the analysis: nothing was kept; or a run moved to the trash or back, the trash emptied or the project deleted after waiting for an archive being written, while another project was opened: nothing was done |
+| 409 | `no_such_run` | a run recalculated through the programming interface was to be kept, but it went to the trash during the analysis: nothing was kept, and no run number was used |
 | 409 | `no_project` | measuring, live, runs and reports need an open project |
 | 409 | `project_exists` | a new project or a copy would go where something already is |
 | 409 | `recipe_exists` | a sequence of yours already has that name, or the file that name makes already holds one, or a file of that name is in the folder but can't be read: `id`, `name`, `file`, `by` (`name`, `id` or `file`) and, for an unreadable file, `error` say which; send `ifExists: "replace"` to write over it |

@@ -747,7 +747,7 @@ class _Stab:
 STAB_SPREAD_WORDS = ("{n} readings at most fit in one run: they are taken {step} apart, not {every}, so that they "
                      "span the {asked} asked.")
 STAB_TOO_LONG_WORDS = ('Data logging takes {n} readings at most, at most {gap} apart: a run spans {longest} at '
-                       'most at this spacing. Shorten Run for to {longest} or less.')
+                       'most at this spacing. Shorten Measurement duration to {longest} or less.')
 
 
 def _stab(s: dict, acquisition_s: float) -> _Stab:

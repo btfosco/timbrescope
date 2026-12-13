@@ -48,15 +48,15 @@ __all__ = ["analyse_again", "analyse_capture", "analyse_file", "for_app", "Refus
            "own_settings", "project_paired", "recorded_free_air", "same_figures", "EXACT_WORDS", "META_ASSUMED", "main"]
 
 # Which kept form is exact [design F10 step 1, 3]: said by the help and the API documents in these words.
-EXACT_WORDS = ("Exact: the kept record (the run's .json with its .npz): analysed again with its own settings by the same "
+EXACT_WORDS = ("Exact: the kept record (the run's .json with its .npz): recalculated with its own settings by the same "
                "version of the program it gives the stored figures digit for digit. Not exact: a WAV export, which is "
                "32-bit float and rounds the recording.")
 CAPTURE_WORDS = ("{label} ({where}) says what was captured: a kept capture can't be changed after the fact, so analysing "
                  "it again can't give it a new value. Make a new run with the setting you want.")
 LABEL_WORDS = ("{label} ({where}) is a label kept with the run (what was measured, with what, by whom), not a way of "
-               "reading the capture: analysing again doesn't change it.")
+               "reading the capture: recalculating doesn't change it.")
 IN_USE_WORDS = ("The project is open in a running Timbrescope, which keeps its runs: close it there (or quit the app) "
-                "before keeping a run analysed again from the command line, or keep it from the app.")
+                "before keeping a run recalculated from the command line, or keep it from the app.")
 UNHELD_WORDS = ("The project's folder can't be marked in use (it may be read-only), so a run can't be kept in it safely: "
                 "nothing was kept.")
 STALE_WORDS = ("The project was closed or opened again while {rid} was being analysed: nothing was kept, so that no run "
@@ -471,10 +471,10 @@ def analyse_again(session: "SR.Session", rid: str, *, changes: Optional[dict] = 
             if current is not None and not current():
                 raise Refused("project_changed", STALE_WORDS.format(rid=rid), status=409)
             if not any(r.get("id") == rid for r in session.runs):   # trashed while it was analysed: nothing to keep from
-                raise Refused("no_such_run", f"{rid} went to the trash while it was analysed again: nothing was kept.",
+                raise Refused("no_such_run", f"{rid} went to the trash while it was recalculated: nothing was kept.",
                               status=409)
             info = session.add_run(m, settings, raw, out["results"], out["verdict"], extra, recording_of=rid)
-            session.log("run", f"{ST.TITLES.get(m, m)}: {rid} analysed again" + (f" with {what}" if what else "")
+            session.log("run", f"{ST.TITLES.get(m, m)}: {rid} recalculated" + (f" with {what}" if what else "")
                         + f" and kept as {info['id']}", run=info["id"], source=rid)
         out["keptAs"] = info["id"]
         out["kept"] = info
@@ -543,7 +543,7 @@ def _num(x: Any) -> str:
 def _text(res: dict) -> str:
     """The result in a few lines a person reads."""
     v = res["versions"]
-    lines = [f"{res['runId']}, {res['title']}, analysed again"
+    lines = [f"{res['runId']}, {res['title']}, recalculated"
              + (" with " + ", ".join(f"{c['setting']} {_shown(c['to'])} (was {_shown(c['from'])})" for c in res["changed"])
                 if res["changed"] else " with its own settings"),
              f"Made by version {_num(v['record'])}; analysed by version {v['program']}"

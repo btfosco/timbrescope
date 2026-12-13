@@ -1284,7 +1284,7 @@ def as_shown_measured_words(created, made, graded_now: bool) -> str:
 
 def as_now_words(made) -> str:
     """How a run analysed again as the window shows it says so (made: when)."""
-    return f"Analysed again on {made.strftime('%d %b %Y %H:%M')} with the analysis settings and limits then in force, as the window shows it"
+    return f"Recalculated on {made.strftime('%d %b %Y %H:%M')} with the analysis settings and limits then in force, as the window shows it"
 
 
 def levels_text(levels) -> str:
