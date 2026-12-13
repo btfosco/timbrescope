@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 12 December 2026, at version 0.22.0.
+Last updated: 13 December 2026, at version 0.23.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -14,8 +14,9 @@ Last updated: 12 December 2026, at version 0.22.0.
    step 10, the words guard (0.17.1). What is carried (the "Left from" lists below) goes each kind in a build
    of its own: saved runs and overlays that read recordings (0.18.0), drawing points (0.19.0) and the
    layout at 1280 wide (0.19.1), the report and the CSV (0.20.0) are released, and of what the owner decided
-   on 11 December (under item 4 below) the window's three changes (0.21.0); next the program's terminology brought to
-   the industry's (decided 12 December: `docs/terminology.md`), then the analysis and limits changes of
+   on 11 December (under item 4 below) the window's three changes (0.21.0), and the first part of the program's
+   terminology brought to the industry's (decided 12 December: `docs/terminology.md`; 0.23.0: settings, pages
+   and states); next its second part (results, checks, graphs), then the analysis and limits changes of
    11 December, then a screen-reader pass.
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. **Released in 0.22.0**, on the simulated analyzer only: its
@@ -106,6 +107,9 @@ and feedback are queued in issue #6.
 - [x] 0.22.0 Through test files played by this computer a reading waits for the analyzer's input to settle (2 s
       by default) after its tone starts and after the last change of range; a part too weak to time itself ends
       with a closing timing tone and gives a figure
+- [x] 0.23.0 The settings, their choices, four pages and the states take the industry's names, each with its plain
+      hint; one list of names that tests hold the window to; one Signal source row on the Stepped frequency
+      sweep; the key `dac.readS` is `dac.acquisitionS`, the old one still accepted
 
 ## 1. The plan of record (issue #5), in order
 
@@ -172,7 +176,9 @@ and feedback are queued in issue #6.
     - [ ] decided by the owner on 12 December: the program's names are the industry's (`docs/terminology.md`):
           187 names change and 12 stay; a plain hint beside each; "Generator", "Analyzer input" and "DUT" say
           whose side a thing is on; results, acquisitions and samples; sequences and presets; the key
-          `dac.readS` becomes `dac.acquisitionS`, every other key stays
+          `dac.readS` becomes `dac.acquisitionS`, every other key stays. Part 1 (settings and their choices,
+          pages, sequences and presets, states, the key, the list and its tests) is released in 0.23.0; part 2
+          is under "Left from 0.23.0"
     - [ ] a screen-reader pass
   - Left from 0.11.0 (the three sweep pages):
     - [x] an earlier DAC sweep ticked to be laid over the graph is not drawn
@@ -256,6 +262,29 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.23.0 (the names, part 1: settings, pages, states):
+    - [ ] part 2 of the names: results and their cards, the checks, the graphs' names; with it what part 1 did
+          not reach: the state "Below noise floor" (a stored standing), six column heads (Status, Result,
+          Measurement, Type / parameter, ENBW, Peak sidelobe level), two views (All results, Sweep data), the two
+          crosstalk results, and the results "SNR against …", "Right against left" and "Blocks averaged" (stored
+          limit rules match them by name)
+    - [ ] the (i) texts of the renamed settings are not rewritten; prose still says "page" for a measurement
+    - [ ] 834 names on the list are "not yet decided" and shown as they were; 160 of them are put to the owner
+          (issue #6), four more found since
+    - [ ] the names test reads each page in its saved state, not every state the words guard opens; the words
+          guard keeps 19 retired phrases of its own instead of taking them from the list
+    - [ ] known leftovers the guard tests list and hold (they may only go down): retired names still in prose
+          in 78 places, and 37 names that break a pattern (title case, "its", an input or output without whose)
+    - [ ] hints that need the program to work something out, not only new words: a DAC sweep's line says the
+          analogue plan's number of tones and "exactly the frequencies you type", where a DAC run takes the
+          AES17 grid or adds frequencies to the list; DAC data logging says the analogue count of readings,
+          where a DAC run spreads at most 120 over the time asked; "acquisitions of … s" where an averaged part
+          or the −60 dB test records longer
+    - [ ] the window refuses a Stop generator level equal to the Start one and the program accepts it
+    - [ ] a row with a live line under it never shows the list's short hint
+    - [ ] a settings change of several keys is checked all or none, but a failed save afterwards is not undone
+    - [ ] the window's words for the script-only job of several measurements ("Sequence started", "one of a
+          sequence") read like a saved test sequence's; the documents tell the two apart
   - Left from 0.22.0 (the wait for the input to settle, on test files):
     - [ ] nothing of it has run on a real analyzer: the first bench run (a real DAC, 20 Hz and 1 kHz, the wait
           at 0 and at 2 s) is to show the `settle` record's times, no false slip at 20 Hz, and the clock fits
@@ -272,7 +301,7 @@ and feedback are queued in issue #6.
           before; the trend measurement's last record can still end a little past its due
     - [ ] the run-time estimate counts the wait only on the pages that show an estimate (crosstalk)
   - Left from 0.21.0 (the graph first; the next run's box):
-    - [ ] the setting "Each reading lasts" reads as if it were how long the tone plays (the owner asked,
+    - [x] the setting "Each reading lasts" reads as if it were how long the tone plays (the owner asked,
           12 December): it becomes "Acquisition length" with the terminology (`docs/terminology.md`), its hint
           saying that it is the stretch analysed for one result and that the tone plays longer
     - [ ] not looked at in the app's own web view: the keyboard kept on a control when the arrangement changes or

@@ -3,6 +3,67 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.23.0, 13 December 2026: the settings, pages and states take the industry's names (part 1 of 2)
+
+**What changed.** The window's settings, their choices, four pages and the words for a run's states now carry the
+industry's names where it has one (`docs/terminology.md`: Audio Precision's, the standards', the other analyzers'),
+each with its plain explanation kept beside it as the hint under the field. Results and their cards, the checks,
+the graphs' names and the column heads follow in part 2 and are shown as before.
+
+- The settings used most: "Each reading lasts" (DAC page) is **Acquisition length**, with the hint "The stretch of
+  recording analysed for one result. The tone plays longer."; "Level at its input" is **Generator level**; "Set the
+  level by" is **Level control**; "From" and "To" are **Start frequency** and **Stop frequency**; "Steps" is **Sweep
+  points**; "Band", "Band from" and "Band to" are **Measurement bandwidth**, **High-pass** and **Low-pass**; "Block"
+  is **FFT size**; "Dwell at each tone" is **Dwell time**; "Signal from", "Where the signal comes from" and "The
+  tones come from" are one **Signal source**, and "Who plays the files" is **Playback mode**; "External gain" is
+  **DUT gain (input-referred)**.
+- Some more: "Wait for the input to settle" is **Settling time**, "Settling" **Settling tolerance**, "Capture rate"
+  **Analyzer sample rate**, "Round to the FFT" **Round to FFT bin**, "Harmonics counted" **Maximum harmonic order**,
+  "Channels that play" **Generator channels**, "Generator shaped by" **Generator EQ**, "Also at these levels"
+  **Nested sweep levels**, "A reading every" **Logging interval**, "Listen for" **Acquisition length**, "Mains"
+  **Mains frequency**, "Gain before IN L" **Probe / preamp gain (L)**, "Attenuator after the outputs" **External
+  attenuation**. Every analogue page's input range is **Analyzer input range (dBV)**.
+- A choice keeps what it stores and is shown by its name: the weighting "468" is shown as ITU-R 468, "ARM" as
+  CCIR-ARM, "RIAA inv" as Inverse RIAA, "Triangular" dither as TPDF dither, "Outside source" as External source,
+  "Test files" as File playback, "This computer" and "I play them" as Automatic and Manual.
+- Every renamed setting has a line under its field: the row's own, which says what the setting does now, or where a
+  row has none, the list's plain hint (twelve words at most). The Guide's topics, the report's record of a run's
+  setup, the CSV's details and the documents use the same names.
+- Pages: "Readings over time" is **Data logging**, "Intermodulation" **IMD**, "Common-mode rejection" **CMRR**, and
+  "Recipes" **Test sequences**. A recipe is a **sequence** wherever it is written for a person (the creator, its
+  messages, the log, the report), and saved setups are **Presets**.
+- States and buttons: "Until stopped" beside Run is **Continuous** ("Keeps measuring until stopped; off takes a single
+  run."); the bar's "Output off" and "Output on" are **Generator off** and **Generator on**; "Analyse again now" is
+  **Recalculate**, and a run analysed again is "recalculated"; a sequence step's "Graded" is **Limit check**, with
+  **Limit checking enabled** or **disabled**.
+- On the Stepped frequency sweep there is one **Signal source** row with four choices: Generator, Audio device, File
+  playback and External source (it was two rows). Each choice sets the project's source and the sweep's together;
+  the row shows what the run on show had, and its Undo puts both back. A custom number of Sweep points and a list of
+  Levels are typed inside their own rows.
+- The names are kept in one list (`app/ui/terms.json`) that the window, the program and the tests read. A test fails
+  on a name the window shows that is not on the list, and another on a retired name where a person reads. Names the
+  build met that the owner has not decided are on the list as "not yet decided" and shown as they were; their number
+  may only go down.
+
+Why: the owner's decision of 12 December, that a thing is named by the industry's word where it has one, and that
+names are consistent across the tool and kept so.
+
+**How far readings move.** Not at all: no reading, bound, standing or verdict changes. A run saved by an earlier
+version is shown under the new names; nothing it stored is rewritten. One sentence a check stores names a setting
+and so reads differently in a new run ("Round to FFT bin Off" for "Round to the FFT Off").
+
+**What programs read now.** The key `dac.readS` is `dac.acquisitionS`. A script that still sends `dac.readS` keeps
+working: it is taken as `dac.acquisitionS` and the reply's `notes` say so (defaults and the single revert take it
+too; where both are sent the new one wins). A script that reads `dac.readS` from a reply must read
+`dac.acquisitionS`. Newly saved settings carry the new key; files of earlier versions (projects, presets, setups,
+templates, sequence files, run records, captures recalculated on their own) are read as before, and a record an
+earlier version kept may keep the old key. A test file's manifest keeps its field `readS`. No other key, stored
+value or choice has changed; paths, the page id `recipes`, the commands and the CSV's header keys are as they were.
+Text that follows the window: a setting's `label` in `GET /schema`; the CSV's `run` line, which names the page by
+its new title (Data logging, IMD, CMRR); the CSV's details of a weighting, a DAC run's route and player; the
+built-in sequences' step "Intermodulation at {level}", now "IMD at {level}"; a DAC run's record, which names its
+player row Playback mode. `docs/api.md` ("Since 0.23.0") lists them.
+
 ## Version 0.22.0, 12 December 2026: a reading from test files waits for the analyzer's input to settle
 
 **What changed.**
