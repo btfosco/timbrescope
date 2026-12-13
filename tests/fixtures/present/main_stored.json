@@ -81,7 +81,7 @@
 "analog/cmrr_one.json.gz|tvf|flags": [],
 "analog/cmrr_one.json.gz|tvl|flags": [],
 "analog/cmrr_one.json.gz|xtalk|flags": [],
-"analog/fr.json.gz|csv": "9d3a0fec82da1a9c94908810695fd453253639b6dc6a77c7a5057d808090aec6",
+"analog/fr.json.gz|csv": "2df82025bcb832c3b3ccf8c72ca02e0127f1f48791df8d16f5988986dea4576a",
 "analog/fr.json.gz|fr|flags": [],
 "analog/fr.json.gz|imd|flags": [],
 "analog/fr.json.gz|noise|flags": [],
@@ -93,7 +93,7 @@
 "analog/fr.json.gz|tvf|flags": [],
 "analog/fr.json.gz|tvl|flags": [],
 "analog/fr.json.gz|xtalk|flags": [],
-"analog/fr_clipped.json.gz|csv": "913fb8db3d36cc78fb8e5df37a47c044570c6306edddcc0abecfc441de26a416",
+"analog/fr_clipped.json.gz|csv": "907465c4ae2b67205dd5cd15da8e51beedad6e37c1b462e5e81de28f6c056595",
 "analog/fr_clipped.json.gz|fr|flags": [
 {
 "code": "clipped",
@@ -163,7 +163,7 @@
 "analog/fr_empty.json.gz|tvf|flags": [],
 "analog/fr_empty.json.gz|tvl|flags": [],
 "analog/fr_empty.json.gz|xtalk|flags": [],
-"analog/fr_limit.json.gz|csv": "d4689adfcc3b0b65b034b2e43ace1856758c283a962c30ab5a09becc02e93dd5",
+"analog/fr_limit.json.gz|csv": "54d5d5aa804f6a1ce15a1363a15c8011e0092301ad8646f0816de24478594d38",
 "analog/fr_limit.json.gz|fr|flags": [],
 "analog/fr_limit.json.gz|imd|flags": [],
 "analog/fr_limit.json.gz|noise|flags": [],
@@ -175,7 +175,7 @@
 "analog/fr_limit.json.gz|tvf|flags": [],
 "analog/fr_limit.json.gz|tvl|flags": [],
 "analog/fr_limit.json.gz|xtalk|flags": [],
-"analog/fr_loop.json.gz|csv": "fc88dfe183f3396583eabab951ad3959ed5fc33124eae67350f701ef8c7788dd",
+"analog/fr_loop.json.gz|csv": "85f846a80d33c8ad08f2f1b5a293ffa5d476dfe1859c4511c2f58f1d80ac80d6",
 "analog/fr_loop.json.gz|fr|flags": [],
 "analog/fr_loop.json.gz|imd|flags": [],
 "analog/fr_loop.json.gz|noise|flags": [],
@@ -187,7 +187,7 @@
 "analog/fr_loop.json.gz|tvf|flags": [],
 "analog/fr_loop.json.gz|tvl|flags": [],
 "analog/fr_loop.json.gz|xtalk|flags": [],
-"analog/fr_noise.json.gz|csv": "5fe1d7dfb15575f86edc0428bfdd5020210fe52b7997173fb93f0b4d7533147d",
+"analog/fr_noise.json.gz|csv": "36493da15e1b9435b896be36bb97707c73227c7cea3a686925a4504d6f1ae65a",
 "analog/fr_noise.json.gz|fr|flags": [],
 "analog/fr_noise.json.gz|imd|flags": [],
 "analog/fr_noise.json.gz|noise|flags": [],
@@ -199,7 +199,7 @@
 "analog/fr_noise.json.gz|tvf|flags": [],
 "analog/fr_noise.json.gz|tvl|flags": [],
 "analog/fr_noise.json.gz|xtalk|flags": [],
-"analog/fr_one.json.gz|csv": "5e9ee44341895efd6860301ebc15b599fe5e8eaa2521144ca1c1331e02803fd6",
+"analog/fr_one.json.gz|csv": "0c5319eb70ea376224600aea9d1368ae430cceecbb593c5812aa16002b533847",
 "analog/fr_one.json.gz|fr|flags": [],
 "analog/fr_one.json.gz|imd|flags": [],
 "analog/fr_one.json.gz|noise|flags": [],
@@ -211,7 +211,7 @@
 "analog/fr_one.json.gz|tvf|flags": [],
 "analog/fr_one.json.gz|tvl|flags": [],
 "analog/fr_one.json.gz|xtalk|flags": [],
-"analog/fr_ref.json.gz|csv": "01a34d42ab4a2ab9513d22010f750d9eafa045f92745c8b64f6705d649bb6607",
+"analog/fr_ref.json.gz|csv": "d4b3e8b5be4451b1b3711572c15a870d12b1dfafa89866ec5e05ee589d904ab7",
 "analog/fr_ref.json.gz|fr|flags": [],
 "analog/fr_ref.json.gz|imd|flags": [],
 "analog/fr_ref.json.gz|noise|flags": [],
@@ -235,7 +235,7 @@
 "analog/fr_stepped.json.gz|tvf|flags": [],
 "analog/fr_stepped.json.gz|tvl|flags": [],
 "analog/fr_stepped.json.gz|xtalk|flags": [],
-"analog/imp.json.gz|csv": "802aabc43fb880a33f6e3a986bfa8b244a6931ddffdc1bce60180ff6121dad0d",
+"analog/imp.json.gz|csv": "29cd1b23f5c55cfb4118206a5b2ae6a128c6da1e6d5f8ce825973d8fca152c05",
 "analog/imp.json.gz|imd|flags": [],
 "analog/imp.json.gz|imp|flags": [],
 "analog/imp.json.gz|noise|flags": [],
@@ -257,7 +257,7 @@
 "analog/imp_empty.json.gz|tvf|flags": [],
 "analog/imp_empty.json.gz|tvl|flags": [],
 "analog/imp_empty.json.gz|xtalk|flags": [],
-"analog/imp_mass.json.gz|csv": "fae99fb4719c973089849a2d5175dc6c02b4e3ef2da3531137cf2b28f46b9057",
+"analog/imp_mass.json.gz|csv": "ac8eccca1bb77317cccd69b7fb12c93d24db9fbfb257253231285d9e79f17429",
 "analog/imp_mass.json.gz|imd|flags": [],
 "analog/imp_mass.json.gz|imp|flags": [],
 "analog/imp_mass.json.gz|noise|flags": [],
@@ -1503,7 +1503,7 @@
 "text": "Nothing stood out of the noise: was the device switched while the app listened? A small pop may need a more sensitive input range."
 }
 ],
-"present/analog2_ay_maxout_short.json.gz|csv": "5476d05674247ae1c1a45c42b2f743be6016018b84961e8fbfc262a16daa5f96",
+"present/analog2_ay_maxout_short.json.gz|csv": "f2317f67e9e4ba7400e6892794bcc2fd8464d672f9a1f19874a82dee389d18e5",
 "present/analog2_ay_maxout_short.json.gz|imd|flags": [
 {
 "code": "check",
@@ -1794,7 +1794,7 @@
 "present/analogue_thd_left.json|tvf|flags": [],
 "present/analogue_thd_left.json|tvl|flags": [],
 "present/analogue_thd_left.json|xtalk|flags": [],
-"present/check_dc_192k.json.gz|csv": "d0a2e011f130f14ceefbb37acc7cea1d9c5d3424d267971809fb7857df73236f",
+"present/check_dc_192k.json.gz|csv": "110f4a65006a56d87de2326ff12ff9591b37bdcca7308660d412a9443a717ca1",
 "present/check_dc_192k.json.gz|dac|flags": [
 {
 "code": "check",
@@ -1855,7 +1855,7 @@
 "present/check_dc_192k.json.gz|tvf|flags": [],
 "present/check_dc_192k.json.gz|tvl|flags": [],
 "present/check_dc_192k.json.gz|xtalk|flags": [],
-"present/check_dc_44k.json.gz|csv": "ba7ca7a138b87ce40978fec33dcb61ea2a93b94cda76024eb3ae8ae3c671c41b",
+"present/check_dc_44k.json.gz|csv": "0a8f4436168c233f05756ab7365b4505a46a9bb22eb581315a04d3164e5e8f0c",
 "present/check_dc_44k.json.gz|dac|flags": [
 {
 "code": "check",
@@ -1906,7 +1906,7 @@
 "present/check_dc_44k.json.gz|tvf|flags": [],
 "present/check_dc_44k.json.gz|tvl|flags": [],
 "present/check_dc_44k.json.gz|xtalk|flags": [],
-"present/check_dc_clean.json.gz|csv": "a1808bf75c14fe16d0ce23e6fbee2aa056d213b2c0f9a3fabd72056ad026166c",
+"present/check_dc_clean.json.gz|csv": "915a48488acd652d0f687a10235f1f2c960005d6f9b3c12a83c662f5569e99a4",
 "present/check_dc_clean.json.gz|dac|flags": [
 {
 "code": "check",
@@ -1957,7 +1957,7 @@
 "present/check_dc_clean.json.gz|tvf|flags": [],
 "present/check_dc_clean.json.gz|tvl|flags": [],
 "present/check_dc_clean.json.gz|xtalk|flags": [],
-"present/check_dc_dsd.json.gz|csv": "0203c919ed6ca897005397d96e929ec0aeb3590e3e5383125184712ae14003a0",
+"present/check_dc_dsd.json.gz|csv": "af5c28f496f0647b0c9ea022e8539ec51188124c95690ae0d14eda367448fcd7",
 "present/check_dc_dsd.json.gz|dac|flags": [
 {
 "code": "check",
@@ -2033,7 +2033,7 @@
 "present/check_dc_dsd.json.gz|tvf|flags": [],
 "present/check_dc_dsd.json.gz|tvl|flags": [],
 "present/check_dc_dsd.json.gz|xtalk|flags": [],
-"present/check_dc_quick.json.gz|csv": "a3d45d6c83a95c5d598f70daa8cf395a84cc5accff98fa549d1a83921b5557c2",
+"present/check_dc_quick.json.gz|csv": "3285b38acb191ed6d7a6e12841b07684ce10a01f43716864c9c56e4d84813f3d",
 "present/check_dc_quick.json.gz|dac|flags": [
 {
 "code": "check",
@@ -2094,7 +2094,7 @@
 "present/check_dc_quick.json.gz|tvf|flags": [],
 "present/check_dc_quick.json.gz|tvl|flags": [],
 "present/check_dc_quick.json.gz|xtalk|flags": [],
-"present/check_dx_drop.json.gz|csv": "8c161c397b66624da8b595a7977359e151cf2fbb05a974e0f7395d5bac27452e",
+"present/check_dx_drop.json.gz|csv": "dee85af703ad364286a752296e1851082fe8f3d5012c45692ee7b1d630e71643",
 "present/check_dx_drop.json.gz|dac|flags": [
 {
 "code": "check",
@@ -2191,7 +2191,7 @@
 "text": "A dropout at −20 dBFS"
 }
 ],
-"present/check_dx_invert.json.gz|csv": "e8878ae522792043bcb054f588b5ab5cab8305b56f9a564e01101f714fabce5f",
+"present/check_dx_invert.json.gz|csv": "d1c5ba0a34323323ce84ee5df6cdf84b4e4c2bab907eda361a7371c8eb865ecd",
 "present/check_dx_invert.json.gz|dac|flags": [
 {
 "code": "check",
@@ -2242,7 +2242,7 @@
 "present/check_dx_invert.json.gz|tvf|flags": [],
 "present/check_dx_invert.json.gz|tvl|flags": [],
 "present/check_dx_invert.json.gz|xtalk|flags": [],
-"present/check_dx_nochar.json.gz|csv": "bb2f7f0b94bdec46c4e5600b4f553ccf019609b6f141663d94d9357869dc67f0",
+"present/check_dx_nochar.json.gz|csv": "b432a8cddd51aca42c4b2c7f3482c8319e478b9262583c10feb72ef977a4835d",
 "present/check_dx_nochar.json.gz|dac|flags": [
 {
 "code": "check",
@@ -2293,7 +2293,7 @@
 "present/check_dx_nochar.json.gz|tvf|flags": [],
 "present/check_dx_nochar.json.gz|tvl|flags": [],
 "present/check_dx_nochar.json.gz|xtalk|flags": [],
-"present/check_dx_swap.json.gz|csv": "e90121da1fe9b62d22c559595f170eb5771f5dd0c2061a6acd9fb0525052485d",
+"present/check_dx_swap.json.gz|csv": "d2dcb8ddff41333dab10f123be94638d6a0e1bd479850fa999b368bafe37928d",
 "present/check_dx_swap.json.gz|dac|flags": [
 {
 "code": "check",
@@ -2390,7 +2390,7 @@
 "text": "Left and right not swapped failed"
 }
 ],
-"present/dac_thd.json|csv": "c006bd1acce87db443b0876d72abb0fe9b0396bf272ae27cec9ae1208e52d433",
+"present/dac_thd.json|csv": "620f77e6a2f0083cc4ed20204537fa63f0129a26ed949390f6a39a7368701507",
 "present/dac_thd.json|imd|flags": [
 {
 "code": "check",
@@ -2567,7 +2567,7 @@
 "text": "112 readings not judged"
 }
 ],
-"present/dac_thd_old_readings.json|csv": "5e12dc00e3046ef7a3429bc2b23f30e37b38c2db00bdd17ad863658bd9756ba4",
+"present/dac_thd_old_readings.json|csv": "a66f39e2579a3237b56d47854b2df0a8b458a9cf3255c590bd6f6994f8836eb8",
 "present/dac_thd_old_readings.json|imd|flags": [
 {
 "code": "check",
@@ -2645,7 +2645,7 @@
 "text": "112 readings not judged"
 }
 ],
-"present/dac_thd_old_records.json|csv": "ff3dd41fd4e6b8751a6c56d6ea86f53f456cdef01ea15a6117df5bd598c4a793",
+"present/dac_thd_old_records.json|csv": "2db9375a5650b71349babd6bca5200dbb3810ce861e71cd5c71735f1e9e707a0",
 "present/dac_thd_old_records.json|imd|flags": [
 {
 "code": "check",
@@ -2723,7 +2723,7 @@
 "text": "112 readings not judged"
 }
 ],
-"present/dac_thd_old_series.json|csv": "c141b7359eb75aa2be980cce8df0e4b82d0567fd4e4a3482f3034629f8326688",
+"present/dac_thd_old_series.json|csv": "5ef3c9516f729fd2787302355909ccc34b7df15d63b2ea65fad1458a22b956cd",
 "present/dac_thd_old_series.json|imd|flags": [
 {
 "code": "check",
@@ -3145,7 +3145,7 @@
 "present/pages_an_noise_qp.json.gz|tvf|flags": [],
 "present/pages_an_noise_qp.json.gz|tvl|flags": [],
 "present/pages_an_noise_qp.json.gz|xtalk|flags": [],
-"present/pages_an_trend.json.gz|csv": "7f23750aa7904ceb01ebb8f73a6be11742fa8eed7ead77f5b9b01d22257fee5f",
+"present/pages_an_trend.json.gz|csv": "ab7b4bfd14159c8d83a9157e85aa2f691572fa92ca240d84418e696b5a0cd7c8",
 "present/pages_an_trend.json.gz|imd|flags": [],
 "present/pages_an_trend.json.gz|noise|flags": [],
 "present/pages_an_trend.json.gz|numbers": {
@@ -3156,7 +3156,7 @@
 "present/pages_an_trend.json.gz|tvf|flags": [],
 "present/pages_an_trend.json.gz|tvl|flags": [],
 "present/pages_an_trend.json.gz|xtalk|flags": [],
-"present/pages_an_trend_stopped.json.gz|csv": "be73585dfffeb716757e7adadfbb478930769b8f0ebce10e9b449986bfcd0b59",
+"present/pages_an_trend_stopped.json.gz|csv": "d8727701cd5c16a2637e2c80c01300833847fcb213e7e4688a1a9d37a1f6f3d2",
 "present/pages_an_trend_stopped.json.gz|imd|flags": [
 {
 "code": "stopped",
@@ -3345,7 +3345,7 @@
 "present/pages_ax_noise_eg.json.gz|tvf|flags": [],
 "present/pages_ax_noise_eg.json.gz|tvl|flags": [],
 "present/pages_ax_noise_eg.json.gz|xtalk|flags": [],
-"present/pages_ax_trend_hand.json.gz|csv": "8afe827feb070e4617f32a7a0c56ae0834ee90cdb7be2777679b84be2648c50f",
+"present/pages_ax_trend_hand.json.gz|csv": "0118be0161cdc6283ff364d886a0d1498f12ec688330634cf0afa4cf2ab3cb15",
 "present/pages_ax_trend_hand.json.gz|imd|flags": [],
 "present/pages_ax_trend_hand.json.gz|noise|flags": [],
 "present/pages_ax_trend_hand.json.gz|numbers": {
@@ -3356,7 +3356,7 @@
 "present/pages_ax_trend_hand.json.gz|tvf|flags": [],
 "present/pages_ax_trend_hand.json.gz|tvl|flags": [],
 "present/pages_ax_trend_hand.json.gz|xtalk|flags": [],
-"present/pages_dc_imd.json.gz|csv": "47866ba343d4dd473b4662c5e0d4d6e39e0ffa07a6ed158be3c36cdcec98cccf",
+"present/pages_dc_imd.json.gz|csv": "ebdbfe50f66eb348893006a972f6a8e48fdb5299fea7fc19590ae99b1d3208ee",
 "present/pages_dc_imd.json.gz|imd|flags": [],
 "present/pages_dc_imd.json.gz|noise|flags": [],
 "present/pages_dc_imd.json.gz|numbers": {
@@ -3443,7 +3443,7 @@
 "present/pages_dc_imd.json.gz|tvf|flags": [],
 "present/pages_dc_imd.json.gz|tvl|flags": [],
 "present/pages_dc_imd.json.gz|xtalk|flags": [],
-"present/pages_dc_jtest.json.gz|csv": "10c36f741cc2209b0ff77d3e23a5491d962647dd0add7fd576ed643c5ead8421",
+"present/pages_dc_jtest.json.gz|csv": "9a2906cdb792ce432eeba8ba8f211eef86c90b4768db840189d61ee7fd4bdcd1",
 "present/pages_dc_jtest.json.gz|imd|flags": [],
 "present/pages_dc_jtest.json.gz|jtest|flags": [
 {
@@ -3468,7 +3468,7 @@
 "present/pages_dc_jtest.json.gz|tvf|flags": [],
 "present/pages_dc_jtest.json.gz|tvl|flags": [],
 "present/pages_dc_jtest.json.gz|xtalk|flags": [],
-"present/pages_dc_jtest_44k.json.gz|csv": "9a49123ff189b03d75076fbcbb92907cfddf4ef0580b6d5ff08bfafc176cdf21",
+"present/pages_dc_jtest_44k.json.gz|csv": "a51ce3528c064c3986ab04858669ea73dbca0595b852a46c269a4ce6832444d8",
 "present/pages_dc_jtest_44k.json.gz|imd|flags": [],
 "present/pages_dc_jtest_44k.json.gz|jtest|flags": [
 {
@@ -3493,7 +3493,7 @@
 "present/pages_dc_jtest_44k.json.gz|tvf|flags": [],
 "present/pages_dc_jtest_44k.json.gz|tvl|flags": [],
 "present/pages_dc_jtest_44k.json.gz|xtalk|flags": [],
-"present/pages_dc_lowlevel.json.gz|csv": "80c3beb6ba4faa01fa596351fba13b54041f5f1b23897e57f4b9b513581ca61c",
+"present/pages_dc_lowlevel.json.gz|csv": "72a26ba288de7a3f2a4a801635a724395b383c3e5292854b7a27be19d031443c",
 "present/pages_dc_lowlevel.json.gz|imd|flags": [],
 "present/pages_dc_lowlevel.json.gz|lowlevel|flags": [
 {
@@ -3521,7 +3521,7 @@
 "present/pages_dc_lowlevel.json.gz|tvf|flags": [],
 "present/pages_dc_lowlevel.json.gz|tvl|flags": [],
 "present/pages_dc_lowlevel.json.gz|xtalk|flags": [],
-"present/pages_dc_lowlevel_dsd.json.gz|csv": "f0dda97f5625a2461acace17bf3d7fc21acd1d833bc1aa4366b3c58ab5274c7b",
+"present/pages_dc_lowlevel_dsd.json.gz|csv": "a1b0e4a94c801fbe8d2eb22ba2b66858b88f54254947cc0f99f956e2ddae6aba",
 "present/pages_dc_lowlevel_dsd.json.gz|imd|flags": [
 {
 "code": "check",
@@ -3630,7 +3630,7 @@
 "text": "A dropout at −30 dB SA-CD"
 }
 ],
-"present/pages_dc_nmod.json.gz|csv": "655400963508a3f0e0a7aa397f4ffe1c68a9a2b8930402027614d7e868acf330",
+"present/pages_dc_nmod.json.gz|csv": "f627965b1c854d9deaebbc8ad86a1bf8307af5cd3624b400b9121989bbf7aaac",
 "present/pages_dc_nmod.json.gz|imd|flags": [],
 "present/pages_dc_nmod.json.gz|nmod|flags": [
 {
@@ -3655,7 +3655,7 @@
 "present/pages_dc_nmod.json.gz|tvf|flags": [],
 "present/pages_dc_nmod.json.gz|tvl|flags": [],
 "present/pages_dc_nmod.json.gz|xtalk|flags": [],
-"present/pages_dc_noise.json.gz|csv": "754774299ee1a0d3303756b1157808e95d0d6884462e75a87060423a16e0d3be",
+"present/pages_dc_noise.json.gz|csv": "b578f0124cbdc4f6d97e8a81173a1830fc4e244b49f3ad2894dca1546202dcb8",
 "present/pages_dc_noise.json.gz|imd|flags": [],
 "present/pages_dc_noise.json.gz|noise|flags": [],
 "present/pages_dc_noise.json.gz|numbers": {
@@ -3700,7 +3700,7 @@
 "present/pages_dc_noise.json.gz|tvf|flags": [],
 "present/pages_dc_noise.json.gz|tvl|flags": [],
 "present/pages_dc_noise.json.gz|xtalk|flags": [],
-"present/pages_dc_oob.json.gz|csv": "8475c679ebe34e40509350bddc2f30394e733ffc4198d2e21253fa33ed05756d",
+"present/pages_dc_oob.json.gz|csv": "14b3c5b67680b9ded4d83d37adf1fba9e32358a2af187e8c93283ab5ae723740",
 "present/pages_dc_oob.json.gz|imd|flags": [],
 "present/pages_dc_oob.json.gz|noise|flags": [],
 "present/pages_dc_oob.json.gz|numbers": {
@@ -3733,7 +3733,7 @@
 "present/pages_dc_oob.json.gz|tvf|flags": [],
 "present/pages_dc_oob.json.gz|tvl|flags": [],
 "present/pages_dc_oob.json.gz|xtalk|flags": [],
-"present/pages_dc_oob_192k.json.gz|csv": "6695a5bbc91f5e8bf05be18791f36462b7500be0b0ea4f6692daa37d295269d6",
+"present/pages_dc_oob_192k.json.gz|csv": "6ad0e8968f883a9b161416d6c57c597a847efcc95afa84d8ed4ee65c0cfabeb8",
 "present/pages_dc_oob_192k.json.gz|imd|flags": [],
 "present/pages_dc_oob_192k.json.gz|noise|flags": [],
 "present/pages_dc_oob_192k.json.gz|numbers": {
@@ -3766,7 +3766,7 @@
 "present/pages_dc_oob_192k.json.gz|tvf|flags": [],
 "present/pages_dc_oob_192k.json.gz|tvl|flags": [],
 "present/pages_dc_oob_192k.json.gz|xtalk|flags": [],
-"present/pages_dc_oob_44k.json.gz|csv": "18f5f161a4330d1e19f7737f123383e9125f17a9f4167fd1adc41937a2f79465",
+"present/pages_dc_oob_44k.json.gz|csv": "5fbd464ace06aff31313e3216ec0bdd2e1fdeecff76babc3c74ca4cad5ae83dd",
 "present/pages_dc_oob_44k.json.gz|imd|flags": [],
 "present/pages_dc_oob_44k.json.gz|noise|flags": [],
 "present/pages_dc_oob_44k.json.gz|numbers": {
@@ -3799,7 +3799,7 @@
 "present/pages_dc_oob_44k.json.gz|tvf|flags": [],
 "present/pages_dc_oob_44k.json.gz|tvl|flags": [],
 "present/pages_dc_oob_44k.json.gz|xtalk|flags": [],
-"present/pages_dc_oob_dsd.json.gz|csv": "cf75401f8af6e8cbcce7f8a8ad6cdb0c054b8907fadaa2f086bb2ccdc77edcba",
+"present/pages_dc_oob_dsd.json.gz|csv": "e593f7922f6f45b8c057477c558bc8e488e69cb18685a85ffe07c9e330de9cac",
 "present/pages_dc_oob_dsd.json.gz|imd|flags": [],
 "present/pages_dc_oob_dsd.json.gz|noise|flags": [],
 "present/pages_dc_oob_dsd.json.gz|numbers": {
@@ -3874,7 +3874,7 @@
 "present/pages_dc_oob_dsd.json.gz|tvf|flags": [],
 "present/pages_dc_oob_dsd.json.gz|tvl|flags": [],
 "present/pages_dc_oob_dsd.json.gz|xtalk|flags": [],
-"present/pages_dc_trend.json.gz|csv": "e4c9d15ee3cc5a825d2335ea1e3d30d7e4a987b498160fc0832c3c76f60929a4",
+"present/pages_dc_trend.json.gz|csv": "c89eb3a8f1f94530f10005827547b0dba87a922143530e4eebb18ff290e25a5f",
 "present/pages_dc_trend.json.gz|imd|flags": [],
 "present/pages_dc_trend.json.gz|noise|flags": [],
 "present/pages_dc_trend.json.gz|numbers": {
@@ -3889,7 +3889,7 @@
 "present/pages_dc_trend.json.gz|tvf|flags": [],
 "present/pages_dc_trend.json.gz|tvl|flags": [],
 "present/pages_dc_trend.json.gz|xtalk|flags": [],
-"present/pages_dx_imd.json.gz|csv": "ad5513f3dcd230e749f972449ede67a69b2790f5870837891a4bdb3d69c04eba",
+"present/pages_dx_imd.json.gz|csv": "6ff8e579cad717a2c4fc52517bf18fce865cf779ba6b97b5fde7eddc092de86c",
 "present/pages_dx_imd.json.gz|imd|flags": [],
 "present/pages_dx_imd.json.gz|noise|flags": [],
 "present/pages_dx_imd.json.gz|numbers": {
@@ -3976,7 +3976,7 @@
 "present/pages_dx_imd.json.gz|tvf|flags": [],
 "present/pages_dx_imd.json.gz|tvl|flags": [],
 "present/pages_dx_imd.json.gz|xtalk|flags": [],
-"present/pages_dx_jtest_drop.json.gz|csv": "1abd01e613895da59c900791e7b2cad5f4ac4f79a24887d6dd0f14d7b2af2595",
+"present/pages_dx_jtest_drop.json.gz|csv": "a99aaa031e2768b3b92d5c316c0514de9034abbfaeb02f55ff72919e381a3d66",
 "present/pages_dx_jtest_drop.json.gz|imd|flags": [],
 "present/pages_dx_jtest_drop.json.gz|jtest|flags": [
 {
@@ -4001,7 +4001,7 @@
 "present/pages_dx_jtest_drop.json.gz|tvf|flags": [],
 "present/pages_dx_jtest_drop.json.gz|tvl|flags": [],
 "present/pages_dx_jtest_drop.json.gz|xtalk|flags": [],
-"present/pages_dx_jtest_drop2.json.gz|csv": "ad5182cf076d7913af0d7db42afd3a135ee53b824bafa190b35bf80baf27a583",
+"present/pages_dx_jtest_drop2.json.gz|csv": "3cf23a62813757ae43a9c148c1f40f37bde3eb8faca42f1c439319c51a79edcf",
 "present/pages_dx_jtest_drop2.json.gz|imd|flags": [],
 "present/pages_dx_jtest_drop2.json.gz|jtest|flags": [
 {
@@ -4026,7 +4026,7 @@
 "present/pages_dx_jtest_drop2.json.gz|tvf|flags": [],
 "present/pages_dx_jtest_drop2.json.gz|tvl|flags": [],
 "present/pages_dx_jtest_drop2.json.gz|xtalk|flags": [],
-"present/pages_dx_jtest_nochar.json.gz|csv": "ba9db0cef850340bb9ff31d8d4ac1b853c1c4b4ab9224bedd3ee99a0b9a267a6",
+"present/pages_dx_jtest_nochar.json.gz|csv": "0701a2c2ccb81bafaa50cfbbbe8b1ae55d63e54834cae8161575785d476de049",
 "present/pages_dx_jtest_nochar.json.gz|imd|flags": [],
 "present/pages_dx_jtest_nochar.json.gz|jtest|flags": [
 {
@@ -4051,7 +4051,7 @@
 "present/pages_dx_jtest_nochar.json.gz|tvf|flags": [],
 "present/pages_dx_jtest_nochar.json.gz|tvl|flags": [],
 "present/pages_dx_jtest_nochar.json.gz|xtalk|flags": [],
-"present/pages_dx_lowlevel_drop.json.gz|csv": "99082aec14fe6711f356a23b121e57a438baccb1b804fedde6cf9b6d37572028",
+"present/pages_dx_lowlevel_drop.json.gz|csv": "c5117b70656000cf1bf7af0733cc47ec16cef86d5433e92095884ec04ea587af",
 "present/pages_dx_lowlevel_drop.json.gz|imd|flags": [],
 "present/pages_dx_lowlevel_drop.json.gz|lowlevel|flags": [
 {
@@ -4079,7 +4079,7 @@
 "present/pages_dx_lowlevel_drop.json.gz|tvf|flags": [],
 "present/pages_dx_lowlevel_drop.json.gz|tvl|flags": [],
 "present/pages_dx_lowlevel_drop.json.gz|xtalk|flags": [],
-"present/pages_dx_lowlevel_drop2.json.gz|csv": "c6abfa7d7c6f73a0c184dffe845be4c2fd34c609bc239b5ff05b59c63a2fbba9",
+"present/pages_dx_lowlevel_drop2.json.gz|csv": "6d9f48c3b760e7f84b68806da1a2c00cca60fb2b4d0c0dee8d69eff187d828d4",
 "present/pages_dx_lowlevel_drop2.json.gz|imd|flags": [],
 "present/pages_dx_lowlevel_drop2.json.gz|lowlevel|flags": [
 {
@@ -4107,7 +4107,7 @@
 "present/pages_dx_lowlevel_drop2.json.gz|tvf|flags": [],
 "present/pages_dx_lowlevel_drop2.json.gz|tvl|flags": [],
 "present/pages_dx_lowlevel_drop2.json.gz|xtalk|flags": [],
-"present/pages_dx_lowlevel_nochar.json.gz|csv": "54093f8f1854468455cc6c2e37aea005a56d87d7e9b4cdc51b8bee783763db35",
+"present/pages_dx_lowlevel_nochar.json.gz|csv": "4562d729228e04751167cc0b1ecdf741b299d973602aca8c655273a0ed38107b",
 "present/pages_dx_lowlevel_nochar.json.gz|imd|flags": [],
 "present/pages_dx_lowlevel_nochar.json.gz|lowlevel|flags": [
 {
@@ -4135,7 +4135,7 @@
 "present/pages_dx_lowlevel_nochar.json.gz|tvf|flags": [],
 "present/pages_dx_lowlevel_nochar.json.gz|tvl|flags": [],
 "present/pages_dx_lowlevel_nochar.json.gz|xtalk|flags": [],
-"present/pages_dx_nmod_drop.json.gz|csv": "d2ca4c97e47e36715f00edeb3afb2eba0dbd5fcbeac75d474a99d4c10b311b7c",
+"present/pages_dx_nmod_drop.json.gz|csv": "4c880b630bbac8f5d507a53f6da321a70b244246bad827fb6058113d5e54944d",
 "present/pages_dx_nmod_drop.json.gz|imd|flags": [],
 "present/pages_dx_nmod_drop.json.gz|nmod|flags": [
 {
@@ -4160,7 +4160,7 @@
 "present/pages_dx_nmod_drop.json.gz|tvf|flags": [],
 "present/pages_dx_nmod_drop.json.gz|tvl|flags": [],
 "present/pages_dx_nmod_drop.json.gz|xtalk|flags": [],
-"present/pages_dx_nmod_drop2.json.gz|csv": "467d9e2969b1cb4d4515e74326e4befbd5f7371f9bae3a5b9c9e4d1830098678",
+"present/pages_dx_nmod_drop2.json.gz|csv": "a28332a61979da8ffcb1b3cc01bfd721798e6cf7efd39eaa30beae4729ef1e25",
 "present/pages_dx_nmod_drop2.json.gz|imd|flags": [
 {
 "code": "check",
@@ -4230,7 +4230,7 @@
 "text": "A dropout at digital zero"
 }
 ],
-"present/pages_dx_nmod_nochar.json.gz|csv": "6ef7e033ff2485e13df25a0c21a86826959f3985cbc377ecee3840b2d664e2b9",
+"present/pages_dx_nmod_nochar.json.gz|csv": "5c59898f377f587879909e836b0ef7d7ba6912d1ef69ba66b96331946d72da62",
 "present/pages_dx_nmod_nochar.json.gz|imd|flags": [],
 "present/pages_dx_nmod_nochar.json.gz|nmod|flags": [
 {
@@ -4255,7 +4255,7 @@
 "present/pages_dx_nmod_nochar.json.gz|tvf|flags": [],
 "present/pages_dx_nmod_nochar.json.gz|tvl|flags": [],
 "present/pages_dx_nmod_nochar.json.gz|xtalk|flags": [],
-"present/pages_dx_noise.json.gz|csv": "ed9db8594dabefe249b3f37383c9225d33ade847c4fbf4ea70545c87db00ba8e",
+"present/pages_dx_noise.json.gz|csv": "15cfbe6603dd48d589e83c84ac1df1c18c7932096bbd837f26a531b032797f29",
 "present/pages_dx_noise.json.gz|imd|flags": [
 {
 "code": "check",
@@ -4325,7 +4325,7 @@
 "text": "2 readings not judged"
 }
 ],
-"present/pages_dx_oob_drop.json.gz|csv": "b25ca762257787789f35bf3ce0e4d3ab21f4ec7694196ecff127bda308528b04",
+"present/pages_dx_oob_drop.json.gz|csv": "5f49f6a911c3f0a750ae787187cefaaa912c14adadbaa952a91d4bbc6093dd95",
 "present/pages_dx_oob_drop.json.gz|imd|flags": [
 {
 "code": "check",
@@ -4394,7 +4394,7 @@
 "text": "A dropout at −20 dBFS"
 }
 ],
-"present/pages_dx_oob_nochar.json.gz|csv": "c202a23428aeb28915c8d551438e2dec55b26c90f08a7f446bacaf5f112ad0ea",
+"present/pages_dx_oob_nochar.json.gz|csv": "6cc24c512bab9396776f42ce6b86373cf244744d9f99f2414c69cc039cae4b99",
 "present/pages_dx_oob_nochar.json.gz|imd|flags": [],
 "present/pages_dx_oob_nochar.json.gz|noise|flags": [],
 "present/pages_dx_oob_nochar.json.gz|numbers": {
@@ -4427,7 +4427,7 @@
 "present/pages_dx_oob_nochar.json.gz|tvf|flags": [],
 "present/pages_dx_oob_nochar.json.gz|tvl|flags": [],
 "present/pages_dx_oob_nochar.json.gz|xtalk|flags": [],
-"present/pages_dx_trend.json.gz|csv": "98de8ac3d86614e937c49447a2a9f803cad854417961cb051ca5152311e953d6",
+"present/pages_dx_trend.json.gz|csv": "1ff52ed5ef6300041776eb83bb770c5871917ba2055e494b645bc78f8f0cd388",
 "present/pages_dx_trend.json.gz|imd|flags": [
 {
 "code": "check",
@@ -4978,7 +4978,7 @@
 "present/sweep_olddac_xtalk.json.gz|tvf|flags": [],
 "present/sweep_olddac_xtalk.json.gz|tvl|flags": [],
 "present/sweep_olddac_xtalk.json.gz|xtalk|flags": [],
-"present/ux_a.json.gz|csv": "a65b82caa99a910d22c0b2b737510a32b6df4acc6799b88dfac4a9be118fb1c3",
+"present/ux_a.json.gz|csv": "32009c9b6d436eafdfa10eb019a1b7240b72ae794967fa222c98fcae1b07f6b2",
 "present/ux_a.json.gz|imd|flags": [
 {
 "code": "check",
@@ -5086,7 +5086,7 @@
 "text": "36 readings not judged"
 }
 ],
-"present/ux_b.json.gz|csv": "4c2c4df956390a6c0e51b441153df71907d3affb810f475b1c856e73f0a3c60b",
+"present/ux_b.json.gz|csv": "984b7b88ae25ed212b92101659780c9539fa5d1dc98491fc9318793f33e5cee2",
 "present/ux_b.json.gz|imd|flags": [
 {
 "code": "check",
@@ -5194,7 +5194,7 @@
 "text": "90 readings not judged"
 }
 ],
-"present/ux_c.json.gz|csv": "dcc46d97f58f17cdd05cecf333ff7076ad0f715b57dda0316d85bddddf9e245e",
+"present/ux_c.json.gz|csv": "45dbc940ae874285727c8c01f311f73a0030329fdfebdf5ee7527c2f8f460722",
 "present/ux_c.json.gz|imd|flags": [
 {
 "code": "check",
@@ -5272,7 +5272,7 @@
 "text": "36 readings not judged"
 }
 ],
-"present/ux_d.json.gz|csv": "9290bb57aaf3fea7244e8f23e00471939045cd607f3f344e3ffc0205ea08bc3b",
+"present/ux_d.json.gz|csv": "2fdc99c5fedc2f2e91a0ec5905351942acf1fd96ad0eac24be9822ee4057c672",
 "present/ux_d.json.gz|imd|flags": [
 {
 "code": "check",
@@ -5434,7 +5434,7 @@
 "text": "The input clipped: choose a higher input range."
 }
 ],
-"present/ux_f.json.gz|csv": "8b62ba15df251a7013e0ed51a5be748479453319a2a684a59f02ed7065600aad",
+"present/ux_f.json.gz|csv": "168cde1a7ba99b1a21a7fc0b93bbf87e03647935782696bc88cf009adee288f4",
 "present/ux_f.json.gz|imd|flags": [
 {
 "code": "check",
@@ -5524,7 +5524,7 @@
 "present/words_wa_cmrr.json.gz|tvf|flags": [],
 "present/words_wa_cmrr.json.gz|tvl|flags": [],
 "present/words_wa_cmrr.json.gz|xtalk|flags": [],
-"present/words_wa_fr.json.gz|csv": "0b2bc6ad03d3e56d7e89282c91ffd863ca0bf26c501385d0a9657ed7fa2fd8e9",
+"present/words_wa_fr.json.gz|csv": "61573e3b962a6bb8ac82658b76e4d4ecb7977417025bac46fb0d8424fa2b6b0a",
 "present/words_wa_fr.json.gz|fr|flags": [
 {
 "code": "clipped",
@@ -5648,7 +5648,7 @@
 "text": "The low tone (60.1 Hz) sits on the mains frequency: the device's own supply ripple on the high tone lands exactly on the sidebands and reads as IMD, and hum adds to the low tone. SMPTE low tone: Off the mains plays 50 Hz instead; Level & distortion at the high tone's frequency shows the ripple sidebands by themselves."
 }
 ],
-"present/words_wa_imp.json.gz|csv": "73794cf53325858f5f12cf5e43c17cbc6aaa18ce2b298e90c3e28ad47295c075",
+"present/words_wa_imp.json.gz|csv": "b6872f11b58d9275634f0fb0c30776ca18f85a0db98c31bd764a0e07439917a9",
 "present/words_wa_imp.json.gz|imd|flags": [
 {
 "code": "check",
@@ -5792,7 +5792,7 @@
 "text": "The input clipped: choose a higher input range."
 }
 ],
-"present/words_wa_trend.json.gz|csv": "fcb5d5b51092e190a97c5abfed9021acdea5cd3b1e05b1642083494f1d518c60",
+"present/words_wa_trend.json.gz|csv": "2248902f378fa174dac4b401d12b8904900fc4cd4a79af8246a1a83fdf423b3d",
 "present/words_wa_trend.json.gz|imd|flags": [],
 "present/words_wa_trend.json.gz|noise|flags": [],
 "present/words_wa_trend.json.gz|numbers": {
@@ -6317,7 +6317,7 @@
 "text": "The right output's level changed by at most 0.0000 dB between the passes: was the load swapped? If it was, the output impedance is too small to read with these loads (use loads further apart)."
 }
 ],
-"present/words_wc_dac.json.gz|csv": "76ca4f9a2d6d2f2be223fcc58d2cd7329431bbdbe1445e6f3ed7d0b741099635",
+"present/words_wc_dac.json.gz|csv": "1d75b299260a7685a0dc5b86f69c685be2b1a5efb7b75810728b0a0357453aa4",
 "present/words_wc_dac.json.gz|dac|flags": [
 {
 "code": "check",
@@ -6425,7 +6425,7 @@
 "text": "Output level vs maker and past runs: not checked"
 }
 ],
-"present/words_wc_imd.json.gz|csv": "83159c27d61ea55dca3190332d7062b7ac8847b31e5663ac3c20eec06eaceb0c",
+"present/words_wc_imd.json.gz|csv": "24def692b16859d1399e999aabbf4cc59cc3d5dfe2082d44d3becbb5c0f1ee14",
 "present/words_wc_imd.json.gz|imd|flags": [],
 "present/words_wc_imd.json.gz|noise|flags": [],
 "present/words_wc_imd.json.gz|numbers": {
@@ -6512,7 +6512,7 @@
 "present/words_wc_imd.json.gz|tvf|flags": [],
 "present/words_wc_imd.json.gz|tvl|flags": [],
 "present/words_wc_imd.json.gz|xtalk|flags": [],
-"present/words_wc_jtest.json.gz|csv": "a29e27b59ac5aa5600c72d2ce655eeb46a70da419b2b326ba3d6cc1e80740bf0",
+"present/words_wc_jtest.json.gz|csv": "71f33f4b6bfafb70eb07497f0f2f189eb02e431fec0ea9e91aa73353b43a69f2",
 "present/words_wc_jtest.json.gz|imd|flags": [],
 "present/words_wc_jtest.json.gz|jtest|flags": [
 {
@@ -6557,7 +6557,7 @@
 "present/words_wc_jtest.json.gz|tvf|flags": [],
 "present/words_wc_jtest.json.gz|tvl|flags": [],
 "present/words_wc_jtest.json.gz|xtalk|flags": [],
-"present/words_wc_lowlevel.json.gz|csv": "9078236ec336bece7857c6747d1190d851353f9e863704278a1e01e1158c6e67",
+"present/words_wc_lowlevel.json.gz|csv": "fd8a9e61c04dbaccfb242533a7688b0d6d3fb5844012e0a1e1224893c311d08d",
 "present/words_wc_lowlevel.json.gz|imd|flags": [],
 "present/words_wc_lowlevel.json.gz|lowlevel|flags": [],
 "present/words_wc_lowlevel.json.gz|noise|flags": [],
@@ -6574,7 +6574,7 @@
 "present/words_wc_lowlevel.json.gz|tvf|flags": [],
 "present/words_wc_lowlevel.json.gz|tvl|flags": [],
 "present/words_wc_lowlevel.json.gz|xtalk|flags": [],
-"present/words_wc_nmod.json.gz|csv": "3b9c92fb228d33e9f8c088853552560d7a8ac801d78f1e488775a2f8197e4c65",
+"present/words_wc_nmod.json.gz|csv": "a342869108e0b4df178b675c92902d4d8c2662074b7eac18188daa8515d28825",
 "present/words_wc_nmod.json.gz|imd|flags": [],
 "present/words_wc_nmod.json.gz|nmod|flags": [
 {
@@ -6603,7 +6603,7 @@
 "present/words_wc_nmod.json.gz|tvf|flags": [],
 "present/words_wc_nmod.json.gz|tvl|flags": [],
 "present/words_wc_nmod.json.gz|xtalk|flags": [],
-"present/words_wc_noise.json.gz|csv": "c184d4da411e6abae6b5e0a48e254e8bdea1a7254a09f085175bc2b459171d69",
+"present/words_wc_noise.json.gz|csv": "f418053b2f3688f97c225e679bd941f72b29ad2ed036dba9c3969efdee268e28",
 "present/words_wc_noise.json.gz|imd|flags": [
 {
 "code": "check",
@@ -6664,7 +6664,7 @@
 "text": "26 readings not judged"
 }
 ],
-"present/words_wc_oob.json.gz|csv": "7e4473131823846d607a2a6f10e85fae7a477ed4f3439219456813d9c7493b55",
+"present/words_wc_oob.json.gz|csv": "f1e2a6957dcb11b4e179d69c75c0c96f08419196d035f3d707d0a7248759f46f",
 "present/words_wc_oob.json.gz|imd|flags": [],
 "present/words_wc_oob.json.gz|noise|flags": [],
 "present/words_wc_oob.json.gz|numbers": {
@@ -6700,7 +6700,7 @@
 "present/words_wc_pop.json.gz|tvf|flags": [],
 "present/words_wc_pop.json.gz|tvl|flags": [],
 "present/words_wc_pop.json.gz|xtalk|flags": [],
-"present/words_wc_thd.json.gz|csv": "3bc138a6974a84a0ffc627e41581516a833ae0da54e6ec140a5e6b4edcbbcbf5",
+"present/words_wc_thd.json.gz|csv": "8924f02de6ee8f1bc6f8ca9458b718d32a81e694a10c8cbc4ff2b90603f18182",
 "present/words_wc_thd.json.gz|imd|flags": [
 {
 "code": "check",
@@ -6855,7 +6855,7 @@
 "text": "90 readings not judged"
 }
 ],
-"present/words_wc_trend.json.gz|csv": "7051cc5a4c219d62b963cee37a26bd2901deb133c5c27980f1678ddb032949c9",
+"present/words_wc_trend.json.gz|csv": "3bafac1309e058d652bc0d5367ee69182cffcd7a9162247621e6298ce7d3e398",
 "present/words_wc_trend.json.gz|imd|flags": [],
 "present/words_wc_trend.json.gz|noise|flags": [],
 "present/words_wc_trend.json.gz|numbers": {
@@ -7351,7 +7351,7 @@
 "present/words_wc_xtalk.json.gz|tvf|flags": [],
 "present/words_wc_xtalk.json.gz|tvl|flags": [],
 "present/words_wc_xtalk.json.gz|xtalk|flags": [],
-"present/words_wd_dac.json.gz|csv": "d9327cb54f50e7cac87cf15330a57779e8714d56be908824e004a99045725096",
+"present/words_wd_dac.json.gz|csv": "5a30c579e348286e87d5496df083b4ff06517a4508fbc360db674878f6dfebab",
 "present/words_wd_dac.json.gz|dac|flags": [
 {
 "code": "check",
@@ -7449,7 +7449,7 @@
 "text": "Output level vs maker and past runs: not checked"
 }
 ],
-"present/words_wd_imd.json.gz|csv": "f0ded457cbf04f92de0ca77ba09f176100211d1416d14d586f24fb8fb26569bc",
+"present/words_wd_imd.json.gz|csv": "f3f2e98b1303fc1d4b4578c5f2094730bbfd61972ef17989ac89d8539eb504b4",
 "present/words_wd_imd.json.gz|imd|flags": [],
 "present/words_wd_imd.json.gz|noise|flags": [],
 "present/words_wd_imd.json.gz|numbers": {
@@ -7536,7 +7536,7 @@
 "present/words_wd_imd.json.gz|tvf|flags": [],
 "present/words_wd_imd.json.gz|tvl|flags": [],
 "present/words_wd_imd.json.gz|xtalk|flags": [],
-"present/words_wd_jtest.json.gz|csv": "df51114387c77285a4448f82dd4fcb54b224a4431365138d837a6b7ac75f661d",
+"present/words_wd_jtest.json.gz|csv": "e334ffc1cd0481e6d8d94217fa7b894a36cf3d9fa55584e1f58065ae56936226",
 "present/words_wd_jtest.json.gz|imd|flags": [],
 "present/words_wd_jtest.json.gz|jtest|flags": [],
 "present/words_wd_jtest.json.gz|noise|flags": [],
@@ -7569,7 +7569,7 @@
 "present/words_wd_jtest.json.gz|tvf|flags": [],
 "present/words_wd_jtest.json.gz|tvl|flags": [],
 "present/words_wd_jtest.json.gz|xtalk|flags": [],
-"present/words_wd_lowlevel.json.gz|csv": "e6287abd9bb29004d988a29c6b4ebed1cabbfa1c30fd7530b7c5bd958caf5551",
+"present/words_wd_lowlevel.json.gz|csv": "fbab578584de5564dfffbff36e90b538a01e2a5bcf9f8b5779dfdde91c0b35c2",
 "present/words_wd_lowlevel.json.gz|imd|flags": [],
 "present/words_wd_lowlevel.json.gz|lowlevel|flags": [],
 "present/words_wd_lowlevel.json.gz|noise|flags": [],
@@ -7586,7 +7586,7 @@
 "present/words_wd_lowlevel.json.gz|tvf|flags": [],
 "present/words_wd_lowlevel.json.gz|tvl|flags": [],
 "present/words_wd_lowlevel.json.gz|xtalk|flags": [],
-"present/words_wd_nmod.json.gz|csv": "68e7a5b45e77ec5f9cdd9c44572791dbc3e02e740b5152513bdd232ad9aae230",
+"present/words_wd_nmod.json.gz|csv": "f7c0bbf893bfbce99f1e3354f7849af949e5b402e453514c8f3eccb654f1f9c8",
 "present/words_wd_nmod.json.gz|imd|flags": [],
 "present/words_wd_nmod.json.gz|nmod|flags": [],
 "present/words_wd_nmod.json.gz|noise|flags": [],
@@ -7605,7 +7605,7 @@
 "present/words_wd_nmod.json.gz|tvf|flags": [],
 "present/words_wd_nmod.json.gz|tvl|flags": [],
 "present/words_wd_nmod.json.gz|xtalk|flags": [],
-"present/words_wd_noise.json.gz|csv": "dff84ee53fc0e07f8aaa1fbe54a3cd66e2187bc9654cb0eeb9759786697fdaaf",
+"present/words_wd_noise.json.gz|csv": "13b5696aa434bd49bcd6437f7ccdf9d3658b6b13d6ede3f5b9a1953364cf5c15",
 "present/words_wd_noise.json.gz|imd|flags": [
 {
 "code": "check",
@@ -7661,7 +7661,7 @@
 "text": "26 readings not judged"
 }
 ],
-"present/words_wd_oob.json.gz|csv": "19dbb3514982057ed38b8f010e55b07d3eb00905ad458fe8abf36bcca001e2e1",
+"present/words_wd_oob.json.gz|csv": "10dee3c04f06005519fb835a9beeaac8261d007a2388af612051fc118fc8bd66",
 "present/words_wd_oob.json.gz|imd|flags": [],
 "present/words_wd_oob.json.gz|noise|flags": [],
 "present/words_wd_oob.json.gz|numbers": {
@@ -7685,7 +7685,7 @@
 "present/words_wd_pop.json.gz|tvf|flags": [],
 "present/words_wd_pop.json.gz|tvl|flags": [],
 "present/words_wd_pop.json.gz|xtalk|flags": [],
-"present/words_wd_thd.json.gz|csv": "d1577f6a5ed364b025c2054133121c81fe35927f6d2a1ca6971bfd2090c4e9b3",
+"present/words_wd_thd.json.gz|csv": "9d9b5328c7a4a81215796255cbda359067e8e565bdbce3abe294c92a5a09f207",
 "present/words_wd_thd.json.gz|imd|flags": [
 {
 "code": "check",
@@ -7862,7 +7862,7 @@
 "text": "112 readings not judged"
 }
 ],
-"present/words_wd_trend.json.gz|csv": "309121c398cd96ee57f067ca98c504a13e08d38288fbc0522fce1bddffea3494",
+"present/words_wd_trend.json.gz|csv": "356f971a03c4e91284c5a22ca7b22c8cf28a14c5891575f4c2dbcb7392e6a514",
 "present/words_wd_trend.json.gz|imd|flags": [],
 "present/words_wd_trend.json.gz|noise|flags": [],
 "present/words_wd_trend.json.gz|numbers": {
@@ -8414,7 +8414,7 @@
 "present/words_wd_xtalk.json.gz|tvf|flags": [],
 "present/words_wd_xtalk.json.gz|tvl|flags": [],
 "present/words_wd_xtalk.json.gz|xtalk|flags": [],
-"present/words_ws_dac.json.gz|csv": "12442a9073fbbf7ac7a76076107a30034d2cd1a0ffae3a43be1334b7747df010",
+"present/words_ws_dac.json.gz|csv": "dcc789637b32d5ab69eadc7843391fd109f79f7bd8dd1f5b9ca28ca2a1dbb961",
 "present/words_ws_dac.json.gz|dac|flags": [
 {
 "code": "check",
@@ -8526,7 +8526,7 @@
 "text": "A dropout at −60 dB SA-CD"
 }
 ],
-"present/words_ws_imd.json.gz|csv": "fff836fc624aa5196b7030a872dac42fbe148d7f7343443da114634d20ce6103",
+"present/words_ws_imd.json.gz|csv": "9a0440e7bb517556a43341f4ca536c3f7ce1a0a74a649c313dc54ac880361915",
 "present/words_ws_imd.json.gz|imd|flags": [],
 "present/words_ws_imd.json.gz|noise|flags": [],
 "present/words_ws_imd.json.gz|numbers": {
@@ -8549,7 +8549,7 @@
 "present/words_ws_imd.json.gz|tvf|flags": [],
 "present/words_ws_imd.json.gz|tvl|flags": [],
 "present/words_ws_imd.json.gz|xtalk|flags": [],
-"present/words_ws_lowlevel.json.gz|csv": "b2f1061c4f15e2cf3f5c3011e724e23d2c8f79e3a0b444462f55c8a9e7ca174e",
+"present/words_ws_lowlevel.json.gz|csv": "c488c2e995bd9c477b10385934db1cd75e70f9ad210748bb207ea2dbde92686f",
 "present/words_ws_lowlevel.json.gz|imd|flags": [
 {
 "code": "check",
@@ -8668,7 +8668,7 @@
 "text": "Dropouts in 3 records"
 }
 ],
-"present/words_ws_noise.json.gz|csv": "60124241376f898f66c6defb1c3c7e9c48f8cebb6ecae75f0b75a71fe8302fcc",
+"present/words_ws_noise.json.gz|csv": "b1e3a31bc37704c179ba21f1db116b552c000f9a3a33ccc9efc00eb351258173",
 "present/words_ws_noise.json.gz|imd|flags": [],
 "present/words_ws_noise.json.gz|noise|flags": [],
 "present/words_ws_noise.json.gz|numbers": {
@@ -8717,7 +8717,7 @@
 "present/words_ws_noise.json.gz|tvf|flags": [],
 "present/words_ws_noise.json.gz|tvl|flags": [],
 "present/words_ws_noise.json.gz|xtalk|flags": [],
-"present/words_ws_oob.json.gz|csv": "584544911d67ebaa2c22dba2fd7dbee7d2e92d82f644bba236784ded7ac749e4",
+"present/words_ws_oob.json.gz|csv": "789fbdfb8a9589f28e32d8295d93b99656e49706459c0df02ae8fcbe0a5eee08",
 "present/words_ws_oob.json.gz|imd|flags": [],
 "present/words_ws_oob.json.gz|noise|flags": [],
 "present/words_ws_oob.json.gz|numbers": {
@@ -8798,7 +8798,7 @@
 "present/words_ws_oob.json.gz|tvf|flags": [],
 "present/words_ws_oob.json.gz|tvl|flags": [],
 "present/words_ws_oob.json.gz|xtalk|flags": [],
-"present/words_ws_thd.json.gz|csv": "a6c6f6de49227cb10fc00b1f49c68c63f4c0ad61c57e7553c863c4806cb2ffe4",
+"present/words_ws_thd.json.gz|csv": "a83deb5ef0a9077d5346ec69c5441f3f231f5e522bf92a6972ea54ad7d86f208",
 "present/words_ws_thd.json.gz|imd|flags": [],
 "present/words_ws_thd.json.gz|noise|flags": [],
 "present/words_ws_thd.json.gz|numbers": {
