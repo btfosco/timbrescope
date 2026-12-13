@@ -262,8 +262,21 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.24.0 (the names, part 2: results, checks, graphs and views):
+    - [ ] the names test collects only each page's saved state, not every state the words guard opens; the words
+          guard's 19 retired phrases are its own, not the list's (step 5 of the brief, not built)
+    - [ ] prose: result, acquisition and sample where the program says "reading"; "measurement" where prose says
+          "page"; the (i) texts of the settings renamed in part 1 (step 6, not built)
+    - [ ] twelve names found during the build, shown as they were and on the list as not yet decided, to put to the
+          owner (the full-level output beside Maximum output level, Highest usable level for DSD, a converter's
+          Response, largest departure from 997 Hz, Noise density at a spot frequency, Data logging's Level, mean and
+          the rest, ±1 dB, low end / high end, and six more)
+    - [ ] at 1280 Level & distortion's views (RTA (octave spectrum), Transfer characteristic) take a second row of
+          the graph's head: 22 points of plot fewer in the graph-first arrangement
+    - [ ] a converter's stored procedure labels keep the earlier names ("Phase between channels", "THD+N against
+          level"): shown under the new names, kept as they are where the analysis reads them
   - Left from 0.23.0 (the names, part 1: settings, pages, states):
-    - [ ] part 2 of the names: results and their cards, the checks, the graphs' names; with it what part 1 did
+    - [x] part 2 of the names (built in 0.24.0): results and their cards, the checks, the graphs' names; with it what part 1 did
           not reach: the state "Below noise floor" (a stored standing), six column heads (Status, Result,
           Measurement, Type / parameter, ENBW, Peak sidelobe level), two views (All results, Sweep data), the two
           crosstalk results, and the results "SNR against …", "Right against left" and "Blocks averaged" (stored

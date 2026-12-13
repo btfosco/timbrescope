@@ -158,6 +158,16 @@
    "file": "docs/api-reference.md",
    "text": "\"Impulse\"",
    "reason": "a choice's stored value, written for programs (shown in the window as Impulse response)"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "`Gain matching` for `Channel match`",
+   "reason": "the text a program read before 0.24.0, named for programs beside what it reads now"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "`No dropouts`, `THD+N vs input level` for `THD+N against level`",
+   "reason": "the text a program read before 0.24.0, named for programs beside what it reads now"
   }
  ],
  "terms": [
