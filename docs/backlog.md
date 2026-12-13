@@ -250,9 +250,8 @@ and feedback are queued in issue #6.
     The whole suite runs once per release, on the release commit. Left from it:
     - [ ] the window's footer wraps to a second line at 1280 px wide when the build label or the project's name
           is long (a changed tree on a branch with a long name), and takes 36 px from the first screen
-    - [ ] savings not taken, in order of what they are expected to give at 8 workers: the wording test's pages
-          built once per run in place of once per worker (2 to 4 minutes); its longest test split (2 to
-          3 minutes); the stored-as-shown table shared by its five tests (under a minute)
+    - not to be done (the owner, 13 December): the further savings of four to seven minutes that were listed
+      (the wording test's pages built once per run, its longest test split, the stored-as-shown table shared)
     - [ ] `scripts/affected.py` chooses about half the suite for a single change, which on two workers takes
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
