@@ -23,7 +23,8 @@ def _device(x, fs=FS):
 
 
 def test_the_noise_repeats_holds_every_bin_and_reaches_the_peak_asked():
-    full, block, noises = signals.periodic_noise("White", -10.0, FS, 8192, 20.0, 20000.0, 3, 8192 * 6)
+    # (the draws seeded: the noise is random by design, and 1 draw in 200 of the unseeded test fell under its floor)
+    full, block, noises = signals.periodic_noise("White", -10.0, FS, 8192, 20.0, 20000.0, 3, 8192 * 6, seed=1)
     assert noises.shape == (3, 8192) and len(block) == 8192 * 6
     assert np.allclose(block[:8192], block[8192:16384]) and np.allclose(block[16384:24576], noises[1])     # each played twice
     assert not np.allclose(noises[0], noises[1])                                                          # and new each time
@@ -37,7 +38,7 @@ def test_the_noise_repeats_holds_every_bin_and_reaches_the_peak_asked():
     f = np.fft.rfftfreq(8192, 1 / FS)
     band = (f >= 20) & (f <= 20000)
     assert np.ptp(X[band]) / X[band].mean() < 1e-9 and X[~band].max() < 1e-9 * X[band].mean()
-    _, _, pink = signals.periodic_noise("Pink", -10.0, FS, 8192, 20.0, 20000.0, 1, 8192 * 2)
+    _, _, pink = signals.periodic_noise("Pink", -10.0, FS, 8192, 20.0, 20000.0, 1, 8192 * 2, seed=1)
     P = np.abs(np.fft.rfft(pink[0]))
     k1, k2 = int(round(1000 / (FS / 8192))), int(round(4000 / (FS / 8192)))
     assert 20 * np.log10(P[k2] / P[k1]) == pytest.approx(-6.02, abs=0.05)                     # 3 dB an octave
@@ -66,7 +67,7 @@ def test_the_buffer_as_played_stays_at_the_peak_asked_and_passes_the_ceiling():
 
 def test_periodic_noise_reads_a_response_exactly_with_few_averages():
     nfft, navg = 8192, 4
-    _, block, noises = signals.periodic_noise("Pink", -10.0, FS, nfft, 20.0, 20000.0, navg, 2 * nfft * navg)
+    _, block, noises = signals.periodic_noise("Pink", -10.0, FS, nfft, 20.0, 20000.0, navg, 2 * nfft * navg, seed=1)
     y = _device(block) + np.random.default_rng(2).normal(0, 1e-5, len(block))
     fr = M.periodic_noise_response(noises, y, FS, 50.0, 18000.0, 6)
     f = fr.f
