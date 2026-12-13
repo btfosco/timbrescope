@@ -94,7 +94,7 @@ def test_the_dac_is_checked_over_http_and_released_back_as_it_was_found(app, mon
     assert slow["volume"] is True and slow["dop"] is False and 192000 in slow["rates"]
     # the DAC's own measurement with the analyzer's outputs as the source: 400, before anything else is asked
     e = refused(c.dac_check)
-    assert (e.status, e.code) == (400, "dac_source_needed") and "Audio device or Test files" in e.message
+    assert (e.status, e.code) == (400, "dac_source_needed") and "Audio device or File playback" in e.message
     c.set(dac=QUICK_CHECK)
     h = c.hookup()                                         # the DAC's own hookup: [design 12.3]'s five checks, its key
     assert h["dac"] is True and h["confirmed"] is False

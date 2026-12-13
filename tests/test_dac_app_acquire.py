@@ -332,7 +332,7 @@ def test_a_dac_only_measurement_with_the_analyzer_outputs_is_refused(tmp_path):
         DS.acquire(_ctx(qa, _settings(source="Analyzer outputs"), tmp_path), "nmod")
     assert isinstance(e.value, DS.Refusal) and e.value.code == "dac_source_needed"
     assert str(e.value) == DS.SOURCE_NEEDED_WORDS.format(title=ST.TITLES.get("nmod", "nmod"))
-    assert "Audio device or Test files" in str(e.value)
+    assert "Audio device or File playback" in str(e.value)
 
 
 def test_dsd_to_a_dac_without_dop_is_refused(tmp_path):
