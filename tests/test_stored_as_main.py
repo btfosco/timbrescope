@@ -5,7 +5,10 @@ moved), its hash taken again from this version. The flags a new run stores (made
 pages) carry no sign or digit the window added; the CSV carries no view the window draws beside the run's own (the
 full-level crosstalk). (Changed on purpose in 0.24.0, by the list of names: the one sentence a new run stores that names a
 renamed thing, a check's failure in the flags, "Left and right not swapped failed", is "Channel identification
-failed", for the six pages of present/check_dx_swap.json.gz; no other stored entry moved.)"""
+failed", for the six pages of present/check_dx_swap.json.gz; no other stored entry of a kept run moved. A new run
+otherwise stores what 0.23.0 stored, a converter's view titles, its parts' partWords, its labels and summaries
+included; one more stored sentence names a renamed thing: a DSD check's note, "found the way the maximum input level is
+found", which no kept run holds. The CSV's readings at full precision keep each row's key and stored standing.)"""
 from __future__ import annotations
 
 import json

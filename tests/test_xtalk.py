@@ -285,7 +285,7 @@ def test_a_mark_between_two_uncounted_tones_says_below_the_noise_rounded_outward
     assert at["db"] is None and at["bound"] and not at["mixed"] and at["floor"] == pytest.approx(-130.6, abs=0.01)
     from app.readings import readings_rows
     by = {row[0]: row[1:] for row in readings_rows("xtalk", r)}
-    assert by["At 1 kHz, L→R / R→L"][0] == "< -130 dB, below the noise (a bound)"
+    assert by["At 1 kHz, L→R / R→L"][0] == "< -130 dB, below noise floor (a bound)"
 
 
 def test_the_csv_puts_each_direction_at_its_own_tones(monkeypatch, tmp_path):

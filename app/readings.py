@@ -894,7 +894,7 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
             v = (D.get(d) or {}).get(key) or {}
             if not v and key == "worst" and (D.get(d) or {}).get("boundMax") is not None:
                 # nothing counted anywhere: below the highest bound, as the summary says
-                return "< " + _fmt(_outward(D[d]["boundMax"], 0, True), 0, "dB") + ", below the noise (a bound)"
+                return "< " + _fmt(_outward(D[d]["boundMax"], 0, True), 0, "dB") + ", below noise floor (a bound)"
             if not v:
                 return "—"
             # a reading to the places it carries (whole dB near its floor); every bound in whole dB, rounded up
@@ -916,7 +916,7 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
                 return "< " + _fmt(_outward(v.get("floor"), 0, True), 0, "dB") + " (a bound: the hum at a tone beside it)"
             if v.get("mixed"):
                 return "< " + _fmt(_outward(v.get("floor"), 0, True), 0, "dB") + " " + MIXED
-            return "< " + _fmt(_outward(v.get("floor"), 0, True), 0, "dB") + ", below the noise (a bound)"
+            return "< " + _fmt(_outward(v.get("floor"), 0, True), 0, "dB") + ", below noise floor (a bound)"
         ends = r.get("ends")
         # the top: the series' last tone, named for what it was (16 kHz for ISO's 2/3 octaves), else 20 kHz as read
         top = ("atHi", "At " + _hz(ends["hi"])) if ends and ends.get("hi") else ("at20k", "At 20 kHz")
@@ -951,7 +951,7 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
                     cells.append("< " + _fmt(_outward(v, 1, True), 1, "dB") + ", " + _npr_line_words(r, c))
                     continue
                 cells.append(_fmt(v, 1, "dB") + (f" (< {_fmt(_outward(top, 1, True), 1, 'dB')} with what is under the noise)" if top is not None and top - v >= 0.5 else "")
-                             if v is not None else ("< " + _fmt(_outward(top, 1, True), 1, "dB") + ", below the noise") if top is not None else "—")
+                             if v is not None else ("< " + _fmt(_outward(top, 1, True), 1, "dB") + ", below noise floor") if top is not None else "—")
             rows.append(["Worst IMD"] + cells)
 
         def best_imd():
@@ -1051,7 +1051,7 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
                         if x["worst"].get("bound"):          # where the bound is set, not where the leak leads: it may lead elsewhere
                             return "< " + _fmt(_outward(x["worst"]["db"], 1, True), 1, "dB") + ", a bound set at " + _hz(x["worst"]["hz"]) + ": too near the noise to read closer"
                         return _fmt(x["worst"]["db"], 1, "dB") + " at " + _hz(x["worst"]["hz"])
-                    return "< " + _fmt(_outward(x.get("floorWorst"), 0, True), 0, "dB") + ", below the noise"
+                    return "< " + _fmt(_outward(x.get("floorWorst"), 0, True), 0, "dB") + ", below noise floor"
                 rows.append(["Crosstalk at the tones, worst, L→R / R→L", xt("LR"), xt("RL")])
         elif std == "NPR":
             # a notch a hum line fills: its NPR is at least the figure ("> "), and the row says why; each figure to the
@@ -1106,7 +1106,7 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
                     # a part under the noise in its two bins is given as "<" its bound, not the noise as a figure
                     if x.get(k) is not None or x.get(k + "Bound") is None:
                         return _fmt(x.get(k), 1, "dB")
-                    return "< " + _fmt(_outward(x[k + "Bound"], 1, True), 1, "dB") + ", below the noise (a bound)"
+                    return "< " + _fmt(_outward(x[k + "Bound"], 1, True), 1, "dB") + ", below noise floor (a bound)"
                 for k, label in (("am", "  AM part (the level moving)"), ("fm", "  FM part (the timing moving)")):
                     rows.append([label] + [part(((ch.get(c) or {}).get("amfm") or {}), k) for c in "LR"])
             if r.get("reference"):
@@ -1613,8 +1613,9 @@ def _value_unit(c: dict) -> str:
 def _csv_full(view: dict) -> List[List[str]]:
     """An analogue run's readings at full precision, the head and the columns a DAC run's (CSV_FULL_HEAD), a row a
     reading and channel of its readable table: each figure of its page (procedure "figure", key the presentation's id:
-    "thd", "thdn", "density:1000"), then the run's other readings (procedure "reading", key the stored row's name, a
-    sub-row's after its parent's, "Peak, true (between samples) / sample peak"). The number as the run holds it,
+    "thd", "thdn", "density:1000"), then the run's other readings (procedure "reading", key the row's name as it was
+    before the list renamed any, app.terms.reading_was; a sub-row's its own name, "the largest sample"). The number as
+    the run holds it,
     at full precision; its unit in its column; "<" or ">" a bound's; a reading that is a word in `value`, `unit` empty;
     a figure's second figure ("0.0125 %", "phase +0.06°"), where it was read and why it stands so in `notes`; a reading
     shown as a dash with its number empty and why in `reason`. Every word in the page's words."""
@@ -1662,7 +1663,9 @@ def _csv_full(view: dict) -> List[List[str]]:
             parent = name.strip()
         if len(r) < 2 or (pg.m == "thd" and (name.strip() in pg._FIGURED or name.strip().startswith(pg._FIGURED_LEAD))):
             continue                                   # (Level & distortion's figures given above; every other page's
-        key = name.strip()                             # readings each a row too, the page's figures beside them) if not name.startswith(" ") else parent + " / " + name.strip()
+        # (readings each a row too, the page's figures beside them; the key the row's name as it was before the list
+        # renamed it, a sub-row's its own: a program finds a row by it, the text column beside it says today's name)
+        key = TM.reading_was(pg.m, name).strip()
         pair = len(r) < 3 or str(r[2]) == ""
         for k, ch in enumerate(["LR"] if pair else ["L", "R"]):
             cell = str(r[1 + k])

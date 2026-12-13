@@ -2482,19 +2482,36 @@ below say, measurement by measurement, what is in it and which settings shape it
 
 Since 0.24.0 results, checks, graphs and views carry the industry's names too (docs/terminology.md, part 2). Nothing a
 script addresses by id or key has changed: a result is found by its `id` (`present.figures[].id`, the `figure` rows
-of the CSV's readings at full precision), a check by its `family`, a view by its `id`, a setting by its key, and the
-CSV's header keys (`reading, L, R, how it stands, table`) are as they were. What changed is text: a result's, a
-check's and a view's `name` in `present` (for example `Gain matching` for `Channel match`, `Stream continuity` for
-`No dropouts`, `THD+N vs input level` for `THD+N against level`); the row names of `GET /api/v1/results/{m}/readings`
-and of the CSV's readings block (`RMS level` for `Level`, `Gain matching, R−L`, `Interchannel phase, R−L`, `SNR re 6
-dBV` for `SNR against 6 dBV`, `Out-of-band noise, 20 to 24 kHz`, `Lower −3 dB cutoff` and `Upper −3 dB cutoff` for
-`−3 dB, low` and `high`, `Round-trip delay`, `Modulus margin`, `DUT input sensitivity`, the sub-row `  sample peak`);
-the steps table's title, `Sweep data` for `Every step`; a converter's series labels and view titles, which say "vs"
-where they said "against"; the `label` of `tvl.xAxis` (`X-axis`) and of `fscale` (`Frequency scale`) in `GET
-/schema`; a standing shown in words, `below noise floor` (the stored standing is still `below the noise`); and the
-built-in sequences' noise steps (`Noise and hum, as SNR re {level}`). A limit rule kept or sent under a row's earlier
-name is read as today's row (app/terms.py, `reading_now`) and judges the same result; the verdict's
-`more[].reading` gives today's name. A run saved earlier is shown under the new names; its record is not rewritten.
+of the CSV's readings at full precision), a check by its `family`, a view by its `id`, a setting by its key; the CSV's
+header keys (`reading, L, R, how it stands, table`) are as they were; a `reading` row of the readings at full
+precision keeps the `key` it had (`Channel match, R−L`, `Level`, a sub-row's `the largest sample`), the column beside
+it giving today's name; its `standing` column keeps the stored value (`below the noise`, `a bound`), which a person
+reads as "below noise floor". What a new run stores is what 0.23.0 stored (a converter's view titles say "against",
+its parts' `partWords` as before, its procedures' labels and summaries as before: each shown under today's names, at
+the places a name stands), with two exceptions: a run's flags name a failed check by today's name ("Channel
+identification failed" for "Left and right not swapped failed"), and a DSD check's note reads "found the way the
+maximum input level is found". What changed is text, read as the window shows it:
+
+- a result's, a check's and a view's `name` in `present` (`Gain matching` for `Channel match`, `Stream continuity` for
+  `No dropouts`, `THD+N vs input level` for `THD+N against level`), `present.record[].title` and its rows, a check's
+  summary and evidence, the evidence tables' heads (`Result`, `Status`, `Result vs what limits it`), the column heads
+  of the run's tables (`Result`, `Status`, `Measurement`, `Type / parameter`), a step table's title (`Sweep data` for
+  `Every step`) and a level sweep's `steps.unit` ("dB from the maximum input level");
+- the row names of `GET /api/v1/results/{m}/readings` and of the CSV's readings block, and of runs side by side
+  (`GET /api/v1/compare` and its CSV): `RMS level` for `Level`, `Gain matching, R−L`, `Gain matching, R−L, at 1 kHz`,
+  `Interchannel phase, R−L`, `Interchannel phase, R−L, largest`, `SNR re 6 dBV` for `SNR against 6 dBV`, `SNR re
+  rated output, …`, `Out-of-band noise, 20 to 24 kHz`, `Lower −3 dB cutoff` and `Upper −3 dB cutoff` for `−3 dB, low`
+  and `high`, `Round-trip delay`, `Modulus margin`, `DUT input sensitivity`, the sub-row `  sample peak`, a figure
+  under the noise "below noise floor";
+- a converter's series labels and view titles as shown and in the CSV ("vs" for "against", today's names), the
+  `label` of `tvl.xAxis` (`X-axis`) and of `fscale` (`Frequency scale`) in `GET /schema`;
+- the built-in sequence files' descriptions and step names (`Noise and hum, as SNR re {level}`, "THD+N vs input level
+  and gain non-linearity", "the maximum input level", "intersample peaks and headroom").
+
+A limit rule kept or sent under a row's earlier name is read as today's row (app/terms.py, `rule_reading`, a
+converter's row by its label with its qualifier) and judges the same result; the verdict's `more[].reading` gives
+today's name, a verdict a run kept is shown with today's, and the window's limits editor saves the rule back under
+today's name. A run saved earlier is shown under the new names; its record is not rewritten.
 
 - `GET /api/v1/results/{m}`: the run on show, analysed with the current settings: `{measurement, runId, created, results,
   verdict, changes, annotations, own, headline}` (`created`: when the run was made; the window keeps a run's checks off
@@ -2552,7 +2569,7 @@ name is read as today's row (app/terms.py, `reading_now`) and judges the same re
   `recordShared [{text, raw, kind ("departure", "clause"), count (readings)}]`, what "All results" says once above
   its tables (the `record` itself unchanged). Since 0.9.1 a check's name where shown (`checks[].name`, checkTable
   rows, `present.record` section titles, the rows of `/api/v1/results/…/readings`) is its plain display name, which may
-  change from version to version ("Continuity" is now "Stream continuity"); its ids and the run's stored records are
+  change from version to version ("Continuity" is now "No dropouts"); its ids and the run's stored records are
   unchanged, so a program matches on `checks[].family` and `id`, a checkTable row's `family` and `members`, a
   `present.record` section's `family`, and the run's own `checks` (stored names and ids), never on the words. A
   check's verdict:
@@ -2842,8 +2859,9 @@ name is read as today's row (app/terms.py, `reading_now`) and judges the same re
     "max", "input", …, the ids GET /results' `present` gives); `channel` "L", "R", "LR" (one figure of both), "R-L",
     "L→R" or "R→L" (`LR` only for a number held once for both). Its other readings (an analogue Level & distortion
     run's "The run's other readings"; every other analogue page's readings as its old readings table gave them) have
-    `procedure` "reading" and `key` the reading's stored name ("Fundamental", "Positive peak", a sub-row after its
-    parent's: "Peak, true (between samples) / sample peak"). `value` is the number as the run holds it, at full
+    `procedure` "reading" and `key` the row's name ("Fundamental", "Positive peak"; a sub-row its own name alone, as
+    "the largest sample" under "Peak, true (between samples)"); since 0.24.0 a row the list of names renamed keeps the
+    key it had ("Channel match, R−L", "Level", "the largest sample"), the column beside it saying today's name. `value` is the number as the run holds it, at full
     precision ("-" its only sign, no unit, no "+"), in the unit it is held in, which `unit` names whatever the Display
     settings write (a voltage in V, a power in W, an impedance in Ω though the page writes "911.0 mV"; a THD in dB though
     the page writes it in per cent); `bound` "<" or ">" where the reading is a bound (a clipped output "more than …":
@@ -3152,7 +3170,7 @@ in watts and no load is named on the Project page, whatever load a sequence's st
 spectrum's dBV for dBV/√Hz), `floors {"6": {L, R}, "42": {L, R}}` (or `null`; all eight ranges with `noise.floors` `Every range`), and per channel `rms` (band and
 weighting chosen), `unweighted`, `a`, `c`, `itu468` (dBV), `density {at, input}` (nV/√Hz at "100", "1000", "10000" Hz:
 the median over a third of an octave with every mains line's and harmonic's skirt left out, as far as the lines' modelled skirts together stand over a tenth of the noise floor there (the floor from 64-bin block medians with the lines left out); null with fewer than 6 clean bins in the third octave; `input` is `at` divided by `extGain` at 1 kHz only, where the typed gain holds, the device's input noise there; `atHw` and `inputHw` each figure's 95 % half-width in nV/√Hz, from the clean bins and the averages behind it (a median of a few bins at one average is known to about ±30 %): the window and the readings print a figure rounded to the smallest power of ten at least a tenth of it, three significant figures for a run kept without it), `dc_mv`, `lines [{hz, dbv, above}]` (the mains and its 2nd and 3rd harmonics; `above` = dB over the noise
-around), `biggestLine` (the largest of `lines` that stands clear, `{hz, dbv, above, clear}`; null when no line stands clear), `snr` (against `noise.snrRef`, kept as `snrRef`; its readings row is named with that reference, `SNR against 6 dBV` or `SNR against the rated 10 W into 8 Ω`, as the tile is, and a run's CSV details give it as `SNR against`, so runs side by side against different references keep separate rows; a run kept without `snrRef` takes the setting's, else the bare `SNR`), and the noise split in two: `hum` (every multiple of the mains
+around), `biggestLine` (the largest of `lines` that stands clear, `{hz, dbv, above, clear}`; null when no line stands clear), `snr` (against `noise.snrRef`, kept as `snrRef`; its readings row is named with that reference, `SNR re 6 dBV` or `SNR re rated 10 W into 8 Ω` (`SNR against …` before 0.24.0), as the card is, and a run's CSV details give it as `SNR reference level`, so runs side by side against different references keep separate rows; a run kept without `snrRef` takes the setting's, else the bare `SNR`), and the noise split in two: `hum` (every multiple of the mains
 up to 3 kHz that stands clear of the noise around it (the test `made` describes, about 1 false line in 2000 spectra, 1 measurement in 1000 with both channels read), each less the noise under it, with the part of it the window spreads past its lobe, together; dBV, in the band
 and weighting; null: none), `hiss` (the rest, dBV: the band with every mains multiple's lobe and skirt, as far as it stands over a tenth of the floor, replaced by the noise floor under it, from 64-bin block medians (on logarithmic scales, carried down the floor's slope below the lowest block read) with the modelled skirt left in the clear bins taken off; null with `hissCovered` true where those skirts cover over half the band, or the floor put under them would be over half the hiss, as a strong hum through Rectangle, Hamming or Kaiser 5 or 7 can), `humShare` (of the noise's power, 0 to 1), `humLines [{n, hz, dbv,
 above, p}]` (each line's level is its lobe less the noise, with the part the window spreads past its lobe, `p` that power unweighted; the test is the one `made` describes),
@@ -4562,7 +4580,7 @@ Each measurement has one limit of its own (`settings.limits`). A project can hol
 - `PUT /api/v1/limits/rules` `{rules: [{meas, reading, channel?, min?, max?, margin?}]}` replaces the rules. `reading` is
   a reading's name as the readings table gives it (`GET /api/v1/results/{m}/readings`: "Gain", "Output at 1 % THD+N",
   "|Z| at 1 kHz"); a Noise & hum rule naming the bare "SNR" (kept from before that row was named with its reference,
-  "SNR against 6 dBV") grades the row "SNR against …" whatever its reference, never the one against the rated output; `channel` `LR` (default), `L` or `R`; `min` and `max` in the reading's own unit, either or both;
+  "SNR re 6 dBV") grades the row "SNR re …" whatever its reference, never the one re rated output (a rule kept under a row's name before 0.24.0, "SNR against 6 dBV", "Channel match, R−L", reads the same row by its name today); `channel` `LR` (default), `L` or `R`; `min` and `max` in the reading's own unit, either or both;
   `margin`: a reading that passes by less than this is marginal. 400 `bad_limit` says what is wrong.
 - `PUT /api/v1/limits/curve/{m}` (`fr` or `tvf`) `{name?, points: [[Hz, lowest, highest], ...]}` (or `{path}` to a text file of such
   lines: Hz, lowest, highest, separated by spaces, tabs, commas or semicolons, a dash for an open side; A file written with decimal commas (`31,5;-39,4`: no decimal point in the file, the fields separated by semicolons, tabs or spaces) is read as such; cells in double quotes are read (a quoted number with a comma inside it is refused, as for the correction curve); a file with decimal points on some lines and decimal commas on others (as for the correction curve, where it shows; a decimal comma that keeps a comma-separated line's number of fields is read as a separator, as there), or a line holding more numbers than three, is refused, naming the line, rather than read as other numbers (400 `bad_limit`)) sets a curve the frequency

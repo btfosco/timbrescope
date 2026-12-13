@@ -285,3 +285,27 @@ def rule_reading(meas: str, name: str, rows=None) -> str:
         return n
     alt = shown_label(n)
     return alt if rows is None or alt in rows else n
+
+
+@functools.lru_cache(maxsize=1)
+def _rows_back() -> list:
+    """[(measurement, compiled pattern of today's row name, the name before)] of every readings-table row renamed."""
+    out = []
+    for e in load()["terms"]:
+        if e.get("built", True) and e.get("status") == "decided":
+            for m, pairs in (e.get("readings") or {}).items():
+                for old, new in pairs:
+                    out.append((m, re.compile("^" + _pattern(new) + "$"), old))
+    return out
+
+
+def reading_was(meas: str, name: str) -> str:
+    """The name a readings-table row had before the list renamed it ("Gain matching, R−L": "Channel match, R−L"),
+    else the name as it is: the key the CSV's readings at full precision give such a row, which stays what it was
+    (programs find a row by it; the text column beside it says today's name)."""
+    for m, rx, old in _rows_back():
+        if m == meas:
+            got = rx.match(str(name))
+            if got:
+                return _fill(old, got.groups())
+    return name

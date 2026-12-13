@@ -168,6 +168,66 @@
    "file": "docs/api.md",
    "text": "`No dropouts`, `THD+N vs input level` for `THD+N against level`",
    "reason": "the text a program read before 0.24.0, named for programs beside what it reads now"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "(\"Continuity\" is now \"No dropouts\")",
+   "reason": "history: what a dated note said of a version, in the words of the time"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "`Gain matching` for `Channel match`, `Stream continuity` for",
+   "reason": "the text a program read before 0.24.0, named for programs beside what it reads now"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "`No dropouts`, `THD+N vs input level` for `THD+N against level`",
+   "reason": "the text a program read before 0.24.0, named for programs beside what it reads now"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "`SNR against …` before 0.24.0",
+   "reason": "the text a program read before 0.24.0, named for programs beside what it reads now"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "\"SNR against 6 dBV\", \"Channel match, R−L\"",
+   "reason": "the text a program read before 0.24.0, named for programs beside what it reads now"
+  },
+  {
+   "file": "app/dacsource.py",
+   "text": "Peaks between samples",
+   "reason": "a test signal's name as a run stores it (partWords), kept as 0.23.0 stored it; shown under the list's name where it stands as a name"
+  },
+  {
+   "file": "app/ui/js/present.js",
+   "text": "Peaks between samples",
+   "reason": "the window's copy of a test signal's stored name (app/dacsource.py), held equal to it"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "(`Channel match, R−L`, `Level`, a sub-row's",
+   "reason": "the text a program read before 0.24.0, named for programs beside what it reads now"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "(\"Channel match, R−L\", \"Level\", \"the largest sample\")",
+   "reason": "the text a program read before 0.24.0, named for programs beside what it reads now"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "for \"Left and right not swapped failed\"",
+   "reason": "the text a program read before 0.24.0, named for programs beside what it reads now"
+  },
+  {
+   "file": "app/dacanalyse.py",
+   "text": "THD+N against frequency",
+   "reason": "a view title as a run stores it, kept as 0.23.0 stored it; shown under the list's name, \"vs\" in a graph's name"
+  },
+  {
+   "file": "app/dacanalyse.py",
+   "text": "THD+N against level",
+   "reason": "a view title as a run stores it, kept as 0.23.0 stored it; shown under the list's name, \"vs\" in a graph's name"
   }
  ],
  "terms": [

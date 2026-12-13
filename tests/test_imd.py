@@ -1032,7 +1032,7 @@ def test_multitone_crosstalk_bound_holds_at_an_uncounted_tone_and_names_the_tone
     assert x["worst"] is None and x["floorWorst"] >= -110.0
     row = [r for r in readings_rows("imd", {"std": "Multitone", "mode": "Single", "crosstalk": {"LR": x, "RL": x}, "channels": {}})
            if r[0].startswith("Crosstalk at the tones")][0]
-    assert row[1] == f"< {math.ceil(x['floorWorst']):.0f} dB, below the noise"
+    assert row[1] == f"< {math.ceil(x['floorWorst']):.0f} dB, below noise floor"
 
 
 # -- products read apart: CLEAR_BINS bins of the FFT used from a tone, a harmonic or another product -----------------------

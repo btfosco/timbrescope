@@ -351,7 +351,7 @@ _SIMPLE_PART_WORDS = {
     "zero:codes": "Silence (all-zero codes)", "silence": "Silence (DSD silence pattern)",
     "sublsb": "Tone under one LSB", "n1": "Word length, dithered at N + 1 bits", "n": "Word length, dithered at N bits",
     "lowbits:offset": "Low bits, on an offset", "lowbits:plain": "Low bits", "sigmod": "Signal modulation noise",
-    "noise:periodic": "Out-of-band noise", "wide": "One high tone, seen wide", "peaks:ref": "Intersample peaks, "
+    "noise:periodic": "Out-of-band noise", "wide": "One high tone, seen wide", "peaks:ref": "Peaks between samples, "
     "reference", "impulse": "Impulse", "square": "Square wave", "over": "Over full scale", "lowtone": "Low-level tone",
     "staircase": "Staircase", "slow": "Slow sweep", "slow:under": "Slow sweep under a tone", "floor": "Noise floor "
     "under a tone", "trunc": "Truncation", "jtest": "J-test", "jtest:control": "J-test, its control",
@@ -407,9 +407,9 @@ def part_words(name: str) -> str:
         if head == "filter" and len(bits) == 1:
             return f"Filter {_hz_words(bits[0])}"
         if head == "peaks" and len(bits) == 1:
-            return f"Intersample peaks, rate ÷ {int(bits[0])}"
+            return f"Peaks between samples, rate ÷ {int(bits[0])}"
         if head == "peaks" and len(bits) == 2 and bits[0] == "ref":
-            return f"Intersample peaks, reference for rate ÷ {int(bits[1])}"
+            return f"Peaks between samples, reference for rate ÷ {int(bits[1])}"
         if head == "headroom" and len(bits) == 2:
             return f"Headroom, {'square wave' if bits[0] == 'square' else 'sequence'} at {float(bits[1]):g}"
         if head in ("sweep0", "sweep20") and len(bits) == 1:
@@ -772,7 +772,7 @@ def _stab(s: dict, acquisition_s: float) -> _Stab:
 def _oob_plans(P: _Pcm, d, s, l1_known: Optional[float]) -> List[Plan]:
     """Out of band [design 12.4], by oob.what: digital zero for out-of-band noise [AES17 6.4.3, 3.14]; the reference
     and the swept tones for images [AES17 6.6.7]; the filter's response [design 10.2 X10]; one high tone seen wide
-    [design 10.2 X9]; intersample peaks and headroom [design 10.2 X12], with the tone 3 dB over L1 where L1 leaves
+    [design 10.2 X9]; peaks between samples and headroom [design 10.2 X12], with the tone 3 dB over L1 where L1 leaves
     room [AES17 6.6.8; design 10.1]; impulse and step [design 10.2 X11]; compression against frequency
     [design 10.2 X25]."""
     from dac.meas import aes17more as _AM
