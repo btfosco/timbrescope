@@ -1,12 +1,18 @@
 """The tests a change needs: the test files to run for what a range of commits touches, and the run of them.
 
-    .venv/bin/python scripts/affected.py [RANGE] [--jobs 2] [--uncommitted] [--list] [--out DIR]
+    .venv/bin/python scripts/affected.py [RANGE] [--jobs 2] [--uncommitted] [--list] [--out DIR] [--times DIR]
 
 RANGE is a git range (default main...HEAD: what this branch changed since it left main); --uncommitted adds what is
 changed in the working tree and not committed. It says which test files it chose and why, runs them on --jobs workers
 (2 by default) with python -m pytest, and ends with one line: AFFECTED PASSED or AFFECTED FAILED, the counts (passed,
 failed, skipped), how many test files, the seconds, and "whole check advised" when it is in doubt. Exit status 0 if
 passed, 1 otherwise. --list: only the choice, nothing run.
+
+What it costs: with the per-test times a whole check left (scripts/check.py --durations --out DIR, given here as
+--times DIR, or the environment's TIMBRESCOPE_CHECK_TIMES), it says before it starts, and again on its last line, how
+long the chosen files are expected to take on --jobs workers (their test time over the workers: the least it can take)
+and how long the whole suite takes on 8. A change to shared code often chooses half the suite or more: then the whole
+check on 8 jobs (scripts/check.py) can be the shorter way, and it is the release check besides.
 
 How it chooses, in this order (each rule adds; none takes away):
   1. touched: every test file (tests/test_*.py) the range touches.
@@ -281,6 +287,29 @@ def choose(files: list, diff: str, root=ROOT, tests: Tests | None = None) -> dic
     return {"files": sorted(why), "why": why, "doubt": doubt, "unplaced": unplaced}
 
 
+def expected(files: list, times, jobs: int) -> str:
+    """'about N min on J workers, the whole suite about M min on 8' from a check's per-test times ('' with none)."""
+    if not times:
+        return ""
+    t = Path(times)
+    t = t / "suite" / "timeline.tsv" if t.is_dir() else t
+    try:
+        rows = [ln.split("\t") for ln in t.read_text(encoding="utf-8").splitlines()]
+    except OSError:
+        return ""
+    by_file: dict = {}
+    for r in rows:
+        if len(r) == 5:
+            f = r[4].split("::")[0]
+            by_file[f] = by_file.get(f, 0.0) + float(r[3])
+    whole = sum(by_file.values())
+    if not whole:
+        return ""
+    mine = sum(by_file.get(f, 0.0) for f in files)
+    return (f"about {mine / jobs / 60:.0f} min on {jobs} workers ({100 * mine / whole:.0f} % of the suite's test time); "
+            f"the whole suite about {whole / 8 / 60:.0f} min on 8")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="scripts/affected.py", description=__doc__.split("\n\n")[0],
                                  epilog=__doc__.split("\n\n", 1)[1], formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -289,6 +318,9 @@ def main(argv=None) -> int:
     ap.add_argument("--uncommitted", action="store_true", help="add what is changed in the working tree")
     ap.add_argument("--list", action="store_true", help="say the choice only; run nothing")
     ap.add_argument("--out", help="a folder for the run's log and outcomes (default: a new temporary folder)")
+    ap.add_argument("--times", default=os.environ.get("TIMBRESCOPE_CHECK_TIMES"),
+                    help="a scripts/check.py --durations --out folder (or its timeline.tsv): the per-test times the "
+                         "expected time is reckoned from (default: $TIMBRESCOPE_CHECK_TIMES)")
     a = ap.parse_args(argv)
     t0 = time.monotonic()
     files = changed_files(a.range, a.uncommitted)
@@ -300,6 +332,9 @@ def main(argv=None) -> int:
     for d in got["doubt"]:
         print(f"  in doubt: {d}")
     advise = "; whole check advised (scripts/check.py)" if got["doubt"] else ""
+    cost = expected(got["files"], a.times, max(1, a.jobs))
+    if cost:
+        print(f"  expected: {cost}")
     if a.list:
         return 0
     out = Path(a.out).resolve() if a.out else Path(tempfile.mkdtemp(prefix="timbrescope-affected-"))
@@ -321,7 +356,8 @@ def main(argv=None) -> int:
     if not finished or (code != 0 and not bad):
         print(f"  - the run ended with exit {code}{'' if finished else ' and did not finish'} (log: {out / 'suite.log'})")
     print(f"AFFECTED {'PASSED' if ok else 'FAILED'}: {c['passed']} passed, {c['failed'] + c['error'] + c['xpassed']} failed, "
-          f"{c['skipped'] + c['xfailed']} skipped; {len(got['files'])} test files; {time.monotonic() - t0:.0f} s{advise}")
+          f"{c['skipped'] + c['xfailed']} skipped; {len(got['files'])} test files; {time.monotonic() - t0:.0f} s"
+          + (f" (expected {cost})" if cost else "") + advise)
     return 0 if ok else 1
 
 

@@ -134,3 +134,13 @@ def test_a_run_ends_with_one_line_and_its_exit_status(tmp_path):
     last = p.stdout.strip().splitlines()[-1]
     assert p.returncode == 0 and last.startswith("AFFECTED PASSED: ") and "; 1 test files; " in last, p.stdout
     assert (tmp_path / "o" / "suite.log").exists()
+
+
+def test_the_expected_time_is_reckoned_from_a_check_s_per_test_times(tmp_path):
+    (tmp_path / "suite").mkdir()
+    rows = ["1.0\tgw0\tcall\t120.0\ttests/test_a.py::test_x", "2.0\tgw1\tcall\t60.0\ttests/test_a.py::test_y",
+            "3.0\tgw0\tsetup\t60.0\ttests/test_b.py::test_z", "4.0\tgw2\tcall\t4560.0\ttests/test_c.py::test_w"]
+    (tmp_path / "suite" / "timeline.tsv").write_text("\n".join(rows) + "\n")
+    got = A.expected(["tests/test_a.py", "tests/test_b.py"], str(tmp_path), 2)
+    assert got == "about 2 min on 2 workers (5 % of the suite's test time); the whole suite about 10 min on 8"
+    assert A.expected(["tests/test_a.py"], None, 2) == "" and A.expected(["tests/test_a.py"], str(tmp_path / "none"), 2) == ""
