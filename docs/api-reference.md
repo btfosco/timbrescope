@@ -109,11 +109,11 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | POST | `/api/v1/runs/export` | `runIds`, `path`, `serial` | Write runs of the open project, recordings and all, to an archive another project can import: {runIds, path, serial?} (serial: true, the default, keeps the analyzer's serial number as the runs record it; false leaves it out, and any file that still holds it). Returns {path, bytes, runs, serialIncluded}. |
 | POST | `/api/v1/runs/import` | `path`, `runIds`, `list` | Copy runs into the open project from a runs archive, a project's export or a project folder: {path, runIds?} (all without runIds); {path, list: true} only lists what is there. |
 | PUT | `/api/v1/runs/{runId}/name` | `name` | A run's own name beside its number: {name} (60 characters; empty removes it). |
-| GET | `/api/v1/presets` |  | Every measurement's saved setups: {presets: {measurement: [{name, made, settings, limit}]}}. |
-| GET | `/api/v1/presets/{measurement}` |  | One measurement's saved setups. |
+| GET | `/api/v1/presets` |  | Every measurement's presets: {presets: {measurement: [{name, made, settings, limit}]}}. |
+| GET | `/api/v1/presets/{measurement}` |  | One measurement's presets. |
 | PUT | `/api/v1/presets/{measurement}` | `name`, `settings`, `limit` | Save a setup: {name, settings?, limit?} (without settings: the measurement's settings in force and its limit). |
-| POST | `/api/v1/presets/{measurement}/apply` | `name` | Apply a saved setup: {name}. Returns {changed, ignored}. |
-| DELETE | `/api/v1/presets/{measurement}/{name}` | none | Delete a saved setup by name. |
+| POST | `/api/v1/presets/{measurement}/apply` | `name` | Apply a preset: {name}. Returns {changed, ignored}. |
+| DELETE | `/api/v1/presets/{measurement}/{name}` | none | Delete a preset by name. |
 | GET | `/api/v1/trash` |  | The project's trash: runs deleted, newest last. |
 | POST | `/api/v1/trash/{runId}/restore` | none | Bring a run back from the trash. |
 | DELETE | `/api/v1/trash` | none | Empty the trash: its runs are deleted for good. |

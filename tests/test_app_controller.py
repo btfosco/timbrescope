@@ -1439,14 +1439,14 @@ def test_a_noise_step_whose_saved_setup_grades_the_s_n_is_graded_so_in_every_rou
         c.save_preset("noise", "SNR", {"grade": "S/N against the reference"})
         levels = {"level": {"label": "Measurement level", "side": "output", "default": "a", "choices": [
             {"id": "a", "label": "1 V", "short": "1 V", "volts": 1.0}, {"id": "b", "label": "0.5 V", "short": "0.5 V", "volts": 0.5}]}}
-        recipe = {"name": "S/N by its saved setup", "levels": levels, "session": {"dut": "device"}, "steps": [
+        recipe = {"name": "S/N by its preset", "levels": levels, "session": {"dut": "device"}, "steps": [
             {"meas": "noise", "name": "Noise against {level}", "ask": "Short the inputs.", "preset": "SNR", "limit": 60,
              "settings": {"noise": {"fft": 8192, "snrRef": {"level": "dBV"}}}},
             {"meas": "thd", "name": "Gain at {level}", "ask": "Connect the outputs again.", "askAfterPrevious": True,
              "settings": {"thd": {"drive": "Output volts", "outV": {"level": "V"}, "fft": 8192, "range": "Auto", "xtalk": "Off"}}}]}
         rid = c.save_recipe(recipe, None, "replace")["id"]
         confirm(c)
-        j, _ = _prompts(c, c.run_recipe(rid, show=False, every="level"), "the saved setup test")
+        j, _ = _prompts(c, c.run_recipe(rid, show=False, every="level"), "the preset test")
         assert j["state"] == "done", j.get("error")
         noise = [r for r in j["results"] if r["step"] == 0]
         assert len(noise) == 2 and "referred" in noise[1]
@@ -1803,7 +1803,7 @@ def test_a_step_that_sets_its_own_level_plays_it_alone_flat_and_from_the_analyze
             {"meas": "tvl", "name": "Up to {level}", "settings": {"tvl": {"drive": "Output volts", "fromV": 0.1, "toV": {"level": "V"},
                                                                           "step": 6.0, "fft": 8192}}},
             {"meas": "tvf", "name": "Its own other level", "settings": {"tvf": dict(TVF_ONE, drive="Output volts", outV=0.4, nest="0.3")}},
-            {"meas": "tvf", "name": "Its saved setup's", "preset": "Nested", "settings": {"tvf": {"outV": {"level": "V"}}}}]},
+            {"meas": "tvf", "name": "Its preset's", "preset": "Nested", "settings": {"tvf": {"outV": {"level": "V"}}}}]},
             None, "replace")["id"]
         j = finish(c, c.run_recipe(rid, show=False, levels={"level": "a"}, every=False))
         recs = [c.run_record(x) for x in j["runIds"]]
@@ -3515,7 +3515,7 @@ def test_a_step_whose_page_or_saved_setup_was_changed_while_the_recipe_ran_is_ke
             "ran. Nothing was asked for it, and nothing played.")
         # the saved setup a step takes, saved again with the generator shaped by the inverse RIAA curve
         c.save_preset("fr", "Flat", {"method": "Stepped", "ppo": "1", "start": 1000.0, "stop": 20000.0, "emph": "None", "range": "Auto"})
-        rid = c.save_recipe({"name": "Response from a saved setup", "levels": THIRD, "session": {"dut": "device"}, "steps": [
+        rid = c.save_recipe({"name": "Response from a preset", "levels": THIRD, "session": {"dut": "device"}, "steps": [
             {"meas": "thd", "name": "Distortion at {level}", "ask": "Ready for step 1? Then Continue.", "settings": {"thd": thd}},
             {"meas": "fr", "name": "Response at {level}", "preset": "Flat",
              "settings": {"fr": {"drive": "Output watts", "outW": {"level": "W"}}}}]}, None, "replace")["id"]
@@ -3526,7 +3526,7 @@ def test_a_step_whose_page_or_saved_setup_was_changed_while_the_recipe_ran_is_ke
         assert j["state"] == "done" and played == []
         assert j["recipe"]["note"] == (
             "1 of 2 steps couldn't run: Step 2, Response at a third of rated: fr.emph (Generator EQ) is “RIAA inv” here, "
-            "where the check before the run worked out “None”: the saved setup “Flat” for Frequency response was changed while "
+            "where the check before the run worked out “None”: the preset “Flat” for Frequency response was changed while "
             "the sequence ran. Nothing was asked for it, and nothing played.")
         # taken out
         c.save_preset("fr", "Flat", {"method": "Stepped", "ppo": "1", "start": 1000.0, "stop": 20000.0, "emph": "None", "range": "Auto"})
@@ -3534,7 +3534,7 @@ def test_a_step_whose_page_or_saved_setup_was_changed_while_the_recipe_ran_is_ke
         j, seen = _edit_at(c, c.run_recipe(rid, show=False, every=False), "Ready for step 1", lambda: c.delete_preset("fr", "Flat"))
         assert j["state"] == "done" and played == []
         assert j["recipe"]["note"] == (
-            "1 of 2 steps couldn't run: Step 2, Response at a third of rated: no saved setup “Flat” for Frequency response: it was "
+            "1 of 2 steps couldn't run: Step 2, Response at a third of rated: no preset “Flat” for Frequency response: it was "
             "taken out while the sequence ran. Nothing was asked for it, and nothing played.")
         # unchanged, it runs as the check worked it out
         c.save_preset("fr", "Flat", {"method": "Stepped", "ppo": "1", "start": 1000.0, "stop": 20000.0, "emph": "None", "range": "Auto"})
@@ -3679,7 +3679,7 @@ def _load_left_on(c, step3, first=None, also=None):
     steps = [first or {"meas": "thd", "name": "Into 4 Ω at 1 W", "load": 4.0, "ask": "Ready for step 1? Then Continue.",
                        "settings": {"thd": dict(THD_OUT, drive="Output watts", outW=1.0)}}]
     steps += [also] if also else []
-    steps += [{"meas": "thd", "name": "Into 8 Ω, its saved setup", "load": 8.0, "preset": "P",
+    steps += [{"meas": "thd", "name": "Into 8 Ω, its preset", "load": 8.0, "preset": "P",
                "settings": {"thd": {"fft": 8192, "range": "Auto", "xtalk": "Off"}}}, step3]
     rid = c.save_recipe({"name": "A load left on", "session": {"dut": "device"}, "steps": steps}, None, "replace")["id"]
     c.patch_settings({"session": {"load": 8.0}})                       # the run starts on the 8 Ω load

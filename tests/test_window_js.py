@@ -166,7 +166,7 @@ def test_the_creator_gives_a_noise_step_s_own_limit_the_unit_the_run_grades_it_i
     ctl.patch_settings({"noise": {"grade": "S/N against the reference", "snrRef": -46.0}})
     ctl.save_preset("noise", "SNR", {"grade": "S/N against the reference"})
     steps = [{"name": "Own limit", "meas": "noise", "limit": 60},
-             {"name": "Saved setup's S/N", "meas": "noise", "limit": 60, "preset": "SNR"},
+             {"name": "Preset's S/N", "meas": "noise", "limit": 60, "preset": "SNR"},
              {"name": "Its own S/N", "meas": "noise", "limit": 60, "settings": {"noise": {"grade": "S/N against the reference"}}},
              {"name": "The project's", "meas": "noise"}]
     raw = {"name": "Noise limits", "session": {"dut": "none"}, "steps": steps}
@@ -1809,6 +1809,7 @@ PAGES = ["page " + p for p in ("session", "analyzer", "signal", "thd", "fr", "no
 # The demo sequence's steps as they were when it was split into shards (17 Nov 2026), in its order: a step added to it, or
 # renamed, is added here too, and to a shard.
 SEQUENCE = [
+    "the list of names loaded (app/ui/terms.json): choices and hints are taken from it",
     "what are you testing: every sequence in a pulldown on the welcome screen",
     "a new project from the welcome screen",
     "connect (demo)",
@@ -1938,7 +1939,7 @@ def test_the_self_test_s_shards_hold_every_step_of_the_sequence_once_in_its_orde
     the first (which starts as the sequence does, on the welcome screen) says what it sets up."""
     from app.__main__ import SMOKE_SHARDS
     t = selftest_table(tmp_path)
-    assert t["demo"] == SEQUENCE and len(SEQUENCE) == 121        # (a saved run's recording read off the window's path, two steps, since the saved-runs build; the DAC's five pages visited, and run from a simulated DAC, since 23 Nov 2026; the hookup drawn at four widths; Level & distortion read at two widths; the four analogue-only pages read with a run on show, since 0.15.0)
+    assert t["demo"] == SEQUENCE and len(SEQUENCE) == 122        # (a saved run's recording read off the window's path, two steps, since the saved-runs build; the DAC's five pages visited, and run from a simulated DAC, since 23 Nov 2026; the hookup drawn at four widths; Level & distortion read at two widths; the four analogue-only pages read with a run on show, since 0.15.0)
     flat = [n for s in t["shards"] for n in s["steps"]]
     assert sorted(flat) == sorted(SEQUENCE) and len(set(flat)) == len(flat)
     for s in t["shards"]:
@@ -1950,7 +1951,7 @@ def test_the_self_test_s_shards_hold_every_step_of_the_sequence_once_in_its_orde
     assert {SMOKE_SHARDS[shard_of[n]] for n in CLOCKED} == {1.0}
     assert all(SMOKE_SHARDS[shard_of[n]] > 1 for n in SEQUENCE if shard_of[n] not in {shard_of[c] for c in CLOCKED})
     # the analyzer's sequence (--smoke-hw) is as it was: one sequence, in one window
-    assert t["hw"] == SEQUENCE[:2] + ["connect (QA403)"] + PAGES + ["Level & distortion, listening only (outputs off)", "Noise & hum (outputs off)"] + [
+    assert t["hw"] == SEQUENCE[:3] + ["connect (QA403)"] + PAGES + ["Level & distortion, listening only (outputs off)", "Noise & hum (outputs off)"] + [
         n for n in SEQUENCE if n.startswith(("the sequence creator from", "the overwrite prompt", "a built-in sequence’s name", "export a sequence",
                                              "a level chosen on the Test sequences", "the self-test’s sequences deleted"))]
 

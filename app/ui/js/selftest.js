@@ -155,7 +155,7 @@
       if (QA.termChoice('dac', 'dither', 'Triangular') !== 'TPDF dither') throw new Error('a choice is not shown by the list’s name');
       return Object.keys(QA.terms.hint).length + ' hints, ' + Object.keys(QA.terms.choice).length + ' choices';
     });
-    def('what are you testing: every recipe in a pulldown on the welcome screen', async () => {
+    def('what are you testing: every sequence in a pulldown on the welcome screen', async () => {
       const sel = await until('the welcome screen', () => $('#welcome:not(.hidden) select#wKind'));
       const canned = (QA.S.server.recipes || []).filter((r) => r.kind === 'builtin').map((r) => r.id);
       const offered = $$('#wKind optgroup[label="Built in"] option').map((o) => o.value);
@@ -166,7 +166,7 @@
         && $$('#welcome .wabout').length === 3 && $('#welcome').textContent.indexOf(amp.needs) >= 0 && $('#welcome').textContent.indexOf(amp.before) >= 0);
       await choose('#wKind', '');
       await until('something else again', () => !QA.S.ui.wKind && !/Its sequence opens/.test($('#welcome').textContent) && !$('#welcome .wabout'));
-      return canned.length + ' built-in recipes and Manual mode; choosing one shows what it is about and needs';
+      return canned.length + ' built-in sequences and Manual mode; choosing one shows what it is about and needs';
     });
     def('a new project from the welcome screen', async () => {
       await until('the welcome screen', () => $('#welcome .welcome') && !QA.S.server.project);
@@ -202,15 +202,15 @@
     const mineNamed = (name) => (QA.S.server.recipes || []).find((r) => r.kind === 'user' && r.name === name) || null;
     const openBlank = async () => {
       await click('#welcome [data-act="creator-open"]');
-      await until('a new recipe in the creator', () => $('#creator:not(.hidden) .cr-sheet') && QA.S.ui.creator && QA.S.ui.creator.mode === 'new' && !QA.S.ui.creator.originalId && QA.S.ui.creator.draft.steps.length === 1);
+      await until('a new sequence in the creator', () => $('#creator:not(.hidden) .cr-sheet') && QA.S.ui.creator && QA.S.ui.creator.mode === 'new' && !QA.S.ui.creator.originalId && QA.S.ui.creator.draft.steps.length === 1);
     };
     const save = async () => {
-      await until('Save the recipe ready', () => QA.creator.checked() && $('#creator [data-act="creator-save"]:not([data-as]):not([disabled])'));
+      await until('Save the sequence ready', () => QA.creator.checked() && $('#creator [data-act="creator-save"]:not([data-as]):not([disabled])'));
       await click('#creator [data-act="creator-save"]:not([data-as])');
     };
     // what the change summary counts against the recipe copied, its steps only (the copy's own name always differs)
     const stepChanges = (c) => { const fo = c.check && c.check.changes && c.check.changes.fromOriginal; return fo ? (fo.steps || []).reduce((n, e) => n + (e.change === 'changed' ? (e.fields || []).length : 1), 0) : null; };
-    def('the recipe creator from the welcome screen, no project open: a copy of a built-in recipe changed and saved', async () => {
+    def('the sequence creator from the welcome screen, no project open: a copy of a built-in sequence changed and saved', async () => {
       first = QA.S.server.project;
       await nav('session');
       await click('[data-act="project-close"]');
@@ -260,13 +260,13 @@
       await type('#crName', 'Self-test line stage');
       await save();
       await click('#creator .cr-ask [data-act="creator-overwrite"]');
-      const mine = await until('overwritten: still one of that name, now with the new recipe’s one step', () => {
+      const mine = await until('overwritten: still one of that name, now with the new sequence’s one step', () => {
         const l = (QA.S.server.recipes || []).filter((r) => r.kind === 'user' && r.name === 'Self-test line stage');
         return !QA.S.ui.creator && l.length === 1 && l[0].steps.length === 1 ? l[0] : null;
       });
       return 'asked twice; ' + mine.id + ' overwritten';
     });
-    def('a built-in recipe’s name refused: read-only, change the name', async () => {
+    def('a built-in sequence’s name refused: read-only, change the name', async () => {
       const canned = QA.recipeOf('line-solid');
       await openBlank();
       await type('#crName', canned.name);
@@ -278,7 +278,7 @@
       await until('the creator closed, nothing saved', () => !QA.S.ui.creator && $('#creator.hidden') && !mineNamed(canned.name));
       return '“' + canned.name + '” refused';
     });
-    def('export a recipe to a file and import it again: its name is taken, so the creator asks', async () => {
+    def('export a sequence to a file and import it again: its name is taken, so the creator asks', async () => {
       const mine = mineNamed('Self-test line stage'), path = DATA() + '/selftest-recipe.json';
       const out = await QA.exportRecipe(mine.id, path);              // the API's way, no native dialog (as the runs' export)
       if (!out || !(out.bytes > 0)) throw new Error('the export: ' + JSON.stringify(out));
@@ -293,7 +293,7 @@
       const got = await until('imported under its new name', () => !QA.S.ui.creator && mineNamed('Self-test imported'));
       return out.bytes + ' bytes out; in again as ' + got.id;
     });
-    def('a level chosen on the Recipes page: the steps’ names follow it, and the project keeps it', async () => {
+    def('a level chosen on the Test sequences page: the steps’ names follow it, and the project keeps it', async () => {
       await openRecent(first.path);
       await nav('recipes');
       const r = QA.recipeOf('line-solid'), lv = r.levels && r.levels.level;
@@ -315,9 +315,9 @@
       await until('nothing kept for it', () => kept() === undefined && !(QA.S.ui.recipeLevel || {})['line-solid']);
       return 'at 0.5 V, kept through closing and opening the project, then at ' + lv.default + ' again';
     });
-    def('the self-test’s recipes deleted: the lists no longer have them', async () => {
+    def('the self-test’s sequences deleted: the lists no longer have them', async () => {
       const mine = (QA.S.server.recipes || []).filter((r) => r.kind === 'user' && /^Self-test (line stage|line stage 2|imported)$/.test(r.name));
-      if (mine.length !== 3) throw new Error('the self-test’s recipes: ' + mine.map((r) => r.name).join(', '));
+      if (mine.length !== 3) throw new Error('the self-test’s sequences: ' + mine.map((r) => r.name).join(', '));
       for (const r of mine) {
         await click(`[data-act="recipe-delete"][data-id="${CSS.escape(r.id)}"]`);
         await click(`[data-act="recipe-delete"][data-id="${CSS.escape(r.id)}"]`);
@@ -1201,7 +1201,7 @@
       await until('deleted', () => !(QA.S.server.references || []).length);
       return 'THD ' + r.traces[0].thd + ' dB, H2 ' + h2;
     });
-    def('a recipe of your own into two loads: it stops for each, the outputs off, and its card has a row for each step', async () => {
+    def('a sequence of your own into two loads: it stops for each, the outputs off, and its card has a row for each step', async () => {
       await QA.set('session', 'dut', 'device');
       await QA.set('session', 'device', 'Demo amplifier');
       await QA.set('session', 'load', 8);
@@ -1210,7 +1210,7 @@
         { meas: 'thd', name: 'Distortion into 8 Ω', load: 8 }, { meas: 'noise', name: 'Noise, the 8 Ω on' }] });
       await click('[data-act="nav"][data-page="recipes"]');
       const runBtn = '[data-act="recipe-run"][data-id="' + mine.id + '"]';
-      await until('the recipe among yours, its loads beside its steps', () => $(runBtn) && !$(runBtn).disabled && /4\sΩ/.test($(runBtn).closest('.recipe-card').textContent) && /8\sΩ/.test($(runBtn).closest('.recipe-card').textContent));
+      await until('the sequence among yours, its loads beside its steps', () => $(runBtn) && !$(runBtn).disabled && /4\sΩ/.test($(runBtn).closest('.recipe-card').textContent) && /8\sΩ/.test($(runBtn).closest('.recipe-card').textContent));
       const before = QA.S.server.job ? QA.S.server.job.id : null;
       await click(runBtn);
       // what it needs set first is on the Run sheet, confirmed once there, never a stop once it runs
@@ -1246,7 +1246,7 @@
       const r = await QA.get('/api/v1/runs/' + j.runIds[0] + '/results');
       if (r.results.loadOhms !== 4) throw new Error('the first run was into ' + r.results.loadOhms + ' Ω, not 4');
       await QA.del('/api/v1/recipes/' + mine.id);
-      await until('the recipe gone', () => !(QA.S.server.recipes || []).some((x) => x.id === mine.id));
+      await until('the sequence gone', () => !(QA.S.server.recipes || []).some((x) => x.id === mine.id));
       await QA.set('session', 'load', 0);
       await QA.set('session', 'dut', 'none');
       return asked.length + ' stops for a load, runs ' + j.runIds.join(', ');
@@ -1594,11 +1594,11 @@
       if (was !== 'Off') await QA.set('analyzer', 'idle', was);
       return 'stopped by the light, and by the setting';
     });
-    def('recipes: a built-in one run through, a copy changed and run with a question and a note, and deleted', async () => {
+    def('sequences: a built-in one run through, a copy changed and run with a question and a note, and deleted', async () => {
       const was = { dut: QA.settings().session.dut, device: QA.settings().session.device, load: QA.settings().session.load };
       await QA.set('session', 'dut', 'none');
       await click('[data-act="nav"][data-page="recipes"]');
-      await until('the recipes listed, the four for a phono stage among them', () => $$('.recipe-card').length >= 12 && !$('.recipe-card.planned') && $('[data-act="recipe-run"][data-id="phono-valve"]') && $('[data-act="recipe-run"][data-id="phono-solid-mc"]'));
+      await until('the sequences listed, the four for a phono stage among them', () => $$('.recipe-card').length >= 12 && !$('.recipe-card.planned') && $('[data-act="recipe-run"][data-id="phono-valve"]') && $('[data-act="recipe-run"][data-id="phono-solid-mc"]'));
       const before = QA.S.server.job ? QA.S.server.job.id : null;
       await click('[data-act="recipe-run"][data-id="analyzer"]');
       await until('the sheet or the job', () => $('#sheet:not(.hidden) .dialog') || (QA.S.server.job && QA.S.server.job.id !== before), 10000);
@@ -1619,11 +1619,11 @@
       const ownT = await until('the noise card: its standing against the analyzer’s own', () => { const c = $('#tiles .pc[data-fig="noise"]'); return c && /analyzer/.test(c.textContent) ? c : null; });
       if (!QA.S.results.noise.own || !QA.S.results.noise.own.close) throw new Error('the loopback against its own baseline: ' + ownT.textContent);
       await click('[data-act="nav"][data-page="recipes"]');
-      await until('the recipes again', () => $('.recipe-card'));
+      await until('the sequences again', () => $('.recipe-card'));
       // a copy, changed in the recipe creator: one step fewer, the first asks and has something typed
       await click('[data-act="creator-open"][data-from="quick"]');
       await until('the creator on the copy', () => $('#creator:not(.hidden) .cr-sheet') && QA.S.ui.creator && QA.S.ui.creator.originalId === 'quick' && QA.S.ui.creator.draft.steps.length === 3);
-      await type('#crName', 'Self-test recipe');
+      await type('#crName', 'Self-test sequence');
       await click('#creator [data-act="creator-step-open"][data-i="2"]');
       await click('#creator [data-act="creator-step-del"][data-i="2"]');
       await click('#creator [data-act="creator-step-open"][data-i="0"]');
@@ -1632,9 +1632,9 @@
       await type('#creator input[data-cs="limit"][data-i="0"]', '-60');
       await click('#creator [data-act="creator-step-open"][data-i="1"]');
       await click('#creator [data-act="creator-take-page"][data-i="1"]');
-      await until('Save the recipe ready', () => QA.creator.checked() && QA.S.ui.creator.draft.steps.length === 2 && $('#creator [data-act="creator-save"]:not([data-as]):not([disabled])'));
+      await until('Save the sequence ready', () => QA.creator.checked() && QA.S.ui.creator.draft.steps.length === 2 && $('#creator [data-act="creator-save"]:not([data-as]):not([disabled])'));
       await click('#creator [data-act="creator-save"]:not([data-as])');
-      const mine = await until('the copy saved as yours', () => !QA.S.ui.creator && (QA.S.server.recipes || []).find((r) => r.kind === 'user' && r.name === 'Self-test recipe'));
+      const mine = await until('the copy saved as yours', () => !QA.S.ui.creator && (QA.S.server.recipes || []).find((r) => r.kind === 'user' && r.name === 'Self-test sequence'));
       if (mine.steps.length !== 2 || mine.steps[0].limit !== -60 || !mine.steps[1].settings.fr) throw new Error('the saved copy: ' + JSON.stringify(mine.steps));
       const b2 = QA.S.server.job.id;
       await click('[data-act="recipe-run"][data-id="' + mine.id + '"]');
@@ -1646,16 +1646,16 @@
       await click('[data-act="job-continue"]');
       await until('it goes on after Continue', () => QA.S.server.job.state !== 'waiting', 15000);
       const j2 = await jobDone(120000, b2);
-      if (j2.results.length !== 2 || j2.results[0].answers['Bias, mA'] !== '42') throw new Error('the changed recipe: ' + JSON.stringify(j2.results.map((r) => [r.name, r.answers])));
+      if (j2.results.length !== 2 || j2.results[0].answers['Bias, mA'] !== '42') throw new Error('the changed sequence: ' + JSON.stringify(j2.results.map((r) => [r.name, r.answers])));
       await until('the hookup withdrawn after it asked', () => !QA.S.server.hookup.confirmed);
       await click('[data-act="nav"][data-page="recipes"]');
-      await until('the recipes again, the copy among them', () => $('[data-act="recipe-delete"][data-id="' + mine.id + '"]'));
+      await until('the sequences again, the copy among them', () => $('[data-act="recipe-delete"][data-id="' + mine.id + '"]'));
       await click('[data-act="recipe-delete"][data-id="' + mine.id + '"]');
       await click('[data-act="recipe-delete"][data-id="' + mine.id + '"]');
       await until('the copy gone', () => !(QA.S.server.recipes || []).some((r) => r.id === mine.id));
       await QA.set('session', 'dut', was.dut);
       if (was.dut === 'device') { await QA.set('session', 'device', was.device); await QA.set('session', 'load', was.load); }
-      return 'Check the analyzer: 4 of 4 pass · a copy changed in the recipe creator asked, noted “42” and ran';
+      return 'Check the analyzer: 4 of 4 pass · a copy changed in the sequence creator asked, noted “42” and ran';
     });
     def('the bench’s parts: a load with its rating kept, chosen, and a level beyond it refused', async () => {
       const was = { dut: QA.settings().session.dut, device: QA.settings().session.device, load: QA.settings().session.load, watts: QA.settings().session.loadWatts };
@@ -1864,7 +1864,7 @@
       await click('.bar [data-act="guide"]');
       return found + ' topics for “damping factor”; ' + Object.keys(QA.S.help.topics).length + ' in all';
     });
-    def('the list: Find narrows it by name and by setting; a recipe opens from it', async () => {
+    def('the list: Find narrows it by name and by setting; a sequence opens from it', async () => {
       await nav('thd');
       const all = $$('.nav .nav-meas').length;
       const box = $('#navFind');
@@ -1878,10 +1878,10 @@
       $('#navFind').value = '';
       $('#navFind').dispatchEvent(new Event('input', { bubbles: true }));
       await until('the whole list again', () => $$('.nav .nav-meas').length === all);
-      const sub = await until('recipes under Recipes', () => $('.nav-sub[data-act="recipe-open"]'));
+      const sub = await until('sequences under Test sequences', () => $('.nav-sub[data-act="recipe-open"]'));
       const rid = sub.dataset.id;
       sub.click();
-      await until('its card on the Recipes page, marked', () => QA.page() === 'recipes' && $('.recipe-card.focus') && $('.recipe-card.focus [data-act="recipe-run"][data-id="' + rid + '"]'));
+      await until('its card on the Test sequences page, marked', () => QA.page() === 'recipes' && $('.recipe-card.focus') && $('.recipe-card.focus [data-act="recipe-run"][data-id="' + rid + '"]'));
       await nav('thd');
       return all + ' measurements; “dwell” finds ' + few + '; ' + rid + ' opened from the list';
     });
@@ -2708,7 +2708,7 @@
     await run('noise');
     const groups = QA.S.schema.groups.fr, fr = {};                                   // the recipe copy: its response takes the page's settings
     Object.keys(QA.settings().fr).forEach((k) => { if (groups[k] && (groups[k].kind === 'run' || groups[k].kind === 'analysis')) fr[k] = QA.settings().fr[k]; });
-    const mine = await QA.post('/api/v1/recipes', { name: 'Self-test recipe', about: 'Made by the self-test.', steps: [
+    const mine = await QA.post('/api/v1/recipes', { name: 'Self-test sequence', about: 'Made by the self-test.', steps: [
       { meas: 'thd', name: 'Level and distortion', ask: 'Is the self-test ready?', note: 'Bias, mA', limit: -60 },
       { meas: 'fr', name: 'Response', settings: { fr } }] });
     const j = await finished(await QA.post('/api/v1/recipes/' + mine.id + '/run', { show: false }), '42');
@@ -2736,7 +2736,8 @@
     const pagesOf = ['session', 'analyzer', 'signal'].concat(QA.MEAS).map((p) => 'page ' + p);
     return {
       start: { setup: null, steps: [
-        'what are you testing: every recipe in a pulldown on the welcome screen',
+        'the list of names loaded (app/ui/terms.json): choices and hints are taken from it',
+        'what are you testing: every sequence in a pulldown on the welcome screen',
         'a new project from the welcome screen',
         'connect (demo)',
         ...pagesOf,
@@ -2793,7 +2794,7 @@
         'output impedance: the load swap waits for Continue, then the hookup lapses',
         'an overlay on the spectrum',
         'an LTspice transient beside the measured harmonics: ticks on the spectrum, a column in the table',
-        'a recipe of your own into two loads: it stops for each, the outputs off, and its card has a row for each step',
+        'a sequence of your own into two loads: it stops for each, the outputs off, and its card has a row for each step',
       ] },
       report: { setup: ['a project, the demo, the hookup, the runs the sequence has made by then, then Noise & hum on show',
                         async () => { await bench(); const n = await sequenceRuns(true); await nav('noise'); await resultsFor('noise', QA.S.server.current.noise); return n; }], steps: [
@@ -2807,7 +2808,7 @@
         'every view of every page with a run draws, or says what it needs',
       ] },
       recipes: { setup: ['a project, the demo, the hookup, a response on show', async () => { await bench(); await made('fr'); }], steps: [
-        'recipes: a built-in one run through, a copy changed and run with a question and a note, and deleted',
+        'sequences: a built-in one run through, a copy changed and run with a question and a note, and deleted',
         'the bench’s parts: a load with its rating kept, chosen, and a level beyond it refused',
         'readings by hand: three typed and read, the balance, the table, and Finish ends it',
         'a limit curve made by hand: from the run on show, a point changed until it fails, saved, removed',
@@ -2823,12 +2824,12 @@
       files: { setup: ['a project, the demo, the hookup, a noise reading, then Level & distortion at the sequence’s FFT size on show',
                        async () => { await bench(); await made('noise'); await settings({ thd: { fft: 32768 } }); await made('thd'); }], steps: [
         'save a copy, close, open again from the recent list',
-        'the recipe creator from the welcome screen, no project open: a copy of a built-in recipe changed and saved',
+        'the sequence creator from the welcome screen, no project open: a copy of a built-in sequence changed and saved',
         'the overwrite prompt: change the name, or overwrite it',
-        'a built-in recipe’s name refused: read-only, change the name',
-        'export a recipe to a file and import it again: its name is taken, so the creator asks',
-        'a level chosen on the Recipes page: the steps’ names follow it, and the project keeps it',
-        'the self-test’s recipes deleted: the lists no longer have them',
+        'a built-in sequence’s name refused: read-only, change the name',
+        'export a sequence to a file and import it again: its name is taken, so the creator asks',
+        'a level chosen on the Test sequences page: the steps’ names follow it, and the project keeps it',
+        'the self-test’s sequences deleted: the lists no longer have them',
         'the analyzer’s own figures from the welcome screen: the card, the sheet, a choice at the prompt, the ending and its readout',
         'a template: save it, apply it, delete it',
         'a setup saved under a name, a setting changed, the setup applied, then deleted',
@@ -2855,7 +2856,7 @@
         'what the menu bar is told: the commands that would do nothing, and those in force',
         'typing: 2k, 100 mV and 0 dBu understood; a value refused stays, marked, with its reason',
         'the Guide: searched, browsed, the tutorial and the glossary',
-        'the list: Find narrows it by name and by setting; a recipe opens from it',
+        'the list: Find narrows it by name and by setting; a sequence opens from it',
         'Check: the hookup drawn and confirmed without running anything',
         'the hookup drawn at 300, 380, 640 and 900 px and in the guide: every word 11 px or more, nothing cut',
         'the four arrangements: settings on the right, on the left, above, and the graph first',

@@ -1343,7 +1343,7 @@
   // A measurement's saved setups
   QA.on('preset-save', async () => {
     const el = $('pName'), name = (el ? el.value : QA.S.ui.pName || '').trim(), pg = QA.page();
-    if (!name) { QA.toast('Give the saved setup a name first.'); return; }
+    if (!name) { QA.toast('Give the preset a name first.'); return; }
     const r = await call(() => QA.api('PUT', '/api/v1/presets/' + pg, { name }));
     if (r) { QA.S.ui.pName = ''; if (el) { el.value = ''; el.blur(); } QA.toast('Saved ' + QA.titles[pg] + '’s settings as ' + name + '.'); QA.render(); }
   });

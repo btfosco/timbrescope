@@ -721,7 +721,7 @@ def check(recipe: Any) -> dict:
         if base not in BASES:
             raise RecipeError(f"{where}: base is \"page\" (what the step doesn't set, as the page stands) or \"defaults\" "
                               f"(the app's defaults)", i, "base")
-        said = {k: _text(st.get(k), {"name": "its name", "preset": "preset (a saved setup's name)", "ask": "ask (the instruction shown first)",
+        said = {k: _text(st.get(k), {"name": "its name", "preset": "preset (a preset's name)", "ask": "ask (the instruction shown first)",
                                      "note": "note (the reading asked for)"}[k], i, k) for k in ("name", "preset", "ask", "note")}
         for k, what, filled in (("name", "its name", True), ("ask", "the instruction shown first", True), ("note", "the reading asked for", False)):
             why = _placeholder_problem(said[k], levels, what, filled)
@@ -1331,8 +1331,8 @@ def changes(draft: dict, original: Optional[dict] = None, presets: Optional[dict
             away.append(dict(head, group=None, key="marginal", label="Marginal grade", unit="", default=True, value=False, inEffect=True,
                              kind="passfail", text=f"{where}: graded pass or fail only, never marginal"))
         if st.get("preset"):
-            away.append(dict(head, group=None, key="preset", label="Saved setup", unit="", default="", value=st["preset"], inEffect=True,
-                             kind="preset", text=f"{where}: takes the saved setup “{st['preset']}” first, then these"))
+            away.append(dict(head, group=None, key="preset", label="Preset", unit="", default="", value=st["preset"], inEffect=True,
+                             kind="preset", text=f"{where}: takes the preset “{st['preset']}” first, then these"))
         if (st.get("base") or "page") == "page" and settings:
             away.append(dict(head, group=None, key="base", label="Settings the step leaves alone", unit="", default="page", value="page", inEffect=True,
                              kind="page", text=f"{where}: the rest as the measurement’s page stands when it runs"))
@@ -1430,7 +1430,7 @@ def _recipe_changes(draft: dict, original: dict) -> List[dict]:
     return out
 
 
-STEP_FIELDS = (("meas", "Measurement"), ("name", "Name"), ("base", "Settings the step leaves alone"), ("preset", "Saved setup first"),
+STEP_FIELDS = (("meas", "Measurement"), ("name", "Name"), ("base", "Settings the step leaves alone"), ("preset", "Preset first"),
                ("load", "Load to connect"), ("ask", "Instruction shown first"), ("askAfterPrevious", "The instruction undoes the step before"),
                ("note", "Reading asked for"), ("limit", "Limit"), ("marginal", "Marginal grade"), ("onFail", "On a fail"), ("series", "In a run at each entry in turn"),
                ("switch", "Switched on by"), ("noteRequired", "The reading must be typed"),

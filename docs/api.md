@@ -392,7 +392,7 @@ The app enforces these; a script must also respect them in what it asks for.
 | `baseline` | The connected analyzer's own readings at this rate and wiring, or `null` (see [The analyzer's baseline](#the-analyzers-baseline)) |
 | `parts` | The bench's loads and dividers with their ratings |
 | `history` | What undo and redo would do next: `{undo, redo, depth, recipe}` (`recipe` true while a sequence runs: neither is offered then) |
-| `presets`, `templates` | The saved setups by measurement, and the templates new projects can start from |
+| `presets`, `templates` | The presets by measurement, and the templates new projects can start from |
 | `references` | The project's LTspice imports: `[{id, name, kind, shown}]` |
 | `trash` | The project's deleted runs |
 | `capture384Available` | Whether 384 kHz capture is on offer in this build (false) |
@@ -1081,18 +1081,18 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   capped it, at the end of its `summary` and as a check: "sweep top 26.7 V (88.9 W): the analyzer's 40 V peak input; a
   divider in Signal path reaches further" ("a larger divider" where one is fitted; "level …" on a setting that isn't a
   sweep's top). The words are kept with the recording, so the run says them however often it is analysed again.
-  `preset`: a saved setup of that measurement by name, applied first.
+  `preset`: a preset of that measurement by name, applied first.
 - `base`: what the settings the step doesn't give are: `"page"` (the default: as the measurement's page stands when
   the step runs) or `"defaults"` (every run and analysis setting of the measurement put back to the app's default
   first, so the step runs the same whatever the page was left at, and `settings` holds only what differs). A step that
   sets its own level (a setting of its measurement a level can be bound to: `outV`, `outW`, `level`, a sweep's `toW`,
-  …, in any form) plays that level alone, flat, from the analyzer: unless it sets them itself (or its saved setup
+  …, in any form) plays that level alone, flat, from the analyzer: unless it sets them itself (or its preset
   does), `tvf.nest` and `tvl.nest` (Nested sweep levels, Nested sweep frequencies) are empty, `fr.emph` and
   `tvf.emph` (Generator EQ) `"None"` and `tvf.source` `"The analyzer"`, whatever the page holds, so levels typed
   there, the inverse RIAA curve (20 dB more at 20 kHz) or an outside source never come with a level the sequence states.
   A step that leaves its level to the page plays the page's, with all that goes with it. Generator shaping other than
   `"None"` (`fr.emph`, `tvf.emph`) on a step whose level is set at the device's output (`drive` `"Output volts"` or
-  `"Output watts"`), whether the step sets it, its saved setup does or the page holds it, is refused before anything
+  `"Output watts"`), whether the step sets it, its preset does or the page holds it, is refused before anything
   plays (409 `step_unfit`, naming the step and where the shaping comes from): the inverse RIAA curve plays up to about
   20 dB above that level at the top of the band. Not where the Project page says the device is a phono stage
   (`session.kind` names a sequence for one, built in or of one's own: its `device` `"phono"`), whose playback curve takes
@@ -1211,12 +1211,12 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   the reading is kept under, never filled in): either is refused otherwise, as the sequence's `about` and `needs` are.
 - `limit`: a number in the measurement's unit to grade the step against (it becomes the project's limit for that
   measurement, and turns `limits.on` true). A noise step's own limit is a level in dBV, and the step grades the level
-  (`noise.grade` `Level` is set with it), unless its settings or its saved setup set `noise.grade` to the S/N, when it
+  (`noise.grade` `Level` is set with it), unless its settings or its preset set `noise.grade` to the S/N, when it
   is an S/N floor in dB. Left out: the project's limit as it is, while the project's limits are shown (`limits.on` true
   when the run started, and still true when the step runs); with them off the step has no verdict, and so never fails
   (an `onFail: stop` doesn't stop there) (`graded` stays `true`, and its job row and kept step
   carry `limitsOff: true`; its run is kept with `limits.on` false in its settings, so the runs list gives it
-  `limitsOn: false`), even after an earlier step's own limit turned them on (a noise step's only where the limit was set while the Noise & hum page graded as the step does, the S/N or the level: by hand, or by a step's own limit or saved setup, in this run or an earlier one. The project keeps what its limit was set as, across runs and whatever grade the page has been switched to since, by hand or by a step (Undo or Redo putting a limit back puts back what it was set as, and the settings that stay on when a project is closed keep it, into a new project made from them); a limit it holds no record of (a project from an earlier version) counts as set as the page grades when the settings are next changed or a sequence next runs. The project's limit is otherwise the other quantity, a level in dBV or an S/N floor in dB, and the step has no limit: no verdict, `graded` stays `true`); `false`: not graded. `marginal`: `false` grades the step pass
+  `limitsOn: false`), even after an earlier step's own limit turned them on (a noise step's only where the limit was set while the Noise & hum page graded as the step does, the S/N or the level: by hand, or by a step's own limit or preset, in this run or an earlier one. The project keeps what its limit was set as, across runs and whatever grade the page has been switched to since, by hand or by a step (Undo or Redo putting a limit back puts back what it was set as, and the settings that stay on when a project is closed keep it, into a new project made from them); a limit it holds no record of (a project from an earlier version) counts as set as the page grades when the settings are next changed or a sequence next runs. The project's limit is otherwise the other quantity, a level in dBV or an S/N floor in dB, and the step has no limit: no verdict, `graded` stays `true`); `false`: not graded. `marginal`: `false` grades the step pass
   or fail only, never marginal (a production test's verdict); left out (or `true`), a pass close to its limit reads
   marginal as anywhere else. Anything but `true`, `false` or nothing is refused. The step's run record and its entry in
   `GET /api/v1/runs` carry `recipe.marginal: false`, its verdict `marginal: false` and `marginalOff: true` (and each
@@ -1412,7 +1412,7 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   that leaves its drive to the page finds the drive an earlier step set), each as it will be set up (its load
   connected, a load it changes taking its power rating from the parts list, or, for the load the Project page named
   with its rating when the run began, that rating (the smaller where both give one; a rating the page gave a load as a
-  step took it off, typed by hand during the run among them, counts too, never loosening the others), its saved setup
+  step took it off, typed by hand during the run among them, counts too, never loosening the others), its preset
   or the app's defaults first, then its settings): a value the project doesn't give is
   refused with 409 `level_unmet` (a level that needs the load or the rated output, `timesLoad` or watts with no load
   named, and with nothing connected there is no load whatever load was named for a device before; `rated` or
@@ -1423,7 +1423,7 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   level above the ceiling by more than 0.1 dB, a level set at the output past the inputs' 40 V or the load's rating, watts or volts the
   attenuator after the outputs can't give, each of a stepped frequency sweep's Nested sweep levels (`tvf.nest`, which
   it plays before its own) held to the same as its own level and said with where they come from ("Also at these
-  levels, as its saved setup “T” sets them, 12 W: 12 W into 8 Ω is more than the 5 W the 8 Ω load is rated for …"),
+  levels, as its preset “T” sets them, 12 W: 12 W into 8 Ω is more than the 5 W the 8 Ω load is rated for …"),
   output impedance's loads, its second load taking more than the parts list
   rates a load of its ohms for (its second pass plays the level the first set: a level set at the output puts V² ÷ R2
   into it, twice the power into half the load; whatever the first pass runs into, a first pass with no load included,
@@ -1431,7 +1431,7 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   the output's own impedance raising the voltage, up to R2 ÷ R1 times, which isn't known before the run: the second
   pass stops at the load's rating as it plays, see Output impedance), the generator shaped (`fr.emph`, `tvf.emph`) on a
   level set at the device's output but for a phono stage, or on the sequence's level at the generator where the device
-  isn't one (see `base`, above), a saved setup that isn't there, or a level token
+  isn't one (see `base`, above), a preset that isn't there, or a level token
   whose setting does nothing as the page then stands, the drive in force being another, naming the step that leaves
   it so: "Level control is “Generator”, as step 2, *its name*, leaves it in round 1 (it takes effect with “Output
   volts”). Set it in this step.", or a level setting the step leaves to the page where a step before set it from the
@@ -1444,13 +1444,13 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   since the check) is kept as couldn't run with the reason ("… has no effect as the page stands now, so the step would
   play another level than its own: …"), and never plays another level than its own. The pages aren't held while a
   sequence runs; in their place, at those same two moments, each step is worked out again as the check before the run
-  worked it out (the page as the steps before it left it, with whatever was changed by hand since, and its saved setup
+  worked it out (the page as the steps before it left it, with whatever was changed by hand since, and its preset
   as it stands now), and where what it would play differs from what the check worked out for it (the load it plays
   into, the drive, a level, a sweep's levels or its stop, the generator's shaping, the tones' source, Also at these
   levels, Output impedance's side or second load) it is kept as couldn't run, nothing asked for it or played, its
   reason saying what changed and where: "zout.load2 (Second load) is 1 Ω here, where the check before the run worked
-  out 4 Ω: it was changed on the Output & input impedance page while the sequence ran.", "… the saved setup “Flat” for
-  Frequency response was changed while the sequence ran.", "no saved setup “Flat” for Frequency response: it was taken
+  out 4 Ω: it was changed on the Output & input impedance page while the sequence ran.", "… the preset “Flat” for
+  Frequency response was changed while the sequence ran.", "no preset “Flat” for Frequency response: it was taken
   out while the sequence ran.", or the step that was to leave it so and couldn't run. Both checks, the level tokens'
   and this, are made once more as the run copies the page for the measurement, after every stop asked for the step (in
   a round after the first, a step whose note is all it asks, at a level the generator sets, asks it once it is set up)
@@ -1458,7 +1458,7 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   page up reads "thd.level (Generator level) is -3 dBV here, where the check before the run worked out -20 dBV: it
   was changed on the Level & distortion page while the sequence ran, after the step had set the page up. Nothing played
   for it." A setting worked out from the gain a step before measures (`fromGain`) is left out of that, the check not knowing it.
-  The check is made again, from the page and the saved setups as it found them, where the run takes the steps in
+  The check is made again, from the page and the presets as it found them, where the run takes the steps in
   another order (the steps after the last round regrouped, a step moved into the next round, a round stopped at a
   failed step).
   What can only be known once something plays (a level set at the output that the measured gain puts above the
@@ -1510,9 +1510,9 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   takes, the output's own impedance raising the voltage up to R2 ÷ R1 times, so it says both and the stop: "2 W (Output
   impedance’s second load: at least 1 W into 16 Ω, up to 4 W with the output’s own impedance; the run stops if it passes
   the rating Your loads gives it)" (several second loads are then parted by "; "). The second load and the side are the ones the step will actually
-  set: its own, else its saved setup's, else the app's defaults where it starts from them (`base` `"defaults"`), else
+  set: its own, else its preset's, else the app's defaults where it starts from them (`base` `"defaults"`), else
   the page's as the steps before it leave it (an Output impedance step with no settings of its own moves it too, by its
-  saved setup or its defaults), taken in the order the run takes them, as the check before a run walks
+  preset or its defaults), taken in the order the run takes them, as the check before a run walks
   them (a run at every level, as the card's tick is kept, runs a step that follows the level in every round before a
   step run once after the rounds). `series` is what a run at every
   level would make of the sequence as the project stands, before it is run, worked out as the run's own plan does:
@@ -1622,7 +1622,7 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   the way (the rule above; `builtin: true` for a built-in sequence's name; editing, only the name counts). `changes` is
   the change summary: `fromDefaults`, each setting a step gives that differs from the app's default (`kind` `value`),
   follows a level or the project (`relative`), a step not graded (`ungraded`) or graded against another limit, a step
-  graded pass or fail only (`passfail`, its `marginal` false), a saved setup it takes first (`preset`) and a step that leaves the rest as the page stands (`page`), each `{step, stepName,
+  graded pass or fail only (`passfail`, its `marginal` false), a preset it takes first (`preset`) and a step that leaves the rest as the page stands (`page`), each `{step, stepName,
   meas, group, key, label, unit, kind, value, default, inEffect, text}` (`inEffect` false: the setting does nothing as
   the step sets the rest: by the app's defaults for a step that starts from them, else by the step's own settings alone,
   since what it leaves to the page is known only when it runs); `fromOriginal`, given `original` (a sequence's id, read as written, or a sequence), what changed
@@ -1798,8 +1798,8 @@ naming the step, the setting and what is in force ("step 1: thd.level (…) foll
 sequence's level, but has no effect as the step sets it: Level control is “Output volts” (it takes effect with
 “Generator”)"), so a record never names a level that wasn't played; where the step leaves what decides it to the page
 (`base` `"page"` and no `drive` given, a level sweep's `plan` left to the page: `tvl.toW` with Levels `"Custom"`
-plays the list), or to a saved setup (`preset`), the run checks it against the page as it then
-stands, the saved setup applied: the page as the sequence's steps before it leave it, the round before's too in a run at
+plays the list), or to a preset (`preset`), the run checks it against the page as it then
+stands, the preset applied: the page as the sequence's steps before it leave it, the round before's too in a run at
 every level (409 `step_unfit`, before anything plays), and again as the step is set up (kept as couldn't run).
 
 Changing a level's side moves its tokens to the other side's settings, each in the unit that setting takes. A level
@@ -4927,7 +4927,7 @@ form, `U-` and eight characters, or one that is another unit's serial) is never 
   not the record: 32-bit float rounds, and only the run kept in the project analyses again to its figures exactly.
 - `PUT /api/v1/runs/{id}/name` `{name}`: a run's own name beside its number (one line, 60 characters; empty removes
   it), in its record, the runs list, overlays' labels, the report and its CSV. The number stays the run's identity.
-- Saved setups (presets): one measurement's settings and its limit under a name, kept with the app rather than a
+- Presets (presets): one measurement's settings and its limit under a name, kept with the app rather than a
   project. `GET /api/v1/presets` → `{presets: {measurement: [{name, made, settings, limit}]}}` (also in the state);
   `GET /api/v1/presets/{m}`; `PUT /api/v1/presets/{m}` `{name, settings?, limit?}` saves one (replacing one of that
   name; without `settings`, the settings in force; given, they are checked as a patch would be and not applied; 40 per
@@ -5383,7 +5383,7 @@ shown to a person.
 | 400 | `bad_recipe` | a sequence that isn't sound (saved, imported, exported or run): `step` (counting from 0, null when it isn't one step's) and `field` say where |
 | 404 | `no_recipe` | no sequence of that id |
 | 409 | `level_unmet` | a sequence's step needs what the Project page doesn't give (the load, the rated output) or a gain no step before it measures: `step` says which (from 0) |
-| 409 | `step_unfit` | a sequence's step, worked out against the project before anything is asked, doesn't fit (a value out of range, an input level above the ceiling, more than the inputs or the load take, a saved setup that isn't there, a level token with no effect as the page stands): `step` says which |
+| 409 | `step_unfit` | a sequence's step, worked out against the project before anything is asked, doesn't fit (a value out of range, an input level above the ceiling, more than the inputs or the load take, a preset that isn't there, a level token with no effect as the page stands): `step` says which |
 | 400 | `bad_file` | an imported file that can't be read, isn't a file, isn't a sequence file, is over 1 MB, or is from a newer version; a sequence import's `path` that isn't a full path as text |
 | 400 | `bad_path` | a file the app was asked to write (a sequence saved or exported, a runs export, a report) couldn't be written there, or no path was given; a sequence export's `path` that isn't a full path as text, or is a folder |
 | 409 | `no_window` | a dialog was asked for with no window (headless) |

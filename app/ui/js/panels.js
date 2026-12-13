@@ -1748,9 +1748,9 @@
   function presetPanel(pg) {
     const st = QA.S.server, list = st.presets[pg] || [], ui = QA.S.ui;
     const same = (p) => Object.keys(p.settings || {}).every((k) => JSON.stringify(p.settings[k]) === JSON.stringify(S[pg][k])) && (p.limit === null || p.limit === undefined || p.limit === S.limits[pg]);
-    const rows = list.map((p) => `<div class="preset-row"><span class="pname" title="${esc(p.name + ' · saved ' + String(p.made || '').slice(0, 16).replace('T', ' '))}">${esc(p.name)}</span>${same(p) ? '<span class="chip-in">In use</span>' : ''}<span class="grow"></span>${R.button('Apply', 'preset-apply', `data-name="${esc(p.name)}" title="Put these settings back"${same(p) ? ' disabled' : ''}`)}<button type="button" class="small-btn" data-act="preset-delete" data-name="${esc(p.name)}" title="Delete this saved setup" aria-label="Delete the saved setup ${esc(p.name)}">✕</button></div>`);
+    const rows = list.map((p) => `<div class="preset-row"><span class="pname" title="${esc(p.name + ' · saved ' + String(p.made || '').slice(0, 16).replace('T', ' '))}">${esc(p.name)}</span>${same(p) ? '<span class="chip-in">In use</span>' : ''}<span class="grow"></span>${R.button('Apply', 'preset-apply', `data-name="${esc(p.name)}" title="Put these settings back"${same(p) ? ' disabled' : ''}`)}<button type="button" class="small-btn" data-act="preset-delete" data-name="${esc(p.name)}" title="Delete this preset" aria-label="Delete the preset ${esc(p.name)}">✕</button></div>`);
     const typed = (ui.pName || '').trim();
-    return panel('Saved setups', 'presets', rows.concat([
+    return panel('Presets', 'presets', rows.concat([
       `<div class="row"><label class="rl" for="pName">Name</label><div class="field"><input type="text" id="pName" data-ui="pName" value="${esc(ui.pName || '')}" placeholder="${QA.isDigital(S) ? 'for example, 44.1 kHz, sharp filter' : 'for example, 1 W into 8 Ω'}" maxlength="60" autocomplete="off" spellcheck="false"></div>${hint(list.some((p) => p.name === typed) ? 'There is one of that name: saving replaces it.' : list.length ? '' : 'This page’s settings and its limit, under a name, for this project and any other.')}</div>`,
       `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Save these settings', 'preset-save', 'title="Keep this page’s settings under the name"')}</div></div>`]));
   }

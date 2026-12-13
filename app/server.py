@@ -842,11 +842,11 @@ class Handler(BaseHTTPRequestHandler):
     def put_run_name(self, rid):
         self._json(200, self.ctl.set_run_name(rid, self._body().get("name")))
 
-    @route("GET", r"/api/v1/presets", "Every measurement's saved setups: {presets: {measurement: [{name, made, settings, limit}]}}.")
+    @route("GET", r"/api/v1/presets", "Every measurement's presets: {presets: {measurement: [{name, made, settings, limit}]}}.")
     def get_presets(self):
         self._json(200, {"presets": self.ctl.presets()})
 
-    @route("GET", r"/api/v1/presets/" + M_RE, "One measurement's saved setups.")
+    @route("GET", r"/api/v1/presets/" + M_RE, "One measurement's presets.")
     def get_presets_of(self, m):
         self._json(200, {"measurement": m, "presets": self.ctl.presets(m)})
 
@@ -855,11 +855,11 @@ class Handler(BaseHTTPRequestHandler):
         b = self._body()
         self._json(200, self.ctl.save_preset(m, b.get("name"), b.get("settings"), b.get("limit")))
 
-    @route("POST", r"/api/v1/presets/" + M_RE + r"/apply", "Apply a saved setup: {name}. Returns {changed, ignored}.")
+    @route("POST", r"/api/v1/presets/" + M_RE + r"/apply", "Apply a preset: {name}. Returns {changed, ignored}.")
     def post_preset_apply(self, m):
         self._json(200, self.ctl.apply_preset(m, str(self._body().get("name", ""))))
 
-    @route("DELETE", r"/api/v1/presets/" + M_RE + r"/(.+)", "Delete a saved setup by name.")
+    @route("DELETE", r"/api/v1/presets/" + M_RE + r"/(.+)", "Delete a preset by name.")
     def delete_preset(self, m, name):
         self._json(200, self.ctl.delete_preset(m, urllib.parse.unquote(name)))
 

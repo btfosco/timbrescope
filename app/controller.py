@@ -4607,7 +4607,7 @@ class Controller:
                         presets = self.store.presets()
                     kept = (presets.get(m) or {}).get(st["preset"])
                     if kept is None:
-                        return unfit(f"no saved setup “{st['preset']}” for {ST.TITLES[m]}.")
+                        return unfit(f"no preset “{st['preset']}” for {ST.TITLES[m]}.")
                     preset_keys = set(kept.get("settings") or {})
                     for k, v in (kept.get("settings") or {}).items():       # as apply_preset puts it: what no longer fits is left out
                         if k in ST.SCHEMA[m]:
@@ -4677,7 +4677,7 @@ class Controller:
                     also = ""
                     if vp:
                         src = (", as the step sets them" if "nest" in ((cst.get("settings") or {}).get(m) or {}) else
-                               f", as its saved setup “{st.get('preset')}” sets them" if "nest" in (preset_keys or ()) else
+                               f", as its preset “{st.get('preset')}” sets them" if "nest" in (preset_keys or ()) else
                                self._left_words(left.get((m, "nest")), r, series) or ", as the page stands")
                         also = f"{ST.SCHEMA[m]['nest'].label}{src}, {label}: "
                     if E.peak_level(m, sv) > E.arm_dbv(m, sv):
@@ -4838,7 +4838,7 @@ class Controller:
         if "emph" in own:
             src = ", as the step sets it"
         elif "emph" in (preset_keys or ()):
-            src = f", as its saved setup “{st.get('preset')}” sets it"
+            src = f", as its preset “{st.get('preset')}” sets it"
         else:
             src = self._left_words(by, r, series) or ", as the page stands"
         label = ST.SCHEMA["session"]["kind"].label
@@ -6254,7 +6254,7 @@ class Controller:
                 if st.get("preset"):
                     kept = (self.store.presets().get(m) or {}).get(st["preset"])
                     if kept is None:
-                        return s, f"no saved setup “{st['preset']}” for {ST.TITLES[m]}."
+                        return s, f"no preset “{st['preset']}” for {ST.TITLES[m]}."
                     keep = set(kept.get("settings") or {})
                     for k, v in (kept.get("settings") or {}).items():   # as apply_preset puts it: what no longer fits is left out
                         if k in ST.SCHEMA[m]:
@@ -6424,7 +6424,7 @@ class Controller:
         elif not load and isinstance(own, dict) and k in own:
             cause = "the step's own setting, worked out against the Project page as it stands now"
         elif not load and preset and (k in was or k in is_) and was.get(k, _ABSENT) != is_.get(k, _ABSENT):
-            cause = f"the saved setup “{preset}” for {title} was changed while the sequence ran"
+            cause = f"the preset “{preset}” for {title} was changed while the sequence ran"
         elif (g, k) in job.page_edits:
             cause = f"it was changed on the {'Project' if g == 'session' else title} page while the sequence ran"
         else:

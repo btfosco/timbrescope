@@ -930,7 +930,7 @@ def test_a_run_that_can_t_finish_is_refused_before_anything_is_asked(app):
     e = unfit({"steps": [first, {"meas": "thd", "name": "A kilowatt", "settings": {"thd": {"drive": "Output watts", "outW": 1000.0}}}]})
     assert e.code == "step_unfit" and "126.5 V peak at the analyzer's inputs" in e.message
     e = unfit({"steps": [first, {"meas": "thd", "name": "Set up", "preset": "Not saved"}]})
-    assert e.code == "step_unfit" and e.message == "Step 2, Set up: no saved setup “Not saved” for " + ST.TITLES["thd"] + "."
+    assert e.code == "step_unfit" and e.message == "Step 2, Set up: no preset “Not saved” for " + ST.TITLES["thd"] + "."
     # a level token whose effect the step leaves to the page: refused when the page, as it then stands, doesn't use it
     follows = {"name": "Follows", "levels": HALF, "steps": [first, {"meas": "thd", "name": "At {level}", "settings": {"thd": {"outV": {"level": "V"}}}}]}
     ctl.patch_settings({"thd": {"drive": "Generator"}})
@@ -1360,13 +1360,13 @@ def test_generator_shaping_with_the_level_set_at_the_output_is_refused_but_for_a
                          "again. Set Generator EQ to None in the step; for a phono stage, say so on the Project page "
                          "(What are you testing?).")
     c.save_preset("tvf", "Shaped", {"pts": "3", "start": 1000.0, "stop": 20000.0, "emph": "RIAA inv", "range": "Auto"})
-    preset = c.save_recipe({"name": "Shaped, its saved setup", "device": "amp", "session": {"dut": "device"}, "steps": [
+    preset = c.save_recipe({"name": "Shaped, its preset", "device": "amp", "session": {"dut": "device"}, "steps": [
         {"meas": "thd", "name": "Distortion at 1 W", "settings": {"thd": {"drive": "Output watts", "outW": 1.0, "fft": 8192, "range": "Auto"}}},
         {"meas": "tvf", "name": "Distortion across the band at 1 W", "preset": "Shaped",
          "settings": {"tvf": {"drive": "Output watts", "outW": 1.0, "fft": 8192}}}]})
     e = refused(c.run_recipe, preset["id"], show=False)
     assert (e.status, e.code, e.body["step"]) == (409, "step_unfit", 1)
-    assert e.message.startswith("Step 2, Distortion across the band at 1 W: Generator EQ is “RIAA inv”, as its saved setup "
+    assert e.message.startswith("Step 2, Distortion across the band at 1 W: Generator EQ is “RIAA inv”, as its preset "
                                 "“Shaped” sets it, while the level is set at the device's output (Level control is “Output watts”)")
     gen = c.save_recipe({"name": "Shaped, by the generator", "device": "amp", "session": {"dut": "device"}, "steps": [
         {"meas": "fr", "name": "Response, shaped", "settings": {"fr": dict(fr, emph="RIAA inv", drive="Generator", level=-30.0)}}]})
@@ -1453,13 +1453,13 @@ def test_a_saved_setup_s_extra_levels_are_checked_against_the_load_before_anythi
     c.edit_project(loadWatts=5.0)
     c.confirm_hookup(key=c.hookup()["key"], by=BY)
     levels = {"level": {"label": "Measurement level", "default": "one", "choices": [{"id": "one", "label": "1 W", "short": "1 W", "watts": 1.0}]}}
-    rid = c.save_recipe({"name": "Extra levels from a saved setup", "device": "amp", "session": {"dut": "device"}, "levels": levels, "steps": [
+    rid = c.save_recipe({"name": "Extra levels from a preset", "device": "amp", "session": {"dut": "device"}, "levels": levels, "steps": [
         {"meas": "thd", "name": "Distortion at {level}", "settings": {"thd": {"drive": "Output watts", "outW": {"level": "W"}, "fft": 8192, "range": "Auto"}}},
         {"meas": "tvf", "name": "Distortion across the band at {level}", "preset": "T", "settings": {"tvf": {"drive": "Output watts", "outW": {"level": "W"}}}}]})["id"]
     c.save_preset("tvf", "T", {"pts": "1", "start": 1000.0, "stop": 4000.0, "nest": "12", "drive": "Output watts", "outW": 0.5})
     e = refused(c.run_recipe, rid, show=False)
     assert (e.status, e.code, e.body["step"]) == (409, "step_unfit", 1)
-    assert e.message == ("Step 2, Distortion across the band at 1 W: Nested sweep levels, as its saved setup “T” sets them, 12 W: "
+    assert e.message == ("Step 2, Distortion across the band at 1 W: Nested sweep levels, as its preset “T” sets them, 12 W: "
                          "12 W into 8 Ω is more than the 5 W the 8 Ω load is rated for (6.325 V RMS across it). Nothing was played.")
     c.save_preset("tvf", "T", {"pts": "1", "start": 1000.0, "stop": 4000.0, "nest": "4", "drive": "Output watts", "outW": 0.5})
     j = through(ctl, c.run_recipe(rid, show=False))
@@ -1521,7 +1521,7 @@ def test_the_card_s_second_load_words_use_the_second_load_the_step_will_set(app)
         return [ctl.run_record(x)["results"]["loads"] for x in j["runIds"] if ctl.run_record(x)["recipe"]["stepName"].startswith(name)]
     # its saved setup's second load, 2 Ω
     c.save_preset("zout", "Two ohm second load", settings=dict(base, side="Output", load2=2.0))
-    own = {"name": "Second load from a saved setup", "device": "amp", "levels": lv, "steps": [
+    own = {"name": "Second load from a preset", "device": "amp", "levels": lv, "steps": [
         {"meas": "zout", "name": "Z at {level}", "preset": "Two ohm second load", "settings": {"zout": tok}}]}
     rid = c.save_recipe(own)["id"]
     assert said(own, rid) == {"w": "1 W (Output impedance’s second load: 4 W into 2 Ω)", "w2": "2 W (Output impedance’s second load: 8 W into 2 Ω)"}
@@ -1580,8 +1580,8 @@ def test_an_output_impedance_step_with_no_settings_of_its_own_moves_the_second_l
         played = [ctl.run_record(x)["results"]["loads"] for x in j["runIds"] if ctl.run_record(x)["recipe"]["stepName"].startswith(name)]
         c.set(zout={"load2": 4.0})
         return words, played
-    held = {"name": "Second load held by a saved setup", "device": "amp", "levels": lv, "steps": [
-        {"meas": "zout", "name": "Held by a saved setup", "preset": "Two ohm second load"},
+    held = {"name": "Second load held by a preset", "device": "amp", "levels": lv, "steps": [
+        {"meas": "zout", "name": "Held by a preset", "preset": "Two ohm second load"},
         {"meas": "zout", "name": "Z at {level}", "settings": {"zout": tok}}]}
     assert second(held, "Z at") == ("1 W (Output impedance’s second load: 4 W into 2 Ω)", [[8.0, 2.0]])
     fresh = {"name": "Second load from the defaults", "device": "amp", "levels": lv, "steps": [
@@ -1751,17 +1751,17 @@ def test_a_token_whose_effect_a_saved_setup_decides_is_judged_with_the_saved_set
     c.save_preset("thd", "Volts out", {"drive": "Output volts"})
     c.save_preset("thd", "Generator", {"drive": "Generator"})
     ctl.patch_settings({"thd": {"drive": "Generator"}})
-    r = {"name": "Saved setup drives", "levels": HALF, "steps": [{"name": "At {level}", "meas": "thd", "base": "defaults", "preset": "Volts out",
+    r = {"name": "Preset drives", "levels": HALF, "steps": [{"name": "At {level}", "meas": "thd", "base": "defaults", "preset": "Volts out",
                                                                   "settings": {"thd": dict(THD, outV={"level": "V"})}}]}
     mine = c.save_recipe(r)
     j = through(ctl, c.run_recipe(mine["id"], show=False))
     assert j["state"] == "done", j.get("error")
     played = ctl.run_record(j["runIds"][0])["settings"]["thd"]
     assert (played["drive"], played["outV"]) == ("Output volts", 0.5)
-    other = c.save_recipe(dict(r, name="Saved setup at the generator", steps=[dict(r["steps"][0], preset="Generator")]))
+    other = c.save_recipe(dict(r, name="Preset at the generator", steps=[dict(r["steps"][0], preset="Generator")]))
     e = refused(c.run_recipe, other["id"], show=False)
     assert e.code == "step_unfit" and "thd.outV (Output level) follows the sequence's level, but has no effect" in e.message
-    e = refused(c.save_recipe, dict(r, name="No saved setup", steps=[dict(r["steps"][0], preset="")]))     # the defaults alone: at the check
+    e = refused(c.save_recipe, dict(r, name="No preset", steps=[dict(r["steps"][0], preset="")]))     # the defaults alone: at the check
     assert e.code == "bad_recipe" and "Level control is “Generator”" in e.message
 
 
