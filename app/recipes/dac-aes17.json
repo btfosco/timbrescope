@@ -96,7 +96,7 @@
    "onFail": "continue"
   },
   {
-   "name": "Response, THD+N and phase against frequency",
+   "name": "Response, THD+N and phase vs frequency",
    "meas": "tvf",
    "settings": {
     "tvf": {

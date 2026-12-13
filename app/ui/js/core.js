@@ -148,7 +148,8 @@ window.QA = (() => {
   };
   // a run's kept words where the window shows them: the one rule for run words (present.public: no clause numbers, the
   // words the page uses) and a true minus sign before a figure
-  QA.keptWords = (s) => QA.minus(QA.present && QA.present.public ? QA.present.plain(QA.present.public(String(s === null || s === undefined ? '' : s))) : s);
+  // (a retired name in words a run kept, Run history's, the trash's, the log's, a banner's: as the list names it now, QA.termWords)
+  QA.keptWords = (s) => QA.minus(QA.present && QA.present.public ? QA.present.plain(QA.present.public(QA.termWords(String(s === null || s === undefined ? '' : s)))) : s);
   QA.unitsWhole = (s) => String(s).replace(/(\d) (?=(?:[kMmµunp]?(?:Hz|Ω|W|V|dB[VurA]?|F|s|A)|%)(?![A-Za-z]))/g, '$1\u00a0');
   // The recipes as the pulldowns list them (the welcome screen, the Project page, the creator): the built-in ones in the
   // order the app gives them, then your own by name. Planned ones are never offered.

@@ -275,6 +275,21 @@ and feedback are queued in issue #6.
           the graph's head: 22 points of plot fewer in the graph-first arrangement
     - [ ] a converter's stored procedure labels keep the earlier names ("Phase between channels", "THD+N against
           level"): shown under the new names, kept as they are where the analysis reads them
+    - [ ] the five checks named for a fault or a question (Word-length reduction, Zero-data auto-mute, Frequency
+          instability, Spectral leakage, Out-of-band energy): an evidence title now says the finding before the verdict
+          ("Word-length reduction: found no rounding to 16 bits shown · confirmed"); a converter run's stored sentence
+          "In this run, confirmed: …" still lists them under the bare verdict (stored text, left as it is). The three
+          analogue ones are shown only when raised, with their reason beside them
+    - [ ] a limit rule cannot address a sub-row (its name begins with spaces, "  sample peak": the name is stripped
+          when kept); two DSD steps share one row name and the last wins (both older than 0.24.0)
+    - [ ] the names guard's holes: a qualified result passes on its base name alone ("Gain matching, unicorn"); a
+          graph's title is held only to "vs", not to the list; names only a converter's record gives and titles built
+          from parts are not collected
+    - [ ] the IMD setting "Distortion against frequency, against" (imd.mtRef) keeps "against" in a graph's name: it is
+          on the owner's list of names not yet decided, so left as it is
+    - [ ] what a new run stores differs from 0.23.0 in three sentences that name a renamed thing: its flags (a failed
+          check by today's name), a converter run's path-checks sentence ("In this run, confirmed: Stream continuity
+          …"), a DSD check's note ("the maximum input level"); listed in tests/test_stored_as_main.py and docs/api.md
   - Left from 0.23.0 (the names, part 1: settings, pages, states):
     - [x] part 2 of the names (built in 0.24.0): results and their cards, the checks, the graphs' names; with it what part 1 did
           not reach: the state "Below noise floor" (a stored standing), six column heads (Status, Result,

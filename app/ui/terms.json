@@ -228,6 +228,11 @@
    "file": "app/dacanalyse.py",
    "text": "THD+N against level",
    "reason": "a view title as a run stores it, kept as 0.23.0 stored it; shown under the list's name, \"vs\" in a graph's name"
+  },
+  {
+   "file": "docs/api-reference.md",
+   "text": "\"Step\"",
+   "reason": "a choice's stored value, written for programs (shown in the window as Step response)"
   }
  ],
  "terms": [
@@ -2626,13 +2631,17 @@
    "kind": "column",
    "hint": "The bandwidth that collects as much white noise.",
    "basis": "plain engineering wording",
-   "was": [],
+   "was": [
+    "noise bandwidth"
+   ],
    "status": "decided",
    "built": true,
    "ids": [
     "r190"
    ],
-   "note": "was \"noise bandwidth\" in the window costs lines; an ordinary phrase in prose, not held there"
+   "labelOnlyWas": [
+    "noise bandwidth"
+   ]
   },
   {
    "name": "worst error between bins",
@@ -2651,13 +2660,17 @@
    "kind": "column",
    "hint": "The strongest sidelobe relative to the main lobe.",
    "basis": "plain engineering wording: APx window table: \"sidelobe\"",
-   "was": [],
+   "was": [
+    "highest side lobe"
+   ],
    "status": "decided",
    "built": true,
    "ids": [
     "r192"
    ],
-   "note": "was \"highest side lobe\" in the window costs lines; an ordinary phrase in prose, not held there"
+   "labelOnlyWas": [
+    "highest side lobe"
+   ]
   },
   {
    "name": "of full scale",
@@ -15642,19 +15655,24 @@
    ]
   },
   {
-   "name": "Step",
+   "name": "Step response",
    "kind": "choice",
    "of": [
     "fr.view"
    ],
    "value": "Step",
-   "status": "not yet decided",
+   "status": "decided",
    "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
+   "hint": "The output for a step in, against time.",
+   "basis": "docs/terminology.md, under the tables: the graph \"Step\" becomes \"Step response\"",
+   "was": [
+    "Step"
+   ],
    "where": [
     "app/settings.py fr.view (the graph; part 2 makes it Step response)"
+   ],
+   "labelOnlyWas": [
+    "Step"
    ]
   },
   {
@@ -15949,7 +15967,7 @@
   {
    "name": "THD+N level",
    "kind": "result",
-   "hint": "What is left once the fundamental is taken out, in volts.",
+   "hint": "What is left once the fundamental is taken out, in dBV.",
    "basis": "confirmed: APx result \"THD+N Level\"",
    "was": [
     "Residual's level"
@@ -16506,7 +16524,7 @@
   {
    "name": "Interchannel phase",
    "kind": "result",
-   "hint": "The right channel's phase relative to the left.",
+   "hint": "The phase difference between the channels; the row says which less which.",
    "basis": "confirmed: APx \"Interchannel Phase\" result (APX p. 483)",
    "was": [
     "Phase between the channels",
@@ -20780,18 +20798,6 @@
    ]
   },
   {
-   "name": "Phase less a straight line, largest",
-   "kind": "result",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "the presentation of imd, result phaseLinearity"
-   ]
-  },
-  {
    "name": "Phase margin, above the band",
    "kind": "result",
    "status": "not yet decided",
@@ -21970,7 +21976,7 @@
   {
    "name": "Interchannel phase",
    "kind": "view",
-   "hint": "The right channel's phase relative to the left, across frequency.",
+   "hint": "The phase difference between the channels; the row says which less which.",
    "basis": "confirmed: APx \"Interchannel Phase\" result (APX p. 483)",
    "was": [
     "Phase between channels"
@@ -21980,6 +21986,46 @@
    "ids": [],
    "codes": [
     "view.phase (a converter's stepped sweeps)"
+   ]
+  },
+  {
+   "name": "RTA (octave spectrum)",
+   "kind": "view",
+   "hint": "The level in each octave band, or each fraction of one.",
+   "basis": "confirmed: REW \"RTA Window\" (REWR)",
+   "was": [
+    "Bands"
+   ],
+   "labelOnlyWas": [
+    "Bands"
+   ],
+   "status": "decided",
+   "built": true,
+   "ids": [
+    "r159"
+   ],
+   "codes": [
+    "view.bands (Level & distortion, the Signal generator)"
+   ]
+  },
+  {
+   "name": "Transfer characteristic",
+   "kind": "view",
+   "hint": "The residual against the fundamental's instantaneous amplitude.",
+   "basis": "plain engineering wording",
+   "was": [
+    "Transfer"
+   ],
+   "labelOnlyWas": [
+    "Transfer"
+   ],
+   "status": "decided",
+   "built": true,
+   "ids": [
+    "r157"
+   ],
+   "codes": [
+    "view.transfer (Level & distortion, the Signal generator)"
    ]
   }
  ],
@@ -22073,14 +22119,14 @@
  ],
  "undecidedMost": {
   "check": 44,
-  "choice": 472,
+  "choice": 470,
   "column": 22,
-  "graph": 10,
+  "graph": 7,
   "menu": 3,
   "page": 15,
   "panel": 56,
-  "result": 302,
-  "setting": 260,
-  "view": 47
+  "result": 301,
+  "setting": 259,
+  "view": 44
  }
 }

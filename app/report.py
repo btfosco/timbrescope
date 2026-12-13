@@ -1937,7 +1937,7 @@ def _graph_head(m: str, r: dict, s: dict, view: str, pres, ax, drawn_title: str)
         what = ("dB relative to " + W.hz(float(g.get("normHz") or 1000.0)) if rel else "dB against the generator") + " · log frequency" \
             + (f" · 1/{g['smooth']}-octave smoothing" if str(g.get("smooth") or "None") not in ("None", "") else "")
     else:
-        what = (f"{y} against {low(x)}" if x and y else y or x) + (" · log frequency" if ax.get_xscale() == "log" and "Hz" in x else "")
+        what = (f"{y} vs {low(x)}" if x and y else y or x) + (" · log frequency" if ax.get_xscale() == "log" and "Hz" in x else "")
     return name, " · ".join([w for w in words if w] + ([what] if what else []))
 
 

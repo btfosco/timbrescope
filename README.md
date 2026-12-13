@@ -99,7 +99,7 @@ sequence is put forward.
   volts or watts (a quiet probe reads the gain first, so "THD at 1 W into 8 Ω" works on an amplifier). The curve is
   drawn point by point while a sweep runs. A frequency sweep can also listen to an outside source (a test record, CD,
   tape, or a DAC playing a file the app writes), recording each tone as it comes.
-- **Crosstalk** against frequency (stepped or swept), **output impedance** and damping factor (two loads), a
+- **Crosstalk** vs frequency (stepped or swept), **output impedance** and damping factor (two loads), a
   device's **input impedance** (a known resistor in series), **common-mode rejection**, **square and triangle
   waves** (rise time, overshoot, ringing, tilt), **intermodulation** (SMPTE, DIN, CCIF, DIM, tones of your own,
   multitone, noise power ratio; against level or frequency), **maximum output** (the level for a given distortion, at

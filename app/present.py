@@ -1042,7 +1042,7 @@ def _pct(db: Optional[float], bound: str = "") -> str:
 
 def _analogue_views(res: Dict[str, Any]) -> List[Dict[str, Any]]:
     g = res.get("graph") or {}
-    names = {"spectrum": "Spectrum", "bands": "Bands", "waveform": "Waveform", "transfer": "Transfer", "envelope": "Envelope",
+    names = {"spectrum": "Spectrum", "bands": "RTA (octave spectrum)", "waveform": "Waveform", "transfer": "Transfer characteristic", "envelope": "Envelope",
              "spectrogram": "Spectrogram"}
     return [{"id": k, "name": n, "stimuli": ["tone"], "trace": "full" if g.get(k) else "none"} for k, n in names.items()]
 

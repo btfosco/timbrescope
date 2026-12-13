@@ -2488,9 +2488,10 @@ precision keeps the `key` it had (`Channel match, R−L`, `Level`, a sub-row's `
 it giving today's name; its `standing` column keeps the stored value (`below the noise`, `a bound`), which a person
 reads as "below noise floor". What a new run stores is what 0.23.0 stored (a converter's view titles say "against",
 its parts' `partWords` as before, its procedures' labels and summaries as before: each shown under today's names, at
-the places a name stands), with two exceptions: a run's flags name a failed check by today's name ("Channel
-identification failed" for "Left and right not swapped failed"), and a DSD check's note reads "found the way the
-maximum input level is found". What changed is text, read as the window shows it:
+the places a name stands), with three exceptions: a run's flags name a failed check by today's name ("Channel
+identification failed" for "Left and right not swapped failed"), a converter run's path-checks sentence names its
+checks so ("In this run, confirmed: Stream continuity"), and a DSD check's note reads "found the way the maximum input
+level is found". What changed is text, read as the window shows it:
 
 - a result's, a check's and a view's `name` in `present` (`Gain matching` for `Channel match`, `Stream continuity` for
   `No dropouts`, `THD+N vs input level` for `THD+N against level`), `present.record[].title` and its rows, a check's

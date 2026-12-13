@@ -1471,7 +1471,7 @@ def _draw_fr_more(ax, t, results: dict, g: dict, view: str) -> str:
         ax.set_ylim(max(lo, -40) - 3, max(max(d["gain"]) for d in gl.values()) + 5)
         ax.set_xlabel("degrees")
         ax.set_ylabel("dB")
-        tail = " · Nichols: ±180°, 0 dB is where the loop oscillates" if not plain else " · Nichols: gain against phase"
+        tail = " · Nichols: ±180°, 0 dB is where the loop oscillates" if not plain else " · Nichols: gain vs phase"
     else:
         f = next(iter(gl.values()))["f"]
         _freq_axis(ax, f[0], f[-1])

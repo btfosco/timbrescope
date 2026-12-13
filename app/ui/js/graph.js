@@ -358,14 +358,14 @@
     M.title = hum ? 'Hum' : residual && w0.rL ? 'Residual' : 'Waveform';
     if (hum) {
       M.kind = 'hum';
-      M.hint = sc[1] + ' against time · two cycles of the mains' + (w0.locked ? ', found at ' + m(w0.hz, 3) + ' Hz' : '') + ' · everything else averaged away';
+      M.hint = sc[1] + ' vs time · two cycles of the mains' + (w0.locked ? ', found at ' + m(w0.hz, 3) + ' Hz' : '') + ' · everything else averaged away';
       const C = res.channels || {}, kinds = ['L', 'R'].map((c) => (C[c] && C[c].humKind ? C[c].humKind.text : null)).filter(Boolean);
       M.chip = w0.locked ? 'Peak to peak ' + ['L', 'R'].map((c) => (w0.pp[c] !== null && w0.pp[c] !== undefined ? QA.vParts(w0.pp[c]).join(' ') : '—')).join(' / ') + (kinds.length ? ' · ' + kinds[0] : '')
         : 'No multiple of the mains stands clear of the noise: nothing to lock to. What is drawn is the noise, averaged at the nominal mains frequency.';
       return M;
     }
     if (residual && w0.rL) M.kind = 'residual';
-    M.hint = sc[1] + ' against time · ' + (w0.trigger ? m(w.ms, 1) + ' ms from the fundamental’s rising zero crossing'
+    M.hint = sc[1] + ' vs time · ' + (w0.trigger ? m(w.ms, 1) + ' ms from the fundamental’s rising zero crossing'
       : tg.kind === 'Rising' || tg.kind === 'Falling' ? (tg.found ? 'triggered where IN ' + tg.ch + ' ' + (tg.kind === 'Rising' ? 'rises' : 'falls') + ' through ' + QA.vParts(tg.level).join(' ') : 'IN ' + tg.ch + ' never ' + (tg.kind === 'Rising' ? 'rises' : 'falls') + ' through ' + QA.vParts(tg.level).join(' ') + ': the start of the block')
         : 'the first ' + m(w.ms, 1) + ' ms of the first block') + (page === 'noise' ? ' · DC removed' : '');
     if (residual && w0.rL) {
@@ -392,7 +392,7 @@
       return { x: tOf(i), parts };
     };
     M.title = 'Envelope';
-    M.hint = 'dBV against time · the level over ' + m(e.winMs, e.winMs < 2 ? 2 : 1) + ' ms windows, the whole first block';
+    M.hint = 'dBV vs time · the level over ' + m(e.winMs, e.winMs < 2 ? 2 : 1) + ' ms windows, the whole first block';
     M.chip = 'Zoom into a stretch (drag across it, or Axes) for its own spectrum';
     return M;
   }
@@ -425,7 +425,7 @@
       return { x: f[j], parts };
     };
     M.title = 'Noise modulation';
-    M.hint = 'dBV in each third octave against frequency, the tone and its harmonics left out · one curve a step, fainter for quieter';
+    M.hint = 'dBV in each third octave vs frequency, the tone and its harmonics left out · one curve a step, fainter for quieter';
     M.chip = 'Levels ' + m(Math.min.apply(null, nm.levels), 1) + ' to ' + m(Math.max.apply(null, nm.levels), 1) + ' dBV · ' + nm.levels.length + ' steps'
       // the analyzer's own floor moved with the range, about 6 dB a range: the bands' movement isn't the device's alone
       + (nm.rangesChanged ? ' · input range changed: the analyzer’s floor moved with it' : '');
@@ -447,7 +447,7 @@
     M.series.push({ type: 'line', pts: [[-W, 0], [W, 0]], color: '--text-3', width: 1, dash: [3, 4] }, { type: 'line', pts: [[0, -A], [0, A]], color: '--text-3', width: 1, dash: [3, 4] });
     M.series.push({ type: 'line', pts: w.L.map((v, i) => [v * sc[0], w.R[i] * sc[0]]), color: '--trace-l', width: 1.5 });
     M.title = 'X–Y';
-    M.hint = 'the right input up against the left input across, ' + m(w.ms, 1) + ' ms of it · equal scales';
+    M.hint = 'the right input up vs the left input across, ' + m(w.ms, 1) + ' ms of it · equal scales';
     M.chip = 'A line: in phase · an ellipse: a phase difference (a circle at 90°) · its tilt: the level difference';
     return M;
   }
@@ -835,9 +835,9 @@
     keys.slice().reverse().forEach((c) => M.series.push({ type: 'line', pts: pts[c], color: chColor(c), width: 1.8 }));
     if (isLoop) loopMarkers(res, M, S.view);
     M.title = nyq ? 'Nyquist' : 'Nichols';
-    M.hint = !isLoop ? (nyq ? 'the response in the complex plane: gain as the distance from the centre, phase as the angle · dashed: a gain of 1' : 'gain in dB against phase, unwrapped, the analyzer’s delay removed')
+    M.hint = !isLoop ? (nyq ? 'the response in the complex plane: gain as the distance from the centre, phase as the angle · dashed: a gain of 1' : 'gain in dB vs phase, unwrapped, the analyzer’s delay removed')
       : nyq ? 'the loop gain in the complex plane · it oscillates if it encircles −1 (the red cross) · dashed: |T| = 1'
-        : 'loop gain in dB against its phase · it oscillates through the red crosses, ±180° at 0 dB';
+        : 'loop gain in dB vs its phase · it oscillates through the red crosses, ±180° at 0 dB';
     M.chip = isLoop ? loopChip(res) : 'The device’s own response, against the generator' + (keys.some((c) => G[c].label !== c) ? ' (left over right)' : '') + ' · turn on Loop gain to read it as a feedback loop’s';
     return M;
   }
@@ -852,7 +852,7 @@
     Level: { key: (r, c) => r[c].level, unit: 'dBV', min: 0.05, title: 'Level', hint: 'dBV at the input' },
     // the tone alone (read selectively: it holds down into the noise, where the RMS in the band would flatten), against a slope-1 line
     // through the gain a linear device would have, taken where the sweep is cleanest (results.channels[c].gainRef)
-    'Output level': { key: (r, c) => (r[c].fundamental === undefined ? r[c].level : r[c].fundamental), unit: 'dBV out', min: 10, title: 'Output level', hint: 'the tone alone, dBV at the inputs, against dBV at the device', chip: 'Dashed: slope 1 through the gain where the sweep is cleanest. A device that compresses bends below it near the top; one that clips flattens; noise doesn’t bend it, since the tone is read alone.' },
+    'Output level': { key: (r, c) => (r[c].fundamental === undefined ? r[c].level : r[c].fundamental), unit: 'dBV out', min: 10, title: 'Output level', hint: 'the tone alone, dBV at the inputs, vs dBV at the device', chip: 'Dashed: slope 1 through the gain where the sweep is cleanest. A device that compresses bends below it near the top; one that clips flattens; noise doesn’t bend it, since the tone is read alone.' },
     // the noise read with the tone playing (the residual less the harmonics), as a level, beside the floor with the generator off: a rise
     // with level is noise that comes with the signal (noise modulation: Metzler, AMH pp.130, 136)
     Noise: { key: (r, c) => (r[c].noise === null || r[c].noise === undefined || r[c].fundamental === null || r[c].fundamental === undefined ? null : r[c].fundamental + r[c].noise), unit: 'dBV', min: 6, title: 'Noise with the tone playing', hint: 'dBV in the band, the harmonics left out',
@@ -1061,7 +1061,7 @@
       return { x: tOf(i), parts };
     };
     M.title = res.shape + ' wave, ' + (S.view === 'One period' ? 'one period' : S.view.toLowerCase());
-    M.hint = 'volts against time · averaged over ' + res.averages + ' block' + (res.averages === 1 ? '' : 's');
+    M.hint = 'volts vs time · averaged over ' + res.averages + ' block' + (res.averages === 1 ? '' : 's');
     M.chip = 'Dashed: the stimulus, scaled to the output · each trace lined up on its own rising edge (its delay and polarity aren’t drawn) · ' + QA.hzShort(res.freq);
     return M;
   }
@@ -1123,7 +1123,7 @@
       // (no pop stood out: the largest peak, named as what it is, never a pop)
       const popped = ['L', 'R'].some((c) => res && res.channels && res.channels[c] && res.channels[c].found);
       M.title = popped ? 'The pop' : 'The largest peak';
-      M.hint = 'volts against time from the largest peak, ' + m(z.peakS, 2) + ' s into the recording' + (popped ? '' : ': no pop stood out of the noise');
+      M.hint = 'volts vs time from the largest peak, ' + m(z.peakS, 2) + ' s into the recording' + (popped ? '' : ': no pop stood out of the noise');
     }
     if (showLim) {
       [lim, -lim].forEach((v) => M.series.push({ type: 'line', pts: [[M.x.lo, v], [M.x.hi, v]], color: '--danger', width: 1.2, dash: [6, 4] }));
@@ -1154,7 +1154,7 @@
         return { x: F[i], parts };
       };
       M.title = 'The speed’s spectrum';
-      M.hint = '% peak against the rate it wanders at: a line at f Hz is something that turns f times a second';
+      M.hint = '% peak vs the rate it wanders at: a line at f Hz is something that turns f times a second';
     } else {
       const vals = [];
       chans.forEach((c) => { g[c].weighted.forEach((v) => vals.push(v)); g[c].unweighted.forEach((v) => vals.push(v)); });
@@ -1173,7 +1173,7 @@
         return { x: i * dt, parts };
       };
       M.title = 'The speed’s departure';
-      M.hint = '% against time: weighted (solid), unweighted (faint)';
+      M.hint = '% vs time: weighted (solid), unweighted (faint)';
     }
     M.chip = (res.plays ? 'The analyzer’s own ' : 'Heard: ') + m(res.carrier, 0) + ' Hz · input ' + (res.inputRange ? '+' + res.inputRange : '0') + ' dBV' + (res.overloaded ? ' · the input clipped' : '') + (res.stopped ? ' · stopped early' : '');
     return M;
@@ -1226,7 +1226,7 @@
       return { x: g.x[i], parts };
     };
     M.title = 'Transfer characteristic: departure from a straight line';
-    M.hint = unit + ' against the tone’s own value · solid: the wave going up, dashed: coming down · ' + QA.hzShort(res.fundamentalHz);
+    M.hint = unit + ' vs the tone’s own value · solid: the wave going up, dashed: coming down · ' + QA.hzShort(res.fundamentalHz);
     M.chip = 'Flat at zero: linear · ends bending inward: compression · a kink at the middle: crossover · the two halves apart: distortion that depends on direction or time';
     return M;
   }
@@ -1325,7 +1325,7 @@
       const M = { kind: 'maxburst', x: fitAxis([tOf(0), tOf(n - 1)], 1), y: fitAxis(vals, 0.01, { fmt: sgFmt }), xUnit: 'ms', yUnit: 'V', series: [], markers: [] };
       chans.slice().reverse().forEach((c) => { if (chOn(c) && w[c]) M.series.push({ type: 'line', pts: w[c].map((v, i) => [tOf(i), v]), color: chColor(c), width: 1.4 }); });
       M.title = 'The burst as it came back';
-      M.hint = 'volts against time from the start of the burst · ' + QA.hzShort(res.burst.hz);
+      M.hint = 'volts vs time from the start of the burst · ' + QA.hzShort(res.burst.hz);
       M.chip = res.burst.cyclesOn + ' cycles at full level in every ' + res.burst.cyclesPeriod + ', ' + res.burst.downDb + ' dB down between · the last level the search tried';
       return M;
     }
@@ -2161,7 +2161,8 @@
         let k = -1, kd = Infinity;
         s.x.forEach((xv, i) => { if (ok(xv) && ok(s.y[i]) && Math.abs(xv - best) < kd) { kd = Math.abs(xv - best); k = i; } });
         // the series' name up to its notes in brackets (the window, the averages), its channel, the value
-        const name = (QA.present ? QA.present.pairSaid(QA.present.named(page, String(s.label || s.key || ''))) : String(s.label || s.key || '')).split(' (')[0].replace(/,\s*[LR]$/, '');
+        const label = QA.termLabel(String(s.label || s.key || '')).replace(/ against /g, ' vs ');      // (a label a run kept, as a graph names it now)
+        const name = (QA.present ? QA.present.pairSaid(QA.present.named(page, label)) : label).split(' (')[0].replace(/,\s*[LR]$/, '');
         // each value in its own series' unit (a view kept from before may hold more than one), with its bound's sign;
         // a bound rounded outward, "<" up and ">" down, as dac.text.bound prints it [design errata E20]
         const sign = Array.isArray(s.bounds) && (s.bounds[k] === '<' || s.bounds[k] === '>') ? s.bounds[k] : '';
@@ -2180,7 +2181,7 @@
     // "THD+N vs input level" its THD+N; a lower-cased first word, never a unit's: "dBFS vs Hz", never "hz")
     const yq = /^Level$/.test(String((V.y && V.y.label) || '')) && /^(THD\+N|THD|Gain linearity|Gain non-linearity|Crosstalk|Noise)\b/.exec(String(V.title || pv || '')) || null;
     const yWords = yq ? axisWords(Object.assign({}, V.y, { label: yq[1] }), yUnit) : axisWords(V.y, yUnit);
-    M.hint = yWords + ' against ' + axisWords(V.x, xUnit).replace(/^[A-Z][a-z]+\b/, (w) => (/^(Hz|Ohm|dB)$/.test(w) ? w : w.toLowerCase())) + (log ? ' · log ' + (xUnit === 'Hz' ? 'frequency' : 'scale') : '');
+    M.hint = yWords + ' vs ' + axisWords(V.x, xUnit).replace(/^[A-Z][a-z]+\b/, (w) => (/^(Hz|Ohm|dB)$/.test(w) ? w : w.toLowerCase())) + (log ? ' · log ' + (xUnit === 'Hz' ? 'frequency' : 'scale') : '');
     const hidden = named.filter((s, i) => named.some((b, j) => j !== i && under(s, b) && (j < i || !under(b, s)))).length;
     // (a curve all of bounds is no measured line: its rings say what it is; a ring's words by the bounds it holds)
     const kinds = {};
@@ -2739,7 +2740,7 @@
     if (frRes && frRes.nothingRead && FR_FREQ_VIEWS.indexOf(v) >= 0) return frRes.nothingRead + '.';
     if (page === 'fr' && v === 'Coherence') return 'Coherence needs the noise method, or two or more log sweeps to compare: set either under Generator and press Run.';
     if (page === 'noise' && v === 'Spectrogram') return 'The spectrogram needs 4 averages or more: each block is one row. Set Averages under Analysis and press Run.';
-    if (page === 'fr' && ['Impulse', 'Step', 'Waterfall', 'Burst decay', 'Harmonics'].indexOf(v) >= 0) return v + ' needs the log sweep: choose Log sweep under Generator and press Run.';
+    if (page === 'fr' && ['Impulse', 'Step', 'Waterfall', 'Burst decay', 'Harmonics'].indexOf(v) >= 0) return QA.termChoice('fr', 'view', v) + ' needs the log sweep: choose Log sweep under Generator and press Run.';
     if (page === 'trend') {
       // a tone played, yet no reading had what this view draws (THD with every harmonic below the noise, on a quiet
       // device): say that, not that it only listened

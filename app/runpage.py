@@ -117,6 +117,11 @@ def _ungrouped(t: Dict[str, Any]) -> List[List[Any]]:
     return out
 
 
+# the checks named for the fault or the question they look into (the owner's names): their verdict word alone reads
+# backwards ("Word-length reduction: confirmed" is no reduction found), so where one stands with it, its finding does too
+FAULT_NAMED = ("Word-length reduction", "Zero-data auto-mute", "Frequency instability", "Spectral leakage", "Out-of-band energy")
+
+
 class Page:
     """One run's page, its words made by the window's rules (app.shown.Words)."""
 
@@ -664,9 +669,14 @@ class Page:
         and what to do, then its rows (one record a row), its own words, its members'; the checks made tone by tone (or
         step by step) as their table, and the evidence of each tone or step that fell short."""
         t = self.p.get("checkTable") or {}
+        found_of = {x.get("id"): x for x in (self.p.get("summary") or {}).get("rows") or []}
         out = []
         for r in sorted(t.get("run") or [], key=lambda r: r.get("label") != "failed"):
-            got = self._evidence_of(r, f"{r.get('mark', '')} {r.get('name')} — {r.get('labelWord', '')}".strip())
+            # (a check named for the fault it looks for, "Word-length reduction", with what it found before its verdict:
+            # "Word-length reduction: found no rounding to 16 bits shown · confirmed", never the bare word)
+            found = (found_of.get(r.get("id")) or {}).get("found") if r.get("name") in FAULT_NAMED else None
+            got = self._evidence_of(r, (f"{r.get('mark', '')} {r.get('name')}: found {self.w.named(found)} · {r.get('labelWord', '')}" if found else
+                                        f"{r.get('mark', '')} {r.get('name')} — {r.get('labelWord', '')}").strip())
             out += [dict(e, full=True) for e in got] if r.get("label") == "confirmed" else got     # (a confirmed check's: the full record's)
         if t.get("tone"):
             out.append(self.tone_table())

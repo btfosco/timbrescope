@@ -670,7 +670,7 @@
   // a figure's text with its unit, as its card draws it
   const figText = (c) => { const v = unsigned0(String((c || {}).text || '—')); return v + ((c || {}).unit && v !== '—' && v.indexOf(c.unit) < 0 && c.kind !== 'dac' && c.kind !== 'word' && c.kind !== 'count' ? (c.unit === '°' ? '' : ' ') + c.unit : ''); };
   const chName = (ch) => (ch === 'LR' ? 'L and R' : ch);
-  const standWords = (f, ch) => { const s = f.said || {}, c = (f.per || {})[ch] || {}; return c.standing ? ((s.perWords || {})[ch] || (s.standing === c.standing && s.words) || c.standing) : ''; };
+  const standWords = (f, ch) => { const s = f.said || {}, c = (f.per || {})[ch] || {}; return c.standing ? ((s.perWords || {})[ch] || (s.standing === c.standing && s.words) || STAND_SAID[c.standing] || c.standing) : ''; };
   const sweepFigureHtml = (page, p, f) => {
     const keys = Object.keys(f.per || {});
     const head = [keys.some((k) => k.indexOf('→') >= 0) ? 'Direction' : keys.length && keys.every((k) => k === 'Part') ? 'Part' : 'Channel', 'Figure', 'Read at', 'Status', 'Why'];
@@ -784,11 +784,11 @@
     }
     if (tabled(p) && everyOpen(page)) {
       const then = p.kind === 'sweep' ? QA.lowerFirst(stepsTitle(p)) : (p.tables || []).map((t) => QA.lowerFirst(t.title.split(',')[0])).join(', ');
-      return `<section class="detail" aria-label="All results"><div class="card-head"><b>All results of the run</b><span class="muted" style="font-size: 12px">${(p.figures || []).length} figures${then ? ', then ' + esc(then) : ''}</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="*" aria-label="Close every reading">×</button></div>${everySweepHtml(page, p)}</section>`;
+      return `<section class="detail" aria-label="All results"><div class="card-head"><b>All results of the run</b><span class="muted" style="font-size: 12px">${(p.figures || []).length} figures${then ? ', then ' + esc(then) : ''}</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="*" aria-label="Close all results">×</button></div>${everySweepHtml(page, p)}</section>`;
     }
     if (everyOpen(page)) {
       const n = p.source === 'dac' ? (p.record || []).reduce((a, s) => a + (s.rows || []).filter((r) => !/^\s/.test(r[0])).length, 0) : tiles.length;
-      return `<section class="detail" aria-label="All results"><div class="card-head"><b>All results of the run</b><span class="muted" style="font-size: 12px">${n} ${p.source === 'dac' ? 'readings, procedure by procedure' : 'cards'}</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="*" aria-label="Close every reading">×</button></div>${p.source === 'dac' ? sharedHtml(page, p) : ''}${scrollBox(recordHtml(page, p, tiles), 'All results')}</section>`;
+      return `<section class="detail" aria-label="All results"><div class="card-head"><b>All results of the run</b><span class="muted" style="font-size: 12px">${n} ${p.source === 'dac' ? 'readings, procedure by procedure' : 'cards'}</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="*" aria-label="Close all results">×</button></div>${p.source === 'dac' ? sharedHtml(page, p) : ''}${scrollBox(recordHtml(page, p, tiles), 'All results')}</section>`;
     }
     if (!open || open.run !== runOf(page)) return '';
     const f = (p.figures || []).find((x) => x.id === open.fig);

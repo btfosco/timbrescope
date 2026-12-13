@@ -13,6 +13,7 @@ import re
 from typing import Dict, List, Optional
 
 from . import readings as RD
+from . import terms as TM
 from . import words as W
 from .readings import readings_rows
 
@@ -240,7 +241,7 @@ def table(m: str, recs: List[dict], g: Optional[dict] = None) -> dict:
     lab = labels(recs)
     return {"measurement": m,
             "runs": [{"id": r["id"], "label": lab[i], "created": r.get("created"), "name": r.get("name"),
-                      "load": (r.get("results") or {}).get("loadOhms"), "summary": (r.get("results") or {}).get("summary")}
+                      "load": (r.get("results") or {}).get("loadOhms"), "summary": TM.shown_words((r.get("results") or {}).get("summary"))}
                      for i, r in enumerate(recs)],
             "rows": rows, "delta": None if len(recs) < 2 else "difference" if len(recs) == 2 else "spread"}
 

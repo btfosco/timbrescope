@@ -906,3 +906,17 @@ def test_a_spectrum_kept_by_its_procedure_alone_keeps_its_view():
     p0 = next(p for p in res["dac"]["results"] if any(str(x.get("key", "")).startswith("powerLine") for x in p.get("readings") or []))
     p0["series"] = list(p0.get("series") or []) + kept
     assert "spectrum" in [v["id"] for v in pres(r=r)["views"]]
+
+
+def test_a_check_named_for_a_fault_shows_its_finding_with_its_verdict_where_the_verdict_stands_alone(tmp_path):
+    """Word-length reduction, confirmed, means no reduction was found: its evidence's title in the CSV (and the report,
+    app.runpage) says what it found before the verdict, never "Word-length reduction — confirmed"; a check named for
+    what it confirms keeps "— confirmed"."""
+    from app import readings as RD
+    r = json.loads(gzip.open(HERE / "check_dc_clean.json.gz").read())
+    f = tmp_path / "a.csv"
+    RD.write_csv(f, r.get("meas") or "thd", r)
+    heads = [ln.split(",", 1)[1] for ln in f.read_text(encoding="utf-8").splitlines() if ln.startswith("evidence,")]
+    assert "Word-length reduction: found no rounding to 16 bits shown · confirmed" in heads, heads
+    assert not any(h.startswith("Word-length reduction —") for h in heads)
+    assert "Channel identification — confirmed" in heads
