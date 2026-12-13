@@ -9,7 +9,8 @@ Skipped where either is missing. Nothing of the person's: no profile, no project
 One Chrome and one Node driver serve all of a test process's Browsers (started with the first, stopped when the
 process ends): each Browser is a browser context of its own in it, with storage of its own as a fresh profile has
 (what a page keeps in localStorage stays from one run to the next of the same Browser, never to another), removed
-when the Browser is left. Each run opens a tab of its own, as it always did."""
+when the Browser is left. Each run opens a tab of its own, as it always did. After a driver that did not answer in time
+or died, or a context that could not be removed, Chrome is stopped and the next Browser starts a fresh one."""
 from __future__ import annotations
 
 import atexit
@@ -84,12 +85,13 @@ class _Shared:
             left = end - time.monotonic()
             if left <= 0 or not select.select([d.stdout], [], [], left)[0]:
                 if time.monotonic() >= end:
-                    self._stop_driver()
+                    # (Chrome stopped with its driver: a tab left at work in it is state the next test never had)
+                    self.stop()
                     raise subprocess.TimeoutExpired("browser_drive.mjs --serve", timeout)
                 continue
             line = d.stdout.readline()
             if not line:
-                self._stop_driver()
+                self.stop()
                 raise RuntimeError("the browser's driver ended without an answer")
             if line.strip():
                 return json.loads(line)
@@ -140,14 +142,25 @@ class Browser:
         assert ans["ok"], ans.get("error")
         return ans["out"]
 
-    def __exit__(self, *exc) -> None:
+    def __exit__(self, exc_type, exc, tb) -> None:
+        why = ""
         if self.context and _SHARED.chrome is not None and _SHARED.chrome.poll() is None:
             with _SHARED.lock:
                 try:
-                    _SHARED.ask({"op": "dispose", "id": self.context}, 60)
-                except (subprocess.TimeoutExpired, RuntimeError):
-                    pass
+                    ans = _SHARED.ask({"op": "dispose", "id": self.context}, 60)
+                    if not ans.get("ok"):
+                        why = str(ans.get("error"))
+                except (subprocess.TimeoutExpired, RuntimeError) as e:
+                    why = f"{type(e).__name__}: {e}"
+                if why:
+                    _SHARED.stop()             # (what the context held could not be removed: the next Browser starts afresh)
         self.context = ""
+        if why:
+            # (reported, never passed over: a failure of the test where it had none of its own, a warning beside its own)
+            if exc_type is None:
+                raise RuntimeError(f"the browser context could not be removed: {why}")
+            import warnings
+            warnings.warn(f"the browser context could not be removed: {why}")
 
 
 def serve_run(tmp: Path, record: dict):
