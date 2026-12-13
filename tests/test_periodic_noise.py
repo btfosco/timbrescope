@@ -9,6 +9,7 @@ from qa403 import signals, measure as M
 from qa403 import signals
 
 FS = 48000
+SEEDS = (1, 2, 3, 4)                         # the draws of the periodic noise tests that state its rule
 
 
 def _device(x, fs=FS):
@@ -23,25 +24,28 @@ def _device(x, fs=FS):
 
 
 def test_the_noise_repeats_holds_every_bin_and_reaches_the_peak_asked():
-    # (the draws seeded: the noise is random by design, and 1 draw in 200 of the unseeded test fell under its floor)
-    full, block, noises = signals.periodic_noise("White", -10.0, FS, 8192, 20.0, 20000.0, 3, 8192 * 6, seed=1)
-    assert noises.shape == (3, 8192) and len(block) == 8192 * 6
-    assert np.allclose(block[:8192], block[8192:16384]) and np.allclose(block[16384:24576], noises[1])     # each played twice
-    assert not np.allclose(noises[0], noises[1])                                                          # and new each time
-    period = noises[0]
-    # the loop's true peak (between its samples) reaches the sine's, or a hair under where the steps from one noise to
-    # the next ring past it (see below); its largest sample sits under it
-    peak = np.sqrt(2) * 10 ** (-10 / 20)
-    top = max(signals.true_peak_of(x) for x in noises)
-    assert peak * 10 ** (-0.1 / 20) < top <= peak * (1 + 1e-9) and np.max(np.abs(noises)) <= peak + 1e-9
-    X = np.abs(np.fft.rfft(period))
-    f = np.fft.rfftfreq(8192, 1 / FS)
-    band = (f >= 20) & (f <= 20000)
-    assert np.ptp(X[band]) / X[band].mean() < 1e-9 and X[~band].max() < 1e-9 * X[band].mean()
-    _, _, pink = signals.periodic_noise("Pink", -10.0, FS, 8192, 20.0, 20000.0, 1, 8192 * 2, seed=1)
-    P = np.abs(np.fft.rfft(pink[0]))
-    k1, k2 = int(round(1000 / (FS / 8192))), int(round(4000 / (FS / 8192)))
-    assert 20 * np.log10(P[k2] / P[k1]) == pytest.approx(-6.02, abs=0.05)                     # 3 dB an octave
+    # (fixed seeds: the noise is random by design. Over 200 unseeded draws the loop's true peak lay 0.0003 dB under the
+    # sine's at the median, 0.018 dB at the 1st percentile and 0.40 dB at worst, against this test's floor of 0.1 dB: one
+    # draw in 200 fell under it. Each seed here states the rule; none falls under the floor.)
+    for seed in SEEDS:
+        full, block, noises = signals.periodic_noise("White", -10.0, FS, 8192, 20.0, 20000.0, 3, 8192 * 6, seed=seed)
+        assert noises.shape == (3, 8192) and len(block) == 8192 * 6
+        assert np.allclose(block[:8192], block[8192:16384]) and np.allclose(block[16384:24576], noises[1])     # each played twice
+        assert not np.allclose(noises[0], noises[1])                                                          # and new each time
+        period = noises[0]
+        # the loop's true peak (between its samples) reaches the sine's, or a hair under where the steps from one noise to
+        # the next ring past it (see below); its largest sample sits under it
+        peak = np.sqrt(2) * 10 ** (-10 / 20)
+        top = max(signals.true_peak_of(x) for x in noises)
+        assert peak * 10 ** (-0.1 / 20) < top <= peak * (1 + 1e-9) and np.max(np.abs(noises)) <= peak + 1e-9
+        X = np.abs(np.fft.rfft(period))
+        f = np.fft.rfftfreq(8192, 1 / FS)
+        band = (f >= 20) & (f <= 20000)
+        assert np.ptp(X[band]) / X[band].mean() < 1e-9 and X[~band].max() < 1e-9 * X[band].mean()
+        _, _, pink = signals.periodic_noise("Pink", -10.0, FS, 8192, 20.0, 20000.0, 1, 8192 * 2, seed=seed)
+        P = np.abs(np.fft.rfft(pink[0]))
+        k1, k2 = int(round(1000 / (FS / 8192))), int(round(4000 / (FS / 8192)))
+        assert 20 * np.log10(P[k2] / P[k1]) == pytest.approx(-6.02, abs=0.05)                     # 3 dB an octave
 
 
 def test_the_buffer_as_played_stays_at_the_peak_asked_and_passes_the_ceiling():
