@@ -98,6 +98,20 @@ COLLECT = r"""
       if (b.closest('.nav-subs')) return;
       var h = b.querySelector('.grow > b'); if (h && h.firstChild && h.firstChild.nodeType === 3) got.push({ kind: 'menu', text: h.firstChild.nodeValue.trim() });
     });
+    // the run on show's results, checks and views, as its presentation gives the page them; the graph's title and the
+    // views it offers, as drawn
+    var pg = QA.page(), r = (QA.S.results || {})[pg], p = r && r.present;
+    if (p && p.measurement === pg) {
+      (p.figures || []).forEach(function (f) { if (f.name) got.push({ kind: 'result', text: String(f.name) }); });
+      (p.checks || []).forEach(function (c) { if (c.name) got.push({ kind: 'check', text: String(c.name) }); });
+      (p.views || []).forEach(function (v) { if (v.name) got.push({ kind: 'view', text: String(v.name) }); });
+    }
+    document.querySelectorAll('#main .graph-title').forEach(function (b) { var t = b.textContent.trim(); if (t) got.push({ kind: 'graph', text: t }); });
+    // (a view a setting holds is a choice of that setting, by its key and stored value; a converter's own, a view)
+    document.querySelectorAll('#main .seg[aria-label="Graph"] > button, #main select[aria-label="Graph shows"] > option').forEach(function (b) {
+      var t = b.textContent.trim(), set = b.getAttribute('data-set') || (b.closest('select') && b.closest('select').getAttribute('data-set'));
+      if (t) got.push(set ? { kind: 'choice', text: t, key: set + ' ' + (b.getAttribute('data-v') !== null ? b.getAttribute('data-v') : b.value) } : { kind: 'view', text: t });
+    });
     return got;
   };
   var untidy = UNTIDY;
@@ -331,17 +345,19 @@ RETIRED = ("Single run", "Run repeatedly", "film strip", "Film strip", "No colou
 
 
 def test_every_name_the_window_shows_is_on_the_list_of_names(pages):
-    """Every setting's label, choice, settings panel's title, page in the menu and column head the window shows, for
-    both kinds of project (a DAC run, an analogue run, a project with a run of every analogue measurement, a converter),
-    is on the program's list of names (app/ui/terms.json): one that is not is named with the page it was found on."""
+    """Every setting's label, choice, settings panel's title, page in the menu, column head, result, check, graph's view
+    and graph's title the window shows, for both kinds of project (a DAC run, an analogue run, a project with a run of
+    every analogue measurement, a converter), is on the program's list of names (app/ui/terms.json): one that is not is
+    named with the page it was found on."""
     import terms_check as TC
-    found = [(n["kind"], n["text"], f"the window, project {name}, page {page}" + (f" ({n['key']})" if n.get("key") else ""))
+    # (a card the window still draws as a tile is a result's)
+    found = [("result" if n["kind"] == "tile" else n["kind"], n["text"], f"the window, project {name}, page {page}" + (f" ({n['key']})" if n.get("key") else ""))
              for name, by_page in pages.items() for page, got in by_page.items() for n in got["names"] + got["termNames"]
-             if n["kind"] in ("setting", "column", "panel", "choice", "menu")]
+             if n["kind"] in ("setting", "column", "panel", "choice", "menu", "result", "check", "view", "graph", "tile") and n["text"]]
     keep = os.environ.get("TIMBRESCOPE_TERMS_OUT")             # (what was found, kept for the list's upkeep)
     if keep:
         Path(keep).write_text(json.dumps(found, ensure_ascii=False), encoding="utf-8")
-    assert len({k for k, _, _ in found}) == 5, sorted({k for k, _, _ in found})
+    assert len({k for k, _, _ in found}) == 9, sorted({k for k, _, _ in found})
     bad = TC.findings_new(found)
     assert not bad, f"{len(bad)} names the window shows are not on the list:\n" + "\n".join(bad)
 

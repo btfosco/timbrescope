@@ -56,6 +56,44 @@ def test_every_name_the_program_defines_is_on_the_list():
     assert not bad, f"{len(bad)} names not on the list (add each with its basis, by the owner's decision):\n" + "\n".join(bad)
 
 
+def test_every_result_check_and_view_a_kept_run_shows_is_on_the_list():
+    """Each result (a figure and its card), check and graph's view the presentation of every kept run gives, on its own
+    page: on the list for its kind (a figure in a name held by its shape, a qualified result by the name it qualifies),
+    and no retired one among them."""
+    found = TC.collect_presented()
+    assert {k for k, _, _ in found} == {"result", "check", "view"} and len(found) > 600, len(found)
+    bad = TC.findings_new(found)
+    assert not bad, f"{len(bad)} names not on the list:\n" + "\n".join(bad[:80])
+    old = [x for x in TC.findings_retired(found, []) if x.startswith(("result", "check", "view"))]
+    assert not old, "\n".join(old[:80])
+
+
+def test_the_checks_find_a_result_check_or_view_not_on_the_list_and_a_retired_one_by_shape_and_by_what_it_qualifies():
+    terms = {"kinds": ["result", "check", "view"], "exceptions": [], "terms": [
+        {"name": "Gain matching", "kind": "result", "hint": "The two channels' gains apart.", "basis": "confirmed", "was": ["Channel match"],
+         "status": "decided", "built": True},
+        {"name": "SNR re {level}", "kind": "result", "hint": "The reference less the noise.", "basis": "b", "was": ["SNR against {level}"],
+         "status": "decided", "built": True},
+        {"name": "Stream continuity", "kind": "check", "hint": "Each record searched for a break.", "basis": "b", "was": ["No dropouts"],
+         "status": "decided", "built": True},
+        {"name": "Spectral density", "kind": "view", "hint": "The noise per root hertz.", "basis": "b", "was": ["Density"],
+         "status": "decided", "built": True, "labelOnlyWas": ["Density"]},
+    ]}
+    found = [("result", "Gain matching at 1 kHz", "p fr"), ("result", "SNR re 6 dBV", "p noise"), ("result", "Gizmo depth", "p thd"),
+             ("check", "Stream continuity", "p dac"), ("check", "Gizmo check", "p dac"), ("view", "Spectral density", "p dac")]
+    bad = TC.findings_new(found, terms=terms)
+    assert any("'Gizmo depth'" in b for b in bad) and any("'Gizmo check'" in b for b in bad), bad
+    assert len(bad) == 2, bad
+    old = TC.findings_retired([("result", "Channel match, largest", "p fr"), ("result", "SNR against −3.5 dBV", "p noise"),
+                               ("check", "No dropouts", "p dac"), ("view", "Density", "p dac")],
+                              [("docs/a.md:1", "No dropouts were seen."), ("docs/a.md:2", "Density is the noise per hertz.")], terms=terms)
+    for w in ("'Channel match, largest' holds a retired name (now 'Gain matching')", "'SNR against −3.5 dBV' is a retired name",
+              "'No dropouts' is a retired name (now 'Stream continuity')", "view 'Density' is a retired name",
+              "'No dropouts' (now 'Stream continuity') in docs/a.md:1"):
+        assert any(w in b for b in old), (w, old)
+    assert not any("docs/a.md:2" in b for b in old), old          # (an ordinary word, not a label there)
+
+
 def test_no_retired_name_or_excluded_pattern_stands_where_a_person_reads():
     """Everything a person reads: the labels, the Guide (its hover lines too), the window's strings, the strings the
     program's Python shows, docs and the README. What stands today is known by file and name in the list's
@@ -154,7 +192,7 @@ def test_a_decided_setting_has_one_name_in_the_schema_and_on_every_row_that_show
 
 
 # the number of names not yet decided, by kind: it may only go down (a new name needs the owner's decision)
-UNDECIDED_MOST = {'choice': 476, 'column': 22, 'menu': 3, 'page': 15, 'panel': 56, 'setting': 262}
+UNDECIDED_MOST = {'check': 44, 'choice': 472, 'column': 22, 'graph': 10, 'menu': 3, 'page': 15, 'panel': 56, 'result': 291, 'setting': 260, 'view': 48}
 
 
 def test_names_not_yet_decided_only_ever_become_fewer_and_carry_no_new_fault():

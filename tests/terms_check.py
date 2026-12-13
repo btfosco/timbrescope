@@ -7,8 +7,13 @@ Collected from where each name is defined, with what it is (the structure, not o
   choice    a choice of a setting: the schema's choices, as the list's choice entries show them
   panel     a settings panel's title (panel('…'))
   page      a page's title (settings.TITLES) and the menu's entries
+  result    a result's name (a figure and its card) in the presentation of every kept run, on its own page
+  check     a check's name, likewise
+  view      a graph's view, likewise
+  graph     a graph's title the window writes (app/ui/js/graph.js, M.title) and the report's (app/plots.py, a title)
 Each is a (kind, name, where) triple. findings_new() names each that is not on the list; findings_retired() each place
-a retired name (the `was` of an entry built) or an excluded pattern stands where a person reads."""
+a retired name (the `was` of an entry built) or an excluded pattern stands where a person reads. A result's or a graph's
+name with a figure in it ("Gain at 1 kHz", "SNR re 6 dBV") is held by its shape: each figure, with its unit, as "#"."""
 from __future__ import annotations
 
 import json
@@ -74,6 +79,93 @@ def collect_static(js: Optional[Dict[str, str]] = None, schema=None, titles=None
     return [x for x in out if x[1].strip()]
 
 
+# a figure as a name holds it ("Gain at 1 kHz", "SNR re 6 dBV", "THD+N at −20 dBFS", "Harmonic 2", "{level}"): "#"
+_FIGURE = re.compile(r"\{\w+\}|[−+-]?\d[\d.,]*(?:\s?(?:[kMmµ]?(?:Hz|V|W|Ω|s)|dB\w*(?: SA-CD)?|%))?(?![\w.])")
+SHAPED = ("result", "graph", "view", "check")
+
+
+def shape(name: str) -> str:
+    """A name as it is held when a figure stands in it: each figure with its unit, or a {placeholder}, as "#"."""
+    from app import terms as TM
+    return _FIGURE.sub("#", TM.norm(name))
+
+
+_QUALIFIED = re.compile(r"^(.+?)(?:, | at | · | \(| over | from | re | to | vs |: )")
+
+
+def base(name: str) -> str:
+    """A result's name without what qualifies it ("Gain matching, largest", "Gain matching at 1 kHz", "SINAD · −1 dBFS",
+    "THD+N, reading 2"): the name it is held by when the whole is not on the list, and a retired name in it is found."""
+    m = _QUALIFIED.match(str(name))
+    return m.group(1) if m else str(name)
+
+
+PRESENTED = ("result", "check", "view")
+
+
+def collect_presented(fixtures=None) -> List[Tuple[str, str, str]]:
+    """[(kind, name, where)] of every result (a figure and its card), check and view the presentation of every kept run
+    (tests/fixtures/present, each run on its own page, a converter's record of no page on Level & distortion) gives:
+    what the window draws a run's results, checks and graph's views from."""
+    import gzip
+    from app import present as PR
+    here = ROOT / "tests" / "fixtures" / "present"
+    if fixtures is None:
+        fixtures = []
+        for d in (here, here / "analog"):
+            for p in sorted(d.iterdir()):
+                n = p.name
+                if not n.endswith((".json", ".json.gz")) or n.startswith(("claims_", "main_")):
+                    continue
+                try:
+                    r = json.load(gzip.open(p, "rt", encoding="utf-8")) if n.endswith(".gz") else json.loads(p.read_text(encoding="utf-8"))
+                except (ValueError, OSError):
+                    continue
+                if isinstance(r, dict) and isinstance(r.get("results"), dict):
+                    fixtures.append((str(p.relative_to(here)), r))
+    out = set()
+    for n, r in fixtures:
+        m = r.get("meas") or ("thd" if r["results"].get("dac") else None)
+        if m not in PR.PAGES:
+            continue
+        got = {"results": r["results"], "verdict": r.get("verdict"), "runId": "r0001", "appVersion": r.get("appVersion"),
+               "settings": r.get("settings")}
+        pr = PR.present(m, got) or {}
+        for f in pr.get("figures") or []:
+            out.add(("result", str(f.get("name") or ""), f"the presentation of {m}, result {f.get('id')}"))
+        for c in pr.get("checks") or []:
+            out.add(("check", str(c.get("name") or ""), f"the presentation of {m}, check {c.get('family')}"))
+        for v in pr.get("views") or []:
+            out.add(("view", str(v.get("name") or ""), f"the presentation of {m}, view {v.get('id')}"))
+    return sorted(x for x in out if x[1].strip())
+
+
+_TITLE = re.compile(r"M\.title\s*=\s*([^;\n]+);")
+
+
+def graph_titles(js: Optional[str] = None) -> List[Tuple[str, str]]:
+    """[(where, literal)] of each piece of words a graph's title is made of in the window (app/ui/js/graph.js, M.title)
+    and the report's pictures (app/plots.py, set_title), for the rule that a graph's name says "vs", never "against"."""
+    out = []
+    js = (ROOT / "app" / "ui" / "js" / "graph.js").read_text(encoding="utf-8") if js is None else js
+    for m in _TITLE.finditer(js):
+        line = js.count("\n", 0, m.start()) + 1
+        for lit in re.findall(r"'((?:[^'\\]|\\.)*)'", m.group(1)):
+            out.append((f"app/ui/js/graph.js:{line}", _unq(lit)))
+    py = (ROOT / "app" / "plots.py").read_text(encoding="utf-8")
+    for m in re.finditer(r"(?:set_title|title\s*=)\(?\s*(f?\"(?:[^\"\\]|\\.)*\"|f?'(?:[^'\\]|\\.)*')", py):
+        line = py.count("\n", 0, m.start()) + 1
+        out.append((f"app/plots.py:{line}", m.group(1).lstrip("f").strip("\"'")))
+    return out
+
+
+def graph_faults(titles: Iterable[Tuple[str, str]], found: Iterable[Tuple[str, str, str]] = ()) -> List[str]:
+    """A graph's name or a view's that says "against" (rule 9 of docs/terminology.md: "vs")."""
+    bad = [f"graph title words {t!r} say \"against\", at {w}" for w, t in titles if re.search(r"\bagainst\b", t)]
+    bad += [f"{k} {n!r} says \"against\", at {w}" for k, n, w in found if k in ("view", "graph") and re.search(r"\bagainst\b", n)]
+    return bad
+
+
 def findings_new(found: Iterable[Tuple[str, str, str]], terms=None) -> List[str]:
     """Each name found that the list does not hold for its own kind (a menu entry as a menu entry or a page, a column
     head as a column head), and, for a setting found with its key, as the name of that setting: a new setting called
@@ -85,11 +177,13 @@ def findings_new(found: Iterable[Tuple[str, str, str]], terms=None) -> List[str]
     for e in terms["terms"]:
         names = {TM.norm(e["name"])} | ({TM.norm(w) for w in e.get("was") or []} if not e.get("built", True) else set())
         for n in names:
-            by_kind.setdefault((e["kind"], n), []).append(e)
+            by_kind.setdefault((e["kind"], shape(n) if e["kind"] in SHAPED else n), []).append(e)
     same = {"menu": ("menu", "page"), "page": ("page", "menu")}
     for kind, name, where in found:
-        n = TM.norm(name)
+        n = shape(name) if kind in SHAPED else TM.norm(name)
         es = [e for k in same.get(kind, (kind,)) for e in by_kind.get((k, n), [])]
+        if not es and kind == "result":                  # (a result qualified: held by the name it qualifies)
+            es = by_kind.get((kind, shape(base(name))), [])
         if not es:
             bad.append(f"{kind} {name!r} is not on the list of names as a {kind} (app/ui/terms.json), at {where}")
             continue
@@ -142,11 +236,18 @@ def findings_retired(found: Iterable[Tuple[str, str, str]], prose: Iterable[Tupl
     terms = TM.load() if terms is None else terms
     retired = TM.retired(terms)
     bad = []
+    shaped = {(e.get("kind"), shape(n)): (n, e) for n, e in retired.items() if e.get("kind") in SHAPED}
+    shown_shapes = {k: {shape(x) for x in TM.shown_names(terms, k)} for k in SHAPED}
     for kind, name, where in found:
         n = TM.norm(name)
         # (matched as a label of its own kind: "Band", a setting's name retired, may still be a choice's in another sense)
         if n in retired and n not in TM.shown_names(terms, kind) and retired[n].get("kind") == kind:
             bad.append(f"{kind} {name!r} is a retired name (now {retired[n]['name']!r}), at {where}")
+        elif kind in SHAPED and (kind, shape(n)) in shaped and shape(n) not in shown_shapes[kind]:
+            bad.append(f"{kind} {name!r} is a retired name (now {shaped[(kind, shape(n))][1]['name']!r}), at {where}")
+        elif kind == "result" and (kind, shape(base(n))) in shaped and shape(base(n)) not in shown_shapes[kind] \
+                and shape(n) not in shown_shapes[kind]:
+            bad.append(f"{kind} {name!r} holds a retired name (now {shaped[(kind, shape(base(n)))][1]['name']!r}), at {where}")
         if TM.norm(name) in TM.decided_names(terms):
             bad += label_faults(kind, name, where, terms)
     phrases = [(n, e) for n, e in retired.items() if not e.get("labelOnly") and n not in TM.shown_names(terms)]
@@ -185,12 +286,12 @@ def findings_retired(found: Iterable[Tuple[str, str, str]], prose: Iterable[Tupl
                          r"|[a-z,;] " + w + r" (?:is|to|on|set|says|and|or)\b", t):
                 bad.append(f"retired name {e['wasShown'][n]!r} (now {e['name']!r}) as a label in {where}: {text[:120]}")
     for e in terms["terms"]:
-        if e.get("kind") == "setting" and e.get("status") == "decided":
+        if e.get("kind") in ("setting", "result", "check", "view", "graph") and e.get("status") == "decided":
             h = str(e.get("hint") or "")
             if not h:
-                bad.append(f"setting {e['name']!r} has no hint on the list")
+                bad.append(f"{e['kind']} {e['name']!r} has no hint on the list")
             elif len(h.split()) > 12:
-                bad.append(f"setting {e['name']!r}'s hint is over twelve words: {h}")
+                bad.append(f"{e['kind']} {e['name']!r}'s hint is over twelve words: {h}")
     return sorted(set(bad))
 
 
@@ -267,7 +368,7 @@ def python_strings() -> List[Tuple[str, str]]:
 
 def retired_key(finding: str) -> str:
     """'file|retired name' of a retired-name finding (its line left out, so the known list doesn't move with edits)."""
-    m = re.match(r"(?:retired name |\w+ )'(.+?)' (?:\(now|is a retired name).*? (?:in|at) ([^ :]+)", finding)
+    m = re.match(r"(?:retired name |\w+ )'(.+?)' (?:\(now|is a retired name|holds a retired name).*? (?:in|at) ([^ :]+)", finding)
     return f"{m.group(2)}|{m.group(1)}" if m else ""
 
 

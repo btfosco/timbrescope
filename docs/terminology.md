@@ -313,16 +313,19 @@ built with the renaming and hold from then on.
 
 The list is `app/ui/terms.json`, read by the program (`app/terms.py`), by the window (it is loaded with the Guide) and by
 the tests. Each entry gives the name, what it names (`kind`: setting, choice, panel, page, menu, state, column, view,
-button), the settings keys or page it is the name of, its hint (twelve words at most), its basis, the names it had
-before (`was`), and its status: `decided` (the owner's decision, with the basis it rests on), `kept`, or `not yet
+button, result, check, graph), the settings keys or page it is the name of (for a result, a check or a view, `codes`:
+where the program identifies it, by a figure's id, a reading's key, a check's family or a view's id), its hint (twelve
+words at most), its basis, the names it had before (`was`), and its status: `decided` (the owner's decision, with the basis it rests on), `kept`, or `not yet
 decided` (a name found in the program and not yet put to the owner: it may stay as it is shown, it may not spread).
 `built: false` marks a decided name not yet carried out; the window still shows its `was`.
 
 A setting's hint, and the name a choice of a setting is shown by, are taken from the list. Labels written in a page's
 code are held to it by `tests/test_terms.py` (every label, choice, panel and page defined in the code, and no retired
 name or excluded pattern in the Guide, the window's sentences, `docs/` or the README) and by
-`tests/test_window_words.py` (every name the window shows, for both kinds of project). A name that is not on the list
-fails both. To add one: propose it with its basis in the questions issue; once the owner has decided, add the entry
+`tests/test_window_words.py` (every name the window shows, for both kinds of project). Results, checks and views are
+collected from the presentation of every kept run (`tests/test_terms.py`) and from what the window draws, with the
+graphs' titles (`tests/test_window_words.py`); a name with a figure in it ("Gain at 1 kHz") is held by its shape, and a
+result qualified ("Gain matching, largest") by the name it qualifies. A name that is not on the list fails both. To add one: propose it with its basis in the questions issue; once the owner has decided, add the entry
 (`status: "decided"`, `basis` saying the industry's term and where it was read, or why there is none, and `was` for any
 name it replaces) in a commit that says who decided. Honest exceptions to a rule (a label that says "input" or
 "output" without whose) go in the list's `exceptions`, each with its reason.

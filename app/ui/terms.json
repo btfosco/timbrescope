@@ -1,5 +1,5 @@
 {
- "about": "The program's one list of names (docs/terminology.md, \"How the terminology is kept\"). Each entry: name, kind (setting, choice, panel, page, state, column, view, button, name), keys (settings keys or pages), of and value (a choice: the settings it is a choice of and the value stored), hint (twelve words at most), basis, was (the names it had before), status (decided, kept, not yet decided), built (false: decided, the window still shows the old name).",
+ "about": "The program's one list of names (docs/terminology.md, \"How the terminology is kept\"). Each entry: name, kind (setting, choice, panel, page, menu, state, column, view, button, name, result, check, graph), keys (settings keys or pages), of and value (a choice: the settings it is a choice of and the value stored), codes (a result's, check's or view's identity in the program: page.figure id, dac.reading key, check.family, view.view id), hint (twelve words at most), basis, was (the names it had before), status (decided, kept, not yet decided), built (false: decided, the window still shows the old name). A result's or a graph's name with a figure in it is held by its shape ({level} stands for the figure).",
  "kinds": [
   "setting",
   "choice",
@@ -6054,13 +6054,15 @@
    ]
   },
   {
-   "name": "Bands",
+   "name": "RTA (octave spectrum)",
    "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
+   "status": "decided",
+   "built": false,
+   "hint": "The level in each octave band, or each fraction of one.",
+   "basis": "confirmed: REW \"RTA Window\" (REWR)",
+   "was": [
+    "Bands"
+   ],
    "where": [],
    "of": [
     "thd.view",
@@ -6070,7 +6072,13 @@
     "gen.view",
     "gen.panes"
    ],
-   "value": "Bands"
+   "value": "Bands",
+   "ids": [
+    "r159"
+   ],
+   "labelOnlyWas": [
+    "Bands"
+   ]
   },
   {
    "name": "Waveform",
@@ -6125,19 +6133,27 @@
    "value": "X–Y"
   },
   {
-   "name": "Transfer",
+   "name": "Transfer characteristic",
    "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
+   "status": "decided",
+   "built": false,
+   "hint": "The residual against the fundamental's instantaneous amplitude.",
+   "basis": "plain engineering wording",
+   "was": [
+    "Transfer"
+   ],
    "where": [],
    "of": [
     "thd.view",
     "gen.view"
    ],
-   "value": "Transfer"
+   "value": "Transfer",
+   "ids": [
+    "r157"
+   ],
+   "labelOnlyWas": [
+    "Transfer"
+   ]
   },
   {
    "name": "Envelope",
@@ -6222,13 +6238,15 @@
    "value": 512
   },
   {
-   "name": "Spectrum's frequency axis",
+   "name": "Frequency scale",
    "kind": "setting",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
+   "status": "decided",
+   "built": false,
+   "hint": "Log: each octave the same width. Linear: each hertz.",
+   "basis": "the owner's decision, 12 December 2026",
+   "was": [
+    "Spectrum's frequency axis"
+   ],
    "where": [
     "app/settings.py thd.fscale",
     "app/settings.py noise.fscale",
@@ -6238,6 +6256,9 @@
     "thd.fscale",
     "noise.fscale",
     "gen.fscale"
+   ],
+   "ids": [
+    "r168"
    ]
   },
   {
@@ -7351,33 +7372,49 @@
    "value": "Phase delay"
   },
   {
-   "name": "Impulse",
+   "name": "Impulse response",
    "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
+   "status": "decided",
+   "built": false,
+   "hint": "The output for a short impulse in, against time.",
+   "basis": "confirmed: APx \"Impulse Response\" result",
+   "was": [
+    "Impulse"
+   ],
    "where": [],
    "of": [
     "fr.view",
     "oob.view"
    ],
-   "value": "Impulse"
+   "value": "Impulse",
+   "ids": [
+    "r162"
+   ],
+   "labelOnlyWas": [
+    "Impulse"
+   ]
   },
   {
-   "name": "Waterfall",
+   "name": "Waterfall (CSD)",
    "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
+   "status": "decided",
+   "built": false,
+   "hint": "How each frequency of the impulse response dies away.",
+   "basis": "confirmed: REW help: the graph is “Waterfall”, CSD one of its modes",
+   "was": [
+    "Waterfall"
+   ],
    "where": [],
    "of": [
     "fr.view"
    ],
-   "value": "Waterfall"
+   "value": "Waterfall",
+   "ids": [
+    "r161"
+   ],
+   "labelOnlyWas": [
+    "Waterfall"
+   ]
   },
   {
    "name": "Burst decay",
@@ -8418,19 +8455,24 @@
    "value": "Noise modulation"
   },
   {
-   "name": "Drawn against",
+   "name": "X-axis",
    "kind": "setting",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
+   "status": "decided",
+   "built": false,
+   "hint": "What the level sweep's graph is drawn against.",
+   "basis": "plain engineering wording",
+   "was": [
+    "Drawn against"
+   ],
    "where": [
     "app/settings.py tvl.xAxis",
     "app/ui/js/panels.js:1460 tvl.xAxis"
    ],
    "keys": [
     "tvl.xAxis"
+   ],
+   "ids": [
+    "r167"
    ]
   },
   {
@@ -15640,6 +15682,5782 @@
    "where": [
     "app/ui/js/panels.js gen.freq (by a condition)"
    ]
+  },
+  {
+   "name": "Maximum input level",
+   "kind": "result",
+   "hint": "The highest digital input level the DAC passes cleanly.",
+   "basis": "confirmed: AES17-2020 clause 6.2.1 (title)",
+   "was": [
+    "Maximum usable level"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r113"
+   ],
+   "codes": [
+    "dac.l1Dbfs"
+   ]
+  },
+  {
+   "name": "Maximum output level",
+   "kind": "result",
+   "hint": "The DAC's analogue output at the maximum input level.",
+   "basis": "confirmed: AES17-2020 clause 6.2.6 (title)",
+   "was": [
+    "Output at the maximum usable level"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r114"
+   ],
+   "codes": [
+    "dac.l2V"
+   ]
+  },
+  {
+   "name": "Extrapolated full-scale output",
+   "kind": "result",
+   "hint": "Output at 0 dBFS, worked out from the gain at −20 dBFS.",
+   "basis": "close to the industry's wording: dScope \"Output amplitude at full-scale\"; IEC 61606-3 \"analogue full-scale … output amplitude\"",
+   "was": [
+    "Full-scale output"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r115"
+   ],
+   "codes": [
+    "dac.fullScaleV",
+    "dac.#fullScale"
+   ]
+  },
+  {
+   "name": "RMS level",
+   "kind": "result",
+   "hint": "Everything in the measurement band, the tone included, read RMS.",
+   "basis": "confirmed: APx result \"RMS Level\" (APX ch. 69)",
+   "was": [
+    "Level",
+    "What came back"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r116",
+    "r117"
+   ],
+   "codes": [
+    "thd.level",
+    "gen.level"
+   ],
+   "labelOnlyWas": [
+    "Level"
+   ]
+  },
+  {
+   "name": "THD+N level",
+   "kind": "result",
+   "hint": "What is left once the fundamental is taken out, in volts.",
+   "basis": "confirmed: APx result \"THD+N Level\"",
+   "was": [
+    "Residual's level"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r118"
+   ],
+   "codes": [
+    "dac.k1Noise"
+   ]
+  },
+  {
+   "name": "Gain matching",
+   "kind": "result",
+   "hint": "The difference between the two channels' gains.",
+   "basis": "confirmed: AES17-2020 clause 6.2.4, “Gain matching between channels”",
+   "was": [
+    "Channel match"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r119"
+   ],
+   "codes": [
+    "dac.gainMatching",
+    "thd.match",
+    "fr.match1k",
+    "fr.matchMax"
+   ]
+  },
+  {
+   "name": "DUT input sensitivity",
+   "kind": "result",
+   "hint": "The drive at the DUT input that reaches the output found.",
+   "basis": "close to the industry's wording: IEC 60268-3 \"Minimum source e.m.f. for rated distortion-limited output voltage\"",
+   "was": [
+    "Input for it"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r120"
+   ],
+   "codes": [
+    "maxout.input"
+   ]
+  },
+  {
+   "name": "Frequency response flatness",
+   "kind": "result",
+   "hint": "The largest departure from the gain at the reference frequency.",
+   "basis": "plain engineering wording: APx shows a \"Deviation\" result",
+   "was": [
+    "Largest departure from 1 kHz"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r121"
+   ],
+   "codes": [
+    "fr.departure"
+   ]
+  },
+  {
+   "name": "Lower −3 dB cutoff",
+   "kind": "result",
+   "hint": "The low frequency where the gain has fallen 3 dB.",
+   "basis": "plain engineering wording: IEC 60268-3 \"Gain-limited effective frequency range\"",
+   "was": [
+    "−3 dB, low end"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r122"
+   ],
+   "codes": [
+    "fr.lo3"
+   ]
+  },
+  {
+   "name": "Upper −3 dB cutoff",
+   "kind": "result",
+   "hint": "The high frequency where the gain has fallen 3 dB.",
+   "basis": "plain engineering wording: as row 116",
+   "was": [
+    "−3 dB, high end"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r123"
+   ],
+   "codes": [
+    "fr.hi3"
+   ]
+  },
+  {
+   "name": "Difference-frequency distortion",
+   "kind": "result",
+   "hint": "Distortion products of two high tones close together.",
+   "basis": "confirmed: APx \"Difference Frequency Distortion\"; IEC 60268-3 15.12.8",
+   "was": [
+    "Difference frequency, 18 and 20 kHz"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r124"
+   ],
+   "codes": [
+    "imd.diffFreq",
+    "thd.diffFreq"
+   ]
+  },
+  {
+   "name": "Mains hum, every line",
+   "kind": "result",
+   "hint": "The mains fundamental and its first harmonics, together.",
+   "basis": "the program's name, kept (docs/terminology.md, the names that stay)",
+   "was": [],
+   "status": "kept",
+   "built": true,
+   "ids": [
+    "r125"
+   ],
+   "codes": [
+    "noise.powerLine"
+   ]
+  },
+  {
+   "name": "Weighted noise",
+   "kind": "result",
+   "hint": "The noise read through a weighting curve.",
+   "basis": "plain engineering wording",
+   "was": [
+    "Noise through a weighting"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r126"
+   ],
+   "codes": [
+    "noise.a",
+    "noise.c",
+    "noise.itu468"
+   ]
+  },
+  {
+   "name": "Noise spectral density",
+   "kind": "result",
+   "hint": "The noise floor per root hertz.",
+   "basis": "close to the industry's wording: APx \"Noise Density Spectrum\"; UPV \"Noise Density\"",
+   "was": [
+    "Spectrum floor as a density"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r127"
+   ],
+   "codes": [
+    "dac.floorDensity"
+   ]
+  },
+  {
+   "name": "Spurs",
+   "kind": "result",
+   "hint": "Peaks that are neither the fundamental nor its harmonics.",
+   "basis": "plain engineering wording: IEC 61606-3 \"Largest spurious signal method\" (I6)",
+   "was": [
+    "Other peaks"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r128"
+   ],
+   "codes": [
+    "noise.peaks",
+    "thd.peaks"
+   ]
+  },
+  {
+   "name": "Averages in effect",
+   "kind": "result",
+   "hint": "Independent averages these overlapping blocks are worth.",
+   "basis": "the program's name, kept (docs/terminology.md, the names that stay)",
+   "was": [],
+   "status": "kept",
+   "built": true,
+   "ids": [
+    "r129"
+   ],
+   "codes": [
+    "fr.averages",
+    "gen.averages"
+   ]
+  },
+  {
+   "name": "Modulus margin",
+   "kind": "result",
+   "hint": "The loop's nearest approach to −1 on the Nyquist plot.",
+   "basis": "plain engineering wording",
+   "was": [
+    "Closest to −1"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r130"
+   ],
+   "codes": [
+    "fr.closest"
+   ]
+  },
+  {
+   "name": "Thiele–Small parameters",
+   "kind": "result",
+   "hint": "A driver's resonance, Q and the figures read with them.",
+   "basis": "confirmed: APx \"Thiele-Small Parameters\" (APX ch. 59)",
+   "was": [
+    "A driver's parameters"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r131"
+   ],
+   "codes": [
+    "imp.ts"
+   ]
+  },
+  {
+   "name": "Intersample peaks (ISP)",
+   "kind": "result",
+   "hint": "Peaks of the reconstructed signal above the sampled values.",
+   "basis": "plain engineering wording",
+   "was": [
+    "Peaks between samples"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r132"
+   ],
+   "codes": [
+    "dac.X12 peaks"
+   ]
+  },
+  {
+   "name": "Sample peak",
+   "kind": "result",
+   "hint": "The largest absolute sample value.",
+   "basis": "plain engineering wording",
+   "was": [
+    "largest sample"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r133"
+   ],
+   "codes": [],
+   "labelOnlyWas": [
+    "largest sample"
+   ]
+  },
+  {
+   "name": "Aliased harmonics",
+   "kind": "result",
+   "hint": "Harmonics that may fold back below half the sample rate.",
+   "basis": "plain engineering wording",
+   "was": [
+    "Where harmonics fold",
+    "Harmonics that may fold"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r134"
+   ],
+   "codes": [
+    "dac.X13 folding",
+    "dac.foldCandidates"
+   ]
+  },
+  {
+   "name": "THD+N range",
+   "kind": "result",
+   "hint": "The highest THD+N less the lowest.",
+   "basis": "plain engineering wording",
+   "was": [
+    "THD+N, highest less lowest"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r135"
+   ],
+   "codes": []
+  },
+  {
+   "name": "Multitone TD+N",
+   "kind": "result",
+   "hint": "Distortion and noise in the gaps between the multitone's tones.",
+   "basis": "confirmed: APx \"Multitone: TD+N Ratio\" (APX)",
+   "was": [
+    "Multitone, between the tones"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r136"
+   ],
+   "codes": [
+    "imd.multitoneResidue"
+   ]
+  },
+  {
+   "name": "Gain non-linearity",
+   "kind": "result",
+   "hint": "Output level's departure from proportion across input levels.",
+   "basis": "confirmed: AES17-2020 clause 6.3.7 (title)",
+   "was": [],
+   "status": "kept",
+   "built": true,
+   "ids": [
+    "r137"
+   ],
+   "codes": [
+    "thd.gainNonlinearity",
+    "tvl.gainNonlinearity"
+   ]
+  },
+  {
+   "name": "Noise under the tone",
+   "kind": "result",
+   "hint": "The noise floor read with a −60 dBFS tone notched out.",
+   "basis": "the program's name, kept (docs/terminology.md, the names that stay)",
+   "was": [],
+   "status": "kept",
+   "built": true,
+   "ids": [
+    "r138"
+   ],
+   "codes": [
+    "dac.k1Noise"
+   ]
+  },
+  {
+   "name": "Out-of-band noise",
+   "kind": "result",
+   "hint": "Noise and tones above the 20 kHz audio band.",
+   "basis": "close to the industry's wording: IEC 61606-3 \"Out-of-band noise ratio method\" (I6, Fig. 25)",
+   "was": [
+    "Above the audio band"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r139"
+   ],
+   "codes": [
+    "noise.oob",
+    "gen.oob",
+    "thd.oobNoise"
+   ]
+  },
+  {
+   "name": "Fundamental",
+   "kind": "result",
+   "hint": "The test tone the harmonics are counted from.",
+   "basis": "plain engineering wording",
+   "was": [
+    "Tone 1 kHz"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r140"
+   ],
+   "codes": []
+  },
+  {
+   "name": "Round-trip delay",
+   "kind": "result",
+   "hint": "The time from the analyzer's outputs, through the DUT, to its inputs.",
+   "basis": "plain engineering wording: dScope \"Delay through device\"; APx \"DUT Delay\"",
+   "was": [
+    "Delay, outputs to inputs"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r141"
+   ],
+   "codes": [
+    "fr.delay"
+   ]
+  },
+  {
+   "name": "SNR re {level}",
+   "kind": "result",
+   "hint": "The SNR reference level less the noise.",
+   "basis": "the SNR's reference said in the name, as the setting SNR reference level names it; \"re\" as a level in dB is said re its reference",
+   "was": [
+    "SNR against {level}"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [],
+   "codes": [
+    "noise.snr",
+    "noise.snrRated"
+   ]
+  },
+  {
+   "name": "Interchannel phase",
+   "kind": "result",
+   "hint": "The right channel's phase relative to the left.",
+   "basis": "confirmed: APx \"Interchannel Phase\" result (APX p. 483)",
+   "was": [
+    "Phase between the channels",
+    "Phase between channels",
+    "Right against left"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [],
+   "codes": [
+    "fr.phaseApart",
+    "fr.phaseApart10k",
+    "tvf.phaseBetween"
+   ],
+   "labelOnlyWas": [
+    "Right against left"
+   ]
+  },
+  {
+   "name": "Averages",
+   "kind": "result",
+   "hint": "How many blocks were averaged into one result.",
+   "basis": "confirmed: APx \"Averages\" (APX p. 660)",
+   "was": [
+    "Blocks averaged"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [],
+   "codes": [
+    "wave.blocks"
+   ]
+  },
+  {
+   "name": "Active word length (bit toggle)",
+   "kind": "check",
+   "hint": "Low bits toggled one at a time: how many move the output.",
+   "basis": "close to the industry's wording: IEC 61606-3 \"input word length\"/\"output word length\" (I6 3.14, 3.24); APx \"Bit test\", \"Walking Ones\"",
+   "was": [
+    "Bits in use, by toggling"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r142"
+   ],
+   "codes": [
+    "check.wordlength"
+   ]
+  },
+  {
+   "name": "Sub-LSB tone",
+   "kind": "check",
+   "hint": "A tone below one 16-bit step, and what comes out.",
+   "basis": "plain engineering wording",
+   "was": [
+    "Tone smaller than one bit"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r143"
+   ],
+   "codes": [
+    "check.sublsb"
+   ]
+  },
+  {
+   "name": "Word-length reduction",
+   "kind": "check",
+   "hint": "Whether the path dithers, rounds or truncates low-level tones.",
+   "basis": "plain engineering wording",
+   "was": [
+    "How the path shortens words"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r144"
+   ],
+   "codes": [
+    "check.dither"
+   ]
+  },
+  {
+   "name": "Monotonicity",
+   "kind": "check",
+   "hint": "Whether each one-code rise of a slow staircase raises the output.",
+   "basis": "plain engineering wording",
+   "was": [
+    "Smallest steps rise in order"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r145"
+   ],
+   "codes": [
+    "check.staircase"
+   ]
+  },
+  {
+   "name": "Channel identification",
+   "kind": "check",
+   "hint": "Whether a tone on one channel arrives on its own input.",
+   "basis": "plain engineering wording",
+   "was": [
+    "Left and right not swapped"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r146"
+   ],
+   "codes": [
+    "check.channels"
+   ]
+  },
+  {
+   "name": "Stream continuity",
+   "kind": "check",
+   "hint": "Each record searched for missing, repeated or spliced samples.",
+   "basis": "plain engineering wording",
+   "was": [
+    "No dropouts"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r147"
+   ],
+   "codes": [
+    "check.continuity"
+   ]
+  },
+  {
+   "name": "DoP decoding",
+   "kind": "check",
+   "hint": "Whether the DAC decoded the DSD sent over PCM.",
+   "basis": "plain engineering wording",
+   "was": [
+    "DSD arrives whole (DoP)"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r148"
+   ],
+   "codes": [
+    "check.dop"
+   ]
+  },
+  {
+   "name": "Bit-perfect",
+   "kind": "check",
+   "hint": "Whether the codes sent reach the DAC unchanged.",
+   "basis": "close to the industry's wording: APx \"bit-accurate\" (\"passed through a bit-accurate system\")",
+   "was": [
+    "Codes pass unchanged"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r149"
+   ],
+   "codes": [
+    "check.bitforbit"
+   ]
+  },
+  {
+   "name": "Power vs synchronous averaging",
+   "kind": "check",
+   "hint": "Each harmonic from a power and a synchronous average, compared.",
+   "basis": "confirmed: APx Averages \"Power\" / \"Synchronous\" (APX p. 660)",
+   "was": [
+    "Harmonics by two kinds of average"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r150"
+   ],
+   "codes": [
+    "check.averages"
+   ]
+  },
+  {
+   "name": "Frequency instability",
+   "kind": "check",
+   "hint": "The tone's frequency moves within the analysis block.",
+   "basis": "the owner's decision, 12 December 2026",
+   "was": [
+    "Tone’s frequency moves"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r151"
+   ],
+   "codes": [
+    "check.settled"
+   ]
+  },
+  {
+   "name": "Stimulus rise time",
+   "kind": "check",
+   "hint": "The rise time the generator's own edge sets.",
+   "basis": "plain engineering wording",
+   "was": [
+    "The stimulus's own edge"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r152"
+   ],
+   "codes": [
+    "check.edge"
+   ]
+  },
+  {
+   "name": "No gain compression",
+   "kind": "check",
+   "hint": "Whether the gain fell before the distortion reached the target.",
+   "basis": "plain engineering wording",
+   "was": [
+    "Gain held up to the target"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r153"
+   ],
+   "codes": [
+    "check.maxgain"
+   ]
+  },
+  {
+   "name": "Zero-data auto-mute",
+   "kind": "check",
+   "hint": "Whether the DAC mutes its output on all-zero input.",
+   "basis": "plain engineering wording",
+   "was": [
+    "DAC mutes on silence?"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r154"
+   ],
+   "codes": [
+    "check.mute"
+   ]
+  },
+  {
+   "name": "Spectral leakage",
+   "kind": "check",
+   "hint": "The window's leakage from the tone nears what is read.",
+   "basis": "plain engineering wording",
+   "was": [
+    "Window leakage near the noise"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r155"
+   ],
+   "codes": [
+    "check.leakage"
+   ]
+  },
+  {
+   "name": "Out-of-band energy",
+   "kind": "check",
+   "hint": "A strong tone or noise far above the audio band.",
+   "basis": "plain engineering wording",
+   "was": [
+    "Energy above the band"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r156"
+   ],
+   "codes": [
+    "check.oob"
+   ]
+  },
+  {
+   "name": "Deviation from linear phase",
+   "kind": "view",
+   "hint": "The phase left once its fitted straight line is taken off.",
+   "basis": "plain engineering wording",
+   "was": [
+    "Phase less a straight line"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r158"
+   ],
+   "codes": [
+    "view.phase",
+    "dac.phaseLinearity"
+   ]
+  },
+  {
+   "name": "Spectral density",
+   "kind": "view",
+   "hint": "The noise per root hertz across frequency.",
+   "basis": "close to the industry's wording: APx \"Amplitude Spectral Density\"",
+   "was": [
+    "Density"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r160"
+   ],
+   "codes": [
+    "view.density"
+   ],
+   "labelOnlyWas": [
+    "Density"
+   ]
+  },
+  {
+   "name": "Impulse response",
+   "kind": "view",
+   "hint": "The output for a short impulse in, against time.",
+   "basis": "confirmed: APx \"Impulse Response\" result",
+   "was": [
+    "Impulse"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r162"
+   ],
+   "codes": [
+    "view.impulse"
+   ],
+   "labelOnlyWas": [
+    "Impulse"
+   ]
+  },
+  {
+   "name": "THD+N vs input level",
+   "kind": "view",
+   "hint": "THD+N at each level of the digital input.",
+   "basis": "close to the industry's wording: dScope \"THD+N vs level\"; APx \"THD+N Ratio vs. Measured Level\"",
+   "was": [
+    "THD+N against level"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r163"
+   ],
+   "codes": [
+    "view.thdn-level"
+   ]
+  },
+  {
+   "name": "THD+N vs output level",
+   "kind": "view",
+   "hint": "THD+N at each output level measured.",
+   "basis": "close to the industry's wording: as row 154",
+   "was": [
+    "THD+N against output"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r164"
+   ],
+   "codes": [
+    "view.thdn-level-db-re-l2-db"
+   ]
+  },
+  {
+   "name": "THD+N level",
+   "kind": "view",
+   "hint": "The residual's level in dBV across the sweep.",
+   "basis": "confirmed: APx \"THD+N Level\"",
+   "was": [
+    "Residual in dBV"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r165"
+   ],
+   "codes": [
+    "view.thdn-level-db-re-l1-dbv"
+   ]
+  },
+  {
+   "name": "THD+N and THD vs frequency",
+   "kind": "graph",
+   "hint": "THD+N and THD at each test frequency.",
+   "basis": "confirmed: dScope \"THD+N vs frequency\" (DSC)",
+   "was": [
+    "THD+N and THD against frequency"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r166"
+   ],
+   "codes": [
+    "tvf.thdn"
+   ]
+  },
+  {
+   "name": "Multitone TD+N vs frequency",
+   "kind": "view",
+   "hint": "Distortion and noise in each gap, across frequency.",
+   "basis": "close to the industry's wording: APx \"Multitone: TD+N Ratio\"",
+   "was": [
+    "Multitone, gap by gap"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r169"
+   ],
+   "codes": [
+    "view.mtdist"
+   ]
+  },
+  {
+   "name": "… vs frequency",
+   "kind": "graph",
+   "hint": "A graph's name says vs, never against.",
+   "basis": "plain engineering wording: dScope \"THD+N vs frequency\"",
+   "was": [
+    "… against frequency"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "r170"
+   ],
+   "codes": [],
+   "pattern": true
+  },
+  {
+   "name": "A pop stood out of the noise",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of pop, check popfound"
+   ]
+  },
+  {
+   "name": "A steady test tone heard",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of wf, check wftone"
+   ]
+  },
+  {
+   "name": "Analyzer's share of each reading",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of noise, check own",
+    "the presentation of thd, check own"
+   ]
+  },
+  {
+   "name": "DAC runs at the rate sent",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of dac, check rate"
+   ]
+  },
+  {
+   "name": "DSD locks and stays locked",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of dac, check dsdlock"
+   ]
+  },
+  {
+   "name": "Device gain",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of fr, check gain",
+    "the presentation of thd, check gain"
+   ]
+  },
+  {
+   "name": "Dynamic range: FFT vs filters",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of noise, check methods",
+    "the presentation of thd, check methods"
+   ]
+  },
+  {
+   "name": "Flat top reached before the next edge",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of wave, check flattop"
+   ]
+  },
+  {
+   "name": "Flutter added as a check",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of wf, check wfcheck"
+   ]
+  },
+  {
+   "name": "Harmonics inside the band",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of tvf, check reach"
+   ]
+  },
+  {
+   "name": "Harmonics not resolved",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of tvf, check apart"
+   ]
+  },
+  {
+   "name": "Harmonics within the reading's reach",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of maxout, check maxskip"
+   ]
+  },
+  {
+   "name": "Harmonics: resampled vs not",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, check clock",
+    "the presentation of thd, check clock",
+    "the presentation of tvf, check clock"
+   ]
+  },
+  {
+   "name": "How long each level played",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of maxout, check maxhold"
+   ]
+  },
+  {
+   "name": "Hum taken out of the gaps",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, check imdhum"
+   ]
+  },
+  {
+   "name": "IEC's imbalance method",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of cmrr, check cmiec"
+   ]
+  },
+  {
+   "name": "Idle channel noise: FFT vs filters",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of noise, check methods"
+   ]
+  },
+  {
+   "name": "Input clipped",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of gen, check clipped",
+    "the presentation of thd, check clipped",
+    "the presentation of thd, check note"
+   ]
+  },
+  {
+   "name": "Input clipped during the run",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of fr, check aclip"
+   ]
+  },
+  {
+   "name": "Input clipped on a reading",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of maxout, check runclip",
+    "the presentation of pop, check runclip",
+    "the presentation of wave, check runclip"
+   ]
+  },
+  {
+   "name": "Input heard no signal",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of wave, check heard"
+   ]
+  },
+  {
+   "name": "Input range settled",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of thd, check range"
+   ]
+  },
+  {
+   "name": "Load swapped between the passes",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of zout, check zswap"
+   ]
+  },
+  {
+   "name": "Mains hum",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of cmrr, check mains",
+    "the presentation of tvf, check mains",
+    "the presentation of xtalk, check mains"
+   ]
+  },
+  {
+   "name": "Matches what is connected",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of fr, check connected"
+   ]
+  },
+  {
+   "name": "No de-emphasis applied",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of tvf, check deemphasis"
+   ]
+  },
+  {
+   "name": "Noise under the tone: FFT vs filters",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of noise, check methods",
+    "the presentation of thd, check methods"
+   ]
+  },
+  {
+   "name": "Note kept with the run",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of thd, check note",
+    "the presentation of tvf, check note"
+   ]
+  },
+  {
+   "name": "One input range throughout",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of tvl, check rangekept"
+   ]
+  },
+  {
+   "name": "One steady tone to read against",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of gen, check gentone"
+   ]
+  },
+  {
+   "name": "Output level vs maker and past runs",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of dac, check level",
+    "the presentation of thd, check level",
+    "the presentation of tvl, check level"
+   ]
+  },
+  {
+   "name": "Part near the resistor's value",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imp, check ifar"
+   ]
+  },
+  {
+   "name": "Peaks no flatter than the stimulus's",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of wave, check flatpeaks"
+   ]
+  },
+  {
+   "name": "Products clear of the mains",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, check imdmains"
+   ]
+  },
+  {
+   "name": "Ran to its end",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of trend, check trendstop"
+   ]
+  },
+  {
+   "name": "Readings held for clock timing",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, check gate",
+    "the presentation of lowlevel, check gate",
+    "the presentation of tvf, check gate"
+   ]
+  },
+  {
+   "name": "Readings limited by analyzer or signal",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of dac, check limited",
+    "the presentation of lowlevel, check limited",
+    "the presentation of noise, check limited"
+   ]
+  },
+  {
+   "name": "Same harmonics on two input ranges",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of thd, check ranges",
+    "the presentation of tvl, check ranges"
+   ]
+  },
+  {
+   "name": "Same readings through a low-pass",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of dac, check lowpass",
+    "the presentation of imd, check lowpass",
+    "the presentation of lowlevel, check lowpass"
+   ]
+  },
+  {
+   "name": "THD+N: FFT vs filters",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of noise, check methods",
+    "the presentation of thd, check methods"
+   ]
+  },
+  {
+   "name": "Target reached in the search",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of maxout, check maxreach"
+   ]
+  },
+  {
+   "name": "Tones plus noise equal the total",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of noise, check split",
+    "the presentation of thd, check split"
+   ]
+  },
+  {
+   "name": "Top step held under the level limit",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of tvl, check topheld"
+   ]
+  },
+  {
+   "name": "A-weighted peak",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of pop, result aPeak"
+   ]
+  },
+  {
+   "name": "Above the analyzer's own",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of noise, result #ownMargin",
+    "the presentation of noise, result ownMargin"
+   ]
+  },
+  {
+   "name": "Across small DC offsets",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of lowlevel, result whoseOffsets"
+   ]
+  },
+  {
+   "name": "All-zero codes against the −60 dBFS tone's noise",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of noise, result zeroCodesBetter"
+   ]
+  },
+  {
+   "name": "At 1 kHz",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of xtalk, result at1k",
+    "the presentation of xtalk, result at10k",
+    "the presentation of xtalk, result top"
+   ]
+  },
+  {
+   "name": "Band and weighting",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of tvf, result band",
+    "the presentation of tvl, result band"
+   ]
+  },
+  {
+   "name": "Best THD+N",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of tvf, result bestThdn"
+   ]
+  },
+  {
+   "name": "Burst output",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of maxout, result burst"
+   ]
+  },
+  {
+   "name": "Burst squashed by",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of gen, result recovery"
+   ]
+  },
+  {
+   "name": "Capacitance across it",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of zout, result cp"
+   ]
+  },
+  {
+   "name": "Clock drift within a record",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of trend, result clockDrift"
+   ]
+  },
+  {
+   "name": "Clock offset",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of dac, result clockPpm",
+    "the presentation of trend, result clockPpm"
+   ]
+  },
+  {
+   "name": "Clock timing scatter",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of dac, result #sigma",
+    "the presentation of trend, result clockSigma"
+   ]
+  },
+  {
+   "name": "Compression ratio",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of tvl, result ratio"
+   ]
+  },
+  {
+   "name": "Counted for",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of wf, result seconds"
+   ]
+  },
+  {
+   "name": "Crest factor",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of gen, result crest",
+    "the presentation of thd, result crest"
+   ]
+  },
+  {
+   "name": "Crosstalk",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of thd, result xtalk"
+   ]
+  },
+  {
+   "name": "DSD-to-PCM offset",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of dac, result dsdOffsetDb"
+   ]
+  },
+  {
+   "name": "Dynamic headroom",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of maxout, result headroom"
+   ]
+  },
+  {
+   "name": "Dynamic range",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of thd, result dynamicRange"
+   ]
+  },
+  {
+   "name": "ENOB",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of gen, result enob",
+    "the presentation of thd, result enob",
+    "the presentation of thd, result enob:-1"
+   ]
+  },
+  {
+   "name": "Energy into 8 Ω",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of pop, result energy"
+   ]
+  },
+  {
+   "name": "Even harmonics",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of gen, result thdEven",
+    "the presentation of thd, result thdEven"
+   ]
+  },
+  {
+   "name": "Even orders",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, result even"
+   ]
+  },
+  {
+   "name": "Excess noise",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of thd, result excessNoise",
+    "the presentation of thd, result excessNoise:-1",
+    "the presentation of thd, result excessNoise:-60"
+   ]
+  },
+  {
+   "name": "Fall time",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of wave, result fall"
+   ]
+  },
+  {
+   "name": "Floor under a −80 dBFS tone",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of lowlevel, result idleFloor"
+   ]
+  },
+  {
+   "name": "Folded harmonics",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of thd, result foldCandidates:t0",
+    "the presentation of thd, result foldCandidates:t1"
+   ]
+  },
+  {
+   "name": "Frequencies",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of tvf, result frequencies",
+    "the presentation of xtalk, result frequencies"
+   ]
+  },
+  {
+   "name": "Gain",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of dac, result gainDbVfs",
+    "the presentation of thd, result gain"
+   ]
+  },
+  {
+   "name": "Gain against the stimulus",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of wave, result gain"
+   ]
+  },
+  {
+   "name": "Gain stability",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of trend, result gainStability"
+   ]
+  },
+  {
+   "name": "Glitches counted",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of trend, result glitches"
+   ]
+  },
+  {
+   "name": "H10",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of thd, result h10",
+    "the presentation of thd, result h2",
+    "the presentation of thd, result h3"
+   ]
+  },
+  {
+   "name": "Harmonic group",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of thd, result thdGroup"
+   ]
+  },
+  {
+   "name": "Highest usable level",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of dac, result #l1sacd"
+   ]
+  },
+  {
+   "name": "Idle channel noise",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of noise, result idleNoise"
+   ]
+  },
+  {
+   "name": "Idle noise on all-zero codes",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of noise, result idleNoiseZeroCodes"
+   ]
+  },
+  {
+   "name": "Input resistance",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of zout, result rp"
+   ]
+  },
+  {
+   "name": "Largest harmonic above the band",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of oob, result wideHarmonic"
+   ]
+  },
+  {
+   "name": "Largest higher order",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, result higher"
+   ]
+  },
+  {
+   "name": "Largest image above the band",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of oob, result wideImage"
+   ]
+  },
+  {
+   "name": "Largest line in the speed",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of wf, result line"
+   ]
+  },
+  {
+   "name": "Largest mains line",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of noise, result #largestLine"
+   ]
+  },
+  {
+   "name": "Largest output",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of tvl, result maxOut"
+   ]
+  },
+  {
+   "name": "Largest peak",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of pop, result peak"
+   ]
+  },
+  {
+   "name": "Lasts",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of pop, result width"
+   ]
+  },
+  {
+   "name": "Levels",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of tvl, result levels"
+   ]
+  },
+  {
+   "name": "Levels tried",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of maxout, result levels"
+   ]
+  },
+  {
+   "name": "Levels tried in bursts",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of maxout, result burstLevels"
+   ]
+  },
+  {
+   "name": "Linearity error",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of wave, result linearity"
+   ]
+  },
+  {
+   "name": "Listened for",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of pop, result listened"
+   ]
+  },
+  {
+   "name": "Loudest of the 8 blocks",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of noise, result blocksMax"
+   ]
+  },
+  {
+   "name": "Lower tone",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, result tone1"
+   ]
+  },
+  {
+   "name": "Lowest THD+N",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of tvl, result lowestThdn"
+   ]
+  },
+  {
+   "name": "Mains hum against the full-level output",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of dac, result powerLineReL2"
+   ]
+  },
+  {
+   "name": "Mains hum on digital zero",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of dac, result powerLine"
+   ]
+  },
+  {
+   "name": "Maximum output",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of maxout, result max"
+   ]
+  },
+  {
+   "name": "Maximum output against the rated output",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of maxout, result rated"
+   ]
+  },
+  {
+   "name": "Mean of the repeats",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of thd, result repeatMean"
+   ]
+  },
+  {
+   "name": "Next line in the speed",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of wf, result line2"
+   ]
+  },
+  {
+   "name": "Noise density",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of thd, result floorDensity:-1",
+    "the presentation of thd, result floorDensity:-60",
+    "the presentation of thd, result floorDensity:-90"
+   ]
+  },
+  {
+   "name": "Noise floor",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of thd, result floor:-1",
+    "the presentation of thd, result floor:-60",
+    "the presentation of thd, result floor:-90"
+   ]
+  },
+  {
+   "name": "Odd harmonics",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of gen, result thdOdd",
+    "the presentation of thd, result thdOdd"
+   ]
+  },
+  {
+   "name": "Odd orders",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, result odd"
+   ]
+  },
+  {
+   "name": "Output power",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of thd, result output"
+   ]
+  },
+  {
+   "name": "Output where IMD reaches 1 %",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, result at1pct"
+   ]
+  },
+  {
+   "name": "Overshoot",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of wave, result overshoot"
+   ]
+  },
+  {
+   "name": "Pass-band deviation against 1 kHz",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of oob, result passDeviation"
+   ]
+  },
+  {
+   "name": "Pass-band edge",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of oob, result passEdge"
+   ]
+  },
+  {
+   "name": "Polarity",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of dac, result dsdPolarity",
+    "the presentation of thd, result polarity",
+    "the presentation of thd, result polarityTwoTone"
+   ]
+  },
+  {
+   "name": "Products clear of the floor",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, result dimSeen"
+   ]
+  },
+  {
+   "name": "Quietest quarter second",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of pop, result quiet"
+   ]
+  },
+  {
+   "name": "Readings",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of trend, result points"
+   ]
+  },
+  {
+   "name": "Ringing",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of wave, result ring"
+   ]
+  },
+  {
+   "name": "Rise against fall",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of wave, result symmetry"
+   ]
+  },
+  {
+   "name": "SFDR",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of thd, result sfdr",
+    "the presentation of thd, result sfdr:-1",
+    "the presentation of thd, result sfdr:-60"
+   ]
+  },
+  {
+   "name": "SINAD",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of gen, result sinad",
+    "the presentation of thd, result sinad",
+    "the presentation of thd, result sinad:-1"
+   ]
+  },
+  {
+   "name": "SNR",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of gen, result snr",
+    "the presentation of thd, result snr",
+    "the presentation of thd, result snr:-1"
+   ]
+  },
+  {
+   "name": "Series inductance",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of zout, result seriesL"
+   ]
+  },
+  {
+   "name": "Series resistance",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of zout, result seriesR"
+   ]
+  },
+  {
+   "name": "Slew rate",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of wave, result slew"
+   ]
+  },
+  {
+   "name": "Speed error",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of wf, result speed"
+   ]
+  },
+  {
+   "name": "Step overshoot",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of oob, result stepOvershoot"
+   ]
+  },
+  {
+   "name": "Steps",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, result steps",
+    "the presentation of tvf, result steps",
+    "the presentation of tvl, result steps"
+   ]
+  },
+  {
+   "name": "Stop-band edge",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of oob, result stopEdge"
+   ]
+  },
+  {
+   "name": "THD",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of gen, result thd",
+    "the presentation of thd, result thd"
+   ]
+  },
+  {
+   "name": "THD+N",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of gen, result thdn",
+    "the presentation of thd, result thdn"
+   ]
+  },
+  {
+   "name": "THD+N is made of",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of gen, result made"
+   ]
+  },
+  {
+   "name": "THD+N one range up",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of thd, result thdnUp"
+   ]
+  },
+  {
+   "name": "THD+N read again",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of thd, result thdnAgain"
+   ]
+  },
+  {
+   "name": "The DSD filter's 3 dB point",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of oob, result dsdFilterCut"
+   ]
+  },
+  {
+   "name": "The blocks' mean",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of noise, result blocksMean"
+   ]
+  },
+  {
+   "name": "The stimulus's own rise time",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of wave, result stim:riseUs"
+   ]
+  },
+  {
+   "name": "The stimulus's own slew rate",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of wave, result stim:slewVus"
+   ]
+  },
+  {
+   "name": "The tone's level",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of wf, result level"
+   ]
+  },
+  {
+   "name": "The two peaks",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of gen, result asym",
+    "the presentation of thd, result asym"
+   ]
+  },
+  {
+   "name": "Tilt",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of wave, result tilt"
+   ]
+  },
+  {
+   "name": "Tone heard at",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of wf, result carrier"
+   ]
+  },
+  {
+   "name": "Tones",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of fr, result steps",
+    "the presentation of zout, result steps"
+   ]
+  },
+  {
+   "name": "Undershoot",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of wave, result undershoot"
+   ]
+  },
+  {
+   "name": "Upper tone",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, result tone2"
+   ]
+  },
+  {
+   "name": "Worst THD+N",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of tvf, result worstThdn",
+    "the presentation of tvl, result worstTopThdn"
+   ]
+  },
+  {
+   "name": "Worst crosstalk",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of xtalk, result worst"
+   ]
+  },
+  {
+   "name": "f1 × f2 ÷ fs²",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imp, result departure"
+   ]
+  },
+  {
+   "name": "Autocorrelation",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of lowlevel, view autocorr"
+   ]
+  },
+  {
+   "name": "Bands",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of thd, view bands"
+   ]
+  },
+  {
+   "name": "Checks",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of thd, view checks"
+   ]
+  },
+  {
+   "name": "Clock",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, view clock",
+    "the presentation of jtest, view clock",
+    "the presentation of lowlevel, view clock"
+   ]
+  },
+  {
+   "name": "Clock per block",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of dac, view clock"
+   ]
+  },
+  {
+   "name": "Clock timing",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of tvf, view clock",
+    "the presentation of tvl, view clock",
+    "the presentation of xtalk, view clock"
+   ]
+  },
+  {
+   "name": "Clock timing over time",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of trend, view clock-s-ns"
+   ]
+  },
+  {
+   "name": "Compression",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of oob, view compression"
+   ]
+  },
+  {
+   "name": "Compression, residual",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of oob, view compression-hz-db-re-the-total"
+   ]
+  },
+  {
+   "name": "Crosstalk at 0 dBFS, at the tone",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of xtalk, view crosstalk-full"
+   ]
+  },
+  {
+   "name": "Crosstalk at −20 dBFS, through the low-pass",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of xtalk, view crosstalk"
+   ]
+  },
+  {
+   "name": "Envelope",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of thd, view envelope"
+   ]
+  },
+  {
+   "name": "Filter",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of noise, view filter",
+    "the presentation of oob, view filter"
+   ]
+  },
+  {
+   "name": "Fitted tones and leftover noise",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of thd, view kept"
+   ]
+  },
+  {
+   "name": "Gain non-linearity",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of tvl, view linearity"
+   ]
+  },
+  {
+   "name": "Gain non-linearity, against dBFS",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of tvl, view linearity-dbfs-db"
+   ]
+  },
+  {
+   "name": "Gain over time",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of trend, view stability"
+   ]
+  },
+  {
+   "name": "Graph",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of cmrr, view graph",
+    "the presentation of gen, view graph",
+    "the presentation of imd, view graph"
+   ]
+  },
+  {
+   "name": "Group delay",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, view delay"
+   ]
+  },
+  {
+   "name": "Harmonics against level, in dBc",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of tvl, view thdn-level-db-sa-cd-dbc"
+   ]
+  },
+  {
+   "name": "Images",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of oob, view images"
+   ]
+  },
+  {
+   "name": "Images, residual",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of oob, view images-hz-db-re-the-total"
+   ]
+  },
+  {
+   "name": "Level ladder",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of dac, view levels"
+   ]
+  },
+  {
+   "name": "Lines beside the tone",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of jtest, view sidebands"
+   ]
+  },
+  {
+   "name": "Mains on digital zero",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of dac, view spectrum"
+   ]
+  },
+  {
+   "name": "Methods",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, view methods",
+    "the presentation of thd, view methods"
+   ]
+  },
+  {
+   "name": "Noise modulation",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of nmod, view noisemod"
+   ]
+  },
+  {
+   "name": "Offsets",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of lowlevel, view offsets"
+   ]
+  },
+  {
+   "name": "Offsets, dBV",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of lowlevel, view offsets-lsb-dbv"
+   ]
+  },
+  {
+   "name": "Offsets, dBc",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of lowlevel, view offsets-fraction-of-full-scale-peak-dbc"
+   ]
+  },
+  {
+   "name": "Path checks",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of tvl, view checks"
+   ]
+  },
+  {
+   "name": "Peaks",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of oob, view peaks"
+   ]
+  },
+  {
+   "name": "Phase between channels",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of tvf, view phase"
+   ]
+  },
+  {
+   "name": "Products, pair by pair",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, view imd"
+   ]
+  },
+  {
+   "name": "Response",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of tvf, view response"
+   ]
+  },
+  {
+   "name": "Signal modulation noise",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of nmod, view sigmod"
+   ]
+  },
+  {
+   "name": "Skirt as jitter",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of jtest, view skirt"
+   ]
+  },
+  {
+   "name": "Skirt as jitter, running total",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of jtest, view skirt-hz-ns"
+   ]
+  },
+  {
+   "name": "Spectrogram",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of thd, view spectrogram"
+   ]
+  },
+  {
+   "name": "Spectrum",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, view spectrum",
+    "the presentation of jtest, view spectrum",
+    "the presentation of noise, view spectrum"
+   ]
+  },
+  {
+   "name": "Spectrum, dBc",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of oob, view spectrum-hz-dbc"
+   ]
+  },
+  {
+   "name": "Staircase",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of lowlevel, view staircase"
+   ]
+  },
+  {
+   "name": "THD+N against frequency",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of tvf, view thdn-frequency"
+   ]
+  },
+  {
+   "name": "Timing per block",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of dac, view clock-s-ns"
+   ]
+  },
+  {
+   "name": "Transfer",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of thd, view transfer"
+   ]
+  },
+  {
+   "name": "Two methods compared",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of tvf, view methods",
+    "the presentation of tvl, view methods"
+   ]
+  },
+  {
+   "name": "Waveform",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of lowlevel, view waveform",
+    "the presentation of thd, view waveform"
+   ]
+  },
+  {
+   "name": "AM part: the level moving",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, result am"
+   ]
+  },
+  {
+   "name": "Attenuation at half the rate",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of oob, result atHalfRate"
+   ]
+  },
+  {
+   "name": "Balance R−L, largest",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of trend, result balance"
+   ]
+  },
+  {
+   "name": "Best IMD, CCIF",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, result best"
+   ]
+  },
+  {
+   "name": "Best IMD, SMPTE",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, result best"
+   ]
+  },
+  {
+   "name": "CMRR at 1 kHz",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of cmrr, result at1k",
+    "the presentation of cmrr, result at10k",
+    "the presentation of cmrr, result at20k"
+   ]
+  },
+  {
+   "name": "CMRR, lowest",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of cmrr, result worst"
+   ]
+  },
+  {
+   "name": "Clock drift over the check",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of dac, result #drift"
+   ]
+  },
+  {
+   "name": "Clock drift over the run",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of trend, result clockDriftOverTime"
+   ]
+  },
+  {
+   "name": "Close to the tone",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of thd, result thdnClose"
+   ]
+  },
+  {
+   "name": "Coherence, lowest",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of fr, result coherenceMin"
+   ]
+  },
+  {
+   "name": "Coherence, mean",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of fr, result coherence"
+   ]
+  },
+  {
+   "name": "Common-mode drive, against the differential",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of cmrr, result cmDrive"
+   ]
+  },
+  {
+   "name": "Compliance, Cms",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imp, result cms"
+   ]
+  },
+  {
+   "name": "Compression at full scale",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of dac, result compressionFs"
+   ]
+  },
+  {
+   "name": "Compression at full scale, the largest",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of oob, result compression"
+   ]
+  },
+  {
+   "name": "Cone area, Sd",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imp, result sd"
+   ]
+  },
+  {
+   "name": "DC at the analyzer's inputs",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of noise, result offset"
+   ]
+  },
+  {
+   "name": "DC resistance, Re",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imp, result re"
+   ]
+  },
+  {
+   "name": "DC, first",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of trend, result dc:first"
+   ]
+  },
+  {
+   "name": "DC, highest",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of trend, result dc:max"
+   ]
+  },
+  {
+   "name": "DC, highest less lowest",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of trend, result dcSpan"
+   ]
+  },
+  {
+   "name": "DC, last",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of trend, result dc:last"
+   ]
+  },
+  {
+   "name": "DC, lowest",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of trend, result dc:min"
+   ]
+  },
+  {
+   "name": "DC, mean",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of trend, result dc:mean"
+   ]
+  },
+  {
+   "name": "DC, standard deviation",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of trend, result dc:sd"
+   ]
+  },
+  {
+   "name": "Damping factor at 1 kHz",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of zout, result df1k"
+   ]
+  },
+  {
+   "name": "Damping factor, lowest",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of zout, result dfMin"
+   ]
+  },
+  {
+   "name": "Distortion alone, the noise taken off",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, result td"
+   ]
+  },
+  {
+   "name": "Drift, 0.05 to 0.5 Hz, RMS",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of wf, result w:driftRms"
+   ]
+  },
+  {
+   "name": "Electrical Q, Qes",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imp, result qes"
+   ]
+  },
+  {
+   "name": "Equivalent volume, Vas",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imp, result vas"
+   ]
+  },
+  {
+   "name": "Everything but the tone, to the reach",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of oob, result wideResidual"
+   ]
+  },
+  {
+   "name": "FM part: the timing moving",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, result fm"
+   ]
+  },
+  {
+   "name": "Feedback at 1 kHz",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of fr, result feedback1k"
+   ]
+  },
+  {
+   "name": "Flat at the peaks",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of wave, result flat"
+   ]
+  },
+  {
+   "name": "Flutter, 6 to 200 Hz, RMS",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of wf, result w:flutterRms"
+   ]
+  },
+  {
+   "name": "Frequency, first",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of trend, result hz:first"
+   ]
+  },
+  {
+   "name": "Frequency, highest",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of trend, result hz:max"
+   ]
+  },
+  {
+   "name": "Frequency, last",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of trend, result hz:last"
+   ]
+  },
+  {
+   "name": "Frequency, lowest",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of trend, result hz:min"
+   ]
+  },
+  {
+   "name": "Frequency, mean",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of trend, result hz:mean"
+   ]
+  },
+  {
+   "name": "Frequency, standard deviation",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of trend, result hz:sd"
+   ]
+  },
+  {
+   "name": "Frequency, the mean",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of trend, result hz"
+   ]
+  },
+  {
+   "name": "Gain margin, above the band",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of fr, result gmHigh"
+   ]
+  },
+  {
+   "name": "Gain margin, below the band",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of fr, result gmLow"
+   ]
+  },
+  {
+   "name": "Group delay at 20 Hz",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of fr, result gd20"
+   ]
+  },
+  {
+   "name": "Group delay, its spread",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, result groupDelayVariation"
+   ]
+  },
+  {
+   "name": "Half-power band, high end",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of maxout, result halfPower"
+   ]
+  },
+  {
+   "name": "Half-power band, low end",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of maxout, result halfPowerLo"
+   ]
+  },
+  {
+   "name": "Harmonic 2, its change between modulator profiles",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of lowlevel, result whose:h2",
+    "the presentation of lowlevel, result whose:h3"
+   ]
+  },
+  {
+   "name": "Harmonic 2, the lowest level",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of lowlevel, result h2:-60",
+    "the presentation of lowlevel, result h3:-60"
+   ]
+  },
+  {
+   "name": "Harmonics H2 to H5",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of gen, result thdGroup"
+   ]
+  },
+  {
+   "name": "Headroom: where a noise sequence's ringing clips",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of oob, result headroomClip:mls"
+   ]
+  },
+  {
+   "name": "Headroom: where a square wave's ringing clips",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of oob, result headroomClip:square"
+   ]
+  },
+  {
+   "name": "Hum, every mains line, C-weighted",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of noise, result hum"
+   ]
+  },
+  {
+   "name": "Hum, every mains line, ITU-R 468",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of noise, result hum"
+   ]
+  },
+  {
+   "name": "Hum, every mains line, unweighted",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of noise, result hum"
+   ]
+  },
+  {
+   "name": "IMD at the last step",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, result last"
+   ]
+  },
+  {
+   "name": "IMD, CCIF",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, result imd"
+   ]
+  },
+  {
+   "name": "IMD, DIM30",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, result imd"
+   ]
+  },
+  {
+   "name": "IMD, DIN",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, result imd"
+   ]
+  },
+  {
+   "name": "IMD, SMPTE",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, result imd"
+   ]
+  },
+  {
+   "name": "Idle tones, the strongest line",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of lowlevel, result idleSpectrum:slow"
+   ]
+  },
+  {
+   "name": "Image products, the worst tone",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of oob, result images"
+   ]
+  },
+  {
+   "name": "Inductance at 1 kHz",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imp, result x1k"
+   ]
+  },
+  {
+   "name": "Input impedance at 1 kHz",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of zout, result z1k",
+    "the presentation of zout, result zHi",
+    "the presentation of zout, result zLo"
+   ]
+  },
+  {
+   "name": "Inside the ±0.1 dB limit, high end",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of fr, result withinHi"
+   ]
+  },
+  {
+   "name": "Inside the ±0.1 dB limit, low end",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of fr, result withinLo"
+   ]
+  },
+  {
+   "name": "Into a loudspeaker, highest",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of zout, result speakerMax"
+   ]
+  },
+  {
+   "name": "Into a loudspeaker, lowest",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of zout, result speakerMin"
+   ]
+  },
+  {
+   "name": "Into a loudspeaker, span",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of zout, result speaker"
+   ]
+  },
+  {
+   "name": "Its control, the largest line beside the tone",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of jtest, result jtestControl"
+   ]
+  },
+  {
+   "name": "J-test, the largest line beside the tone",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of jtest, result jtest"
+   ]
+  },
+  {
+   "name": "L over R at 1 kHz",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of fr, result lOverR1k"
+   ]
+  },
+  {
+   "name": "L over R, largest",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of fr, result lOverRMax"
+   ]
+  },
+  {
+   "name": "Level change at 1 kHz",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of zout, result change1k"
+   ]
+  },
+  {
+   "name": "Loop gain at 1 kHz",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of fr, result loop1k"
+   ]
+  },
+  {
+   "name": "Low corner, from the tilt",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of wave, result corner"
+   ]
+  },
+  {
+   "name": "Low-level noise modulation, the largest change",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of nmod, result noiseModLow"
+   ]
+  },
+  {
+   "name": "Low-level tone, its level",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of lowlevel, result lowtoneDbfs"
+   ]
+  },
+  {
+   "name": "Low-level tone, its level at the output",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of lowlevel, result lowtone"
+   ]
+  },
+  {
+   "name": "Low-level tone, its shape against the codes",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of lowlevel, result lowtoneShape"
+   ]
+  },
+  {
+   "name": "Mains hum, against the full-level output",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of noise, result powerLineReL2"
+   ]
+  },
+  {
+   "name": "Mechanical Q, Qms",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imp, result qms"
+   ]
+  },
+  {
+   "name": "Modulation distortion, 41 Hz and 7.993 kHz",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, result modDist"
+   ]
+  },
+  {
+   "name": "Modulation distortion, the analyzer's own",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, result modDistAnalyzer"
+   ]
+  },
+  {
+   "name": "Moving mass, Mms",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imp, result mms"
+   ]
+  },
+  {
+   "name": "Multitone, the worst gap",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, result multitoneGapWorst"
+   ]
+  },
+  {
+   "name": "Noise above the band, 20 kHz to 50 kHz",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of oob, result ultra20to50k",
+    "the presentation of oob, result ultraReach",
+    "the presentation of oob, result ultra40to100k"
+   ]
+  },
+  {
+   "name": "Noise less the hum, C-weighted",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of noise, result hiss"
+   ]
+  },
+  {
+   "name": "Noise less the hum, ITU-R 468",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of noise, result hiss"
+   ]
+  },
+  {
+   "name": "Noise less the hum, unweighted",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of noise, result hiss"
+   ]
+  },
+  {
+   "name": "Noise modulation, largest",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of tvl, result noiseMod"
+   ]
+  },
+  {
+   "name": "Noise power ratio, worst notch",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, result npr"
+   ]
+  },
+  {
+   "name": "Noise, 10 Hz to 21 kHz, unweighted",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of noise, result band:wide",
+    "the presentation of noise, result band:audio"
+   ]
+  },
+  {
+   "name": "Noise, 400 Hz to 20 kHz, clear of the hum, unweighted",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of noise, result band:noHum"
+   ]
+  },
+  {
+   "name": "Noise, A-weighted, RMS",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of noise, result a"
+   ]
+  },
+  {
+   "name": "Noise, C-weighted, RMS",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of noise, result c",
+    "the presentation of noise, result noise"
+   ]
+  },
+  {
+   "name": "Noise, ITU-R 468, RMS",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of noise, result itu468",
+    "the presentation of noise, result rms"
+   ]
+  },
+  {
+   "name": "Noise, ITU-R 468, quasi-peak",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of noise, result noise"
+   ]
+  },
+  {
+   "name": "Noise, ITU-R 468, quasi-peak, highest block",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of noise, result qpOther"
+   ]
+  },
+  {
+   "name": "Noise, at the analyzer's inputs",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of gen, result noiseLevel",
+    "the presentation of thd, result noiseLevel"
+   ]
+  },
+  {
+   "name": "Noise, unweighted, RMS",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of noise, result noise",
+    "the presentation of noise, result unweighted"
+   ]
+  },
+  {
+   "name": "Noise, with nothing playing",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, result noiseOff"
+   ]
+  },
+  {
+   "name": "Noise, with the tones playing",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, result noiseWith"
+   ]
+  },
+  {
+   "name": "Output 3 dB over the maximum usable level",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of oob, result overloadLevel"
+   ]
+  },
+  {
+   "name": "Output at 0 dB SA-CD",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of dac, result sacdV"
+   ]
+  },
+  {
+   "name": "Output at 1 % THD+N",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of tvl, result outAt1",
+    "the presentation of tvl, result outAt10",
+    "the presentation of tvl, result outAt3"
+   ]
+  },
+  {
+   "name": "Output at the highest usable level",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of dac, result #l2dsd"
+   ]
+  },
+  {
+   "name": "Output impedance at 1 kHz",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of zout, result z1k",
+    "the presentation of zout, result zHi",
+    "the presentation of zout, result zLo"
+   ]
+  },
+  {
+   "name": "Output impedance, largest",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of zout, result worst"
+   ]
+  },
+  {
+   "name": "Pass-band ripple, peak to peak",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of oob, result ripple"
+   ]
+  },
+  {
+   "name": "Peaking at the closest point",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of fr, result peaking"
+   ]
+  },
+  {
+   "name": "Phase at 1 kHz",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imp, result phase1k",
+    "the presentation of fr, result phase20",
+    "the presentation of fr, result phase20k"
+   ]
+  },
+  {
+   "name": "Phase less a straight line, largest",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, result phaseLinearity"
+   ]
+  },
+  {
+   "name": "Phase margin, above the band",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of fr, result pmHigh"
+   ]
+  },
+  {
+   "name": "Phase margin, below the band",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of fr, result pmLow"
+   ]
+  },
+  {
+   "name": "Phase, first step",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of tvf, result phaseFirst"
+   ]
+  },
+  {
+   "name": "Phase, last step",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of tvf, result phaseLast"
+   ]
+  },
+  {
+   "name": "Power bandwidth, high end",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of maxout, result powerBw"
+   ]
+  },
+  {
+   "name": "Power bandwidth, low end",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of maxout, result powerBwLo"
+   ]
+  },
+  {
+   "name": "Products, 18 and 20 kHz",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, result pairProducts:hf",
+    "the presentation of imd, result pairProducts:19-20k",
+    "the presentation of imd, result pairProducts:mod"
+   ]
+  },
+  {
+   "name": "Resonance, fs",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imp, result fs"
+   ]
+  },
+  {
+   "name": "Response across the tones, highest",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, result flatMax"
+   ]
+  },
+  {
+   "name": "Response across the tones, lowest",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, result flatMin"
+   ]
+  },
+  {
+   "name": "Response against 1 kHz, highest",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of fr, result flatMax"
+   ]
+  },
+  {
+   "name": "Response against 1 kHz, lowest",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of fr, result flatMin"
+   ]
+  },
+  {
+   "name": "Response, largest departure from 997 Hz",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of tvf, result responseDeparture"
+   ]
+  },
+  {
+   "name": "Rise time, 10 to 90 %",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of wave, result rise"
+   ]
+  },
+  {
+   "name": "Second order, d2",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, result d2"
+   ]
+  },
+  {
+   "name": "Settling to 1 %",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of wave, result settle"
+   ]
+  },
+  {
+   "name": "Sidebands as jitter, the largest",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of jtest, result jitter"
+   ]
+  },
+  {
+   "name": "Signal modulation noise, the loudest band",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of nmod, result sigModNoise"
+   ]
+  },
+  {
+   "name": "Skirt as jitter, RMS, the high tone",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of jtest, result jitterSkirt:hi:20000"
+   ]
+  },
+  {
+   "name": "Skirt as jitter, RMS, the middle tone",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of jtest, result jitterSkirt:mid:10000"
+   ]
+  },
+  {
+   "name": "Spread over the blocks, one standard deviation",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of noise, result blocksSd"
+   ]
+  },
+  {
+   "name": "Spread over the repeats",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of thd, result repeatSpread"
+   ]
+  },
+  {
+   "name": "Staircase, the largest step error",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of lowlevel, result staircaseWorstError"
+   ]
+  },
+  {
+   "name": "Staircase, the smallest rise",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of lowlevel, result staircaseSmallestStep"
+   ]
+  },
+  {
+   "name": "Standard deviation over the repeats",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of thd, result repeatSd"
+   ]
+  },
+  {
+   "name": "Steady noise, the change it shows alone",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of nmod, result noiseModLowExpected"
+   ]
+  },
+  {
+   "name": "Step response, overshoot",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of fr, result stepOvershoot"
+   ]
+  },
+  {
+   "name": "Step response, rise time",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of fr, result stepRise"
+   ]
+  },
+  {
+   "name": "Step response, sag",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of fr, result stepSag"
+   ]
+  },
+  {
+   "name": "Stop-band attenuation, the least",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of oob, result stopAtten:1"
+   ]
+  },
+  {
+   "name": "TD+N, multitone",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, result imd"
+   ]
+  },
+  {
+   "name": "THD+N as a level, at the analyzer's inputs",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of gen, result thdnLevel",
+    "the presentation of thd, result thdnLevel"
+   ]
+  },
+  {
+   "name": "The DAC's own noise, at digital zero",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of noise, result ownNoise:zero"
+   ]
+  },
+  {
+   "name": "The DAC's own noise, with a tone against idle",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of noise, result ownNoiseModulation"
+   ]
+  },
+  {
+   "name": "The DAC's own noise, with the −60 dBFS tone",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of noise, result ownNoise:t60"
+   ]
+  },
+  {
+   "name": "The analyzer's resting level, taken off",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of pop, result rest"
+   ]
+  },
+  {
+   "name": "The stimulus's own flat at the peaks",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of wave, result stim:flatPct"
+   ]
+  },
+  {
+   "name": "The stream's own, 20 kHz to 50 kHz",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of oob, result ultra20to50kSent",
+    "the presentation of oob, result ultraReachSent",
+    "the presentation of oob, result ultra40to100kSent"
+   ]
+  },
+  {
+   "name": "The window: Hann",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of gen, result window"
+   ]
+  },
+  {
+   "name": "Third order, d3",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, result d3"
+   ]
+  },
+  {
+   "name": "Tone on an offset, its level's spread",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of lowlevel, result offsetToneSpread"
+   ]
+  },
+  {
+   "name": "Tone on an offset, the noise's spread",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of lowlevel, result offsetNoiseSpread"
+   ]
+  },
+  {
+   "name": "Tones that came through, of 15",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of cmrr, result counted"
+   ]
+  },
+  {
+   "name": "Total Q, Qts",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imp, result qts"
+   ]
+  },
+  {
+   "name": "True peak, between the samples",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of gen, result truePeak"
+   ]
+  },
+  {
+   "name": "Truncation, the strongest line",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of lowlevel, result truncWorst"
+   ]
+  },
+  {
+   "name": "Unweighted, RMS",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of wf, result w:unweightedRms"
+   ]
+  },
+  {
+   "name": "Unweighted, peak (2σ)",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of wf, result unweighted"
+   ]
+  },
+  {
+   "name": "Weighted, RMS",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of wf, result w:weightedRms"
+   ]
+  },
+  {
+   "name": "Weighted, average",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of wf, result w:weightedAvg"
+   ]
+  },
+  {
+   "name": "Weighted, peak (2σ)",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of wf, result w:weightedPeak"
+   ]
+  },
+  {
+   "name": "Wideband level, at the analyzer's inputs",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of gen, result rmsWide",
+    "the presentation of thd, result rmsWide"
+   ]
+  },
+  {
+   "name": "Worst IMD, CCIF",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, result worst"
+   ]
+  },
+  {
+   "name": "Worst IMD, SMPTE",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imd, result worst"
+   ]
+  },
+  {
+   "name": "Wow & flutter, IEC/DIN",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of wf, result reading"
+   ]
+  },
+  {
+   "name": "Wow, 0.5 to 6 Hz, RMS",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of wf, result w:wowRms"
+   ]
+  },
+  {
+   "name": "Zmax over Re, r0",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imp, result r0"
+   ]
+  },
+  {
+   "name": "f1, below fs",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imp, result f1"
+   ]
+  },
+  {
+   "name": "f2, above fs",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imp, result f2"
+   ]
+  },
+  {
+   "name": "|Z| at 1 kHz",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imp, result z1k",
+    "the presentation of imp, result z20",
+    "the presentation of imp, result z20k"
+   ]
+  },
+  {
+   "name": "|Z| at resonance, Zmax",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imp, result zmax"
+   ]
+  },
+  {
+   "name": "|Z|, highest",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imp, result zMax"
+   ]
+  },
+  {
+   "name": "|Z|, lowest",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of imp, result zMin"
+   ]
+  },
+  {
+   "name": "±1 dB, high end",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of fr, result hi1"
+   ]
+  },
+  {
+   "name": "±1 dB, low end",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of fr, result lo1"
+   ]
+  },
+  {
+   "name": "Crosstalk above the floor",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the window, project x, page xtalk"
+   ]
+  },
+  {
+   "name": "Clock per block",
+   "kind": "graph",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the window, project d, page session",
+    "the window, project d, page recipes",
+    "the window, project d, page analyzer"
+   ]
+  },
+  {
+   "name": "Crosstalk against frequency",
+   "kind": "graph",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the window, project x, page xtalk"
+   ]
+  },
+  {
+   "name": "Gain",
+   "kind": "graph",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the window, project x, page fr"
+   ]
+  },
+  {
+   "name": "Gain over time",
+   "kind": "graph",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the window, project d, page trend",
+    "the window, project d, page gen"
+   ]
+  },
+  {
+   "name": "Graph",
+   "kind": "graph",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the window, project a, page session",
+    "the window, project a, page recipes",
+    "the window, project a, page analyzer"
+   ]
+  },
+  {
+   "name": "Level against time",
+   "kind": "graph",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the window, project x, page trend"
+   ]
+  },
+  {
+   "name": "Output impedance",
+   "kind": "graph",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the window, project x, page zout"
+   ]
+  },
+  {
+   "name": "Spectrum",
+   "kind": "graph",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the window, project e, page session",
+    "the window, project e, page recipes",
+    "the window, project e, page analyzer"
+   ]
+  },
+  {
+   "name": "Square wave, one period",
+   "kind": "graph",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the window, project x, page wave"
+   ]
+  },
+  {
+   "name": "THD+N and THD against output power",
+   "kind": "graph",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the window, project x, page tvl"
+   ]
+  },
+  {
+   "name": "Gain and phase",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the window, project d, page thd"
+   ]
+  },
+  {
+   "name": "Residual levels",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the window, project d, page thd"
+   ]
+  },
+  {
+   "name": "SINAD and ENOB",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the window, project d, page thd"
+   ]
+  },
+  {
+   "name": "Wideband level",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the window, project d, page thd"
+   ]
+  },
+  {
+   "name": "Waterfall",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the window, project e, page fr",
+    "the window, project x, page fr"
+   ]
+  },
+  {
+   "name": "Even, odd and group",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the window, project d, page thd"
+   ]
   }
  ],
  "knownRetired": {
@@ -15732,11 +21550,15 @@
   "setting|Trigger level|says level without whose"
  ],
  "undecidedMost": {
-  "choice": 476,
+  "check": 44,
+  "choice": 472,
   "column": 22,
+  "graph": 10,
   "menu": 3,
   "page": 15,
   "panel": 56,
-  "setting": 262
+  "result": 291,
+  "setting": 260,
+  "view": 48
  }
 }
