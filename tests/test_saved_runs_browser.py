@@ -135,7 +135,7 @@ def test_a_failed_analysis_again_is_labelled_as_the_earlier_analysis_and_its_set
     monkeypatch.setitem(E.ANALYSE, "thd", lambda raw, s: (_ for _ in ()).throw(ValueError("no tone in the band")))
     got = browser.run(srv.url + "/", 1440, 900, READY, [{"eval": _async(FAILED)}])[0]
     assert got["failed"] and "no tone in the band" in got["failed"] and "the earlier analysis is shown, without the last change" in got["failed"], got
-    assert not got["on"] and "analysed again before the last change" in got["run"] and got["tag"] == "Not applied", got
+    assert not got["on"] and "recalculated before the last change" in got["run"] and got["tag"] == "Not applied", got
 
 
 # runs switched from the window while each answer of the page is held by the test: the page samples the moment between
