@@ -889,7 +889,7 @@ STOPS_WANTED = {"wa": ("zout", "cmrr"), "wc": ("characterisation",), "wd": ("cha
 # job: see words_guard.js) and a run's results asked for and not yet come (the window's request held, tests/settle.js).
 # The raw capture's words are held in the window's state, never by a read: a run's spectra once read are kept.
 RESULTS_READ = "a run's results being read"
-RAW_READ = "a DAC tone's spectrum while its raw capture is read"
+RAW_READ = "the words drawn while a DAC tone's raw capture is read (the read set by hand)"
 
 
 def _loading_read(b, url: str, runs: dict, sizes) -> list:
@@ -959,7 +959,8 @@ DSD_PAGES = ("dac", "thd", "tvf", "tvl", "noise", "imd", "oob", "lowlevel")
 def test_the_words_guard_over_every_page_state_and_source(tmp_path, kind):
     got = guard_collect(tmp_path, kind)
     # (every measurement page read with a run of it on show, where the project's kind reads that page)
-    shown = {g["page"] for g in got if g["project"] == "the project" and g.get("texts") and not g["state"].startswith(("no run", "a stop", "the ", "a recipe"))}
+    shown = {g["page"] for g in got if g["project"] == "the project" and g.get("texts") and not g["state"].startswith(("no run", "a stop", "the ", "a recipe"))
+             and g["state"] not in (RESULTS_READ, RAW_READ)}       # (a page is never covered by its loading states alone)
     want = {"thd", "tvf", "tvl", "xtalk", "noise", "imd", "trend"} | ({"dac", "nmod", "oob", "lowlevel", "jtest", "pop", "wf"} if kind != "an"
                                                                        else {"fr", "zout", "imp", "cmrr", "wave", "maxout", "pop", "gen", "wf"})
     assert want <= shown, sorted(want - shown)

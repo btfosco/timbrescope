@@ -136,17 +136,24 @@ window.GUARD = async function (plan) {
     resultsread: async (got, st) => {
       if (!window.__hold) { got.missing.push('no way to hold the window’s request for the results'); return; }
       window.__hold(new RegExp('/api/v1/results/' + st.page + '(\\?|$)'));
+      let let_go = 0;
       try {
         await QA.api('POST', '/api/v1/runs/' + st.other + '/open', {});
         if (!(await until(() => /being read/.test(document.body.innerText), 8000))) got.missing.push('the run ' + st.other + ' was never said to be being read');
+        // (the hold caught the window's request for the results: else the words read were not the ones while it waits)
+        if (!(await until(() => window.__settleState().held > 0, 8000))) got.missing.push('no request for the results was held');
         await frame();
         gather(got); atSizes(got, 'its results being read');
         got.visible = document.body.innerText;
-      } finally { window.__release(); }
-      await until(() => QA.S.results[st.page] && QA.S.results[st.page].runId === st.other, 20000); await frame();
+      } finally { let_go = window.__release(); }
+      // (and let go, it went through: the run's results arrived)
+      if (!let_go) got.missing.push('nothing was let go');
+      if (!(await until(() => QA.S.results[st.page] && QA.S.results[st.page].runId === st.other, 20000))) got.missing.push('the results held never arrived once let go');
+      await frame();
     },
-    // a DAC tone's spectrum while its raw capture is read: the window's state says that read is at work for the run on
-    // show (as asJob says a job), the graph drawn so, then put back. What the run kept is drawn meanwhile, and said so
+    // the words drawn while a DAC tone's raw capture is read: the window's state is SET to say that read is at work for
+    // the run on show (as asJob says a job), the graph drawn so, then put back. It checks those words only, never that
+    // the program starts the read (a start that broke would not be seen here)
     rawread: async (got, st) => {
       const b = $('#graph [data-act="present-view"][data-v="spectrum"], #graph [data-act="dac-view"][data-v="spectrum"]');
       if (b && !b.classList.contains('on')) { await click(b); await until(() => { const x = $('#graph [data-v="spectrum"].on'); return !b.isConnected || x; }, 5000); }
