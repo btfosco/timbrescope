@@ -348,14 +348,14 @@ def main(argv=None) -> int:
         code = subprocess.run(cmd, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT).returncode
     outcomes = CK.read_outcomes(out / "suite" / "outcomes.tsv")
     c = CK.count(outcomes)
-    bad = sorted(k for k, v in outcomes.items() if v in ("failed", "error", "xpassed"))
+    bad = sorted(k for k, v in outcomes.items() if v in ("failed", "error", "xpassed", "incomplete"))
     finished = (out / "suite" / "finished").exists()
     ok = code == 0 and finished and not bad
     for b in bad[:20]:
         print(f"  - failed: {b}")
     if not finished or (code != 0 and not bad):
         print(f"  - the run ended with exit {code}{'' if finished else ' and did not finish'} (log: {out / 'suite.log'})")
-    print(f"AFFECTED {'PASSED' if ok else 'FAILED'}: {c['passed']} passed, {c['failed'] + c['error'] + c['xpassed']} failed, "
+    print(f"AFFECTED {'PASSED' if ok else 'FAILED'}: {c['passed']} passed, {c['failed'] + c['error'] + c['xpassed'] + c['incomplete']} failed, "
           f"{c['skipped'] + c['xfailed']} skipped; {len(got['files'])} test files; {time.monotonic() - t0:.0f} s"
           + (f" (expected {cost})" if cost else "") + advise)
     return 0 if ok else 1

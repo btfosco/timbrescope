@@ -1,0 +1,11 @@
+# The tests scripts/check.py expects to be skipped or to fail as expected (xfail) on this suite: any other skip or
+# xfail fails the release check, naming it (a missing browser, a missing compiler, a fixture gone: a skip that would
+# otherwise pass in silence). One test id a line; a line starting with # is a note. Change it with the suite.
+tests/test_fix_dac-capture_headline_top_of_range.py::test_a_4_or_5_v_dac_headline_tone_has_a_limiting_figure_for_every_harmonic[4.0]
+tests/test_fix_dac-capture_headline_top_of_range.py::test_a_4_or_5_v_dac_headline_tone_has_a_limiting_figure_for_every_harmonic[5.0]
+tests/test_present_dacpages.py::test_a_stream_that_broke_is_said_once_and_counted_alike_everywhere[dx_jtest_drop2]
+tests/test_present_dacpages.py::test_a_stream_that_broke_is_said_once_and_counted_alike_everywhere[dx_jtest_drop]
+tests/test_present_dacpages.py::test_a_stream_that_broke_is_said_once_and_counted_alike_everywhere[dx_lowlevel_drop2]
+tests/test_present_dacpages.py::test_a_stream_that_broke_is_said_once_and_counted_alike_everywhere[dx_lowlevel_drop]
+tests/test_present_dacpages.py::test_a_stream_that_broke_is_said_once_and_counted_alike_everywhere[dx_nmod_drop]
+tests/test_reanalyse.py::test_kept_captures_from_the_bench_analyse_again_to_their_kept_figures
