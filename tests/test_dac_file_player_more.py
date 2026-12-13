@@ -516,7 +516,7 @@ def test_the_dac_pages_steps_follow_who_plays_the_files():
     import json
     root = Path(__file__).resolve().parents[1]
     steps = " ".join(json.loads((root / "app" / "ui" / "help.json").read_text(encoding="utf-8"))["guides"]["dac"]["steps"])
-    assert "plays each one itself" in steps and "I play them" in steps
+    assert "plays each one itself" in steps and "Playback mode at Manual" in steps
 
 
 # ---- round two -------------------------------------------------------------------------------------------------------

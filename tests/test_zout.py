@@ -194,9 +194,9 @@ def test_a_list_of_measurements_run_as_one_job_leaves_output_impedance_out(ctl):
     ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="test")
     with pytest.raises(ApiError):                              # a list is needed: there is nothing ticked to fall back on
         ctl.run_sequence()
-    with pytest.raises(ApiError) as e:                         # it stops for a load swap: on its own, or a recipe's step
+    with pytest.raises(ApiError) as e:                         # it stops for a load swap: on its own, or a saved test sequence's step
         ctl.run_sequence(["thd", "zout"])
-    assert e.value.code == "not_in_sequence" and "recipe" in str(e.value)
+    assert e.value.code == "not_in_sequence" and "saved test sequence" in str(e.value)
     job = ctl.run_sequence(["thd", "noise"])
     assert job["measurements"] == ["thd", "noise"]
     ctl.cancel_job(job["id"])

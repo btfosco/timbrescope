@@ -3428,7 +3428,7 @@ class Controller:
         bad = [m for m in ms if m not in ST.SEQUENCED]
         if bad:
             why = "stops for a load swap" if bad[0] == "zout" else "stops for a rewiring" if bad[0] == "cmrr" else "needs the impedance jig"
-            raise ApiError(400, "not_in_sequence", f"{ST.TITLES.get(bad[0], bad[0])} {why}: run it on its own" + (", or as a step of a sequence." if bad[0] != "imp" else "."))
+            raise ApiError(400, "not_in_sequence", f"{ST.TITLES.get(bad[0], bad[0])} {why}: run it on its own" + (", or as a step of a saved test sequence." if bad[0] != "imp" else "."))
         return self._start_job("sequence", ms, show)
 
     def _start_job(self, kind: str, ms: List[str], show: Optional[bool] = None) -> dict:

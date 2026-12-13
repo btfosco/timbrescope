@@ -310,7 +310,7 @@ def test_noise_snr_rows_name_their_reference_and_runs_against_different_ones_are
         assert recs[0]["results"]["snrRef"] == 6.0
         labels = [row[0] for row in RD.readings_rows("noise", recs[0]["results"])]
         assert "SNR against 6 dBV" in labels and "SNR" not in labels
-        assert "SNR against,6 dBV" in c.run_csv(ids[0], analysis="measured").splitlines()
+        assert "SNR reference level,6 dBV" in c.run_csv(ids[0], analysis="measured").splitlines()
         t = CP.table("noise", recs)
         snr = {r["reading"]: r for r in t["rows"] if r["reading"].startswith("SNR against")}
         assert set(snr) == {"SNR against 6 dBV", "SNR against 0 dBV"}                 # two readings, each its own run's

@@ -87,7 +87,7 @@ def test_with_a_dac_source_a_part_that_plays_is_refused_before_its_confirmation_
         assert e.value.status == 409 and e.value.code == "dac_source_set", kw
         assert ctl.job is None and not ctl.qa.armed
     sheet = ctl.characterisation()["sheet"]
-    assert sheet["playsBlocked"] and "Test files" in sheet["playsBlocked"]
+    assert sheet["playsBlocked"] and "File playback" in sheet["playsBlocked"]
     # the parts that play nothing still may: the shorted inputs' noise
     j = _through(ctl, ctl.characterise(by="test", steps=["shorted"], confirm=_confirm(ctl)))
     assert j["state"] == "done", j

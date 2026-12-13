@@ -207,16 +207,17 @@ CASES = [("thd", "Hann", 1234.567, 3e-7), ("thd", "Blackman-Harris", 1234.567, 3
 
 # sha256 of each case's whole result (graph included), worked out by the code before the speed work (the review's
 # commit), and THD+N on the left (Level & distortion) as a figure to read beside it when a digest differs. A
-# deliberate change to a reading changes these with it, and says so in docs/changes.md
+# deliberate change to a reading changes these with it, and says so in docs/changes.md. The five cases off a bin moved
+# in 0.23.0 by words alone: their check's "Round to the FFT" became "Round to FFT bin" (the terminology, part 1)
 GOLDEN = {
-    "thd Hann 1234.57": ("ee14c56efb6c4ecd66f1b98174377fdc95cbb3b0aa08dda739220529dda25231", -99.489),
-    "thd Blackman-Harris 1234.57": ("5f02ee755110cd182b625f09713055f905fcf9dcae834a3239dfe97dae1005ee", -99.489),
+    "thd Hann 1234.57": ("9babc1840b758dc5611de5e08bce7512bf94db70d69cf9836d5401b46b7625aa", -99.489),
+    "thd Blackman-Harris 1234.57": ("aff45db0b1e4de06e94bf3ad1b408a93c5e02da1134416f53fac03b3ee4858fd", -99.489),
     "thd Flat top 997.3": ("2518c39516993043e7fec470ce337cfa85f76af16ea3192563d463be961bb54f", None),
     "thd Kaiser 14 1000.49": ("190692fb14f055025ba5a076e7849188e2cdf1ac9537aaed17b6029a346ab1ab", -99.484),
-    "thd Equiripple 1234.57": ("9aecaa5ec36eef356798ca31e3652ee81d98f744ec2fbcf593e481dc8e66ddf6", -99.488),
-    "thd Kaiser 7 1234.57": ("e79aab860b05e6b35ba380f2905cd3a383dae2db0144589188d02c09d8f5cb12", -99.489),
+    "thd Equiripple 1234.57": ("0ddb0e8c32236a6bec446e827ebdd18d1fd5238d6e740063f22bd385373e653a", -99.488),
+    "thd Kaiser 7 1234.57": ("9328d308dfb8d6bce34512245fe791c57f0ef4cfc2a225c5b9ef47a747722164", -99.489),
     "thd Equiripple 997.3 pure": ("aa3dcc60cd7baa5d41bbbf97ab80cb52a5449dc59059784e8dc5f2b908171bac", -116.017),
-    "thd Kaiser 14 1234.57 pure": ("36b29621240ee9c1655ab9d9b65df216dc9ba5c3713ede1e25cbc2e976af773f", -116.019),
+    "thd Kaiser 14 1234.57 pure": ("715ebd973ca9b7642b582d51e83304795482ba6604923e37a273c9493435c858", -116.019),
     "noise Hann": ("3bd8d3914b410f8b138baeed009dbdec096627ca0f8d5da755137c8b33ae82ca", None),
     "noise Equiripple": ("fe1cb586c8973cff956d70c1f4dd1b42d24553b0363de5fcca56b9540f0d9147", None),
 }
