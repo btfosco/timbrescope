@@ -352,7 +352,7 @@ def test_limits_on_readings_and_limit_curves_move_the_stamps_of_what_they_grade(
 
 
 def test_a_rule_grades_only_the_channels_that_played(tmp_path):
-    # Channels that play = Left: the right input holds only the floor, and a rule set for both channels grades L alone
+    # Generator channels = Left: the right input holds only the floor, and a rule set for both channels grades L alone
     # (as the measurement's own verdict does) rather than failing the run on R's -150 dB 'gain'
     c = controller(tmp_path)
     c.patch_settings({"path": {"chan": "Left"}})
@@ -367,7 +367,7 @@ def test_a_rule_grades_only_the_channels_that_played(tmp_path):
 
 
 def test_a_rule_on_a_figure_of_the_whole_run_is_graded_whichever_channel_played():
-    # Channels that play = Right: a trend's count of readings and its length are the run's, kept under L with nothing
+    # Generator channels = Right: a trend's count of readings and its length are the run's, kept under L with nothing
     # under R; a rule on them is graded (and fails a bound the run breaks), while the balance R−L, which needs L, is not
     res = {"channelsPlayed": "R", "points": 19, "duration": 3.07, "channels": {"R": {}},
            "balance": {"first": 0.5, "last": 0.6, "worst": 0.7, "at": 1.0}}

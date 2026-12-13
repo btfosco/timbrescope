@@ -243,7 +243,7 @@
     [/ \(a clean clock's σ here: (about [^()]*)\)/g, "; a clean clock's σ here: $1"],     // (a bracket less deep: a run kept before it was said so)
     [/\bANSI S3\.22's criteria\b/g, (m, at) => (at === 0 ? 'The' : 'the') + ' criteria of ANSI S3.22'],     // (as the run stores it: said so where shown)
     [/\b20-30k\b/g, '20 Hz – 30 kHz'], [/\b20-80k\b/g, '20 Hz – 80 kHz'], [/\b22-22k\b/g, '22 Hz – 22 kHz'], [/\b10-24k\b/g, '10 Hz – 24 kHz'],
-    [/\bthe At most you set, -?/g, (m) => 'the level you set under At most, ' + (/-$/.test(m) ? '−' : '')], [/\bwith the At most you set at -?/g, (m) => 'with the level under At most at ' + (/-$/.test(m) ? '−' : '')],
+    [/\bthe At most you set, -?/g, (m) => 'the level you set under Stop generator level, ' + (/-$/.test(m) ? '−' : '')], [/\bwith the At most you set at -?/g, (m) => 'with the level under Stop generator level at ' + (/-$/.test(m) ? '−' : '')],
     [/(^|[\s(])-(\d+(?:\.\d+)?[ \u00a0](?:dB|dBV|dBu|dBFS|V|mV|Hz|kHz|%)\b)/g, '$1−$2'],
     [/\bhave pilots or a block check that could not tell\b/g, 'could not be told either way by their timing tones or block check'],
     // (the standard's maximum input level, as the check page names it, before its code is taken off)
@@ -1107,12 +1107,12 @@
   // the DAC check page with no run on show: the DAC as set now, the same rows, and what the state says of it
   P.dacSetNow = () => {
     const files = ((QA.S.server.settings || {}).dac || {}).source === 'Test files', dsd = ((QA.S.server.settings || {}).dac || {}).format === 'DSD';
-    const keys = [['device', 'source', 'Signal from']].concat(files ? [['device', 'player', 'Who plays the files']] : [['device', 'device', 'Device'], ['device', 'about', 'About it']],
+    const keys = [['device', 'source', 'Signal source']].concat(files ? [['device', 'player', 'Playback mode']] : [['device', 'device', 'Device'], ['device', 'about', 'About it']],
       [['device', 'format', 'Format'], ['device', 'held', 'Playback device'],
       ['device', 'reported', 'Format the device reported'], ['device', dsd ? 'hinow' : 'l1now', dsd ? 'Highest usable level, for later runs' : 'Maximum usable level, for later runs'],
       ['device', 'l2now', 'Output there, for later runs'], ['device', 'gainnow', 'Gain, for later runs'], ['device', 'clocknow', 'Clock offset, as last checked'],
       ['said', 'shownRate', 'The rate its display shows'], ['said', 'shownFormat', 'PCM or DSD, as it shows'],
-      ['said', 'volume', 'Its volume setting'], ['said', 'fullScaleV', 'The maker’s full-scale output'], ['said', 'shows', 'Filter or mode selected'],
+      ['said', 'volume', 'Its volume setting'], ['said', 'fullScaleV', 'Rated full-scale output'], ['said', 'shows', 'Filter or mode selected'],
       ['said', 'output', 'Output used'], ['said', 'control', 'Its volume control'], ['said', 'supply', 'Power supply'], ['said', 'mainsV', 'Mains voltage'],
       ['said', 'computer', 'The computer'], ['said', 'warmupMin', 'Warm-up'], ['said', 'temperatureC', 'Room temperature'], ['said', 'emphasis', 'Its de-emphasis']]);
     const tr = (k) => { const now = setNow(k[1]); return now.t === null && !now.why ? '' : `<tr><th scope="row" class="what">${esc(k[2])}</th><td class="w">${now.t !== null ? escNb(now.t) : dash(now)}</td></tr>`; };

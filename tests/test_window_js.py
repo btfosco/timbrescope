@@ -136,7 +136,7 @@ def test_a_draft_with_an_empty_unit_is_sent_without_it_and_a_level_that_can_t_be
 
 def test_the_creator_shows_what_a_step_that_sets_its_own_level_plays_beside_it(app):
     """Final pass, the levels check: a step that sets its own level plays it alone, flat and from the analyzer (the
-    page's Also at these levels, Generator shaped by and an outside source don't come with it). The creator showed those
+    page's Nested sweep levels, Generator EQ and an outside source don't come with it). The creator showed those
     settings as the page's; for such a step it shows them as played, tagged With its level, and one the step sets
     itself as Set here; a step that leaves its level to the page keeps the page's."""
     c, ctl, tmp = app
@@ -2153,14 +2153,14 @@ def test_the_maximum_against_frequency_graph_words_each_point_by_its_bound(app):
 
 
 def test_the_wow_and_flutter_quote_it_as_hint_follows_the_peak_and_the_average(app):
-    """The hint under Quote it as said 'the two-sigma peak' whatever Peak read as chose, and 'Weighted, RMS.' for NAB and
+    """The hint under Weighting standard said 'the two-sigma peak' whatever Peak detector chose, and 'Weighted, RMS.' for NAB and
     JIS, which quote the weighted average."""
     c, ctl, tmp = app
 
     def hint(peak, std):
         c.set(wf={"peak": peak, "standard": std})
         p = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "return QA.panels('wf');")))
-        return p[p.find("Quote it as"):][:200]
+        return p[p.find("Weighting standard"):][:200]
     assert "Weighted, the two-sigma peak: the usual figure." in hint("2σ (95th percentile)", "IEC/DIN")
     assert "Weighted, the highest peak." in hint("Highest peak", "IEC/DIN")
     assert "The highest peak of everything from 0.3 to 200 Hz." in hint("Highest peak", "Unweighted")
@@ -2173,7 +2173,7 @@ def test_the_wow_and_flutter_quote_it_as_hint_follows_the_peak_and_the_average(a
 
 def test_the_wave_and_generator_hints_give_the_frequency_played(app):
     """The square's hint said 'Plays 1500.0 Hz' where acquire plays 1497.07 Hz (off a short-period bin); AM at 1 Hz on
-    an 8k block plays 5.86 Hz; the Between bursts control lacked the 35 dB the ANSI check asks for."""
+    an 8k block plays 5.86 Hz; the Interburst attenuation control lacked the 35 dB the ANSI check asks for."""
     from qa403 import signals
     c, ctl, tmp = app
     c.set(wave={"freq": 1500.0, "fft": 16384}, gen={"signal": "AM", "modHz": 1.0, "fft": 8192})
@@ -2430,7 +2430,7 @@ def test_the_whole_recording_of_a_pop_run_is_laid_on_as_its_outline(app):
 
 
 def test_per_root_hertz_runs_laid_on_the_spectrum_read_as_the_run_on_show_whatever_their_fft(app):
-    """reports2-24: with Spectrum per root hertz on, the run on show is drawn from each column's power mean with its own
+    """reports2-24: with Spectral density on, the run on show is drawn from each column's power mean with its own
     bandwidth taken off; runs laid on it were drawn from each column's loudest bin with the run on show's bandwidth, so
     the same noise read 2.3 dB higher, or 7.4 dB at another FFT size. Now each is drawn as the run on show is, with its
     own bandwidth, and its cursor figure is the same."""
@@ -3181,7 +3181,7 @@ def test_the_frequency_hint_states_the_harmonics_thd_counts_by_the_engine_s_rule
     c.set(thd={"fft": 32768})
     h = _hints(run(tmp, c, ctl, "return QA.panels('thd');"))
     fq = next(v for k, v in h.items() if k.startswith("Frequency"))
-    hc = next(v for k, v in h.items() if k.startswith("Harmonics counted"))
+    hc = next(v for k, v in h.items() if k.startswith("Maximum harmonic order"))
     assert "THD counts H2 to H10." in fq[0] and fq[1] == ""           # at the defaults, H10 (it said H2 to H19)
     assert hc[0].startswith("H2 to H10,")
     # 96 kHz, a 15 kHz tone: played off the short-period bin, and H2 at 30 kHz is within 0.45 x the rate
@@ -3213,7 +3213,7 @@ def test_under_band_a_low_tone_s_count_is_the_engine_s_and_the_table_says_what_l
                   + "; QA.S.ui.presentDetail = { thd: { run: QA.S.results.thd.runId, fig: 'thd' } };"
                   + " return { tiles: QA.tiles('thd'), panels: QA.panels('thd'), table: QA.pages.harmonics('thd') };")
         assert _foot(out["tiles"], "thd").startswith("H2 to H200")                       # it said H2 to H99
-        hc = next(v for k, v in _hints(out["panels"]).items() if k.startswith("Harmonics counted"))
+        hc = next(v for k, v in _hints(out["panels"]).items() if k.startswith("Maximum harmonic order"))
         assert "H2 to H200 here" in hc[0]                                                  # it said H23
         head = re.sub(r"<[^>]+>", " ", out["table"].split("</div>")[0]).replace("−", "-")
         assert "THD counts to H200" in head and "H21 and up" in head

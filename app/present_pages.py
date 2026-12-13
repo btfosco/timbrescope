@@ -253,7 +253,7 @@ def _noise(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                                                                else ", the highest block" if det == "Quasi-peak" else "")) if read_det or det == "RMS"
                else f"RMS: the {DETECTOR_WORDS.get(det, str(det).lower())} reading was not made for every channel"]]
     if res.get("inputCondition") or dut == "device":
-        detail.append(["The device's input", str(res.get("inputCondition") or "not stated")])
+        detail.append(["Input termination", str(res.get("inputCondition") or "not stated")])
     detail.append(["Read at", ("the device's input: the analyzer's reading less the external gain of " + _db(eg, 1, signed=True) if eg else "the analyzer's inputs")
                    + (f", the {_sg(res['inputRange'], 0)} dBV range" if _ok(res.get("inputRange")) else "")])
     if units == "W":
@@ -2614,7 +2614,7 @@ CARD_TOPICS = {
                  "by line, under Every reading lists each line unweighted."),
     "card_hum_line": ("Largest mains line", "The strongest single line of the mains or its first multiples, unweighted, "
                       "where it stands, and how far it stands over the noise round it. Hum at another mains frequency than "
-                      "Mains is set to is said, not read as a line."),
+                      "Mains frequency is set to is said, not read as a line."),
     "card_noise_weighted": ("Noise through a weighting", "The same noise through another weighting curve, read RMS: A "
                             "follows hearing at low levels, C is nearly flat, ITU-R 468 weights the band where hiss is heard "
                             "most. It is read from the same blocks as the noise."),

@@ -864,7 +864,7 @@ class LiveBench:
                              # carries it: without it a kept run said nothing sat before the inputs and judged near-clip
                              # against the device-side level
                              "ext_db": [float(x) for x in getattr(self.qa, "ext_db", None) or E.ext_db(self.settings)],
-                             # a tone played as typed (Round to the FFT Off) falls between bins: read by resampling it, as a run is
+                             # a tone played as typed (Round to FFT bin Off) falls between bins: read by resampling it, as a run is
                              "exact": bool(blk.tone_hz is not None and not getattr(session, "round_to_bin", True))}
                 try:
                     res = self.analyse(self.ctl.settings)
@@ -1058,7 +1058,7 @@ class LiveBench:
             return ("the hookup changed (the load's rating, the attenuator after the outputs, the gain before the inputs or "
                     "the ceiling): confirm the hookup and start again")
         driven = lambda st: self._tone(st) is not None and st["thd"].get("drive", "Generator") != "Generator"  # noqa: E731
-        # Round to the FFT too: the session plays the tone on a bin or exactly as typed from its start, so a change
+        # Round to FFT bin too: the session plays the tone on a bin or exactly as typed from its start, so a change
         # restarts it (the page said 1000.0 Hz while 1001.95 Hz played)
         restart = any(g0[k] != g1[k] for k in ("fft", "wave", "liveHop", "round") if k in g0) or old["analyzer"] != new["analyzer"]
         if self.meas == "thd" and (driven(old) or driven(new)) and E.drive_key("thd", old) != E.drive_key("thd", new):
@@ -2877,7 +2877,7 @@ class Controller:
     @staticmethod
     def hookup_outputs(s: dict) -> str:
         """The outputs the hookup a set of settings needs names, as hookup_lines_of words them ("L", "R" or "LR"): those
-        Channels that play gives, and OUT L alone on the impedance jig. The driver is armed for these and no other."""
+        Generator channels gives, and OUT L alone on the impedance jig. The driver is armed for these and no other."""
         return "L" if s["session"]["dut"] == "jig" else ST.wiring(s["path"])["channels"]
 
     @staticmethod
@@ -3202,7 +3202,7 @@ class Controller:
             pad = E.pad_db(self.settings)
             if pad and meas == "zout" and self.settings["zout"].get("side") == "Input":
                 raise ApiError(400, "pad_in_the_way", "The input's impedance is read through the series resistor from the analyzer's own outputs: "
-                                                      "take the attenuator out and set Attenuator after the outputs to 0 for this measurement.")
+                                                      "take the attenuator out and set External attenuation to 0 for this measurement.")
             # (the Maximum output search stops there by itself and says so: "what the outputs can give")
             if pad and meas != "maxout" and E.peak_level(meas, self.settings) > E.output_limit_dbv(self.settings) + 1e-9:
                 raise ApiError(400, "above_output", f"Through the {pad:g} dB attenuator after the outputs the analyzer can give the device "
@@ -4659,7 +4659,7 @@ class Controller:
                 expect[(r, i)] = {"plays": plays, "by": {key: conn if key == "session.load" else left.get(tuple(key.split(".", 1)))
                                                          for key in plays}, "watts": self._watts_of(m, s)}
             if E.needs_tone(m, s):
-                # its level, and each of a stepped frequency sweep's Also at these levels (tvf.nest), which it plays first:
+                # its level, and each of a stepped frequency sweep's Nested sweep levels (tvf.nest), which it plays first:
                 # each held to the same checks, so one the load or the ceiling can't take is found before anything plays
                 # (the follow-up pass's check: a saved setup's extra 12 W was found only once its step came to run)
                 try:
@@ -4800,7 +4800,7 @@ class Controller:
                     f"more than the {rated:g} W Your loads rates it for.")
         return None
 
-    SHAPED = ("fr", "tvf")                           # measurements whose generator can be shaped (Generator shaped by)
+    SHAPED = ("fr", "tvf")                           # measurements whose generator can be shaped (Generator EQ)
 
     def _shaping_unfit(self, m: str, s: dict, cst: dict, st: dict, preset_keys: Any, by: Optional[Tuple[int, int, str]],
                        r: int, series: bool, from_level: bool = False, device: Optional[str] = None) -> Optional[str]:
@@ -4840,16 +4840,16 @@ class Controller:
             src = self._left_words(by, r, series) or ", as the page stands"
         label = ST.SCHEMA["session"]["kind"].label
         if not at_gen:
-            return (f"Generator shaped by is “{g['emph']}”{src}, while the level is set at the device's output (Set the level by "
+            return (f"Generator EQ is “{g['emph']}”{src}, while the level is set at the device's output (Level control "
                     f"is “{drive}”): the inverse RIAA curve plays up to about 20 dB above that level at the top of the band, "
-                    "which only a phono stage's playback curve takes off again. Set Generator shaped by to None in the step; "
+                    "which only a phono stage's playback curve takes off again. Set Generator EQ to None in the step; "
                     f"for a phono stage, say so on the Project page ({label}).")
         told = (f"and the Project page says the device is not one ({label} “{named}”)" if kind is not None else
                 f"and nothing says the device is one (the Project page's {label} names no kind of device, and the recipe "
                 "isn't for a phono stage)")
-        return (f"Generator shaped by is “{g['emph']}”{src}, while the level is the recipe's, at the generator: the inverse "
+        return (f"Generator EQ is “{g['emph']}”{src}, while the level is the recipe's, at the generator: the inverse "
                 "RIAA curve plays up to about 20 dB above it at the top of the band, which only a phono stage's playback "
-                f"curve takes off again, {told}. Set Generator shaped by to None in the step; for a phono stage, say so on "
+                f"curve takes off again, {told}. Set Generator EQ to None in the step; for a phono stage, say so on "
                 f"the Project page ({label}).")
 
     def _kind_device(self, kind: Any) -> Tuple[Optional[str], str]:
@@ -6289,7 +6289,7 @@ class Controller:
     def _plays_as(m: str, s: dict) -> Dict[str, Any]:
         """What a step of measurement `m` plays with the page set up for it (`s`): {"session.load": the load it plays
         into, ohms, 0 for none; "group.key": each of PLAYS_KEYS in force} (the follow-up pass, N1): the level and where
-        it goes, the drive, extra levels (a stepped frequency sweep's Also at these levels, a level sweep's own list),
+        it goes, the drive, extra levels (a stepped frequency sweep's Nested sweep levels, a level sweep's own list),
         the generator's shaping, Output impedance's side and second load."""
         out: Dict[str, Any] = {"session.load": E.load_ohms(s)}
         g = s.get(m) or {}
@@ -6796,7 +6796,7 @@ class Controller:
         for i, st in enumerate(job.recipe["steps"]):
             rows = [r for r in mine if r.get("step") == i]
             r = rows[-1] if rows else None
-            # a step that ran at more than one level (a nested sweep, Also at these levels) is graded on all of them: it
+            # a step that ran at more than one level (a nested sweep, Nested sweep levels) is graded on all of them: it
             # fails if any of its runs failed, and its result names each level's (_step_outcome)
             out = self._step_outcome(rows)
             step = {"name": st["name"], "meas": st["meas"], "runId": (r or {}).get("runId"), "summary": out["summary"],
@@ -7075,9 +7075,9 @@ class Controller:
     def measure_path(self, what: str, by: Optional[str] = None) -> dict:
         """Measure the attenuator after the outputs ("pad") or the gain before the inputs ("divider") instead of typing
         it (E4): with that part alone in the loop (the device out), a 1 kHz tone at PATH_PROBE_DBV plays on the outputs
-        Channels that play names (those the hookup confirmed wires, and no other) and each of those channels' input
+        Generator channels names (those the hookup confirmed wires, and no other) and each of those channels' input
         level against the generator is its gain. The figure goes into the path settings (pad: the mean of the channels
-        played, as attenuation; divider: Gain before IN L and/or IN R, one each for the channels played, the other left
+        played, as attenuation; divider: Probe / preamp gain (L) and/or IN R, one each for the channels played, the other left
         as typed) and is kept with the project (session pathMeasured) with the time, the channels and the readings. The
         hookup must be confirmed with the part in the loop."""
         if what not in ("pad", "divider"):
@@ -10176,7 +10176,7 @@ class Controller:
         return None
 
     def _start_idle(self, job: Job) -> None:
-        """Generator between runs, Keep playing: after a Level & distortion run, its tone carries on (_idle_refusal says
+        """Idle output, Keep playing: after a Level & distortion run, its tone carries on (_idle_refusal says
         when it doesn't, and the log says why)."""
         if self.qa is None or getattr(self, "_closing", False) or job.cancel.is_set():
             return                                      # quitting, or stopped as it ended: nothing arms or plays

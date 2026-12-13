@@ -106,13 +106,22 @@ def findings_retired(found: Iterable[Tuple[str, str, str]], prose: Iterable[Tupl
     bad = []
     for kind, name, where in found:
         n = TM.norm(name)
-        if n in retired and n not in TM.shown_names(terms):
+        # (matched as a label of its own kind: "Band", a setting's name retired, may still be a choice's in another sense)
+        if n in retired and n not in TM.shown_names(terms, kind) and retired[n].get("kind") == kind:
             bad.append(f"{kind} {name!r} is a retired name (now {retired[n]['name']!r}), at {where}")
         if TM.norm(name) in TM.decided_names(terms):
             bad += label_faults(kind, name, where, terms)
     phrases = [(n, e) for n, e in retired.items() if not e.get("labelOnly") and n not in TM.shown_names(terms)]
+    shown = TM.shown_names(terms)
+    # (a name on the list that holds a retired one, "Level at its input, peak to peak": accounted for there, blanked)
+    holding = sorted({s for s in shown for n, _ in phrases if n in s and s != n}, key=len, reverse=True)
     for where, text in prose:
         t = TM.norm(text)
+        if t in shown:
+            continue                                     # (a name on the list, as it stands: accounted for there)
+        for s in holding:
+            if s in t:
+                t = t.replace(s, " ")
         for n, e in phrases:
             if re.search(r"(?<![\w-])" + re.escape(n) + r"(?![\w-])", t):
                 bad.append(f"retired name {e['wasShown'][n]!r} (now {e['name']!r}) in {where}: {text[:120]}")
@@ -151,6 +160,9 @@ def prose_sources() -> List[Tuple[str, str]]:
             out.append((f"docs/{f.name}:{i}", line))
     for i, line in enumerate((ROOT / "README.md").read_text(encoding="utf-8").splitlines(), 1):
         out.append((f"README.md:{i}", line))
+    for f in sorted((ROOT / "app" / "recipes").glob("*.json")):     # the built-in sequences' words
+        for i, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+            out.append((f"app/recipes/{f.name}:{i}", line))
     return out
 
 

@@ -153,7 +153,7 @@ WAITING = r"""
 
 
 def test_a_dac_page_s_panels_offer_what_its_run_reads_and_a_run_not_on_show_is_never_drawn(browser, tmp_path):
-    """Readings over time left at By hand: a DAC run still offers Run for and A reading every; Intermodulation's FFT
+    """Readings over time left at By hand: a DAC run still offers Run for and Logging interval; Intermodulation's FFT
     size, which a DAC run does not read, folded; the setting is called Steps, its choices steps; and while another run
     is read the page says so, never the run before's figures."""
     r = rec("dc_noise")

@@ -671,7 +671,7 @@ def test_a_level_worked_out_as_the_input_that_offers_a_power_is_refused_saying_w
     with pytest.raises(RC.RecipeError) as e:
         RC.check(r)
     assert e.value.field == "levels" and "the entry “1 W” is a power" in str(e.value)
-    assert "its side was worked out as the device's input from step 1 (Level at its input)" in str(e.value)
+    assert "its side was worked out as the device's input from step 1 (Generator level)" in str(e.value)
     for other in ({"custom": "W"}, ):
         with pytest.raises(RC.RecipeError, match="worked out as the device's input"):
             RC.check(dict(r, levels={"level": dict(lv["level"], choices=lv["level"]["choices"][:1], **other)}))
@@ -715,7 +715,7 @@ def test_a_step_is_named_once_where_a_level_s_side_is_said():
     raw["levels"]["level"]["side"] = "output"
     with pytest.raises(RC.RecipeError) as e:
         RC.check(raw)
-    assert str(e.value).count("step 2 (SNR against)") == 1
+    assert str(e.value).count("step 2 (SNR reference level)") == 1
 
 
 def test_placeholders_that_name_no_level_and_texts_that_aren_t_text_are_refused():
@@ -835,7 +835,7 @@ def test_input_max_is_the_most_the_inputs_allow_into_the_load_connected():
     assert str(e.value) == "the most the analyzer's inputs allow in watts needs the load on the device's output: name it on the Project page"
     with pytest.raises(RC.RecipeError) as e:                                            # fixed by the recipe: no level to choose instead
         RC.step_patch({"settings": {"tvl": {"toW": W}}}, device(load=0.0))
-    assert str(e.value) == ("“To, at its output” (the most the analyzer's inputs allow in watts) needs the load on the device's "
+    assert str(e.value) == ("“Stop DUT output level” (the most the analyzer's inputs allow in watts) needs the load on the device's "
                             "output: name it on the Project page")
     ok = RC.check(one_step("tvl", "toW", dict(capped), {}, meas="tvl"))
     assert ok["steps"][0]["settings"]["tvl"]["toW"] == capped
@@ -904,8 +904,8 @@ def test_a_level_token_with_no_effect_as_the_step_sets_it_is_refused():
     with pytest.raises(RC.RecipeError) as e:
         RC.check({"name": "x", "levels": lv, "steps": [{"meas": "thd", "settings": {"thd": {"drive": "Output volts", "level": {"level": "dBV"}}}}]})
     assert str(e.value) == ("step 1: thd.level (" + ST.SCHEMA["thd"]["level"].label + ") follows the recipe's level, but has no effect as the step "
-                            "sets it: Set the level by is “Output volts” (it takes effect with “Generator”)") and e.value.step == 0
-    with pytest.raises(RC.RecipeError, match="Set the level by is “Generator” \\(it takes effect with “Output volts”\\)"):
+                            "sets it: Level control is “Output volts” (it takes effect with “Generator”)") and e.value.step == 0
+    with pytest.raises(RC.RecipeError, match="Level control is “Generator” \\(it takes effect with “Output volts”\\)"):
         RC.check(one_step("thd", "outV", {"level": "V"}, lv, base="defaults"))         # the app's defaults: Generator
     with pytest.raises(RC.RecipeError, match=ST.SCHEMA["imd"]["mode"].label + " is “Sweep” \\(it takes effect with anything but “Sweep”\\)"):
         RC.check({"name": "x", "levels": lv, "steps": [{"meas": "imd", "settings": {"imd": {"mode": "Sweep", "drive": "Output volts", "outV": {"level": "V"}}}}]})
@@ -1048,7 +1048,7 @@ def test_a_power_rating_with_no_load_named_is_into_no_load_whatever_load_a_step_
             assert str(e.value) == f"the step's top is capped at the rated output, and {no_load}"
         with pytest.raises(RC.RecipeError) as e:
             RC.step_patch({"settings": {"tvl": {"toW": {"inputMax": True, "rated": 6.0}}}}, at4)
-        assert str(e.value) == f"“To, at its output” is capped at the rated output, and {no_load}"
+        assert str(e.value) == f"“Stop DUT output level” is capped at the rated output, and {no_load}"
         assert RC.resolve({"inputMax": True}, at4, None, "W") == 199.5                      # no cap asked for: the inputs' limit
     # a load named on the Project page: the rating is into it, and a step's load leaves it there
     named = LV.with_load(LV.with_load(device(rated=50.0, load=4.0), 8.0), 2.0)

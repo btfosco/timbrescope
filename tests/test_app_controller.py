@@ -1788,7 +1788,7 @@ TVF_ONE = {"pts": "1", "start": 1000.0, "stop": 2000.0, "fft": 8192, "settle": N
 def test_a_step_that_sets_its_own_level_plays_it_alone_flat_and_from_the_analyzer(tmp_path):
     """Final pass, the levels check: a step that sets its level but leaves the rest to the page took the page's "Also at
     these levels" (tvf.nest: 9 and 11 W played before a built-in recipe's 6 W, a phono stage's −20 dBV beside its
-    −46), its "Generator shaped by" (the inverse RIAA curve: 20 dB more toward 20 kHz than the level says) and an
+    −46), its "Generator EQ" (the inverse RIAA curve: 20 dB more toward 20 kHz than the level says) and an
     outside source. A step that sets its own level plays it alone, flat and from the analyzer: unless it sets them
     itself, nest is empty, emph None and source the analyzer for it; one it sets itself, or its saved setup sets, stays."""
     c = _amp_series(tmp_path)
@@ -1845,11 +1845,11 @@ def test_a_level_sweep_s_top_from_the_level_with_your_own_list_of_levels_is_refu
         with pytest.raises(ApiError) as e:
             c.run_recipe(rid, show=False, levels={"level": "a"}, every=False)
         assert (e.value.status, e.value.code) == (409, "step_unfit") and e.value.message == (
-            "Step 1, Up to 0.5 V: tvl.toV (To, at its output) follows the recipe's level, but has no effect as the page stands "
+            "Step 1, Up to 0.5 V: tvl.toV (Stop DUT output level) follows the recipe's level, but has no effect as the page stands "
             "then: Levels is “Custom” (it takes effect with anything but “Custom”). Set it in the recipe's step, or on the page.")
         with pytest.raises(ApiError) as e:
             c.save_recipe(dict(rec, steps=[dict(rec["steps"][0], settings={"tvl": dict(sweep, plan="Custom")})]), None, "replace")
-        assert e.value.code == "bad_recipe" and "tvl.toV (To, at its output) follows the recipe's level, but has no effect as the step " \
+        assert e.value.code == "bad_recipe" and "tvl.toV (Stop DUT output level) follows the recipe's level, but has no effect as the step " \
                                                 "sets it: Levels is “Custom”" in e.value.message
         c.patch_settings({"tvl": {"plan": "Steps"}})
         confirm(c)
@@ -1913,7 +1913,7 @@ def test_a_level_a_step_leaves_to_the_page_after_a_step_set_it_from_the_level_mu
         with pytest.raises(ApiError) as e:
             c.run_recipe(wid, show=False, every="level")
         assert e.value.message == (
-            "Step 1, Up to 1 V: tvl.fromV (From, at its output) is left to the page, where step 2, From 20 dB under 0.5 V, sets "
+            "Step 1, Up to 1 V: tvl.fromV (Start DUT output level) is left to the page, where step 2, From 20 dB under 0.5 V, sets "
             "it from the recipe's level in round 1: in round 2 this step would play that round's level as its own. Give it the "
             "recipe's level too, or a level of its own. (the entry '1 V' of a run at every level, round 2 of 2)")
     finally:
@@ -2078,7 +2078,7 @@ def test_a_step_that_leaves_its_drive_to_the_page_is_worked_out_from_the_page_th
             c.run_recipe(rid, show=False, every="level")
         assert (e.value.status, e.value.code, e.value.extra["step"]) == (409, "step_unfit", 0)
         assert e.value.message == ("Step 1, Volts at 1 V: thd.outV (Output level) follows the recipe's level, but has no effect as "
-                                   "the page stands then: Set the level by is “Generator”, as step 2, The generator at -30 dBV, "
+                                   "the page stands then: Level control is “Generator”, as step 2, The generator at -30 dBV, "
                                    "leaves it in round 1 (it takes effect with “Output volts”). Set it in this step. (the entry "
                                    "'1 V' of a run at every level, round 2 of 2)")
         assert c.recipe_runs() == [] and c.settings["thd"]["drive"] == "Output volts"        # nothing ran
@@ -2094,7 +2094,7 @@ def test_a_step_that_leaves_its_drive_to_the_page_is_worked_out_from_the_page_th
         with pytest.raises(ApiError) as e:
             c.run_recipe(rid, show=False, levels={"level": "a"}, every=False)
         assert e.value.code == "step_unfit" and e.value.message.endswith(
-            "Set the level by is “Generator” (it takes effect with “Output volts”). Set it in the recipe's step, or on the page.")
+            "Level control is “Generator” (it takes effect with “Output volts”). Set it in the recipe's step, or on the page.")
         rec["steps"][0]["settings"]["thd"]["drive"] = "Output volts"                         # the step sets its drive
         c.save_recipe(rec, rid, "replace")
         confirm(c)
@@ -2123,7 +2123,7 @@ def test_a_step_whose_level_token_does_nothing_as_the_page_stands_when_it_runs_i
             {"meas": "thd", "name": "Generator at -30 dBV", "settings": {"thd": dict(THD_PAGE, drive="Generator", level=-30.0)}}]},
             None, "replace")["id"]
         idle = ("thd.outV (Output level) follows the recipe's level, but has no effect as the page stands now, so the step would "
-                "play another level than its own: Set the level by is “Generator” (it takes effect with “Output volts”). Set it in "
+                "play another level than its own: Level control is “Generator” (it takes effect with “Output volts”). Set it in "
                 "the recipe's step, or on the page. ")
         for at, end in ((0, "Nothing was asked for it, and nothing played."), (1, "Nothing played for it.")):
             c.patch_settings({"thd": {"drive": "Output volts"}})
@@ -3525,7 +3525,7 @@ def test_a_step_whose_page_or_saved_setup_was_changed_while_the_recipe_ran_is_ke
                                                                 "emph": "RIAA inv", "range": "Auto"}))
         assert j["state"] == "done" and played == []
         assert j["recipe"]["note"] == (
-            "1 of 2 steps couldn't run: Step 2, Response at a third of rated: fr.emph (Generator shaped by) is “RIAA inv” here, "
+            "1 of 2 steps couldn't run: Step 2, Response at a third of rated: fr.emph (Generator EQ) is “RIAA inv” here, "
             "where the check before the run worked out “None”: the saved setup “Flat” for Frequency response was changed while "
             "the recipe ran. Nothing was asked for it, and nothing played.")
         # taken out
@@ -3605,7 +3605,7 @@ def test_a_step_changed_by_hand_at_its_note_asked_after_it_is_set_up_doesn_t_pla
             (1, _reads("Type mains volts to keep with the run."))]
         assert played == [pytest.approx(-26.02, abs=0.01)]                    # round 2 never played
         assert c.jobs[job["id"]].couldnt[(1, 0)] == (
-            "thd.level (Level at its input) is -3 dBV here, where the check before the run worked out -20 dBV: it was changed on "
+            "thd.level (Generator level) is -3 dBV here, where the check before the run worked out -20 dBV: it was changed on "
             "the Level & distortion page while the recipe ran, after the step had set the page up. Nothing played for it.")
     finally:
         c.shutdown()
@@ -3692,7 +3692,7 @@ def _load_left_on(c, step3, first=None, also=None):
 
 def test_a_load_left_on_is_asked_for_again_where_a_step_s_extra_levels_take_more(tmp_path, monkeypatch):
     """The follow-up pass, N4: the power a step reaches, for whether a load left on is asked for again, was its own level
-    only, leaving out a stepped frequency sweep's Also at these levels (tvf.nest), which it plays as well: the 4 Ω load
+    only, leaving out a stepped frequency sweep's Nested sweep levels (tvf.nest), which it plays as well: the 4 Ω load
     asked for a 1 W step took a 0.5 W sweep nested at 5 W unasked. Its extra levels count: it is asked for again, at 5 W."""
     c = _amp_series(tmp_path)
     try:
@@ -4599,7 +4599,7 @@ def test_wow_and_flutter_stopped_part_way_is_kept_stopped_with_no_verdict(tmp_pa
         c.shutdown()
 
 
-# -- live follows Round to the FFT, reads an off-bin tone as a run does, and a restart starts the peak hold again
+# -- live follows Round to FFT bin, reads an off-bin tone as a run does, and a restart starts the peak hold again
 # (state2-16, state2-17) ----------------------------------------------------------------------------------------------
 def _live_thd(c, n=4, timeout=30.0):
     seq0 = c.live.seq
@@ -4609,7 +4609,7 @@ def _live_thd(c, n=4, timeout=30.0):
 
 
 def test_round_to_the_fft_changed_while_live_restarts_it_at_the_frequency_typed(tmp_path):
-    """state2-16: Round to the FFT set Off while live did nothing: the page said 1000.0 Hz while 1001.95 Hz played."""
+    """state2-16: Round to FFT bin set Off while live did nothing: the page said 1000.0 Hz while 1001.95 Hz played."""
     c = _on_loopback(tmp_path, realtime=16)
     try:
         c.patch_settings({"thd": {"fft": 8192, "level": -10.0, "freq": 1000.0, "round": "On"}})
@@ -4667,7 +4667,7 @@ def test_a_restart_of_live_starts_the_peak_hold_again(tmp_path):
 
 @pytest.mark.parametrize("win", ["Hann", "Rectangle"])
 def test_live_and_kept_read_a_tone_off_the_bins_as_a_run_does_through_any_window(tmp_path, win):
-    """tones2-7: live with Round to the FFT Off read the tone by Window whatever 'Read the tone by' said: Rectangle read
+    """tones2-7: live with Round to FFT bin Off read the tone by Window whatever 'Read the tone by' said: Rectangle read
     THD+N -36.6 dB for -82.9 with no warning, and Keep stored it so. Live and its kept run resample it as a run does."""
     from qa403.fake import FakeAnalyzer
     fac = lambda: FakeAnalyzer(wiring={"IN L": "OUT L", "IN R": "OUT R"}, realtime=False, distortion=(2e-4, 1e-4))  # noqa: E731

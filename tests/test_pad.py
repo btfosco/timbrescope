@@ -192,7 +192,7 @@ def test_the_pad_put_back_doesnt_bring_the_confirmation_back(tmp_path, back):
 
 
 def test_measuring_the_path_plays_only_the_channels_that_play(tmp_path):
-    # Channels that play = Left: the hookup confirmed names OUT L alone, and measuring the path played OUT R too
+    # Generator channels = Left: the hookup confirmed names OUT L alone, and measuring the path played OUT R too
     from qa403 import protocol as P
 
     class Outputs(FakeAnalyzer):

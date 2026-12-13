@@ -361,7 +361,7 @@ def test_the_help_says_the_live_points_have_no_threshold():
     assert "looser 6 dB" not in text and "have no threshold" in text
 
 
-# -- Channels that play, and each direction at the level set ---------------------------------------------------------------
+# -- Generator channels, and each direction at the level set ---------------------------------------------------------------
 from qa403 import protocol as P                                             # noqa: E402
 
 
@@ -401,7 +401,7 @@ def _confirm(c):
 
 @pytest.mark.parametrize("method", ["Stepped", "Sweep"])
 def test_with_one_channel_playing_crosstalk_is_refused_and_nothing_plays(tmp_path, method):
-    # Channels that play = Left: the hookup confirmed names OUT L alone, and crosstalk plays OUT R as well (it read an
+    # Generator channels = Left: the hookup confirmed names OUT L alone, and crosstalk plays OUT R as well (it read an
     # R→L figure for an output nobody wired, playing it at the full level)
     from app.controller import ApiError
     fake = _Outputs(wiring={"IN L": "OUT L±", "IN R": "OUT R±"})
@@ -411,14 +411,14 @@ def test_with_one_channel_playing_crosstalk_is_refused_and_nothing_plays(tmp_pat
         assert "OUT R" not in " ".join(c.hookup_info()["checks"])
         with pytest.raises(ApiError) as e:
             c.run("xtalk")
-        assert (e.value.status, e.value.code) == (400, "drive_unmet") and "set Channels that play to Both" in e.value.message
+        assert (e.value.status, e.value.code) == (400, "drive_unmet") and "set Generator channels to Both" in e.value.message
         assert fake.peaks == {"L": 0.0, "R": 0.0}
         # a recipe's crosstalk step on a one-channel project: refused before the recipe starts
         rc = c.save_recipe({"name": "One way", "steps": [{"meas": "noise"}, {"meas": "xtalk"}]})
         _confirm(c)
         with pytest.raises(ApiError) as e:
             c.run_recipe(rc["id"])
-        assert (e.value.status, e.value.code) == (409, "step_unfit") and "Channels that play to Both" in e.value.message
+        assert (e.value.status, e.value.code) == (409, "step_unfit") and "Generator channels to Both" in e.value.message
         assert fake.peaks == {"L": 0.0, "R": 0.0}
     finally:
         c.shutdown()
@@ -431,7 +431,7 @@ def test_crosstalk_reached_another_way_with_one_channel_raises_before_playing(me
     qa.connect()
     qa.arm(ST.CEILING_DBV, output="balanced")
     s = ST.validate_patch(ST.defaults(), {"path": {"chan": "Right"}, "xtalk": {"method": method, "pts": "1", "fft": 8192, "len": 65536}})
-    with pytest.raises(E.MeasureError, match="set Channels that play to Both"):
+    with pytest.raises(E.MeasureError, match="set Generator channels to Both"):
         X.acquire(E.Ctx(qa, s))
     assert fake.peaks == {"L": 0.0, "R": 0.0}
     assert E.drive_problem("xtalk", s) == E.XTALK_ONE_CHANNEL

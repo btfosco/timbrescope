@@ -25,6 +25,7 @@ from matplotlib.backends.backend_pdf import PdfPages                       # noq
 from matplotlib.font_manager import FontProperties                         # noqa: E402
 
 from . import APP_VERSION                                                  # noqa: E402
+from . import terms as TM
 from . import engine as E                                                  # noqa: E402
 from . import limits as LM                                                 # noqa: E402
 from . import plots                                                        # noqa: E402
@@ -2560,6 +2561,8 @@ def _value(g: str, k: str, v) -> str:
     key = (str(int(v)) if isinstance(v, float) and v == int(v) else str(v)) if v is not None else ""
     if key in opts:                                    # (the option as the settings panel names it)
         return opts[key]
+    if f.choices and TM.choice_label(g, k, key) != key:
+        return TM.choice_label(g, k, key)              # (the choice by the list of names' name for it)
     return _setting_words(f, v)
 
 

@@ -2186,7 +2186,7 @@
   QA.on('weight-clear', () => call(() => QA.api('PUT', '/api/v1/weighting', { points: null })));
   QA.on('genref-from-run', async () => {
     const r = await call(() => QA.post('/api/v1/generator-reference', {}));
-    if (r) QA.toast('0 dBrG is now ' + QA.sg(r.genRef, 2) + ' dBV, the level ' + r.from + ' played.');
+    if (r) QA.toast('dBrG reference now ' + QA.sg(r.genRef, 2) + ' dBV, the level ' + r.from + ' played.');
   });
   QA.on('gen-file', async () => {
     const d = await call(() => QA.post('/api/v1/dialog', { kind: 'open', types: ['WAVE files (*.wav;*.wave)'], start: QA.S.server.app.dataDir }));

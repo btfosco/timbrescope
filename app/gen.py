@@ -379,11 +379,11 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         elif any((ch or {}).get("unsettled") for ch in (r["recovery"].get("channels") or {}).values()):
             r.setdefault("checks", []).append({"level": "warn", "text": "The device hadn't settled before the next burst: the quiet part (or the burst) was "
                                                "still moving by more than 0.1 dB where the references are taken, so the recovery, release and compression "
-                                               "read short. Lengthen the period (more cycles In every, or fewer Cycles on), so the quiet part outlasts the release."})
+                                               "read short. Lengthen the period (a longer Burst period, or a shorter Burst length), so the quiet part outlasts the release."})
         if r["recovery"] is not None and g.get("timing") == "ANSI S3.22" and abs(float(g["down"]) - RV.ANSI_STEP_DB) > 0.5:
             r.setdefault("checks", []).append({"level": "ok", "text": f"ANSI S3.22's criteria (within 3 dB after the step up, 4 dB after the step down) "
                                                f"applied to a {float(g['down']):g} dB step: the standard times a {RV.ANSI_STEP_DB:g} dB step (55 to 90 dB SPL) "
-                                               "at 250 to 4000 Hz, and the times depend strongly on the step. Set Between bursts to 35 dB to follow it."})
+                                               "at 250 to 4000 Hz, and the times depend strongly on the step. Set Interburst attenuation to 35 dB to follow it."})
     r["summary"] = f"Played {meta['text']} at {level_text(r['signal'])} for {meta.get('played_s', 0):g} s · back " + " / ".join(
         f"{r['channels'][c]['level']:.1f}" for c in "LR" if r["channels"].get(c) and r["channels"][c].get("level") is not None) + " dBV"
     if meta.get("cancelled"):

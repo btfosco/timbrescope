@@ -540,7 +540,7 @@ _CLAUSE = re.compile(r'^\s*(\w+)\s*(==|!=)\s*"([^"]*)"\s*$')
 def no_effect(g: str, k: str, given: dict, base_defaults: bool = False, page: Optional[dict] = None,
               left: Optional[Callable[[str], Optional[str]]] = None) -> Optional[str]:
     """Why setting g.k has no effect as a step sets its group (`given`, its plain values over `page`, the group as it
-    stands, or the app's defaults), in words naming what is in force ("Set the level by is “Output volts” (it takes
+    stands, or the app's defaults), in words naming what is in force ("Level control is “Output volts” (it takes
     effect with “Generator”)"), or None when it has, or when that depends only on settings the step leaves to the page
     (not `base_defaults` and no `page`: known only when the step runs). `left`: for a setting in force that the step
     leaves to the page, the words saying which step left it so (", as step 2, Into 4 Ω, leaves it"), put after its
@@ -1025,9 +1025,9 @@ def input_max_set(value: dict, settings: dict, unit: Optional[str], label: str =
 
 
 # What a step that sets its own level would otherwise take from the page beside it, and plays it alone, flat and from
-# the analyzer with instead: the page's other levels or frequencies (Also at these levels, Also at these frequencies), its
-# shaping of the generator (Generator shaped by: the inverse RIAA curve puts 20 dB more on the treble than the level
-# says) and an outside source in place of the analyzer's tones (The tones come from)
+# the analyzer with instead: the page's other levels or frequencies (Nested sweep levels, Nested sweep frequencies), its
+# shaping of the generator (Generator EQ: the inverse RIAA curve puts 20 dB more on the treble than the level
+# says) and an outside source in place of the analyzer's tones (Signal source)
 ALONE = {"tvf": {"nest": "", "emph": "None", "source": "The analyzer"}, "tvl": {"nest": ""}, "fr": {"emph": "None"}}
 
 
@@ -1071,7 +1071,7 @@ def setting_label(g: Any, k: Any) -> str:
 
 
 def _named(label: str, what: str) -> str:
-    """What a value is, with the setting it is on: "“To, at its output” (the rated output in watts)", or `what` alone."""
+    """What a value is, with the setting it is on: "“Stop DUT output level” (the rated output in watts)", or `what` alone."""
     return f"“{label}” ({what})" if label else what
 
 

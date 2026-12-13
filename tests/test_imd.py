@@ -81,7 +81,7 @@ def imd_on_a_rated_load(std, watts, out_v, load=330.0):
 
 
 def test_an_imd_level_set_at_the_output_is_held_to_the_load_s_rating_by_what_plays():
-    """'Output level, peak as a sine' 0.8124 V is a CCIF pair of 0.5745 V RMS, 1 mW into 330 ohm: the check before a run
+    """'DUT output voltage (equivalent sine)' 0.8124 V is a CCIF pair of 0.5745 V RMS, 1 mW into 330 ohm: the check before a run
     held the 0.8124 V against the rating, as 2 mW, and said '0.8124 V RMS is more than ...' of a pair that plays 0.5745 V."""
     assert E.drive_problem("imd", imd_on_a_rated_load("CCIF", 0.0011, 0.8124)) is None
     why = E.drive_problem("imd", imd_on_a_rated_load("CCIF", 0.0009, 0.8124))

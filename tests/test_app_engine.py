@@ -1665,7 +1665,7 @@ def test_level_and_distortion_crosstalk_on_noise_alone_counts_nothing_and_its_bo
 
 
 def test_an_input_the_generator_did_not_play_has_no_gain_volts_or_watts(qa):
-    # Channels that play = Left: R holds crosstalk and noise; its level and noise stay (the other input shows crosstalk),
+    # Generator channels = Left: R holds crosstalk and noise; its level and noise stay (the other input shows crosstalk),
     # but a gain read off its floor (about -150 dB), and volts and watts, are not figures of the device
     s = cfg(thd={"level": -6.0, "fft": 16384, "range": 0}, path={"chan": "Left"})
     raw, r = run(qa, "thd", s)
@@ -1684,7 +1684,7 @@ def test_an_input_the_generator_did_not_play_has_no_gain_volts_or_watts(qa):
 
 
 def test_a_response_gives_an_input_the_generator_did_not_play_no_gain_flatness_or_phase(qa):
-    """Channels that play = Left: R read 'Gain at 1 kHz' -69.8 dB and a flatness of -36 / +35 dB off its own noise.
+    """Generator channels = Left: R read 'Gain at 1 kHz' -69.8 dB and a flatness of -36 / +35 dB off its own noise.
     With the right input as the reference R is read whatever played, and keeps its readings."""
     s = cfg(fr={"len": 65536, "level": -10.0, "range": 6}, path={"chan": "Left"})
     raw, r = run(qa, "fr", s)
@@ -1979,7 +1979,7 @@ def test_a_typed_fundamental_near_or_past_nyquist_and_an_empty_band_say_why():
 
 
 def test_noise_alone_and_the_noise_share_leave_out_every_harmonic_in_the_band():
-    """A clip's odd harmonics to H19 at 1 kHz, noise -116.7 dBV: with Harmonics counted H10 or H5, 'Noise alone' read
+    """A clip's odd harmonics to H19 at 1 kHz, noise -116.7 dBV: with Maximum harmonic order H10 or H5, 'Noise alone' read
     -79.4 / -72.4 dBV and the noise 1 % / 5 % of THD+N, as H11 to H19 counted as noise. The noise reads -116.7 dBV."""
     fs, fft = 48000, 131072
     f0 = round(1000 * fft / fs) * fs / fft

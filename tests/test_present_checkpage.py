@@ -167,14 +167,14 @@ def test_the_dac_card_and_what_was_said_of_it_are_rows_as_the_run_recorded_them(
     r = rec(name)
     d, rec_ = r["results"]["dac"], r["results"]["dac"]["record"]
     rows = {a["name"]: a for a in pres(name, r)["asPlayed"]}
-    assert rows["Signal from"]["run"] == d["route"] and rows["Format"]["run"] == d["format"]
+    assert rows["Signal source"]["run"] == d["route"] and rows["Format"]["run"] == d["format"]
     # (on the test-file route the route is the device: said once; a DAC on the audio-device route by its name)
     assert ("Device" not in rows) if d["route"] == "Test files" else rows["Device"]["run"] == d["device"]["name"]
     assert "About it" not in rows or d["route"] != "Test files"
     if d["route"] == "Test files":
         assert rows["Playback device"]["run"] == "No readback on this route"
         assert rows["Format the device reported"]["run"] is None and rows["Format the device reported"]["why"] == "not known on this route"
-        assert rows["Who plays the files"]["run"] == "This computer"
+        assert rows["Playback mode"]["run"] == "This computer"
     ans = rec_["answers"]
     assert rows["The rate its display shows"]["run"] == (ans["shownRate"] or None)
     assert rows["Its volume setting"]["run"] is None and rows["Its volume setting"]["why"] == "not given"

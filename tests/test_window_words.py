@@ -82,8 +82,12 @@ COLLECT = r"""
       if (!c.textContent.trim()) return;
       got.push({ kind: 'column', text: c.textContent.trim(), info: !!c.querySelector('.info'), title: hov(c) });
     });
-    // (for the list of names, tests/test_terms.py: each settings panel's title, each choice a setting offers by name, each
-    // page the menu lists; not the project's own name, a recipe's or a value written as a figure)
+    return got;
+  };
+  // (for the list of names, tests/test_terms.py: each settings panel's title, each choice a setting offers by name, each
+  // page the menu lists; not the project's own name, a recipe's or a value written as a figure)
+  var termNames = function () {
+    var got = [];
     document.querySelectorAll('#panels .panel-head > .panel-fold > b').forEach(function (b) { got.push({ kind: 'panel', text: b.textContent.trim() }); });
     document.querySelectorAll('#panels .row .segs > button[data-v], #panels .row select[data-set] > option, #panels .row select[data-set] > optgroup > option').forEach(function (o) {
       var v = o.getAttribute('data-v') !== null ? o.getAttribute('data-v') : o.value, t = o.textContent.trim();
@@ -122,7 +126,7 @@ COLLECT = r"""
     });
     // what is shown without opening anything: a recipe card's words, a settings hint's and a log entry's characters
     var shown = function (sel) { return Array.prototype.map.call(document.querySelectorAll(sel), function (x) { return x.innerText.replace(/\s+/g, ' ').trim(); }); };
-    out[page] = { texts: texts, attrs: attrs, cards: shown('.recipe-card'), hints: shown('#panels .hint:not(.warn):not(.bad)'),
+    out[page] = { termNames: termNames(), texts: texts, attrs: attrs, cards: shown('.recipe-card'), hints: shown('#panels .hint:not(.warn):not(.bad)'),
                   log: shown('#pageExtra .table-row > span:last-child'), visible: document.getElementById('main').innerText, names: names(), untidy: untidy(), alone: QA.unitsAsWritten(true), overflow: QA.cellsOverflow ? QA.cellsOverflow() : ['no check'],
                   run: (function () { var r = document.querySelector('.bar [data-act=run]'), t = document.querySelector('.bar [data-act=run-mode]'); return { title: r ? r.getAttribute('title') : null, disabled: r ? r.disabled : null, modeOff: t ? t.disabled : null, mode: t ? t.getAttribute('aria-pressed') : null, buttons: Array.prototype.map.call(document.querySelectorAll('.bar button'), function (x) { return x.textContent.trim(); }) }; })() };
   }
@@ -332,7 +336,7 @@ def test_every_name_the_window_shows_is_on_the_list_of_names(pages):
     is on the program's list of names (app/ui/terms.json): one that is not is named with the page it was found on."""
     import terms_check as TC
     found = [(n["kind"], n["text"], f"the window, project {name}, page {page}" + (f" ({n['key']})" if n.get("key") else ""))
-             for name, by_page in pages.items() for page, got in by_page.items() for n in got["names"]
+             for name, by_page in pages.items() for page, got in by_page.items() for n in got["names"] + got["termNames"]
              if n["kind"] in ("setting", "column", "panel", "choice", "menu")]
     keep = os.environ.get("TIMBRESCOPE_TERMS_OUT")             # (what was found, kept for the list's upkeep)
     if keep:
@@ -361,8 +365,16 @@ def test_no_retired_name_is_shown_outside_a_note_of_earlier_versions(pages):
     from app import terms as TM
     old = [e["wasShown"][n] for n, e in TM.retired().items() if not e.get("labelOnly") and n not in TM.shown_names()]
     shown = [t for got in (p for by in pages.values() for p in by.values()) for t in got["texts"] + got["attrs"]]
+    listed = TM.shown_names()
+    holding = sorted({s for s in listed for o in old if TM.norm(o) in s and s != TM.norm(o)}, key=len, reverse=True)
+
+    def blanked(t):                               # (a listed name holding a retired one is accounted for on the list)
+        t = TM.norm(t)
+        for s in holding:
+            t = t.replace(s, " ")
+        return t
     bad = sorted({f"{o!r} in: {t[:140]}" for t in shown for o in old
-                  if re.search(r"(?<![\w-])" + re.escape(TM.norm(o)) + r"(?![\w-])", TM.norm(t))})
+                  if re.search(r"(?<![\w-])" + re.escape(TM.norm(o)) + r"(?![\w-])", blanked(t))})
     assert not bad, "\n".join(bad)
 
 

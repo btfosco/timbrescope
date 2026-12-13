@@ -40,11 +40,14 @@ def load() -> Dict[str, Any]:
     return _cached()
 
 
-def shown_names(terms: Optional[dict] = None) -> set:
-    """Every name the window may show: each entry's name, and the `was` of an entry not yet built (still shown)."""
+def shown_names(terms: Optional[dict] = None, kind: Optional[str] = None) -> set:
+    """Every name the window may show (of `kind`, when given): each entry's name, and the `was` of an entry not yet built
+    (still shown)."""
     terms = terms or load()
     out = set()
     for e in terms["terms"]:
+        if kind is not None and e.get("kind") != kind:
+            continue
         out.add(norm(e["name"]))                        # (a name decided and not yet built may be shown already elsewhere)
         if not e.get("built", True):
             out.update(norm(w) for w in e.get("was") or [])
@@ -82,7 +85,7 @@ def exceptions(terms: Optional[dict] = None) -> set:
 def _choices() -> Dict[tuple, str]:
     out = {}
     for e in load()["terms"]:
-        if e.get("kind") == "choice" and e.get("built", True):
+        if e.get("kind") == "choice" and e.get("built", True) and e.get("status") != "not yet decided":
             for gk in e.get("of") or []:
                 out[(gk, str(e.get("value")))] = e["name"]
     return out

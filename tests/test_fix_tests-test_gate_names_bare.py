@@ -39,7 +39,7 @@ def test_a_bare_claim_with_or_without_its_clause_is_caught(text):
     "AES17's standard low-pass",
     "Measured with AES17's standard low-pass",                 # a word before it, but the standard's own filter
     "Digital zero as AES17-2020 defines it",
-    "Level, outside the AES17 set",
+    "Generator level",
     "Dynamic range: 118.2 dB",
     "",
     None,

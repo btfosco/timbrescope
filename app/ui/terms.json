@@ -44,7 +44,7 @@
     "Listen for"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r001",
     "r028"
@@ -53,6 +53,9 @@
     "dac.acquisitionS",
     "pop.duration",
     "wf.duration"
+   ],
+   "labelOnlyWas": [
+    "Listen for"
    ]
   },
   {
@@ -64,7 +67,7 @@
     "Wait for the input to settle"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r002"
    ],
@@ -81,7 +84,7 @@
     "Settling"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r003"
    ],
@@ -102,7 +105,7 @@
     "Wait after a range change"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r004"
    ],
@@ -119,7 +122,7 @@
     "Wait after a rate change"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r005"
    ],
@@ -137,7 +140,7 @@
     "Level, outside the AES17 set"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r006",
     "r110"
@@ -163,7 +166,7 @@
     "Set the level by"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r007"
    ],
@@ -186,7 +189,7 @@
     "Hold the output at every step"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r008"
    ],
@@ -203,7 +206,7 @@
     "Ceiling: the most the outputs may play"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r009"
    ],
@@ -220,7 +223,7 @@
     "Level at its input, peak as a sine"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r010"
    ],
@@ -238,7 +241,7 @@
     "Output level, peak as a sine"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r011"
    ],
@@ -255,7 +258,7 @@
     "Output power, peak as a sine"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r012"
    ],
@@ -272,7 +275,7 @@
     "Round to the FFT"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r013"
    ],
@@ -289,7 +292,7 @@
     "Block"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r014"
    ],
@@ -311,7 +314,7 @@
     "Band"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r015"
    ],
@@ -337,7 +340,7 @@
     "Band from"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r016"
    ],
@@ -360,7 +363,7 @@
     "Band to"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r017"
    ],
@@ -383,7 +386,7 @@
     "Spectrum per root hertz"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r018"
    ],
@@ -400,7 +403,7 @@
     "Capture rate"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r019"
    ],
@@ -422,7 +425,7 @@
     "The tones come from"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r020"
    ],
@@ -431,7 +434,8 @@
     "tvf.source"
    ],
    "labelOnlyWas": [
-    "Signal from"
+    "Signal from",
+    "Where the signal comes from"
    ]
   },
   {
@@ -443,7 +447,7 @@
     "Who plays the files"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r021"
    ],
@@ -463,7 +467,7 @@
     "DSD carried as"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r022"
    ],
@@ -480,7 +484,7 @@
     "DSD test files as"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r023"
    ],
@@ -497,7 +501,7 @@
     "Triangular"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r024"
    ],
@@ -518,7 +522,7 @@
     "The maker’s full-scale output"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r025"
    ],
@@ -535,7 +539,7 @@
     "Each tone lasts"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r026"
    ],
@@ -552,7 +556,7 @@
     "Silence between tones"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r027"
    ],
@@ -569,7 +573,7 @@
     "Listen for at most"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r029"
    ],
@@ -586,7 +590,7 @@
     "Quieter than this is silence"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r030"
    ],
@@ -603,7 +607,7 @@
     "Stop after a silence of"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r031"
    ],
@@ -620,7 +624,7 @@
     "A reading every"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r032"
    ],
@@ -637,7 +641,7 @@
     "Run for"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r033"
    ],
@@ -657,7 +661,7 @@
     "A reading"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r034"
    ],
@@ -677,7 +681,7 @@
     "What you step"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r035"
    ],
@@ -694,7 +698,7 @@
     "Live updates"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r036"
    ],
@@ -715,7 +719,7 @@
     "Generator between runs"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r037"
    ],
@@ -732,7 +736,7 @@
     "From"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r038"
    ],
@@ -759,7 +763,7 @@
     "To"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r039"
    ],
@@ -786,7 +790,7 @@
     "Length"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r040"
    ],
@@ -807,7 +811,7 @@
     "Steps"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r041"
    ],
@@ -834,7 +838,7 @@
     "Steps per octave"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r042"
    ],
@@ -851,7 +855,7 @@
     "Dwell at each tone"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r043"
    ],
@@ -874,7 +878,7 @@
     "Start at, at the device"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r044",
     "r068"
@@ -895,7 +899,7 @@
     "At most, at the device"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r045",
     "r069"
@@ -915,7 +919,7 @@
     "From, at its output"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r046"
    ],
@@ -935,7 +939,7 @@
     "To, at its output"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r047"
    ],
@@ -955,7 +959,7 @@
     "Step"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r048"
    ],
@@ -976,7 +980,7 @@
     "Also at these levels"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r049"
    ],
@@ -993,7 +997,7 @@
     "Also at these frequencies"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r050"
    ],
@@ -1011,7 +1015,7 @@
     "Levels against the tone nearest"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r051",
     "r052"
@@ -1033,12 +1037,15 @@
     "Read against"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r053"
    ],
    "keys": [
     "fr.target"
+   ],
+   "labelOnlyWas": [
+    "Read against"
    ]
   },
   {
@@ -1050,7 +1057,7 @@
     "Generator shaped by"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r054"
    ],
@@ -1068,13 +1075,16 @@
     "0 dBr is"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r055"
    ],
    "keys": [
     "gen.dbrRef",
     "thd.dbrRef"
+   ],
+   "labelOnlyWas": [
+    "0 dBr is"
    ]
   },
   {
@@ -1086,7 +1096,7 @@
     "0 dBrG is"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r056"
    ],
@@ -1103,12 +1113,15 @@
     "SNR against"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r057"
    ],
    "keys": [
     "noise.snrRef"
+   ],
+   "labelOnlyWas": [
+    "SNR against"
    ]
   },
   {
@@ -1120,12 +1133,15 @@
     "Signal to noise"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r058"
    ],
    "keys": [
     "thd.snr"
+   ],
+   "labelOnlyWas": [
+    "Signal to noise"
    ]
   },
   {
@@ -1137,7 +1153,7 @@
     "Fundamental at"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r059"
    ],
@@ -1155,7 +1171,7 @@
     "Harmonics counted"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r060"
    ],
@@ -1173,7 +1189,7 @@
     "THD and THD+N against"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r061"
    ],
@@ -1190,7 +1206,7 @@
     "Read up to order"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r062"
    ],
@@ -1207,7 +1223,7 @@
     "Difference products against"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r063"
    ],
@@ -1224,7 +1240,7 @@
     "Lower tone to upper"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r064"
    ],
@@ -1241,7 +1257,7 @@
     "Tones to an octave"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r065"
    ],
@@ -1258,7 +1274,7 @@
     "Maximum is where"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r066"
    ],
@@ -1275,7 +1291,7 @@
     "reaches"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r067"
    ],
@@ -1295,7 +1311,7 @@
     "Load on its output"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r070"
    ],
@@ -1312,7 +1328,7 @@
     "The load is rated for"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r071"
    ],
@@ -1329,7 +1345,7 @@
     "The load's tolerance"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r072"
    ],
@@ -1346,7 +1362,7 @@
     "Channels that play"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r073"
    ],
@@ -1363,7 +1379,7 @@
     "The device’s input"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r074"
    ],
@@ -1380,7 +1396,7 @@
     "Terminated by"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r075"
    ],
@@ -1397,7 +1413,7 @@
     "Mains"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r076"
    ],
@@ -1417,7 +1433,7 @@
     "Damping factor against"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r077"
    ],
@@ -1434,7 +1450,7 @@
     "Scope shows"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r078"
    ],
@@ -1452,7 +1468,7 @@
     "Trigger on"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r079"
    ],
@@ -1473,7 +1489,7 @@
     "In every"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r080"
    ],
@@ -1493,7 +1509,7 @@
     "Cycles on"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r081"
    ],
@@ -1510,7 +1526,7 @@
     "Between bursts"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r082"
    ],
@@ -1527,7 +1543,7 @@
     "Modulated at"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r083"
    ],
@@ -1544,12 +1560,15 @@
     "Right against left"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r084"
    ],
    "keys": [
     "gen.phaseR"
+   ],
+   "labelOnlyWas": [
+    "Right against left"
    ]
   },
   {
@@ -1561,7 +1580,7 @@
     "Quote it as"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r085"
    ],
@@ -1578,7 +1597,7 @@
     "Peak read as"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r086"
    ],
@@ -1608,7 +1627,7 @@
     "External gain"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r088"
    ],
@@ -1630,7 +1649,7 @@
     "Gain before IN L"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r089"
    ],
@@ -1647,7 +1666,7 @@
     "Gain before IN R"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r090"
    ],
@@ -1664,12 +1683,15 @@
     "Blocks averaged"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r091"
    ],
    "keys": [
     "wave.avg"
+   ],
+   "labelOnlyWas": [
+    "Blocks averaged"
    ]
   },
   {
@@ -1681,7 +1703,7 @@
     "Outside source"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r092"
    ],
@@ -1702,7 +1724,7 @@
     "Wiring, both ends"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r093"
    ],
@@ -1719,7 +1741,7 @@
     "Outputs wired"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r094"
    ],
@@ -1736,7 +1758,7 @@
     "Inputs wired"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r095"
    ],
@@ -1753,7 +1775,7 @@
     "Attenuator after the outputs"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r096"
    ],
@@ -1782,7 +1804,7 @@
     "Bands per octave"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r098"
    ],
@@ -1801,7 +1823,7 @@
     "Band grid"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r099"
    ],
@@ -1820,7 +1842,7 @@
     "The noise"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r100"
    ],
@@ -1840,7 +1862,7 @@
     "Corners against"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r101"
    ],
@@ -1857,7 +1879,7 @@
     "Read at"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r102"
    ],
@@ -1877,7 +1899,7 @@
     "The load the rating is into"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r103"
    ],
@@ -1896,13 +1918,16 @@
     "across the load"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r104"
    ],
    "keys": [
     "imp.rin",
     "zout.rin"
+   ],
+   "labelOnlyWas": [
+    "across the load"
    ]
   },
   {
@@ -1916,13 +1941,16 @@
     "across the load"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r105"
    ],
    "keys": [
     "imp.cin",
     "zout.cin"
+   ],
+   "labelOnlyWas": [
+    "across the load"
    ]
   },
   {
@@ -1934,7 +1962,7 @@
     "Shape"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r106"
    ],
@@ -1954,7 +1982,7 @@
     "Test tone"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r107"
    ],
@@ -1986,7 +2014,7 @@
     "Noise up to"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r109"
    ],
@@ -2003,7 +2031,7 @@
     "Offset"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r111"
    ],
@@ -2023,7 +2051,7 @@
     "Range, dBV: the largest sine before clipping"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r112"
    ],
@@ -2456,7 +2484,7 @@
     "468"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r196"
    ],
@@ -2485,7 +2513,7 @@
     "ARM"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r197"
    ],
@@ -2514,7 +2542,7 @@
     "RIAA inv"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r198"
    ],
@@ -2564,7 +2592,7 @@
     "Analyzer outputs"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "fam-source"
    ],
@@ -2585,7 +2613,7 @@
     "Test files"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "fam-source"
    ],
@@ -2597,7 +2625,8 @@
    "name": "Generator",
    "kind": "choice",
    "of": [
-    "tvf.source"
+    "tvf.source",
+    "wf.source"
    ],
    "value": "The analyzer",
    "hint": "",
@@ -2606,12 +2635,33 @@
     "The analyzer"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "fam-source"
    ],
    "labelOnlyWas": [
     "The analyzer"
+   ]
+  },
+  {
+   "name": "External source",
+   "kind": "choice",
+   "of": [
+    "wf.source"
+   ],
+   "value": "Outside source",
+   "hint": "",
+   "basis": "the owner's decision, 12 December 2026 (fam-source)",
+   "was": [
+    "Outside source"
+   ],
+   "status": "decided",
+   "built": true,
+   "ids": [
+    "fam-source"
+   ],
+   "labelOnlyWas": [
+    "Outside source"
    ]
   },
   {
@@ -2627,7 +2677,7 @@
     "This computer"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "fam-source"
    ],
@@ -2648,7 +2698,7 @@
     "I play them"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "fam-source"
    ],
@@ -2669,7 +2719,7 @@
     "Time"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r034"
    ],
@@ -2690,12 +2740,46 @@
     "By hand"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r034"
    ],
    "labelOnlyWas": [
     "By hand"
+   ]
+  },
+  {
+   "name": "Test file: tone duration",
+   "kind": "setting",
+   "keys": [
+    "tvf.fileTone"
+   ],
+   "hint": "How long each tone plays in the file.",
+   "basis": "plain engineering wording: \"Tone duration\" (r026) with the table's prefix",
+   "was": [
+    "Test file: each tone lasts"
+   ],
+   "status": "decided",
+   "built": true,
+   "ids": [
+    "r026"
+   ]
+  },
+  {
+   "name": "Test file: inter-tone interval",
+   "kind": "setting",
+   "keys": [
+    "tvf.fileGap"
+   ],
+   "hint": "The silence between one tone and the next.",
+   "basis": "plain engineering wording: \"Inter-tone interval\" (r027) with the table's prefix",
+   "was": [
+    "Test file: silence between tones"
+   ],
+   "status": "decided",
+   "built": true,
+   "ids": [
+    "r027"
    ]
   },
   {
@@ -14541,6 +14625,67 @@
    ],
    "value": "sim-dsd",
    "shownInPlace": true
+  },
+  {
+   "name": "Band",
+   "kind": "choice",
+   "of": [
+    "gen.harm",
+    "thd.harm"
+   ],
+   "value": "Band",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "app/settings.py thd.harm"
+   ]
+  },
+  {
+   "name": "Step",
+   "kind": "choice",
+   "of": [
+    "fr.view"
+   ],
+   "value": "Step",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "app/settings.py fr.view (the graph; part 2 makes it Step response)"
+   ]
+  },
+  {
+   "name": "Steps",
+   "kind": "choice",
+   "of": [
+    "tvl.plan"
+   ],
+   "value": "Steps",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "app/settings.py tvl.plan"
+   ]
+  },
+  {
+   "name": "Time",
+   "kind": "panel",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "app/ui/js/panels.js Data logging (panel(byHand ? 'Readings' : 'Time'))"
+   ]
   }
  ]
 }

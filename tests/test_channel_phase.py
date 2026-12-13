@@ -92,7 +92,7 @@ def test_the_largest_phase_between_the_channels_reaches_the_band_s_ends():
 
 
 def test_a_response_with_one_channel_playing_gives_the_silent_one_no_figures_and_the_pair_no_match():
-    """channels2-7: with Channels that play Left, the right input's floor was read as a gain of -117 dB, corners, delays
+    """channels2-7: with Generator channels Left, the right input's floor was read as a gain of -117 dB, corners, delays
     of 405 ms, and a channel match and phase between the channels against it, in the readings and the window."""
     fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"})
     qa = QA403(fake, relock_s=0)

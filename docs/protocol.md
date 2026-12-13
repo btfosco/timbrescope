@@ -132,7 +132,7 @@ and **[W]**.
   once, −107.5 dB from 12 s at 96 kHz; settled from 20 s at 192 kHz (−96.4 dB at 12–16 s); −92.9 dB at once and
   −100 to −102 dB until 32 s at 48 kHz, −107.6 dB from 36 s [T]. Settled, all three rates read the same −107.5 dB: the
   earlier "THD+N −97.5 / −94.8 dB at 96 / 192 kHz" came from measuring 6 and 4 s after the change. The driver records
-  when it changed the rate and acquisitions wait `relock_s` (the app's "Wait after a rate change", 45 s by default).
+  when it changed the rate and acquisitions wait `relock_s` (the app's "Sample-rate settling time", 45 s by default).
 - **Register 8 outlives its host** [TB]: a program that dies mid-acquisition leaves the analyzer streaming, and only a
   power cycle stopped it in their tests, for QuantAsylum's application too. At open the transport writes 8 = 0 and
   drains both IN endpoints (sample data, a stale register answer) before the link check [TB][R].

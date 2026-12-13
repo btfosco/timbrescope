@@ -237,7 +237,7 @@ def _clipped_raw(f0_hz=1000.0, fft=65536, h=None):
 
 
 def test_the_harmonic_group_is_its_own_range_whatever_thd_counts():
-    """Harmonics counted H5, group H7 to H11: the group read nothing ('below the noise') while H7 stood at -50 dBc."""
+    """Maximum harmonic order H5, group H7 to H11: the group read nothing ('below the noise') while H7 stood at -50 dBc."""
     raw = _clipped_raw()
     for harm in ("H5", "H10"):
         L = E.analyse_thd(raw, ST.validate_patch(ST.defaults(), {"thd": {"xtalk": "Off", "fft": 65536, "harm": harm, "hFrom": 7, "hTo": 11}}))["channels"]["L"]
@@ -248,7 +248,7 @@ def test_the_harmonic_group_is_its_own_range_whatever_thd_counts():
 
 @pytest.mark.parametrize("harm", ["Band", "H5", "H10"])
 def test_even_and_odd_add_up_to_thd_whatever_it_counts(harm):
-    """A 7 kHz tone, H2 -63 dBc (14 kHz) and H3 -72 dBc (21 kHz), Harmonics counted Band: THD counted H2 alone (-63.0)
+    """A 7 kHz tone, H2 -63 dBc (14 kHz) and H3 -72 dBc (21 kHz), Maximum harmonic order Band: THD counted H2 alone (-63.0)
     while even and odd ran to H20 and half the rate (-63.0 and -72.0): they added up to -62.5, not THD."""
     raw = _clipped_raw(7000.0, h=[(2, -63.0), (3, -72.0)])
     L = E.analyse_thd(raw, ST.validate_patch(ST.defaults(), {"thd": {"xtalk": "Off", "fft": 65536, "harm": harm}}))["channels"]["L"]
@@ -332,7 +332,7 @@ def test_hann_reads_a_low_outside_tone_where_its_leakage_model_is_good_and_the_c
     text = [c["text"] for c in r["checks"] if "stands too far over" in c["text"]]
     assert len(text) == 1 and "so SNR read nothing" in text[0]
     assert text[0].endswith("Read the tone by Resample reads them.") and "Equiripple" not in text[0]
-    assert "Round to the FFT" not in text[0] and "Hann window" not in text[0]
+    assert "Round to FFT bin" not in text[0] and "Hann window" not in text[0]
     raw, s = _outside_at(20.5)
     ref = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"win": "Hann", "fit": "Resample"}}))["channels"]["L"]
     L = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"win": "Hann", "fit": "Window"}}))["channels"]["L"]
@@ -614,7 +614,7 @@ def test_thd_beside_the_skirt_is_a_dash_with_its_reason_not_h3_alone():
 
 
 def test_a_device_tone_beside_its_skirt_reads_no_thd_from_h3_alone():
-    """tones-r3-1 through a device: Round to the FFT Off, FFT 32768, Hann, 21.1 Hz, H2 -85 dBc and H3 -95 at 1 V
+    """tones-r3-1 through a device: Round to FFT bin Off, FFT 32768, Hann, 21.1 Hz, H2 -85 dBc and H3 -95 at 1 V
     (THD truly -84.6 dB): the left input read THD -95.2 dB, H2 under a floor the skirt raised (-93.7 dBc) and H3 alone
     counted. A figure is given only where it is right."""
     A = math.sqrt(2.0)
@@ -649,7 +649,7 @@ def test_the_level_probe_still_reads_a_tone_beside_its_skirt_resampled():
 def test_a_distorting_device_keeps_its_snr_through_kaiser_14_on_a_bin():
     # re-check (batch 22): the scatter rule for a tone on a bin was handed the residual with the harmonics in it as the
     # noise a bin (12000 times the noise with H2 at -70 dBc), so a device with any distortion lost an SNR that Kaiser 14
-    # read within 0.05 dB of Hann's: a dash, with a check advising Round to the FFT On, which was On.
+    # read within 0.05 dB of Hann's: a dash, with a check advising Round to FFT bin On, which was On.
     fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, distortion=(3e-3, 0.0))
     qa = QA403(fake, settle_s=0.0, relock_s=0, sample_rate=48000)
     qa.connect()
@@ -664,8 +664,8 @@ def test_a_distorting_device_keeps_its_snr_through_kaiser_14_on_a_bin():
 
 
 def test_a_tone_on_a_bin_beside_its_skirt_is_not_said_to_be_between_bins():
-    # re-check (batch 22): Round to the FFT On puts 20 Hz on bin 14 at 32768 points; through Kaiser 14 its skirt still
-    # stands over H2's bins, and the check said the tone "is between bins" and that Round to the FFT On reads them.
+    # re-check (batch 22): Round to FFT bin On puts 20 Hz on bin 14 at 32768 points; through Kaiser 14 its skirt still
+    # stands over H2's bins, and the check said the tone "is between bins" and that Round to FFT bin On reads them.
     h2 = -110.0
     fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=0.0, dut_noise=10 ** (-140 / 20),
                         distortion=(2 * 10 ** (h2 / 20) / math.sqrt(2.0), 4 * 10 ** ((h2 - 10) / 20) / 2), seed=5)
@@ -679,5 +679,5 @@ def test_a_tone_on_a_bin_beside_its_skirt_is_not_said_to_be_between_bins():
     r = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"win": "Kaiser 14", "fit": "Window"}}))
     assert r["channels"]["L"].get("harmonicsBeside")
     said = [c["text"] for c in r["checks"] if "can't be told from the skirt" in c["text"]]
-    assert said and "between bins" not in said[0] and "Round to the FFT" not in said[0], said
+    assert said and "between bins" not in said[0] and "Round to FFT bin" not in said[0], said
     assert "Kaiser 14 leaves a skirt even on a tone on a bin" in said[0] and said[0].endswith("Hann or Blackman-Harris reads them.")

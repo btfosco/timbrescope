@@ -131,7 +131,7 @@ def test_flutter_fine_points_a100_to_a102():
 
 
 def test_the_rows_name_the_peak_statistic_and_the_flutter_band_in_use():
-    """The rows named every peak "(2σ)" whatever Peak read as chose, and the flutter row "6 to 200 Hz" under the AES6 split."""
+    """The rows named every peak "(2σ)" whatever Peak detector chose, and the flutter row "6 to 200 Hz" under the AES6 split."""
     from app.readings import readings_rows
     x = fm(12, depth_pct=0.1, rate=4.0)
     for name, key in F.PEAKS.items():
@@ -233,7 +233,7 @@ def test_the_other_offered_test_tone_is_named():
 
 
 def test_a_listen_stopped_through_the_demo_is_marked_stopped_with_no_verdict(tmp_path):
-    """time2-12: Listen for 60 s, Stop after about 4 s: the run is kept stopped, says so, and has no verdict."""
+    """time2-12: Acquisition length 60 s, Stop after about 4 s: the run is kept stopped, says so, and has no verdict."""
     import time
     from app.controller import _cut_short
     c = _demo(tmp_path, {"source": "The analyzer", "duration": 60.0, "rate": 4.0, "depth": 0.1, "range": 6}, realtime=4)

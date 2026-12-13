@@ -1015,7 +1015,7 @@ def _record_rows(res: Optional[dict], levels: _Levels) -> List[List[str]]:
     # the user's answers of [design 6.3]
     answers = sub("answers")
     for key, name, unit in (("shownRate", "Rate the DAC shows", ""), ("shownFormat", "Format the DAC shows", ""),
-                            ("volume", "Volume as set", ""), ("fullScaleV", "The maker's full-scale output", "V"),
+                            ("volume", "Volume as set", ""), ("fullScaleV", "Rated full-scale output", "V"),
                             ("shows", "What the DAC shows and how it is set", "")):
         v = _first(answers.get(key), rec.get(key))
         if key == "fullScaleV" and _finite(v) == 0:

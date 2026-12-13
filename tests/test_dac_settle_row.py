@@ -8,7 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_dac_window import app, window_js        # noqa: E402,F401  (app: the fixture)
 
-ROW = "Wait for the input to settle"
+ROW = "Settling time"
 
 
 def _panels(c, ctl, tmp, **dac):

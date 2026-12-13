@@ -34,7 +34,7 @@ def test_a_connector_before_an_ascii_hyphen_is_set_apart_whole(app):  # noqa: F8
     ("Shorted", "one short across each input’s + and − legs"),
     ("Terminated", "one 600 Ω resistor across each input’s + and − legs"),
     ("Generator, silent", "the analyzer’s outputs stay on the device’s inputs, playing nothing"),
-    ("Not stated", "is not stated (The device’s input, under Noise & hum)")])
+    ("Not stated", "is not stated (Input termination, under Noise & hum)")])
 def test_the_guide_s_noise_sentence_is_made_from_its_setting(app, how, want):  # noqa: F811
     c, ctl, tmp = app
     c.new_project("Noise", dut="device", device="Line stage")

@@ -328,7 +328,7 @@ LEAKY = ST.LEAKY_WINDOWS            # windows whose skirts read a tone between b
 def outside_checks(meta: dict, steps: List[dict], window: str = "Hann") -> List[dict]:
     o = meta.get("outside") or {}
     out = [E.ck("ok", "outside.listened", f"Listened for {o.get('heardS', 0):g} s and recorded {len(steps)} tone{'' if len(steps) == 1 else 's'}; "
-                                          + {"quiet": "it ended when the source fell silent.", "time": "it ended at the time set under Listen for at most.",
+                                          + {"quiet": "it ended when the source fell silent.", "time": "it ended at the time set under Acquisition timeout.",
                                              "full": f"it ended at {MAX_TONES} tones.", "cancelled": "it was stopped."}.get(o.get("ended"), "the stream ended."),
                 "listened")]
     if o.get("raised"):

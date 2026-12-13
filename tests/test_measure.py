@@ -238,7 +238,7 @@ def clip_shaped(n, noise_dbv=-116.7, seed=3):
 
 @pytest.mark.parametrize("top", [10, 5])
 def test_the_snr_leaves_out_every_harmonic_in_the_band_not_only_those_thd_counts(top):
-    """With Harmonics counted H10 (or H5), H11 to H19 were read as noise: SNR 79.4 dB and the noise -79.4 dBV (72.4
+    """With Maximum harmonic order H10 (or H5), H11 to H19 were read as noise: SNR 79.4 dB and the noise -79.4 dBV (72.4
     with H5) for a true 116.7. THD still counts to H10 (or H5)."""
     n = 131072
     f, x = clip_shaped(n)

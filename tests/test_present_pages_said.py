@@ -154,8 +154,8 @@ def test_the_plain_468_reading_stays_on_a_run_through_the_468_curve_and_the_user
 
 def test_the_device_s_input_is_said_only_where_a_device_is_connected():
     r = rec("an_noise")
-    assert any(k == "The device's input" for k, v in _fig(present(r, dut="device"), "noise")["detail"])
-    assert not any(k == "The device's input" for k, v in _fig(present(r, dut="none"), "noise")["detail"])
+    assert any(k == "Input termination" for k, v in _fig(present(r, dut="device"), "noise")["detail"])
+    assert not any(k == "Input termination" for k, v in _fig(present(r, dut="none"), "noise")["detail"])
 
 
 def test_coarse_bins_give_no_hiss_and_its_card_never_calls_the_whole_noise_the_device_s_hiss():

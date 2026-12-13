@@ -912,7 +912,7 @@ def test_a_run_that_can_t_finish_is_refused_before_anything_is_asked(app):
     assert (e.code, e.message) == ("level_unmet", "Step 2, A watt: 1 W needs the load on the device's output: name it on the "
                                                   "Project page, or choose a level in volts")                 # said as the recipe's own are
     e = unfit({"steps": [first, {"meas": "tvl", "name": "Sweep", "settings": {"tvl": {"drive": "Output watts", "toW": {"inputMax": True}}}}]})
-    assert (e.code, e.message) == ("level_unmet", "Step 2, Sweep: “To, at its output” (the most the analyzer's inputs allow in watts) "
+    assert (e.code, e.message) == ("level_unmet", "Step 2, Sweep: “Stop DUT output level” (the most the analyzer's inputs allow in watts) "
                                                   "needs the load on the device's output: name it on the Project page")
     e = unfit({"steps": [first, {"meas": "noise", "name": "SNR", "settings": {"noise": {"snrRef": {"ratedDbv": 0}}}}]})
     assert e.code == "level_unmet" and e.message == "Step 2, SNR: this step needs the rated output, and the Project page gives none"
@@ -936,7 +936,7 @@ def test_a_run_that_can_t_finish_is_refused_before_anything_is_asked(app):
     ctl.patch_settings({"thd": {"drive": "Generator"}})
     e = unfit(follows)
     assert e.code == "step_unfit" and e.message.startswith("Step 2, At 500 mV: thd.outV (Output level) follows the recipe's level, but has no effect as "
-                                                            "the page stands then: Set the level by is “Generator”")
+                                                            "the page stands then: Level control is “Generator”")
     ctl.patch_settings({"thd": {"drive": "Output volts"}})
     j = through(ctl, c.run_recipe(c.save_recipe(follows, if_exists="replace")["id"], show=False))
     assert j["state"] == "done", j.get("error")
@@ -1167,8 +1167,8 @@ def test_while_a_recipe_runs_the_rating_its_unit_the_load_and_what_is_connected_
         assert (e.status, e.code) == (409, "busy") and e.body["group"] == "session" and e.body["key"] == next(iter(edit)), edit
         assert "can't be changed while a recipe runs" in e.message and "Waits, then into 4 Ω" in e.message and "Stop it to change them" in e.message
         # the field's label quoted, so it never reads as the sentence's own words ("Rated output in can't be changed")
-        label = {"rated": "Rated output", "ratedUnit": "Rated output in", "load": "Load on its output", "dut": "What's connected",
-                 "ratedLoad": "The load the rating is into"}[next(iter(edit))]
+        label = {"rated": "Rated output", "ratedUnit": "Rated output in", "load": "Load impedance", "dut": "What's connected",
+                 "ratedLoad": "Rated load impedance"}[next(iter(edit))]
         assert e.message.startswith(f"“{label}” can't be changed while a recipe runs"), e.message
     e = refused(c.set, session={"rated": 7.0})
     assert (e.status, e.code) == (409, "busy") and e.message.startswith("“Rated output” can't be changed while a recipe runs")
@@ -1217,11 +1217,11 @@ def test_a_sweep_top_capped_at_a_watts_rating_with_no_load_named_is_refused_neve
     why = "the Project page gives it in watts and names no load to put them into"
     chk = c.check_recipe(rec)
     assert chk["steps"][0]["preview"]["tvl"]["toW"] is None
-    assert chk["steps"][0]["why"]["tvl"]["toW"] == f"“To, at its output” is capped at the rated output, and {why}"
+    assert chk["steps"][0]["why"]["tvl"]["toW"] == f"“Stop DUT output level” is capped at the rated output, and {why}"
     r = c.save_recipe(rec)
     e = refused(c.run_recipe, r["id"], show=False)
     assert (e.status, e.code, e.body["step"]) == (409, "level_unmet", 0)
-    assert e.message == f"Step 1, Distortion against power into 4 Ω: “To, at its output” is capped at the rated output, and {why}"
+    assert e.message == f"Step 1, Distortion against power into 4 Ω: “Stop DUT output level” is capped at the rated output, and {why}"
     assert ctl.settings["session"]["load"] == 0.0                                             # nothing was asked or connected
     leaves = c.save_recipe({"name": "Leaves 4 Ω", "steps": [
         {"meas": "thd", "name": "1 V into 4 Ω", "load": 4.0, "settings": {"thd": dict(THD, drive="Output volts", outV=1.0)}}]})
@@ -1234,7 +1234,7 @@ def test_a_sweep_top_capped_at_a_watts_rating_with_no_load_named_is_refused_neve
         assert c.check_recipe(raw, levels={"level": "1w"})["steps"][top]["preview"]["tvl"]["toW"] is None, rid
         e = refused(c.run_recipe, rid, show=False, levels={"level": "1w"})
         assert (e.status, e.code, e.body["step"]) == (409, "level_unmet", top), rid
-        assert e.message.endswith(f": “To, at its output” is capped at the rated output, and {why}"), rid
+        assert e.message.endswith(f": “Stop DUT output level” is capped at the rated output, and {why}"), rid
     c.edit_project(load=4.0)                                                                  # named: four and sixteen times 10 W
     assert [c.check_recipe(c.recipe(rid, raw=True), levels={"level": "1w"})["steps"][4]["preview"]["tvl"]["toW"]
             for rid in ("amp-solid", "amp-valve")] == [39.81, 158.4]
@@ -1342,7 +1342,7 @@ def test_output_impedance_with_no_first_load_checks_its_second_load_too(app):
 
 
 def test_generator_shaping_with_the_level_set_at_the_output_is_refused_but_for_a_phono_stage(app):
-    """The follow-up pass, N3: a level stated at the device's output with Generator shaped by RIAA inv, set by the step
+    """The follow-up pass, N3: a level stated at the device's output with Generator EQ RIAA inv, set by the step
     or by its saved setup, played up to about 20 dB above its words at the top of the band (1 W into 8 Ω as 92 W at
     20 kHz) on anything but a phono stage. It is refused before anything plays (409 step_unfit), naming the step and
     where the shaping comes from; not where the Project page says the device is a phono stage (its playback curve
@@ -1354,10 +1354,10 @@ def test_generator_shaping_with_the_level_set_at_the_output_is_refused_but_for_a
         {"meas": "fr", "name": "Response at 10 mW", "settings": {"fr": dict(fr, emph="RIAA inv", drive="Output watts", outW=0.01)}}]})
     e = refused(c.run_recipe, own["id"], show=False)
     assert (e.status, e.code, e.body["step"]) == (409, "step_unfit", 0)
-    assert e.message == ("Step 1, Response at 10 mW: Generator shaped by is “RIAA inv”, as the step sets it, while the level is set "
-                         "at the device's output (Set the level by is “Output watts”): the inverse RIAA curve plays up to about "
+    assert e.message == ("Step 1, Response at 10 mW: Generator EQ is “RIAA inv”, as the step sets it, while the level is set "
+                         "at the device's output (Level control is “Output watts”): the inverse RIAA curve plays up to about "
                          "20 dB above that level at the top of the band, which only a phono stage's playback curve takes off "
-                         "again. Set Generator shaped by to None in the step; for a phono stage, say so on the Project page "
+                         "again. Set Generator EQ to None in the step; for a phono stage, say so on the Project page "
                          "(What are you testing?).")
     c.save_preset("tvf", "Shaped", {"pts": "3", "start": 1000.0, "stop": 20000.0, "emph": "RIAA inv", "range": "Auto"})
     preset = c.save_recipe({"name": "Shaped, its saved setup", "device": "amp", "session": {"dut": "device"}, "steps": [
@@ -1366,8 +1366,8 @@ def test_generator_shaping_with_the_level_set_at_the_output_is_refused_but_for_a
          "settings": {"tvf": {"drive": "Output watts", "outW": 1.0, "fft": 8192}}}]})
     e = refused(c.run_recipe, preset["id"], show=False)
     assert (e.status, e.code, e.body["step"]) == (409, "step_unfit", 1)
-    assert e.message.startswith("Step 2, Distortion across the band at 1 W: Generator shaped by is “RIAA inv”, as its saved setup "
-                                "“Shaped” sets it, while the level is set at the device's output (Set the level by is “Output watts”)")
+    assert e.message.startswith("Step 2, Distortion across the band at 1 W: Generator EQ is “RIAA inv”, as its saved setup "
+                                "“Shaped” sets it, while the level is set at the device's output (Level control is “Output watts”)")
     gen = c.save_recipe({"name": "Shaped, by the generator", "device": "amp", "session": {"dut": "device"}, "steps": [
         {"meas": "fr", "name": "Response, shaped", "settings": {"fr": dict(fr, emph="RIAA inv", drive="Generator", level=-30.0)}}]})
     assert through(ctl, c.run_recipe(gen["id"], show=False))["state"] == "done"
@@ -1393,7 +1393,7 @@ def test_a_phono_stage_of_one_s_own_named_on_the_project_page_takes_shaping_on_a
     c.confirm_hookup(key=c.hookup()["key"], by=BY)
     e = refused(c.run_recipe, mine["id"], show=False)
     assert (e.status, e.code, e.body["step"]) == (409, "step_unfit", 0)
-    assert e.message.endswith("Set Generator shaped by to None in the step; for a phono stage, say so on the Project page "
+    assert e.message.endswith("Set Generator EQ to None in the step; for a phono stage, say so on the Project page "
                               "(What are you testing?).")
     c.edit_project(kind=mine["id"])
     c.confirm_hookup(key=c.hookup()["key"], by=BY)
@@ -1403,7 +1403,7 @@ def test_a_phono_stage_of_one_s_own_named_on_the_project_page_takes_shaping_on_a
 
 def test_generator_shaping_on_the_recipe_s_input_level_is_refused_but_for_a_phono_stage(app):
     """The follow-up pass's check, beside N3: a level that is the recipe's, set at the generator (an input level), with
-    Generator shaped by RIAA inv, on a project that isn't a phono stage, played up to about 20 dB above its words at the
+    Generator EQ RIAA inv, on a project that isn't a phono stage, played up to about 20 dB above its words at the
     top of the band (100 mV in as 45 W into an amplifier rated 12 W at 20 kHz). It is refused before anything plays
     (409 step_unfit) where the Project page says the device is something else, or names no kind of device and the
     recipe isn't for a phono stage; a phono recipe runs where the Project page says a phono stage or names no kind of
@@ -1425,10 +1425,10 @@ def test_generator_shaping_on_the_recipe_s_input_level_is_refused_but_for_a_phon
         e = refused(c.run_recipe, rid, show=False)
         assert (e.status, e.code, e.body["step"]) == (409, "step_unfit", 0)
         assert e.message == (
-            "Step 1, Response at 5 mV: Generator shaped by is “RIAA inv”, as the step sets it, while the level is the recipe's, at "
+            "Step 1, Response at 5 mV: Generator EQ is “RIAA inv”, as the step sets it, while the level is the recipe's, at "
             "the generator: the inverse RIAA curve plays up to about 20 dB above it at the top of the band, which only a phono "
             "stage's playback curve takes off again, and the Project page says the device is not one (What are you testing? "
-            f"“{next(r for r in canned.load() if r['id'] == 'amp-solid')['name']}”). Set Generator shaped by to None in the step; for a phono stage, say so on "
+            f"“{next(r for r in canned.load() if r['id'] == 'amp-solid')['name']}”). Set Generator EQ to None in the step; for a phono stage, say so on "
             "the Project page (What are you testing?).")
     c.edit_project(kind="")
     c.confirm_hookup(key=c.hookup()["key"], by=BY)
@@ -1443,7 +1443,7 @@ def test_generator_shaping_on_the_recipe_s_input_level_is_refused_but_for_a_phon
 
 
 def test_a_saved_setup_s_extra_levels_are_checked_against_the_load_before_anything_plays(app):
-    """The follow-up pass's check: a step at the recipe's level plays its saved setup's Also at these levels too
+    """The follow-up pass's check: a step at the recipe's level plays its saved setup's Nested sweep levels too
     (tvf.nest), but the check before the run held only its own level against the load's rating, so an extra 12 W into
     an 8 Ω load rated 5 W was found only when its step came to run, after the steps before had played. Each extra level
     is held to the same checks as the step's own, before anything plays (409 step_unfit, saying where it comes from)."""
@@ -1459,7 +1459,7 @@ def test_a_saved_setup_s_extra_levels_are_checked_against_the_load_before_anythi
     c.save_preset("tvf", "T", {"pts": "1", "start": 1000.0, "stop": 4000.0, "nest": "12", "drive": "Output watts", "outW": 0.5})
     e = refused(c.run_recipe, rid, show=False)
     assert (e.status, e.code, e.body["step"]) == (409, "step_unfit", 1)
-    assert e.message == ("Step 2, Distortion across the band at 1 W: Also at these levels, as its saved setup “T” sets them, 12 W: "
+    assert e.message == ("Step 2, Distortion across the band at 1 W: Nested sweep levels, as its saved setup “T” sets them, 12 W: "
                          "12 W into 8 Ω is more than the 5 W the 8 Ω load is rated for (6.325 V RMS across it). Nothing was played.")
     c.save_preset("tvf", "T", {"pts": "1", "start": 1000.0, "stop": 4000.0, "nest": "4", "drive": "Output watts", "outW": 0.5})
     j = through(ctl, c.run_recipe(rid, show=False))
@@ -1762,7 +1762,7 @@ def test_a_token_whose_effect_a_saved_setup_decides_is_judged_with_the_saved_set
     e = refused(c.run_recipe, other["id"], show=False)
     assert e.code == "step_unfit" and "thd.outV (Output level) follows the recipe's level, but has no effect" in e.message
     e = refused(c.save_recipe, dict(r, name="No saved setup", steps=[dict(r["steps"][0], preset="")]))     # the defaults alone: at the check
-    assert e.code == "bad_recipe" and "Set the level by is “Generator”" in e.message
+    assert e.code == "bad_recipe" and "Level control is “Generator”" in e.message
 
 
 def test_the_change_summary_says_a_relative_value_once(app):
@@ -1777,7 +1777,7 @@ def test_the_change_summary_says_a_relative_value_once(app):
     now["steps"][1]["settings"]["zout"]["load2"] = {"timesLoad": 2}
     steps = c.check_recipe(now, original=mine["id"], editing=mine["id"])["changes"]["fromOriginal"]["steps"]
     texts = [f["text"] for s in steps for f in s["fields"]]
-    assert texts == ["To, at its output: was 200 W, now the most the analyzer’s inputs allow into the load",
+    assert texts == ["Stop DUT output level: was 200 W, now the most the analyzer’s inputs allow into the load",
                      "Second load: was 16 Ω, now twice the load named on the Project page"], texts
 # -- the hookup withdrawn, and who said so (decisions R7, R11) ------------------------------------------------------------------
 def test_withdrawing_the_hookup_stops_a_recipe_at_once_and_tries_no_further_round(app, monkeypatch):

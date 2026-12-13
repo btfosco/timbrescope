@@ -535,7 +535,7 @@ def test_a_mark_is_no_crossing_where_the_output_collapsed():
 
 @pytest.mark.parametrize("rate,f", [(48000, 97.3), (96000, 203.1), (48000, 21.7)])
 def test_the_probe_reads_a_tone_between_bins_whose_leakage_it_cannot_model(rate, f):
-    """tones-r3-2: Round to the FFT Off, 1 V asked of a 20 dB amplifier. Every probe reading's leakage model, with too
+    """tones-r3-2: Round to FFT bin Off, 1 V asked of a 20 dB amplifier. Every probe reading's leakage model, with too
     few bins to check it by, was taken as out by the whole of it: THD+N read nothing at each rung, the probe climbed to
     -40 dBV, where the leakage stood 20 dB over what it left, and the run was refused as a tone that "can't be told
     from noise ... Is the device on?", its tone 57 dB over the noise. The probe now reads such a tone resampled onto a

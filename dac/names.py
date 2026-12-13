@@ -512,7 +512,7 @@ INFO.update({
                "choose a higher input range and measure again. Noted: a peak the first look missed clipped it, and the "
                "reading was taken again on a higher range.",
     "thdthdn": "Shown when THD reads above THD+N: THD counts each harmonic up to the order set wherever it falls, while "
-               "THD+N stops at the top of its band. Harmonics counted: All in band keeps both to the same band.",
+               "THD+N stops at the top of its band. Maximum harmonic order: All in band keeps both to the same band.",
     "window": "Shown when the window chosen leaks too much for a distortion reading. THD, the harmonics, THD+N and SNR "
               "are then taken through Hann from the same blocks; the spectrum keeps the window chosen.",
     "settled": "Shown when the tone's frequency moves within a block (wow, drift, modulation), spreading its harmonics "
@@ -547,7 +547,7 @@ INFO.update({
             "Noted: the readings are as the step took them, said here.",
     "mains": "Shown when the tone sits on or near the mains, so THD+N reads its hum low, or a harmonic falls on it and "
              "THD reads hum as distortion, or the hum is at another mains frequency than the one set. Move the tone "
-             "clear of the mains, or set Mains to the frequency found.",
+             "clear of the mains, or set Mains frequency to the frequency found.",
     "band": "Shown when the band asked for reaches past what this sample rate reads: it was read to the highest "
             "frequency the rate reaches. A higher rate reaches it.",
     "oob": "Shown when the input carries a tone or broad energy far above the audio band that is not a harmonic of the "
@@ -559,8 +559,8 @@ INFO.update({
     # the stepped sweeps' own, each from the code that makes it (app.engine, app.xtalk, app.outside)
     "retake": "A step whose first reading did not hold the tone asked for, or not at the level the gain so far led to "
               "expect, is read again after a longer dwell. Noted: the second reading is kept. Not checked: even the second "
-              "missed it, so the step is left out of the curve, the figures and the grade; give the device more Dwell at "
-              "each tone.",
+              "missed it, so the step is left out of the curve, the figures and the grade; give the device a longer Dwell "
+              "time.",
     "settle": "With Settling set, each step is read again until two readings agree within it, up to a number of tries. "
               "A step that never agreed keeps its last try, or the try nearest the tries' median where that is chosen; a "
               "tone near a mains multiple can beat with hum and never settle.",
@@ -569,7 +569,7 @@ INFO.update({
              "higher Sample rate or a wider Band takes the harmonic in.",
     "louder": "At some steps another line on the input, often hum, was stronger than the tone. The tone still stood clear "
               "of the noise beside it, so the step was read and kept.",
-    "regulate": "With Hold the output at every step on, the generator is moved at each step until the device's output is "
+    "regulate": "With Output regulation on, the generator is moved at each step until the device's output is "
                 "back at its target. A step held short of it, played at the generator's ceiling or whose held input "
                 "heard nothing says so here, with where.",
     "topheld": "A level sweep set at the device's output stops before a step that would take the generator over the "
@@ -803,7 +803,7 @@ INFO.update({
                 "lowers the floor.",
     "maxcollapse": "Shown where the output fell as the level rose (muting, protection or fold-back). The maximum is then "
                    "more than the last clean output, how much more isn't known.",
-    "maxreach": "Shown where a channel's search stopped before its distortion reached the target: at the At most set, at "
+    "maxreach": "Shown where a channel's search stopped before its distortion reached the target: at the Stop generator level set, at "
                 "the analyzer's input range or a part's rating. The maximum is then more than the figure given.",
     "maxskip": "Across frequency, a frequency whose second harmonic lies past what the distortion reading reaches is left "
                "out, and one whose third does is said. A higher sample rate with a wider band reaches them.",
@@ -1222,7 +1222,7 @@ REASONS = {
                      "A circle needs three phases or more of the known harmonic."),
     "no-sent-level": _r("missing", "level sent unknown", "The level the added harmonic was sent at is not known.",
                         "The level the harmonic was sent at is not known."),
-    "no-reference": _r("missing", "no maker's figure", "The maker's full-scale output was not given.", "",
+    "no-reference": _r("missing", "no maker's figure", "Rated full-scale output was not given.", "",
                        "Give the maker's full-scale output on the DAC page."),
     "no-l2-now": _r("missing", "no level this run", "This run has no full-scale output to hold against earlier runs.",
                     "This run gives no full-level output to hold against the earlier run's."),
@@ -1238,7 +1238,7 @@ REASONS = {
     "not-built": _r("missing", "not in this version", "This version does not make these readings yet.",
                     "This version does not make these readings yet."),
     "off-bin": _r("missing", "tone off an FFT bin", "Synchronous averaging needs the tone on an FFT bin.",
-                  "Synchronous averaging needs the tone on an FFT bin.", "Turn Round to the FFT on."),
+                  "Synchronous averaging needs the tone on an FFT bin.", "Turn Round to FFT bin on."),
     "l1-moved": _r("missing", "maximum level moved", "The maximum usable level differs from the earlier run's.",
                    "The maximum usable level differs from the earlier run's, and no gain at a linear drive was given."),
     "channel-unseen": _r("missing", "channel not seen", "A channel did not stand clear of the noise.",
@@ -1258,10 +1258,10 @@ REASONS = {
     "no-raw-span": _r("unusable", "raw capture not found", "The matching stretch of the raw capture was not found.",
                       "The stretch of the raw capture could not be found."),
     "too-short": _r("unusable", "capture too short", "The capture is shorter than one analysis block.",
-                    "The capture is shorter than one block.", "Use longer readings (Each reading lasts, on the DAC page)."),
+                    "The capture is shorter than one block.", "Use a longer acquisition (Acquisition length, on the DAC page)."),
     "few-periods": _r("unusable", "too few periods", "The record holds fewer than two periods of the signal.",
                       "The record holds fewer than two of the signal's periods.",
-                      "Use longer readings (Each reading lasts, on the DAC page)."),
+                      "Use a longer acquisition (Acquisition length, on the DAC page)."),
     "no-circle": _r("unusable", "no circle fitted", "No circle could be fitted through the phases read.",
                     "No circle could be fitted through the phases read."),
     "unreadable": _r("unusable", "unusable for this check", "The capture could not be read for this check.",
@@ -1399,7 +1399,7 @@ REASONS = {
                            "Choose a finer Steps setting, then measure again."),
     "short-sweep": _r("inconclusive", "sweep too short", "Too short to gate the harmonics out of the response.",
                       "The sweep is too short to gate its harmonics out: they may ripple the low end.",
-                      "Choose a longer Length, then measure again."),
+                      "Choose a longer Sweep length, then measure again."),
     "cal-missing": _r("inconclusive", "no calibration stored", "Calibration is on, but none is stored.",
                       "Calibration is on, but none is stored: nothing was taken out.",
                       "Measure the path without the device, then store that run as the calibration."),
@@ -1450,7 +1450,7 @@ REASONS = {
                       "Choose a series resistor nearer the part's impedance, then measure again."),
     "peak-narrow": _r("inconclusive", "peak spans few steps", "The resonance's peak spans few of the sweep's steps.",
                       "The resonance's peak spans few of the sweep's steps: Qms and Zmax read low.",
-                      "Choose a longer Length, then measure again."),
+                      "Choose a longer Sweep length, then measure again."),
     "coil-inductance": _r("inconclusive", "coil's inductance", "The voice coil's inductance makes Qes and Qts read high.",
                           "The voice coil's inductance makes Qes and Qts read a little high."),
     "re-low": _r("inconclusive", "Re typed low", "The DC resistance typed is well under the lowest |Z|.",
@@ -1480,7 +1480,7 @@ REASONS = {
                         "The first reading missed the tone; the second reading is kept."),
     "points-left-out": _r("missing", "steps left out", "Steps that missed the tone even when read again.",
                           "These steps missed the tone even when read again, and are left out.",
-                          "Give the device more Dwell at each tone, then measure again."),
+                          "Give the device a longer Dwell time, then measure again."),
     "never-settled": _r("inconclusive", "never settled", "Its readings never agreed within the Settling tolerance.",
                         "The step's readings never agreed within the Settling tolerance."),
     "beyond-reach": _r("inconclusive", "harmonic out of reach", "A harmonic lies above what this sample rate reads.",
@@ -2141,10 +2141,10 @@ REASONS.update({
                     "Set a lower target, where the gain holds, then measure again."),
     "thd-floor": _r("inconclusive", "THD's floor too high", "THD's floor lay over the target.",
                     "THD's floor lay over the target, so where THD passed it isn't known.",
-                    "Choose THD+N under Maximum is where, then measure again."),
+                    "Choose THD+N under Target metric, then measure again."),
     "thd-near-floor": _r("inconclusive", "THD near its floor", "THD read over the target near its own floor.",
                          "THD read over the target near its floor, so where it passed the target isn't known.",
-                         "Choose THD+N under Maximum is where, then measure again."),
+                         "Choose THD+N under Target metric, then measure again."),
     "output-collapsed": _r("inconclusive", "output collapsed", "The output fell as the level rose.",
                            "The output fell as the level rose: the maximum is more than the last clean output.",
                            "Set At most below where the output fell, then measure again."),

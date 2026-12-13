@@ -1013,7 +1013,7 @@ def test_runs_arm_only_the_outputs_the_hookup_names(tmp_path, chan):
 
 
 def test_the_impedance_jig_is_armed_for_out_l_alone_whatever_channels_says(tmp_path):
-    # its hookup names OUT L (OUT R stays open), with Channels that play on Both as with any other
+    # its hookup names OUT L (OUT R stays open), with Generator channels on Both as with any other
     c = Controller(Store(tmp_path, config_dir=tmp_path), demo=True, fake_realtime=False,
                    fake_factory=lambda: FakeAnalyzer(jig=Jig(1000.0, r=8.0), realtime=False))
     try:

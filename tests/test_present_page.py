@@ -208,7 +208,7 @@ def test_an_analogue_card_s_detail_is_its_tile_with_its_unit_phase_and_reasons(t
     # everything the tile always said is in the card's Detail; the card keeps each channel's figure
     flat = [re.sub(r"\s", "", d) for d in ans["detail"] or []]
     assert flat and ans["figs"] and all(any(re.sub(r"\s", "", v) in d for d in flat) for v in ans["figs"]), (ans["figs"], ans["detail"])
-    assert "both below the noise" not in ans["text"] and "Harmonics counted" not in ans["text"]
+    assert "both below the noise" not in ans["text"] and "Maximum harmonic order" not in ans["text"]
 
 
 def test_a_dac_card_s_detail_is_its_rows_of_the_record_with_the_producer_s_notes(tmp_path):

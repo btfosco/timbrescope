@@ -355,7 +355,7 @@ def test_the_response_s_legend_sits_clear_of_its_limit_lines_and_an_empty_view_s
 
 
 def test_an_input_the_generator_did_not_play_has_no_response_in_the_readings_the_csv_or_the_graphs(ctl):
-    """Channels that play = Left: the report drew an 'IN R' line on the gain, phase, Bode and delay graphs and the CSV
+    """Generator channels = Left: the report drew an 'IN R' line on the gain, phase, Bode and delay graphs and the CSV
     gave R a gain and phase at every frequency, off its own noise; the readings gave R THD+N +35.9 dB and SNR -35.9 dB.
     With the right input as the reference R is read whatever played, and stays."""
     import matplotlib.pyplot as plt
@@ -1036,7 +1036,7 @@ def test_with_external_gain_or_other_units_the_report_gives_the_window_s_level_t
         assert any(t.startswith(noise["per"][c]["text"] + " dBu") for t in text)
     foot = " ".join(text)
     assert "Referred to the device's input" in foot
-    assert "Units dBu" in foot and "External gain 34 dB (taken off the readings referred to the device’s input" in foot
+    assert "Units dBu" in foot and "DUT gain (input-referred) 34 dB (taken off the readings referred to the device’s input" in foot
     rows = {r[0]: r for r in csv.reader(open(next(f for f in res["files"] if f.endswith(".csv")), encoding="utf-8")) if r}
     said = next(k for k in rows if k.startswith("Noise, "))
     assert rows[said][1] == RD.csv_text(noise["per"]["L"]["text"] + " dBu")       # (a CSV's minus the hyphen-minus)
@@ -1089,7 +1089,7 @@ def test_dbr_against_the_left_level_takes_no_external_gain_off_as_the_level_tile
     ctl.patch_settings({"thd": dict(g)})
     rid = ctl.wait_job(ctl.run("thd")["id"], 180)["runIds"][-1]
     rec = ctl.run_record(rid)
-    assert "External gain 20 dB (taken off no reading: it falls out of dBr against the left channel’s level)" in RP._settings_text(rec, "thd")
+    assert "DUT gain (input-referred) 20 dB (taken off no reading: it falls out of dBr against the left channel’s level)" in RP._settings_text(rec, "thd")
     rows = {x[0]: x[1:] for x in readings_rows("thd", rec["results"], rec["settings"]["thd"])}
     dbr = [v for k, v in rows.items() if k.startswith("  in dBr")]
     assert dbr and dbr[0][0] == "0.0 dBr"
@@ -1125,7 +1125,7 @@ def test_a_response_s_csv_names_what_its_gain_is_against_and_the_size_row_is_nam
     details, head = parts(ctl.run_csv(rid))
     assert head[1] == "L gain dB against 1 kHz" and head[4] == "R gain dB against 1 kHz"
     assert details["gain against"] == "the gain at 1 kHz (0 dB there)" and details["analyzer delay"] == "removed from the phase and the delays"
-    assert details["Length"] == "65536" and "FFT size" not in details
+    assert details["Sweep length"] == "65536" and "FFT size" not in details
     ctl.patch_settings({"fr": {"norm": "Absolute", "delay": "Included"}})
     details, head = parts(ctl.run_csv(rid))
     assert head[1] == "L gain dB" and details["gain against"] == "the generator (absolute)"
@@ -1134,7 +1134,7 @@ def test_a_response_s_csv_names_what_its_gain_is_against_and_the_size_row_is_nam
     assert parts(ctl.run_csv(rid))[1][1] == "L gain dB against 400 Hz"
     from app.readings import _size_row
     assert _size_row("fr", {"method": "Stepped", "len": 65536, "nfft": 8192, "view": "Gain"}) == (None, None)
-    assert _size_row("thd", {"fft": 8192}) == ("FFT size", 8192) and _size_row("wave", {"fft": 4096}) == ("Block", 4096)
+    assert _size_row("thd", {"fft": 8192}) == ("FFT size", 8192) and _size_row("wave", {"fft": 4096}) == ("FFT size", 4096)
 
 
 def test_a_run_s_csv_names_its_band_s_edges_the_user_curve_and_an_adaptive_sweep_s_sizes(ctl):

@@ -67,7 +67,7 @@ def test_a_run_kept_from_live_records_the_gain_before_the_inputs_and_flags_as_a_
 
 
 def test_a_run_kept_from_live_with_round_off_is_resampled_as_a_run_is(tmp_path):
-    """time2-21: Round to the FFT Off, Read the tone by Resample, Rectangle: live and its kept run read through the window
+    """time2-21: Round to FFT bin Off, Read the tone by Resample, Rectangle: live and its kept run read through the window
     (-31 dB, gain -0.47 dB, 'a device in the loop?') where a run resampled it (-103 dB)."""
     c = make(tmp_path, {"thd": {"fft": 32768, "freq": 1000.0, "level": -10.0, "avg": 1, "round": "Off", "range": 6,
                                 "win": "Rectangle", "liveHop": "Every block"}})

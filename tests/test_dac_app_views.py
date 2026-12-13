@@ -463,7 +463,7 @@ def test_headline_readings_come_first_in_order_then_procedures_checks_and_record
     assert rec["The computer"] == "On battery"
     assert rec["Rate the DAC shows"] == "48 kHz"
     assert rec["Volume as set"] == "— (not given)"
-    assert rec["The maker's full-scale output"] == "2 V"
+    assert rec["Rated full-scale output"] == "2 V"
     assert rec["Band"] == "20 Hz to 20 kHz" and rec["Detector"] == "RMS" and rec["Guard round the tone"] == "±12 Hz"
     assert rec["Path"] == PC.sentence("Audio device")
     # an entry the views don't know is still shown, with the unit its name gives, not the unit's word as a name

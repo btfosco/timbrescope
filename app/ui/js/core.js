@@ -204,7 +204,7 @@ window.QA = (() => {
   QA.setTerms = (doc) => {
     const T = { hint: {}, choice: {} };
     ((doc && doc.terms) || []).forEach((e) => {
-      if (e.built === false) return;
+      if (e.built === false || e.status === 'not yet decided') return;
       if (e.kind === 'setting' && e.hint) (e.keys || []).forEach((gk) => { if (!(gk in T.hint)) T.hint[gk] = e.hint; });
       if (e.kind === 'choice') (e.of || []).forEach((gk) => { T.choice[gk + '|' + e.value] = e.name; });
     });
@@ -735,7 +735,7 @@ window.QA = (() => {
     if (sent) return sent;
     if (typeof v === 'number') return u === 'Hz' ? QA.hzShort(v) : u === 'Ω' ? QA.ohms(v) : String(v).replace(/^-/, '−') + (u ? ' ' + u : '');
     // a choice's name (a stored code said as the window says it: QA.choiceWord), a list in its unit
-    if (f.type === 'enum') return QA.choiceWord(v);
+    if (f.type === 'enum') return QA.choiceWord(QA.termChoice(group, key, v));
     return String(v) + (u && /\d$/.test(String(v)) ? ' ' + u : '');
   };
 

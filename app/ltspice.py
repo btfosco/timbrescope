@@ -350,7 +350,7 @@ def transient_thd(t, v, f0: Optional[float] = None, cycles: Optional[int] = None
         raise LtspiceError(f"there is nothing at {f0:g} Hz in the waveform")
     p1 = np.angle(spec[m])
     harm, power = [], 0.0
-    top_h = int(max_harmonic) if max_harmonic else MAX_HARMONIC       # as Harmonics counted has it (H2-H20 read 0.55 dB over L&D's default)
+    top_h = int(max_harmonic) if max_harmonic else MAX_HARMONIC       # as Maximum harmonic order has it (H2-H20 read 0.55 dB over L&D's default)
     for h in range(2, top_h + 1):
         if h * m >= len(spec):
             break

@@ -304,7 +304,7 @@ def test_a_setting_with_no_row_here_says_where_it_is_set(app):
     st["view"]["page"] = "thd"
     st["changes"]["thd"] = {"run": [item("thd", "release", "Off")], "applied": [item("thd", "rta", "3"), item("thd", "thdRef", "Fundamental (IEEE)")]}
     words = text(top(window_js(tmp, "return QA.panels('thd');", st, c.schema(), {})))
-    # (Bands per octave has a control, shown with the graph on Bands: hidden by a choice, said so and no more)
+    # (Octave resolution has a control, shown with the graph on Bands: hidden by a choice, said so and no more)
     assert "No control showing now" in words and "Set by a recipe or a script (no control in the window)" in words
     assert "0 on" not in words and " on its row" not in words and " on their rows" not in words      # none on rows: the list alone
 
@@ -453,7 +453,7 @@ def test_a_change_under_a_row_s_own_fold_is_counted_there_and_one_folded_as_not_
     st["settings"]["dac"]["level"] = -3.0
     st["changes"]["dac"] = {"run": [item("dac", "level", -1.0)], "applied": []}
     col = window_js(tmp, "return QA.panels('dac');", st, c.schema(), {})
-    assert "On its row: Level, outside the AES17 set (folded)." in text(top(col))
+    assert "On its row: Generator level (folded)." in text(top(col))
     summary = col.split('<details class="row-unused"><summary>', 1)[1].split("</summary>")[0]
     assert summary.startswith("Not read by the check") and ">1 for next run</span>" in summary
     # an analogue run's weighting changed, the source then switched to test files: its panel folds as not used by a

@@ -344,7 +344,7 @@
       const dacIns = 'IN L, R ' + (w.in === 'balanced' ? 'balanced' : 'unbalanced') + (+S.path.extL || +S.path.extR ? ' behind ' + sg(Math.min(+S.path.extL || 0, +S.path.extR || 0), 0) + ' dB' : '');
       // (the DAC's outputs named as the DAC's: on a row of their own under the computer's, "its" would read as the computer's;
       // the wait for the input to settle said where it acts on files: those this computer plays, PCM, above nought)
-      return [from, 'the DAC’s ' + String(d.output || 'Unbalanced').toLowerCase() + ' outputs', dacIns, 'captured at ' + QA.hzShort(+d.capture) + ', ' + QA.sig(+d.acquisitionS) + ' s a reading' + (d.source === 'Test files' && QA.dacWait(S) > 0 ? ' after ' + QA.sig(QA.dacWait(S)) + ' s to settle' : '')];
+      return [from, 'the DAC’s ' + String(d.output || 'Unbalanced').toLowerCase() + ' outputs', dacIns, 'captured at ' + QA.hzShort(+d.capture) + ', ' + QA.sig(+d.acquisitionS) + ' s acquisitions' + (d.source === 'Test files' && QA.dacWait(S) > 0 ? ' after ' + QA.sig(QA.dacWait(S)) + ' s to settle' : '')];
     }
     // a page that only listens says what for (an outside source's tones, a switch's pop), as the hookup sheet does
     const quiet = QA.needsTone(page) ? '' : QA.playText(page), listens = /^nothing: (it listens .*)$/.exec(quiet);
@@ -2315,7 +2315,7 @@
     const ng2 = 'grid-template-columns: minmax(120px, 1fr) minmax(160px, 1.6fr) minmax(120px, 1fr)';
     const nrr = ro.notReadRows || [];
     const notRead = nrr.length ? `<div class="card-head" style="margin-top: 10px"><b>Not read, and why</b></div><div class="table-scroll"><div class="table-head" style="${ng2}"><span>Cause</span><span>What was not read</span><span>What would read it</span></div>${nrr.map((x) => `<div class="table-row" style="${ng2}"><span>${esc(x.cause)}</span><span>${esc(x.what)}</span><span>${esc(x.fix)}</span></div>`).join('')}</div>` : '';
-    const PW = { shorted: 'Shorted inputs', loopback: 'Loopback', 'rate-wait': 'Wait after a rate change', swap: 'Swap', polarity: 'Polarity' };
+    const PW = { shorted: 'Shorted inputs', loopback: 'Loopback', 'rate-wait': 'Sample-rate settling time', swap: 'Swap', polarity: 'Polarity' };
     const pg = 'grid-template-columns: minmax(120px, 1fr) minmax(110px, 1fr) minmax(70px, 0.6fr) minmax(80px, 0.7fr)';
     const partsT = (ro.parts || []).length ? `<div class="card-head" style="margin-top: 10px"><b>Each part</b><span class="muted" style="font-size: 12px">kept when it was finished</span></div><div class="table-scroll"><div class="table-head num" style="${pg}"><span>Part</span><span>Made</span><span>Firmware</span><span>Played to</span></div>${ro.parts.map((x) => `<div class="table-row num" style="${pg}"><span>${esc(PW[x.step] || x.step)}</span><span>${esc(x.made ? QA.fmtDay(x.made, true) : '—')}</span><span>${esc(x.firmware === null || x.firmware === undefined ? '—' : String(x.firmware))}</span><span>${x.levelDbv === null || x.levelDbv === undefined ? '—' : esc(dbv(x.levelDbv) + ' dBV')}</span></div>`).join('')}</div>` : '';
     return `<p class="muted num">${esc(ro.wiring || '')} inputs · made ${esc(QA.fmtDay(ro.made, true))} · capture rates ${esc(rates.map((r) => r / 1000).join(', ') || '—')} kHz</p>`

@@ -2173,7 +2173,7 @@ def _refuse_unreadable_pair(std: str, g: dict, f1: float, f2: float, how: dict, 
     raise E.MeasureError(f"For {W.hz(f1)} + {W.hz(f2)}, {_product_words(lo['name'], lo['formula'])} and "
                          f"{_product_words(hi['name'], hi['formula'])} both fall at {W.hz(lo['hz'])}: one line can't be read as "
                          f"two orders. Move a tone (pairs in a ratio of small whole numbers, such as 2:3, do this), or read up "
-                         f"to the {E._ordinal(ok)} order only (Read up to order).")
+                         f"to the {E._ordinal(ok)} order only (Maximum IMD order).")
 
 
 

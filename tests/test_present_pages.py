@@ -384,16 +384,16 @@ def test_the_noise_and_imd_checks_are_counted_once_each_by_their_worst_result():
 
 # -- the window: the label the owner asked about -------------------------------------------------------------------------
 
-def test_the_sweep_setting_once_called_points_is_steps_everywhere_its_id_and_values_kept():
+def test_the_sweep_setting_once_called_points_then_steps_is_sweep_points_everywhere_its_id_and_values_kept():
     from app import settings as ST
     for g, k in (("tvf", "pts"), ("tvf", "count"), ("xtalk", "pts"), ("imd", "fPts"), ("maxout", "pts"), ("cmrr", "pts"),
                  ("zout", "pts"), ("fr", "ppo")):
         f = ST.SCHEMA[g][k]
-        assert f.label == "Steps", (g, k, f.label)
+        assert f.label == "Sweep points", (g, k, f.label)          # (0.23.0: the industry's name, docs/terminology.md)
     assert ST.SCHEMA["tvf"]["pts"].choices[:2] == ("ISO3", "ISO")
     panels = (Path(__file__).resolve().parents[1] / "app" / "ui" / "js" / "panels.js").read_text(encoding="utf-8")
-    assert "'Points'" not in panels and "'Steps'" in panels
-    assert HELP["points"]["title"] == "Steps" and "point" not in " ".join(HELP["points"]["paras"]).lower().replace("pointed", "")
+    assert "'Points'" not in panels and "'Sweep points'" in panels
+    assert HELP["points"]["title"] == "Sweep points"
 
 
 # -- D1: a saved run of these pages opens as measured, at once, its recording never analysed -------------------------------

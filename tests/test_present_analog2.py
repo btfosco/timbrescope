@@ -637,8 +637,8 @@ def test_a_limit_set_and_failed_and_a_search_short_of_its_target():
     p = pres("an_wf_flutter")
     assert p["line"]["level"] == "bad" and "limit FAIL" in p["line"]["text"] and p["grade"]["figure"] == "reading"
     p = pres("ay_maxout_short")
-    assert [n["head"] for n in p["notices"]] == ["The search stopped at the At most you set"]
-    assert "Raise At most, at the device" in p["notices"][0]["text"]
+    assert [n["head"] for n in p["notices"]] == ["The search stopped at the Stop generator level you set"]
+    assert "Raise Stop generator level" in p["notices"][0]["text"]
     row = next(r for r in p["checkTable"]["run"] if r["family"] == "maxreach")
     assert row["labelWord"] == "inconclusive" and row["whyWords"]
 
@@ -1144,7 +1144,7 @@ def test_on_a_dac_project_each_page_says_why_and_offers_the_nearest_reading(tmp_
             assert a["away"] == "" and a["hover"] == "" and a["note"].count('<div class="notice ') == 1, p
             assert "Not used on a DAC project:" not in a["panels"], p
             assert ("Open J-test and jitter" in words) == (p == "wf") and "DAC project" in words, (p, words)
-    assert "platter" not in ans["wf"]["panels"] and "test record" not in re.sub(r"<[^>]+>", " ", ans["wf"]["panels"]).split("The tone comes from")[1][:300]
+    assert "platter" not in ans["wf"]["panels"] and "test record" not in re.sub(r"<[^>]+>", " ", ans["wf"]["panels"]).split("Signal source")[1][:300]
     assert 'data-v="The analyzer"' not in ans["wf"]["panels"]           # (only a tone played to the converter reaches it)
     # a page that plays nothing: its wiring said of the inputs alone, never "OUT+ to the device"
     assert "nothing plays from the outputs" in ans["pop"]["panels"] and "OUT+ to the device" not in ans["pop"]["panels"]

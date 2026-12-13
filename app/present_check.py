@@ -912,7 +912,7 @@ def as_played(res: Dict[str, Any]) -> List[Dict[str, Any]]:
     def row(key, group, name, v, why=NR):
         return {"key": key, "group": group, "name": name, "run": v if v not in (None, "") else None,
                 "why": None if v not in (None, "") else why}
-    out = [row("source", "device", "Signal from", route)]
+    out = [row("source", "device", "Signal source", route)]
     if not (files and str(dev.get("name") or "").lower() == str(route or "").lower()):
         out.append(row("device", "device", "Device", dev.get("name")))      # (on the test-file route the route is the device)
     out += [
@@ -920,7 +920,7 @@ def as_played(res: Dict[str, Any]) -> List[Dict[str, Any]]:
            row("held", "device", "Playback device", held),
            row("reported", "device", "Format the device reported", reported, "not known on this route" if files else NR)]
     if files:
-        out.append(row("player", "device", "Who plays the files", play.get("player")))
+        out.append(row("player", "device", "Playback mode", play.get("player")))
     # (what later runs of this DAC and format take from a check: this run's, beside the project's now)
     if PR.is_dsd(res):
         hi = _first(d.get("l1DbSacd"), rec.get("l1DbSacd"))
@@ -941,7 +941,7 @@ def as_played(res: Dict[str, Any]) -> List[Dict[str, Any]]:
             row("shownFormat", "said", "PCM or DSD, as it shows", None if ans["shownFormat"] == "Not asked" else ans["shownFormat"],
                 said(ans["shownFormat"], "not asked", "shownFormat")),
             row("volume", "said", "Its volume setting", ans["volume"], said(ans["volume"], "not given", "volume")),
-            row("fullScaleV", "said", "The maker’s full-scale output", W.volts(float(ans["fullScaleV"])) if _ok(ans["fullScaleV"]) and float(ans["fullScaleV"]) > 0 else None,
+            row("fullScaleV", "said", "Rated full-scale output", W.volts(float(ans["fullScaleV"])) if _ok(ans["fullScaleV"]) and float(ans["fullScaleV"]) > 0 else None,
                 said(ans["fullScaleV"], "not given", "fullScaleV")),
             row("shows", "said", "Filter or mode selected", ans["shows"], said(ans["shows"], "not given", "shows")),
             row("emphasis", "said", "Its de-emphasis", None if str(emph or "").lower() in ("", "not stated") else emph,

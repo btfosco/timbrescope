@@ -180,7 +180,7 @@ def test_a_digital_run_s_history_flags_are_its_page_s_and_its_summary_names_its_
 def _page_has(term: str, p: dict) -> bool:
     """Whether the page a figure is on has the control or column a Guide paragraph names."""
     head = [h.lower() for h in (p.get("steps") or {}).get("head") or []]
-    return {"Channels that play": p["source"] == "analogue",
+    return {"Generator channels": p["source"] == "analogue",
             "Tries": "tries" in head,
             "Data (CSV)": p["source"] == "analogue",
             "the generator": p["source"] == "analogue"}[term]
@@ -196,7 +196,7 @@ def test_every_figure_s_i_names_only_controls_and_columns_its_page_has():
         for f in p["figures"]:
             assert f.get("topic") in topics, (name, f["id"], f.get("topic"))
             text = " ".join(topics[f["topic"]].get("paras") or [])
-            for term in ("Channels that play", "Tries", "Data (CSV)", "the generator"):
+            for term in ("Generator channels", "Tries", "Data (CSV)", "the generator"):
                 if term in text:
                     assert _page_has(term, p), (name, f["id"], f["topic"], term)
 

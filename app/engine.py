@@ -114,7 +114,7 @@ def band_of(g: dict, fs: int) -> Tuple[float, float]:
     if lo >= hi:                                       # an empty band: no analysis can read it, so it is refused in words
         asked = f"The band asked for, {W.hz(lo).replace(' kHz', '') if lo >= 1000 and want >= 1000 else W.hz(lo)} to {W.hz(want)}"
         if want <= lo:
-            raise MeasureError(f"{asked}, ends at or below where it starts: set Band to above Band from.")
+            raise MeasureError(f"{asked}, ends at or below where it starts: set Low-pass above High-pass.")
         need = next((r for r in (96000, 192000) if BAND_TOP * r > lo), None)
         raise MeasureError(f"{asked}, lies above {W.hz(hi)}, the most this rate reads ({BAND_TOP:g} × {W.hz(fs)}): "
                            f"choose a band under it" + (f", or {need // 1000} kHz." if need else "."))
@@ -1878,7 +1878,7 @@ def loopback_checks(settings: dict, gains: Dict[str, Optional[float]], delays: O
 
 
 # -- the level set at the device's output ------------------------------------------------------------------------------------
-# "Set the level by" Output volts or Output watts: the target is at the device's output (the analyzer's inputs), so a
+# "Level control" Output volts or Output watts: the target is at the device's output (the analyzer's inputs), so a
 # quiet probe tone measures the device's gain first and the generator is set from it. The probe plays PROBE_BELOW_DB
 # under the target, less any gain, so for a device with up to that much gain it never puts more on its output than the
 # target; the generator is never set above the ceiling, and no target may put more than INPUT_PEAK_LIMIT_V on the inputs.
@@ -2034,7 +2034,7 @@ def drive_of(meas: str, s: dict) -> Optional[dict]:
 
 
 XTALK_ONE_CHANNEL = ("Crosstalk plays each output alone while the other output stays on the listening channel's input: set "
-                     "Channels that play to Both, and confirm the hookup with both outputs wired.")
+                     "Generator channels to Both, and confirm the hookup with both outputs wired.")
 
 
 def drive_problem(meas: str, s: dict) -> Optional[str]:
@@ -2073,7 +2073,7 @@ def _probe_lo(f: float) -> float:
 
 
 def _probe_tone(x: np.ndarray, fs: int, f: float) -> M.ToneResult:
-    """The probe's reading of its own tone at f. A tone between bins (Round to the FFT Off) whose leakage stood too far
+    """The probe's reading of its own tone at f. A tone between bins (Round to FFT bin Off) whose leakage stood too far
     over what it left for the window's model to be trusted (leakage_over) is read again resampled onto a bin, where
     there is no leakage to model: through the window alone, a 20 dB amplifier at 97.3 Hz read THD+N nothing at every
     rung and was refused as a tone that "can't be told from noise", its tone 57 dB over the noise."""
@@ -2965,7 +2965,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     maxh = {"H5": 5, "H10": 10}.get(g["harm"])
     harm_hi = hi if g["harm"] == "Band" else None      # H5 / H10: as far as the analyzer captures, not just the band
     tone = meta["tone"]
-    # synchronous averaging needs the tone periodic in the block: with Round to the FFT Off it isn't, and the blocks'
+    # synchronous averaging needs the tone periodic in the block: with Round to FFT bin Off it isn't, and the blocks'
     # phases differ, so the tone would partly cancel (power averaging instead, and a check says so)
     sync_asked = g["avgType"] == "Synchronous" and tone and raw.arrays["L"].shape[0] > 1
     sync = sync_asked and not meta.get("exact")
@@ -3003,7 +3003,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
             continue
         if f0 is None or (by_peak and peak_c > strongest):
             f0, strongest = _fundamental(g, meta, sps[c], lo, hi), peak_c
-    # a tone between bins (one the analyzer didn't play, or its own with Round to the FFT Off), read by resampling it
+    # a tone between bins (one the analyzer didn't play, or its own with Round to FFT bin Off), read by resampling it
     # onto a bin (thd.fit): the analyzer's own at the frequency it played, an outside one at the frequency found in
     # the channel that carries it most
     fit = {"how": "Window", "window": g["win"]}
@@ -3046,7 +3046,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     # centre (or a parabola's guess), a fraction of a bin off, and the harmonics' frequencies, the spurs' exclusions and
     # the phases with it (1001.953 Hz for a 1003.7 Hz tone at 8k). The window's shape over the tone's top bins reads
     # the offset (measure.analyse_tone_spectrum's fund_hz): the channel that carries the tone is read first and its
-    # refined frequency is the one used from there on. The analyzer's own tone (Round to the FFT Off) is where it was
+    # refined frequency is the one used from there on. The analyzer's own tone (Round to FFT bin Off) is where it was
     # played.
     # Only a tone that stood clear is refined: a typed fundamental with none near it (typed_missing), or no signal found,
     # has nothing to refine, and the offset read from the noise there moved a typed 1000 Hz to 996.26 Hz.
@@ -3307,7 +3307,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     if over and harm_hi is None and reach > hi:
         checks.append({"level": "ok", "id": "thd.thd_over_thdn", "outcome": "noted", "affects": ["thd"], "about": "tone", "text": f"THD reads above THD+N: it counts harmonics to {g['harm']} wherever they fall, as far as "
                                               f"{reach / 1000:.3g} kHz, and some lie above the band THD+N stops at ({hi / 1000:g} kHz). "
-                                              "Harmonics counted: All in band keeps both to the band."})
+                                              "Maximum harmonic order: All in band keeps both to the band."})
     if leaky:
         how = ("leaks a tone across the whole band even on a bin (its sidelobes never vanish)" if win in LEAKY_FOR_NOISE else
                "leaks a tone between bins across the whole band, too far over the noise to be taken off")
@@ -3332,7 +3332,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                                                    "A window whose sidelobes fall faster (Hann, Blackman-Harris) or a smaller FFT may read them.")})
     # what puts a tone between bins onto one, as this run was made: the analyzer's own tone rounded to the FFT, an
     # outside one resampled (Read the tone by is offered only when listening, and not where resampling just failed)
-    onto_bin = ["Round to the FFT On"] if tone else ([] if fit.get("why") else ["Read the tone by Resample"])
+    onto_bin = ["Round to FFT bin On"] if tone else ([] if fit.get("why") else ["Read the tone by Resample"])
     # THD+N's notch widened past the stated one, where the tone's leakage stands ten times over the noise (the band left
     # out of THD+N and SNR is named with them: a 1000.3 Hz tone at 0 dBV, read by Window through Hann at 32k, had its
     # ±60 Hz sidebands at -60 dBc inside a ±189 Hz notch, and THD+N read -117 dB for a true -57.0)
@@ -3439,7 +3439,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     if beside:
         what = "THD and SNR" if any(chans[c].get("harmonicsUnread") for c in beside) else "SNR"
         # a tone on a bin has a skirt too through a window whose sidelobes never vanish (Kaiser, Equiripple): said as
-        # that, with the windows that leave none, not as a tone between bins that Round to the FFT (already On) would cure
+        # that, with the windows that leave none, not as a tone between bins that Round to FFT bin (already On) would cure
         where = ("is between bins and low in the FFT, so its skirt through the window" if window_between else
                  f"is low in the FFT, and {chans[beside[0]].get('noiseWindow') or g['win']} leaves a skirt even on a tone on a bin (its "
                  "sidelobes never vanish), which")
@@ -3480,9 +3480,9 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                                                 "readings there are of noise. Check the frequency, or let the app take the strongest peak."})
     if tone and meta.get("f") and g.get("wave") == "Sine" and g.get("freq") and abs(float(meta["f"]) / float(g["freq"]) - 1.0) > BIN_MOVE_WARN:
         checks.append({"level": "ok", "id": "thd.moved_onto_bin", "outcome": "noted", "affects": [], "text": f"The tone was moved onto an FFT bin: {float(meta['f']):.4g} Hz for the {float(g['freq']):g} Hz asked "
-                                               f"({100 * (float(meta['f']) / float(g['freq']) - 1):+.1f} %). A larger FFT, or Round to the FFT Off, keeps it nearer."})
+                                               f"({100 * (float(meta['f']) / float(g['freq']) - 1):+.1f} %). A larger FFT, or Round to FFT bin Off, keeps it nearer."})
     if sync_asked and not sync:
-        checks.append({"level": "warn", "id": "thd.sync_off_bin", "outcome": "cannot tell", "reason": "off-bin", "affects": ["thdn"], "text": "Synchronous averaging needs the tone on an FFT bin (Round to the FFT On): with it Off "
+        checks.append({"level": "warn", "id": "thd.sync_off_bin", "outcome": "cannot tell", "reason": "off-bin", "affects": ["thdn"], "text": "Synchronous averaging needs the tone on an FFT bin (Round to FFT bin On): with it Off "
                                                 "the blocks' phases differ and the tone would partly cancel, so the spectra were power-averaged instead."})
     first = {c: (M.aligned_mean(raw.arrays[c].astype(float), starts) if sync else raw.arrays[c][newest].astype(float)) for c in "LR"}
     return {"meas": "thd", "fs": fs, "tone": {"hz": num(meta["f"], 4), "dbv": meta["dbv"], "channels": meta["channels"]} if tone else None,

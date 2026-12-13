@@ -822,7 +822,7 @@ def _demo(tmp_path, device=None, dut="device"):
 
 
 def test_a_step_run_at_more_than_one_level_fails_if_any_of_them_failed_and_stops_where_it_says(tmp_path):
-    """A step that leaves its level to the page, whose page nests a second level (Also at these levels), makes a run at
+    """A step that leaves its level to the page, whose page nests a second level (Nested sweep levels), makes a run at
     each: it is graded on every one of them (a fail at one is the step's fail, and onFail stop stops there), and its
     result names each level's, never only the last's."""
     c = _demo(tmp_path, "Push-pull amp")
@@ -1016,7 +1016,7 @@ def test_closing_a_project_keeps_what_its_noise_limit_was_set_as_with_the_settin
 
 def test_the_change_summary_marks_no_effect_only_where_the_step_s_own_settings_make_it_so():
     """'No effect as set' is said where it is known: a step that starts from the app's defaults, or one whose own settings
-    leave the setting unused. A step that leaves the rest to the page, whose page decides (Set the level by), isn't
+    leave the setting unused. A step that leaves the rest to the page, whose page decides (Level control), isn't
     marked: with the page on Output volts its output level plays."""
     def mark(st):
         e = next(x for x in RC.changes(RC.check({"name": "x", "steps": [st]}))["fromDefaults"] if x["key"] == "outV")

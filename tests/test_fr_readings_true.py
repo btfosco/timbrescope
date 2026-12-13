@@ -596,7 +596,7 @@ def _one_channel(chan, **fr):
 
 @pytest.mark.parametrize("method", ["Chirp", "Noise"])
 def test_an_input_whose_channel_did_not_play_has_no_readings_and_no_match(method):
-    """response2-9: 'Channels that play: Left' on a loopback. The right input holds only noise: no gain, flatness or
+    """response2-9: 'Generator channels: Left' on a loopback. The right input holds only noise: no gain, flatness or
     coherence of it, no graph, and no channel match or phase between the channels made against it."""
     s, r = _one_channel("Left", method=method)
     assert r["channelsPlayed"] == "L" and r["match"] is None and "rel" not in r["graph"]

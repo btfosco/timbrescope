@@ -1897,7 +1897,7 @@ def with_help(figs: List[Dict[str, Any]]) -> None:
 NOTICE = {
     "sweep.harmonics_unread": ("Too few FFT bins to read harmonics at {n}", "Raise FFT size per step, then measure again."),
     "sweep.harmonics_beside": ("The tone's skirt covers its harmonics at {n}", "Hann or Blackman-Harris, under Window, reads them."),
-    "sweep.points_left_out": ("Left out of the curve: {n}", "Give the device more Dwell at each tone."),
+    "sweep.points_left_out": ("Left out of the curve: {n}", "Give the device a longer Dwell time."),
     "sweep.never_settled": ("Never settled: {n}", ""),
     "tvl.range_changed": ("The input range changed: noise modulation not judged", "Set Range, dBV to the loudest step's range."),
     "sweep.left_off_mains": ("No bin clear of the mains at {n}", "Raise FFT size per step, then measure again."),

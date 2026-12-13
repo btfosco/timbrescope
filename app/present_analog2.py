@@ -1265,11 +1265,11 @@ def notices(m: str, table: Dict[str, Any], checks: List[Dict[str, Any]], p: Dict
             do = f"A {mm.group(1)} Hz square misses them." if mm else "A larger FFT size narrows the bins."
         elif cid == "maxout.short" and "the project's ceiling" in text:
             head = "The search stopped at the project's ceiling"
-            do = ("Raise the ceiling on the Project page and At most, at the device, then measure again." if "the At most you set" in text
+            do = ("Raise the ceiling on the Project page and Stop generator level, then measure again." if "the At most you set" in text
                   else "Raise the ceiling on the Project page, then measure again.")
         elif cid == "maxout.short" and "the At most you set" in text:
-            head = "The search stopped at the At most you set"
-            do = "Raise At most, at the device, then measure again."
+            head = "The search stopped at the Stop generator level you set"
+            do = "Raise Stop generator level, then measure again."
         elif cid == "maxout.short" and "rating" in text:
             head = "The search stopped at a part's rating"
             do = "Check the rating on the Project page, then measure again."

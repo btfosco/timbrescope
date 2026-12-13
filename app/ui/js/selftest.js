@@ -915,13 +915,13 @@
     def('frequency sweep from an outside source: the panels listen instead of play, and say when a test file’s tones are too short', async () => {
       await nav('tvf');
       await click('[data-set="tvf.source"][data-v="Outside source"]');
-      await until('the listening panels', () => QA.settings().tvf.source === 'Outside source' && /Listen for at most/.test($('#panels').textContent) && /A test file to match/.test($('#panels').textContent));
+      await until('the listening panels', () => QA.settings().tvf.source === 'Outside source' && /Acquisition timeout/.test($('#panels').textContent) && /A test file to match/.test($('#panels').textContent));
       if (!/listens for up to/.test(document.body.textContent)) throw new Error('the next-run line still says what it would play');
       await QA.set('tvf', 'fileTone', 1);
       await until('a tone too short for the sweep, said', () => /Shorter than the/.test($('#panels').textContent));
       await QA.set('tvf', 'fileTone', 3);
       await click('[data-set="tvf.source"][data-v="The analyzer"]');
-      await until('back to playing its own tones', () => QA.settings().tvf.source === 'The analyzer' && !/Listen for at most/.test($('#panels').textContent));
+      await until('back to playing its own tones', () => QA.settings().tvf.source === 'The analyzer' && !/Acquisition timeout/.test($('#panels').textContent));
       return 'listen, silence, reference and the test file’s fields shown; a 1 s tone flagged';
     });
     def('wow & flutter: the analyzer’s own tone, swung ±0.1 % at 4 Hz, read back', async () => {

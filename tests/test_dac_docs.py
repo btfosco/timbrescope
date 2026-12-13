@@ -288,10 +288,10 @@ def test_the_smaller_wording_points():
     disagreement stated as AES17-2020's Table 1 has it; ITU-R 468's curve is not among the standards followed only as
     generally described; the bench notes cite their own sources."""
     labels = {f.get("label") if isinstance(f, dict) else getattr(f, "label", None) for f in ST.SCHEMA["dac"].values()}
-    assert "Each reading lasts" in labels and "Read for" not in labels
+    assert "Acquisition length" in labels and "Read for" not in labels
     nmod = _guide_text(GUIDES["nmod"])
     # (changed on purpose: the DAC group is the DAC page now)
-    assert "Read for" not in nmod and "Each reading lasts (on the DAC page)" in nmod
+    assert "Read for" not in nmod and "Acquisition length (on the DAC page)" in nmod
     for text in (nmod, _text(TOPICS["nmod_what"])):
         assert "0.4999 of the upper band-edge (9998 Hz at the default 20 kHz)" in text
         assert "a 9998 Hz tone" not in text

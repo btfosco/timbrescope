@@ -6,7 +6,7 @@
  "name": "Phono stage, solid-state",
  "device": "phono",
  "about": "A solid-state phono stage at a moving-magnet cartridge's level, {level} at 1 kHz: its noise and hum with the inputs shorted, gain, balance and distortion, how closely it follows the RIAA curve, distortion across the band, the input it takes before it overloads, and crosstalk. Where the generator sweeps the band, for the response and the distortion across the band, it is shaped by the inverse RIAA curve, as a cartridge's signal is; the crosstalk step plays {level} flat at every tone (a cartridge gives about 19 dB less at 20 Hz and 20 dB more at 20 kHz). The limits are what a sound solid-state stage meets: within 0.5 dB of the curve. For a moving-coil input, the recipe beside this one runs the same at 0.5 mV.",
- "needs": "Unbalanced leads to the stage's inputs and from its outputs, and two shorting plugs for its inputs. No load: the analyzer's input is what it is built to drive. With an attenuator at the stage's inputs, type what it takes away under Attenuator after the outputs (Signal path): the levels here stay the stage's.",
+ "needs": "Unbalanced leads to the stage's inputs and from its outputs, and two shorting plugs for its inputs. No load: the analyzer's input is what it is built to drive. With an attenuator at the stage's inputs, type what it takes away under External attenuation (Signal path): the levels here stay the stage's.",
  "before": "Set the stage's gain and loading as they will be used.",
  "session": {
   "dut": "device"

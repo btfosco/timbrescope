@@ -1366,7 +1366,7 @@ CARD_TOPICS = {
     "card_fr_gain": ("Gain at 1 kHz", "The output over what the generator played, at 1 kHz, the analyzer's own path taken "
                      "out. With the right input as the reference it is the left input over the right instead."),
     "card_fr_corners": ("Bandwidth corners", "Where the response has fallen 3 dB below the passband (its median, or the "
-                        "gain at the reference frequency as Corners against says), read outward from the reference frequency at each end; "
+                        "gain at the reference frequency as Bandwidth reference says), read outward from the reference frequency at each end; "
                         "and where it first strays 1 dB either way. A corner past the sweep's end is a bound: beyond the "
                         "first or last frequency played."),
     "card_fr_flat": ("Response, lowest and highest", "How far the gain moves from its value at the reference frequency, "
