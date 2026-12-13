@@ -321,7 +321,8 @@ These need a device, loads or a jig on the bench, which a loopback is not:
 ## Tests
 
 ```sh
-.venv/bin/python -m pytest -q -n 10                  # the unit tests: no hardware, a couple of minutes on ten workers (about ten in one)
+.venv/bin/python scripts/check.py --jobs 8 --out /tmp/check   # the release check: the whole suite and the self-test, about half an hour; ends CHECK PASSED or CHECK FAILED
+.venv/bin/python -m pytest -q -n 8 tests/test_x.py  # the tests of one file (no hardware); the whole suite is some 8,800 tests
 .venv/bin/python -m app --smoke                      # the window clicks through every page by itself, on the demo, in shards at once: about a minute
 .venv/bin/python scripts/window_follows_api.py       # the real window, kept off screen, driven over HTTP
 ```

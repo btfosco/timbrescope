@@ -245,6 +245,18 @@ and feedback are queued in issue #6.
     - [ ] limits: nothing at project setup says limits exist or asks what they should be, and the defaults are
           the same for every kind of device (analyzer-class: a valve amplifier fails them at once) (decided
           11 December: off by default still, defaults by kind of device, under item 4)
+  - The release check made faster (12 December; tests and scripts only, no version): `scripts/check.py` runs the
+    whole suite and the self-test as one command with one verdict, in about 30 minutes on 8 workers (41 before).
+    The whole suite runs once per release, on the release commit. Left from it:
+    - [ ] the window's footer wraps to a second line at 1280 px wide when the build label or the project's name
+          is long (a changed tree on a branch with a long name), and takes 36 px from the first screen
+    - [ ] savings not taken, in order of what they are expected to give at 8 workers: the wording test's pages
+          built once per run in place of once per worker (2 to 4 minutes); its longest test split (2 to
+          3 minutes); the stored-as-shown table shared by its five tests (under a minute)
+    - [ ] `scripts/affected.py` chooses about half the suite for a single change, which on two workers takes
+          longer than the whole check on eight: it is advice only until its rule is narrower
+    - [ ] three "a run named at length" layout states take their figures from what ran before them in the
+          module's one browser
   - Left from 0.22.0 (the wait for the input to settle, on test files):
     - [ ] nothing of it has run on a real analyzer: the first bench run (a real DAC, 20 Hz and 1 kHz, the wait
           at 0 and at 2 s) is to show the `settle` record's times, no false slip at 20 Hz, and the clock fits
