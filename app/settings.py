@@ -945,11 +945,23 @@ def renamed_keys(s: Any, notes: Optional[List[str]] = None) -> Any:
                 out = dict(s)
             grp = dict(grp)
             v = grp.pop(old)
+            both = new in grp
             grp.setdefault(new, v)
             out[g] = grp
             if notes is not None:
-                notes.append(f"{g}.{old} is the old name of {g}.{new} (since 0.23.0): taken as {g}.{new}.")
+                notes.append(f"{g}.{old} is the old name of {g}.{new} (since 0.23.0): " + (
+                    f"both were given, so {g}.{new} was used and {g}.{old} was not." if both else f"taken as {g}.{new}."))
     return s if out is None else out
+
+
+def renamed_key(group: str, key: str) -> str:
+    """A key as today's schema names it: its new name where it was renamed since an earlier version."""
+    return RENAMED_KEYS.get((group, key), key)
+
+
+def renamed_group(group: str, kv: Any) -> Any:
+    """One group's {key: value} (a preset's settings) under today's keys, as renamed_keys does for all groups."""
+    return renamed_keys({group: kv}).get(group, kv) if isinstance(kv, dict) else kv
 
 
 # A recipe level is the device's OUTPUT level (what comes out of it, into its load) or its INPUT level (what the generator

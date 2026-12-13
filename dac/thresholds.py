@@ -102,3 +102,4 @@ DSD_RATES = (2822400, 3072000, 5644800, 6144000, 11289600, 12288000)   # [design
 
 # --- Readings ----------------------------------------------------------------------------------------------------------------
 ACQUISITION_S_DEFAULT = 1.4                            # [design 8.4]: a reading's length, seconds (the 1.4 s record)
+READ_S_DEFAULT = ACQUISITION_S_DEFAULT                 # (its name before 0.23.0, kept for code that names it so)

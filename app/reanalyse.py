@@ -163,7 +163,7 @@ def own_settings(record: Optional[dict]) -> Tuple[dict, List[dict]]:
                         "words": "No record stands beside the capture: it was analysed with the program's default "
                                  "settings, not with those it was made with."})
         return ST.defaults(), assumed
-    settings = copy.deepcopy(record.get("settings") or {})
+    settings = copy.deepcopy(ST.renamed_keys(record.get("settings") or {}))   # keys renamed since, before any default fills
     made = record.get("appVersion")
     by = f"version {made}" if made else "a version that didn't name itself in its records"
     for group, fields in ST.SCHEMA.items():

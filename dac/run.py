@@ -61,7 +61,7 @@ __all__ = [
     "Plan", "Analyzer", "Runner", "Stopped", "InputOver", "analyse_part", "record_frames", "reading_periods",
     "STEADY_BLOCK_S", "STEADY_MIN_CYCLES", "STEADY_GIVE_UP_S", "PROBE_S", "MAX_FRAMES", "PILOT_GUARD_S",
     "PILOT_FADE_S", "PILOT_TRIM_S", "PILOT_ENV_BLOCK_S", "PILOT_ENV_WIDE_S", "PILOT_TAIL_S", "ALIGN_MOST_S", "ALIGN_MAX_S",
-    "ALIGN_SIGN_TIE", "DSD_WAIT_S", "DSD_SPARE_S", "RANGES", "ACQUISITION_S_MOST", "PILOT_DOWN_MOST_DB", "NOT_YET_CODES",
+    "ALIGN_SIGN_TIE", "DSD_WAIT_S", "DSD_SPARE_S", "RANGES", "ACQUISITION_S_MOST", "READ_S_MOST", "PILOT_DOWN_MOST_DB", "NOT_YET_CODES",
     "SETTLE_S", "SETTLE_MOST_S",
 ]
 
@@ -86,6 +86,7 @@ PROBE_S = 0.1
 # allowed, never shortened. Whether the analyzer's driver takes this much in one acquisition is to be confirmed at the
 # bench.
 ACQUISITION_S_MOST = 60.0
+READ_S_MOST = ACQUISITION_S_MOST                       # (its name before 0.23.0)
 MAX_FRAMES = 1 << 25
 # [design 8.5], pilots: the signal is read only this far inside its own span, clear of each pilot's edge and the
 # filter's ringing there; each pilot fades in and out over PILOT_FADE_S (so its ends are no clicks); a pilot is timed

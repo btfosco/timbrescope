@@ -1372,8 +1372,13 @@ class Store:
 
     # -- presets: named settings of one measurement, kept with the app ---------------------------------------------------
     def presets(self) -> Dict[str, dict]:
+        """Every measurement's saved setups, each one's settings under today's keys (settings.renamed_group: a setup an
+        earlier version saved is read in, its file not rewritten until the setups are saved)."""
         t = self._read("presets")
-        return t if isinstance(t, dict) else {}
+        if not isinstance(t, dict):
+            return {}
+        return {m: ({n: (dict(p, settings=ST.renamed_group(m, p["settings"])) if isinstance(p, dict) and isinstance(p.get("settings"), dict) else p)
+                     for n, p in ps.items()} if isinstance(ps, dict) else ps) for m, ps in t.items()}
 
     def save_presets(self, presets: Dict[str, dict]) -> None:
         self._write("presets", presets)

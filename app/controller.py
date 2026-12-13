@@ -1807,6 +1807,7 @@ class Controller:
         patch: Dict[str, dict] = {}
         for item in keys:
             g, _, k = str(item).partition(".")
+            k = ST.renamed_key(g, k)                         # (a key renamed since an earlier version: its new name)
             if g not in ST.SCHEMA or k not in ST.SCHEMA[g]:
                 raise ApiError(400, "invalid_setting", f"No setting {item}.")
             if g in ("session", "analyzer"):
@@ -2513,6 +2514,7 @@ class Controller:
         with self.lock:
             self._no_undo_in_recipe("put back")
             one = bool(group or key)
+            key = ST.renamed_key(group, key) if one else key  # (a key renamed since an earlier version: its new name)
             if meas not in ST.MEASUREMENTS or (kind not in ("run", "applied", "all") if not one else kind not in ("", None)):
                 raise ApiError(400, "bad_request", "measurement is one of " + ", ".join(ST.MEASUREMENTS)
                                + "; then kind (run, applied or all), or group and key (one setting), not both")
@@ -12855,7 +12857,7 @@ class Controller:
             raise ApiError(400, "not_a_setup", "That isn't a QA403 setup (format qa403-setup).")
         with self.lock:
             new, applied, ignored = copy.deepcopy(self.settings), 0, []
-            for g, grp in (setup.get("settings") or {}).items():
+            for g, grp in ST.renamed_keys(setup.get("settings") or {}).items():     # (keys renamed since: their new names)
                 if g in ("sequence", "prompts"):        # groups of an earlier version (ticked measurements): gone, and no loss
                     continue
                 if g not in ST.SCHEMA or not isinstance(grp, dict):

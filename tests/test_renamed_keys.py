@@ -66,7 +66,10 @@ def test_a_test_file_manifest_with_the_old_key_is_read_and_a_new_one_has_the_new
     m = Manifest.from_json({"version": 1, "made": "", "header": {}, "readS": 1.4, "files": []})
     assert m.files == []
     out = m.to_json()
-    assert "acquisitionS" in out and "readS" not in out
+    assert out["readS"] == 1.4 and "acquisitionS" not in out       # (the files' design length: not the setting, its name kept)
+    from dac import run as RUN
+    from dac import thresholds as T
+    assert T.READ_S_DEFAULT == T.ACQUISITION_S_DEFAULT and RUN.READ_S_MOST == RUN.ACQUISITION_S_MOST
 
 
 def test_a_script_sending_the_old_key_is_answered_with_the_new_and_a_note(tmp_path):
@@ -80,3 +83,62 @@ def test_a_script_sending_the_old_key_is_answered_with_the_new_and_a_note(tmp_pa
         assert plain["settings"]["dac"]["acquisitionS"] == 1.5 and "notes" not in plain
     finally:
         ctl.shutdown()
+
+
+def test_both_keys_given_the_new_one_is_used_and_the_note_says_the_old_was_not():
+    notes = []
+    assert ST.renamed_keys({"dac": {"readS": 2.0, "acquisitionS": 3.0}}, notes) == {"dac": {"acquisitionS": 3.0}}
+    assert "dac.acquisitionS was used and dac.readS was not" in notes[0] and "taken as" not in notes[0]
+
+
+def _ctl(tmp_path):
+    ctl = Controller(Store(tmp_path / "d", config_dir=tmp_path / "c"), demo=True, fake_realtime=False)
+    ctl.new_project("Converter", {"dut": "none"})
+    return ctl
+
+
+def test_an_old_preset_applies_its_acquisition_and_lists_with_the_new_key(tmp_path):
+    ctl = _ctl(tmp_path)
+    try:
+        ctl.store.save_presets({"dac": {"Long": {"made": "", "settings": {"readS": 4.0, "seed": 9}, "limit": None}}})
+        listed = ctl.presets("dac")[0]["settings"]
+        assert listed == {"acquisitionS": 4.0, "seed": 9}
+        got = ctl.apply_preset("dac", "Long")
+        assert ctl.settings["dac"]["acquisitionS"] == 4.0 and "dac.readS" not in str(got.get("ignored"))
+        # a sequence step's preset is read from the same place (Controller's step checks and runs use store.presets())
+        assert ctl.store.presets()["dac"]["Long"]["settings"]["acquisitionS"] == 4.0
+        raw = json.loads(json.dumps(ctl.store._read("presets")))
+        assert raw["dac"]["Long"]["settings"] == {"readS": 4.0, "seed": 9}      # the file as it was written
+    finally:
+        ctl.shutdown()
+
+
+def test_an_old_setup_file_or_template_applies_its_acquisition(tmp_path):
+    ctl = _ctl(tmp_path)
+    try:
+        got = ctl.apply_setup({"format": "qa403-setup", "settings": {"dac": {"readS": 5.0}}})
+        assert ctl.settings["dac"]["acquisitionS"] == 5.0 and "dac.readS" not in got.get("ignored", [])
+    finally:
+        ctl.shutdown()
+
+
+def test_an_old_script_puts_back_a_default_and_reverts_one_setting_by_the_old_key(tmp_path):
+    ctl = _ctl(tmp_path)
+    try:
+        ctl.patch_settings({"dac": {"acquisitionS": 3.0}})
+        ctl.set_defaults(["dac.readS"])
+        assert ctl.settings["dac"]["acquisitionS"] == ST.SCHEMA["dac"]["acquisitionS"].default
+        from app.controller import ApiError
+        try:                                                    # no run on show: refused for that, never for the key
+            ctl.revert("dac", "", "dac", "readS")
+        except ApiError as e:
+            assert "is not a setting" not in str(e) and "run is shown" in str(e), e
+    finally:
+        ctl.shutdown()
+
+
+def test_an_old_capture_recalculated_on_its_own_keeps_its_acquisition():
+    from app import reanalyse as RA
+    rec = {"appVersion": "0.22.0", "settings": {"dac": {"readS": 6.0}}}
+    s, assumed = RA.own_settings(rec)
+    assert s["dac"]["acquisitionS"] == 6.0 and not any("acquisitionS" in a["setting"] for a in assumed)

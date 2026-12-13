@@ -538,14 +538,19 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   first (types, ranges, the ceiling, From below To, frequencies below the Nyquist limit) and applies all or nothing.
   Returns `{settings, changes, liveStopped, stamps}`; a bad value gives `400 invalid_setting` with `group` and `key`.
   Since 0.23.0 the setting the window calls "Acquisition length" (the stretch of recording analysed for one reading of a
-  DAC run, "Acquisition length" before) is `dac.acquisitionS`; it was `dac.readS`. A patch that still sends `dac.readS`
-  is taken as `dac.acquisitionS`, and the reply then carries `notes` saying so; `GET /settings`, `GET /schema` and
-  everything the app writes carry the new key only. A project, a preset, a recipe file, a run's record or a test-file
-  manifest written by an earlier version with `readS` is read as `acquisitionS` (the file is not rewritten). A script
-  written for 0.22.0 keeps working. Since 0.23.0 the window's names follow the industry's terms (docs/terminology.md):
-  a setting's `label` in the schema, and the words of what a run's presentation shows, may differ from 0.22.0's; no
-  other key, value or choice a program sends or reads has changed (a choice keeps its stored value, `Triangular`,
-  `468`, `Outside source`, whatever the window shows it as).
+  DAC run; "Each reading lasts" before) is `dac.acquisitionS`; it was `dac.readS`. What keeps working with the old key:
+  `PATCH /settings` takes `dac.readS` as `dac.acquisitionS` and its reply's `notes` say so (where both are sent,
+  `dac.acquisitionS` is used and the note says `dac.readS` was not); `POST /settings/defaults` and
+  `POST /settings/revert` take it as a key; a preset, a setup file (`POST /setup`), a template, a recipe file, a
+  project, a run's record and a kept capture recalculated on its own (`python -m app.reanalyse`) that hold `readS` are read as
+  `acquisitionS`. `GET /settings`, `GET /schema`, presets as listed and everything the app writes carry the new key. A
+  project written by an earlier version is saved with the new key the next time it is saved or closed; the presets
+  file when the presets are next saved; a run's record and a test-file manifest are never rewritten (a manifest's own
+  top-level `readS`, the files' design length, keeps that name). A script written for 0.22.0 keeps working.
+  Since 0.23.0 the window's names follow the industry's terms (docs/terminology.md): a setting's `label` in the
+  schema, and the words of what a run's presentation and its CSV show, may differ from 0.22.0's; no other key,
+  value or choice a program sends or reads has changed (a choice keeps its stored value, `Triangular`, `468`,
+  `Outside source`, whatever the window shows it as).
   Settings may be changed while a job runs: each measurement takes the settings as they stand when it starts. While a
   recipe runs, though, what its run was checked against before anything played stays as it stood: the Project page's
   rated output, its unit, the load the rating is into, the load on the device's output and what's connected
