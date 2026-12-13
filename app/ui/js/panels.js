@@ -200,6 +200,11 @@
   // The settings that are generator levels at the device (shown in dBrG when the Signal path page says so)
   const GEN_LEVELS = ['thd.level', 'fr.level', 'tvf.level', 'tvl.from', 'tvl.to', 'xtalk.level', 'zout.level', 'imd.level', 'imd.from', 'imd.to', 'cmrr.level',
     'trend.level', 'gen.level', 'maxout.startLevel', 'maxout.top', 'imp.level'];
+  // A field that belongs to the row above it (the number of Sweep points, a list of Levels): drawn by R.inp with no label
+  // of its own and put inside that row, named for a screen reader by the row's label; its change, was line and hint
+  // its own
+  const nest = (html, lbl) => html.replace(/^<div class="row( chg [a-z]+)?"/, (a, c) => '<div class="row-in' + (c || '') + '"')
+    .replace('<div class="row-label"><span></span></div>', '').replace(/aria-label=""/g, 'aria-label="' + esc(lbl) + '"');
   const R = {
     sel(g, k, lbl, options, topic, h, hc, extra) {
       if (!h) h = QA.termHint(g, k);                  // (the setting's hint as the list of names holds it, where the row has none)
@@ -230,13 +235,13 @@
       const was = it ? fw(it.was, QA.unitOf(g, k, runState()) || unit) : null, now = it ? fw(v, unit) : null;
       return `${rowOpen(g, k, st)}${label(lbl, topic, st, g, k)}<div class="field ${bad ? 'bad' : st || ''}"><input data-set="${g}.${k}"${rel !== null ? ` data-add="${rel}"` : ''}${unit ? ` data-unit="${esc(unit)}"` : ''} class="num" value="${esc(shown)}" aria-label="${esc(lbl)}" spellcheck="false"${fe ? ' aria-invalid="true"' : ''}>${unit ? `<span>${esc(rel !== null ? 'dBrG' : unit)}</span>` : ''}</div>${wasLine(g, k, was, now)}${hint(rel !== null ? (h ? h + ' ' : '') + '(' + m(v, 1) + ' dBV)' : h, hc)}${cr ? crFollow(g, k) : ''}</div>`;
     },
-    seg(g, k, lbl, opts, topic, h, hc, cols) {
+    seg(g, k, lbl, opts, topic, h, hc, cols, extra) {
       if (!h) h = QA.termHint(g, k);
       if (cr) { const tk = cr.token(g, k); if (tk) return crToken(g, k, lbl, '', topic, tk); const fe = cr.err(g, k); if (fe) { h = fe.text; hc = 'bad'; } }
       const v = S[g][k], st = markFor(g, k);
       // an option with `off` (the reason) is shown greyed out: there, but not to be had
       const btns = opts.map((o) => { const on = String(optV(o)) === String(v); return o && o.off ? `<button type="button" class="off" disabled aria-disabled="true" data-off="${esc(String(optV(o)))}" title="${esc(o.off)}">${esc(optLabel(g, k, o))}</button>` : `<button type="button" data-set="${g}.${k}" data-v="${esc(String(optV(o)))}" class="${on ? 'on' : ''}" aria-pressed="${on}" ${o && o.tip ? `data-tip="${esc(o.tip)}" aria-description="${esc(o.tip)}"` : `title="${esc(optLabel(g, k, o))}"`}>${esc(optLabel(g, k, o))}</button>`; }).join('');
-      return `${rowOpen(g, k, st)}${label(lbl, topic, st, g, k)}<div class="segs ${st || ''}" role="group" aria-label="${esc(lbl)}"${cols ? ` style="grid-auto-flow: row; grid-template-columns: ${cols}"` : ''}>${btns}</div>${wasLine(g, k, ...wasChoice(g, k, opts))}${hint(h, hc)}</div>`;
+      return `${rowOpen(g, k, st)}${label(lbl, topic, st, g, k)}<div class="segs ${st || ''}" role="group" aria-label="${esc(lbl)}"${cols ? ` style="grid-auto-flow: row; grid-template-columns: ${cols}"` : ''}>${btns}</div>${wasLine(g, k, ...wasChoice(g, k, opts))}${hint(h, hc)}${extra || ''}</div>`;
     },
     txt(lbl, text, color, topic, h) {
       return `<div class="row">${label(lbl, topic, null)}<div class="text" style="color: ${color || 'var(--text)'}">${esc(text)}</div>${hint(h)}</div>`;
@@ -587,7 +592,34 @@
   const OWN_READS = { tvf: 'its tones (from, to and how many)', xtalk: 'its tones (from, to and how many)', trend: 'how long it runs and how often it reads', noise: 'Mains, the hum lines it looks for,',
     // (a page only a DAC plays: what it measures is its own, the format, level and capture the DAC page's)
     nmod: 'what it measures', oob: 'what it measures', lowlevel: 'what it measures, its offsets and the tone’s frequency', jtest: 'the J-test’s word length' };
-  // Where the signal comes from, and the device: the 'Signal from' rows of every DAC page and of each DAC-capable one
+  // The Stepped frequency sweep's one Signal source row: the project's source (dac.source: the generator, an audio
+  // device, file playback) and the sweep's own external source (tvf.source) as four choices. External source writes
+  // tvf.source, and dac.source back to the generator where it was digital (a DAC run never listens to an external
+  // source); each of the others writes dac.source and puts tvf.source back to the generator. Nothing else is stored:
+  // the keys and values are the two settings' own. (A digital project with tvf.source left at the external source runs
+  // as the DAC route, which reads no tvf.source: it is shown as that route.)
+  const sweepSource = (h) => {
+    const d = S.dac, T = S.tvf;
+    const word = (src, tv) => (QA.DAC_DIGITAL.indexOf(src) >= 0 ? QA.termChoice('dac', 'source', src) : tv === 'Outside source' ? QA.termChoice('tvf', 'source', 'Outside source') : QA.termChoice('dac', 'source', 'Analyzer outputs'));
+    const nowWord = word(d.source, T.source), ext = QA.DAC_DIGITAL.indexOf(d.source) < 0 && T.source === 'Outside source';
+    const pick = (src, tv) => { const p = {}; if (d.source !== src) p.dac = { source: src }; if (T.source !== tv) p.tvf = { source: tv }; return p; };
+    const opts = [['dac.source', 'Analyzer outputs', 'The analyzer’s outputs play each tone', pick('Analyzer outputs', 'The analyzer')],
+      ['dac.source', 'Audio device', 'This computer plays codes to a DAC', pick('Audio device', 'The analyzer')],
+      ['dac.source', 'Test files', 'Files played to the DAC', pick('Test files', 'The analyzer')],
+      ['tvf.source', 'Outside source', 'A record, tape, disc or player plays the tones; the analyzer only listens', pick('Analyzer outputs', 'Outside source')]];
+    const stD = markFor('dac', 'source'), stT = markFor('tvf', 'source'), st = stD || stT, g0 = stD || !stT ? 'dac' : 'tvf';
+    const it = (gk) => chg && chg.items[gk];
+    const was = (g, cur) => (it(g + '.source') ? it(g + '.source').was : cur);
+    const btns = opts.map(([gk, v, tip, patch]) => {
+      const lbl = word(gk === 'tvf.source' ? 'Analyzer outputs' : v, gk === 'tvf.source' ? 'Outside source' : 'The analyzer'), on = lbl === nowWord;
+      return `<button type="button" data-set="${gk}" data-v="${esc(v)}" data-patch="${esc(JSON.stringify(patch))}" class="${on ? 'on' : ''}" aria-pressed="${on}" data-tip="${esc(tip)}" aria-description="${esc(tip)}">${esc(lbl)}</button>`;
+    }).join('');
+    const other = stD && stT && it('tvf.source') ? `<span hidden data-chg="${esc(it('tvf.source').id)}"></span>` : '';
+    const text = ext ? 'A test record, CD, tape or DAC plays the tones; the analyzer only listens, and records each new tone once it holds steady.' : h[0];
+    return `${rowOpen(g0, 'source', st)}${label('Signal source', 'dac_source', st, g0, 'source')}<div class="segs ${st || ''}" role="group" aria-label="Signal source" style="grid-auto-flow: row; grid-template-columns: 1fr 1fr">${btns}</div>${other}`
+      + `${wasLine(g0, 'source', word(was('dac', d.source), was('tvf', T.source)), nowWord)}${hint(text, ext ? '' : h[1])}</div>`;
+  };
+  // Where the signal comes from, and the device: the Signal source rows of every DAC page and of each DAC-capable one
   // [design 12.2, 12.7]
   const sourceRows = (pg) => {
     const d = S.dac, st = dacState(), only = QA.DAC_ONLY.indexOf(pg) >= 0;
@@ -598,7 +630,7 @@
         : only ? ['This page measures a DAC from digital signals: choose an audio device or test files.', 'warn']
         // (a page that plays nothing from them, Noise & hum: its outputs stay silent, as its Generator panel says)
         : QA.needsTone && !QA.needsTone(pg) ? ['Nothing is played: this page listens to what the device puts out.', ''] : ['The analyzer’s own outputs play the signal.', ''];
-    const rows = [R.seg('dac', 'source', 'Signal source', [{ v: 'Analyzer outputs', label: QA.termChoice('dac', 'source', 'Analyzer outputs'), tip: 'The analyzer’s outputs play the signal' },
+    const rows = [pg === 'tvf' && !cr ? sweepSource(h) : R.seg('dac', 'source', 'Signal source', [{ v: 'Analyzer outputs', label: QA.termChoice('dac', 'source', 'Analyzer outputs'), tip: 'The analyzer’s outputs play the signal' },
       { v: 'Audio device', label: 'Audio device', tip: 'This computer plays codes to a DAC' }, { v: 'Test files', label: QA.termChoice('dac', 'source', 'Test files'), tip: 'Files played to the DAC' }], 'dac_source', h[0], h[1])];
     if (d.source === 'Test files') {
       rows.push(R.seg('dac', 'player', 'Playback mode', choicesOf('dac', 'player'), 'dac_player',
@@ -1413,30 +1445,33 @@
     const ptsOpts = [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }, { v: '12', label: '12 per octave' }, { v: '10', label: '10 steps' }, { v: '31', label: '31 steps' },
       { v: 'PPO', label: 'Any number per octave…' }, { v: 'N', label: 'Any number of steps…' }, { v: 'Custom', label: 'Your own list…' }];
     const ownPts = tvf && F.pts === 'Custom';
+    // (the number of points, for Any number of steps: inside the Sweep points row)
+    const countIn = tvf && F.pts === 'N' ? nest(R.inp('tvf', 'count', '', '', null, 'From 2 to 400.'), 'Sweep points') : '';
     const lh = c.levelHint(top);
     const outside = tvf && F.source === 'Outside source';
-    const srcRow = R.seg('tvf', 'source', 'Signal source', ['The analyzer', 'Outside source'], 'st_outside', QA.isDigital(S) ? 'Not used by a DAC run: the DAC plays the tones, from Signal source above.' : outside ? 'A test record, CD, tape or DAC plays them; the analyzer only listens, and records each new tone once it holds steady.' : 'The analyzer plays each tone and measures it.');
+    // (the sweep's own source: on the page it is one of the four choices of the Signal source row above, sweepSource;
+    // in the sequence editor, where a step sets tvf.source alone and the project's source is not the step's, its own row)
+    const srcRow = cr ? [R.seg('tvf', 'source', 'Signal source', ['The analyzer', 'Outside source'], 'st_outside', outside ? 'A test record, CD, tape or DAC plays them; the analyzer only listens, and records each new tone once it holds steady.' : 'The analyzer plays each tone and measures it.')] : [];
     const planRows = tvf ? (ownPts ? [] : [R.inp('tvf', 'start', 'Start frequency', 'Hz', 'fr_range'), R.inp('tvf', 'stop', 'Stop frequency', 'Hz', 'fr_range')]).concat([
-      R.sel('tvf', 'pts', 'Sweep points', ptsOpts, 'points', n ? n + ' tones: ' + plan.slice(0, 4).map((x) => QA.hzShort(x)).join(', ') + (n > 4 ? ' …' : '') : ownPts ? 'Check the list.' : 'Check Start frequency and Stop frequency' + (F.pts === 'PPO' || F.pts === 'N' ? ', and the number: 400 steps at most.' : '.'), n ? '' : 'bad')],
+      R.sel('tvf', 'pts', 'Sweep points', ptsOpts, 'points', n ? n + ' tones: ' + plan.slice(0, 4).map((x) => QA.hzShort(x)).join(', ') + (n > 4 ? ' …' : '') : ownPts ? 'Check the list.' : 'Check Start frequency and Stop frequency' + (F.pts === 'PPO' || F.pts === 'N' ? ', and the number: 400 steps at most.' : '.'), n ? '' : 'bad', countIn)],
       F.pts === 'PPO' ? [R.inp('tvf', 'perOct', 'Points per octave', '', 'points', 'From 1 to 96.')] : [],
-      F.pts === 'N' ? [R.inp('tvf', 'count', 'Sweep points', '', 'points', 'From 2 to 400.')] : [],
       ownPts ? [R.inp('tvf', 'list', 'Frequencies', 'Hz', 'points', QA.parseList(F.list) ? 'Played in this order. Commas or spaces between them; k for thousands.' : 'Something in the list isn’t a number.', QA.parseList(F.list) ? '' : 'bad', !QA.parseList(F.list))] : [
         R.seg('tvf', 'spacing', 'Spacing', ['Log', 'Linear'], 'spacing', F.pts === 'ISO' || F.pts === 'ISO3' ? 'The ISO frequencies are log-spaced already.' : F.spacing === 'Log' ? 'Equal steps per octave.' : 'Equal steps in hertz.')]) : [];
-    const sweepRows = tvf ? [srcRow].concat(ownPts ? [] : [R.inp('tvf', 'start', 'Start frequency', 'Hz', 'fr_range'), R.inp('tvf', 'stop', 'Stop frequency', 'Hz', 'fr_range')]).concat([
-      R.sel('tvf', 'pts', 'Sweep points', ptsOpts, 'points', n ? n + ' tones: ' + plan.slice(0, 4).map((x) => QA.hzShort(x)).join(', ') + (n > 4 ? ' …' : '') : ownPts ? 'Check the list.' : 'Check Start frequency and Stop frequency' + (F.pts === 'PPO' || F.pts === 'N' ? ', and the number: 400 steps at most.' : '.'), n ? '' : 'bad'),
+    const sweepRows = tvf ? srcRow.concat(ownPts ? [] : [R.inp('tvf', 'start', 'Start frequency', 'Hz', 'fr_range'), R.inp('tvf', 'stop', 'Stop frequency', 'Hz', 'fr_range')]).concat([
+      R.sel('tvf', 'pts', 'Sweep points', ptsOpts, 'points', n ? n + ' tones: ' + plan.slice(0, 4).map((x) => QA.hzShort(x)).join(', ') + (n > 4 ? ' …' : '') : ownPts ? 'Check the list.' : 'Check Start frequency and Stop frequency' + (F.pts === 'PPO' || F.pts === 'N' ? ', and the number: 400 steps at most.' : '.'), n ? '' : 'bad', countIn),
       R.seg('tvf', 'emph', 'Generator EQ', [{ v: 'None', label: 'Flat' }, { v: 'RIAA inv', label: 'Inverse RIAA' }], 'fr_emph', F.emph === 'RIAA inv' ? 'As a cartridge sends it, for a phono stage: the level set is the level at 1 kHz.' : 'The same level at every frequency.')],
       F.pts === 'PPO' ? [R.inp('tvf', 'perOct', 'Points per octave', '', 'points', 'From 1 to 96.')] : [],
-      F.pts === 'N' ? [R.inp('tvf', 'count', 'Sweep points', '', 'points', 'From 2 to 400.')] : [],
       ownPts ? [R.inp('tvf', 'list', 'Frequencies', 'Hz', 'points', QA.parseList(F.list) ? 'Played in this order. Commas or spaces between them; k for thousands.' : 'Something in the list isn’t a number.', QA.parseList(F.list) ? '' : 'bad', !QA.parseList(F.list))] : [
       R.seg('tvf', 'spacing', 'Spacing', ['Log', 'Linear'], 'spacing', F.pts === 'ISO' || F.pts === 'ISO3' ? 'The ISO frequencies are log-spaced already.' : F.spacing === 'Log' ? 'Equal steps per octave.' : 'Equal steps in hertz.')], [
       ...c.driveRows('tvf')]).concat(dr && F.emph !== 'RIAA inv' ? [R.seg('tvf', 'regulate', 'Output regulation', ['Off', 'On'], 'st_regulate', F.regulate === 'On' ? 'At each step the generator is moved until the output is back within 0.1 dB of the target, up to the ceiling: for a device whose gain changes across the band.' : 'The generator stays where the probe at 1 kHz set it: the output follows the device’s response.')] : []).concat(dr ? [R.seg('tvf', 'approach', 'Coming up to the level limit', ['Normal', 'Careful'], 'st_approach', F.approach === 'Careful' ? 'Every move up from the probe’s reading at 1 kHz on, 1 dB at most a reading, and a step near the limit far from every frequency read played under its level first: for an expander, a gate or a limiter. Many more readings.' : 'Each move up sized by the readings so far: for a device whose gain doesn’t change with the level.')] : []).concat(dr ? [] : [R.inp('tvf', 'level', 'Generator level', 'dBV', 'gen_level', lh[0], lh[1], top > 0, (v) => m(v, 1))])
       : [R.inp('tvl', 'freq', 'Frequency', 'Hz', 'st_freq', 'Every step at ' + QA.hzShort(F.freq) + '.'),
-        R.seg('tvl', 'plan', 'Levels', [{ v: 'Steps', label: 'Even steps' }, { v: 'Custom', label: 'Your own list' }], 'st_levels', F.plan === 'Custom' ? 'Exactly the levels you type, lowest first.' : 'From one level to another, so many dB apart.'),
-        ...c.driveRows('tvl')].concat(dr || F.plan === 'Custom' ? [] : [
+        ...c.driveRows('tvl'),
+        // (a list of one's own: the field inside the Levels row, after Level control, which says what the levels are)
+        R.seg('tvl', 'plan', 'Levels', [{ v: 'Steps', label: 'Even steps' }, { v: 'Custom', label: 'Your own list' }], 'st_levels', F.plan === 'Custom' ? 'Exactly the levels you type, lowest first.' : 'From one level to another, so many dB apart.', '', '',
+          F.plan === 'Custom' ? nest(R.inp('tvl', 'list', '', dr ? dr.unit : 'dBV', null, n ? n + ' levels' + (dr ? ', fewer if the gain puts the top ones above the ' + QA.ceilingText() + ' ceiling.' : top > 0 ? ': the top one is above 0 dBV, the most a level typed here may be.' : '.') : 'Check the list: numbers' + (dr ? ' above 0' : '') + ', with commas or spaces between them.', n && !(top > 0) ? '' : 'bad', !n || top > 0), 'Levels') : '')].concat(dr || F.plan === 'Custom' ? [] : [
         R.inp('tvl', 'from', 'Start generator level', 'dBV', 'gen_level', '', '', false, (v) => m(v, 1)),
         R.inp('tvl', 'to', 'Stop generator level', 'dBV', 'gen_level', top > 0 ? QA.over0() : isFinite(top) ? 'Up to ' + vt(top) + ' RMS at the device.' : '', top > 0 ? 'bad' : '', top > 0, (v) => m(v, 1))], [
-        F.plan === 'Custom' ? R.inp('tvl', 'list', 'Levels', dr ? dr.unit : 'dBV', 'st_levels', n ? n + ' levels' + (dr ? ', fewer if the gain puts the top ones above the ' + QA.ceilingText() + ' ceiling.' : top > 0 ? ': the top one is above 0 dBV, the most a level typed here may be.' : '.') : 'Check the list: numbers' + (dr ? ' above 0' : '') + ', with commas or spaces between them.', n && !(top > 0) ? '' : 'bad', !n || top > 0)
-        : R.inp('tvl', 'step', 'Step size', 'dB', 'st_step', n ? n + ' levels' + (dr ? ', fewer if the gain puts the top ones above the ' + QA.ceilingText() + ' ceiling.' : '.') : 'Check the step.', n ? '' : 'bad'),
+        ...(F.plan === 'Custom' ? [] : [R.inp('tvl', 'step', 'Step size', 'dB', 'st_step', n ? n + ' levels' + (dr ? ', fewer if the gain puts the top ones above the ' + QA.ceilingText() + ' ceiling.' : '.') : 'Check the step.', n ? '' : 'bad')]),
         R.seg('tvl', 'stopAt', 'Stop when THD+N exceeds', [{ v: 'Off', label: 'Off' }, { v: 1, label: '1 %' }, { v: 3, label: '3 %' }, { v: 10, label: '10 %' }], 'st_stop',
           F.stopAt === 'Off' ? (dr ? 'Runs to the end whatever the distortion: for an amplifier, a stop at 3 % or 10 % spares it hard clipping.' : 'Runs to the end whatever the distortion.') : 'Stops at the first step above ' + F.stopAt + ' % (' + m(20 * Math.log10(F.stopAt / 100), 0) + ' dB), before the device clips hard.', dr && F.stopAt === 'Off' ? 'warn' : '')]);
     const showOpts = ((QA.S.schema && QA.S.schema.groups[kind].show.choices) || ['THD+N']).map((v) => ({ v, label: QA.VIEW_WORDS[v] || v }));
@@ -1472,12 +1507,12 @@
     const LEAKY = ['Rectangle', 'Bartlett', 'Hamming', 'Hann', 'Flat top'], need = QA.outsideNeed(F), leaky = LEAKY.indexOf(F.win) >= 0, calm = QA.winLeastLeak('tvf', LEAKY);
     const short = +F.fileTone < need;
     return [
-      panel('Sweep', 'st_outside', [srcRow,
+      panel('Sweep', 'st_outside', srcRow.concat([
         R.inp('tvf', 'listen', 'Acquisition timeout', 's', 'st_outside', 'Start the source just before or after Run.'),
         R.inp('tvf', 'quiet', 'Silence timeout', 's', 'st_outside', 'Once a tone has been recorded, this much silence ends the sweep.'),
         R.inp('tvf', 'silence', 'Silence threshold', 'dBV', 'st_outside', 'Above the hum and hiss between the tones, below the tones themselves.'),
         R.inp('tvf', 'ref', 'Reference frequency', 'Hz', 'st_outside', 'Gain is each tone’s level against that tone’s: the response.'),
-        R.txt('Each tone must last', m(need, 1) + ' s or more: shorter ones are passed over, and one that ends is cut where it ended (the next tone, or silence, is never read into it). A smaller FFT size or fewer averages need less.', 'var(--text-2)', 'st_outside')],
+        R.txt('Each tone must last', m(need, 1) + ' s or more: shorter ones are passed over, and one that ends is cut where it ended (the next tone, or silence, is never read into it). A smaller FFT size or fewer averages need less.', 'var(--text-2)', 'st_outside')]),
         ['up to ' + QA.secs(+F.listen)]),
       panel('Each step', 'stepped', [c.rangeRow('tvf'),
         R.sel('tvf', 'fft', 'FFT size per step', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft', c.fftHint(F.fft)),

@@ -925,7 +925,7 @@
       await QA.set('tvf', 'fileTone', 1);
       await until('a tone too short for the sweep, said', () => /Shorter than the/.test($('#panels').textContent));
       await QA.set('tvf', 'fileTone', 3);
-      await click('[data-set="tvf.source"][data-v="The analyzer"]');
+      await click('[data-set="dac.source"][data-v="Analyzer outputs"]');
       await until('back to playing its own tones', () => QA.settings().tvf.source === 'The analyzer' && !/Acquisition timeout/.test($('#panels').textContent));
       return 'listen, silence, reference and the test file’s fields shown; a 1 s tone flagged';
     });

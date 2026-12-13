@@ -1840,6 +1840,12 @@
       if (!t.closest('.topic')) { const same = Array.prototype.filter.call(document.querySelectorAll('[data-topic]'), (x) => x.dataset.topic === t.dataset.topic && !x.closest('.topic')); QA.S.ui.topicFrom = { topic: t.dataset.topic, i: same.indexOf(t) }; }
       QA.openTopic(t.dataset.topic); return;
     }
+    if (t.dataset.patch !== undefined && !t.closest('[data-creator-step]')) {
+      // one choice that writes more than one setting (the Stepped frequency sweep's Signal source): all at once, or none
+      const p = JSON.parse(t.dataset.patch || '{}');
+      if (Object.keys(p).length) QA.setMany(p);
+      return;
+    }
     if (t.dataset.set && t.dataset.v !== undefined) {
       const [g, k] = t.dataset.set.split('.');
       const cs = t.closest('[data-creator-step]');

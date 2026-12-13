@@ -251,6 +251,7 @@ h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.015em; }
 .panel.folded { padding-bottom: 12px; align-self: start; }
 .panel-chip { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--line); white-space: nowrap; }
 .row { display: flex; flex-direction: column; gap: 4px; }
+.row-in { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }      /* a field of the row above, with no label of its own */
 .axes-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%; padding-top: 6px; font-size: 12px; }
 .axes-field { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); }
 .axes-field input { width: 84px; height: 24px; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); font-size: 12px; }

@@ -291,6 +291,57 @@ def test_the_navigator_lists_the_dac_page_under_hardware_and_the_four_others_und
     assert "Not in use · the analyzer plays" in nav[nav.index(">Hardware<"):nav.index(">Measurements<")]
 
 
+def _row_labels(h, name):
+    return h.count(f'<span>{name}</span>')
+
+
+def test_the_stepped_frequency_sweep_has_one_signal_source_row_with_four_choices(app):
+    """docs/terminology.md rule 6: one Signal source. On the Stepped frequency sweep the project's source (dac.source) and
+    the sweep's external source (tvf.source) are one row of four choices, each writing the two settings' own keys and
+    values: External source writes tvf.source (and dac.source back to the analyzer's outputs where it was digital);
+    the others write dac.source and put tvf.source back to the analyzer. The written patch is the one the button carries,
+    and the row shows what the two settings make together."""
+    c, ctl, tmp = app
+    body = "QA.S.server.view.page = 'tvf'; return QA.panels('tvf');"
+    btn = lambda h, v: re.search(r'<button type="button" data-set="(\w+\.source)" data-v="' + re.escape(v) + r'" data-patch="([^"]*)" class="(on)?"', h)
+    c.set(dac={"source": "Analyzer outputs"}, tvf={"source": "The analyzer"})
+    h = window_js(tmp, body, ctl.state(), c.schema())
+    assert _row_labels(h, "Signal source") == 1, h.count("Signal source")
+    want = {"Analyzer outputs": ("dac.source", {}), "Audio device": ("dac.source", {"dac": {"source": "Audio device"}}),
+            "Test files": ("dac.source", {"dac": {"source": "Test files"}}), "Outside source": ("tvf.source", {"tvf": {"source": "Outside source"}})}
+    for v, (gk, patch) in want.items():
+        m = btn(h, v)
+        assert m and m.group(1) == gk and json.loads(html.unescape(m.group(2))) == patch, (v, m and m.groups())
+    assert btn(h, "Analyzer outputs").group(3) == "on" and not btn(h, "Outside source").group(3)
+    # each patch, applied as the window sends it, gives the choice pressed; the external source writes back to the generator
+    for v, (gk, patch) in want.items():
+        c.set(dac={"source": "Analyzer outputs"}, tvf={"source": "The analyzer"})
+        if patch:
+            c.set(**patch)
+        h = window_js(tmp, body, ctl.state(), c.schema())
+        assert btn(h, v).group(3) == "on" and sum(1 for x in want if btn(h, x).group(3)) == 1, v
+        assert _row_labels(h, "Signal source") == 1, v
+    # from a digital source: External source puts dac.source back to the analyzer's outputs, the generator the sweep's own back
+    c.set(dac={"source": "Test files"}, tvf={"source": "Outside source"})
+    h = window_js(tmp, body, ctl.state(), c.schema())
+    assert btn(h, "Test files").group(3) == "on"                     # (a DAC run reads no tvf.source: shown as the route it takes)
+    assert json.loads(html.unescape(btn(h, "Outside source").group(2))) == {"dac": {"source": "Analyzer outputs"}}
+    assert json.loads(html.unescape(btn(h, "Analyzer outputs").group(2))) == {"dac": {"source": "Analyzer outputs"}, "tvf": {"source": "The analyzer"}}
+
+
+def test_a_count_or_a_list_of_one_s_own_sits_inside_its_row_with_no_second_label(app):
+    c, ctl, tmp = app
+    c.set(dac={"source": "Analyzer outputs"}, tvf={"pts": "N", "count": 20}, tvl={"plan": "Custom"})
+    ans = window_js(tmp, "var o = {}; ['tvf', 'tvl'].forEach(function (p) { QA.S.server.view.page = p; o[p] = QA.panels(p); }); return o;",
+                    ctl.state(), c.schema())
+    assert _row_labels(ans["tvf"], "Sweep points") == 1 and 'data-set="tvf.count"' in ans["tvf"]
+    row = ans["tvf"][ans["tvf"].index("<span>Sweep points</span>"):]
+    assert row.index('data-set="tvf.count"') < re.search(r'<div class="row[" ]', row).start()     # (inside the row, before the next)
+    assert _row_labels(ans["tvl"], "Levels") == 1 and 'data-set="tvl.list"' in ans["tvl"] and 'aria-label="Levels"' in ans["tvl"]
+    row = ans["tvl"][ans["tvl"].index("<span>Levels</span>"):]
+    assert row.index('data-set="tvl.list"') < re.search(r'<div class="row[" ]', row).start()
+
+
 def test_signal_from_is_on_every_page_a_dac_can_play_and_on_no_other(app):
     c, ctl, tmp = app
     pages = list(ST.MEASUREMENTS)

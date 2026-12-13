@@ -921,11 +921,16 @@ window.QA = (() => {
   QA.fail = (e) => { QA.toast((e && e.message) || String(e), 7000); };
 
   // Change a setting: PATCH it, then show the new settings and changes at once (the state stream follows).
-  QA.set = async (group, key, value) => {
-    const body = {}; body[group] = {}; body[group][key] = value;
+  QA.set = async (group, key, value) => { const body = {}; body[group] = {}; body[group][key] = value; return QA.setMany(body, group, key, value); };
+  // Change several settings in one PATCH ({group: {key: value}}), all or none: a refusal is put under the control it
+  // names (group.key: …), else under the first one written
+  QA.setMany = async (body, group, key, value) => {
+    if (group === undefined) {
+      group = Object.keys(body)[0]; key = Object.keys(body[group])[0]; value = body[group][key];
+    }
     try {
       const r = await QA.patch('/api/v1/settings', body);
-      delete QA.S.ui.fieldErr[group + '.' + key];
+      Object.keys(body).forEach((g) => Object.keys(body[g]).forEach((k) => { delete QA.S.ui.fieldErr[g + '.' + k]; }));
       QA.S.ui.revertErr = {};                                    // (a refused Undo's reason: of the settings as they were)
       if (QA.S.server) { QA.S.server.settings = r.settings; QA.S.server.changes = r.changes; if (r.stamps) QA.S.server.stamps = r.stamps; }
       if (r.liveStopped) QA.toast('Live stopped: ' + r.liveStopped, 7000);
@@ -933,6 +938,8 @@ window.QA = (() => {
       return r;
     } catch (e) {
       // the reason stays under the control until it is changed, and the toast names the control
+      const named = /^(\w+)\.(\w+):/.exec(String((e && e.message) || e));
+      if (named && body[named[1]] && named[2] in body[named[1]]) { group = named[1]; key = named[2]; value = body[group][key]; }
       const sch = QA.S.schema && QA.S.schema.groups[group] && QA.S.schema.groups[group][key];
       const why = String((e && e.message) || e).replace(new RegExp('^' + group + '\\.' + key + ':\\s*'), '');
       QA.S.ui.fieldErr[group + '.' + key] = { text: why.charAt(0).toUpperCase() + why.slice(1) + (/[.!?]$/.test(why) ? '' : '.') + ' Not changed.', typed: String(value) };
