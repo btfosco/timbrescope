@@ -781,7 +781,7 @@ INFO.update({
     "wftone": "Wow and flutter is read from a steady tone near the test tone chosen. Failed: no such tone was heard on "
               "either input; noted: it was there for part of the recording only, and only that stretch was read.",
     "wfcarrier": "The tone heard is held against the test tone chosen: one near the other test tone offered, 4.76 % away, "
-                 "is named rather than taken for a speed error, and one more than 5 % off is said. Set Test tone to the "
+                 "is named rather than taken for a speed error, and one more than 5 % off is said. Set Carrier frequency to the "
                  "one played.",
     "wfcheck": "With the analyzer playing its own tone and a flutter of its own added, the reading should come back as the "
                "flutter put in. The words say what a check reads, weighted or not, as the statistic chosen.",
@@ -2116,10 +2116,10 @@ REASONS.update({
                   "Check the leads and that the test tone plays, then measure again."),
     "tone-stretch": _r("noted", "only a stretch read", "The tone was there for part of the recording only."),
     "other-tone": _r("inconclusive", "the other test tone?", "The tone heard looks like the other test tone.",
-                     "The tone heard is near the other test tone, not the one chosen.", "Set Test tone to the one played, then measure again."),
+                     "The tone heard is near the other test tone, not the one chosen.", "Set Carrier frequency to the one played, then measure again."),
     "speed-far-off": _r("inconclusive", "speed far off", "The tone is more than 5 % from the test tone.",
                         "The tone is more than 5 % from the test tone: the speed is far off, or the tone is another.",
-                        "Set Test tone to the tone played, then measure again."),
+                        "Set Carrier frequency to the tone played, then measure again."),
     "flutter-played": _r("noted", "a check played", "The analyzer added a flutter of its own, as a check."),
     "played-moved": _r("inconclusive", "played elsewhere", "A frequency played more than 1 % from the one asked.",
                        "A frequency played more than 1 % from the one asked.",

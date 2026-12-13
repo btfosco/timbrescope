@@ -558,10 +558,10 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         if other and abs(float(chans[c]["carrierHz"]) / other - 1) < 0.005:
             checks.append({"level": "warn", "text": f"IN {c}'s tone reads {chans[c]['carrierHz']:.1f} Hz: the record's tone looks like {other:g} Hz, not the "
                                                     f"{nominal:g} Hz chosen (or the deck runs {abs(chans[c]['speedErrorPct']):.2f} % "
-                                                    f"{'slow' if chans[c]['speedErrorPct'] < 0 else 'fast'}). Set Test tone to {other:g} Hz."})
+                                                    f"{'slow' if chans[c]['speedErrorPct'] < 0 else 'fast'}). Set Carrier frequency to {other:g} Hz."})
         elif abs(chans[c]["speedErrorPct"]) > 5:
             checks.append({"level": "warn", "text": f"IN {c}'s tone is at {chans[c]['carrierHz']:.5g} Hz, {chans[c]['speedErrorPct']:+.2f} % from "
-                                                    f"{nominal:g} Hz: the speed is far off, or the test tone isn't {nominal:g} Hz (set it under Test tone)."})
+                                                    f"{nominal:g} Hz: the speed is far off, or the test tone isn't {nominal:g} Hz (set it under Carrier frequency)."})
     if meta.get("plays") and meta.get("depth"):
         # the swing through the headline's own band: the weighting, or the unweighted band's edge
         unw = key.startswith("unweighted")

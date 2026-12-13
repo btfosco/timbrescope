@@ -1249,7 +1249,7 @@ def notices(m: str, table: Dict[str, Any], checks: List[Dict[str, Any]], p: Dict
         elif cid == "wf.other_tone":
             mm = re.search(r"looks like (\d+) Hz", text)
             head = f"The tone looks like {mm.group(1)} Hz" if mm else "The tone is not the test tone chosen"
-            do = f"Set Test tone to {mm.group(1)} Hz, then measure again." if mm else None
+            do = f"Set Carrier frequency to {mm.group(1)} Hz, then measure again." if mm else None
         elif cid == "pop.none":
             head = "No pop stood out of the noise"
             do = "Switch the device while it listens; a small pop may need a more sensitive Input range."

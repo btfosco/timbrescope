@@ -225,7 +225,7 @@ def test_the_other_offered_test_tone_is_named():
         r = F.analyse(raw(fm(8, carrier=heard), carrier=chosen), s)
         said = [c for c in r["checks"] if "looks like" in c["text"]]
         assert len(said) == 2 and said[0]["level"] == "warn", r["checks"]
-        assert f"looks like {heard:g} Hz, not the {chosen:g} Hz chosen" in said[0]["text"] and f"Set Test tone to {heard:g} Hz." in said[0]["text"]
+        assert f"looks like {heard:g} Hz, not the {chosen:g} Hz chosen" in said[0]["text"] and f"Set Carrier frequency to {heard:g} Hz." in said[0]["text"]
     slow = F.analyse(raw(fm(8, offset_pct=-2.0)), ST.defaults())                 # 2 % slow: a deck off speed, not the other tone
     assert not any("looks like" in c["text"] or "far off" in c["text"] for c in slow["checks"])
     far = F.analyse(raw(fm(8, offset_pct=-8.0)), ST.defaults())
