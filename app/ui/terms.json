@@ -33,6 +33,23 @@
    "reason": "the owner's decision (12 December 2026): the DAC's rated output, on the DAC page under \"The DAC as described\""
   }
  ],
+ "allowed": [
+  {
+   "file": "docs/api.md",
+   "text": "\"Each reading lasts\" before",
+   "reason": "the history of the renamed key, for programs"
+  },
+  {
+   "file": "app/ui/js/creator.js",
+   "text": "opt('input', 'The device’s input'",
+   "reason": "the side of the DUT a sequence level is on (its input or its output), not the noise page's input termination"
+  },
+  {
+   "file": "app/ui/help.json",
+   "text": "QuantAsylum calls it External gain",
+   "reason": "what another maker's program calls the setting"
+  }
+ ],
  "terms": [
   {
    "name": "Acquisition length",

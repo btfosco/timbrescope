@@ -112,6 +112,7 @@ def findings_retired(found: Iterable[Tuple[str, str, str]], prose: Iterable[Tupl
         if TM.norm(name) in TM.decided_names(terms):
             bad += label_faults(kind, name, where, terms)
     phrases = [(n, e) for n, e in retired.items() if not e.get("labelOnly") and n not in TM.shown_names(terms)]
+    allowed = [(a["file"], TM.norm(a["text"])) for a in terms.get("allowed") or []]
     shown = TM.shown_names(terms)
     # (a name on the list that holds a retired one, "Level at its input, peak to peak": accounted for there, blanked)
     holding = sorted({s for s in shown for n, _ in phrases if n in s and s != n}, key=len, reverse=True)
@@ -122,6 +123,9 @@ def findings_retired(found: Iterable[Tuple[str, str, str]], prose: Iterable[Tupl
         for s in holding:
             if s in t:
                 t = t.replace(s, " ")
+        for f, a in allowed:                             # (an honest use the list allows, with its reason)
+            if where.startswith(f) and a in t:
+                t = t.replace(a, " ")
         for n, e in phrases:
             if re.search(r"(?<![\w-])" + re.escape(n) + r"(?![\w-])", t):
                 bad.append(f"retired name {e['wasShown'][n]!r} (now {e['name']!r}) in {where}: {text[:120]}")
