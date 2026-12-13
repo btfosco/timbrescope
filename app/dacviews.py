@@ -55,6 +55,7 @@ from dac import standing as S
 from dac import text as T
 
 from . import figs as FG
+from . import terms as TM
 from . import words as W
 
 # Standings (dac.model.STANDINGS) as the cell prints them beside the figure [design 11.2, 12.7]. An interval is printed
@@ -707,11 +708,12 @@ def _record_rows(res: Optional[dict], levels: _Levels) -> List[List[str]]:
 
     # the route, format and device [design 11.1, 12.2]
     route = str(_first(d.get("route"), rec.get("route")) or "")
-    row("Route", _plain_value(route or None))
+    row("Route", _plain_value(TM.choice_label("dac", "source", route) if route else None))      # (a stored route by its name)
     row("Format", _plain_value(_first(d.get("format"), rec.get("format"))))
     dev = _first(d.get("device"), rec.get("device"))
     dev_d = dev if isinstance(dev, dict) else {}
-    row("Device", _plain_value(_first(dev_d.get("name"), dev_d.get("id")) if dev_d else dev))
+    devname = _first(dev_d.get("name"), dev_d.get("id")) if dev_d else dev
+    row("Device", _plain_value(TM.choice_label("dac", "source", devname) if isinstance(devname, str) else devname))   # ("Test files": its name)
     if dev_d.get("id") and dev_d.get("name"):
         row("The device's identifier", _plain_value(dev_d["id"]))
 
@@ -931,7 +933,7 @@ def _record_rows(res: Optional[dict], levels: _Levels) -> List[List[str]]:
         noms = sorted({int(p["captureRate"]) for p in parts.values() if _finite(p.get("captureRate"))})
         if noms:
             capw = ", ".join(T.num(x, "Hz", n=9) for x in noms) + " (nominal; the record holds no confirmation)"
-    row("Capture rate as confirmed", capw)
+    row("Analyzer sample rate as confirmed", capw)
     rest("Capture", cap, ("nominalHz", "confirmed", "label"))
 
     # the input range of each reading [design 11.1, 7.2]: the record's ranges, else the procedures' parts; a part named
@@ -1037,7 +1039,7 @@ def _record_rows(res: Optional[dict], levels: _Levels) -> List[List[str]]:
     row("Sole use of the device", None if sole is None else ("held" if sole else "not held"),
         "not known on this route" if route.lower().startswith("test files") else NOT_RECORDED)
     if pb.get("player") or route.lower().startswith("test files"):
-        row("Player, as the user names it", _flat(pb.get("player")), "not named")
+        row("Player, as the user names it", _flat(TM.choice_label("dac", "player", pb["player"]) if isinstance(pb.get("player"), str) else pb.get("player")), "not named")
     rest("Playback", pb, ("system", "device", "transport", "soleUse", "player"))
 
     # the DAC's settings as described [design 11.1, 6.3] (what it shows and its volume are the answers above)

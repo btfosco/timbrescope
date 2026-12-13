@@ -450,7 +450,7 @@ def test_headline_readings_come_first_in_order_then_procedures_checks_and_record
     assert rec["Sole use of the device"] == "held"
     assert rec["Dither and seed"] == "triangular (TPDF), seed 1"
     # the record holds the DAC against the capture (+12 ppm): the capture against the DAC is its reciprocal
-    assert rec["Capture rate as confirmed"] == ("48000 Hz nominal, −12 ppm against the DAC's clock (relative to the "
+    assert rec["Analyzer sample rate as confirmed"] == ("48000 Hz nominal, −12 ppm against the DAC's clock (relative to the "
                                                 "analyzer's clock, of unknown accuracy)")
     assert rec["Mains frequency"] == "50 Hz"
     assert "t1: " in rec["Input ranges"] and "dBV" in rec["Input ranges"]
@@ -475,7 +475,7 @@ def test_headline_readings_come_first_in_order_then_procedures_checks_and_record
     assert hrec["Sole use of the device"] == "— (not known on this route)"
     assert hrec["Clock offset, DAC against analyzer"] == "— (no clock fit in this result)"
     assert hrec["Dither and seed"] == "triangular (TPDF), seed 7"
-    assert hrec["Capture rate as confirmed"].startswith("192000 Hz (nominal")
+    assert hrec["Analyzer sample rate as confirmed"].startswith("192000 Hz (nominal")
     # a check by its plain name, its result in the page's words (a hand-made check records no reason: said so)
     assert hrec[NM.FAMILIES["continuity"][0]] == "failed: a slip of 3 frames at −12 s"     # (its name now: on purpose)
     assert hrec["k1"].startswith("reason not recorded: ")
@@ -514,7 +514,7 @@ def test_the_record_rows_say_what_the_analysis_record_holds(analysed):
     conf = rec["capture"]["confirmed"]
     assert conf is not None
     back = (1.0 / (1.0 + conf["offsetPpm"] * 1e-6) - 1.0) * 1e6
-    assert got["Capture rate as confirmed"] == (f"{rec['capture']['nominalHz']} Hz nominal, "
+    assert got["Analyzer sample rate as confirmed"] == (f"{rec['capture']['nominalHz']} Hz nominal, "
                                                 f"{T.num(back, 'ppm', signed=True)} against the DAC's "
                                                 f"clock ({rec['capture']['label']})")
     assert abs(conf["offsetPpm"] - 12.3) < 0.05                    # the simulated DAC's offset, as a check of the row
@@ -598,7 +598,7 @@ def test_an_entry_the_views_dont_know_is_flattened_with_its_units_not_dropped(an
     # the analysis without a clock fit: the capture rate is nominal, and the row says why
     rec["capture"] = {"nominalHz": 96000, "confirmed": None, "label": "x"}
     got = _record_of(V.readings_rows(g))
-    assert got["Capture rate as confirmed"] == "96000 Hz (nominal; not confirmed: no clock fit in this result)"
+    assert got["Analyzer sample rate as confirmed"] == "96000 Hz (nominal; not confirmed: no clock fit in this result)"
 
 
 def test_the_departures_row_never_says_none_while_a_reading_departs(real):

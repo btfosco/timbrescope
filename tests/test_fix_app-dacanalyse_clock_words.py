@@ -55,7 +55,7 @@ def test_the_record_row_prints_the_capture_against_the_dac():
            "capture": {"nominalHz": FS, "label": "relative to the analyzer's clock, of unknown accuracy",
                        "confirmed": {"nominalHz": FS, "ratioToDac": 1.0001, "offsetPpm": 100.0}}}
     rows, _ = _all_text(_result(rec))
-    row = next(r for r in rows if r[0] == "Capture rate as confirmed")
+    row = next(r for r in rows if r[0] == "Analyzer sample rate as confirmed")
     assert row[1].startswith(f"96000 Hz nominal, {T.minus('-99.99')}") or \
         row[1].startswith(f"96000 Hz nominal, {T.minus('-100')} ppm"), row
     assert "+100 ppm" not in row[1], row
