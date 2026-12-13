@@ -42,7 +42,9 @@
     return id;
   };
   window.clearTimeout = function (id) { timers.delete(id); return realClear(id); };
-  const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+  // (a frame, or 50 ms where none comes: a tab the browser keeps in the background may be given no frames at all, and
+  // a wait on one alone would never end)
+  const frame = () => new Promise((r) => { let done = false; const go = () => { if (!done) { done = true; r(); } }; requestAnimationFrame(go); realSet(go, 50); });
   const tick = (ms) => new Promise((r) => realSet(r, ms));
   const look = () => {
     const m = document.body;
