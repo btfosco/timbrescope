@@ -3253,7 +3253,7 @@ def test_a_run_whose_input_clipped_shows_the_analyzer_s_readings_as_such_never_t
                                      for r in re.findall(r'<div class="trow[^"]*">(.*?)</div>', t, re.S)])
         for name in ("THD", "THD+N", "THD+N is made of", "SNR", "SINAD and ENOB", "Residual levels"):
             assert tiles[name] == ["L — the input clipped", "R — the input clipped"], (name, tiles[name])
-        for name in ("Level", "Output power", "Gain and phase"):
+        for name in ("RMS level", "Output power", "Gain and phase"):
             assert all(r[2] == ">" and "at least: the input clipped" in r for r in tiles[name]), (name, tiles[name])
         assert tiles["RMS level"][0].startswith("L >+8.4") and tiles["Output power"][0].startswith("L >872.") and tiles["Gain and phase"][0].startswith("L >+8.2")
         assert "%" not in " ".join(tiles["THD"] + tiles["THD+N"])

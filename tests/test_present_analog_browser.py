@@ -95,7 +95,7 @@ def test_each_page_opened_and_each_of_its_tables_opened_is_read_whole(browser, t
 
 EVERY = r"""
 (function () {
-  var d = document.querySelector('#tiles section.detail[aria-label="Every reading"]');
+  var d = document.querySelector('#tiles section.detail[aria-label="All results"]');
   var wide = Array.prototype.filter.call(document.querySelectorAll('#tiles .table-scroll'), function (b) { return b.scrollWidth > b.clientWidth + 1; })
     .map(function (b) { return (b.getAttribute('data-name') || '') + ' ' + b.scrollWidth + '>' + b.clientWidth; });
   var heads = d ? Array.prototype.map.call(d.querySelectorAll('table.dt.every'), function (t) {
@@ -177,7 +177,7 @@ def test_on_a_converter_project_each_page_says_why_it_is_not_read_there_and_wher
 
 ROW_DETAIL = r"""
 (function () {
-  var b = Array.prototype.find.call(document.querySelectorAll('#tiles section.detail[aria-label="Every reading"] th .ev-name'), function (x) {
+  var b = Array.prototype.find.call(document.querySelectorAll('#tiles section.detail[aria-label="All results"] th .ev-name'), function (x) {
     return x.getAttribute('data-fig') === '%s'; });
   if (!b) return { found: false };
   b.focus();
@@ -222,7 +222,7 @@ def test_before_the_impedance_s_first_run_its_planned_ends_are_said(browser, tmp
     assert got and got[0] == "No run yet. The next run reads 15 tones, its ends at 25 Hz and 16 kHz.", got
 
 
-EVERY_TEXT = "(function () { var d = document.querySelector('#tiles section.detail[aria-label=\"Every reading\"]'); return d ? d.innerText : ''; })()"
+EVERY_TEXT = "(function () { var d = document.querySelector('#tiles section.detail[aria-label=\"All results\"]'); return d ? d.innerText : ''; })()"
 
 
 @pytest.mark.parametrize("name,said", [("fr_loop", ["Modulus margin\t0.24 at 5 kHz", "Peaking at the closest point\t+12 dB at 5 kHz",

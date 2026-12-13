@@ -37,7 +37,7 @@ MEASURE = r"""
   var cards = document.querySelectorAll('#tiles .pc');
   var bar = q('#tiles [data-act=tiles-edit]');
   var panels = Array.prototype.map.call(document.querySelectorAll('#panels details.panel-unused > summary'), function (s) { return s.textContent; });
-  var every = q('#tiles section.detail[aria-label="Every reading"]');
+  var every = q('#tiles section.detail[aria-label="All results"]');
   return { bad: QA.unreadable(), vh: vh, text: document.getElementById('tiles').innerText,
            evOpen: !!q('#tiles .cs-summary .ck-ev'), everyOpen: !!every, everyLen: every ? every.innerText.length : 0,
            foldClosed: every ? Array.prototype.every.call(every.querySelectorAll('details.rec-fold'), function (d) { return !d.open; }) : null,

@@ -52,12 +52,14 @@ FIRST_SCREEN = {
 # every page with a graph: the points of its plot in the first screen it keeps at least (as measured, less 8); a page
 # whose plot is below the first screen keeps its plot's top no lower than measured, plus 8 (BELOW). (Every graph stood
 # 28 to 45 points higher once the next run's path left the title block for the settings column.)
-BELOW = {"dc": {"dac": 1623}, "an": {"thd": 761}}
+# (0.24.0: the industry's names are longer in places: Level & distortion's views, RTA (octave spectrum) and Transfer
+# characteristic, take a second row of the graph's head at 1280, and a card name a second line; as measured)
+BELOW = {"dc": {"dac": 1624}, "an": {"thd": 781}}
 FLOOR = {
     "dc": {"dac": 0, "imd": 102, "jtest": 166, "lowlevel": 232, "nmod": 169, "noise": 144, "oob": 254, "pop": 269,
            "thd": 114, "trend": 362, "tvf": 193, "tvl": 293, "wf": 372, "xtalk": 255},
-    "an": {"cmrr": 314, "fr": 244, "gen": 229, "imd": 176, "imp": 334, "maxout": 365, "noise": 48, "pop": 269,
-           "thd": 6, "trend": 194, "tvf": 272, "tvl": 317, "wave": 220, "wf": 260, "xtalk": 306, "zout": 241},
+    "an": {"cmrr": 314, "fr": 244, "gen": 209, "imd": 176, "imp": 334, "maxout": 365, "noise": 48, "pop": 269,
+           "thd": 0, "trend": 194, "tvf": 272, "tvl": 317, "wave": 220, "wf": 260, "xtalk": 306, "zout": 241},
 }
 # ... and those that cannot, every card kept: what stands above the plot is more than the 467 points the first screen
 # leaves over it (the bar, the title and the run's line, the cards, the checks line, the graph's own head)
@@ -81,11 +83,11 @@ GRAPH_FIRST = {
     "dc": dict({p: (372, 372) for p in ("imd", "jtest", "lowlevel", "nmod", "noise", "pop", "trend", "tvf", "tvl", "xtalk")},
                thd=(300, 347)),
     "an": dict({p: (372, 372) for p in ("cmrr", "gen", "imd", "imp", "maxout", "noise", "pop", "trend", "tvl", "wf", "xtalk", "zout")},
-               fr=(357, 372), thd=(326, 372), tvf=(348, 372), wave=(331, 372)),
+               fr=(357, 372), thd=(300, 350), tvf=(348, 372), wave=(331, 372)),
 }
 # ... of which the pages whose plot is drawn shorter (its height never set by the person), so that the whole graph, or the
 # plot with its axis, stands in the first screen: the height drawn (with the fixture's notices, with none); 380 is all
-FITTED = {"dc": {"thd": (300, 355)}, "an": {"fr": (365, 380), "thd": (334, 380), "tvf": (356, 380), "wave": (339, 380)}}
+FITTED = {"dc": {"thd": (300, 355)}, "an": {"fr": (365, 380), "thd": (305, 358), "tvf": (356, 380), "wave": (339, 380)}}
 # the notices each fixture's run has, and the keyboard's stops among them (their Evidence buttons): over the graph with it
 # first, under the cards' place otherwise; the same in both
 NOTICES = {"dc": {"dac": (2, 2), "noise": (1, 1), "pop": (1, 0), "thd": (2, 2), "wf": (2, 2)},

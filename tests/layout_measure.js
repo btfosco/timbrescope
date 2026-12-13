@@ -121,7 +121,7 @@ window.LAYOUT = async function (states) {
       // what of the run's tables is open: Every reading, the steps (their rows), a check's evidence
       // (each a count of rows (a card's rows where Every reading is cards), a check's evidence its rows and its parts with
       // words: one opened empty counts nought)
-      rec.tables = { every: $$('#tiles .detail[aria-label="Every reading"] tbody tr, #tiles .detail[aria-label="Every reading"] .table-row, #tiles .detail[aria-label="Every reading"] .trow').length,
+      rec.tables = { every: $$('#tiles .detail[aria-label="All results"] tbody tr, #tiles .detail[aria-label="All results"] .table-row, #tiles .detail[aria-label="All results"] .trow').length,
                      steps: $$('#tiles .dt.steps tbody tr').length, evidence: $$('#tiles .ck-ev tr, #tiles .ck-ev .table-row, #tiles .ck-ev > td > *').filter((e) => txt(e)).length,
                      strip: $$('#film .fcard').length };
       if (window.__settle) await window.__settle(5000, 60); else await sleep(60);
