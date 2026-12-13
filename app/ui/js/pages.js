@@ -178,7 +178,7 @@
       const dis = !a.connected ? 'disabled' : '';
       // the way Run runs, as a state: pressed, Run runs until stopped; not pressed, it runs once
       const away = QA.present && QA.present.elsewhere ? QA.present.elsewhere(page) : '';
-      if (QA.runWays(page)) { const on = QA.runsUntilStopped(page); extra.push(`<button type="button" class="tool toggle${on ? ' on' : ''}" data-act="run-mode" aria-pressed="${on}" ${away ? 'disabled ' : ''}title="${away ? esc(away) : on ? 'Pressed: Run runs until stopped. Press for one run' : 'Not pressed: Run runs once. Press to run until stopped'}">Until stopped</button>`); }
+      if (QA.runWays(page)) { const on = QA.runsUntilStopped(page); extra.push(`<button type="button" class="tool toggle${on ? ' on' : ''}" data-act="run-mode" aria-pressed="${on}" ${away ? 'disabled ' : ''}title="${away ? esc(away) : (on ? 'Pressed. ' : 'Not pressed. ') + esc(QA.termState('Continuous'))}">Continuous</button>`); }
     }
     if (frozen && !job && proj) extra.push(`<button type="button" class="tool" data-act="keep" title="Keep live mode’s view as it was when it stopped (its average) as a run in the run history">Keep</button>`);
     const awayH = QA.present && QA.present.elsewhere ? QA.present.elsewhere(page) : '';
@@ -198,7 +198,7 @@
       + `<button type="button" class="tool${QA.S.ui.guide ? ' on' : ''}" data-act="guide" aria-pressed="${QA.S.ui.guide}" title="Show or hide the guide: this page’s steps, its hookup, every topic">Guide</button>`
       + `<select id="layoutPick" class="layout-pick" title="How a measurement’s page is arranged" aria-label="Layout">${ARRANGEMENTS.map((o) => `<option value="${o[0]}"${QA.S.ui.arr === o[0] ? ' selected' : ''} title="${esc(o[2])}">${o[1]}</option>`).join('')}</select>`
       + themeBtn
-      + `<div class="bar-run" style="position: relative; display: flex; align-items: center; gap: 8px; margin-left: 4px">${badge(3, 'top: -10px; left: -10px')}${out ? `<button type="button" class="pill num on" data-act="outputs-off" title="The outputs are playing (${esc(out)}): press to stop whatever plays and turn them off">` + '<span class="dot"></span><span class="pill-text">Output on<span class="pill-more"> · ' + esc(out) + '</span> · Stop</span></button>' : '<span class="pill num" title="The analyzer’s outputs are silent"><span class="dot"></span>Output off</span>'}${extra.join('')}${runBtn}${QA.infoBtn('run', 'About Run and the output light')}</div>`;
+      + `<div class="bar-run" style="position: relative; display: flex; align-items: center; gap: 8px; margin-left: 4px">${badge(3, 'top: -10px; left: -10px')}${out ? `<button type="button" class="pill num on" data-act="outputs-off" title="The outputs are playing (${esc(out)}): press to stop whatever plays and turn them off">` + '<span class="dot"></span><span class="pill-text">Generator on<span class="pill-more"> · ' + esc(out) + '</span> · Stop</span></button>' : '<span class="pill num" title="The analyzer’s outputs are silent"><span class="dot"></span>Generator off</span>'}${extra.join('')}${runBtn}${QA.infoBtn('run', 'About Run and the output light')}</div>`;
   }
 
   // At the usual width the bar keeps to one line (app.css), and what doesn't fit was cut short mid-word. Instead it says
@@ -414,7 +414,7 @@
     const cur = (st.current || {})[page];
     if (r && r.runId && cur && r.runId !== cur) return 'Run ' + cur + (QA.unread(page) || (QA.S.resultsFailed || {})[page] === cur ? ' · couldn’t be read' : ' · being read…');
     const res = r && r.results;
-    if (!res && r && r.noResults) return 'Run ' + r.runId + ' · kept no results' + (QA.present && (QA.present.ANALOGUE_ONLY || []).concat(QA.present.ANALOG2 || []).indexOf(page) >= 0 ? '' : ': Analyse again now reads its recording');
+    if (!res && r && r.noResults) return 'Run ' + r.runId + ' · kept no results' + (QA.present && (QA.present.ANALOGUE_ONLY || []).concat(QA.present.ANALOG2 || []).indexOf(page) >= 0 ? '' : ': Recalculate reads its recording');
     // (a page only the analyzer's generator plays, on a converter project: nothing it would play is said)
     if (!res && QA.present && QA.present.converter && QA.present.converter(page)) return QA.fetching(page) ? 'Run ' + st.current[page] + ' · being read…' : 'Not read on a DAC project';
     if (!res) return QA.fetching(page) ? 'Run ' + st.current[page] + ' · being read…' : QA.unread(page) ? 'Run ' + st.current[page] + ' · couldn’t be read' : 'Not run yet · will play ' + QA.playText(page);
@@ -517,7 +517,7 @@
       // (the four pages only the analyzer's generator plays: an empty run's one offer is under its run line, said once;
       // on a converter project no limit applies to them)
       const four = QA.present && (QA.present.ANALOGUE_ONLY || []).concat(QA.present.ANALOG2 || []).indexOf(page) >= 0;
-      if ((QA.resultsOn(page) || {}).noResults && !four) notes.push(`<button type="button" class="toggle" data-act="present-mode" data-v="analysed again" title="This run kept no results: read its recording">Analyse again now</button>`);
+      if ((QA.resultsOn(page) || {}).noResults && !four) notes.push(`<button type="button" class="toggle" data-act="present-mode" data-v="analysed again" title="This run kept no results: read its recording">Recalculate</button>`);
       if (!(four && QA.present.elsewhere(page))) notes.push(`<button type="button" class="toggle${st.settings.limits.on ? ' on' : ''}" data-set="limits.on" data-v="${!st.settings.limits.on}" aria-pressed="${st.settings.limits.on}" title="Show pass/fail against the limits">Limits</button>`);
       notes.push(`<button type="button" class="toggle" data-act="report-open" title="A PDF of this project’s runs: choose which, and what goes in">Report…</button>`);
     } else if (page === 'session') {
@@ -929,7 +929,7 @@
     const otherRule = !sameRule && (ownPass0 === true || ownPass0 === false) ? (((r || {}).present || {}).grade || {}).rule || v.metric : '';
     const own = !ownLabel ? '' : `<div class="hrow own-limit"><b style="font-weight: 600">This page’s limit</b>${QA.infoBtn('limits', 'About limits')}<span class="muted">${esc(ownLabel)}</span><input class="limit-input num" data-set="limits.${page}" value="${esc(m(st.settings.limits[page], page === 'fr' ? 3 : 1))}" aria-label="${esc(QA.titles[page])} limit"><span class="muted">${ownUnit}</span>`
       + (ownPass === true || ownPass === false ? `<span class="verdict ${ownPass ? 'pass' : 'fail'}">${esc(ownWord(ownPass))}</span>` : '') + `${r && r.results ? '<span class="muted" style="font-size: 12px">or drag its handle on the graph</span>' : ''}</div>`
-      + (otherRule ? `<div class="hrow own-limit-other"><span class="muted" style="font-size: 12px">This run was graded by another rule: ${esc(otherRule)}: <span class="verdict ${ownPass0 ? 'pass' : 'fail'}">${ownPass0 ? 'PASS' : 'FAIL'}</span>. Analyse again now grades it by this one.</span></div>` : '');
+      + (otherRule ? `<div class="hrow own-limit-other"><span class="muted" style="font-size: 12px">This run was graded by another rule: ${esc(otherRule)}: <span class="verdict ${ownPass0 ? 'pass' : 'fail'}">${ownPass0 ? 'PASS' : 'FAIL'}</span>. Recalculate grades it by this one.</span></div>` : '');
     return own + `<div class="card-head"><b>Limits on other readings</b>${QA.infoBtn('more_limits', 'About limits on other readings')}<span class="muted" style="font-size: 12px">${mine ? 'Beside the page’s own limit. Pass or Fail answers for all of them.' : 'None yet: any reading of this page can have a least, a most, or both.'}</span><span class="grow"></span><button type="button" class="tool" data-act="rule-add" ${names.length ? '' : 'disabled title="Run the page first: the readings to choose from come from a run"'}>Add a limit</button></div>`
       + (mine ? `<div class="table-scroll"><div class="table-head" style="${grid}"><span>Reading</span><span>Channels</span><span>At least</span><span>At most</span><span>Margin</span><span>This run</span><span></span></div>${rows}</div>` : '') + cv;
   }
@@ -2042,7 +2042,7 @@
         : x.pass === true && x.ungraded ? `<span class="status-tag" style="background: var(--ok-weak); color: var(--ok)" title="${esc(Object.keys(x.ungraded).sort().map((c) => x.ungraded[c]).join(' '))}">✓ Pass on ${['L', 'R'].filter((c) => !(c in x.ungraded)).join('')}, ${Object.keys(x.ungraded).sort().join(' and ')} not graded</span>`
         : x.pass === true ? '<span class="status-tag" style="background: var(--ok-weak); color: var(--ok)">✓ Pass</span>' : x.pass === false ? '<span class="status-tag" style="background: var(--danger-weak); color: var(--danger)">✕ Fail</span>'
           : x.limitsOff && x.graded !== false ? '<span class="muted" title="Show limits was off as the run started, or as this step ran, so this step wasn’t graded. Its page grades its run against the limits in force while they are on, as it does any run.">Limits off</span>'
-          : `<span class="muted">${x.graded === false ? 'Not graded' : 'No limit'}</span>`);
+          : `<span class="muted">${x.graded === false ? 'Limit checking disabled' : 'No limit'}</span>`);
     // a step's name opens its run while the run is in the project; a run since put in the trash is said, not linked.
     // A number keeps its unit: a narrow cell wraps between words, never between "1" and "W".
     // It opens with the step's own analysis settings: the page's put to the run's own (a later round leaves its level on the

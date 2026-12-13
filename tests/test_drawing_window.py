@@ -213,7 +213,7 @@ def test_a_clipped_run_is_never_advised_a_lower_range_nor_one_it_has_and_a_gain_
         assert "This run clipped the input: a higher range reads it." in out[6] and "a lower range would read less noise" not in out[6], out[6][:600]
         assert "This run clipped the input on the +6 dBV range; this range is higher." in out[12]
         assert "This run clipped the input on the highest range." in out[42] and "a higher range" not in out[42]
-        assert "Once applied (Analyse again now)" in out[6]
+        assert "Once applied (Recalculate)" in out[6]
     finally:
         ctl.shutdown()
         srv.stop()

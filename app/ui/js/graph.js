@@ -2765,7 +2765,7 @@
     if (page === 'gen' && v === 'Recovery') return 'Recovery needs a burst with a quieter tone between bursts, and a block that holds at least two burst periods (a larger FFT size, or fewer cycles in the period).';
     if (page === 'fr' && (v === 'Nyquist' || v === 'Nichols')) return v + ' has nothing to draw for this run. Press Run.';
     // (a run kept with no results: nothing to draw until its recording is read, never a new run asked for)
-    if ((QA.S.results[page] || {}).noResults) return 'Run ' + QA.S.results[page].runId + ' kept no results: Analyse again now reads its recording.';
+    if ((QA.S.results[page] || {}).noResults) return 'Run ' + QA.S.results[page].runId + ' kept no results: Recalculate reads its recording.';
     // (a finished run of the five of app/present_analog2.py that drew nothing here: said of the run, never "press Run")
     if (five && QA.S.results[page] && QA.S.results[page].results) return page === 'wf' && !['L', 'R'].some((c) => (QA.S.results.wf.results.channels || {})[c]) ? 'No test tone was heard in run ' + QA.S.results[page].runId + ': nothing to draw.' : 'Run ' + QA.S.results[page].runId + ' has nothing to draw in this view.';
     return 'This view has nothing to show for this run. Press Run.';
@@ -2881,7 +2881,7 @@
         return;
       }
       QA.setHTML(empty, M ? '' : live ? 'Live: waiting for the first block…' : QA.S.server.job && QA.S.server.job.state === 'waiting' ? 'Waiting for you: see the banner above.' : running ? 'Measuring…'
-        : QA.S.results[page] ? needs(page) : QA.present && QA.present.converter(page) ? 'Not read on a DAC project: see above.' : 'No run yet. Press Run' + (QA.runWays(page) ? (QA.runsUntilStopped(page) ? ': it runs until stopped (Until stopped is pressed)' : ': it runs once (Until stopped is released)') : '') + '.');
+        : QA.S.results[page] ? needs(page) : QA.present && QA.present.converter(page) ? 'Not read on a DAC project: see above.' : 'No run yet. Press Run' + (QA.runWays(page) ? (QA.runsUntilStopped(page) ? ': it runs until stopped (Continuous is pressed)' : ': it runs once (Continuous is released)') : '') + '.');
     },
     invalidate() { lastKey = null; },
     // a run on show with no graph in any view: a DAC run that kept none (its readings in the cards and the table), or a

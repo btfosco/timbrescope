@@ -200,18 +200,21 @@ window.QA = (() => {
   QA.esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   // The program's one list of names (app/ui/terms.json, read by app/terms.py too): a setting's hint shown under it
   // where its row has none of its own, and the name a choice of a setting is shown by (its value stays as stored)
-  QA.terms = { hint: {}, choice: {} };
+  QA.terms = { hint: {}, choice: {}, state: {} };
   QA.setTerms = (doc) => {
-    const T = { hint: {}, choice: {} };
+    const T = { hint: {}, choice: {}, state: {} };
     ((doc && doc.terms) || []).forEach((e) => {
       if (e.built === false || e.status === 'not yet decided') return;
       if (e.kind === 'setting' && e.hint) (e.keys || []).forEach((gk) => { if (!(gk in T.hint)) T.hint[gk] = (e.hintsByKey || {})[gk] || e.hint; });
       if (e.kind === 'choice') (e.of || []).forEach((gk) => { T.choice[gk + '|' + e.value] = e.name; });
+      if (e.kind === 'state' || e.kind === 'button') T.state[e.name] = e.hint || '';
     });
     T.failed = !!(doc && doc.failed) || !((doc && doc.terms) || []).length;      // (the self-test fails on it)
     QA.terms = T;
   };
   QA.termHint = (g, k) => QA.terms.hint[g + '.' + k] || '';
+  // a state's or a button's hint as the list holds it (Continuous: what pressed and released do)
+  QA.termState = (name) => (QA.terms.state || {})[name] || '';
   QA.termChoice = (g, k, v) => { const n = QA.terms.choice[g + '.' + k + '|' + v]; return n === undefined ? String(v) : n; };
   QA.titles = { thd: 'Level & distortion', fr: 'Frequency response', noise: 'Noise & hum', tvf: 'Stepped frequency sweep', tvl: 'Stepped level sweep', zout: 'Output & input impedance', wave: 'Square & triangle', imd: 'IMD', xtalk: 'Crosstalk sweep', imp: 'Impedance', maxout: 'Maximum output', trend: 'Data logging', cmrr: 'CMRR', pop: 'Switching transients', gen: 'Signal generator', wf: 'Wow & flutter',
     dac: 'DAC: device and path', nmod: 'Noise modulation', oob: 'Out of band', lowlevel: 'Low-level signals', jtest: 'J-test and jitter',

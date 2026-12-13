@@ -666,7 +666,7 @@ def test_the_guides_describe_run_and_the_sweep_s_source_as_the_converter_s_pages
     G = json.loads((Path(__file__).resolve().parent.parent / "app" / "ui" / "help.json").read_text(encoding="utf-8"))["guides"]
     for page in ("thd", "noise"):
         run = next(s for s in G[page]["steps"] if s.startswith("Press Run"))
-        assert "Until stopped" in run and "From a DAC" in run.replace("from a DAC", "From a DAC") and "one run each time" in run, run
+        assert "Continuous" in run and "From a DAC" in run.replace("from a DAC", "From a DAC") and "one run each time" in run, run
     tvf = " ".join(G["tvf"]["reading"])
     assert "To sweep a DAC, choose it under Signal source" in tvf and "To sweep a DAC, a test record" not in tvf, tvf
 

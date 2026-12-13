@@ -126,7 +126,7 @@
   const runWayOnce = async () => {
     const pg = QA.page(), t = $('[data-act="run-mode"][aria-pressed="true"]');
     if (!t) return () => {};
-    t.click(); await until('Until stopped released', () => $('[data-act="run-mode"][aria-pressed="false"]'));
+    t.click(); await until('Continuous released', () => $('[data-act="run-mode"][aria-pressed="false"]'));
     return () => { QA.S.ui.untilStopped[pg] = true; QA.render(); };
   };
   const runOnce = async (page, ms) => {
@@ -868,7 +868,7 @@
       await until('a pass on the graph', () => QA.graph.model() && QA.S.results.wave && QA.S.results.wave.runId === null);
       await click('[data-act="stop"]');
       await until('the last pass kept', () => QA.S.server.job.state === 'done' && QA.S.server.session.runs === before + 1 && QA.S.results.wave && QA.S.results.wave.runId, 30000);
-      if (!pressed) { await click('[data-act="run-mode"][aria-pressed="true"]'); await until('Until stopped released, as it was', () => $('[data-act="run-mode"][aria-pressed="false"]')); }
+      if (!pressed) { await click('[data-act="run-mode"][aria-pressed="true"]'); await until('Continuous released, as it was', () => $('[data-act="run-mode"][aria-pressed="false"]')); }
       return QA.S.server.job.cycle + ' passes, the last kept as ' + QA.S.results.wave.runId;
     });
     def('signal generator: a square wave for two seconds, then what came back', async () => {

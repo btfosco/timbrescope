@@ -74,7 +74,7 @@
   // (a gain changed that this run's readings do not have yet, tagged "Not applied": what it will do, once applied)
   const egHint = (reading, eg, what, ratio, units, group) => {
     const it = group && chg && chg.items ? chg.items[group + '.extGain'] : null;
-    if (it && it.inReadings === false) return 'Once applied (Analyse again now): ' + egHint0(reading, eg, what, ratio, units).replace(/^The /, 'the ');
+    if (it && it.inReadings === false) return 'Once applied (Recalculate): ' + egHint0(reading, eg, what, ratio, units).replace(/^The /, 'the ');
     return egHint0(reading, eg, what, ratio, units);
   };
   const egHint0 = (reading, eg, what, ratio, units) => {
@@ -107,7 +107,7 @@
     return { applying: !!(rd && key && (rd.keys || []).indexOf(key) >= 0), held: !!(rd && rd.state === 'held'), failed: !!(!rd && r && r.readFailed && key && (r.readFailedKeys || []).indexOf(key) >= 0) };
   };
   const tagWords = (st, it, key) => { const pr = pageReads(key); return st === 'run' ? ['Next run', chg ? 'Changed since ' + chg.ref.since + ': the next run uses it' : 'Changed since this run: the next run uses it']
-    : it && it.inReadings === false ? ['Not applied', 'Not in this run’s readings yet: Analyse again now applies it']
+    : it && it.inReadings === false ? ['Not applied', 'Not in this run’s readings yet: Recalculate applies it']
     : pr.failed ? ['Not applied', 'Its analysis again failed: the figures shown are from before it']
     : pr.applying && pr.held ? ['After the measurement', 'Applied once the measurement in progress ends']
     : pr.applying ? ['Being applied', 'The run is being analysed again with it; shown when in']
@@ -1011,7 +1011,7 @@
         const moved = ch.extras || (ch.applied || []).concat(ch.run || []).some((x) => x.group === 'zout' && x.key === 'spk');
         if (!zr) return 'Worked out from the next run.';
         return zr.speaker && !moved ? 'Worked out from this run: see Into a loudspeaker on the graph.'
-          : 'Not in this run, shown as measured: Analyse again now works it out, or the next run.';
+          : 'Not in this run, shown as measured: Recalculate works it out, or the next run.';
       };
       return [
         input ? panel('Series resistor', 'zin', series, [QA.ohms(Z.rs), 'var(--accent-weak)', 'var(--accent)'])
@@ -1377,7 +1377,7 @@
             { 'Loopback': 'The analyzer’s own readings.', 'Line stage': 'A little second harmonic, a low hum, plenty of headroom.', 'Push-pull amp': '20 dB of gain, third harmonic first, about 0.1 % at 1 W and 1 % near 8 W, ripple hum at 120 Hz, an output impedance near 1.1 Ω.', 'Single-ended amp': 'Second harmonic first, about 1 % at 1 W, softer clipping from about 3 W, 3 Ω out, more hum.', 'Feedback loop': 'L over R is its loop gain: Frequency response, Right input as reference, Loop gain on.', 'Loudspeaker driver': 'A 6.5-inch woofer on the impedance jig: a resonance at 42 Hz, for the Impedance page’s driver readout; an added mass typed there goes on its cone.' }[A.demoDevice] + ' The Project page’s device details follow.')] : [])),
         panel('Diagnostics', 'diagnostics', [R.txt('When something misbehaves', 'One zip for someone helping: the logs, the settings, the last five runs’ readings, the analyzer’s status and calibration, the app’s recent requests and versions. No recordings. Look inside before you send it: it holds your project’s names and notes.', 'var(--text-2)', 'diagnostics'),
           `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Make a diagnostics bundle', 'diag-bundle')}</div></div>`,
-          R.txt('Glitches', 'On Level & distortion and Noise & hum, while Run reads live (Until stopped pressed), sharp steps that don’t repeat raise a warning that stays up.', 'var(--text-2)', 'glitches'),
+          R.txt('Glitches', 'On Level & distortion and Noise & hum, while Run reads live (Continuous pressed), sharp steps that don’t repeat raise a warning that stays up.', 'var(--text-2)', 'glitches'),
           R.txt('Recordings', 'On those pages, while Run reads live, Record above their graph writes what the inputs hear to a WAV file.', 'var(--text-2)', 'recorder')]),
         panel('Scripts and the API', 'api_follow', [R.txt('Address', location.origin + '/api/v1', 'var(--text)', 'api', 'On this Mac only. Everything the window does, a script can: the (i) says how.'),
           R.txt('Projects folder', (QA.S.server.app || {}).dataDir || '', 'var(--text-2)', 'api'), R.txt('Version', ((QA.S.server.app || {}).version || '') + ((QA.S.apiInfo || {}).pid ? ' · pid ' + QA.S.apiInfo.pid : ''), 'var(--text-2)', 'api'),

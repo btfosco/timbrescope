@@ -667,7 +667,7 @@ def test_a_run_graded_by_another_rule_keeps_its_grade_when_the_limits_move(opene
 def test_the_window_shows_a_grade_with_its_rule_and_never_beside_another_rule_s_limit():
     root = Path(__file__).resolve().parents[1] / "app" / "ui" / "js"
     present_js = root.joinpath("present.js").read_text(encoding="utf-8")
-    assert "Graded: ${escNb(p.grade.rule)}" in present_js and "data-tip=\"${esc(rule)}\"" in present_js
+    assert "Limit check: ${escNb(p.grade.rule)}" in present_js and "data-tip=\"${esc(rule)}\"" in present_js
     pages_js = root.joinpath("pages.js").read_text(encoding="utf-8")
     assert "const ownPass = sameRule ? ownPass0 : null;" in pages_js and "graded by another rule" in pages_js
 

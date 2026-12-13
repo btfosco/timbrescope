@@ -621,7 +621,7 @@ RUNNING = """(function () { window.__kept = window.__kept || QA.S.server; var s 
   QA.S.server = Object.assign({}, s, { job: { id: 'j-layout', kind: 'run', state: 'running', created: s.rev, measurements: [p],
     progress: { measurement: p, step: 1, steps: 3, label: 'Measuring' } },
     analyzer: Object.assign({}, s.analyzer, { outputOn: '997 Hz at −10.0 dBV on both channels' }) }); return true; })()"""
-RUNNING_SHOWN = "!!document.querySelector('#bar [data-act=stop]') && /Output on/.test(document.getElementById('bar').textContent)"
+RUNNING_SHOWN = "!!document.querySelector('#bar [data-act=stop]') && /Generator on/.test(document.getElementById('bar').textContent)"
 UNPLUGGED = """(function () { window.__kept = window.__kept || QA.S.server; var s = window.__kept;
   QA.S.server = Object.assign({}, s, { analyzer: Object.assign({}, s.analyzer, { connected: false, demo: false, outputOn: null, error: null }) }); return true; })()"""
 UNPLUGGED_SHOWN = "/Not connected/.test(document.getElementById('bar').textContent)"
@@ -799,7 +799,7 @@ if __name__ == "__main__":
 
 def test_the_top_bar_with_the_hookup_confirmed_keeps_the_name_whole(browser, tmp_path):
     """The owner's ordinary state: the hookup confirmed ("✓ Hookup checked", wider), in the app's window, both projects,
-    idle in each arrangement (with "Until stopped" where the page has it) and running with the outputs on."""
+    idle in each arrangement (with "Continuous" where the page has it) and running with the outputs on."""
     bad, seen = [], []
     for kind in KINDS:
         ctl, srv, runs, empty, path = serve_kind(tmp_path / kind, kind)
@@ -807,7 +807,7 @@ def test_the_top_bar_with_the_hookup_confirmed_keeps_the_name_whole(browser, tmp
             ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the test")
             # (tvl: "Until stopped" beside it)
             states = [{"page": p, "state": f"confirmed, {a}", "arr": a, "tb": True, "js": NAME_WHOLE, "quick": True,
-                       "expect": "/Hookup checked/.test(document.getElementById('bar').textContent)" + (" && /Until stopped/.test(document.getElementById('bar').textContent)" if p == "tvl" else "")}
+                       "expect": "/Hookup checked/.test(document.getElementById('bar').textContent)" + (" && /Continuous/.test(document.getElementById('bar').textContent)" if p == "tvl" else "")}
                       for p in ("thd", "tvl") for a in "ABC"]
             states += [{"page": p, "state": "confirmed, running", "tb": True, "js": RUNNING, "expect": RUNNING_SHOWN} for p in ("thd", "tvl")]
             states += [{"page": "thd", "state": "back", "tb": True, "js": BACK, "expect": BACK_SHOWN}]

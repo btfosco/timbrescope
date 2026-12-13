@@ -34,7 +34,7 @@
     const st = QA.S.server || {}, cur = (st.current || {})[page], r = QA.S.results[page];
     if (!cur) return page === 'zout' ? P.planned(page) : '';
     if (r && r.runId === cur && r.noResults) {
-      return `<div class="pc-missing pres-wait" data-run="${esc(cur)}"><b>Run ${esc(cur)} kept no results.</b> Its recording is read only when asked. <button type="button" class="small-btn" data-act="present-mode" data-v="analysed again">Analyse again now</button></div>`;
+      return `<div class="pc-missing pres-wait" data-run="${esc(cur)}"><b>Run ${esc(cur)} kept no results.</b> Its recording is read only when asked. <button type="button" class="small-btn" data-act="present-mode" data-v="analysed again">Recalculate</button></div>`;
     }
     if (QA.unread(page) || ((QA.S.resultsFailed || {})[page] === cur && !(r && r.runId === cur))) return `<div class="pc-missing pres-wait" data-run="${esc(cur)}"><b>Run ${esc(cur)} couldn’t be read.</b> The page asks for it again.</div>`;
     if (!(r && r.runId === cur)) return `<div class="pc-missing pres-wait" data-run="${esc(cur)}">Reading run ${esc(cur)}…</div>`;
@@ -395,7 +395,7 @@
     if (!g || !g.inForce || !v || (g.figure !== f.id && (g.figures || []).indexOf(f.id) < 0) || !g.own) return '';
     const w = [g.own === 'fail' ? 'fail' : 'pass', P.gradeWord(null, p)];
     // (the rule it was graded by, said with it: never today's limit row in its place)
-    const rule = g.rule ? 'Graded: ' + g.rule : '';
+    const rule = g.rule ? 'Limit check: ' + g.rule : '';
     return `<span class="fv ${w[0]}"${rule ? ` tabindex="0" data-tip="${esc(rule)}" aria-label="${esc(w[1] + '. ' + rule)}"` : ''}>${esc(w[1])}</span>`;
   };
 
@@ -434,7 +434,7 @@
       : `<span class="pc-namebox"><span class="nw"><span class="pc-name"${tip}>${QA.keepUnits(esc(last))}</span>${info}</span></span>`;
     return `<div class="pc${on ? ' on' : ''}${off ? ' off' : ''}${bad ? ' bad' : ''}" data-fig="${esc(f.id)}" data-tile="${esc(f.tile || '')}"><div class="tile-head">${name}${sn ? `<span class="pc-stim">· ${esc(sn)}</span>` : ''}<span class="grow"></span>${gradeChip(p, f, r)}</div>`
       + `<div class="pc-figs">${cellHtml(page, f, p)}</div>`
-      + (gradeChip(p, f, r) && (p.grade || {}).rule && !/ungraded/.test(gradeChip(p, f, r)) ? `<div class="pc-rule muted">Graded: ${escNb(p.grade.rule)}</div>` : '')
+      + (gradeChip(p, f, r) && (p.grade || {}).rule && !/ungraded/.test(gradeChip(p, f, r)) ? `<div class="pc-rule muted">Limit check: ${escNb(p.grade.rule)}</div>` : '')
       // (where its figure is read, said on the card where the page's figures are of two planes: an external gain typed)
       + (f.note ? `<div class="pc-rule muted pc-note">${escNb(f.note)}</div>` : '')
       + `<div class="pc-foot">${chips(f, tabled(p))}${reason}<span class="grow"></span>${toggle}${tabled(p) || figureHtml(page, p, f, tiles) !== '' ? `<button type="button" class="pc-detail" data-act="present-detail" data-fig="${esc(f.id)}" aria-expanded="${on}" aria-label="Detail of ${esc(f.name)}">Detail ${on ? '▴' : '▸'}</button>` : ''}</div></div>`;
@@ -828,7 +828,7 @@
     const entry = (QA.S.server.runs || []).find((y) => y.id === runOf(page)), bal = x.action === 'characterise' && /^balanced\b/i.test(String((entry || {}).wiring || ''));
     if (bal) x = Object.assign({}, x, { action: null, text: String(x.text).replace(/\.?$/, '.') + ' This version makes no characterisation for balanced inputs.' });
     const act = x.action === 'characterise' ? `<button type="button" class="small-btn" data-act="nav" data-page="analyzer" aria-label="Characterise the analyzer…">Characterise it…</button>`
-      : x.action === 'again' ? `<button type="button" class="small-btn" data-act="present-mode" data-v="analysed again">Analyse again now</button>`
+      : x.action === 'again' ? `<button type="button" class="small-btn" data-act="present-mode" data-v="analysed again">Recalculate</button>`
       : x.action === 'steps' ? `<button type="button" class="small-btn" data-act="present-detail" data-fig="#steps" title="Every step, its margin over the analyzer's own in a column of its own: under 9.5 dB (three times) is not clear of it">Steps ▸</button>` : '';
     const open = noticeOpen(page, x);
     const ev = (x.rows || []).length ? `<button type="button" class="small-btn" data-act="present-notice" data-id="${esc(x.id)}" aria-expanded="${open}">Evidence ${open ? '▾' : '▸'}</button>` : '';
@@ -1201,7 +1201,7 @@
       // (after a failure the figures are an earlier analysis: never said to be today's)
       ? `${failed ? '' : '<span class="mode-on">Analysed again under today’s settings</span>'}${failed}<button type="button" class="small-btn" data-act="present-mode" data-v="as measured">Show as measured</button>`
       : (QA.S.ui.analysing || {})[page] === runOf(page) ? `<button type="button" class="small-btn" disabled aria-busy="true">Analysing its recording…</button>`
-      : `${failed}<button type="button" class="small-btn" data-act="present-mode" data-v="analysed again" title="Analyse the run again from its recording under the page’s analysis settings of today">Analyse again now</button>`;
+      : `${failed}<button type="button" class="small-btn" data-act="present-mode" data-v="analysed again" title="Analyse the run again from its recording under the page’s analysis settings of today">Recalculate</button>`;
     const stepsOn = p.kind === 'sweep' && P.stepsOpen(page);
     const steps = p.kind === 'sweep' ? `<button type="button" class="link" data-act="present-detail" data-fig="#steps" aria-expanded="${stepsOn}">${stepsOn ? 'Hide the ' + stepWord(p) + 's' : esc(stepsTitle(p))}</button>` : '';
     const bar = `<div class="cards-bar"><button type="button" class="small-btn${editing ? ' on' : ''}" data-act="tiles-edit" aria-pressed="${editing}">${editing ? 'Done' : 'Cards…'}</button>${c.offs.length && !editing ? `<span class="muted">${c.offs.length} hidden</span>` : ''}${again}<span class="grow"></span><span class="cards-links">${steps}<button type="button" class="link" data-act="present-detail" data-fig="*" aria-expanded="${allOpen}">${allOpen ? 'Hide every reading' : 'Every reading'}</button></span></div>`;

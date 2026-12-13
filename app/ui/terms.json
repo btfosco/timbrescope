@@ -63,6 +63,26 @@
    "file": "app/ui/help.json",
    "text": "Common-mode rejection (CMRR) says how well",
    "reason": "the quantity the page measures, spelled out once beside its abbreviation, not the page's title"
+  },
+  {
+   "file": "app/ui/js/graph.js",
+   "text": "Not graded: ' + unG)}\">Not graded",
+   "reason": "a figure the limits could not judge while they are on (a channel whose range straddles the limit): another state than limit checking disabled, shown as it was; its name is on the owner's list of names not yet decided"
+  },
+  {
+   "file": "app/ui/js/present.js",
+   "text": "Not graded: ' + why)}\">Not graded",
+   "reason": "a figure the limits could not judge while they are on (a channel whose range straddles the limit): another state than limit checking disabled, shown as it was; its name is on the owner's list of names not yet decided"
+  },
+  {
+   "file": "app/ui/js/tiles.js",
+   "text": "Not graded: ",
+   "reason": "a figure the limits could not judge while they are on (a channel whose range straddles the limit): another state than limit checking disabled, shown as it was; its name is on the owner's list of names not yet decided"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "the window says \"Not graded\" where the verdict would stand",
+   "reason": "a figure the limits could not judge while they are on (a channel whose range straddles the limit): another state than limit checking disabled, shown as it was; its name is on the owner's list of names not yet decided"
   }
  ],
  "terms": [
@@ -2232,9 +2252,12 @@
     "Until stopped"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r178"
+   ],
+   "labelOnlyWas": [
+    "Until stopped"
    ]
   },
   {
@@ -2246,7 +2269,7 @@
     "Graded"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r179"
    ],
@@ -2263,9 +2286,12 @@
     "Not graded"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r180"
+   ],
+   "labelOnlyWas": [
+    "Not graded"
    ]
   },
   {
@@ -2291,7 +2317,7 @@
     "Output off"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r182"
    ]
@@ -2320,7 +2346,7 @@
     "Analyse again now"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "r184"
    ]

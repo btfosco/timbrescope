@@ -719,7 +719,7 @@ def test_live_s_view_held_after_a_stop_keeps_its_tiles_and_says_it_is_stopped_an
     line = ans["line"]
     assert line.startswith("Live view as it was when stopped at " + fz["at"][11:19]) and "not kept: Keep saves it as a run" in line
     assert "averaged" in line and "Run r" not in line
-    assert 'data-act="keep"' in ans["bar"] and 'data-act="stop"' not in ans["bar"] and "Output on" not in ans["bar"] and "Output off" in ans["bar"]
+    assert 'data-act="keep"' in ans["bar"] and 'data-act="stop"' not in ans["bar"] and "Generator on" not in ans["bar"] and "Generator off" in ans["bar"]
     assert 'data-act="run"' in ans["bar"]                                                    # Run replaces it
     assert ">Stopped</span>" in ans["nav"] and ">Live</span>" not in ans["nav"]
     assert ans["otherDropped"] and ans["goneDropped"]
@@ -3617,7 +3617,7 @@ def test_the_top_bar_says_less_rather_than_cutting_a_word(app):
     css = (ROOT / "app" / "ui" / "app.css").read_text(encoding="utf-8")
     assert ".bar.fit-1 .chip-more, .bar.fit-2 .pill-more { display: none; }" in css
     js = (JS / "pages.js").read_text(encoding="utf-8")
-    assert """<span class="pill-text">Output on<span class="pill-more"> · ' + esc(out) + '</span> · Stop</span>""" in js
+    assert """<span class="pill-text">Generator on<span class="pill-more"> · ' + esc(out) + '</span> · Stop</span>""" in js
     assert "QA.barFit($('bar'))" in (JS / "main.js").read_text(encoding="utf-8")
 
 

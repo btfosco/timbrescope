@@ -133,7 +133,7 @@ def test_the_tag_says_whether_the_readings_on_show_use_the_change(app):
     tag = lambda col, k: re.search(r'data-chg="thd\.%s">.*?<span class="tag [a-z]+" tabindex="0" data-tip="([^"]*)" aria-description="[^"]*">([^<]*)</span>' % k, col).groups()  # noqa: E731
     assert tag(again, "freq")[1] == "Next run" and tag(measured, "freq")[1] == "Next run"
     assert tag(again, "win") == ("Changed since this run: its readings already use it", "Applied")
-    assert tag(measured, "win") == ("Not in this run’s readings yet: Analyse again now applies it", "Not applied")
+    assert tag(measured, "win") == ("Not in this run’s readings yet: Recalculate applies it", "Not applied")
 
 
 def test_the_undo_buttons_send_one_setting_or_all(app):

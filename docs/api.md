@@ -2681,7 +2681,7 @@ below say, measurement by measurement, what is in it and which settings shape it
   imported or cleared, like a setup's response correction, leaves an Output &
   input impedance run shown as measured so, nothing of its recording read, until analysed again; whether an added-mass
   Impedance run's pairing has moved is answered without loading any recording. On a converter project these four
-  pages offer no Run, Until stopped or Check hookup (each disabled, its hover the page's line), draw no graph and no
+  pages offer no Run, Continuous or Check hookup (each disabled, its hover the page's line), draw no graph and no
   Limits, and a run of one of them asked for there, by the API or a sequence, answers 409 `dac_source_set` with the
   page's own line ("Not read on a DAC project. …"). A saved Frequency response run's graph draws its own reference and
   offers the views its stimulus gave (L over R where it was read against the right input; Coherence for a noise run),
@@ -2717,7 +2717,7 @@ below say, measurement by measurement, what is in it and which settings shape it
   their producers open them with (dac/names.py `UNNAMED_CHECKS`: `wave.unheard`, `maxout.short`, `pop.none`,
   `wf.no_tone`, …), each in the word the run stored with its reason; the reasons they brought have keys of their own
   (`pop-blocks-lost` beside a sweep's `blocks-lost`). On a DAC project Square & triangle, Maximum output and the
-  Signal generator are pages not read there, as the four above (no Run, Until stopped or Check hookup, no graph, no
+  Signal generator are pages not read there, as the four above (no Run, Continuous or Check hookup, no graph, no
   Limits, a 409 `dac_source_set` with the page's own line, "Not read on a DAC project. …", and a button to where a DAC's
   nearest reading is made); Switching transients and Wow & flutter listen and are read there, each saying so in one
   line. Their result keys and stored record are unchanged; the report's "as shown" and a page's picture take their
@@ -3871,9 +3871,9 @@ answered from there.
 
 What a script written for 0.17.1 meets, and what to do:
 
-- **The second "Analyse again now" joins the first** (0.17.1: 409 `busy`): both answer the same analysis. Nothing to do.
-- **`GET /results/{m}` waits while the run on show is analysed again**, "Analyse again now" included (0.17.1 answered
-  at once, as measured, during "Analyse again now"; after a changed setting, `PATCH /settings` itself waited). A script
+- **The second "Recalculate" joins the first** (0.17.1: 409 `busy`): both answer the same analysis. Nothing to do.
+- **`GET /results/{m}` waits while the run on show is analysed again**, "Recalculate" included (0.17.1 answered
+  at once, as measured, during "Recalculate"; after a changed setting, `PATCH /settings` itself waited). A script
   that changes a setting and then asks for the results gets the new analysis, as before. It waits at most
   `READ_WAIT_S` (600 s), then answers 503 `still_reading` (never the answer from before the wait): ask again.
   `?wait=0` (the window's) answers at once with what is to hand: the last analysis or the run as measured, `reading`
@@ -4721,11 +4721,11 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   recording on opening (since the 0.12.0 fix round): their stored spectrum stands on the axis it was made for, also
   where an older run kept no axis (`drawnAgain` false), a DAC's IMD draws no tone's spectrum from its
   capture, and a run of any page built on its presentation whose record holds no results is shown as that, `results`
-  null and `noResults` true, its recording read only by "Analyse again now"; so is an overlay of one asked
+  null and `noResults` true, its recording read only by "Recalculate"; so is an overlay of one asked
   `?analysis=measured` (a report or a picture asked for reads it then). Opening a run of the page live listening is on
   stops live (`live` in the log): what is on show is the run opened. A stored grade is kept with its rule: Noise &
   hum's run graded by the other rule (`noise.grade`) or against another reference (`snrRef`) than today's keeps its
-  own grade when the limits move (`gradedNow` false). "Analyse again now" (`POST /api/v1/results/{m}/analysis {mode: "analysed again"}`) always analyses the
+  own grade when the limits move (`gradedNow` false). "Recalculate" (`POST /api/v1/results/{m}/analysis {mode: "analysed again"}`) always analyses the
   recording, never returns the stored results, and releases the controller's lock while it works (the window and the
   API answer meanwhile; the state's `analysing` names the page's run being read); the reply says `"analysed again"`
   only when it was, and where it can't be read the run stays shown as measured and `readFailed` says why (409
@@ -5254,8 +5254,8 @@ when none answered), and the command `looks` asks for that alone.
 | `layout-A`, `layout-B`, `layout-C`, `layout-D`, `layout-next` | | how a measurement's page is arranged: the settings on the right (`A`), on the left (`B`), above (`C`), or on the right with the graph ahead of the cards (`D`, Graph first); `layout-next` goes round the four |
 | `guide`, `explain`, `topic-KEY`, `topic-close` | | the Guide, the numbered tour, one topic (keys as in `GET /api/v1/help`) |
 | `page-PAGE`, `find` | | a page; the cursor in the list's search box |
-| `run`, `once`, `repeat`, `stop`, `check`, `undo`, `redo`, `run-older`, `run-newer` | | press the window's own buttons (Run there opens the hookup sheet for the person when the hookup isn't confirmed); `run` runs as the page is set (once, or until stopped when Until stopped is pressed beside it), `once` runs once and `repeat` runs until stopped whatever Until stopped says (`repeat` only where the page can repeat) |
-| `run-mode` | `on` (true or false; left out, it flips) | Until stopped beside Run, on the pages that can run both ways |
+| `run`, `once`, `repeat`, `stop`, `check`, `undo`, `redo`, `run-older`, `run-newer` | | press the window's own buttons (Run there opens the hookup sheet for the person when the hookup isn't confirmed); `run` runs as the page is set (once, or until stopped when Continuous is pressed beside it), `once` runs once and `repeat` runs until stopped whatever Continuous says (`repeat` only where the page can repeat) |
+| `run-mode` | `on` (true or false; left out, it flips) | Continuous beside Run, on the pages that can run both ways |
 | `mono-toggle` | | traces told apart by line, not colour |
 | `zoom` | `{x0, x1, y0?, y1?}` | the graph on show, in its own units (Hz and dB on a spectrum); `zoom-back`, `zoom-reset` undo it |
 | `cursor` | `{x}` | the cursor at `x`: the reply's `window.cursor` has what it reads; `cursor-clear` |
