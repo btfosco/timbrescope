@@ -4,7 +4,9 @@
 //   node browser_drive.mjs --serve       a plan per line read from stdin, an answer per line written to stdout, for as
 //                                        long as stdin stays open: one process for all of a test process's plans
 // A plan {devtools, url, width, height, ready, steps: [{eval} | {key, times, vk?, code?, mod?, text?} | {wait} |
-// {mouse: selector} | {size: [w, h]}], context?} opens a tab of its own (in the browser context `context` when given),
+// {mouse: selector} | {size: [w, h]} | {tab: 1 | -1} | {ax: true} | {tabwalk: {start, stop, max}}], context?} (tab: the
+// Tab key, with Shift for -1; ax: Chrome's accessibility tree put in the page as window.__ax; tabwalk: Tab pressed after
+// the expression `start` until `stop` reads false: tests/a11y_tree.py) opens a tab of its own (in the browser context `context` when given),
 // loads the page, waits for `ready`, then for the page to be still (tests/settle.js), runs the steps and closes the tab;
 // its answer is {ok, out: [result of each eval], dialogs} or {ok: false, error}. In --serve mode two more requests:
 // {op: "context", devtools} makes a browser context (storage of its own, as a fresh profile has) and answers {ok, id};
@@ -81,6 +83,39 @@ const runPlan = async (plan) => {
           // (mod: the keys held with it, as the protocol counts them: 1 Option, 2 Control, 4 Command, 8 Shift; code: the key's place)
           await send('Input.dispatchKeyEvent', Object.assign({ type: 'keyDown', key: s.key, code: s.code || s.key, windowsVirtualKeyCode: s.vk || 0, modifiers: s.mod || 0 }, s.text ? { text: s.text } : {}));      // text: a key that types or activates (Enter)
           await send('Input.dispatchKeyEvent', { type: 'keyUp', key: s.key, code: s.code || s.key, windowsVirtualKeyCode: s.vk || 0, modifiers: s.mod || 0 });
+        }
+      } else if (s.tab) {          // the Tab key as a person presses it (with Shift where s.tab is -1)
+        const k = { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers: s.tab < 0 ? 8 : 0 };
+        await send('Input.dispatchKeyEvent', Object.assign({ type: 'rawKeyDown' }, k));
+        await send('Input.dispatchKeyEvent', Object.assign({ type: 'keyUp' }, k));
+      } else if (s.ax) {           // Chrome's accessibility tree, put in the page as window.__ax (tests/a11y_measure.js reads it)
+        // (each node with its role, name, description, value and states, and the mark data-ax of the element it is of)
+        await send('DOM.enable');
+        await send('Accessibility.enable');
+        const doc = await send('DOM.getDocument', { depth: -1 }), mark = new Map();
+        const walk = (n) => {
+          const at = n.attributes || [];
+          for (let i = 0; i < at.length; i += 2) if (at[i] === 'data-ax') mark.set(n.backendNodeId, at[i + 1]);
+          (n.children || []).forEach(walk);
+        };
+        walk(doc.root);
+        const tree = await send('Accessibility.getFullAXTree');
+        const val = (x) => (x && x.value !== undefined ? x.value : '');
+        const nodes = tree.nodes.map((n) => {
+          const pr = {};
+          (n.properties || []).forEach((p) => { const v = p.value && p.value.value; if (v !== undefined && typeof v !== 'object') pr[p.name] = v; });
+          return { i: n.nodeId, p: n.parentId || null, ig: !!n.ignored, r: val(n.role), n: String(val(n.name)), d: String(val(n.description)), v: String(val(n.value)), x: mark.get(n.backendDOMNodeId) || null, pr };
+        });
+        await send('Runtime.evaluate', { expression: 'window.__ax = ' + JSON.stringify(nodes) + '; true', returnByValue: true });
+        await send('Accessibility.disable');
+      } else if (s.tabwalk) {      // Tab pressed from the top of the page until the page says the walk is over (s.tabwalk: its JS)
+        if (await ev(s.tabwalk.start)) {
+          for (let i = 0; i < (s.tabwalk.max || 600); i++) {
+            const k = { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers: 0 };
+            await send('Input.dispatchKeyEvent', Object.assign({ type: 'rawKeyDown' }, k));
+            await send('Input.dispatchKeyEvent', Object.assign({ type: 'keyUp' }, k));
+            if (!(await ev(s.tabwalk.stop))) break;
+          }
         }
       } else if (s.wait) await sleep(s.wait);
       else if (s.size) { await send('Emulation.setDeviceMetricsOverride', { width: s.size[0], height: s.size[1], deviceScaleFactor: 1, mobile: false }); await still(400); }
