@@ -340,14 +340,14 @@ def _reach_named(out: Any, res: Dict[str, Any]) -> Any:
         if isinstance(v, str):
             # (the stream's own figure over the whole band, read from the codes, keeps its band; the stream as sent through
             # the band as read is the band as read; a person's words are never touched)
-            if key in _KEEP:
+            if key in _KEEP or TM.is_typed(v):
                 return v
             return _set_aside(v, lambda t: "; ".join(x if re.search(r"\bwhole\b", x) else rx.sub(lambda m: f"{m.group(1)}{m.group(2) or ' kHz'} to {top}", x)
                                                     for x in t.split("; ")))
         if isinstance(v, dict):
             return {k: (x if k in _TYPED_KEYS or k == "typed" else fix(x, k)) for k, x in v.items()}
         if isinstance(v, list):
-            if len(v) >= 2 and isinstance(v[0], str) and v[0].strip() in TYPED_ROWS:
+            if len(v) >= 2 and isinstance(v[0], str) and (v[0].strip() in TYPED_ROWS or any(TM.is_typed(x) for x in v[1:])):
                 return v
             return [fix(x, key) for x in v]
         return v
@@ -541,7 +541,7 @@ def _signed_columns(d: Dict[str, Any]) -> None:
 
 def _public(v: Any, key: str = "") -> Any:
     if isinstance(v, str):
-        if key in _KEEP:
+        if key in _KEEP or TM.is_typed(v):           # (a person's typed words, marked where made: as typed)
             return v
         # (a run's stored words with a name the list has retired: as the list names it now where it stands as a name,
         # the run's own words set aside, never what a program addresses: app.terms.shown_words)
@@ -558,7 +558,7 @@ def _public(v: Any, key: str = "") -> Any:
             out = merged(out["LR"], _public(v.held.get("R"), "R")) if "LR" in out else out
         return out
     if isinstance(v, list):
-        if len(v) >= 2 and isinstance(v[0], str) and v[0].strip() in TYPED_ROWS:
+        if len(v) >= 2 and isinstance(v[0], str) and (v[0].strip() in TYPED_ROWS or any(TM.is_typed(x) for x in v[1:])):
             return [v[0]] + list(v[1:])                # (a row of a person's words: as written)
         out = [_public(x, key) for x in v]
         # (one reading said once: a check's own copy of a reading, "Idle channel noise (L) is limited by the analyzer:
@@ -1258,7 +1258,11 @@ def _dac(res: Dict[str, Any], got: Dict[str, Any], page: str = "thd") -> Dict[st
         record.append({"title": title, **({"family": NM.family(sec.get("title") or "")[0]}
                                            if NM.family(sec.get("title") or "")[0] else {}),
                        **({"once": list(sec["once"])} if sec.get("once") else {}),
-                       "rows": [[str(x) for x in row] if str(row[0]).strip() in TYPED_ROWS else   # (a person's words, as written)
+                       # (the rows of typed words, marked where they were made (app.terms.Typed): every later pass, the
+                       # window's too, leaves them as they are)
+                       **({"typed": [i for i, row in enumerate(sec.get("rows") or []) if any(TM.is_typed(x) for x in row[1:])]}
+                          if any(TM.is_typed(x) for row in sec.get("rows") or [] for x in row[1:]) else {}),
+                       "rows": [[TM.Typed(x) if TM.is_typed(x) else str(x) for x in row] if any(TM.is_typed(x) for x in row[1:]) or str(row[0]).strip() in TYPED_ROWS else   # (a person's words, as written)
                                 [_RECORD_KEYS.sub("", _by_name(str(x), named)) if i or not str(row[0]).startswith("Procedures whose parts")
                                  else str(x) for i, x in enumerate(row)] if not str(row[0]).startswith("Procedures whose parts") else
                                 [row[0], "; ".join(SECTION_PLAIN.get(p.strip(), p.strip()) for p in str(row[1]).split(";"))] + list(row[2:])

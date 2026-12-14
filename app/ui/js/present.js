@@ -525,10 +525,11 @@
       return [[r[0], '', '']].concat(parts.map((x) => { const i = x.indexOf(': '); return ['  ' + x.slice(0, i), x.slice(i + 2), '']; }));
     };
     // (the rows the back end names as one figure with no channel of its own: the gain matching, the stream's clock)
-    const onceAt = new Set(sec0.once || []), onceRows = new Set();
+    // (the rows of typed words, marked where the back end made them (sec.typed): never split, worded or counted)
+    const onceAt = new Set(sec0.once || []), onceRows = new Set(), typedAt = new Set(sec0.typed || []), typedRows = new Set();
     const sec = Object.assign({}, sec0, {
-      rows: (sec0.rows || []).map((r, i) => [r, onceAt.has(i)]).filter(([r]) => !(String(r[0]).trim() === 'departs from' && hd.has(String(r[1]))))
-        .reduce((a, [r, once]) => { const got = unpack(r); if (once && got.length === 1) onceRows.add(got[0]); return a.concat(got); }, []),
+      rows: (sec0.rows || []).map((r, i) => [r, onceAt.has(i), typedAt.has(i)]).filter(([r]) => !(String(r[0]).trim() === 'departs from' && hd.has(String(r[1]))))
+        .reduce((a, [r, once, typed]) => { if (typed) { typedRows.add(r); return a.concat([r]); } const got = unpack(r); if (once && got.length === 1) onceRows.add(got[0]); return a.concat(got); }, []),
       notes: (sec0.notes || []).map((n) => { const [h, cs] = noteParts(String(n)), keep = cs.filter((c) => !hc.has(c)); return keep.length ? (h ? h + ': ' : '') + keep.join('; ') : ''; }).filter(Boolean) });
     const two = (sec.rows || []).filter((r) => !(String(r[2] || '') === '' && r[1]));
     const fig = [1, 2].map((i) => two.length > 0 && two.every((r) => { const t = String(r[i] || '').trim(); return !t || P.isFigure(t); }));
@@ -540,7 +541,7 @@
     const table = `<table class="dt rec"><thead><tr><th scope="col" class="what">${esc(sec.title)}</th>${span ? '<th scope="col" colspan="2" class="what" aria-label="Both channels"></th>' : `<th scope="col" class="${c(1) === 'n' ? 'n' : 'what'}">${hl}</th><th scope="col" class="${c(2) === 'n' ? 'n' : 'what'}">${hr}</th>`}</tr></thead><tbody>`
       // (said once, under the head, where a figure stands across both columns: never on a table of one column of figures)
       + (!span && onceRows.size ? `<tr><td colspan="3" class="nt once-note">${esc(ONCE_SAID)}</td></tr>` : '')
-    + (sec.rows || []).map((r) => P.TYPED_ROWS.indexOf(String(r[0]).trim()) >= 0
+    + (sec.rows || []).map((r) => typedRows.has(r) || P.TYPED_ROWS.indexOf(String(r[0]).trim()) >= 0
       // (a row of a person's own words or a name the system gave: as written, never through the list of clause numbers)
       ? `<tr><th scope="row" class="what">${escNb(String(r[0]).trim())}</th><td colspan="2" class="w" data-typed>${escNb(r[1] || '')}</td></tr>`
       : `<tr><th scope="row" class="${/^\s/.test(r[0]) ? 'sub' : 'what'}">${escNb(QA.present.named(page, P.plain(P.public(String(r[0]).trim()))))}</th>${String(r[2] || '') === '' && r[1] ? (!span && onceRows.has(r)
@@ -789,7 +790,8 @@
       return `<section class="detail" aria-label="All results"><div class="card-head"><b>All results of the run</b><span class="muted" style="font-size: 12px">${(p.figures || []).length} figures${then ? ', then ' + esc(then) : ''}</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="*" aria-label="Close all results">×</button></div>${everySweepHtml(page, p)}</section>`;
     }
     if (everyOpen(page)) {
-      const n = p.source === 'dac' ? (p.record || []).reduce((a, s) => a + (s.rows || []).filter((r) => !/^\s/.test(r[0])).length, 0) : tiles.length;
+      // (a row of typed words, marked where made, is no result: not counted)
+      const n = p.source === 'dac' ? (p.record || []).reduce((a, s) => a + (s.rows || []).filter((r, i) => !/^\s/.test(r[0]) && (s.typed || []).indexOf(i) < 0).length, 0) : tiles.length;
       return `<section class="detail" aria-label="All results"><div class="card-head"><b>All results of the run</b><span class="muted" style="font-size: 12px">${n} ${p.source === 'dac' ? 'readings, procedure by procedure' : 'cards'}</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="*" aria-label="Close all results">×</button></div>${p.source === 'dac' ? sharedHtml(page, p) : ''}${scrollBox(recordHtml(page, p, tiles), 'All results')}</section>`;
     }
     if (!open || open.run !== runOf(page)) return '';

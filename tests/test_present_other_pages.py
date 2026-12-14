@@ -6,7 +6,9 @@ whose words guard changed these pages' words on purpose: what changed is said in
 after 0.18.0 by the build that writes a figure one way: every presentation gained the run's lines for the history strip
 (headline), a level above nought its "+", the two channels of one reading one place, a DAC record its rows of one
 figure (once) and each reading one way on the page, a DAC crosstalk sweep its view at full level and its rows (align),
-a note many neighbouring steps share its groups; nothing else moved, string by string.)"""
+a note many neighbouring steps share its groups; nothing else moved, string by string.) (And again in 0.25.0: a converter's record sections carry the places of their rows of a person's typed words,
+`typed`, the mark every later pass honours; 320 hashes moved, nothing else: the strict proof against 0.24.0 takes the
+mark out and finds only the renamed phrases.)"""
 from __future__ import annotations
 
 import json

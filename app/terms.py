@@ -26,6 +26,17 @@ SMALL = {"a", "an", "and", "as", "at", "by", "for", "from", "in", "of", "on", "o
 WHOSE = r"(?i)\b(generator|analyzer|analyzer's|analyzer’s|DUT|DAC|DAC's|DAC’s|device's|device’s|load|amplifier|preamp|probe|scope)\b"
 
 
+class Typed(str):
+    """A person's typed answer (what the DAC shows, its volume, its supply) or a name the system gave (a device's), marked
+    where its record row is made (app.dacviews): every later pass that words, formats, splits or counts a cell leaves a
+    Typed cell as it is, letter for letter. A presentation carries the mark as its section's `typed` (the rows' places)."""
+    __slots__ = ()
+
+
+def is_typed(x: Any) -> bool:
+    return isinstance(x, Typed)
+
+
 def typed_row(name: Any) -> bool:
     """A readings row that holds a person's typed words (app.present.TYPED_ROWS: what the DAC shows, how it is set, a
     device's name): words, never a figure: no limit reads it, no difference is made of it, it is not counted among

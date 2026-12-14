@@ -852,7 +852,7 @@
         listen ? 'The outputs stay off: for a device making its own signal, such as a DAC playing a test file.' : 'One pure tone: level, THD, THD+N and SNR. Two tones, multitone and notched noise are under IMD; noise also drives Frequency response.')];
       if (!listen) {
         gen.push(R.inp('thd', 'freq', 'Generator frequency', 'Hz', 'gen_freq', (T.round === 'On' ? (Math.abs(fr - f) < 0.0005 ? 'Plays ' + f + ' Hz, already on a bin of the ' + QA.kpts(nfft) + ' FFT.' : 'Plays ' + fr.toFixed(fr < 100 ? 3 : 2) + ' Hz: ' + f + ' Hz moved to the nearest bin of the ' + QA.kpts(nfft) + ' FFT.') : 'Plays exactly ' + f + ' Hz.') + ' THD counts ' + hText(hTop) + '.', hTop < 2 ? 'warn' : ''),
-          R.seg('thd', 'round', 'Round to FFT bin', ['On', 'Off'], 'gen_round', T.round === 'On' ? 'A whole number of cycles in the block: little leakage with most windows.' : 'Exactly as typed: the window has to hide the leakage, and Rectangle can’t.'),
+          R.seg('thd', 'round', 'Round to FFT bin', ['On', 'Off'], 'gen_round', T.round === 'On' ? 'A whole number of cycles in the block: little leakage with most windows.' : 'Exactly as typed: the window has to hide the leakage, and Rectangular can’t.'),
           ...c.driveRows('thd'));
         if (!QA.drive('thd')) gen.push(R.inp('thd', 'level', 'Generator level', 'dBV', 'gen_level', lh[0], lh[1], lv > 0, (v) => m(v, 1)));
       }

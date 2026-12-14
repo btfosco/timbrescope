@@ -1,0 +1,114 @@
+"""A person's typed answers of a DAC (what its display shows, its filter, mode and firmware, its supply) are marked as
+typed words where their record row is made (app.terms.Typed, app.dacviews) and every later pass leaves them as they
+are: one test of the class, a table of awkward answers by every route a person or a program reads them by. On each
+route the answer stands exactly once, letter for letter, in one cell of its own row; no sub-row is made of it; it is
+never counted as a result; an empty answer adds no result and reads "not given".
+
+Routes: a converter's check page (its presentation and its All results count, in Python and in the window), a
+converter's Level & distortion (its presentation, its page as the report draws it, its CSV), two runs side by side
+(the table, the window's words of it and its CSV). Left out on purpose, as 0.24.0 left the one field out there too
+(docs/backlog.md, "Left from 0.25.0"): a converter sweep's procedure record and the report's settings table."""
+from __future__ import annotations
+
+import copy
+import csv
+import gzip
+import io
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from app import compare as C  # noqa: E402
+from app import present as PR  # noqa: E402
+from app import readings as RD  # noqa: E402
+from app import runpage as RP  # noqa: E402
+from app import shown as SH  # noqa: E402
+from app import terms as TM  # noqa: E402
+from test_window_js import window_js  # noqa: E402
+
+HERE = Path(__file__).resolve().parent / "fixtures" / "present"
+ANSWERS = ["Delay 0 ns to 5 ms", "from part A", "int24", "cannot tell", "Mode: NOS; DSP: Off", "— slow", "key: NOS",
+           "Trim 3 dBV", "1.2", "Sharp", "not given", "failed: De-emphasis", ""]
+NOT_GIVEN = "— (not given)"
+
+
+def _run(name, answer):
+    r = json.load(gzip.open(HERE / name, "rt", encoding="utf-8")) if name.endswith(".gz") else json.loads((HERE / name).read_text(encoding="utf-8"))
+    res = copy.deepcopy(r["results"])
+    ans = res["dac"]["record"].setdefault("answers", {})
+    ans.update(shownFilter="", shownMode=answer, shownFirmware="")
+    m = r.get("meas") or "thd"
+    got = {"results": res, "verdict": r.get("verdict"), "runId": "r0001", "settings": r.get("settings"), "appVersion": r.get("appVersion")}
+    return m, res, r, got
+
+
+def _cells(x):
+    """Every string cell of a presentation's record sections, with its row's name: [(row name, cell)]."""
+    return [(str(row[0]), c) for sec in x for row in sec.get("rows") or [] for c in row[1:] if isinstance(c, str)]
+
+
+def _want(answer):
+    return answer if answer else NOT_GIVEN
+
+
+@pytest.mark.parametrize("answer", ANSWERS)
+def test_the_answer_stands_once_as_typed_on_every_route(tmp_path, answer):
+    want = _want(answer)
+    for fixture in ("check_dc_clean.json.gz", "dac_thd.json"):
+        m, res, r, got = _run(fixture, answer)
+        pres = PR.present(m, got)
+        # the presentation (the check page's, or Level & distortion's): the record's row DUT mode, its cell as typed
+        rows = [(n, c) for n, c in _cells(pres.get("record") or []) if c == want]
+        assert [n for n, _ in rows].count("DUT mode") == 1, (fixture, answer, rows)
+        assert not any(n.strip() in ("Mode", "DSP", "key") for n, _ in _cells(pres.get("record") or [])), (fixture, answer)
+        # the page as the report draws it: the row whole, one cell, no sub-row made of it
+        pg = RP.Page(m, dict(r, results=res), pres)
+        tables = pg.record_tables(pres.get("record") or [], []) if hasattr(pg, "record_tables") else []
+        flat = [row for t in tables for row in t.get("rows") or []]
+        txt = lambda c: c.get("text") if isinstance(c, dict) else str(c)          # noqa: E731  (a cell spanning both columns)
+        mine = [row for row in flat if str(row[0]).strip() == "DUT mode"]
+        assert len(mine) == 1 and [txt(c) for c in mine[0][1:]].count(want) == 1, (fixture, answer, mine)
+        assert not any(str(row[0]).startswith("  ") and str(row[0]).strip() in ("Mode", "DSP", "key") for row in flat), (fixture, answer)
+        # not counted: the same count as with the answer left out of the run altogether
+        m0, res0, r0, got0 = _run(fixture, answer)
+        for k in ("shownFilter", "shownMode", "shownFirmware"):
+            res0["dac"]["record"]["answers"].pop(k)
+        pres0 = PR.present(m0, got0)
+        assert pg.readings_count() == RP.Page(m0, dict(r0, results=res0), pres0).readings_count(), (fixture, answer)
+        # the CSV: the answer once, in the row DUT mode
+        f = tmp_path / f"{fixture}.csv"
+        RD.write_csv(f, m, dict(r, results=res))
+        rows = list(csv.reader(io.StringIO(f.read_text(encoding="utf-8"))))
+        hit = [row for row in rows if row and row[0] == "DUT mode"]
+        assert len(hit) == 1 and want in hit[0][1:], (fixture, answer, hit)
+        assert sum(c == want for row in rows for c in row) >= 1 and not any(row and row[0].strip() in ("Mode", "DSP") for row in rows)
+    # two runs side by side: the cell as typed, no difference made, in the table, its words and its CSV
+    m, a, r, _ = _run("dac_thd.json", answer)
+    _, b, _, _ = _run("dac_thd.json", "other " + answer)
+    t = C.table(m, [{"results": a, "id": "r1", "runId": "r1", "settings": r.get("settings")},
+                    {"results": b, "id": "r2", "runId": "r2", "settings": r.get("settings")}])
+    row = next(x for x in t["rows"] if x["reading"] == "DUT mode")
+    assert row["L"][0] == want and row.get("typed") and row["deltaL"] is None and row["deltaR"] is None, row
+    words = SH.Words(m, PR.present(m, {"results": a, "runId": "r1", "settings": r.get("settings")}), [])
+    shown = C.shown_table(t, words)
+    assert next(x for x in shown["rows"] if x["reading"] == "DUT mode")["L"][0] == want
+    hit = [x for x in csv.reader(io.StringIO(C.to_csv(t, words))) if x and x[0] == "DUT mode"]
+    assert len(hit) == 1 and hit[0][1] == want and hit[0][-1] == "" and hit[0][-2] == "", hit
+
+
+@pytest.mark.parametrize("answer", ["Mode: NOS; DSP: Off", "Delay 0 ns to 5 ms", ""])
+def test_the_window_draws_the_answer_as_typed_and_does_not_count_it(tmp_path, answer):
+    m, res, r, got = _run("check_dc_clean.json.gz", answer)
+    pres = PR.present(m, got)
+    rec = json.loads(json.dumps(pres.get("record") or []))           # (as the window gets it: the mark is `typed`)
+    out = window_js(tmp_path, "var secs = " + json.dumps(rec) + ";"
+                    " var n = secs.reduce(function (a, s) { return a + (s.rows || []).filter(function (r, i) { return !/^\\s/.test(r[0]) && (s.typed || []).indexOf(i) < 0; }).length; }, 0);"
+                    " return { n: n, typed: secs.map(function (s) { return (s.typed || []).map(function (i) { return s.rows[i][0]; }); }) };", {}, {})
+    assert any("DUT mode" in t for t in out["typed"]), out
+    sec = next(s for s in rec if any(str(row[0]) == "DUT mode" for row in s.get("rows") or []))
+    i = next(i for i, row in enumerate(sec["rows"]) if str(row[0]) == "DUT mode")
+    assert i in sec.get("typed", []) and sec["rows"][i][1] == _want(answer)

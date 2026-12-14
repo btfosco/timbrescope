@@ -650,8 +650,21 @@ def _flat(v: Any, key: str = "", unit: str = "") -> Optional[str]:
 
 
 def _typed(v: Any) -> Optional[str]:
-    """A person's typed answer as typed (what the DAC shows, its volume): None for nothing."""
-    return str(v).strip() or None if isinstance(v, (str, int, float)) and not isinstance(v, bool) else None
+    """A person's typed answer as typed (what the DAC shows, its volume), marked as such (app.terms.Typed): None for
+    nothing."""
+    t = str(v) if isinstance(v, (str, int, float)) and not isinstance(v, bool) else ""
+    return TM.Typed(t) if t.strip() else None
+
+
+def _said(v: Any) -> Optional[str]:
+    """A row of typed words or a given name (app.present.TYPED_ROWS): a string as it was given, marked typed; anything
+    else in words."""
+    return _typed(v) if isinstance(v, str) else _flat(v)
+
+
+def _TYPED_NAMES():
+    from .present import TYPED_ROWS
+    return TYPED_ROWS
 
 
 def _plain_value(v: Any, unit: str = "") -> Optional[str]:
@@ -706,7 +719,11 @@ def _record_rows(res: Optional[dict], levels: _Levels) -> List[List[str]]:
     rows: List[List[str]] = []
 
     def row(name: str, value: Optional[str], why: str = NOT_RECORDED) -> None:
-        rows.append([_words(name), _words(value) if value else T.dash(why), ""])
+        # (a person's typed answer or a name given, marked here as typed words: never worded, formatted or split later)
+        # (an empty answer as well: "— (not given)", typed words, no result)
+        typed = TM.is_typed(value) or _words(name) in _TYPED_NAMES()
+        cell = (value if isinstance(value, str) and value.strip() else T.dash(why)) if typed else (_words(value) if value else T.dash(why))
+        rows.append([_words(name), TM.Typed(cell) if typed else cell, ""])
 
     def sub(key: str) -> dict:
         v = rec.get(key)
@@ -727,9 +744,9 @@ def _record_rows(res: Optional[dict], levels: _Levels) -> List[List[str]]:
     dev_d = dev if isinstance(dev, dict) else {}
     devname = _first(dev_d.get("name"), dev_d.get("id")) if dev_d else dev
     # (a real device's name as it gave it; the file route's own stand-in, "Test files", by the route's name)
-    row("Device", _plain_value(TM.choice_label("dac", "source", devname) if isinstance(devname, str) and devname.lower() == route.lower() else devname))
+    row("Device", _said(TM.choice_label("dac", "source", devname) if isinstance(devname, str) and devname.lower() == route.lower() else devname))
     if dev_d.get("id") and dev_d.get("name"):
-        row("The device's identifier", _plain_value(dev_d["id"]))
+        row("The device's identifier", _said(dev_d["id"]))
 
     # the DAC's rate and word length, or DSD rate and transport [design 11.1]
     for key, name in (("rate", "Rate"), ("dsdRate", "DSD rate"), ("bits", "Word length"), ("transport", "Transport"),
@@ -1049,16 +1066,16 @@ def _record_rows(res: Optional[dict], levels: _Levels) -> List[List[str]]:
     # the playback chain [design 11.1]: system version, device, transport, sole use held; for files, the player
     pb = sub("playback")
     if pb.get("system"):
-        row("System version", _flat(pb["system"]))
+        row("System version", _said(pb["system"]))
     conn = _first(pb.get("transport"), dev_d.get("transport"))
     if conn:
-        row("The device's connection", _flat(conn))
+        row("The device's connection", _said(conn))
     rb = sub("readback")
     sole = _first(rb.get("soleUse"), rec.get("soleUse"), pb.get("soleUse"))
     row("Sole use of the device", None if sole is None else ("held" if sole else "not held"),
         "not known on this route" if route.lower().startswith("test files") else NOT_RECORDED)
     if pb.get("player") or route.lower().startswith("test files"):
-        row("Playback mode", _flat(TM.choice_label("dac", "player", pb["player"]) if isinstance(pb.get("player"), str) else pb.get("player")), "not named")
+        row("Playback mode", _said(TM.choice_label("dac", "player", pb["player"]) if isinstance(pb.get("player"), str) else pb.get("player")), "not named")
     rest("Playback", pb, ("system", "device", "transport", "soleUse", "player"))
 
     # the DAC's settings as described [design 11.1, 6.3] (what it shows and its volume are the answers above)
@@ -1085,11 +1102,11 @@ def _record_rows(res: Optional[dict], levels: _Levels) -> List[List[str]]:
             supply = (r.get("record") or {}).get("supply") or None
             if supply:
                 break
-    row("The DAC's supply", _plain_value(supply), "not stated")
+    row("The DAC's supply", _said(supply), "not stated")
     mv = _finite(_first(power.get("mainsV"), rec.get("mainsV")))
     row("Mains voltage", T.num(mv, "V") if mv else None, "not stated")
     comp = _first(power.get("computer"), rec.get("computer"))
-    row("The computer", _plain_value(TM.choice_label("dac", "computer", comp) if isinstance(comp, str) else comp), "not stated")
+    row("The computer", _said(TM.choice_label("dac", "computer", comp) if isinstance(comp, str) else comp), "not stated")
     mhz = _finite(power.get("mainsHz"))
     if mhz:
         row("Mains frequency", T.num(mhz, "Hz"))
@@ -1401,7 +1418,7 @@ def _sections_of(res: Optional[dict], pair: bool) -> List[dict]:
                        "notes": [_words(sentence)] if sentence else []})
     rec = _record_rows(res, levels)
     if pair:
-        rec = [[_for_window_text(str(x)) if i else x for i, x in enumerate(row)] for row in rec]
+        rec = [[_for_window_text(str(x)) if i and not TM.is_typed(x) else x for i, x in enumerate(row)] for row in rec]
     blocks.append({"title": "The record (11.1)", "rows": rec, "notes": aes17_notes(res)})
     return blocks
 

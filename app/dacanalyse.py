@@ -1473,8 +1473,10 @@ def _base_record(raw: Any, s: dict, dac: Dict[str, Any], parts: Dict[str, _M.Par
     rec["paths"] = {}
     rec["answers"] = {"shownRate": dac.get("shownRate") or "", "shownFormat": dac.get("shownFormat") or "Not asked",
                       "volume": dac.get("volume") or "", "fullScaleV": _num(dac.get("fullScaleV")) or None,
-                      "shows": dac.get("shows") or "", "shownFilter": dac.get("shownFilter") or "",
-                      "shownMode": dac.get("shownMode") or "", "shownFirmware": dac.get("shownFirmware") or ""}
+                      "shows": dac.get("shows") or "",
+                      # (0.25.0's three, only where the run's own settings hold them: a run of an earlier version,
+                      # recalculated, reads as it did, its one field alone)
+                      **{k: dac.get(k) or "" for k in ("shownFilter", "shownMode", "shownFirmware") if k in (s.get("dac") or {})}}
     route = str(rec["route"] or "")
     # [design 11.1]: the system that played, kept with the capture; a capture from before it was kept: this host's
     # (said as assumed)

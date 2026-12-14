@@ -1443,7 +1443,7 @@ def csv_text(cell, typed=()):
     """A cell as a CSV writes it for programs and spreadsheets: every minus sign the plain hyphen-minus, no figure
     beginning with "+" (a spreadsheet takes it for a formula); the report and the window keep their own signs. What a
     person typed (typed: a run's name, its note, the device's, …) stays as typed wherever it stands in the cell."""
-    if not isinstance(cell, str):
+    if not isinstance(cell, str) or TM.is_typed(cell):      # (a person's typed words, marked where made: as typed)
         return cell
     kept: list = []
     for x in sorted((t for t in typed or () if isinstance(t, str) and t), key=len, reverse=True):
@@ -1536,14 +1536,14 @@ def every_rows(view: dict) -> List[List[str]]:
             cells = [str(c) for c in list(x[1:3]) + ["", ""]][:2]
             # (the filter, mode and firmware the DAC shows, typed, where they hold something: kept whatever they say, as
             # typed; the other rows, the one field of earlier versions among them, as 0.24.0 kept them: with a figure)
-            typed = label in ("DUT filter", "DUT mode", "DUT firmware") and bool(cells[0].strip()) and not cells[0].startswith("—")
+            typed = label in ("DUT filter", "DUT mode", "DUT firmware")
             if label.startswith(" ") or label.startswith("Departures") or not (typed or re.search(r"\d", " ".join(cells))):
                 continue
             name = pg.w.shown(label)
             if name in names:
                 continue
             names.add(name)
-            raw = typed or TM.typed_row(label)            # (a person's words: as typed, never through the window's words)
+            raw = typed or TM.is_typed(x[1])            # (a person's words, marked where made: as typed, never worded)
             rows.append([name, cells[0] if raw else pg.w.shown(cells[0]), cells[1] if raw else pg.w.shown(cells[1]), "", "The record"])
     return rows
 

@@ -230,8 +230,9 @@ def table(m: str, recs: List[dict], g: Optional[dict] = None) -> dict:
     rows = []
     for key in order:
         cells = {c: [(mp[key][k] if key in mp and len(mp[key]) > k else "") for mp in maps] for c, k in (("L", 1), ("R", 2))}
-        typed = TM.typed_row(key[1])                   # (a person's typed words: no difference is made of them)
-        rows.append({"reading": key[1], "L": cells["L"], "R": cells["R"],
+        # (a person's typed words, marked where made: no difference made of them, said as typed, never worded)
+        typed = any(TM.is_typed(x) for x in cells["L"] + cells["R"]) or TM.typed_row(key[1])
+        rows.append({"reading": key[1], "L": cells["L"], "R": cells["R"], **({"typed": True} if typed else {}),
                      "deltaL": None if typed else _delta(cells["L"], raw=[rw.get((key, "L")) for rw in raws]),
                      "deltaR": None if typed else _delta(cells["R"], raw=[rw.get((key, "R")) for rw in raws])})
     rows = _once_per_run(rows)
@@ -256,7 +257,8 @@ def shown_table(t: dict, words=None) -> dict:
         return t
     said = words.said
     out = dict(t, rows=[dict(r, reading=said(r["reading"]), **({"shown": said(r["shown"])} if r.get("shown") else {}),
-                             L=[said(x) if x else x for x in r["L"]], R=[said(x) if x else x for x in r["R"]]) for r in t["rows"]])
+                             L=[said(x) if x and not r.get("typed") else x for x in r["L"]],
+                             R=[said(x) if x and not r.get("typed") else x for x in r["R"]]) for r in t["rows"]])
     out["runs"] = [dict(x, summary=said(x["summary"])) if x.get("summary") else x for x in t["runs"]]
     return out
 
@@ -269,7 +271,9 @@ def to_csv(t: dict, words=None) -> str:
     from .readings import AsciiWriter
     t = shown_table(t, words)
     f = io.StringIO()
-    w = AsciiWriter(csv.writer(f), [r.get("label") for r in t.get("runs") or []] + list(getattr(words, "typed", None) or []))
+    # (and the cells of a row of typed words, marked where made: as typed)
+    w = AsciiWriter(csv.writer(f), [r.get("label") for r in t.get("runs") or []] + list(getattr(words, "typed", None) or [])
+                    + [x for r in t["rows"] if r.get("typed") for x in r["L"] + r["R"] if x])
     # (signs a program and a spreadsheet read: "-", no leading "+"; a person's own words as typed)
     d = {"difference": "second less first", "spread": "spread"}.get(t["delta"])
     if t.get("analysisWords"):                     # first: how the runs were analysed, and any run given otherwise

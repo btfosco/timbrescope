@@ -934,7 +934,9 @@
     // (the verdict in the words the page's card gives it, "PASS on L", "PASS, marginal": one wording for both)
     const ownWord = (pass) => { const w = QA.present && QA.present.gradeWord ? QA.present.gradeWord(page) : null; return w && (w === 'FAIL') === !pass ? w : pass ? 'PASS' : 'FAIL'; };
     const otherRule = !sameRule && (ownPass0 === true || ownPass0 === false) ? (((r || {}).present || {}).grade || {}).rule || v.metric : '';
-    const own = !ownLabel ? '' : `<div class="hrow own-limit"><b style="font-weight: 600">This page’s limit</b>${QA.infoBtn('limits', 'About limits')}<span class="muted">${esc(ownLabel)}</span><input class="limit-input num" data-set="limits.${page}" value="${esc(m(st.settings.limits[page], page === 'fr' ? 3 : 1))}" aria-label="${esc(QA.titles[page])} limit"><span class="muted">${ownUnit}</span>`
+    // (the limit with every digit its field takes, down to 0.0001: 0.04 % never shown as 0.0 %)
+    const limDp = (v, dp) => { for (let d = dp; d < 4; d++) if (Math.abs(+v - +(+v).toFixed(d)) < 1e-9) return d; return 4; };
+    const own = !ownLabel ? '' : `<div class="hrow own-limit"><b style="font-weight: 600">This page’s limit</b>${QA.infoBtn('limits', 'About limits')}<span class="muted">${esc(ownLabel)}</span><input class="limit-input num" data-set="limits.${page}" value="${esc(m(st.settings.limits[page], limDp(st.settings.limits[page], page === 'fr' ? 3 : 1)))}" aria-label="${esc(QA.titles[page])} limit"><span class="muted">${ownUnit}</span>`
       + (ownPass === true || ownPass === false ? `<span class="verdict ${ownPass ? 'pass' : 'fail'}">${esc(ownWord(ownPass))}</span>` : '') + `${r && r.results && ['fr', 'tvf', 'tvl', 'pop'].indexOf(page) >= 0 ? '<span class="muted" style="font-size: 12px">or drag its handle on the graph</span>' : ''}</div>`
       + (ownSpan ? `<div class="hrow own-limit-span"><span class="muted" style="font-size: 12px">${esc(ownSpan)}</span></div>` : '')
       + (otherRule ? `<div class="hrow own-limit-other"><span class="muted" style="font-size: 12px">This run was graded by another rule: ${esc(otherRule)}: <span class="verdict ${ownPass0 ? 'pass' : 'fail'}">${ownPass0 ? 'PASS' : 'FAIL'}</span>. Recalculate grades it by this one.</span></div>` : '');
@@ -956,11 +958,12 @@
         + `<span style="color: var(--trace-${ch.toLowerCase()})">${ch} · ${two ? 'change' : 'spread'}</span>`).join('') + '</div>';
     // (a figure never parted from its unit in the narrow columns: QA.keepUnits)
     // (a file's fingerprint may break anywhere: it has no words to keep whole)
-    const cellT = (x) => QA.keepUnits(esc(x ? said(x) : '—')).replace(/sha256:[0-9a-f]{16,}/g, (d) => `<span class="dg">${d}</span>`);
+    // (a row of typed words, marked where made (row.typed): its cells as typed, never worded)
+    const cellT = (x, typed) => (typed ? esc(x || '—') : QA.keepUnits(esc(x ? said(x) : '—')).replace(/sha256:[0-9a-f]{16,}/g, (d) => `<span class="dg">${d}</span>`));
     const cellD = (d) => `<span class="${d ? '' : 'muted'}" style="font-weight: 600">${QA.keepUnits(esc(d || '—'))}</span>`;
     const body = t.rows.filter((r) => r.L.concat(r.R).some((x) => x && x !== '—')).map((r) => `<div class="table-row num" style="${grid}"><span style="white-space: normal">${QA.keepUnits(esc(said(r.shown || r.reading)))}</span>`
       // (each run's own stored words through the page's rules, as every page says them: no clause numbers, no codes)
-      + r.L.map((x) => `<span>${cellT(x)}</span>`).join('') + cellD(r.deltaL) + r.R.map((x) => `<span>${cellT(x)}</span>`).join('') + cellD(r.deltaR) + '</div>').join('');
+      + r.L.map((x) => `<span>${cellT(x, r.typed)}</span>`).join('') + cellD(r.deltaL) + r.R.map((x) => `<span>${cellT(x, r.typed)}</span>`).join('') + cellD(r.deltaR) + '</div>').join('');
     return `<div class="card-head"><b>Runs side by side</b>${QA.infoBtn('compare', 'About runs side by side')}<span class="muted num" style="font-size: 12px">${n} runs: the ${n > 2 ? n - 1 + ' laid over the graph' : 'one laid over the graph'}, then this run, ${t && t.analysis === 'measured' ? 'each as it was measured' : 'each analysed as the page is set now'} · ${two ? 'change: the second less the first' : 'spread: the most less the least'}</span><span class="grow"></span><button type="button" class="tool" data-act="compare-save" title="Write this table as a CSV into the project’s reports folder">Save as CSV</button></div>`
       + `<div class="table-scroll compare-table">${head}${body}</div>`;
   }

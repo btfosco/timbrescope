@@ -139,14 +139,55 @@ def _dac_run(**answers):
 
 def test_typed_answers_are_words_no_limit_reads_them():
     """0.24.0 graded a rule on its row "What the DAC shows and how it is set" holding "1.2" as a figure (FAIL against
-    at most 1): a person's typed words are never a figure. A new rule on one is refused; one kept is not read."""
+    at most 1): a person's typed words are never a figure. A NEW rule on one is refused; one already stored (a project,
+    a preset, a setup, a sequence) is kept as stored and graded "not read", never dropped."""
     from app import limits as L
     m, res, _ = _dac_run(shows="1.2", shownFirmware="1.2", shownFilter="", shownMode="")
     for name in ("What the DAC shows and how it is set", "DUT firmware"):
+        rule = {"meas": m, "reading": name, "max": 1.0}
         with pytest.raises(L.LimitError, match="your own words"):
-            L.check_rules([{"meas": m, "reading": name, "max": 1.0}])
-        kept = [dict(meas=m, reading=name, channel="LR", min=None, max=1.0, margin=None)]
+            L.check_rules([rule], kept=[])                             # (new: added in the editor or by the API)
+        kept = L.check_rules([rule])                                    # (as stored: read when a file is opened)
+        assert kept and kept[0]["reading"] == name
+        assert L.check_rules([rule, {"meas": m, "reading": "THD+N", "max": -60.0}], kept=[rule])[1]["reading"] == "THD+N"
         assert [x["state"] for x in L.grade_rules(m, res, kept)] == ["not read"], name
+
+
+def test_a_stored_limit_on_typed_words_survives_opening_and_a_change_of_the_others(app):
+    c, ctl, tmp = app
+    c.new_project("Kept rule", dut="device")
+    rule = {"meas": "thd", "reading": "What the DAC shows and how it is set", "channel": "LR", "min": None, "max": 1.0, "margin": None}
+    with ctl.lock:
+        ctl.settings["moreLimits"] = {"rules": [rule], "curves": {}}
+    other = {"meas": "thd", "reading": "THD+N", "max": -60.0}
+    got = ctl.set_limit_rules([rule, other])                         # (another rule changed: the stored one stays)
+    assert [r["reading"] for r in got["rules"]] == [rule["reading"], "THD+N"], got
+    from app.controller import ApiError
+    with pytest.raises(ApiError):
+        ctl.set_limit_rules([rule, other, {"meas": "thd", "reading": "DUT firmware", "max": 1.0}])     # (a new one: refused)
+
+
+def test_the_wow_and_flutter_limit_is_shown_with_the_digits_its_field_takes(app):
+    c, ctl, tmp = app
+    c.new_project("Flutter", dut="device")
+    c.set(limits={"on": True, "wf": 0.04, "pop": 0.0005})
+    for pg, want in (("wf", 'value="0.04"'), ("pop", 'value="0.0005"')):
+        h = run(tmp, c, ctl, f"QA.S.server.view.page = '{pg}'; return QA.pages.moreLimits('{pg}');")
+        assert want in h, (pg, h[:400])
+
+
+def test_recalculating_an_earlier_run_adds_none_of_the_three_keys():
+    """A run of 0.24.0 kept no DUT filter, mode or firmware: analysed again, its record's answers are as they were (the
+    three never appear as "not given"), and its check page's DAC as played reads the same."""
+    from types import SimpleNamespace
+    from app import dacanalyse as DA
+    s = ST.defaults()
+    old = dict(s, dac={k: v for k, v in s["dac"].items() if k not in ("shownFilter", "shownMode", "shownFirmware")})
+    raw = SimpleNamespace(meta={}, rate=48000)
+    then = DA._base_record(raw, old, DA._dac_settings(old), {}, 48000, {}, "", [])["answers"]
+    assert not {"shownFilter", "shownMode", "shownFirmware"} & set(then), then
+    now = DA._base_record(raw, s, DA._dac_settings(s), {}, 48000, {}, "", [])["answers"]
+    assert {"shownFilter", "shownMode", "shownFirmware"} <= set(now)
 
 
 def test_typed_answers_are_never_differenced_in_runs_side_by_side():

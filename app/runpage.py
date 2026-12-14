@@ -463,9 +463,9 @@ class Page:
         """How many readings the run's full record holds, as the window's All results counts them: a DAC run's
         record a reading a row (a departure or a sub-row not counted), else its figures."""
         if self.p.get("source") == "dac" and self.p.get("record"):
-            # (a row of a person's typed words is no result: not counted)
-            return sum(1 for sec in self.p.get("record") or [] for r in sec.get("rows") or []
-                       if not _s(r[0]).startswith(" ") and _s(r[0]).strip() not in SH.PR.TYPED_ROWS)
+            # (a row of a person's typed words, marked where made, is no result: not counted)
+            return sum(1 for sec in self.p.get("record") or [] for i, r in enumerate(sec.get("rows") or [])
+                       if not _s(r[0]).startswith(" ") and i not in set(sec.get("typed") or []))
         return len(self.p.get("figures") or [])
 
     # the readings of an analogue Level & distortion run that the window gives in its cards' detail and All results'
@@ -620,7 +620,11 @@ class Page:
             rows: List[List[str]] = []
             once_at = set(sec.get("once") or [])
             once_rows = 0
+            typed = set(sec.get("typed") or [])        # (the rows of typed words, marked where made: never split or worded)
             for i, r in enumerate(sec.get("rows") or []):
+                if i in typed:
+                    rows.append([_s(r[0]).strip(), span(_s(r[1]), 2)])
+                    continue
                 r = [_s(x) for x in list(r) + ["", ""]][:3]
                 if r[0].strip() == "departs from" and r[1] in hd:
                     continue

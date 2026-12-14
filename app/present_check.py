@@ -683,7 +683,8 @@ def tidy_record(secs: List[Dict[str, Any]], names: Optional[Dict[str, str]] = No
             keep = [[str(r[0]).replace(AES, "")] + list(r[1:]) for r in keep]
         notes = list(dict.fromkeys(n.replace(AES, "") for n in sec.get("notes") or []))     # (a note said once)
         if keep or notes:
-            out.append(dict(sec, title=title, rows=keep, notes=notes, whole=True))
+            typed = [i for i, r in enumerate(keep) if any(TM.is_typed(x) for x in r[1:])]       # (the mark, at the rows' places now)
+            out.append({k: v for k, v in dict(sec, title=title, rows=keep, notes=notes, whole=True, typed=typed).items() if k != "typed" or typed})
     if signals:
         rows = []
         for sig, x in signals.items():
@@ -715,7 +716,7 @@ _REC_WORDS = [(re.compile(r", as \d+\.\d+ words "), ": "), (re.compile(r" \(Dunn
 def _rec_words(c):
     """A record cell in the check page's words: "reason not recorded: " left out (the summary gives the reason), and
     a design's code for the measurement that reads switching said as "a switching measurement"."""
-    if not isinstance(c, str):
+    if not isinstance(c, str) or TM.is_typed(c):      # (a person's typed words, marked where made: as typed)
         return c
     c = re.sub(r"\b[A-Z]\d+'s switching measurement", "a switching measurement", re.sub(r"^reason not recorded: ", "", c))
     m = _CHECK_HEAD.match(c)

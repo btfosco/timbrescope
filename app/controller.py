@@ -12307,7 +12307,7 @@ class Controller:
         with self.lock:
             self._need_project("set limits")
             try:
-                return self._set_more_limits(rules=LM.check_rules(rules))
+                return self._set_more_limits(rules=LM.check_rules(rules, kept=(self.settings.get("moreLimits") or {}).get("rules") or []))
             except LM.LimitError as e:
                 raise ApiError(400, "bad_limit", str(e))
 

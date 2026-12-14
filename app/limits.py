@@ -79,7 +79,7 @@ def _num(v, what: str, allow_none: bool = True) -> Optional[float]:
     return x
 
 
-def check_rules(rules) -> List[dict]:
+def check_rules(rules, kept=None) -> List[dict]:
     """The rules, checked: [{meas, reading, channel, min, max, margin}]."""
     if not isinstance(rules, list) or len(rules) > MAX_RULES:
         raise LimitError(f"A list of at most {MAX_RULES} limits.")
@@ -94,7 +94,10 @@ def check_rules(rules) -> List[dict]:
         reading = str(r.get("reading") or "").strip()
         if not reading or len(reading) > 120:
             raise LimitError(f"{where}: which reading (its name in the readings table).")
-        if TM.typed_row(reading):
+        # (a NEW rule on a person's typed words is refused; one already stored, in a project, a preset, a setup or a
+        # sequence (`kept`: those, or every rule where None), is kept as it is and graded "not read")
+        if TM.typed_row(reading) and kept is not None and not any(
+                isinstance(k, dict) and k.get("meas") == m and str(k.get("reading") or "").strip() == reading for k in kept):
             raise LimitError(f"{where} ({reading}): your own words, not a figure: no limit reads them.")
         ch = r.get("channel") or "LR"
         ch = {"both": "LR", "Both": "LR"}.get(ch, ch)
