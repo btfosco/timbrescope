@@ -1320,21 +1320,26 @@ def dac_reads(meas: str, s: Optional[dict]) -> bool:
 # 2026 (before 0.1.0); a run made before added every product as a power, but for difference tones read against both
 # tones, whose orders it added as voltages (IEC's DFD). Such a run is worked out with that value wherever its figures are
 # worked out again, never with today's, and says the value is inferred (the owner's decision of 11 December 2026).
-INFERRED_WHY = {("imd", "sum"): {"Powers": "Made before runs kept this setting; that version added powers.",
-                                 "Voltages": "Made before runs kept this setting; against both tones it added voltages."}}
+INFERRED_WHY = {("imd", "sum"): {"Powers": "Made before runs kept it: always worked out as it was made.",
+                                 "Voltages": "Made before runs kept it: always worked out as it was made."}}
 INFERRED_WORD = "inferred"
 # beside the settings a run is worked out again with (Controller._analysis_settings, with_inferred): the values put in
 # that its record did not hold, {"group.key": value}, so what lists those settings still says they were inferred
 INFERRED_KEY = "_inferred"
 
 
-def inferred(snapshot: Optional[dict]) -> Dict[Tuple[str, str], Any]:
-    """{(group, key): value} of the settings a run's record (its settings, `snapshot`) does not hold whose value it was
-    made with is known (INFERRED_WHY): only where the setting applies under the run's own settings. {} for a record that
-    holds them, or none."""
-    if not isinstance(snapshot, dict):
+def inferred(snapshot: Optional[dict], meas: Optional[str]) -> Dict[Tuple[str, str], Any]:
+    """{(group, key): value} of the settings a run of `meas` whose record (its settings, `snapshot`) does not hold them
+    was made with all the same (INFERRED_WHY): an IMD run of the analyzer's own outputs (never a converter's, never a
+    record of another page that holds an imd group), its record's imd group without `sum`, or no imd group at all; only
+    where the setting applies under the run's own settings. {} for any other run, a record that holds them, or none."""
+    if meas != "imd" or not isinstance(snapshot, dict):
         return {}
-    g = renamed_keys(snapshot).get("imd")
+    snapshot = renamed_keys(snapshot)
+    if dac_reads("imd", snapshot):
+        return {}                                      # (a converter's IMD run was never made without the setting)
+    g = snapshot.get("imd")
+    g = {} if g is None else g
     if not isinstance(g, dict) or "sum" in g:
         return {}
     mine = dict({k: f.default for k, f in SCHEMA["imd"].items() if k != "sum"}, **g)
@@ -1351,7 +1356,7 @@ def inferred_said(meas: str, snapshot: Optional[dict]) -> List[dict]:
     """The settings of `meas`'s own group the run's record does not hold and that are inferred (inferred()), as a run
     lists them: [{group, key, label, value, said, why}], `said` the value with the word "inferred" ("Powers
     (inferred)"), `why` its hover (at most 12 words)."""
-    pairs = inferred(snapshot)
+    pairs = inferred(snapshot, meas)
     mark = snapshot.get(INFERRED_KEY) if isinstance(snapshot, dict) else None
     for gk, v in (mark.items() if isinstance(mark, dict) else ()):
         g, _, k = str(gk).partition(".")
@@ -1366,11 +1371,11 @@ def inferred_said(meas: str, snapshot: Optional[dict]) -> List[dict]:
     return out
 
 
-def with_inferred(snapshot: dict) -> dict:
+def with_inferred(snapshot: dict, meas: Optional[str]) -> dict:
     """A copy of a run's settings with each inferred value (inferred()) put in where its record does not hold it, and
     named beside them (INFERRED_KEY)."""
     out = copy.deepcopy(snapshot)
-    for (g, k), v in inferred(snapshot).items():
+    for (g, k), v in inferred(snapshot, meas).items():
         out.setdefault(g, {})[k] = v
         out.setdefault(INFERRED_KEY, {})[f"{g}.{k}"] = v
     return out
@@ -1433,7 +1438,7 @@ def changes(meas: str, settings: dict, snapshot: Optional[dict], unused: Sequenc
             return dig_run or key == "source"
         return not dig_run or (group, key) in DAC_SHARED_KEYS
 
-    inf = inferred(snapshot)
+    inf = inferred(snapshot, meas)
 
     def item(group: str, key: str, f: Field, have: dict) -> dict:
         out = {"group": group, "key": key, "label": f.label, "was": have.get(key, inf.get((group, key), f.default)),

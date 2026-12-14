@@ -57,13 +57,13 @@ def _digest(p):
 def test_the_inferred_value_is_powers_and_voltages_only_where_that_version_added_voltages():
     s = ST.defaults()
     del s["imd"]["sum"]
-    assert ST.inferred(s) == {("imd", "sum"): "Powers"}
+    assert ST.inferred(s, "imd") == {("imd", "sum"): "Powers"}
     s["imd"].update(std="CCIF", ccifRef="Both tones")             # an IEC difference-tone run added an order's two as voltages
-    assert ST.inferred(s) == {("imd", "sum"): "Voltages"}
+    assert ST.inferred(s, "imd") == {("imd", "sum"): "Voltages"}
     s["imd"].update(std="DIM30")                                  # the setting does not apply: nothing inferred
-    assert ST.inferred(s) == {}
+    assert ST.inferred(s, "imd") == {}
     s = ST.defaults()
-    assert ST.inferred(s) == {}                                   # a run that holds it
+    assert ST.inferred(s, "imd") == {}                                   # a run that holds it
 
 
 def test_every_route_works_the_run_out_as_powers_and_gives_what_it_stored(kept):
@@ -125,3 +125,76 @@ def test_the_run_says_its_setting_is_inferred_wherever_it_lists_its_settings(kep
     assert not c.results("imd")["present"].get("inferred")
     rec2 = c.session.run_record("r0002")
     assert not any("inferred" in v for v in dict(RP._setting_parts(rec2, "imd")).values())
+
+
+# -- the fix round ----------------------------------------------------------------------------------------------------------
+
+def test_only_an_imd_run_of_the_analyzer_s_own_is_inferred_and_one_with_no_imd_group_is():
+    """(C1) a Level & distortion record that holds an imd group without `sum` infers nothing; an IMD record with no
+    imd group at all is one with no record of the setting."""
+    s = ST.defaults()
+    del s["imd"]["sum"]
+    assert ST.inferred(s, "thd") == {} and ST.inferred(s, "imd") == {("imd", "sum"): "Powers"}
+    _, assumed = RA.own_settings({"meas": "thd", "appVersion": "0.0.9", "settings": s})
+    assert not [a for a in assumed if a["setting"] == "imd.sum" and "inferred" in a["words"]]
+    none = ST.defaults()
+    del none["imd"]
+    assert ST.inferred(none, "imd") == {("imd", "sum"): "Powers"}
+    settings, assumed = RA.own_settings({"meas": "imd", "appVersion": "0.0.9", "settings": none})
+    assert settings["imd"]["sum"] == "Powers"
+    dig = ST.defaults()
+    del dig["imd"]["sum"]
+    dig["dac"]["source"] = "Test files"
+    assert ST.inferred(dig, "imd") == {}                           # (a converter's IMD run: never made without it)
+
+
+def test_voltages_where_that_is_what_is_inferred():
+    """(C5) a difference-tone run read against both tones: Voltages, in `changes` and the Detail row."""
+    import gzip
+    r = json.load(gzip.open(Path(__file__).parent / "fixtures" / "present" / "pages_an_imd_ccif.json.gz", "rt", encoding="utf-8"))
+    r["settings"]["imd"].update(std="CCIF", ccifRef="Both tones")
+    del r["settings"]["imd"]["sum"]
+    from app import present as PR
+    p = PR.present("imd", {"results": r["results"], "verdict": r.get("verdict"), "runId": "r0001", "settings": r["settings"]})
+    assert [x["said"] for x in p["inferred"]] == ["Voltages (inferred)"]
+    rows = [row for f in p["figures"] for row in f.get("detail") or [] if row and row[0] == "Products added"]
+    assert rows and rows[0][1] == "an order's products added as voltages, the orders as powers (inferred)", rows
+    now = ST.defaults()
+    now["imd"].update(std="CCIF", ccifRef="Both tones", sum="Powers")
+    it = [c for c in ST.changes("imd", now, r["settings"])["run"] if c["key"] == "sum"]
+    assert it and it[0]["was"] == "Voltages" and it[0]["inferred"]
+
+
+def test_runs_side_by_side_read_an_inferred_run_with_its_value(kept):
+    """(C2) as measured, an inferred-Powers run beside a Powers run differs in no setting; beside a Voltages run it does.
+    Recalculated, the table says the inferred run is worked out with its own."""
+    c, stored, p = kept
+    t = c.compare("imd", ["r0001", "r0002"], "measured")
+    assert "IMD summation method" not in t["differs"], t["differs"]
+    c.patch_settings({"imd": {"sum": "Voltages"}})
+    assert c.wait_job(c.run("imd")["id"], 300)["state"] == "done"
+    rid = c.current["imd"]
+    t = c.compare("imd", ["r0001", rid], "measured")
+    assert "IMD summation method" in t["differs"], t["differs"]
+    t = c.compare("imd", ["r0001", rid], "now")
+    assert "r0001" in t["analysisWords"] and "Powers" in t["analysisWords"], t["analysisWords"]
+
+
+def test_opening_with_the_run_s_settings_puts_the_inferred_value(kept):
+    """(C3) Put the run's own settings: the page's summation method becomes the run's inferred one."""
+    c, stored, p = kept
+    c.patch_settings({"imd": {"sum": "Voltages"}})
+    c.open_run("r0001", settings="run")
+    assert c.settings["imd"]["sum"] == "Powers"
+    c.patch_settings({"imd": {"sum": "Voltages"}})
+
+
+def test_the_changed_row_says_why_the_run_is_not_worked_out_again():
+    """(C4) changing the setting does not analyse such a run again: its hover says the run is always worked out as it
+    was made (at most 12 words)."""
+    snap = ST.defaults()
+    del snap["imd"]["sum"]
+    now = json.loads(json.dumps(snap))
+    now["imd"]["sum"] = "Voltages"
+    it = [c for c in ST.changes("imd", now, snap)["run"] if c["key"] == "sum"][0]
+    assert "always worked out as it was made" in it["inferredWhy"] and len(it["inferredWhy"].split()) <= 12

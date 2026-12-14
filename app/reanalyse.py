@@ -168,7 +168,7 @@ def own_settings(record: Optional[dict]) -> Tuple[dict, List[dict]]:
     settings = copy.deepcopy(ST.renamed_keys(record.get("settings") or {}))   # keys renamed since, before any default fills
     made = record.get("appVersion")
     by = f"version {made}" if made else "a version that didn't name itself in its records"
-    held = ST.inferred(settings)                          # (what it was made with all the same: never the default)
+    held = ST.inferred(settings, record.get("meas"))      # (what it was made with all the same: never the default)
     for group, fields in ST.SCHEMA.items():
         have = settings.get(group)
         if not isinstance(have, dict):

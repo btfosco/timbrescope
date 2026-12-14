@@ -2117,7 +2117,7 @@ class Controller:
         # a digital run on show of a DAC-capable page reads of its own page's analysis settings only ST.dac_own_reads
         digital = m in ST.DAC_CAPABLE and ST.dac_reads(m, self._snapshot(m))
         # (a value the run on show's record does not hold but it was made with is its own whatever is set: ST.inferred)
-        held = ST.inferred(self._snapshot(m))
+        held = ST.inferred(self._snapshot(m), m)
         own = [k for k, f in ST.SCHEMA[m].items() if f.kind == "analysis" and (not digital or k in ST.dac_own_reads(m))
                and (m, k) not in held]
         if any(old[m][k] != new[m][k] for k in own) or old["limits"] != new["limits"]:
@@ -10871,7 +10871,7 @@ class Controller:
         self._stamps[m] = self._stamps.get(m, 0) + 1    # (to be analysed again: whoever follows the stamps asks again)
         # the settings this analysis applies: those that differ from what the figures on show were made with
         try:
-            base = self._analysed_with.get(m) if self._results.get(m) is not None else ST.with_inferred(sess.run_record(rid).get("settings") or {})
+            base = self._analysed_with.get(m) if self._results.get(m) is not None else ST.with_inferred(sess.run_record(rid).get("settings") or {}, m)
         except (KeyError, OSError, ValueError):
             base = {}
         keys = self._keys_between(m, base or {}, snap)
@@ -11012,7 +11012,8 @@ class Controller:
         which its readings are stated against) with the current analysis and display settings, the limits and the mains
         frequency applied."""
         snap = copy.deepcopy(self.session.run_record(rid)["settings"])
-        held = ST.inferred(snap)                       # (what its record does not hold but it was made with: its own)
+        held = ST.inferred(snap, m)                    # (what its record does not hold but it was made with: its own)
+        snap.setdefault(m, {})                         # (a record that kept no group of its page: today's, but what is held)
         for k, f in ST.SCHEMA[m].items():
             if f.kind in ("analysis", "view"):
                 snap[m][k] = held.get((m, k), self.settings[m][k])
@@ -11431,7 +11432,7 @@ class Controller:
         (how the page draws, never how the run is read); analysed again, the page's analysis settings of today."""
         if mode != "as measured":
             return self._analysis_settings(m, rid)
-        snap = ST.with_inferred(self.session.run_record(rid).get("settings") or {})
+        snap = ST.with_inferred(self.session.run_record(rid).get("settings") or {}, m)
         snap.setdefault(m, {})
         for k, f in ST.SCHEMA[m].items():
             if f.kind == "view":
@@ -11898,8 +11899,12 @@ class Controller:
             patch: Dict[str, dict] = {}
             if settings == "run":                      # its own analysis settings, as revert(m, "applied") puts them back
                 snap = rec.get("settings") or {}
-                for c in ST.changes(m, self.settings, snap)["applied"]:
+                ch = ST.changes(m, self.settings, snap)
+                for c in ch["applied"]:
                     patch.setdefault(c["group"], {})[c["key"]] = snap.get(c["group"], {}).get(c["key"], ST.SCHEMA[c["group"]][c["key"]].default)
+                for c in ch["run"]:                    # (a value its record does not hold that it was made with: that one)
+                    if c.get("inferred"):
+                        patch.setdefault(c["group"], {})[c["key"]] = c["was"]
             if patch:
                 self._quiet_pages = True               # (a page built on present: nothing analysed under the lock)
                 try:
@@ -12742,6 +12747,10 @@ class Controller:
                     notes[rec["id"]] = as_measured_words(rec.get("created"), f"it couldn't be recalculated: {e.message}")
             words = as_now_words(made)
             differs: List[str] = []
+            # (a run whose record does not hold a setting it was made with is worked out with that, whatever is set now)
+            held = [f"{rec['id']} with {x['label']} {x['said']}" for rec in recs for x in ST.inferred_said(m, rec.get("settings"))]
+            if held:
+                words += "; but " + ", ".join(held) + ", as it was made"
         else:
             words = "As measured: each run with the figures it was analysed and graded with when it was made, with the analysis settings and limits then in force"
             differs = []
@@ -12754,7 +12763,7 @@ class Controller:
             for k, f in ST.SCHEMA[m].items():
                 if f.kind != "analysis":
                     continue
-                ss = [(r.get("settings") or {}).get(m) or {} for r in recs]
+                ss = [ST.with_inferred(r.get("settings") or {}, m).get(m) or {} for r in recs]     # (the settings each was analysed with)
                 if f.relevant is not None and not any(bears(f, s) for s in ss):
                     continue
                 if len({json.dumps(s.get(k, f.default), sort_keys=True, default=str) for s in ss}) > 1:
