@@ -83,13 +83,15 @@ MISSES = {
 # measured, less 8, never under 300), (with the notices, with none). The plot is 380 high as drawn: 380 is all of it.
 GRAPH_FIRST = {
     "dc": dict({p: (372, 372) for p in ("imd", "jtest", "lowlevel", "nmod", "noise", "pop", "trend", "tvf", "tvl", "xtalk")},
-               thd=(300, 347)),
+               thd=(300, 364)),
     "an": dict({p: (372, 372) for p in ("cmrr", "gen", "imd", "imp", "maxout", "noise", "pop", "trend", "tvl", "wf", "xtalk", "zout")},
                fr=(357, 372), thd=(300, 350), tvf=(348, 372), wave=(331, 372)),
 }
 # ... of which the pages whose plot is drawn shorter (its height never set by the person), so that the whole graph, or the
 # plot with its axis, stands in the first screen: the height drawn (with the fixture's notices, with none); 380 is all
-FITTED = {"dc": {"thd": (300, 355)}, "an": {"fr": (365, 380), "thd": (305, 358), "tvf": (356, 380), "wave": (339, 380)}}
+# (0.24.0: a DAC's Level & distortion with no notice draws 372, not 355: its graph's line under the title says "Level
+# (dBFS) vs frequency (Hz)" for "against", and its three lines at 1280 became two, 52 points to 35, as measured)
+FITTED = {"dc": {"thd": (300, 372)}, "an": {"fr": (365, 380), "thd": (305, 358), "tvf": (356, 380), "wave": (339, 380)}}
 # the notices each fixture's run has, and the keyboard's stops among them (their Evidence buttons): over the graph with it
 # first, under the cards' place otherwise; the same in both
 NOTICES = {"dc": {"dac": (2, 2), "noise": (1, 1), "pop": (1, 0), "thd": (2, 2), "wf": (2, 2)},

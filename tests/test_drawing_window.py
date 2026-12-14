@@ -140,7 +140,11 @@ def test_the_strip_names_the_readings_the_page_shows_a_line_each_never_a_figure_
     got = node("return QA.present.stripLines([{ id: 'a', name: 'Dynamic range, unweighted', text: 'L 117.5, R 116.5 dB CCIR-RMS' }], []);")
     assert got[0]["text"] == "Dyn. range, unweighted: 117.5 / 116.5 dB", got
     got = node("return QA.present.stripLines([{ id: 'a', name: 'Frequency response flatness', text: '+0.271 dB' }], []);")
-    assert got == [{"text": "Freq. response flatness: +0.271 dB", "title": "Frequency response flatness: +0.271 dB"}], got
+    assert got == [{"text": "Flatness: +0.271 dB", "title": "Frequency response flatness: +0.271 dB"}], got
+    # (0.24.0's longer names, each line measured at 1280: the two that no longer read whole have a short form)
+    got = node("return QA.present.stripLines([{ id: 'a', name: 'RMS level', text: '+9.115 dBV / +9.108 dBV' }, "
+               "{ id: 'b', name: 'Extrapolated full-scale output', text: '2 V (from the gain at −20 dBFS)' }], []);")
+    assert [x["text"] for x in got] == ["RMS: +9.115 dBV / +9.108 dBV", "Extrap. full-scale output: 2 V (from the gain at −20 dBFS)"], got
 
 
 @need_node

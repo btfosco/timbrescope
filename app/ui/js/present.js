@@ -452,8 +452,9 @@
   // given whole in its hover; [{text, title}]
   P.STRIP_CHARS = 28;
   // the words a name is shortened by, in order, where its line does not fit (a fixed list: never a cut mid-word)
-  P.STRIP_SHORT = [['Dynamic range', 'Dyn. range'], ['Maximum', 'Max.'], ['Minimum', 'Min.'], ['Frequency', 'Freq.'],
-    ['Crosstalk', 'Xtalk'], ['effective number of bits', 'ENOB'], ['by the method of ', ''], [', at the maximum input level', '']];
+  P.STRIP_SHORT = [['Dynamic range', 'Dyn. range'], ['Maximum', 'Max.'], ['Minimum', 'Min.'], ['Frequency response flatness', 'Flatness'], ['Frequency', 'Freq.'],
+    ['Crosstalk', 'Xtalk'], ['effective number of bits', 'ENOB'], ['by the method of ', ''], [', at the maximum input level', ''],
+    ['RMS level', 'RMS'], ['Extrapolated', 'Extrap.']];   // (0.24.0's longer names: each line measured whole at 1280)
   const STRIP_UNIT = /^(?:dB[\w-]*|[pnµmkM]?(?:V|W|Hz|Ω|s)|%|ppm|bits?|°)$/;
   P.stripLines = (parts, offs, budget) => {
     const n = budget || P.STRIP_CHARS, off = offs || [];
