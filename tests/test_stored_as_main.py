@@ -21,7 +21,12 @@ each readings row at full precision keeping its key; a new run stores "not judge
 limit could not judge a channel or a point (its verdict's unsure words, a sweep's summary of points left out), and a
 DSD run's plan notes say "the device check's maximum output level" and "The maximum input level (DSD) is sought",
 which no kept run holds; its leakage message names a density point "Noise spectral density at 1 kHz" (was "Density at
-1 kHz").)"""
+1 kHz").)
+(Changed on purpose in 0.27.0, by the owner's decision of 11 December: the comparison of harmonics on two input ranges
+where nothing stood over the noise is a quiet outcome. Nine converter runs' flags lose their lines of it ("K2 two ranges
+(t0) not shown: …"; a run keeps six flags, so a check after them takes their place), and their nine CSV hashes move by
+its words in the checks and evidence rows alone (noted, "nothing above the noise", its why); no number moves. A new
+converter run keeps that check's line in its checks as "ok", outcome "noted", where 0.26.0 kept "warn".)"""
 from __future__ import annotations
 
 import json

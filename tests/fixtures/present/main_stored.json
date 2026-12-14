@@ -4816,7 +4816,7 @@
 "present/sweep_dc_tvf.json.gz|tvf|flags": [],
 "present/sweep_dc_tvf.json.gz|tvl|flags": [],
 "present/sweep_dc_tvf.json.gz|xtalk|flags": [],
-"present/sweep_dc_tvl.json.gz|csv": "e5fb0a74da4997b9688e7d6f758938d5c7950b9673f219d511f21eb2a6d6ec85",
+"present/sweep_dc_tvl.json.gz|csv": "eb0c82a43b7a11ed71897f39e8da13620fbef80ff2a80635254069b63e7b9ee9",
 "present/sweep_dc_tvl.json.gz|imd|flags": [],
 "present/sweep_dc_tvl.json.gz|noise|flags": [],
 "present/sweep_dc_tvl.json.gz|numbers": {
@@ -4826,32 +4826,32 @@
 {
 "code": "check",
 "level": "warn",
-"text": "K2 two ranges (lvl:0) not shown: L: no harmonic stood over the noise, so nothing was shown either way. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
+"text": "K2 two ranges (lvl:−70) cannot tell: Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
 },
 {
 "code": "check",
 "level": "warn",
-"text": "K2 two ranges (lvl:−10) not shown: L: no harmonic stood over the noise, so nothing was shown either way. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
+"text": "K2 two ranges (lvl:−80) cannot tell: Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
 },
 {
 "code": "check",
 "level": "warn",
-"text": "K2 two ranges (lvl:−20) not shown: L: no harmonic stood over the noise, so nothing was shown either way. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
+"text": "Two two-clock methods: lvl:0 cannot tell: L, 997 Hz: cannot tell (no harmonic stands 20 dB or more over the noise in its lobe). R, 997 Hz: cannot tell (no harmonic stands 20 dB or more over the noise in its lobe)."
 },
 {
 "code": "check",
 "level": "warn",
-"text": "K2 two ranges (lvl:−30) not shown: L: no harmonic stood over the noise, so nothing was shown either way. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
+"text": "Two two-clock methods: lvl:−10 cannot tell: L, 997 Hz: cannot tell (no harmonic stands 20 dB or more over the noise in its lobe). R, 997 Hz: cannot tell (no harmonic stands 20 dB or more over the noise in its lobe)."
 },
 {
 "code": "check",
 "level": "warn",
-"text": "K2 two ranges (lvl:−40) not shown: L: no harmonic stood over the noise, so nothing was shown either way. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
+"text": "Two two-clock methods: lvl:−20 cannot tell: L, 997 Hz: cannot tell (no harmonic stands 20 dB or more over the noise in its lobe). R, 997 Hz: cannot tell (no harmonic stands 20 dB or more over the noise in its lobe)."
 },
 {
 "code": "check",
 "level": "warn",
-"text": "K2 two ranges (lvl:−50) not shown: L: no harmonic stood over the noise, so nothing was shown either way. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
+"text": "Two two-clock methods: lvl:−30 cannot tell: L, 997 Hz: cannot tell (no harmonic stands 20 dB or more over the noise in its lobe). R, 997 Hz: cannot tell (no harmonic stands 20 dB or more over the noise in its lobe)."
 }
 ],
 "present/sweep_dc_tvl.json.gz|trend|flags": [],
@@ -4978,7 +4978,7 @@
 "present/sweep_olddac_xtalk.json.gz|tvf|flags": [],
 "present/sweep_olddac_xtalk.json.gz|tvl|flags": [],
 "present/sweep_olddac_xtalk.json.gz|xtalk|flags": [],
-"present/ux_a.json.gz|csv": "a151895034616358c786438a6b458a98febabc9488f86d8da4d756888aba2996",
+"present/ux_a.json.gz|csv": "05ea8babd68d71d74f08c4aa0f716bfbd10eb5dd11bd7da7a45d9694c9dd476d",
 "present/ux_a.json.gz|imd|flags": [
 {
 "code": "check",
@@ -5020,22 +5020,22 @@
 {
 "code": "check",
 "level": "warn",
-"text": "K2 two ranges (t1) not shown: L: no harmonic stood over the noise, so nothing was shown either way. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
+"text": "K2 two ranges (t90) cannot tell: Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
 },
 {
 "code": "check",
 "level": "warn",
-"text": "K2 two ranges (t0) not shown: L: no harmonic stood over the noise, so nothing was shown either way. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
+"text": "K5 two methods (THD+N, t90) cannot tell: L: the capture was not brought onto the DAC's grid: Its tone was too weak to time the DAC's clock, and its file has no closing pilot (on the test-file route a part with a tone is written with the header's pilot alone), and the header's pilot alone can't bound the DAC's drift over the part (8.5). Without the pilots there is no span known to hold the signal alone, so the record is not read. R: the capture was not brought onto the DAC's grid: Its tone was too weak to time the DAC's clock, and its file has no closing pilot (on the test-file route a part with a tone is written with the header's pilot alone), and the header's pilot alone can't bound the DAC's drift over the part (8.5). Without the pilots there is no span known to hold the signal alone, so the record is not read."
 },
 {
 "code": "check",
 "level": "warn",
-"text": "K2 two ranges (t20) not shown: L: no harmonic stood over the noise, so nothing was shown either way. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
+"text": "K5 split against the raw capture (t90) cannot tell: L: the capture was not brought onto the DAC's grid: Its tone was too weak to time the DAC's clock, and its file has no closing pilot (on the test-file route a part with a tone is written with the header's pilot alone), and the header's pilot alone can't bound the DAC's drift over the part (8.5). Without the pilots there is no span known to hold the signal alone, so the record is not read. R: the capture was not brought onto the DAC's grid: Its tone was too weak to time the DAC's clock, and its file has no closing pilot (on the test-file route a part with a tone is written with the header's pilot alone), and the header's pilot alone can't bound the DAC's drift over the part (8.5). Without the pilots there is no span known to hold the signal alone, so the record is not read."
 },
 {
 "code": "check",
 "level": "warn",
-"text": "K2 two ranges (t60) not shown: L: no harmonic stood over the noise, so nothing was shown either way. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
+"text": "K8 power and vector averages (t0) not shown: No harmonic stood over the noise in either average."
 }
 ],
 "present/ux_a.json.gz|trend|flags": [
@@ -5086,7 +5086,7 @@
 "text": "36 readings not judged"
 }
 ],
-"present/ux_b.json.gz|csv": "3961c0b0ebf5b2344bce07e68b3efff38d3c08998049b0ad9ca741bff9a177f0",
+"present/ux_b.json.gz|csv": "cf11c8f962bc2e5136e69bc38e0296852f9fe54b935aa79d4554725e569461e2",
 "present/ux_b.json.gz|imd|flags": [
 {
 "code": "check",
@@ -5128,22 +5128,22 @@
 {
 "code": "check",
 "level": "warn",
-"text": "K2 two ranges (t1) not shown: L: no harmonic stood over the noise, so nothing was shown either way. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
+"text": "K2 two ranges (t90) cannot tell: Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
 },
 {
 "code": "check",
 "level": "warn",
-"text": "K2 two ranges (t0) not shown: L: no harmonic stood over the noise, so nothing was shown either way. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
+"text": "K5 two methods (THD+N, t90) cannot tell: L: the capture was not brought onto the DAC's grid: Its tone was too weak to time the DAC's clock, and its file has no closing pilot (on the test-file route a part with a tone is written with the header's pilot alone), and the header's pilot alone can't bound the DAC's drift over the part (8.5). Without the pilots there is no span known to hold the signal alone, so the record is not read. R: the capture was not brought onto the DAC's grid: Its tone was too weak to time the DAC's clock, and its file has no closing pilot (on the test-file route a part with a tone is written with the header's pilot alone), and the header's pilot alone can't bound the DAC's drift over the part (8.5). Without the pilots there is no span known to hold the signal alone, so the record is not read."
 },
 {
 "code": "check",
 "level": "warn",
-"text": "K2 two ranges (t20) not shown: L: no harmonic stood over the noise, so nothing was shown either way. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
+"text": "K5 split against the raw capture (t90) cannot tell: L: the capture was not brought onto the DAC's grid: Its tone was too weak to time the DAC's clock, and its file has no closing pilot (on the test-file route a part with a tone is written with the header's pilot alone), and the header's pilot alone can't bound the DAC's drift over the part (8.5). Without the pilots there is no span known to hold the signal alone, so the record is not read. R: the capture was not brought onto the DAC's grid: Its tone was too weak to time the DAC's clock, and its file has no closing pilot (on the test-file route a part with a tone is written with the header's pilot alone), and the header's pilot alone can't bound the DAC's drift over the part (8.5). Without the pilots there is no span known to hold the signal alone, so the record is not read."
 },
 {
 "code": "check",
 "level": "warn",
-"text": "K2 two ranges (t60) not shown: L: no harmonic stood over the noise, so nothing was shown either way. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
+"text": "K8 power and vector averages (t0) not shown: No harmonic stood over the noise in either average."
 }
 ],
 "present/ux_b.json.gz|trend|flags": [
@@ -5194,7 +5194,7 @@
 "text": "90 readings not judged"
 }
 ],
-"present/ux_c.json.gz|csv": "cf9d2a7ccaebb148e381e2a0e8c066f4b0f5dab01fbcf5b6ce1269b00574ba93",
+"present/ux_c.json.gz|csv": "0539a6351abc45fc4978b820660c3244256e00b8c891dbb9ca42a69482ac1747",
 "present/ux_c.json.gz|imd|flags": [
 {
 "code": "check",
@@ -5221,27 +5221,27 @@
 {
 "code": "check",
 "level": "warn",
-"text": "K2 two ranges (t1) not shown: L: no harmonic stood over the noise, so nothing was shown either way. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
-},
-{
-"code": "check",
-"level": "warn",
-"text": "K2 two ranges (t0) not shown: L: no harmonic stood over the noise, so nothing was shown either way. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
-},
-{
-"code": "check",
-"level": "warn",
-"text": "K2 two ranges (t20) not shown: L: no harmonic stood over the noise, so nothing was shown either way. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
-},
-{
-"code": "check",
-"level": "warn",
-"text": "K2 two ranges (t60) not shown: L: no harmonic stood over the noise, so nothing was shown either way. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
-},
-{
-"code": "check",
-"level": "warn",
 "text": "K2 two ranges (t90) cannot tell: Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
+},
+{
+"code": "check",
+"level": "warn",
+"text": "K5 two methods (THD+N, t90) cannot tell: L: the capture was not brought onto the DAC's grid: Its tone was too weak to time the DAC's clock, and its file has no closing pilot (on the test-file route a part with a tone is written with the header's pilot alone), and the header's pilot alone can't bound the DAC's drift over the part (8.5). Without the pilots there is no span known to hold the signal alone, so the record is not read. R: the capture was not brought onto the DAC's grid: Its tone was too weak to time the DAC's clock, and its file has no closing pilot (on the test-file route a part with a tone is written with the header's pilot alone), and the header's pilot alone can't bound the DAC's drift over the part (8.5). Without the pilots there is no span known to hold the signal alone, so the record is not read."
+},
+{
+"code": "check",
+"level": "warn",
+"text": "K5 split against the raw capture (t90) cannot tell: L: the capture was not brought onto the DAC's grid: Its tone was too weak to time the DAC's clock, and its file has no closing pilot (on the test-file route a part with a tone is written with the header's pilot alone), and the header's pilot alone can't bound the DAC's drift over the part (8.5). Without the pilots there is no span known to hold the signal alone, so the record is not read. R: the capture was not brought onto the DAC's grid: Its tone was too weak to time the DAC's clock, and its file has no closing pilot (on the test-file route a part with a tone is written with the header's pilot alone), and the header's pilot alone can't bound the DAC's drift over the part (8.5). Without the pilots there is no span known to hold the signal alone, so the record is not read."
+},
+{
+"code": "check",
+"level": "warn",
+"text": "K8 power and vector averages (t0) not shown: No harmonic stood over the noise in either average."
+},
+{
+"code": "check",
+"level": "warn",
+"text": "K8 power and vector averages (t1) not shown: No harmonic stood over the noise in either average."
 }
 ],
 "present/ux_c.json.gz|trend|flags": [
@@ -5434,7 +5434,7 @@
 "text": "The input clipped: choose a higher input range."
 }
 ],
-"present/ux_f.json.gz|csv": "a53b9e784fb0db2031bac748fe69557e56cd2508316b54a4edc2376c877a849a",
+"present/ux_f.json.gz|csv": "8cca981a30768b59c96561153fb93d88c65d562b61c55e16d14345964788c787",
 "present/ux_f.json.gz|imd|flags": [
 {
 "code": "check",
@@ -5476,12 +5476,12 @@
 {
 "code": "check",
 "level": "warn",
-"text": "K2 two ranges (t60) not shown: L: no harmonic stood over the noise, so nothing was shown either way. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
+"text": "K2 two ranges (t90) cannot tell: Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
 },
 {
 "code": "check",
 "level": "warn",
-"text": "K2 two ranges (t90) cannot tell: Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
+"text": "K5 two methods (THD+N, t90) cannot tell: L: the capture was not brought onto the DAC's grid: Its tone was too weak to time the DAC's clock, and its file has no closing pilot (on the test-file route a part with a tone is written with the header's pilot alone), and the header's pilot alone can't bound the DAC's drift over the part (8.5). Without the pilots there is no span known to hold the signal alone, so the record is not read. R: the capture was not brought onto the DAC's grid: Its tone was too weak to time the DAC's clock, and its file has no closing pilot (on the test-file route a part with a tone is written with the header's pilot alone), and the header's pilot alone can't bound the DAC's drift over the part (8.5). Without the pilots there is no span known to hold the signal alone, so the record is not read."
 }
 ],
 "present/ux_f.json.gz|trend|flags": [
@@ -6700,7 +6700,7 @@
 "present/words_wc_pop.json.gz|tvf|flags": [],
 "present/words_wc_pop.json.gz|tvl|flags": [],
 "present/words_wc_pop.json.gz|xtalk|flags": [],
-"present/words_wc_thd.json.gz|csv": "5e6b93684f707331f02ec2992e8f2bdd572675d0dc8b7faf739223f6dc3f5f67",
+"present/words_wc_thd.json.gz|csv": "09f28fcf7d43279ada70cfbcb257cd5c30cd8da5257c4907a040833e2cb0bab5",
 "present/words_wc_thd.json.gz|imd|flags": [
 {
 "code": "check",
@@ -6809,22 +6809,22 @@
 {
 "code": "check",
 "level": "warn",
-"text": "K2 two ranges (t0) not shown: L: no harmonic stood over the noise, so nothing was shown either way. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
-},
-{
-"code": "check",
-"level": "warn",
-"text": "K2 two ranges (t20) not shown: L: no harmonic stood over the noise, so nothing was shown either way. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
-},
-{
-"code": "check",
-"level": "warn",
-"text": "K2 two ranges (t60) not shown: L: no harmonic stood over the noise, so nothing was shown either way. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
-},
-{
-"code": "check",
-"level": "warn",
 "text": "K2 two ranges (t90) cannot tell: Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
+},
+{
+"code": "check",
+"level": "warn",
+"text": "K5 two methods (THD+N, t90) cannot tell: L: the capture was not brought onto the DAC's grid: Its tone was too weak to time the DAC's clock, and its file has no closing pilot (on the test-file route a part with a tone is written with the header's pilot alone), and the header's pilot alone can't bound the DAC's drift over the part. Without the pilots there is no span known to hold the signal alone, so the record is not read. R: the capture was not brought onto the DAC's grid: Its tone was too weak to time the DAC's clock, and its file has no closing pilot (on the test-file route a part with a tone is written with the header's pilot alone), and the header's pilot alone can't bound the DAC's drift over the part. Without the pilots there is no span known to hold the signal alone, so the record is not read."
+},
+{
+"code": "check",
+"level": "warn",
+"text": "K5 split against the raw capture (t90) cannot tell: L: the capture was not brought onto the DAC's grid: Its tone was too weak to time the DAC's clock, and its file has no closing pilot (on the test-file route a part with a tone is written with the header's pilot alone), and the header's pilot alone can't bound the DAC's drift over the part. Without the pilots there is no span known to hold the signal alone, so the record is not read. R: the capture was not brought onto the DAC's grid: Its tone was too weak to time the DAC's clock, and its file has no closing pilot (on the test-file route a part with a tone is written with the header's pilot alone), and the header's pilot alone can't bound the DAC's drift over the part. Without the pilots there is no span known to hold the signal alone, so the record is not read."
+},
+{
+"code": "check",
+"level": "warn",
+"text": "K8 power and vector averages (t0) cannot tell: L: the record holds fewer than two of the signal's periods, so there is no vector average. R: the record holds fewer than two of the signal's periods, so there is no vector average."
 }
 ],
 "present/words_wc_thd.json.gz|trend|flags": [
@@ -7116,7 +7116,7 @@
 "present/words_wc_tvf.json.gz|tvf|flags": [],
 "present/words_wc_tvf.json.gz|tvl|flags": [],
 "present/words_wc_tvf.json.gz|xtalk|flags": [],
-"present/words_wc_tvl.json.gz|csv": "b21e1fd98b138619de5e841fc6b82bd70248feb4b5d92c4116344b4c2652b525",
+"present/words_wc_tvl.json.gz|csv": "1bfe4dbdfeeaa70b81e7dfbdb32d260669834a583c2e61f722bdd4eceae27ff7",
 "present/words_wc_tvl.json.gz|imd|flags": [],
 "present/words_wc_tvl.json.gz|noise|flags": [],
 "present/words_wc_tvl.json.gz|numbers": {
@@ -7241,32 +7241,32 @@
 {
 "code": "check",
 "level": "warn",
-"text": "K2 two ranges (lvl:0) not shown: L: no harmonic stood over the noise, so nothing was shown either way. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
+"text": "K2 two ranges (lvl:−70) cannot tell: Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
 },
 {
 "code": "check",
 "level": "warn",
-"text": "K2 two ranges (lvl:−10) not shown: L: no harmonic stood over the noise, so nothing was shown either way. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
+"text": "K2 two ranges (lvl:−80) cannot tell: Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
 },
 {
 "code": "check",
 "level": "warn",
-"text": "K2 two ranges (lvl:−20) not shown: L: no harmonic stood over the noise, so nothing was shown either way. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
+"text": "Two two-clock methods: lvl:0 cannot tell: L, 997 Hz: cannot tell (no harmonic stands 20 dB or more over the noise in its lobe). R, 997 Hz: cannot tell (no harmonic stands 20 dB or more over the noise in its lobe)."
 },
 {
 "code": "check",
 "level": "warn",
-"text": "K2 two ranges (lvl:−30) not shown: L: no harmonic stood over the noise, so nothing was shown either way. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
+"text": "Two two-clock methods: lvl:−10 cannot tell: L, 997 Hz: cannot tell (no harmonic stands 20 dB or more over the noise in its lobe). R, 997 Hz: cannot tell (no harmonic stands 20 dB or more over the noise in its lobe)."
 },
 {
 "code": "check",
 "level": "warn",
-"text": "K2 two ranges (lvl:−40) not shown: L: no harmonic stood over the noise, so nothing was shown either way. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
+"text": "Two two-clock methods: lvl:−20 cannot tell: L, 997 Hz: cannot tell (no harmonic stands 20 dB or more over the noise in its lobe). R, 997 Hz: cannot tell (no harmonic stands 20 dB or more over the noise in its lobe)."
 },
 {
 "code": "check",
 "level": "warn",
-"text": "K2 two ranges (lvl:−50) not shown: L: no harmonic stood over the noise, so nothing was shown either way. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
+"text": "Two two-clock methods: lvl:−30 cannot tell: L, 997 Hz: cannot tell (no harmonic stands 20 dB or more over the noise in its lobe). R, 997 Hz: cannot tell (no harmonic stands 20 dB or more over the noise in its lobe)."
 }
 ],
 "present/words_wc_tvl.json.gz|trend|flags": [],
@@ -7685,7 +7685,7 @@
 "present/words_wd_pop.json.gz|tvf|flags": [],
 "present/words_wd_pop.json.gz|tvl|flags": [],
 "present/words_wd_pop.json.gz|xtalk|flags": [],
-"present/words_wd_thd.json.gz|csv": "886ea61e5c7bc6e888a9390bf866dccd8efd76bb9f5b4cc3e2140356717aab83",
+"present/words_wd_thd.json.gz|csv": "639399aba50c1afcfa3e790c89a25d55a4f75c53a41cc6a657c67da49c53bdbd",
 "present/words_wd_thd.json.gz|imd|flags": [
 {
 "code": "check",
@@ -7811,27 +7811,27 @@
 {
 "code": "check",
 "level": "warn",
-"text": "K2 two ranges (t1) not shown: L: no harmonic stood over the noise, so nothing was shown either way. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
-},
-{
-"code": "check",
-"level": "warn",
-"text": "K2 two ranges (t0) not shown: L: no harmonic stood over the noise, so nothing was shown either way. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
-},
-{
-"code": "check",
-"level": "warn",
-"text": "K2 two ranges (t20) not shown: L: no harmonic stood over the noise, so nothing was shown either way. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
-},
-{
-"code": "check",
-"level": "warn",
-"text": "K2 two ranges (t60) not shown: L: no harmonic stood over the noise, so nothing was shown either way. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
-},
-{
-"code": "check",
-"level": "warn",
 "text": "K2 two ranges (t90) cannot tell: L: The first range read again differs (harmonic 3 moved by more than 3 times the noise in its bin): the DAC moved between captures, so the difference between ranges means less. L: no harmonic stood over the noise, so nothing was shown either way. R: The first range read again differs (harmonic 5 moved by more than 3 times the noise in its bin): the DAC moved between captures, so the difference between ranges means less. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
+},
+{
+"code": "check",
+"level": "warn",
+"text": "K8 power and vector averages (t0) cannot tell: L: the record holds fewer than two of the signal's periods, so there is no vector average. R: the record holds fewer than two of the signal's periods, so there is no vector average."
+},
+{
+"code": "check",
+"level": "warn",
+"text": "K8 power and vector averages (t1) cannot tell: L: the record holds fewer than two of the signal's periods, so there is no vector average. R: the record holds fewer than two of the signal's periods, so there is no vector average."
+},
+{
+"code": "check",
+"level": "warn",
+"text": "K8 power and vector averages (t20) cannot tell: L: the record holds fewer than two of the signal's periods, so there is no vector average. R: the record holds fewer than two of the signal's periods, so there is no vector average."
+},
+{
+"code": "check",
+"level": "warn",
+"text": "K8 power and vector averages (t60) not shown: No harmonic stood over the noise in either average."
 }
 ],
 "present/words_wd_thd.json.gz|trend|flags": [
@@ -8123,7 +8123,7 @@
 "present/words_wd_tvf.json.gz|tvf|flags": [],
 "present/words_wd_tvf.json.gz|tvl|flags": [],
 "present/words_wd_tvf.json.gz|xtalk|flags": [],
-"present/words_wd_tvl.json.gz|csv": "631c7dee6b6fb65890fcf9e389b856450fe3210033a40c56059334d7cdda818c",
+"present/words_wd_tvl.json.gz|csv": "8031fe456fc041446c589693f2a00d9203ae316881fe15b523f481a87b6d1f72",
 "present/words_wd_tvl.json.gz|imd|flags": [],
 "present/words_wd_tvl.json.gz|noise|flags": [],
 "present/words_wd_tvl.json.gz|numbers": {
@@ -8304,32 +8304,32 @@
 {
 "code": "check",
 "level": "warn",
-"text": "K2 two ranges (lvl:0) not shown: L: no harmonic stood over the noise, so nothing was shown either way. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
+"text": "K2 two ranges (lvl:−60) cannot tell: L: no harmonic stood over the noise, so nothing was shown either way. R: The first range read again differs (harmonic 3 moved by more than 3 times the noise in its bin): the DAC moved between captures, so the difference between ranges means less. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
 },
 {
 "code": "check",
 "level": "warn",
-"text": "K2 two ranges (lvl:−10) not shown: L: no harmonic stood over the noise, so nothing was shown either way. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
+"text": "Two two-clock methods: lvl:0 cannot tell: L, 997 Hz: cannot tell (no harmonic stands 20 dB or more over the noise in its lobe). R, 997 Hz: cannot tell (no harmonic stands 20 dB or more over the noise in its lobe)."
 },
 {
 "code": "check",
 "level": "warn",
-"text": "K2 two ranges (lvl:−20) not shown: L: no harmonic stood over the noise, so nothing was shown either way. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
+"text": "Two two-clock methods: lvl:−10 cannot tell: L, 997 Hz: cannot tell (no harmonic stands 20 dB or more over the noise in its lobe). R, 997 Hz: cannot tell (no harmonic stands 20 dB or more over the noise in its lobe)."
 },
 {
 "code": "check",
 "level": "warn",
-"text": "K2 two ranges (lvl:−30) not shown: L: no harmonic stood over the noise, so nothing was shown either way. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
+"text": "Two two-clock methods: lvl:−20 cannot tell: L, 997 Hz: cannot tell (no harmonic stands 20 dB or more over the noise in its lobe). R, 997 Hz: cannot tell (no harmonic stands 20 dB or more over the noise in its lobe)."
 },
 {
 "code": "check",
 "level": "warn",
-"text": "K2 two ranges (lvl:−40) not shown: L: no harmonic stood over the noise, so nothing was shown either way. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
+"text": "Two two-clock methods: lvl:−30 cannot tell: L, 997 Hz: cannot tell (no harmonic stands 20 dB or more over the noise in its lobe). R, 997 Hz: cannot tell (no harmonic stands 20 dB or more over the noise in its lobe)."
 },
 {
 "code": "check",
 "level": "warn",
-"text": "K2 two ranges (lvl:−50) not shown: L: no harmonic stood over the noise, so nothing was shown either way. R: no harmonic stood over the noise, so nothing was shown either way. Not seen by the two readings: anything the same on both ranges, made ahead of the range switch or depending on the source's resistance."
+"text": "Two two-clock methods: lvl:−40 cannot tell: L, 997 Hz: cannot tell (no harmonic stands 20 dB or more over the noise in its lobe). R, 997 Hz: cannot tell (no harmonic stands 20 dB or more over the noise in its lobe)."
 }
 ],
 "present/words_wd_tvl.json.gz|trend|flags": [],

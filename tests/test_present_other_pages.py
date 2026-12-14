@@ -11,7 +11,10 @@ a note many neighbouring steps share its groups; nothing else moved, string by s
 mark out and finds only the renamed phrases.) (And in 0.26.0, by part 4 of the names: 109 hashes moved; the strict
 proof against 0.25.0 finds only the renamed phrases, every id the same, and one converter card's line "re 997 Hz"; its fix
 round, 459 more: the presentation's `typed` holds every word of the run a person typed or named with a figure or a
-bracket in it, so that none is read out as AES17's L1 or L2.)"""
+bracket in it, so that none is read out as AES17's L1 or L2.) (And in 0.27.0, by the owner's decision of 11 December: 55
+hashes moved, the five converter runs whose comparison of harmonics on two input ranges found nothing over the noise,
+on each of their eleven pages: that check's members, rows, cells and record lines are noted, "nothing above the noise";
+the strict proof against 0.26.0 finds every id the same and nothing else moved.)"""
 from __future__ import annotations
 
 import json
