@@ -29,7 +29,7 @@ ALLOWED = [
 ]
 # what 0.27.0 had, before the pass, by the measure as it stands (both projects, every state): 348 controls with no name
 # or a sign for one, 264 names on different things, 3973 units and hints not tied, 264 pictures with no words, 16
-# tables, 4 outlines, 1 landmark, 441 stops on nothing, 4102 stops out of order, 1040 outside a dialog. Every kind is
+# tables, 4 outlines, 1 landmark, 441 stops on nothing, 4103 stops out of order, 1040 outside a dialog. Every kind is
 # held at nought now: a kind that finds anything not ALLOWED fails.
 CEILING = {kind: {k: 0 for k in T.KINDS} for kind in ("an", "dc")}
 
