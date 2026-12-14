@@ -11,7 +11,14 @@ leaves it or comes back), then counted by kind (tests/a11y_measure.js):
 - unreachable, deadstops: something that can be pressed but not reached by the keyboard; a stop that does nothing;
 - order: the keyboard's stops out of the order the page shows them in (top to bottom, start to end, a block whole);
 - noring: a stop with no visible focus ring;
-- modal: a dialog shown over the window that the focus was not moved into, or that the keyboard leaves.
+- modal: a dialog shown over the window that the focus was not moved into, that the keyboard leaves, or with
+  anything outside it a screen reader can still reach;
+- inside: a control inside a picture, or inside a thing whose name is given in place of its words;
+- owned: a child a list, a row of tabs, a menu, a set of radio buttons or a table does not own;
+- state: a choice, a fold or a disclosure said pressed, checked, selected or open otherwise than it is shown;
+- headers: a table whose rows have more or fewer cells than it has headers;
+- twice: an attribute written twice in one tag of the markup the window writes;
+- cut: a name the keyboard reaches cut short of the name the page shows.
 
     states = page_states(kind, runs)                  # the states walked for a project of a kind
     got = measure(browser.run, srv.url + "/", states)  # [{page, state, counts, found, stops, title}]
@@ -29,7 +36,7 @@ HERE = Path(__file__).resolve().parent
 MEASURE_JS = (HERE / "a11y_measure.js").read_text(encoding="utf-8")
 W, H = 1280, 800
 KINDS = ("unnamed", "samename", "unlabelled", "untied", "noalt", "tables", "headings", "landmarks", "unreachable",
-         "deadstops", "order", "noring", "modal")
+         "deadstops", "order", "noring", "modal", "inside", "owned", "state", "headers", "twice", "cut")
 READY = "!!(window.QA && QA.S && QA.S.server && QA.S.server.project && QA.page)"
 
 CK = "#tiles [data-act=present-checks]"
@@ -46,6 +53,15 @@ RULE = """(async function () { if (!QA.settings().limits.on) await QA.set('limit
   await new Promise(function (r) { setTimeout(r, 600); }); var b = document.querySelector('#moreLimits [data-act="rule-add"]:not([disabled])'); if (b) b.click();
   await new Promise(function (r) { setTimeout(r, 600); }); return !!b; })()"""
 OVERLAY = "(function () { var b = document.querySelector('#film [data-act=film-overlay]:not(.on)'); if (b) b.click(); return !!b; })()"
+QUIT = """(function () { window.__kept = window.__kept || QA.S.server; var s = window.__kept;
+  QA.S.server = Object.assign({}, s, { quitAsk: { question: 'A measurement is running. Quit anyway? It stops and nothing of it is kept.' } }); return true; })()"""
+# two notes on the graph, as a run keeps them (nothing is saved)
+NOTES = """(function () { var r = QA.S.results.thd, v = QA.noteView('thd'); r.annotations = [{ x: 1000, y: -20, text: 'First note', view: v }, { x: 5000, y: -60, text: 'Second note', view: v }];
+  QA.graph.invalidate(); return true; })()"""
+# the title block's rows of a setting used as today's and of one inferred, as a run kept before them shows them
+TODAY = """(function () { window.__today = window.__today || QA.todayFlags; QA.todayFlags = function () { return [{ text: 'External gain: none kept, levels at the analyzer’s inputs', tip: 'Made before the setting existed', topic: 'readings' }]; };
+  var p = QA.present.of('thd'); if (p) p.inferred = [{ label: 'IMD summation method', said: 'Powers (inferred)', why: 'The run kept no record of it' }]; return true; })()"""
+TODAY_BACK = "(function () { if (window.__today) { QA.todayFlags = window.__today; window.__today = null; } var p = QA.present.of('thd'); if (p) delete p.inferred; return true; })()"
 
 
 def steps(state: dict) -> List[Dict[str, Any]]:
@@ -94,6 +110,17 @@ def page_states(kind: str, runs: dict, empty: bool = False) -> List[dict]:
             {"page": "recipes", "state": "the sequences"},
             {"page": "recipes", "state": "the Sequence editor", "open": ['[data-act="creator-open"]']},
             {"page": "thd", "state": "runs side by side", "js": OVERLAY},
+            {"page": "thd", "state": "the quit question", "js": QUIT},
+            {"page": "thd", "state": "back from the quit question", "js": BACK},
+            {"page": "thd", "state": "two notes on the graph", "js": NOTES},
+            {"page": "thd", "state": "a setting used as today's and one inferred", "js": TODAY},
+            {"page": "thd", "state": "back from today's", "js": TODAY_BACK},
+            {"page": "thd", "state": "the Trash", "open": ['#film [data-act="trash-toggle"]']},
+            {"page": "thd", "state": "settings on the left, the Guide open", "arr": "B", "guide": True},
+            {"page": "tvf", "state": "a step's preview", "open": ['#tiles [data-act=present-detail][data-fig="#steps"]', '?#tiles tr[data-act="step-pick"]']},
+            {"page": "session", "state": "the runs' export sheet", "open": ['[data-act="xfer-export"]']},
+            {"page": "analyzer", "state": "the characterisation's sheet", "open": ['?[data-act="char-open"]']},
+            {"page": "analyzer", "state": "the characterisation's readout", "js": "(async function () { await QA.actions['char-view']({ dataset: {} }); return true; })()"},
             {"page": "fr" if "fr" in runs else "tvf", "state": "the limits editor with a rule", "js": RULE}]
     return out
 
@@ -115,6 +142,10 @@ def serve(tmp: Path, kind: str):
                                       {"name": "Before the new valves"})["id"]
             ctl.open_run(runs["thd"])
             runs["thd2"] = rid
+            gone = ctl.session.add_run("thd", r.get("settings") or ctl.settings, E.Raw("thd", 48000, {}), r["results"], r.get("verdict"),
+                                       {"name": "A run put in the trash"})["id"]
+            ctl.open_run(runs["thd"])
+            ctl.delete_run(gone)
     runs.pop("thd2", None)
     ctl.set_view({"page": "thd"})
     return ctl, srv, runs, empty, path

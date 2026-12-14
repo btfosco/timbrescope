@@ -39,6 +39,23 @@ window.A11Y = (() => {
   let rest = new Map();                       // a focusable element's look before the walk: what the focus must change
   const look = (el) => { const c = getComputedStyle(el); return [c.outlineStyle, c.outlineWidth, c.outlineColor, c.boxShadow, c.borderColor, c.backgroundColor].join('|'); };
   const FOCUSABLE = 'a[href], button, input, select, textarea, summary, [tabindex], [contenteditable="true"], .table-scroll';
+  // (every region's markup as the window writes it, read for an attribute written twice in one tag: the browser keeps the
+  // first and drops the other, so the page alone never shows it)
+  const TAG = /<[a-z][a-z0-9-]*\s[^<>]*>/gi, ATTR = /\s([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?=\s*=|\s|\/?>)/g;
+  const twiceIn = (html) => {
+    const out = [];
+    String(html).replace(TAG, (tag) => {
+      const seen = {}, bare = tag.replace(/"[^"]*"|'[^']*'/g, '""');
+      bare.replace(ATTR, (m, a) => { const k = a.toLowerCase(); if (seen[k]) out.push(k + ' in ' + tag.slice(0, 90)); seen[k] = 1; return m; });
+      return tag;
+    });
+    return out;
+  };
+  if (!window.__axSetHTML && window.QA && QA.setHTML) {
+    window.__axSetHTML = QA.setHTML;
+    window.__axTwice = new Set();
+    QA.setHTML = function (el, html) { twiceIn(html).forEach((x) => window.__axTwice.add((el && el.id ? el.id : '?') + ': ' + x)); return window.__axSetHTML.apply(this, arguments); };
+  }
   A.go = async (st) => {
     if (!(await nav(st.page))) throw new Error('the page never came: ' + st.page);
     const ui = QA.S.ui;
@@ -140,9 +157,10 @@ window.A11Y = (() => {
     const byStamp = new Map(), elOf = (n) => (n && n.x ? (byStamp.get(n.x) || (byStamp.set(n.x, $('[data-ax="' + n.x + '"]')), byStamp.get(n.x))) : null);
     const byId = new Map(); AX.forEach((n) => byId.set(n.i, n));
     const live = AX.filter((n) => !n.ig);
-    const out = { unnamed: [], samename: [], unlabelled: [], untied: [], noalt: [], tables: [], headings: [], landmarks: [], unreachable: [], deadstops: [], order: [], noring: [], modal: [] };
+    const out = { unnamed: [], samename: [], unlabelled: [], untied: [], noalt: [], tables: [], headings: [], landmarks: [], unreachable: [], deadstops: [], order: [], noring: [], modal: [], inside: [], owned: [], state: [], headers: [], twice: [], cut: [] };
     const nameOf = (n) => String(n.n || '').trim();
     const where = (n) => { const e = elOf(n); return (e ? regionOf(e) + ': ' : '') + n.r + ' “' + nameOf(n).slice(0, 60) + '”' + (e ? ' ' + describe(e) : ''); };
+    const axOf2 = new Map(); live.forEach((n) => { if (n.x) axOf2.set(n.x, n); });
     const inter = live.filter((n) => INTERACTIVE.indexOf(n.r) >= 0 && (() => { const e = elOf(n); return !e || shown(e); })());
     // 1. no name, or a sign or one letter for a name
     // (a choice in a named group of choices is said with the group's name: "+6" in "Analyzer input range" is a name)
@@ -169,7 +187,7 @@ window.A11Y = (() => {
       if (fld) $$(':scope > span', fld).forEach((u) => { if (shown(u) && txt(u)) parts.push(['unit', txt(u)]); });
       // (a hint as shown: a fold's words count once it is opened)
       $$(':scope > .hint', row).forEach((h) => { if (shown(h) && txt(h)) parts.push(['hint', h.innerText]); });
-      parts.forEach(([kind, t]) => { if (said.indexOf(norm(t).slice(0, 24)) < 0) out.untied.push(where(n) + ': its ' + kind + ' “' + t.slice(0, 40) + '”'); });
+      parts.forEach(([kind, t]) => { if (said.indexOf(norm(t)) < 0) out.untied.push(where(n) + ': its ' + kind + ' “' + t.slice(0, 40) + '”'); });
     });
     // a group of choices (a segmented setting) is a field too: its name and its hint
     $$('.segs[role=group], .seg[role=group]').forEach((g) => {
@@ -180,7 +198,7 @@ window.A11Y = (() => {
       const row = g.closest('.row, .row-in');
       if (!row) return;
       const said = norm(nameOf(n) + ' ' + (n.d || ''));
-      $$(':scope > .hint', row).forEach((h) => { if (shown(h) && txt(h) && said.indexOf(norm(h.innerText).slice(0, 24)) < 0) out.untied.push(where(n) + ': its hint “' + txt(h).slice(0, 40) + '”'); });
+      $$(':scope > .hint', row).forEach((h) => { if (shown(h) && txt(h) && said.indexOf(norm(h.innerText)) < 0) out.untied.push(where(n) + ': its hint “' + txt(h).slice(0, 40) + '”'); });
     });
     // 4. graphs and pictures with a text alternative; tables with header cells and a name
     const named = (e) => { for (let x = e; x && x !== document.body; x = x.parentElement) { const n = live.find((y) => y.x === x.getAttribute('data-ax')); if (n && ['img', 'image', 'figure', 'graphics-document', 'Canvas'].indexOf(n.r) >= 0 && nameOf(n)) return true; if (x.getAttribute('aria-hidden') === 'true') return 'hidden'; } return false; };
@@ -268,12 +286,74 @@ window.A11Y = (() => {
       out.order.push(off + ' of ' + ranks.length + ' stops out of the page’s order' + (bad.length ? ': ' + bad.join('; ') : ''));
       for (let i = 1; i < off; i++) out.order.push('…');
     }
+    // 10. a control inside a picture, or inside a thing whose name is given in place of its words (a heading, a cell, a
+    // control named by a label): the reader never meets it, or meets it twice
+    const NAMES_ITS_OWN = ['img', 'image', 'button', 'link', 'tab', 'menuitem', 'radio', 'checkbox', 'option', 'heading', 'cell', 'columnheader', 'rowheader'];
+    inter.forEach((n) => {
+      const e = elOf(n);
+      if (!e) return;
+      for (let x = e.parentElement; x && x !== document.body; x = x.parentElement) {
+        const r = x.getAttribute('role'), labelled = x.hasAttribute('aria-label') || x.hasAttribute('aria-labelledby');
+        if (r === 'img' || r === 'presentation' || r === 'none') { out.inside.push(where(n) + ' inside role ' + r + ' ' + describe(x)); break; }
+        const ax = axOf2.get(x.getAttribute('data-ax'));
+        if (labelled && ax && NAMES_ITS_OWN.indexOf(ax.r) >= 0) { out.inside.push(where(n) + ' inside ' + ax.r + ' named “' + nameOf(ax).slice(0, 40) + '”'); break; }
+      }
+    });
+    // 11. children a role does not own: a list's items, a row of tabs' tabs, a menu's items, a set of radio buttons'
+    const OWNS = { list: ['listitem'], tablist: ['tab'], menu: ['menuitem', 'menuitemcheckbox', 'menuitemradio', 'separator', 'group'], radiogroup: ['radio'],
+      table: ['row', 'rowgroup', 'caption'], rowgroup: ['row'], row: ['cell', 'columnheader', 'rowheader', 'gridcell'] };
+    const kidsOf = (id) => AX.filter((y) => y.p === id);
+    const owned = (id, d) => { let got = []; kidsOf(id).forEach((y) => { if (d < 8 && (y.ig || y.r === 'generic' || y.r === 'none' || y.r === 'StaticText' && !String(y.n).trim() || y.r === 'LineBreak')) got = got.concat(y.r === 'StaticText' || y.r === 'LineBreak' ? [] : owned(y.i, d + 1)); else got.push(y); }); return got; };
+    live.filter((n) => OWNS[n.r] && (() => { const e = elOf(n); return !e || shown(e); })()).forEach((n) => {
+      owned(n.i, 0).filter((y) => OWNS[n.r].indexOf(y.r) < 0 && !(y.r === 'StaticText' && !String(y.n).trim())).forEach((y) => out.owned.push(where(n) + ' holds ' + y.r + ' “' + String(y.n).slice(0, 40) + '”'));
+    });
+    // 12. a state said otherwise than shown: each choice of a group (pressed, checked or selected as its mark .on
+    // shows), a panel's fold (expanded as its panel is open)
+    $$('.segs button, .seg button, [role="tablist"] button, [role="radiogroup"] button').forEach((b) => {
+      if (!shown(b) || b.disabled || !(b.closest('.segs, .seg, [role="tablist"], [role="radiogroup"]'))) return;
+      const on = b.classList.contains('on'), said = ['aria-pressed', 'aria-checked', 'aria-selected'].map((a) => b.getAttribute(a)).filter((v) => v !== null);
+      if (!said.length || said.some((v) => (v === 'true') !== on)) out.state.push(regionOf(b) + ': ' + describe(b) + ' shown ' + (on ? 'on' : 'off') + ', said ' + (said.join('/') || 'nothing'));
+    });
+    $$('.panel-fold[aria-expanded]').forEach((b) => { if (!shown(b)) return; const open = !b.closest('.panel').classList.contains('folded'); if ((b.getAttribute('aria-expanded') === 'true') !== open) out.state.push(regionOf(b) + ': ' + describe(b) + ' fold said otherwise'); });
+    $$('summary').forEach((s) => { const d = s.parentElement; if (shown(s) && s.hasAttribute('aria-expanded') && (s.getAttribute('aria-expanded') === 'true') !== d.open) out.state.push(regionOf(s) + ': ' + describe(s) + ' said otherwise than its fold'); });
+    // 13. a table's headers against its columns, row by row (each cell's span counted)
+    const span = (c) => +(c.getAttribute('colspan') || c.getAttribute('aria-colspan') || 1);
+    $$('table').forEach((t) => {
+      if (!shown(t)) return;
+      const rows = $$('tr', t).filter((r) => r.closest('table') === t && shown(r));
+      const head = rows.filter((r) => r.closest('thead')).pop();
+      if (!head) return;
+      const n = Array.prototype.reduce.call(head.children, (a, c) => a + span(c), 0);
+      rows.filter((r) => !r.closest('thead')).forEach((r) => { const k = Array.prototype.reduce.call(r.children, (a, c) => a + span(c), 0); if (k !== n && !(r.children.length === 1 && span(r.children[0]) >= n)) out.headers.push(regionOf(t) + ': table “' + (t.getAttribute('aria-label') || '') + '” ' + n + ' headers, a row of ' + k); });
+    });
+    $$('[role="table"]').forEach((t) => {
+      if (!shown(t) || t.tagName === 'TABLE') return;
+      const rows = $$('[role="row"]', t).filter((r) => r.closest('[role="table"]') === t && shown(r));
+      const head = rows.find((r) => r.querySelector('[role="columnheader"]'));
+      if (!head) return;
+      const n = Array.prototype.reduce.call(head.children, (a, c) => a + span(c), 0);
+      rows.filter((r) => r !== head).forEach((r) => { const k = Array.prototype.reduce.call(r.children, (a, c) => a + (shown(c) ? span(c) : 0), 0); if (k && k !== n) out.headers.push(regionOf(t) + ': table “' + (t.getAttribute('aria-label') || '') + '” ' + n + ' headers, a row of ' + k); });
+    });
+    // 14. an attribute written twice in one tag
+    Array.from(window.__axTwice || []).forEach((x) => out.twice.push(x));
+    if (window.__axTwice) window.__axTwice.clear();
+    // 15. a name cut short: the stop the keyboard reaches says the first words of a name the page shows whole
+    T.forEach((t) => {
+      const e = t.el, n = axOf.get(t.ax);
+      if (!e || !e.isConnected || !n) return;
+      const heard = norm(nameOf(n) || txt(e)), box = e.closest('.pc-namebox, .tile-head, th, label, .row-label');
+      if (!box || !heard) return;
+      const seen = norm(Array.prototype.filter.call(box.childNodes, () => true).map((c) => (c.nodeType === 3 ? c.nodeValue : c.matches && c.matches('button, .info, .sr') ? '' : c.textContent)).join(''));
+      if (seen.length > heard.length && seen.indexOf(heard) === 0 && /^\s*\p{L}/u.test(seen.slice(heard.length))) out.cut.push(regionOf(e) + ': heard “' + heard + '”, shown “' + seen.slice(0, 50) + '”');
+    });
     // 9. a dialog shown over the window: the keyboard kept in it (no stop outside it); the focus moved into it
     const modal = $$('[aria-modal="true"], dialog[open]').filter((d) => shown(d) && (d.tagName !== 'DIALOG' || d.matches(':modal') || d.getAttribute('aria-modal') === 'true'));
     if (modal.length) {
       const box = modal[modal.length - 1];
       T.forEach((t) => { if (t.el && t.el.isConnected && !box.contains(t.el)) out.modal.push('outside the dialog “' + (box.getAttribute('aria-label') || txt(box).slice(0, 30)) + '”: ' + regionOf(t.el) + ': ' + describe(t.el)); });
       if (!A.focusAtGo || !box.contains(A.focusAtGo)) out.modal.push('the focus not in the dialog when it opened: ' + describe(A.focusAtGo));
+      // (a reader's own keys reach what the tree keeps: outside the dialog nothing is to be kept)
+      inter.forEach((n) => { const e = elOf(n); if (e && !box.contains(e) && !e.closest('#sayPolite, #sayAlert')) out.modal.push('reachable by a reader outside the dialog: ' + where(n)); });
     }
     // 8. a stop with no ring
     T.forEach((t) => { if (t.visible && !t.ring) out.noring.push((t.el && t.el.isConnected ? regionOf(t.el) + ': ' + describe(t.el) : t.tag)); });
