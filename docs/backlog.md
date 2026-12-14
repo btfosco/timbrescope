@@ -193,7 +193,8 @@ and feedback are queued in issue #6.
           `dac.readS` becomes `dac.acquisitionS`, every other key stays. Part 1 (settings and their choices,
           pages, sequences and presets, states, the key, the list and its tests) is released in 0.23.0; part 2
           is under "Left from 0.23.0"
-    - [ ] a screen-reader pass
+    - [x] a screen-reader pass (0.28.0: in Chrome, by its accessibility tree and the keyboard; to be tried with a screen
+          reader in the app's own window, "Left from 0.28.0")
   - Left from 0.11.0 (the three sweep pages):
     - [x] an earlier DAC sweep ticked to be laid over the graph is not drawn
     - [x] the full-level crosstalk reading has a card and no curve
@@ -276,6 +277,13 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.28.0 (the screen-reader pass), for the owner to try in the app's own window with its screen reader:
+    - [ ] how each name, description and announcement is actually spoken, and that nothing is said twice
+    - [ ] that the app's web view keeps what Chrome keeps: the headings drawn as they look (display: contents), the
+          channel chips said Left and Right, the arrows in a group of choices and the views, a dialog's keyboard
+    - [ ] the announcements' timing: a run's end said once its page shows it; a waiting step's words; the toast's
+    - [ ] an (i) opened from the keyboard reads its words in the Guide and Esc comes back; a table's rows and columns
+          read by their headers
   - Left from 0.27.0 (the analysis and limits changes of 11 December):
     - [ ] a CCIF run made before the tone reference (`imd.ccifRef`) was kept reads 3.01 dB lower when analysed again,
           and a DIN run of that time summed orders to five where today's sums to three: not reproduced (found by the
@@ -422,8 +430,7 @@ and feedback are queued in issue #6.
           only
     - [ ] an analogue Intermodulation page's "Next run" names "60 Hz and 7 kHz" without its level (as before)
     - [ ] a height of exactly 380 chosen in an older version is taken for "none chosen" and fitted
-    - [ ] the keyboard meets the settings before the results where they stand under them (as before; with the
-          screen-reader pass)
+    - [x] the keyboard meets the settings before the results where they stand under them (0.28.0)
   - Left from 0.20.0 (the report and the CSV):
     - [ ] the window's words are finished twice: once in the window, once by a twin in the program for the
           report and the CSV, held equal by a test. Finish them once, in the presentation, and retire the twin
@@ -445,9 +452,9 @@ and feedback are queued in issue #6.
   - Left from 0.19.1 (the window at 1280 wide):
     - [ ] the window was measured in Chrome only: the app's own web view (its scrollbars that lie over the page,
           a Retina screen) has not been looked at 1280 wide
-    - [ ] the order in which the keyboard reaches things no longer follows the page where the layout moved them:
+    - [x] the order in which the keyboard reaches things no longer follows the page where the layout moved them:
           the settings before the results when they stand under them, Limits and Report after the run's lines,
-          a card's Detail after its reason (with the screen-reader pass)
+          a card's Detail after its reason (0.28.0)
     - [ ] between 1240 and 1279 wide the top bar wraps to two lines (1280 is the least width looked after)
     - [ ] the cards of one row can differ in height, and a card's place and unit can wrap under its name with
           the dot leading the line ("· −20 dBFS, polarity two tone")

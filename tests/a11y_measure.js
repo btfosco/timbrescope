@@ -105,8 +105,8 @@ window.A11Y = (() => {
     const cmp = (a, b) => {
       const A1 = boxOf(a, memo), B1 = boxOf(b, memo);
       if (!A1 || !B1) return 0;
-      // (marks laid over a graph where they fall: from the start)
-      if (getComputedStyle(a).position === 'absolute' && getComputedStyle(b).position === 'absolute') return A1.l - B1.l || A1.t - B1.t;
+      // (marks laid over a graph where they fall, each centred on its place: from the start)
+      if (getComputedStyle(a).position === 'absolute' && getComputedStyle(b).position === 'absolute') return (A1.l + A1.r) - (B1.l + B1.r) || A1.t - B1.t;
       const over = Math.min(A1.b, B1.b) - Math.max(A1.t, B1.t), least = Math.min(A1.b - A1.t, B1.b - B1.t);
       if (over > 0.5 * least && over > 0) return Math.abs(A1.l - B1.l) < 2 ? 0 : A1.l - B1.l;
       return A1.t - B1.t;
@@ -233,6 +233,8 @@ window.A11Y = (() => {
       // (a choice in a group the keyboard enters at one stop and moves through by its arrows: reached with the group)
       const grp = e.closest('.segs[role="group"], .seg[role="group"], [role="tablist"], [role="menu"], [role="radiogroup"]');
       if (grp && stopEls.some((x) => grp.contains(x))) return;
+      // (a radio button of a set the keyboard enters at the one chosen and moves through by its arrows, as the browser does)
+      if (e.type === 'radio' && e.name && stopEls.some((x) => x.type === 'radio' && x.name === e.name && x.form === e.form)) return;
       out.unreachable.push(regionOf(e) + ': ' + describe(e));
     });
     const axOf = new Map(); live.forEach((n) => { if (n.x) axOf.set(n.x, n); });

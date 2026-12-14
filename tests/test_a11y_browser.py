@@ -22,17 +22,16 @@ from browser import Browser, need_browser  # noqa: E402
 pytestmark = need_browser
 
 # (kind of finding, a pattern the finding's words match, why it stands)
-ALLOWED: list = []
-# the findings each kind may still have, over every state of a project, until it is brought to nought: these only go
-# down
-# (what 0.27.0 had, before the pass: an 182 unnamed, 186 names on different things, 2963 units and hints untied, 140
-# pictures, 1 table, 1 outline, 10 unreachable, 612 stops on nothing, 2485 stops out of order, 658 outside a dialog;
-# dc 166, 82, 1010, 124, 15, 1, 1 landmark, 10, 389, 1617, 382)
+ALLOWED = [
+    ("samename", r"“analyzer characterisation \(button\)” \(banners, panels\)",
+     "on the Analyzer page of a converter project wanting a characterisation: the banner's way to the panel and the "
+     "panel's own head both say the panel's title; the banner's leads to the page already on show"),
+]
+# what 0.27.0 had, before the pass, by the measure as it stands (both projects, every state): 348 controls with no name
+# or a sign for one, 264 names on different things, 3973 units and hints not tied, 264 pictures with no words, 16
+# tables, 4 outlines, 1 landmark, 441 stops on nothing, 4102 stops out of order, 1040 outside a dialog. Every kind is
+# held at nought now: a kind that finds anything not ALLOWED fails.
 CEILING = {kind: {k: 0 for k in T.KINDS} for kind in ("an", "dc")}
-CEILING["an"].update({"unnamed": 182, "samename": 186, "untied": 2963, "noalt": 140, "tables": 1, "headings": 1, "unreachable": 10,
-                      "deadstops": 612, "order": 2485, "modal": 658})
-CEILING["dc"].update({"unnamed": 166, "samename": 82, "untied": 1010, "noalt": 124, "tables": 15, "headings": 1, "landmarks": 1,
-                      "unreachable": 10, "deadstops": 389, "order": 1617, "modal": 382})
 
 
 def allowed(kind: str, finding: str) -> bool:
