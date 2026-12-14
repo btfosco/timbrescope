@@ -14,7 +14,13 @@ for a fault with its finding ("In this run, confirmed: De-emphasis (none found)"
 jitter, its details a stepped sweep's FFT size "FFT size" (was "FFT size per step"), two notices say "Analyzer sample
 rate" and "Raise FFT size": 52 CSV hashes and one presentation's move, no flag and no number; a new DAC run's record also
 holds the three DUT display fields, shownFilter, shownMode and shownFirmware, which no kept run holds; a limit curve made
-in the window is first named "THD+N limit" (was "THD+N at most"), the name a run graded by it keeps in its verdict.)"""
+in the window is first named "THD+N limit" (was "THD+N at most"), the name a run graded by it keeps in its verdict.)
+(Changed on purpose in 0.26.0, by part 4 of the names: 118 CSV hashes move by today's names alone (the maximum output
+level, RMS level's statistics, Peak-to-peak level, Lower and Upper ±1 dB point, not judged), no flag and no number,
+each readings row at full precision keeping its key; a new run stores "not judged" where the program writes that a
+limit could not judge a channel or a point (its verdict's unsure words, a sweep's summary of points left out), and a
+DSD run's plan notes say "the device check's maximum output level" and "The maximum input level (DSD) is sought",
+which no kept run holds.)"""
 from __future__ import annotations
 
 import json
