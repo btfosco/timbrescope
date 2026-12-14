@@ -1774,7 +1774,7 @@ def test_a_sweep_s_retaken_and_left_out_points_are_said_in_its_tiles_and_once_in
     miss = got["results"]["missing"]
     out_v = 10 ** (miss[0]["target"] / 20)                                # the output it aimed at, not the generator's dBV
     said = f"{float(f'{out_v * 1000:.3g}'):g} mV"
-    assert job["state"] == "done" and len(miss) == 1 and got["results"]["summary"].endswith(f"· 1 point left out ({said}), not graded")
+    assert job["state"] == "done" and len(miss) == 1 and got["results"]["summary"].endswith(f"· 1 point left out ({said}), not judged")
     p = SF.present("tvl", got)
     assert sum(1 for fl in p["steps"]["flags"] if "left out" in fl) == 1
 
@@ -1864,10 +1864,10 @@ SEQUENCE = [
     "theme: light, auto, dark again; a date form; a panel folded and back",
     "every view of every page with a run draws, or says what it needs",
     "save a copy, close, open again from the recent list",
-    "the sequence creator from the welcome screen, no project open: a copy of a built-in sequence changed and saved",
+    "the sequence editor from the welcome screen, no project open: a copy of a built-in sequence changed and saved",
     "the overwrite prompt: change the name, or overwrite it",
     "a built-in sequence’s name refused: read-only, change the name",
-    "export a sequence to a file and import it again: its name is taken, so the creator asks",
+    "export a sequence to a file and import it again: its name is taken, so the sequence editor asks",
     "a level chosen on the Test sequences page: the steps’ names follow it, and the project keeps it",
     "the self-test’s sequences deleted: the lists no longer have them",
     "the analyzer’s own figures from the welcome screen: the card, the sheet, a choice at the prompt, the ending and its readout",
@@ -1952,7 +1952,7 @@ def test_the_self_test_s_shards_hold_every_step_of_the_sequence_once_in_its_orde
     assert all(SMOKE_SHARDS[shard_of[n]] > 1 for n in SEQUENCE if shard_of[n] not in {shard_of[c] for c in CLOCKED})
     # the analyzer's sequence (--smoke-hw) is as it was: one sequence, in one window
     assert t["hw"] == SEQUENCE[:3] + ["connect (QA403)"] + PAGES + ["Level & distortion, listening only (outputs off)", "Noise & hum (outputs off)"] + [
-        n for n in SEQUENCE if n.startswith(("the sequence creator from", "the overwrite prompt", "a built-in sequence’s name", "export a sequence",
+        n for n in SEQUENCE if n.startswith(("the sequence editor from", "the overwrite prompt", "a built-in sequence’s name", "export a sequence",
                                              "a level chosen on the Test sequences", "the self-test’s sequences deleted"))]
 
 
@@ -3379,7 +3379,7 @@ def test_a_pass_with_a_channel_not_graded_says_which_channel_it_covers(app):
               " k.steps[0].ungraded = { L: " + json.dumps(why) + " }; var card = QA.recipeRunCard(st), line = QA.recipeLine(st);"
               " return { tiles: QA.tiles('thd'), card: card, line: line };")
     assert re.search(r'<span class="fv pass" title="[^"]*L is not graded\.">PASS on R</span>', ans["tiles"]), ans["tiles"]
-    assert ">✓ Pass on R, L not graded</span>" in ans["card"] and "L is not graded." in ans["card"]
+    assert ">✓ Pass on R, L not judged</span>" in ans["card"] and "L is not graded." in ans["card"]
     assert ans["line"].endswith("1 passed (1 on one channel only), 0 failed"), ans["line"]
     assert QA_partly_none(tmp, c, ctl)
 
@@ -3424,10 +3424,10 @@ def test_a_limit_no_channel_could_be_graded_against_says_not_graded(app):
           " return { on: on, off: { tiles: QA.tiles('xtalk'), head: document.getElementById('graphHead').innerHTML } };")
     ans = run(tmp, c, ctl, js)
     # (its reason reached by the keyboard too, as a hover line, since the fix round: never a pointer-only title)
-    chip = r'<span class="(?:fv|verdict) ungraded" tabindex="0" data-tip="L: [^"]*L is not graded\. R: [^"]*R is not graded\." aria-label="Not graded: [^"]*">Not graded</span>'
+    chip = r'<span class="(?:fv|verdict) ungraded" tabindex="0" data-tip="L: [^"]*L is not judged\. R: [^"]*R is not judged\." aria-label="Not judged: [^"]*">Not judged</span>'
     assert re.search(chip, ans["on"]["tiles"]), ans["on"]["tiles"]
     assert re.search(chip, ans["on"]["head"]), ans["on"]["head"]
-    assert "Not graded" not in ans["off"]["tiles"] and "Not graded" not in ans["off"]["head"]
+    assert "Not judged" not in ans["off"]["tiles"] and "Not judged" not in ans["off"]["head"]
 
 
 def QA_partly_none(tmp, c, ctl):

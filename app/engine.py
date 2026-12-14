@@ -6881,7 +6881,7 @@ def proof_note(meta: dict, unit: str = "Hz") -> str:
     _, out = W.retake_points(meta, unit)
     if not out:
         return ""
-    return W.minus(f" · {W.retake(0, len(out))} ({W.where(out, unit, 3)}), not graded")
+    return W.minus(f" · {W.retake(0, len(out))} ({W.where(out, unit, 3)}), not judged")
 
 
 def _proof_cause(meas: str, unit: str) -> str:
@@ -8392,9 +8392,9 @@ def imd_judged(results: dict, c: str, lim: float) -> Tuple[Optional[float], Opti
     a hum line fills (nprAtLeast: the IMD at most its figure) passes where that is under the limit and is ungraded
     where it is over; so does an NPR sweep whose worst is such a bound (worstAtMost), but that it fails where a step read
     as a figure (worstSeen) is already over the limit. A Multitone TD+N not given (imdNotGiven) isn't graded; a sweep with
-    such steps (notGivenSteps) fails where a step given (worstSeen) is already over the limit, and is otherwise not graded.
+    such steps (notGivenSteps) fails where a step given (worstSeen) is already over the limit, and is otherwise not judged.
     A sweep with none of the signal on the input at some steps (noSignalSteps) goes the same way: it fails where the
-    steps read already fail, and is otherwise not graded, since a pass that skipped steps is no pass; with no step read,
+    steps read already fail, and is otherwise not judged, since a pass that skipped steps is no pass; with no step read,
     nothing came back on the channel."""
     r = ((results or {}).get("channels") or {}).get(c) or {}
     single = results.get("mode") == "Single"
@@ -8402,17 +8402,17 @@ def imd_judged(results: dict, c: str, lim: float) -> Tuple[Optional[float], Opti
     if blank:
         n = sum(1 for st in (results.get("steps") or []) if st.get(c) is not None)
         if blank >= n:
-            return None, f"{c}: nothing came back on it, so {c} is not graded."
+            return None, f"{c}: nothing came back on it, so {c} is not judged."
         v = imd_judged({**results, "channels": {**results["channels"], c: {**r, "noSignalSteps": 0}}}, c, lim)[0]
         if v is not None and v > lim:
             return v, None                                # the steps read are over the limit already
         return None, (f"{c}: none of the signal played was on this input at {blank} of {n} steps, so the sweep's worst "
-                      f"isn't known and {c} is not graded.")
+                      f"isn't known and {c} is not judged.")
     lo, hi = (r.get("imd"), r.get("imdMax")) if single else (r.get("worst"), r.get("worstMax"))
     from . import imd as I
     if single and r.get("imdNotGiven"):
         # Multitone TD+N not given (a hum line on a tone's bin): nothing to grade, and the words say why
-        return None, f"{c}: TD+N isn't given ({I.not_given_words(r['imdNotGiven'])}), so {c} is not graded."
+        return None, f"{c}: TD+N isn't given ({I.not_given_words(r['imdNotGiven'])}), so {c} is not judged."
     if not single and r.get("notGivenSteps"):
         # a sweep with such steps: the worst is at least the worst given, so a limit that is already under it fails; else
         # whether the steps not given reach it can't be told (they are the quiet ones, where the hum is largest)
@@ -8420,7 +8420,7 @@ def imd_judged(results: dict, c: str, lim: float) -> Tuple[Optional[float], Opti
             return r["worstSeen"], None
         n = r["notGivenSteps"]
         return None, (f"{c}: TD+N isn't given at {n} step{'s' if n > 1 else ''} of the sweep ({I.not_given_words(r.get('notGivenWhy'))}): "
-                      f"whether the worst is under the {lim:g} dB limit can't be told, so {c} is not graded.")
+                      f"whether the worst is under the {lim:g} dB limit can't be told, so {c} is not judged.")
     # a line standing on its own (lineAlone) in a notch it fills is called a line, as the check and the tiles call it
     notches = (r.get("notches") or []) if single else [nt for st in (results.get("steps") or []) for nt in ((st.get(c) or {}).get("notches") or [])]
     line = "a line" if any(nt.get("lineAlone") for nt in notches if nt.get("nprAtLeast")) else "a hum line"
@@ -8431,7 +8431,7 @@ def imd_judged(results: dict, c: str, lim: float) -> Tuple[Optional[float], Opti
         if lo <= lim:
             return lo, None
         return None, (f"{c}: {line} fills the worst notch, so the NPR is only known to be at least {r['npr']:.1f} dB: whether "
-                      f"it reaches the {-lim:g} dB limit can't be told, so {c} is not graded.")
+                      f"it reaches the {-lim:g} dB limit can't be told, so {c} is not judged.")
     if not single and r.get("worstAtMost") and lo is not None:
         # an NPR sweep whose worst step is such a bound: the worst IMD at most its figure, at least the worst figure read
         if lo <= lim:
@@ -8439,12 +8439,12 @@ def imd_judged(results: dict, c: str, lim: float) -> Tuple[Optional[float], Opti
         if r.get("worstSeen") is not None and r["worstSeen"] > lim:
             return r["worstSeen"], None
         return None, (f"{c}: {line} fills the worst notch at the sweep's worst step, so its IMD is only known to be at most "
-                      f"{lo:.1f} dB: whether the worst reaches the {lim:g} dB limit can't be told, so {c} is not graded.")
+                      f"{lo:.1f} dB: whether the worst reaches the {lim:g} dB limit can't be told, so {c} is not judged.")
     if lo is None or hi is None or hi <= lo or hi <= lim or lo > lim:
         return (hi if lo is not None and hi is not None and lo < hi <= lim else lo), None
     up = math.ceil(hi * 10 - 1e-9) / 10
     return None, (f"{c}: {'IMD' if single else 'the worst IMD'} lies between {lo:.1f} and {up:.1f} dB (products under the noise "
-                  f"can add up to the higher): whether it is under the {lim:g} dB limit can't be told, so {c} is not graded.")
+                  f"can add up to the higher): whether it is under the {lim:g} dB limit can't be told, so {c} is not judged.")
 
 
 def imd_at_least(results: dict, c: str, v: float) -> bool:
@@ -8494,12 +8494,12 @@ def xtalk_judged(results: dict, c: str, lim: float):
     way = {"L": "L→R", "R": "R→L"}.get(c, c)
     return None, (f"{c}: the worst crosstalk {way} is only known to be under {math.ceil(v - 1e-9):.0f} dB"
                   + (f" and at least {math.floor(lo * 10 + 1e-9) / 10:.1f} dB" if lo is not None else "")
-                  + f": whether it is under the {lim:g} dB limit can't be told, so {c} is not graded."), False
+                  + f": whether it is under the {lim:g} dB limit can't be told, so {c} is not judged."), False
 
 
 def partly_graded(v: Optional[dict]) -> Optional[Tuple[str, str]]:
     """A pass that covers some channels only (IMD, Crosstalk: a channel whose range straddles the limit is not graded,
-    the verdict's unsure): (the channels it covers, "R"; the channels not graded, "L"), else None. A PASS that covers only
+    the verdict's unsure): (the channels it covers, "R"; the channels not judged, "L"), else None. A PASS that covers only
     the graded channel read as the run's, on the tile's chip, the report and a recipe's step alike."""
     if not v or not v.get("pass") or not v.get("unsure"):
         return None
@@ -8510,7 +8510,7 @@ def partly_graded(v: Optional[dict]) -> Optional[Tuple[str, str]]:
 
 def ungraded(meas: str, results: Optional[dict], limits: dict) -> Optional[Dict[str, str]]:
     """Where a limit is set and no channel is graded against it because each one's range straddles it (IMD, Crosstalk:
-    the verdict is then None): {channel: the words saying why}, so the window says "Not graded" where the verdict would
+    the verdict is then None): {channel: the words saying why}, so the window says "Not judged" where the verdict would
     stand; else None (a verdict, no limit, or nothing to grade)."""
     lim = (limits or {}).get(meas)
     if meas not in ("imd", "xtalk") or lim is None or not results or verdict(meas, results, limits) is not None:
@@ -8553,7 +8553,7 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
             # a played channel that read nothing (an input not connected): not graded, with the words, rather than a pass
             # on the other channel alone beside a check asking whether this one is connected. (An IMD sweep's noSignal
             # is its last step's: imd_judged goes by the steps, some of which may have read.)
-            unsure[c] = f"{c}: nothing came back on it, so {c} is not graded."
+            unsure[c] = f"{c}: nothing came back on it, so {c} is not judged."
             continue
         if meas == "thd":
             v = r.get("thdn")

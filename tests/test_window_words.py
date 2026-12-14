@@ -906,7 +906,7 @@ def _guard_states(runs: dict, prompts: list, pages: list, nothing: bool, kind: s
         # creator and a recipe's progress, the limit curve editor, and the live view (an analogue project's)
         thd = (runs.get("thd") or [(None, "")])[0][0]
         states += [{"page": "thd", "state": "the Guide", "ui": "guide", "run": thd}, {"page": "thd", "state": "the Report dialog", "ui": "report", "run": thd},
-                   {"page": "recipes", "state": "the sequence creator", "ui": "creator"}, {"page": "thd", "state": "a sequence's progress", "ui": "progress", "run": thd}]
+                   {"page": "recipes", "state": "the sequence editor", "ui": "creator"}, {"page": "thd", "state": "a sequence's progress", "ui": "progress", "run": thd}]
         if kind == "an":
             # (the limit curve is Frequency response's, an analogue page; live mode an analogue project's)
             states.append({"page": "fr", "state": "the limit curve editor", "ui": "curve", "run": (runs.get("fr") or [(None, "")])[0][0]})

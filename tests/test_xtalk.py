@@ -995,7 +995,7 @@ def test_a_bound_that_straddles_the_limit_is_not_graded():
         if D is r["directions"]["LR"] and r["channels"]["L"]["worst"] is not None and r["channels"]["L"]["worst"] > -130.5:
             seen_unsure += 1
             assert any(re.fullmatch(r"L: the worst crosstalk L→R is only known to be under -\d+ dB and at least -\d+\.\d dB: "
-                                    r"whether it is under the -130\.5 dB limit can't be told, so L is not graded\.", c["text"])
+                                    r"whether it is under the -130\.5 dB limit can't be told, so L is not judged\.", c["text"])
                        for c in r["checks"] if c["level"] == "warn"), r["checks"]
     assert seen_unsure >= 5
     # the readings put the worst over a limit well under the truth: FAIL, its value only what the worst is at least
@@ -1011,7 +1011,7 @@ def test_a_bound_that_straddles_the_limit_is_not_graded():
     v = E.verdict("xtalk", ch(worst=-128.0, worstIsBound=True, worstAtLeast=-133.2), {"xtalk": -130.0})
     assert v is None
     assert E.xtalk_judged(ch(under=-125.0), "L", -130.0)[0] is None
-    assert "L is not graded" in E.xtalk_judged(ch(under=-125.0), "L", -130.0)[1]
+    assert "L is not judged" in E.xtalk_judged(ch(under=-125.0), "L", -130.0)[1]
     v = E.verdict("xtalk", ch(worst=-120.0, worstIsBound=True, worstAtLeast=-126.04), {"xtalk": -130.0})
     assert v["pass"] is False and v["values"] == {"L": -126.04} and v["lowerBound"] == {"L": True}
 
@@ -1075,8 +1075,8 @@ def test_a_pass_with_a_channel_not_graded_says_so_in_the_report_and_the_step():
     line = RP._grade_line(g)
     assert "Worst crosstalk R < −131 dB, limit −127 dB · PASS on R by at least 4.4 dB" in line, line
     assert line.endswith("(L: the worst crosstalk L→R is only known to be under −123 dB and at least −129.0 dB: whether it is under "
-                         "the −126.96 dB limit can't be told, so L is not graded.)"), line
-    assert RP._cell_grade(g, 3.0) == "PASS on R, L not graded"
+                         "the −126.96 dB limit can't be told, so L is not judged.)"), line
+    assert RP._cell_grade(g, 3.0) == "PASS on R, L not judged"
     out = Controller._step_outcome([{"verdict": dict(v, limitsOn=True), "summary": "s", "runId": "r0007"}])
     assert out["pass"] is True and out["ungraded"] == {"L": v["unsure"]["L"]}
     assert RP._outcome({"state": "done", "passed": 1, "failed": 0, "steps": [{"pass": True, "ungraded": out["ungraded"], "state": "done"}]}) \
@@ -1101,8 +1101,8 @@ def test_a_pass_on_one_channel_reads_so_in_the_readings_command_and_the_reports_
     lines = CL._verdict_lines(v, [])
     assert lines[0] == "PASS on R", lines
     assert lines[1] == "Worst crosstalk, limit -127: pass on R (R < -131)", lines
-    assert lines[2] == v["unsure"]["L"] and lines[2].endswith("so L is not graded."), lines
-    assert RP._part_words(v) == " on R, L not graded"
+    assert lines[2] == v["unsure"]["L"] and lines[2].endswith("so L is not judged."), lines
+    assert RP._part_words(v) == " on R, L not judged"
     # a plain pass on both channels: as before
     both = dict(_xt_rec({"L": {"worst": -140.0}, "R": {"worst": -141.0}}, -130.0)["verdict"], limitsOn=True)
     assert CL._verdict_lines(both, [])[0] == "PASS" and RP._part_words(both) == ""
@@ -1114,7 +1114,7 @@ def test_a_limit_no_channel_can_be_graded_against_is_said_not_graded():
     res = {"channels": {"L": {"worst": None, "under": -131.0}, "R": {"worst": None, "under": -130.0}}, "channelsPlayed": "LR"}
     assert E.verdict("xtalk", res, {"xtalk": -135.0}) is None
     ug = E.ungraded("xtalk", res, {"xtalk": -135.0})
-    assert set(ug) == {"L", "R"} and ug["R"].endswith("so R is not graded."), ug
+    assert set(ug) == {"L", "R"} and ug["R"].endswith("so R is not judged."), ug
     # graded (a verdict), no limit, or another measurement: nothing
     assert E.ungraded("xtalk", res, {"xtalk": -120.0}) is None and E.ungraded("xtalk", res, {}) is None
     assert E.ungraded("thd", res, {"thd": -135.0}) is None

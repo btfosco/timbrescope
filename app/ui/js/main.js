@@ -831,7 +831,7 @@
       QA.setHTML($('foot'), QA.pages.foot());
       const tw = QA.S.ui.toast;
       if (show('toast', !!tw) && tw) QA.setHTML($('toast'), `<span>${QA.esc(tw.text)}</span>`);
-      document.title = 'QA403 · ' + (cr ? 'Sequence creator' : 'Projects');
+      document.title = 'QA403 · ' + (cr ? 'Sequence editor' : 'Projects');
       scrollCues();                                                // the readout's tables on the welcome screen too
       return;
     }

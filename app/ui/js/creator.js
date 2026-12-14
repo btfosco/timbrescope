@@ -1008,7 +1008,7 @@
     const block = !name ? 'Give the sequence a name first.' : !answered ? 'Checking the sequence…' : problem ? 'Not saved as it stands: ' + sentence(problem) : '';
     const clash = c.mode === 'edit' && now && chk.clash ? (chk.clash.builtin ? '“' + name + '” is a built-in sequence’s name, and built-in sequences are read-only: choose another name.' : 'Another sequence of yours (' + chk.clash.file + ') is called that: choose another name.') : '';
     const why = block || clash;
-    const head = `<div class="cr-top"><h2>${esc(heading)}</h2>${QA.infoBtn('recipe_creator', 'About the sequence creator')}<span class="cr-where">${esc(where)}</span>`
+    const head = `<div class="cr-top"><h2>${esc(heading)}</h2>${QA.infoBtn('recipe_creator', 'About the sequence editor')}<span class="cr-where">${esc(where)}</span>`
       + `<button type="button" class="plain${c.cancelArm ? ' danger' : ''}" data-act="creator-close">${c.cancelArm ? 'Click again to throw the changes away' : 'Cancel'}</button>`
       + (c.mode === 'edit' ? `<button type="button" class="plain" data-act="creator-save" data-as="new" ${block ? 'disabled' : ''} title="${esc(block || 'Save it as another sequence of yours, under its name; this one stays as it was')}">Save as a new sequence</button>` : '')
       + `<button type="button" class="primary" data-act="creator-save" ${why ? 'disabled' : ''} title="${esc(why || (c.mode === 'edit' ? 'Save it over ' + c.id + '.json' : 'Save it in the sequence folder: it is on Test sequences at once, and in the lists it fits'))}">Save the sequence</button></div>`;

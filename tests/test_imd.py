@@ -2056,7 +2056,7 @@ def test_a_sweep_with_no_signal_at_some_steps_is_not_passed_on_the_steps_read(st
     r = I.analyse(I.acquire(E.Ctx(qa, s)), s)
     R = r["channels"]["R"]
     assert R["noSignalSteps"] == 1 and len(r["steps"]) == 5 and R["worst"] is not None and R["worst"] < -60.0
-    words = "R: none of the signal played was on this input at 1 of 5 steps, so the sweep's worst isn't known and R is not graded."
+    words = "R: none of the signal played was on this input at 1 of 5 steps, so the sweep's worst isn't known and R is not judged."
     v = E.verdict("imd", r, {"imd": -60.0, "on": True})
     assert v["perChannel"] == {"L": True} and v["unsure"] == {"R": words}, v
     assert words in [c["text"] for c in r["checks"] if c["level"] == "warn"]
@@ -2074,7 +2074,7 @@ def test_a_sweep_with_no_signal_at_every_step_says_nothing_came_back_once():
                                           "limits": {"on": True, "imd": -60.0}})
     r = I.analyse(I.acquire(E.Ctx(qa, s)), s)
     v = E.verdict("imd", r, {"imd": -60.0, "on": True})
-    assert v["perChannel"] == {"L": True} and v["unsure"] == {"R": "R: nothing came back on it, so R is not graded."}, v
+    assert v["perChannel"] == {"L": True} and v["unsure"] == {"R": "R: nothing came back on it, so R is not judged."}, v
     assert not [c for c in r["checks"] if "nothing came back" in c["text"]] and NO_SIGNAL_R in [c["text"] for c in r["checks"]]
 
 

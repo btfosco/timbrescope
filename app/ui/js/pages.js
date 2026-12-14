@@ -458,7 +458,7 @@
       const D = res.dac || {}, dev = D.device && D.device.name;
       parts.push((D.format || 'a DAC fed codes') + (dev ? ' on ' + dev : '') + (D.route && D.route !== dev ? ' (' + D.route + ')' : ''));
       if (run.live) parts.push('kept from live');
-      if (run.sequence) parts.push('one of a sequence, ' + run.sequence);
+      if (run.sequence) parts.push('one of a batch, ' + run.sequence);
       return parts.join(' · ');
     }
     const rd = res.drive;
@@ -489,7 +489,7 @@
     if (res.inputRange !== undefined && res.inputRange !== null) parts.push('input ' + (res.inputRange ? '+' + res.inputRange : '0') + ' dBV');
     if (res.averages > 1) parts.push(res.averages + ' averages');
     if (run.live) parts.push('kept from live');
-    if (run.sequence) parts.push('one of a sequence, ' + run.sequence);
+    if (run.sequence) parts.push('one of a batch, ' + run.sequence);
     return parts.join(' · ');
   }
   function titlebar() {
@@ -571,7 +571,7 @@
   };
   QA.progressHead = (job) => {
     const p = job.progress || {}, t = QA.titles[p.measurement] || 'Starting', pr = p.recipe;
-    if (job.kind === 'sequence') return 'Sequence ' + (p.index + 1) + ' of ' + p.of + ': ' + t;
+    if (job.kind === 'sequence') return 'Batch ' + (p.index + 1) + ' of ' + p.of + ': ' + t;     // (a script's job of several measurements: a batch, never a test sequence)
     if (job.kind === 'characterise') return 'Characterising the analyzer';
     if (pr && pr.name) {                     // the app's own words for a recipe's step: its name, its round and level, the step
       const rd = pr.round !== null && pr.round !== undefined && pr.rounds ? 'round ' + (pr.round + 1) + ' of ' + pr.rounds + (pr.level ? ' at ' + pr.level : '') : '';
@@ -895,11 +895,11 @@
         + (cg ? ' · ' + ['L', 'R'].filter((c) => cg.channels[c]).map((c) => { const ch = cg.channels[c], cov = ch.covered;
           // a run that doesn't reach the curve's ends was held to part of it only: the part it covered, and not read in full
           // a channel with no step graded inside the span (every one a dash) has no room to give: not graded
-          if (ch.by === null || ch.by === undefined) return c + ' not graded';
+          if (ch.by === null || ch.by === undefined) return c + ' not judged';
           return c + (ch.pass === null && cov && ch.whole === false ? ' covered ' + esc(QA.hzShort(cov.from)) + ' to ' + esc(QA.hzShort(cov.to)) + ' of ' + esc(QA.hzShort(cg.from)) + ' to ' + esc(QA.hzShort(cg.to)) + ',' : '')
             + (ch.by >= 0 ? ' inside by ' + m(ch.by, 2) : ' outside by ' + m(-ch.by, 2)) + ' dB at ' + esc(QA.hzShort(ch.at)); }).join(' · ')
           // a step inside the curve's span with no THD+N figure wasn't graded: said, so a pass isn't read as covering it
-          + (cg.ungraded && cg.ungraded.length ? ' · not graded at ' + cg.ungraded.map((h) => esc(QA.hzShort(h))).join(', ') + ': no THD+N reading there' : '') : '');
+          + (cg.ungraded && cg.ungraded.length ? ' · not judged at ' + cg.ungraded.map((h) => esc(QA.hzShort(h))).join(', ') + ': no THD+N reading there' : '') : '');
       cv = `<div class="hrow" style="margin-top: 10px; gap: 10px"><b style="font-weight: 600">Limit curve</b>${QA.infoBtn('limit_curve', 'About limit curves')}<span class="num muted">${how}</span>${v && v.curve ? (v.curve.pass === null ? '<span class="muted">not read in full</span>' : `<span class="verdict ${v.curve.pass ? 'pass' : 'fail'}">${v.curve.pass ? 'PASS' : 'FAIL'}</span>`) : ''}<span class="grow"></span>`
         + `<button type="button" class="tool" data-act="curve-edit" title="The curve as a table of points, to type or change by hand">${curve ? 'Edit points' : 'Make one by hand'}</button><button type="button" class="tool" data-act="curve-import" title="A text file: Hz, lowest, highest on each line">Import…</button>${curve ? '<button type="button" class="tool" data-act="curve-remove">Remove</button>' : ''}</div>`;
       const ed = QA.S.ui.curveEdit && QA.S.ui.curveEdit.page === page ? QA.S.ui.curveEdit : null;
@@ -1029,7 +1029,7 @@
     const st = QA.S.server, rid = st.current[m], p = QA.S.results[m];
     if (QA.resultsFresh && QA.resultsFresh(m) && p.runId === rid) return QA.partlyGraded(p.verdict);
     const r = (st.runs || []).find((x) => x.id === rid);
-    return r && r.passOn ? { on: r.passOn, why: 'the other channel not graded' } : null;
+    return r && r.passOn ? { on: r.passOn, why: 'the other channel not judged' } : null;
   };
 
   function film(page) {
@@ -1097,7 +1097,7 @@
       const verdict = pr ? (pv && pv.limitsOn !== false && S.limits.on && typeof pv.pass === 'boolean' ? pv.pass : null)
         : (typeof r.verdict === 'boolean' && (r.limitsOn === undefined ? S.limits.on : r.limitsOn) ? r.verdict : null);
       // a pass on some channels only (IMD, Crosstalk): said, the why in its title where the page's verdict is to hand
-      const part = verdict !== true ? null : pr ? QA.partlyGraded(pv) : r.passOn ? { on: r.passOn, why: 'the other channel not graded' } : null;
+      const part = verdict !== true ? null : pr ? QA.partlyGraded(pv) : r.passOn ? { on: r.passOn, why: 'the other channel not judged' } : null;
       const vTitle = (pr ? 'As the page grades it now' : 'As measured, against the limits then') + (part ? ' · ' + part.why : '');
       const ovOn = ovs.indexOf(r.id) >= 0;
       const k = ovs.indexOf(r.id);
@@ -1107,7 +1107,7 @@
       // the card keeps its width: a line too long for it ends in an ellipsis, its whole text in its title
       // (this run, saved by an earlier version: said, as its page's run line says it)
       const older = pr && pr.present && QA.olderVersion(pr.present.appVersion) ? ' · saved by ' + pr.present.appVersion : '';
-      const idLine = r.id + ' · ' + day(r.created) + ' ' + time(r.created) + (r.live ? ' · live' : '') + (r.sequence ? ' · sequence' : '') + older;
+      const idLine = r.id + ' · ' + day(r.created) + ' ' + time(r.created) + (r.live ? ' · live' : '') + (r.sequence ? ' · batch' : '') + older;
       // (nothing named on the Project page: on a converter project the DAC played it, never a loopback)
       const dutLine = [r.dut === 'device' ? (r.device || 'device') : r.dut === 'jig' ? (r.device || 'part') + ' · jig' : QA.runDac(r, pr) === true ? 'the DAC' : QA.runDac(r, pr) === false ? 'loopback' : '',
         r.meas === 'imp' ? String(r.wiring || '').replace(/, (stereo|left only|right only)$/, '') : (r.wiring || '')].filter(Boolean).join(' · ');
@@ -2050,7 +2050,7 @@
       : x.state === 'not run' || x.state === 'once' ? '<span class="muted">—</span>' : x.state === 'failed' ? '<span class="status-tag" style="background: var(--warn-weak); color: var(--warn)">Couldn’t run</span>'
         : x.state === 'cancelled' ? '<span class="status-tag" style="background: var(--warn-weak); color: var(--warn)">Cancelled</span>'
         : x.pass === true && x.marginal ? '<span class="status-tag" style="background: var(--warn-weak); color: var(--warn)" title="It passed, inside its margin">Marginal</span>'
-        : x.pass === true && x.ungraded ? `<span class="status-tag" style="background: var(--ok-weak); color: var(--ok)" title="${esc(Object.keys(x.ungraded).sort().map((c) => x.ungraded[c]).join(' '))}">✓ Pass on ${['L', 'R'].filter((c) => !(c in x.ungraded)).join('')}, ${Object.keys(x.ungraded).sort().join(' and ')} not graded</span>`
+        : x.pass === true && x.ungraded ? `<span class="status-tag" style="background: var(--ok-weak); color: var(--ok)" title="${esc(Object.keys(x.ungraded).sort().map((c) => x.ungraded[c]).join(' '))}">✓ Pass on ${['L', 'R'].filter((c) => !(c in x.ungraded)).join('')}, ${Object.keys(x.ungraded).sort().join(' and ')} not judged</span>`
         : x.pass === true ? '<span class="status-tag" style="background: var(--ok-weak); color: var(--ok)">✓ Pass</span>' : x.pass === false ? '<span class="status-tag" style="background: var(--danger-weak); color: var(--danger)">✕ Fail</span>'
           : x.limitsOff && x.graded !== false ? '<span class="muted" title="Limits was off as the run started, or as this step ran, so this step wasn’t graded. Its page grades its run against the limits in force while they are on, as it does any run.">Limits off</span>'
           : `<span class="muted">${x.graded === false ? 'Limit checking disabled' : 'No limit'}</span>`);
@@ -2165,8 +2165,8 @@
         // with the tick on, Run says the series it starts ("Run all 3 levels": the rounds that will run), so a run at
         // every level is never started by accident from a card showing one level (R4)
         + `<div class="rc-buttons">${planned ? '' : `<button type="button" class="primary" data-act="recipe-run" data-id="${esc(r.id)}" ${why ? 'disabled' : ''} title="${esc(why || (ev && evRounds > 1 ? 'Run its steps at each level of “' + ((r.levels || {})[ev] || {}).label + '” in turn, as one job, each round kept as a run of its own; it stops to ask whatever it needs' : ev ? 'Run its steps once: every level of “' + ((r.levels || {})[ev] || {}).label + '” comes to the same here; it stops to ask whatever it needs' : 'Run its steps in order; it stops to ask whatever it needs'))}">${esc(QA.runWords(ev ? evRounds : null))}</button>`}`
-        + (planned ? '' : `<button type="button" class="tool" data-act="creator-open" data-from="${esc(r.id)}" title="Open a copy in the sequence creator, to change and save as yours: nothing is saved until you do">Copy…</button>`)
-        + (own ? `<button type="button" class="tool" data-act="creator-open" data-edit="${esc(r.id)}" title="Change it in the sequence creator">Edit…</button>` : '')
+        + (planned ? '' : `<button type="button" class="tool" data-act="creator-open" data-from="${esc(r.id)}" title="Open a copy in the sequence editor, to change and save as yours: nothing is saved until you do">Copy…</button>`)
+        + (own ? `<button type="button" class="tool" data-act="creator-open" data-edit="${esc(r.id)}" title="Change it in the sequence editor">Edit…</button>` : '')
         + (planned ? '' : `<button type="button" class="tool" data-act="recipe-export" data-id="${esc(r.id)}" title="Write it to a .json file, to keep, share or import elsewhere">Export…</button>`)
         + (own ? `<button type="button" class="tool${ui.recipeAsk === r.id ? ' danger' : ''}" data-act="recipe-delete" data-id="${esc(r.id)}">${ui.recipeAsk === r.id ? 'Click again to delete' : 'Delete'}</button>` : '')
         + (why && !planned ? `<span class="muted" style="font-size: 12px">${esc(why)}</span>` : '') + `</div></div>`;
@@ -2175,7 +2175,7 @@
     const bad = st.recipeUnreadable || [];
     const unread = bad.length ? `<p class="hint warn rc-unread">Not read from the sequence folder: ${bad.map((x) => esc(x.file) + ' (' + esc(x.error) + ')').join('; ')}. ${QA.infoBtn('recipe_folder', 'About the sequence folder')}</p>` : '';
     return runCard + `<section class="card"><div class="card-head"><b>Test sequences</b>${QA.infoBtn('recipes', 'About sequences')}<span class="muted" style="font-size: 12px">A kind of device, measured whole: steps run in order as one job</span><span class="grow"></span>`
-      + `<button type="button" class="tool" data-act="creator-open" title="A sequence of your own, in the sequence creator: every setting starts at the app’s defaults">New sequence…</button>`
+      + `<button type="button" class="tool" data-act="creator-open" title="A sequence of your own, in the sequence editor: every setting starts at the app’s defaults">New sequence…</button>`
       + `<button type="button" class="tool" data-act="recipe-import" title="A sequence file (.json): checked, then saved as yours">Import a sequence…</button>`
       + (st.recipeFolder ? `<button type="button" class="tool" data-act="recipe-folder" title="${esc(st.recipeFolder)}">Show the folder</button>` : '') + `</div>`
       + `<div style="padding: 4px 14px 14px">${unread}${group('Yours', all.filter((r) => r.kind === 'user'))}${group('Built in', all.filter((r) => r.kind === 'builtin'))}${group('To come', all.filter((r) => r.kind === 'planned'))}</div></section>`;

@@ -1137,7 +1137,7 @@ def _verdict_lines(v, rows) -> List[str]:
         if cv.get("ungraded"):
             # a step inside the curve's span with no THD+N figure: named, as the window and the report name it
             from . import words as W
-            word += f"{';' if ':' in word else ':'} not graded at {', '.join(W.hz(h) for h in cv['ungraded'])} (no THD+N reading there)"
+            word += f"{';' if ':' in word else ':'} not judged at {', '.join(W.hz(h) for h in cv['ungraded'])} (no THD+N reading there)"
         out.append(f"limit curve {cv.get('name') or ''}: {word}".replace("curve :", "curve:"))
     for x in unread:
         why = "no reading of that name in this run" if x.get("reading") not in names else "not read on the channels graded"

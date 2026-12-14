@@ -82,14 +82,14 @@ def test_a_stale_point_is_retaken_and_a_silent_one_left_out_of_the_frequency_swe
         assert max(abs(st[c]["gain"]) for st in r["steps"]) < 0.05
         assert r["channels"][c]["gainMin"] > -0.05 and r["channels"][c]["worstThdn"] < -90
     # the summary, the checks (the run suspect for it), and the readings say it
-    assert r["summary"].endswith("· 1 point left out (5.02 kHz), not graded")
+    assert r["summary"].endswith("· 1 point left out (5.02 kHz), not judged")
     texts = [ch["text"] for ch in r["checks"]]
     assert any(t.startswith("1 point left out of the curve") and "no tone at 5.02 kHz" in t for t in texts)
     assert any(t.startswith("1 point retaken: 2 kHz.") for t in texts)
     assert any(f["code"] == "missing" for f in E.run_flags("tvf", r))
     rows = readings_rows("tvf", r)
     assert ["Retaken and left out", "1 point retaken, 1 left out", ""] in rows
-    assert ["  retaken", "2 kHz", ""] in rows and ["  left out, not graded", "5.02 kHz", ""] in rows
+    assert ["  retaken", "2 kHz", ""] in rows and ["  left out, not judged", "5.02 kHz", ""] in rows
     assert E.proof_line(r) == "1 point retaken: 2 kHz · 1 point left out: 5.02 kHz"
     # graded on the points that are there
     v = E.verdict("tvf", r, {"tvf": -60.0})
@@ -126,7 +126,7 @@ def test_a_level_sweep_retakes_a_silent_level_and_proves_only_that_the_tone_is_h
     fake.spoil = [{"hz": 1000.0, "dbv": -10.0, "faults": ["silent", "silent"]}]
     r = E.ANALYSE["tvl"](E.ACQUIRE["tvl"](E.Ctx(qa, s)), s)
     assert [m["dbv"] for m in r["missing"]] == [-10.0] and len(r["steps"]) == 8
-    assert r["summary"].endswith("· 1 point left out (−10 dBV), not graded")
+    assert r["summary"].endswith("· 1 point left out (−10 dBV), not judged")
     assert E.proof_line(r, "dBV") == "1 point left out: −10 dBV"
 
 
@@ -266,7 +266,7 @@ def test_imd_against_frequency_retakes_a_step_whose_upper_tone_was_the_one_befor
     fake.spoil = [{"hz": 4000.0, "faults": ["stale", "stale"]}]
     r = I.analyse(I.acquire(E.Ctx(qa, s)), s)
     assert [round(m["f"] / 1000) for m in r["missing"]] == [4] and "no tone at 4 kHz" in r["missing"][0]["why"]
-    assert [round(st["f"] / 1000) for st in r["steps"]] == [1, 2, 8, 16] and r["summary"].endswith("· 1 point left out (4 kHz), not graded")
+    assert [round(st["f"] / 1000) for st in r["steps"]] == [1, 2, 8, 16] and r["summary"].endswith("· 1 point left out (4 kHz), not judged")
 
 
 def test_every_point_left_out_fails_the_run_with_the_reason():
@@ -479,9 +479,9 @@ def test_a_level_left_out_under_an_output_drive_shifts_no_other_step_s_target_an
     assert len(r["steps"]) == 7 and all(st["target"] == pytest.approx(st["dbv"], abs=0.01) for st in r["steps"])
     assert all(st["target"] == pytest.approx(st["dbv"], abs=0.01) for st in raw.meta["steps"])
     # set at the output, a level is named as the page's axis reads it, in volts
-    assert r["summary"].endswith("· 1 point left out (39.8 mV), not graded")
+    assert r["summary"].endswith("· 1 point left out (39.8 mV), not judged")
     assert E.proof_line(r, "dBV") == "1 point left out: 39.8 mV"
-    assert ["  left out, not graded", "39.8 mV", ""] in readings_rows("tvl", r)
+    assert ["  left out, not judged", "39.8 mV", ""] in readings_rows("tvl", r)
     warn = next(ch["text"] for ch in r["checks"] if ch["text"].startswith("1 point left out of the curve"))
     assert "(39.8 mV: IN L: no tone at 1 kHz" in warn and "give it more Dwell, or Settling" in warn and "a gate or an auto-mute" in warn
 
@@ -510,7 +510,7 @@ def test_crosstalk_says_which_way_a_point_was_retaken_or_left_out():
     r = X.analyse(X.acquire(E.Ctx(qa, s)), s)
     where = W.hz(r["missing"][0]["f"])
     assert r["retakenDriven"] == ["R"] and r["missing"][0]["driven"] == "L"
-    assert r["summary"].endswith(f"· 1 point left out ({where} L→R), not graded")
+    assert r["summary"].endswith(f"· 1 point left out ({where} L→R), not judged")
     assert E.proof_line(r) == f"1 point retaken: {where} R→L · 1 point left out: {where} L→R"
     assert ["  retaken", f"{where} R→L", ""] in readings_rows("xtalk", r)
     assert any(ch["text"].startswith("1 point left out of the curve") and f"(L→R: no tone at {where}" in ch["text"] for ch in r["checks"])

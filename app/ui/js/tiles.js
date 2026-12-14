@@ -153,7 +153,7 @@
   // Which tiles show is the window's own choice, page by page: a hidden tile isn't drawn, except while choosing.
   let tileEdit = false, tileOff = {}, tileSeen = {}, tileShown = 0;
   // a limit set and no channel graded (IMD, Crosstalk: each one's range straddles it): the words, said on the tile the
-  // verdict would stand on (the one given opts.verdict) as "Not graded"; '' where there is a verdict or no limit
+  // verdict would stand on (the one given opts.verdict) as "Not judged"; '' where there is a verdict or no limit
   let ungradedNow = '';
   const TILES_FIRST = 8;          // a page shows this many readings until asked for all of them: the graph stays in sight
   // (opts.info: the help topic behind the tile's (i) where it isn't the tile's own key)
@@ -182,7 +182,7 @@
     // the leakage message [design F4/F5 4] under the foot, with its (i): a flag on the readings above it, which stand
     // as read
     const leak = opts.leak && !clipDashed ? `<div class="tfoot tleak" data-leak="${esc(topic)}">${QA.keepUnits(esc(opts.leak))} ${QA.infoBtn('leak_limited', QA.about(LEAK_HEAD))}</div>` : '';
-    return `<div class="tile${failed ? ' fail' : ''}${off ? ' off' : ''}" data-tile="${esc(topic)}"><div class="tile-head"><span>${QA.titleInfo(QA.present && QA.present.plain ? QA.present.plain(String(label)) : label, QA.infoBtn(opts.info || topic, QA.topicHover(opts.info || topic) || QA.about(label)))}</span><span class="grow"></span>${eye}${v ? `<span class="fv ${v.pass ? 'pass' : 'fail'}" title="Limit: ${esc(v.metric)} ${esc(String(v.limit))}${part ? esc(' · ' + part.why) : ''}">${v.pass ? 'PASS' : 'FAIL'}${part ? ' on ' + part.on : ''}</span>` : 'verdict' in opts && ungradedNow ? `<span class="fv ungraded" tabindex="0" data-tip="${esc(ungradedNow)}" aria-label="${esc('Not graded: ' + ungradedNow)}">Not graded</span>` : ''}</div>${rows.join('')}${foot ? `<div class="tfoot">${QA.keepUnits(esc(foot))}</div>` : ''}${leak}${opts.menus || ''}</div>`;
+    return `<div class="tile${failed ? ' fail' : ''}${off ? ' off' : ''}" data-tile="${esc(topic)}"><div class="tile-head"><span>${QA.titleInfo(QA.present && QA.present.plain ? QA.present.plain(String(label)) : label, QA.infoBtn(opts.info || topic, QA.topicHover(opts.info || topic) || QA.about(label)))}</span><span class="grow"></span>${eye}${v ? `<span class="fv ${v.pass ? 'pass' : 'fail'}" title="Limit: ${esc(v.metric)} ${esc(String(v.limit))}${part ? esc(' · ' + part.why) : ''}">${v.pass ? 'PASS' : 'FAIL'}${part ? ' on ' + part.on : ''}</span>` : 'verdict' in opts && ungradedNow ? `<span class="fv ungraded" tabindex="0" data-tip="${esc(ungradedNow)}" aria-label="${esc('Not judged: ' + ungradedNow)}">Not judged</span>` : ''}</div>${rows.join('')}${foot ? `<div class="tfoot">${QA.keepUnits(esc(foot))}</div>` : ''}${leak}${opts.menus || ''}</div>`;
   };
   // -- how a spectrum was read [design F4/F5 2, 4, 5]: the leakage message on the tile of each reading it flags,
   // the four costs of the window the readings were read through, the blocks' overlap and the averages in effect. The

@@ -323,9 +323,9 @@ def test_td_n_not_given_says_so_everywhere_in_a_single_run():
     for c in "LR":
         assert r["channels"][c]["imdNotGiven"] == "humOnTone"
         v, why = E.imd_judged(r, c, -70.0)
-        assert v is None and why == f"{c}: TD+N isn't given (a hum line on or beside a tone’s bin), so {c} is not graded."
+        assert v is None and why == f"{c}: TD+N isn't given (a hum line on or beside a tone’s bin), so {c} is not judged."
     assert "below the noise" not in r["summary"] and r["summary"].count("not given (a hum line on or beside a tone’s bin)") == 2
-    assert any("TD+N isn't given (a hum line on or beside a tone’s bin), so L is not graded." in ch["text"] for ch in r["checks"])
+    assert any("TD+N isn't given (a hum line on or beside a tone’s bin), so L is not judged." in ch["text"] for ch in r["checks"])
     rows = {row[0]: row[1:] for row in readings_rows("imd", r)}
     assert rows["TD+N"] == ["— (not given: a hum line on or beside a tone’s bin)"] * 2
 

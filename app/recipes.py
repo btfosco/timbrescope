@@ -685,7 +685,7 @@ def check(recipe: Any) -> dict:
                 if g == "dac" and k in DAC_NOT_IN_STEPS:
                     raise RecipeError(f"{where}: dac.{k} is the project's own, never a sequence's: "
                                       + ("the audio device is chosen on the DAC page, and left out of anything shared"
-                                         if k == "device" else "the formats a sequence repeats over are read from the DAC page "
+                                         if k == "device" else "Sequence formats is read from the DAC page "
                                          "as the run starts"), i, "settings")
                 if _holds_bound(v):
                     raise RecipeError(f"{where}: {g}.{k}: {BOUND_REFUSED}", i, "settings")

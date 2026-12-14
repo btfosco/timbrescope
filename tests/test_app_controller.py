@@ -940,7 +940,7 @@ def test_an_ask_that_undoes_the_step_before_is_shown_right_after_it_wherever_the
         assert asked == [(0, _reads("Short the inputs.", "noise")), (1, _reads("Connect the outputs again.", "maxout"))]
         start = next(t for t in log if t.startswith("Sequence started"))
         assert ("Step 2, Clipping, stays in the first round, right after step 1, whose change to the bench its instruction may "
-                "put back (in the creator, “The instruction undoes the step before” or “Once, after the last round” moves it "
+                "put back (in the sequence editor, “The instruction undoes the step before” or “Once, after the last round” moves it "
                 "after the rounds)") in start
         # ... and placed by its own series, it goes where that says (the ask with it, as the recipe has it)
         plan, _, _, _ = run("Unmarked, last", [short, dict(clip, series="last"), gain])

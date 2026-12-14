@@ -204,11 +204,11 @@ window.GUARD = async function (plan) {
       await click($('[data-act="trash-toggle"]'));
     },
     creator: async (got) => {
-      if (!$('[data-act="creator-open"]')) { got.missing.push('no way to the sequence creator'); return; }
+      if (!$('[data-act="creator-open"]')) { got.missing.push('no way to the sequence editor'); return; }
       await click($('[data-act="creator-open"]'));
-      if (!(await until(() => $('[data-act="creator-close"]'), 5000))) { got.missing.push('the sequence creator did not open'); return; }
+      if (!(await until(() => $('[data-act="creator-close"]'), 5000))) { got.missing.push('the sequence editor did not open'); return; }
       await frame(360);
-      gather(got); atSizes(got, 'the sequence creator');
+      gather(got); atSizes(got, 'the sequence editor');
       for (const b of $$('[data-act="creator-step-open"]').slice(0, 2)) { await click(b); gather(got); }
       await click($('[data-act="creator-close"]'));
     },

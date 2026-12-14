@@ -752,7 +752,7 @@ def _cell_grade(g: dict, margin_db: float) -> str:
     word = {"pass": "PASS", "marginal": "MARGINAL", "fail": "FAIL"}[g["grade"]]
     part = E.partly_graded({"pass": g["grade"] != "fail", "values": g.get("values"), "unsure": g.get("unsure")})
     if part:                                           # a pass on the graded channel alone (IMD, Crosstalk): never the run's
-        word += f" on {part[0]}, {' and '.join(part[1])} not graded"
+        word += f" on {part[0]}, {' and '.join(part[1])} not judged"
     if g["grade"] == "fail" and g.get("failed"):
         own_failed = g.get("byDb") is not None and g["byDb"] < 0
         return f"{word} ({'also ' if own_failed else ''}{', '.join(g['failed'])})"
@@ -1441,7 +1441,7 @@ def _limit_num(lim: float, unit: str) -> str:
 def _part_words(v: Optional[dict]) -> str:
     """After a PASS that covers some channels only (IMD, Crosstalk: engine.partly_graded): ' on L, R not graded'; else ''."""
     part = E.partly_graded(v)
-    return f" on {part[0]}, {' and '.join(part[1])} not graded" if part else ""
+    return f" on {part[0]}, {' and '.join(part[1])} not judged" if part else ""
 
 
 def _verdict_words(meas: str, v: dict, how: str = "limit") -> str:
@@ -1507,7 +1507,7 @@ def _grade_line(g: dict, head: Optional[str] = None, margin_db: float = MARGIN_D
     by = (('passes ' + by) if passes else by) + "".join(f"; also {x}" for x in near)
     # a step inside the limit curve's span with no THD+N figure was not graded: said, so a pass isn't read as covering it
     ug = g.get("curveUngraded") or []
-    skip = f" (limit curve not graded at {', '.join(W.hz(h) for h in ug)}: no THD+N reading there)" if ug else ""
+    skip = f" (limit curve not judged at {', '.join(W.hz(h) for h in ug)}: no THD+N reading there)" if ug else ""
     return W.minus(f"{g['runId']} · {what} · {own} · {word}{':' if by and not by.startswith(('by', 'passes by')) else ''} "
                    f"{by}").rstrip() + (f" ({'; '.join(why)})" if why else "") + more + skip + W.minus(
         "".join(f" ({g['unsure'][c]})" for c in part[1]) if part else "")

@@ -619,7 +619,7 @@ def test_an_input_nothing_came_back_on_reads_no_figure(shape):
         else:
             assert v["pass"] and set(v["values"]) == {"L"}
             # R played and read nothing: not graded, with the words, so the pass is L's only, never the run's
-            assert set(v["unsure"]) == {"R"} and "not graded" in v["unsure"]["R"] and E.partly_graded(v) == ("L", "R")
+            assert set(v["unsure"]) == {"R"} and "not judged" in v["unsure"]["R"] and E.partly_graded(v) == ("L", "R")
         assert "—" in r["summary"]
 
 

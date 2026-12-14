@@ -209,7 +209,7 @@ class Page:
         if rec.get("live"):
             parts.append("kept from live")
         if rec.get("sequence"):
-            parts.append(f"one of a sequence, {rec['sequence']}")
+            parts.append(f"one of a batch, {rec['sequence']}")
         return FG.signed_levels(" · ".join(_s(x) for x in parts if _s(x)), self.w.typed)
 
     # -- the parts of the first screen --------------------------------------------------------------------------------

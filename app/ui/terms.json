@@ -623,6 +623,11 @@
    "file": "app/present_sweeps.py",
    "text": "Level, first tone",
    "reason": "a stepped sweep's fundamental at its first tone, not Data logging's RMS level; a name not yet decided (part 4's found names)"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "(\"Sequence started: …\")",
+   "reason": "a test sequence's log line, which keeps its name; a script's job of several measurements is a batch (\"Batch started\")"
   }
  ],
  "terms": [
@@ -19199,7 +19204,19 @@
    ],
    "codes": [
     "maxout.rated"
-   ]
+   ],
+   "readings": {
+    "maxout": [
+     [
+      "  against the rated output",
+      "  re rated output"
+     ],
+     [
+      "  against the rated output's voltage ({v})",
+      "  re rated output's voltage ({v})"
+     ]
+    ]
+   }
   },
   {
    "name": "Mean of the repeats",
@@ -23263,14 +23280,58 @@
     "Not graded"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "p-161"
    ],
    "labelOnlyWas": [
     "Not graded"
    ],
-   "note": "the chip where a verdict would stand; not Limit checking disabled, a step's choice"
+   "note": "the chip where a verdict would stand; not Limit checking disabled, a step's choice",
+   "readings": {
+    "tvf": [
+     [
+      "  left out, not graded",
+      "  left out, not judged"
+     ]
+    ],
+    "tvl": [
+     [
+      "  left out, not graded",
+      "  left out, not judged"
+     ]
+    ],
+    "fr": [
+     [
+      "  left out, not graded",
+      "  left out, not judged"
+     ]
+    ],
+    "xtalk": [
+     [
+      "  left out, not graded",
+      "  left out, not judged"
+     ]
+    ],
+    "cmrr": [
+     [
+      "  left out, not graded",
+      "  left out, not judged"
+     ]
+    ],
+    "imd": [
+     [
+      "  left out, not graded",
+      "  left out, not judged"
+     ]
+    ],
+    "zout": [
+     [
+      "  left out, not graded",
+      "  left out, not judged"
+     ]
+    ]
+   }
   },
   {
    "name": "Batch",
@@ -23283,7 +23344,7 @@
     "Sequence 1 of 3"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "p-162"
    ],
@@ -23303,7 +23364,7 @@
     "Sequence creator"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "p-164"
    ],

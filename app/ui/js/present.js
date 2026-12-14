@@ -393,7 +393,7 @@
     // every tile said it)
     if (!(r && r.verdict) && r && r.ungraded && S.limits && S.limits.on && f.id === (p.gradeFigure || (g && g.figure))) {
       const why = ['L', 'R'].filter((c) => r.ungraded[c]).map((c) => r.ungraded[c]).join(' ');
-      return why ? `<span class="fv ungraded" tabindex="0" data-tip="${esc(why)}" aria-label="${esc('Not graded: ' + why)}">Not graded</span>` : '';
+      return why ? `<span class="fv ungraded" tabindex="0" data-tip="${esc(why)}" aria-label="${esc('Not judged: ' + why)}">Not judged</span>` : '';
     }
     if (!g || !g.inForce || !v || (g.figure !== f.id && (g.figures || []).indexOf(f.id) < 0) || !g.own) return '';
     const w = [g.own === 'fail' ? 'fail' : 'pass', P.gradeWord(null, p)];

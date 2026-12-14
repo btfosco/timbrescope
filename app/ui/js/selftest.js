@@ -210,7 +210,7 @@
     };
     // what the change summary counts against the recipe copied, its steps only (the copy's own name always differs)
     const stepChanges = (c) => { const fo = c.check && c.check.changes && c.check.changes.fromOriginal; return fo ? (fo.steps || []).reduce((n, e) => n + (e.change === 'changed' ? (e.fields || []).length : 1), 0) : null; };
-    def('the sequence creator from the welcome screen, no project open: a copy of a built-in sequence changed and saved', async () => {
+    def('the sequence editor from the welcome screen, no project open: a copy of a built-in sequence changed and saved', async () => {
       first = QA.S.server.project;
       await nav('session');
       await click('[data-act="project-close"]');
@@ -233,7 +233,7 @@
       await choose(sel, +fft.value === 65536 ? 32768 : 65536);
       await until('one change from the original, the field tagged Changed', () => QA.creator.checked() && stepChanges(QA.S.ui.creator) === 1 && $(sel) && $(sel).closest('.row').querySelector('.tag.run'));
       const cut = QA.unreadable();                                    // the creator open, with a step's panels: nothing cut off
-      if (cut.length) throw new Error('the creator, not readable: ' + cut.slice(0, 4).join(' · '));
+      if (cut.length) throw new Error('the sequence editor, not readable: ' + cut.slice(0, 4).join(' · '));
       // the steps' names at another level, as the app words them
       if (lv && lv.choices.some((x) => x.id === '0.5v')) {
         await choose('#creator select[data-creator="pick"][data-l="level"]', '0.5v');
@@ -278,7 +278,7 @@
       await until('the creator closed, nothing saved', () => !QA.S.ui.creator && $('#creator.hidden') && !mineNamed(canned.name));
       return '“' + canned.name + '” refused';
     });
-    def('export a sequence to a file and import it again: its name is taken, so the creator asks', async () => {
+    def('export a sequence to a file and import it again: its name is taken, so the sequence editor asks', async () => {
       const mine = mineNamed('Self-test line stage'), path = DATA() + '/selftest-recipe.json';
       const out = await QA.exportRecipe(mine.id, path);              // the API's way, no native dialog (as the runs' export)
       if (!out || !(out.bytes > 0)) throw new Error('the export: ' + JSON.stringify(out));
@@ -286,7 +286,7 @@
       if (!r || r.asked !== 'recipe_exists') throw new Error('the import: ' + JSON.stringify(r));
       await until('the creator on the file, asking', () => QA.S.ui.creator && QA.S.ui.creator.mode === 'import' && $('#creator .cr-ask [data-act="creator-overwrite"]'));
       const cut = QA.unreadable();
-      if (cut.length) throw new Error('the creator, asking, not readable: ' + cut.slice(0, 4).join(' · '));
+      if (cut.length) throw new Error('the sequence editor, asking, not readable: ' + cut.slice(0, 4).join(' · '));
       await click('#creator .cr-ask [data-act="creator-rename"]');
       await type('#crName', 'Self-test imported');
       await save();
@@ -1655,7 +1655,7 @@
       await until('the copy gone', () => !(QA.S.server.recipes || []).some((r) => r.id === mine.id));
       await QA.set('session', 'dut', was.dut);
       if (was.dut === 'device') { await QA.set('session', 'device', was.device); await QA.set('session', 'load', was.load); }
-      return 'Check the analyzer: 4 of 4 pass · a copy changed in the sequence creator asked, noted “42” and ran';
+      return 'Check the analyzer: 4 of 4 pass · a copy changed in the sequence editor asked, noted “42” and ran';
     });
     def('the bench’s parts: a load with its rating kept, chosen, and a level beyond it refused', async () => {
       const was = { dut: QA.settings().session.dut, device: QA.settings().session.device, load: QA.settings().session.load, watts: QA.settings().session.loadWatts };
@@ -2824,10 +2824,10 @@
       files: { setup: ['a project, the demo, the hookup, a noise reading, then Level & distortion at the sequence’s FFT size on show',
                        async () => { await bench(); await made('noise'); await settings({ thd: { fft: 32768 } }); await made('thd'); }], steps: [
         'save a copy, close, open again from the recent list',
-        'the sequence creator from the welcome screen, no project open: a copy of a built-in sequence changed and saved',
+        'the sequence editor from the welcome screen, no project open: a copy of a built-in sequence changed and saved',
         'the overwrite prompt: change the name, or overwrite it',
         'a built-in sequence’s name refused: read-only, change the name',
-        'export a sequence to a file and import it again: its name is taken, so the creator asks',
+        'export a sequence to a file and import it again: its name is taken, so the sequence editor asks',
         'a level chosen on the Test sequences page: the steps’ names follow it, and the project keeps it',
         'the self-test’s sequences deleted: the lists no longer have them',
         'the analyzer’s own figures from the welcome screen: the card, the sheet, a choice at the prompt, the ending and its readout',

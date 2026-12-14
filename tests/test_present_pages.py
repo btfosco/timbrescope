@@ -357,7 +357,7 @@ def test_the_producers_still_write_the_words_their_checks_are_read_by():
                       "Lines stand at", "The bins are", "a hum line lies almost on a bin of its own", "couldn't be taken out",
                       "TD+N isn't given at", "notch holds a", "hum there can't be told from distortion",
                       "the notches hold hum on", "is read from {fr}", "isn't read for this pair", "none of the signal played is on this input",
-                      "is not graded.", "the input overloaded on its", "dB stop, at step", "The sweep ends short of the target"],
+                      "is not judged.", "the input overloaded on its", "dB stop, at step", "The sweep ends short of the target"],
               "trend": ["The input clipped in", "Stopped early, ", "Stopped while it waited for the next reading"]}
     for m, ps in probes.items():
         for p_ in ps:

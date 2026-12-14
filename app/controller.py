@@ -3468,7 +3468,7 @@ class Controller:
             job.hookup_key = self._hookup_key() if self.hookup is not None else None
             self.job, self.jobs[job.id] = job, job
             self._clear_for_new_run(job.id)
-            self._log("job", f"{'Sequence' if kind == 'sequence' else 'Repeat' if kind == 'repeat' else 'Run'} started: " + ", ".join(ST.TITLES[m] for m in ms), job=job.id)
+            self._log("job", f"{'Batch' if kind == 'sequence' else 'Repeat' if kind == 'repeat' else 'Run'} started: " + ", ".join(ST.TITLES[m] for m in ms), job=job.id)
             job.thread = threading.Thread(target=self._repeat_main if kind == "repeat" else self._job_main, args=(job,), name="qa403-app-job", daemon=True)
             job.thread.start()
             self._bump()
@@ -4425,7 +4425,7 @@ class Controller:
                                 + ("after the last round" if k in after else "in the first round")
                                 + ", and each other round refers that recording to its own level" for k in sorted(refer))
                       + "".join(f". Step {k + 1}, {recipe['steps'][k]['name']}, stays in the first round, right after step {k}, "
-                                "whose change to the bench its instruction may put back (in the creator, “The instruction undoes "
+                                "whose change to the bench its instruction may put back (in the sequence editor, “The instruction undoes "
                                 "the step before” or “Once, after the last round” moves it after the rounds)" for k in kept_first)
                       + (f". {job.series_note}" if job.series_note else "") if every else ""),
                       job=job.id, recipe=recipe["id"])

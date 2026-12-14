@@ -685,8 +685,8 @@ def test_a_curve_over_steps_that_all_read_a_dash_is_not_read_in_full_sweeps_10_b
     own = LM.grade("tvf", r, {"tvf": -50.0, "on": True}, {"curves": {"tvf": LM.check_curve("tvf", curve)}})
     assert own["own"] is True and own["pass"] is False and own["curve"]["pass"] is None
     g = RP.grade("tvf", own)
-    assert g["grade"] == "fail" and "not graded at 20 Hz, 25 Hz" in RP._grade_line(dict(g, runId="r1", measurement="tvf"))
-    assert CL._verdict_lines(own, [])[-1] == "limit curve Bass: not read in full: not graded at 20 Hz, 25 Hz (no THD+N reading there)"
+    assert g["grade"] == "fail" and "not judged at 20 Hz, 25 Hz" in RP._grade_line(dict(g, runId="r1", measurement="tvf"))
+    assert CL._verdict_lines(own, [])[-1] == "limit curve Bass: not read in full: not judged at 20 Hz, 25 Hz (no THD+N reading there)"
 
 
 def test_a_curve_with_a_step_inside_its_span_ungraded_is_not_passed_gate_b17_n3():
@@ -700,10 +700,10 @@ def test_a_curve_with_a_step_inside_its_span_ungraded_is_not_passed_gate_b17_n3(
     cv = v["curve"]
     assert cv["whole"] is True and cv["ungraded"] == [23.0] and cv["pass"] is None and v["pass"] is False
     assert all(ch["pass"] is None and ch["by"] >= 0 for ch in cv["channels"].values())
-    assert CL._verdict_lines(dict(v, limitsOn=True), [])[-1] == "limit curve Spec: not read in full: not graded at 23 Hz (no THD+N reading there)"
+    assert CL._verdict_lines(dict(v, limitsOn=True), [])[-1] == "limit curve Spec: not read in full: not judged at 23 Hz (no THD+N reading there)"
     line = RP._grade_line(dict(RP.grade("tvf", v), runId="r1", measurement="tvf"))
     # the run reached both ends: no 'covered' span (that is for a run short of an end), the step named instead
-    assert "FAIL: the limit curve, not read in full" in line and "covered" not in line and line.endswith("(limit curve not graded at 23 Hz: no THD+N reading there)")
+    assert "FAIL: the limit curve, not read in full" in line and "covered" not in line and line.endswith("(limit curve not judged at 23 Hz: no THD+N reading there)")
     # one channel a dash at a step, the other read there: that channel alone is not read in full, and so the curve
     res = {"channelsPlayed": "LR", "steps": [{"set": f, "f": f, "L": {"thdn": -70.0}, "R": {"thdn": None if f == 20.0 else -70.0}}
                                              for f in (20.0, 25.0, 1000.0, 20000.0)]}

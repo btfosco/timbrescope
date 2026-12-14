@@ -97,9 +97,9 @@ def test_a_limit_curve_s_ungraded_steps_are_named_on_the_grade_line_sweeps2_12()
                                       "covered": {"from": 23.44, "to": 20000.0}}}}}
     g = RP.grade("tvf", v)
     assert g["curveUngraded"] == [20.0]
-    assert RP._grade_line(dict(g, runId="r0001", measurement="tvf")).endswith("(limit curve not graded at 20 Hz: no THD+N reading there)")
+    assert RP._grade_line(dict(g, runId="r0001", measurement="tvf")).endswith("(limit curve not judged at 20 Hz: no THD+N reading there)")
     v["curve"]["ungraded"] = []
-    assert "not graded" not in RP._grade_line(dict(RP.grade("tvf", v), runId="r0001", measurement="tvf"))
+    assert "not judged" not in RP._grade_line(dict(RP.grade("tvf", v), runId="r0001", measurement="tvf"))
 
 def test_marginal_has_a_floor_and_a_step_may_grade_pass_or_fail_only():
     """R8: a ± tolerance tighter than 0.2 dB has no marginal band (three quarters of ±0.1 dB is inside the analyzer's own

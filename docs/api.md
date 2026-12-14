@@ -1250,7 +1250,7 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   words come first, above them, in their order (`caution`). A cable swap is a step of its own: `bench` on a step that
   also sets the wiring (`settings.path`) or a load is refused (400 `bad_recipe`, `field` `bench`, "a cable swap is a step
   of its own: put the wiring or load change in the step before it"). Anything else, or one on a step without an `ask`, is refused (400 `bad_recipe`, `field`
-  `bench`). The built-in DAC AES17 sequence marks its cable swap and the swap back. The sequence creator offers it under the
+  `bench`). The built-in DAC AES17 sequence marks its cable swap and the swap back. The sequence editor offers it under the
   instruction, and clearing the instruction clears it. An ask before a Noise & hum step whose input is shorted or
   terminated draws that reading's wiring, and one that undoes such a step draws the hookup again.
 - `ask`: a line shown before the step (the job waits): for a change at the bench only (a cable swap, shorting plugs,
@@ -1454,7 +1454,7 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   beside `every`, never with it: a file with both is refused (400 `bad_recipe`, `field` `everyFormat`), and a run of
   such a sequence sent `every` (or with the card's tick on) while the list holds formats is refused with 400 `bad_level`.
   A sequence can ask for this itself: `every` in its file, a level's name
-  (the creator's and the card's "Run at all 3 levels in “<the level's name>”"; `true` isn't taken in a file); a run that leaves `every` out then goes through that level's entries,
+  (the sequence editor's and the card's "Run at all 3 levels in “<the level's name>”"; `true` isn't taken in a file); a run that leaves `every` out then goes through that level's entries,
   `every: false` runs once at the pick, and the card starts with its tick on.
   The job's `results` have one row per step run, every round's: `{step, name, measurement, runId, summary, verdict,
   load, answers, graded, limitsOff?, cancelled?, referred?}` (`graded`: false for a step the sequence doesn't grade, `limit: false`;
@@ -2577,7 +2577,7 @@ today's name. A run saved earlier is shown under the new names; its record is no
   the reading is, what it is mostly made of, whether it is the analyzer's own) and the figures usual for that kind of
   reading: a yardstick, not a verdict. `ungraded {L, R}` is there only where limits are on, the measurement has a limit,
   and no channel could be graded against it (IMD, Crosstalk: each one's range straddles the limit, so `verdict` is null):
-  the words for each channel; the window says "Not graded" where the verdict would stand, the words in its title.
+  the words for each channel; the window says "Not judged" where the verdict would stand, the words in its title.
 - Level & distortion (`thd`), from either source, also carries how its page shows the run: `analysis` is `"as
   measured"` (the run's stored results and grade, never recalculated: the default for every run put on show) or
   `"analysed again"` (under today's analysis settings: so after an analysis setting is changed, or when asked; see
@@ -3795,7 +3795,7 @@ channel is not graded: the verdict's `unsure {L, R}` gives the words and, with l
 failed a flat leak 5 dB under the limit in 40 runs of 40). A bound passed has `upperBound` true for that channel: the report's grade line prints it
 with "<" in whole dB rounded up, and the margin "by at least". A pass with a channel not graded covers the graded channel alone: the tile's chip,
 the run's card, the graph's header, the navigator, the readings command and the report's grade line say "PASS on R" (the series cell, the report's run
-lines and its runs-together page "PASS on R, L not graded"), with the words of `unsure`; the readings command prints the bound with "<" too,
+lines and its runs-together page "PASS on R, L not judged"), with the words of `unsure`; the readings command prints the bound with "<" too,
 and the words for the channel not graded on a line of their own. With both channels not graded there is no verdict, and the results' `ungraded`
 gives the words (see `GET /results/{m}`); the series table's figure is
 then every channel's reading, the not-graded one's too ("< -124 dB", never the graded channel's "< -131 dB" alone); a figure that is `worstAtLeast`
@@ -4583,11 +4583,11 @@ most as `wf.standard` quotes it (`wf`), none for the others. A Level & distortio
 (`overloaded` true) has no verdict (`null`, never a pass, a sequence step on it neither passed nor failed) and no limit on
 its readings is read (`state` `not read`): its figures are the analyzer's clipped input, not the device's. A played
 channel that read nothing (`noSignal` true on it: an input not connected) is not graded: `unsure {L, R}` gives the words
-("R: nothing came back on it, so R is not graded."), and a pass on the other channel is that channel's only ("PASS on L",
+("R: nothing came back on it, so R is not judged."), and a pass on the other channel is that channel's only ("PASS on L",
 as for an IMD or Crosstalk channel not graded); with none read, there is no verdict. An IMD sweep goes by
 its steps: a channel with none of the signal on it at some steps only (`noSignalSteps`) fails where the steps read are
 already over the limit (its value then in `lowerBound`), and is otherwise not graded ("R: none of the signal played was
-on this input at 1 of 5 steps, so the sweep's worst isn't known and R is not graded."), never passed on the steps read
+on this input at 1 of 5 steps, so the sweep's worst isn't known and R is not judged."), never passed on the steps read
 alone; "nothing came back" is said only where no step read. Verdicts are always worked out (but for a sequence step that leaves its limit to the project
 while `limits.on` was false when the run started: it has none), and each carries `limitsOn`: whether `limits.on` was true when it was
 graded. The window shows a verdict on the graph's head and the tiles while `limits.on` is true, and the runs list, the
@@ -4666,7 +4666,7 @@ Each measurement has one limit of its own (`settings.limits`). A project can hol
   bin-centred, is held to the curve at 20 Hz); `ungraded` (a stepped sweep's curve, each channel and the curve as a
   whole) the set frequencies inside the curve's span whose THD+N is a dash (too few FFT bins up, or nothing read):
   not graded, so the channel and the curve are not read in full (`pass` null) and the window, the graph's head, a
-  report and the CLI's verdict lines name them (`not graded at 20 Hz: no THD+N reading there`); a channel whose every
+  report and the CLI's verdict lines name them (`not judged at 20 Hz: no THD+N reading there`); a channel whose every
   step inside the span is a dash is listed with `points` 0 and `by`, `at` and `covered` null, so a curve set over steps
   that all read a dash is not read in full rather than left out of the verdict; `whole` true when the run's points graded against the curve reach both of its ends, to within the run's
   own point spacing there, at least a sixth of an octave and at most a third, so a third-octave sweep from 25 Hz reaches

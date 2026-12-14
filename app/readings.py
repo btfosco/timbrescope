@@ -1211,7 +1211,7 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
         if again:
             rows.append(["  retaken", W.where(again, unit, 8), ""])
         if out:
-            rows.append(["  left out, not graded", W.where(out, unit, 8), ""])
+            rows.append(["  left out, not judged", W.where(out, unit, 8), ""])
     if m in ("thd", "noise"):
         _window_figure_rows(rows, r, ch)
     if m == "fr" and any((ch.get(c) or {}).get("effectiveAverages") is not None for c in "LR"):
