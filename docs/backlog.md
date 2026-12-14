@@ -282,6 +282,16 @@ and feedback are queued in issue #6.
     - [ ] Noise & hum's card Noise spectral density at 1 kHz takes two lines for its name at 1280: the graph 15
           points lower in the first screen (measured, tests/test_layout_1280_browser.py)
     - [ ] words a run kept before 0.26.0 keep "not graded" (a sweep's summary, a verdict's reasons), shown as kept
+    - [ ] the limits editor writes every stored rule back under today's row name when any one rule is changed
+          (main.js 1269, 1973): an untouched rule's stored name is rewritten
+    - [ ] a sub-row cannot be addressed by a limit rule (its leading spaces are stripped when kept), and Maximum
+          output gives the row "re rated output" twice, for the steady and the burst result
+    - [ ] an IMD sweep's sentence "… and R is not judged." is not recognised as the not-judged check in either
+          spelling (dac/names.py expects "so R"): it shows as a note kept with the run
+    - [ ] a converter's stored "Power-line products" stands beside the card Mains hum re maximum output level: one
+          thing under two names
+    - [ ] Noise & hum's card name on two lines: neither leaving out the card head's empty spacer (45 points of
+          plot, not 56) nor the card's side padding at 10 (45) puts it back on one line; the floor stays 33
   - Left from 0.25.0 (the names, part 3: settings, choices, panels, read-only rows, column heads):
     - [x] step 4 of the brief not built: the twelve results and words found in part 2 (the maximum output level,
           Maximum input level (DSD), a converter's Frequency response flatness, Noise spectral density at a spot
