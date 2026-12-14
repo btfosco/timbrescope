@@ -1333,7 +1333,7 @@
     const p = P.of(page);
     if (!p || p.source !== 'dac') return '';
     const on = P.view(page);
-    const btn = (v) => `<button type="button" data-act="present-view" data-v="${esc(v.id)}" class="${on === v.id ? 'on' : ''}" aria-pressed="${on === v.id}">${esc(v.name)}</button>`;
+    const btn = (v) => `<button type="button" data-act="present-view" data-v="${esc(v.id)}" class="${on === v.id ? 'on' : ''}" role="tab" aria-selected="${on === v.id}" aria-controls="plotBox">${esc(v.name)}</button>`;
     // (what the Graph setting lists, then the clock, in one row; the views rarely wanted folded under More, open while
     // one of them is on show, none lost)
     const all = p.views || [], more = all.filter((v) => v.more), main = all.filter((v) => !v.more);
@@ -1342,7 +1342,7 @@
     const clock = main.filter((v) => v.id === 'clock'), rest = main.filter((v) => v.id !== 'clock');
     const n = rest.length + clock.length + (more.length ? 1 : 0) + (open ? more.length : 0);
     // (one row that scrolls where they are few; where many, they wrap to a second line in sight)
-    return `<div class="seg${n > 6 ? '' : ' seg-row'}" role="group" aria-label="Graph">${rest.map(btn).join('')}${fold}${clock.map(btn).join('')}</div>`;
+    return `<div class="seg${n > 6 ? '' : ' seg-row'}" role="tablist" aria-label="Graph">${rest.map(btn).join('')}${fold}${clock.map(btn).join('')}</div>`;
   };
 
   // -- Switching transients and Wow & flutter on a DAC project: they listen, and are read there; what each does there,

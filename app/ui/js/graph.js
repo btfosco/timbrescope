@@ -2629,10 +2629,10 @@
     let views = '';
     const gres = res && QA.isGeneric(res) ? res : null;
     // (a view a setting holds, shown by the list of names' name for it; its stored value unchanged)
-    const seg = (key, opts) => `<div class="seg" role="group" aria-label="Graph">${opts.map((o) => `<button type="button" data-set="${page}.${key}" data-v="${esc(o)}" class="${S[key] === o ? 'on' : ''}" aria-pressed="${S[key] === o}">${esc(QA.termChoice(page, key, o))}</button>`).join('')}</div>`;
+    const seg = (key, opts) => `<div class="seg" role="tablist" aria-label="Graph">${opts.map((o) => `<button type="button" data-set="${page}.${key}" data-v="${esc(o)}" class="${S[key] === o ? 'on' : ''}" role="tab" aria-selected="${S[key] === o}" aria-controls="plotBox">${esc(QA.termChoice(page, key, o))}</button>`).join('')}</div>`;
     // a DAC's generic result: its own views, whatever the page's setting offers
     if (gres && QA.present && QA.present.dac(page)) views = QA.present.viewSeg(page);
-    else if (gres) { const on = dacViewOf(page, gres, S); views = dacViews(gres).length ? `<div class="seg" role="group" aria-label="Graph">${dacViews(gres).map((k) => `<button type="button" data-act="dac-view" data-v="${esc(k)}" class="${on === k ? 'on' : ''}" aria-pressed="${on === k}">${esc(gres.graph.views[k].title || k)}</button>`).join('')}</div>` : ''; }
+    else if (gres) { const on = dacViewOf(page, gres, S); views = dacViews(gres).length ? `<div class="seg" role="tablist" aria-label="Graph">${dacViews(gres).map((k) => `<button type="button" data-act="dac-view" data-v="${esc(k)}" class="${on === k ? 'on' : ''}" role="tab" aria-selected="${on === k}" aria-controls="plotBox">${esc(gres.graph.views[k].title || k)}</button>`).join('')}</div>` : ''; }
     else if (QA.isThd(page)) views = seg('view', ['Spectrum', 'Bands', 'Waveform', 'Residual', 'X–Y', 'Transfer', 'Envelope', 'Spectrogram'].concat(page === 'gen' && (res ? !!res.recovery : QA.settings().gen.signal === 'Burst' && QA.settings().gen.down !== 'Silent') ? ['Recovery'] : []));
     else if (page === 'noise') views = seg('view', ['Spectrum', 'Bands', 'Waveform', 'Hum', 'Spectrogram', 'Envelope']);
     else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Bode', 'Group delay', 'Phase delay', 'Impulse', 'Step', 'Waterfall', 'Burst decay', 'Harmonics', 'Nyquist', 'Nichols'].concat(frCoh(res, S) ? ['Coherence'] : []));
@@ -2706,11 +2706,11 @@
       + `<button type="button" class="small-btn" data-act="listen-save" title="Write what’s left (the residual) to a WAV file in the project’s recordings folder">Residual as WAV</button>` : '';
     // the graph's actions together, never one of them alone on the summary's line (at 1280 wide the last dropped onto it)
     legend.push(zoomBtns + peakBtn + `<span class="grow"></span><span class="graph-acts">` + recBtn + stretchBtn + listenBtn + axesBtn + noteBtn + pngBtn + wavBtn + '</span>');
-    return QA.badge(6, 'top: -9px; left: -9px') + `<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%"><h2 class="hd"><b class="graph-title" style="font-size: 14px">${esc(M ? M.title : QA.measuring(page) ? 'Measuring' : 'Graph')}</b></h2>${QA.infoBtn(M ? plotTopic(page, M) : 'readings', 'About this graph')}<span class="sub">${QA.keepUnits(esc(M ? M.hint : ''))}</span><span class="grow"></span>${liveTag}${M && M.growing ? '<span class="verdict" style="background: var(--accent-weak); color: var(--accent)"><span class="dot live pulse" style="margin-right: 6px"></span>Measuring</span>' : verdict}${views}</div>`
+    return QA.badge(6, 'top: -9px; left: -9px') + `<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%"><h2 class="hd"><b class="graph-title" style="font-size: 14px">${esc(M ? M.title : QA.measuring(page) ? 'Measuring' : 'Graph')}</b></h2>${QA.infoBtn(M ? plotTopic(page, M) : 'readings', 'About this graph')}<span class="sub" id="graphHint">${QA.keepUnits(esc(M ? M.hint : ''))}</span><span class="grow"></span>${liveTag}${M && M.growing ? '<span class="verdict" style="background: var(--accent-weak); color: var(--accent)"><span class="dot live pulse" style="margin-right: 6px"></span>Measuring</span>' : verdict}${views}</div>`
       + (QA.present && QA.present.of(page) && !live ? QA.present.stimBar(page) : '')
       // (what counts and explains the traces: under the controls; from 1240 to 1439 wide under the plot instead, in
       // #plotCaption, where a legend's explanation belongs)
-      + `<div class="graph-tools" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%">${legend.join('')}${QA.band1280() ? '' : `<span class="sub" style="flex: 1 1 100%; color: var(--text-3)">${QA.keepUnits(esc(M ? M.chip || '' : ''))}</span>`}</div>` + axesRow;
+      + `<div class="graph-tools" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%">${legend.join('')}${QA.band1280() ? '' : `<span class="sub" id="graphChip" style="flex: 1 1 100%; color: var(--text-3)">${QA.keepUnits(esc(M ? M.chip || '' : ''))}</span>`}</div>` + axesRow;
   }
 
   // What a view needs that the run on show doesn't have
@@ -2828,6 +2828,15 @@
       const drawn = M && M.selection && QA.page() === page && M.selection.page === page && M.selection.runId === r.runId ? M.selection.overlays : [];
       return selectionOf(page, r, settings[page], drawn);
     },
+    // A graph's canvas, one picture to a screen reader: named by the graph's title, described by the lines the page
+    // writes under it (those of `ids` drawn and holding words); set only where they change
+    said(cv, name, ids) {
+      if (!cv) return;
+      const by = ids.filter((id) => { const e = document.getElementById(id); return e && !e.classList.contains('hidden') && e.textContent.trim(); }).join(' ');
+      if (cv.getAttribute('role') !== 'img') cv.setAttribute('role', 'img');
+      if (cv.getAttribute('aria-label') !== name) cv.setAttribute('aria-label', name);
+      if ((cv.getAttribute('aria-describedby') || '') !== by) { if (by) cv.setAttribute('aria-describedby', by); else cv.removeAttribute('aria-describedby'); }
+    },
     render(page, again) {
       const cv = document.getElementById('plot');
       const pb = document.getElementById('plotBox'), hpx = QA.plotHeight() + 'px';
@@ -2853,12 +2862,13 @@
         if (M && !M.growing && want && want !== 'None' && want !== settings[page].view) { try { M2 = model0(page, want, 'plot2'); } catch (e) { M2 = null; QA.report('graph', e); } }
         box2.classList.toggle('hidden', !M2);
         t2.classList.toggle('hidden', !M2);
-        if (M2) { t2.innerHTML = '<b>' + QA.esc(M2.title || want) + '</b> · ' + QA.esc(M2.hint || ''); draw(document.getElementById('plot2'), M2, true); }
+        if (M2) { t2.innerHTML = '<b>' + QA.esc(M2.title || want) + '</b> · ' + QA.esc(M2.hint || ''); draw(document.getElementById('plot2'), M2, true); QA.graph.said(document.getElementById('plot2'), M2.title || want, ['plot2Title']); }
       }
       QA.setHTML(document.getElementById('graphHead'), headHtml(page, M));
       const cap = document.getElementById('plotCaption'), capText = QA.band1280() && M && M.chip ? M.chip : '';
       cap.classList.toggle('hidden', !capText);
       QA.setHTML(cap, capText ? QA.keepUnits(QA.esc(capText)) : '');
+      QA.graph.said(cv, M ? M.title : QA.measuring(page) ? 'Measuring' : 'Graph', ['graphHint', 'graphChip', 'plotCaption', 'plotEmpty']);
       // (the plot's height reckoned again now the head and the line under it are laid out: where it differs, this same
       // draw is made again at it, once, so the height shown is never one draw late)
       if (!again && pb.style.height !== QA.plotHeight() + 'px') { lastKey = null; this.render(page, true); return; }

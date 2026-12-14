@@ -892,6 +892,21 @@
     el.classList.toggle('cue-d', down && el.scrollTop + el.clientHeight < el.scrollHeight - 1);
     return over || down;
   };
+  // A table the window draws as rows of a grid (.table-head, .table-row in a box): said as the table it is, named by
+  // its box, its head's cells the column headers. True where it is one.
+  const gridTable = (el) => {
+    const head = el.querySelector(':scope > .table-head');
+    if (!head) return false;
+    const set = (e, a, v) => { if (e.getAttribute(a) !== v) e.setAttribute(a, v); };
+    set(el, 'role', 'table');
+    if (el.dataset.name) set(el, 'aria-label', el.dataset.name);
+    Array.prototype.forEach.call(el.querySelectorAll('.table-head, .table-row'), (r) => {
+      if (r.closest('.table-scroll') !== el) return;
+      set(r, 'role', 'row');
+      Array.prototype.forEach.call(r.children, (c) => set(c, 'role', r.classList.contains('table-head') ? 'columnheader' : 'cell'));
+    });
+    return true;
+  };
   const cueOne = (el) => {
     if (el.style.getPropertyValue('--rowmin')) el.style.removeProperty('--rowmin');
     const sw = el.scrollWidth, cw = el.clientWidth;
@@ -899,8 +914,10 @@
     el.style.setProperty('--sbw', Math.max(0, el.offsetWidth - cw) + 'px');
     const scrolls = cues(el);
     if (el.hasAttribute && el.dataset) {
-      if (scrolls && !el.hasAttribute('tabindex')) { el.tabIndex = 0; el.dataset.tabbed = '1'; if (el.dataset.name) { el.setAttribute('role', 'group'); el.setAttribute('aria-label', el.dataset.name); } }
-      else if (!scrolls && el.dataset.tabbed) { el.removeAttribute('tabindex'); el.removeAttribute('role'); el.removeAttribute('aria-label'); delete el.dataset.tabbed; }
+      // (a table drawn as a grid's rows is the table itself, named so, scrolling or not: never a group besides)
+      const grid = gridTable(el);
+      if (scrolls && !el.hasAttribute('tabindex')) { el.tabIndex = 0; el.dataset.tabbed = '1'; if (el.dataset.name && !grid) { el.setAttribute('role', 'group'); el.setAttribute('aria-label', el.dataset.name); } }
+      else if (!scrolls && el.dataset.tabbed) { el.removeAttribute('tabindex'); if (!grid) { el.removeAttribute('role'); el.removeAttribute('aria-label'); } delete el.dataset.tabbed; }
     }
   };
   const scrollCues = () => { document.querySelectorAll('.table-scroll').forEach(cueOne); };
