@@ -624,9 +624,12 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   - a result's `name` in `present`: `Mains hum re maximum output level` and `Out-of-band noise re maximum output
     level`, `Maximum input level (DSD)` and `Maximum output level (DSD)`, a converter's stepped sweep's `Frequency
     response flatness` (its figure carries `short`, "re" and the frequency the run read the response against: "re 997
-    Hz" on PCM, a DSD run's own tone, "re 1 kHz"; only where every channel has its reading, so a channel without one
-    keeps its own reason), Noise & hum's `Noise spectral density at 100 Hz`, `… at 1 kHz` (`…, input-referred` with a
-    probe or preamp gain), `… at 10 kHz` and Level & distortion's `Noise spectral density at 1 kHz`, Data logging's
+    Hz" on PCM, a PCM run that kept no note of it included, a DSD run's own tone, "re 1 kHz"; only where every channel
+    has its reading, so a channel without one keeps its own reason; its Detail row `Against` names the same
+    frequency, "the reference tone, not read" only where the run says it could not read it, and a DSD run that says
+    nothing of it has neither line nor row; a channel whose reference tone was not read says so in words), Noise &
+    hum's `Noise spectral density at 100 Hz`, `… at 1 kHz` (`…, input-referred` with a probe or preamp gain),
+    `… at 10 kHz` and Level & distortion's `Noise spectral density at 1 kHz`, Data logging's
     `RMS level, mean` and its nine other statistics, `Level (equivalent sine)` (IMD), `Peak-to-peak level` (Square &
     triangle response), `Lower ±1 dB point` and `Upper ±1 dB point` (Frequency response), `Repeatability` (a
     converter's repeat card), `Maximum output re rated output` or `… re rated 20 V` (Maximum output); the DAC check
@@ -634,19 +637,27 @@ while one runs, and the quarter of an hour counts from when a try can first be m
     level`; the Guide's titles of those cards, and of Frequency response's flatness card (`Frequency response
     flatness`) and the Signal generator's distortion card (`THD, THD+N and SNR`);
   - the row names of `GET /results/{m}/readings`, of the CSV's readings block and of runs side by side: `RMS level,
-    first`, `… last`, `… lowest`, `… highest`, `… span`, `… largest jump` (Data logging), `Level (equivalent sine)`,
-    `Peak-to-peak level`, `Lower ±1 dB point`, `Upper ±1 dB point`, `Noise spectral density at 1 kHz, tone on`, the
+    first`, `… last`, `… lowest`, `… highest`, `… highest less lowest` (was `Level, span`), `… largest jump` (Data
+    logging), `Level (equivalent sine)`, `Peak-to-peak level`, `Lower ±1 dB point`, `Upper ±1 dB point`,
+    `Noise spectral density at 1 kHz, tone on`, the
     sub-rows `  re rated output` (`  re rated output's voltage (…)`) and `  left out, not judged`; a converter's rows
-    as the window names them (`Maximum input level (DSD)`, `Noise spectral density, …`, `Repeatability`). A limit
-    rule kept or sent under a row's 0.25.0 name is read as today's row, and `verdict.more[].reading` gives today's
-    name. A sub-row (its name begins with spaces) cannot be addressed by a rule, as before (a rule's name is stripped
-    when kept): the list's aliases for the two sub-rows only keep their CSV key;
+    as the window names them (`Maximum input level (DSD)`, `Noise spectral density, …`; a repeated THD+N reading's
+    row stays `THD+N, highest less lowest`, the card over it alone being `Repeatability`). A limit rule kept or sent
+    under a row's 0.25.0 name is read as today's row, and a run graded now gives today's name in
+    `verdict.more[].reading`; a run kept by an earlier version keeps the name it stored there (`Level, first` in
+    `GET /runs/{id}`) while its results give today's (`RMS level, first`). A sub-row (its name begins with spaces)
+    cannot be addressed by a rule, as before (a rule's name is stripped when kept): the list's aliases for the two
+    sub-rows only keep their CSV key;
   - a converter's stored words that name AES17's L2 read "the maximum output level", and a stored name "… re L2"
-    reads "… re maximum output level", where the program words them for a person: the window, the presentation, the
-    report and the CSV's readable text; `GET /results/{m}/readings` gives a converter's stored row names with the code
-    as before ("Power-line products re L2 (…)"). A person's own words are never read out so ("Tap L2", "L2.wav"):
-    the presentation's `typed` now holds every word of the run a person typed or named that holds a figure or a
-    bracket (a label typed for a reading by hand, a file played, a curve's, a sequence's and the project's names);
+    reads "… re maximum output level", where the window, the report and the CSV's readable text word them for a
+    person; `present.record` (a converter's Noise & hum's rows among them) and `GET /results/{m}/readings` keep the
+    stored words with the code as before ("Power-line products re L2 (…)"). A person's own words are never read out
+    so ("Tap L2", "L2.wav"): a word is held back where the reading-out would change it, and only whole. The
+    presentation's `typed` lists such words of the run that hold a figure or a bracket (its name and note, a label
+    typed for a reading by hand and the variable, a file played, a weighting file's, a curve's and a sequence's names,
+    the project's fields, each also with its first letter lower-cased); it is not a complete list: a route with no
+    settings at hand can leave out the project's, and the window collects more of its own (the runs list's names
+    and notes, the project as it stands);
   - where a limit could not judge a figure: the window's chip "Not judged", and the words the program writes:
     "PASS on R, L not judged", "so L is not judged." in `verdict.unsure`, `ungraded` and a run's warn check, "not
     judged at 20 Hz" for a limit curve (the window, the report and the command line's verdict lines), the IMD check's

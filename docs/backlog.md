@@ -290,6 +290,8 @@ and feedback are queued in issue #6.
           spelling (dac/names.py expects "so R"): it shows as a note kept with the run
     - [ ] a converter's stored "Power-line products" stands beside the card Mains hum re maximum output level: one
           thing under two names
+    - [ ] a word a person typed that is exactly "L2" (or "L1") leaves the program's own "re L2" on that page as
+          stored: rather the code left than a person's word rewritten
     - [ ] Noise & hum's card name on two lines: neither leaving out the card head's empty spacer (45 points of
           plot, not 56) nor the card's side padding at 10 (45) puts it back on one line; the floor stays 33
   - Left from 0.25.0 (the names, part 3: settings, choices, panels, read-only rows, column heads):
