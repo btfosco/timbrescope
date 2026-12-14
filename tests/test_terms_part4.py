@@ -138,3 +138,40 @@ def test_the_words_guard_finds_a_one_word_setting_after_and_or_the_in_a_message(
     from app import present_sweeps as PS
     src = Path(PS.__file__).read_text(encoding="utf-8")
     assert "and Measurement bandwidth." in src and "Widen Measurement bandwidth, at an Analyzer sample rate" in src
+
+
+def _tvf(note=None, drop=()):
+    r = _load("words_wc_tvf.json.gz")
+    res = copy.deepcopy(r["results"])
+    for p in res["dac"]["results"]:
+        rows = []
+        for x in p.get("readings") or []:
+            if str(x.get("key", "")).startswith("response:"):
+                if x.get("channel") in drop:
+                    continue
+                if note:
+                    x["notes"] = [note if "tone's level" in str(n) else n for n in x.get("notes") or []]
+            rows.append(x)
+        p["readings"] = rows
+    pres = PR.present("tvf", {"results": res, "runId": "r0001", "settings": r.get("settings"), "appVersion": r.get("appVersion")})
+    return next(f for f in pres["figures"] if f["id"] == "responseDeparture")
+
+
+@pytest.mark.parametrize("note,ref", [(None, "997 Hz"), ("against dsd:f:1000", "1 kHz"), ("against dsd:t20", "1 kHz"),
+                                      ("against dsd:f:1250", "1.25 kHz")])
+def test_a_converter_s_flatness_names_the_reference_its_run_read_against(note, ref):
+    """f-3: the line under the figure and its Detail give the frequency the run read the response against: 997 Hz on
+    PCM, a DSD run's own tone (dac.meas.dsd.s7_response: dsd:f:1000, else dsd:t20 at 1 kHz, else the nearest point)."""
+    f = _tvf(note)
+    assert f.get("short") == "re " + ref and f["said"]["reason"] == "re " + ref, (f.get("short"), f["said"])
+    assert f["detail"][0][1].startswith(ref + ","), f["detail"]
+
+
+@pytest.mark.parametrize("drop", [("R",), ("L", "R")])
+def test_a_channel_without_its_reading_keeps_its_own_reason_never_the_reference(drop):
+    f = _tvf(None, drop)
+    assert "short" not in f and "re 997 Hz" not in json.dumps(f["said"]), (f.get("short"), f["said"])
+    for c in drop:
+        assert "re 997 Hz" not in json.dumps(f["per"].get(c) or f["per"].get("LR") or {}), f["per"]
+    if drop == ("L", "R"):
+        assert f["detail"][0][1] == "the reference tone, not read", f["detail"]

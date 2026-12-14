@@ -1575,6 +1575,24 @@ def _pick(by: Dict[Tuple[float, Optional[float]], Dict[str, dict]], lv: Optional
     return _extreme(sorted(((x, rs[ch]) for (x, l), rs in by.items() if l == lv and ch in rs), key=lambda t: t[0]), fn)
 
 
+def response_ref(readings) -> Optional[str]:
+    """The frequency a converter's stepped response was read against, as its readings say: a PCM run's "dB re the 997 Hz
+    tone's level"; a DSD run's "against dsd:f:<hz>" (that tone), "against dsd:t20" (the 1 kHz reference tone), else
+    None (nothing read)."""
+    for r in readings:
+        for n in (r or {}).get("notes") or []:
+            n = str(n)
+            m = re.search(r"\bdB re the (\d+(?:\.\d+)? k?Hz) tone's level", n)
+            if m:
+                return m.group(1)
+            m = re.search(r"\bagainst dsd:f:(\d+(?:\.\d+)?)\b", n)
+            if m:
+                return _hz(float(m.group(1)))
+            if re.search(r"\bagainst dsd:t\d+\b", n):
+                return _hz(1000.0)                      # (a DSD tone at the reference level is played at 1 kHz: dac.meas.dsd.REF_HZ)
+    return None
+
+
 def _dac_tvf(res, by, levels, unverified, l1, tests) -> List[Dict[str, Any]]:
     figs = []
     resp = by.get("response") or {}
@@ -1592,9 +1610,13 @@ def _dac_tvf(res, by, levels, unverified, l1, tests) -> List[Dict[str, Any]]:
             cl["where"] = "at " + _hz(x)
             rows.append(x)
         per[c] = cl
-    # (Frequency response flatness, as the analogue page names it: its reference frequency in the line under the figure)
+    # (Frequency response flatness, as the analogue page names it: its reference frequency, as the run read it, in the
+    # line under the figure where every channel has its reading; a channel without one keeps its own reason there)
+    ref = response_ref(r for rs in resp.values() for r in rs.values())
+    read = bool(per) and all(_ok((per.get(c) or {}).get("value")) for c in ("L", "R") if c in per)
     figs.append(_figure("responseDeparture", "Frequency response flatness", per, True, 1, rows,
-                        detail=[["Against", "997 Hz, the tone every point is read against", ""]], short="re 997 Hz" if rows else ""))
+                        detail=[["Against", f"{ref}, the tone every point is read against" if ref else "the reference tone, not read", ""]],
+                        short=f"re {ref}" if ref and read and rows else ""))
     th = by.get("thdn") or {}
     lvs = sorted({lv for (x, lv) in th if lv is not None}, reverse=True)
     for i, lv in enumerate(lvs):
@@ -1858,7 +1880,7 @@ HELP = {"worstThdn": ("worst", "The highest THD+N of any step, and where it was 
         "near10k": ("xtalk", "Crosstalk each way at the step nearest 10 kHz."),
         "top": ("xtalk", "Crosstalk each way at the sweep's top frequency."),
         "worstFull": ("xtalk", "The most of one channel heard in the other, at full level."),
-        "responseDeparture": ("gainspread", "The response's largest departure from its level at 997 Hz."),
+        "responseDeparture": ("gainspread", "The response's largest departure from its level at the reference frequency."),
         "phaseBetween": ("phband", "The largest phase difference between the channels, and where."),
         "frequencies": ("steps", "How many frequencies the sweep read."),
         "topThdn": ("at0", "THD+N at the sweep's loudest level."),

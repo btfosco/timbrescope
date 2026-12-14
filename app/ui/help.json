@@ -3031,10 +3031,10 @@
    ]
   },
   "dac_sweep_response": {
-   "hover": "How far a DAC's output strays from its level at 997 Hz.",
+   "hover": "How far a DAC's output strays from the reference frequency's level.",
    "title": "A DAC's response across the band",
    "paras": [
-    "The DAC plays a tone at each frequency of the sweep, at one level; each is read against the tone at 997 Hz, the frequency every point of the response is set against. The card gives the largest departure, per channel, and where it is. A DAC's reconstruction filter shows as a droop near the top of the band; a slow roll-off filter droops further, and earlier."
+    "The DAC plays a tone at each frequency of the sweep, at one level; each is read against the tone at its reference frequency (997 Hz for PCM; for DSD 1 kHz, or the sweep's point nearest it), the frequency every point of the response is set against, given under the card's figure. The card gives the largest departure, per channel, and where it is. A DAC's reconstruction filter shows as a droop near the top of the band; a slow roll-off filter droops further, and earlier."
    ]
   },
   "dac_sweep_thdn": {
