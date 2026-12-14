@@ -116,3 +116,25 @@ def test_labels_typed_for_readings_by_hand_are_never_renamed(tmp_path):
     for lab in LABELS[:n]:
         assert lab in cells or any(c.startswith(lab) or lab in c for c in cells), lab
     assert not any(c in ("Peak-to-peak level", "Lower ±1 dB point") for c in cells)
+
+
+def test_the_words_guard_finds_a_one_word_setting_after_and_or_the_in_a_message():
+    """0.25.0's sweep notice named Measurement bandwidth by its former one-word name, "Band", after "and" and after
+    "the", where the guard did not look; it looks there now, before the message's punctuation, and not in prose. It
+    found six messages that said "between From and To" and a Guide paragraph's "and Slices", each put right."""
+    import terms_check as TC
+    from app import terms as TM
+    terms = TM.load()
+    if "Band" in TM.shown_names(terms):                 # (as the planted cases of tests/test_terms.py: Band as a retired label)
+        terms = dict(terms, terms=[e for e in terms["terms"] if TM.norm(e["name"]) != "Band"])
+    bad = TC.findings_retired([], [("app/x.py:1", "Harmonics outside the band: THD+N reads low. Raise Analyzer sample rate (Analyzer page) and Band."),
+                                   ("app/x.py:2", "Widen the Band, at an Analyzer sample rate that offers it."),
+                                   ("app/x.py:5", "no frequencies between From and To"),
+                                   ("app/x.py:6", "Waterfall span, Waterfall window length and Slices."),
+                                   ("app/x.py:3", "Band the tones by octave."), ("app/x.py:4", "the band and the weighting")], terms=terms)
+    for k in ("app/x.py:1", "app/x.py:2", "app/x.py:5", "app/x.py:6"):
+        assert any(k in b for b in bad), (k, bad)
+    assert not any("app/x.py:3" in b or "app/x.py:4" in b for b in bad), bad
+    from app import present_sweeps as PS
+    src = Path(PS.__file__).read_text(encoding="utf-8")
+    assert "and Measurement bandwidth." in src and "Widen Measurement bandwidth, at an Analyzer sample rate" in src

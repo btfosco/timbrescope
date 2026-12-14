@@ -373,12 +373,12 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     fs, n = qa.sample_rate, int(g["fft"])
     pts = E.distinct_bins(E.step_points({"start": g["start"], "stop": g["stop"], "pts": g["pts"], "spacing": "Log"}, "tvf"), fs, n)
     if not pts:
-        raise E.MeasureError("no frequencies between From and To")
+        raise E.MeasureError("no frequencies between Start frequency and Stop frequency")
     # a tone whose lobe meets a mains multiple's would read the device's own hum as leak: moved to the nearest bin clear
     # of every multiple (MAINS_CLEAR_BINS), or left out where no bin between its neighbours is
     pts, moved, dropped = E.off_mains(pts, fs, n, float(s["noise"]["mains"]), float(g["start"]), float(g["stop"]))
     if not pts:
-        raise E.MeasureError(f"Every tone between From and To lies within {E.MAINS_CLEAR_BINS} bins of a multiple of the mains at this "
+        raise E.MeasureError(f"Every tone between Start frequency and Stop frequency lies within {E.MAINS_CLEAR_BINS} bins of a multiple of the mains at this "
                              "FFT size, where the device's own hum would read as leak: choose a larger FFT.")
     lv = _levels(ctx)
     drive = lv["L"][0]

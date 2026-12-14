@@ -491,7 +491,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     top, top_why = top_reason(s)
     freqs = frequencies(g, fs)
     if not freqs:
-        raise E.MeasureError("no frequencies between From and To")
+        raise E.MeasureError("no frequencies between Start frequency and Stop frequency")
     reach = reach_hz(g, fs)
     blinds = {f: blind(f, reach) for f in freqs}
     skipped = [f for f in freqs if blinds[f] == "all"]
@@ -500,7 +500,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                              f"({reach:g} Hz): distortion there can't be seen. Use 96 or 192 kHz with the 20 Hz – 30 kHz or 20 Hz – 80 kHz band.")
     freqs = [f for f in freqs if blinds[f] != "all"]
     if not freqs:
-        raise E.MeasureError(f"no frequency between From and To has its second harmonic within the reach of {metric} ({reach:g} Hz)")
+        raise E.MeasureError(f"no frequency between Start frequency and Stop frequency has its second harmonic within the reach of {metric} ({reach:g} Hz)")
     limit = E.input_limit_dbv(s)
     limit_why, limit_words = limit_reason(s)
     all_steps, groups, gain = [], [], 0.0

@@ -6996,7 +6996,7 @@ def acquire_tvf(ctx: Ctx) -> Raw:
     top = qa.sample_rate * 0.45
     pts, ns = sweep_sizes([f for f in step_points(g, "tvf") if f <= top], qa.sample_rate, int(g["fft"]), g.get("fftMode") == "Adaptive")
     if not pts:
-        raise MeasureError("no frequencies between From and To" if g["pts"] != "Custom" else
+        raise MeasureError("no frequencies between Start frequency and Stop frequency" if g["pts"] != "Custom" else
                            f"the list holds no frequency up to {top / 1000:g} kHz, the top at this sample rate")
     rng = g["range"]
     drive, dbv, gain = _drive_and_level(ctx, "tvf", PROBE_HZ, w["channels"], found=False, careful=g.get("approach") == "Careful")

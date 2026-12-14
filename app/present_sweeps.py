@@ -1970,7 +1970,8 @@ def notices(m: str, table: Dict[str, Any], checks: List[Dict[str, Any]], p: Dict
             "out of reach" in x for i in marked for x in p["steps"]["flags"][i])
         at = (f" at {_steps_said(len(idx), said)}" if idx else " at every step" if m == "tvl" else "")
         text = (f"Harmonics outside the band{at}: THD+N reads low. "
-                + ("Raise Analyzer sample rate (Analyzer page) and Band." if beyond else "Widen the Band, at an Analyzer sample rate that offers it."))
+                + ("Raise Analyzer sample rate (Analyzer page) and Measurement bandwidth." if beyond
+                   else "Widen Measurement bandwidth, at an Analyzer sample rate that offers it."))
         out.append({"id": "do:reach", "level": "warn", "cause": "reach", "text": PR._shorten(text),
                     "head": f"Harmonics outside the band{at}".split(" (")[0],
                     "rows": list(dict.fromkeys(row_of(k)["id"] for k in reach if row_of(k))), "action": None, "steps": idx})

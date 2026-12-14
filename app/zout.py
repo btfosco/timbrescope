@@ -210,7 +210,7 @@ def _acquire_input(ctx: E.Ctx) -> E.Raw:
     rs = float(g["rs"])
     pts = frequencies(g, fs, n)
     if not pts:
-        raise E.MeasureError("no frequencies between From and To")
+        raise E.MeasureError("no frequencies between Start frequency and Stop frequency")
     drive, gen, gain = E._drive_and_level(ctx, "zout", E.PROBE_HZ, chans)
     if drive is None:
         E._set_range(ctx, 42)
@@ -322,7 +322,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     r1, r2 = loads_of(s)
     pts = frequencies(g, fs, n)
     if not pts:
-        raise E.MeasureError("no frequencies between From and To")
+        raise E.MeasureError("no frequencies between Start frequency and Stop frequency")
     drive, gen, gain = E._drive_and_level(ctx, "zout", E.PROBE_HZ, chans)
     if drive is None:
         # Set by the generator: read the level once at 1 kHz, on +42 dBV, for the range and the power into load 2.

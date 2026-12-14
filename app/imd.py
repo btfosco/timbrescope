@@ -2231,7 +2231,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             raise E.MeasureError("Multitone and NPR fill the band already: against frequency is for two tones.")
         across = pairs_across(g, std, f1, f2, how, fs, n)
         if len(across) < 2:
-            raise E.MeasureError("Fewer than two frequencies fit between From and To with this pair: widen the span.")
+            raise E.MeasureError("Fewer than two frequencies fit between Start frequency and Stop frequency with this pair: widen the span.")
         levels, targets = [levels[0]] * len(across), ([targets[0]] * len(across) if drive else targets)
     lead = signals.lead_frames(fs)
     t = (np.arange(2 * lead + n) - lead) / fs

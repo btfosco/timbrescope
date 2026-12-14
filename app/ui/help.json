@@ -1397,7 +1397,7 @@
    "title": "The waterfall",
    "paras": [
     "Cumulative spectral decay: the first slice is the device’s whole response; each later one is the spectrum of what is left of its impulse response from a little later on, drawn a little lower. Time is counted from where the response arrives, as in the impulse response (each channel’s own; for L over R, where the device answers). A flat device dies away evenly at every frequency; a resonance (an output transformer’s, a speaker’s) stands out as a ridge that lasts.",
-    "Three settings under Display shape it: Waterfall span, Waterfall window length and Slices. The span is how long after the impulse the last slice starts: 2 ms shows ringing at the top of the band, 50 ms a resonance in the bass. The window is how much of the impulse response each slice takes in; the lowest frequency drawn is two cycles of it (8 ms: 250 Hz; 128 ms: 16 Hz), so a longer window reaches lower and blurs time a little more. More slices draw a denser picture.",
+    "Three settings under Display shape it: Waterfall span, Waterfall window length and Waterfall slices. The span is how long after the impulse the last slice starts: 2 ms shows ringing at the top of the band, 50 ms a resonance in the bass. The window is how much of the impulse response each slice takes in; the lowest frequency drawn is two cycles of it (8 ms: 250 Hz; 128 ms: 16 Hz), so a longer window reaches lower and blurs time a little more. More slices draw a denser picture.",
     "One channel at a time: hide L to see R."
    ]
   },

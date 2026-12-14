@@ -281,7 +281,10 @@ def findings_retired(found: Iterable[Tuple[str, str, str]], prose: Iterable[Tupl
         w = re.escape(n)
         longer = sorted((h for h in shown if n in h and h != n), key=len, reverse=True)
         rx_single.append((n, e, longer, re.compile(r"[‘“'\"]" + w + r"[’”'\"]|(?<![\w-])" + w + r":(?!\d)|\b(?:under|choose|set|raise|lower) " + w
-                                                   + r"(?![\w-])|[a-z,;] " + w + r" (?:is|to|on|set|says|and|or)\b")))
+                                                   + r"(?![\w-])|[a-z,;] " + w + r" (?:is|to|on|set|says|and|or)\b"
+                                                   # (a message's one-word setting after "and" or "the", before its punctuation:
+                                                   # "Widen the Band,")
+                                                   + (r"|\b(?:and|the) " + w + r"(?=[.,;:!?)]|$)" if " " not in n else ""))))
     for where, text in prose:
         t = TM.norm(text)
         if t in shown or t in values:
