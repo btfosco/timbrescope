@@ -13,8 +13,9 @@ proof against 0.25.0 finds only the renamed phrases, every id the same, and one 
 round, 459 more: the presentation's `typed` holds every word of the run a person typed or named with a figure or a
 bracket in it, so that none is read out as AES17's L1 or L2.) (And in 0.27.0, by the owner's decision of 11 December: 55
 hashes moved, the five converter runs whose comparison of harmonics on two input ranges found nothing over the noise,
-on each of their eleven pages: that check's members, rows, cells and record lines are noted, "nothing above the noise";
-the strict proof against 0.26.0 finds every id the same and nothing else moved.)"""
+on each of their eleven pages: that check's members whose kept evidence shows nothing over the noise on either range,
+and their rows, cells and record lines, are noted, "nothing above the noise"; the strict proof against 0.26.0 finds
+every id the same and nothing else moved.)"""
 from __future__ import annotations
 
 import json

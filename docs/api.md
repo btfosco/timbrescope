@@ -681,49 +681,74 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   DSD run's plan notes ("the device check's maximum output level", "The maximum input level (DSD) is sought up to
   +3.10 dB SA-CD"), the verdict's `unsure` words, a warn check's words and a sweep's summary ("not judged"), and the
   leakage message's names of the density points.
-  Since 0.27.0 three decisions of 11 December and two things left from 0.26.0 change what a program meets. No key, id,
-  path, stored value, CSV key, notice id or check id changes, and nothing a run or a project stored is rewritten.
-  - An IMD run whose record holds no `imd.sum` (one kept before 11 November 2026, when the setting began to be kept
-    with each run) is worked out again with the value it was made with, never today's: `Powers`, or `Voltages` for
-    difference tones (`CCIF`, or `Custom` with `Difference`) read against `Both tones`, which that version added as
-    voltages. That holds on every route that works it out again: `GET /results/{m}` and `/readings` with the page
-    analysed again (`POST /results/{m}/analysis`), `GET /runs/{id}/results` (an overlay), `GET /compare/{m}`,
-    `GET /runs/{id}/data.csv`, the report, `POST /runs/{id}/analyse` and `python -m app.reanalyse` (its `assumed` lists
-    `imd.sum` with the value and the word inferred). A run that holds the setting is worked out as before. Where such
-    a run lists its settings it says so: `present.inferred` (absent on every other run) is `[{group, key, label, value,
-    said, why}]`, `"said": "Powers (inferred)"`, `why` a hover of at most 12 words; the IMD figure's Detail row
-    "Products added" reads "every product added as powers (inferred)"; the CSV's details have a row `IMD summation
-    method,Powers (inferred): …`; the report's settings say "IMD summation method Powers (inferred)". In `changes` it is
-    a change for the next run: listed under `run` (not `applied`) wherever today's `imd.sum` differs, `was` the
-    inferred value, `recorded` false, and `inferred` true with `inferredWord` and `inferredWhy`; changing `imd.sum`
-    does not analyse such a run on show again, and its Undo (`POST /settings/revert`) puts the inferred value back.
-  - The two-ranges check (`family` `ranges`, Same harmonics on two input ranges) whose reason is `under-noise` (no
-    harmonic stood above the noise) is a quiet outcome: in `present.checks` its `verdict` and `label` are `noted`, its
-    `cell` "nothing above the noise", in `checkTable` it is noted, and it raises no notice or flag and is not counted
-    as inconclusive. A run kept by an earlier version is shown so by its reason code; one kept before reasons were
-    recorded (0.9.0) is as before. The same reason of another check (`clock`, the averages check) is not quiet. `GET
-    /runs` and the state's `runs` list a run's kept `flags` without that check's lines, read by the reason its record
-    keeps (`GET /runs/{id}` gives the record as stored); the report's run lines too. A new converter run keeps the
-    check's line in `results.checks` as `{"level": "ok", "outcome": "noted", "text": …, "reason": "under-noise"}` (it
-    was `"warn"`), so no flag of it is stored; the check's own word in its procedure stays `not shown`.
+  Since 0.27.0 three decisions of 11 December and two things left from 0.26.0 change what a program meets. No key,
+  path, stored value, CSV key, notice id or check family changes, and nothing a run or a project stored is rewritten;
+  one kind of id changes, on the runs the fourth item names.
+  - An IMD run of the analyzer's own outputs whose record holds no `imd.sum` (one kept before 11 November 2026, when
+    the setting began to be kept with each run, or one whose record holds no `imd` group) is worked out again with the
+    value it was made with, never today's: `Powers`, or `Voltages` for difference tones (`CCIF`, or `Custom` with
+    `Difference`) read against `Both tones`, which that version added as voltages. No other run infers it (a
+    converter's IMD run, or another page's record that holds an `imd` group). That holds on every route that works it
+    out again: `GET /results/{m}` and `/readings` with the page analysed again (`POST /results/{m}/analysis`), `GET
+    /runs/{id}/results` (an overlay), `GET /compare/{m}`, `GET /runs/{id}/data.csv`, the report, `POST
+    /runs/{id}/analyse` and `python -m app.reanalyse` (its `assumed` lists `imd.sum` with the value and the word
+    inferred). A run that holds the setting is worked out as before. Where such a run lists its settings it says so:
+    `present.inferred` (absent on every other run) is `[{group, key, label, value, said, why}]`, `said` "Powers
+    (inferred)" or "Voltages (inferred)", `why` a hover of at most 12 words; the IMD figure's Detail row "Products
+    added" reads "every product added as powers (inferred)", or "an order's products added as voltages, the orders as
+    powers (inferred)"; the CSV's details have a row `IMD summation method,Powers (inferred): …`; the report's settings
+    say "IMD summation method Powers (inferred)". In `changes` it is a change for the next run: listed under `run` (not
+    `applied`) wherever today's `imd.sum` differs, `was` the inferred value, `recorded` false, and `inferred` true with
+    `inferredWord` and `inferredWhy` ("Made before runs kept it: always worked out as it was made."); changing `imd.sum`
+    does not analyse such a run on show again; its Undo (`POST /settings/revert`) and `POST /runs/{id}/open` with
+    `{"settings": "run"}` put the inferred value. `GET /compare/imd` reads each run with the settings it was analysed
+    with: `differs` (as measured) names the summation method only where the runs' values, inferred ones included,
+    differ; recalculated (`now`), `analysisWords` adds "but r0001 with IMD summation method Powers (inferred), as it was
+    made".
+  - The two-ranges check (`family` `ranges`, Same harmonics on two input ranges) is read from its kept evidence where
+    its word is `not shown` for the reason `under-noise`: where no channel had a harmonic over the noise on either range
+    (each harmonic not seen on the first range, its difference not seen, and its level on each range under the
+    producer's margin over the noise kept for the pair), it is quiet: in `present.checks` its `verdict` and `label` are
+    `noted`, its `cell` "nothing above the noise", and it carries `nothingToCompare: true` (so do its row, where no
+    member compared, and that row of the check page's `summary.rows`); it raises no notice or flag, is not counted as inconclusive, and never outranks a
+    member that compared: a row with one tone confirmed and another with nothing to compare is confirmed. Where every
+    channel was confirmed but those with nothing to compare, the check reads `confirmed`. Any other evidence (a harmonic
+    over the noise one range up, a record that kept no members), any other word (a kept `cannot tell` or `failed` with
+    that reason) and any other check (`clock`, the averages check) is as kept. A run kept by an earlier version is read
+    so, its file unchanged. `GET /runs`, the state's `runs` and `recipeRuns`, `GET /recipe-runs` (a step's `checks`)
+    and the report's run lines list kept flags and warnings without that check's lines, read from the run's
+    record (`GET /runs/{id}` gives the record as stored; a step whose run is not in the project keeps its warnings as
+    stored). A new converter run keeps the check's line in `results.checks` as `{"level": "ok", "outcome": "noted"}`
+    (or `"confirmed"`, as above) with its text and reason, where 0.26.0 kept `"warn"`, so no flag of it is stored; the
+    check's own word in its procedure stays `not shown`. `POST /runs/{id}/analyse` reads a kept run's line and a new one
+    by the same rule, so `sameAsKept` is not false for that line alone.
   - Limits: `limits.on` is still false in a new project. The defaults of the project's own limits (`limits.*` but
-    `on`) follow `session.kind`: the figure its sequence gives the first step of each measurement that carries one,
-    Noise & hum's only while `noise.grade` is the metric that step grades by; the schema's `default` where the sequence
-    gives none, in Manual mode (`""`), and for a sequence not in the folder. `POST /projects` puts each limit carried
-    over that stands at the previous project's kind's default to the new kind's (one set otherwise carries over, as
-    before); a `PATCH /settings` that changes `session.kind` does the same, in the one step for Undo, never to a limit
-    sent in the same patch; `POST /settings/defaults` puts a limit back to its kind's default. A project kept earlier
-    opens with exactly the limits it had. `GET /schema` keeps every `default` as it was and gives `defaultsNow` beside
-    it, the limits whose default the project's sequence gives otherwise: `{"limits.thd": {"default": -46.0,
-    "sequence": "Line stage, valve"}}`; the state carries `limitDefaults` `{kind, name, values, fromSequence}`, `name`
-    "Manual mode" for none. A sequence step's own limit judges by its figure, as before; no kept run's verdict changes.
+    `on`) are its Test sequence's (`session.kind`): the figure its sequence gives the first step of each measurement
+    that carries one, else the schema's `default` (in Manual mode, `""`, and for a sequence not in the folder too).
+    Noise & hum's belongs to a metric (a step's effective one: its own `noise.grade`, else its saved setup's, else
+    `Level`; none where its saved setup is not here): with `noise.grade` `Level`, the sequence's level figure, else
+    −110 dBV; with `S/N against the reference`, the sequence's S/N figure, else none. `POST /projects`: a project of
+    the same Test sequence as the settings in force (the open project's) keeps their limits, as 0.26.0 did; of another,
+    each limit takes its kind's default, but a noise limit with no default in its metric, which keeps what it was; a
+    `template`'s limits are applied after and win; `limits.on` false either way. A change of `session.kind` (by `PATCH
+    /settings`, a setup or a template) moves no limit. `POST /settings/defaults` puts a limit to its kind's default,
+    worked out with the settings as the call leaves them (`noise.grade` put back in the same call counts), and leaves a
+    limit with no default alone. `GET /schema` keeps every `default` as it was and gives `defaultsNow` beside it, the
+    limits whose default for the project is other than the schema's: `{"limits.thd": {"default": -46.0, "sequence":
+    "Line stage, valve"}}`. The state carries `limitDefaults` `{kind, name, values, differs, fromSequence}`: `values`
+    each limit's default (no `noise` where it has none), `differs` whether the limit in force differs from it, exactly
+    (the window says the default and offers Defaults only there), `name` "Manual mode" for none. A project kept earlier
+    opens with exactly the limits it had. A sequence step's own limit judges by its figure, as before; no kept run's
+    verdict changes.
   - An IMD sweep's check "R: …, so the sweep's worst isn't known and R is not judged." (or "… not graded." in an
-    earlier run) is the not-judged check (`family` `imdgraded`, reason `ungraded`, its id `imd.ungraded:{n}`), as the
-    other not-judged sentences are; it was a note kept with the run (`family` `note`, id `check:{n}`, inconclusive).
+    earlier run; the channel it names the one it begins with) is the not-judged check (`family` `imdgraded`, reason
+    `ungraded`), as the other not-judged sentences are; it was a note kept with the run (`family` `note`,
+    inconclusive). Its id in `present.checks` changes from `check:{n}` to `imd.ungraded:{n}` on such a kept run: the one
+    id that changes.
   - The window sends `PUT /limits/rules` with each rule as kept: one kept under an earlier name of its row stays so
-    until its reading is chosen anew.
-  What a new run stores is what 0.26.0 stored, but for a new converter run's line of the quiet check above and the
-  flag it no longer makes.
+    until its reading is chosen anew; Add a limit takes a row no kept rule reads, an earlier name read as today's row.
+  What a new run stores is what 0.26.0 stored, but for a new converter run's line of the two-ranges check where its
+  evidence reads it quiet or confirmed (above) and the flag it no longer makes.
   Settings may be changed while a job runs: each measurement takes the settings as they stand when it starts. While a
   sequence runs, though, what its run was checked against before anything played stays as it stood: the Project page's
   rated output, its unit, the load the rating is into, the load on the device's output and what's connected

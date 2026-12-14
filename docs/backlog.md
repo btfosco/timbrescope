@@ -272,6 +272,15 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.27.0 (the analysis and limits changes of 11 December):
+    - [ ] a CCIF run made before the tone reference (`imd.ccifRef`) was kept reads 3.01 dB lower when analysed again,
+          and a DIN run of that time summed orders to five where today's sums to three: not reproduced (found by the
+          review)
+    - [ ] two quick edits of one limit rule can lose the first (each sends the whole list as it last knew it)
+    - [ ] a kept run's six stored flags are filtered after the cut, so a seventh that was dropped when it was saved
+          does not come back when one of the six becomes quiet
+    - [ ] the Project page does not list which limits differ from the new kind's defaults after a change of Test
+          sequence (each limit's row says it)
   - Left from 0.26.0 (the names, part 4: results and words found in part 2, four names left from part 1):
     - [ ] the class test of typed answers (tests/test_typed_answers.py) still lacks two routes: Run history's line,
           and the window's own drawing and count of the record in a real browser (step 4 of the brief, not built)
