@@ -1270,7 +1270,9 @@
   const rulesNow = () => JSON.parse(JSON.stringify((QA.S.server.settings.moreLimits || {}).rules || []));
   const putRules = (rules) => call(() => QA.api('PUT', '/api/v1/limits/rules', { rules }));
   QA.on('rule-add', async () => {
-    const pg = QA.page(), rows = ((QA.S.readings[pg] || {}).rows || []), used = rulesNow().filter((r) => r.meas === pg).map((r) => r.reading);
+    // (a rule kept under an earlier name of its row reads today's row: compared as the grading reads it, QA.termReading)
+    const pg = QA.page(), rows = ((QA.S.readings[pg] || {}).rows || []), names = rows.map((r) => r[0]);
+    const used = rulesNow().filter((r) => r.meas === pg).map((r) => QA.termReading(pg, r.reading, names.length ? names : null));
     const row = rows.find((r) => used.indexOf(r[0]) < 0 && /^\s*[-+−]?\d/.test(r[1] || r[2] || '')) || rows[0];
     if (!row) return;
     const v = QA.num(row[1]) || QA.num(row[2]) || 0;

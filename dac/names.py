@@ -512,7 +512,8 @@ UNNAMED_CHECKS = {
             (re.compile(r"^d\d+ isn't read for this pair"), "imd.product_unread", "product-unread"),
             (re.compile(r"^IN [LR]: none of the signal played is on this input"), "imd.unheard", "unheard"),
             # (joined by "so" or, where the sweep's worst isn't known, "and"; "graded" in a run kept before 0.26.0)
-            (re.compile(r"^[LR]: .*\b(?:so|and) [LR] is not (?:graded|judged)\.$", re.S), "imd.ungraded", "ungraded"),
+            # (the channel it names is the one it begins with: "L: … and R is not judged." is no such sentence)
+            (re.compile(r"^([LR]): .*\b(?:so|and) \1 is not (?:graded|judged)\.$", re.S), "imd.ungraded", "ungraded"),
             (re.compile(r"^the input overloaded on its "), "imd.stopped", "stopped-overload"),
             (re.compile(r", above the [\d.]+ dB stop, at step \d+$"), "imd.stopped", "stopped-at-limit"),
             (re.compile(r"^The sweep ends short of the target"), "imd.short_of_target", "short-of-target"),

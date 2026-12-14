@@ -4358,3 +4358,28 @@ def test_the_limits_editor_writes_back_a_rule_nobody_touched_as_it_was_kept(app)
       await Promise.resolve(); await Promise.resolve();
       done(sent);""", st, c.schema(), pre="var __ls = {}; document.addEventListener = function (k, f) { (__ls[k] = __ls[k] || []).push(f); };")
     assert ans and ans[-1][0] == kept[0] and ans[-1][1]["reading"] == "Gain matching, R−L" and ans[-1][2] == kept[2], ans
+
+
+def test_add_a_limit_never_adds_a_second_rule_on_a_row_kept_under_its_earlier_name(app):
+    """(D1) a rule kept under a row's earlier name ("Level") reads today's row ("RMS level"): Add a limit takes another
+    row, compared through the same rule the grading uses (QA.termReading)."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(limits={"on": True})
+    c.run("thd", wait=True, timeout=300)
+    rows = c.readings("thd")
+    names = [r[0] for r in rows["rows"]]
+    import re as _re
+    first = next(r[0] for r in rows["rows"] if _re.match(r"^\s*[-+−]?\d", r[1] or r[2] or ""))
+    assert first == "RMS level", first
+    c.set_limit_rules([{"meas": "thd", "reading": "Level", "channel": "LR", "min": -500.0}])
+    terms = (ROOT / "app" / "ui" / "terms.json").read_text(encoding="utf-8")
+    st = ctl.state()
+    st["view"]["page"] = "thd"
+    ans = window_js_async(tmp, "QA.setTerms(" + terms + "); QA.S.server.view.page = 'thd'; QA.S.readings.thd = " + json.dumps(rows) + """;
+      var sent = []; QA.api = function (verb, p, b) { sent.push(JSON.parse(JSON.stringify(b.rules))); return Promise.resolve({}); };
+      QA.page = function () { return 'thd'; };
+      await QA.actions['rule-add']();
+      done(sent);""", st, c.schema())
+    assert ans and ans[-1][0]["reading"] == "Level" and ans[-1][1]["reading"] not in ("RMS level", "Level"), ans
+    assert ans[-1][1]["reading"] in names

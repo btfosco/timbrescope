@@ -274,3 +274,9 @@ def test_quiet_in_every_place_for_a_kept_run_and_a_new_one(tmp_path):
         assert not [x for x in mine if "inconclusive" in json.dumps(x, ensure_ascii=False)], mine
     finally:
         c.shutdown()
+
+
+def test_the_not_judged_sentence_names_the_channel_it_begins_with():
+    """(D2) "L: … and R is not judged." is not the not-judged check of L."""
+    assert NM.unnamed_check("imd", {"text": "L: none of the signal played was on this input at 3 of 10 steps, so the sweep's "
+                                            "worst isn't known and R is not judged.", "level": "warn"}) == (None, None)
