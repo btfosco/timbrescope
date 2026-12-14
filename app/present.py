@@ -260,7 +260,7 @@ def typed_words(res: Optional[Dict[str, Any]], got: Optional[Dict[str, Any]] = N
     # the maximum output level, nor "sweep re L2.wav")
     for x in own_words(res, got):
         add(x)
-    return sorted(set(out), key=len, reverse=True)
+    return sorted(set(out), key=lambda x: (-len(x), x))           # (longest first, then as written: one order every run)
 
 
 # The run's own words, of any length, for the mapping of retired names alone (app.terms.shown_words): never passed
