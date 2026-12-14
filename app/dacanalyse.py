@@ -1749,7 +1749,7 @@ def _paths_words(paths: Sequence[_M.Check]) -> str:
     if not paths:
         return "This run checked no part of the path."
     by: "collections.OrderedDict[str, List[str]]" = collections.OrderedDict()
-    found: Dict[str, Optional[str]] = {}
+    found: Dict[Tuple[str, str], Optional[str]] = {}
     from dac import names as _NM0
     for c in paths:
         # the verdict word its checks table gives it (its reason's label: "not checked", "inconclusive")
@@ -1762,13 +1762,14 @@ def _paths_words(paths: Sequence[_M.Check]) -> str:
         # reason's short words; dac.names.FAULT_NAMED)
         fam = _NM0.family(c.name)[0]
         if fam in _NM0.FAULT_NAMED and c.word in ("confirmed", "failed"):
-            found.setdefault(c.name, _NM0.NONE_FOUND if c.word == "confirmed" else (d.get("cell") if d.get("cell") not in (None, "", word) else None))
+            # (by the check and its word, never its name alone: one confirmed and one failed say each their own)
+            found.setdefault((c.name, word), _NM0.NONE_FOUND if c.word == "confirmed" else _NM0.finding_failed(fam, d.get("cell"), word))
     from dac import names as _NM
     bits = []
     for word in ["confirmed", "failed"] + [w for w in by if w not in ("confirmed", "failed")]:
         if by.get(word):
             # each by the name the page gives it ("Stream continuity", never "continuity")
-            names = [_NM.family(n)[1] + (f" ({found[n]})" if found.get(n) else "") +
+            names = [_NM.family(n)[1] + (f" ({found[(n, word)]})" if found.get((n, word)) else "") +
                      (RATE_CONFIRMED_NOTE if word == "confirmed" and n == "rate" else "") for n in by[word]]
             bits.append(f"{word}: {', '.join(names)}")
     return "In this run, " + "; ".join(bits) + "."

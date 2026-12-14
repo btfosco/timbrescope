@@ -457,3 +457,52 @@ def test_every_reading_says_the_flagged_record_as_the_notice_does_and_counts_it_
     assert f"{n['count']} readings use this record" in p["notices"][0]["text"], (n["count"], p["notices"][0]["text"])
     for x in p["recordShared"] + [s for f in p["figures"] for sec in f.get("record") or [] for s in [{"text": t} for t in sec["notes"]]]:
         assert "block check" not in x["text"] and "no slip" not in x["text"], x["text"]
+
+
+def test_a_failed_check_says_failed_or_its_finding_unless_its_name_is_the_fault():
+    """A check named for a property ("Tone found", "Frequency stability") fails as "<name> failed", never by its name
+    alone, which would say the opposite of what happened; a check named for the fault it looks for says what it found;
+    only a check whose name today IS the fault ("Input clipped") is named alone: dac.names.FAULT_IS_NAME, one list, read
+    by the notice's head (and so the run's flag) and the checks line alike."""
+    names = {fam: v[0] for fam, v in NM.FAMILIES.items()}
+    names.update({fam: name for fam, name, _ in list(NM.ANALOGUE.values()) + [NM.ANALOGUE_UNNAMED]})
+    print("named by the fault:", sorted(names[f] for f in NM.FAULT_IS_NAME if f in names))
+    assert not {"settled", "tone", "leakage"} & set(NM.FAULT_IS_NAME)
+    props = {"Frequency stability", "Tone found", "Spectral leakage below noise", "Stream continuity", "Bit-perfect",
+             "Monotonicity", "Channel identification", "DoP decoding"}
+    assert not props & {names.get(f) for f in NM.FAULT_IS_NAME}
+    bad = []
+    for fam, name in names.items():
+        r = {"family": fam, "name": name, "where": "", "label": "failed", "labelWord": "failed", "cell": "failed",
+             "fault": None, "id": fam, "members": [], "do": "", "whyWords": ""}
+        r["finding"] = PR.finding_of(r)
+        for said in (PR.failed_head(r), PR.failed_line(r)):
+            if not ("failed" in said or (r["finding"] and r["finding"] in said) or fam in NM.FAULT_IS_NAME):
+                bad.append((fam, said))
+    assert not bad, bad
+
+
+def test_a_failed_check_named_for_a_fault_always_carries_its_finding_and_each_check_its_own():
+    """A failed De-emphasis with no reason recorded still says what it found (its fault words, else "found") in a run's
+    stored sentence of its path checks, and two checks of one name, one confirmed and one failed, each say their own."""
+    from app import dacanalyse as DA
+    from dac import model as DM
+    said = DA._paths_words([DM.PathCheck("de-emphasis", "failed", "")])
+    assert said == "In this run, failed: De-emphasis (de-emphasis applied).", said
+    said = DA._paths_words([DM.PathCheck("de-emphasis", "confirmed", ""), DM.PathCheck("de-emphasis", "failed", "")])
+    assert "confirmed: De-emphasis (none found)" in said and "failed: De-emphasis (de-emphasis applied)" in said, said
+
+
+def test_what_a_new_run_stores_of_a_check_and_a_notice_s_id_are_as_0_23_0_gave_them():
+    """A path check's stored evidence.name is the name 0.23.0 stored ("De-emphasis" for the check now "De-emphasis",
+    before it "No de-emphasis applied"), and a failed check's notice keeps the id 0.23.0 gave it, from the check's name
+    then: "failed:Left and right not swapped" for Channel identification (dac.names.NAMES_0_23, one place)."""
+    assert NM.evidence_name("deemphasis") == "De-emphasis"
+    assert NM.evidence_name("channels") == "Left and right"
+    assert NM.notice_id("channels", "Channel identification") == "failed:Left and right not swapped"
+    assert NM.notice_id("clipped", "Input clipped") == "failed:Input clipped"
+    import gzip
+    r = json.loads(gzip.open(ROOT / "tests" / "fixtures" / "present" / "check_dx_swap.json.gz").read())
+    p = PR.present("dac", {"results": r["results"], "verdict": None, "runId": None, "own": None, "appVersion": "x"})
+    ids = [n["id"] for n in p.get("notices") or [] if n["id"].startswith("failed:")]
+    assert "failed:Left and right not swapped" in ids, ids

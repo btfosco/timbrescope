@@ -336,6 +336,11 @@ def test_stored_names_are_mapped_at_name_positions_alone_the_same_in_the_program
     cases = json.loads((TC.ROOT / "tests" / "fixtures" / "shown_names_cases.json").read_text(encoding="utf-8"))
     assert len(cases) >= 40
     for mode, text, own, want in cases:
+        if mode == "reading":                          # (a limit rule's name: "meas|name", the run's rows, the row it reads)
+            meas, name = text.split("|", 1)
+            got = TM.rule_reading(meas, name, set(own) if own else None)
+            assert got == want, (mode, text, got)
+            continue
         fn = TM.shown_words if mode == "words" else TM.shown_label
         assert fn(text, own) == want, (mode, text, fn(text, own))
         assert fn(want, own) == want, (mode, "second pass", want)
@@ -352,7 +357,8 @@ vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(dir + '/core.js', 'utf8'), ctx, { filename: 'core.js' });
 const QA = vm.runInContext('window.QA', ctx);
 QA.setTerms(terms);
-const fn = (c) => (c[0] === 'words' ? (t) => QA.termWords(t, c[2]) : (t) => QA.termLabel(t));
+const fn = (c) => (c[0] === 'reading' ? (t) => (t.indexOf('|') < 0 ? t : QA.termReading(t.split('|')[0], t.slice(t.indexOf('|') + 1), c[2].length ? c[2] : null))
+  : c[0] === 'words' ? (t) => QA.termWords(t, c[2]) : (t) => QA.termLabel(t));
 process.stdout.write(JSON.stringify(cases.map((c) => [c[0] + '|' + c[1], fn(c)(c[1]), fn(c)(fn(c)(c[1]))]).concat([['reading', QA.termReading('noise', 'SNR against the rated 10 W into 8 Ω'), QA.termReading('thd', 'Channel match, R−L')]])));
 """
     p = subprocess.run(["node", "-e", js, str(TC.ROOT / "app" / "ui" / "js"), str(TM.FILE),
@@ -361,3 +367,23 @@ process.stdout.write(JSON.stringify(cases.map((c) => [c[0] + '|' + c[1], fn(c)(c
     bad = [(t, got[mode + "|" + t], want) for mode, t, own, want in cases if got[mode + "|" + t] != (want, want)]
     assert not bad, bad
     assert got["reading"] == (TM.reading_now("noise", "SNR against the rated 10 W into 8 Ω"), TM.reading_now("thd", "Channel match, R−L"))
+
+
+def test_words_a_person_typed_are_never_renamed_wherever_they_reach_the_presentation():
+    """A label typed for a point of Data logging taken by hand, the sweep variable's name, the project's "What are you
+    testing?", a DAC's own words and a correction curve's name are the person's: "Other peaks" typed as a label stays
+    "Other peaks" (app.present.own_words), though "Other peaks" was a result's name."""
+    import gzip
+    from app import engine  # noqa: F401
+    from app import present as PR
+    r = json.loads(gzip.open(TC.ROOT / "tests" / "fixtures" / "present" / "pages_ax_trend_hand.json.gz").read())
+    res = r["results"]
+    res["hand"]["labels"] = ["Other peaks", "Level", "Closest to −1"]
+    res["hand"]["what"] = "Other peaks"
+    got = {"results": res, "verdict": None, "runId": None, "own": None, "appVersion": "x",
+           "settings": {"session": {"kind": "Other peaks"}, "trend": {"what": "Level"}, "dac": {"supply": "Other peaks"}}}
+    own = PR.own_words(res, got)
+    assert {"Other peaks", "Level", "Closest to −1"} <= set(own), own
+    p = PR.present("trend", got)
+    text = json.dumps(p, ensure_ascii=False)
+    assert text.count("Other peaks") >= 1 and "Spurs" not in text and "Modulus margin" not in text

@@ -1266,7 +1266,7 @@
   });
   // Limits on other readings: the whole list is sent each time one changes
   // (each kept under today's name of its row, so a rule saved under an earlier one is saved back under today's)
-  const rulesNow = () => JSON.parse(JSON.stringify((QA.S.server.settings.moreLimits || {}).rules || [])).map((r) => Object.assign(r, { reading: QA.termReading(r.meas, r.reading) }));
+  const rulesNow = () => JSON.parse(JSON.stringify((QA.S.server.settings.moreLimits || {}).rules || [])).map((r) => { const known = ((QA.S.readings[r.meas] || {}).rows || []).map((row) => row[0]); return Object.assign(r, { reading: QA.termReading(r.meas, r.reading, known.length ? known : null) }); });
   const putRules = (rules) => call(() => QA.api('PUT', '/api/v1/limits/rules', { rules }));
   QA.on('rule-add', async () => {
     const pg = QA.page(), rows = ((QA.S.readings[pg] || {}).rows || []), used = rulesNow().filter((r) => r.meas === pg).map((r) => r.reading);

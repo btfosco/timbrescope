@@ -276,7 +276,8 @@ and feedback are queued in issue #6.
     - [ ] a converter's stored procedure labels keep the earlier names ("Phase between channels", "THD+N against
           level"): shown under the new names, kept as they are where the analysis reads them
     - [ ] a limit rule cannot address a sub-row (its name begins with spaces, "  sample peak": the name is stripped
-          when kept); two DSD steps share one row name and the last wins (both older than 0.24.0)
+          when kept); two DSD steps share one row name and the last wins, so a rule can pass on the last step what the first
+          step fails (both older than 0.24.0)
     - [ ] Frequency response flatness drops the frequency it is read from in its name ("Largest departure from 1 kHz"
           named it; the reference is the response's, set by the person, not always 1 kHz): on the card it stands under
           "Against", but a readings row, the CSV's readable block and a comparison say only "Frequency response

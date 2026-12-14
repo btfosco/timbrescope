@@ -1719,7 +1719,9 @@ def _csv_checks(view: dict) -> List[List[str]]:
     for r in t.get("run") or []:
         s = summary.get(r.get("id"))
         if s is not None:                              # the DAC check page: what it found and why, as its table says them
-            detail = "; ".join(x for x in (("found " + pg.w.named(s["found"])) if s.get("found") else "", pg.w.named(s.get("why") or "")) if x)
+            # (a check named for a fault that failed with no Found of its own: its finding first, never "a fault" alone)
+            lead = ("found " + pg.w.named(s["found"])) if s.get("found") else (r["finding"] if r.get("finding") and r.get("label") == "failed" else "")
+            detail = "; ".join(x for x in (lead, pg.w.named(s.get("why") or "")) if x)
         else:
             detail = "; ".join(x for x in pg.run_check_said(r) if x)
         if r.get("finding") and r.get("label") == "confirmed" and not detail:

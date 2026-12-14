@@ -138,10 +138,10 @@ _APOS = "['\u2019]"
 # where a name stands in a sentence the program wrote: at its start or after ": ", "; ", " · "; followed by its end,
 # ":", ",", ";", " · ", a full stop that ends it, or a verdict word
 _AT_NAME = r"(?:^|(?<=: )|(?<=; )|(?<= · ))"
-_NAME_ENDS = r"(?=$|:|,|;| · |\.(?:\s|$)| (?:" + "|".join(VERDICT_WORDS) + r")(?![\w-]))"
+_NAME_ENDS = r"(?=\Z|:|,(?!\d)|;| · |\.(?:\s|\Z)| (?:" + "|".join(VERDICT_WORDS) + r")(?![\w-]))"
 # a name as a field holds it (a reading's or series' label): whole, or followed by what qualifies it (a comma, " at …",
 # " of …", a bracket, ":"); never by a figure, a decimal point or more of a word
-_LABEL_ENDS = r"(?=$|[,;:(]| · | (?![\d.]))"
+_LABEL_ENDS = r"(?=\Z|,(?!\d)|[;:(]| · | (?![\d.]))"
 
 
 def _pattern(name: str) -> str:
@@ -161,7 +161,7 @@ def _fill(name: str, got: tuple) -> str:
     return re.sub(r"\{\w+\}", lambda m: next(it, ""), name)
 
 
-def renamed() -> list:
+def renamed(words: bool = False) -> list:
     """[(retired name, today's name)] of every result, check, view and graph carried out (not one that is also an
     ordinary word, label-only), the longest first. A retired name with no placeholder under a name with one is put as
     the entry's `wasAs` says ("SNR against the rated output": "SNR re rated output"), or not at all."""
@@ -171,6 +171,8 @@ def renamed() -> list:
             for w in e.get("was") or []:
                 if not w or norm(w) == norm(e["name"]) or w in (e.get("labelOnlyWas") or []):
                     continue
+                if words and w in (e.get("wasReversed") or []):
+                    continue    # (in words a run kept, a former name of the other sense, "confirmed: Gain held up to the target": left)
                 new = (e.get("wasAs") or {}).get(w, e["name"])
                 if "{" in new and "{" not in w:
                     continue
@@ -186,7 +188,7 @@ def _labels() -> list:
 
 @functools.lru_cache(maxsize=1)
 def _names() -> list:
-    return [(re.compile(_AT_NAME + _pattern(w) + _NAME_ENDS), n) for w, n in renamed()]
+    return [(re.compile(_AT_NAME + _pattern(w) + _NAME_ENDS), n) for w, n in renamed(words=True)]
 
 
 def _put(new: str, m: "re.Match", text: str) -> str:
@@ -280,12 +282,21 @@ def rule_reading(meas: str, name: str, rows=None) -> str:
     """The row a limit rule kept under `name` reads today: its analogue row by the list's `readings` (reading_now), else
     a converter's row, whose name is its reading's label as the list names it now (shown_label, its qualifier kept:
     "Phase between channels at 20 Hz, left less right"). `rows`, today's row names where known: a name found there is
-    taken as it stands."""
+    taken as it stands: today's name where such a row exists, else the name as kept where that row exists (a
+    converter's row still named as its procedure made it, "At the tone (1 kHz)"); Noise & hum's bare "SNR", kept from
+    before its row named its reference, the row "SNR re …" whatever the reference, never the one re rated output. The
+    window's QA.termReading does the same (its limits editor matches a rule by it, as the grading does)."""
+    name = str(name or "")
     n = reading_now(meas, name)
-    if rows is not None and n in rows:
-        return n
     alt = shown_label(n)
-    return alt if rows is None or alt in rows else n
+    if rows is None:
+        return alt
+    for x in (n, alt, name):
+        if x in rows:
+            return x
+    if meas == "noise" and name.strip() == "SNR":
+        return next((k for k in rows if k.startswith("SNR re ") and not k.startswith("SNR re rated output")), n)
+    return n
 
 
 @functools.lru_cache(maxsize=1)

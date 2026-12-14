@@ -203,7 +203,7 @@ window.QA = (() => {
   // where its row has none of its own, and the name a choice of a setting is shown by (its value stays as stored)
   QA.terms = { hint: {}, choice: {}, state: {}, renamed: [], readings: [] };
   QA.setTerms = (doc) => {
-    const T = { hint: {}, choice: {}, state: {}, renamed: [] };
+    const T = { hint: {}, choice: {}, state: {}, renamed: [], renamedWords: [] };
     ((doc && doc.terms) || []).forEach((e) => {
       if (e.built === false || e.status === 'not yet decided') return;
       if (e.kind === 'setting' && e.hint) (e.keys || []).forEach((gk) => { if (!(gk in T.hint)) T.hint[gk] = (e.hintsByKey || {})[gk] || e.hint; });
@@ -215,9 +215,12 @@ window.QA = (() => {
         const n = (e.wasAs || {})[w] || e.name;
         if (/\{/.test(n) && !/\{/.test(w)) return;          // (a name with a placeholder for one without: as wasAs says, or not at all)
         T.renamed.push([w, n]);
+        // (in words a run kept, a former name of the other sense, "confirmed: Gain held up to the target": left)
+        if ((e.wasReversed || []).indexOf(w) < 0) T.renamedWords.push([w, n]);
       });
     });
     T.renamed.sort((a, b) => b[0].length - a[0].length);
+    T.renamedWords.sort((a, b) => b[0].length - a[0].length);
     T.readings = [];                                   // a result's readings-table rows renamed: [measurement, before, now]
     ((doc && doc.terms) || []).forEach((e) => {
       if (e.built === false || e.status !== 'decided') return;
@@ -242,7 +245,7 @@ window.QA = (() => {
   QA.termLabel = (t) => {
     const text = String(t);
     for (const [w, n] of (QA.terms.renamed || [])) {
-      const rx = termLx[w] || (termLx[w] = new RegExp('^' + termPat(w) + '(?=$|[,;:(]| · | (?![\\d.]))', 'u'));
+      const rx = termLx[w] || (termLx[w] = new RegExp('^' + termPat(w) + '(?=$|,(?!\\d)|[;:(]| · | (?![\\d.]))', 'u'));
       const m = rx.exec(text);
       if (!m) continue;
       let name = termFill(n, m.slice(1));
@@ -256,14 +259,23 @@ window.QA = (() => {
     return text;
   };
   // a limit rule's reading kept under an earlier name, as today's table names the row (app/terms.py, rule_reading)
-  QA.termReading = (meas, name) => {
+  // the row a limit rule kept under `name` reads today, as app/terms.py rule_reading: with `rows` (the run's row
+  // names), today's name where such a row exists, else the name as kept where that one does, Noise & hum's bare "SNR"
+  // the row "SNR re …" (never re rated output); without, today's name
+  QA.termReading = (meas, name, rows) => {
     const text = String(name || '');
+    let now = null;
     for (const [m, w, n] of (QA.terms.readings || [])) {
       if (m !== meas) continue;
       const got = new RegExp('^' + termPat(w) + '$', 'u').exec(text);
-      if (got) return termFill(n, got.slice(1));
+      if (got) { now = termFill(n, got.slice(1)); break; }
     }
-    return QA.termLabel(text);
+    if (now === null) now = text;
+    const alt = QA.termLabel(now);
+    if (!rows) return alt;
+    for (const x of [now, alt, text]) if (rows.indexOf(x) >= 0) return x;
+    if (meas === 'noise' && text.trim() === 'SNR') return rows.find((k) => k.startsWith('SNR re ') && !k.startsWith('SNR re rated output')) || now;
+    return now;
   };
   QA.termWords = (t, own) => {
     let text = String(t);
@@ -271,8 +283,8 @@ window.QA = (() => {
     (own || []).filter((x) => typeof x === 'string' && x.length > 1).sort((a, b) => b.length - a.length).forEach((x) => {
       if (text.indexOf(x) >= 0) { text = text.split(x).join('\ue000' + String.fromCharCode(0xE100 + kept.length) + '\ue001'); kept.push(x); }
     });
-    (QA.terms.renamed || []).forEach(([w, n]) => {
-      const rx = termRx[w] || (termRx[w] = new RegExp('(?:^|(?<=: )|(?<=; )|(?<= · ))' + termPat(w) + '(?=$|:|,|;| · |\\.(?:\\s|$)| (?:' + TERM_VERDICTS.join('|') + ')(?![\\p{L}\\p{N}_-]))', 'gu'));
+    (QA.terms.renamedWords || []).forEach(([w, n]) => {
+      const rx = termRx[w] || (termRx[w] = new RegExp('(?:^|(?<=: )|(?<=; )|(?<= · ))' + termPat(w) + '(?=$|:|,(?!\\d)|;| · |\\.(?:\\s|$)| (?:' + TERM_VERDICTS.join('|') + ')(?![\\p{L}\\p{N}_-]))', 'gu'));
       text = text.replace(rx, (m, ...rest) => {
         const at = rest[rest.length - 2], all = rest[rest.length - 1], got = rest.slice(0, rest.length - 2);
         let k = 0, name = n.replace(/\{\w+\}/g, () => got[k++] || '');

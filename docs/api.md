@@ -2481,7 +2481,8 @@ below say, measurement by measurement, what is in it and which settings shape it
 `null` (the call still answers 200).
 
 Since 0.24.0 results, checks, graphs and views carry the industry's names too (docs/terminology.md, part 2). Nothing a
-script addresses by id or key has changed: a result is found by its `id` (`present.figures[].id`, the `figure` rows
+script addresses by id or key has changed (a failed check's notice keeps the id 0.23.0 gave it, "failed:" and the
+check's name then, `failed:Left and right not swapped` for Channel identification): a result is found by its `id` (`present.figures[].id`, the `figure` rows
 of the CSV's readings at full precision), a check by its `family`, a view by its `id`, a setting by its key; the CSV's
 header keys (`reading, L, R, how it stands, table`) are as they were; a `reading` row of the readings at full
 precision keeps the `key` it had (`Channel match, R−L`, `Level`, a sub-row's `the largest sample`), the column beside

@@ -351,6 +351,23 @@ def _reaches(f: np.ndarray, end: float, low: bool) -> bool:
     return bool(edge <= end * step) if low else bool(edge * step >= end)
 
 
+def verdict_now(m: str, v: Optional[dict], results: Optional[dict] = None) -> Optional[dict]:
+    """A verdict a run kept, its rules' readings named as the grading names them today (app.terms.rule_reading, by the
+    run's own rows): a stored "Level" failure is the row "RMS level", as the rule the editor shows, so the two meet.
+    The stored record is not changed."""
+    more = (v or {}).get("more") if isinstance(v, dict) else None
+    if not more:
+        return v
+    rows = None
+    if isinstance(results, dict):
+        try:
+            rows = {row[0] for row in RD.readings_rows(m, results)}
+        except Exception:                              # (a run its table cannot be made for: today's names alone)
+            rows = None
+    return dict(v, more=[dict(x, reading=TM.rule_reading(m, x.get("reading"), rows)) if isinstance(x, dict) and x.get("reading") else x
+                         for x in more])
+
+
 def grade_rules(m: str, results: dict, rules: List[dict]) -> List[dict]:
     """Each rule for this measurement against the run's readings: {reading, channel, min, max, margin, values {c: number},
     unit, pass {c}, marginal {c}, by {c}, bounds {c: true where the value is a bound}, least {c: true where it is only
@@ -370,11 +387,8 @@ def grade_rules(m: str, results: dict, rules: List[dict]) -> List[dict]:
     for r in mine:
         # a rule kept under the name an earlier version's readings table gave the row ('Channel match, R−L', 'SNR against
         # 6 dBV'): read as the row's name today, so it judges the same result; the verdict names it as the table does now
+        # (and Noise & hum's bare 'SNR', kept from before that row named its reference: the row 'SNR re …', app.terms)
         name = TM.rule_reading(m, r["reading"], rows)
-        if m == "noise" and name == "SNR" and name not in rows:
-            # a rule kept from before Noise & hum's SNR row named its reference ('SNR re 6 dBV'): it grades that row,
-            # whatever the reference, never the one against the rated output
-            name = next((k for k in rows if k.startswith("SNR re ") and not k.startswith("SNR re rated output")), name)
         row = rows.get(name)
         item = dict(r, reading=name, values={}, unit="", passes={}, marginal={}, by={}, bounds={}, least={})
         for c, k in (("L", 1), ("R", 2)):

@@ -1956,7 +1956,7 @@ def notices(m: str, table: Dict[str, Any], checks: List[Dict[str, Any]], p: Dict
             first = re.split(r"(?<=[.:])\s", str(((ms[0].get("evidence") or {}).get("words")) if ms else "").strip())[0].rstrip(".:")
             head, do = (first or r["name"]) + where, r.get("do") or ""
         text = f"{head}." + (f" {do}" if do else "")
-        out.append({"id": "failed:" + r["name"], "level": "bad", "cause": "failed", "text": PR._shorten(text),
+        out.append({"id": NM.notice_id(r.get("family"), r["name"]), "level": "bad", "cause": "failed", "text": PR._shorten(text),
                     "head": head, "rows": [r["id"]], "action": None})
     # the harmonics the band or the rate cannot read: one cause, its steps counted once
     reach = [k for cid in NOTICE_REACH for k in by_id.get(cid, [])]

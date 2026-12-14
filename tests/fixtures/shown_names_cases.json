@@ -145,7 +145,7 @@
 "words",
 "Gain held up to the target: confirmed",
 [],
-"Gain compression: confirmed"
+"Gain held up to the target: confirmed"
 ],
 [
 "words",
@@ -271,12 +271,144 @@
 "words",
 "Gain held up to the target failed",
 [],
-"Gain compression failed"
+"Gain held up to the target failed"
 ],
 [
 "words",
 "No de-emphasis applied: confirmed",
 [],
-"De-emphasis: confirmed"
+"No de-emphasis applied: confirmed"
+],
+[
+"words",
+"confirmed: Gain held up to the target",
+[],
+"confirmed: Gain held up to the target"
+],
+[
+"words",
+"confirmed: No de-emphasis applied.",
+[],
+"confirmed: No de-emphasis applied."
+],
+[
+"words",
+"No tone found.",
+[],
+"No tone found."
+],
+[
+"words",
+"Tone’s frequency moves at 3 steps",
+[],
+"Tone’s frequency moves at 3 steps"
+],
+[
+"words",
+"noted: Window leakage near the noise",
+[],
+"noted: Window leakage near the noise"
+],
+[
+"words",
+"confirmed: How the path shortens words",
+[],
+"confirmed: How the path shortens words"
+],
+[
+"words",
+"confirmed: DAC mutes on silence?",
+[],
+"confirmed: DAC mutes on silence?"
+],
+[
+"label",
+"No gain compression",
+[],
+"Gain compression"
+],
+[
+"words",
+"failed: No dropouts",
+[],
+"failed: Stream continuity"
+],
+[
+"words",
+"noted: Energy above the band",
+[],
+"noted: Out-of-band energy"
+],
+[
+"words",
+"Closest to −1,25 V",
+[],
+"Closest to −1,25 V"
+],
+[
+"label",
+"Closest to −1,25 V",
+[],
+"Closest to −1,25 V"
+],
+[
+"words",
+"Closest to −1, read again",
+[],
+"Modulus margin, read again"
+],
+[
+"words",
+"Other peaks\n",
+[],
+"Other peaks\n"
+],
+[
+"label",
+"Other peaks\n",
+[],
+"Other peaks\n"
+],
+[
+"reading",
+"xtalk|At the tone (1 kHz)",
+[
+"At the tone (1 kHz)",
+"Crosstalk, worst"
+],
+"At the tone (1 kHz)"
+],
+[
+"reading",
+"noise|SNR",
+[
+"Level",
+"SNR re 6 dBV",
+"SNR re rated output, 10 W into 8 Ω"
+],
+"SNR re 6 dBV"
+],
+[
+"reading",
+"noise|SNR against 6 dBV",
+[
+"SNR re 6 dBV"
+],
+"SNR re 6 dBV"
+],
+[
+"reading",
+"thd|Level",
+[
+"RMS level",
+"THD"
+],
+"RMS level"
+],
+[
+"reading",
+"thd|Channel match, R−L",
+[],
+"Gain matching, R−L"
 ]
 ]

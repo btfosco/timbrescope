@@ -11260,8 +11260,8 @@ class Controller:
         # rule, so a run graded by the other rule, or against another reference, keeps its own grade and its own rule)
         other_rule = m == "noise" and any((snap.get("noise") or {}).get(k) != (self.settings.get("noise") or {}).get(k) for k in ("grade", "snrRef"))
         same_limits = same_limits or other_rule
-        v = rec.get("verdict") if same_limits else _graded(m, res, self.settings["limits"], self.settings.get("moreLimits"),
-                                                         marginal=self._marginal_on(rid))
+        v = LM.verdict_now(m, rec.get("verdict"), res) if same_limits else _graded(m, res, self.settings["limits"], self.settings.get("moreLimits"),
+                                                                                  marginal=self._marginal_on(rid))
         drawn = False
         want = (self.settings.get(m) or {}).get("fscale")
         # (Noise & hum, Intermodulation and Readings over time: their analysis has no columns-only path, so their stored

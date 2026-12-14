@@ -3836,7 +3836,7 @@
    "title": "De-emphasis",
    "paras": [
     "The response is read where CD de-emphasis (50/15 µs) would cut it by 0.3 dB or more. Confirmed when it stays flat there; failed when it follows that curve.",
-    "Earlier versions called this check “No de-emphasis applied”."
+    "Earlier versions called this check “De-emphasis”, then “No de-emphasis applied”."
    ]
   },
   "check_bitforbit": {

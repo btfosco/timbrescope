@@ -50,7 +50,7 @@ VERDICTS = {"confirmed": "✓", "not shown": "○", "cannot tell": "?", "failed"
 MODES = ("as measured", "analysed again")
 FAULT_NAMES = {"continuity": "Dropouts"}               # a failed check's fault, as the checks line names it
 # (a check whose name already says the fault, "Input clipped": named alone, never "Input clipped failed")
-FAULT_SAID = {"clipped", "heard", "apart", "band", "note", "runclip", "sweepclip"}   # (a name that says its fault)
+FAULT_SAID = set(NM.FAULT_IS_NAME)              # (a name that says its fault: the one list, dac.names)
 FLOOR_CANCELLED = "cancelled during the noise floor: every step was measured, the floor is left out"   # app.engine's
 CLIPPED_WHY = "analyzer input clipped: not the device's figure"
 # the tiles of a clipped run that are a dash (tiles.js CLIP_DASH: a test holds the two alike), and the figure each
@@ -283,9 +283,19 @@ def own_words(res: Optional[Dict[str, Any]], got: Optional[Dict[str, Any]] = Non
                 add(v)
     for k in ("name", "note", "device", "nameTyped", "asPlayed"):
         add(got.get(k))
+    # (a point of Data logging taken by hand: its labels and the sweep variable's name, as typed; a correction curve's
+    # and a limit curve's name, as the person named the file)
+    hand = res.get("hand") if isinstance(res.get("hand"), dict) else {}
+    add(hand.get("what"))
+    add(hand.get("labels"))
+    corr = res.get("corrected") if isinstance(res.get("corrected"), dict) else {}
+    add(corr.get("curve"))
+    ver = got.get("verdict") if isinstance(got.get("verdict"), dict) else {}
+    add((ver.get("curve") or {}).get("name") if isinstance(ver.get("curve"), dict) else None)
     st = got.get("settings") if isinstance(got.get("settings"), dict) else {}
-    for g, keys in (("session", ("name", "device", "model", "serial", "tubes", "operator", "notes")), ("gen", ("file",)),
-                    ("dac", ("device", "dsdFile", "profile")), ("analyzer", ("demoDevice",))):
+    for g, keys in (("session", ("name", "kind", "device", "model", "serial", "tubes", "operator", "notes")), ("gen", ("file",)),
+                    ("dac", ("device", "dsdFile", "profile", "shows", "shownRate", "volume", "supply")), ("analyzer", ("demoDevice",)),
+                    ("trend", ("what",))):
         sub = st.get(g) if isinstance(st.get(g), dict) else {}
         for k in keys:
             add(sub.get(k))
@@ -1782,6 +1792,44 @@ PATH_FAULTS = {"level": "Output level differs", "wordlength": "Fewer bits in use
                "dsdlock": "DoP not locked", "deemphasis": "De-emphasis applied", "readback": "Device reports otherwise"}
 
 
+def finding_of(r: Dict[str, Any]) -> Optional[str]:
+    """A check named for the fault it looks for (dac.names.FAULT_NAMED): what it found, said with its verdict: "none
+    found" where it passed, where it failed its reason's short words, else its fault's, else "found"; None otherwise."""
+    if r.get("family") not in NM.FAULT_NAMED:
+        return None
+    if r.get("label") == "confirmed":
+        return NM.NONE_FOUND
+    if r.get("label") != "failed":
+        return None
+    fault = str(r.get("fault") or "")
+    cell = r.get("cell") if r.get("cell") not in (None, "", r.get("labelWord")) else (fault[:1].lower() + fault[1:]) or None
+    return NM.finding_failed(r.get("family"), cell, r.get("labelWord"))
+
+
+def failed_head(r: Dict[str, Any]) -> str:
+    """A failed check's notice head (and so the run's flag): a check whose name is the fault by its name alone
+    (dac.names.FAULT_IS_NAME), one named for the fault it looks for with its finding, a path check by its fault, any
+    other "<name> failed", never a property's name alone."""
+    where = r.get("where") or ""
+    if r.get("family") in NM.FAULT_IS_NAME:
+        return r["name"] + where
+    if r.get("finding"):
+        return NM.with_finding(r["name"], r["finding"]) + where
+    return (r["fault"] + where) if r.get("fault") else f"{r['name']} failed{where}"
+
+
+def failed_line(r: Dict[str, Any]) -> str:
+    """A failed check as the checks line names it ("1 failed: …"): one named for the fault it looks for with its
+    finding, a check with a fault by it, one whose name is the fault (the same list) by its name alone, any other
+    "<name> failed"."""
+    where = r.get("where") or ""
+    if r.get("finding"):
+        return NM.with_finding(r["name"], r["finding"]) + where
+    if r.get("fault"):
+        return r["fault"] + where
+    return r["name"] + ("" if r.get("family") in NM.FAULT_IS_NAME else " failed") + where
+
+
 def _fault(fam: Optional[str], reason: Optional[str], f: Dict[str, Any]) -> Optional[str]:
     if fam == "channels":
         if reason == "channels-mixed":
@@ -2284,12 +2332,7 @@ def check_rows(checks: List[Dict[str, Any]], stimuli: Sequence[Dict[str, Any]] =
         r.update({k: w.get(k, "") for k in ("label", "mark", "labelWord", "cell", "tip", "whyWords", "do", "reason", "verdict")})
         if w.get("fault"):                          # (the check page's name of a failed path check's fault)
             r["fault"] = w["fault"]
-        if r["family"] in NM.FAULT_NAMED:           # (a check named for the fault: what it found, said with its verdict)
-            # (failed: its reason's short words, "truncates to 16 bits", else its fault, never the verdict again)
-            fault = str(r.get("fault") or PATH_FAULTS.get(r["family"]) or "")
-            r["finding"] = (NM.NONE_FOUND if r["label"] == "confirmed" else
-                            (r.get("cell") if r.get("cell") not in (None, "", r["labelWord"]) else fault[:1].lower() + fault[1:] or None)
-                            if r["label"] == "failed" else None)
+        r["finding"] = finding_of(r)
         if any(m.get("compared") for m in ms):
             r["compared"] = next(m["compared"] for m in ms if m.get("compared"))
         r["symbol"] = VERDICTS[r["verdict"]]
@@ -2352,8 +2395,7 @@ def check_rows(checks: List[Dict[str, Any]], stimuli: Sequence[Dict[str, Any]] =
         return len({str(a).replace(MINUS, "-") for a in r.get("at") or []}) <= 1
     failed = [(("A dropout" if one_record(r) else FAULT_NAMES[r["family"]])
                + re.sub(r"^ at ", " in " if "record" in str(r["where"] or "") else " at ", r["where"] or "")
-               if r["family"] in FAULT_NAMES else NM.with_finding(r["name"], r["finding"]) + (r["where"] or "") if r.get("finding") else
-               (r.get("fault") or r["name"] + ("" if r["family"] in FAULT_SAID else " failed")) + (r["where"] or ""))
+               if r["family"] in FAULT_NAMES else failed_line(r))
               for r in rows_run + rows_tone if r["label"] == "failed"]
     failed_n = len(failed)                         # (one rule for every count: the rows of the table as shown)
     noted = [NM.with_finding(r["name"], r.get("finding")) for r in rows_run + rows_tone if r["label"] == "noted"]
@@ -2532,20 +2574,18 @@ def _notices(table: Dict[str, Any], checks: List[Dict[str, Any]], names: Dict[st
             if len(text) > NOTICE_MAX:
                 text = f"{first} Measure again."
             head = f"A dropout{where}" if len(codes) <= 1 else f"Dropouts{where}"
-            out.append({"id": "failed:" + r["name"], "level": "bad", "cause": "failed", "text": _shorten(text), "head": head,
+            out.append({"id": NM.notice_id(r["family"], r["name"]), "level": "bad", "cause": "failed", "text": _shorten(text), "head": head,
                         "rows": [r["id"]], "action": None})
             continue
         # a row that exists only because the fault happened (an analogue note on a fault) is named by the fault
-        head = (r["name"] + (r["where"] or "") if r["family"] in NM.FAULT_NOTES else
-                NM.with_finding(r["name"], r["finding"]) + (r["where"] or "") if r.get("finding") else
-                r["fault"] + (r["where"] or "") if r.get("fault") else f"{r['name']} failed{r['where'] or ''}")
+        head = failed_head(r)
         n = clipped if r["family"] == "clipped" else 0
         shown = f"{n} reading{'s are' if n != 1 else ' is'} not the device's." if n else ""
         # (a path check's fault, then what its reason says was found)
         found = str(r.get("whyWords") or "") if r.get("fault") and not shown else ""
         text = " ".join(x for x in ((head + ":" if shown or found else head + "."), shown,
                                     (found[:1].lower() + found[1:]) if found else "", r["do"]) if x)
-        out.append({"id": "failed:" + r["name"], "level": "bad", "cause": "failed", "text": _shorten(text),
+        out.append({"id": NM.notice_id(r["family"], r["name"]), "level": "bad", "cause": "failed", "text": _shorten(text),
                     "head": head, "rows": [r["id"]], "action": None})
     own = next((k for k in checks if k.get("family") == "own"), None)
     if own is not None and own["label"] != "confirmed":

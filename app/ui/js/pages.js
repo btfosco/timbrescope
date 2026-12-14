@@ -868,7 +868,7 @@
       if (rule.meas !== page) return '';
       k += 1;
       // (a rule kept under an earlier name of its row: shown, matched and offered under today's, QA.termReading)
-      const rn = QA.termReading(page, rule.reading);
+      const rn = QA.termReading(page, rule.reading, names.length ? names : null);
       // the run's grade beside this rule only where this rule graded it: the same reading (its reference in its name),
       // channels, least, most and margin; a grade by another rule on the same reading is said as that, with its rule
       const num0 = (x) => (x === null || x === undefined || x === '' ? null : +x);

@@ -281,6 +281,56 @@ INFO = {
 # no signal", app.present.FAULT_SAID) is that finding; said where it passed or failed (app.present, a row's `finding`)
 FAULT_NAMED = ("maxgain", "dither", "mute", "oob", "deemphasis")
 NONE_FOUND = "none found"
+# a failed one's finding where its reason gives no words of its own: its fault, as the check page names it
+# (app.present.PATH_FAULTS), else "found"
+FAULT_FOUND = {"deemphasis": "de-emphasis applied", "dither": "path shortens words"}
+
+
+def finding_failed(family: Optional[str], cell: Optional[str] = None, word: Optional[str] = None) -> str:
+    """What a failed check named for a fault found: its reason's short words, else its fault's, else "found"."""
+    if cell and cell not in (word, "failed"):
+        return cell
+    return FAULT_FOUND.get(family or "", "found")
+
+
+# the checks whose name today IS the fault, said alone where they fail ("Input clipped", never "Input clipped failed"),
+# the one list (app.present: a failure's notice, the run's flag, the checks line); a check named for a property
+# ("Frequency stability", "Tone found") fails as "<name> failed", one named for the fault it looks for with its finding
+FAULT_IS_NAME = ("clipped", "thdthdn", "window", "notch", "apart", "bin", "heard", "mains", "band", "oob", "inpeak",
+                 "runclip", "sweepclip", "note")
+
+# each check's name in 0.23.0 where it has changed since (from 0.23.0's own registry): a notice's id, made from the
+# check's name then, stays what it was ("failed:Left and right not swapped")
+NAMES_0_23 = {
+    "averages": "Harmonics by two kinds of average",
+    "bitforbit": "Codes pass unchanged",
+    "channels": "Left and right not swapped",
+    "continuity": "No dropouts",
+    "deemphasis": "No de-emphasis applied",
+    "dither": "How the path shortens words",
+    "dop": "DSD arrives whole (DoP)",
+    "edge": "The stimulus's own edge",
+    "leakage": "Window leakage near the noise",
+    "maxgain": "Gain held up to the target",
+    "mute": "DAC mutes on silence?",
+    "oob": "Energy above the band",
+    "settled": "Tone’s frequency moves",
+    "staircase": "Smallest steps rise in order",
+    "sublsb": "Tone smaller than one bit",
+    "tone": "No tone found",
+    "wordlength": "Bits in use, by toggling"
+}
+
+
+def evidence_name(family: Optional[str], plain: Optional[str] = None) -> str:
+    """The name a path check's stored evidence carries, as every version since 0.9.0 stored it: its first name."""
+    was = FORMERLY.get(family or "", plain if plain is not None else (FAMILIES.get(family or "") or ("",))[0])
+    return was[0] if isinstance(was, tuple) else was
+
+
+def notice_id(family: Optional[str], name: str) -> str:
+    """A failed check's notice id, as 0.23.0 gave it: "failed:" and the check's name then."""
+    return "failed:" + NAMES_0_23.get(family or "", name)
 
 
 def with_finding(name: str, finding: Optional[str], word: Optional[str] = None) -> str:
@@ -296,7 +346,7 @@ FORMERLY = {
     "averages": "Two averages agree", "clock": "Two clock methods agree", "readback": "What the device plays",
     "rate": "Sample rate", "level": "Level", "wordlength": "Word length", "sublsb": "Below the last bit",
     "dither": "Word length, by dither", "continuity": "Continuity", "channels": "Left and right", "dop": "DSD over PCM",
-    "deemphasis": "No de-emphasis applied", "maxgain": "Gain held up to the target", "bitforbit": "Bit for bit", "staircase": "Staircase rises", "dsdprofile": "DSD profile",
+    "deemphasis": ("De-emphasis", "No de-emphasis applied"), "maxgain": "Gain held up to the target", "bitforbit": "Bit for bit", "staircase": "Staircase rises", "dsdprofile": "DSD profile",
     "procedure": "Each procedure ran", "limited": "Readings at a limit", "mute": "Silence played",
     "gate": "The clock's gate", "notbuilt": "Not built yet", "parts": "Every part read",
     "clipped": "Input headroom", "thdthdn": "THD against THD+N", "window": "Window", "settled": ("Tone settled", "Tone wanders", "Tone’s frequency moves"),
@@ -972,8 +1022,7 @@ def stamp(res: Any, inp: Any) -> Any:
         # the procedure read
         part = code_in(c.name, parts) or only
         ch = f.get("channels") if isinstance(f.get("channels"), dict) else f
-        was = FORMERLY.get(fam, plain)
-        c.evidence = {"family": fam, "name": was[0] if isinstance(was, tuple) else was, "part": part,       # (as stored since 0.9.0)
+        c.evidence = {"family": fam, "name": evidence_name(fam, plain), "part": part,       # (as stored since 0.9.0)
                       "stimulus": stimulus(part, parts[part], l1) if part in parts else None,
                       "channels": sorted(k for k in ("L", "R") if k in ch), "rows": rows(fam, f)}
     return res
@@ -1867,8 +1916,7 @@ def describe_unreasoned(word: str) -> Dict[str, Any]:
 
 
 # the analogue rows that appear only when their fault happened: named by the fault, never "… failed"
-FAULT_NOTES = ("clipped", "thdthdn", "window", "settled", "notch", "leakage", "apart", "tone", "bin", "heard", "mains",
-               "band", "oob", "inpeak", "runclip")
+FAULT_NOTES = FAULT_IS_NAME                     # (a row that exists only because its fault happened: named by it)
 
 
 def guards(family: Optional[str]) -> str:

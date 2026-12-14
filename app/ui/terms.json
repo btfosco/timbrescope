@@ -241,7 +241,7 @@
   },
   {
    "file": "app/ui/help.json",
-   "text": "Earlier versions called this check “No de-emphasis applied”",
+   "text": "then “No de-emphasis applied”",
    "reason": "the check's earlier name in the Guide's history line (dac.names.FORMERLY), so its search finds it by either"
   },
   {
@@ -303,6 +303,66 @@
    "file": "dac/names.py",
    "text": "Window leakage near the noise",
    "reason": "the check's earlier name in the Guide's history line (dac.names.FORMERLY), so its search finds it by either"
+  },
+  {
+   "file": "dac/names.py",
+   "text": "Harmonics by two kinds of average",
+   "reason": "a check's name in 0.23.0, kept to give its notice the id 0.23.0 gave it (dac.names.NAMES_0_23)"
+  },
+  {
+   "file": "dac/names.py",
+   "text": "Codes pass unchanged",
+   "reason": "a check's name in 0.23.0, kept to give its notice the id 0.23.0 gave it (dac.names.NAMES_0_23)"
+  },
+  {
+   "file": "dac/names.py",
+   "text": "Left and right not swapped",
+   "reason": "a check's name in 0.23.0, kept to give its notice the id 0.23.0 gave it (dac.names.NAMES_0_23)"
+  },
+  {
+   "file": "dac/names.py",
+   "text": "No dropouts",
+   "reason": "a check's name in 0.23.0, kept to give its notice the id 0.23.0 gave it (dac.names.NAMES_0_23)"
+  },
+  {
+   "file": "dac/names.py",
+   "text": "How the path shortens words",
+   "reason": "a check's name in 0.23.0, kept to give its notice the id 0.23.0 gave it (dac.names.NAMES_0_23)"
+  },
+  {
+   "file": "dac/names.py",
+   "text": "DSD arrives whole (DoP)",
+   "reason": "a check's name in 0.23.0, kept to give its notice the id 0.23.0 gave it (dac.names.NAMES_0_23)"
+  },
+  {
+   "file": "dac/names.py",
+   "text": "The stimulus's own edge",
+   "reason": "a check's name in 0.23.0, kept to give its notice the id 0.23.0 gave it (dac.names.NAMES_0_23)"
+  },
+  {
+   "file": "dac/names.py",
+   "text": "DAC mutes on silence?",
+   "reason": "a check's name in 0.23.0, kept to give its notice the id 0.23.0 gave it (dac.names.NAMES_0_23)"
+  },
+  {
+   "file": "dac/names.py",
+   "text": "Energy above the band",
+   "reason": "a check's name in 0.23.0, kept to give its notice the id 0.23.0 gave it (dac.names.NAMES_0_23)"
+  },
+  {
+   "file": "dac/names.py",
+   "text": "Smallest steps rise in order",
+   "reason": "a check's name in 0.23.0, kept to give its notice the id 0.23.0 gave it (dac.names.NAMES_0_23)"
+  },
+  {
+   "file": "dac/names.py",
+   "text": "Tone smaller than one bit",
+   "reason": "a check's name in 0.23.0, kept to give its notice the id 0.23.0 gave it (dac.names.NAMES_0_23)"
+  },
+  {
+   "file": "dac/names.py",
+   "text": "Bits in use, by toggling",
+   "reason": "a check's name in 0.23.0, kept to give its notice the id 0.23.0 gave it (dac.names.NAMES_0_23)"
   }
  ],
  "terms": [
@@ -16697,6 +16757,9 @@
    ],
    "codes": [
     "check.dither"
+   ],
+   "wasReversed": [
+    "How the path shortens words"
    ]
   },
   {
@@ -16817,6 +16880,10 @@
    ],
    "codes": [
     "check.settled"
+   ],
+   "wasReversed": [
+    "Tone’s frequency moves",
+    "Frequency instability"
    ]
   },
   {
@@ -16852,6 +16919,10 @@
    ],
    "codes": [
     "check.maxgain"
+   ],
+   "wasReversed": [
+    "Gain held up to the target",
+    "No gain compression"
    ]
   },
   {
@@ -16869,6 +16940,9 @@
    ],
    "codes": [
     "check.mute"
+   ],
+   "wasReversed": [
+    "DAC mutes on silence?"
    ]
   },
   {
@@ -16887,6 +16961,10 @@
    ],
    "codes": [
     "check.leakage"
+   ],
+   "wasReversed": [
+    "Window leakage near the noise",
+    "Spectral leakage"
    ]
   },
   {
@@ -17388,6 +17466,9 @@
    ],
    "codes": [
     "check.deemphasis"
+   ],
+   "wasReversed": [
+    "No de-emphasis applied"
    ]
   },
   {
@@ -22115,6 +22196,9 @@
    "built": true,
    "codes": [
     "check.tone"
+   ],
+   "wasReversed": [
+    "No tone found"
    ]
   }
  ],

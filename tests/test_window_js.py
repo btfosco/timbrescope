@@ -4297,3 +4297,34 @@ def test_an_earlier_dac_sweep_without_the_chosen_level_is_not_drawn_under_it(app
     got = run(tmp, c, ctl, body)
     assert not got.get("skip"), got
     assert got["laid"] == 0 and got["left"] == [{"id": "r0090", "why": "that run has no sweep at " + got["st"]}], got
+
+
+def test_the_limits_editor_reads_each_legacy_rule_as_the_grading_does(app):
+    """A rule kept under a row's earlier name ("Level", "Channel match, R−L"), or Noise & hum's bare "SNR" from before
+    that row named its reference, is graded on today's row (app.terms.rule_reading); the limits editor matches it by
+    the same rule (QA.termReading with the run's rows): it shows the grade beside it, never "not read", selects today's
+    row and offers it once; and a verdict the run kept under the earlier name meets it (app.limits.verdict_now)."""
+    from app import limits as LMT
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(limits={"on": True})
+    c.set_limit_rules([{"meas": "noise", "reading": "SNR", "channel": "LR", "min": -500.0},
+                       {"meas": "noise", "reading": "SNR against 0 dBV", "channel": "LR", "min": -500.0},
+                       {"meas": "thd", "reading": "Level", "channel": "LR", "min": -500.0},
+                       {"meas": "thd", "reading": "Channel match, R−L", "channel": "LR", "max": 500.0}])
+    for page, now in (("noise", ["SNR re ", "SNR re "]), ("thd", ["RMS level", "Gain matching, R−L"])):
+        c.run(page, wait=True, timeout=300)
+        res = c.results(page)
+        rows = c.readings(page)
+        graded = [x["reading"] for x in res["verdict"]["more"]]
+        assert all(g.startswith(n) for g, n in zip(graded, now)) and all(x["state"] == "pass" for x in res["verdict"]["more"]), res["verdict"]["more"]
+        terms = (ROOT / "app" / "ui" / "terms.json").read_text(encoding="utf-8")       # (the list of names, as the window loads it)
+        html = run(tmp, c, ctl, f"QA.setTerms({terms}); QA.S.server.view.page = '{page}'; QA.S.results.{page} = {json.dumps(res)}; "
+                                f"QA.S.readings.{page} = {json.dumps(rows)}; return QA.pages.moreLimits('{page}');")
+        assert "not read" not in html and html.count("verdict pass") >= 2, html
+        for g in graded:
+            assert f"<option selected>{g}</option>" in html and html.count(f"<option>{g}</option>") + html.count(f"<option selected>{g}</option>") <= 2, (g, html)
+    # a verdict kept under the earlier name: named as the grading names it today
+    res = c.results("thd")
+    kept = dict(res["verdict"], more=[dict(x, reading=old) for x, old in zip(res["verdict"]["more"], ("Level", "Channel match, R−L"))])
+    assert [x["reading"] for x in LMT.verdict_now("thd", kept, res["results"])["more"]] == ["RMS level", "Gain matching, R−L"]
