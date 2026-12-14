@@ -602,6 +602,9 @@ while one runs, and the quarter of an hour counts from when a try can first be m
     typed, never a figure: a limit rule on one is refused (400, "your own words, not a figure") and one kept is not
     read, runs side by side give no difference for them, and they are not counted among a run's results ("What the
     DAC shows and how it is set" alike, which 0.24.0 read as a figure where it held one);
+  - new, to tell such rows from figures: a section of `present.record` that holds rows of typed words lists their
+    positions in `typed` (`{"title": "The record", "rows": [...], "typed": [2, 3, 55]}`; absent where it holds
+    none), and such a row of runs side by side carries `"typed": true`, its `deltaL` and `deltaR` null;
   - the interface's `fold` and the window's kept folds take a panel's former title as today's (`{"panel":
     "thd:Input"}` folds `thd:Analyzer input`), from the list of names' `was` of each panel;
   - an undo's `labels` and a sequence step's settings (`label`) name a setting by today's name, the noise limit `SNR

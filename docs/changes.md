@@ -3,6 +3,75 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.25.0, 14 December 2026: settings, panels and choices take the industry's names (part 3)
+
+**What changed.** Part 3 of the names (`docs/terminology.md`, decided by the owner on 13 December): 160 settings,
+their choices, the settings panels, the read-only rows and the column heads that parts 1 and 2 did not reach now
+carry the industry's names, each with its plain hint under the field. Nothing is measured, judged or stored
+differently.
+
+- Whose side a thing is on is said: the DAC page's "Its volume control", "Its de-emphasis", "Its power supply" and
+  "Its volume setting" are **DUT volume control**, **DUT de-emphasis**, **DUT power supply** and **DUT volume
+  setting**; "Output used" is **DUT output configuration**; "Rated output" is **DUT rated output**; "Output level"
+  and "Output power" (Level control set at the output) are **DUT output voltage (RMS)** and **DUT output power**;
+  "Frequency" in the Generator panel is **Generator frequency**; "Output range" is **Generator output range**.
+- Sentences become names: "What are you testing?" is **Test sequence** (its empty choice **Manual mode**); "THD
+  counts" is **THD harmonic selection** (Resolved harmonics, All harmonic bins); "Read the tone by" is **Resample to
+  FFT bin** (On, Off); "Hold each level for" is **Dwell time**; "If the analyzer is unplugged" is **Automatic
+  reconnection**; "Show limits" is **Limit check**; "Graph shows" and "Show" are **Graph**; "The impedance of" is
+  **Impedance measured**; "Units" is **Level unit**, "THD and THD+N in" and "Distortion in" are **Distortion unit**;
+  "Stop when THD+N exceeds" is **THD+N stop threshold**; and many more, listed in `docs/terminology.md`.
+- Panels: **Analyzer input**, **Bandwidth & weighting**, **Generator**, **Acquisition**, **DUT specifications**,
+  **Test conditions**, **DUT display**, **Device under test**, **Hookup checks**, **Analyzer characterisation**,
+  **Pin assignments**, **Display**, **Results**, **Sampling**.
+- Pages: "Square & triangle" is **Square & triangle response**, "Out of band" **Out-of-band tests**, "J-test and
+  jitter" **J-test & jitter**; the menu's "DAC" is **DAC: device and path**, as the page is titled.
+- Choices are named for what they are: Level control's **DUT output voltage** and **DUT output power**, the stimulus
+  **Log sweep** and **Stepped sine**, Idle output's **Generator off** and **Generator on**, FFT overlap's **Auto (up
+  to 87.5 %)** and **None**, the demo devices without their articles, the window **Rectangular** (wherever a window
+  is named: the graph's line, the next run's line, the CSV's details).
+- The harmonics table's heads are **Order**, **L dBc**, **L dBV** and **L phase (°)** (the sort arrow beside the
+  name, not in it); the spectral lines' **L · above noise floor, dB**.
+- A measurement's own limit is named for what it judges: **THD+N limit**, **Response tolerance (±)**, **Overshoot
+  limit**, **IMD limit**, **Crosstalk limit**, **Transient peak limit**; Noise & hum's is **Noise limit**, or **SNR
+  limit** with the line "SNR re … dBV: at least this." where it judges the SNR; the level sweep's says the span it
+  is judged on in the line under it (every step, where the level is set at the output). Undo says "SNR limit" too.
+- A panel you folded stays folded under its new name, and a script that folds one by its former title still folds
+  it.
+
+Four names needed the program to work a little differently:
+
+- The DAC's filter, mode and firmware were one typed field; they are three, **DUT filter**, **DUT mode** and **DUT
+  firmware**, in the DUT display panel. A project of an earlier version that holds text in the one field shows it
+  under the three, as typed ("Typed before as one field: …"), with **Clear** beside it; until cleared it goes into
+  every run beside the three, and a run shows it as it kept it.
+- What you type of the DAC (the three fields, the one field, its volume) is your words everywhere: given as typed,
+  never read as a figure by a limit, never differenced between runs, never counted among a run's results. 0.24.0
+  read "What the DAC shows and how it is set" as a figure where it held one.
+- **Computer earthing** has four choices: Mains, earth pin · Mains, no earth pin · On battery · Not stated. A run
+  that stored "Earthed" is shown as "Mains, earth pin"; "Mains, no earth pin" is new.
+- **Analyzer input settling measurement** and **Analyzer attenuator release measurement** are shown Off · On.
+
+A run or project saved by an earlier version is shown under the new names; nothing it stored is rewritten, and your
+own words are never changed.
+
+**How far readings move.** Not at all. A new DAC run also records the three new fields beside the one it kept
+before.
+
+**What programs read now.** No key, id or stored value changes, but three new keys (`dac.shownFilter`,
+`dac.shownMode`, `dac.shownFirmware`) and one new stored choice of `dac.computer` (`Mains, no earth pin`). Text that
+changed: a setting's `label` in `GET /schema`, the page titles of `wave`, `oob` and `jtest` (and the CSV's `run` line
+that names them), the CSV's details of a stepped sweep's FFT size (`FFT size`, was `FFT size per step`), and the
+messages that name a renamed setting. New: `labelsNow` in `GET /schema` (the noise limit named for what it judges
+now); `typed` on a record section of `present.record` (the positions of its rows of typed words) and on such a row of
+runs side by side. A limit rule on a row of typed words is refused when added (400) and one already kept is not read.
+A panel's former title still folds it. `docs/api.md` ("Since 0.25.0") lists them.
+
+**Checked.** The whole suite and the window's self-test, on the simulated analyzer only. Not in this release
+(`docs/backlog.md`, "Left from 0.25.0"): the twelve results and four names decided on 13 December that this part did
+not reach; a converter sweep's record and the report's settings table still leave out what you typed of the DAC and
+Computer earthing.
+
 ## Version 0.24.0, 13 December 2026: results, checks, graphs and views take the industry's names (part 2)
 
 **What changed.** Part 2 of the names decided on 12 December (`docs/terminology.md`): the results and their cards,
