@@ -13084,7 +13084,8 @@
     "dac.formats"
    ],
    "ids": [
-    "n-062"
+    "n-062",
+    "p-163"
    ]
   },
   {
@@ -18856,15 +18857,20 @@
    ]
   },
   {
-   "name": "Highest usable level",
+   "name": "Maximum input level (DSD)",
    "kind": "result",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "the presentation of dac, result #l1sacd"
+   "hint": "The highest DSD level the DAC passes cleanly, in dB SA-CD.",
+   "basis": "the owner, 13 December 2026",
+   "was": [
+    "Highest usable level"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "f-2"
+   ],
+   "codes": [
+    "dac.l1DbSacd"
    ]
   },
   {
@@ -19096,15 +19102,22 @@
    ]
   },
   {
-   "name": "Mains hum against the full-level output",
+   "name": "Mains hum re maximum output level",
    "kind": "result",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "the presentation of dac, result powerLineReL2"
+   "hint": "The mains hum lines' level re the DAC's maximum output level.",
+   "basis": "the owner, 13 December 2026",
+   "was": [
+    "Mains hum against the full-level output",
+    "Mains hum, against the full-level output"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "f-1"
+   ],
+   "codes": [
+    "dac.powerLineReL2",
+    "noise.powerLineReL2"
    ]
   },
   {
@@ -19132,15 +19145,20 @@
    ]
   },
   {
-   "name": "Maximum output against the rated output",
+   "name": "Maximum output re rated output",
    "kind": "result",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "the presentation of maxout, result rated"
+   "hint": "The maximum output less the DUT rated output, in dB.",
+   "basis": "the owner, 13 December 2026",
+   "was": [
+    "Maximum output against the rated output"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "f-10"
+   ],
+   "codes": [
+    "maxout.rated"
    ]
   },
   {
@@ -21297,18 +21315,6 @@
    ]
   },
   {
-   "name": "Mains hum, against the full-level output",
-   "kind": "result",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "the presentation of noise, result powerLineReL2"
-   ]
-  },
-  {
    "name": "Mechanical Q, Qms",
    "kind": "result",
    "status": "not yet decided",
@@ -21582,16 +21588,15 @@
   {
    "name": "Output 3 dB over the maximum input level",
    "kind": "result",
-   "status": "not yet decided",
+   "status": "kept",
    "built": true,
    "hint": "",
-   "basis": "",
+   "basis": "the owner, 13 December 2026",
    "was": [
     "Output 3 dB over the maximum usable level"
    ],
-   "where": [
-    "the presentation of oob, result overloadLevel",
-    "the phrase maximum usable level in it is now maximum input level (decided); the name as a whole is not decided"
+   "ids": [
+    "f-11"
    ]
   },
   {
@@ -21621,15 +21626,20 @@
    ]
   },
   {
-   "name": "Output at the highest usable level",
+   "name": "Maximum output level (DSD)",
    "kind": "result",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "the presentation of dac, result #l2dsd"
+   "hint": "The DAC's analogue output at the maximum DSD input level.",
+   "basis": "the owner, 13 December 2026",
+   "was": [
+    "Output at the highest usable level"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "f-2"
+   ],
+   "codes": [
+    "dac.l2dsd"
    ]
   },
   {
@@ -21951,15 +21961,20 @@
    ]
   },
   {
-   "name": "Spread over the repeats",
+   "name": "Repeatability",
    "kind": "result",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "the presentation of thd, result repeatSpread"
+   "hint": "The highest less the lowest of a figure over the repeats.",
+   "basis": "the owner, 13 December 2026",
+   "was": [
+    "Spread over the repeats"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "f-9"
+   ],
+   "codes": [
+    "thd.repeatSpread"
    ]
   },
   {
@@ -22461,28 +22476,56 @@
    ]
   },
   {
-   "name": "±1 dB, high end",
+   "name": "Upper ±1 dB point",
    "kind": "result",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "the presentation of fr, result hi1"
-   ]
+   "hint": "Where the gain first strays 1 dB, above the reference frequency.",
+   "basis": "the owner, 13 December 2026",
+   "was": [
+    "±1 dB, high end",
+    "±1 dB, high"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "f-8"
+   ],
+   "codes": [
+    "fr.hi1"
+   ],
+   "readings": {
+    "fr": [
+     [
+      "±1 dB, high",
+      "Upper ±1 dB point"
+     ]
+    ]
+   }
   },
   {
-   "name": "±1 dB, low end",
+   "name": "Lower ±1 dB point",
    "kind": "result",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "the presentation of fr, result lo1"
-   ]
+   "hint": "Where the gain first strays 1 dB, below the reference frequency.",
+   "basis": "the owner, 13 December 2026",
+   "was": [
+    "±1 dB, low end",
+    "±1 dB, low"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "f-8"
+   ],
+   "codes": [
+    "fr.lo1"
+   ],
+   "readings": {
+    "fr": [
+     [
+      "±1 dB, low",
+      "Lower ±1 dB point"
+     ]
+    ]
+   }
   },
   {
    "name": "Crosstalk above the floor",
@@ -22712,147 +22755,271 @@
    ]
   },
   {
-   "name": "Level, first to last",
+   "name": "RMS level, first to last",
    "kind": "result",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "a result qualifying the level, shown as it was: its base name Level is now RMS level on Level & distortion and the Signal generator"
+   "hint": "The change of RMS level from the first sample to the last.",
+   "basis": "the owner, 13 December 2026",
+   "was": [
+    "Level, first to last"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "f-5"
+   ],
+   "codes": [
+    "trend.levelDrift"
    ]
   },
   {
-   "name": "Level, first",
+   "name": "RMS level, first",
    "kind": "result",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "a result qualifying the level, shown as it was: its base name Level is now RMS level on Level & distortion and the Signal generator"
+   "hint": "The first logged RMS level.",
+   "basis": "the owner, 13 December 2026",
+   "was": [
+    "Level, first"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "f-5"
+   ],
+   "codes": [
+    "trend.level:first"
+   ],
+   "readings": {
+    "trend": [
+     [
+      "Level, first",
+      "RMS level, first"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "RMS level, highest less lowest",
+   "kind": "result",
+   "hint": "The highest logged RMS level less the lowest, in dB.",
+   "basis": "the owner, 13 December 2026",
+   "was": [
+    "Level, highest less lowest"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "f-5"
+   ],
+   "codes": [
+    "trend.levelSpan"
+   ],
+   "readings": {
+    "trend": [
+     [
+      "Level, span",
+      "RMS level, span"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "RMS level, highest",
+   "kind": "result",
+   "hint": "The highest logged RMS level.",
+   "basis": "the owner, 13 December 2026",
+   "was": [
+    "Level, highest"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "f-5"
+   ],
+   "codes": [
+    "trend.level:max"
+   ],
+   "readings": {
+    "trend": [
+     [
+      "Level, highest",
+      "RMS level, highest"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "RMS level, largest jump",
+   "kind": "result",
+   "hint": "The largest change of RMS level between two samples in a row.",
+   "basis": "the owner, 13 December 2026",
+   "was": [
+    "Level, largest jump"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "f-5"
+   ],
+   "codes": [
+    "trend.levelJump"
+   ],
+   "readings": {
+    "trend": [
+     [
+      "Level, largest jump",
+      "RMS level, largest jump"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "RMS level, last",
+   "kind": "result",
+   "hint": "The last logged RMS level.",
+   "basis": "the owner, 13 December 2026",
+   "was": [
+    "Level, last"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "f-5"
+   ],
+   "codes": [
+    "trend.level:last"
+   ],
+   "readings": {
+    "trend": [
+     [
+      "Level, last",
+      "RMS level, last"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "RMS level, lowest to highest",
+   "kind": "result",
+   "hint": "The range of the logged RMS level, lowest to highest.",
+   "basis": "the owner, 13 December 2026",
+   "was": [
+    "Level, lowest to highest"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "f-5"
+   ],
+   "codes": [
+    "trend.levelRange"
    ]
   },
   {
-   "name": "Level, highest less lowest",
+   "name": "RMS level, lowest",
    "kind": "result",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "a result qualifying the level, shown as it was: its base name Level is now RMS level on Level & distortion and the Signal generator"
+   "hint": "The lowest logged RMS level.",
+   "basis": "the owner, 13 December 2026",
+   "was": [
+    "Level, lowest"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "f-5"
+   ],
+   "codes": [
+    "trend.level:min"
+   ],
+   "readings": {
+    "trend": [
+     [
+      "Level, lowest",
+      "RMS level, lowest"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "RMS level, mean",
+   "kind": "result",
+   "hint": "The mean of the logged RMS levels.",
+   "basis": "the owner, 13 December 2026",
+   "was": [
+    "Level, mean"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "f-5"
+   ],
+   "codes": [
+    "trend.level:mean"
    ]
   },
   {
-   "name": "Level, highest",
+   "name": "Level (equivalent sine)",
    "kind": "result",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "a result qualifying the level, shown as it was: its base name Level is now RMS level on Level & distortion and the Signal generator"
-   ]
+   "hint": "The two-tone signal's level as the sine with the same peak.",
+   "basis": "the owner, 13 December 2026",
+   "was": [
+    "Level, peak as a sine"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "f-6"
+   ],
+   "codes": [
+    "imd.level"
+   ],
+   "readings": {
+    "imd": [
+     [
+      "Level, peak as a sine",
+      "Level (equivalent sine)"
+     ]
+    ]
+   }
   },
   {
-   "name": "Level, largest jump",
+   "name": "Peak-to-peak level",
    "kind": "result",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "a result qualifying the level, shown as it was: its base name Level is now RMS level on Level & distortion and the Signal generator"
-   ]
+   "hint": "The output's swing from its lowest to its highest point.",
+   "basis": "the owner, 13 December 2026",
+   "was": [
+    "Level, peak to peak"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "f-7"
+   ],
+   "codes": [
+    "wave.vpp"
+   ],
+   "readings": {
+    "wave": [
+     [
+      "Level, peak to peak",
+      "Peak-to-peak level"
+     ]
+    ]
+   }
   },
   {
-   "name": "Level, last",
+   "name": "RMS level, standard deviation",
    "kind": "result",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "a result qualifying the level, shown as it was: its base name Level is now RMS level on Level & distortion and the Signal generator"
-   ]
-  },
-  {
-   "name": "Level, lowest to highest",
-   "kind": "result",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "a result qualifying the level, shown as it was: its base name Level is now RMS level on Level & distortion and the Signal generator"
-   ]
-  },
-  {
-   "name": "Level, lowest",
-   "kind": "result",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "a result qualifying the level, shown as it was: its base name Level is now RMS level on Level & distortion and the Signal generator"
-   ]
-  },
-  {
-   "name": "Level, mean",
-   "kind": "result",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "a result qualifying the level, shown as it was: its base name Level is now RMS level on Level & distortion and the Signal generator"
-   ]
-  },
-  {
-   "name": "Level, peak as a sine",
-   "kind": "result",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "a result qualifying the level, shown as it was: its base name Level is now RMS level on Level & distortion and the Signal generator"
-   ]
-  },
-  {
-   "name": "Level, peak to peak",
-   "kind": "result",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "a result qualifying the level, shown as it was: its base name Level is now RMS level on Level & distortion and the Signal generator"
-   ]
-  },
-  {
-   "name": "Level, standard deviation",
-   "kind": "result",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "a result qualifying the level, shown as it was: its base name Level is now RMS level on Level & distortion and the Signal generator"
+   "hint": "The standard deviation of the logged RMS levels, in dB.",
+   "basis": "the owner, 13 December 2026",
+   "was": [
+    "Level, standard deviation"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "f-5"
+   ],
+   "codes": [
+    "trend.level:sd"
    ]
   },
   {
@@ -23040,6 +23207,93 @@
    "ids": [
     "n-064"
    ]
+  },
+  {
+   "name": "Out-of-band noise re maximum output level",
+   "kind": "result",
+   "hint": "The noise above the audio band re the maximum output level.",
+   "basis": "the owner, 13 December 2026",
+   "was": [
+    "Out-of-band noise, against the full-level output"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "f-1"
+   ],
+   "codes": [
+    "oob.oobNoiseReL2"
+   ]
+  },
+  {
+   "name": "THD, THD+N and SNR",
+   "kind": "name",
+   "hint": "The THD, THD+N and SNR of the signal returned to the analyzer.",
+   "basis": "the owner, 13 December 2026",
+   "was": [
+    "Distortion of what came back"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "f-12"
+   ],
+   "note": "the title of the Signal generator's card explanation"
+  },
+  {
+   "name": "Not judged",
+   "kind": "state",
+   "hint": "A figure the limits could not judge while limits are on.",
+   "basis": "the owner, 13 December 2026",
+   "was": [
+    "Not graded"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "p-161"
+   ],
+   "labelOnlyWas": [
+    "Not graded"
+   ],
+   "note": "the chip where a verdict would stand; not Limit checking disabled, a step's choice"
+  },
+  {
+   "name": "Batch",
+   "kind": "name",
+   "hint": "Several measurements run as one job, which only a script starts.",
+   "basis": "the owner, 13 December 2026",
+   "was": [
+    "Sequence started",
+    "one of a sequence",
+    "Sequence 1 of 3"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "p-162"
+   ],
+   "labelOnlyWas": [
+    "Sequence started",
+    "one of a sequence",
+    "Sequence 1 of 3"
+   ],
+   "note": "Batch started, one of a batch, Batch 1 of 3; a test sequence keeps its name"
+  },
+  {
+   "name": "Sequence editor",
+   "kind": "name",
+   "hint": "Where you make or change a sequence of your own.",
+   "basis": "the owner, 13 December 2026",
+   "was": [
+    "Sequence creator"
+   ],
+   "status": "decided",
+   "built": false,
+   "ids": [
+    "p-164"
+   ],
+   "note": "the sheet, its title, About the sequence editor"
   }
  ],
  "knownRetired": {

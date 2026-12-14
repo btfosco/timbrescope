@@ -7,7 +7,8 @@ states (Continuous, Limit checking enabled and disabled, Generator off and on) a
 column heads, the views All results and Sweep data, the two crosstalk results). `app/ui/terms.json` marks each
 (`built`); a name the program shows that the owner has not decided is on it as "not yet decided". **Part 3**
 (decided on 13 December 2026, below under its own heading): the settings, choices, panels, read-only rows and column
-heads the first audit missed, and the results and words found while part 2 was built.
+heads the first audit missed, and the results and words found while part 2 was built. **Built in 0.26.0 (part
+4):** those results and words, and four names left from part 1 (Not judged, Batch, Sequence formats, Sequence editor).
 
 ## Why
 
@@ -628,6 +629,39 @@ A few names need the program to work a little differently, and it does:
 | R phase | R phase (°) |  |
 | L · over floor, dB | L · above noise floor, dB |  |
 | R · over floor, dB | R · above noise floor, dB |  |
+
+#### Results and words found while part 2 was built (decided 13 December 2026, built in 0.26.0)
+
+| Now | Becomes | Where |
+|---|---|---|
+| the full-level output | the maximum output level | the DAC pages' words for AES17's L2 (f-1) |
+| Mains hum against the full-level output / Mains hum, against the full-level output | Mains hum re maximum output level | `dac`, `noise` result powerLineReL2 (f-1) |
+| Out-of-band noise, against the full-level output | Out-of-band noise re maximum output level | `oob` result oobNoiseReL2 (f-1) |
+| Highest usable level | Maximum input level (DSD) | a DSD run's L1 (f-2) |
+| Output at the highest usable level | Maximum output level (DSD) | a DSD run's L2 (f-2) |
+| Highest usable level, for later runs | Maximum input level (DSD), for later runs | the DAC check page (f-2) |
+| Response, largest departure from 997 Hz | Frequency response flatness | a converter's Stepped frequency sweep; its reference frequency in the line under the figure (f-3) |
+| Noise density / Noise density at 1 kHz | Noise spectral density / Noise spectral density at 1 kHz | Noise & hum, Signal generator, Level & distortion (f-4) |
+| Level, mean · first · last · lowest · highest · standard deviation · first to last · lowest to highest · highest less lowest · largest jump | RMS level, mean · first · … (all ten) | Data logging (f-5) |
+| Level, peak as a sine | Level (equivalent sine) | IMD (f-6) |
+| Level, peak to peak | Peak-to-peak level | Square & triangle response (f-7) |
+| ±1 dB, low end / ±1 dB, high end | Lower ±1 dB point / Upper ±1 dB point | Frequency response (f-8) |
+| Spread over the repeats | Repeatability | a converter's repeat card (f-9) |
+| Maximum output against the rated output | Maximum output re rated output | Maximum output (f-10) |
+| Output 3 dB over the maximum input level | kept | Out-of-band tests (f-11) |
+| Distortion of what came back | THD, THD+N and SNR | the Signal generator's card explanation (f-12) |
+
+By the same rule, not asked: the explanation of Frequency response's flatness card, titled "Response, lowest and
+highest", is titled **Frequency response flatness**, the card's name.
+
+#### Four names left from part 1 (decided 13 December 2026, built in 0.26.0)
+
+| Now | Becomes | Where |
+|---|---|---|
+| Not graded | Not judged | a figure's chip, the Worst tile, the graph's header: a figure the limits could not judge while limits are on (p-161); not Limit checking disabled, a step's choice |
+| Sequence started / one of a sequence / Sequence 1 of 3 | Batch started / one of a batch / Batch 1 of 3 | the job of several measurements only a script starts (p-162); a test sequence keeps its name |
+| Sequences / Formats a sequence repeats over / Manual mode: no sequence | Sequence formats (panel and setting) / Manual mode (choice) | the DAC page and the Project page (p-163; built in 0.25.0 but for the setting's name in a message) |
+| Sequence creator | Sequence editor | the sheet, its title, "About the sequence editor" (p-164) |
 
 #### Kept as they are
 
