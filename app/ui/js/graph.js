@@ -2831,8 +2831,8 @@
     // A graph's canvas, one picture to a screen reader: named by the graph's title, described by the lines the page
     // writes under it (those of `ids` drawn and holding words); set only where they change
     said(cv, name, ids) {
-      if (!cv) return;
-      const by = ids.filter((id) => { const e = document.getElementById(id); return e && !e.classList.contains('hidden') && e.textContent.trim(); }).join(' ');
+      if (!cv || !cv.setAttribute || !cv.getAttribute) return;
+      const by = ids.filter((id) => { const e = document.getElementById(id); return e && !(e.classList && e.classList.contains('hidden')) && String(e.textContent || '').trim(); }).join(' ');
       if (cv.getAttribute('role') !== 'img') cv.setAttribute('role', 'img');
       if (cv.getAttribute('aria-label') !== name) cv.setAttribute('aria-label', name);
       if ((cv.getAttribute('aria-describedby') || '') !== by) { if (by) cv.setAttribute('aria-describedby', by); else cv.removeAttribute('aria-describedby'); }

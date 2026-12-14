@@ -3165,7 +3165,7 @@ def _hints(html_):
     out = {}
     for r in re.split(r'<div class="row"', html_)[1:]:
         lab = re.search(r'<div class="row-label[^"]*"><span>(.*?)</span>', r)
-        h = re.search(r'<div class="hint ([^"]*)">(.*?)</div>', r, re.S)
+        h = re.search(r'<div class="hint ([^"]*)"(?: id="[^"]*")?>(.*?)</div>', r, re.S)
         if lab and h:
             out[re.sub(r"<[^>]+>", "", H.unescape(lab.group(1))).strip()] = (H.unescape(h.group(2)), h.group(1).strip())
     return out
