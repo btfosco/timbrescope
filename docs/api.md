@@ -1648,7 +1648,7 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   for a sequence with levels, `levels` in words and `picks`; for a round of a run at every level, `series {level, index,
   of, skipped?}`). `job` is the id of the job that ran it: the rounds of a run at every level share it, and each round has its own
   `id`, `started` and `finished`. `state` is `done`, `stopped` (at a failed step, as the sequence said), `failed` (not one
-  step could run, or the run ended on an error) or `cancelled`. A step's `graded` is false for a step not graded (`limit: false`), `limitsOff` true for one not graded because the project's limits were off as the run started or as it ran (the card reads Limits off), `pass` is `null` where it had no verdict, `marginal` is true where it passed and a run of it passed inside its margin (`marginal` on the sequence run counts those steps, which `passed` counts too); `ungraded {L, R}` where it passed on some channels only (an IMD or Crosstalk channel not graded: its runs' verdicts' `unsure`, the words): the card reads "✓ Pass on R, L not graded", the words in its title, and the tallies of the card and the report say "1 passed (1 on one channel only)"; such a step carries on as a pass would (a bound that settles nothing is no sign of danger, unlike a clipped input); a step that ran at more than one level (its page's Nested sweep levels) has a run at each, listed in `runs` (`runId` is the last, the page's own level): it fails if any of them failed (and a step with `onFail: stop` stops there), and its `summary` gives each level's, `; ` between; `checks` `[{level: warn|bad, text}]` are the warnings its runs carry, each once;
+  step could run, or the run ended on an error) or `cancelled`. A step's `graded` is false for a step not graded (`limit: false`), `limitsOff` true for one not graded because the project's limits were off as the run started or as it ran (the card reads Limits off), `pass` is `null` where it had no verdict, `marginal` is true where it passed and a run of it passed inside its margin (`marginal` on the sequence run counts those steps, which `passed` counts too); `ungraded {L, R}` where it passed on some channels only (an IMD or Crosstalk channel not judged: its runs' verdicts' `unsure`, the words): the card reads "✓ Pass on R, L not judged", the words in its title, and the tallies of the card and the report say "1 passed (1 on one channel only)"; such a step carries on as a pass would (a bound that settles nothing is no sign of danger, unlike a clipped input); a step that ran at more than one level (its page's Nested sweep levels) has a run at each, listed in `runs` (`runId` is the last, the page's own level): it fails if any of them failed (and a step with `onFail: stop` stops there), and its `summary` gives each level's, `; ` between; `checks` `[{level: warn|bad, text}]` are the warnings its runs carry, each once;
   `load` is the load it ran into (ohms, `null` with none named), its `state` is `done`, `cancelled` (its sweep was cut
   short by a cancel: kept as far as it got, with no verdict, never counted as passed), `failed` (it couldn't run:
   `why` says why), `once` (a step that doesn't follow the level, run in the round `round` of the series) or
@@ -2714,7 +2714,7 @@ today's name. A run saved earlier is shown under the new names; its record is no
   `stimWord` ("Signal"). The run line's `stopped` says where a run of readings over time was stopped ("at 3:52 of
   1:00:00; the readings so far are kept", after the line's "Stopped before its end"). Their after-run checks that
   their producers keep without an id (the
-  clipping of an input, the mains under a product, a multitone's hum, a notch's line, a channel not graded, a sweep's
+  clipping of an input, the mains under a product, a multitone's hum, a notch's line, a channel not judged, a sweep's
   stop) are named by the words their producer opens them with (dac/names.py `UNNAMED_CHECKS`): their `id` in
   `present.checks` is that name's (`imd.low_on_mains:0`), their stored record unchanged. Figures by id: Noise & hum
   `noise` (named by its weighting and detector), `ownMargin` (how far above the analyzer's own: a dash and "no
@@ -3804,7 +3804,7 @@ coarser of its two tones'). The window, readings and report print every bound in
 The driven input must hold the tone (or the sweep's response) clear of its own floor by the same gate: a tone or band where it doesn't (a channel that
 gives nothing, a response past the sweep's gate) is listed in `unheard` and has no `db`, `floor` or `bound` (`null`), nor a mark beside it (`at…`
 `null`); nothing is said there, and a check names the input (`bad` where nothing in the direction was heard, or by sweep nothing from 100 Hz up: the
-summary then says `not read`, the direction's `worst` and `boundMax` are `null` (its `f`, `db` and `bound` keep what was read under 100 Hz), and the channel is not graded; `warn` where only some tones were missed); `at…` are read
+summary then says `not read`, the direction's `worst` and `boundMax` are `null` (its `f`, `db` and `bound` keep what was read under 100 Hz), and the channel is not judged; `warn` where only some tones were missed); `at…` are read
 between the tones either side (log frequency) as `{hz, db, floor}` (`floor` there is the bound, with `bound: true`, where either tone is uncounted: the larger of the uncounted tone's bound and the other tone's reading, with `mixed: true` where the other tone counted, so the bound may be a reading over the noise, and `hum: true` where an uncounted tone beside it is a bound because the listening input's hum was in its reading (`hum`, `mainsOther`), which the words beside it name; `null` beyond the
 tones played: `ISO`'s two-thirds of an octave stop at 16 kHz), and, tone by tone, `atLo` and `atHi` the same at the series' first and
 last tones, which the result's `ends {lo, hi}` names as set (the readings' and the window's top end is `atHi`, named for it; a sweep has
@@ -3827,12 +3827,12 @@ counted band's reading; `null` with nothing counted. Per channel `worst` (L: L�
 against `limits.xtalk`, and `under` (the highest bound) where nothing counted; both `null` for a direction not read, which the verdict leaves
 out. A figure is graded as it reads; a bound (`worstIsBound`, or `under`) passes where it is within the limit, fails where `worstAtLeast`
 is already over it (the verdict's value is then `worstAtLeast`, with `lowerBound` true for that channel, as for IMD below), and otherwise that
-channel is not graded: the verdict's `unsure {L, R}` gives the words and, with limits on, a warn check says so (a bound graded as a figure
+channel is not judged: the verdict's `unsure {L, R}` gives the words and, with limits on, a warn check says so (a bound graded as a figure
 failed a flat leak 5 dB under the limit in 40 runs of 40). A bound passed has `upperBound` true for that channel: the report's grade line prints it
-with "<" in whole dB rounded up, and the margin "by at least". A pass with a channel not graded covers the graded channel alone: the tile's chip,
+with "<" in whole dB rounded up, and the margin "by at least". A pass with a channel not judged covers the graded channel alone: the tile's chip,
 the run's card, the graph's header, the navigator, the readings command and the report's grade line say "PASS on R" (the series cell, the report's run
 lines and its runs-together page "PASS on R, L not judged"), with the words of `unsure`; the readings command prints the bound with "<" too,
-and the words for the channel not graded on a line of their own. With both channels not graded there is no verdict, and the results' `ungraded`
+and the words for the channel not judged on a line of their own. With both channels not judged there is no verdict, and the results' `ungraded`
 gives the words (see `GET /results/{m}`); the series table's figure is
 then every channel's reading, the not-graded one's too ("< -124 dB", never the graded channel's "< -131 dB" alone); a figure that is `worstAtLeast`
 reads "at least -126.9 dB", never "<" (likewise for IMD). The check that the channels are separated better than the analyzer can read is given only where every tone of
@@ -4376,11 +4376,11 @@ notch a hum line fills, `imdAtMost`: the worst IMD is then at most `worst`, the 
 "<"), `worstSeen` (the largest `imd` of the steps that are no such bound, null with none: the worst is at least that)
 and `bestAtMost` (true where any step is such a bound, since it may lie under every figure read: `best` null, `bestUnder` the least of the bounds and the figures), for Multitone swept `notGivenSteps` (how many steps' TD+N isn't given, `imdNotGiven`; 0 with none), and with one or more `notGivenWhy` (the first such step's code), `notGivenAt` (their levels, dBV) and `worstSeen` (the largest `imd` of the steps given, null with none: the worst is at least that), `worst`, `best`, `bestUnder`, `worstMax` and `unseenBound` then null (neither is known: such a step is no figure and no bound, and the steps left out are the quiet ones, where the hum is largest against the tones) and, swept, `levelAt1pct {dbv, volts, watts, between, refined}` (the output where IMD first rises through 1 %, refined by halving between the two steps either side to 0.1 dB, as the level sweep's marks are, in `refined` extra steps played between two levels already played and kept in `steps` in level order, each held to the sweep's own stops (none plays where the step above it put more than the load's rating or the inputs' limit allow, or where the steps either side lead to expect it would: the crossing is then the sweep's two steps); a step read below the noise counts as under 1 % where its `bound` is, and no line is drawn from it: there `dbv`, `volts` and `watts` are null and `between` gives the two steps' `[{dbv, volts, watts}, {dbv, volts, watts}]`, else `between` is null) or null, with `levelAt1pctWhy` `"over"` (no step under 1 %), `"never"` (none rose through it) or `"notGiven"` (a Multitone step whose TD+N isn't given lies under the step the rise was found at, or there is no rise: it may lie either side of 1 %); the raw meta carries `refined`; `graph.spectrum` at one level. Verdict: IMD (one level) or the worst IMD
 (swept) against `limits.imd`: graded by `imdMax` (`worstMax`) where that is under the limit, by `imd` (`worst`) where
-that is over it; where the limit lies between the two, that channel is not graded, the verdict's `unsure {L, R}` gives
-the words, and with limits on a check says so. A sweep read all below the noise is not graded. NPR at one level where a
+that is over it; where the limit lies between the two, that channel is not judged, the verdict's `unsure {L, R}` gives
+the words, and with limits on a check says so. A sweep read all below the noise is not judged. NPR at one level where a
 hum line fills the worst notch (`nprAtLeast`: the IMD, −NPR, at most its figure) passes where that figure already meets
-the limit, and is otherwise not graded, with the words in `unsure` and the check, as above; an NPR sweep whose worst is
-such a bound (`worstAtMost`) likewise, but that it fails where `worstSeen` is already over the limit. Multitone TD+N not given (`imdNotGiven`) is not graded, with the words in `unsure` and the check; a sweep with steps not given (`notGivenSteps`) fails where `worstSeen` is already over the limit and is otherwise not graded likewise. Where a sweep's channel is graded by `worstSeen` (that, or an NPR sweep's `worstAtMost` failing on it), its value is only what the worst is at least: the verdict's `lowerBound {L, R}` (true for such a channel; left out with none) says so, it has no `shown` entry, and the report's grade line and series table and the readings command print it as "at least −60.4 dB", the margin "by at least 9.6 dB" (said so wherever any graded channel is such a bound, even where the other channel's figure is the worse: the bound channel's worst may be higher still). A rule on `Worst IMD` (`moreLimits.rules`) reads the dash's "at least" figure the same way: its `max` fails where `worstSeen` is already over it, its `min` (with no `max`) passes where `worstSeen` already meets it, else the rule is not read; such a rule's entry in `more` has `bounds` and `least` true for that channel. A graded channel's
+the limit, and is otherwise not judged, with the words in `unsure` and the check, as above; an NPR sweep whose worst is
+such a bound (`worstAtMost`) likewise, but that it fails where `worstSeen` is already over the limit. Multitone TD+N not given (`imdNotGiven`) is not judged, with the words in `unsure` and the check; a sweep with steps not given (`notGivenSteps`) fails where `worstSeen` is already over the limit and is otherwise not judged likewise. Where a sweep's channel is graded by `worstSeen` (that, or an NPR sweep's `worstAtMost` failing on it), its value is only what the worst is at least: the verdict's `lowerBound {L, R}` (true for such a channel; left out with none) says so, it has no `shown` entry, and the report's grade line and series table and the readings command print it as "at least −60.4 dB", the margin "by at least 9.6 dB" (said so wherever any graded channel is such a bound, even where the other channel's figure is the worse: the bound channel's worst may be higher still). A rule on `Worst IMD` (`moreLimits.rules`) reads the dash's "at least" figure the same way: its `max` fails where `worstSeen` is already over it, its `min` (with no `max`) passes where `worstSeen` already meets it, else the rule is not read; such a rule's entry in `more` has `bounds` and `least` true for that channel. A graded channel's
 `values` entry is the figure it is graded by, which for a reading with products under the noise is no reading to print
 alone: the verdict's `shown {L, R}` (where a channel's reading isn't its value) gives each graded channel's reading as the
 readings show it, `[imd, imdMax]` (`[worst, worstMax]`) where those under the noise can add 0.5 dB or more, else `[imd]`;
@@ -4618,11 +4618,11 @@ has none), IMD at most (`imd`), worst crosstalk at most (`xtalk`), the largest p
 most as `wf.standard` quotes it (`wf`), none for the others. A Level & distortion or Noise & hum run whose input clipped
 (`overloaded` true) has no verdict (`null`, never a pass, a sequence step on it neither passed nor failed) and no limit on
 its readings is read (`state` `not read`): its figures are the analyzer's clipped input, not the device's. A played
-channel that read nothing (`noSignal` true on it: an input not connected) is not graded: `unsure {L, R}` gives the words
+channel that read nothing (`noSignal` true on it: an input not connected) is not judged: `unsure {L, R}` gives the words
 ("R: nothing came back on it, so R is not judged."), and a pass on the other channel is that channel's only ("PASS on L",
-as for an IMD or Crosstalk channel not graded); with none read, there is no verdict. An IMD sweep goes by
+as for an IMD or Crosstalk channel not judged); with none read, there is no verdict. An IMD sweep goes by
 its steps: a channel with none of the signal on it at some steps only (`noSignalSteps`) fails where the steps read are
-already over the limit (its value then in `lowerBound`), and is otherwise not graded ("R: none of the signal played was
+already over the limit (its value then in `lowerBound`), and is otherwise not judged ("R: none of the signal played was
 on this input at 1 of 5 steps, so the sweep's worst isn't known and R is not judged."), never passed on the steps read
 alone; "nothing came back" is said only where no step read. Verdicts are always worked out (but for a sequence step that leaves its limit to the project
 while `limits.on` was false when the run started: it has none), and each carries `limitsOn`: whether `limits.on` was true when it was
@@ -4701,7 +4701,7 @@ Each measurement has one limit of its own (`settings.limits`). A project can hol
   graded, and `at` and `covered` given, at the frequencies they were set to: the step set at 20 Hz, played 17.6 Hz
   bin-centred, is held to the curve at 20 Hz); `ungraded` (a stepped sweep's curve, each channel and the curve as a
   whole) the set frequencies inside the curve's span whose THD+N is a dash (too few FFT bins up, or nothing read):
-  not graded, so the channel and the curve are not read in full (`pass` null) and the window, the graph's head, a
+  not judged, so the channel and the curve are not read in full (`pass` null) and the window, the graph's head, a
   report and the CLI's verdict lines name them (`not judged at 20 Hz: no THD+N reading there`); a channel whose every
   step inside the span is a dash is listed with `points` 0 and `by`, `at` and `covered` null, so a curve set over steps
   that all read a dash is not read in full rather than left out of the verdict; `whole` true when the run's points graded against the curve reach both of its ends, to within the run's
@@ -4729,7 +4729,7 @@ Each measurement has one limit of its own (`settings.limits`). A project can hol
   the verdict of a sequence step marked `marginal: false`. With no rule or curve for a measurement its verdict is as before.
   A rule whose reading a run doesn't have fails nothing and passes nothing: on a measurement with no limit of its own
   (the signal generator, output impedance, maximum output, CMRR, impedance, a trend), a run none of whose rules was read
-  and with no curve has no verdict (`null`), as with no limit at all, and is not graded in the runs list, the log or a
+  and with no curve has no verdict (`null`), as with no limit at all, and is not judged in the runs list, the log or a
   report; the window marks such a rule `not read`. They travel with a setup file and are kept with each run's settings.
 
 ## Live mode
@@ -4794,7 +4794,7 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
 
 - `GET /api/v1/runs`: the project's runs, oldest first: `{runs: [{id, meas, created, summary, verdict (true/false/null),
   limitsOn, passOn?, wiring, dut, device, name?, note?, flags?, live?, repeat?, sequence?, nest?, load?, recipe?, importedFrom?}]}`
-  (`passOn`: the channels a pass covers, where its verdict passes some only, an IMD or Crosstalk channel not graded: its card reads "PASS on R"; `sequence`: the id of the `POST /sequence` job that took it; `nest`: which value of a nested sweep; `load`: the load
+  (`passOn`: the channels a pass covers, where its verdict passes some only, an IMD or Crosstalk channel not judged: its card reads "PASS on R"; `sequence`: the id of the `POST /sequence` job that took it; `nest`: which value of a nested sweep; `load`: the load
   a sequence's step had connected; `recipe {id, run, step, pass?, level?, marginal?}`: the sequence, its sequence run and
   step, in a run at every level the pass and its entry in words, and `marginal: false` for a step graded pass or fail
   only; `limitsOn`: whether limits were on when the run was kept, and `verdict` is null when they were off, since a

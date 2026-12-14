@@ -65,26 +65,6 @@
    "reason": "the quantity the page measures, spelled out once beside its abbreviation, not the page's title"
   },
   {
-   "file": "app/ui/js/graph.js",
-   "text": "Not graded: ' + unG)}\">Not graded",
-   "reason": "a figure the limits could not judge while they are on (a channel whose range straddles the limit): another state than limit checking disabled, shown as it was; its name is on the owner's list of names not yet decided"
-  },
-  {
-   "file": "app/ui/js/present.js",
-   "text": "Not graded: ' + why)}\">Not graded",
-   "reason": "a figure the limits could not judge while they are on (a channel whose range straddles the limit): another state than limit checking disabled, shown as it was; its name is on the owner's list of names not yet decided"
-  },
-  {
-   "file": "app/ui/js/tiles.js",
-   "text": "Not graded: ",
-   "reason": "a figure the limits could not judge while they are on (a channel whose range straddles the limit): another state than limit checking disabled, shown as it was; its name is on the owner's list of names not yet decided"
-  },
-  {
-   "file": "docs/api.md",
-   "text": "the window says \"Not graded\" where the verdict would stand",
-   "reason": "a figure the limits could not judge while they are on (a channel whose range straddles the limit): another state than limit checking disabled, shown as it was; its name is on the owner's list of names not yet decided"
-  },
-  {
    "file": "README.md",
    "text": "of Intermodulation, Maximum output, Readings over time, Switching transients",
    "reason": "history: what an earlier version or a dated bench run did, in the words of the time (the owner's decision for the closing round)"
@@ -628,6 +608,16 @@
    "file": "docs/api.md",
    "text": "(\"Sequence started: …\")",
    "reason": "a test sequence's log line, which keeps its name; a script's job of several measurements is a batch (\"Batch started\")"
+  },
+  {
+   "file": "app/recipes/headphone-sbaf.json",
+   "text": "The readings are not graded:",
+   "reason": "steps the sequence sets not to be graded (limit: false), Limit checking disabled; not a figure a limit could not judge (Not judged)"
+  },
+  {
+   "file": "app/ui/help.json",
+   "text": "The readings are not graded:",
+   "reason": "steps the sequence sets not to be graded (limit: false), Limit checking disabled; not a figure a limit could not judge (Not judged)"
   }
  ],
  "terms": [
@@ -23283,9 +23273,6 @@
    "built": true,
    "ids": [
     "p-161"
-   ],
-   "labelOnlyWas": [
-    "Not graded"
    ],
    "note": "the chip where a verdict would stand; not Limit checking disabled, a step's choice",
    "readings": {

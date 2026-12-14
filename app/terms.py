@@ -91,7 +91,10 @@ def retired(terms: Optional[dict] = None) -> Dict[str, dict]:
             n = norm(w)
             if n and n != norm(e["name"]):
                 x = dict(e, wasShown={n: w}, labelOnly=bool(e.get("labelOnly")) or n in {norm(x) for x in e.get("labelOnlyWas") or []})
-                out.setdefault(n, x)
+                # (a state word two entries retired, as a label in one and as a phrase in the other, "Not graded" of
+                # Limit checking disabled and of Not judged: a phrase, so the guard finds it in prose)
+                if n not in out or (out[n].get("labelOnly") and not x["labelOnly"] and e.get("kind") == "state"):
+                    out[n] = x
     return out
 
 

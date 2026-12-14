@@ -207,3 +207,18 @@ def test_l1_and_l2_are_read_out_in_the_program_s_words_never_in_a_person_s(own):
             for x in [w.plain(s), w.shown(s), js[1], js[3]]:
                 assert own in x, (c["page"], s, x)
         assert "the maximum output level at 1 kHz" in w.plain(c["strs"][0]) and "the maximum output level at 1 kHz" in rows[0][1]
+
+
+def test_not_graded_where_a_limit_cannot_judge_is_found_in_prose_and_gone_from_the_guide():
+    """p-161: the state word "Not graded" (a figure a limit could not judge) is retired as a phrase, not only as a label,
+    though part 1 retired the same words as a label of Limit checking disabled: the guard finds it in a sentence; the
+    Guide and docs/api.md say "not judged" in that sense and keep "not graded" only for a step set not to be graded."""
+    import terms_check as TC
+    bad = TC.findings_retired([], [("app/ui/help.json:1", "the card and the graph’s header read Not graded, the reasons in its title.")])
+    assert any("'Not graded'" in b for b in bad), bad
+    from app import terms as TM
+    assert not TM.retired()["Not graded"]["labelOnly"]
+    help_ = (Path(TM.FILE).parent / "help.json").read_text(encoding="utf-8")
+    for s in ("read Not judged", "L not judged", "not judged at 20 Hz"):
+        assert s in help_, s
+    assert not any("Not graded" in a["text"] for a in TM.load()["allowed"])
