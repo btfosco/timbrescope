@@ -2332,7 +2332,8 @@ def check_rows(checks: List[Dict[str, Any]], stimuli: Sequence[Dict[str, Any]] =
         r.update({k: w.get(k, "") for k in ("label", "mark", "labelWord", "cell", "tip", "whyWords", "do", "reason", "verdict")})
         if w.get("fault"):                          # (the check page's name of a failed path check's fault)
             r["fault"] = w["fault"]
-        r["finding"] = finding_of(r)
+        if r["family"] in NM.FAULT_NAMED:           # (a check named for the fault: what it found, said with its verdict)
+            r["finding"] = finding_of(r)
         if any(m.get("compared") for m in ms):
             r["compared"] = next(m["compared"] for m in ms if m.get("compared"))
         r["symbol"] = VERDICTS[r["verdict"]]
