@@ -682,14 +682,17 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   +3.10 dB SA-CD"), the verdict's `unsure` words, a warn check's words and a sweep's summary ("not judged"), and the
   leakage message's names of the density points.
   Since 0.27.0 three decisions of 11 December and two things left from 0.26.0 change what a program meets. No key,
-  path, stored value, CSV key, notice id or check family changes, and nothing a run or a project stored is rewritten;
-  one kind of id changes, on the runs the fourth item names.
-  - An IMD run of the analyzer's own outputs whose record holds no `imd.sum` (one kept before 11 November 2026, when
-    the setting began to be kept with each run, or one whose record holds no `imd` group) is worked out again with the
-    value it was made with, never today's: `Powers`, or `Voltages` for difference tones (`CCIF`, or `Custom` with
-    `Difference`) read against `Both tones`, which that version added as voltages. No other run infers it (a
-    converter's IMD run, or another page's record that holds an `imd` group). That holds on every route that works it
-    out again: `GET /results/{m}` and `/readings` with the page analysed again (`POST /results/{m}/analysis`), `GET
+  path, stored value, CSV key or notice id changes, and nothing a run or a project stored is rewritten; one check's
+  id and family change, on the runs the fourth item names.
+  - An IMD run of the analyzer's own outputs (never a converter's, nor another page's record that holds an `imd`
+    group) whose record holds no `imd.sum` (one kept before 11 November 2026, when the setting began to be kept with
+    each run, or one whose record holds no `imd` group), of a standard the setting applies to (`SMPTE`, `DIN`, `CCIF`,
+    `Custom`; DIM and the periodic tests have none), is worked out again with the value it was made with, not today's:
+    `Powers`, or `Voltages` for difference tones (`CCIF`, or `Custom` with `Difference`) read against `Both tones`,
+    which that version added as voltages. The one exception is a value asked for explicitly: `POST /runs/{id}/analyse`
+    with `{"settings": {"imd": {"sum": …}}}`, or `python -m app.reanalyse --set imd.sum=…`, uses it, lists it in
+    `changed` (`from` the inferred value) and drops the inferred line from `assumed`. Otherwise that holds on every
+    route that works it out again: `GET /results/{m}` and `/readings` with the page analysed again (`POST /results/{m}/analysis`), `GET
     /runs/{id}/results` (an overlay), `GET /compare/{m}`, `GET /runs/{id}/data.csv`, the report, `POST
     /runs/{id}/analyse` and `python -m app.reanalyse` (its `assumed` lists `imd.sum` with the value and the word
     inferred). A run that holds the setting is worked out as before. Where such a run lists its settings it says so:
@@ -717,21 +720,21 @@ while one runs, and the quarter of an hour counts from when a try can first be m
     that reason) and any other check (`clock`, the averages check) is as kept. A run kept by an earlier version is read
     so, its file unchanged. `GET /runs`, the state's `runs` and `recipeRuns`, `GET /recipe-runs` (a step's `checks`)
     and the report's run lines list kept flags and warnings without that check's lines, read from the run's
-    record (`GET /runs/{id}` gives the record as stored; a step whose run is not in the project keeps its warnings as
-    stored). A new converter run keeps the check's line in `results.checks` as `{"level": "ok", "outcome": "noted"}`
+    record (`GET /runs/{id}` gives the record as stored); a step whose run is no longer in the project (in the Trash,
+    or deleted) shows its warnings as stored, that check's lines included. A new converter run keeps the check's line in `results.checks` as `{"level": "ok", "outcome": "noted"}`
     (or `"confirmed"`, as above) with its text and reason, where 0.26.0 kept `"warn"`, so no flag of it is stored; the
     check's own word in its procedure stays `not shown`. `POST /runs/{id}/analyse` reads a kept run's line and a new one
     by the same rule, so `sameAsKept` is not false for that line alone.
-  - Limits: `limits.on` is still false in a new project. The defaults of the project's own limits (`limits.*` but
+  - Limits: `limits.on` is still false in a new project made without a template. The defaults of the project's own limits (`limits.*` but
     `on`) are its Test sequence's (`session.kind`): the figure its sequence gives the first step of each measurement
-    that carries one, else the schema's `default` (in Manual mode, `""`, and for a sequence not in the folder too).
+    that carries one a run takes (a run takes a limit of 0 as none, so it gives no default), else the schema's `default` (in Manual mode, `""`, and for a sequence not in the folder too).
     Noise & hum's belongs to a metric (a step's effective one: its own `noise.grade`, else its saved setup's, else
     `Level`; none where its saved setup is not here): with `noise.grade` `Level`, the sequence's level figure, else
     −110 dBV; with `S/N against the reference`, the sequence's S/N figure, else none. `POST /projects`: a project of
     the same Test sequence as the settings in force (the open project's) keeps their limits, as 0.26.0 did; of another,
-    each limit takes its kind's default, but a noise limit with no default in its metric, which keeps what it was; a
-    `template`'s limits are applied after and win; `limits.on` false either way. A change of `session.kind` (by `PATCH
-    /settings`, a setup or a template) moves no limit. `POST /settings/defaults` puts a limit to its kind's default,
+    each limit takes its kind's default, but a noise limit with no default in its metric, which keeps what it was;
+    `limits.on` is false, but with a `template`, whose limits (`on` among them, which may be true) are applied after
+    and win. A change of `session.kind` (by `PATCH /settings`, a setup or a template) moves no limit by itself. `POST /settings/defaults` puts a limit to its kind's default,
     worked out with the settings as the call leaves them (`noise.grade` put back in the same call counts), and leaves a
     limit with no default alone. `GET /schema` keeps every `default` as it was and gives `defaultsNow` beside it, the
     limits whose default for the project is other than the schema's: `{"limits.thd": {"default": -46.0, "sequence":

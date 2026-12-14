@@ -281,6 +281,19 @@ and feedback are queued in issue #6.
           does not come back when one of the six becomes quiet
     - [ ] the Project page does not list which limits differ from the new kind's defaults after a change of Test
           sequence (each limit's row says it)
+    - [ ] a sequence run leaves its steps' limits in the project and turns limits on, as before 0.27.0 (a limit set by
+          hand before the run is replaced): to be put to the owner
+    - [ ] a new project of another Test sequence, made while Noise & hum is judged by SNR and the new sequence gives
+          no SNR figure, keeps the open project's noise limit and metric
+    - [ ] the two-ranges check's quiet outcome is tested against the noise kept for the pair of ranges (the record
+          keeps no noise per range): a harmonic 10 to 13 dB over the upper range's own noise can read as nothing above
+          the noise
+    - [ ] a kept sequence step's warnings are read from its linked run and kept between polls: a run moved to the Trash
+          or restored meanwhile shows the earlier reading until the project is opened again; a step of several runs
+          reads only the last
+    - [ ] "Add a limit" with every numeric row already used adds a second rule on the first row
+    - [ ] a sequence file replaced by one of the same size and modified time serves the earlier defaults until restart
+    - [ ] a noise step with `limit: 0` is run with no limit (the editor offers it as a Level limit)
   - Left from 0.26.0 (the names, part 4: results and words found in part 2, four names left from part 1):
     - [ ] the class test of typed answers (tests/test_typed_answers.py) still lacks two routes: Run history's line,
           and the window's own drawing and count of the record in a real browser (step 4 of the brief, not built)
