@@ -247,3 +247,42 @@ def test_not_graded_where_a_limit_cannot_judge_is_found_in_prose_and_gone_from_t
     for s in ("read Not judged", "L not judged", "not judged at 20 Hz"):
         assert s in help_, s
     assert not any("Not graded" in a["text"] for a in TM.load()["allowed"])
+
+
+def test_a_person_s_word_is_held_back_only_where_the_reading_out_would_change_it_and_only_whole():
+    """A typed word is set aside from the reading-out of L1 and L2 only where the pass would itself change it, and
+    only where it stands whole: a serial of 10 or 0 never masks the "10" of "−100 dB" ("−10the maximum input level"),
+    a project named dB or a profile named re changes nothing; the program and the window alike."""
+    import test_shown as TS
+    from app import shown as SH
+    d = _load("words_wc_thd.json.gz")
+    pres = PR.present("thd", {"results": d["results"], "runId": "r0002", "settings": d.get("settings")})
+    strs = ["Gain non-linearity at −100 dB re L1", "0 dB re L2", "Out-of-band noise re L2", "−10 dB re L1 at 100 Hz"]
+    bare = SH.Words("thd", pres)
+    want = [bare.plain(s) for s in strs]
+    assert want[0] == "Gain non-linearity at −100 dB from the maximum input level" and want[2] == "Out-of-band noise re maximum output level", want
+    for typed in (["10"], ["0"], ["dB"], ["re"], ["10", "0", "dB", "re"]):
+        w = SH.Words("thd", pres, typed)
+        assert [w.plain(s) for s in strs] == want, typed
+        got = TS._window([{"page": "thd", "pres": pres, "strs": strs, "typed": typed}])[0]
+        assert [g[1] for g in got] == want, (typed, got)
+
+
+def test_a_weighting_file_and_a_sweep_variable_typed_are_never_read_out():
+    """A weighting file of the person's ("L2.txt") in a figure's Detail, and a variable typed for readings by hand
+    ("Tap L2", which the Detail writes "tap L2" inside its sentence), stay as typed in the program and the window."""
+    import test_shown as TS
+    from app import shown as SH
+    r, res = _by_hand()
+    res["hand"]["what"] = "Tap L2"
+    res["weightingUserName"] = "L2.txt"
+    pres = PR.present("trend", {"results": res, "runId": "r0001", "settings": r.get("settings")})
+    assert {"L2.txt", "Tap L2", "tap L2"} <= set(pres.get("typed") or []), pres.get("typed")
+    text = json.dumps(pres, ensure_ascii=False)
+    assert "tap L2" in text and "maximum output level" not in text
+    strs = ["Against: tap L2", "your curve (L2.txt) beside L2"]
+    w = SH.Words("trend", pres)
+    got = TS._window([{"page": "trend", "pres": pres, "strs": strs}])[0]
+    for s, g in zip(strs, got):
+        for x in (w.plain(s), w.shown(s), g[1], g[3]):
+            assert ("tap L2" in x) if "tap" in s else ("(L2.txt) beside the maximum output level" in x), (s, x)

@@ -198,11 +198,29 @@ def typed_of(xs: Iterable[Any]) -> List[str]:
     return sorted(out, key=len, reverse=True)
 
 
+def held_back(fn: Callable[[str], str], x: str, text: str) -> Optional["re.Pattern"]:
+    """A person's word to hold back from a pass over text: only where the pass would itself change it ("Tap L2", never
+    "10"), and only where it stands whole, never inside a longer word or number (P.asTyped's rule)."""
+    if not x or x not in text:
+        return None
+    key = (fn, x)
+    if key not in _CHANGES:
+        _CHANGES[key] = fn(x) != x
+    if not _CHANGES[key]:
+        return None
+    rx = re.compile(r"(?<![\w.])" + re.escape(x) + r"(?![\w])")
+    return rx if rx.search(text) else None
+
+
+_CHANGES: Dict[Any, bool] = {}
+
+
 def _as_typed(fn: Callable[[str], str], text: str, typed: Iterable[str]) -> str:
     kept: List[str] = []
     for x in typed:
-        if x and x in text:
-            text = text.replace(x, "" + chr(0xE100 + len(kept)) + "")
+        rx = held_back(fn, x, text)
+        if rx is not None:
+            text = rx.sub(lambda m, k=len(kept): "" + chr(0xE100 + k) + "", text)
             kept.append(x)
     if not kept:
         return fn(text)

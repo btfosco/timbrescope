@@ -130,7 +130,9 @@
   // before a rule runs and put back after, so none is ever changed ("DAC (5.1.3)", "15.2's driver" stay). The
   // presentations carry their run's own (present.typed); the rest is the project's and the runs list's.
   let typedKey = null, typedList = [];
-  const typedOf = (x) => (typeof x === 'string' && /[\d()[\]]/.test(x) && x.trim().length > 1 ? [x.trim()] : []);
+  // (each also as the program writes it inside a sentence, its first letter lower-cased: "against tap L2")
+  const typedOf = (x) => (typeof x === 'string' && /[\d()[\]]/.test(x) && x.trim().length > 1
+    ? [x.trim()].concat(/^[A-Z]/.test(x.trim()) ? [x.trim().charAt(0).toLowerCase() + x.trim().slice(1)] : []) : []);
   P.typedNow = () => {
     const st = QA.S.server || {}, res = QA.S.results || {};
     const key = [st, (st.runs || []).length, Object.keys(res).map((k) => (res[k] || {}).runId).join()];
@@ -147,13 +149,35 @@
     typedKey = key; typedList = xs.filter((x, i, a) => a.indexOf(x) === i).sort((a, b) => b.length - a.length);
     return typedList;
   };
-  P.asTyped = (fn) => function (...args) {
-    const at = typeof args[0] === 'string' || args.length < 2 ? 0 : 1, kept = [];
-    let t = String(args[at] === null || args[at] === undefined ? '' : args[at]);
-    P.typedNow().forEach((x) => { if (t.indexOf(x) >= 0) { t = t.split(x).join('\ue000' + String.fromCharCode(0xe100 + kept.length) + '\ue001'); kept.push(x); } });
-    if (!kept.length) return fn.apply(this, args);
-    args[at] = t;
-    return String(fn.apply(this, args)).replace(/\ue000([\ue100-\ue1ff])\ue001/g, (m, c) => kept[c.charCodeAt(0) - 0xe100]);
+  // (a person's word is held back only where the pass would itself change it, "Tap L2", never "10", and only where it
+  // stands whole, never inside a longer word or number: app/shown.py held_back)
+  const typedRx = {};
+  let typedSeq = 0;
+  P.asTyped = (fn) => {
+    const changes = new Map();
+    return function (...args) {
+      const at = typeof args[0] === 'string' || args.length < 2 ? 0 : 1, kept = [];
+      let t = String(args[at] === null || args[at] === undefined ? '' : args[at]);
+      const alters = (x) => {
+        const k = (at ? args[0] + '\u0001' : '') + x;
+        if (!changes.has(k)) { const a = args.slice(); a[at] = x; changes.set(k, String(fn.apply(this, a)) !== x); }
+        return changes.get(k);
+      };
+      P.typedNow().forEach((x) => {
+        if (!x || t.indexOf(x) < 0 || !alters(x)) return;
+        const rx = typedRx[x] || (typedRx[x] = new RegExp('(?<![\\w.])' + x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w])', 'g'));
+        rx.lastIndex = 0;
+        if (!rx.test(t)) return;
+        rx.lastIndex = 0;
+        // (a mark of its own in every call, so a pass called inside another never takes the outer one's for its own)
+        const c = String.fromCharCode(0xe100 + (typedSeq++ % 0x100)), mark = '\ue000' + c + '\ue001';
+        t = t.replace(rx, () => mark); kept.push([c, x]);
+      });
+      if (!kept.length) return fn.apply(this, args);
+      args[at] = t;
+      const back = {}; kept.forEach(([c, x]) => { back[c] = x; });
+      return String(fn.apply(this, args)).replace(/\ue000([\ue100-\ue1ff])\ue001/g, (m, c) => (c in back ? back[c] : m));
+    };
   };
   P.named = (page, text) => {
     const p = P.of(page);

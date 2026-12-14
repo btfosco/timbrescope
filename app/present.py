@@ -260,6 +260,8 @@ def typed_words(res: Optional[Dict[str, Any]], got: Optional[Dict[str, Any]] = N
     # the maximum output level, nor "sweep re L2.wav")
     for x in own_words(res, got):
         add(x)
+        if isinstance(x, str) and x[:1].isupper():     # (as the program writes it inside a sentence: "against tap L2")
+            add(x[:1].lower() + x[1:])
     return sorted(set(out), key=lambda x: (-len(x), x))           # (longest first, then as written: one order every run)
 
 
@@ -293,6 +295,7 @@ def own_words(res: Optional[Dict[str, Any]], got: Optional[Dict[str, Any]] = Non
     hand = res.get("hand") if isinstance(res.get("hand"), dict) else {}
     add(hand.get("what"))
     add(hand.get("labels"))
+    add(res.get("weightingUserName"))                   # (a weighting file of the person's, by its name)
     corr = res.get("corrected") if isinstance(res.get("corrected"), dict) else {}
     add(corr.get("curve"))
     ver = got.get("verdict") if isinstance(got.get("verdict"), dict) else {}
@@ -320,11 +323,14 @@ def own_words(res: Optional[Dict[str, Any]], got: Optional[Dict[str, Any]] = Non
 
 
 def _set_aside(text: str, fn) -> str:
-    """fn(text) with the run's typed words (_TYPED_NOW) set aside first and put back after."""
+    """fn(text) with the run's typed words (_TYPED_NOW) set aside first and put back after: each only where fn would
+    itself change it, and only where it stands whole (app.shown.held_back)."""
+    from .shown import held_back
     kept: List[str] = []
     for x in _TYPED_NOW.get():
-        if x in text:
-            text = text.replace(x, "\ue000" + chr(0xE100 + len(kept)) + "\ue001")
+        rx = held_back(fn, x, text)
+        if rx is not None:
+            text = rx.sub(lambda m, k=len(kept): "\ue000" + chr(0xE100 + k) + "\ue001", text)
             kept.append(x)
     if not kept:
         return fn(text)
