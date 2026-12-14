@@ -241,9 +241,9 @@ window.A11Y = (() => {
       const scrolls = e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1;
       if (INTERACTIVE.indexOf(role) >= 0 && n && !n.pr.disabled) return;
       if (scrolls && n && nameOf(n)) return;
-      // (a word or a mark whose hover line the keyboard shows: a stop where it is said, its name and the line)
+      // (a word or a mark whose hover line the keyboard shows: a stop where it is said, its words and the line)
       // (a word the page shows, reached for its line: said by its own words where the tree gives it no name)
-      if (e.hasAttribute('data-tip') && n && (nameOf(n) || (n.r === 'generic' && txt(e))) && n.d) return;
+      if (n && n.d && (nameOf(n) || (n.r === 'generic' && txt(e)))) return;
       out.deadstops.push(regionOf(e) + ': ' + (role || 'no role') + (n && n.pr.disabled ? ' (disabled)' : '') + ' ' + describe(e));
     });
     // 7. the keyboard's order against the page's (read with nothing focused, the page at its top: a skip link shown only

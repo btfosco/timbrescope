@@ -899,7 +899,7 @@
     el.style.setProperty('--sbw', Math.max(0, el.offsetWidth - cw) + 'px');
     const scrolls = cues(el);
     if (el.hasAttribute && el.dataset) {
-      if (scrolls && !el.hasAttribute('tabindex')) { el.tabIndex = 0; el.dataset.tabbed = '1'; if (el.dataset.name) { el.setAttribute('role', 'region'); el.setAttribute('aria-label', el.dataset.name); } }
+      if (scrolls && !el.hasAttribute('tabindex')) { el.tabIndex = 0; el.dataset.tabbed = '1'; if (el.dataset.name) { el.setAttribute('role', 'group'); el.setAttribute('aria-label', el.dataset.name); } }
       else if (!scrolls && el.dataset.tabbed) { el.removeAttribute('tabindex'); el.removeAttribute('role'); el.removeAttribute('aria-label'); delete el.dataset.tabbed; }
     }
   };

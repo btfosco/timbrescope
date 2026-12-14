@@ -626,6 +626,10 @@ window.QA = (() => {
       bs.forEach((b, i) => { const want = i === stop ? '0' : '-1'; if (b.getAttribute('tabindex') !== want) b.setAttribute('tabindex', want); });
     });
   };
+  // A channel's chip as the page writes it ("L", "R"), said by the channels' names the settings give them (Left, Right,
+  // Both): the letters seen, the names heard; the attributes for the chip's element
+  QA.CH_SAID = { L: 'Left', R: 'Right', LR: 'Both' };
+  QA.chSaid = (ch) => (QA.CH_SAID[ch] ? ` role="img" aria-label="${QA.CH_SAID[ch]}"` : '');
   QA.badge = (n, pos) => (QA.S && QA.S.ui.explain ? `<span class="badge" style="${pos}">${n}</span>` : '');
   // an (i): its hover line in the window's own box (data-tip, present.js; on keyboard focus too), or where it has none,
   // the browser's title "About …"

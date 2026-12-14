@@ -3424,7 +3424,7 @@ def test_a_limit_no_channel_could_be_graded_against_says_not_graded(app):
           " return { on: on, off: { tiles: QA.tiles('xtalk'), head: document.getElementById('graphHead').innerHTML } };")
     ans = run(tmp, c, ctl, js)
     # (its reason reached by the keyboard too, as a hover line, since the fix round: never a pointer-only title)
-    chip = r'<span class="(?:fv|verdict) ungraded" tabindex="0" data-tip="L: [^"]*L is not judged\. R: [^"]*R is not judged\." aria-label="Not judged: [^"]*">Not judged</span>'
+    chip = r'<span class="(?:fv|verdict) ungraded" tabindex="0" data-tip="L: [^"]*L is not judged\. R: [^"]*R is not judged\." aria-description="L: [^"]*">Not judged</span>'
     assert re.search(chip, ans["on"]["tiles"]), ans["on"]["tiles"]
     assert re.search(chip, ans["on"]["head"]), ans["on"]["head"]
     assert "Not judged" not in ans["off"]["tiles"] and "Not judged" not in ans["off"]["head"]

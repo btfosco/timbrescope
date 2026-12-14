@@ -384,7 +384,7 @@
   const STAND = { verified: ['s-ok', '✓'], measured: ['s-plain', ''], between: ['s-plain', '↔'], 'a bound': ['s-plain', '<'], 'below the noise': ['s-noise', '<'],
     'limited by the analyzer': ['s-warn', '◐'], 'limited by the test signal': ['s-warn', '◐'], 'limited by the window': ['s-warn', '◐'], 'not judged': ['s-plain', '○'],
     withheld: ['s-bad', '✗'], clipped: ['s-bad', '✗'], 'not measured': ['s-plain', '–'] };
-  const standChip = (w, ch, words, sign) => { const s = STAND[w] || ['s-plain', '']; const mk = w === 'a bound' && sign ? sign : s[1]; return `<span class="stand ${s[0]}">${mk ? `<i aria-hidden="true">${esc(mk)}</i>` : ''}${esc((ch ? ch + ': ' : '') + (words || STAND_SAID[w] || w))}</span>`; };
+  const standChip = (w, ch, words, sign) => { const s = STAND[w] || ['s-plain', '']; const mk = w === 'a bound' && sign ? sign : s[1]; return `<span class="stand ${s[0]}">${mk ? `<i aria-hidden="true">${esc(mk)}</i>` : ''}${ch ? `<span${QA.chSaid(ch)}>${esc(ch)}</span>: ` : ''}${esc(words || STAND_SAID[w] || w)}</span>`; };
   // a stored standing shown by the list's name for it (app/ui/terms.json, the state Below noise floor): its value unchanged
   const STAND_SAID = { 'below the noise': 'below noise floor' };
   // a bound's sign as its figure has it ('>' at least, '<' at most), for its standing's mark
@@ -420,13 +420,13 @@
     // every tile said it)
     if (!(r && r.verdict) && r && r.ungraded && S.limits && S.limits.on && f.id === (p.gradeFigure || (g && g.figure))) {
       const why = ['L', 'R'].filter((c) => r.ungraded[c]).map((c) => r.ungraded[c]).join(' ');
-      return why ? `<span class="fv ungraded" tabindex="0" data-tip="${esc(why)}" aria-label="${esc('Not judged: ' + why)}">Not judged</span>` : '';
+      return why ? `<span class="fv ungraded" tabindex="0" data-tip="${esc(why)}" aria-description="${esc(why)}">Not judged</span>` : '';
     }
     if (!g || !g.inForce || !v || (g.figure !== f.id && (g.figures || []).indexOf(f.id) < 0) || !g.own) return '';
     const w = [g.own === 'fail' ? 'fail' : 'pass', P.gradeWord(null, p)];
     // (the rule it was graded by, said with it: never today's limit row in its place)
     const rule = g.rule ? 'Limit check: ' + g.rule : '';
-    return `<span class="fv ${w[0]}"${rule ? ` tabindex="0" data-tip="${esc(rule)}" aria-label="${esc(w[1] + '. ' + rule)}"` : ''}>${esc(w[1])}</span>`;
+    return `<span class="fv ${w[0]}"${rule ? ` tabindex="0" data-tip="${esc(rule)}" aria-description="${esc(rule)}"` : ''}>${esc(w[1])}</span>`;
   };
 
   // -- the cards: name and stimulus, each channel's figure, the standing once, a reason in a few words; the rest in Detail ----
@@ -440,7 +440,8 @@
     // (on a page only a DAC plays, where it was read and against what wraps in the card's width, never past it)
     const where = c.where && v !== '—' ? `<span class="tsub${P.dacOnly(page) ? ' wrap' : ''}">${escNb(c.where)}</span>` : '';
     const one = ((p || {}).columns || []).length === 1 && ['L', 'R'].indexOf(p.columns[0][0]) < 0;     // (the part on the jig: no channel to badge)
-    const badge = f.count || one ? '' : `<span class="ch ${ch === 'L' ? 'l' : ch === 'R' ? 'r' : 'n'}">${esc(ch)}</span>`;
+    // (a channel's chip said by the channel's name: "L" read as a letter means nothing)
+    const badge = f.count || one ? '' : `<span class="ch ${ch === 'L' ? 'l' : ch === 'R' ? 'r' : 'n'}"${QA.chSaid(ch)}>${esc(ch)}</span>`;
     return `<div class="trow">${badge}<span class="tfig nw"><span class="tval num${v === '—' ? ' dash' : ''}">${esc(v)}</span>${unit ? `<span class="tunit">${esc(unit)}</span>` : ''}</span>${c.alt ? `<span class="tsub num">${escNb(unsigned0(c.alt))}</span>` : ''}${where}${why}</div>`
       + (c.span && v !== '—' ? `<div class="pc-span num">${esc(QA.present.named(page, P.public(c.span)))}</div>` : '');
   }).join('');
@@ -458,11 +459,11 @@
     // on the name's last line)
     // (the name the keyboard reaches is one element, its hover line on it, the whole name its label; the (i) a button of
     // its own after it, never inside it; the last word and the (i) held on one line by a span of their own)
-    const tip = f.hover ? ` tabindex="0" data-tip="${esc(f.hover)}" aria-label="${esc(f.name + ': ' + f.hover)}"` : '';
+    const tip = f.hover ? ` tabindex="0" data-tip="${esc(f.hover)}" aria-description="${esc(f.hover)}"` : '';
     const name = words.length
-      ? `<span class="pc-namebox"><span class="pc-name"${tip}>${QA.keepUnits(esc(words.join(' ')))}</span> <span class="nw"><span class="pc-name-end"${f.hover ? ` aria-hidden="true" data-tip="${esc(f.hover)}"` : ''}>${QA.keepUnits(esc(last))}</span>${info}</span></span>`
+      ? `<span class="pc-namebox"><span class="pc-name"${tip}>${QA.keepUnits(esc(words.join(' ')))}</span> <span class="nw"><span class="pc-name-end"${f.hover ? ` data-tip="${esc(f.hover)}"` : ''}>${QA.keepUnits(esc(last))}</span>${info}</span></span>`
       : `<span class="pc-namebox"><span class="nw"><span class="pc-name"${tip}>${QA.keepUnits(esc(last))}</span>${info}</span></span>`;
-    return `<div class="pc${on ? ' on' : ''}${off ? ' off' : ''}${bad ? ' bad' : ''}" data-fig="${esc(f.id)}" data-tile="${esc(f.tile || '')}"><div class="tile-head">${name}${sn ? `<span class="pc-stim">· ${esc(sn)}</span>` : ''}<span class="grow"></span>${gradeChip(p, f, r)}</div>`
+    return `<div class="pc${on ? ' on' : ''}${off ? ' off' : ''}${bad ? ' bad' : ''}" data-fig="${esc(f.id)}" data-tile="${esc(f.tile || '')}" role="group" aria-label="${esc(f.name + (sn ? ', ' + sn : ''))}"><div class="tile-head">${name}${sn ? `<span class="pc-stim">· ${esc(sn)}</span>` : ''}<span class="grow"></span>${gradeChip(p, f, r)}</div>`
       + `<div class="pc-figs">${cellHtml(page, f, p)}</div>`
       + (gradeChip(p, f, r) && (p.grade || {}).rule && !/ungraded/.test(gradeChip(p, f, r)) ? `<div class="pc-rule muted">Limit check: ${escNb(p.grade.rule)}</div>` : '')
       // (where its figure is read, said on the card where the page's figures are of two planes: an external gain typed)
@@ -532,12 +533,13 @@
     const groups = top && top.some((g) => g[0]) ? `<tr class="dt-top">${top.map((g) => { const at = col; col += g[1]; return `<th scope="colgroup" colspan="${g[1]}" class="${g[0] && figs[at] ? 'n grp' : 'what'}">${esc(g[0])}</th>`; }).join('')}</tr>` : '';
     return `<table class="dt${cls ? ' ' + cls : ''}"><thead>${groups}<tr>${(head || []).map((h, i) => `<th scope="col" class="${figs[i] ? 'n' : 'what'}"${headCell ? headCell(i, h).attr : ''}>${headCell ? headCell(i, h).html : esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r, ri) => `<tr${on && on.indexOf(ri) >= 0 ? ' class="on"' : ''}${rowAttr ? rowAttr(ri) : ''}>${r.map((x, i) => {
       const add = more && more[ri] && i === r.length - 1 ? `<details class="ck-more"><summary>More on this row</summary><div>${escNb(more[ri])}</div></details>` : '';
-      const tip = tips && tips[ri] && tips[ri][String(i)], said = tip ? `<span class="ck-tipped" tabindex="0" data-tip="${esc(tip)}" aria-label="${esc(cellText(x) + ': ' + tip)}">${escNb(cellText(x))}</span>` : escNb(cellText(x));
+      const tip = tips && tips[ri] && tips[ri][String(i)], said = tip ? `<span class="ck-tipped" tabindex="0" data-tip="${esc(tip)}" aria-description="${esc(tip)}">${escNb(cellText(x))}</span>` : escNb(cellText(x));
       return i === 0 && rowHeads ? `<th scope="row" class="what">${said}</th>` : `<td class="${figs[i] ? 'n' : i === 0 ? 'what' : 'w'}">${said}${add}</td>`;
     }).join('')}</tr>`).join('')}</tbody></table>`;
   };
   // a table that may be wider or longer than its box scrolls inside a box marked for it, reachable by keyboard
-  const scrollBox = (html, label, cls) => `<div class="table-scroll ck-scroll${cls ? ' ' + cls : ''}" data-name="${esc(label)}">${html}</div>`;
+  // (a table in it named as the box is: a screen reader says the table's name as it enters it)
+  const scrollBox = (html, label, cls) => `<div class="table-scroll ck-scroll${cls ? ' ' + cls : ''}" data-name="${esc(label)}">${String(html).replace(/^<table /, `<table aria-label="${esc(label)}" `)}</div>`;
   // the record's sections as the report has them: a table each, its rows and its producer's notes
   // a figure alone stays on one line; a figure with its words wraps in its column
   const noteParts = (n) => { const m = /^(.*?\((?:left|right|both channels)\)): ([\s\S]*)$/.exec(n); return m ? [m[1], m[2].split('; ').filter(Boolean)] : ['', [n]]; };
@@ -565,7 +567,7 @@
     const [hl, hr] = sec.ways ? ['L→R, heard on R', 'R→L, heard on L'] : ['L', 'R'];       // (a crosstalk reading's: L→R first)
     const span = (sec.rows || []).length > 0 && (sec.rows || []).every((r) => String(r[2] || '') === '');
     // (a record's table: a reading's name wraps in its column, its figures each on one line: never wider than the page)
-    const table = `<table class="dt rec"><thead><tr><th scope="col" class="what">${esc(sec.title)}</th>${span ? '<th scope="col" colspan="2" class="what" aria-label="Both channels"></th>' : `<th scope="col" class="${c(1) === 'n' ? 'n' : 'what'}">${hl}</th><th scope="col" class="${c(2) === 'n' ? 'n' : 'what'}">${hr}</th>`}</tr></thead><tbody>`
+    const table = `<table class="dt rec" aria-label="${esc(sec.title)}"><thead><tr><th scope="col" class="what">${esc(sec.title)}</th>${span ? '<th scope="col" colspan="2" class="what" aria-label="Both channels"></th>' : `<th scope="col" class="${c(1) === 'n' ? 'n' : 'what'}">${hl}</th><th scope="col" class="${c(2) === 'n' ? 'n' : 'what'}">${hr}</th>`}</tr></thead><tbody>`
       // (said once, under the head, where a figure stands across both columns: never on a table of one column of figures)
       + (!span && onceRows.size ? `<tr><td colspan="3" class="nt once-note">${esc(ONCE_SAID)}</td></tr>` : '')
     + (sec.rows || []).map((r) => typedRows.has(r) || P.TYPED_ROWS.indexOf(String(r[0]).trim()) >= 0
@@ -574,7 +576,7 @@
       : `<tr><th scope="row" class="${/^\s/.test(r[0]) ? 'sub' : 'what'}">${escNb(QA.present.named(page, P.plain(P.public(String(r[0]).trim()))))}</th>${String(r[2] || '') === '' && r[1] ? (!span && onceRows.has(r)
       // (one figure with no channel of its own, as the back end names it: the stream's clock, the gain matching, the
       // phase between the channels: one cell across both columns, set left as its neighbours, its hover saying so)
-      ? ((fig1) => `<td colspan="2" class="w stream"><span class="ck-tipped" tabindex="0" data-tip="${esc(ONCE_TIP)}" aria-label="${esc(fig1 + ': ' + ONCE_TIP)}">${escNb(fig1)}</span></td>`)(
+      ? ((fig1) => `<td colspan="2" class="w stream"><span class="ck-tipped" tabindex="0" data-tip="${esc(ONCE_TIP)}" aria-description="${esc(ONCE_TIP)}">${escNb(fig1)}</span></td>`)(
         (P.isFigure(String(r[1]).trim()) || /^[<>]?\s?[−+]?\d[^;:]{0,24}$/.test(String(r[1]).trim())) ? String(r[1]) : QA.present.named(page, P.plain(P.public(r[1]))))
       : (P.isFigure(String(r[1]).trim()) || /^[<>]?\s?[−+]?\d[^;:]{0,24}$/.test(String(r[1]).trim()))
         ? `<td colspan="2" class="w">${escNb(r[1])}</td>`
@@ -773,12 +775,12 @@
       return [`<th scope="row" class="what">${QA.keepUnits(esc(f.name))}</th>${cells}`, escNb(where.join('; ')), esc(st.join('; ')), escNb(QA.present.named(page, P.public(why.join('; '))))];
     });
     if (compact) {
-      return `<table class="dt every compact"><thead><tr><th scope="col" class="what">Result</th>${cols.map((c) => `<th scope="col" class="n">${esc(colName(p, c))}</th>`).join('')}<th scope="col" class="what">Status</th></tr></thead><tbody>${body.map((r) => `<tr>${r[0]}<td class="w nt">${r[1]}</td></tr>`).join('')}</tbody></table>`;
+      return `<table class="dt every compact" aria-label="All results"><thead><tr><th scope="col" class="what">Result</th>${cols.map((c) => `<th scope="col" class="n">${esc(colName(p, c))}</th>`).join('')}<th scope="col" class="what">Status</th></tr></thead><tbody>${body.map((r) => `<tr>${r[0]}<td class="w nt">${r[1]}</td></tr>`).join('')}</tbody></table>`;
     }
     // (a column that says nothing on this run is left out: never an empty "Read at" taking the width)
     const used = [1, 2, 3].map((i) => body.some((r) => String(r[i]).replace(/<[^>]*>/g, '').trim()));
     const heads = ['Read at', 'Status', 'Why'];
-    return `<table class="dt every"><thead><tr><th scope="col" class="what">Result</th>${cols.map((c) => `<th scope="col" class="n">${esc(colName(p, c))}</th>`).join('')}${heads.map((h, i) => (used[i] ? `<th scope="col" class="what">${h}</th>` : '')).join('')}</tr></thead><tbody>${body.map((r) => `<tr>${r[0]}${[1, 2, 3].map((i) => (used[i - 1] ? `<td class="w${i === 3 ? ' nt' : ''}">${r[i]}</td>` : '')).join('')}</tr>`).join('')}</tbody></table>`;
+    return `<table class="dt every" aria-label="All results"><thead><tr><th scope="col" class="what">Result</th>${cols.map((c) => `<th scope="col" class="n">${esc(colName(p, c))}</th>`).join('')}${heads.map((h, i) => (used[i] ? `<th scope="col" class="what">${h}</th>` : '')).join('')}</tr></thead><tbody>${body.map((r) => `<tr>${r[0]}${[1, 2, 3].map((i) => (used[i - 1] ? `<td class="w${i === 3 ? ' nt' : ''}">${r[i]}</td>` : '')).join('')}</tr>`).join('')}</tbody></table>`;
   };
   // a row of All results on the four pages only the analyzer's generator plays: its name opens its Detail (as a card's
   // does, by the keyboard too); each figure with where it was read on its line ("−77.6 dB at 722.5 Hz"); a figure of
@@ -976,7 +978,7 @@
       return `<tr class="${on ? 'ck-open' : ''}${r.label === 'failed' ? ' ck-failed' : ''}" data-row="${esc(r.id)}">${rowHead(r)}<td class="w">${found}${result(r, r.finding && extra === r.finding ? '' : extra, tip)}</td><td class="w nt">${escNb(why)}</td><td class="n"><button type="button" class="ck-row-btn" data-act="present-check" data-id="${esc(r.id)}" aria-expanded="${on}" aria-label="Evidence of ${esc(r.name)}" title="Its evidence">${on ? '▾' : '▸'}</button></td></tr>`
         + (on ? `<tr class="ck-ev"><td colspan="4">${evidenceHtml(page, p, Object.assign({}, r, { whyWords: '' }))}</td></tr>` : '');     // (its Why is in its row)
     }).join('');
-    return `<table class="dt ck-run"><colgroup><col class="c-check"><col class="c-result"><col class="c-why"><col class="c-open"></colgroup><thead><tr><th scope="col" class="what">${esc(head)}</th><th scope="col" class="what">Result</th><th scope="col" class="what">Why</th><th scope="col" class="n">Evidence</th></tr></thead><tbody>${body}</tbody></table>`;
+    return `<table class="dt ck-run" aria-label="Checks"><colgroup><col class="c-check"><col class="c-result"><col class="c-why"><col class="c-open"></colgroup><thead><tr><th scope="col" class="what">${esc(head)}</th><th scope="col" class="what">Result</th><th scope="col" class="what">Why</th><th scope="col" class="n">Evidence</th></tr></thead><tbody>${body}</tbody></table>`;
   };
   // a check's result at one tone (or step): its mark and its few words, a button that opens its reason below the table
   const cellBtnHtml = (r, c, on, where) => {
@@ -1074,7 +1076,7 @@
       return `<tr class="${on ? 'ck-open' : ''}${x.label === 'failed' ? ' ck-failed' : ''}" data-row="${esc(x.id)}">${head}<td class="w cs-found">${escNb(QA.present.named(page, x.found || '—'))}</td><td class="w cs-res">${res}${why ? ' ' + tipped(`<span class="vw-more">${escNb(QA.present.named(page, why))}</span>`, whyTip) : ''}</td><td class="n">${btn}</td></tr>`
         + (on && r ? `<tr class="ck-ev"><td colspan="4">${evidenceHtml(page, p, r)}</td></tr>` : '');
     }).join('');
-    const table = `<table class="dt ck-run cs-table"><colgroup><col class="c-check"><col class="c-found"><col class="c-result"><col class="c-open"></colgroup><thead><tr><th scope="col" class="what">Check</th><th scope="col" class="what">Found</th><th scope="col" class="what">Result, and why</th><th scope="col" class="n">Evidence</th></tr></thead><tbody>${body}</tbody></table>`;
+    const table = `<table class="dt ck-run cs-table" aria-label="Checks"><colgroup><col class="c-check"><col class="c-found"><col class="c-result"><col class="c-open"></colgroup><thead><tr><th scope="col" class="what">Check</th><th scope="col" class="what">Found</th><th scope="col" class="what">Result, and why</th><th scope="col" class="n">Evidence</th></tr></thead><tbody>${body}</tbody></table>`;
     // (what is not a check of this run, under the table: the polarity, the readings limited by the analyzer or signal)
     const notes = (s.notes || []).map((x) => {
       const r = t.run.concat(t.tone).find((y) => y.id === x.id), on = !!(r && opened && opened.run === runOf(page) && opened.id === x.id);
@@ -1133,12 +1135,12 @@
       const now = setNow(x.key), was = x.run === null || x.run === undefined ? null : String(x.run);
       // (set otherwise now: its figure, never the run it came from)
       const moved = was !== null && now.t !== null && was !== now.t.replace(/, from run \S+$/, '');
-      const nowCell = now.t !== null ? (moved ? `<span class="cs-moved" tabindex="0" data-tip="Set otherwise now than when the run played" aria-label="${esc(now.t)}: set otherwise now than when the run played">${escNb(now.t)}</span>` : escNb(now.t)) : now.why ? dash(now) : '';
+      const nowCell = now.t !== null ? (moved ? `<span class="cs-moved" tabindex="0" data-tip="Set otherwise now than when the run played" aria-description="Set otherwise now than when the run played">${escNb(now.t)}</span>` : escNb(now.t)) : now.why ? dash(now) : '';
       return `<tr><th scope="row" class="what">${esc(x.name)}</th><td class="w">${was !== null ? escNb(was) : dash(x)}</td><td class="w">${nowCell}</td></tr>`;
     };
     const group = (g, title) => { const xs = rows.filter((x) => x.group === g); return xs.length ? `<tr class="cs-group"><th scope="rowgroup" colspan="3">${esc(title)}</th></tr>` + xs.map(tr).join('') : ''; };
     return `<section class="detail cs-played" aria-label="The DAC, as this run played it"><div class="card-head"><h2 class="hd"><b>The DAC, as this run played it</b></h2>${QA.infoBtn('dac_as_played', 'About the DAC as the run played it')}<span class="muted" style="font-size: 12px">as run ${esc(run)} recorded it, beside what is set now</span></div>`
-      + `<table class="dt cs-played-t"><thead><tr><th scope="col" class="what">Type / parameter</th><th scope="col" class="what">As run ${esc(run)} played it</th><th scope="col" class="what">Set now</th></tr></thead><tbody>${group('device', 'The DAC and its route')}${group('said', 'What you say of it')}</tbody></table>`
+      + `<table class="dt cs-played-t" aria-label="The DAC, as this run played it"><thead><tr><th scope="col" class="what">Type / parameter</th><th scope="col" class="what">As run ${esc(run)} played it</th><th scope="col" class="what">Set now</th></tr></thead><tbody>${group('device', 'The DAC and its route')}${group('said', 'What you say of it')}</tbody></table>`
       + setNowNotes() + '</section>';
   };
   // the DAC check page with no run on show: the DAC as set now, the same rows, and what the state says of it
@@ -1158,7 +1160,7 @@
     const tr = (k) => { const now = setNow(k[1]); return now.t === null && !now.why ? '' : `<tr><th scope="row" class="what">${esc(k[2])}</th><td class="w">${now.t !== null ? escNb(now.t) : dash(now)}</td></tr>`; };
     const group = (g, title) => `<tr class="cs-group"><th scope="rowgroup" colspan="2">${esc(title)}</th></tr>` + keys.filter((k) => k[0] === g).map(tr).join('');
     return `<section class="detail cs-played" aria-label="The DAC, as set now"><div class="card-head"><h2 class="hd"><b>The DAC, as set now</b></h2>${QA.infoBtn('dac_device', 'About the DAC')}<span class="muted" style="font-size: 12px">no DAC check shown: Run checks the path</span></div>`
-      + `<table class="dt cs-played-t"><tbody>${group('device', 'The DAC and its route')}${group('said', 'What you say of it')}</tbody></table>` + setNowNotes() + '</section>';
+      + `<table class="dt cs-played-t" aria-label="The DAC, as set now"><tbody>${group('device', 'The DAC and its route')}${group('said', 'What you say of it')}</tbody></table>` + setNowNotes() + '</section>';
   };
 
   // Four cards take one row where the column holds them with every figure whole (app.css, 1240 to 1439 wide: .row4);
