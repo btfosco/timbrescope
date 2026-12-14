@@ -880,6 +880,19 @@
     t.parentNode.insertBefore(g, ahead ? t : t.nextSibling);
     if (had && a.isConnected && document.activeElement !== a) a.focus({ preventScroll: true });
   }
+  // The settings column in the markup where the page shows it (the keyboard and a screen reader meet it there): after
+  // the results where the arrangement stands it after them (on the right, the graph first, or under them where the
+  // column is too narrow for both: app.css gives it the flex order 2 there), before them otherwise (on the left, above).
+  // The style's own decision read, never a second copy of it; moved only when its place changes, the keyboard kept.
+  function placePanels() {
+    const p = $('panels'), w = $('workMain');
+    if (!p || !w || p.parentNode !== w.parentNode) return;
+    const after = getComputedStyle(p).order === '2';
+    if (after === (w.nextElementSibling === p || !!(w.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING))) return;
+    const a = document.activeElement, had = !!a && a !== document.body && p.contains(a);
+    p.parentNode.insertBefore(p, after ? w.nextSibling : w);
+    if (had && a.isConnected && document.activeElement !== a) a.focus({ preventScroll: true });
+  }
   function renderAll() {
     const st = QA.S.server;
     const app = $('app');
@@ -924,6 +937,7 @@
     $('panels').classList.toggle('recipes-page', page === 'recipes');            // the run card above the recipes, not beside them
     QA.setHTML($('panels'), page === 'recipes' ? QA.pages.recipes() : QA.badge(4, 'top: -9px; left: -9px') + QA.panels(page));
     QA.setHTML($('pageExtra'), QA.pages.extra(page));
+    placePanels();
     // (on a converter project, the four pages only the analyzer's generator plays draw no graph: nothing of theirs is read there)
     const away = isMeas && QA.present && QA.present.elsewhere ? !!QA.present.elsewhere(page) : false;
     // Graph first: the graph moved in the markup, as well as on the screen, ahead of the cards, under the run's notices
