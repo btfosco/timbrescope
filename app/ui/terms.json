@@ -23336,11 +23336,9 @@
     "p-162"
    ],
    "labelOnlyWas": [
-    "Sequence started",
-    "one of a sequence",
-    "Sequence 1 of 3"
+    "Sequence started"
    ],
-   "note": "Batch started, one of a batch, Batch 1 of 3; a test sequence keeps its name"
+   "note": "Batch started, one of a batch, Batch 1 of 3; a test sequence keeps its name, and its log line Sequence started (so that former name is matched only as a label)"
   },
   {
    "name": "Sequence editor",
@@ -23356,6 +23354,21 @@
     "p-164"
    ],
    "note": "the sheet, its title, About the sequence editor"
+  },
+  {
+   "name": "Maximum input level (DSD), for later runs",
+   "kind": "name",
+   "hint": "The DSD maximum input level later runs of this DAC and format take.",
+   "basis": "the owner, 13 December 2026",
+   "was": [
+    "Highest usable level, for later runs"
+   ],
+   "status": "decided",
+   "built": true,
+   "ids": [
+    "f-2"
+   ],
+   "note": "a row of the DAC check page, what later runs take from a level sweep"
   }
  ],
  "knownRetired": {

@@ -4620,12 +4620,12 @@ def noise_density(sp: M.Spectrum, ext_gain_db: float = 0.0, mains: Optional[floa
 
 WINDOW_TITLES = {v: k for k, v in WINDOW_KEYS.items()}
 LEAK_WORDS = "limited by the window's leakage"
-_READING_NAMES = {"thdn": "THD+N", "hiss": "Hiss", "density:100": "Density at 100 Hz", "density:1000": "Density at 1 kHz",
-                  "density:10000": "Density at 10 kHz"}
+_READING_NAMES = {"thdn": "THD+N", "hiss": "Hiss", "density:100": "Noise spectral density at 100 Hz",
+                  "density:1000": "Noise spectral density at 1 kHz", "density:10000": "Noise spectral density at 10 kHz"}
 
 
 def reading_name(key: str) -> str:
-    """A reading's name in the leakage message: THD+N, H3, Hiss, Density at 1 kHz."""
+    """A reading's name in the leakage message: THD+N, H3, Hiss, Noise spectral density at 1 kHz."""
     return _READING_NAMES.get(key, key)
 
 

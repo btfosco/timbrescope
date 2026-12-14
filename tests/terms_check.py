@@ -284,7 +284,9 @@ def findings_retired(found: Iterable[Tuple[str, str, str]], prose: Iterable[Tupl
                                                    + r"(?![\w-])|[a-z,;] " + w + r" (?:is|to|on|set|says|and|or)\b"
                                                    # (a message's one-word setting after "and" or "the", before its punctuation:
                                                    # "Widen the Band,")
-                                                   + (r"|\b(?:and|the) " + w + r"(?=[.,;:!?)]|$)" if " " not in n else ""))))
+                                                   # (a name with a capital, matched with its case: an ordinary word or a
+                                                   # number on the list, "reaches", "468", is prose)
+                                                   + (r"|\b(?:and|the) " + w + r"(?=[.,;:!?)]|$)" if " " not in n and n[:1].isupper() else ""))))
     for where, text in prose:
         t = TM.norm(text)
         if t in shown or t in values:

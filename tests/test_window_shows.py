@@ -171,8 +171,8 @@ def test_the_hiss_s_flag_shows_on_hum_and_hiss_and_the_1_khz_density_s_on_residu
     t = tiles_of(app, "thd", r)
     assert t["bad"] == [], t["bad"]
     rl = by_key(t)["residual_levels"]["leak"]
-    assert rl and rl.startswith(LEAK_HEAD) and "Density at 1 kHz, through Flat top the tone at 997.3 Hz" in rl, rl
-    assert "Density at 100 Hz" not in rl and _leak_words({"each": {"density:1000": d1k}}, ["density:1000"]) in rl, rl
+    assert rl and rl.startswith(LEAK_HEAD) and "Noise spectral density at 1 kHz, through Flat top the tone at 997.3 Hz" in rl, rl
+    assert "Noise spectral density at 100 Hz" not in rl and _leak_words({"each": {"density:1000": d1k}}, ["density:1000"]) in rl, rl
     r = _planted(E.ANALYSE["thd"](raw, s), "thd", {"density:100": d100})
     assert by_key(tiles_of(app, "thd", r))["residual_levels"]["leak"] is None
 

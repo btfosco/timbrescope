@@ -188,7 +188,7 @@
   // the four costs of the window the readings were read through, the blocks' overlap and the averages in effect. The
   // words are app/engine.py's and app/readings.py's (tests/test_window_shows.py holds the two to each other).
   const LEAK_HEAD = 'Limited by the window’s leakage';
-  const LEAK_NAMES = { thdn: 'THD+N', hiss: 'Hiss', 'density:100': 'Density at 100 Hz', 'density:1000': 'Density at 1 kHz', 'density:10000': 'Density at 10 kHz' };
+  const LEAK_NAMES = { thdn: 'THD+N', hiss: 'Hiss', 'density:100': 'Noise spectral density at 100 Hz', 'density:1000': 'Noise spectral density at 1 kHz', 'density:10000': 'Noise spectral density at 10 kHz' };
   QA.leakName = (k) => LEAK_NAMES[k] || String(k);                  // engine.reading_name
   // Each channel's message for the readings a tile shows (keyOk picks them from the flagged ones), or '': the readings
   // named, the window, the tone, and the leak and the floor in dB under the tone, a bin or summed over the bins read, as

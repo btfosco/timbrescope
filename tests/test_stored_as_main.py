@@ -20,7 +20,8 @@ level, RMS level's statistics, Peak-to-peak level, Lower and Upper ±1 dB point,
 each readings row at full precision keeping its key; a new run stores "not judged" where the program writes that a
 limit could not judge a channel or a point (its verdict's unsure words, a sweep's summary of points left out), and a
 DSD run's plan notes say "the device check's maximum output level" and "The maximum input level (DSD) is sought",
-which no kept run holds.)"""
+which no kept run holds; its leakage message names a density point "Noise spectral density at 1 kHz" (was "Density at
+1 kHz").)"""
 from __future__ import annotations
 
 import json

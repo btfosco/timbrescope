@@ -202,7 +202,7 @@
     const mineNamed = (name) => (QA.S.server.recipes || []).find((r) => r.kind === 'user' && r.name === name) || null;
     const openBlank = async () => {
       await click('#welcome [data-act="creator-open"]');
-      await until('a new sequence in the creator', () => $('#creator:not(.hidden) .cr-sheet') && QA.S.ui.creator && QA.S.ui.creator.mode === 'new' && !QA.S.ui.creator.originalId && QA.S.ui.creator.draft.steps.length === 1);
+      await until('a new sequence in the sequence editor', () => $('#creator:not(.hidden) .cr-sheet') && QA.S.ui.creator && QA.S.ui.creator.mode === 'new' && !QA.S.ui.creator.originalId && QA.S.ui.creator.draft.steps.length === 1);
     };
     const save = async () => {
       await until('Save the sequence ready', () => QA.creator.checked() && $('#creator [data-act="creator-save"]:not([data-as]):not([disabled])'));
@@ -216,10 +216,10 @@
       await click('[data-act="project-close"]');
       await until('the welcome screen', () => !QA.S.server.project && $('#welcome .welcome'));
       await click('#welcome [data-act="creator-open"]');
-      await until('the creator', () => $('#creator:not(.hidden) .cr-sheet') && QA.S.ui.creator);
+      await until('the sequence editor', () => $('#creator:not(.hidden) .cr-sheet') && QA.S.ui.creator);
       const src = QA.recipeOf('line-solid');
       await choose('#creator select[data-creator="copyFrom"]', 'line-solid');
-      const c = await until('the copy in the creator', () => { const x = QA.S.ui.creator; return x && x.originalId === 'line-solid' && x.draft.steps.length === src.steps.length ? x : null; });
+      const c = await until('the copy in the sequence editor', () => { const x = QA.S.ui.creator; return x && x.originalId === 'line-solid' && x.draft.steps.length === src.steps.length ? x : null; });
       const lv = c.draft.levels && c.draft.levels.level;
       // (the draft can be ready a frame before its level panel is drawn: wait for the panel, then judge both)
       if (src.levels) await until('the level panel drawn', () => $('#creator [data-cl="label"][data-l="level"]'), 5000);
@@ -275,7 +275,7 @@
       await click('#creator .cr-ask [data-act="creator-rename"]');
       await click('#creator [data-act="creator-close"]');
       if (QA.S.ui.creator) await click('#creator [data-act="creator-close"]');            // with changes made it asks once more
-      await until('the creator closed, nothing saved', () => !QA.S.ui.creator && $('#creator.hidden') && !mineNamed(canned.name));
+      await until('the sequence editor closed, nothing saved', () => !QA.S.ui.creator && $('#creator.hidden') && !mineNamed(canned.name));
       return '“' + canned.name + '” refused';
     });
     def('export a sequence to a file and import it again: its name is taken, so the sequence editor asks', async () => {
@@ -284,7 +284,7 @@
       if (!out || !(out.bytes > 0)) throw new Error('the export: ' + JSON.stringify(out));
       const r = await QA.importRecipe(path);
       if (!r || r.asked !== 'recipe_exists') throw new Error('the import: ' + JSON.stringify(r));
-      await until('the creator on the file, asking', () => QA.S.ui.creator && QA.S.ui.creator.mode === 'import' && $('#creator .cr-ask [data-act="creator-overwrite"]'));
+      await until('the sequence editor on the file, asking', () => QA.S.ui.creator && QA.S.ui.creator.mode === 'import' && $('#creator .cr-ask [data-act="creator-overwrite"]'));
       const cut = QA.unreadable();
       if (cut.length) throw new Error('the sequence editor, asking, not readable: ' + cut.slice(0, 4).join(' · '));
       await click('#creator .cr-ask [data-act="creator-rename"]');
@@ -1622,7 +1622,7 @@
       await until('the sequences again', () => $('.recipe-card'));
       // a copy, changed in the recipe creator: one step fewer, the first asks and has something typed
       await click('[data-act="creator-open"][data-from="quick"]');
-      await until('the creator on the copy', () => $('#creator:not(.hidden) .cr-sheet') && QA.S.ui.creator && QA.S.ui.creator.originalId === 'quick' && QA.S.ui.creator.draft.steps.length === 3);
+      await until('the sequence editor on the copy', () => $('#creator:not(.hidden) .cr-sheet') && QA.S.ui.creator && QA.S.ui.creator.originalId === 'quick' && QA.S.ui.creator.draft.steps.length === 3);
       await type('#crName', 'Self-test sequence');
       await click('#creator [data-act="creator-step-open"][data-i="2"]');
       await click('#creator [data-act="creator-step-del"][data-i="2"]');
