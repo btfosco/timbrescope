@@ -179,7 +179,7 @@ def test_the_largest_hum_line_with_no_line_clear_says_none_was_found_not_a_figur
 def test_other_peaks_leave_the_mains_lines_to_their_own_table_one_figure_a_column():
     js = (Path(__file__).resolve().parents[1] / "app" / "ui" / "js" / "pages.js").read_text(encoding="utf-8")
     body = js[js.index("function spurs(page)"):js.index("// -- the film strip")]
-    assert "/^mains ×/" in body and "· over floor, dB" in body and "' · +' + m(p.above" not in body
+    assert "/^mains ×/" in body and "· above noise floor, dB" in body and "' · +' + m(p.above" not in body
 
 
 # -- Intermodulation: bounds with their sign, ranges, the products named, a sweep's ends -----------------------------------

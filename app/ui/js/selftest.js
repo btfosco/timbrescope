@@ -1783,9 +1783,9 @@
       await nav('thd');
       const f0 = QA.settings().thd.freq, fft0 = QA.settings().thd.fft;
       await type('input[data-set="thd.freq"]', '333');
-      await until('333 Hz, and Undo offered for it', () => QA.settings().thd.freq === 333 && QA.S.server.history.undo && /Frequency/.test($('.bar [data-act="settings-undo"]').title) && !$('.bar [data-act="settings-undo"]').disabled);
+      await until('333 Hz, and Undo offered for it', () => QA.settings().thd.freq === 333 && QA.S.server.history.undo && /Generator frequency/.test($('.bar [data-act="settings-undo"]').title) && !$('.bar [data-act="settings-undo"]').disabled);
       await click('[data-set="thd.view"][data-v="Waveform"]');
-      await until('the waveform (a view: not a step)', () => QA.settings().thd.view === 'Waveform' && /Frequency/.test($('.bar [data-act="settings-undo"]').title));
+      await until('the waveform (a view: not a step)', () => QA.settings().thd.view === 'Waveform' && /Generator frequency/.test($('.bar [data-act="settings-undo"]').title));
       await click('.bar [data-act="settings-undo"]');
       await until('undone: the frequency back, the view where it was', () => QA.settings().thd.freq === f0 && QA.settings().thd.view === 'Waveform' && !$('.bar [data-act="settings-redo"]').disabled);
       await click('.bar [data-act="settings-redo"]');
@@ -2480,7 +2480,7 @@
       }
       return { p, cards: names.length, vs };
     };
-    [['nmod', 'Noise modulation'], ['oob', 'Out of band'], ['lowlevel', 'Low-level signals']].forEach(([page, title]) => {
+    [['nmod', 'Noise modulation'], ['oob', 'Out-of-band tests'], ['lowlevel', 'Low-level signals']].forEach(([page, title]) => {
       def(title + ' from the DAC, quick: its cards and checks readable, every view of its result drawn', async () => {
         const r = await dacRun(page);
         const t = await presentRead(page);
@@ -2496,7 +2496,7 @@
         return r.results.summary.split('. ')[0] + ' · ' + t.cards + ' cards, ' + t.vs.length + ' views' + more;
       });
     });
-    def('J-test and jitter from the DAC, quick: its cards and checks readable, every view drawn, then the analyzer’s outputs the source again', async () => {
+    def('J-test & jitter from the DAC, quick: its cards and checks readable, every view drawn, then the analyzer’s outputs the source again', async () => {
       const r = await dacRun('jtest');
       const t = await presentRead('jtest');
       await settings({ dac: { source: 'Analyzer outputs' } });
@@ -2884,9 +2884,9 @@
                            await finished(await QA.post('/api/v1/run', { measurement: 'dac', show: false }));
                          }], steps: [
         'Noise modulation from the DAC, quick: its cards and checks readable, every view of its result drawn',
-        'Out of band from the DAC, quick: its cards and checks readable, every view of its result drawn',
+        'Out-of-band tests from the DAC, quick: its cards and checks readable, every view of its result drawn',
         'Low-level signals from the DAC, quick: its cards and checks readable, every view of its result drawn',
-        'J-test and jitter from the DAC, quick: its cards and checks readable, every view drawn, then the analyzer’s outputs the source again',
+        'J-test & jitter from the DAC, quick: its cards and checks readable, every view drawn, then the analyzer’s outputs the source again',
       ] },
     };
   }

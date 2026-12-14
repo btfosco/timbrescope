@@ -1906,9 +1906,9 @@ SEQUENCE = [
     "Level & distortion played from the DAC: each card with its stimulus and standing in words, every tone and view drawn",
     "Level & distortion, Noise & hum, Intermodulation and Readings over time at 1280 and 1440 wide, as opened and with their checks and a Detail open: nothing runs past its box",
     "Noise modulation from the DAC, quick: its cards and checks readable, every view of its result drawn",
-    "Out of band from the DAC, quick: its cards and checks readable, every view of its result drawn",
+    "Out-of-band tests from the DAC, quick: its cards and checks readable, every view of its result drawn",
     "Low-level signals from the DAC, quick: its cards and checks readable, every view of its result drawn",
-    "J-test and jitter from the DAC, quick: its cards and checks readable, every view drawn, then the analyzer’s outputs the source again",
+    "J-test & jitter from the DAC, quick: its cards and checks readable, every view drawn, then the analyzer’s outputs the source again",
 ]
 # The steps that watch the clock: their shards run at real time
 CLOCKED = ["live, Keep, Stop",

@@ -111,7 +111,7 @@ def test_the_harmonics_notice_counts_the_steps_its_checks_name_and_names_its_one
     marked = [i for i, fl in enumerate(p["steps"]["flags"]) if any(re.match(r"H\d (outside the band|out of reach)", x) for x in fl)]
     assert set(at) <= set(n["steps"]) and n["steps"] == sorted(set(at) | set(marked))
     assert any(p["steps"]["said"][i] == "8 kHz" for i in n["steps"]), [p["steps"]["said"][i] for i in n["steps"]]
-    assert f"{len(n['steps'])} step" in n["text"] and "Sample rate" in n["text"] and "Band" in n["text"]
+    assert f"{len(n['steps'])} step" in n["text"] and "Analyzer sample rate" in n["text"] and "Band" in n["text"]
     # the steps themselves are the rows of the check's evidence, never prose
     r = next(x for x in p["checkTable"]["run"] if x["family"] == "reach")
     assert len(r["evidence"]["shown"]["rows"]) == len(at)

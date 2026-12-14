@@ -280,6 +280,9 @@ and feedback are queued in issue #6.
           (gen.freq as the signal names it), a converter record's row names ("Rate the DAC shows", "The DAC's input word
           length"), the panels "Series resistor", "Wiring", "Averaging", the read-only "Levels"
     - [ ] the report's harmonics table keeps "L phase" and "R phase": "(°)" does not fit its column (measured)
+    - [ ] a sweep's notice "Harmonics outside the band" still names the setting Measurement bandwidth "Band" (a
+          retired name the words guard does not catch after "and" or "the"); with it the guard's rule for one-word
+          names in messages
   - Left from 0.24.0 (the names, part 2: results, checks, graphs and views):
     - [ ] the names test collects only each page's saved state, not every state the words guard opens; the words
           guard's 19 retired phrases are its own, not the list's (step 5 of the brief, not built)

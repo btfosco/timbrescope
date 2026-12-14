@@ -46,7 +46,7 @@ def test_a_file_run_s_settings_name_the_signal_and_the_file_but_not_where_it_lie
     rid = ctl.wait_job(ctl.run("gen")["id"], 180)["runIds"][-1]
 
     line = RP._settings_text(ctl.run_record(rid), "gen")
-    assert "Signal File" in line and "File tone.wav" in line
+    assert "Waveform File" in line and "File tone.wav" in line
     assert FOLDER not in line and str(tmp_path) not in line
 
     texts = []
@@ -59,7 +59,7 @@ def test_a_file_run_s_settings_name_the_signal_and_the_file_but_not_where_it_lie
     monkeypatch.setattr(RP._Book, "save", keep)
     RP.make_report(ctl, "pdf", run_ids=[rid])                     # settings on, as by default
     page = "\n".join(texts)
-    assert "Signal\nA WAVE file" in page and "tone.wav" in page      # (the setup's record: a setting a row, its value beside it, as the panel names it)
+    assert "Waveform\nA WAVE file" in page and "tone.wav" in page      # (the setup's record: a setting a row, its value beside it, as the panel names it)
     assert FOLDER not in page
 
 
