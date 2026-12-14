@@ -612,13 +612,27 @@ window.QA = (() => {
     return !(QA.jobActive(st.job) && st.job.kind === 'repeat') && !(QA.S.live && QA.S.live.measurement === page);
   };
   QA.INFO = '<svg width="14" height="14" viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5"></path><path d="M12 7.7v.1"></path></svg>';
+  // A group of choices, or a row of views, is one stop for the keyboard (its arrows move within it, main.js
+  // QA.groupKey): the one the keyboard is on, else the choice made, else the first that can be had; the others out of
+  // the Tab order. Every such group in the window, after each draw (QA.render), and as the keyboard moves within one.
+  QA.ROVE = '.segs[role="group"], .seg[role="group"], [role="tablist"]';
+  QA.rove = (root) => {
+    (root || document).querySelectorAll(QA.ROVE).forEach((g) => {
+      const bs = Array.prototype.filter.call(g.querySelectorAll('button'), (b) => b.closest(QA.ROVE) === g && !b.disabled);
+      if (!bs.length) return;
+      const here = bs.indexOf(document.activeElement);
+      const on = bs.findIndex((b) => b.getAttribute('aria-pressed') === 'true' || b.getAttribute('aria-selected') === 'true');
+      const stop = here >= 0 ? here : on >= 0 ? on : 0;
+      bs.forEach((b, i) => { const want = i === stop ? '0' : '-1'; if (b.getAttribute('tabindex') !== want) b.setAttribute('tabindex', want); });
+    });
+  };
   QA.badge = (n, pos) => (QA.S && QA.S.ui.explain ? `<span class="badge" style="${pos}">${n}</span>` : '');
   // an (i): its hover line in the window's own box (data-tip, present.js; on keyboard focus too), or where it has none,
   // the browser's title "About …"
   // an (i)'s hover line from a name: its plain words, its first word lower-cased where it is a word ("About level"),
   // never a name's own capitals or a unit's ("About THD+N", "About ENOB (…), at the maximum input level")
   QA.about = (label) => 'About ' + QA.lowerFirst(QA.present && QA.present.plain ? QA.present.plain(String(label)) : String(label));
-  QA.infoBtn = (topic, label) => `<button type="button" class="info" data-topic="${QA.esc(topic)}" ${label && !/^About /.test(label) ? 'data-tip' : 'title'}="${QA.esc(label || 'More about this')}" aria-label="${QA.esc(label || 'More about this')}">${QA.INFO}</button>`;
+  QA.infoBtn = (topic, label) => `<button type="button" class="info" data-topic="${QA.esc(topic)}" ${label && !/^About /.test(label) ? 'data-tip' : 'title'}="${QA.esc(label || 'More about this')}" aria-label="${QA.esc(label || 'More about this')}" aria-expanded="${!!(QA.S && QA.S.ui && QA.S.ui.topic === topic)}">${QA.INFO}</button>`;
 
   // -- the store ------------------------------------------------------------------------------------------------------------
   // panels renamed since a fold was kept: their earlier keys, read as the new ones (the interface's fold, saved folds)
@@ -895,6 +909,7 @@ window.QA = (() => {
       for (const fn of QA.renderers) {
         try { fn(); } catch (e) { console.error(e); QA.report('render', e); }
       }
+      QA.rove();
       // the control a person used, found again in what was just drawn: the keyboard stays where it was
       const f = QA.S.ui.focusNext;
       if (f) { QA.S.ui.focusNext = null; const el = document.querySelector(f); if (el) el.focus(); }

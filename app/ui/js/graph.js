@@ -2503,7 +2503,7 @@
     });
     placed.forEach((p) => {
       const on = mkOpen(page) === p.mk.id;
-      parts.push(`<button type="button" class="marker${on ? ' on' : ''}" data-act="marker" data-id="${esc(p.mk.id)}" style="left: ${p.x.toFixed(1)}px; top: ${p.y.toFixed(1)}px; transform: translateX(-50%);${p.mk.dim ? ' opacity: .75;' : ''}" title="Details of ${esc(p.mk.name)}">${esc(p.mk.name)}</button>`);
+      parts.push(`<button type="button" class="marker${on ? ' on' : ''}" data-act="marker" data-id="${esc(p.mk.id)}" style="left: ${p.x.toFixed(1)}px; top: ${p.y.toFixed(1)}px; transform: translateX(-50%);${p.mk.dim ? ' opacity: .75;' : ''}" title="Details of ${esc(p.mk.name)}" aria-label="Details of ${esc(p.mk.name)}">${esc(p.mk.name)}</button>`);
     });
     if (mkOpen(page) && res) {
       const p = placed.find((q) => q.mk.id === mkOpen(page));

@@ -113,8 +113,8 @@
     : pr.applying ? ['Being applied', 'The run is being recalculated with it; shown when in']
     : ['Applied', 'Changed since this run: its readings already use it']; };
   const chgTag = (st, it, key) => {
-    const t = tagWords(st, it, key);
-    return `<span class="tag ${st}" tabindex="0" data-tip="${t[1]}" aria-description="${t[1]}">${t[0]}</span>`;
+    const t = tagWords(st, it, key), id = key ? ` id="${tie('t', ...key.split('.'))}"` : '';
+    return `<span class="tag ${st}"${id} tabindex="0" data-tip="${t[1]}" aria-description="${t[1]}">${t[0]}</span>`;
   };
   // -- what changed since the run on show, in the column of a measurement's page -----------------------------------------
   // chg, while that column is drawn: the changes by id ('group.key'), those a row or folded panel shows, what they are
@@ -172,7 +172,7 @@
       : it.recorded === false ? 'Not recorded with this run' : it.used === false ? 'Not used by this run'
       : `${next ? chg.ref.was : 'Was'} <b class="num">${QA.keepUnits(esc(w))}</b>`;
     const err = (QA.S.ui.revertErr || {})[it.id];
-    return `<div class="was"><span class="was-text">${left} → ${next ? 'next run' : 'now'} <b class="num">${QA.keepUnits(esc(now))}</b></span>${undo || wasUndo(it, w)}</div>`
+    return `<div class="was"><span class="was-text" id="${tie('w', g, k)}">${left} → ${next ? 'next run' : 'now'} <b class="num">${QA.keepUnits(esc(now))}</b></span>${undo || wasUndo(it, w)}</div>`
       + (err ? `<div class="hint bad" role="alert">${esc(err)}</div>` : '');
   };
   // a choice's two values: this run's and the one the next run uses
@@ -183,7 +183,11 @@
   // a setting's hint: what it does now, to act on, in a line or two; a longer explanation folds after its first
   // sentence (a warning or a refusal is given whole)
   // (a setting's hint: every level in it with its sign, as every level the window writes, QA.fig)
-  const hint = (text, cls) => { text = text ? QA.fig.signedLevels(text) : text; return text ? `<div class="hint ${cls || ''}">${cls ? QA.keepUnits(esc(text)) : QA.oneLine('hint:' + page + ':' + String(text).slice(0, 32), text, 110)}</div>` : ''; };
+  // (a row's hint, unit, was line and tag, each with an id its control points at: the words a screen reader says
+  // after the control's name, as the page writes them beside it; the creator's rows apart from the page's)
+  const tie = (what, g, k) => (cr ? 'cr-' : 's-') + what + '-' + g + '-' + k;
+  const told = (g, k, unit) => ` aria-describedby="${[unit ? tie('u', g, k) : '', tie('t', g, k), tie('w', g, k), tie('h', g, k)].filter(Boolean).join(' ')}"`;
+  const hint = (text, cls, id) => { text = text ? QA.fig.signedLevels(text) : text; return text ? `<div class="hint ${cls || ''}"${id ? ` id="${id}"` : ''}>${cls ? QA.keepUnits(esc(text)) : QA.oneLine('hint:' + page + ':' + String(text).slice(0, 32), text, 110)}</div>` : ''; };
   const cap = (t) => (t ? String(t).charAt(0).toUpperCase() + String(t).slice(1) : '');
   // A value the step works out when it runs (it follows the recipe's level, or the load, the ceiling, the rated output):
   // shown as it works out now, not typed; Make it a plain value puts a number in its place
@@ -221,7 +225,7 @@
         opts += `<option value="${esc(String(optV(o)))}"${String(optV(o)) === String(v) ? ' selected' : ''}${o && o.disabled ? ' disabled' : ''}>${esc(optLabel(g, k, o))}</option>`;
       });
       if (grp) opts += '</optgroup>';
-      return `${rowOpen(g, k, st)}${label(lbl, topic, st, g, k)}<select data-set="${g}.${k}" class="${st || ''}" aria-label="${esc(lbl)}">${opts}</select>${wasLine(g, k, ...wasChoice(g, k, options))}${hint(h, hc)}${extra || ''}</div>`;
+      return `${rowOpen(g, k, st)}${label(lbl, topic, st, g, k)}<select data-set="${g}.${k}" class="${st || ''}" aria-label="${esc(lbl)}"${told(g, k)}>${opts}</select>${wasLine(g, k, ...wasChoice(g, k, options))}${hint(h, hc, tie('h', g, k))}${extra || ''}</div>`;
     },
     inp(g, k, lbl, unit, topic, h, hc, bad, fmt) {
       if (!h) h = QA.termHint(g, k);
@@ -236,7 +240,7 @@
       // (a field's value as the field shows it, with its unit; the value kept, not one being typed or refused)
       const fw = (x, u) => fieldWords(g, k, x, u, rel, fmt);
       const was = it ? fw(it.was, QA.unitOf(g, k, runState()) || unit) : null, now = it ? fw(v, unit) : null;
-      return `${rowOpen(g, k, st)}${label(lbl, topic, st, g, k)}<div class="field ${bad ? 'bad' : st || ''}"><input data-set="${g}.${k}"${rel !== null ? ` data-add="${rel}"` : ''}${unit ? ` data-unit="${esc(unit)}"` : ''} class="num" value="${esc(shown)}" aria-label="${esc(lbl)}" spellcheck="false"${fe ? ' aria-invalid="true"' : ''}>${unit ? `<span>${esc(rel !== null ? 'dBrG' : unit)}</span>` : ''}</div>${wasLine(g, k, was, now)}${hint(rel !== null ? (h ? h + ' ' : '') + '(' + m(v, 1) + ' dBV)' : h, hc)}${cr ? crFollow(g, k) : ''}</div>`;
+      return `${rowOpen(g, k, st)}${label(lbl, topic, st, g, k)}<div class="field ${bad ? 'bad' : st || ''}"><input data-set="${g}.${k}"${rel !== null ? ` data-add="${rel}"` : ''}${unit ? ` data-unit="${esc(unit)}"` : ''} class="num" value="${esc(shown)}" aria-label="${esc(lbl)}"${told(g, k, unit)} spellcheck="false"${fe ? ' aria-invalid="true"' : ''}>${unit ? `<span id="${tie('u', g, k)}">${esc(rel !== null ? 'dBrG' : unit)}</span>` : ''}</div>${wasLine(g, k, was, now)}${hint(rel !== null ? (h ? h + ' ' : '') + '(' + m(v, 1) + ' dBV)' : h, hc, tie('h', g, k))}${cr ? crFollow(g, k) : ''}</div>`;
     },
     seg(g, k, lbl, opts, topic, h, hc, cols, extra) {
       if (!h) h = QA.termHint(g, k);
@@ -244,7 +248,7 @@
       const v = S[g][k], st = markFor(g, k);
       // an option with `off` (the reason) is shown greyed out: there, but not to be had
       const btns = opts.map((o) => { const on = String(optV(o)) === String(v); return o && o.off ? `<button type="button" class="off" disabled aria-disabled="true" data-off="${esc(String(optV(o)))}" title="${esc(o.off)}">${esc(optLabel(g, k, o))}</button>` : `<button type="button" data-set="${g}.${k}" data-v="${esc(String(optV(o)))}" class="${on ? 'on' : ''}" aria-pressed="${on}" ${o && o.tip ? `data-tip="${esc(o.tip)}" aria-description="${esc(o.tip)}"` : `title="${esc(optLabel(g, k, o))}"`}>${esc(optLabel(g, k, o))}</button>`; }).join('');
-      return `${rowOpen(g, k, st)}${label(lbl, topic, st, g, k)}<div class="segs ${st || ''}" role="group" aria-label="${esc(lbl)}"${cols ? ` style="grid-auto-flow: row; grid-template-columns: ${cols}"` : ''}>${btns}</div>${wasLine(g, k, ...wasChoice(g, k, opts))}${hint(h, hc)}${extra || ''}</div>`;
+      return `${rowOpen(g, k, st)}${label(lbl, topic, st, g, k)}<div class="segs ${st || ''}" role="group" aria-label="${esc(lbl)}"${told(g, k)}${cols ? ` style="grid-auto-flow: row; grid-template-columns: ${cols}"` : ''}>${btns}</div>${wasLine(g, k, ...wasChoice(g, k, opts))}${hint(h, hc, tie('h', g, k))}${extra || ''}</div>`;
     },
     txt(lbl, text, color, topic, h) {
       return `<div class="row">${label(lbl, topic, null)}<div class="text" style="color: ${color || 'var(--text)'}">${esc(text)}</div>${hint(h)}</div>`;
@@ -312,7 +316,7 @@
     if (chg) String(html).replace(/ data-chg(?:-ids)?="([^"]+)"/g, (a, v) => { v.split(' ').forEach((id) => { chg.unusedIds[id] = label || 'Not used'; }); return a; });
     return String(html).replace(/ data-chg(-ids)?="/g, ' data-chg$1-unused="');
   };
-  const defaultsBtn = (rows, title) => { const d = panelKeys(rows); return d ? `<button type="button" class="panel-defaults" data-act="panel-defaults" data-keys="${esc(d.keys.join(','))}" data-title="${esc(title)}" ${d.away ? '' : 'disabled'} title="${d.away ? 'Put this panel’s ' + d.away + ' changed setting' + (d.away === 1 ? '' : 's') + ' back to a new project’s (Undo brings ' + (d.away === 1 ? 'it' : 'them') + ' back)' : 'This panel is at its defaults'}">Defaults</button>` : ''; };
+  const defaultsBtn = (rows, title) => { const d = panelKeys(rows); return d ? `<button type="button" class="panel-defaults" data-act="panel-defaults" data-keys="${esc(d.keys.join(','))}" data-title="${esc(title)}" aria-label="${esc('Defaults, ' + title)}" ${d.away ? '' : 'disabled'} title="${d.away ? 'Put this panel’s ' + d.away + ' changed setting' + (d.away === 1 ? '' : 's') + ' back to a new project’s (Undo brings ' + (d.away === 1 ? 'it' : 'them') + ' back)' : 'This panel is at its defaults'}">Defaults</button>` : ''; };
   // (ids: its rows' settings changed since the run on show; a folded panel says how many in its head, and keeps the ids)
   const panelHtml = (title, topic, rows, chip, key, shut, ids) => `<div class="panel${shut ? ' folded' : ''}" data-panel="${esc(topic)}"${ids && ids.length ? ` data-chg-n="${ids.length}"` + (shut ? ` data-chg-ids="${esc(ids.join(' '))}"` : '') : ''}><div class="panel-head"><h2 class="hd"><button type="button" class="panel-fold" data-act="panel-fold" data-key="${esc(key)}" aria-expanded="${!shut}" title="${shut ? 'Show this panel' : 'Fold this panel away'}"><span class="fold-mark" aria-hidden="true">${shut ? '▸' : '▾'}</span><b>${esc(title)}</b>${shut && ids && ids.length ? foldCount(ids, 'in it') : ''}</button></h2>${chip ? `<span class="panel-chip" style="background: ${chip[1] || 'transparent'}; color: ${chip[2] || 'var(--text-3)'}">${esc(chip[0])}</span>` : ''}<span class="grow"></span>${shut || cr ? '' : defaultsBtn(rows, title)}${QA.infoBtn(topic, 'About ' + title.toLowerCase())}</div>${rows.join('')}</div>`;
 
@@ -628,8 +632,8 @@
       ? `<button type="button" class="was-undo" data-act="set-many" data-patch="${esc(JSON.stringify(both(wasD, wasT)))}" data-tip="${esc('Put back ' + wasWord + ', as ' + chg.ref.had)}" aria-description="${esc('Put back ' + wasWord + ', as ' + chg.ref.had)}" aria-label="${esc('Undo Signal source: put back ' + wasWord)}">Undo</button>` : null;
     const fe = QA.S.ui.fieldErr['dac.source'] || QA.S.ui.fieldErr['tvf.source'];       // a refusal of the change, said here
     const text = fe ? fe.text : ext ? SRC_TEXT.ext : dig ? h[0] : SRC_TEXT.gen;
-    return `<!--source-row-->${rowOpen(g0, 'source', st)}${label('Signal source', 'dac_source', st, g0, 'source')}<div class="segs ${st || ''}" role="group" aria-label="Signal source" style="grid-auto-flow: row; grid-template-columns: 1fr 1fr">${btns}</div>`
-      + `${wasLine(g0, 'source', wasWord, nowWord, pairUndo)}${hint(text, fe ? 'bad' : ext || !dig ? '' : h[1])}</div><!--/source-row-->`;
+    return `<!--source-row-->${rowOpen(g0, 'source', st)}${label('Signal source', 'dac_source', st, g0, 'source')}<div class="segs ${st || ''}" role="group" aria-label="Signal source"${told(g0, 'source')} style="grid-auto-flow: row; grid-template-columns: 1fr 1fr">${btns}</div>`
+      + `${wasLine(g0, 'source', wasWord, nowWord, pairUndo)}${hint(text, fe ? 'bad' : ext || !dig ? '' : h[1], tie('h', g0, 'source'))}</div><!--/source-row-->`;
   };
   // Where the signal comes from, and the device: the Signal source rows of every DAC page and of each DAC-capable one
   // [design 12.2, 12.7]
@@ -1339,7 +1343,7 @@
         panel('Save a copy', 'project_copy', [
           `<div class="row"><label class="rl" for="sName">Name</label><div class="field"><input type="text" id="sName" data-ui="sName" value="${esc(copyName)}" autocomplete="off" spellcheck="false"></div></div>`,
           R.txt('Copy saved to', copyFolder + '/' + (copyName.trim() || 'Name') + '.qa403', 'var(--text-3)', 'project_copy'),
-          `<div class="row"><label class="rl"><input type="checkbox" data-ui-check="sRuns" ${ui.sRuns === false ? '' : 'checked'}> With its runs</label><span class="hint">${ui.sRuns === false ? 'Settings and details only: a template for the next unit of the same design.' : 'Everything, runs and reports included.'}</span></div>`,
+          `<div class="row"><label class="rl"><input type="checkbox" data-ui-check="sRuns" aria-describedby="s-h-sruns" ${ui.sRuns === false ? '' : 'checked'}> With its runs</label><span class="hint" id="s-h-sruns">${ui.sRuns === false ? 'Settings and details only: a template for the next unit of the same design.' : 'Everything, runs and reports included.'}</span></div>`,
           `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Another folder…', 'project-browse', 'data-key="sFolder"')}${R.button('Save as a copy', 'project-saveas', 'title="Copy it and carry on in the copy; this one stays as it is"')}</div></div>`]),
         panel('Runs between projects', 'runs_xfer', [
           R.txt('Runs', (QA.S.server.project ? QA.S.server.project.runs : 0) + ' in this project. Copies go out as one file, and come in from a file or another project’s folder.', 'var(--text-2)', 'runs_xfer'),
@@ -1399,11 +1403,11 @@
           R.txt('WAV recording', 'On those pages, while Run reads live, Record above their graph writes what the inputs hear to a WAV file.', 'var(--text-2)', 'recorder')]),
         panel('Scripts and the API', 'api_follow', [R.txt('API address', location.origin + '/api/v1', 'var(--text)', 'api', 'On this Mac only. Everything the window does, a script can: the (i) says how.'),
           R.txt('Projects folder', (QA.S.server.app || {}).dataDir || '', 'var(--text-2)', 'api'), R.txt('Version', ((QA.S.server.app || {}).version || '') + ((QA.S.apiInfo || {}).pid ? ' · pid ' + QA.S.apiInfo.pid : ''), 'var(--text-2)', 'api'),
-          `<div class="row">${label('Script and sequence runs', 'api_follow', null)}<div class="segs" role="group" aria-label="Script and sequence runs">${[[true, 'Follow'], [false, 'Stay']].map(([v, l]) => `<button type="button" data-act="pref-follow" data-v="${v}" class="${follows === v ? 'on' : ''}" aria-pressed="${follows === v}">${l}</button>`).join('')}</div><div class="hint">${follows ? 'The window goes to each measurement a script or a sequence starts: you see it run, and its readings when it ends; a sequence ends on its last step’s page, its table on the Test sequences page.' : 'The window stays where you are; the progress line still says what runs, and a sequence’s card links each step’s run.'}</div></div>`],
+          `<div class="row">${label('Script and sequence runs', 'api_follow', null)}<div class="segs" role="group" aria-label="Script and sequence runs" aria-describedby="s-h-pref-follow">${[[true, 'Follow'], [false, 'Stay']].map(([v, l]) => `<button type="button" data-act="pref-follow" data-v="${v}" class="${follows === v ? 'on' : ''}" aria-pressed="${follows === v}">${l}</button>`).join('')}</div><div class="hint" id="s-h-pref-follow">${follows ? 'The window goes to each measurement a script or a sequence starts: you see it run, and its readings when it ends; a sequence ends on its last step’s page, its table on the Test sequences page.' : 'The window stays where you are; the progress line still says what runs, and a sequence’s card links each step’s run.'}</div></div>`],
           [follows ? 'Follows' : 'Stays', follows ? 'var(--accent-weak)' : 'transparent', follows ? 'var(--accent)' : 'var(--text-3)']),
         panel('Appearance', 'appearance', [
-          `<div class="row">${label('Appearance', 'appearance', null)}<div class="segs" role="group" aria-label="Appearance">${['dark', 'light', 'auto'].map((v) => `<button type="button" data-act="theme" data-v="${v}" class="${QA.S.ui.theme === v ? 'on' : ''}" aria-pressed="${QA.S.ui.theme === v}">${{ dark: 'Dark', light: 'Light', auto: 'Auto' }[v]}</button>`).join('')}</div>${hint(QA.S.ui.theme === 'auto' ? 'Follows the Mac’s own appearance.' : 'Stays ' + QA.S.ui.theme + '.')}</div>`,
-          `<div class="row">${label('Date format', 'appearance', null)}<div class="segs" role="group" aria-label="Date format" style="grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr))">${['Auto', 'ISO', 'Day first', 'Month first'].map((v) => `<button type="button" data-act="dates" data-v="${v}" class="${QA.S.ui.dates === v ? 'on' : ''}" aria-pressed="${QA.S.ui.dates === v}">${{ Auto: 'System setting', ISO: '2026-11-11', 'Day first': '11 Nov 2026', 'Month first': 'Nov 11, 2026' }[v]}</button>`).join('')}</div>${hint('Today reads ' + QA.fmtDay(new Date().toISOString(), true) + '.')}</div>`,
+          `<div class="row">${label('Appearance', 'appearance', null)}<div class="segs" role="group" aria-label="Appearance" aria-describedby="s-h-appearance">${['dark', 'light', 'auto'].map((v) => `<button type="button" data-act="theme" data-v="${v}" class="${QA.S.ui.theme === v ? 'on' : ''}" aria-pressed="${QA.S.ui.theme === v}">${{ dark: 'Dark', light: 'Light', auto: 'Auto' }[v]}</button>`).join('')}</div>${hint(QA.S.ui.theme === 'auto' ? 'Follows the Mac’s own appearance.' : 'Stays ' + QA.S.ui.theme + '.', '', 's-h-appearance')}</div>`,
+          `<div class="row">${label('Date format', 'appearance', null)}<div class="segs" role="group" aria-label="Date format" aria-describedby="s-h-dates" style="grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr))">${['Auto', 'ISO', 'Day first', 'Month first'].map((v) => `<button type="button" data-act="dates" data-v="${v}" class="${QA.S.ui.dates === v ? 'on' : ''}" aria-pressed="${QA.S.ui.dates === v}">${{ Auto: 'System setting', ISO: '2026-11-11', 'Day first': '11 Nov 2026', 'Month first': 'Nov 11, 2026' }[v]}</button>`).join('')}</div>${hint('Today reads ' + QA.fmtDay(new Date().toISOString(), true) + '.', '', 's-h-dates')}</div>`,
           R.txt('Panels', 'Click a panel’s title to fold it away; the window remembers', 'var(--text-2)', 'appearance')]),
         panel('Front panel', 'front', [R.txt('Run light', 'On while the analyzer is measuring', 'var(--text)', 'front'), R.txt('Atten light', 'On from +24 dBV up', 'var(--text)', 'front'), R.txt('Link light', 'On while connected', 'var(--text)', 'front')]),
       ];
@@ -1776,7 +1780,7 @@
     const rows = list.map((p) => `<div class="preset-row"><span class="pname" title="${esc(p.name + ' · saved ' + String(p.made || '').slice(0, 16).replace('T', ' '))}">${esc(p.name)}</span>${same(p) ? '<span class="chip-in">In use</span>' : ''}<span class="grow"></span>${R.button('Apply', 'preset-apply', `data-name="${esc(p.name)}" title="Put these settings back"${same(p) ? ' disabled' : ''}`)}<button type="button" class="small-btn" data-act="preset-delete" data-name="${esc(p.name)}" title="Delete this preset" aria-label="Delete the preset ${esc(p.name)}">✕</button></div>`);
     const typed = (ui.pName || '').trim();
     return panel('Presets', 'presets', rows.concat([
-      `<div class="row"><label class="rl" for="pName">Name</label><div class="field"><input type="text" id="pName" data-ui="pName" value="${esc(ui.pName || '')}" placeholder="${QA.isDigital(S) ? 'for example, 44.1 kHz, sharp filter' : 'for example, 1 W into 8 Ω'}" maxlength="60" autocomplete="off" spellcheck="false"></div>${hint(list.some((p) => p.name === typed) ? 'There is one of that name: saving replaces it.' : list.length ? '' : 'This page’s settings and its limit, under a name, for this project and any other.')}</div>`,
+      `<div class="row"><label class="rl" for="pName">Name</label><div class="field"><input type="text" id="pName" data-ui="pName" aria-describedby="s-h-preset-name" value="${esc(ui.pName || '')}" placeholder="${QA.isDigital(S) ? 'for example, 44.1 kHz, sharp filter' : 'for example, 1 W into 8 Ω'}" maxlength="60" autocomplete="off" spellcheck="false"></div>${hint(list.some((p) => p.name === typed) ? 'There is one of that name: saving replaces it.' : list.length ? '' : 'This page’s settings and its limit, under a name, for this project and any other.', '', 's-h-preset-name')}</div>`,
       `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Save these settings', 'preset-save', 'title="Keep this page’s settings under the name"')}</div></div>`]));
   }
 })();

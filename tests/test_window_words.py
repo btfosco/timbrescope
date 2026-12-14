@@ -134,9 +134,9 @@ COLLECT = r"""
       var t = n.nodeValue.replace(/\s+/g, ' ').trim();
       if (t && once(t)) texts.push(t);
     }
-    document.querySelectorAll('[title], [aria-label], [data-tip]').forEach(function (x) {
+    document.querySelectorAll('[title], [aria-label], [data-tip], [aria-description], [alt]').forEach(function (x) {
       if (x.closest('#guide')) return;
-      ['title', 'aria-label', 'data-tip'].forEach(function (a) { var t = x.getAttribute(a); if (t && once(t)) attrs.push(t); });
+      ['title', 'aria-label', 'data-tip', 'aria-description', 'alt'].forEach(function (a) { var t = x.getAttribute(a); if (t && once(t)) attrs.push(t); });
     });
     // what is shown without opening anything: a sequence card's words, a settings hint's and a log entry's characters
     var shown = function (sel) { return Array.prototype.map.call(document.querySelectorAll(sel), function (x) { return x.innerText.replace(/\s+/g, ' ').trim(); }); };

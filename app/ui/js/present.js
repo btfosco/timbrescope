@@ -864,7 +864,9 @@
       : x.action === 'again' ? `<button type="button" class="small-btn" data-act="present-mode" data-v="analysed again">Recalculate</button>`
       : x.action === 'steps' ? `<button type="button" class="small-btn" data-act="present-detail" data-fig="#steps" title="Sweep data: each step's margin over the analyzer's own in a column of its own: under 9.5 dB (three times) is not clear of it">Steps ▸</button>` : '';
     const open = noticeOpen(page, x);
-    const ev = (x.rows || []).length ? `<button type="button" class="small-btn" data-act="present-notice" data-id="${esc(x.id)}" aria-expanded="${open}">Evidence ${open ? '▾' : '▸'}</button>` : '';
+    // (said with the check it is the evidence of, by its name in the checks: a page may have several)
+    const ck = (x.rows || []).length ? ((P.of(page) || {}).checks || []).find((c) => c.id === x.rows[0]) : null;
+    const ev = (x.rows || []).length ? `<button type="button" class="small-btn" data-act="present-notice" data-id="${esc(x.id)}" aria-expanded="${open}"${ck && ck.name ? ` aria-label="${esc('Evidence, ' + ck.name)}"` : ''}>Evidence ${open ? '▾' : '▸'}</button>` : '';
     return `<div class="notice ${x.level === 'bad' ? 'bad' : 'warn'}" data-cause="${esc(x.cause)}"><span class="nmark" aria-hidden="true">${mark}</span><span class="ntext">${escNb(QA.present.named(page, x.text))}</span><span class="nacts">${act}${ev}</span></div>`;
   };
 

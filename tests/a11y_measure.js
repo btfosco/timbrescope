@@ -15,7 +15,13 @@ window.A11Y = (() => {
   const until = async (fn, ms) => { const end = Date.now() + (ms || 15000); for (;;) { let v = null; try { v = fn(); } catch (e) { v = null; } if (v) return v; if (Date.now() > end) return null; await sleep(80); } };
   const settle = async () => { QA.renderNow && QA.renderNow(); if (window.__settle) await window.__settle(5000, 340); else { await sleep(340); } QA.renderNow && QA.renderNow(); };
   // (drawn: a box, and nothing hiding it: a fold shut over it, visibility, display)
-  const shown = (el) => { if (!el || !el.getClientRects) return false; if (el.checkVisibility && !el.checkVisibility({ visibilityProperty: true, contentVisibilityAuto: true })) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  // (an element with no box of its own, display: contents, by its children's)
+  const shown = (el) => {
+    if (!el || !el.getClientRects) return false;
+    if (getComputedStyle(el).display === 'contents') return Array.prototype.some.call(el.children, shown);
+    if (el.checkVisibility && !el.checkVisibility({ visibilityProperty: true, contentVisibilityAuto: true })) return false;
+    const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0;
+  };
   const txt = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
   const norm = (s) => String(s || '').replace(/[\s ]+/g, ' ').trim().toLowerCase();
   const nav = async (page) => {
@@ -146,7 +152,8 @@ window.A11Y = (() => {
     inter.forEach((n) => { const nm = nameOf(n), letters = (nm.match(/[\p{L}\p{N}]/gu) || []).length; if (letters < 2 && !(nm && !SIGN.test(nm) && groupOf(n))) out.unnamed.push(where(n)); });
     // 2. one name for several things that do different things
     const groups = {};
-    inter.forEach((n) => { const k = norm(groupOf(n) + ' ' + nameOf(n)); if (!norm(nameOf(n))) return; (groups[k] = groups[k] || []).push(n); });
+    // (said with its role, as a reader says it: "Graph, button" and "Graph, pop-up button" are told apart)
+    inter.forEach((n) => { const k = norm(groupOf(n) + ' ' + nameOf(n)) + ' (' + n.r + ')'; if (!norm(nameOf(n))) return; (groups[k] = groups[k] || []).push(n); });
     Object.keys(groups).forEach((k) => { const g = groups[k], sigs = new Set(g.map((n) => sig(elOf(n)))); if (sigs.size > 1) out.samename.push(g.length + ' × “' + k.slice(0, 60) + '” (' + Array.from(new Set(g.map((n) => { const e = elOf(n); return e ? regionOf(e) : '?'; }))).join(', ') + ')'); });
     // 3. fields: a label tied to each, and the unit and the hint written beside it
     live.filter((n) => FIELDS.indexOf(n.r) >= 0).forEach((n) => {
@@ -160,7 +167,8 @@ window.A11Y = (() => {
       const parts = [];
       const fld = e.closest('.field');
       if (fld) $$(':scope > span', fld).forEach((u) => { if (shown(u) && txt(u)) parts.push(['unit', txt(u)]); });
-      $$(':scope > .hint', row).forEach((h) => { if (shown(h) && txt(h)) parts.push(['hint', txt(h)]); });
+      // (a hint as shown: a fold's words count once it is opened)
+      $$(':scope > .hint', row).forEach((h) => { if (shown(h) && txt(h)) parts.push(['hint', h.innerText]); });
       parts.forEach(([kind, t]) => { if (said.indexOf(norm(t).slice(0, 24)) < 0) out.untied.push(where(n) + ': its ' + kind + ' “' + t.slice(0, 40) + '”'); });
     });
     // a group of choices (a segmented setting) is a field too: its name and its hint
@@ -172,7 +180,7 @@ window.A11Y = (() => {
       const row = g.closest('.row, .row-in');
       if (!row) return;
       const said = norm(nameOf(n) + ' ' + (n.d || ''));
-      $$(':scope > .hint', row).forEach((h) => { if (shown(h) && txt(h) && said.indexOf(norm(txt(h)).slice(0, 24)) < 0) out.untied.push(where(n) + ': its hint “' + txt(h).slice(0, 40) + '”'); });
+      $$(':scope > .hint', row).forEach((h) => { if (shown(h) && txt(h) && said.indexOf(norm(h.innerText).slice(0, 24)) < 0) out.untied.push(where(n) + ': its hint “' + txt(h).slice(0, 40) + '”'); });
     });
     // 4. graphs and pictures with a text alternative; tables with header cells and a name
     const named = (e) => { for (let x = e; x && x !== document.body; x = x.parentElement) { const n = live.find((y) => y.x === x.getAttribute('data-ax')); if (n && ['img', 'image', 'figure', 'graphics-document', 'Canvas'].indexOf(n.r) >= 0 && nameOf(n)) return true; if (x.getAttribute('aria-hidden') === 'true') return 'hidden'; } return false; };
@@ -220,7 +228,9 @@ window.A11Y = (() => {
     $$(CLICK).forEach((e) => {
       if (!shown(e) || e.disabled || e.closest('[inert]') || e.getAttribute('aria-disabled') === 'true') return;
       if (stopSet.has(e) || stopEls.some((s) => e.contains(s) || s.contains(e))) return;
-      if (e.tagName === 'SUMMARY' && stopSet.has(e)) return;
+      // (a choice in a group the keyboard enters at one stop and moves through by its arrows: reached with the group)
+      const grp = e.closest('.segs[role="group"], .seg[role="group"], [role="tablist"], [role="menu"], [role="radiogroup"]');
+      if (grp && stopEls.some((x) => grp.contains(x))) return;
       out.unreachable.push(regionOf(e) + ': ' + describe(e));
     });
     const axOf = new Map(); live.forEach((n) => { if (n.x) axOf.set(n.x, n); });

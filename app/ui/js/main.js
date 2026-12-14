@@ -1848,7 +1848,10 @@
     if (t.dataset.topic) {
       // the (i) that opened the topic, found again when the topic is closed: the keyboard goes back to it
       if (!t.closest('.topic')) { const same = Array.prototype.filter.call(document.querySelectorAll('[data-topic]'), (x) => x.dataset.topic === t.dataset.topic && !x.closest('.topic')); QA.S.ui.topicFrom = { topic: t.dataset.topic, i: same.indexOf(t) }; }
-      QA.openTopic(t.dataset.topic); return;
+      QA.openTopic(t.dataset.topic);
+      // (pressed from the keyboard: its words read next, the keyboard on them; Escape or its cross takes it back to the (i))
+      if (e.detail === 0 && !t.closest('.topic')) { QA.renderNow(); const box = document.getElementById('topicBox'); if (box) box.focus({ preventScroll: true }); }
+      return;
     }
     if (t.dataset.patch !== undefined && !t.closest('[data-creator-step]')) {
       // one choice that writes more than one setting (the Stepped frequency sweep's Signal source): all at once, or none
@@ -2005,7 +2008,23 @@
     QA.set(g, k, t.type === 'checkbox' ? t.checked : typed);
     if (t.tagName === 'SELECT') t.blur();
   });
+  // A group of choices, a row of views (tabs) or a menu's items: the arrows move the keyboard among its buttons (Home
+  // and End to its ends), Enter and Space press the one it is on, as the pointer would; Tab leaves the group
+  QA.groupKey = (e) => {
+    const k = e.key, t = e.target;
+    if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].indexOf(k) < 0 || e.metaKey || e.altKey || e.ctrlKey || !t || !t.closest) return false;
+    const g = t.closest('.segs[role="group"], .seg[role="group"], [role="tablist"], .menu-items[role="menu"]');
+    if (!g || t.tagName !== 'BUTTON') return false;
+    const all = Array.prototype.filter.call(g.querySelectorAll('button'), (b) => !b.disabled && b.closest('.segs[role="group"], .seg[role="group"], [role="tablist"], .menu-items[role="menu"]') === g);
+    const i = all.indexOf(t);
+    if (i < 0 || all.length < 2) return false;
+    const to = k === 'Home' ? 0 : k === 'End' ? all.length - 1 : (i + (k === 'ArrowRight' || k === 'ArrowDown' ? 1 : -1) + all.length) % all.length;
+    all[to].focus();
+    QA.rove(g.parentNode);                                  // (the group's one stop follows the keyboard)
+    return true;
+  };
   document.addEventListener('keydown', (e) => {
+    if (QA.groupKey(e)) { e.preventDefault(); return; }
     if (QA.notesKey && QA.notesKey(e)) { e.preventDefault(); return; }
     if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') { e.target.blur(); return; }
     if (e.key === 'Enter' && !e.metaKey && e.target.tagName !== 'TEXTAREA' && e.target.tagName !== 'BUTTON' && e.target.tagName !== 'SELECT') {
