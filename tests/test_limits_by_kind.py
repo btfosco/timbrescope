@@ -197,3 +197,13 @@ def test_a_project_kept_by_0_26_0_opens_with_the_limits_0_26_0_gave_it(ctl, tmp_
     ctl.close_project()
     assert json.loads((w / "project.json").read_text(encoding="utf-8"))["settings"]["limits"] == want
     assert {k: v for k, v in json.loads(before)["settings"]["limits"].items()} == {k: want[k] for k in json.loads(before)["settings"]["limits"]}
+
+
+def test_a_noise_step_whose_limit_the_run_does_not_take_gives_no_default():
+    """(closing 3) a step's limit of 0 is taken as none by a run of the sequence (as before 0.27.0, unchanged here): no
+    default comes from it; the next step of that measurement with a number gives it. One function decides both."""
+    r = {"steps": [{"meas": "noise", "limit": 0}, {"meas": "noise", "limit": -105.0}, {"meas": "thd", "limit": 0.0}]}
+    got = RC.limit_defaults(r)
+    assert got == {"noise": {"value": -105.0, "step": 1, "grade": "Level"}}, got
+    assert [RC.takes_limit(s) for s in r["steps"]] == [False, True, False]
+    assert RC.takes_limit({"limit": False}) is False and RC.takes_limit({}) is False

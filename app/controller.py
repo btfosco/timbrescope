@@ -4737,7 +4737,7 @@ class Controller:
                 patch = _held_to_ceiling(RC.step_patch(dict(st, settings=given), s, {"l1Dbfs": self._l1_of}, preset_keys))
             except RC.RecipeError as e:
                 return unmet(e)
-            if st.get("limit") not in (None, False):
+            if RC.takes_limit(st):
                 patch = dict(patch, limits={m: st["limit"], "on": True})
             try:
                 s = ST.validate_patch(s, patch)
@@ -5841,7 +5841,7 @@ class Controller:
                     patch = _held_to_ceiling(RC.step_patch(st, self.settings, self._step_prior(job), set(keep)), held)
                     if reset:                          # the defaults under the step's own settings, as one change
                         patch = dict(patch, **{m: dict(reset[m], **patch.get(m, {}))})
-                    if st["limit"] not in (None, False):
+                    if RC.takes_limit(st):
                         patch = dict(patch, limits={m: st["limit"], "on": True})
                     if patch:
                         self.patch_settings(patch)
@@ -5854,7 +5854,7 @@ class Controller:
                         self._log("hookup", f"DAC hookup in {family[1]} during {job.recipe['name']}, for step {i + 1}: "
                                             f"confirmed by Continue ({by})", job=job.id)
                     # set by this step (its own limit, or its saved setup's, the value changed): set as the step grades
-                    level = self._noise_limit_as(retag=m == "noise" and st["limit"] not in (None, False), save=True)
+                    level = self._noise_limit_as(retag=m == "noise" and RC.takes_limit(st), save=True)
                     # a step that grades by the other quantity and sets no limit of its own has none, never one read as
                     # the other quantity (whatever grade a step before, in this run or an earlier one, left the page at)
                     job.limit_unfit = (m == "noise" and st["limit"] is None
@@ -6378,7 +6378,7 @@ class Controller:
                             except ST.SettingsError:
                                 pass
                 patch = _held_to_ceiling(RC.step_patch(st, s, prior, keep))
-                if st.get("limit") not in (None, False):
+                if RC.takes_limit(st):
                     patch = dict(patch, limits={m: st["limit"], "on": True})
                 s = ST.validate_patch(s, patch)
             except (ST.SettingsError, RC.RecipeError) as e:
@@ -9628,7 +9628,7 @@ class Controller:
             if job.cancel.is_set():
                 raise E.Cancelled("cancelled")
             patch = copy.deepcopy(st.get("settings") or {})
-            if st.get("limit") not in (None, False):
+            if RC.takes_limit(st):
                 patch["limits"] = {m: st["limit"], "on": True}
             snap = ST.validate_patch(base_s, patch)
             w = ST.wiring(snap["path"])

@@ -1060,7 +1060,7 @@ def step_patch(step: dict, settings: dict, prior: Optional[dict] = None, keep: I
     if extra:
         out[step["meas"]] = dict(extra, **out.get(step["meas"], {}))
     own = (step.get("settings") or {}).get("noise")
-    if (step.get("meas") == "noise" and step.get("limit") not in (None, False)
+    if (step.get("meas") == "noise" and takes_limit(step)
             and not (isinstance(own, dict) and "grade" in own) and "grade" not in set(keep)):
         out["noise"] = dict(out.get("noise", {}), grade="Level")
     return out
@@ -1077,6 +1077,12 @@ def _named(label: str, what: str) -> str:
     return f"“{label}” ({what})" if label else what
 
 
+def takes_limit(step: Any) -> bool:
+    """Whether a run of the sequence takes this step's limit as its own (Controller._recipe_main, step_patch): any
+    value but none, false and, since false equals it, nought (a limit of 0 is run as no limit, as it always was)."""
+    return isinstance(step, dict) and step.get("limit") not in (None, False)
+
+
 def limit_defaults(recipe: Optional[dict], presets: Optional[dict] = None) -> Dict[str, dict]:
     """What a sequence gives a project's own limits as their defaults (the owner's decision of 11 December 2026: limits
     stay off by default, and their defaults are its kind of device's, its Test sequence's): {limits key: {value, step,
@@ -1090,7 +1096,8 @@ def limit_defaults(recipe: Optional[dict], presets: Optional[dict] = None) -> Di
     for i, st in enumerate((recipe or {}).get("steps") or []):
         m = st.get("meas") if isinstance(st, dict) else None
         lim = st.get("limit") if isinstance(st, dict) else None
-        if m == "on" or m not in ST.SCHEMA["limits"] or m in out or isinstance(lim, bool) or not isinstance(lim, (int, float)):
+        # (only a limit a run of the sequence takes: takes_limit)
+        if m == "on" or m not in ST.SCHEMA["limits"] or m in out or not takes_limit(st) or not isinstance(lim, (int, float)):
             continue
         try:
             value = ST.check_value("limits", m, float(lim))
