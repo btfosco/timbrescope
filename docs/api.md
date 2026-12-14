@@ -623,36 +623,52 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   keeps the name 0.25.0 gave it (docs/terminology.md lists the former names). What changed is text:
   - a result's `name` in `present`: `Mains hum re maximum output level` and `Out-of-band noise re maximum output
     level`, `Maximum input level (DSD)` and `Maximum output level (DSD)`, a converter's stepped sweep's `Frequency
-    response flatness` (its figure carries `short` "re 997 Hz", the line under it), `Noise spectral density at 1 kHz`,
-    Data logging's `RMS level, mean` and its nine other statistics, `Level (equivalent sine)` (IMD),
-    `Peak-to-peak level` (Square & triangle response), `Lower ±1 dB point` and `Upper ±1 dB point` (Frequency
-    response), `Repeatability` (a converter's repeat
-    card), `Maximum output re rated output` or `… re rated 20 V` (Maximum output); the DAC check page's row `Maximum
-    input level (DSD), for later runs`; the Guide's titles of those cards, and of Frequency response's flatness card
-    (`Frequency response flatness`) and the Signal generator's distortion card (`THD, THD+N and SNR`);
+    response flatness` (its figure carries `short`, "re" and the frequency the run read the response against: "re 997
+    Hz" on PCM, a DSD run's own tone, "re 1 kHz"; only where every channel has its reading, so a channel without one
+    keeps its own reason), Noise & hum's `Noise spectral density at 100 Hz`, `… at 1 kHz` (`…, input-referred` with a
+    probe or preamp gain), `… at 10 kHz` and Level & distortion's `Noise spectral density at 1 kHz`, Data logging's
+    `RMS level, mean` and its nine other statistics, `Level (equivalent sine)` (IMD), `Peak-to-peak level` (Square &
+    triangle response), `Lower ±1 dB point` and `Upper ±1 dB point` (Frequency response), `Repeatability` (a
+    converter's repeat card), `Maximum output re rated output` or `… re rated 20 V` (Maximum output); the DAC check
+    page's row `Maximum input level (DSD), for later runs`; a DSD run's procedure titled `DSD: the maximum input
+    level`; the Guide's titles of those cards, and of Frequency response's flatness card (`Frequency response
+    flatness`) and the Signal generator's distortion card (`THD, THD+N and SNR`);
   - the row names of `GET /results/{m}/readings`, of the CSV's readings block and of runs side by side: `RMS level,
     first`, `… last`, `… lowest`, `… highest`, `… span`, `… largest jump` (Data logging), `Level (equivalent sine)`,
     `Peak-to-peak level`, `Lower ±1 dB point`, `Upper ±1 dB point`, `Noise spectral density at 1 kHz, tone on`, the
-    sub-rows `  re rated output` (`  re rated output's voltage (…)`) and `  left out, not judged`. A limit rule kept or
-    sent under the row's 0.25.0 name is read as today's row;
+    sub-rows `  re rated output` (`  re rated output's voltage (…)`) and `  left out, not judged`; a converter's rows
+    as the window names them (`Maximum input level (DSD)`, `Noise spectral density, …`, `Repeatability`). A limit
+    rule kept or sent under a row's 0.25.0 name is read as today's row, and `verdict.more[].reading` gives today's
+    name. A sub-row (its name begins with spaces) cannot be addressed by a rule, as before (a rule's name is stripped
+    when kept): the list's aliases for the two sub-rows only keep their CSV key;
   - a converter's stored words that name AES17's L2 read "the maximum output level", and a stored name "… re L2"
-    reads "… re maximum output level";
-  - where a limit could not judge a figure: the window's chip "Not judged", and the words the
-    program writes: "PASS on R, L not judged", "so L is not judged." in `verdict.unsure` and `ungraded`, "not judged at
-    20 Hz" for a limit curve, the IMD check's finding `not judged`, a sweep's summary "1 point left out (…), not judged".
-    A run kept earlier keeps the words it stored; a step marked not to be graded (`limit: false`) is
-    unchanged;
+    reads "… re maximum output level", where the program words them for a person: the window, the presentation, the
+    report and the CSV's readable text; `GET /results/{m}/readings` gives a converter's stored row names with the code
+    as before ("Power-line products re L2 (…)"). A person's own words are never read out so ("Tap L2", "L2.wav"):
+    the presentation's `typed` now holds every word of the run a person typed or named that holds a figure or a
+    bracket (a label typed for a reading by hand, a file played, a curve's, a sequence's and the project's names);
+  - where a limit could not judge a figure: the window's chip "Not judged", and the words the program writes:
+    "PASS on R, L not judged", "so L is not judged." in `verdict.unsure`, `ungraded` and a run's warn check, "not
+    judged at 20 Hz" for a limit curve (the window, the report and the command line's verdict lines), the IMD check's
+    cell and detail `not judged`, a sweep's summary "1 point left out (…), not judged". A run kept earlier keeps the
+    words it stored; a step marked not to be graded (`limit: false`) is unchanged;
   - a script's job of several measurements (`POST /sequence`, job `kind` `sequence`) is a batch where a person reads
     it: the log's "Batch started: …", the progress line "Batch 1 of 3: …", a run's line "one of a batch, j0001" and
     Run history's "· batch" (the job's `kind`, the run's `sequence` field and the paths are as they were); a test
     sequence keeps its name ("Sequence started: …");
-  - the sequence creator is the **sequence editor** (its title, "About the sequence editor", the Guide); a sequence
-    file that sets `dac.formats` is refused with "Sequence formats is read from the DAC page as the run starts";
+  - the sequence creator is the **sequence editor** (its title, "About the sequence editor", the Guide, the log's
+    "(in the sequence editor, …"); a sequence file that sets `dac.formats` is refused with "Sequence formats is read
+    from the DAC page as the run starts";
   - a sweep's notice "Harmonics outside the band" names the setting Measurement bandwidth ("Widen Measurement
-    bandwidth, at an Analyzer sample rate that offers it.").
+    bandwidth, at an Analyzer sample rate that offers it.", or "Raise Analyzer sample rate (Analyzer page) and
+    Measurement bandwidth.");
+  - the errors of a sweep with no frequency in its span say "between Start frequency and Stop frequency" (Frequency
+    response and the stepped sweeps, IMD, Maximum output, Crosstalk, CMRR, Output & input impedance);
+  - the leakage message names a density point "Noise spectral density at 100 Hz", "… at 1 kHz", "… at 10 kHz".
   What a new run stores is what 0.25.0 stored, but for the program's own words above that a run keeps: a converter
   DSD run's plan notes ("the device check's maximum output level", "The maximum input level (DSD) is sought up to
-  +3.10 dB SA-CD"), the verdict's `unsure` words and a sweep's summary ("not judged").
+  +3.10 dB SA-CD"), the verdict's `unsure` words, a warn check's words and a sweep's summary ("not judged"), and the
+  leakage message's names of the density points.
   Settings may be changed while a job runs: each measurement takes the settings as they stand when it starts. While a
   sequence runs, though, what its run was checked against before anything played stays as it stood: the Project page's
   rated output, its unit, the load the rating is into, the load on the device's output and what's connected
