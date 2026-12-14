@@ -642,7 +642,7 @@ while one runs, and the quarter of an hour counts from when a try can first be m
     `Noise spectral density at 1 kHz, tone on`, the
     sub-rows `  re rated output` (`  re rated output's voltage (…)`) and `  left out, not judged`; a converter's rows
     as the window names them (`Maximum input level (DSD)`, `Noise spectral density, …`; a repeated THD+N reading's
-    row stays `THD+N, highest less lowest`, the card over it alone being `Repeatability`). A limit rule kept or sent
+    row stays `THD+N range`, the card over it alone being `Repeatability`). A limit rule kept or sent
     under a row's 0.25.0 name is read as today's row, and a run graded now gives today's name in
     `verdict.more[].reading`; a run kept by an earlier version keeps the name it stored there (`Level, first` in
     `GET /runs/{id}`) while its results give today's (`RMS level, first`). A sub-row (its name begins with spaces)

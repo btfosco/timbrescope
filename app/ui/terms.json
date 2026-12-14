@@ -618,6 +618,11 @@
    "file": "app/ui/help.json",
    "text": "The readings are not graded:",
    "reason": "steps the sequence sets not to be graded (limit: false), Limit checking disabled; not a figure a limit could not judge (Not judged)"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "(`Level, first` in",
+   "reason": "the name a run kept by an earlier version stored in its verdict, quoted for programs"
   }
  ],
  "terms": [
