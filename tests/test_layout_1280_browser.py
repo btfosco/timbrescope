@@ -62,7 +62,9 @@ BELOW = {"dc": {"dac": 1709}, "an": {"thd": 781}}
 FLOOR = {
     "dc": {"dac": 0, "imd": 102, "jtest": 166, "lowlevel": 232, "nmod": 169, "noise": 144, "oob": 254, "pop": 269,
            "thd": 114, "trend": 362, "tvf": 193, "tvl": 293, "wf": 372, "xtalk": 255},
-    "an": {"cmrr": 314, "fr": 244, "gen": 209, "imd": 176, "imp": 334, "maxout": 365, "noise": 48, "pop": 269,
+    # (0.26.0: Noise & hum 41 points measured where the floor was 48, 56 less 8: its card Noise spectral density at
+    # 1 kHz, was Noise density at 1 kHz, takes a second line for its name; the floor 41 less 8)
+    "an": {"cmrr": 314, "fr": 244, "gen": 209, "imd": 176, "imp": 334, "maxout": 365, "noise": 33, "pop": 269,
            "thd": 0, "trend": 194, "tvf": 272, "tvl": 317, "wave": 220, "wf": 260, "xtalk": 306, "zout": 241},
 }
 # ... and those that cannot, every card kept: what stands above the plot is more than the 467 points the first screen

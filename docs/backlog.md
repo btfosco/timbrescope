@@ -269,13 +269,26 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.26.0 (the names, part 4: results and words found in part 2, four names left from part 1):
+    - [ ] the class test of typed answers (tests/test_typed_answers.py) still lacks two routes: Run history's line,
+          and the window's own drawing and count of the record in a real browser (step 4 of the brief, not built)
+    - [ ] names met that the owner's rows do not decide, shown as they were (the builder's found names): "Inside the
+          ±1 dB limit, low end / high end", Data logging's column "Level, dBV", a sweep's "Level, first tone", IMD's
+          axis "… peak as a sine", a converter's stored "Power-line products re L2" shown "… re maximum output
+          level" beside Mains hum re maximum output level, "re L1" still read "from the maximum input level",
+          "Standard deviation over the repeats" and "Mean of the repeats" beside Repeatability, "Spread over the
+          blocks, one standard deviation", "Response, highest" and "Response, lowest against 1 kHz" (IMD), the
+          step choice written "not graded" in a sequence's report and CSV (Limit checking disabled)
+    - [ ] Noise & hum's card Noise spectral density at 1 kHz takes two lines for its name at 1280: the graph 15
+          points lower in the first screen (measured, tests/test_layout_1280_browser.py)
+    - [ ] words a run kept before 0.26.0 keep "not graded" (a sweep's summary, a verdict's reasons), shown as kept
   - Left from 0.25.0 (the names, part 3: settings, choices, panels, read-only rows, column heads):
-    - [ ] step 4 of the brief not built: the twelve results and words found in part 2 (the maximum output level,
+    - [x] step 4 of the brief not built: the twelve results and words found in part 2 (the maximum output level,
           Maximum input level (DSD), a converter's Frequency response flatness, Noise spectral density at a spot
           frequency, Data logging's ten statistics, Peak-to-peak level, Lower and Upper ±1 dB point, Repeatability,
-          THD, THD+N and SNR); shown as they were, on the list as not yet decided
-    - [ ] step 5 not built: Not judged for the chip "Not graded", Batch for the job a script starts, Sequence editor
-          (the Project page's empty choice is Manual mode, p-163, built)
+          THD, THD+N and SNR); shown as they were, on the list as not yet decided (built in 0.26.0)
+    - [x] step 5 not built: Not judged for the chip "Not graded", Batch for the job a script starts, Sequence editor
+          (the Project page's empty choice is Manual mode, p-163, built; the rest built in 0.26.0)
     - [ ] a converter sweep's procedure record gives none of the DAC's typed answers, and the report's settings
           table no label setting (Computer earthing, the three DUT display fields): as 0.24.0 did for `dac.shows`
     - [ ] names met that the input does not decide, shown as they were and on the list as not yet decided: "DUT
@@ -283,9 +296,10 @@ and feedback are queued in issue #6.
           (gen.freq as the signal names it), a converter record's row names ("Rate the DAC shows", "The DAC's input word
           length"), the panels "Series resistor", "Wiring", "Averaging", the read-only "Levels"
     - [ ] the report's harmonics table keeps "L phase" and "R phase": "(°)" does not fit its column (measured)
-    - [ ] a sweep's notice "Harmonics outside the band" still names the setting Measurement bandwidth "Band" (a
+    - [x] a sweep's notice "Harmonics outside the band" still names the setting Measurement bandwidth "Band" (a
           retired name the words guard does not catch after "and" or "the"); with it the guard's rule for one-word
-          names in messages
+          names in messages (0.26.0; the guard found six "between From and To" and one "and Slices", put right; it
+          cannot flag "Band" itself, which is still a choice's name not yet decided)
   - Left from 0.24.0 (the names, part 2: results, checks, graphs and views):
     - [ ] the names test collects only each page's saved state, not every state the words guard opens; the words
           guard's 19 retired phrases are its own, not the list's (step 5 of the brief, not built)
@@ -336,7 +350,7 @@ and feedback are queued in issue #6.
     - [ ] the window refuses a Stop generator level equal to the Start one and the program accepts it
     - [ ] a row with a live line under it never shows the list's short hint
     - [ ] a settings change of several keys is checked all or none, but a failed save afterwards is not undone
-    - [ ] the window's words for the script-only job of several measurements ("Sequence started", "one of a
+    - [x] the window's words for the script-only job of several measurements ("Sequence started", "one of a
           sequence") read like a saved test sequence's; the documents tell the two apart
   - Left from 0.22.0 (the wait for the input to settle, on test files):
     - [ ] nothing of it has run on a real analyzer: the first bench run (a real DAC, 20 Hz and 1 kHz, the wait

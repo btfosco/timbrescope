@@ -1594,7 +1594,7 @@ def _dac_tvf(res, by, levels, unverified, l1, tests) -> List[Dict[str, Any]]:
         per[c] = cl
     # (Frequency response flatness, as the analogue page names it: its reference frequency in the line under the figure)
     figs.append(_figure("responseDeparture", "Frequency response flatness", per, True, 1, rows,
-                        detail=[["Against", "997 Hz, the tone every point is read against", ""]], short="re 997 Hz"))
+                        detail=[["Against", "997 Hz, the tone every point is read against", ""]], short="re 997 Hz" if rows else ""))
     th = by.get("thdn") or {}
     lvs = sorted({lv for (x, lv) in th if lv is not None}, reverse=True)
     for i, lv in enumerate(lvs):
