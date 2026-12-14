@@ -1409,6 +1409,8 @@ def changes(meas: str, settings: dict, snapshot: Optional[dict], unused: Sequenc
         return out
     snapshot = renamed_keys(snapshot)                    # a run an earlier version kept, under today's keys
     g, g0 = settings[meas], snapshot.get(meas)
+    if g0 is None and inferred(snapshot, meas):
+        g0 = {}                                       # (no group of its page kept: a run that recorded none of them)
     if g0 is None:
         return out
     # by route: a digital run (the next one, or the one on show) reads only dac_own_reads of its own page, and of the

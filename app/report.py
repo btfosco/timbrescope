@@ -1977,7 +1977,8 @@ def _settings_text(rec: dict, m: str) -> str:
         return _dac_settings_text(rec, m)
     s = rec["settings"]
     g = s.get(m, {})
-    keys = [k for k, f in ST.SCHEMA[m].items() if f.kind in ("run", "analysis") and (f.relevant is None or f.relevant(g))]
+    seen = dict({k: f.default for k, f in ST.SCHEMA[m].items()}, **g)      # (which apply: a group not kept, its defaults)
+    keys = [k for k, f in ST.SCHEMA[m].items() if f.kind in ("run", "analysis") and (f.relevant is None or f.relevant(seen))]
     win = as_window(m, g)
 
     def said(k):                                        # Units and External gain: which readings they apply to
@@ -2595,7 +2596,8 @@ def _setting_parts(rec: dict, m: str) -> List[List[str]]:
         return out
     s = rec["settings"]
     g = s.get(m, {})
-    keys = [k for k, f in ST.SCHEMA[m].items() if f.kind in ("run", "analysis") and (f.relevant is None or f.relevant(g))]
+    seen = dict({k: f.default for k, f in ST.SCHEMA[m].items()}, **g)      # (which apply: a group not kept, its defaults)
+    keys = [k for k, f in ST.SCHEMA[m].items() if f.kind in ("run", "analysis") and (f.relevant is None or f.relevant(seen))]
     win = as_window(m, g)
     inf = {x["key"]: x for x in ST.inferred_said(m, s)}    # (what its record did not hold, as it was made: inferred)
     out = []

@@ -198,3 +198,41 @@ def test_the_changed_row_says_why_the_run_is_not_worked_out_again():
     now["imd"]["sum"] = "Voltages"
     it = [c for c in ST.changes("imd", now, snap)["run"] if c["key"] == "sum"][0]
     assert "always worked out as it was made" in it["inferredWhy"] and len(it["inferredWhy"].split()) <= 12
+
+
+# -- the closing points -------------------------------------------------------------------------------------------------------
+
+def _no_imd_group(c):
+    """A run made now whose record then has its whole imd group taken out (as no record of the setting at all)."""
+    assert c.wait_job(c.run("imd")["id"], 300)["state"] == "done"
+    rid = c.current["imd"]
+    p = Path(c.session.path) / "runs" / f"{rid}.json"
+    rec = json.loads(p.read_text(encoding="utf-8"))
+    del rec["settings"]["imd"]
+    p.write_text(json.dumps(rec), encoding="utf-8")
+    return rid
+
+
+def test_a_run_with_no_imd_group_reports_and_opens_with_its_inferred_value(kept, tmp_path):
+    """(closing 1) the report of such a run is made without error and says the inferred value; opening it with its own
+    settings puts that value on the page."""
+    c, stored, p = kept
+    c.patch_settings({"imd": {"sum": "Voltages"}})
+    rid = _no_imd_group(c)
+    rec = c.session.run_record(rid)
+    assert "IMD summation method Powers (inferred)" in RP._settings_text(rec, "imd")
+    assert dict(RP._setting_parts(rec, "imd"))["IMD summation method"] == "Powers (inferred)"
+    out = RP.make_report(c, "both", [rid])
+    assert out.get("files"), out
+    c.open_run(rid, settings="run")
+    assert c.settings["imd"]["sum"] == "Powers"
+    c.patch_settings({"imd": {"sum": "Voltages"}})
+
+
+def test_an_explicit_summation_method_asked_of_a_re_analysis_is_said_as_used(kept):
+    """(closing 2) asked for Voltages explicitly, the re-analysis uses it and says so: no "Powers (inferred)" left."""
+    c, stored, p = kept
+    out = RA.analyse_again(c.session, "r0001", changes={"imd": {"sum": "Voltages"}})
+    assert not [a for a in out["assumed"] if a["setting"] == "imd.sum"], out["assumed"]
+    assert {"setting": "imd.sum", "from": "Powers", "to": "Voltages"} in out["changed"], out["changed"]
+    assert out["results"]["summing"].startswith("an order's products added as voltages")

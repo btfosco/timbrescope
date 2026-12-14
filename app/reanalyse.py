@@ -376,6 +376,8 @@ def analyse_capture(raw: E.Raw, record: Optional[dict], *, changes: Optional[dic
                                              f"program doesn't analyse.", status=409)
     settings, assumed = own_settings(record)
     settings, changed = check_changes(settings, changes)
+    asked = {c["setting"] for c in changed}
+    assumed = [a for a in assumed if a["setting"] not in asked]     # (a value asked for is used, and said in `changed`)
     made = (record or {}).get("appVersion")
     if record is not None and not made:
         assumed.append({"setting": "appVersion", "value": None,
