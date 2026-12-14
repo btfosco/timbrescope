@@ -5,7 +5,9 @@ Decided by the owner on 12 December 2026; this file is the record of why each na
 states (Continuous, Limit checking enabled and disabled, Generator off and on) and the button Recalculate. **Built in
 0.24.0 (part 2):** the readings and cards, checks, graphs and views, and what part 1 left (Below noise floor, the
 column heads, the views All results and Sweep data, the two crosstalk results). `app/ui/terms.json` marks each
-(`built`); a name the program shows that the owner has not decided is on it as "not yet decided".
+(`built`); a name the program shows that the owner has not decided is on it as "not yet decided". **Part 3**
+(decided on 13 December 2026, below under its own heading): the settings, choices, panels, read-only rows and column
+heads the first audit missed, and the results and words found while part 2 was built.
 
 ## Why
 
@@ -294,6 +296,343 @@ wherever a run's state is written.
 
 "Gain non-linearity" stays because it is AES17's own clause title (6.3.7); "Maximum input level" and "Maximum output
 level" are written without the codes L1 and L2, which the window does not show.
+
+## Part 3: the names decided on 13 December 2026
+
+The first audit missed many names the window shows: the owner decided 176 more on 13 December 2026, with no name to
+be reopened. Rows n-001 to n-160 are settings, their choices, panels, read-only rows and column heads; f-1 to f-12
+results and words found while part 2 was built; p-161 to p-164 four names left from part 1. Each is on the list with
+the basis "the owner, 13 December 2026" and its former names in `was` (an ordinary word, "Frequency", "Signal",
+"Reference", marked label-only: matched where it stands as a label, never in prose). A name the owner kept is on the
+list as `kept`.
+
+A few names need the program to work a little differently, and it does:
+
+- "Filter, mode and firmware" was one typed field (`dac.shows`); it is three, **DUT filter**, **DUT mode** and **DUT
+  firmware** (`dac.shownFilter`, `dac.shownMode`, `dac.shownFirmware`), in the panel **DUT display**. A project or run
+  that holds text in the old field and nothing in the three shows that text on a line under them, as it was typed.
+- **Computer earthing** (`dac.computer`) has the choices Mains, earth pin · Mains, no earth pin · On battery · Not
+  stated; the stored "Earthed" is shown as "Mains, earth pin", and "Mains, no earth pin" is a new stored choice.
+- The two switches **Analyzer input settling measurement** and **Analyzer attenuator release measurement** are shown
+  Off · On; they store Off and Measure as before.
+- A measurement's own limit is named for what it judges: **THD+N limit**, **Noise limit** (**SNR limit** where the
+  noise limit metric is SNR, a floor), **Level sweep THD+N limit** with its span in the line under the field.
+
+#### Settings
+
+| Now | Becomes | Where |
+|---|---|---|
+| Its volume control | DUT volume control | `dac.control` |
+| Its de-emphasis | DUT de-emphasis | `dac.emphasis` |
+| Its power supply | DUT power supply | `dac.supply` |
+| Its volume setting | DUT volume setting | `dac.volume` |
+| The rate its display shows / The rate it shows | DUT sample rate | `dac.shownRate` |
+| PCM or DSD, as its display shows / PCM or DSD, as it shows | DUT audio format | `dac.shownFormat` |
+| Level at its input, peak to peak | Generator level (Vpp) | `wave.vpp` |
+| What are you testing? | Test sequence | `session.kind` |
+| Input range | Analyzer input range (dBV) | `cmrr.range`, `fr.range`, `gen.range`, `imd.range` … |
+| Output level / Output level, RMS | DUT output voltage (RMS) | `thd.outV`, `fr.outV`, `tvf.outV`, `xtalk.outV` … |
+| Output power | DUT output power | `thd.outW`, `fr.outW`, `tvf.outW`, `xtalk.outW` … |
+| Output, peak to peak | DUT output voltage (Vpp) | `wave.outVpp` |
+| Frequency | Generator frequency | `thd.freq`, `tvl.freq`, `wave.freq`, `maxout.freq` … |
+| Output range | Generator output range | `analyzer.outRange` |
+| Rated output | DUT rated output | `session.rated` |
+| Rated output in | DUT rated output unit | `session.ratedUnit` |
+| Level at the jig | Generator level | `imp.level` |
+| The outputs’ own noise | Generator noise floor | `noise.outputs` |
+| Floors on other ranges | Analyzer noise floor by range | `noise.floors` |
+| Time the inputs’ settling | Analyzer input settling measurement | `noise.settleTime` |
+| Output used | DUT output configuration | `dac.output` |
+| Lower tone | Lower tone frequency | `imd.f1` |
+| Upper tone | Upper tone frequency | `imd.f2` |
+| Second tone | Second tone frequency | `gen.f2` |
+| Depth | Amplitude modulation (AM) depth | `gen.depth` |
+| Deviation | Frequency modulation (FM) deviation | `gen.deviation` |
+| Live: settle after a change | Live settling time | `thd.liveSettle` |
+| Read the tone by | Resample to FFT bin | `thd.fit`, `tvf.fit` |
+| THD counts | THD harmonic selection | `thd.thdCount` |
+| Time the attenuator’s release | Analyzer attenuator release measurement | `thd.release` |
+| Harmonic group, from / Harmonic group, from H | Harmonic group minimum order | `thd.hFrom`, `gen.hFrom` |
+| Harmonic group, to / to H | Harmonic group maximum order | `thd.hTo`, `gen.hTo` |
+| With the user curve | Additional user weighting | `thd.weightUser`, `noise.weightUser`, `tvf.weightUser`, `tvl.weightUser` … |
+| Second pane | Second graph pane | `thd.panes`, `noise.panes`, `gen.panes` |
+| Spectrogram frame | Spectrogram FFT size | `thd.sgFrame`, `gen.sgFrame` |
+| THD+N at most | THD+N limit | `limits.thd` |
+| Worst THD+N at most | Frequency sweep THD+N limit | `limits.tvf` |
+| THD+N at most, -20 to 0 dBV | Level sweep THD+N limit | `limits.tvl` |
+| Within ± / Flat within ± | Response tolerance (±) | `limits.fr` |
+| Noise at most | Noise limit | `limits.noise` |
+| Square overshoot at most / Overshoot at most | Overshoot limit | `limits.wave` |
+| IMD at most | IMD limit | `limits.imd` |
+| Worst crosstalk at most | Crosstalk limit | `limits.xtalk` |
+| Pop peak at most / Largest peak at most | Transient peak limit | `limits.pop` |
+| Wow & flutter at most | Wow & flutter limit | `limits.wf` |
+| The inverse curve's top | Inverse RIAA high-frequency limit | `fr.emphTop`, `tvf.emphTop` |
+| Fade at the ends | Sweep fade | `fr.fade` |
+| Sweeps to average | Sweep averages | `fr.sweeps` |
+| Correction curve on | Correction channels | `fr.corrOn` |
+| Gain | Gain normalisation | `fr.norm` |
+| Burst decay shows | Burst decay length | `fr.burstPeriods` |
+| Slice window | Waterfall window length | `fr.csdWin` |
+| Slices | Waterfall slices | `fr.csdSlices` |
+| Quasi-peak read as | Quasi-peak statistic | `noise.qpRead` |
+| The limit grades | Noise limit metric | `noise.grade` |
+| The source holds a tone | External source type | `tvf.steadiness` |
+| Coming up to the level limit | Generator level increments | `tvf.approach` |
+| If it never settles | Settling timeout action | `tvf.settleOn`, `tvl.settleOn` |
+| Settling floor | Settling tolerance floor | `tvf.settleFloor`, `tvl.settleFloor` |
+| FFT size is | FFT size mode | `tvf.fftMode` |
+| Stop when THD+N exceeds | THD+N stop threshold | `tvl.stopAt` |
+| Stop when IMD exceeds | IMD stop threshold | `imd.stopAt` |
+| Standard | IMD type | `imd.std` |
+| Products | IMD products | `imd.kind` |
+| An order's products add as | IMD summation method | `imd.sum` |
+| Hum in TD+N and the noise | Multitone hum inclusion | `imd.mtHum` |
+| Crosstalk and SNR | Multitone crosstalk and SNR | `imd.mtExtra` |
+| Distortion against frequency, against | Multitone TD+N reference | `imd.mtRef` |
+| Hold each level for | Dwell time | `maxout.hold` |
+| Confirm the level found | Confirmation measurement | `maxout.confirm` |
+| Flutter added, at | Test flutter rate | `wf.rate` |
+| Flutter added, peak | Test flutter depth (peak) | `wf.depth` |
+| Attack and release read | Attack and release timing criterion | `gen.timing` |
+| Play for | Generator duration | `gen.duration` |
+| If the analyzer is unplugged | Automatic reconnection | `analyzer.reconnect` |
+| 384 kHz capture | 384 kHz sample rate | `analyzer.capture384` |
+| The most a divider before the inputs takes | Divider voltage rating (RMS) | `path.extMaxV` |
+| Generator levels in | Generator level unit | `path.genUnit` |
+| Formats a sequence repeats over (44.1k/16, 48k/24, DSD64) / Formats a sequence repeats over | Sequence formats | `dac.formats` |
+| The DAC's input word length | DUT input word length | `dac.inputBits` |
+| The computer | Computer earthing | `dac.computer` |
+| Warm-up | Warm-up time | `dac.warmupMin` |
+| Low-level tone at | Low-level tone frequency | `lowlevel.toneAt` |
+| Offsets | DC offset mode | `lowlevel.offsetPlan` |
+| Upper band-edge | Upper band-edge frequency | `dac.bandEdge` |
+| Seed | Random seed | `dac.seed` |
+| Path checks | Signal path checks | `dac.checks` |
+| Name | Project name | `session.name` |
+| Serial | Serial number | `session.serial` |
+| Valves or op-amps fitted | Valve or op-amp types | `session.tubes` |
+| DC resistance, measured | DC resistance (Re) | `imp.re` |
+| Cone area, Sd | Effective cone area (Sd) | `imp.sd` |
+| Damping factor from | Damping factor method | `zout.dfForm` |
+| The impedance of | Impedance measured | `zout.side` |
+| Response into a loudspeaker | Loudspeaker load model | `zout.spk` |
+| Sample rate / Rate | Analyzer sample rate | `analyzer.rate` |
+| Sample rate | PCM sample rate | `dac.rate` |
+| Signal | Generator signal | `thd.wave`, `trend.signal` |
+| Signal | Waveform | `gen.signal` |
+| Show / Graph shows | Graph | `thd.view`, `noise.view`, `wave.view`, `imd.view` … |
+| Show limits | Limit check | `limits.on` |
+| Units | Level unit | `thd.units`, `noise.units`, `gen.units` |
+| THD and THD+N in / Distortion in | Distortion unit | `thd.thdUnit`, `gen.thdUnit`, `tvf.dist`, `tvl.dist` … |
+| Reference | dBr reference level | `thd.dbrVal`, `gen.dbrVal` |
+| Reference | Reference signal | `fr.ref` |
+| Measure | Measurement mode | `imd.mode`, `maxout.mode` |
+| Measure | Test | `nmod.what`, `oob.what`, `lowlevel.what`, `jtest.what` |
+| Levels | Sweep levels | `tvl.plan` |
+| Levels | Level list | `tvl.list` |
+| Sample rate | Test file: sample rate | `tvf.fileRate` |
+| Test file: bits / Bits | Test file: word length | `tvf.fileBits` |
+| Level | Test file: level | `tvf.fileLevel` |
+| Simulated QA403 | Demo mode | `analyzer.demo` |
+| What it simulates | Demo device | `analyzer.demoDevice` |
+| Device / Part under test | DUT name | `session.device` |
+| What's connected / Between the outputs and the inputs | Test configuration | `session.dut` |
+| The jig's series resistor / Series resistor | Jig series resistance | `session.rs` |
+| Series resistor, each leg | Series resistance (per leg) | `zout.rs` |
+| Allow a pass with no load / A pass with no load | Open-circuit measurement | `zout.openOk` |
+| Clock gate: most excess scatter | Clock wander limit | `dac.gateExcessNs` |
+| Clock gate: margin | Clock error margin | `dac.gateMarginDb` |
+| Audio device | Playback device | `dac.device` |
+| First tone to second | Amplitude ratio | `gen.ratio` |
+| FFT size per step | FFT size | `tvf.fft`, `tvl.fft`, `xtalk.fft`, `zout.fft` … |
+| Averages per step | Averages | `tvf.avg`, `tvl.avg` |
+| Averaging | Averaging type | `thd.avgType`, `noise.avgType`, `gen.avgType` |
+| Noise | Noise colour | `fr.noise` |
+| Calibration | Path calibration | `fr.cal` |
+| Trigger | Scope trigger | `thd.trig`, `gen.trig` |
+
+#### Read-only rows
+
+| Now | Becomes | Where |
+|---|---|---|
+| Your loads | Saved loads | read-only |
+| Your dividers | Saved dividers | read-only |
+| Its input | Undriven DUT input | read-only |
+| Load on the device | Analyzer input impedance | read-only |
+| Outputs / Why / Plays | Generator | read-only |
+| On the outputs | Generator output | read-only |
+| Level & distortion plays | Generator signal | read-only |
+| Both outputs | DUT outputs | read-only |
+| Channels | Driven channel | read-only |
+| Measures | Analyzer input connections | read-only |
+| Your loudspeaker | Loudspeaker impedance | read-only |
+| First | Differential pass | read-only |
+| Then | Common-mode pass | read-only |
+| How | Procedure | read-only |
+| Hookup | Jig wiring | read-only |
+| Kept | Stored | read-only |
+| Simulated distortion | Simulated harmonics | read-only |
+| Simulations | Simulated response | read-only |
+| Made | Created | read-only |
+| Kept in | Location | read-only |
+| Goes in | Copy saved to | read-only |
+| A setup | Preset | read-only |
+| At start | On startup | read-only |
+| Before a tone | Hookup confirmation | read-only |
+| After each run | Result check | read-only |
+| When something misbehaves | Diagnostic archive | read-only |
+| Glitches | Glitch detection | read-only |
+| Recordings | WAV recording | read-only |
+| Link | USB link | read-only |
+| Clock | Sample clock | read-only |
+| Address | API address | read-only |
+| A run started elsewhere | Script and sequence runs | read-only |
+| Dates | Date format | read-only |
+| Each tone must last | Minimum tone duration | read-only |
+| Part | DUT name | read-only |
+| Now | Connected DUT | read-only |
+| Ceiling | Generator level limit | read-only |
+| Wiring / Wired as | Signal path configuration | read-only |
+| Wired | Generator output configuration | read-only |
+| Wired | Analyzer input configuration | read-only |
+
+#### Choices
+
+| Now | Becomes | Where |
+|---|---|---|
+| Manual mode: no sequence / Manual mode: no recipe | Manual (no sequence) | `session.kind` = `` |
+| Measure | On | `noise.settleTime`, `thd.release` = `Measure` |
+| Resample / Resampling | On | `thd.fit`, `tvf.fit` = `Resample` |
+| Window / Its window | Off | `thd.fit`, `tvf.fit` = `Window` |
+| Clear harmonics | Resolved harmonics | `thd.thdCount` = `Clear harmonics` |
+| Every harmonic bin | All harmonic bins | `thd.thdCount` = `Every harmonic bin` |
+| Level | Noise level | `noise.grade` = `Level` |
+| S/N against the reference | SNR | `noise.grade` = `S/N against the reference` |
+| Normal | Adaptive | `tvf.approach` = `Normal` |
+| Careful | 1 dB maximum | `tvf.approach` = `Careful` |
+| Keep the last | Last acquisition | `tvf.settleOn`, `tvl.settleOn` = `Keep the last` |
+| Keep the median try | Median acquisition | `tvf.settleOn`, `tvl.settleOn` = `Keep the median try` |
+| Your own | Custom | `imd.std` = `Custom` |
+| Left out | Excluded | `imd.mtHum` = `Left out` |
+| Look for it | Reconnect automatically | `analyzer.reconnect` = `On` |
+| Only say so | Notify only | `analyzer.reconnect` = `Off` |
+| Earthed | Mains, earth pin | `dac.computer` = `Earthed` |
+| Output / Its output | DUT output | `zout.side` = `Output` |
+| Input / Its input | DUT input | `zout.side` = `Input` |
+| Not worked out | Off | `zout.spk` = `Off` |
+| A simulated 8 Ω two-way | Simulated 8 Ω two-way | `zout.spk` = `Simulated 8 Ω` |
+| A simulated 4 Ω two-way | Simulated 4 Ω two-way | `zout.spk` = `Simulated 4 Ω` |
+| Yours (import one) | Imported | `zout.spk` = `Imported` |
+| Into a loudspeaker | Loaded response | `zout.show` = `Into a loudspeaker` |
+| Show it here | Follow | the window's own |
+| Stay on this page | Stay | the window's own |
+| As the Mac has them | System setting | the window's own |
+| False | Off | `analyzer.demo` = `False` |
+| True | On | `analyzer.demo` = `True` |
+| none | Loopback | `session.dut` = `none` |
+| device / A device | DUT | `session.dut` = `device` |
+| jig | Impedance jig | `session.dut` = `jig` |
+| Not allowed | Off | `zout.openOk` = `False` |
+| Allowed: line stages | On (line stages only) | `zout.openOk` = `True` |
+| Faster | Auto (up to 87.5 %) | `thd.liveHop`, `noise.liveHop` = `Faster` |
+| Every block | None | `thd.liveHop`, `noise.liveHop` = `Every block` |
+| Off: listen only | Off (listen only) | `thd.wave` = `Off: listen only` |
+| Listen / Listen only | Off (listen only) | `trend.signal` = `Listen` |
+| Output volts / Volts out | DUT output voltage | `thd.drive`, `fr.drive`, `tvf.drive`, `tvl.drive` … = `Output volts` |
+| Output watts / Watts out | DUT output power | `thd.drive`, `fr.drive`, `tvf.drive`, `tvl.drive` … = `Output watts` |
+| Output level | DUT output level (dBV) | `tvl.xAxis` = `Output level` |
+| Output level | DUT output level | `tvl.show` = `Output level` |
+| Left level / The left level | Measured IN L | `thd.dbrRef`, `gen.dbrRef` = `Left level` |
+| Measured | Generator off | `thd.snr` = `Measured` |
+| Chirp / Log sweep | Log sweep | `fr.method` = `Chirp` |
+| Stepped / Stepped tones | Stepped sine | `fr.method`, `xtalk.method` = `Stepped` |
+| Right input | IN R | `fr.ref` = `Right input` |
+| Both inputs | IN L and IN R | `fr.corrOn` = `Both inputs` |
+| None: one reading per step | Off | `tvf.settle`, `tvl.settle` = `None` |
+| Any number per octave… | Points per octave… | `tvf.pts` = `PPO` |
+| Any number of steps… | Number of points… | `tvf.pts` = `N` |
+| Your own list… | Custom list… | `tvf.pts` = `Custom` |
+| Even steps | Uniform steps | `tvl.plan` = `Steps` |
+| Your own list | Custom list… | `tvl.plan` = `Custom` |
+| THD, normalised / THD, corrected for the response | THD, response-corrected | `tvf.show` = `THD, normalised` |
+| Harmonics, normalised / Harmonics, corrected for the response | Harmonics, response-corrected | `tvf.show` = `Harmonics, normalised` |
+| As set | As level control | `tvl.xAxis` = `As set` |
+| As the standard | 60 Hz (standard) | `imd.lowTone` = `As the standard` |
+| Off the mains | Away from mains | `imd.lowTone` = `Off the mains` |
+| At one level | Single level | `imd.mode` = `Single` |
+| Against level | Level sweep | `imd.mode` = `Sweep` |
+| Against frequency | Frequency sweep | `imd.mode` = `Frequency` |
+| 2σ (95th percentile) | 95th percentile (AES6) | `wf.peak` = `2σ (95th percentile)` |
+| The pop | Transient | `pop.view` = `The pop` |
+| Auto: the smallest that fits | Auto | `analyzer.outRange` = `Auto` |
+| Measured: this unit’s own | Measured | `analyzer.settle`, `analyzer.relock` = `Measured` |
+| Outputs off | Generator off | `analyzer.idle` = `Off` |
+| Keep playing | Generator on | `analyzer.idle` = `Keep playing` |
+| A loopback: cables only | Loopback | `analyzer.demoDevice` = `Loopback` |
+| A valve line stage, unity gain | Valve line stage | `analyzer.demoDevice` = `Line stage` |
+| An EL84 push-pull amp, 8 Ω | Push-pull amplifier | `analyzer.demoDevice` = `Push-pull amp` |
+| A 300B single-ended amp, 8 Ω | Single-ended amplifier | `analyzer.demoDevice` = `Single-ended amp` |
+| A feedback loop, by injection | Feedback loop | `analyzer.demoDevice` = `Feedback loop` |
+| A loudspeaker driver, on the impedance jig | Loudspeaker driver | `analyzer.demoDevice` = `Loudspeaker driver` |
+| Rectangle | Rectangular | `thd.win`, `noise.win`, `tvf.win`, `tvl.win` … = `Rectangle` |
+| The band's top | Measurement bandwidth | `gen.noiseTop` = `The band's top` |
+| 0.45 × the rate | 0.45 × sample rate | `gen.noiseTop` = `0.45 × the rate` |
+| Quiet | Low noise | `dac.profile` = `Quiet` |
+| As profiled | Profile default | `dac.modDither` = `As profiled` |
+| Near 1 kHz, clear of mains and USB lines / Near 1 kHz, off the mains harmonics | Near 1 kHz (clear of mains and USB lines) | `lowlevel.toneAt` = `Near 1 kHz, clear of mains and USB lines` |
+
+#### Panels
+
+| Now | Becomes | Where |
+|---|---|---|
+| What its display shows | DUT display |  |
+| The tone’s frequency | Tone frequency |  |
+| The two passes | Differential and common-mode passes |  |
+| Sample rate | Analyzer sample rate |  |
+| Measure | Test |  |
+| Input | Analyzer input |  |
+| Band & weighting | Bandwidth & weighting |  |
+| Readings | Display |  |
+| Readings | Results |  |
+| Time / Readings | Sampling |  |
+| Inputs | Analyzer inputs |  |
+| Outputs | Generator outputs |  |
+| Input timing | Analyzer settling |  |
+| Signal | Generator |  |
+| Capture and reading | Acquisition |  |
+| The DAC as described | DUT specifications |  |
+| Power and warm-up | Test conditions |  |
+| The test tone | Test signal |  |
+| Listen | Acquisition |  |
+| The channel listening | Undriven channel |  |
+| What’s connected | Device under test |  |
+| Setups and sharing | Presets and sharing |  |
+| How the app knows | Hookup checks |  |
+| This analyzer’s own figures | Analyzer characterisation |  |
+| Wiring, pin by pin | Pin assignments |  |
+| A test file to match | Test file |  |
+
+#### Pages, menu and column heads
+
+| Now | Becomes | Where |
+|---|---|---|
+| Square & triangle | Square & triangle response |  |
+| Out of band | Out-of-band tests |  |
+| J-test and jitter | J-test & jitter |  |
+| DAC | DAC: device and path |  |
+| Order ▲ | Order |  |
+| L level | L dBc |  |
+| R level | R dBc |  |
+| L phase | L phase (°) |  |
+| R phase | R phase (°) |  |
+| L · over floor, dB | L · above noise floor, dB |  |
+| R · over floor, dB | R · above noise floor, dB |  |
+
+#### Kept as they are
+
+“Afterwards”, “All in band”, “All the tones”, “Atten light”, “Both passes”, “Each step”, “Each tone”, “Format”, “From the spectrum”, “Fundamental (IEEE)”, “Generator safety”, “H2 – H10”, “H2 – H5”, “High level”, “High voltage”, “Impedance”, “Included”, “L dBV”, “Link light”, “Mains voltage”, “Maximum output”, “Method”, “Model or build”, “On battery”, “Other projects”, “Output & input impedance”, “R dBV”, “Range change to 0 dBV”, “Room temperature”, “Run light”, “Runs between projects”, “SMPTE low tone”, “Save a copy”, “Signal path”, “Typed”, “Version”, “Whole recording”, “Whole signal (IEC, AP)”.
+
 
 ## How the terminology is kept
 
