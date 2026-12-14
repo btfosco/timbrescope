@@ -946,7 +946,7 @@
     const ld = st.limitDefaults || null, dv = ld && ld.values ? ld.values[page] : undefined;
     const ownDefault = !ownLabel || dv === undefined || dv === null || Math.abs(+st.settings.limits[page] - +dv) < 1e-9 ? ''
       : `<div class="hrow own-limit-default"><span class="muted" style="font-size: 12px">Default for ${esc(ld.name)}: ${esc(m(dv, limDp(dv, page === 'fr' ? 3 : 1)))} ${ownUnit}</span>`
-        + `<button type="button" class="panel-defaults" data-act="panel-defaults" data-keys="limits.${page}" data-title="${esc(ownLabel)}" title="Put this limit back to ${esc(ld.name)}’s default (Undo brings it back)">Defaults</button></div>`;
+        + `<button type="button" class="panel-defaults" data-act="panel-defaults" data-keys="limits.${page}" data-title="${esc(ownLabel)}" title="Back to ${esc(ld.name)}’s default; Undo brings it back">Defaults</button></div>`;
     const own = !ownLabel ? '' : `<div class="hrow own-limit"><b style="font-weight: 600">This page’s limit</b>${QA.infoBtn('limits', 'About limits')}<span class="muted">${esc(ownLabel)}</span><input class="limit-input num" data-set="limits.${page}" value="${esc(m(st.settings.limits[page], limDp(st.settings.limits[page], page === 'fr' ? 3 : 1)))}" aria-label="${esc(QA.titles[page])} limit"><span class="muted">${ownUnit}</span>`
       + (ownPass === true || ownPass === false ? `<span class="verdict ${ownPass ? 'pass' : 'fail'}">${esc(ownWord(ownPass))}</span>` : '') + `${r && r.results && ['fr', 'tvf', 'tvl', 'pop'].indexOf(page) >= 0 ? '<span class="muted" style="font-size: 12px">or drag its handle on the graph</span>' : ''}</div>`
       + (ownSpan ? `<div class="hrow own-limit-span"><span class="muted" style="font-size: 12px">${esc(ownSpan)}</span></div>` : '')

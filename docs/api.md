@@ -372,7 +372,7 @@ The app enforces these; a script must also respect them in what it asks for.
 | `live` | Live mode's state while it runs, or `null` (also `null` while a stopped session's view is held: see `liveFrozen`). Its `id` numbers the session |
 | `liveFrozen` | Live mode's last view, held after it stopped: `{measurement, id, seq, at, why, canKeep}`, or `null`. See [Live mode](#live-mode) |
 | `hookup` | As `GET /hookup` |
-| `runs` | The project's last 60 runs (the film strip) |
+| `runs` | The project's last 60 runs (the film strip); since 0.27.0 a run's `flags` as shown, without a quiet check's |
 | `alerts` | Sticky warnings until cleared: `clipped` (a run's or a live block's input overloaded), `dropped` (live mode lost blocks or the output ran dry), `glitch` (a crackle or dropout caught in live mode) `ranged` (Noise & hum live raised its input range after a clipped block, its average started again) and `inputLimit` (a block read more than 40.5 V peak on an analyzer input, on an input range of +30 dBV and up: the outputs were silenced and the hookup withdrawn) and `dacRestored` (a DAC's settings were put back at the start as a session that ended without giving the device back had found them; `where` names the device), each `{count, first, last, where}` when set. `POST /api/v1/alerts/clear` `{kind?}` clears one, or all. A run starting (a measurement, a `/sequence` job, a Repeat, a sequence, the characterisation, live mode) clears those a run raises (all but `dacRestored`, and `inputLimit` while the driver's stop for it is still latched) and `error`, unless it says why the analyzer isn't connected: what the run before left is never read as the new run's. Each goes into the log first, under the new job ("Cleared as job j0007 started: The input clipped twice, last in Level & distortion, r0012 at 14:02."), and the run's own record keeps its checks. Opening, making, copying or closing a project clears them all (they name the last project's runs), and `error` with them unless it says why the analyzer isn't connected (a Connect that failed, or one lost and looked for): a job's failure, live mode's stop or an analysis that failed goes with its project, whether the analyzer is connected or not |
 | `dac` | The DAC as set up, as `GET /api/v1/dac`: the source, the device and whether it is held, the last DAC check's path checks, L1, L2, the gain, the clock, `restorePending` and `silent` (see [The DAC check, and what GET /dac says](#the-dac-check-and-what-get-dac-says)) |
 | `error` | The last error worth showing, or `null` |
@@ -392,6 +392,7 @@ The app enforces these; a script must also respect them in what it asks for.
 | `baseline` | The connected analyzer's own readings at this rate and wiring, or `null` (see [The analyzer's baseline](#the-analyzers-baseline)) |
 | `parts` | The bench's loads and dividers with their ratings |
 | `history` | What undo and redo would do next: `{undo, redo, depth, recipe}` (`recipe` true while a sequence runs: neither is offered then) |
+| `limitDefaults` | The defaults of the project's own limits by its Test sequence: `{kind, name, values: {thd: -46.0, ...}, fromSequence: [keys its sequence gives]}` (since 0.27.0) |
 | `presets`, `templates` | The presets by measurement, and the templates new projects can start from |
 | `references` | The project's LTspice imports: `[{id, name, kind, shown}]` |
 | `trash` | The project's deleted runs |
@@ -680,6 +681,49 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   DSD run's plan notes ("the device check's maximum output level", "The maximum input level (DSD) is sought up to
   +3.10 dB SA-CD"), the verdict's `unsure` words, a warn check's words and a sweep's summary ("not judged"), and the
   leakage message's names of the density points.
+  Since 0.27.0 three decisions of 11 December and two things left from 0.26.0 change what a program meets. No key, id,
+  path, stored value, CSV key, notice id or check id changes, and nothing a run or a project stored is rewritten.
+  - An IMD run whose record holds no `imd.sum` (one kept before 11 November 2026, when the setting began to be kept
+    with each run) is worked out again with the value it was made with, never today's: `Powers`, or `Voltages` for
+    difference tones (`CCIF`, or `Custom` with `Difference`) read against `Both tones`, which that version added as
+    voltages. That holds on every route that works it out again: `GET /results/{m}` and `/readings` with the page
+    analysed again (`POST /results/{m}/analysis`), `GET /runs/{id}/results` (an overlay), `GET /compare/{m}`,
+    `GET /runs/{id}/data.csv`, the report, `POST /runs/{id}/analyse` and `python -m app.reanalyse` (its `assumed` lists
+    `imd.sum` with the value and the word inferred). A run that holds the setting is worked out as before. Where such
+    a run lists its settings it says so: `present.inferred` (absent on every other run) is `[{group, key, label, value,
+    said, why}]`, `"said": "Powers (inferred)"`, `why` a hover of at most 12 words; the IMD figure's Detail row
+    "Products added" reads "every product added as powers (inferred)"; the CSV's details have a row `IMD summation
+    method,Powers (inferred): …`; the report's settings say "IMD summation method Powers (inferred)". In `changes` it is
+    a change for the next run: listed under `run` (not `applied`) wherever today's `imd.sum` differs, `was` the
+    inferred value, `recorded` false, and `inferred` true with `inferredWord` and `inferredWhy`; changing `imd.sum`
+    does not analyse such a run on show again, and its Undo (`POST /settings/revert`) puts the inferred value back.
+  - The two-ranges check (`family` `ranges`, Same harmonics on two input ranges) whose reason is `under-noise` (no
+    harmonic stood above the noise) is a quiet outcome: in `present.checks` its `verdict` and `label` are `noted`, its
+    `cell` "nothing above the noise", in `checkTable` it is noted, and it raises no notice or flag and is not counted
+    as inconclusive. A run kept by an earlier version is shown so by its reason code; one kept before reasons were
+    recorded (0.9.0) is as before. The same reason of another check (`clock`, the averages check) is not quiet. `GET
+    /runs` and the state's `runs` list a run's kept `flags` without that check's lines, read by the reason its record
+    keeps (`GET /runs/{id}` gives the record as stored); the report's run lines too. A new converter run keeps the
+    check's line in `results.checks` as `{"level": "ok", "outcome": "noted", "text": …, "reason": "under-noise"}` (it
+    was `"warn"`), so no flag of it is stored; the check's own word in its procedure stays `not shown`.
+  - Limits: `limits.on` is still false in a new project. The defaults of the project's own limits (`limits.*` but
+    `on`) follow `session.kind`: the figure its sequence gives the first step of each measurement that carries one,
+    Noise & hum's only while `noise.grade` is the metric that step grades by; the schema's `default` where the sequence
+    gives none, in Manual mode (`""`), and for a sequence not in the folder. `POST /projects` puts each limit carried
+    over that stands at the previous project's kind's default to the new kind's (one set otherwise carries over, as
+    before); a `PATCH /settings` that changes `session.kind` does the same, in the one step for Undo, never to a limit
+    sent in the same patch; `POST /settings/defaults` puts a limit back to its kind's default. A project kept earlier
+    opens with exactly the limits it had. `GET /schema` keeps every `default` as it was and gives `defaultsNow` beside
+    it, the limits whose default the project's sequence gives otherwise: `{"limits.thd": {"default": -46.0,
+    "sequence": "Line stage, valve"}}`; the state carries `limitDefaults` `{kind, name, values, fromSequence}`, `name`
+    "Manual mode" for none. A sequence step's own limit judges by its figure, as before; no kept run's verdict changes.
+  - An IMD sweep's check "R: …, so the sweep's worst isn't known and R is not judged." (or "… not graded." in an
+    earlier run) is the not-judged check (`family` `imdgraded`, reason `ungraded`, its id `imd.ungraded:{n}`), as the
+    other not-judged sentences are; it was a note kept with the run (`family` `note`, id `check:{n}`, inconclusive).
+  - The window sends `PUT /limits/rules` with each rule as kept: one kept under an earlier name of its row stays so
+    until its reading is chosen anew.
+  What a new run stores is what 0.26.0 stored, but for a new converter run's line of the quiet check above and the
+  flag it no longer makes.
   Settings may be changed while a job runs: each measurement takes the settings as they stand when it starts. While a
   sequence runs, though, what its run was checked against before anything played stays as it stood: the Project page's
   rated output, its unit, the load the rating is into, the load on the device's output and what's connected
@@ -694,8 +738,8 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   `changes` (and the state's) lists per measurement the settings changed since its run on show, each item `{group,
   key, label, was, recorded, used}` (the last three since 0.17.0): `was` is the value the run on show had, or the
   setting's default where its record does not hold it, `recorded` false then (a run made before the setting existed;
-  an earlier version may not have read it as that default does: IMD's runs before "An order's products add
-  as" added powers); `used` false where the run on show did not read it (not relevant under the run's own settings, or
+  an earlier version may not have read it as that default does), but for a value the run was made with all the same
+  (`inferred`, since 0.27.0: IMD's runs before the summation method was kept, worked out with `Powers`); `used` false where the run on show did not read it (not relevant under the run's own settings, or
   of the other route: a DAC's settings on a run from the analyzer's outputs, the analyzer's on a DAC run; a rule that
   reads a view setting, which only says where a control shows, is judged with today's view); neither changes which
   settings are listed. An `applied` item carries `inReadings` (since 0.17.0): false where the readings on show do not use
@@ -808,7 +852,7 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   sets is no step: Undo never steps back through it (a step from before that touched those settings keeps only its
   others), and while a sequence runs neither is offered (`history.recipe` true, both null) and both answer 409 `busy`.
 - `POST /api/v1/settings/defaults` `{keys: ["thd.fft", "thd.win"]}` puts those settings back to a new project's
-  values, as one step. The project's and the analyzer's own details (`session.*`, `analyzer.*`) have no defaults.
+  values, as one step; a limit (`limits.thd`) to its default for the project's Test sequence (since 0.27.0). The project's and the analyzer's own details (`session.*`, `analyzer.*`) have no defaults.
 
 ### The bench's parts and their ratings
 
@@ -4516,7 +4560,8 @@ Two conventions differ between analyzers, so both are analysis settings, stored 
 - `imd.sum`: how an order's products add. `Voltages` (the default): an order's two products as voltages, the orders
   as powers. For sidebands that is the modulation depth SMPTE RP 120 describes, what QuantAsylum's application does
   from its release 1.198, and what a demodulating analyzer (Audio Precision) reads. `Powers`: every product as a power,
-  3.01 dB lower for an equal pair (this app before November 2026; QuantAsylum before 1.198). `AM only (RP120)`: each
+  3.01 dB lower for an equal pair (this app before November 2026, and so a run kept then, which is worked out again with
+  it and says so: "Since 0.27.0"; QuantAsylum before 1.198). `AM only (RP120)`: each
   order's AM part from `amfm` (|u + conj l|, the FM part left out, as RP120's demodulator reads), the orders as powers;
   an order counts where its AM part stands over its `orderBounds` entry, which, like `bound`, is then the voltage sum
   of the products' thresholds (a pair added as phasors can reach it). Sidebands only: difference tones under it add as
