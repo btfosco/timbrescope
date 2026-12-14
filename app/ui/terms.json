@@ -363,6 +363,11 @@
    "file": "dac/names.py",
    "text": "Bits in use, by toggling",
    "reason": "a check's name in 0.23.0, kept to give its notice the id 0.23.0 gave it (dac.names.NAMES_0_23)"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "`failed:Left and right not swapped`",
+   "reason": "a notice's id for programs, kept as 0.23.0 gave it"
   }
  ],
  "terms": [
