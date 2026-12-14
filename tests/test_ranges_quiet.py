@@ -115,3 +115,13 @@ def test_run_history_in_the_window_shows_a_kept_run_without_it(tmp_path):
         assert c.session.data["runs"][-1]["flags"] == r["flags"] and p.read_bytes() == before     # nothing rewritten
     finally:
         c.shutdown()
+
+
+@pytest.mark.parametrize("words", [
+    "L: none of the signal played was on this input at 3 of 10 steps, so the sweep's worst isn't known and L is not judged.",
+    "R: none of the signal played was on this input at 3 of 10 steps, so the sweep's worst isn't known and R is not graded.",
+    "L: nothing came back on it, so L is not judged.", "R: nothing came back on it, so R is not graded."])
+def test_an_imd_sweep_s_not_judged_sentence_is_the_not_judged_check_whatever_its_joining_word(words):
+    """0.26.0 left this: "… and R is not judged." (and an earlier run's "… not graded.") was read as a note kept with the
+    run; it is the not-judged check, named as the other not-judged sentences are (0.27.0)."""
+    assert NM.unnamed_check("imd", {"text": words, "level": "warn"}) == ("imd.ungraded", "ungraded")
