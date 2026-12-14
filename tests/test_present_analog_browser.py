@@ -169,7 +169,7 @@ def test_on_a_converter_project_each_page_says_why_it_is_not_read_there_and_wher
     assert not g["graph"] and not g["limits"], (g["graph"], g["limits"])
     if page == "fr":
         assert g["button"] and "Read in Stepped frequency sweep" in g["nav"]
-        assert ("Latest sweep, run r0001" in g["said"] and "Response, largest departure" in g["said"]) if sweep else "No frequency sweep in this project yet." in g["said"]
+        assert ("Latest sweep, run r0001" in g["said"] and "Frequency response flatness" in g["said"]) if sweep else "No frequency sweep in this project yet." in g["said"]
         assert got[1]["page"] == "tvf" and (got[1]["view"] == "response" or not sweep), got[1]   # (opens the page, with or without a sweep)
     else:
         assert not g["button"] and "Not read of a DAC" in g["nav"]

@@ -1509,7 +1509,9 @@ def test_the_window_s_other_passes_keep_figures_and_a_person_s_words_by_one_tabl
     finally:
         PR._TYPED_NOW.reset(token)
     assert PR.typed_words({"dac": {"device": {"name": "DAC (5.1.3)"}, "record": {"answers": {"shows": "Filter 40 kHz to 100 kHz"}}}},
-                          {"name": "15.2's driver"}) == ["Filter 40 kHz to 100 kHz", "15.2's driver", "DAC (5.1.3)"]
+                          {"name": "15.2's driver"}) == [
+        # (each also as the program writes it inside a sentence, its first letter lower-cased)
+        "Filter 40 kHz to 100 kHz", "filter 40 kHz to 100 kHz", "15.2's driver", "DAC (5.1.3)", "dAC (5.1.3)"]
 
 
 def test_an_old_run_s_history_card_says_the_dac_from_what_the_run_holds():
