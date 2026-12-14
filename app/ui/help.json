@@ -5362,6 +5362,16 @@
    "paras": [
     "A line input is usually 10 kΩ to 1 MΩ, with 50 to 300 pF across it (its cable included). The source driving it should be a tenth of that or less; a valve stage's 1 MΩ grid suits almost anything."
    ]
+  },
+  "keyboard": {
+   "title": "Keyboard and screen readers",
+   "hover": "Skip to the results; groups, tabs and menus; what is said.",
+   "paras": [
+    "Tab goes through the window in the order it shows things: the top bar, the list of pages, the page’s title, then the results and the settings in the order the arrangement shows them. On a measurement’s page the first Tab offers Skip to the results, which goes straight to the run’s cards.",
+    "A group of choices and the graph’s views are one stop each: the arrows move within it, Home and End go to its ends, and Return or Space chooses. Tab leaves it; coming back, the keyboard is on the choice made. A menu opens with Return or Space, Tab goes through its items, and Esc closes it.",
+    "An (i) pressed from the keyboard opens its words in the Guide and goes there; Esc closes them and goes back to the (i). A dialog keeps the keyboard until it is closed, and Esc closes it; the keyboard then goes back to what opened it. After the page is drawn again the keyboard stays on the control it was on.",
+    "A screen reader says each control by the name the window shows, a channel’s L and R as Left and Right, and a setting’s unit, hint and change after its name; a graph by its title and the lines under it, its readings in the tables beside it. It is told when a run starts, ends (with its title line), stops or waits for you, when an error or a warning comes up, what the line at the foot says (Saved, Undone), and when the analyzer connects or is lost; never each step of a run’s progress."
+   ]
   }
  },
  "guides": {
