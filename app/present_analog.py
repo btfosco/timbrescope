@@ -419,8 +419,8 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                if by_ref else "the passband's median")
     figs.append(_fig("lo3", "Lower −3 dB cutoff", corner("lo3"), not LP, order3 + 0.6, detail=[["Against", against], ["Read", "outward from the reference frequency"]]))
     figs.append(_fig("hi3", "Upper −3 dB cutoff", corner("hi3"), not LP, order3 + 0.7, detail=[["Against", against], ["Read", "outward from the reference frequency"]]))
-    figs.append(_fig("lo1", "±1 dB, low end", corner("lo1"), False, order3 + 4, detail=[["Against", against], ["Read", "where the gain first strays 1 dB, either way"]]))
-    figs.append(_fig("hi1", "±1 dB, high end", corner("hi1"), False, order3 + 5, detail=[["Against", against], ["Read", "where the gain first strays 1 dB, either way"]]))
+    figs.append(_fig("lo1", "Lower ±1 dB point", corner("lo1"), False, order3 + 4, detail=[["Against", against], ["Read", "where the gain first strays 1 dB, either way"]]))
+    figs.append(_fig("hi1", "Upper ±1 dB point", corner("hi1"), False, order3 + 5, detail=[["Against", against], ["Read", "where the gain first strays 1 dB, either way"]]))
 
     # -- flatness, lowest and highest, against the reference frequency: graded by the page's limit
     smoothed = f"the curve smoothed to 1/{res['smoothing']} octave" if res.get("smoothing") and res.get("smoothing") != "None" else ""
@@ -1369,7 +1369,7 @@ CARD_TOPICS = {
                         "gain at the reference frequency as Bandwidth reference says), read outward from the reference frequency at each end; "
                         "and where it first strays 1 dB either way. A corner past the sweep's end is a bound: beyond the "
                         "first or last frequency played."),
-    "card_fr_flat": ("Response, lowest and highest", "How far the gain moves from its value at the reference frequency, "
+    "card_fr_flat": ("Frequency response flatness", "How far the gain moves from its value at the reference frequency, "
                      "lowest and highest, over the part of 20 Hz to 20 kHz the run covers, on the curve as drawn. The "
                      "flatness is the one of the two further from it, signed, and is what a limit set on it grades."),
     "card_fr_within": ("Inside the limit", "The frequencies between which the response stays within the flatness limit of "

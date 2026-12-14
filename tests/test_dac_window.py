@@ -227,7 +227,7 @@ def test_the_dac_page_draws_its_run_summary_first_with_the_four_words_and_readab
         if pth["word"] == "confirmed":
             assert r.strip().endswith("confirmed"), (pth, r)
         else:
-            mine = pth["detail"].split(":")[0][:30].replace("L2", "the full-level output")
+            mine = pth["detail"].split(":")[0][:30].replace("L2", "the maximum output level")
             assert mine in r or len(r.split(None, 2)) > 2, (pth, r)
     by = _cards(page)
     dbu = lambda v: DT.sig(20 * math.log10(v / math.sqrt(0.6)), signed=True)    # noqa: E731
@@ -740,7 +740,8 @@ def test_a_dsd_check_is_shown_in_db_sacd_with_its_output_at_0_db_sacd(app):
     assert by["#l1sacd"] == [("LR", "+2.5 dB SA-CD", [])]
     assert by["sacdV"] == [("LR", "1 V", [f"0 dBV · {dbu(1.0)} dBu"])]
     page = html.unescape(ans["html"])
-    assert "Maximum input level" not in page and "dBFS: RMS" not in page
+    # (the PCM name and unit nowhere: a DSD run's is Maximum input level (DSD), in dB SA-CD, since 0.26.0)
+    assert "Maximum input level" not in re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", page)).replace("Maximum input level (DSD)", "") and "dBFS: RMS" not in page
     assert next(f for f in p["figures"] if f["id"] == "#l2dsd")["per"]["LR"]["text"] == "1.4 V"   # its output at the highest level
     # no sacdV: the output at 0 dB SA-CD from the DSD-to-PCM offset and the output at full scale, and said so
     res["dac"].pop("sacdV")
@@ -787,7 +788,7 @@ def test_a_dsd_highest_usable_level_comes_from_the_level_sweep_for_this_device_a
     assert st["l1DbSacd"] == 2.4 and st["l1DbSacdRunId"] == sweep
     # (the page, the check on show: what a later run takes now beside the run's own, the sweep's highest level)
     page = html.unescape(_page(c, ctl, tmp, chk, rid="r0001")[0]["html"])
-    assert "Highest usable level, for later runs" in page and f"+2.4 dB SA-CD, from run {sweep}" in page
+    assert "Maximum input level (DSD), for later runs" in page and f"+2.4 dB SA-CD, from run {sweep}" in page
     # a check that carries its own figure is taken first
     chk["dac"]["record"]["l1DbSacd"] = 3.1
     rid = keep("dac", dev, fmt, None, chk)

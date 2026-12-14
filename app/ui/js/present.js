@@ -259,21 +259,21 @@
     // (a step named by its level: never "the the maximum input level step")
     // (a design or clause number said as what it is, never the number)
     [new RegExp('\\(its characterisation, ' + SEC + ', holds no such figure\\)', 'g'), '(its characterisation holds no such figure)'],
-    [new RegExp('\\b' + SEC3 + ' allows\\b', 'g'), 'the standard allows'], [/\bL2 of the (L|R) channel itself/g, 'the full-level output of the $1 channel itself'],
+    [new RegExp('\\b' + SEC3 + ' allows\\b', 'g'), 'the standard allows'], [/\bL2 of the (L|R) channel itself/g, 'the maximum output level of the $1 channel itself'],
     // (a clause number alone in brackets, or opening them before ":", or before "'s": never a file name, a version, a figure)
     [new RegExp('\\s*\\((?:AES17(?:-2020)? )?' + SEC + '\\)', 'g'), ''], [new RegExp('\\((?:AES17(?:-2020)? )?' + SEC + ':\\s*', 'g'), '('],
     [new RegExp("(^|[\\s(])(?:AES17(?:-2020)? )?" + SEC + "'s\\b", 'g'), "$1the standard's"],
     [/\bthe [−+-]?0(?:\.0+)?[ \u00a0]dB re L1 step\b/g, 'the step at the maximum input level'], [/\bthe ([−+-]?\d+(?:\.\d+)?)[ \u00a0]dB re L1 step\b/g, 'the step $1 dB from the maximum input level'],
     [/\bat [−+-]?0(?:\.0+)?[ \u00a0]dB re L1\b/g, 'at the maximum input level'], [/(?<![\d.,])[−+-]?0(?:\.0+)?[ \u00a0]dB re L1\b/g, 'the maximum input level'], [/(?<![\d.,])([−+-]?\d+(?:\.\d+)?)[ \u00a0]dB re L1\b/g, '$1 dB from the maximum input level'],
-    // the full-level output (L2) and any other level said against L1 or L2: their meaning, never the codes
-    [/(?<![\d.,])[−+-]?0(?:\.0+)?[ \u00a0]dB re L2\b/g, 'the full-level output'], [/(?<![\d.,])([−+-]?\d+(?:\.\d+)?)[ \u00a0]dB re L2\b/g, '$1 dB from the full-level output'],
-    [/\bdB re L1\b/g, 'dB from the maximum input level'], [/\bdB re L2\b/g, 'dB from the full-level output'],
-    [/\bre L1\b/g, 'from the maximum input level'], [/\bre L2\b/g, 'from the full-level output'],
-    [/\brelative to L1\b/g, 'relative to the maximum input level'], [/\brelative to L2\b/g, 'relative to the full-level output'],
+    // the maximum output level (L2) and any other level said against L1 or L2: their meaning, never the codes
+    [/(?<![\d.,])[−+-]?0(?:\.0+)?[ \u00a0]dB re L2\b/g, 'the maximum output level'], [/(?<![\d.,])([−+-]?\d+(?:\.\d+)?)[ \u00a0]dB re L2\b/g, '$1 dB from the maximum output level'],
+    [/\bdB re L1\b/g, 'dB from the maximum input level'], [/\bdB re L2\b/g, 'dB from the maximum output level'],
+    [/\bre L1\b/g, 'from the maximum input level'], [/\bre L2\b/g, 're maximum output level'],
+    [/\brelative to L1\b/g, 'relative to the maximum input level'], [/\brelative to L2\b/g, 'relative to the maximum output level'],
     // (a setting's or a function's own name in the words a run kept: left out, the words round it kept)
     [/\s*\(dac\.levels\.full_scale\)/g, ''], [new RegExp('\\s*\\((?:design )?' + SEC + ' S\\d+\\)', 'g'), ''], [/\s*\(set dac\.foldingRate for an oversampling DAC\)/g, ''],
     // (and the standard's codes for the two levels wherever else they stand, as the check page says them)
-    [/\bL2 at L1\b/g, 'the full-level output'], [/\s*\(L[12]\)/g, ''], [/\bL1\b/g, 'the maximum input level'], [/\bL2\b/g, 'the full-level output'],
+    [/\bL2 at L1\b/g, 'the maximum output level'], [/\s*\(L[12]\)/g, ''], [/\bL1\b/g, 'the maximum input level'], [/\bL2\b/g, 'the maximum output level'],
     [/\bthe the\b/g, 'the'],
     [/\b(\d+)(?:, (\d+)){3,}\b/g, (m) => { const xs = m.split(', ').map(Number); return xs.every((x, i) => x === xs[0] + i) ? xs[0] + ' to ' + xs[xs.length - 1] : m; }]];
   P.plain = (t) => P.checkNames(PLAIN.reduce((a, [rx, put]) => a.replace(rx, put), String(t)));
@@ -335,14 +335,14 @@
   // the check page's own words, after the shared ones (P.named applies them there): the standard's L1 and L2 and the
   // Scarlet Book's annex said as what they are; every other page keeps its words as they were
   const CHECK_PLAIN = [
-    // (the standard's L1 and L2 as the page names them: the maximum input level, and the output there, the full-level output)
+    // (the standard's L1 and L2 as the page names them: the maximum input level, and the output there, the maximum output level)
     [/\bMaximum input level \(L1\)/g, 'Maximum input level'], [/\bMaximum output level \(L2\)/g, 'Maximum output level'],
     [/\s*\((?:L1|L2)\)/g, ''],
     // (the Scarlet Book's annex and a design section after a low-pass: the book named, the section left out)
     // (a record's word for a check kept with no reason of its own: its words say why, and the page gives the reason)
     [/\breason not recorded: /g, ''],
     [/\bSB D(?:\.\d+)+/g, 'the Scarlet Book'], [new RegExp('(low-pass(?: of 30 dB per octave)?) of ' + SEC + '(?![\\d.]|\\s?[kM]?Hz)', 'g'), '$1'],
-    [/^L1\b/, 'The maximum input level'], [/^L2\b/, 'The full-level output'], [/\bL1\b/g, 'the maximum input level'], [/\bL2\b/g, 'the full-level output'], [/\bthe the\b/g, 'the'],
+    [/^L1\b/, 'The maximum input level'], [/^L2\b/, 'The maximum output level'], [/\bL1\b/g, 'the maximum input level'], [/\bL2\b/g, 'the maximum output level'], [/\bthe the\b/g, 'the'],
   ];
   P.checkPlain = (t) => CHECK_PLAIN.reduce((a, [rx, put]) => a.replace(rx, put), String(t));
   // (each of the window's word passes with a person's words set aside: see P.asTyped)
@@ -1119,7 +1119,7 @@
     const files = ((QA.S.server.settings || {}).dac || {}).source === 'Test files', dsd = ((QA.S.server.settings || {}).dac || {}).format === 'DSD';
     const keys = [['device', 'source', 'Signal source']].concat(files ? [['device', 'player', 'Playback mode']] : [['device', 'device', 'Device'], ['device', 'about', 'About it']],
       [['device', 'format', 'Format'], ['device', 'held', 'Playback device'],
-      ['device', 'reported', 'Format the device reported'], ['device', dsd ? 'hinow' : 'l1now', dsd ? 'Highest usable level, for later runs' : 'Maximum input level, for later runs'],
+      ['device', 'reported', 'Format the device reported'], ['device', dsd ? 'hinow' : 'l1now', dsd ? 'Maximum input level (DSD), for later runs' : 'Maximum input level, for later runs'],
       ['device', 'l2now', 'Output there, for later runs'], ['device', 'gainnow', 'Gain, for later runs'], ['device', 'clocknow', 'Clock offset, as last checked'],
       ['said', 'shownRate', 'DUT sample rate'], ['said', 'shownFormat', 'DUT audio format'],
       ['said', 'volume', 'DUT volume setting'], ['said', 'fullScaleV', 'Rated full-scale output'], ['said', 'shownFilter', 'DUT filter'], ['said', 'shownMode', 'DUT mode'],

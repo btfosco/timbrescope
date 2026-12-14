@@ -567,7 +567,7 @@ def test_the_level_is_the_period_peak_to_peak_and_the_gain_the_step(demo_ctl):
         assert ch["gainDb"] == pytest.approx(-0.89, abs=0.05)
         assert ch["riseUs"] == pytest.approx(r["stimulus"]["riseUs"], rel=0.05) and ch["ringKhz"] is None
     assert g["stimScale"] == pytest.approx(r["channels"]["L"]["stepV"] / r["stimulus"]["stepV"], rel=1e-4)
-    row = [x for x in RD.readings_rows("wave", r) if x[0] == "Level, peak to peak"][0]
+    row = [x for x in RD.readings_rows("wave", r) if x[0] == "Peak-to-peak level"][0]
     assert row[1].startswith("0.719") or row[1].startswith("0.72")
 
 

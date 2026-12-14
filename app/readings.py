@@ -504,7 +504,7 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
         hgr = r.get("harmonicGroup") or [2, 5]
         both(f"THD, H{hgr[0]} to H{hgr[1]}", "thdGroup", 1, "dB")
         both("THD+N as a level", "thdnLevel", 1, "dBV"); both("THD as a level", "thdLevel", 1, "dBV"); both("Noise alone", "noiseLevel", 1, "dBV")
-        rows.append(["Noise density at 1 kHz, tone on"] + [density_text(((((ch.get(c) or {}).get("density") or {}).get("at") or {}).get("1000")),
+        rows.append(["Noise spectral density at 1 kHz, tone on"] + [density_text(((((ch.get(c) or {}).get("density") or {}).get("at") or {}).get("1000")),
                                                                    ((((ch.get(c) or {}).get("density") or {}).get("atHw") or {}).get("1000"))) for c in "LR"])
         both("Wideband RMS", "rmsWide", 1, "dBV"); both("Peak, true (between samples)", "peakV", "sig", "V"); both("  sample peak", "samplePeakV", "sig", "V")
         both("Crest factor", "crest", 2, "dB")
@@ -617,7 +617,7 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
             if not k["beyond"]:
                 _keep(rows, label, c, k["hz"])
             return ("beyond " if k["beyond"] else "") + _sig3(k["hz"], "Hz")
-        for key, label in (("lo3", "Lower −3 dB cutoff"), ("hi3", "Upper −3 dB cutoff"), ("lo1", "±1 dB, low"), ("hi1", "±1 dB, high")):
+        for key, label in (("lo3", "Lower −3 dB cutoff"), ("hi3", "Upper −3 dB cutoff"), ("lo1", "Lower ±1 dB point"), ("hi1", "Upper ±1 dB point")):
             rows.append([label] + [corner(c, key, label) for c in "LR"])
         if any((ch.get(c) or {}).get("cohMean") is not None for c in "LR"):
             both("Coherence, mean " + W.hz_span(r.get("flatSpan")), "cohMean", 3, ""); both("  lowest", "cohMin", 3, ""); both("  at", "cohMinAt", 1, "Hz")
@@ -813,7 +813,7 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
         if r.get("balance"):
             rows.append(["Balance, R−L, first", _fmt(r["balance"]["first"], 3, "dB"), ""])
             rows.append(["Balance, R−L, last", _fmt(r["balance"]["last"], 3, "dB"), ""])
-        for key, label, dp, unit, scale in (("level", "Level", 3, "dBV", 1), ("thdn", "THD+N", 1, "dB", 1), ("thd", "THD", 1, "dB", 1),
+        for key, label, dp, unit, scale in (("level", "RMS level", 3, "dBV", 1), ("thdn", "THD+N", 1, "dB", 1), ("thd", "THD", 1, "dB", 1),
                                             ("hz", "Frequency", 3, "Hz", 1), ("dc", "DC", 3, "mV", 1000)):
             if not any((ch.get(c) or {}).get(key) for c in "LR"):
                 continue
@@ -848,7 +848,7 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
         rows.append([f"Maximum output at {tgt}, {_hz(r['freq'])}" + (f", into {W.ohms(r['loadOhms'])}" if r.get("loadOhms") else ""), out("L"), out("R")])
         both("  as a level", "dbv", 1, "dBV"); both("DUT input sensitivity", "genDbv", 1, "dBV"); both("Gain there", "gain", 2, "dB")
         # a rating into another load than the one connected: the comparison is of its voltage, named
-        against = f"  against the rated output's voltage ({r['ratedVoltsText']})" if r.get("ratedByVolts") and r.get("ratedVoltsText") else "  against the rated output"
+        against = f"  re rated output's voltage ({r['ratedVoltsText']})" if r.get("ratedByVolts") and r.get("ratedVoltsText") else "  re rated output"
         if any(pt(c).get("againstRatedDb") is not None for c in "LR"):
             both(against, "againstRatedDb", 2, "dB")
         if r.get("burst"):
@@ -1126,11 +1126,11 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
                     x = ch.get(c) or {}
                     if (x.get("noSignal") or x.get("noSignalSteps")) and row[1 + i] == "—":
                         row[1 + i] = "— (no signal)"
-        both("Level, peak as a sine", "level", 1, "dBV")
+        both("Level (equivalent sine)", "level", 1, "dBV")
         if r.get("loadOhms"):
             both("  as watts", "watts", "sig", "W")
     elif m == "wave":
-        both("Level, peak to peak", "vpp", "sig", "V"); both("Gain", "gainDb", 3, "dB")
+        both("Peak-to-peak level", "vpp", "sig", "V"); both("Gain", "gainDb", 3, "dB")
         if any((ch.get(c) or {}).get("polarity") for c in "LR"):
             # from the fundamental's phase: the graph lines each trace up on its own rising edge and doesn't show it
             from .headline import inverted_words

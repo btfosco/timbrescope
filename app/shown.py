@@ -144,20 +144,20 @@ _PLAIN: List[tuple] = [
     (r"\bnot brought onto the DAC's grid\b", "not timed against the DAC's clock"), (r"\bnot analysed onto the DAC's grid\b", "not analysed against the DAC's clock"),
     (r"\bof " + SEC + r"['’]s third way\b", "of the dither check"),
     (r"\(its characterisation, " + SEC + r", holds no such figure\)", "(its characterisation holds no such figure)"),
-    (r"\b" + SEC3 + r" allows\b", "the standard allows"), (r"\bL2 of the (L|R) channel itself", "the full-level output of the \\1 channel itself"),
+    (r"\b" + SEC3 + r" allows\b", "the standard allows"), (r"\bL2 of the (L|R) channel itself", "the maximum output level of the \\1 channel itself"),
     (r"\s*\((?:AES17(?:-2020)? )?" + SEC + r"\)", ""), (r"\((?:AES17(?:-2020)? )?" + SEC + r":\s*", "("),
     (r"(^|[\s(])(?:AES17(?:-2020)? )?" + SEC + r"'s\b", "\\1the standard's"),
     (r"\bthe [−+-]?0(?:\.0+)?[  ]dB re L1 step\b", "the step at the maximum input level"),
     (r"\bthe ([−+-]?\d+(?:\.\d+)?)[  ]dB re L1 step\b", "the step \\1 dB from the maximum input level"),
     (r"\bat [−+-]?0(?:\.0+)?[  ]dB re L1\b", "at the maximum input level"), (r"(?<![\d.,])[−+-]?0(?:\.0+)?[  ]dB re L1\b", "the maximum input level"),
     (r"(?<![\d.,])([−+-]?\d+(?:\.\d+)?)[  ]dB re L1\b", "\\1 dB from the maximum input level"),
-    (r"(?<![\d.,])[−+-]?0(?:\.0+)?[  ]dB re L2\b", "the full-level output"),
-    (r"(?<![\d.,])([−+-]?\d+(?:\.\d+)?)[  ]dB re L2\b", "\\1 dB from the full-level output"),
-    (r"\bdB re L1\b", "dB from the maximum input level"), (r"\bdB re L2\b", "dB from the full-level output"),
-    (r"\bre L1\b", "from the maximum input level"), (r"\bre L2\b", "from the full-level output"),
-    (r"\brelative to L1\b", "relative to the maximum input level"), (r"\brelative to L2\b", "relative to the full-level output"),
+    (r"(?<![\d.,])[−+-]?0(?:\.0+)?[  ]dB re L2\b", "the maximum output level"),
+    (r"(?<![\d.,])([−+-]?\d+(?:\.\d+)?)[  ]dB re L2\b", "\\1 dB from the maximum output level"),
+    (r"\bdB re L1\b", "dB from the maximum input level"), (r"\bdB re L2\b", "dB from the maximum output level"),
+    (r"\bre L1\b", "from the maximum input level"), (r"\bre L2\b", "re maximum output level"),
+    (r"\brelative to L1\b", "relative to the maximum input level"), (r"\brelative to L2\b", "relative to the maximum output level"),
     (r"\s*\(dac\.levels\.full_scale\)", ""), (r"\s*\((?:design )?" + SEC + r" S\d+\)", ""), (r"\s*\(set dac\.foldingRate for an oversampling DAC\)", ""),
-    (r"\bL2 at L1\b", "the full-level output"), (r"\s*\(L[12]\)", ""), (r"\bL1\b", "the maximum input level"), (r"\bL2\b", "the full-level output"),
+    (r"\bL2 at L1\b", "the maximum output level"), (r"\s*\(L[12]\)", ""), (r"\bL1\b", "the maximum input level"), (r"\bL2\b", "the maximum output level"),
     (r"\bthe the\b", "the"),
     (r"\b(\d+)(?:, (\d+)){3,}\b", _consecutive),
 ]
@@ -176,8 +176,8 @@ _CHECK_PLAIN = [(js(rx), put) for rx, put in [
     (r"\bMaximum input level \(L1\)", "Maximum input level"), (r"\bMaximum output level \(L2\)", "Maximum output level"),
     (r"\s*\((?:L1|L2)\)", ""), (r"\breason not recorded: ", ""), (r"\bSB D(?:\.\d+)+", "the Scarlet Book"),
     (r"(low-pass(?: of 30 dB per octave)?) of " + SEC + r"(?![\d.]|\s?[kM]?Hz)", "\\1"),
-    (r"^L1\b", "The maximum input level"), (r"^L2\b", "The full-level output"), (r"\bL1\b", "the maximum input level"),
-    (r"\bL2\b", "the full-level output"), (r"\bthe the\b", "the")]]
+    (r"^L1\b", "The maximum input level"), (r"^L2\b", "The maximum output level"), (r"\bL1\b", "the maximum input level"),
+    (r"\bL2\b", "the maximum output level"), (r"\bthe the\b", "the")]]
 
 
 def _check_plain0(text: Any) -> str:

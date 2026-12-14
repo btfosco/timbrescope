@@ -35,7 +35,7 @@ def test_a_tone_logged_over_time():
     assert L["thdn"]["max"] < -70 and L["hz"]["mean"] == pytest.approx(r["freq"], abs=0.01) and L["hz"]["span"] < 0.01
     rows = readings_rows("trend", r)
     assert rows[0][:2] == ["Readings", str(r["points"])] and rows[1][0] == "  over" and rows[1][2] == ""      # one figure a row, the label the same every run
-    assert any(row[0] == "Level, largest jump" for row in rows)
+    assert any(row[0] == "RMS level, largest jump" for row in rows)
     # a reading every two seconds
     s = ST.validate_patch(s, {"trend": {"every": 2}})
     r = TR.analyse(TR.acquire(E.Ctx(qa, s)), s)
@@ -109,7 +109,7 @@ def test_the_channel_not_played_has_no_thd_and_no_drift_in_the_summary():
     assert r["channels"]["R"]["thdn"] is None and r["channels"]["R"]["thd"] is None and r["channels"]["R"]["level"] is not None
     assert all(v is None for v in r["graph"]["R"]["thdn"])
     rows = {row[0]: row for row in readings_rows("trend", r)}
-    assert rows["THD+N, highest"][2] == "—" and rows["Level, first"][2] != "—"
+    assert rows["THD+N, highest"][2] == "—" and rows["RMS level, first"][2] != "—"
     assert " · IN L level " in r["summary"] and " / " not in r["summary"].split(" dB from first")[0]
 
 

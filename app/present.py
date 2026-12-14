@@ -969,7 +969,7 @@ def _analogue(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             lw = leaked(C.get(c) or {}, ("density:1000",))
             if lw and per[c].get("standing") == "measured":
                 per[c].update(standing="limited by the window", why=lw)
-        figures.append(_figure("density:1000", "Noise density at 1 kHz", per, False, 40, stim_id))
+        figures.append(_figure("density:1000", "Noise spectral density at 1 kHz", per, False, 40, stim_id))
     if tone and (res.get("drive") or res.get("loadOhms")):
         per = {}
         for c in "LR":
@@ -1426,7 +1426,7 @@ SECTION_PLAIN = {"X14 jtest": "The J-test", "X15 jitter": "Sidebands and skirts 
                  "Toggle": "Active word length (bit toggle)", "Sublsb": "Sub-LSB tone",
                  "Dither": "Word-length reduction",
                  # (a DSD procedure's and a spectrum's title by what it reads, never its code: since 0.17.1)
-                 "S2 highest": "DSD: the highest usable level", "S3 thdn": "DSD: THD+N", "S4 dynamic range": "DSD: dynamic range",
+                 "S2 highest": "DSD: the maximum input level", "S3 thdn": "DSD: THD+N", "S4 dynamic range": "DSD: dynamic range",
                  "S7 response": "DSD: frequency response", "S8 pairs": "DSD: intermodulation pairs", "Deemphasis": "De-emphasis",
                  "X16 pairs": "Intermodulation pairs", "X26 own noise": "The analyzer's own noise"}
 

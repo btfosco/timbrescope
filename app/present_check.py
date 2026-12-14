@@ -34,9 +34,9 @@ VIEW_ORDER = ("clock", "spectrum", "levels", "clock-s-ns")
 NAMES = {"l1Dbfs": "Maximum input level", "l2V": "Maximum output level", "#fullScale": "Extrapolated full-scale output",
          "clockPpm": "Clock offset", "#drift": "Clock drift over the check", "#sigma": "Clock timing scatter",
          "gainDbVfs": "Gain", "compressionFs": "Compression at full scale", "powerLine": "Mains hum on digital zero",
-         "powerLineReL2": "Mains hum against the full-level output", "#l1sacd": "Highest usable level",
+         "powerLineReL2": "Mains hum re maximum output level", "#l1sacd": "Maximum input level (DSD)",
          "sacdV": "Output at 0 dB SA-CD", "dsdOffsetDb": "DSD-to-PCM offset", "dsdPolarity": "Polarity",
-         "#l2dsd": "Output at the highest usable level"}
+         "#l2dsd": "Maximum output level (DSD)"}
 HOVER = {"l1Dbfs": "The highest level it plays before its distortion or output gives way.",
          "l2V": "Its output voltage at the maximum input level.",
          "#fullScale": "The output a full-scale sine would make, from the gain.",
@@ -51,7 +51,7 @@ HOVER = {"l1Dbfs": "The highest level it plays before its distortion or output g
          "sacdV": "Its output for the DSD reference level, 0 dB SA-CD.",
          "dsdOffsetDb": "Its output at 0 dB SA-CD against its PCM full scale.",
          "dsdPolarity": "Whether a DSD tone comes out the same way up.",
-         "#l2dsd": "Its output at the highest usable DSD level."}
+         "#l2dsd": "Its output at the maximum DSD input level."}
 TOPIC = {"l1Dbfs": "max_input_level", "l2V": "max_input_level", "#fullScale": "dac_full_scale", "clockPpm": "dac_gate",
          "#drift": "dac_gate", "#sigma": "dac_gate", "gainDbVfs": "dac_full_scale", "compressionFs": "dac_full_scale",
          "powerLine": "dac_standing", "powerLineReL2": "dac_standing", "#l1sacd": "db_sacd", "sacdV": "db_sacd",
@@ -210,7 +210,7 @@ def check(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                                     "not known while the maximum input level is not") if not l1_known else "not measured")
         per = {"LR": _dash(why)}
     figs.append(_figure("#l2dsd" if dsd else "l2V", per, not dsd, next(order),
-                        [["At", "the highest usable level" if dsd else "the maximum input level, through the low-pass, RMS"]]))
+                        [["At", "the maximum input level (DSD)" if dsd else "the maximum input level, through the low-pass, RMS"]]))
 
     # the output a full-scale sine makes: from the gain the check read at −20 dBFS, else from L1 and L2, said which
     answers = rec.get("answers") if isinstance(rec.get("answers"), dict) else {}
@@ -928,7 +928,7 @@ def as_played(res: Dict[str, Any]) -> List[Dict[str, Any]]:
     # (what later runs of this DAC and format take from a check: this run's, beside the project's now)
     if PR.is_dsd(res):
         hi = _first(d.get("l1DbSacd"), rec.get("l1DbSacd"))
-        out.append(row("hinow", "device", "Highest usable level, for later runs", T.num(float(hi), "dB SA-CD", signed=True) if _ok(hi) else None,
+        out.append(row("hinow", "device", "Maximum input level (DSD), for later runs", T.num(float(hi), "dB SA-CD", signed=True) if _ok(hi) else None,
                        "not measured by this check: the level sweep reads it"))
     else:
         l1 = _first(d.get("l1Dbfs"), rec.get("l1Dbfs"))

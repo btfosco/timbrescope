@@ -1306,7 +1306,7 @@ def plan_notes(meas: str, s: dict, ps: Sequence[Plan], *, input_bits: Optional[i
 PCM_ON_DOP_WORDS = ('The PCM full-scale tone plays PCM full scale on the same DoP stream, as plain 24-bit PCM words '
                     "without DoP's markers, which a DAC plays as PCM: the DSD-to-PCM offset's reference.")
 NO_PCM_T0_WORDS = ('A test file holds one format, so this run plays no PCM full scale: the DSD-to-PCM offset takes it'
-                   " from the device check's full-level output, or from the maker's full-scale output as the DAC page"
+                   " from the device check's maximum output level, or from the maker's full-scale output as the DAC page"
                    ' gives it.')
 MOD_DITHER_WORDS = ("The modulator's dither is played as each profile was measured: Modulator dither “Off” is not "
                     'applied yet, since the DSD renderer runs every profile with its own dither.')
@@ -1314,7 +1314,7 @@ NO_OFFSET_PARTS_WORDS = ('Whose artefact compares the tone from two profiles; no
                          'played, as the DSD renderer takes no offset on a tone yet.')
 
 
-PROFILE_CHANGE_WORDS = ('The highest usable level is sought up to +3.10 dB SA-CD: the levels from {lo} to {hi} are '
+PROFILE_CHANGE_WORDS = ('The maximum input level (DSD) is sought up to +3.10 dB SA-CD: the levels from {lo} to {hi} are '
                         "played with the {other} profile, above the {chosen} profile's measured highest level.")
 
 

@@ -477,7 +477,7 @@ soon as something changes, or after `timeout` seconds (at most 60) with the same
   nothing under the settings in force, the one list the window reads), the last `dac` run's `checks`, `l1Dbfs`, `l2V`,
   `l1Why` and `l2Why` (why L1 or L2 has no figure, as the DAC check
   recorded it; null where it has one), `gainDbVfs` and `compressionFs` (dB(V/FS) and dB, the left channel's else the right's), `sacdV` (a DSD check's
-  output at 0 dB SA-CD, null until a check gives it), `l1DbSacd` (the highest usable level in dB SA-CD, null until a
+  output at 0 dB SA-CD, null until a check gives it), `l1DbSacd` (the maximum input level (DSD) in dB SA-CD, null until a
   run gives it: the check plays nothing above 0 dB SA-CD, so it comes from the latest DSD level sweep, `tvl`, for the
   device and format in force) with `l1DbSacdRunId` (the run it is from),
   `dsdOffsetDb`, `ppm` and `driftPpmPerS`, and `profiles`: each DSD modulator profile's own figures at `dac.dsdRate`,
@@ -3653,7 +3653,7 @@ reading's: within 45° of 0 or 180) are read from the fundamental's phase agains
 delay taken off; an inverted channel gets an `ok` check saying so, since each channel's period is lined up on its own
 rising edge and the graph doesn't show it. A square's odd harmonics make an inversion and a delay of half a period the
 same wave, so this assumes the device adds no delay of its own past an eighth of a period (`unclear` from there to three
-eighths; a delay near half a period reads `inverted`): the readings' Polarity row, the check and the Level, peak to peak tile say
+eighths; a delay near half a period reads `inverted`): the readings' Polarity row, the check and the Peak-to-peak level card say
 `inverted` with that hedge ("Inverted, or delayed by about half a cycle, 500 µs"). Every period recorded is averaged into one, from the harmonics of the block, so noise and hum not
 locked to the generator drop out. `graph {T, points, stim, stimScale, L, R, edges {rise, fall: {t0Us, dtUs, stim, L, R}}}`: one
 period at 4096 points and each edge at full resolution, the stimulus there scaled to the output by the first channel's gain at the flat tops (`stimScale`, by which the period's `stim` is drawn too). The highest frequency
@@ -3917,8 +3917,8 @@ named with it (`session.ratedLoad`), whatever load a sequence's step has connect
 maximum of 60 W into a 4 Ω step (15.5 V) reads −2.2 dB against the rating's 20 V. The result carries `ratedVolts`
 (the rating's voltage), `ratedVoltsText` ("20 V"), `ratedLoad` (the load a rating in watts or milliwatts is into; null
 for one in volts) and `ratedByVolts` (true where that load isn't the one connected, `loadOhms`): then the summary, the
-readings and the tiles name the voltage ("−2.2 dB against the rated 20 V (50 W into 8 Ω)", "against the rated output's
-voltage (20 V)", "Power bandwidth (3 dB under the rated output's voltage, 20 V)"), since by power the comparison would
+readings and the tiles name the voltage ("−2.2 dB against the rated 20 V (50 W into 8 Ω)", "re rated output's
+voltage (20 V)", "Maximum output re rated 20 V", "Power bandwidth (3 dB under the rated output's voltage, 20 V)"), since by power the comparison would
 differ (60 W is +0.8 dB on 50 W) and the power bandwidth's edge is not half the rated power there.
 
 ### CMRR (`cmrr`)

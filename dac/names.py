@@ -46,7 +46,7 @@ READINGS = {
     "sinad": "SINAD", "snr": "SNR", "enob": "ENOB", "sfdr": "SFDR", "excessNoise": "Excess noise",
     "floor": "Noise floor", "floorDensity": "Noise spectral density", "foldCandidates": "Aliased harmonics",
     "crosstalkFull": "Crosstalk, the whole band", "fullScaleV": "Full-scale output", "smallestSlipNs": "Smallest slip seen",
-    "repeatSpread": "Spread over the repeats", "repeatSd": "Standard deviation over the repeats", "repeatMean": "Mean of the repeats",
+    "repeatSpread": "Repeatability", "repeatSd": "Standard deviation over the repeats", "repeatMean": "Mean of the repeats",
 }
 for _h in range(2, 11):
     READINGS[f"h{_h}"] = f"H{_h}"
@@ -1290,7 +1290,7 @@ REASONS = {
     "no-reference": _r("missing", "no maker's figure", "Rated full-scale output was not given.", "",
                        "Give Rated full-scale output on the DAC page."),
     "no-l2-now": _r("missing", "no level this run", "This run has no full-scale output to hold against earlier runs.",
-                    "This run gives no full-level output to hold against the earlier run's."),
+                    "This run gives no maximum output level to hold against the earlier run's."),
     "no-tone-sent": _r("missing", "no tone sent", "No tone was sent on this channel.", "No tone was sent on this channel."),
     "averaged": _r("missing", "averaged, not split", "Read by averaging its periods, not harmonic by harmonic.",
                    "The signal was read by averaging its periods, not as lines."),

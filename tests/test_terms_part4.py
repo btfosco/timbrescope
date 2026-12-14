@@ -1,0 +1,118 @@
+"""Part 4 of the names (docs/terminology.md, decided by the owner on 13 December 2026, built in 0.26.0): the results and
+words found while part 2 was built (f-1 to f-12) and four names left from part 1 (p-161 to p-164). A renamed result is
+also a limit rule's address (the list's `readings`), a CSV row keeps its key, a person's labels typed for Data logging's
+readings by hand are never renamed, and nothing a run stored is rewritten."""
+from __future__ import annotations
+
+import copy
+import csv
+import gzip
+import io
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from app import present as PR  # noqa: E402
+from app import readings as RD  # noqa: E402
+from app import runpage as RP  # noqa: E402
+from app import terms as TM  # noqa: E402
+
+HERE = Path(__file__).resolve().parent / "fixtures" / "present"
+
+
+def _load(name):
+    return json.load(gzip.open(HERE / name, "rt", encoding="utf-8"))
+
+
+def test_each_row_is_decided_and_built_with_its_former_names():
+    by = {}
+    for e in TM.load()["terms"]:
+        for i in e.get("ids") or []:
+            by.setdefault(i, []).append(e)
+    for i in [f"f-{n}" for n in range(1, 13)] + ["p-161", "p-162", "p-163", "p-164"]:
+        assert by.get(i), i
+        for e in by[i]:
+            assert e["status"] in ("decided", "kept") and e.get("built", True), (i, e["name"])
+    names = {e["name"]: e for e in TM.load()["terms"]}
+    for new, old in (("Mains hum re maximum output level", "Mains hum against the full-level output"),
+                     ("Maximum input level (DSD)", "Highest usable level"), ("Maximum output level (DSD)", "Output at the highest usable level"),
+                     ("Frequency response flatness", "Response, largest departure from 997 Hz"), ("Noise spectral density", "Noise density"),
+                     ("RMS level, mean", "Level, mean"), ("Level (equivalent sine)", "Level, peak as a sine"),
+                     ("Peak-to-peak level", "Level, peak to peak"), ("Lower ±1 dB point", "±1 dB, low end"),
+                     ("Repeatability", "Spread over the repeats"), ("Maximum output re rated output", "Maximum output against the rated output"),
+                     ("THD, THD+N and SNR", "Distortion of what came back"), ("Not judged", "Not graded"),
+                     ("Sequence editor", "Sequence creator")):
+        assert old in names[new]["was"], (new, old)
+    assert names["Output 3 dB over the maximum input level"]["status"] == "kept"
+
+
+@pytest.mark.parametrize("meas,old,new", [
+    ("trend", "Level, first", "RMS level, first"), ("trend", "Level, span", "RMS level, span"),
+    ("trend", "Level, largest jump", "RMS level, largest jump"), ("imd", "Level, peak as a sine", "Level (equivalent sine)"),
+    ("wave", "Level, peak to peak", "Peak-to-peak level"), ("fr", "±1 dB, low", "Lower ±1 dB point"),
+    ("fr", "±1 dB, high", "Upper ±1 dB point"), ("thd", "Noise density at 1 kHz, tone on", "Noise spectral density at 1 kHz, tone on"),
+    ("gen", "Noise density at 1 kHz, tone on", "Noise spectral density at 1 kHz, tone on")])
+def test_a_limit_rule_kept_under_the_former_row_name_reads_today_s_row_and_the_csv_keeps_the_key(meas, old, new):
+    assert TM.reading_now(meas, old) == new and TM.reading_was(meas, new) == old
+    assert TM.reading_now("zout", old) == old                    # (by its measurement only)
+
+
+def test_the_renamed_rows_stand_in_the_tables_of_kept_runs():
+    """The rows 0.25.0 named so, in the kept runs that hold them, read today's names; tests/test_terms.py holds every row
+    main gave each kept run against today's table through the list."""
+    want = {"words_wa_trend.json.gz": ("trend", "RMS level, first"), "words_wa_imd.json.gz": ("imd", "Level (equivalent sine)"),
+            "words_wa_wave.json.gz": ("wave", "Peak-to-peak level"), "words_wa_fr.json.gz": ("fr", "Lower ±1 dB point")}
+    for f, (m, name) in want.items():
+        r = _load(f)
+        names = [row[0] for row in RD.readings_rows(m, r["results"], (r.get("settings") or {}).get(m))]
+        assert name in names, (f, names[:20])
+        assert not any(n.startswith(("Level, peak", "±1 dB,", "Level, first")) for n in names), (f, names)
+
+
+LABELS = ["Level, mean", "Level, peak to peak", "±1 dB, low end", "Not graded", "Spread over the repeats"]
+
+
+def _by_hand():
+    r = _load("pages_ax_trend_hand.json.gz")
+    res = copy.deepcopy(r["results"])
+    h = res["hand"]
+    old = list(h["labels"])
+    h["labels"] = LABELS[:len(old)]
+    h["what"] = "Level, first to last"
+    h["numeric"] = False
+    for row in h.get("rows") or []:
+        if row.get("label") in old:
+            row["label"] = LABELS[old.index(row["label"])]
+    return r, res
+
+
+def test_labels_typed_for_readings_by_hand_are_never_renamed(tmp_path):
+    """Data logging by hand: the label typed for each reading, and what was varied, are a person's words (app.present
+    own_words): a former name typed as one stays letter for letter in the presentation, the report's page and the CSV,
+    beside the statistics that are now RMS level's."""
+    r, res = _by_hand()
+    got = {"results": res, "verdict": r.get("verdict"), "runId": "r0001", "settings": r.get("settings"), "appVersion": r.get("appVersion")}
+    pres = PR.present("trend", got)
+    text = json.dumps(pres, ensure_ascii=False)
+    n = len(res["hand"]["labels"])
+    for lab in LABELS[:n]:
+        assert json.dumps(lab, ensure_ascii=False)[1:-1] in text, lab
+    assert "RMS level, mean" in [f["name"] for f in pres["figures"]]
+    assert "level, first to last" in text                         # (what was varied, as typed, in the level's detail)
+    for lab, now in (("Level, mean", "RMS level, mean"), ("Level, peak to peak", "Peak-to-peak level"), ("±1 dB, low end", "Lower ±1 dB point"),
+                     ("Not graded", "Not judged")):
+        if lab in LABELS[:n]:
+            table = json.dumps(pres.get("tables"), ensure_ascii=False)
+            assert lab in table and now not in table, (lab, now)
+    pg = RP.Page("trend", dict(r, results=res), pres)
+    assert pg is not None
+    f = tmp_path / "hand.csv"
+    RD.write_csv(f, "trend", dict(r, results=res))
+    cells = [c for row in csv.reader(io.StringIO(f.read_text(encoding="utf-8"))) for c in row]
+    for lab in LABELS[:n]:
+        assert lab in cells or any(c.startswith(lab) or lab in c for c in cells), lab
+    assert not any(c in ("Peak-to-peak level", "Lower ±1 dB point") for c in cells)

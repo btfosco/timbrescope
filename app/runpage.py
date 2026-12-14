@@ -473,7 +473,7 @@ class Page:
     # the run read is lost from the report or the CSV (a figure's own rows are its figure's, never said twice)
     _FIGURED = {"RMS level", "Gain", "THD", "THD+N", "SNR", "SINAD", "ENOB", "Polarity", "Crest factor", "Wideband RMS",
                 "Noise alone", "THD+N as a level", "THD+N is made of: distortion", "The input clipped"}
-    _FIGURED_LEAD = ("Output power", "Noise density at", "Gain matching", "Crosstalk", "THD, even", "THD, odd", "THD, H",
+    _FIGURED_LEAD = ("Output power", "Noise spectral density at", "Gain matching", "Crosstalk", "THD, even", "THD, odd", "THD, H",
                      "Peaks, positive over negative", "in ")
 
     def rest_table(self) -> Optional[Dict[str, Any]]:

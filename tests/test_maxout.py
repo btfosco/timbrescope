@@ -302,7 +302,7 @@ def test_the_rated_margin_is_given_only_for_a_maximum_found():
     raw, r, s = go_session(amp(dut_clip_v=None), {"rated": 50, "ratedUnit": "W"})
     L = r["channels"]["L"]
     assert not L["reached"] and L["bound"] == "ge" and "againstRatedDb" not in L
-    assert not any(row[0].strip() == "against the rated output" for row in readings_rows("maxout", r))
+    assert not any(row[0].strip() == "re rated output" for row in readings_rows("maxout", r))
     raw, r, s = go_session(amp(), {"rated": 1, "ratedUnit": "W"})        # one that clips: reached, so a margin
     assert r["channels"]["L"]["reached"] and r["channels"]["L"]["againstRatedDb"] is not None
 
@@ -900,14 +900,14 @@ def test_a_rating_into_another_load_is_compared_by_its_voltage_and_named(connect
         assert r["ratedVolts"] == pytest.approx(20.0) and r["ratedLoad"] == 8.0
         if connected == 4.0:
             assert r["ratedByVolts"] and "dB against the rated 20 V (50 W into 8 Ω)" in r["summary"], r["summary"]
-            assert "  against the rated output's voltage (20 V)" in names, names
+            assert "  re rated output's voltage (20 V)" in names, names
             assert not any("half the rated power" in n for n in names) and "half the rated power" not in r["summary"]
             if mode == "Across frequency":
                 assert "Power bandwidth (3 dB under the rated output's voltage, 20 V), low" in names, names
                 assert "power bandwidth" not in r["summary"] or "(−3 dB against the rated 20 V)" in r["summary"], r["summary"]
         else:
             assert not r["ratedByVolts"] and re.search(r"dB against rated( ·|$)", r["summary"]), r["summary"]
-            assert "  against the rated output" in names and "20 V" not in r["summary"]
+            assert "  re rated output" in names and "20 V" not in r["summary"]
             if mode == "Across frequency":
                 assert "Power bandwidth (half the rated power), low" in names, names
 

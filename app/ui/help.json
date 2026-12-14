@@ -1104,7 +1104,7 @@
   },
   "wave_level": {
    "hover": "How large the square or triangle is, peak to peak.",
-   "title": "Level, peak to peak",
+   "title": "Peak-to-peak level",
    "paras": [
     "Square and triangle levels are peak to peak, as on a scope: the level read is the output period’s own peak to peak, overshoot and sag included. A square’s gain beside it is that of the step between its flat tops at their middles, so neither overshoot nor tilt counts in it. The ceiling is a peak: 0 dBV is 1.414 V peak, so 2.83 V peak to peak at the device at most for a level typed here. Set by DUT output voltage, a sine probe reads the device’s gain first, as for the other measurements, and the generator is set to give the peak to peak typed at that gain; it may then go as high as the project’s ceiling. A square’s step between its flat tops comes near the figure typed, and its overshoot and sag come on top: through a low corner near the square’s frequency, the peak to peak read stands well above it.",
     "The inputs take 40 V peak; a square’s overshoot is a share of the whole step, so the flat top is held to 25 V peak at the inputs (60 % of overshoot budgeted), whatever sets the level. For a high-level ringing test into a capacitive load, put a divider before the inputs and give its gain under Probe / preamp gain, on the Signal path page."
@@ -1342,8 +1342,8 @@
    ]
   },
   "imd_level": {
-   "hover": "How loud the two tones are together, peak as a sine.",
-   "title": "Level, peak as a sine",
+   "hover": "How loud the two tones are together, as the sine with the same peak.",
+   "title": "Level (equivalent sine)",
    "paras": [
     "The two tones together peak where a sine of this level would: SMPTE at 0 dBV puts 0.8 × 1.41 V on the 60 Hz tone and 0.2 × 1.41 V on the 7 kHz one. Set at the output, watts and volts mean the same peak: the sine power with that peak. What the tones put into the load is less: a 1:1 pair half that power, SMPTE’s 4:1 pair 0.68 of it, a multitone far less (DIM’s square a little more); a load’s rating is held to that, and the analyzer’s inputs to the peak. The card reads the output’s own peak: for two tones the sum of their measured amplitudes; for a multitone, NPR’s noise and DIM’s square and sine, the signal rebuilt from the recorded block, since a device’s phase and response change a composite’s crest factor (0.8 dB through a one-pole all-pass at 1 kHz). The crest factor beside it is the one played."
    ]
@@ -1458,7 +1458,7 @@
   },
   "noise_density": {
    "hover": "Show the spectrum as noise per root hertz.",
-   "title": "Noise density",
+   "title": "Noise spectral density",
    "paras": [
     "How much noise there is in each hertz of bandwidth, in nanovolts per root hertz: the figure op-amp and valve datasheets give. A whole band’s noise grows with its width; its density doesn’t. At 1 kHz one QA403’s input read about 10 nV/√Hz on its 0 dBV range.",
     "Read at 100 Hz, 1 kHz and 10 kHz as the median over a third of an octave, with every mains line’s and harmonic’s skirt left out as far as it stands over the noise floor around (a strong line’s skirt lifted the 100 Hz figure before, and a tone between the bins, or through Kaiser 14’s sidelobes, its own third octave); with too few clean bins left the figure reads as a dash. A stray tone doesn’t lift a median. Type the device’s gain as DUT gain (input-referred) under Display and the 1 kHz figure is referred to the device’s input as well, where the typed gain holds (a stage’s gain at 100 Hz or 10 kHz may differ): a phono or line stage’s equivalent input noise. A 12AX7 stage runs about 10 to 20 nV/√Hz there, a quiet resistor of 1 kΩ 4 nV/√Hz. A median of a few bins scatters: at 1 kHz one spectrum at FFT 8192 is known to about ±30 % (95 % of runs), at 32k with 8 averages to about ±5 %, and 100 Hz, where a third of an octave holds fewer bins, scatters more. So each figure is printed no finer than it is known, rounded to the smallest power of ten at least a tenth of that spread (140 rather than 141.7 for ±40; 142 for ±6): a larger FFT and more averages give a finer figure.",
@@ -2739,7 +2739,7 @@
      "Silence as AES17-2020 has it: dither alone, not all-zero codes, which many DACs mute on."
     ],
     [
-     "Maximum input level, full-level output",
+     "Maximum input level, maximum output level",
      "The DAC’s maximum input level (in dBFS; full scale for most DACs) and its output there (in volts). The standard calls them L1 and L2."
     ]
    ]
@@ -3633,8 +3633,8 @@
    "title": "Maximum input level and maximum output level",
    "paras": [
     "The maximum input level is AES17-2020’s (the standard calls it L1): a 997 Hz tone is raised until THD+N reaches −40 dB, or until the output falls 0.3 dB short of following the level. A DAC that reaches neither by full scale has full scale as its maximum input level: for a digital-to-analogue converter the standard measures the output for a full-scale input (its note on units). The standard’s test levels are set against it: 20 dB under it for the response and crosstalk, 60 dB under for the dynamic range, and so on.",
-    "The maximum output level (the standard calls it L2; the page’s words also say the full-level output) is the output at the maximum input level, in volts with dBV and dBu beside: the reference for the dynamic range and for analogue readings in dB against full scale.",
-    "The gain in dB(V/FS) comes from a tone at −20 dBFS, scaled up 20 dB; the full-level output less that figure is the compression at full scale, printed. The two agree unless the DAC is non-linear at full scale.",
+    "The maximum output level (the standard calls it L2) is the output at the maximum input level, in volts with dBV and dBu beside: the reference for the dynamic range and for analogue readings in dB against full scale.",
+    "The gain in dB(V/FS) comes from a tone at −20 dBFS, scaled up 20 dB; the maximum output level less that figure is the compression at full scale, printed. The two agree unless the DAC is non-linear at full scale.",
     "The DAC page finds both, and later runs use them. Where the maximum input level was only a bound (not reached), later levels are set against full scale and say so. A DAC with a volume control is measured as its output control setting says (a fixed line mode, or at maximum), and the result prints that as the setting."
    ]
   },
@@ -3692,7 +3692,7 @@
   "recipe_dac_dsd": {
    "title": "DAC: DSD",
    "paras": [
-    "The DSD measurements, at each DSD rate in the DAC page’s Formats: the output at 0 dB SA-CD and the offset against PCM full scale; THD+N and harmonics at 0, −20 and −60 dB SA-CD and against frequency; the dynamic range and idle noise, with the modulator fed zero and the silence pattern reported apart (a DAC may mute on the pattern); the noise above the audio band; the DAC’s filter, from the modulator’s own noise; the response; the level sweep, with the highest usable level and low-level tones against level; the same tone from two modulator profiles compared, to tell the stream’s artefacts from the DAC’s, with the low-level tones again; the two tone pairs; polarity (a one should give a rising voltage). Not yet in the set: a tone on a small DC offset, the other half of telling those artefacts apart (this program cannot yet make a DSD tone on an offset).",
+    "The DSD measurements, at each DSD rate in the DAC page’s Formats: the output at 0 dB SA-CD and the offset against PCM full scale; THD+N and harmonics at 0, −20 and −60 dB SA-CD and against frequency; the dynamic range and idle noise, with the modulator fed zero and the silence pattern reported apart (a DAC may mute on the pattern); the noise above the audio band; the DAC’s filter, from the modulator’s own noise; the response; the level sweep, with the maximum input level (DSD) and low-level tones against level; the same tone from two modulator profiles compared, to tell the stream’s artefacts from the DAC’s, with the low-level tones again; the two tone pairs; polarity (a one should give a rising voltage). Not yet in the set: a tone on a small DC offset, the other half of telling those artefacts apart (this program cannot yet make a DSD tone on an offset).",
     "Every figure stands beside the stream’s own as sent: one within 9.54 dB of it is limited by the test signal. AES17-2020 defines nothing for DSD, so a figure made by its method is named “by the method of AES17-2020”, with the clause and 0 dB SA-CD as reference. Without a low-pass filter ahead of the analyzer to compare against, each result says that the analyzer’s own reaction to the DAC’s ultrasonic noise is not ruled out. DSD reaches the DAC as DoP."
    ]
   },
@@ -4114,7 +4114,7 @@
    ]
   },
   "card_noise_density": {
-   "title": "Noise & hum: Noise density",
+   "title": "Noise & hum: Noise spectral density",
    "paras": [
     "The noise in one hertz at this frequency, in nV/√Hz, given no finer than it is known from the blocks read. With an external gain typed it is referred to the device's input."
    ]
@@ -4180,7 +4180,7 @@
    ]
   },
   "card_imd_level": {
-   "title": "IMD: Level, peak as a sine",
+   "title": "IMD: Level (equivalent sine)",
    "paras": [
     "The output level given as the sine with the same peak, in watts into the load the run named or else in dBV. A two-tone or multitone signal is set by its peak."
    ]
@@ -4624,7 +4624,7 @@
    ]
   },
   "card_gen_dist": {
-   "title": "Signal generator: Distortion of what came back",
+   "title": "Signal generator: THD, THD+N and SNR",
    "paras": [
     "Read as Level & distortion reads a tone, against its fundamental: THD, THD+N and SNR. A signal that is not one steady tone (a burst, two tones, noise) leaves them blank, as they would mean nothing."
    ]
@@ -4807,7 +4807,7 @@
    ]
   },
   "card_fr_flat": {
-   "title": "Frequency response: Response, lowest and highest",
+   "title": "Frequency response: Frequency response flatness",
    "paras": [
     "How far the gain moves from its value at the reference frequency, lowest and highest, over the part of 20 Hz to 20 kHz the run covers, on the curve as drawn. The flatness is the one of the two further from it, signed, and is what a limit set on it grades."
    ]

@@ -608,6 +608,21 @@
    "file": "README.md",
    "text": "## When something misbehaves",
    "reason": "a section of the README on what to do, not the Analyzer page's Diagnostic archive"
+  },
+  {
+   "file": "dac/meas/dsd.py",
+   "text": "Highest usable level",
+   "reason": "the DSD level sweep's own label, kept with every run as it was made; shown as Maximum input level (DSD) (app.terms.shown_label)"
+  },
+  {
+   "file": "dac/meas/spectra.py",
+   "text": "Noise density, ",
+   "reason": "a converter's spectrum label, kept with every run as it was made; shown as Noise spectral density (app.terms.shown_label)"
+  },
+  {
+   "file": "app/present_sweeps.py",
+   "text": "Level, first tone",
+   "reason": "a stepped sweep's fundamental at its first tone, not Data logging's RMS level; a name not yet decided (part 4's found names)"
   }
  ],
  "terms": [
@@ -16770,12 +16785,14 @@
    "hint": "The DAC's analogue output at the maximum input level.",
    "basis": "confirmed: AES17-2020 clause 6.2.6 (title)",
    "was": [
-    "Output at the maximum usable level"
+    "Output at the maximum usable level",
+    "the full-level output"
    ],
    "status": "decided",
    "built": true,
    "ids": [
-    "r114"
+    "r114",
+    "f-1"
    ],
    "codes": [
     "dac.l2V"
@@ -16926,15 +16943,19 @@
    "hint": "The largest departure from the gain at the reference frequency.",
    "basis": "plain engineering wording: APx shows a \"Deviation\" result",
    "was": [
-    "Largest departure from 1 kHz"
+    "Largest departure from 1 kHz",
+    "Response, largest departure from 997 Hz",
+    "Response, lowest and highest"
    ],
    "status": "decided",
    "built": true,
    "ids": [
-    "r121"
+    "r121",
+    "f-3"
    ],
    "codes": [
-    "fr.departure"
+    "fr.departure",
+    "tvf.responseDeparture"
    ]
   },
   {
@@ -17046,16 +17067,35 @@
    "hint": "The noise floor per root hertz.",
    "basis": "close to the industry's wording: APx \"Noise Density Spectrum\"; UPV \"Noise Density\"",
    "was": [
-    "Spectrum floor as a density"
+    "Spectrum floor as a density",
+    "Noise density"
    ],
    "status": "decided",
    "built": true,
    "ids": [
-    "r127"
+    "r127",
+    "f-4"
    ],
    "codes": [
-    "dac.floorDensity"
-   ]
+    "dac.floorDensity",
+    "thd.density:1000",
+    "gen.density:1000",
+    "noise.density:{f}"
+   ],
+   "readings": {
+    "thd": [
+     [
+      "Noise density at 1 kHz, tone on",
+      "Noise spectral density at 1 kHz, tone on"
+     ]
+    ],
+    "gen": [
+     [
+      "Noise density at 1 kHz, tone on",
+      "Noise spectral density at 1 kHz, tone on"
+     ]
+    ]
+   }
   },
   {
    "name": "Spurs",
@@ -18865,7 +18905,7 @@
     "Highest usable level"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "f-2"
    ],
@@ -19111,7 +19151,7 @@
     "Mains hum, against the full-level output"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "f-1"
    ],
@@ -19153,7 +19193,7 @@
     "Maximum output against the rated output"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "f-10"
    ],
@@ -19183,20 +19223,6 @@
    "was": [],
    "where": [
     "the presentation of wf, result line2"
-   ]
-  },
-  {
-   "name": "Noise density",
-   "kind": "result",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "the presentation of thd, result floorDensity:-1",
-    "the presentation of thd, result floorDensity:-60",
-    "the presentation of thd, result floorDensity:-90"
    ]
   },
   {
@@ -21634,7 +21660,7 @@
     "Output at the highest usable level"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "f-2"
    ],
@@ -21853,18 +21879,6 @@
    ]
   },
   {
-   "name": "Response, largest departure from 997 Hz",
-   "kind": "result",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "the presentation of tvf, result responseDeparture"
-   ]
-  },
-  {
    "name": "Rise time, 10 to 90 %",
    "kind": "result",
    "status": "not yet decided",
@@ -21969,7 +21983,7 @@
     "Spread over the repeats"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "f-9"
    ],
@@ -22485,7 +22499,7 @@
     "±1 dB, high"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "f-8"
    ],
@@ -22511,7 +22525,7 @@
     "±1 dB, low"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "f-8"
    ],
@@ -22763,7 +22777,7 @@
     "Level, first to last"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "f-5"
    ],
@@ -22780,7 +22794,7 @@
     "Level, first"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "f-5"
    ],
@@ -22805,7 +22819,7 @@
     "Level, highest less lowest"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "f-5"
    ],
@@ -22830,7 +22844,7 @@
     "Level, highest"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "f-5"
    ],
@@ -22855,7 +22869,7 @@
     "Level, largest jump"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "f-5"
    ],
@@ -22880,7 +22894,7 @@
     "Level, last"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "f-5"
    ],
@@ -22905,7 +22919,7 @@
     "Level, lowest to highest"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "f-5"
    ],
@@ -22922,7 +22936,7 @@
     "Level, lowest"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "f-5"
    ],
@@ -22947,7 +22961,7 @@
     "Level, mean"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "f-5"
    ],
@@ -22964,7 +22978,7 @@
     "Level, peak as a sine"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "f-6"
    ],
@@ -22989,7 +23003,7 @@
     "Level, peak to peak"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "f-7"
    ],
@@ -23014,7 +23028,7 @@
     "Level, standard deviation"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "f-5"
    ],
@@ -23217,7 +23231,7 @@
     "Out-of-band noise, against the full-level output"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "f-1"
    ],
@@ -23234,7 +23248,7 @@
     "Distortion of what came back"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "f-12"
    ],

@@ -2059,11 +2059,11 @@
   };
   // an axis in a unit with a step spans a few steps at least, so no two ticks print alike (a flat response at 1e-6 dB)
   const leastSpan = (unit) => { const st = QA.dacStepFor(unit); return st === null ? 1e-9 : 6 * st; };
-  // an axis in words: a level against L1 or L2 as what those are (the maximum input level, the full-level output)
+  // an axis in words: a level against L1 or L2 as what those are (the maximum input level, the maximum output level)
   const axisWords = (a, unit) => {
     let l = String((a && a.label) || ''), u = String((a && a.unit) || unit || '');
     if (/ re L1$/.test(u)) { l = l.replace(/ re L1$/, '') + ' from the maximum input level'; u = 'dB'; }
-    if (/ re L2$/.test(u)) { l = l.replace(/ re L2$/, '') + ' from full-level output'; u = 'dB'; }
+    if (/ re L2$/.test(u)) { l = l.replace(/ re L2$/, '') + ' from the maximum output level'; u = 'dB'; }
     return l && u && l !== u ? l + ' (' + u + ')' : l || u;
   };
   // A DAC's crosstalk series is the channel that heard it, the undriven one (dac.meas.aes17: "Crosstalk into L" is R

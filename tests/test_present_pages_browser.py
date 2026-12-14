@@ -108,7 +108,7 @@ def test_every_reading_is_a_table_per_kind_of_column_and_no_name_is_said_twice(b
            if isinstance(x, dict)][0]
     lr = next(t for t in got["tables"] if t["heads"][1:3] == ["L", "R"])
     way = next(t for t in got["tables"] if t["heads"][1:3] == ["L→R", "R→L"])
-    level = next(r for r in lr["rows"] if r[0].startswith("Level, peak as a sine"))
+    level = next(r for r in lr["rows"] if r[0].startswith("Level (equivalent sine)"))
     assert "—" not in level[1:3] and level[1] != level[2], level
     assert [r[0] for r in way["rows"]] == ["Crosstalk, worst tone"] and all(r[0] != "Crosstalk, worst tone" for r in lr["rows"])
     assert got["figs"], "a figure parted from its unit"

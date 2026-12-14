@@ -270,7 +270,7 @@ def _wave(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             return dash("no reading")
         t, u = _v(float(x["vpp"]))
         return PR.cell(float(x["vpp"]), t, u, "volts", standing="measured")
-    figs.append(_fig("vpp", "Level, peak to peak", per(vpp), False, 11, detail=level_d))
+    figs.append(_fig("vpp", "Peak-to-peak level", per(vpp), False, 11, detail=level_d))
     figs.append(_fig("gain", "Gain against the stimulus", per(num("gainDb", 2, "dB", signed=True)), False, 12,
                      detail=[["Of", "the step between the flat tops" if sq else "the peak to peak"]]))
     if any((C.get(c) or {}).get("polarity") for c in "LR"):
@@ -414,7 +414,7 @@ def _maxout(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                      detail=[["What", "the generator's level at the device's input that gave the maximum: its sensitivity"],
                              ["Searched for", f"{tgt}, {_hz(res.get('freq'))}"]]))
     if any(_ok((C.get(c) or {}).get("againstRatedDb")) for c in "LR"):
-        figs.append(_fig("rated", "Maximum output against " + ("the rated " + rated_v if rated_v else "the rated output"),
+        figs.append(_fig("rated", "Maximum output re " + ("rated " + rated_v if rated_v else "rated output"),
                          per(lambda x, c: PR.cell(float(x["againstRatedDb"]), _sg(x["againstRatedDb"], 1), "dB", "db", standing="measured")
                              if _ok(x.get("againstRatedDb")) else dash("only for a maximum found" if not x.get("reached") else "no reading")),
                          False, 12, detail=[["Rated", "as the Project page states it" + (f": its voltage, {rated_v}, as the load differs" if rated_v else "")]]))
@@ -1415,7 +1415,7 @@ CARD_TOPICS = {
     "card_gen_level": ("RMS level", "The level of what came back from the generator's signal: the RMS of everything in "
                        "the band, in the page's units. Beside it are the wideband level, its crest factor and the peaks; where "
                        "the signal is not one tone, its strongest line is a level of its own."),
-    "card_gen_dist": ("Distortion of what came back", "Read as Level & distortion reads a tone, against its fundamental: "
+    "card_gen_dist": ("THD, THD+N and SNR", "Read as Level & distortion reads a tone, against its fundamental: "
                       "THD, THD+N and SNR. A signal that is not one steady tone (a burst, two tones, noise) leaves them "
                       "blank, as they would mean nothing."),
     "card_gen_recovery": ("Recovery from a burst", "A burst with a quieter tone between: how soon the device is back within the "

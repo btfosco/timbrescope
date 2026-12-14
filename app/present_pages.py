@@ -395,7 +395,7 @@ def _noise(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                               alt=(f"{PR._density(float(outv), (dn.get('atHw') or {}).get(k))} nV/√Hz at the output" if _ok(inp) and _ok(outv) else ""))
                       if _ok(v) else dash("no reading"))
             _leaked(per[c], (C.get(c) or {}), f"density:{k}")
-        figs.append(_fig(f"density:{k}", f"Noise density at {_hz(float(k))}" + (", input-referred" if k == "1000" and eg else ""), per, card, 7 + i * 0.1,
+        figs.append(_fig(f"density:{k}", f"Noise spectral density at {_hz(float(k))}" + (", input-referred" if k == "1000" and eg else ""), per, card, 7 + i * 0.1,
                          detail=[["Referred to", f"the device's input: the output's, less the {_db(eg, 1, signed=True)} external gain" if eg and k == "1000" else
                                   "the analyzer's inputs" + ("" if eg else ": type the device's gain in External gain, under Display, for its input noise")]]))
     if res.get("weighting") != "C" or res.get("weightingUser") is True:
@@ -633,7 +633,7 @@ def _imd(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
 
     def lv_alt(x):
         return f"RMS {_m(x['rms'], 1)} dBV" if _ok(x.get("rms")) and std in ("Multitone", "NPR") else ""
-    level_fig = _fig("level", "Level, peak as a sine", per(lambda x, c: (
+    level_fig = _fig("level", "Level (equivalent sine)", per(lambda x, c: (
         PR.cell(float(x["watts"]), T.num(float(x["watts"]), "W"), "", "watts", standing="measured", alt=lv_alt(x) or _db(x.get("level"), 2, unit="dBV"))
         if _ok(x.get("watts")) else PR.cell(float(x["level"]), _m(x["level"], 2), "dBV", "level", standing="measured",
                                             alt=lv_alt(x) or _volts(float(x["level"]))) if _ok(x.get("level")) else dash("no reading"))),
@@ -1021,7 +1021,7 @@ def clock(sec: Any) -> str:
     return f"{s // 3600}:{s % 3600 // 60:02d}:{s % 60:02d}" if s >= 3600 else f"{s // 60}:{s % 60:02d}"
 
 
-TREND_Q = (("level", "Level", "dBV", 3), ("thdn", "THD+N", "dB", 1), ("hz", "Frequency", "Hz", 3), ("dc", "DC", "mV", 3))
+TREND_Q = (("level", "RMS level", "dBV", 3), ("thdn", "THD+N", "dB", 1), ("hz", "Frequency", "Hz", 3), ("dc", "DC", "mV", 3))
 
 
 def _trend(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
@@ -1067,18 +1067,18 @@ def _trend(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                  ["Weighting", weight_words(res)]] + ([["Against", what[:1].lower() + what[1:]]] if hand and what else [])
     if hand:
         # (by hand: the level's range over the readings, as the tile gave it; each reading's label is its own)
-        figs.append(_fig("levelRange", "Level, lowest to highest", per(lv, lambda x, c: PR.cell(float(x["min"]), f"{_m(x['min'], 2)} to {_m(x['max'], 2)}", "dBV", "level",
+        figs.append(_fig("levelRange", "RMS level, lowest to highest", per(lv, lambda x, c: PR.cell(float(x["min"]), f"{_m(x['min'], 2)} to {_m(x['max'], 2)}", "dBV", "level",
                                                                                          standing="between", interval=[float(x["min"]), float(x["max"])],
                                                                                          why=f"span {_m(x['span'], 2)} dB" if _ok(x.get("span")) else "")
                                                                    if _ok(x.get("min")) and _ok(x.get("max")) else dash("no reading")),
                          True, 1, table="readings", detail=lv_detail))
-    figs.append(_fig("levelDrift", "Level, first to last", per(lv, lambda x, c: PR.cell(float(x["drift"]), _sg(x["drift"], 3), "dB", "db", standing="measured",
+    figs.append(_fig("levelDrift", "RMS level, first to last", per(lv, lambda x, c: PR.cell(float(x["drift"]), _sg(x["drift"], 3), "dB", "db", standing="measured",
                                                                                      where=f"{_m(x['first'], 2)} to {_m(x['last'], 2)} dBV") if _ok(x.get("drift")) else dash("no reading")),
                      not hand, 1 if not hand else 18, table="readings", rows=[0, len(said) - 1] if said else [], detail=lv_detail))
-    figs.append(_fig("levelSpan", "Level, highest less lowest", per(lv, lambda x, c: PR.cell(float(x["span"]), _m(x["span"], 3), "dB", "db", standing="measured")
+    figs.append(_fig("levelSpan", "RMS level, highest less lowest", per(lv, lambda x, c: PR.cell(float(x["span"]), _m(x["span"], 3), "dB", "db", standing="measured")
                                                                      if _ok(x.get("span")) else dash("no reading")), not hand, 2,
                      table="readings", rows=[i for c in "LR" if st(c, lv) for i in (at_row(st(c, lv).get("minAt")), at_row(st(c, lv).get("maxAt"))) if i is not None]))
-    figs.append(_fig("levelJump", "Level, largest jump", per(lv, lambda x, c: PR.cell(float(x["step"]), _m(x["step"], 3), "dB", "db", standing="measured",
+    figs.append(_fig("levelJump", "RMS level, largest jump", per(lv, lambda x, c: PR.cell(float(x["step"]), _m(x["step"], 3), "dB", "db", standing="measured",
                                                                                                     where="at " + when(x.get("stepAt")))
                                                                              if _ok(x.get("step")) else dash("no reading")), False, 19.5,
                      table="readings", rows=[i for c in "LR" if st(c, lv) for i in [at_row(st(c, lv).get("stepAt"))] if i is not None]))
@@ -1206,7 +1206,7 @@ DAC_NAMES = {
     "idleNoise": "Idle channel noise", "powerLine": "Mains hum, every line", "idleNoiseZeroCodes": "Idle noise on all-zero codes",
     "zeroCodesBetter": "All-zero codes against the −60 dBFS tone's noise", "ownNoise:zero": "The DAC's own noise, at digital zero",
     "ownNoise:t60": "The DAC's own noise, with the −60 dBFS tone", "ownNoiseModulation": "The DAC's own noise, with a tone against idle",
-    "powerLineReL2": "Mains hum, against the full-level output", "diffFreq": "Difference-frequency distortion, 18 and 20 kHz",
+    "powerLineReL2": "Mains hum re maximum output level", "diffFreq": "Difference-frequency distortion, 18 and 20 kHz",
     "modDist": "Modulation distortion, 41 Hz and 7.993 kHz", "multitoneResidue": "Multitone TD+N", "multitoneGapWorst": "Multitone, the worst gap",
     "modDistAnalyzer": "Modulation distortion, the analyzer's own", "phaseLinearity": "Deviation from linear phase, largest",
     "groupDelayVariation": "Group delay, its spread", "notchDepth": "Notched noise, the notch's depth",
@@ -1214,7 +1214,7 @@ DAC_NAMES = {
     "clockSigma": "Clock timing scatter", "clockDrift": "Clock drift within a record",
     "sigModNoise": "Signal modulation noise, the loudest band", "noiseModLow": "Low-level noise modulation, the largest change",
     "noiseModLowExpected": "Steady noise, the change it shows alone",
-    "oobNoise": "Out-of-band noise, digital zero", "oobNoiseReL2": "Out-of-band noise, against the full-level output",
+    "oobNoise": "Out-of-band noise, digital zero", "oobNoiseReL2": "Out-of-band noise re maximum output level",
     "images": "Image products, the worst tone", "wideImage": "Largest image above the band",
     "wideHarmonic": "Largest harmonic above the band", "wideResidual": "Everything but the tone, to the reach",
     "stopAtten:1": "Stop-band attenuation, the least", "passEdge": "Pass-band edge", "overloadLevel": "Output 3 dB over the maximum input level",
@@ -2417,7 +2417,7 @@ DAC_HELP = {"idleNoise": ("dac_standing", "Digital zero played as dither: the DA
             "idleNoiseZeroCodes": ("dac_standing", "The same reading on codes of exactly zero."),
             "zeroCodesBetter": ("dac_standing", "Zero codes against a tone's noise: a DAC that mutes reads lower."),
             "ownNoiseModulation": ("dac_standing", "How the DAC's own noise moves when a tone plays."),
-            "powerLineReL2": ("dac_standing", "The mains lines against the full-level output."),
+            "powerLineReL2": ("dac_standing", "The mains lines against the maximum output level."),
             "diffFreq": ("dac_standing", "Bands at 2, 16 and 22 kHz, against the 18 kHz band."),
             "modDist": ("dac_standing", "Bands at the two sidebands, against the 7.993 kHz band."),
             "pairProducts": ("dac_standing", "Every product of this pair over the noise, summed."),
@@ -2437,7 +2437,7 @@ DAC_HELP = {"idleNoise": ("dac_standing", "Digital zero played as dither: the DA
             "noiseModLow": ("dac_standing", "How far the noise moves as a low tone steps down."),
             "noiseModLowExpected": ("dac_standing", "The movement steady noise alone would show at this averaging."),
             "oobNoise": ("dac_standing", "Noise above the audio band while the DAC plays digital zero."),
-            "oobNoiseReL2": ("dac_standing", "The same noise against the full-level output."),
+            "oobNoiseReL2": ("dac_standing", "The same noise against the maximum output level."),
             "images": ("dac_standing", "What lies above the band for the worst tone, against the reference."),
             "wideImage": ("dac_standing", "The strongest image of a high tone, against the tone."),
             "wideHarmonic": ("dac_standing", "The strongest harmonic of a high tone above the band."),
@@ -2621,7 +2621,7 @@ CARD_TOPICS = {
     "card_noise_nohum": ("Noise less the hum", "The noise in the band through the run's weighting with every mains line "
                          "clear of the noise taken out. Where the lines' skirts through the window cover the band, or the "
                          "bins are too coarse to tell the lines from the noise, no figure is given."),
-    "card_noise_density": ("Noise density", "The noise in one hertz at this frequency, in nV/√Hz, given no finer than it is "
+    "card_noise_density": ("Noise spectral density", "The noise in one hertz at this frequency, in nV/√Hz, given no finer than it is "
                            "known from the blocks read. With an external gain typed it is referred to the device's input."),
     "card_noise_band": ("Noise in a band", "The noise unweighted in a band of its own: the audio band, from 400 Hz up clear "
                         "of the hum, and as wide as the sample rate reads. It is read from the same blocks as the noise."),
@@ -2647,7 +2647,7 @@ CARD_TOPICS = {
                       "and the part that moves its timing (FM), each against the high tone."),
     "card_imd_tones": ("The two tones", "Each tone's level as it came back at the analyzer's inputs, the ratio between "
                        "them as the standard sets it."),
-    "card_imd_level": ("Level, peak as a sine", "The output level given as the sine with the same peak, in watts into the "
+    "card_imd_level": ("Level (equivalent sine)", "The output level given as the sine with the same peak, in watts into the "
                        "load the run named or else in dBV. A two-tone or multitone signal is set by its peak."),
     "card_mt": ("Multitone TD+N", "Distortion and noise read in the gaps between the multitone's tones, against the tones. "
                 "Each gap is a row under All results."),

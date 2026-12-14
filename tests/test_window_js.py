@@ -744,7 +744,7 @@ def test_tiles_are_named_for_what_they_read_and_a_share_keeps_its_percent(app):
     ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; return { thd: QA.tiles('thd') };")
     # (the response's figures from its run's presentation since 0.15.0)
     names = [f["name"] for f in fr["present"]["figures"]]
-    assert "±1 dB, low end" in names and "Inside the ±1 dB limit, low end" in names and not any(n.startswith("Within ±") for n in names)
+    assert "Lower ±1 dB point" in names and "Inside the ±1 dB limit, low end" in names and not any(n.startswith("Within ±") for n in names)
     flat = next(f for f in fr["present"]["figures"] if f["id"] == "flatMin")
     assert dict(flat["detail"])["Smoothed"] == "the curve smoothed to 1/24 octave"
     assert "distortion\u00a0&lt;1\u00a0%" in ans["thd"]                       # a share in the tile never splits from its %

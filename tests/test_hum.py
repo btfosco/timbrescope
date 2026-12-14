@@ -443,7 +443,7 @@ def test_the_noise_density_is_printed_no_finer_than_the_reading_resolves(tmp_pat
         # the readings' row with the tone on follows the same rule (a 400 Hz tone, its harmonics clear of 1 kHz's third octave)
         c.patch_settings({"thd": {"freq": 400.0, "fft": 32768}})
         r = _density_run(c, "thd")
-        row = next(q for q in readings_rows("thd", r) if q[0] == "Noise density at 1 kHz, tone on")
+        row = next(q for q in readings_rows("thd", r) if q[0] == "Noise spectral density at 1 kHz, tone on")
         d = r["channels"]["L"]["density"]
         assert row[1] == density_text(d["at"]["1000"], d["atHw"]["1000"]) and _step(row[1]) >= d["atHw"]["1000"] / 10
     finally:

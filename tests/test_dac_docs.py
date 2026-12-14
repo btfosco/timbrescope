@@ -266,7 +266,7 @@ def test_the_glossary_has_the_rows_12_7_names_and_the_hookup_its_five_lines():
     the DAC hookup's five checks, each with its reason."""
     rows = {r[0]: r[1] for r in TOPICS["glossary"]["table"]}
     want = {"dBFS": "full-scale", "dB SA-CD": "DSD", "DoP": "24-bit PCM", "Digital zero": "dither",
-            "Maximum input level, full-level output": "maximum input level"}      # (named as the window names it, 0.17.1)
+            "Maximum input level, maximum output level": "maximum input level"}      # (named as the window names it, 0.17.1; 0.26.0)
     for name, word in want.items():
         assert name in rows, name
         assert word in rows[name], (name, rows[name])
@@ -333,7 +333,7 @@ def test_the_dac_recipes_texts_say_what_their_steps_run():
     recipes = {r: json.loads((ROOT / "app" / "recipes" / f"{r}.json").read_text(encoding="utf-8"))
                for r in ("dac-dsd", "dac-aes17", "dac-quick")}
     # DSD: what each procedure is called in the about and in the help
-    words = {"dsd.s2_highest": ("highest usable level",), "dsd.s6_filter": ("DSD filter", "DAC’s filter"),
+    words = {"dsd.s2_highest": ("maximum input level (DSD)",), "dsd.s6_filter": ("DSD filter", "DAC’s filter"),
              "dsd.s14_low_level": ("low-level tones",), "dsd.s13_whose": ("two modulator profiles",)}
     run = {p for st in recipes["dac-dsd"]["steps"] for p in DA.PROCEDURES.get(st["meas"] + "/dsd", [])}
     about = recipes["dac-dsd"]["about"]

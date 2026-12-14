@@ -103,7 +103,7 @@ def test_a_response_with_one_channel_playing_gives_the_silent_one_no_figures_and
     assert r["channelsPlayed"] == "L" and r["match"] is None and "rel" not in (r.get("graph") or {})
     rows = {row[0]: row[1:] for row in RD.readings_rows("fr", r)}
     assert rows["Gain at 1 kHz"][0].startswith("0.0") and rows["Gain at 1 kHz"][1] == "—"
-    for k in ("Lower −3 dB cutoff", "Upper −3 dB cutoff", "±1 dB, low", "±1 dB, high", "Group delay at 20 Hz", "Phase at 20 kHz",
+    for k in ("Lower −3 dB cutoff", "Upper −3 dB cutoff", "Lower ±1 dB point", "Upper ±1 dB point", "Group delay at 20 Hz", "Phase at 20 kHz",
               "  the device adds", "Round-trip delay"):
         assert rows[k][1] == "—", (k, rows[k])
     assert not any(k.startswith("Gain matching") or k.startswith("Interchannel phase") for k in rows)

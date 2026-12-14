@@ -303,7 +303,7 @@ def test_the_maximum_names_the_rated_voltage_into_another_load():
     p2 = _across(20.0, 5000.0, 1000.0, rated={"lo": {"hz": 40.0, "beyond": False}, "hi": {"hz": 3000.0, "beyond": False}}, by_volts=True)
     assert fig(p2, "powerBw")["card"] and fig(p2, "halfPower")["card"]
     c = cells(fig(p, "max"))["L"]
-    assert "dB on the rated 20 V" in c["alt"] and fig(p, "rated")["name"] == "Maximum output against the rated 20 V"
+    assert "dB on the rated 20 V" in c["alt"] and fig(p, "rated")["name"] == "Maximum output re rated 20 V"
     assert any("falls 3 dB under the rated output's voltage (20 V)" in d[1] for d in fig(p, "powerBw")["detail"])
     p = _across(20.0, 5000.0, 1000.0, rated=rb, by_volts=False)
     assert "dB on rated" in cells(fig(p, "max"))["L"]["alt"] and "the rated 20 V" not in json.dumps(p)

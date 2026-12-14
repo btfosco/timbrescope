@@ -335,7 +335,7 @@ def test_the_documented_sort_keys_and_tile_keys_reach_the_new_pages():
 
 def test_no_section_number_or_l1_reaches_the_window_and_every_bound_is_whole():
     js = (JS / "present.js").read_text(encoding="utf-8")
-    assert "the standard allows" in js and "the full-level output of the" in js
+    assert "the standard allows" in js and "the maximum output level of the" in js
     from dac import names as NM
     assert "Set Input range" not in json.dumps(NM.REASONS)
     t = present("tvf", rec("aw_tvf")["results"])["steps"]
