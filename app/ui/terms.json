@@ -22837,7 +22837,11 @@
     "trend": [
      [
       "Level, span",
-      "RMS level, span"
+      "RMS level, highest less lowest"
+     ],
+     [
+      "RMS level, span",
+      "RMS level, highest less lowest"
      ]
     ]
    }

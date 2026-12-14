@@ -51,7 +51,7 @@ def test_each_row_is_decided_and_built_with_its_former_names():
 
 
 @pytest.mark.parametrize("meas,old,new", [
-    ("trend", "Level, first", "RMS level, first"), ("trend", "Level, span", "RMS level, span"),
+    ("trend", "Level, first", "RMS level, first"), ("trend", "Level, span", "RMS level, highest less lowest"),
     ("trend", "Level, largest jump", "RMS level, largest jump"), ("imd", "Level, peak as a sine", "Level (equivalent sine)"),
     ("wave", "Level, peak to peak", "Peak-to-peak level"), ("fr", "±1 dB, low", "Lower ±1 dB point"),
     ("fr", "±1 dB, high", "Upper ±1 dB point"), ("thd", "Noise density at 1 kHz, tone on", "Noise spectral density at 1 kHz, tone on"),
@@ -286,3 +286,14 @@ def test_a_weighting_file_and_a_sweep_variable_typed_are_never_read_out():
     for s, g in zip(strs, got):
         for x in (w.plain(s), w.shown(s), g[1], g[3]):
             assert ("tap L2" in x) if "tap" in s else ("(L2.txt) beside the maximum output level" in x), (s, x)
+
+
+def test_data_logging_s_span_row_is_the_card_s_rms_level_highest_less_lowest():
+    """The readings route's row of the level's span is the card's figure (the same `span`), under the owner's name; a
+    rule kept under "Level, span" (0.25.0) or "RMS level, span" (this branch before) reads it, and the CSV keeps the key."""
+    r = _load("words_wa_trend.json.gz")
+    names = [row[0] for row in RD.readings_rows("trend", r["results"], (r.get("settings") or {}).get("trend"))]
+    assert "RMS level, highest less lowest" in names and not any(n.endswith(", span") and n.startswith(("RMS", "Level")) for n in names), names
+    for old in ("Level, span", "RMS level, span"):
+        assert TM.rule_reading("trend", old, set(names)) == "RMS level, highest less lowest"
+    assert TM.reading_was("trend", "RMS level, highest less lowest") == "Level, span"

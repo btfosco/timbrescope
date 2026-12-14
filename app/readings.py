@@ -821,7 +821,8 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
                 def v(c):
                     x = ((ch.get(c) or {}).get(key) or {}).get(stat)
                     return _fmt(None if x is None else x * scale, dp, unit if stat not in ("span", "step") or unit != "dBV" else "dB")
-                rows.append([f"{label}, {what}", v("L"), v("R")])
+                # (the level's span is the card's RMS level, highest less lowest: one figure, one name)
+                rows.append([f"{label}, {'highest less lowest' if key == 'level' and stat == 'span' else what}", v("L"), v("R")])
             if key == "thd":                        # the readings with nothing above the floor, left out of the figures above
                 rows.append(["THD, readings below the floor"] + [str(((ch.get(c) or {}).get(key) or {}).get("belowFloor", 0))
                                                                  if (ch.get(c) or {}).get(key) else "—" for c in "LR"])
