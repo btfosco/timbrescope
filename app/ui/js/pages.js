@@ -943,8 +943,9 @@
     // where the limit differs from the default its project's kind of device gives it (its Test sequence's figure, or
     // the program's own in Manual mode: the state's limitDefaults, worked out by the app), that default, and the panels'
     // Defaults control to put it back (one step for Undo)
+    // (whether it differs is the app's answer, limitDefaults.differs; a limit with no default in its metric has none)
     const ld = st.limitDefaults || null, dv = ld && ld.values ? ld.values[page] : undefined;
-    const ownDefault = !ownLabel || dv === undefined || dv === null || Math.abs(+st.settings.limits[page] - +dv) < 1e-9 ? ''
+    const ownDefault = !ownLabel || dv === undefined || dv === null || !(ld.differs && ld.differs[page]) ? ''
       : `<div class="hrow own-limit-default"><span class="muted" style="font-size: 12px">Default for ${esc(ld.name)}: ${esc(m(dv, limDp(dv, page === 'fr' ? 3 : 1)))} ${ownUnit}</span>`
         + `<button type="button" class="panel-defaults" data-act="panel-defaults" data-keys="limits.${page}" data-title="${esc(ownLabel)}" title="Back to ${esc(ld.name)}’s default; Undo brings it back">Defaults</button></div>`;
     const own = !ownLabel ? '' : `<div class="hrow own-limit"><b style="font-weight: 600">This page’s limit</b>${QA.infoBtn('limits', 'About limits')}<span class="muted">${esc(ownLabel)}</span><input class="limit-input num" data-set="limits.${page}" value="${esc(m(st.settings.limits[page], limDp(st.settings.limits[page], page === 'fr' ? 3 : 1)))}" aria-label="${esc(QA.titles[page])} limit"><span class="muted">${ownUnit}</span>`

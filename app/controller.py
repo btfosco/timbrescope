@@ -1813,11 +1813,21 @@ class Controller:
                 raise ApiError(400, "invalid_setting", f"No setting {item}.")
             if g in ("session", "analyzer"):
                 raise ApiError(400, "bad_request", f"{item}: the project's and the analyzer's own details have no defaults to go back to.")
-            with self.lock:
-                # (a limit's: the project's kind's, limit_defaults; any other: a new project's)
-                d = self.limit_defaults()["values"].get(k, ST.SCHEMA[g][k].default) if g == "limits" else ST.SCHEMA[g][k].default
-                if self.settings[g].get(k) != d:
-                    patch.setdefault(g, {})[k] = d
+            if g != "limits" or k == "on":
+                with self.lock:
+                    if self.settings[g].get(k) != ST.SCHEMA[g][k].default:
+                        patch.setdefault(g, {})[k] = ST.SCHEMA[g][k].default
+        # a limit's: its project's kind's (limit_defaults), worked out against the settings as this call leaves them (a
+        # Noise limit metric put back with it); a limit with no default in its metric is left as it is
+        with self.lock:
+            after = copy.deepcopy(self.settings)
+            for g, kv in patch.items():
+                after[g].update(kv)
+            d = self.limit_defaults(after)["values"]
+            for item in keys:
+                g, _, k = str(item).partition(".")
+                if g == "limits" and k != "on" and k in d and self.settings["limits"].get(k) != d[k]:
+                    patch.setdefault("limits", {})[k] = d[k]
         if not patch:
             return {"settings": self.get_settings(), "changes": self.all_changes(), "changed": 0}
         return dict(self.patch_settings(patch), changed=sum(len(v) for v in patch.values()))
@@ -1839,11 +1849,6 @@ class Controller:
                 unit = self._unit_for_kind(new["session"], self.settings["session"], patch.get("session") if isinstance(patch, dict) else None)
                 if unit:
                     new = ST.validate_patch(new, {"session": {"ratedUnit": unit}})
-                if self._setting_for is None and new["session"].get("kind") != self.settings["session"].get("kind"):
-                    # the limits at the previous kind's defaults follow it to the new kind's (one step for Undo with it)
-                    follow = self._limits_follow(self.settings, new, patch.get("limits") if isinstance(patch, dict) else None)
-                    if follow:
-                        new = ST.validate_patch(new, {"limits": follow})
             except ST.SettingsError as e:
                 raise ApiError(400, "invalid_setting", str(e), group=e.group, key=e.key)
             old = self.settings
@@ -3583,44 +3588,62 @@ class Controller:
 
     def limit_defaults(self, settings: Optional[dict] = None) -> dict:
         """The defaults of the project's own limits by its kind of device (the owner's decision of 11 December 2026):
-        {kind, name, values {limits key: default}, fromSequence [keys]}: the figure its Test sequence (`session.kind`)
-        gives the first step of each measurement that carries one (RC.limit_defaults), Noise & hum's only while the
-        project grades by the metric that step grades by; the schema's own default for every other key, in Manual mode
-        (`name` "Manual mode"), for a sequence not here or one with no figure. `settings`: whose (the settings in force
-        where None). The schema's `default` stays the program's own."""
+        {kind, name, values {limits key: default}, differs {limits key: bool}, fromSequence [keys]}: the figure its Test
+        sequence (`session.kind`) gives the first step of each measurement that carries one (RC.limit_defaults); the
+        schema's own default for every other key, in Manual mode (`name` "Manual mode"), for a sequence not here or one
+        with no figure. Noise & hum's belongs to a metric: graded by the level, the sequence's level figure, else the
+        schema's −110 dBV; graded by the S/N, the sequence's S/N figure, else none (no `noise` in `values` or `differs`).
+        `differs`: whether the limit in force differs from its default, exactly (the window shows it, never works it out).
+        `settings`: whose (the settings in force where None). The schema's `default` stays the program's own. The
+        sequence's figures are kept by what they depend on (its id, the sequence folder's stamp, the saved setups')."""
         s = settings if settings is not None else self.settings
         kind = str((s.get("session") or {}).get("kind") or "")
+        grade = (s.get("noise") or {}).get("grade")
         values = {k: f.default for k, f in ST.SCHEMA["limits"].items() if k != "on"}
         name, given = "Manual mode", []
         if kind:
-            name = kind
-            try:
-                rec = self._stored_recipe(kind)
-            except ApiError:                           # (a sequence of the user's not in the folder here: today's)
-                rec = None
-            if rec is not None:
-                name = str(rec.get("name") or kind)
-                grade = (s.get("noise") or {}).get("grade")
-                for k, x in RC.limit_defaults(rec).items():
-                    if k == "noise" and x["grade"] != grade:
-                        continue                       # (a figure of the other metric: not this project's default)
-                    values[k] = x["value"]
-                    given.append(k)
-        return {"kind": kind, "name": name, "values": values, "fromSequence": given}
+            name, table = self._sequence_limits(kind)
+            for k, x in table.items():
+                if k == "noise" and x["grade"] != grade:
+                    continue                           # (a figure of the other metric, or of none known: not this one's)
+                values[k] = x["value"]
+                given.append(k)
+        if grade != "Level" and "noise" not in given:
+            values.pop("noise", None)                  # (graded by the S/N, and no S/N figure: no default to offer)
+        lim = s.get("limits") or {}
+        return {"kind": kind, "name": name, "values": values, "differs": {k: lim.get(k) != v for k, v in values.items()},
+                "fromSequence": given}
 
-    def _limits_follow(self, was: dict, now: dict, sent: Optional[dict] = None) -> Dict[str, float]:
-        """The limits that move with a change of the kind of device (`was` to `now`, settings): each that stands at the
-        previous kind's default, in `was` and `now` alike, goes to the new kind's; one set otherwise, or sent with the
-        change (`sent`, the patch's limits), stays."""
-        sent = sent if isinstance(sent, dict) else {}
-        a, b = self.limit_defaults(was)["values"], self.limit_defaults(now)["values"]
-        out = {}
-        for k, v in a.items():
-            if k in sent or b.get(k) == v:
-                continue
-            if (was.get("limits") or {}).get(k) == v and (now.get("limits") or {}).get(k) == v:
-                out[k] = b[k]
-        return out
+    def _sequence_limits(self, kind: str) -> Tuple[str, Dict[str, dict]]:
+        """(name, RC.limit_defaults) of sequence `kind`, kept while neither the sequence folder nor the saved setups
+        change; (the id, {}) for a sequence not here."""
+        try:
+            pst = self.store.config_dir / "presets.json" if self.store.config_dir is not None else None
+            st = pst.stat() if pst is not None and pst.exists() else None
+            pre_stamp = (st.st_mtime_ns, st.st_size) if st is not None else json.dumps(self.store._mem.get("presets"), sort_keys=True, default=str)
+        except (OSError, AttributeError):
+            pre_stamp = None
+        key = (kind, repr(self.store.recipes_stamp()), repr(pre_stamp))
+        hit = getattr(self, "_seq_limits", None)
+        if hit is not None and hit[0] == key:
+            return hit[1]
+        try:
+            rec = self._stored_recipe(kind)
+        except ApiError:                               # (a sequence of the user's not in the folder here: today's)
+            rec = None
+        got = (kind, {}) if rec is None else (str(rec.get("name") or kind), RC.limit_defaults(rec, self.store.presets()))
+        self._seq_limits = (key, got)
+        return got
+
+    def _new_project_limits(self, was: dict, now: dict) -> Dict[str, float]:
+        """The limits a new project starts with (`now`, its settings; `was`, those in force as it is made): of the same
+        Test sequence as the project it is made from, its limits, as 0.26.0 carried them (nothing to change); of another,
+        its own kind's defaults, every limit that has one (an S/N-graded noise limit with no S/N figure has none, and
+        keeps what it was). A template's or a setup's limits, applied after, win."""
+        if (was.get("session") or {}).get("kind") == (now.get("session") or {}).get("kind"):
+            return {}
+        d = self.limit_defaults(now)["values"]
+        return {k: v for k, v in d.items() if (now.get("limits") or {}).get(k) != v}
 
     def _check_kind(self, kind: Any, holds: Optional[str]) -> None:
         if not self._kind_ok(kind, holds):
@@ -13282,11 +13305,11 @@ class Controller:
                 unit = self._unit_for_kind(settings["session"], None, fields)     # the rating's unit follows the kind
                 if unit:
                     settings = ST.validate_patch(settings, {"session": {"ratedUnit": unit}})
-                # a new project of a kind starts with that kind's limits: those carried over at the defaults of the
-                # project's before (its kind's) take the new kind's; one set otherwise carries over, as before
-                follow = self._limits_follow(self.settings, settings)
-                if follow:
-                    settings = ST.validate_patch(settings, {"limits": follow})
+                # a new project starts with its kind's limits, but of the Test sequence of the project it is made from,
+                # with that one's (as 0.26.0 carried them); a template's, applied below, win
+                start = self._new_project_limits(self.settings, settings)
+                if start:
+                    settings = ST.validate_patch(settings, {"limits": start})
             except ST.SettingsError as e:
                 raise ApiError(400, "invalid_setting", str(e))
             try:

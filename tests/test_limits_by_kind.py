@@ -58,48 +58,93 @@ def test_a_new_project_of_a_kind_starts_with_its_defaults_and_limits_off(ctl):
     assert lim == want, lim
     d = ctl.state()["limitDefaults"]
     assert d["kind"] == "line-valve" and d["name"] == "Line stage, valve" and d["values"] == {k: v for k, v in want.items() if k != "on"}
-    # Manual mode: today's defaults (the valve project's, at their defaults, follow back)
+    assert not any(d["differs"].values())
+    # Manual mode, from a valve project: today's defaults, nothing carried from another kind
+    ctl.patch_settings({"limits": {"thd": -60.0}})
     ctl.new_project("Manual", {"dut": "device", "kind": ""})
     assert ctl.settings["limits"] == UNIVERSAL
-    assert ctl.state()["limitDefaults"]["values"]["thd"] == UNIVERSAL["thd"]
 
 
-def test_noise_follows_only_in_the_metric_its_step_grades_by(ctl):
-    ctl.new_project("First", {"dut": "device", "kind": ""})
-    ctl.patch_settings({"noise": {"grade": "S/N against the reference"}})
+def test_a_new_project_of_the_same_sequence_carries_its_limits_and_of_another_takes_its_own(ctl):
+    """(A2) a new project of the Test sequence of the project open carries its limits, as 0.26.0 did; of another, it
+    takes its own kind's defaults (0.26.0 carried −100 dB from a valve project into a solid-state one)."""
     ctl.new_project("Valve", {"dut": "device", "kind": "line-valve"})
-    assert ctl.settings["limits"]["noise"] == 75.0
-    ctl.new_project("Analyzer", {"dut": "none", "kind": "analyzer"})      # its step grades the level: SNR stays today's
-    assert ctl.settings["noise"]["grade"] == "S/N against the reference"
-    assert ctl.settings["limits"]["noise"] == UNIVERSAL["noise"]
-
-
-def test_a_limit_set_by_hand_carries_into_a_new_project_as_before(ctl):
+    ctl.patch_settings({"limits": {"thd": -60.0, "on": True}})
+    ctl.new_project("Valve 2", {"dut": "device", "kind": "line-valve"})
+    assert ctl.settings["limits"]["thd"] == -60.0 and ctl.settings["limits"]["on"] is False
+    ctl.new_project("Solid", {"dut": "device", "kind": "line-solid"})
+    assert ctl.settings["limits"] == dict(UNIVERSAL, thd=-80.0, fr=0.1, tvf=-74.0, xtalk=-80.0)
+    ctl.patch_settings({"limits": {"fr": 0.3}})
     ctl.new_project("Manual", {"dut": "device", "kind": ""})
-    ctl.patch_settings({"limits": {"thd": -60.0}})
-    ctl.new_project("Valve", {"dut": "device", "kind": "line-valve"})
-    assert ctl.settings["limits"]["thd"] == -60.0 and ctl.settings["limits"]["fr"] == 0.5
+    ctl.patch_settings({"limits": {"fr": 0.2}})
+    ctl.new_project("Manual 2", {"dut": "device", "kind": ""})
+    assert ctl.settings["limits"]["fr"] == 0.2
 
 
-def test_changing_the_test_sequence_moves_only_the_limits_at_the_previous_kind_s_defaults(ctl):
+def test_a_template_s_limits_win_in_a_new_project(ctl):
+    ctl.new_project("Mine", {"dut": "device", "kind": "line-valve"})
+    ctl.patch_settings({"limits": {"thd": -52.0}})
+    ctl.save_template("Strict valve")
+    ctl.new_project("Manual", {"dut": "device", "kind": ""})
+    ctl.new_project("From it", {"dut": "device", "kind": "line-valve"}, template="Strict valve")
+    assert ctl.settings["limits"]["thd"] == -52.0
+
+
+def test_noise_s_default_belongs_to_its_metric(ctl):
+    """(A3) under Level: the sequence's Level figure, else −110 dBV; under S/N: the sequence's S/N figure, else none:
+    no default offered, Defaults leaves the limit alone, defaultsNow has no entry."""
+    ctl.new_project("Manual", {"dut": "device", "kind": ""})
+    assert ctl.limit_defaults()["values"]["noise"] == -110.0
+    ctl.patch_settings({"noise": {"grade": "S/N against the reference"}, "limits": {"noise": 70.0}})
+    d = ctl.limit_defaults()
+    assert "noise" not in d["values"] and "noise" not in d["differs"]
+    assert ctl.set_defaults(["limits.noise"])["changed"] == 0 and ctl.settings["limits"]["noise"] == 70.0
+    ctl.patch_settings({"session": {"kind": "line-valve"}})
+    assert ctl.limit_defaults()["values"]["noise"] == 75.0 and ctl.settings["limits"]["noise"] == 70.0
+    # Defaults of the grade and the limit at once: the limit's worked out against the grade it puts back (Level)
+    out = ctl.set_defaults(["noise.grade", "limits.noise"])
+    assert ctl.settings["noise"]["grade"] == "Level" and ctl.settings["limits"]["noise"] == -110.0, out
+    # a new project of a kind whose noise figure is of the other metric: none of it
+    ctl.new_project("Analyzer", {"dut": "none", "kind": "analyzer"})
+    assert ctl.settings["limits"]["noise"] == -112.0
+
+
+def test_a_noise_step_s_metric_is_its_effective_one_a_preset_s_included(ctl):
+    ctl.new_project("Mine", {"dut": "device", "kind": ""})
+    ctl.save_preset("noise", "SNR", {"grade": "S/N against the reference", "snrRef": 0.0})
+    r = ctl.save_recipe({"name": "My noise", "device": "line", "steps": [{"name": "Noise", "meas": "noise", "settings": {},
+                                                                        "preset": "SNR", "limit": 75.0}]})
+    ctl.patch_settings({"session": {"kind": r["id"]}})
+    assert ctl.limit_defaults()["values"]["noise"] == -110.0           # (Level: the step's figure is an S/N floor)
+    ctl.patch_settings({"noise": {"grade": "S/N against the reference"}})
+    assert ctl.limit_defaults()["values"]["noise"] == 75.0
+
+
+def test_changing_the_test_sequence_never_moves_a_limit(ctl):
+    """(A1) a limit set on purpose to what happens to be a default is the person's: a change of Test sequence moves
+    no limit; each limit that differs from the new kind's default says so, and Defaults puts it there."""
     ctl.new_project("Valve", {"dut": "device", "kind": "line-valve"})
-    ctl.patch_settings({"limits": {"on": True, "fr": 0.3}})
+    ctl.patch_settings({"limits": {"on": True, "thd": -46.0}})
     before = dict(ctl.settings["limits"])
     ctl.patch_settings({"session": {"kind": "line-solid"}})
-    lim = ctl.settings["limits"]
-    assert (lim["thd"], lim["tvf"], lim["xtalk"]) == (-80.0, -74.0, -80.0) and lim["fr"] == 0.3 and lim["on"] is True
-    assert lim["noise"] == UNIVERSAL["noise"] and lim["imd"] == UNIVERSAL["imd"]
-    # one step for Undo, with the rest
+    assert ctl.settings["limits"] == before
+    d = ctl.state()["limitDefaults"]
+    assert d["values"]["thd"] == -80.0 and d["differs"]["thd"] is True and d["differs"]["fr"] is True and d["differs"]["imd"] is False
     ctl.undo()
     assert ctl.settings["session"]["kind"] == "line-valve" and ctl.settings["limits"] == before
-    ctl.redo()
+    # set by hand, the sequence changed, Undo: the limit as it was set
+    ctl.patch_settings({"limits": {"thd": -80.0}})
+    ctl.patch_settings({"session": {"kind": "line-solid"}})
+    ctl.undo()
     assert ctl.settings["limits"]["thd"] == -80.0
-    # a limit sent with the change is the person's own
-    ctl.patch_settings({"session": {"kind": "line-valve"}, "limits": {"thd": -70.0}})
-    assert ctl.settings["limits"]["thd"] == -70.0 and ctl.settings["limits"]["xtalk"] == -50.0
-    # to Manual mode: the limits at the valve kind's defaults go back to today's
-    ctl.patch_settings({"session": {"kind": ""}})
-    assert ctl.settings["limits"]["xtalk"] == UNIVERSAL["xtalk"] and ctl.settings["limits"]["thd"] == -70.0
+    ctl.set_defaults(["limits.thd"])
+    assert ctl.settings["limits"]["thd"] == -46.0
+
+
+def test_a_setup_naming_a_kind_and_a_limit_keeps_its_limit(ctl):
+    ctl.new_project("Valve", {"dut": "device", "kind": "line-valve"})
+    ctl.apply_setup({"format": "qa403-setup", "settings": {"session": {"kind": "line-solid"}, "limits": {"thd": -46.0, "xtalk": -50.0}}})
+    assert ctl.settings["session"]["kind"] == "line-solid" and ctl.settings["limits"]["thd"] == -46.0 and ctl.settings["limits"]["xtalk"] == -50.0
 
 
 def test_defaults_puts_a_limit_back_to_the_kind_s_default(ctl):
@@ -134,7 +179,7 @@ def test_a_sequence_of_one_s_own_with_no_figure_leaves_today_s(ctl, tmp_path):
     assert ctl.settings["limits"] == UNIVERSAL
     r2 = ctl.save_recipe({"name": "My strict bench", "device": "line", "steps": [{"name": "Distortion", "meas": "thd", "settings": {}, "limit": -90.0}]})
     ctl.patch_settings({"session": {"kind": r2["id"]}})
-    assert ctl.settings["limits"]["thd"] == -90.0
+    assert ctl.settings["limits"] == UNIVERSAL and ctl.limit_defaults()["values"]["thd"] == -90.0
 
 
 @pytest.mark.parametrize("name", sorted(p.name for p in FX.iterdir() if p.is_dir()))

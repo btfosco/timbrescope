@@ -37,3 +37,17 @@ def test_a_limit_away_from_its_kind_s_default_says_it_and_offers_defaults(app):
     c.set(limits={"on": True, "thd": -60.0})
     words = _row(html.unescape(run(tmp, c, ctl, "QA.S.server.view.page = 'thd'; return QA.pages.moreLimits('thd');")))[0]
     assert words.startswith("Default for Manual mode: −100.0 dB"), words
+
+
+def test_an_s_n_floor_with_no_default_in_its_metric_offers_none(app):
+    """(A3) graded by the S/N in Manual mode: no default belongs to that metric, so no "Default for" line, whatever the
+    floor; under the level, the program's −110 dBV."""
+    c, ctl, tmp = app
+    c.new_project("Manual", dut="device", kind="")
+    c.set(noise={"grade": "S/N against the reference"}, limits={"on": True, "noise": 70.0})
+    h = html.unescape(run(tmp, c, ctl, "QA.S.server.view.page = 'noise'; return QA.pages.moreLimits('noise');"))
+    assert _row(h)[0] is None
+    c.set(noise={"grade": "Level"}, limits={"noise": -100.0})
+    words = _row(html.unescape(run(tmp, c, ctl, "QA.S.server.view.page = 'noise'; return QA.pages.moreLimits('noise');")))[0]
+    assert words.startswith("Default for Manual mode: −110.0 dBV"), words
+

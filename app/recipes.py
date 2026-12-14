@@ -1077,14 +1077,15 @@ def _named(label: str, what: str) -> str:
     return f"“{label}” ({what})" if label else what
 
 
-def limit_defaults(recipe: Optional[dict]) -> Dict[str, dict]:
+def limit_defaults(recipe: Optional[dict], presets: Optional[dict] = None) -> Dict[str, dict]:
     """What a sequence gives a project's own limits as their defaults (the owner's decision of 11 December 2026: limits
-    stay off by default, and their defaults follow the project's kind of device, its Test sequence): {limits key: {value,
-    step, grade}}, from the first step of each measurement whose limit is a number (a step with none, or set not to be
-    graded, gives none, and the next step of that measurement is looked at); a figure its limit cannot hold is none.
-    Noise & hum's figure is one of the metric its step grades by (`grade`: the step's own Noise limit metric, else
-    "Level", as the step sets it where it carries a limit, step_patch): it is the default only while the project grades
-    by that metric. Every other measurement's `grade` is None."""
+    stay off by default, and their defaults are its kind of device's, its Test sequence's): {limits key: {value, step,
+    grade}}, from the first step of each measurement whose limit is a number (a step with none, or set not to be graded,
+    gives none, and the next step of that measurement is looked at); a figure its limit cannot hold is none.
+    Noise & hum's figure is one of the metric its step grades by, the step's effective one (`grade`): its own Noise limit
+    metric, else its saved setup's (`presets`, {meas: {name: {settings}}}), else "Level", as step_patch sets it where
+    the step carries a limit; None where the step names a saved setup not to be found here, its metric not known: no
+    default then. Every other measurement's `grade` is None."""
     out: Dict[str, dict] = {}
     for i, st in enumerate((recipe or {}).get("steps") or []):
         m = st.get("meas") if isinstance(st, dict) else None
@@ -1098,7 +1099,17 @@ def limit_defaults(recipe: Optional[dict]) -> Dict[str, dict]:
         grade = None
         if m == "noise":
             own = (st.get("settings") or {}).get("noise")
-            grade = own.get("grade") if isinstance(own, dict) and isinstance(own.get("grade"), str) else "Level"
+            pre = st.get("preset") or ""
+            kept = (((presets or {}).get("noise") or {}).get(pre) or {}) if pre else {}
+            kept = kept.get("settings") if isinstance(kept.get("settings"), dict) else None
+            if isinstance(own, dict) and isinstance(own.get("grade"), str):
+                grade = own["grade"]
+            elif pre and kept is None:
+                grade = None                           # (a saved setup not here: the metric it grades by is not known)
+            elif kept is not None and isinstance(kept.get("grade"), str):
+                grade = kept["grade"]
+            else:
+                grade = "Level"
         out[m] = {"value": value, "step": i, "grade": grade}
     return out
 
