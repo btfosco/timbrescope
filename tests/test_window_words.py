@@ -402,7 +402,8 @@ def test_no_retired_name_is_shown_outside_a_note_of_earlier_versions(pages):
 def test_sentences_hold_for_the_run_and_the_route_that_show_them(pages):
     # the low tone the analyzer plays: not offered where a DAC plays test files, and never promised clear of the mains
     assert "SMPTE low tone" not in _all(pages, "a", "imd") and "SMPTE low tone" in _all(pages, "x", "imd")
-    assert not [t for n in pages for t in _all(pages, n) if "clear of the mains" in t]
+    # (a check of that name, "Products clear of the mains", said with its notice's Evidence button, is a name, no promise)
+    assert not [t for n in pages for t in _all(pages, n) if "clear of the mains" in t and not t.startswith("Evidence, ")]
     # the ceiling as a recipe step meets it: a hair over plays at the ceiling, further over is kept as couldn't run
     assert [t for t in _all(pages, "x", "recipes") if "plays at the ceiling" in t]
     # the second load's rating and what to do with it, before Run, never folded

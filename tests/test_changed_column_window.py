@@ -130,7 +130,7 @@ def test_the_tag_says_whether_the_readings_on_show_use_the_change(app):
     again = window_js(tmp, body % json.dumps("as measured"), st, c.schema(), {})
     st["changes"]["thd"]["applied"] = [item("thd", "win", "Hann", inReadings=False)]
     measured = window_js(tmp, body % json.dumps("analysed again"), st, c.schema(), {})
-    tag = lambda col, k: re.search(r'data-chg="thd\.%s">.*?<span class="tag [a-z]+" tabindex="0" data-tip="([^"]*)" aria-description="[^"]*">([^<]*)</span>' % k, col).groups()  # noqa: E731
+    tag = lambda col, k: re.search(r'data-chg="thd\.%s">.*?<span class="tag [a-z]+"(?: id="[^"]*")? tabindex="0" data-tip="([^"]*)" aria-description="[^"]*">([^<]*)</span>' % k, col).groups()  # noqa: E731
     assert tag(again, "freq")[1] == "Next run" and tag(measured, "freq")[1] == "Next run"
     assert tag(again, "win") == ("Changed since this run: its readings already use it", "Applied")
     assert tag(measured, "win") == ("Not in this run’s readings yet: Recalculate applies it", "Not applied")
@@ -457,7 +457,7 @@ def test_the_project_analyzer_and_signal_path_pages_mark_as_before(app):
     for p, g in (("analyzer", "settle"), ("signal", "chan"), ("session", "load")):
         col = ans[p]
         assert "chg-box" not in col and "was-undo" not in col and "data-chg" not in col and "Run on show" not in col and "This run" not in col, p
-        assert re.search(r'<span class="tag run" tabindex="0" data-tip="Changed since this run: the next run uses it"[^>]*>Next run</span>', col), p
+        assert re.search(r'<span class="tag run"(?: id="[^"]*")? tabindex="0" data-tip="Changed since this run: the next run uses it"[^>]*>Next run</span>', col), p
 
 
 # -- the closing patch ---------------------------------------------------------------------------------------------------

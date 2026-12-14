@@ -461,6 +461,7 @@
   const modalWas = { box: null, from: null };
   const firstIn = (box) => Array.prototype.find.call(box.querySelectorAll('input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), [tabindex="0"], summary, a[href]'), (e) => e.getClientRects().length && e.tabIndex >= 0);
   QA.modal = () => {
+    if (!document.querySelectorAll) return;
     const box = QA.modalBox(), a = document.activeElement;
     if (box && modalWas.box !== box) {
       // (what opened the first of them: a dialog drawn again, or another over it, keeps it)
@@ -496,8 +497,9 @@
     return true;
   };
   // What changed in the state, said (QA.say): a job started, stopped, failed or waiting for the person, and a run's end
-  // (said once the page shows it: QA.tellEnded, as the banners' words are); an error, a warning that stays; the analyzer connected or not. Never
-  // of the first state, nor of a project opened (what is on show then is the page's, read as the page is).
+  // (said once the page shows it: QA.tellEnded, as the banners' words are); an error, a warning that stays; the
+  // analyzer connected or not. Never of the first state, nor of a project opened (what is on show then is the page's,
+  // read as the page is).
   QA.tell = (prev, st) => {
     if (!prev || !st || (prev.project ? prev.project.path : null) !== (st.project ? st.project.path : null)) return;
     const j = st.job, pj = prev.job, head = (x) => QA.progressHead(x), after = QA.S.ui.tellAfter || (QA.S.ui.tellAfter = []);
@@ -886,7 +888,7 @@
   // The style's own decision read, never a second copy of it; moved only when its place changes, the keyboard kept.
   function placePanels() {
     const p = $('panels'), w = $('workMain');
-    if (!p || !w || p.parentNode !== w.parentNode) return;
+    if (!p || !w || !p.parentNode || p.parentNode !== w.parentNode || typeof getComputedStyle !== 'function') return;
     const after = getComputedStyle(p).order === '2';
     if (after === (w.nextElementSibling === p || !!(w.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING))) return;
     const a = document.activeElement, had = !!a && a !== document.body && p.contains(a);
@@ -990,7 +992,7 @@
   // A table the window draws as rows of a grid (.table-head, .table-row in a box): said as the table it is, named by
   // its box, its head's cells the column headers. True where it is one.
   const gridTable = (el) => {
-    const head = el.querySelector(':scope > .table-head');
+    const head = el.querySelector && el.querySelectorAll ? el.querySelector(':scope > .table-head') : null;
     if (!head) return false;
     const set = (e, a, v) => { if (e.getAttribute(a) !== v) e.setAttribute(a, v); };
     set(el, 'role', 'table');

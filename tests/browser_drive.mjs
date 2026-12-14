@@ -6,7 +6,8 @@
 // A plan {devtools, url, width, height, ready, steps: [{eval} | {key, times, vk?, code?, mod?, text?} | {wait} |
 // {mouse: selector} | {size: [w, h]} | {tab: 1 | -1} | {ax: true} | {tabwalk: {start, stop, max}}], context?} (tab: the
 // Tab key, with Shift for -1; ax: Chrome's accessibility tree put in the page as window.__ax; tabwalk: Tab pressed after
-// the expression `start` until `stop` reads false: tests/a11y_tree.py) opens a tab of its own (in the browser context `context` when given),
+// the expression `start` until `stop` reads false: tests/a11y_tree.py) opens a tab of its own (in the browser context
+// `context` when given),
 // loads the page, waits for `ready`, then for the page to be still (tests/settle.js), runs the steps and closes the tab;
 // its answer is {ok, out: [result of each eval], dialogs} or {ok: false, error}. In --serve mode two more requests:
 // {op: "context", devtools} makes a browser context (storage of its own, as a fresh profile has) and answers {ok, id};
