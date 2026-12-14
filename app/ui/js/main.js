@@ -453,6 +453,48 @@
     QA.render();
     if (QA.bannerDue(prev, st)) setTimeout(() => { const b = $('banners'); if (b && b.scrollIntoView) b.scrollIntoView({ block: 'nearest' }); }, 120);
   }
+  // A dialog over the window (a sheet, the sequence editor and its question): as it opens the keyboard goes into it, to
+  // its first control (the one it asks about first); while it is open Tab goes round within it (QA.trapKey); as it
+  // closes the keyboard goes back to what opened it, found again by what it does (QA.focusKey). After each draw.
+  const MODAL = '#sheet:not(.hidden) [aria-modal="true"], #creator:not(.hidden) [aria-modal="true"], #creator:not(.hidden) [role="alertdialog"]';
+  QA.modalBox = () => { const all = document.querySelectorAll(MODAL); return all.length ? all[all.length - 1] : null; };
+  const modalWas = { box: null, from: null };
+  const firstIn = (box) => Array.prototype.find.call(box.querySelectorAll('input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), [tabindex="0"], summary, a[href]'), (e) => e.getClientRects().length && e.tabIndex >= 0);
+  QA.modal = () => {
+    const box = QA.modalBox(), a = document.activeElement;
+    if (box && modalWas.box !== box) {
+      // (what opened the first of them: a dialog drawn again, or another over it, keeps it)
+      if (!modalWas.box) modalWas.from = a && !box.contains(a) ? QA.focusKey(a) : null;
+      modalWas.box = box;
+      if (!box.contains(a)) { const f = firstIn(box); if (f) f.focus({ preventScroll: true }); }
+    } else if (!box && modalWas.box) {
+      const from = modalWas.from;
+      modalWas.box = null; modalWas.from = null;
+      // (what had the keyboard in it may still be named so while its box is hidden: gone all the same)
+      if (!a || a === document.body || !document.contains(a) || !a.getClientRects().length) QA.focusAgain(from);
+    }
+  };
+  QA.trapKey = (e) => {
+    if (e.key !== 'Tab' || e.metaKey || e.ctrlKey || e.altKey) return false;
+    const box = QA.modalBox();
+    if (!box) return false;
+    const all = Array.prototype.filter.call(box.querySelectorAll('input, select, textarea, button, [tabindex], summary, a[href]'), (x) => !x.disabled && x.tabIndex >= 0 && x.getClientRects().length);
+    if (!all.length) return false;
+    const i = all.indexOf(document.activeElement);
+    if (i >= 0 && !(e.shiftKey ? i === 0 : i === all.length - 1)) return false;           // (within it: as Tab goes)
+    (e.shiftKey ? all[all.length - 1] : all[0]).focus();
+    return true;
+  };
+  // A menu open (a details.menu): Escape shuts it and the keyboard goes back to its head
+  QA.menuKey = (e) => {
+    if (e.key !== 'Escape' || !e.target || !e.target.closest) return false;
+    const d = e.target.closest('details.menu[open]');
+    if (!d) return false;
+    d.open = false;
+    const s = d.querySelector('summary');
+    if (s) s.focus();
+    return true;
+  };
   // What changed in the state, said (QA.say): a job started, stopped, failed or waiting for the person, and a run's end
   // (said once the page shows it: QA.tellEnded, as the banners' words are); an error, a warning that stays; the analyzer connected or not. Never
   // of the first state, nor of a project opened (what is on show then is the page's, read as the page is).
@@ -870,6 +912,7 @@
       if (show('toast', !!tw) && tw) QA.setHTML($('toast'), `<span>${QA.esc(tw.text)}</span>`);
       document.title = 'QA403 · ' + (cr ? 'Sequence editor' : 'Projects');
       scrollCues();                                                // the readout's tables on the welcome screen too
+      QA.modal();
       return;
     }
     // the guide first: opening or closing it changes the main column's width, which the graph is drawn to below
@@ -915,6 +958,7 @@
     if (show('toast', !!t) && t) QA.setHTML($('toast'), `<span>${QA.esc(t.text)}</span>${(t.actions || []).map((a, i) => `<button type="button" data-act="toast-act" data-i="${i}">${QA.esc(a.label)}</button>`).join('')}`);
     document.title = 'QA403 · ' + st.project.name + ' · ' + (QA.titles[page] || '');
     scrollCues();
+    QA.modal();
     QA.tellEnded();
   }
   // A table wider than its column (the Guide open at 1024 to 1200) scrolls sideways rather than squeezing its columns:
@@ -2078,7 +2122,7 @@
     return true;
   };
   document.addEventListener('keydown', (e) => {
-    if (QA.groupKey(e)) { e.preventDefault(); return; }
+    if (QA.groupKey(e) || QA.trapKey(e) || QA.menuKey(e)) { e.preventDefault(); return; }
     if (QA.notesKey && QA.notesKey(e)) { e.preventDefault(); return; }
     if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') { e.target.blur(); return; }
     if (e.key === 'Enter' && !e.metaKey && e.target.tagName !== 'TEXTAREA' && e.target.tagName !== 'BUTTON' && e.target.tagName !== 'SELECT') {
@@ -2095,6 +2139,7 @@
       else if (QA.S.ui.creator && QA.S.ui.creator.ask) QA.S.ui.creator.ask = null;
       else if (QA.S.ui.creator) { QA.creator.close(); return; }
       else if (QA.S.ui.sheet) QA.S.ui.sheet = null;
+      else if (QA.S.ui.xfer) QA.S.ui.xfer = null;
       else if (QA.S.ui.charView) QA.S.ui.charView = null;
       else if (QA.S.ui.charSheet) QA.S.ui.charSheet = null;
       else if (QA.S.ui.navFind) { QA.S.ui.navFind = ''; const nf = document.getElementById('navFind'); if (nf) { nf.value = ''; nf.blur(); } }

@@ -963,6 +963,23 @@ window.QA = (() => {
   window.addEventListener('error', (e) => QA.report('error', (e.message || 'script error') + ' at ' + (e.filename || '').split('/').pop() + ':' + e.lineno));
   window.addEventListener('unhandledrejection', (e) => QA.report('promise', e.reason));
 
+  // A control told by what it does, never by where it stands: a selector of its tag and its own data- attributes (its
+  // action, setting and value, run, figure, topic, fold) and its id; null for one with none. The keyboard is put back
+  // on it by this after a redraw (QA.setHTML), after a dialog closes (QA.modal), wherever what had it was drawn again.
+  QA.focusKey = (el) => {
+    if (!el || el === document.body || !el.tagName) return null;
+    if (el.tagName === 'SUMMARY' && el.parentElement && el.parentElement.dataset && el.parentElement.dataset.fold !== undefined) return 'details[data-fold="' + CSS.escape(el.parentElement.dataset.fold) + '"] > summary';
+    const parts = Array.prototype.filter.call(el.attributes, (a) => /^data-(?!tip$|ax$)/.test(a.name) || a.name === 'id').map((a) => '[' + a.name + '="' + CSS.escape(a.value) + '"]');
+    return parts.length ? el.tagName.toLowerCase() + parts.join('') : null;
+  };
+  // (found by all of it, else by what names it alone: a toggle's value or a choice's patch flips as it is pressed)
+  QA.focusAgain = (key, root) => {
+    if (!key) return false;
+    const R = root || document, el = R.querySelector(key) || R.querySelector(key.replace(/\[data-(?:v|patch|n)="(?:[^"\\]|\\.)*"\]/g, ''));
+    if (!el || el.disabled || !el.getClientRects().length) return false;
+    el.focus({ preventScroll: true });
+    return document.activeElement === el;
+  };
   // Replace a region's HTML only when it changed, and never while the user is typing in it.
   const last = {};
   // While a field is being typed into, its region isn't redrawn, but the hints in it follow what the app now says (a value
@@ -1030,11 +1047,11 @@ window.QA = (() => {
       if (again) { again.focus(); try { again.setSelectionRange(a, b); } catch (e) { /* a field without a selection */ } }
       return;
     }
-    // a fold's own control that had the keyboard keeps it across the redraw
-    const fk = active && active.tagName === 'SUMMARY' && el.contains(active) && active.parentElement && active.parentElement.dataset ? active.parentElement.dataset.fold : null;
+    // the control that had the keyboard keeps it across the redraw: found again by what it does (QA.focusKey)
+    const fk = active && active !== el && el.contains(active) ? QA.focusKey(active) : null;
     last[el.id] = html;
     el.innerHTML = html;
-    if (fk) { const sm = Array.prototype.find.call(el.querySelectorAll('details[data-fold] > summary'), (x) => x.parentElement.dataset.fold === fk); if (sm) sm.focus(); }
+    if (fk && !el.contains(document.activeElement)) QA.focusAgain(fk, el);
   };
 
   // What happens while a person is not looking at it, said to a screen reader in the window's own words: one polite
