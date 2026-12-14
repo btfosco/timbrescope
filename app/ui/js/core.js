@@ -1037,9 +1037,29 @@ window.QA = (() => {
     if (fk) { const sm = Array.prototype.find.call(el.querySelectorAll('details[data-fold] > summary'), (x) => x.parentElement.dataset.fold === fk); if (sm) sm.focus(); }
   };
 
+  // What happens while a person is not looking at it, said to a screen reader in the window's own words: one polite
+  // region and one for alerts (index.html), written here alone. A line said once: the same words again within four
+  // seconds are not said again; nothing is said of the window's first drawing (the callers say only what changed).
+  QA.saidLog = [];
+  let saidLast = { text: '', at: 0 };
+  QA.say = (text, alert) => {
+    const t = String(text === null || text === undefined ? '' : text).replace(/\s+/g, ' ').trim();
+    if (!t) return false;
+    const now = Date.now();
+    if (t === saidLast.text && now - saidLast.at < 4000) return false;
+    saidLast = { text: t, at: now };
+    QA.saidLog.push((alert ? '! ' : '') + t);
+    QA.saidLog.splice(0, Math.max(0, QA.saidLog.length - 20));
+    const el = document.getElementById(alert ? 'sayAlert' : 'sayPolite');
+    if (!el) return false;
+    el.textContent = '';
+    setTimeout(() => { el.textContent = t; }, 60);           // (emptied first: the same region said again is heard again)
+    return true;
+  };
   QA.toastLog = [];
   QA.toast = (text, ms, actions) => {
     QA.S.ui.toast = { text, actions: actions || [] };
+    QA.say(text);                                           // (what the line at the foot says, said)
     QA.toastLog.push(text);
     QA.toastLog.splice(0, Math.max(0, QA.toastLog.length - 10));
     QA.render();

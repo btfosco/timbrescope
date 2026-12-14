@@ -428,6 +428,7 @@
     }
     QA.S.server = st;
     QA.stateAt = QA.nowMs();                                     // the times left in it count down from now (QA.left)
+    QA.tell(prev, st);
     rev = st.rev;
     answerAsk(st);
     QA.newRunClears(prev, st);
@@ -452,6 +453,41 @@
     QA.render();
     if (QA.bannerDue(prev, st)) setTimeout(() => { const b = $('banners'); if (b && b.scrollIntoView) b.scrollIntoView({ block: 'nearest' }); }, 120);
   }
+  // What changed in the state, said (QA.say): a job started, stopped, failed or waiting for the person, and a run's end
+  // (said once the page shows it: QA.tellEnded, as the banners' words are); an error, a warning that stays; the analyzer connected or not. Never
+  // of the first state, nor of a project opened (what is on show then is the page's, read as the page is).
+  QA.tell = (prev, st) => {
+    if (!prev || !st || (prev.project ? prev.project.path : null) !== (st.project ? st.project.path : null)) return;
+    const j = st.job, pj = prev.job, head = (x) => QA.progressHead(x), after = QA.S.ui.tellAfter || (QA.S.ui.tellAfter = []);
+    const was = QA.jobActive(pj), now = QA.jobActive(j);
+    if (now && (!was || pj.id !== j.id)) QA.say(head(j) + ': Running');
+    if (j && j.state === 'waiting' && j.prompt && !(pj && pj.id === j.id && pj.state === 'waiting' && JSON.stringify(pj.prompt) === JSON.stringify(j.prompt))) {
+      after.push(() => { const b = document.querySelector('#banners .banner.wait b'); if (b) QA.say(b.textContent); });
+    }
+    if (was && j && j.id === pj.id && !now) {
+      if (j.state === 'cancelled') QA.say(head(pj) + ': Stopped');
+      else if (j.state === 'failed') QA.say(head(pj) + ': ' + (j.error || 'failed'), true);
+      else if (j.state === 'done') QA.S.ui.tellEnd = { page: (pj.progress || {}).measurement || (pj.measurements || [])[0], runs: j.runIds || [], at: Date.now() };
+    }
+    if (st.error && st.error !== prev.error) QA.say(st.error, true);
+    const al = st.alerts || {}, pal = prev.alerts || {};
+    Object.keys(al).forEach((k) => { if (al[k] && (!pal[k] || pal[k].count !== al[k].count)) after.push(() => { const b = document.querySelector('#banners [data-kind="' + k + '"]'), w = b && b.closest('.banner'); if (w) QA.say(w.querySelector('.grow').textContent, true); }); });
+    if (!!st.analyzer.connected !== !!prev.analyzer.connected) QA.say(st.analyzer.connected ? (st.analyzer.demo ? 'Demo' : 'QA403') : 'Not connected');
+  };
+  // A run that ended, said once its page shows it: the page's title and the line under it, as the title block says them
+  // (its flags where it has any); on another page, the page's title and the run's id
+  QA.tellEnded = () => {
+    (QA.S.ui.tellAfter || []).splice(0).forEach((f) => f());       // (what is said in the words the page now shows)
+    const t = QA.S.ui.tellEnd;
+    if (!t) return;
+    const page = QA.page(), r = QA.resultsOn(t.page);
+    if (Date.now() - t.at > 20000) { QA.S.ui.tellEnd = null; return; }
+    if (page === t.page && !(r && r.runId && t.runs.indexOf(r.runId) >= 0)) return;      // (its results not here yet)
+    QA.S.ui.tellEnd = null;
+    if (page !== t.page) { QA.say(QA.titles[t.page] + ': ' + (t.runs[t.runs.length - 1] || '')); return; }
+    const tb = document.getElementById('titlebar'), fl = tb && tb.querySelector('.run-flags'), sub = tb && tb.querySelector('.sub');
+    QA.say(QA.titles[t.page] + ': ' + (fl ? fl.textContent : sub ? sub.textContent.split(' · ')[0] : ''));
+  };
   // A new run (any job, or live mode) starts: what the run before left on the screen goes (the owner, 26 November): the
   // message at the bottom (a refusal), an error once dismissed (so the next one shows), the characterisation's ending.
   // The app clears its own error and warnings, saying each in the log; the run on show keeps its checks in its record,
@@ -879,6 +915,7 @@
     if (show('toast', !!t) && t) QA.setHTML($('toast'), `<span>${QA.esc(t.text)}</span>${(t.actions || []).map((a, i) => `<button type="button" data-act="toast-act" data-i="${i}">${QA.esc(a.label)}</button>`).join('')}`);
     document.title = 'QA403 · ' + st.project.name + ' · ' + (QA.titles[page] || '');
     scrollCues();
+    QA.tellEnded();
   }
   // A table wider than its column (the Guide open at 1024 to 1200) scrolls sideways rather than squeezing its columns:
   // its rows are made as wide as what they hold (the stripes run across), the scrollbar stays visible, and the edge
