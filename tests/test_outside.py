@@ -225,7 +225,7 @@ def test_an_outside_source_s_csv_and_gain_graph_say_what_each_tone_is_against(tm
     from app import plots
     fig, ax = plt.subplots()
     plots.draw(ax, "tvf", r, s, view="gain")
-    assert ax.get_ylabel() == "dB against 1 kHz" and ax.get_title(loc="left") == "Stepped frequency sweep · response against the tone at 1 kHz"
+    assert ax.get_ylabel() == "dB against 1 kHz" and ax.get_title(loc="left") == "Stepped frequency sweep · response vs frequency, re the tone at 1 kHz"
     plt.close(fig)
     fig, ax = plt.subplots()
     plots.draw(ax, "tvf", r, s, view="phase")

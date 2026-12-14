@@ -75,7 +75,11 @@ def test_a_limit_s_channel_is_a_direction_only_on_a_crosstalk_reading():
     from app import limits as LM
     assert LM.channel_words("xtalk", "L", True, "THD+N at full level") == "Left"
     assert LM.channel_words("xtalk", "L", True, "Crosstalk from the other channel") == "R→L (heard on L)"
-    assert "optsOf(rule.reading)" in (JS / "pages.js").read_text(encoding="utf-8")
+    # (the editor shows a rule's channel by the row it reads today, a rule kept under an earlier name mapped first, so a
+    # crosstalk rule kept as "At the tone (1 kHz)" or named now "Selective crosstalk (1 kHz)" offers directions alike)
+    pages = (JS / "pages.js").read_text(encoding="utf-8")
+    assert "const rn = QA.termReading(page, rule.reading" in pages and "optsOf(rn)" in pages
+    assert all(w in pages for w in ("At the tone", "Selective crosstalk", "In a third octave", "⅓-octave crosstalk"))
 
 
 # 4 -------------------------------------------------------------------------------------------------------------------------

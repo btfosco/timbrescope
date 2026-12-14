@@ -641,7 +641,7 @@
       await click('#tiles .pc[data-fig="noise"] [data-act="present-detail"]');
       const av = await until('the noise card’s detail', () => $('#tiles .detail'));
       if (!/0 %: 2 averages, each block its own capture/.test(av.textContent) || !/each block its own capture/.test(QA.graph.model().hint)) throw new Error('the averages in effect: ' + av.textContent.slice(0, 300) + ' · ' + QA.graph.model().hint);
-      if (!/side lobe/.test(av.textContent) || !/noise bandwidth \d/.test(av.textContent)) throw new Error('the window’s costs: ' + av.textContent.slice(0, 300));
+      if (!/peak sidelobe level/.test(av.textContent) || !/ENBW \d/.test(av.textContent)) throw new Error('the window’s costs: ' + av.textContent.slice(0, 300));
       await click('#tiles .detail [data-act="present-detail"]');
       await click('[data-set="noise.view"][data-v="Hum"]');
       const hm = await until('the hum graph', () => QA.graph.model() && QA.graph.model().kind === 'hum' && QA.graph.model());
@@ -762,7 +762,7 @@
       if (j.state !== 'done') throw new Error('job ' + j.state + ': ' + (j.error || ''));
       const sizes = drawn.length ? drawn[drawn.length - 1] : [];                  // the reading on show when the sweep ended
       if (sizes.length < 3 || drawn.some((of) => of.some((n, i) => i && n < of[i - 1]))) throw new Error('the curve was seen at ' + drawn.map((of) => of.join(', ')).join(' points, then of another reading at ') + ' points');
-      if (!/THD\+N against frequency, so far/.test(head) || !/Measuring/.test(head)) throw new Error('its head said: ' + head.slice(0, 120));
+      if (!/THD\+N vs frequency, so far/.test(head) || !/Measuring/.test(head)) throw new Error('its head said: ' + head.slice(0, 120));
       if (!strip) throw new Error('no strip over the growing curve saying the measurement is in progress, with its steps counted');
       const r = await resultsFor('tvf', j.runIds[0]);
       await until('the finished graph in its place', () => { const M = QA.graph.model(); return M && !M.growing && !QA.S.growing && M.kind !== 'growing'; });

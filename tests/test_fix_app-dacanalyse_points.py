@@ -78,7 +78,8 @@ def test_the_bounds_are_in_the_procedures_json_and_its_csv(res):
     assert by["thdnVsFreq:-1:L"].get("bounds") == ["<"], by["thdnVsFreq:-1:L"]
     no_views = dict(res, graph={})
     rows = DV.csv_rows(no_views)
-    i = next(k for k, r in enumerate(rows) if r[:2] == ["series", "THD+N against frequency, -1 dB"])
+    # (the series as the CSV shows it, today's words: its key, "thdnVsFreq:-1:L", is what a program addresses)
+    i = next(k for k, r in enumerate(rows) if r[:2] == ["series", "THD+N vs frequency, -1 dB"])
     assert rows[i + 1] == ["Hz", "dB", "bound"] and rows[i + 2][2] == "<", rows[i:i + 3]
 
 

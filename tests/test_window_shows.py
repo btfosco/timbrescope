@@ -294,7 +294,7 @@ def test_the_four_costs_of_the_window_the_readings_were_read_through_stand_besid
     assert w["head"] == title + " window" and w["info"] == "win"
     row = w["rows"][0]
     assert row["val"] == W.sig(cst.highest_side_lobe_db, 3) and row["unit"] == "dB" and "−" in row["val"]
-    for said in ("highest side lobe", f"main lobe {_wide(cst.main_lobe_bins, n, FS)} wide", f"noise bandwidth {_wide(cst.enbw_bins, n, FS)}",
+    for said in ("peak sidelobe level", f"main lobe {_wide(cst.main_lobe_bins, n, FS)} wide", f"ENBW {_wide(cst.enbw_bins, n, FS)}",
                  f"worst error between bins {W.sig(cst.between_bins_db, 3)} dB"):
         assert said in row["sub"], (said, row["sub"])
     assert w["foot"].startswith(f"At {n // 1024}k points and 48 kHz")
@@ -304,7 +304,7 @@ def test_the_four_costs_of_the_window_the_readings_were_read_through_stand_besid
         assert f"read through {title} in place of the {win} chosen" in w["foot"]
     # the selector's words and units (panels.js winCostsHtml), the same four
     panels = (JS / "panels.js").read_text(encoding="utf-8")
-    assert all(p in panels for p in ("main lobe ", " wide; noise bandwidth ", "worst error between bins ", "highest side lobe "))
+    assert all(p in panels for p in ("main lobe ", " wide; equivalent noise bandwidth (ENBW) ", "worst error between bins ", "peak sidelobe level "))
 
 
 def test_the_graph_names_the_window_the_run_was_made_with(app):

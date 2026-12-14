@@ -384,7 +384,7 @@ def test_opening_the_list_asks_the_others_one_at_a_time_and_a_new_size_drops_the
     assert ans["afterSize"] == 4, ans["calls"]                                       # the rest dropped: that size is no longer shown
     # an answer that came while the list was open says itself in its option at once
     w = got["8192|" + others[0]]
-    assert ans["optText"][others[0]] == others[0] + f" · side lobes {T.num(w['highestSideLobeDb'], 'dB')}, noise bandwidth {T.sig(w['enbwBins'])} bins"
+    assert ans["optText"][others[0]] == others[0] + f" · peak sidelobe level {T.num(w['highestSideLobeDb'], 'dB')}, ENBW {T.sig(w['enbwBins'])} bins"
 
 
 # the page's listeners as main.js adds them, kept by type so a test can press a key or the mouse on the page
