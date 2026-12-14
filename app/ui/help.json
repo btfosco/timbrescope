@@ -3715,7 +3715,7 @@
    "hover": "Harmonics read again on the analyzer's next input range should match.",
    "title": "Same harmonics on two input ranges",
    "paras": [
-    "Each tone is read on its analyzer input range and again one range up, and each harmonic is compared between the two. Confirmed when every harmonic seen stands about 9.5 dB or more over both the difference between the ranges and the analyzer's loopback figure, and the first range read again agrees. Under the noise: no harmonic rose far enough to compare, which is normal for a clean DAC.",
+    "Each tone is read on its analyzer input range and again one range up, and each harmonic is compared between the two. Confirmed when every harmonic seen stands about 9.5 dB or more over both the difference between the ranges and the analyzer's loopback figure, and the first range read again agrees. Where no harmonic stood above the noise there is nothing to compare: it is noted, which is normal for a clean DAC.",
     "Earlier versions called this check “Range consistency”."
    ]
   },

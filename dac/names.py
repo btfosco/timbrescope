@@ -193,8 +193,8 @@ INFO = {
            "judged, characterise the analyzer for these inputs and levels on the Analyzer page, then measure again.",
     "ranges": "Each tone is read on its analyzer input range and again one range up, and each harmonic is compared "
               "between the two. Confirmed when every harmonic seen stands about 9.5 dB or more over both the difference "
-              "between the ranges and the analyzer's loopback figure, and the first range read again agrees. Under the "
-              "noise: no harmonic rose far enough to compare, which is normal for a clean DAC.",
+              "between the ranges and the analyzer's loopback figure, and the first range read again agrees. Where no "
+              "harmonic stood above the noise there is nothing to compare: it is noted, which is normal for a clean DAC.",
     "lowpass": "With a low-pass described, the same PCM measurement is compared with and without it, the filter's own "
                "response taken off: confirmed when every pair agrees within 0.5 dB, failed when one does not. A figure "
                "read one way only leaves it not checked, and on a DSD run no such comparison is made.",
@@ -1844,6 +1844,29 @@ def path_reason(family: Optional[str], word: str, f: Any) -> Optional[str]:
     return None
 
 
+# A check's outcome that is quiet whatever the producer's word (the owner's decision of 11 December 2026): it looked and
+# found nothing to compare, so it is listed as noted, in its own words, and claims nothing either way: no notice, not
+# counted as inconclusive, no flag, no caveat. By (family, reason): the same reason of another check is not quiet. A run
+# kept by an earlier version is shown so by its reason code; a new run stores its line in the run's checks quiet too.
+QUIET = {("ranges", "under-noise"): _r("noted", "nothing above the noise", "No harmonic stood above the noise to compare.",
+                                       "No harmonic stood above the noise, so there was nothing to compare.")}
+
+
+def quiet(family: Optional[str], reason: Optional[str]) -> bool:
+    """Whether a check of this family that fell short for this reason is a quiet outcome (QUIET)."""
+    return (family, reason) in QUIET
+
+
+def quiet_check(text: Any, reason: Optional[str]) -> bool:
+    """quiet() for one line of a run's checks (its words begin with the check's name, "K2 two ranges (t0) not shown: …")."""
+    return bool(reason) and quiet(family(str(text or "").split(":")[0])[0], reason)
+
+
+def _reason(family: Optional[str], code: Any) -> Dict[str, str]:
+    """What a reason says for a check of this family: QUIET's own words where it is quiet, else REASONS'."""
+    return QUIET.get((family, code)) or REASONS[code]
+
+
 # the hover line of a label said without a reason of its own
 LABEL_TIPS = {"confirmed": "The check found what it should.", "failed": "The check found a fault.",
               "noted": "Noted after the run; it claims nothing either way.",
@@ -1866,13 +1889,15 @@ def describe(family: Optional[str], word: str, reason: Optional[str], reasons: O
     check kept with no reason (a run kept before reasons were recorded) says "reason not recorded" unless it failed."""
     if word == "confirmed":
         label, r = "confirmed", {"cell": "confirmed", "why": "", "do": "", "tip": LABEL_TIPS["confirmed"]}
+    elif word in ("noted", "not shown") and quiet(family, reason):
+        label, r = "noted", dict(QUIET[(family, reason)])   # (looked, and nothing to compare: quiet, whatever its word)
     elif word == "noted":
         label, r = "noted", (dict(REASONS[reason]) if reason in REASONS else
                              {"cell": "noted", "why": "", "do": "", "tip": LABEL_TIPS["noted"]})
     elif word == "not applicable":
         label, r = "none", {"cell": "–", "why": "", "do": "", "tip": LABEL_TIPS["none"]}
     elif reason == SEVERAL:
-        labels = [REASONS[c]["label"] for v in (reasons or {}).values() for c in _codes(v) if c in REASONS]
+        labels = [_reason(family, c)["label"] for v in (reasons or {}).values() for c in _codes(v) if c in REASONS]
         label = "failed" if word == "failed" else min((x for x in labels if x != "failed"), key=LABEL_ORDER.index,
                                                       default="inconclusive")
         r = {"cell": "several reasons", "why": "", "do": "", "tip": LABEL_TIPS["several"]}

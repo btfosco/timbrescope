@@ -304,8 +304,9 @@ def test_the_range_comparison_names_both_input_ranges_and_the_threshold_that_dec
     p = present("a")
     r = next(r for r in p["checkTable"]["tone"] if r["family"] == "ranges")
     assert "the analyzer's" in r["hover"] and "input range" in r["hover"]
-    cell = next(c for c in r["cells"].values() if c["label"] == "inconclusive")
-    assert cell["whyWords"] == "No harmonic stood clear of the noise, so the check can neither confirm nor fail it."
+    # (nothing over the noise is a quiet outcome since 0.27.0: noted, in its own words)
+    cell = next(c for c in r["cells"].values() if c["label"] == "noted")
+    assert cell["whyWords"] == "No harmonic stood above the noise, so there was nothing to compare."
     assert re.fullmatch(r"Read on the analyzer's [+−]?\d+ dBV input range and again on its [+−]?\d+ dBV range\.", cell["compared"]), cell
 
 
@@ -419,8 +420,8 @@ def test_one_capture_named_two_ways_is_one_record_and_records_that_differ_leave_
 def test_the_two_ranges_cell_says_what_is_true_beside_its_table_and_thresholds_are_about():
     p = present("a")
     r = next(r for r in p["checkTable"]["tone"] if r["family"] == "ranges")
-    cell = next(c for c in r["cells"].values() if c["label"] == "inconclusive")
-    assert cell["whyWords"] == "No harmonic stood clear of the noise, so the check can neither confirm nor fail it."
+    cell = next(c for c in r["cells"].values() if c["label"] == "noted")      # (quiet since 0.27.0)
+    assert cell["whyWords"] == "No harmonic stood above the noise, so there was nothing to compare."
     assert "not compared" not in json.dumps(p["checkTable"], ensure_ascii=False)
     for t in [v[1] for v in NM.FAMILIES.values()] + list(NM.INFO.values()) + [r["tip"] + r["why"] for r in NM.REASONS.values()]:
         assert not re.search(r"(?<!about )9\.5 dB", t), t

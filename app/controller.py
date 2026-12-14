@@ -11607,9 +11607,35 @@ class Controller:
         return r.result
 
     def runs(self, suspect: bool = False) -> List[dict]:
-        """The open project's runs; suspect: only those marked suspect (flags)."""
+        """The open project's runs; suspect: only those marked suspect (flags), as they are shown (_runs_listed)."""
         with self.lock:
-            return [r for r in (self.session.runs if self.session else []) if not suspect or r.get("flags")]
+            return [r for r in self._runs_listed(self.session.runs if self.session else []) if not suspect or r.get("flags")]
+
+    def _runs_listed(self, runs: List[dict]) -> List[dict]:
+        """(the lock held) The project's runs as the window and the API list them: a run whose kept flags include a
+        check's whose outcome is quiet now (dac.names.QUIET, by the reason its record keeps: engine.shown_flags) is listed
+        without it, its record and the project's list unchanged. Such a run's record is read once and remembered."""
+        sess = self.session
+        if sess is None:
+            return list(runs)
+        seen = getattr(sess, "_flags_shown", None)
+        if seen is None:
+            seen = sess._flags_shown = {}
+        out = []
+        for r in runs:
+            fl = r.get("flags")
+            if fl and E.quiet_flagged(fl):
+                key = (r.get("id"), json.dumps(fl, sort_keys=True, default=str))
+                if key not in seen:
+                    try:
+                        seen[key] = E.shown_flags(fl, sess.run_record(r["id"]).get("results"))
+                    except (KeyError, OSError, ValueError):
+                        seen[key] = fl
+                kept = seen[key]
+                if len(kept) != len(fl):
+                    r = dict(r, flags=kept) if kept else {k: v for k, v in r.items() if k != "flags"}
+            out.append(r)
+        return out
 
     def run_record(self, rid: str) -> dict:
         with self.lock:
@@ -13335,7 +13361,7 @@ class Controller:
                     # the next run starts
                     "charJob": self.char_job.public() if self.char_job is not None else None,
                     "live": self.live.public() if self.live else None, "liveFrozen": self.frozen_info(), "hookup": self.hookup_info(),
-                    "runs": list(self.session.runs[-60:]) if self.session else [], "recent": self.store.recent(),
+                    "runs": self._runs_listed(self.session.runs[-60:]) if self.session else [], "recent": self.store.recent(),
                     "templates": self.templates(), "presets": self.presets(), "capture384Available": self.capture_384,
                     "recipes": recipes, "recipeFolder": self.recipe_folder(), "recipeUnreadable": unreadable,
                     "recipeRuns": (self.session.data.get("recipeRuns") or [])[-12:] if self.session else [],

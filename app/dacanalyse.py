@@ -1943,10 +1943,15 @@ def _result_json(res: _M.Result, bounds: Dict[int, List[Optional[str]]]) -> Dict
 
 def _checks(results: Sequence[_M.Result], gated: Dict[str, int], gate_reason: Optional[str],
             pre: Sequence[Dict[str, str]], not_built: Sequence[str]) -> List[Dict[str, str]]:
+    from dac import names as _NM
     out: List[Dict[str, str]] = list(pre)
     for res in results:
         for c in res.checks:
             name = c.name[:1].upper() + c.name[1:]
+            if _NM.quiet_check(name, c.reason):
+                # (looked, and nothing to compare: kept quiet, as noted, never a reservation of the run's: 0.27.0)
+                out.append({"level": "ok", "outcome": "noted", "text": _W.minus(f"{name} {c.word}: {c.detail}"), "reason": c.reason})
+                continue
             out.append({"level": _WORD_LEVEL.get(c.word, "warn"), "text": _W.minus(f"{name} {c.word}: {c.detail}"),
                         **({"reason": c.reason} if c.reason else {})})
     for res in results:

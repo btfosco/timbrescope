@@ -8314,8 +8314,11 @@ def run_flags(meas: str, results: dict) -> List[dict]:
             return out[:6]
         except Exception:                              # (a page that can't be built: the checks' own words, as before)
             out.clear()
+    from dac import names as _NM
     for chk in results.get("checks") or []:
         text = str(chk.get("text", ""))
+        if _NM.quiet_check(text, chk.get("reason")):
+            continue                                   # (a quiet outcome, by its reason code: an earlier run's too)
         if chk.get("level") in ("bad", "warn"):
             add(chk["level"], code_of(text), text)
     if results.get("overloaded") and not any(f["code"] == "clipped" for f in out):
@@ -8354,6 +8357,28 @@ def run_flags(meas: str, results: dict) -> List[dict]:
                 if pk and 20 * math.log10(abs(pk)) + ext["LR".index(c)] > rng + 3.01 - 1.0:
                     add("warn", "near-clip", f"IN {c} is within 1 dB of clipping on the {rng:+g} dBV range.")
     return out[:6]
+
+
+def shown_flags(flags: Optional[List[dict]], results: Optional[dict]) -> List[dict]:
+    """The flags a run kept, as they are shown now: those of a check whose outcome is quiet (dac.names.QUIET, by the
+    reason its line in the run's checks keeps) left out. A copy: the run's record and the project's list keep them as
+    they were saved. Without its results (nothing to read the reason from): as kept."""
+    flags = list(flags or [])
+    if not isinstance(results, dict) or not flags:
+        return flags
+    from dac import names as _NM
+    from dac import text as _T
+    quiet = {_T.minus(str(c.get("text") or "")) for c in results.get("checks") or []
+             if isinstance(c, dict) and _NM.quiet_check(c.get("text"), c.get("reason"))}
+    return [f for f in flags if _T.minus(str((f or {}).get("text") or "")) not in quiet] if quiet else flags
+
+
+def quiet_flagged(flags: Optional[List[dict]]) -> bool:
+    """Whether any of a run's kept flags may be a quiet outcome's (its check's family is one QUIET names): only such a
+    run's record is read to show its flags (shown_flags)."""
+    from dac import names as _NM
+    fams = {f for f, _ in _NM.QUIET}
+    return any(_NM.family(str((f or {}).get("text") or "").split(":")[0])[0] in fams for f in flags or [])
 
 
 def ranked_flags(flags: List[dict]) -> List[dict]:

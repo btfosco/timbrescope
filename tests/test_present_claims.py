@@ -38,6 +38,13 @@ def test_a_run_made_today_makes_the_claims_frozen_from_0_6_0(tmp_path):
     assert sorted(made) == sorted(FIXTURES)
     for name, rec in made.items():
         got, want = claims(rec), frozen(name)
+        # (changed on purpose in 0.27.0: a new run keeps the comparison on two ranges where nothing stood over the noise
+        # quiet, its line in the run's checks "ok", outcome "noted"; its words as they were. The frozen run kept no
+        # reasons, so it held it as "warn")
+        if "top" in want and "top" in got:
+            quiet = {c["text"] for c in (rec.get("results") or {}).get("checks") or [] if c.get("outcome") == "noted"}
+            assert quiet == {t for _, t in want["top"] if t.startswith("K2 two ranges") and " not shown: " in t}, (name, quiet)
+            want = dict(want, top=[["ok" if t in quiet else lv, t] for lv, t in want["top"]])
         for k in want:
             assert got.get(k) == want[k], (name, k)
 

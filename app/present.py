@@ -1942,6 +1942,8 @@ def _dac_checks(res: Dict[str, Any], version: Optional[str] = None, page: Option
                 fam = NM.CHECK_PAGE_FAMILIES[n]        # (a check the registry keeps unnamed, named on this page)
             plain = NM.FAMILIES[fam][0] if fam in NM.FAMILIES else plain       # (its name now, never the one kept)
             word = k.get("word") if k.get("word") in VERDICTS else "cannot tell"
+            if word == "not shown" and NM.quiet(fam, k.get("reason")):
+                word = "noted"                         # (looked, and nothing to compare: quiet, by its reason code)
             part = ev.get("part") if ev else None
             part = part or NM.code_in(name, tests)
             stim = (ev.get("stimulus") or {}).get("name") if ev else None
@@ -2145,8 +2147,8 @@ def _family_said(fam: Optional[str], item: Dict[str, Any], f: Dict[str, Any]) ->
             out["compared"] = f"Read on the analyzer's {dbv(rng)} input range and again on its {dbv(up)} range."
         elif _ok(rng):
             out["compared"] = f"Read on the analyzer's {dbv(rng)} input range only."
-        if item.get("reason") == "under-noise":
-            out["whyWords"] = "No harmonic stood clear of the noise, so the check can neither confirm nor fail it."
+        if NM.quiet(fam, item.get("reason")):
+            out["whyWords"] = NM.QUIET[(fam, item["reason"])]["why"]
         elif item.get("reason") == "analyzer-limited":
             out["whyWords"] = ("A harmonic stands less than about 9.5 dB over the larger of the "
                                "difference between the ranges and the analyzer's loopback figure.")
