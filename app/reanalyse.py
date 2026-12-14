@@ -283,6 +283,23 @@ def _differ(a: Any, b: Any, path: str, out: List[str], rounding: bool = False) -
         out.append(path)
 
 
+def as_read(results: Any) -> Any:
+    """A result with the lines of its run's checks as the program reads them now, both sides of a comparison alike: a
+    two-ranges check its evidence reads as quiet or confirmed (dac.names.quiet_lines) is "ok" with that outcome, as a run
+    made now keeps it, however the run kept it."""
+    if not isinstance(results, dict) or not isinstance(results.get("checks"), list):
+        return results
+    from dac import names as NM
+    from dac import text as T
+    read = NM.quiet_lines(results)
+    if not read:
+        return results
+    out = dict(results)
+    out["checks"] = [dict(c, level="ok", outcome=read[T.minus(str(c.get("text") or ""))])
+                     if isinstance(c, dict) and T.minus(str(c.get("text") or "")) in read else c for c in results["checks"]]
+    return out
+
+
 def same_figures(new: Any, kept: Any, rounding: bool = False) -> List[str]:
     """Where `new` (a result as analysis gives it) differs from `kept` (as a record holds it): the paths of every
     number, word or list that isn't equal, as stored (NaN equals NaN). Empty: the same, digit for digit. rounding:
@@ -415,8 +432,8 @@ def analyse_capture(raw: E.Raw, record: Optional[dict], *, changes: Optional[dic
     if digital:
         out["resampler"] = here
     if record is not None and not changed:
-        diff = same_figures({"results": results, "verdict": verdict},
-                            {"results": record.get("results"), "verdict": record.get("verdict")}, rounding=rounding)
+        diff = same_figures({"results": as_read(results), "verdict": verdict},
+                            {"results": as_read(record.get("results")), "verdict": record.get("verdict")}, rounding=rounding)
         out["sameAsKept"] = not diff
         out["compared"] = "to rounding" if rounding else "exactly"
         out["differences"] = diff[:DIFFERENCES_SHOWN]

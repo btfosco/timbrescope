@@ -1845,27 +1845,91 @@ def path_reason(family: Optional[str], word: str, f: Any) -> Optional[str]:
     return None
 
 
-# A check's outcome that is quiet whatever the producer's word (the owner's decision of 11 December 2026): it looked and
-# found nothing to compare, so it is listed as noted, in its own words, and claims nothing either way: no notice, not
-# counted as inconclusive, no flag, no caveat. By (family, reason): the same reason of another check is not quiet. A run
-# kept by an earlier version is shown so by its reason code; a new run stores its line in the run's checks quiet too.
+# A check's outcome that is quiet (the owner's decision of 11 December 2026): it looked and found nothing to compare, so
+# it is listed as noted, in its own words, and claims nothing either way: no notice, not counted as inconclusive, no
+# flag, no caveat. Only the two-ranges check is so, and only where its kept evidence shows it (ranges_outcome): never by
+# its reason code alone, which the producer gives where the first range shows no harmonic, whatever the range above.
 QUIET = {("ranges", "under-noise"): _r("noted", "nothing above the noise", "No harmonic stood above the noise to compare.",
                                        "No harmonic stood above the noise, so there was nothing to compare.")}
 
 
 def quiet(family: Optional[str], reason: Optional[str]) -> bool:
-    """Whether a check of this family that fell short for this reason is a quiet outcome (QUIET)."""
+    """Whether a check of this family that fell short for this reason may be a quiet outcome (QUIET): its words. Whether
+    it is one is ranges_outcome's."""
     return (family, reason) in QUIET
 
 
-def quiet_check(text: Any, reason: Optional[str]) -> bool:
-    """quiet() for one line of a run's checks (its words begin with the check's name, "K2 two ranges (t0) not shown: …")."""
-    return bool(reason) and quiet(family(str(text or "").split(":")[0])[0], reason)
+def _over(level: Any, noise: float) -> Optional[bool]:
+    """Whether a level kept in dBc stands over the noise kept beside it by the margin the producer's own test of a
+    harmonic seen over its noise takes (dac.meas.checks.SEEN_OVER_NOISE_DB); None where it isn't a figure."""
+    from dac.meas.checks import SEEN_OVER_NOISE_DB
+    if not isinstance(level, (int, float)) or isinstance(level, bool) or level != level or level == math.inf:
+        return None
+    return level >= noise + SEEN_OVER_NOISE_DB
 
 
-def _reason(family: Optional[str], code: Any) -> Dict[str, str]:
-    """What a reason says for a check of this family: QUIET's own words where it is quiet, else REASONS'."""
-    return QUIET.get((family, code)) or REASONS[code]
+def _nothing_over_noise(row: Any) -> bool:
+    """Whether a channel's kept harmonics show none over the noise on either range: each not seen over the noise on the
+    first range, its difference between the ranges not seen, and its level on each range not standing the producer's
+    margin over the noise kept for the pair (the two ranges' noise in that bin, added as powers: the record keeps no
+    other for the range above). False where the record cannot show it."""
+    hs = row.get("harmonics") if isinstance(row, dict) else None
+    if not isinstance(hs, dict) or not hs:
+        return False
+    for e in hs.values():
+        d = (e or {}).get("difference") if isinstance(e, dict) else None
+        if not isinstance(d, dict) or e.get("seen") is not False or e.get("differs") is not False:
+            return False
+        n = d.get("noiseDbc")
+        if not isinstance(n, (int, float)) or isinstance(n, bool) or not math.isfinite(n):
+            return False
+        if _over(d.get("lowDbc"), n) is not False or _over(d.get("upDbc"), n) is not False:
+            return False
+    return True
+
+
+def ranges_outcome(c: Any) -> Optional[str]:
+    """The two-ranges check (a kept check: name, word, reason, reasons, figures) as its evidence reads, where its word
+    is "not shown" for "under-noise": "noted" where no channel had a harmonic over the noise on either range (nothing
+    to compare: quiet), "confirmed" where every channel was confirmed but those with nothing to compare; None for any
+    other check, word or outcome, and where its record cannot show it (no members kept, no harmonics): as kept."""
+    if not isinstance(c, dict) or c.get("word") != "not shown" or c.get("reason") != "under-noise":
+        return None
+    if family(c.get("name"))[0] != "ranges":
+        return None
+    reasons, f = c.get("reasons"), c.get("figures")
+    chans = f.get("channels") if isinstance(f, dict) else None
+    if not isinstance(reasons, dict) or not reasons or not isinstance(chans, dict) or not chans or set(reasons) - set(chans):
+        return None
+    confirmed = 0
+    for ch, row in chans.items():
+        if ch not in reasons:
+            confirmed += 1                             # (a member is kept for every channel not confirmed)
+            continue
+        if _codes(reasons[ch]) != ["under-noise"] or not _nothing_over_noise(row):
+            return None
+    return "confirmed" if confirmed else "noted"
+
+
+def read_word(c: Any) -> Optional[str]:
+    """A kept check's word as the program reads it now: the two-ranges check's by its evidence (ranges_outcome), any
+    other's as kept."""
+    return ranges_outcome(c) or (c.get("word") if isinstance(c, dict) else None)
+
+
+def quiet_lines(results: Any) -> Dict[str, str]:
+    """{the run's line of a check, as its checks keep it: the word its evidence gives now}: the lines of the run's checks
+    (results.checks) that are a two-ranges check read otherwise from its evidence (ranges_outcome), found by the words
+    the run keeps for it ("K2 two ranges (t0) not shown: …")."""
+    out: Dict[str, str] = {}
+    d = results.get("dac") if isinstance(results, dict) else None
+    for p in (d.get("results") if isinstance(d, dict) else None) or []:
+        for k in (p.get("checks") if isinstance(p, dict) else None) or []:
+            q = ranges_outcome(k)
+            if q:
+                n = str(k.get("name") or "")
+                out[_text.minus(f"{n[:1].upper() + n[1:]} {k.get('word')}: {k.get('detail')}")] = q
+    return out
 
 
 # the hover line of a label said without a reason of its own
@@ -1890,15 +1954,15 @@ def describe(family: Optional[str], word: str, reason: Optional[str], reasons: O
     check kept with no reason (a run kept before reasons were recorded) says "reason not recorded" unless it failed."""
     if word == "confirmed":
         label, r = "confirmed", {"cell": "confirmed", "why": "", "do": "", "tip": LABEL_TIPS["confirmed"]}
-    elif word in ("noted", "not shown") and quiet(family, reason):
-        label, r = "noted", dict(QUIET[(family, reason)])   # (looked, and nothing to compare: quiet, whatever its word)
+    elif word == "noted" and quiet(family, reason):
+        label, r = "noted", dict(QUIET[(family, reason)])   # (looked, and nothing to compare: ranges_outcome's)
     elif word == "noted":
         label, r = "noted", (dict(REASONS[reason]) if reason in REASONS else
                              {"cell": "noted", "why": "", "do": "", "tip": LABEL_TIPS["noted"]})
     elif word == "not applicable":
         label, r = "none", {"cell": "–", "why": "", "do": "", "tip": LABEL_TIPS["none"]}
     elif reason == SEVERAL:
-        labels = [_reason(family, c)["label"] for v in (reasons or {}).values() for c in _codes(v) if c in REASONS]
+        labels = [REASONS[c]["label"] for v in (reasons or {}).values() for c in _codes(v) if c in REASONS]
         label = "failed" if word == "failed" else min((x for x in labels if x != "failed"), key=LABEL_ORDER.index,
                                                       default="inconclusive")
         r = {"cell": "several reasons", "why": "", "do": "", "tip": LABEL_TIPS["several"]}
@@ -2152,7 +2216,7 @@ def check_said(c: Dict[str, Any]) -> tuple:
     the rows of what fell short). Its words whole where short (a run made now); a run kept before, whose words list
     its members, said in counts from its figures, the members then rows."""
     fam, plain = family(c.get("name"))
-    d = describe(fam, c.get("word"), c.get("reason"), c.get("reasons"))
+    d = describe(fam, read_word(c), c.get("reason"), c.get("reasons"))
     words = said_words(c.get("detail") or "")
     f = c.get("figures") if isinstance(c.get("figures"), dict) else {}
     short = []

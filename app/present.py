@@ -1942,8 +1942,11 @@ def _dac_checks(res: Dict[str, Any], version: Optional[str] = None, page: Option
                 fam = NM.CHECK_PAGE_FAMILIES[n]        # (a check the registry keeps unnamed, named on this page)
             plain = NM.FAMILIES[fam][0] if fam in NM.FAMILIES else plain       # (its name now, never the one kept)
             word = k.get("word") if k.get("word") in VERDICTS else "cannot tell"
-            if word == "not shown" and NM.quiet(fam, k.get("reason")):
-                word = "noted"                         # (looked, and nothing to compare: quiet, by its reason code)
+            # (the two-ranges check as its evidence reads: nothing to compare is quiet, noted; a channel with nothing
+            # to compare beside confirmed ones is no reservation: confirmed. NM.ranges_outcome)
+            outcome = NM.ranges_outcome(k)
+            if outcome:
+                word = outcome
             part = ev.get("part") if ev else None
             part = part or NM.code_in(name, tests)
             stim = (ev.get("stimulus") or {}).get("name") if ev else None
@@ -2018,6 +2021,8 @@ def _dac_checks(res: Dict[str, Any], version: Optional[str] = None, page: Option
             if check_page and reason == "not-measured" and short_set and fam in SHORT_SET_SKIPS:
                 reason = "not-played"                   # (the shorter set of path checks chosen: not played, no fault)
             item.update(_said(NM.describe(fam, word, reason, reasons)))
+            if outcome == "noted":
+                item["nothingToCompare"] = True        # (quiet: it never outranks a member that compared)
             if item["label"] == "unrecorded" and recorded:
                 item.update(_said(NM.describe_unreasoned(word)))
             if check_page:
@@ -2147,7 +2152,7 @@ def _family_said(fam: Optional[str], item: Dict[str, Any], f: Dict[str, Any]) ->
             out["compared"] = f"Read on the analyzer's {dbv(rng)} input range and again on its {dbv(up)} range."
         elif _ok(rng):
             out["compared"] = f"Read on the analyzer's {dbv(rng)} input range only."
-        if NM.quiet(fam, item.get("reason")):
+        if item.get("nothingToCompare"):
             out["whyWords"] = NM.QUIET[(fam, item["reason"])]["why"]
         elif item.get("reason") == "analyzer-limited":
             out["whyWords"] = ("A harmonic stands less than about 9.5 dB over the larger of the "
@@ -2362,7 +2367,10 @@ def check_rows(checks: List[Dict[str, Any]], stimuli: Sequence[Dict[str, Any]] =
 
     def finish(r: Dict[str, Any]) -> Dict[str, Any]:
         ms = [every[i] for i in r["members"]]
-        w = _worst_of(ms)
+        # (a member with nothing to compare never outranks one that compared: only where none compared is it the note)
+        w = _worst_of([m for m in ms if not m.get("nothingToCompare")] or ms)
+        if all(m.get("nothingToCompare") for m in ms):
+            r["nothingToCompare"] = True
         r.update({k: w.get(k, "") for k in ("label", "mark", "labelWord", "cell", "tip", "whyWords", "do", "reason", "verdict")})
         if w.get("fault"):                          # (the check page's name of a failed path check's fault)
             r["fault"] = w["fault"]

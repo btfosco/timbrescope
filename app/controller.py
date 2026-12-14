@@ -4038,7 +4038,44 @@ class Controller:
     def recipe_runs(self) -> List[dict]:
         """The open project's runs of recipes, oldest first: {id, recipe, name, started, finished, state, steps: [...]}."""
         with self.lock:
-            return copy.deepcopy(self.session.data.get("recipeRuns") or []) if self.session else []
+            return self._recipe_runs_listed(copy.deepcopy(self.session.data.get("recipeRuns") or [])) if self.session else []
+
+    def _kept_flags_shown(self, rid: Any, flags: List[dict]) -> List[dict]:
+        """(the lock held) A run's kept flags (or a sequence step's warnings) as shown (engine.shown_flags), its record
+        read once and the answer remembered for the open project; as kept where the run is not here."""
+        sess = self.session
+        seen = getattr(sess, "_flags_shown", None)
+        if seen is None:
+            seen = sess._flags_shown = {}
+        key = (rid, json.dumps(flags, sort_keys=True, default=str))
+        if key not in seen:
+            try:
+                seen[key] = E.shown_flags(flags, sess.run_record(rid).get("results"))
+            except (KeyError, OSError, ValueError, TypeError):
+                seen[key] = list(flags)
+        return list(seen[key])
+
+    def _recipe_runs_listed(self, entries: Any) -> Any:
+        """(the lock held; `entries` a copy) Sequence runs as they are listed: each step's kept warnings ({level, text})
+        without those of a two-ranges check its run's evidence now reads as quiet or confirmed (engine.shown_flags), read
+        from the step's run where it is kept; a step whose run is not kept here keeps its warnings as stored."""
+        sess = self.session
+        if sess is None:
+            return entries
+
+        def walk(x):
+            if isinstance(x, list):
+                for v in x:
+                    walk(v)
+            elif isinstance(x, dict):
+                ck, rid = x.get("checks"), x.get("runId")
+                if isinstance(ck, list) and ck and isinstance(rid, str) and E.quiet_flagged(ck):
+                    x["checks"] = self._kept_flags_shown(rid, ck)
+                for v in x.values():
+                    if isinstance(v, (list, dict)):
+                        walk(v)
+        walk(entries)
+        return entries
 
     # -- the level each recipe runs at in this project (chosen on its card), kept in the project file ---------------------
     def _kept_levels(self, rid: str, decl: dict) -> Dict[str, Any]:
@@ -11684,25 +11721,15 @@ class Controller:
 
     def _runs_listed(self, runs: List[dict]) -> List[dict]:
         """(the lock held) The project's runs as the window and the API list them: a run whose kept flags include a
-        check's whose outcome is quiet now (dac.names.QUIET, by the reason its record keeps: engine.shown_flags) is listed
-        without it, its record and the project's list unchanged. Such a run's record is read once and remembered."""
-        sess = self.session
-        if sess is None:
+        two-ranges check's that its evidence now reads as quiet or confirmed (engine.shown_flags) is listed without it,
+        its record and the project's list unchanged. Such a run's record is read once and remembered."""
+        if self.session is None:
             return list(runs)
-        seen = getattr(sess, "_flags_shown", None)
-        if seen is None:
-            seen = sess._flags_shown = {}
         out = []
         for r in runs:
             fl = r.get("flags")
             if fl and E.quiet_flagged(fl):
-                key = (r.get("id"), json.dumps(fl, sort_keys=True, default=str))
-                if key not in seen:
-                    try:
-                        seen[key] = E.shown_flags(fl, sess.run_record(r["id"]).get("results"))
-                    except (KeyError, OSError, ValueError):
-                        seen[key] = fl
-                kept = seen[key]
+                kept = self._kept_flags_shown(r.get("id"), fl)
                 if len(kept) != len(fl):
                     r = dict(r, flags=kept) if kept else {k: v for k, v in r.items() if k != "flags"}
             out.append(r)
@@ -11761,7 +11788,7 @@ class Controller:
             view = None
         with self.lock:
             q = rec["recipe"].get("run") if isinstance(rec.get("recipe"), dict) else None       # its recipe run: the round reads "1 of 3" as the report's CSV has it
-            entry = copy.deepcopy(next((e for e in (self.session.data.get("recipeRuns") or []) if q and e.get("id") == q), None)) if self.session is not None else None
+            entry = self._recipe_runs_listed(copy.deepcopy(next((e for e in (self.session.data.get("recipeRuns") or []) if q and e.get("id") == q), None))) if self.session is not None else None
         with tempfile.TemporaryDirectory(prefix="qa403-csv-") as d:
             p = Path(d) / f"{rid}.csv"
             stim = self.picture_stimulus(rec["meas"], rid, rec.get("results"), stimulus,
@@ -13440,7 +13467,7 @@ class Controller:
                     "runs": self._runs_listed(self.session.runs[-60:]) if self.session else [], "recent": self.store.recent(),
                     "templates": self.templates(), "presets": self.presets(), "capture384Available": self.capture_384,
                     "recipes": recipes, "recipeFolder": self.recipe_folder(), "recipeUnreadable": unreadable,
-                    "recipeRuns": (self.session.data.get("recipeRuns") or [])[-12:] if self.session else [],
+                    "recipeRuns": self._recipe_runs_listed(copy.deepcopy((self.session.data.get("recipeRuns") or [])[-12:])) if self.session else [],
                     "recipeLevels": self._kept_listed(recipes) if self.session else {},
                     "recipeWorked": self._worked_listed(recipes),
                     "recipeSeries": self._series_listed(recipes),

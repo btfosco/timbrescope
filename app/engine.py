@@ -8315,10 +8315,12 @@ def run_flags(meas: str, results: dict) -> List[dict]:
         except Exception:                              # (a page that can't be built: the checks' own words, as before)
             out.clear()
     from dac import names as _NM
+    from dac import text as _T
+    read = _NM.quiet_lines(results)                    # (the two-ranges check as its evidence reads: an earlier run's too)
     for chk in results.get("checks") or []:
         text = str(chk.get("text", ""))
-        if _NM.quiet_check(text, chk.get("reason")):
-            continue                                   # (a quiet outcome, by its reason code: an earlier run's too)
+        if _T.minus(text) in read:
+            continue
         if chk.get("level") in ("bad", "warn"):
             add(chk["level"], code_of(text), text)
     if results.get("overloaded") and not any(f["code"] == "clipped" for f in out):
@@ -8360,16 +8362,15 @@ def run_flags(meas: str, results: dict) -> List[dict]:
 
 
 def shown_flags(flags: Optional[List[dict]], results: Optional[dict]) -> List[dict]:
-    """The flags a run kept, as they are shown now: those of a check whose outcome is quiet (dac.names.QUIET, by the
-    reason its line in the run's checks keeps) left out. A copy: the run's record and the project's list keep them as
+    """The flags a run kept, as they are shown now: those of a two-ranges check its evidence reads as quiet, or as
+    confirmed (dac.names.quiet_lines), left out. A copy: the run's record and the project's list keep them as
     they were saved. Without its results (nothing to read the reason from): as kept."""
     flags = list(flags or [])
     if not isinstance(results, dict) or not flags:
         return flags
     from dac import names as _NM
     from dac import text as _T
-    quiet = {_T.minus(str(c.get("text") or "")) for c in results.get("checks") or []
-             if isinstance(c, dict) and _NM.quiet_check(c.get("text"), c.get("reason"))}
+    quiet = set(_NM.quiet_lines(results))
     return [f for f in flags if _T.minus(str((f or {}).get("text") or "")) not in quiet] if quiet else flags
 
 

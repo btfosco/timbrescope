@@ -1055,7 +1055,7 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
     sel_of = lambda rec: (lambda x: x if x.get("runId") == rec["id"] else None)((selection or {}).get(rec["meas"]) or {})  # noqa: E731
     with ctl.lock:
         ctl._need_project("make a report")
-        rr = copy.deepcopy(ctl.session.data.get("recipeRuns") or [])
+        rr = ctl._recipe_runs_listed(copy.deepcopy(ctl.session.data.get("recipeRuns") or []))
         live = _live(ctl)                              # a recipe run in progress: its runs so far, under it, as it stands
         if live is not None and not any(x.get("id") == live["id"] for x in rr):
             rr.append(live)

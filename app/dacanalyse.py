@@ -1948,9 +1948,10 @@ def _checks(results: Sequence[_M.Result], gated: Dict[str, int], gate_reason: Op
     for res in results:
         for c in res.checks:
             name = c.name[:1].upper() + c.name[1:]
-            if _NM.quiet_check(name, c.reason):
-                # (looked, and nothing to compare: kept quiet, as noted, never a reservation of the run's: 0.27.0)
-                out.append({"level": "ok", "outcome": "noted", "text": _W.minus(f"{name} {c.word}: {c.detail}"), "reason": c.reason})
+            read = _NM.ranges_outcome(c.to_json())
+            if read:
+                # (the two-ranges check its evidence reads as quiet, or as confirmed: never a reservation of the run's)
+                out.append({"level": "ok", "outcome": read, "text": _W.minus(f"{name} {c.word}: {c.detail}"), "reason": c.reason})
                 continue
             out.append({"level": _WORD_LEVEL.get(c.word, "warn"), "text": _W.minus(f"{name} {c.word}: {c.detail}"),
                         **({"reason": c.reason} if c.reason else {})})

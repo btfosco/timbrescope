@@ -768,7 +768,8 @@ def summary(out: Dict[str, Any], res: Dict[str, Any], got: Optional[Dict[str, An
                      "label": r["label"], "mark": r["mark"], "labelWord": r["labelWord"],
                      "why": "" if r["label"] == "confirmed" else _why(r), "do": "" if r["label"] == "confirmed" else (r.get("do") or ""),
                      "reason": r.get("reason") or "",
-                     "where": (r.get("where") or "").strip(), "hover": r.get("hover") or "", "topic": r.get("topic")})
+                     "where": (r.get("where") or "").strip(), "hover": r.get("hover") or "", "topic": r.get("topic"),
+                     **({"nothingToCompare": True} if r.get("nothingToCompare") else {})})
     # (a DSD check's lock is judged with what DoP decoded: its word and its reason are that row's, said so, never one
     # reason standing twice as though found twice)
     dop = next((x for x in rows if x.get("family") == "dop" and x.get("why")), None)
@@ -859,7 +860,7 @@ def _verdict(out: Dict[str, Any], res: Dict[str, Any], rows: List[Dict[str, Any]
     if failed:
         names = (out.get("checkTable") or {}).get("failedNames") or [r["name"] for r in failed]
         return {"level": "bad", "text": T.minus(". ".join(names) + ". " + body + " " + counted[:1].upper() + counted[1:])}
-    short = [r for r in checks if r["label"] != "confirmed" and r.get("reason") != "not-played"]
+    short = [r for r in checks if r["label"] != "confirmed" and r.get("reason") != "not-played" and not r.get("nothingToCompare")]
     level = "warn" if short else "ok"
     return {"level": level, "text": T.minus(body + " " + counted[:1].upper() + counted[1:])}
 

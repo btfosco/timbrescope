@@ -81,8 +81,8 @@ def test_run_history_the_report_and_a_new_runs_flags_leave_it_out():
 
 
 def test_a_new_run_stores_it_quiet():
-    pc = DM.PathCheck("K2 two ranges (t0)", "not shown", "L: no harmonic stood over the noise.", {}).why(
-        *DM.check_why("not shown", [("L", "not shown", "under-noise")]))
+    pc = DM.PathCheck("K2 two ranges (t0)", "not shown", "L: no harmonic stood over the noise.",
+                      {"channels": {"L": {"harmonics": {"2": _h()}}}}).why(*DM.check_why("not shown", [("L", "not shown", "under-noise")]))
     other = DM.PathCheck("K2 two ranges (t1)", "cannot tell", "L: the DAC moved.", {}).why(
         *DM.check_why("cannot tell", [("L", "cannot tell", "moved")]))
     res = DM.Result(procedure="checks.k2_ranges")
@@ -125,3 +125,152 @@ def test_an_imd_sweep_s_not_judged_sentence_is_the_not_judged_check_whatever_its
     """0.26.0 left this: "… and R is not judged." (and an earlier run's "… not graded.") was read as a note kept with the
     run; it is the not-judged check, named as the other not-judged sentences are (0.27.0)."""
     assert NM.unnamed_check("imd", {"text": words, "level": "warn"}) == ("imd.ungraded", "ungraded")
+
+
+# -- the fix round: by the evidence, not by the reason code alone ---------------------------------------------------------
+
+def _k2(word, reason, reasons, channels):
+    return {"name": "K2 two ranges (t0)", "word": word, "detail": "L: …", "reason": reason, "reasons": reasons,
+            "figures": {"range": 0, "second": {}, "upRange": 6, "channels": channels}}
+
+
+def _h(seen=False, differs=False, low=-130.0, up=-128.0, noise=-110.0):
+    return {"seen": seen, "differs": differs, "dbc": low, "difference": {"lowDbc": low, "upDbc": up, "noiseDbc": noise, "dbc": -140.0}}
+
+
+def test_nothing_stood_over_the_noise_only_where_neither_range_shows_a_harmonic():
+    """(B1) a harmonic buried on the lower range and 35 dB over the noise one range up is no "nothing above the
+    noise": the outcome stays as kept."""
+    quiet = _k2("not shown", "under-noise", {"L": "under-noise", "R": "under-noise"}, {"L": {"harmonics": {"2": _h()}}, "R": {"harmonics": {"2": _h()}}})
+    assert NM.ranges_outcome(quiet) == "noted"
+    loud = _k2("not shown", "under-noise", {"L": "under-noise", "R": "under-noise"},
+               {"L": {"harmonics": {"2": _h(differs=True, up=-75.0)}}, "R": {"harmonics": {"2": _h()}}})
+    assert NM.ranges_outcome(loud) is None
+    old = dict(quiet, reasons=None)                              # (a record without its members: as kept)
+    assert NM.ranges_outcome(old) is None
+    assert NM.ranges_outcome(dict(quiet, figures={})) is None
+
+
+def test_a_channel_with_nothing_to_compare_is_no_reservation_about_the_other():
+    """(B3) L compared and confirmed, R with nothing over the noise: the check is confirmed."""
+    c = _k2("not shown", "under-noise", {"R": "under-noise"}, {"L": {"harmonics": {"2": _h(seen=True, low=-80.0)}}, "R": {"harmonics": {"2": _h()}}})
+    assert NM.ranges_outcome(c) == "confirmed"
+
+
+def test_a_stored_failure_or_inconclusive_with_that_reason_is_never_quiet():
+    """(B2) only the outcome the evidence makes quiet: a check kept "cannot tell" (or "failed") with that reason keeps
+    its word, its flag, and a new run keeps its line a warning."""
+    for word in ("cannot tell", "failed"):
+        c = _k2(word, "under-noise", {"L": "under-noise"}, {"L": {"harmonics": {"2": _h()}}})
+        assert NM.ranges_outcome(c) is None
+    pc = DM.PathCheck("K2 two ranges (t0)", "cannot tell", "L: no harmonic stood over the noise.", {}).why(
+        "under-noise", {"L": "under-noise"})
+    res = DM.Result(procedure="checks.k2_ranges")
+    res.checks.append(pc)
+    assert DA._checks([res], {}, None, [], [])[0]["level"] == "warn"
+    results = {"dac": {"results": [{"procedure": "checks.k2_ranges", "checks": [pc.to_json()]}]},
+               "checks": [{"level": "warn", "reason": "under-noise", "text": "K2 two ranges (t0) cannot tell: L: no harmonic stood over the noise."}]}
+    assert [f["text"] for f in E.run_flags("thd", results)] == ["K2 two ranges (t0) cannot tell: L: no harmonic stood over the noise."]
+
+
+def test_a_tone_with_nothing_to_compare_does_not_outrank_a_confirmed_one():
+    """(B3) one tone with nothing over the noise beside a confirmed one: the row is confirmed, the checks line has no
+    "noted" of it; only where nothing anywhere could be compared is the check the note."""
+    import copy
+    r = fixture("words_wc_thd.json.gz")
+    res = copy.deepcopy(r["results"])
+    for p in res["dac"]["results"]:
+        if p.get("procedure") != "checks.k2_ranges":
+            continue
+        keep = [k for k in p["checks"] if k["name"] in ("K2 two ranges (t0)", "K2 two ranges (t20)")]
+        assert len(keep) == 2
+        keep[1]["word"], keep[1]["reason"], keep[1]["reasons"] = "confirmed", None, {}
+        p["checks"] = keep
+    p = PR.present("thd", dict(got(r), results=res))
+    row = next(x for x in p["checkTable"]["run"] + p["checkTable"]["tone"] if x["family"] == "ranges")
+    assert row["label"] == "confirmed" and row["cells"]["t0"]["label"] == "noted" and row["cells"]["t20"]["label"] == "confirmed", row
+
+
+def _only_this(r):
+    """words_wc_thd made a run whose only shortfall is the two-ranges check with nothing to compare at three tones: the
+    other checks left out, its kept lines and flags the three of it, as 0.26.0 kept them."""
+    import copy
+    r = copy.deepcopy(r)
+    res = r["results"]
+    for p in res["dac"]["results"]:
+        if p.get("procedure") == "checks.k2_ranges":
+            p["checks"] = [k for k in p["checks"] if NM.ranges_outcome(k) == "noted"]
+        else:
+            p["checks"] = []
+    lines = [c for c in res["checks"] if c.get("reason") == "under-noise" and c["text"].startswith("K2 two ranges")]
+    assert len(lines) == 3
+    res["checks"] = lines
+    r["flags"] = [{"level": "warn", "code": "check", "text": c["text"]} for c in lines]
+    return r
+
+
+def test_quiet_in_every_place_for_a_kept_run_and_a_new_one(tmp_path):
+    """(B4) one kept run (its lines "warn", its flags kept) and one new run (its lines "ok", "noted", no flag) whose
+    only shortfall is this: the checks line, the flag under the title, Run history's card, the DAC check page's summary,
+    the report's run line (engine.shown_flags), the CSV, runs side by side and a sequence step's result: no caveat, no
+    warning, no "inconclusive"."""
+    import csv, io
+    from app import readings as RD
+    from app.controller import Controller
+    from app.store import Store
+    from app import reanalyse as RA
+    kept = _only_this(fixture("words_wc_thd.json.gz"))
+    new = json.loads(json.dumps(kept))
+    for c in new["results"]["checks"]:
+        c.update(level="ok", outcome="noted")
+    new.pop("flags")
+    assert E.run_flags("thd", new["results"]) == [] and E.run_flags("thd", kept["results"]) == []
+    assert E.shown_flags(kept["flags"], kept["results"]) == []
+    # (B5) the two read alike: a run kept with "warn" analysed again to "ok" is the same
+    assert RA.same_figures({"results": RA.as_read(new["results"])}, {"results": RA.as_read(kept["results"])}) == []
+    c = Controller(Store(tmp_path / "d", config_dir=tmp_path / "c"), demo=True, fake_realtime=False)
+    try:
+        c.new_project("DAC")
+        ids = []
+        for r in (kept, new):
+            info = c.session.add_run("thd", r["settings"], E.Raw("thd", 48000, {}), r["results"], r.get("verdict"), {"appVersion": r["appVersion"]})
+            ids.append(info["id"])
+        p = Path(c.session.path) / "runs" / f"{ids[0]}.json"
+        rec = json.loads(p.read_text(encoding="utf-8")); rec["flags"] = kept["flags"]; p.write_text(json.dumps(rec), encoding="utf-8")
+        c.session.data["runs"][0]["flags"] = kept["flags"]
+        c.session.data["recipeRuns"] = [{"id": "q0001", "steps": [{"name": "THD+N", "meas": "thd", "runId": ids[0],
+                                                                    "checks": [{"level": "warn", "text": f["text"]} for f in kept["flags"]]}]}]
+        st = c.state()
+        assert all(not x.get("flags") for x in st["runs"]), [x.get("flags") for x in st["runs"]]
+        assert st["recipeRuns"][0]["steps"][0]["checks"] == []
+        assert c.session.data["recipeRuns"][0]["steps"][0]["checks"]                        # (kept as stored)
+        for rid, r in zip(ids, (kept, new)):
+            for page in ("thd", "dac"):
+                pr = PR.present(page, got(dict(r, id=rid)))
+                rows = pr["checkTable"]["run"] + pr["checkTable"]["tone"]
+                ranges = [x for x in rows if x["family"] == "ranges"]
+                assert ranges and all(x["label"] == "noted" and x.get("nothingToCompare") for x in ranges), ranges
+                if page == "dac":
+                    # (the check page plays its path checks from the run's record too, which this run cut down does not
+                    # confirm: its summary held to the rows this test is about, every other row confirmed)
+                    from app import present_check as PC
+                    srows = pr["summary"]["rows"]
+                    assert [x for x in srows if x.get("family") == "ranges" and x.get("nothingToCompare")]
+                    alone = [dict(x, label="confirmed") if x.get("kind") == "check" and x.get("family") != "ranges" else x for x in srows]
+                    assert PC._verdict(pr, r["results"], alone)["level"] == "ok"
+                    assert not [f for f in pr["flags"] if "two ranges" in f["text"].lower()]
+                    continue
+                said = json.dumps({k: pr.get(k) for k in ("line", "flags", "notices")}, ensure_ascii=False)
+                assert "inconclusive" not in said and "caveat" not in said and "two ranges" not in said.lower(), (page, said)
+                assert not pr["flags"] and not pr["notices"] and pr["line"]["level"] == "ok", (pr["flags"], pr["notices"], pr["line"])
+            f = tmp_path / f"{rid}.csv"
+            RD.write_csv(f, "thd", dict(r, id=rid))
+            rows = [x for x in csv.reader(io.StringIO(f.read_text(encoding="utf-8")))]
+            assert not [x for x in rows if "Same harmonics on two input ranges" in ",".join(x) and ("inconclusive" in ",".join(x) or "not shown" in ",".join(x).split("—")[-1])], rows
+        # runs side by side: the rows of this check say nothing inconclusive (the run's other checks, the stream's
+        # continuity among them, keep their own words)
+        side = c.compare("thd", ids, "measured")
+        mine = [x for x in side.get("rows") or [] if "two input ranges" in json.dumps(x, ensure_ascii=False) or "two ranges" in json.dumps(x, ensure_ascii=False)]
+        assert not [x for x in mine if "inconclusive" in json.dumps(x, ensure_ascii=False)], mine
+    finally:
+        c.shutdown()
