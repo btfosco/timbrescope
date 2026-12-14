@@ -3,6 +3,56 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.27.0, 14 December 2026: an old IMD run read as it was made, a quiet range check, limits by kind of device
+
+**What changed.** Three things you decided on 11 December, and two repairs left from 0.26.0.
+
+- **An Intermodulation run kept before its IMD summation method was kept with it** (runs made before 11 November
+  2026) is worked out again as it was made: every product added as a power (**Powers**; a difference-tone run read
+  against both tones added an order's two products as voltages, **Voltages**, and is worked out so). It was worked
+  out with today's setting, 3 dB higher. Recalculate, an overlay, runs side by side, the report, the CSV and the
+  command line's re-analysis all give the figures the run stored (the re-analysis uses another value only where you
+  ask for one). Wherever the run lists its settings it says
+  **Powers (inferred)**, and pointing at it says why: the run's line under the title, the IMD card's Detail, the
+  report's settings table and the CSV's details. Opening such a run does not change today's setting: where it
+  differs, the settings column says "This run Powers (inferred) → next run Voltages", a change for the next run, and
+  its Undo puts Powers back. Runs side by side compare it with the value it was made with. A run that kept its
+  setting is as it was.
+- **Same harmonics on two input ranges, where no harmonic stood above the noise on either range**, is a quiet
+  outcome: listed among the checks as **noted**, "nothing above the noise", with no notice, not counted as
+  inconclusive, and no "with caveats" on the run in Run history, on the DAC check page, in the report or in a
+  sequence's step. A tone or a channel with nothing to compare beside ones that were confirmed leaves the check
+  confirmed. The program reads it from what the check kept: where a harmonic stood over the noise one range up, or
+  the record cannot show it, the check is as before. Every other outcome of the check is as before. A run kept by an
+  earlier version is shown the same way; its file is not changed.
+- **Limits stay off by default, and their defaults are the project's Test sequence's**: the figures its steps judge
+  by. A valve line stage's are THD+N −46 dB, response ±0.5 dB, the frequency sweep's THD+N −40 dB and crosstalk
+  −50 dB. Noise & hum's belongs to its metric: judged by the noise level, the sequence's level figure or −110 dBV;
+  judged by the SNR, the sequence's SNR figure, else none. In Manual mode, and where a sequence gives no figure, the
+  defaults are today's. A new project starts with its sequence's defaults; one of the same sequence as the project
+  open keeps that project's limits, and a template's limits win. Changing the Test sequence changes no limit: under
+  a page's limit, a limit away from its default says "Default for Line stage, valve: −46.0 dB" with **Defaults**
+  beside it, and you choose. A project you made before keeps exactly the limits it had.
+- Changing one of your limits on other readings no longer rewrites the others under today's names of their rows, and
+  Add a limit no longer adds a second limit to a row that has one under its earlier name.
+- An IMD sweep's sentence that a channel is not judged ("… and R is not judged.", "… not graded." in an older run)
+  is shown as the not-judged check, **Graded against the IMD limit**, "not judged", as the other such sentences are;
+  it was shown as a note kept with the run, counted as inconclusive.
+
+**How far readings move.** Only an Intermodulation run kept before 11 November 2026, worked out again: back to the
+figures it stored (3.01 dB lower than 0.26.0 worked it out, for an equal pair of products). Nothing else moves, and no
+kept run's verdict changes.
+
+**What programs read now.** No key, id, path, stored value or CSV key changes. New: `present.inferred` and the
+`inferred` fields of a change in `changes`, `defaultsNow` in `GET /schema`, `limitDefaults` in the state. The
+two-ranges check's quiet outcome is `noted` in `present`, and `GET /runs` lists a run's kept flags without it. A new
+converter run keeps that check's line in its checks as `ok`. `docs/api.md` ("Since 0.27.0") lists them.
+
+**Checked.** The whole suite and the window's self-test, on the simulated analyzer only. Not in this release
+(`docs/backlog.md`, "Left from 0.27.0"): a CCIF run made before the tone reference was kept reads 3.01 dB lower when
+analysed again; a sequence run still leaves its steps' limits in the project and turns limits on; the quiet outcome
+is tested against the noise kept for the pair of ranges, the record keeping none per range.
+
 ## Version 0.26.0, 14 December 2026: the last results and four names take the owner's names (part 4)
 
 **What changed.** Part 4 of the names (`docs/terminology.md`, decided by the owner on 13 December): the results and

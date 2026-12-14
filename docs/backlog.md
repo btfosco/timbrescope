@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 14 December 2026, at version 0.26.0.
+Last updated: 14 December 2026, at version 0.27.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -18,7 +18,7 @@ Last updated: 14 December 2026, at version 0.26.0.
    terminology brought to the industry's (decided 12 December: `docs/terminology.md`; 0.23.0: settings, pages
    and states; 0.24.0: results, checks, graphs and views; 0.25.0: the settings, choices and panels the first
    audit missed, as the owner named them on 13 December; 0.26.0: the twelve results and four names of
-   13 December); next the analysis and limits changes of 11 December, then a screen-reader pass.
+   13 December); the analysis and limits changes of 11 December (0.27.0); next a screen-reader pass.
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. **Released in 0.22.0**, on the simulated analyzer only: its
    first bench run is the owner's. With it, the parts too weak to time themselves (Noise modulation's low levels
@@ -120,6 +120,9 @@ and feedback are queued in issue #6.
 - [x] 0.26.0 the twelve results and four names of 13 December: the maximum output level, Frequency response
       flatness with the frequency it was read against, Noise spectral density, Data logging's ten RMS level
       statistics, Not judged, Batch, Sequence editor; words a person typed are never read out as a level's name
+- [x] 0.27.0 the analysis and limits changes of 11 December: an IMD run kept without its summation method worked
+      out as it was made, saying the setting is inferred; the two-ranges check with nothing over the noise a quiet
+      outcome; limits' defaults from the project's Test sequence, no limit moved by a change of sequence
 
 ## 1. The plan of record (issue #5), in order
 
@@ -178,11 +181,12 @@ and feedback are queued in issue #6.
             where it has room, 1240 to 1439 wide: say if they should have a row of their own always
       - [ ] noted with these, not yet asked for: a flag under the title that a notice repeats ("90 readings not
             judged") said once
-      - [ ] an Intermodulation run with no record of "An order's products add as" is analysed again as
-            "Powers", as it was made, and says the setting is inferred
-      - [ ] the comparison of harmonics on two input ranges where nothing stood over the noise: listed, with no
-            notice and no "with caveats" in Run history
-      - [ ] limits stay off by default; their defaults follow the project's kind of device
+      - [x] an Intermodulation run with no record of "An order's products add as" is analysed again as
+            "Powers", as it was made, and says the setting is inferred (0.27.0)
+      - [x] the comparison of harmonics on two input ranges where nothing stood over the noise: listed, with no
+            notice and no "with caveats" in Run history (0.27.0)
+      - [x] limits stay off by default; their defaults follow the project's kind of device: its Test sequence;
+            a change of Test sequence moves no limit (0.27.0)
     - [ ] decided by the owner on 12 December: the program's names are the industry's (`docs/terminology.md`):
           187 names change and 12 stay; a plain hint beside each; "Generator", "Analyzer input" and "DUT" say
           whose side a thing is on; results, acquisitions and samples; sequences and presets; the key
