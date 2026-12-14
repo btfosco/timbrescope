@@ -283,7 +283,7 @@
     M.peak = S.peak === 'On' && (QA.isThd(page) || page === 'noise') && !!(sp.Lpk || sp.Rpk);
     // the external gain named only where the drawing takes it off (not in V, W with no load, IMD, or dBr against the measured left level)
     const egOff = !!S.extGain && !(imd || S.units === 'V' || (S.units === 'W' && !watts)) && QA.unitOff(Object.assign({}, S, { extGain: 0 }), res, page) !== QA.unitOff(S, res, page);
-    M.hint = unit + ' per bin' + (watts ? ' into ' + QA.loadOf(res) + ' Ω' : '') + (sp.lin ? ' · linear frequency · ' : ' · log frequency · ') + win + ' window' + (egOff ? ' · less ' + S.extGain + ' dB external gain' : '') + (res.averages > 1 ? ' · ' + res.averages + ' averages, ' + (res.averaging || 'power').toLowerCase() : '')
+    M.hint = unit + ' per bin' + (watts ? ' into ' + QA.loadOf(res) + ' Ω' : '') + (sp.lin ? ' · linear frequency · ' : ' · log frequency · ') + QA.termChoice('thd', 'win', win) + ' window' + (egOff ? ' · less ' + S.extGain + ' dB external gain' : '') + (res.averages > 1 ? ' · ' + res.averages + ' averages, ' + (res.averaging || 'power').toLowerCase() : '')
       // [design F4/F5 5]: the blocks' overlap and the averages in effect, worded alike for blocks that overlap (live,
       // Faster) and for a run's, each its own capture (QA.averagingText mirrors readings.averaging_text)
       + (ok(res.effectiveAverages) ? ' · blocks’ overlap ' + QA.averagingText(res.overlapPct, res.effectiveAverages, res.blocksAveraged !== undefined && res.blocksAveraged !== null ? res.blocksAveraged : res.averages, res.overlapRangePct) : '');
@@ -852,7 +852,7 @@
     Level: { key: (r, c) => r[c].level, unit: 'dBV', min: 0.05, title: 'Level', hint: 'dBV at the input' },
     // the tone alone (read selectively: it holds down into the noise, where the RMS in the band would flatten), against a slope-1 line
     // through the gain a linear device would have, taken where the sweep is cleanest (results.channels[c].gainRef)
-    'Output level': { key: (r, c) => (r[c].fundamental === undefined ? r[c].level : r[c].fundamental), unit: 'dBV out', min: 10, title: 'Output level', hint: 'the tone alone, dBV at the inputs, vs dBV at the device', chip: 'Dashed: slope 1 through the gain where the sweep is cleanest. A device that compresses bends below it near the top; one that clips flattens; noise doesn’t bend it, since the tone is read alone.' },
+    'Output level': { key: (r, c) => (r[c].fundamental === undefined ? r[c].level : r[c].fundamental), unit: 'dBV out', min: 10, title: 'DUT output level', hint: 'the tone alone, dBV at the inputs, vs dBV at the device', chip: 'Dashed: slope 1 through the gain where the sweep is cleanest. A device that compresses bends below it near the top; one that clips flattens; noise doesn’t bend it, since the tone is read alone.' },
     // the noise read with the tone playing (the residual less the harmonics), as a level, beside the floor with the generator off: a rise
     // with level is noise that comes with the signal (noise modulation: Metzler, AMH pp.130, 136)
     Noise: { key: (r, c) => (r[c].noise === null || r[c].noise === undefined || r[c].fundamental === null || r[c].fundamental === undefined ? null : r[c].fundamental + r[c].noise), unit: 'dBV', min: 6, title: 'Noise with the tone playing', hint: 'dBV in the band, the harmonics left out',
@@ -868,12 +868,12 @@
         { key: (r, c) => r[c].noise, dash: [1, 3], width: 1, alpha: 0.6, grey: true }],
       chip: 'Solid H2 · dashed H3 · dotted H4, faint H5 · dash-dot H6 to H10 · grey dots: the noise' },
     'Even and odd': { key: (r, c) => r[c].even, dash: (r, c) => r[c].odd, unit: 'dB', min: 20, title: 'Even and odd harmonics', hint: 'dB against the tone', chip: 'Solid: the even harmonics together (asymmetry) · dashed: the odd ones (symmetric bending, clipping)' },
-    'Harmonics, normalised': { key: (r, c) => (r[c].hNorm ? r[c].hNorm[0] : null), unit: 'dBc', min: 20, title: 'Harmonics, corrected for the response', hint: 'dB against the tone, each corrected for the device’s gain at its own frequency',
+    'Harmonics, normalised': { key: (r, c) => (r[c].hNorm ? r[c].hNorm[0] : null), unit: 'dBc', min: 20, title: 'Harmonics, response-corrected', hint: 'dB against the tone, each corrected for the device’s gain at its own frequency',
       more: [{ key: (r, c) => (r[c].hNorm ? r[c].hNorm[1] : null), dash: [5, 4], width: 1.4 }, { key: (r, c) => (r[c].hNorm ? r[c].hNorm[2] : null), dash: [2, 3], width: 1.2 }, { key: (r, c) => (r[c].hNorm ? r[c].hNorm[3] : null), dash: [2, 3], width: 1, alpha: 0.5 }],
       chip: 'Solid H2 · dashed H3 · dotted H4, faint H5 · harmonics above the sweep’s top can’t be corrected and are left out, and so is one on a mains multiple where hum was read (said at the point)' },
     // dotted: the same from the harmonics that stand clear for the whole sweep (thdNormSweep), what Worst THD, normalised reads,
     // so a step's harmonic that clears its own gate but not the sweep's is seen as the gap between the two
-    'THD, normalised': { key: (r, c) => r[c].thdNorm, dash: (r, c) => r[c].thd, unit: 'dB', min: 20, title: 'THD, corrected for the response', hint: 'dB against the tone',
+    'THD, normalised': { key: (r, c) => r[c].thdNorm, dash: (r, c) => r[c].thd, unit: 'dB', min: 20, title: 'THD, response-corrected', hint: 'dB against the tone',
       more: [{ key: (r, c) => (r[c].thdNormSweep === undefined ? null : r[c].thdNormSweep), dash: [1, 3], width: 1.4, alpha: 0.8 }],
       chip: 'Solid: THD with each harmonic corrected for the device’s gain at its frequency, each step gated alone, less any on a mains multiple where hum was read (said at the point) · dashed: THD as measured · dotted: from the harmonics that stand clear for the whole sweep, what Worst THD, normalised reads' },
   };
@@ -1122,7 +1122,7 @@
       };
       // (no pop stood out: the largest peak, named as what it is, never a pop)
       const popped = ['L', 'R'].some((c) => res && res.channels && res.channels[c] && res.channels[c].found);
-      M.title = popped ? 'The pop' : 'The largest peak';
+      M.title = popped ? 'Transient' : 'The largest peak';
       M.hint = 'volts vs time from the largest peak, ' + m(z.peakS, 2) + ' s into the recording' + (popped ? '' : ': no pop stood out of the noise');
     }
     if (showLim) {

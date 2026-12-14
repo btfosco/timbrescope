@@ -80,7 +80,7 @@ COLLECT = r"""
     });
     document.querySelectorAll('.table-head > *').forEach(function (c) {
       if (!c.textContent.trim()) return;
-      got.push({ kind: 'column', text: (function () { var k = c.cloneNode(true); k.querySelectorAll('[aria-hidden="true"]').forEach(function (x) { x.remove(); }); return k.textContent.trim(); })(), info: !!c.querySelector('.info'), title: hov(c) });
+      got.push({ kind: 'column', text: (function () { var k = c.cloneNode(true); k.querySelectorAll('.sort-mark').forEach(function (x) { x.remove(); }); return k.textContent.trim(); })(), info: !!c.querySelector('.info'), title: hov(c) });
     });
     return got;
   };
@@ -1573,3 +1573,12 @@ def test_the_closing_patch_keeps_what_programs_read_and_says_each_thing_truly():
     assert "remainder through the low-pass, its band from 20 Hz" in (Path(__file__).resolve().parents[1] / "app" / "dacviews.py").read_text(encoding="utf-8")
     assert DV._flat({"gainDbVfs": 6.02, "l2VByChannel": {"L": 2.0}}) == "output at full scale: 6.02 dBV; L2 by channel (L: 2 V)"
     assert {"runclip", "sweepclip"} <= PR.FAULT_SAID
+
+
+def test_a_column_head_s_text_leaves_out_its_sort_arrow_alone():
+    """The sort arrow beside a sortable head is the one mark left out of the head's name (its class, sort-mark): any
+    other hidden word stays in, so a word hidden from a screen reader can't slip past the names guard."""
+    src = Path(__file__).read_text(encoding="utf-8").split("def test_a_column_head_s_text_leaves_out")[0]     # (the collector, above)
+    js = (Path(__file__).resolve().parents[1] / "app" / "ui" / "js" / "pages.js").read_text(encoding="utf-8")
+    assert "k.querySelectorAll('.sort-mark')" in src and "querySelectorAll('[aria-hidden" not in src
+    assert '<span class="sort-mark" aria-hidden="true">' in js

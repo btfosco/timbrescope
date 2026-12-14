@@ -1740,6 +1740,9 @@
     el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     if (to) to.focus({ preventScroll: true });
   });
+  // the one field an earlier version kept the DAC's filter, mode and firmware in (dac.shows): emptied by the person, as
+  // any setting is changed (and undone)
+  QA.on('dac-shows-clear', () => { QA.set('dac', 'shows', ''); });
   QA.on('panel-fold', (t) => { const k = t.dataset.key; if (QA.S.ui.folded[k]) delete QA.S.ui.folded[k]; else QA.S.ui.folded[k] = 1; QA.saveUi(); QA.render(); });
   // a topic closed: drawn without it, the keyboard back on the (i) that opened it
   // the one way a topic closes (its ✕, Escape, the menu, the interface): the keyboard goes back to what opened it

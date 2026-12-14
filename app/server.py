@@ -361,6 +361,10 @@ class Handler(BaseHTTPRequestHandler):
                          # what a recipe's step that sets its own level plays beside it in place of the page's (RC.alone)
                          "alone": RC.ALONE,
                          "isoPoints": {k: list(v) for k, v in ISO_POINTS.items()},
+                         # (a setting named otherwise as the settings stand: the noise limit is the SNR limit, in dB,
+                         # where Noise & hum's limit metric is the SNR)
+                         "labelsNow": {f"{g}.{k}": dict(zip(("label", "unit"), ST.label_now(g, k, self.ctl.settings)))
+                                       for g, k in (("limits", "noise"),) if ST.label_now(g, k, self.ctl.settings)[0] != ST.SCHEMA[g][k].label},
                          "groups": ST.schema_public()})
 
     @route("GET", r"/api/v1/windows", "What each window costs at a transform length: ?n= (points, " + f"{WINDOW_N_LEAST:,} to {WINDOW_N_MOST:,}"

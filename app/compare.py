@@ -230,8 +230,10 @@ def table(m: str, recs: List[dict], g: Optional[dict] = None) -> dict:
     rows = []
     for key in order:
         cells = {c: [(mp[key][k] if key in mp and len(mp[key]) > k else "") for mp in maps] for c, k in (("L", 1), ("R", 2))}
+        typed = TM.typed_row(key[1])                   # (a person's typed words: no difference is made of them)
         rows.append({"reading": key[1], "L": cells["L"], "R": cells["R"],
-                     "deltaL": _delta(cells["L"], raw=[rw.get((key, "L")) for rw in raws]), "deltaR": _delta(cells["R"], raw=[rw.get((key, "R")) for rw in raws])})
+                     "deltaL": None if typed else _delta(cells["L"], raw=[rw.get((key, "L")) for rw in raws]),
+                     "deltaR": None if typed else _delta(cells["R"], raw=[rw.get((key, "R")) for rw in raws])})
     rows = _once_per_run(rows)
     if m == "xtalk" and recs and all(((r.get("results") or {}).get("generic")) for r in recs):
         # a DAC's crosstalk reading is the channel that heard it: its L is R→L, its R L→R, said on its row

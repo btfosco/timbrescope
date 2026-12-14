@@ -501,7 +501,7 @@ A few names need the program to work a little differently, and it does:
 
 | Now | Becomes | Where |
 |---|---|---|
-| Manual mode: no sequence / Manual mode: no recipe | Manual (no sequence) | `session.kind` = `` |
+| Manual mode: no sequence / Manual mode: no recipe / Manual (no sequence) | Manual mode | `session.kind` = `` (p-163) |
 | Measure | On | `noise.settleTime`, `thd.release` = `Measure` |
 | Resample / Resampling | On | `thd.fit`, `tvf.fit` = `Resample` |
 | Window / Its window | Off | `thd.fit`, `tvf.fit` = `Window` |

@@ -227,7 +227,16 @@ window.QA = (() => {
       Object.keys(e.readings || {}).forEach((m) => (e.readings[m] || []).forEach((p) => T.readings.push([m, p[0], p[1]])));
     });
     T.failed = !!(doc && doc.failed) || !((doc && doc.terms) || []).length;      // (the self-test fails on it)
+    // a panel's former titles, for the fold kept under one (QA.foldAlias): never a title some panel has today
+    T.panelWas = {}; T.panelNow = {};
+    ((doc && doc.terms) || []).forEach((e) => { if (e.kind === 'panel') T.panelNow[e.name] = 1; });
+    ((doc && doc.terms) || []).forEach((e) => {
+      if (e.kind !== 'panel' || e.built === false || e.status !== 'decided') return;
+      (e.was || []).forEach((w) => { if (w && w !== e.name && !T.panelNow[w]) (T.panelWas[w] = T.panelWas[w] || []).push({ name: e.name, pages: e.pages || [] }); });
+    });
     QA.terms = T;
+    // (folds kept before the list came: read again under today's titles)
+    if (QA.S && QA.S.ui && QA.S.ui.folded) QA.S.ui.folded = Object.keys(QA.S.ui.folded).reduce((o, k) => { o[QA.foldAlias(k)] = QA.S.ui.folded[k]; return o; }, {});
   };
   QA.termHint = (g, k) => QA.terms.hint[g + '.' + k] || '';
   // words a run kept (its flags in Run history) with a retired name of a result, check or view put as the list names it
@@ -613,8 +622,16 @@ window.QA = (() => {
 
   // -- the store ------------------------------------------------------------------------------------------------------------
   // panels renamed since a fold was kept: their earlier keys, read as the new ones (the interface's fold, saved folds)
+  // (and, from the list of names, every panel renamed since: its former titles (`was`) read as its name today, on the page
+  // the entry names where one former title became several panels, "Readings")
   const FOLD_ALIAS = { 'imp:The jig': 'imp:Impedance jig', 'creator:imp:The jig': 'creator:imp:Impedance jig' };
-  QA.foldAlias = (k) => FOLD_ALIAS[k] || k;
+  QA.foldAlias = (k) => {
+    if (FOLD_ALIAS[k]) return FOLD_ALIAS[k];
+    const m = /^((?:creator:)?([a-z]+)):(.+)$/.exec(String(k)), T = QA.terms || {};
+    if (!m || !T.panelWas || (T.panelNow || {})[m[3]]) return k;
+    const hits = T.panelWas[m[3]] || [], e = hits.length === 1 ? hits[0] : hits.find((h) => (h.pages || []).indexOf(m[2]) >= 0);
+    return e ? m[1] + ':' + e.name : k;
+  };
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem('qa403-ui') || '{}'); } catch (e) { saved = {}; }
   QA.S = {

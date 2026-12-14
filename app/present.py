@@ -501,7 +501,9 @@ def public(text: str) -> str:
 TYPED_ROWS = ("Device", "The device's identifier", "Playback mode", "The DAC's supply", "The computer",
               "System version", "The device's connection", "Rate the DAC shows", "Format the DAC shows", "Volume as set",
               "What the DAC shows and how it is set", "What the DAC shows and how it is set (the DAC's settings)",
-              "Volume as set (the DAC's settings)", "Answers", "The DAC's settings")
+              "Volume as set (the DAC's settings)", "Answers", "The DAC's settings",
+              # (0.25.0: the filter, mode and firmware the DAC shows, typed, and the one field before them)
+              "DUT filter", "DUT mode", "DUT firmware", "DUT filter, mode and firmware")
 # (and the keys whose whole value is such words: "The DAC, as this run played it", a run's or a project's name and note)
 _TYPED_KEYS = ("asPlayed", "note", "name" + "Typed")
 

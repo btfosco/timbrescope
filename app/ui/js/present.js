@@ -186,7 +186,8 @@
   P.TYPED_ROWS = ["Device", "The device's identifier", "Playback mode", "The DAC's supply", "The computer",
     'System version', "The device's connection", 'Rate the DAC shows', 'Format the DAC shows', 'Volume as set',
     'What the DAC shows and how it is set', "What the DAC shows and how it is set (the DAC's settings)",
-    "Volume as set (the DAC's settings)", 'Answers', "The DAC's settings"];
+    "Volume as set (the DAC's settings)", 'Answers', "The DAC's settings",
+    'DUT filter', 'DUT mode', 'DUT firmware', 'DUT filter, mode and firmware'];
   P.STORED_SECTIONS = ['2.2', '2.3', '2.5', '3.3', '3.4', '3.7', '3.9', '3.12.1', '3.12.2', '3.12.3', '3.13', '3.14', '4.1', '4.2', '4.3', '4.4', '4.5', '4.6', '5.1', '5.1.3', '5.2', '5.2.4', '5.2.5', '5.2.6', '5.2.7', '5.2.8', '5.2.9', '5.2.10', '5.2.11', '5.3', '5.4', '5.5', '5.5.2', '5.5.3', '6.1', '6.2', '6.2.1', '6.2.3', '6.2.3.1', '6.2.3.2', '6.2.4', '6.2.5', '6.2.6', '6.2.7', '6.2.8', '6.3.1', '6.3.2', '6.3.3', '6.3.4', '6.3.5', '6.3.6', '6.3.7', '6.4', '6.4.1', '6.4.2', '6.4.3', '6.4.4', '6.4.5', '6.5', '6.5.1', '6.5.2', '6.6', '6.6.7', '6.6.8', '6.7.3', '6.8.1', '6.8.2', '6.8.3', '6.8.4', '7.1', '7.2', '7.3', '7.4', '7.5', '7.6', '8.1', '8.2', '8.3', '8.4', '8.5', '8.6', '9.1', '9.2', '9.3', '9.5', '10.1', '10.2', '10.3', '10.4', '10.5', '11.1', '11.2', '12.1', '12.2', '12.3', '12.4', '12.5', '12.6', '12.7', '12.8', '12.9', '12.10', '13.1', '14.5', '15.2'];
   const SEC = '(?:' + P.STORED_SECTIONS.slice().sort((x, y) => y.length - x.length).map((x) => x.replace(/\./g, '\\.')).join('|') + ')[a-z]?(?![\\d.]*\\d)';
   // (a clause of three parts or more: one naming a thing, "the 6.7.3 toggle", never a figure before its unit, "the 12.5 kHz")
@@ -1110,8 +1111,8 @@
       + setNowNotes() + '</section>';
   };
   // the DAC check page with no run on show: the DAC as set now, the same rows, and what the state says of it
-  // the filter, mode and firmware an earlier version kept in one field (dac.shows), where the three fields hold nothing
-  const oneFieldNow = () => { const d = (QA.S.server.settings || {}).dac || {}; return !!String(d.shows || '').trim() && !['shownFilter', 'shownMode', 'shownFirmware'].some((k) => String(d[k] || '').trim()); };
+  // the filter, mode and firmware an earlier version kept in one field (dac.shows), whenever it holds text
+  const oneFieldNow = () => !!String((((QA.S.server.settings || {}).dac || {}).shows) || '').trim();
   P.dacSetNow = () => {
     const files = ((QA.S.server.settings || {}).dac || {}).source === 'Test files', dsd = ((QA.S.server.settings || {}).dac || {}).format === 'DSD';
     const keys = [['device', 'source', 'Signal source']].concat(files ? [['device', 'player', 'Playback mode']] : [['device', 'device', 'Device'], ['device', 'about', 'About it']],

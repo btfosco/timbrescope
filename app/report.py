@@ -1926,7 +1926,7 @@ def _graph_head(m: str, r: dict, s: dict, view: str, pres, ax, drawn_title: str)
     elif not plots.is_generic(r) and m in ("thd", "noise") and view in ("spectrum", "bands"):
         unit = y or "dBV"
         sp = ((r.get("graph") or {}).get("spectrum") or {})
-        what = (f"{unit} per bin · {'linear' if sp.get('lin') else 'log'} frequency · {g.get('win') or 'Hann'} window"
+        what = (f"{unit} per bin · {'linear' if sp.get('lin') else 'log'} frequency · {TM.choice_label('thd', 'win', g.get('win') or 'Hann')} window"
                 + (f" · {r['averages']} averages" if (r.get("averages") or 0) > 1 else "")) if view == "spectrum" else \
             f"{unit} in each band · log frequency"
         eg = float(g.get("extGain") or 0.0)

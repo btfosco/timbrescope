@@ -61,6 +61,15 @@ DRIVES = ("Generator", "Output volts", "Output watts")
 DRIVEN = ("thd", "fr", "tvf", "tvl", "xtalk", "zout", "imd")      # the measurements whose level can be set at the device's output
 
 
+def label_now(group: str, key: str, settings: Optional[dict] = None) -> Tuple[str, str]:
+    """(label, unit) a setting is named by as the settings stand: the noise limit is the "SNR limit", in dB, where
+    Noise & hum's limit metric is the SNR (a floor: the least the SNR may be), else the schema's own."""
+    f = SCHEMA[group][key]
+    if (group, key) == ("limits", "noise") and ((settings or {}).get("noise") or {}).get("grade") == "S/N against the reference":
+        return "SNR limit", "dB"
+    return f.label, f.unit
+
+
 def ceiling(s: dict) -> float:
     """The project's ceiling, dBV at the device: CEILING_DBV unless raised on its Project page (never on the jig). A level
     typed at the generator stays at or under CEILING_DBV whatever this says; only a level reached from a measured gain

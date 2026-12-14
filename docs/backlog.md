@@ -271,11 +271,10 @@ and feedback are queued in issue #6.
           Maximum input level (DSD), a converter's Frequency response flatness, Noise spectral density at a spot
           frequency, Data logging's ten statistics, Peak-to-peak level, Lower and Upper ±1 dB point, Repeatability,
           THD, THD+N and SNR); shown as they were, on the list as not yet decided
-    - [ ] step 5 not built: Not judged for the chip "Not graded", Batch for the job a script starts, Sequence editor;
-          the input gives the Project page's empty choice twice ("Manual (no sequence)", n-005, built; "Manual mode",
-          p-163, not built)
-    - [ ] the window list's "(recommended)" stays words beside the four windows (an earlier decision: the word itself,
-          not a mark); the input asks for a mark
+    - [ ] step 5 not built: Not judged for the chip "Not graded", Batch for the job a script starts, Sequence editor
+          (the Project page's empty choice is Manual mode, p-163, built)
+    - [ ] a converter sweep's procedure record gives none of the DAC's typed answers, and the report's settings
+          table no label setting (Computer earthing, the three DUT display fields): as 0.24.0 did for `dac.shows`
     - [ ] names met that the input does not decide, shown as they were and on the list as not yet decided: "DUT
           filter, mode and firmware" (the one field of earlier versions, dac.shows), "Carrier" and "First tone"
           (gen.freq as the signal names it), a converter record's row names ("Rate the DAC shows", "The DAC's input word

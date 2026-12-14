@@ -240,6 +240,7 @@ ACTIONS = {
     "char-view-close": LOOKS, "char-end-close": LOOKS, "before-check": "draft: POST /hookup/confirm", "hookup-why": LOOKS,
     "hookup-confirm": "POST /hookup/confirm", "hookup-wiring": "PUT /view", "hookup-revoke": "POST /hookup/revoke", "job-continue": "POST /jobs/j0001/continue", "job-choose": "POST /jobs/j0001/continue",
     "keep": "POST /live/keep", "limit-handle": "PATCH /settings", "live": "POST /live/start",
+    "dac-shows-clear": "PATCH /settings",            # the one field of earlier versions (dac.shows) emptied: a setting changed
     "dac-view": "PATCH /settings",                   # a view of a DAC's generic result: the page's view set where it names one
     "lt-delete": "DELETE /references/x0001", "lt-import": "POST /dialog; POST /references", "lt-toggle": "PUT /references/x0001",
     "marker": LOOKS, "marker-close": LOOKS, "mono": LOOKS, "nav": "PUT /view",

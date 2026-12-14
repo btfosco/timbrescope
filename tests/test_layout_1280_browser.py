@@ -56,7 +56,9 @@ FIRST_SCREEN = {
 # views RTA (octave spectrum) and Transfer characteristic take a seventh row of the graph's head, 156 points to 184; the
 # graph's top (583, 359) and the cards' box (369, 184) are unchanged, the RMS level card on the Signal generator 15
 # points taller within a row its 148-point neighbour sets: the plot 28 points lower on both, the whole difference)
-BELOW = {"dc": {"dac": 1624}, "an": {"thd": 781}}
+# (0.25.0, measured: the DAC as played gives every run the three rows DUT filter, DUT mode and DUT firmware, 28 points
+# each and the table's rule: the check page's graph 85 points lower, 1624 to 1709)
+BELOW = {"dc": {"dac": 1709}, "an": {"thd": 781}}
 FLOOR = {
     "dc": {"dac": 0, "imd": 102, "jtest": 166, "lowlevel": 232, "nmod": 169, "noise": 144, "oob": 254, "pop": 269,
            "thd": 114, "trend": 362, "tvf": 193, "tvl": 293, "wf": 372, "xtalk": 255},

@@ -649,6 +649,11 @@ def _flat(v: Any, key: str = "", unit: str = "") -> Optional[str]:
     return _words(v)
 
 
+def _typed(v: Any) -> Optional[str]:
+    """A person's typed answer as typed (what the DAC shows, its volume): None for nothing."""
+    return str(v).strip() or None if isinstance(v, (str, int, float)) and not isinstance(v, bool) else None
+
+
 def _plain_value(v: Any, unit: str = "") -> Optional[str]:
     """A plain record entry (a word, a number, yes or no) in words, or None when it is not one."""
     if isinstance(v, (dict, list, tuple)):
@@ -1033,11 +1038,12 @@ def _record_rows(res: Optional[dict], levels: _Levels) -> List[List[str]]:
             v = None                                   # [design 12.2]: optional, 0 means not given
         if key == "shownFormat" and v == "Not asked":
             v = None
-        row(name, _plain_value(v, unit), "not given")
+        # (a person's typed words, as typed: never read as a sample format or a figure)
+        row(name, _typed(v) if key in ("shownRate", "volume", "shows") else _plain_value(v, unit), "not given")
     # (0.25.0: the filter, mode and firmware the DAC shows, in three fields; a record of an earlier version has the one above)
     for key, name in (("shownFilter", "DUT filter"), ("shownMode", "DUT mode"), ("shownFirmware", "DUT firmware")):
         if key in answers:
-            row(name, _plain_value(answers.get(key)), "not given")
+            row(name, _typed(answers.get(key)), "not given")
     rest("Answers", answers, ("shownRate", "shownFormat", "volume", "fullScaleV", "shows", "shownFilter", "shownMode", "shownFirmware"))
 
     # the playback chain [design 11.1]: system version, device, transport, sole use held; for files, the player
@@ -1064,7 +1070,7 @@ def _record_rows(res: Optional[dict], levels: _Levels) -> List[List[str]]:
         row("The DAC's volume control", _flat(ctl))
     for key, name in (("shows", "What the DAC shows and how it is set"), ("volume", "Volume as set")):
         if ds.get(key) not in (None, "") and ds.get(key) != answers.get(key):
-            row(f"{name} (the DAC's settings)", _flat(ds[key]))
+            row(f"{name} (the DAC's settings)", _typed(ds[key]))
     rest("The DAC's settings", ds, ("output", "control", "shows", "volume"))
     # [AES17 4.4; design errata E11]: the DAC's emphasis setting as stated
     if "emphasis" in rec:

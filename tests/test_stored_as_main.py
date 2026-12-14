@@ -13,7 +13,8 @@ for a fault with its finding ("In this run, confirmed: De-emphasis (none found)"
 (Changed on purpose in 0.25.0, by part 3 of the names: the CSV's run line names the pages Out-of-band tests and J-test &
 jitter, its details a stepped sweep's FFT size "FFT size" (was "FFT size per step"), two notices say "Analyzer sample
 rate" and "Raise FFT size": 52 CSV hashes and one presentation's move, no flag and no number; a new DAC run's record also
-holds the three DUT display fields, shownFilter, shownMode and shownFirmware, which no kept run holds.)"""
+holds the three DUT display fields, shownFilter, shownMode and shownFirmware, which no kept run holds; a limit curve made
+in the window is first named "THD+N limit" (was "THD+N at most"), the name a run graded by it keeps in its verdict.)"""
 from __future__ import annotations
 
 import json

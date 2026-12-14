@@ -388,3 +388,13 @@ def test_words_a_person_typed_are_never_renamed_wherever_they_reach_the_presenta
     p = PR.present("trend", got)
     text = json.dumps(p, ensure_ascii=False)
     assert text.count("Other peaks") >= 1 and "Spurs" not in text and "Modulus margin" not in text
+
+
+def test_a_stored_value_told_to_a_person_in_quotes_is_still_a_retired_label():
+    """A stored value in quotes is set aside only where it is given to programs (code formatting, a JSON value): where
+    a sentence tells a person to choose or set it, it stands as a label and a retired one is found ("Triangular", shown
+    as TPDF dither since 0.23.0)."""
+    t = TM.load()
+    bad = TC.findings_retired([], [("docs/a.md:1", 'Choose "Triangular" for dither.'), ("docs/a.md:2", 'Send `"Triangular"` as `dac.dither`.')], terms=t)
+    assert any("docs/a.md:1" in b and "Triangular" in b for b in bad), bad
+    assert not any("docs/a.md:2" in b for b in bad), bad

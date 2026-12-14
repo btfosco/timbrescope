@@ -190,7 +190,7 @@
    ]
   },
   "gen_freq": {
-   "title": "Frequency",
+   "title": "Generator frequency",
    "paras": [
     "The tone’s frequency. 1 kHz is the usual for distortion. THD counts H2 to H10 unless Maximum harmonic order says otherwise, as far up as the analyzer captures (0.45 × the sample rate: 21.6 kHz at 48 kHz). At 1 kHz that is all nine; a 10 kHz tone has only H2 in reach at 48 kHz, so use 96 or 192 kHz for high tones. With Maximum harmonic order at All in band it counts every harmonic below the band’s top, however many: H200 for a 100 Hz tone in the 20 kHz band. The hint under Frequency gives the count for the tone as played.",
     "Away from 1 kHz, 100 Hz and 10 kHz show what a device does at the ends of the band: coupling capacitors and an output transformer in a valve stage, the feedback running out in a solid-state one."
@@ -563,10 +563,11 @@
    ]
   },
   "st_freq": {
-   "title": "Frequency",
+   "title": "Generator frequency",
    "paras": [
     "The frequency of every step of a level sweep. 1 kHz is usual; repeat low in the band and at 10 kHz to see an output transformer saturate at the bottom or a stage slew at the top. Low, keep the tone clear of the mains and its first few multiples (50, 100, 150 Hz, or 60, 120, 180 Hz): a tone there takes any hum out with it in THD+N’s notch, and the reading is low (Metzler, Audio Measurement Handbook). 35 Hz is clear of both mains, and so are its second and third harmonics; the app warns when a tone isn’t.",
-    "High in the band the harmonics leave the reach of the distortion figure: with THD+N over 20 Hz–20 kHz, the third harmonic is out above 6.7 kHz and the second above 10 kHz, so distortion there reads as noise alone. The sweep warns when its tone’s harmonics lie there, and says which figure leaves them out (THD reaches to 0.45 × the sample rate, THD+N to the band’s top); 96 or 192 kHz with the 20–30k or 20–80k band reaches them. The tone is played on the FFT bin nearest the frequency set, and the cards name it where it differs: low, at a high sample rate on a small FFT, a tone too few bins up has no THD or SNR (and no THD+N either where its second harmonic’s lobe overlaps its own), and the sweep says so."
+    "High in the band the harmonics leave the reach of the distortion figure: with THD+N over 20 Hz–20 kHz, the third harmonic is out above 6.7 kHz and the second above 10 kHz, so distortion there reads as noise alone. The sweep warns when its tone’s harmonics lie there, and says which figure leaves them out (THD reaches to 0.45 × the sample rate, THD+N to the band’s top); 96 or 192 kHz with the 20–30k or 20–80k band reaches them. The tone is played on the FFT bin nearest the frequency set, and the cards name it where it differs: low, at a high sample rate on a small FFT, a tone too few bins up has no THD or SNR (and no THD+N either where its second harmonic’s lobe overlaps its own), and the sweep says so.",
+    "On Maximum output it is the frequency the search plays at, as one tone or, in Burst, inside each burst."
    ]
   },
   "noise_gen": {
@@ -584,7 +585,7 @@
    ]
   },
   "rate": {
-   "title": "Sample rate",
+   "title": "Analyzer sample rate",
    "paras": [
     "48, 96 or 192 kHz. The analyzer captures up to half the rate: 24, 48 or 96 kHz.",
     "48 kHz covers the audio band and the second harmonic of a 10 kHz tone, with the most resolution per second. 96 kHz shows the harmonics of high tones, and ultrasonic junk from class-D amps and switching supplies. 192 kHz is for wide-band checks, such as an amplifier’s response to 80 kHz. If unsure, 48 kHz is right for nearly everything in the audio band.",
@@ -898,7 +899,7 @@
    "paras": [
     "Run on Level & distortion and on Noise & hum starts live mode: the analyzer streams without a break, the generator plays continuously, and every block is analysed as it arrives, several times a second. Changes act at once: a new level ramps, a new frequency fades out and back in, a range change pauses for a moment.",
     "With Averages above None the readings average the last N blocks, starting again when the signal or the range changes. Keep saves what is shown (its average) as a run, in the run history and the project, analysed as a single run is: the gain before the inputs (Signal path) recorded with it, and the block’s spectrogram worked out, which live’s own updates skip. Stop, the output light, or a change that stops live (the wiring, the load, the hookup, the analyzer) leaves the last readings and graph on the page, as they were: the line under the title says when live stopped, why if the app stopped it, and that they aren’t kept. They aren’t worked out again when a setting changes. Keep still saves them, with the settings they were taken with; Run, a sequence, live again, a run chosen in the run history or another project takes their place.",
-    "With Round to FFT bin Off, live mode plays the exact frequency typed rather than moving it to a bin: tuning a notch wants that. The tone then falls between bins, and live reads it as a single run does, by what Resample to FFT bin (under Analysis) says: Resample puts each block of the average onto a bin at that frequency before reading it, Window reads it through the window. On takes time, so at the largest FFT sizes live updates less often than with Round to FFT bin On. Exponential averaging in live mode holds up to four time constants of blocks within the frame cap; the result gives the time constant in seconds and how many blocks the average holds, since at the largest FFT sizes the cap holds fewer and the newest block then weighs more than one part in N."
+    "With Round to FFT bin Off, live mode plays the exact frequency typed rather than moving it to a bin: tuning a notch wants that. The tone then falls between bins, and live reads it as a single run does, by what Resample to FFT bin (under Analysis) says: On puts each block of the average onto a bin at that frequency before reading it, Off reads it through the window. Resampling takes time, so at the largest FFT sizes live updates less often than with Round to FFT bin On. Exponential averaging in live mode holds up to four time constants of blocks within the frame cap; the result gives the time constant in seconds and how many blocks the average holds, since at the largest FFT sizes the cap holds fewer and the newest block then weighs more than one part in N."
    ]
   },
   "job": {
@@ -1096,7 +1097,7 @@
   },
   "wave_freq": {
    "hover": "The square or triangle's frequency.",
-   "title": "Frequency",
+   "title": "Generator frequency",
    "paras": [
     "Low (20 to 100 Hz) for tilt, which shows the bass corner; 1 kHz for a general look; as high as the rate allows for ringing. The highest is a twentieth of the sample rate (2.4 kHz at 48 kHz, 9.6 kHz at 192 kHz): a square needs at least its 9th harmonic to look like one."
    ]
@@ -1747,7 +1748,7 @@
    "hover": "Read signal to noise with the generator silent, then playing.",
    "title": "Signal to noise, measured",
    "paras": [
-    "With SNR set to Measured, a run takes two more acquisitions after the tone. First the generator goes silent (its outputs stay connected, so the device’s input still sees its source) and the noise is read in the same band and weighting, on the most sensitive input range that takes it when the range is Auto. SNR is the tone’s level over that noise: the figure on a specification sheet, where the reading from the tone’s own spectrum also counts whatever the signal stirs up.",
+    "With SNR method set to Generator off, a run takes two more acquisitions after the tone. First the generator goes silent (its outputs stay connected, so the device’s input still sees its source) and the noise is read in the same band and weighting, on the most sensitive input range that takes it when the range is Auto. SNR is the tone’s level over that noise: the figure on a specification sheet, where the reading from the tone’s own spectrum also counts whatever the signal stirs up.",
     "The noise, less the gain measured with the tone, is the equivalent input noise (EIN): what the device’s own noise would be as a signal at its input.",
     "Then the tone plays 60 dB lower and THD+N is read there; the dynamic range is how far the full-level tone stands above that residual (after AES17’s dynamic-range method, though with the band, weighting and level chosen here, where the standard fixes its own): unlike SNR it keeps a signal present, so noise that only appears with a signal counts. For an amplifier, set the level for 1 W to compare SNR with other amplifiers, or for rated power to quote the larger figure. It is measured from the tone’s own level, which you choose, and the card says which (re −6.0 dBV, say). The handbook’s dynamic range is measured from the largest signal the device handles cleanly: run the tone at the device’s maximum output, or add the gap between the two, to quote it that way."
    ]
@@ -1765,7 +1766,7 @@
    "title": "X-axis",
    "paras": [
     "A choice for the graph, made before or after the run: nothing is measured again. Generator level: dBV at the device’s input, each step as it was set. DUT output level (dBV): dBV at the device’s output, each channel’s own. Output volts and Output watts: the same on a log axis, watts into the load named on the Project page.",
-    "As set draws the sweep the way its levels were set: against the generator, or against watts or volts when the levels were set at the output. DUT output level against the generator (the Graph choice) always stays against the generator: that is its point."
+    "As level control draws the sweep the way its levels were set: against the generator, or against watts or volts when the levels were set at the output. DUT output level against the generator (the Graph choice) always stays against the generator: that is its point."
    ]
   },
   "st_dist": {
@@ -2416,7 +2417,7 @@
     "Check the analyzer: cables only, each output to its input. The place to start: it shows the analyzer and the cables are sound, and keeps the analyzer’s own readings as a baseline that later results are set against.",
     "A line stage, a power amplifier or a headphone amplifier, each valve or solid-state: each has its sequence, with limits that fit (a valve stage isn’t held to a solid-state stage’s distortion). Each runs at its usual level by default, 1 V for a line stage, 1 W for a power amplifier and 1 mW into the load for a headphone amplifier, and the level can be chosen on its card. The limits come with the sequence’s steps and can be changed in a copy of it.",
     "A phono stage, valve or solid-state: its sequence runs at a moving-magnet cartridge’s level, 5 mV at 1 kHz, with the generator shaped by the inverse RIAA curve where it sweeps the response and the distortion across the band (its crosstalk step plays 5 mV flat at every tone) and the response read against the RIAA curve; each has a second sequence for a moving-coil input, at 0.5 mV. A valve stage is held to within 1 dB of the curve and to a valve stage’s noise and distortion, a solid-state one to within 0.5 dB.",
-    "A sequence that says what it runs with (a device, or cables only) sets Device under test on the Project page to match; one that doesn’t, such as Quick check, leaves it as Manual mode would.",
+    "A sequence that says what it runs with (a device, or cables only) sets Test configuration on the Project page to match; one that doesn’t, such as Quick check, leaves it as Manual mode would.",
     "Manual mode: no sequence is put forward. Every measurement is there to run by itself, and Create a sequence… makes a sequence of your own from any of them.",
     "It can be changed on the Project page at any time; nothing measured depends on it. A project keeps its sequence even where the sequence isn’t in the sequence folder, as on another Mac: the Project page says it isn’t in the sequence folder, and it is found again when the file is back."
    ]
@@ -2939,7 +2940,7 @@
    "title": "Overlap and the averages in effect",
    "paras": [
     "A spectrum averaged from several blocks is steadier the more blocks it holds, but only as far as they are independent. Blocks that overlap share samples, so their spectra are correlated and count for less. Beside Level & distortion’s and Noise & hum’s readings, and the noise method’s frequency response, the program prints the overlap, as a share of a block, and the effective number of averages: how many independent blocks would be as steady.",
-    "Blocks overlap in live listening at the Faster update rate (an eighth of a block or a quarter of a second apart, whichever is longer) and in the noise method’s frequency response (Hann blocks overlapping by half). The effective number comes from the window itself: Welch’s formula, with the correlation between copies of the window so many samples apart. Eight Hann blocks an eighth of a block apart are about 2.4 averages in effect. Where each block is its own capture, as in a run, the overlap is 0 % and the effective number is the number of averages set; an exponential average counts its newest blocks most, so its effective number is less than the blocks it holds.",
+    "Blocks overlap in live listening with FFT overlap at Auto (up to 87.5 %) (an eighth of a block or a quarter of a second apart, whichever is longer) and in the noise method’s frequency response (Hann blocks overlapping by half). The effective number comes from the window itself: Welch’s formula, with the correlation between copies of the window so many samples apart. Eight Hann blocks an eighth of a block apart are about 2.4 averages in effect. Where each block is its own capture, as in a run, the overlap is 0 % and the effective number is the number of averages set; an exponential average counts its newest blocks most, so its effective number is less than the blocks it holds.",
     "There is no overlap setting: each window has its own recommended overlap (Hann 50 %, Blackman-Harris 66.1 %), Heinzel, Rüdiger and Schilling’s (2002) compromise between weighting every sample alike (the amplitude flatness) and not spending computation on blocks so correlated that they repeat each other. More overlap can still steady an average a little from the same length of record, at more computation: a record eight 8192-point Hann blocks long holds 15 blocks at 50 %, 14.3 averages in effect, and 29 at 75 %, 15.3. The noise statistics (the floors, the gates, the noise density’s median) take the effective number.",
     "Where they print: in the card Averages in effect and in the line under the graph’s title (Level & distortion, Noise & hum), in the line under the noise method’s response, and in the readings table, as “87.5 %: 2.43 averages in effect, of 8 blocks” where blocks overlap and “0 %: 4 averages, each block its own capture” where they don’t. A DAC’s run prints them for each part’s remainder (its power average after the lines are taken off, Hann blocks overlapping by half), parts that read alike named together, under the cards and in the record’s Points of each part."
    ]
@@ -3164,7 +3165,7 @@
    "title": "Noise modulation",
    "paras": [
     "Does the device’s background noise change with the signal? Louis Fielder’s measurement, as Richard Cabot describes it: a low tone is played at a series of levels, the tone and its harmonics are taken out, and the noise left is read in each third-octave band from 20 Hz to 20 kHz at every level. A band whose noise moves by more than about 1 dB as the level changes is likely to be heard, as a shift in the hiss’s level or colour under music: converters, noise reduction, tape and Class D amplifiers are the usual suspects; a good analogue stage moves by a few tenths at most.",
-    "Run a Stepped level sweep with a low frequency (40 Hz, say, so the harmonics stay low) from 40 dB under the device’s maximum up to just under it, in 5 dB steps, with Input range fixed at the one the loudest step needs (Auto moves up a range near the top, and the analyzer’s own floor rises about 6 dB with it, which reads as noise modulation: the result warns, the card then gives no figure, only that it wasn’t judged and the ranges, and the readings and the graph give how far the bands moved but no figure over chance), and choose Graph: Noise modulation. Each curve is one step’s noise by band, fainter for quieter steps; the card and the readings give the band that moved most and by how much.",
+    "Run a Stepped level sweep with a low frequency (40 Hz, say, so the harmonics stay low) from 40 dB under the device’s maximum up to just under it, in 5 dB steps, with Analyzer input range (dBV) fixed at the one the loudest step needs (Auto moves up a range near the top, and the analyzer’s own floor rises about 6 dB with it, which reads as noise modulation: the result warns, the card then gives no figure, only that it wasn’t judged and the ranges, and the readings and the graph give how far the bands moved but no figure over chance), and choose Graph: Noise modulation. Each curve is one step’s noise by band, fainter for quieter steps; the card and the readings give the band that moved most and by how much.",
     "The analyzer has some noise modulation of its own. Measured on one QA403’s loopback at 40 Hz with the input range fixed (the output range still followed the level, and the generator’s own noise follows its range, so part of this is the output range stepping): its floor held within chance from −40 to −15 dBV, then rose with the level, by about 5 dB in the 1 kHz band at 0 dBV and more in the lowest bands, where the tone’s own close-in skirt and its intermodulation with hum (40 + 60 Hz) grow with it. Measure the loopback the same way first, at the levels the device will put out, and compare.",
     "The tone and every harmonic are taken out: their bins are left out, and the band’s noise is read from the bins left, scaled to the band’s whole width, so the band keeps its level (filled with the median of the bins around them, as before, a 40 Hz tone’s harmonics read every band about 1 dB low). A band read from few bins moves by chance from step to step, and the more steps a sweep has the further the highest and lowest of them lie apart: the chance figure is the spread that steady noise alone stays under in 99 sweeps of 100, worked out for the sweep’s own steps from the band’s scatter (4.34 × √(1.94 ÷ bins) dB through Hann, one standard deviation; six steps spread by up to about 4.8 of them). So the worst band is looked for only where chance stays under 1 dB, and the card gives how far it beats what chance allows the worst of all the bands counted (which is a little more than any one band’s); the readings give each figure, the cursor every band’s. How far chance moves a band depends on its width times the time it was read for, not on the FFT size: at 16384 points and 4 averages (1.4 s a step) the bands from about 3.15 kHz up count in a six-step sweep with a 1 kHz tone, and from about 6.3 kHz with a 40 Hz tone, whose harmonics take about half the bins (the result names the lowest band counted); the 1 kHz band needs about 4 s a step and the 100 Hz band about 40 s (65536 points and 32 averages at 48 kHz)."
    ]
@@ -3291,7 +3292,7 @@
    ]
   },
   "dac_rate": {
-   "title": "Sample rate",
+   "title": "PCM sample rate",
    "paras": [
     "The PCM rate the DAC plays at, 44.1 kHz to 768 kHz. The program sets the device to it and refuses to play if anything would convert it: a measurement made through a rate converter is a measurement of the computer.",
     "The DAC page’s run checks the rate by measurement; the other pages’ runs don’t repeat it. It plays a tone 50 Hz under half the rate. A converter at the signal’s rate puts the tone’s image 100 Hz above it; a path that resampled puts it elsewhere (at 26.0 kHz for 44.1 kHz material resampled to 48 kHz), and the check says failed. The image where the signal’s rate puts it is confirmed, though samples repeated into a converter at a multiple of the rate leave the same image, so it doesn’t show the converter’s own rate. No image seen (a DAC that filters sharply, or resamples inside) is not shown; the tone removed by a filter in the path while the 997 Hz reference is present, or only a later image seen, is cannot tell."
@@ -3428,10 +3429,11 @@
    ]
   },
   "dac_shows": {
-   "hover": "Filter, mode or firmware as the DAC shows them, recorded.",
-   "title": "What it shows and how it is set",
+   "hover": "Filter, mode and firmware as the DAC shows them, recorded.",
+   "title": "DUT filter, mode and firmware",
    "paras": [
-    "Free text, recorded with every result: the filter or mode selected, the firmware, anything the DAC’s display or menus say. Many DACs change filter with the rate, so a result is only comparable with one made at the same settings."
+    "Three free-text fields, DUT filter, DUT mode and DUT firmware, recorded with every result: the filter or mode selected, the firmware, anything the DAC’s display or menus say. Many DACs change filter with the rate, so a result is only comparable with one made at the same settings.",
+    "Earlier versions kept them in one field: a project that holds text there shows it under the three, as it was typed, with Clear beside it to empty it; until then it goes into every run beside the three."
    ]
   },
   "dac_emphasis": {
@@ -3445,7 +3447,7 @@
   },
   "dac_answers": {
    "hover": "What you read on the DAC itself, recorded with every run.",
-   "title": "What the DAC says",
+   "title": "DUT display",
    "paras": [
     "Before the first measurement the program asks, and records the answers: the rate the DAC’s display shows, whether it shows PCM or DSD, and its volume setting. They cost nothing and are a second witness beside the measured checks: a display showing 48 kHz while the program plays 44.1 kHz means something on the way converts the rate."
    ]
@@ -3454,13 +3456,14 @@
    "hover": "How the DAC and computer are powered, recorded with the run.",
    "title": "Power",
    "paras": [
-    "How the DAC is powered, recorded with the results as AES17-2020 asks: its supply (a plug-in adapter, USB from the computer, its own mains supply), the mains voltage if known, and whether the computer is earthed or on battery, which changes hum and ground loops.",
+    "How the DAC is powered, recorded with the results as AES17-2020 asks: its supply (a plug-in adapter, USB from the computer, its own mains supply), the mains voltage if known, and Computer earthing, which changes hum and ground loops.",
+    "Computer earthing is the computer’s own supply: Mains, earth pin (its power lead has an earth pin, so the computer is earthed through the mains); Mains, no earth pin (a two-pin lead or adapter: it floats unless something connected earths it); On battery (no mains lead at all); Not stated. Connected equipment may still earth it, through a screen or the DAC’s own supply.",
     "Where the supply is unknown, the results print that departure from 4.2."
    ]
   },
   "dac_warmup": {
    "hover": "How long the DAC was on before measuring, recorded.",
-   "title": "Warm-up",
+   "title": "Warm-up time",
    "paras": [
     "The time a DAC needs after it is switched on or loses power before it is measured: the maker’s figure, or 5 minutes when none is given (AES17-2020). Give the warm-up the DAC had, in minutes, or 0 when it isn’t stated: it is recorded with every result as stated (the program does not time it yet), and a warm-up not stated or shorter than that period is a departure from the clause."
    ]
@@ -5521,7 +5524,7 @@
    "what": "Measures the impedance of a part against frequency through a series resistor: a loudspeaker, a transformer, a choke, a capacitor.",
    "steps": [
     "Build the jig: OUT L+ through the resistor to the part, the part to ground; IN L+ before the resistor, IN R+ after it, both IN− to ground",
-    "On the Project page choose Device under test: Impedance jig, name the part and type the resistor",
+    "On the Project page choose Test configuration: Impedance jig, name the part and type the resistor",
     "Set Wiring to Unbalanced",
     "Press Run and confirm the hookup"
    ],

@@ -532,8 +532,9 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   of either is kept), so a count shown before a run is the run's.
 - `GET /api/v1/settings`: the current values. A value is kept as it was named even where the window now calls it
   otherwise: since 0.9.2 a graph view `THD+N` (the stepped sweeps' `show`) is listed as "THD+N and THD", and the
-  frequency sweep's `THD, normalised` and `Harmonics, normalised` as, and titled, "THD, response-corrected"
-  and "Harmonics, response-corrected" (titled "… corrected for the response" before 0.25.0, "… normalised to the response" before that).
+  frequency sweep's `THD, normalised` and `Harmonics, normalised` as, and titled, "THD, corrected for the response"
+  and "Harmonics, corrected for the response" (titled "… normalised to the response" before); since 0.25.0, "THD,
+  response-corrected" and "Harmonics, response-corrected".
 - `PATCH /api/v1/settings` `{group: {key: value, ...}, ...}`: change any number at once. The whole patch is checked
   first (types, ranges, the ceiling, From below To, frequencies below the Nyquist limit) and applies all or nothing.
   Returns `{settings, changes, liveStopped, stamps}`; a bad value gives `400 invalid_setting` with `group` and `key`.
@@ -590,11 +591,26 @@ while one runs, and the quarter of an hour counts from when a try can first be m
     jitter`), wherever a page is named: `present`, the CSV's `run` line, the report, messages;
   - the CSV's details name a stepped sweep's FFT size `FFT size` (it said `FFT size per step`); its column headers
     (`L phase deg`, `IMD at most dB`) are as they were;
-  - the DAC check page's rows of what the run was told (`present.checkTable` `said` rows, by `key` as before): `DUT
-    sample rate`, `DUT audio format`, `DUT volume setting`, `DUT output configuration`, `DUT volume control`, `DUT
-    power supply`, `Computer earthing`, `Warm-up time`, `DUT de-emphasis`, and `DUT filter, mode and firmware` for
-    the one field a run kept (`shows`); a run that kept the three has rows `shownFilter`, `shownMode`,
-    `shownFirmware`;
+  - the DAC check page's rows of what the run was told (`present.asPlayed[]`, group `said`, by `key` as before):
+    `DUT sample rate`, `DUT audio format`, `DUT volume setting`, `DUT output configuration`, `DUT volume control`,
+    `DUT power supply`, `Computer earthing`, `Warm-up time`, `DUT de-emphasis`; every run has the rows
+    `shownFilter`, `shownMode` and `shownFirmware` (DUT filter, DUT mode, DUT firmware; an earlier run's as not
+    recorded, beside today's in Set now), and the row `shows` (DUT filter, mode and firmware) wherever the run holds
+    text there or kept no three; a new run that kept the three and an empty `shows` has no `shows` row;
+  - a DAC run's record (its readings rows, the CSV's record block, runs side by side) has the rows `DUT filter`,
+    `DUT mode` and `DUT firmware` beside "What the DAC shows and how it is set": a person's typed words, given as
+    typed, never a figure: a limit rule on one is refused (400, "your own words, not a figure") and one kept is not
+    read, runs side by side give no difference for them, and they are not counted among a run's results ("What the
+    DAC shows and how it is set" alike, which 0.24.0 read as a figure where it held one);
+  - the interface's `fold` and the window's kept folds take a panel's former title as today's (`{"panel":
+    "thd:Input"}` folds `thd:Analyzer input`), from the list of names' `was` of each panel;
+  - an undo's `labels` and a sequence step's settings (`label`) name a setting by today's name, the noise limit `SNR
+    limit` where `noise.grade` is the SNR; `GET /schema` gives that as `labelsNow` (`{"limits.noise": {"label": "SNR
+    limit", "unit": "dB"}}`), the group's own `label` staying `Noise limit`; a limit curve made in the window is
+    first named `THD+N limit` (it was named for the most THD+N may be), a name the person may change;
+  - an earlier version (0.24.0) refuses `dac.computer` `Mains, no earth pin` where it checks a choice
+    ("dac.computer: choose one of Not stated, Earthed, On battery", as for a PATCH), and does not know the three new
+    keys;
   - messages and refusals that name a renamed setting or choice ("384 kHz sample rate is greyed out", "thd.outV (DUT
     output voltage (RMS)) … Level control is “Generator” (it takes effect with “DUT output voltage”)", "Saved
     loads").
@@ -1389,7 +1405,7 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
     into another load, or at another frequency (20 Hz through coupling capacitors), never stands in for it: with none
     read there, nothing is worked out and the step asks as ever. One that can't run (its settings don't fit; a level
     above the ceiling, at the generator or at the device's output as that gain reaches it, a sweep by its first step, a
-    Square & triangle response wave set in output volts by the peak to peak it takes at the device; past the inputs' limit) is
+    Square & triangle wave set in output volts by the peak to peak it takes at the device; past the inputs' limit) is
     kept as couldn't run, its reason saying so ("12 V RMS (+21.58 dBV) takes +2.70 dBV at the device, as the gain
     measured so far reads +18.88 dB: above the +0.0 dBV ceiling. Nothing was asked for it, and nothing played."), and
     nothing is asked for it. An owed ask waits for the next step that can run (the log saying "… is shown before step 5,
@@ -1951,7 +1967,7 @@ relays in force and the wait before each (no room for a retake: a reading that o
 on the range up); not offered, and not applied, for files the person plays (`I play them`: their copy of a set can't
 be told from a newer one), for DSD test files or the analyzer's own outputs), `checks` (`All`, or
 `Rate, level and continuity` for a quicker DAC check), the DAC as described (`fullScaleV`, the maker's full-scale
-output in V, 0 when not given; `output`, `control`, `shows`, `shownRate`, `shownFormat`, `volume`, `supply`, `mainsV`,
+output in V, 0 when not given; `output`, `control`, `shows` (the one field of earlier versions), `shownFilter`, `shownMode`, `shownFirmware`, `shownRate`, `shownFormat`, `volume`, `supply`, `mainsV`,
 `computer`, `warmupMin`, and `inputBits`, `emphasis` and `temperatureC`: see [What is said of a DAC, and the low-level
 signals](#what-is-said-of-a-dac-and-the-low-level-signals)), the analysis (`notchQ`, `gateExcessNs`, `gateMarginDb`), and `formats` (the formats a sequence
 repeats over: `"44.1k/16, 48k/24, DSD64"`). `GET /api/v1/schema` gives each one's choices, range and help.
@@ -2671,18 +2687,18 @@ today's name. A run saved earlier is shown under the new names; its record is no
   `thdnMin`, `balance`, `hz`, and each quantity's statistics (`level:first`, `thdn:sd`, …); a DAC's `gainStability`,
   `clockPpm`, `clockDriftOverTime`, `clockSigma`. `GET /api/v1/live/latest` gives Noise & hum's live result its
   `present` beside it, so its page draws the live view with the same cards and tables.
-  Since 0.13.0 the four pages only a DAC plays, Noise modulation, Out-of-band tests, Low-level signals and J-test & jitter
+  Since 0.13.0 the four pages only a DAC plays, Noise modulation, Out of band, Low-level signals and J-test and jitter
   (`nmod`, `oob`, `lowlevel`, `jtest`), carry `analysis`, `gradedNow`, `drawnAgain` and `present` too (app/present_pages.py),
   are shown as measured when put on show, and `POST /api/v1/results/{nmod|oob|lowlevel|jtest}/analysis` sets their mode
   as for `thd`; a DAC run is their only source. Their `present` is a DAC run's of the pages of tables (`kind: "tables"`,
   `stimWord`), its figures each a reading the run stored, by its key, with a cell's `where` (the band, tone or line the
   reading's own notes or label give) and a figure's `table` and `rows`: Noise modulation `sigModNoise`, `noiseModLow`,
   `noiseModLowExpected`, tables `sigbands`, `lowbands` and `levels` (the levels played, from the procedure's record);
-  Out-of-band tests `oobNoise`, `images`, `wideImage`, `stopAtten:1`, `passEdge`, `overloadLevel`, …, tables `images`,
+  Out of band `oobNoise`, `images`, `wideImage`, `stopAtten:1`, `passEdge`, `overloadLevel`, …, tables `images`,
   `compression`, `peaks`; Low-level signals `lowtoneDbfs`, `staircaseSmallestStep`, `staircaseWorstError`,
-  `idleSpectrum:slow`, `truncWorst`, `offsetToneSpread`, …, tables `staircase`, `offsets`, `idle`; J-test & jitter `jtest`,
+  `idleSpectrum:slow`, `truncWorst`, `offsetToneSpread`, …, tables `staircase`, `offsets`, `idle`; J-test and jitter `jtest`,
   `jtestControl`, `jitter`, `jitterSkirt:hi:<hz>`, …, tables `lines` (each line beside the tone, its offset from the
-  tone, the J-test's and its control's level) and `skirts`, `pairs`; a DSD run of Out-of-band tests `ultra20to50k`,
+  tone, the J-test's and its control's level) and `skirts`, `pairs`; a DSD run of Out of band `ultra20to50k`,
   `ultra40to100k`, `ultraReach`, `dsdFilterCut` (table `dsdfilter`), of Low-level signals `h2:-60`, `h3:-60`, `whose:h2`, `whose:h3`
   (tables `whose`, `harmonics`, `harmonics3`); Noise modulation's levels table lists every level played, and the idle
   noise is a table of its own (`idle`). A table's cell reads as its card does; a time is in ps, ns or µs as the
@@ -2780,7 +2796,7 @@ today's name. A run saved earlier is shown under the new names; its record is no
   whatever is chosen today. Their result keys, their
   stored record and what the report and the CSV read are unchanged; the window no longer draws their tiles, the
   headline sentence over them or Frequency response's table under the graph.
-  Since 0.16.0 Square & triangle response, Maximum output, Switching transients, the Signal generator and Wow & flutter (`wave`,
+  Since 0.16.0 Square & triangle, Maximum output, Switching transients, the Signal generator and Wow & flutter (`wave`,
   `maxout`, `pop`, `gen`, `wf`; analogue runs alone) are drawn from their run's presentation too (app/present_analog2.py),
   in the same form as the four above: `GET /api/v1/results/{wave|maxout|pop|gen|wf}` carries `analysis`, `gradedNow`,
   `drawnAgain` and `present`, the run is shown as measured when put on show (nothing of its recording read; the
@@ -2791,7 +2807,7 @@ today's name. A run saved earlier is shown under the new names; its record is no
   "tables"`, `compact: true`, `columns` for a square or a search of one channel), each figure a reading the run stored
   to the decimals the page's tiles gave it, with its bound in every unit it is given in ("≤" at most is the bound `≤`),
   a level in dBV signed ("+8.909"), a zero unsigned, each second form (`alt`) also in the figure's Detail ("Beside it").
-  Figures by id: Square & triangle response `overshoot`, `rise`, `tilt` and `slew`, or `ring` where ringing was found (a square's
+  Figures by id: Square & triangle `overshoot`, `rise`, `tilt` and `slew`, or `ring` where ringing was found (a square's
   cards), `linearity`, `flat`, `slew`, `symmetry` (a triangle's), `vpp`, `gain`, `polarity`, `settle`, `undershoot`,
   `fall`, `corner`, `slewRise`, `slewFall`, `stim:riseUs`, `stim:slewVus`, `stim:flatPct`, `blocks`; Maximum output
   `max` ("≤" where the gain fell first or THD's floor hid the target, ">" where a limit stopped the search), `input`
@@ -2808,7 +2824,7 @@ today's name. A run saved earlier is shown under the new names; its record is no
   the failing channel's cell says "over the … limit". Their after-run checks, kept without an id, are named by the words
   their producers open them with (dac/names.py `UNNAMED_CHECKS`: `wave.unheard`, `maxout.short`, `pop.none`,
   `wf.no_tone`, …), each in the word the run stored with its reason; the reasons they brought have keys of their own
-  (`pop-blocks-lost` beside a sweep's `blocks-lost`). On a DAC project Square & triangle response, Maximum output and the
+  (`pop-blocks-lost` beside a sweep's `blocks-lost`). On a DAC project Square & triangle, Maximum output and the
   Signal generator are pages not read there, as the four above (no Run, Continuous or Check hookup, no graph, no
   Limits, a 409 `dac_source_set` with the page's own line, "Not read on a DAC project. …", and a button to where a DAC's
   nearest reading is made); Switching transients and Wow & flutter listen and are read there, each saying so in one

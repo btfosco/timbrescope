@@ -3082,7 +3082,7 @@ def test_a_level_sweep_s_output_level_view_says_against_level_once_reports2_28(a
     assert c.run("tvl", wait=True)["state"] == "done"
     title = run(tmp, c, ctl, "QA.S.results.tvl = " + json.dumps(c.results("tvl"), default=str) + "; QA.S.server.view.page = 'tvl';"
                 " document.getElementById('plot').clientWidth = 0; QA.graph.render('tvl'); return QA.graph.model().title;")
-    assert title == "Output level vs level"
+    assert title == "DUT output level vs level"      # (0.25.0: the graph choice is DUT output level)
 
 
 def _tile(html, label):

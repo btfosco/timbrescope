@@ -1469,7 +1469,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         ns = sorted({int(b) for b in (meta.get("blocks") or [int(g["fft"])])})
         span = f"{(ns[0] + lead) / fs:.2f} s" if len(ns) == 1 else f"{(ns[0] + lead) / fs:.2f} to {(ns[-1] + lead) / fs:.2f} s"
         checks.append({"level": "ok", "text": f"Short-term: each level played about {span}, one block of it read. A supply that "
-                                              "sags or an output stage that heats shows less held longer: Dwell time, under Run, holds the "
+                                              "sags or an output stage that heats shows less held longer: Dwell time (a setting a script or a sequence's step sets) holds the "
                                               "tone that long first (the FTC rates after five minutes at full power)."})
     else:
         checks.append({"level": "ok", "text": f"Each level was held {hold_s:g} s before it was read."})

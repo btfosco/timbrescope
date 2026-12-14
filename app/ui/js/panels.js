@@ -672,7 +672,7 @@
   // /state's dac.profiles, from dac.dsd.profiles): its highest level and its signal to noise in 20 kHz at 0 dB SA-CD
   const profileHint = () => {
     const list = dacState().profiles || [];
-    const one = (p) => p.choice + ': ' + (p.highestDbSacd === null || p.highestDbSacd === undefined ? 'highest level not measured' : 'highest ' + QA.dacNum(p.highestDbSacd, 'dB SA-CD', true))
+    const one = (p) => QA.termChoice('dac', 'profile', p.choice) + ': ' + (p.highestDbSacd === null || p.highestDbSacd === undefined ? 'highest level not measured' : 'highest ' + QA.dacNum(p.highestDbSacd, 'dB SA-CD', true))
       + ', ' + (p.snrDb === null || p.snrDb === undefined ? 'noise not measured' : QA.dacNum(p.snrDb, 'dB') + ' signal to noise in 20 kHz') + '.';
     const mine = list.find((p) => p.choice === S.dac.profile);
     return list.length ? [mine].concat(list.filter((p) => p !== mine)).filter(Boolean).map(one).join(' ') : 'No profile’s figures for this DSD rate.';
@@ -688,7 +688,8 @@
     return 'AES17 dithers its signals at the DAC’s own ' + n + ' bits' + (n !== +d.bits ? ', not at the ' + d.bits + ' bits played.' : '.');
   };
   // the filter, mode and firmware an earlier version kept in one field (dac.shows), where the three fields hold nothing
-  const oneField = (d) => !!String(d.shows || '').trim() && !['shownFilter', 'shownMode', 'shownFirmware'].some((k) => String(d[k] || '').trim());
+  const oneField = (d) => (String(d.shows || '').trim() ? `<div class="row one-field"><div class="hint typed">${esc('Typed before as one field: “' + String(d.shows) + '”')}</div>`
+    + `<button type="button" class="linkish" data-act="dac-shows-clear" title="Empty the one field of earlier versions: the three above are what the DAC shows">Clear</button></div>` : '');
   const EMPHASIS_HINTS = { 'Not stated': 'Not stated: the results say so.', 'No emphasis control': 'Recorded with every result.',
     'Off, as the maker recommends': 'The standard’s setting: as the maker recommends.', 'On, as the maker recommends': 'The standard’s setting: as the maker recommends.',
     'Off (supplementary)': 'Not the recommended setting: the results are labelled supplementary.', 'On (supplementary)': 'Not the recommended setting: the results are labelled supplementary.' };
@@ -802,8 +803,9 @@
       panel('DUT display', 'dac_answers', [R.inp('dac', 'shownRate', 'DUT sample rate', '', 'dac_answers', 'A second witness for the rate: what the DAC itself says it receives.'),
         R.seg('dac', 'shownFormat', 'DUT audio format', choicesOf('dac', 'shownFormat'), 'dac_answers'),
         R.inp('dac', 'shownFilter', 'DUT filter', '', 'dac_shows'), R.inp('dac', 'shownMode', 'DUT mode', '', 'dac_shows'),
-        // (a project of an earlier version keeps its filter, mode and firmware in one field: shown under the three, as typed)
-        R.inp('dac', 'shownFirmware', 'DUT firmware', '', 'dac_shows', oneField(d) ? 'Typed before as one field: “' + d.shows + '”. Recorded with every result.' : 'Recorded with every result.'),
+        // (a project of an earlier version keeps its filter, mode and firmware in one field: shown under the three whenever
+        // it holds text, as typed (never put through the window's figure rules), with Clear to empty it: the person's act)
+        R.inp('dac', 'shownFirmware', 'DUT firmware', '', 'dac_shows', 'Recorded with every result.') + oneField(d),
         R.inp('dac', 'volume', 'DUT volume setting', '', 'dac_answers')]),
       panel('Test conditions', 'dac_power', [R.inp('dac', 'supply', 'DUT power supply', '', 'dac_power'), R.inp('dac', 'mainsV', 'Mains voltage', 'V', 'dac_power', +d.mainsV > 0 ? '' : '0: not known.'),
         R.seg('dac', 'computer', 'Computer earthing', choicesOf('dac', 'computer'), 'dac_power'), R.inp('dac', 'warmupMin', 'Warm-up time', 'min', 'dac_warmup', 'AES17 asks for the maker’s warm-up, or 5 minutes when none is given. 0 when not stated; recorded as you state it, not timed.'),
@@ -1197,7 +1199,7 @@
       }
       return [
         panel('Sweep', 'xtalk', rows.concat([c.wiringRows()[0], R.txt('Driven channel', 'Each output alone, the other input listening', 'var(--text-2)', 'xtalk')]), ['≈ ' + QA.secs(QA.estimate('xtalk'))]),
-        panel(swept ? 'Input' : 'Each step', 'stepped', swept ? [c.rangeRow('xtalk', sig)] : [c.rangeRow('xtalk', sig), c.dwellRow('xtalk'),
+        panel(swept ? 'Analyzer input' : 'Each step', 'stepped', swept ? [c.rangeRow('xtalk', sig)] : [c.rangeRow('xtalk', sig), c.dwellRow('xtalk'),
           R.sel('xtalk', 'fft', 'FFT size', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft', c.fftHint(X.fft) + ' Larger reads further down: the floor falls 3 dB each doubling.')]),
         panel('Undriven channel', 'xtalk', [R.txt('Undriven DUT input', 'Shorted or terminated at the device: nothing drives it', 'var(--text)', 'xtalk'),
           R.txt('DUT outputs', 'Loaded as in use', 'var(--text-2)', 'xtalk')]),
@@ -1307,7 +1309,7 @@
       const armed = ui.delArm === info.path;
       // what it is: the same recipes as the welcome screen's pulldown; a kind whose recipe isn't in the folder here is kept, and said
       const RG = QA.recipeGroups(), kindGone = !!s.kind && !QA.recipeOf(s.kind);
-      const kindOpts = [{ v: '', label: 'Manual (no sequence)' }].concat(kindGone ? [{ v: s.kind, label: s.kind + ' (not in the sequence folder)', disabled: true }] : [],
+      const kindOpts = [{ v: '', label: 'Manual mode' }].concat(kindGone ? [{ v: s.kind, label: s.kind + ' (not in the sequence folder)', disabled: true }] : [],
         RG.canned.map((r) => ({ v: r.id, label: r.name, group: 'Built in' })), RG.own.map((r) => ({ v: r.id, label: r.name, group: 'Yours' })));
       return [
         panel('Project', 'project', [R.inp('session', 'name', 'Project name', '', 'session_name'), R.inp('session', 'operator', 'Operator', '', 'session_operator'), R.area('session', 'notes', 'Notes', 'session_notes'),
@@ -1752,7 +1754,7 @@
       const rest = Object.keys(sch).filter((k) => (sch[k].kind === 'run' || sch[k].kind === 'analysis') && !cr.shown[k] && (!sch[k].conditional || Object.prototype.hasOwnProperty.call(own, k)));
       const row = (k) => {
         const f = sch[k], lbl = f.label || k;
-        if (f.type === 'enum') return R.sel(pg, k, lbl + (f.unit ? ', ' + f.unit : ''), (f.choices || []).map((x) => ({ v: x, label: String(x).replace(/^S\/N\b/, 'SNR') })), f.topic);      // the tile's word: SNR
+        if (f.type === 'enum') return R.sel(pg, k, lbl + (f.unit ? ', ' + f.unit : ''), (f.choices || []).map((x) => ({ v: x, label: QA.termChoice(pg, k, x) })), f.topic);      // the tile's word: SNR
         if (f.type === 'bool') return R.seg(pg, k, lbl, [{ v: true, label: 'On' }, { v: false, label: 'Off' }], f.topic);
         return R.inp(pg, k, lbl, f.type === 'number' ? f.unit || '' : '', f.topic);
       };

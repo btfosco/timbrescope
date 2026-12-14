@@ -26,6 +26,14 @@ SMALL = {"a", "an", "and", "as", "at", "by", "for", "from", "in", "of", "on", "o
 WHOSE = r"(?i)\b(generator|analyzer|analyzer's|analyzer’s|DUT|DAC|DAC's|DAC’s|device's|device’s|load|amplifier|preamp|probe|scope)\b"
 
 
+def typed_row(name: Any) -> bool:
+    """A readings row that holds a person's typed words (app.present.TYPED_ROWS: what the DAC shows, how it is set, a
+    device's name): words, never a figure: no limit reads it, no difference is made of it, it is not counted among
+    the results."""
+    from .present import TYPED_ROWS
+    return str(name or "").strip() in TYPED_ROWS
+
+
 def norm(s: str) -> str:
     """A name as compared: straight apostrophes, single spaces, no trailing colon."""
     return re.sub(r"\s+", " ", str(s).replace("’", "'").replace("‘", "'")).strip().rstrip(":").strip()

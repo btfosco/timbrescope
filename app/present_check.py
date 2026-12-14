@@ -947,8 +947,9 @@ def as_played(res: Dict[str, Any]) -> List[Dict[str, Any]]:
             row("fullScaleV", "said", "Rated full-scale output", W.volts(float(ans["fullScaleV"])) if _ok(ans["fullScaleV"]) and float(ans["fullScaleV"]) > 0 else None,
                 said(ans["fullScaleV"], "not given", "fullScaleV")),
             # (0.25.0: the filter, mode and firmware in three fields; a run of an earlier version kept them in one, shown as typed)
+            # (every run: an earlier one's Set now column shows today's three beside the one field it kept)
             *[row(k, "said", n, ans[k], said(ans[k], "not given", k)) for k, n in (("shownFilter", "DUT filter"), ("shownMode", "DUT mode"),
-                                                                                  ("shownFirmware", "DUT firmware")) if k in kept],
+                                                                                  ("shownFirmware", "DUT firmware"))],
             *([row("shows", "said", "DUT filter, mode and firmware", ans["shows"], said(ans["shows"], "not given", "shows"))]
               if not ({"shownFilter", "shownMode", "shownFirmware"} & kept and not ans["shows"]) else []),
             row("emphasis", "said", "DUT de-emphasis", None if str(emph or "").lower() in ("", "not stated") else emph,

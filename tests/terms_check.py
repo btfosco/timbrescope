@@ -291,7 +291,10 @@ def findings_retired(found: Iterable[Tuple[str, str, str]], prose: Iterable[Tupl
                 t = t.replace(a, " ")
         for v in quoted:                                 # (a stored value written as one, for programs: "Outside source")
             if v in t:
-                t = t.replace(f'"{v}"', " ").replace(f"`{v}`", " ").replace(f"'{v}'", " ")
+                # (in code formatting always; in quotes only where it stands as a value for programs, never where a
+                # sentence tells a person to choose or set it: 'Choose "Triangular" for dither.' is a label)
+                t = t.replace(f"`{v}`", " ")
+                t = re.sub(r"(?<![\w-])(?<!choose )(?<!Choose )(?<!set )(?<!Set )(?<!under )(?<!Under )(?<!to )([\"'])" + re.escape(v) + r"\1", " ", t)
         for s in holding:
             if s in t:
                 t = t.replace(s, " ")

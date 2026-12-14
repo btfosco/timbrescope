@@ -463,7 +463,9 @@ class Page:
         """How many readings the run's full record holds, as the window's All results counts them: a DAC run's
         record a reading a row (a departure or a sub-row not counted), else its figures."""
         if self.p.get("source") == "dac" and self.p.get("record"):
-            return sum(1 for sec in self.p.get("record") or [] for r in sec.get("rows") or [] if not _s(r[0]).startswith(" "))
+            # (a row of a person's typed words is no result: not counted)
+            return sum(1 for sec in self.p.get("record") or [] for r in sec.get("rows") or []
+                       if not _s(r[0]).startswith(" ") and _s(r[0]).strip() not in SH.PR.TYPED_ROWS)
         return len(self.p.get("figures") or [])
 
     # the readings of an analogue Level & distortion run that the window gives in its cards' detail and All results'

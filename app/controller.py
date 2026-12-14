@@ -1702,7 +1702,7 @@ class Controller:
 
     def _undo_entry(self, keys: List[tuple], values: dict) -> dict:
         return {"patch": {g: {k: copy.deepcopy(values[g][k]) for gg, k in keys if gg == g} for g in dict.fromkeys(g for g, _ in keys)},
-                "labels": list(dict.fromkeys(ST.SCHEMA[g][k].label for g, k in keys))[:6], "n": len(keys),
+                "labels": list(dict.fromkeys(ST.label_now(g, k, self.settings)[0] for g, k in keys))[:6], "n": len(keys),
                 "where": list(dict.fromkeys(ST.TITLES.get(g, {"session": "Project", "path": "Signal path", "analyzer": "Analyzer",
                                                                "limits": "Limits"}.get(g, g)) for g, _ in keys))[:3]}
 

@@ -94,6 +94,8 @@ def check_rules(rules) -> List[dict]:
         reading = str(r.get("reading") or "").strip()
         if not reading or len(reading) > 120:
             raise LimitError(f"{where}: which reading (its name in the readings table).")
+        if TM.typed_row(reading):
+            raise LimitError(f"{where} ({reading}): your own words, not a figure: no limit reads them.")
         ch = r.get("channel") or "LR"
         ch = {"both": "LR", "Both": "LR"}.get(ch, ch)
         if ch not in CHANNELS:
@@ -389,7 +391,7 @@ def grade_rules(m: str, results: dict, rules: List[dict]) -> List[dict]:
         # 6 dBV'): read as the row's name today, so it judges the same result; the verdict names it as the table does now
         # (and Noise & hum's bare 'SNR', kept from before that row named its reference: the row 'SNR re …', app.terms)
         name = TM.rule_reading(m, r["reading"], rows)
-        row = rows.get(name)
+        row = None if TM.typed_row(name) else rows.get(name)          # (a person's typed words: never read as a figure)
         item = dict(r, reading=name, values={}, unit="", passes={}, marginal={}, by={}, bounds={}, least={})
         for c, k in (("L", 1), ("R", 2)):
             if c not in r["channel"] or row is None or len(row) <= k:

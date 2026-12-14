@@ -550,6 +550,61 @@
    "reason": "columns of the CSV, as programs read them"
   },
   {
+   "file": "docs/api.md",
+   "text": "Since 0.13.0 the four pages only a DAC plays, Noise modulation, Out of band, Low-level signals and J-test and jitter",
+   "reason": "a dated note: the page's title at the time it was written"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "Out of band `oobNoise`",
+   "reason": "a dated note: the page's title at the time it was written"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "J-test and jitter `jtest`",
+   "reason": "a dated note: the page's title at the time it was written"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "a DSD run of Out of band",
+   "reason": "a dated note: the page's title at the time it was written"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "Since 0.16.0 Square & triangle,",
+   "reason": "a dated note: the page's title at the time it was written"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "Figures by id: Square & triangle `overshoot`",
+   "reason": "a dated note: the page's title at the time it was written"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "On a DAC project Square & triangle, Maximum output",
+   "reason": "a dated note: the page's title at the time it was written"
+  },
+  {
+   "file": "README.md",
+   "text": "Crosstalk (stepped and swept), Square & triangle, every kind",
+   "reason": "the dated record of a bench pass (12 November 2026), in the words of the time"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "as, and titled, \"THD, corrected for the response\"",
+   "reason": "history: the titles of 0.9.2 to 0.24.0, today's said after them"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "and \"Harmonics, corrected for the response\" (titled",
+   "reason": "history: the titles of 0.9.2 to 0.24.0, today's said after them"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "Square & triangle wave set in output volts",
+   "reason": "the square and triangle waves themselves, not the page"
+  },
+  {
    "file": "README.md",
    "text": "## When something misbehaves",
    "reason": "a section of the README on what to do, not the Analyzer page's Diagnostic archive"
@@ -11502,7 +11557,10 @@
    ],
    "ids": [
     "n-032"
-   ]
+   ],
+   "labelDiffers": {
+    "SNR limit": "the noise limit where Noise & hum's limit metric is the SNR, a floor in dB (n-032, the owner's decision)"
+   }
   },
   {
    "name": "Frequency sweep THD+N limit",
@@ -14335,6 +14393,10 @@
    ],
    "ids": [
     "n-112"
+   ],
+   "pages": [
+    "tvf",
+    "tvl"
    ]
   },
   {
@@ -15048,13 +15110,14 @@
    ]
   },
   {
-   "name": "Manual (no sequence)",
+   "name": "Manual mode",
    "kind": "choice",
    "hint": "",
    "basis": "the owner, 13 December 2026",
    "was": [
     "Manual mode: no sequence",
-    "Manual mode: no recipe"
+    "Manual mode: no recipe",
+    "Manual (no sequence)"
    ],
    "status": "decided",
    "built": true,
@@ -15064,7 +15127,8 @@
    "value": "",
    "labelOnlyWas": [
     "Manual mode: no sequence",
-    "Manual mode: no recipe"
+    "Manual mode: no recipe",
+    "Manual (no sequence)"
    ],
    "ids": [
     "n-005"
@@ -16505,6 +16569,9 @@
    ],
    "ids": [
     "n-112"
+   ],
+   "pages": [
+    "trend"
    ]
   },
   {
@@ -22953,6 +23020,9 @@
    ],
    "ids": [
     "n-112"
+   ],
+   "pages": [
+    "zout"
    ]
   },
   {

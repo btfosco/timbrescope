@@ -1534,13 +1534,17 @@ def every_rows(view: dict) -> List[List[str]]:
         for x in kept:
             label = str(x[0])
             cells = [str(c) for c in list(x[1:3]) + ["", ""]][:2]
-            if label.startswith(" ") or label.startswith("Departures") or not re.search(r"\d", " ".join(cells)):
+            # (the filter, mode and firmware the DAC shows, typed, where they hold something: kept whatever they say, as
+            # typed; the other rows, the one field of earlier versions among them, as 0.24.0 kept them: with a figure)
+            typed = label in ("DUT filter", "DUT mode", "DUT firmware") and bool(cells[0].strip()) and not cells[0].startswith("—")
+            if label.startswith(" ") or label.startswith("Departures") or not (typed or re.search(r"\d", " ".join(cells))):
                 continue
             name = pg.w.shown(label)
             if name in names:
                 continue
             names.add(name)
-            rows.append([name, pg.w.shown(cells[0]), pg.w.shown(cells[1]), "", "The record"])
+            raw = typed or TM.typed_row(label)            # (a person's words: as typed, never through the window's words)
+            rows.append([name, cells[0] if raw else pg.w.shown(cells[0]), cells[1] if raw else pg.w.shown(cells[1]), "", "The record"])
     return rows
 
 
@@ -1783,7 +1787,7 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None, 
         # a digital run (generic result): where its codes came from and their format, in place of the analogue
         # page's own settings (its FFT size, window, band, load and level are not what it was read with)
         analogue = () if generic else (
-                           _size_row(m, g, r), ("window", g.get("win")),
+                           _size_row(m, g, r), ("window", TM.choice_label("thd", "win", g["win"]) if g.get("win") else g.get("win")),
                            ("band", _band_words(g, r)), ("weighting", _weighting_words(rec, g, r)),
                            ("load ohms", r.get("loadOhms")), ("level", drive_line(r)),
                            ("loads ohms (0: open)", " then ".join(f"{x:g}" for x in r["loads"]) if r.get("loads") else None),

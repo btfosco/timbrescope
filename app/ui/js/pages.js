@@ -357,7 +357,7 @@
     const range = g.range === undefined ? '' : g.range === 'Auto' ? ', range automatic' : ', ' + (+g.range ? '+' + g.range : '0') + ' dBV range';
     const ins = 'IN L, R ' + (w.in === 'balanced' ? 'balanced' : 'unbalanced') + ext + range;
     const n = g.fft || g.len;
-    const read = [n ? QA.kpts(n) + ' points' : '', g.win || '', g.band ? (g.band === 'Custom' ? QA.hzShort(g.lo) + ' – ' + QA.hzShort(g.hi) : g.band.replace('-', ' Hz – ').replace(/k$/, ' kHz')) : '', g.weight && g.weight !== 'None' ? g.weight + '-weighted' : ''].filter(Boolean).join(', ');
+    const read = [n ? QA.kpts(n) + ' points' : '', g.win ? QA.termChoice('thd', 'win', g.win) : '', g.band ? (g.band === 'Custom' ? QA.hzShort(g.lo) + ' – ' + QA.hzShort(g.hi) : g.band.replace('-', ' Hz – ').replace(/k$/, ' kHz')) : '', g.weight && g.weight !== 'None' ? g.weight + '-weighted' : ''].filter(Boolean).join(', ');
     const padDb = ss.dut === 'jig' ? 0 : Math.max(0, +S.path.pad || 0);
     const pad = outs && padDb ? 'a ' + sg(padDb, padDb % 1 ? 1 : 0).replace(/^\+/, '') + ' dB attenuator' : null;
     return [plays, outs, pad, through, ins, read].filter(Boolean);
@@ -920,10 +920,11 @@
     const snrGrade = page === 'noise' && (st.settings.noise || {}).grade === 'S/N against the reference';
     // (named for what it judges; the noise limit is "SNR limit" where its metric is the SNR, a floor: the line under it says
     // so, and a level sweep's line says the span it is judged over, as the run on show's verdict names it)
-    const ownLabel = { thd: 'THD+N limit', fr: 'Response tolerance (±)', noise: snrGrade ? 'SNR limit' : 'Noise limit', tvf: 'Frequency sweep THD+N limit', tvl: 'Level sweep THD+N limit', wave: 'Overshoot limit', imd: 'IMD limit', xtalk: 'Crosstalk limit', pop: 'Transient peak limit' }[page];
-    const ownSpan = page === 'tvl' ? 'Judged on ' + QA.lowerFirst(v && v.metric ? v.metric : 'Worst THD+N, −20 to 0 dBV') + ': at most this.'
+    const ownLabel = { thd: 'THD+N limit', fr: 'Response tolerance (±)', noise: snrGrade ? 'SNR limit' : 'Noise limit', tvf: 'Frequency sweep THD+N limit', tvl: 'Level sweep THD+N limit', wave: 'Overshoot limit', imd: 'IMD limit', xtalk: 'Crosstalk limit', pop: 'Transient peak limit', wf: 'Wow & flutter limit' }[page];
+    // (no verdict yet: what the engine will grade, every step where the level is set at the output, else −20 to 0 dBV)
+    const ownSpan = page === 'tvl' ? 'Judged on ' + QA.lowerFirst(v && v.metric ? v.metric : (((st.settings.tvl || {}).drive || 'Generator') !== 'Generator' ? 'Worst THD+N, every step' : 'Worst THD+N, −20 to 0 dBV')) + ': at most this.'
       : snrGrade ? QA.fig.signedLevels('SNR re ' + m((st.settings.noise || {}).snrRef || 0, 1) + ' dBV: at least this.') : '';
-    const ownUnit = { thd: 'dB', fr: 'dB', noise: snrGrade ? 'dB' : 'dBV', tvf: 'dB', tvl: 'dB', wave: '%', imd: 'dB', xtalk: 'dB', pop: 'V' }[page];
+    const ownUnit = { thd: 'dB', fr: 'dB', noise: snrGrade ? 'dB' : 'dBV', tvf: 'dB', tvl: 'dB', wave: '%', imd: 'dB', xtalk: 'dB', pop: 'V', wf: '%' }[page];
     // the run on show's grade beside this row only where this row's rule graded it (the same quantity, inequality and
     // limit); a grade by another rule is said with its own rule, never beside today's limit as if that had judged it
     const sameRule = !v || v.limit === null || v.limit === undefined || (Math.abs(+v.limit - +st.settings.limits[page]) < 1e-9
@@ -934,7 +935,7 @@
     const ownWord = (pass) => { const w = QA.present && QA.present.gradeWord ? QA.present.gradeWord(page) : null; return w && (w === 'FAIL') === !pass ? w : pass ? 'PASS' : 'FAIL'; };
     const otherRule = !sameRule && (ownPass0 === true || ownPass0 === false) ? (((r || {}).present || {}).grade || {}).rule || v.metric : '';
     const own = !ownLabel ? '' : `<div class="hrow own-limit"><b style="font-weight: 600">This page’s limit</b>${QA.infoBtn('limits', 'About limits')}<span class="muted">${esc(ownLabel)}</span><input class="limit-input num" data-set="limits.${page}" value="${esc(m(st.settings.limits[page], page === 'fr' ? 3 : 1))}" aria-label="${esc(QA.titles[page])} limit"><span class="muted">${ownUnit}</span>`
-      + (ownPass === true || ownPass === false ? `<span class="verdict ${ownPass ? 'pass' : 'fail'}">${esc(ownWord(ownPass))}</span>` : '') + `${r && r.results ? '<span class="muted" style="font-size: 12px">or drag its handle on the graph</span>' : ''}</div>`
+      + (ownPass === true || ownPass === false ? `<span class="verdict ${ownPass ? 'pass' : 'fail'}">${esc(ownWord(ownPass))}</span>` : '') + `${r && r.results && ['fr', 'tvf', 'tvl', 'pop'].indexOf(page) >= 0 ? '<span class="muted" style="font-size: 12px">or drag its handle on the graph</span>' : ''}</div>`
       + (ownSpan ? `<div class="hrow own-limit-span"><span class="muted" style="font-size: 12px">${esc(ownSpan)}</span></div>` : '')
       + (otherRule ? `<div class="hrow own-limit-other"><span class="muted" style="font-size: 12px">This run was graded by another rule: ${esc(otherRule)}: <span class="verdict ${ownPass0 ? 'pass' : 'fail'}">${ownPass0 ? 'PASS' : 'FAIL'}</span>. Recalculate grades it by this one.</span></div>` : '');
     return own + `<div class="card-head"><b>Limits on other readings</b>${QA.infoBtn('more_limits', 'About limits on other readings')}<span class="muted" style="font-size: 12px">${mine ? 'Beside the page’s own limit. Pass or Fail answers for all of them.' : 'None yet: any reading of this page can have a least, a most, or both.'}</span><span class="grow"></span><button type="button" class="tool" data-act="rule-add" ${names.length ? '' : 'disabled title="Run the page first: the readings to choose from come from a run"'}>Add a limit</button></div>`
@@ -1588,7 +1589,7 @@
     // what are you testing: every recipe, built in and yours; the chosen one's about and needs under it
     const G = QA.recipeGroups(), chosen = QA.recipeOf(ui.wKind), kind = chosen ? chosen.id : '';
     const opt = (r) => `<option value="${esc(r.id)}"${r.id === kind ? ' selected' : ''}>${esc(r.name)}</option>`;
-    const kinds = `<select id="wKind" data-ui-select="wKind" aria-label="Test sequence"><option value=""${kind ? '' : ' selected'}>Manual (no sequence)</option>`
+    const kinds = `<select id="wKind" data-ui-select="wKind" aria-label="Test sequence"><option value=""${kind ? '' : ' selected'}>Manual mode</option>`
       + (G.canned.length ? `<optgroup label="Built in">${G.canned.map(opt).join('')}</optgroup>` : '') + (G.own.length ? `<optgroup label="Yours">${G.own.map(opt).join('')}</optgroup>` : '') + '</select>';
     const about = chosen ? (chosen.about ? `<p class="muted wabout">${esc(chosen.about)}</p>` : '') + (chosen.needs ? `<p class="muted wabout"><b>Needs:</b> ${esc(chosen.needs)}</p>` : '') + (chosen.before ? `<p class="muted wabout"><b>Before it starts:</b> ${esc(chosen.before)}</p>` : '') : '';
     // "for that kind of device, with limits that fit" holds for a built-in recipe that names a kind of device and grades
