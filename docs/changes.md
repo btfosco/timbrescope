@@ -3,6 +3,70 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.24.0, 13 December 2026: results, checks, graphs and views take the industry's names (part 2)
+
+**What changed.** Part 2 of the names decided on 12 December (`docs/terminology.md`): the results and their cards,
+the checks, the graphs and their views, and what part 1 left, now carry the industry's names where it has one, each
+with its plain hint. Nothing is measured, judged or stored differently.
+
+- Results and cards: "Maximum usable level" is **Maximum input level**, "Output at the maximum usable level"
+  **Maximum output level**, the DAC check's "Full-scale output" (worked out from the gain) **Extrapolated full-scale
+  output**; "Level" on Level & distortion and the Signal generator is **RMS level**; "Channel match" **Gain
+  matching**; "Phase between the channels" **Interchannel phase**; "Input for it" **DUT input sensitivity**; "Largest
+  departure from 1 kHz" **Frequency response flatness**; "−3 dB, low end" and "high end" **Lower** and **Upper −3 dB
+  cutoff**; "Delay, outputs to inputs" **Round-trip delay**; "Closest to −1" **Modulus margin**; "Above the audio
+  band" **Out-of-band noise**; "Other peaks" **Spurs**; "Noise through a weighting" **Weighted noise**; "A driver's
+  parameters" **Thiele–Small parameters**; Noise & hum's "SNR against 6 dBV" **SNR re 6 dBV**; Square & triangle's
+  "Blocks averaged" **Averages**. A converter's: **THD+N level**, **Noise spectral density**, **Intersample peaks
+  (ISP)**, **Sample peak**, **Aliased harmonics**, **THD+N range**, **Multitone TD+N**, **Difference-frequency
+  distortion**, and in its crosstalk **⅓-octave crosstalk** and **Selective crosstalk**.
+- Checks, each named for the thing tested, never with a leading "No": **Active word length (bit toggle)**, **Sub-LSB
+  tone**, **Word-length reduction**, **Monotonicity**, **Channel identification**, **Stream continuity**, **DoP
+  decoding**, **Bit-perfect**, **Power vs synchronous averaging**, **Frequency stability**, **Stimulus rise time**,
+  **Gain compression**, **Zero-data auto-mute**, **Spectral leakage below noise**, **Out-of-band energy**,
+  **De-emphasis** (was "No de-emphasis applied") and **Tone found** (was "No tone found"). A check named for the fault
+  it looks for (Gain compression, Word-length reduction, Zero-data auto-mute, Out-of-band energy, De-emphasis) says
+  what it found between its name and its verdict, in its table, the checks line, its notice, the report and the CSV:
+  "Word-length reduction: no rounding to 16 bits shown · confirmed", "De-emphasis: none found · confirmed". Verdict
+  words, hover lines and (i) paragraphs are otherwise as they were.
+- Graphs and views: a graph's name says "vs", never "against" ("Crosstalk vs frequency", "THD+N vs input level");
+  the views **Transfer characteristic**, **Deviation from linear phase**, **RTA (octave spectrum)**, **Spectral
+  density**, **Waterfall (CSD)**, **Impulse response**, **THD+N vs output level**, **THD+N level**, **Multitone TD+N
+  vs frequency**, **Step response**; the line under a graph's title that names its axes says "vs" too; the settings
+  **X-axis** (was "Drawn against") and **Frequency scale** (was "Spectrum's frequency axis").
+- Tables and states: the views **All results** (was "Every reading") and **Sweep data** ("Every step"); the column
+  heads **Result**, **Status**, **Measurement** and **Type / parameter**; a window's **ENBW** and **peak sidelobe
+  level**; a figure under the noise is **below noise floor**.
+- A run saved by an earlier version is shown under the new names, in its history, comparisons and graphs' tooltips
+  too; nothing it stored is rewritten, and your own words (notes, names of runs, devices and files) are never
+  changed. A sentence an earlier run kept under a former name of the opposite sense ("confirmed: Gain held up to the
+  target") stays as the run kept it. A limit you set on a result under its earlier name keeps judging the same
+  result, is reported under the new one, and the limits editor saves it back under the new one.
+
+**How far readings move.** Not at all. A new run stores what 0.23.0 stored (a converter's view titles, its test
+signals' names, its labels and summaries), with three sentences that name a renamed check: a failed check in the run's
+flags reads "Channel identification failed" (it read "Left and right not swapped failed"), a converter run's sentence
+of its path checks names them so, a check named for a fault with its finding ("In this run, confirmed: De-emphasis
+(none found) …"), and a DSD check's note says "the maximum input level".
+
+**What programs read now.** No key, id, path, setting value or CSV header key changes; a result is still found by
+its `id` (`present.figures[].id`), a check by its `family`, a view by its `id`, a setting by its key. A failed
+check's notice keeps the `id` 0.23.0 gave it ("failed:" and the check's name then). The CSV's readings at full
+precision keep each row's `key` as it was ("Channel match, R−L", "Level", a sub-row's "the largest sample") and its
+stored `standing` ("below the noise"), the column beside the key giving today's name. Text that changed: a result's,
+a check's and a view's `name` in `present` (a check named for a fault has a new field beside its name and verdict,
+`finding`, in `present.checkTable.run[]`), `present.record[].title`, a check's summary and evidence, the column
+heads ("Result", "Status", "Measurement", "Type / parameter"), a level sweep's `steps.unit` ("dB from the maximum
+input level"); the row names of `GET /results/{m}/readings`, of the CSV's readings block and of runs side by side
+(`GET /compare` and its CSV): "Gain matching, R−L", "Gain matching, R−L, at 1 kHz", "Interchannel phase, R−L,
+largest", "RMS level", "SNR re 6 dBV", "SNR re rated output, …", "Out-of-band noise, 20 to 24 kHz", "Lower −3 dB
+cutoff", "Round-trip delay", "Modulus margin", "DUT input sensitivity", "  sample peak", "below noise floor"; the
+CSV's step table is titled "Sweep data"; a converter's series labels and view titles as shown say "vs"; a setting's
+`label` in `GET /schema` for `tvl.xAxis` and `thd.fscale`, `noise.fscale`, `gen.fscale`; the built-in sequences'
+descriptions and step names ("Noise and hum, as SNR re {level}", "THD+N vs input level and gain non-linearity"). A
+limit rule sent or kept with a row's earlier name is read as today's row, and `verdict.more[].reading` gives today's
+name. `docs/api.md` ("Since 0.24.0") lists them.
+
 ## Version 0.23.0, 13 December 2026: the settings, pages and states take the industry's names (part 1 of 2)
 
 **What changed.** The window's settings, their choices, four pages and the words for a run's states now carry the

@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 13 December 2026, at version 0.23.0.
+Last updated: 13 December 2026, at version 0.24.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -16,8 +16,9 @@ Last updated: 13 December 2026, at version 0.23.0.
    layout at 1280 wide (0.19.1), the report and the CSV (0.20.0) are released, and of what the owner decided
    on 11 December (under item 4 below) the window's three changes (0.21.0), and the first part of the program's
    terminology brought to the industry's (decided 12 December: `docs/terminology.md`; 0.23.0: settings, pages
-   and states); next its second part (results, checks, graphs), then the analysis and limits changes of
-   11 December, then a screen-reader pass.
+   and states; 0.24.0: results, checks, graphs and views); next its third part (the names the owner decided on
+   13 December for what the first audit missed), then the analysis and limits changes of 11 December, then a
+   screen-reader pass.
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. **Released in 0.22.0**, on the simulated analyzer only: its
    first bench run is the owner's. With it, the parts too weak to time themselves (Noise modulation's low levels
@@ -110,6 +111,9 @@ and feedback are queued in issue #6.
 - [x] 0.23.0 The settings, their choices, four pages and the states take the industry's names, each with its plain
       hint; one list of names that tests hold the window to; one Signal source row on the Stepped frequency
       sweep; the key `dac.readS` is `dac.acquisitionS`, the old one still accepted
+- [x] 0.24.0 Results and their cards, the checks, the graphs and views take the industry's names; a check is named
+      for the thing tested and one named for a fault says what it found beside its verdict; old names in limit
+      rules and saved runs are read and shown as today's, nothing stored rewritten
 
 ## 1. The plan of record (issue #5), in order
 
@@ -267,10 +271,11 @@ and feedback are queued in issue #6.
           guard's 19 retired phrases are its own, not the list's (step 5 of the brief, not built)
     - [ ] prose: result, acquisition and sample where the program says "reading"; "measurement" where prose says
           "page"; the (i) texts of the settings renamed in part 1 (step 6, not built)
-    - [ ] twelve names found during the build, shown as they were and on the list as not yet decided, to put to the
-          owner (the full-level output beside Maximum output level, Highest usable level for DSD, a converter's
-          Response, largest departure from 997 Hz, Noise density at a spot frequency, Data logging's Level, mean and
-          the rest, ±1 dB, low end / high end, and six more)
+    - [ ] twelve names found during the build, shown as they were and on the list as not yet decided: the owner
+          decided them on 13 December with the 160 the first audit missed; all go into part 3 (the full-level
+          output beside Maximum output level, Highest usable level for DSD, a converter's Response, largest
+          departure from 997 Hz, Noise density at a spot frequency, Data logging's Level, mean and the rest,
+          ±1 dB, low end / high end, and six more)
     - [ ] at 1280 Level & distortion's views (RTA (octave spectrum), Transfer characteristic) take a second row of
           the graph's head: 22 points of plot fewer in the graph-first arrangement
     - [ ] a converter's stored procedure labels keep the earlier names ("Phase between channels", "THD+N against
@@ -564,3 +569,8 @@ and feedback are queued in issue #6.
 - [ ] The DAC design specification brought up to date (its errata folded in, and every design change since)
 - [ ] 1.0.0, when the DAC feature is acceptable
 - [ ] before 1.0.0: the branch `cont` merged in part, archived or deleted (the owner's call then)
+- [ ] Potentiometer tracking (asked 13 December): a measurement of how well the two halves of a stereo volume
+      control follow each other as it is turned: left less right vs attenuation, a tolerance, a verdict
+- [ ] Dockable panels (asked 13 December): settings panels that pin beside the graph or move to a window of their own
+- [ ] A full oscilloscope (asked 13 December): triggers beyond an edge (pulse width, window, dropout, runt),
+      persistence, a math channel, a simulated transient as a reference trace
