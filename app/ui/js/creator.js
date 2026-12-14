@@ -985,11 +985,11 @@
       + `<p class="cr-note">A setting tagged Set here is written into the sequence; one tagged The page’s, or not tagged, is not: it comes from the page or from the app’s defaults when the step runs. × takes a setting out of the step again.${others.length ? ' Also set by this step, kept as it came: ' + esc(others.join('; ')) + '.' : ''}</p></section>`;
     return `<div class="cr-main"><div class="cr-stephead"><b class="num">Step ${i + 1} of ${d.steps.length}</b>`
       + `<select data-cs="meas" data-i="${i}" aria-label="The step’s measurement">${QA.MEAS.filter((x) => x !== 'imp').map((x) => opt(x, title(x), x === m)).join('')}</select>`
-      + `<span class="field"><input id="crStepName" data-cs="name" data-i="${i}" data-live value="${esc(s.name || '')}" placeholder="${esc(title(m))}" maxlength="80" aria-label="The step’s name" spellcheck="false"></span>`
       + `<button type="button" class="tool" data-act="creator-step-move" data-i="${i}" data-d="-1" ${i ? '' : 'disabled'} title="Earlier" aria-label="Move the step earlier">↑</button>`
       + `<button type="button" class="tool" data-act="creator-step-move" data-i="${i}" data-d="1" ${i < d.steps.length - 1 ? '' : 'disabled'} title="Later" aria-label="Move the step later">↓</button>`
       + `<button type="button" class="tool" data-act="creator-step-dup" data-i="${i}" title="The same step again, to change" ${d.steps.length >= MAX_STEPS ? 'disabled' : ''}>Duplicate</button>`
-      + `<button type="button" class="tool" data-act="creator-step-del" data-i="${i}" ${d.steps.length > 1 ? '' : 'disabled'}>Remove</button></div>`
+      + `<button type="button" class="tool" data-act="creator-step-del" data-i="${i}" ${d.steps.length > 1 ? '' : 'disabled'}>Remove</button>`
+      + `<span class="field"><input id="crStepName" data-cs="name" data-i="${i}" data-live value="${esc(s.name || '')}" placeholder="${esc(title(m))}" maxlength="80" aria-label="The step’s name" spellcheck="false"></span></div>`
       + (words && words.name && words.name !== s.name ? `<p class="cr-note">Reads “${esc(words.name)}”${Object.keys(d.levels || {}).length ? ' at the level shown' : ''}.</p>` : '')
       + box
       + (f && Object.keys(f).length ? `<div class="panels cr-panels" data-creator-step="${i}">${panels}</div>` : '') + '</div>';

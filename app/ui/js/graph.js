@@ -2501,7 +2501,7 @@
       if (placed.some((p) => Math.abs(p.x - x) < 30 && Math.abs(p.y - y) < 16)) return;
       placed.push({ x, y, mk });
     });
-    placed.forEach((p) => {
+    placed.slice().sort((a, b) => a.x - b.x).forEach((p) => {
       const on = mkOpen(page) === p.mk.id;
       parts.push(`<button type="button" class="marker${on ? ' on' : ''}" data-act="marker" data-id="${esc(p.mk.id)}" style="left: ${p.x.toFixed(1)}px; top: ${p.y.toFixed(1)}px; transform: translateX(-50%);${p.mk.dim ? ' opacity: .75;' : ''}" title="Details of ${esc(p.mk.name)}" aria-label="Details of ${esc(p.mk.name)}">${esc(p.mk.name)}</button>`);
     });

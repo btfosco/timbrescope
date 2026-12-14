@@ -225,8 +225,10 @@ window.A11Y = (() => {
     // 6. what can be pressed but not reached; stops that do nothing
     const stopEls = T.map((t) => t.el).filter((e) => e && e.isConnected);
     const stopSet = new Set(stopEls);
+    const held = $$('[aria-modal="true"]').filter(shown).pop();
     $$(CLICK).forEach((e) => {
       if (!shown(e) || e.disabled || e.closest('[inert]') || e.getAttribute('aria-disabled') === 'true') return;
+      if (held && !held.contains(e)) return;                       // (behind a dialog: out of reach while it is open)
       if (stopSet.has(e) || stopEls.some((s) => e.contains(s) || s.contains(e))) return;
       // (a choice in a group the keyboard enters at one stop and moves through by its arrows: reached with the group)
       const grp = e.closest('.segs[role="group"], .seg[role="group"], [role="tablist"], [role="menu"], [role="radiogroup"]');
@@ -250,7 +252,10 @@ window.A11Y = (() => {
     // with the focus, a column that sticks, each where the page puts it)
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     if ($('#main')) $('#main').scrollTop = 0;
+    const stuck = $$('body *').filter((e) => getComputedStyle(e).position === 'sticky');
+    stuck.forEach((e) => { e.dataset.axPos = e.style.position; e.style.position = 'static'; });
     const seenStops = seenOrder(stopEls);
+    stuck.forEach((e) => { e.style.position = e.dataset.axPos; delete e.dataset.axPos; });
     const rank = new Map(); seenStops.forEach((e, i) => rank.set(e, i));
     const ranks = stopEls.map((e) => rank.get(e)).filter((x) => x !== undefined);
     const keep = lisLength(ranks), off = ranks.length - keep;
