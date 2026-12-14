@@ -723,13 +723,19 @@ def _imd(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     sums = {"am": "AM only, each pair as a demodulator reads it", "power": "every product added as powers",
             "volts": "an order's products added as voltages, the orders as powers"}
     k0 = (C.get(played[0]) or {}).get("summing")
+    # (a run kept before the summation method was kept with it: the method it was made with, said to be inferred)
+    inf = next((x for x in PR.inferred_of("imd", got) if x["key"] == "sum"), None)
+    added = sums.get(k0, str(res.get("summing") or DASH))
+    if inf is not None:
+        from . import settings as ST
+        added = f"{sums['power' if inf['value'] == 'Powers' else 'volts']} ({ST.INFERRED_WORD})"
     name = "IMD, " + STD_WORDS.get(std, std)
     figs.append(_fig("imd", name, per(lambda x, c: _imd_cell(x)), True, 1, graded=True, table="products",
                      detail=[(["Signal", f"a {_hz(res.get('f1'))} square wave and a {_hz(res.get('f2'))} sine" + (f", {res['ratio']:g} : 1" if _ok(res.get("ratio")) else "")]
                               if res.get("kind") == "DIM" else
                               ["Tones", f"{_hz(res.get('f1'))} and {_hz(res.get('f2'))}" + (f", {res['ratio']:g} : 1" if _ok(res.get("ratio")) else "")
                                + (f", off the {res['offMains']} Hz mains" if res.get("offMains") else "")]),
-                             ["Against", str(res.get("reference") or DASH)], ["Products added", sums.get(k0, str(res.get("summing") or DASH))],
+                             ["Against", str(res.get("reference") or DASH)], ["Products added", added],
                              ["Orders read", f"2 to {res['maxOrder']}" if _ok(res.get("maxOrder")) else DASH]]))
     chosen = res.get("maxOrder") if _ok(res.get("maxOrder")) else None
 

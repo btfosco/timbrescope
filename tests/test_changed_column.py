@@ -215,11 +215,22 @@ def test_each_change_says_whether_the_run_on_show_recorded_and_used_it():
     s = ST.defaults()
     snap = json.loads(json.dumps(s))
     # a run from before a setting existed: the default stands in for it, said not recorded
+    del snap["imd"]["maxOrder"]
+    now = json.loads(json.dumps(s))
+    now["imd"]["maxOrder"] = 3
+    it = {(c["group"], c["key"]): c for c in ST.changes("imd", now, snap)["applied"]}[("imd", "maxOrder")]
+    assert (it["was"], it["recorded"], it["used"]) == ("Standard", False, True) and "inferred" not in it
+    # ... but one whose value the run was made with is known (the IMD summation method before runs kept it, Powers):
+    # that value, said inferred, and a change for the next run, since the run is worked out again with its own (0.27.0)
+    snap = json.loads(json.dumps(s))
     del snap["imd"]["sum"]
     now = json.loads(json.dumps(s))
+    ch = ST.changes("imd", now, snap)
+    it = {(c["group"], c["key"]): c for c in ch["run"]}[("imd", "sum")]
+    assert (it["was"], it["recorded"], it["used"], it["inferred"]) == ("Powers", False, True, True)
+    assert not [c for c in ch["applied"] if c["key"] == "sum"]
     now["imd"]["sum"] = "Powers"
-    it = {(c["group"], c["key"]): c for c in ST.changes("imd", now, snap)["applied"]}[("imd", "sum")]
-    assert (it["was"], it["recorded"], it["used"]) == ("Voltages", False, True)
+    assert not [c for c in ST.changes("imd", now, snap)["run"] if c["key"] == "sum"]
     # a setting not relevant under the run's own settings: listed as before, said not used by it
     now = json.loads(json.dumps(s))
     now["thd"].update(drive="Output volts", outV=2.0)

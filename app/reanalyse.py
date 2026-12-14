@@ -156,8 +156,9 @@ def parse_sets(items: List[str]) -> Dict[str, Dict[str, Any]]:
 
 def own_settings(record: Optional[dict]) -> Tuple[dict, List[dict]]:
     """The settings a run was made and analysed with, as its record keeps them, and what had to be assumed: a value
-    newer code reads that an older record lacks is the program's default, each one listed [{setting, value, words}].
-    No record at all (a capture standing alone): the defaults throughout, said once [design F10 step 1, 3, 4]."""
+    newer code reads that an older record lacks is the program's default, each one listed [{setting, value, words}],
+    but for one whose value the run was made with is known (settings.inferred: the IMD summation method before runs kept
+    it), which is that value, listed as inferred. No record at all (a capture standing alone): the defaults throughout, said once [design F10 step 1, 3, 4]."""
     assumed: List[dict] = []
     if record is None:
         assumed.append({"setting": "*", "value": None,
@@ -167,12 +168,19 @@ def own_settings(record: Optional[dict]) -> Tuple[dict, List[dict]]:
     settings = copy.deepcopy(ST.renamed_keys(record.get("settings") or {}))   # keys renamed since, before any default fills
     made = record.get("appVersion")
     by = f"version {made}" if made else "a version that didn't name itself in its records"
+    held = ST.inferred(settings)                          # (what it was made with all the same: never the default)
     for group, fields in ST.SCHEMA.items():
         have = settings.get(group)
         if not isinstance(have, dict):
             settings[group] = have = {}
         for key, f in fields.items():
-            if key not in have:
+            if key not in have and (group, key) in held:
+                v = held[(group, key)]
+                have[key] = v
+                assumed.append({"setting": _where(group, key), "value": v,
+                                "words": f"{f.label} ({_where(group, key)}) isn't in the record (made by {by}, before "
+                                         f"runs kept it): {v}, as it was made, was {ST.INFERRED_WORD}."})
+            elif key not in have:
                 have[key] = copy.deepcopy(f.default)
                 assumed.append({"setting": _where(group, key), "value": f.default,
                                 "words": f"{f.label} ({_where(group, key)}) isn't in the record (made by {by}): the "

@@ -143,6 +143,9 @@ def _present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Opt
         out["stopped"], out["floorOnly"] = "stopped during the noise floor, after every step: the floor trace is left out", True
     out["line"] = _line(out, res)
     out["headline"] = headline(out)
+    inf = inferred_of(m, got)
+    if inf:                                            # (a setting its record does not hold, as it was made: inferred)
+        out["inferred"] = inf
     if m in CHECK:                                    # (the check page's verdict line and summary table, first on it)
         from . import present_check as PC
         out["summary"] = PC.summary(out, res, got)
@@ -161,6 +164,17 @@ def _present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Opt
     finally:
         _TYPED_NOW.reset(token)
         _OWN_NOW.reset(own)
+
+
+def inferred_of(m: str, got: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The settings of page m a run's record does not hold whose value it was made with is known, as the run lists them
+    (app.settings.inferred_said: the IMD summation method of a run made before runs kept it): what the controller
+    put beside the result (`inferred`), else read from the run's own settings where given; [] for any other run."""
+    got = got or {}
+    if isinstance(got.get("inferred"), list):
+        return [dict(x) for x in got["inferred"] if isinstance(x, dict) and x.get("group") == m]
+    from . import settings as ST
+    return ST.inferred_said(m, got.get("settings")) if isinstance(got.get("settings"), dict) else []
 
 
 DASH = "—"

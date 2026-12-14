@@ -2104,7 +2104,10 @@ class Controller:
         beside the settings that m reads (the user weighting curve where m weights with it, in either)."""
         # a digital run on show of a DAC-capable page reads of its own page's analysis settings only ST.dac_own_reads
         digital = m in ST.DAC_CAPABLE and ST.dac_reads(m, self._snapshot(m))
-        own = [k for k, f in ST.SCHEMA[m].items() if f.kind == "analysis" and (not digital or k in ST.dac_own_reads(m))]
+        # (a value the run on show's record does not hold but it was made with is its own whatever is set: ST.inferred)
+        held = ST.inferred(self._snapshot(m))
+        own = [k for k, f in ST.SCHEMA[m].items() if f.kind == "analysis" and (not digital or k in ST.dac_own_reads(m))
+               and (m, k) not in held]
         if any(old[m][k] != new[m][k] for k in own) or old["limits"] != new["limits"]:
             return True
         if any((old.get("dac") or {}).get(k) != (new.get("dac") or {}).get(k) for k in ST.DAC_ANALYSIS_KEYS) \
@@ -10760,7 +10763,7 @@ class Controller:
         self._stamps[m] = self._stamps.get(m, 0) + 1    # (to be analysed again: whoever follows the stamps asks again)
         # the settings this analysis applies: those that differ from what the figures on show were made with
         try:
-            base = self._analysed_with.get(m) if self._results.get(m) is not None else (sess.run_record(rid).get("settings") or {})
+            base = self._analysed_with.get(m) if self._results.get(m) is not None else ST.with_inferred(sess.run_record(rid).get("settings") or {})
         except (KeyError, OSError, ValueError):
             base = {}
         keys = self._keys_between(m, base or {}, snap)
@@ -10901,9 +10904,12 @@ class Controller:
         which its readings are stated against) with the current analysis and display settings, the limits and the mains
         frequency applied."""
         snap = copy.deepcopy(self.session.run_record(rid)["settings"])
+        held = ST.inferred(snap)                       # (what its record does not hold but it was made with: its own)
         for k, f in ST.SCHEMA[m].items():
             if f.kind in ("analysis", "view"):
-                snap[m][k] = self.settings[m][k]
+                snap[m][k] = held.get((m, k), self.settings[m][k])
+        if held:                                       # (named beside them, so what lists them says they were inferred)
+            snap[ST.INFERRED_KEY] = {f"{g}.{k}": v for (g, k), v in held.items()}
         if ST.dac_reads(m, snap):                      # a digital run is read with the dac group's analysis fields too
             for k in ST.DAC_ANALYSIS_KEYS:
                 snap.setdefault("dac", {})[k] = self.settings["dac"][k]
@@ -11106,14 +11112,23 @@ class Controller:
         (app.report) take it from here alike, so the report says what the window says. measured: shown as measured."""
         got = out
         res = out.get("results")
+        if rid and any(g == m for g, _ in ST.INFERRED_WHY):
+            # (a setting its record does not hold that the run was made with all the same: listed as inferred, as
+            # measured and analysed again alike, since every analysis of it holds that value)
+            try:
+                inf = ST.inferred_said(m, self.session.run_record(rid).get("settings"))
+            except (KeyError, AttributeError):
+                inf = []
+            if inf:
+                got = dict(got, inferred=inf)
         if m in PR.TABLED and rid:
             # the external gain the run's noise is referred through: its own, as measured (its density was read
             # with it); today's, analysed again; the units the Display panel draws it in today's
             try:
                 snap = self._display_settings(m, rid, out["analysis"]) if measured else self._made_with(m)
-                got = dict(out, **self._drawn_with(m, snap))
+                got = dict(got, **self._drawn_with(m, snap))
             except Exception:                  # (a record without its settings: today's units, no gain)
-                got = dict(out, **self._drawn_with(m, {}))
+                got = dict(got, **self._drawn_with(m, {}))
             if m in PR.ANALOG2:
                 # (the generator's level in the page's units, its dBr reference and THD's unit: today's Display)
                 pg = dict(self.settings.get(m) or {})
@@ -11308,7 +11323,7 @@ class Controller:
         (how the page draws, never how the run is read); analysed again, the page's analysis settings of today."""
         if mode != "as measured":
             return self._analysis_settings(m, rid)
-        snap = copy.deepcopy(self.session.run_record(rid).get("settings") or {})
+        snap = ST.with_inferred(self.session.run_record(rid).get("settings") or {})
         snap.setdefault(m, {})
         for k, f in ST.SCHEMA[m].items():
             if f.kind == "view":

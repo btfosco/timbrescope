@@ -1315,6 +1315,67 @@ def dac_reads(meas: str, s: Optional[dict]) -> bool:
     return meas in DAC_ONLY or (meas in DAC_CAPABLE and dac_digital(s or {}))
 
 
+# A setting a run's record does not hold whose value the run was made with is known all the same: the version that made
+# it had no such setting and always worked one way. The IMD summation method was kept with each run from 11 November
+# 2026 (before 0.1.0); a run made before added every product as a power, but for difference tones read against both
+# tones, whose orders it added as voltages (IEC's DFD). Such a run is worked out with that value wherever its figures are
+# worked out again, never with today's, and says the value is inferred (the owner's decision of 11 December 2026).
+INFERRED_WHY = {("imd", "sum"): {"Powers": "Made before runs kept this setting; that version added powers.",
+                                 "Voltages": "Made before runs kept this setting; against both tones it added voltages."}}
+INFERRED_WORD = "inferred"
+# beside the settings a run is worked out again with (Controller._analysis_settings, with_inferred): the values put in
+# that its record did not hold, {"group.key": value}, so what lists those settings still says they were inferred
+INFERRED_KEY = "_inferred"
+
+
+def inferred(snapshot: Optional[dict]) -> Dict[Tuple[str, str], Any]:
+    """{(group, key): value} of the settings a run's record (its settings, `snapshot`) does not hold whose value it was
+    made with is known (INFERRED_WHY): only where the setting applies under the run's own settings. {} for a record that
+    holds them, or none."""
+    if not isinstance(snapshot, dict):
+        return {}
+    g = renamed_keys(snapshot).get("imd")
+    if not isinstance(g, dict) or "sum" in g:
+        return {}
+    mine = dict({k: f.default for k, f in SCHEMA["imd"].items() if k != "sum"}, **g)
+    try:
+        if not SCHEMA["imd"]["sum"].relevant(mine):
+            return {}
+    except (KeyError, TypeError, ValueError):
+        return {}
+    diff = mine.get("std") == "CCIF" or (mine.get("std") == "Custom" and mine.get("kind") == "Difference")
+    return {("imd", "sum"): "Voltages" if diff and mine.get("ccifRef") == "Both tones" else "Powers"}
+
+
+def inferred_said(meas: str, snapshot: Optional[dict]) -> List[dict]:
+    """The settings of `meas`'s own group the run's record does not hold and that are inferred (inferred()), as a run
+    lists them: [{group, key, label, value, said, why}], `said` the value with the word "inferred" ("Powers
+    (inferred)"), `why` its hover (at most 12 words)."""
+    pairs = inferred(snapshot)
+    mark = snapshot.get(INFERRED_KEY) if isinstance(snapshot, dict) else None
+    for gk, v in (mark.items() if isinstance(mark, dict) else ()):
+        g, _, k = str(gk).partition(".")
+        if (g, k) in INFERRED_WHY and v in INFERRED_WHY[(g, k)]:
+            pairs.setdefault((g, k), v)
+    out = []
+    for (g, k), v in pairs.items():
+        if g != meas:
+            continue
+        out.append({"group": g, "key": k, "label": SCHEMA[g][k].label, "value": v, "said": f"{v} ({INFERRED_WORD})",
+                    "why": INFERRED_WHY[(g, k)][v]})
+    return out
+
+
+def with_inferred(snapshot: dict) -> dict:
+    """A copy of a run's settings with each inferred value (inferred()) put in where its record does not hold it, and
+    named beside them (INFERRED_KEY)."""
+    out = copy.deepcopy(snapshot)
+    for (g, k), v in inferred(snapshot).items():
+        out.setdefault(g, {})[k] = v
+        out.setdefault(INFERRED_KEY, {})[f"{g}.{k}"] = v
+    return out
+
+
 def not_used_by(meas: str, snapshot: Optional[dict], results: Optional[dict]) -> Tuple[Tuple[str, str], ...]:
     """The settings a kept run of `meas` holds that it did not act on, read from the run itself rather than from its
     settings: the wait for the input to settle (dac.settleS) on a digital run through test files whose record does not
@@ -1372,9 +1433,15 @@ def changes(meas: str, settings: dict, snapshot: Optional[dict], unused: Sequenc
             return dig_run or key == "source"
         return not dig_run or (group, key) in DAC_SHARED_KEYS
 
+    inf = inferred(snapshot)
+
     def item(group: str, key: str, f: Field, have: dict) -> dict:
-        return {"group": group, "key": key, "label": f.label, "was": have.get(key, f.default), "recorded": key in have,
-                "used": read_by_run(group, key, f)}
+        out = {"group": group, "key": key, "label": f.label, "was": have.get(key, inf.get((group, key), f.default)),
+               "recorded": key in have, "used": read_by_run(group, key, f)}
+        if key not in have and (group, key) in inf:
+            # (a value the run's record does not hold but was made with all the same: said so, and why)
+            out.update(inferred=True, inferredWord=INFERRED_WORD, inferredWhy=INFERRED_WHY[(group, key)][inf[(group, key)]])
+        return out
     # the Stepped frequency sweep's one Signal source row is dac.source and tvf.source together: where the project's
     # source changed, the sweep's own is listed with it whatever the route, so the row says and puts back both
     pair = meas == "tvf" and (settings.get("dac") or {}).get("source") != (snapshot.get("dac") or {}).get("source", SCHEMA["dac"]["source"].default)
@@ -1384,8 +1451,10 @@ def changes(meas: str, settings: dict, snapshot: Optional[dict], unused: Sequenc
             continue
         if f.relevant is not None and not f.relevant(gr):
             continue
-        if g.get(key) != g0.get(key, f.default):          # a run from before a setting existed had its default
-            kind = "run" if f.kind == "run" else "applied"
+        if g.get(key) != g0.get(key, inf.get((meas, key), f.default)):   # a run from before a setting existed had its default
+            # (a value inferred for a run whose record does not hold it is that run's own whatever is set now: it is
+            # worked out again with it, so today's applies to the next run, as a setting of the run kind does)
+            kind = "run" if f.kind == "run" or (key not in g0 and (meas, key) in inf) else "applied"
             if kind == "run" and dig_now and key not in reads and not (pair and key == "source"):
                 continue                              # the next run is digital and doesn't read it
             if kind == "applied" and dig_shown and key not in reads:

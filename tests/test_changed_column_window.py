@@ -339,6 +339,44 @@ def test_a_value_this_run_did_not_record_or_use_is_said_so(app):
     assert 'data-tip="Put back 1 V, the value kept with this run"' in col and 'data-tip="Put back the default, dBV"' in col
 
 
+def test_a_value_this_run_was_made_with_but_did_not_record_is_said_inferred(app):
+    """0.27.0: an IMD run kept before the summation method was kept with runs was made with Powers: its row says this
+    run's value and that it is inferred (why on hover), the next run's beside it, and its Undo puts that value back;
+    the run's line says it too, from the presentation."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    st = ctl.state()
+    st["view"]["page"] = "imd"
+    st["settings"]["imd"].update(std="SMPTE", mode="Single", sum="Voltages")
+    snap = ST.defaults()
+    snap["imd"].update(std="SMPTE", mode="Single")
+    del snap["imd"]["sum"]
+    now = json.loads(json.dumps(snap))
+    now["imd"]["sum"] = "Voltages"
+    st["changes"]["imd"] = ST.changes("imd", now, snap)
+    col = window_js(tmp, "return QA.panels('imd');", st, c.schema(), {})
+    words = text(col)
+    assert "This run Powers (inferred) → next run Voltages" in words, words[:600]
+    why = ST.INFERRED_WHY[("imd", "sum")]["Powers"]
+    assert f'data-tip="{why}"' in col and len(why.split()) <= 12
+    assert 'data-tip="Put back Powers, as this run was made"' in col
+    assert "Not recorded with this run" not in words
+    # the run's line, from its presentation (a kept SMPTE run whose record's summation method is taken out)
+    import gzip
+    from pathlib import Path
+    from app import present as PR
+    r = json.load(gzip.open(Path(__file__).parent / "fixtures" / "present" / "pages_an_imd_smpte.json.gz", "rt", encoding="utf-8"))
+    del r["settings"]["imd"]["sum"]
+    pres = PR.present("imd", {"results": r["results"], "verdict": r.get("verdict"), "runId": "r0001", "settings": r["settings"],
+                              "appVersion": r.get("appVersion")})
+    assert [x["said"] for x in pres["inferred"]] == ["Powers (inferred)"]
+    st["current"]["imd"] = "r0001"
+    body = ("QA.S.results.imd = " + json.dumps({"runId": "r0001", "measurement": "imd", "results": r["results"], "present": pres})
+            + "; return QA.pages.titlebar();")
+    t = window_js(tmp, body, st, c.schema(), {})
+    assert "IMD summation method Powers (inferred)" in text(t) and f'data-tip="{why}"' in t, text(t)[:400]
+
+
 def test_a_dac_run_s_row_folded_as_not_used_stands_once_in_the_card(app):
     """On a DAC project the inputs' wiring, which a DAC run reads, has its row in a panel folded under "Not used by a DAC
     run": there it is drawn unmarked (no tint, no values, no Undo), and it stands once, in the card, counted once."""

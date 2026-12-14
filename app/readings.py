@@ -1802,7 +1802,9 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None, 
                            ("device under test", device_words((rec.get("settings") or {}).get("session") or {})),
                            ("probe / preamp gain L / R dB", ext), ("level reading as the window shows it", shown),
                            ("analyzer", _describe_analyzer(a) if a else None),
-                           ("sample rate Hz", a.get("rate")), *digital, *analogue):
+                           ("sample rate Hz", a.get("rate")), *digital, *analogue,
+                           # (a setting its record did not hold that it was made with all the same: inferred, and why)
+                           *((x["label"], f"{x['said']}: {x['why']}") for x in ST.inferred_said(m, rec.get("settings")))):
             if key is not None and value not in (None, ""):
                 w.writerow([key, value])
         for x in (view or {}).get("notices") or []:       # the run's notices, as its page says them

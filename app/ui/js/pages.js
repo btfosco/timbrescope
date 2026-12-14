@@ -547,7 +547,11 @@
     const today = QA.isMeas(page) && !QA.measuring(page) && !(QA.S.live && QA.S.live.measurement === page) ? QA.todayFlags(page, QA.resultsOn(page)) : [];
     const todayHtml = today.map((f) => `<span class="rf today" tabindex="0" data-tip="${esc(f.tip)}">${esc(f.text)}${QA.infoBtn(f.topic, QA.about(f.text.replace(/:.*$/, '')))}</span>`);
     const flags = fl.length || today.length ? `<div class="sub run-flags">${fl.map((f) => `<span class="rf ${f.level === 'bad' ? 'bad' : 'warn'}"><i aria-hidden="true">${esc(f.mark)}</i>${esc(f.text)}</span>`).concat(todayHtml).join('<span class="sep" aria-hidden="true"> · </span>')}</div>` : '';
-    return `<div class="tb-text"><h1>${esc(title)}</h1><div class="sub num">${QA.keepUnits(esc(sub))}</div>${flags}</div><div class="chips">${notes.join('')}</div>`;
+    // (a setting the run's record does not hold that it was made with all the same: its value, said inferred, why on
+    // hover; the presentation lists it, as the report and the CSV do)
+    const prInf = QA.isMeas(page) && QA.present && QA.present.of(page) && !QA.measuring(page) ? QA.present.of(page).inferred || [] : [];
+    const infHtml = prInf.map((x) => `<span class="sep" aria-hidden="true"> · </span><span class="run-inferred" tabindex="0" data-tip="${esc(x.why)}">${esc(x.label + ' ' + x.said)}</span>`).join('');
+    return `<div class="tb-text"><h1>${esc(title)}</h1><div class="sub num">${QA.keepUnits(esc(sub))}${infHtml}</div>${flags}</div><div class="chips">${notes.join('')}</div>`;
   }
 
   // -- banners: not connected, errors, the job, the after-run checks ----------------------------------------------------------

@@ -1988,10 +1988,13 @@ def _settings_text(rec: dict, m: str) -> str:
         if win and k == "extGain" and g.get("extGain"):
             return " (taken off no reading: it falls out of dBr against the left channel’s level)"
         return ""
+    inf = {x["key"]: x for x in ST.inferred_said(m, s)}    # (what its record did not hold, as it was made: inferred)
+
     def value(k):                                       # the Generator's file by its name, not where it lies on this computer
-        v = g.get(k)
+        v = inf[k]["value"] if k in inf else g.get(k)
         return _file_name(v) if (m, k) == ("gen", "file") and isinstance(v, str) and v.strip() else v
-    setting = ", ".join(f"{ST.SCHEMA[m][k].label} {_setting_words(ST.SCHEMA[m][k], value(k))}{said(k)}" for k in keys)
+    setting = ", ".join(f"{ST.SCHEMA[m][k].label} {_setting_words(ST.SCHEMA[m][k], value(k))}"
+                        f"{' (' + ST.INFERRED_WORD + ')' if k in inf else ''}{said(k)}" for k in keys)
     w = ST.wiring(s["path"])
     return f"Wiring: outputs {w['out']}, inputs {w['in']}, channels {w['channels']}.  Settings: " + setting + "."
 
@@ -2594,8 +2597,12 @@ def _setting_parts(rec: dict, m: str) -> List[List[str]]:
     g = s.get(m, {})
     keys = [k for k, f in ST.SCHEMA[m].items() if f.kind in ("run", "analysis") and (f.relevant is None or f.relevant(g))]
     win = as_window(m, g)
+    inf = {x["key"]: x for x in ST.inferred_said(m, s)}    # (what its record did not hold, as it was made: inferred)
     out = []
     for k in keys:
+        if k in inf:
+            out.append([_label(m, k), inf[k]["said"]])
+            continue
         v = g.get(k)
         if (m, k) == ("gen", "file") and isinstance(v, str) and v.strip():
             v = _file_name(v)

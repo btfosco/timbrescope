@@ -152,7 +152,8 @@
     const t = (rel !== null && rel !== undefined ? m(+x - rel, 1) : fmt ? fmt(x) : String(x)).replace(/^-/, '−');
     return t + (unit ? ' ' + (rel !== null && rel !== undefined ? 'dBrG' : unit) : '');
   };
-  const undoTip = (it, words) => (it.recorded === false ? 'Put back the default, ' + words
+  const undoTip = (it, words) => (it.inferred ? 'Put back ' + words + ', as this run was made'
+    : it.recorded === false ? 'Put back the default, ' + words
     : it.used === false ? 'Put back ' + words + ', the value kept with this run' : 'Put back ' + words + ', as ' + chg.ref.had);
   const wasUndo = (it, words) => (it.recipe ? `<span class="was-by">${esc(QA.lowerFirst(it.recipe))}</span>`
     : chg.busy ? '' : `<button type="button" class="was-undo" data-act="revert-one" data-g="${esc(it.group)}" data-k="${esc(it.key)}" data-tip="${esc(undoTip(it, words))}" aria-description="${esc(undoTip(it, words))}" aria-label="${esc('Undo ' + it.label + ': put back ' + words)}">Undo</button>`);
@@ -166,7 +167,9 @@
     const w = words === undefined || words === null ? QA.valueWords(g, k, it.was) : words;
     const now = nowWords === undefined || nowWords === null ? QA.valueWords(g, k, ((S || {})[g] || {})[k]) : nowWords;
     const next = it.kind === 'run';
-    const left = it.recorded === false ? 'Not recorded with this run' : it.used === false ? 'Not used by this run'
+    // (a value this run's record does not hold but it was made with all the same: its value, said inferred, why on hover)
+    const left = it.inferred ? `${next ? chg.ref.was : 'Was'} <b class="num">${QA.keepUnits(esc(w))}</b> <span class="was-inferred" tabindex="0" data-tip="${esc(it.inferredWhy || '')}">(${esc(it.inferredWord)})</span>`
+      : it.recorded === false ? 'Not recorded with this run' : it.used === false ? 'Not used by this run'
       : `${next ? chg.ref.was : 'Was'} <b class="num">${QA.keepUnits(esc(w))}</b>`;
     const err = (QA.S.ui.revertErr || {})[it.id];
     return `<div class="was"><span class="was-text">${left} → ${next ? 'next run' : 'now'} <b class="num">${QA.keepUnits(esc(now))}</b></span>${undo || wasUndo(it, w)}</div>`
