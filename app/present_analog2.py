@@ -24,8 +24,8 @@ PAGES = ("wave", "maxout", "pop", "gen", "wf")
 # why three of these pages are not read on a DAC project, and where a DAC's nearest reading is (the window's ELSEWHERE2,
 # word for word); Switching transients and Wow & flutter listen, and are read there
 ELSEWHERE = {
-    "wave": "Square & triangle plays the analyzer’s own square or triangle into an analogue device, while a DAC project plays "
-            "test signals through the DAC: a DAC’s step response and filter are read on Out of band.",
+    "wave": "Square & triangle response plays the analyzer’s own square or triangle into an analogue device, while a DAC project plays "
+            "test signals through the DAC: a DAC’s step response and filter are read on Out-of-band tests.",
     "maxout": "Maximum output raises the analyzer’s own tone until the device distorts, while a DAC project plays test signals "
               "through the DAC: a DAC’s maximum input level is read by its check, DAC: device and path.",
     "gen": "The Signal generator plays from the analyzer’s own outputs, while a DAC project plays test signals through the "
@@ -1426,7 +1426,7 @@ CARD_TOPICS = {
 
 def card_topics() -> Dict[str, Dict[str, Any]]:
     """Every card topic of these pages as app/ui/help.json holds it, titled by its page."""
-    page = lambda k: ("Square & triangle" if k.startswith("card_wave") else "Maximum output" if k.startswith("card_max")
+    page = lambda k: ("Square & triangle response" if k.startswith("card_wave") else "Maximum output" if k.startswith("card_max")
                       else "Switching transients" if k.startswith("card_pop") else "Wow & flutter" if k.startswith("card_wf")
                       else "Signal generator")       # noqa: E731
     return {k: {"title": f"{page(k)}: {t}", "paras": [p]} for k, (t, p) in CARD_TOPICS.items()}

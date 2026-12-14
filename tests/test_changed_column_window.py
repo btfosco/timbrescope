@@ -75,7 +75,7 @@ def now(st, values=NOW):
     """The state's settings as the changes say they now stand: the value the next run will use."""
     for g, kv in values.items():
         st["settings"][g].update(kv)
-FOLDED = {"folded": {"thd:Analysis": True, "thd:Band & weighting": True}}
+FOLDED = {"folded": {"thd:Analysis": True, "thd:Bandwidth & weighting": True}}
 
 
 def test_the_count_is_every_marked_row_folded_or_not_and_every_row_of_its_own(app):
@@ -259,7 +259,7 @@ MIXES = [
     # (changes, folded, the line under the count, rows marked, rows in the card)
     # (the line under the count in shorter words since 0.17.1, so it stays on one line in the narrow column)
     # (one change on its row: the row named, never "its row" alone)
-    ({"run": [item("thd", "freq", 1000.0)], "applied": []}, {}, "On its row: Frequency.", 1, 0),
+    ({"run": [item("thd", "freq", 1000.0)], "applied": []}, {}, "On its row: Generator frequency.", 1, 0),
     ({"run": [item("thd", "freq", 1000.0)], "applied": [item("thd", "win", "Hann")]}, {}, "All on their rows.", 2, 0),
     ({"run": [item("thd", "freq", 1000.0)], "applied": [item("thd", "win", "Hann")]}, {"thd:Analysis": True},
      "All on their rows (1 folded).", 2, 0),

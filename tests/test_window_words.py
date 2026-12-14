@@ -80,7 +80,7 @@ COLLECT = r"""
     });
     document.querySelectorAll('.table-head > *').forEach(function (c) {
       if (!c.textContent.trim()) return;
-      got.push({ kind: 'column', text: c.textContent.trim(), info: !!c.querySelector('.info'), title: hov(c) });
+      got.push({ kind: 'column', text: (function () { var k = c.cloneNode(true); k.querySelectorAll('[aria-hidden="true"]').forEach(function (x) { x.remove(); }); return k.textContent.trim(); })(), info: !!c.querySelector('.info'), title: hov(c) });
     });
     return got;
   };

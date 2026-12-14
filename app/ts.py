@@ -142,7 +142,7 @@ def find(f, mag, phase_deg, re: Optional[float] = None) -> dict:
                                   f"driver's does at its DC resistance Re (the lowest |Z|, {W.ohms(mag[imin])} at "
                                   f"{W.hz(f[imin])}, has a phase of {W.sig(abs(ph[imin]), 2)}°). A transformer's or a "
                                   "choke's winding with its own capacitance reads like this. For a driver, sweep wider "
-                                  "or type its DC resistance, measured.", False))
+                                  "or type its DC resistance (Re).", False))
             continue
         if r0 > 1:
             qes = math.exp(xf) * math.sqrt(r0) / (math.exp(w2) - math.exp(w1)) / (r0 - 1)
@@ -247,7 +247,7 @@ def readout(f, mag, phase_deg, re: Optional[float] = None, sd_cm2: float = 0.0, 
     mass = float(mass_g or 0.0)
     with_mass = f" with the {W.sig(mass)} g mass on the cone" if mass > 0 else ""
     how = {
-        "re": "as typed (DC resistance, measured)" if r["reTyped"] else
+        "re": "as typed (DC resistance (Re))" if r["reTyped"] else
               f"the lowest |Z| on the curve, at {W.hz(r['reAt'])}: a little above the true DC resistance, which can be typed",
         "fs": (f"the |Z| peak{with_mass}, found by a parabola through its three highest points and refined to where the "
                "phase crosses zero") if r["fsHow"] == "phase" else

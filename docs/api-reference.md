@@ -179,21 +179,21 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 
 | Key | Label | Values | Default | Unit | Kind | Matters when |
 |---|---|---|---|---|---|---|
-| `name` | Name | text, up to 500 characters | `"Bench session"` |  | label | always |
-| `dut` | What's connected | "none", "device", "jig" | `"none"` |  | label | always |
-| `kind` | What are you testing? | text, up to 500 characters | `""` |  | label | always |
-| `device` | Device | text, up to 500 characters | `""` |  | label | always |
+| `name` | Project name | text, up to 500 characters | `"Bench session"` |  | label | always |
+| `dut` | Test configuration | "none", "device", "jig" | `"none"` |  | label | always |
+| `kind` | Test sequence | text, up to 500 characters | `""` |  | label | always |
+| `device` | DUT name | text, up to 500 characters | `""` |  | label | always |
 | `model` | Model or build | text, up to 500 characters | `""` |  | label | always |
-| `serial` | Serial | text, up to 500 characters | `""` |  | label | always |
-| `tubes` | Valves or op-amps fitted | text, up to 500 characters | `""` |  | label | always |
+| `serial` | Serial number | text, up to 500 characters | `""` |  | label | always |
+| `tubes` | Valve or op-amp types | text, up to 500 characters | `""` |  | label | always |
 | `load` | Load impedance | 0 … 1000000 | `0.0` | Ω | label | dut == "device" |
 | `loadWatts` | Load power rating | 0 … 10000 | `0.0` | W | label | dut == "device" |
 | `loadTol` | Load impedance tolerance | 0 … 50 | `5.0` | % | label | dut == "device" |
-| `rated` | Rated output | 0 … 10000 | `0.0` |  | label | dut == "device" |
-| `ratedUnit` | Rated output in | "W", "V", "mW" | `"W"` |  | label | dut == "device" |
+| `rated` | DUT rated output | 0 … 10000 | `0.0` |  | label | dut == "device" |
+| `ratedUnit` | DUT rated output unit | "W", "V", "mW" | `"W"` |  | label | dut == "device" |
 | `ratedLoad` | Rated load impedance | -1 … 1000000 | `0.0` | Ω | label | dut == "device" and ratedUnit != "V" |
 | `ceiling` | Generator level limit | 0 … 17.5 | `0.0` | dBV | label | dut != "jig" |
-| `rs` | The jig's series resistor | 0.1 … 10000000 | `1000.0` | Ω | label | dut == "jig" |
+| `rs` | Jig series resistance | 0.1 … 10000000 | `1000.0` | Ω | label | dut == "jig" |
 | `operator` | Operator | text, up to 500 characters | `""` |  | label | always |
 | `notes` | Notes | text, up to 500 characters | `""` |  | label | always |
 
@@ -208,76 +208,76 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `pad` | External attenuation | 0 … 60 | `0.0` | dB | run | always |
 | `extL` | Probe / preamp gain (L) | -60 … 60 | `0.0` | dB | run | always |
 | `extR` | Probe / preamp gain (R) | -60 … 60 | `0.0` | dB | run | always |
-| `extMaxV` | The most a divider before the inputs takes | 0 … 5000 | `0.0` | V | run | always |
-| `genUnit` | Generator levels in | "dBV", "dBrG" | `"dBV"` |  | view | always |
+| `extMaxV` | Divider voltage rating (RMS) | 0 … 5000 | `0.0` | V | run | always |
+| `genUnit` | Generator level unit | "dBV", "dBrG" | `"dBV"` |  | view | always |
 | `genRef` | dBrG reference | -120 … 0 | `0.0` | dBV | view | always |
 
 ### `analyzer`
 
 | Key | Label | Values | Default | Unit | Kind | Matters when |
 |---|---|---|---|---|---|---|
-| `rate` | Sample rate | 48000, 96000, 192000, 384000 | `48000` | Hz | run | always |
-| `capture384` | 384 kHz capture | "Off", "On" | `"Off"` |  | run | always |
+| `rate` | Analyzer sample rate | 48000, 96000, 192000, 384000 | `48000` | Hz | run | always |
+| `capture384` | 384 kHz sample rate | "Off", "On" | `"Off"` |  | run | always |
 | `demo` | Demo mode | false, true | `false` |  | label | always |
 | `demoDevice` | Demo device | "Loopback", "Line stage", "Push-pull amp", "Single-ended amp", "Feedback loop", "Loudspeaker driver" | `"Loopback"` |  | label | always |
 | `idle` | Idle output | "Off", "Keep playing" | `"Off"` |  | view | always |
 | `settle` | Range settling time | "Measured", 0.1, 0.3, 1.0, 2.0 | `"Measured"` | s | run | always |
-| `outRange` | Output range | "Auto", -12, -2, 8, 18 | `"Auto"` | dBV | run | always |
+| `outRange` | Generator output range | "Auto", -12, -2, 8, 18 | `"Auto"` | dBV | run | always |
 | `relock` | Sample-rate settling time | "Measured", 0, 20, 45, 60 | `"Measured"` | s | run | always |
-| `reconnect` | If the analyzer is unplugged | "On", "Off" | `"On"` |  | view | always |
+| `reconnect` | Automatic reconnection | "On", "Off" | `"On"` |  | view | always |
 
 ### `thd`
 
 | Key | Label | Values | Default | Unit | Kind | Matters when |
 |---|---|---|---|---|---|---|
-| `wave` | Signal | "Sine", "Off: listen only" | `"Sine"` |  | run | always |
-| `freq` | Frequency | 1 … 96000 | `1000.0` | Hz | run | wave == "Sine" |
+| `wave` | Generator signal | "Sine", "Off: listen only" | `"Sine"` |  | run | always |
+| `freq` | Generator frequency | 1 … 96000 | `1000.0` | Hz | run | wave == "Sine" |
 | `round` | Round to FFT bin | "On", "Off" | `"On"` |  | run | wave == "Sine" |
 | `level` | Generator level | -120 … 0 | `0.0` | dBV | run | wave == "Sine" and drive == "Generator" |
 | `drive` | Level control | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | wave == "Sine" |
-| `outV` | Output level | 0.0001 … 100 | `1.0` | V | run | wave == "Sine" and drive == "Output volts" |
-| `outW` | Output power | 0.00001 … 1000 | `1.0` | W | run | wave == "Sine" and drive == "Output watts" |
+| `outV` | DUT output voltage (RMS) | 0.0001 … 100 | `1.0` | V | run | wave == "Sine" and drive == "Output volts" |
+| `outW` | DUT output power | 0.00001 … 1000 | `1.0` | W | run | wave == "Sine" and drive == "Output watts" |
 | `range` | Analyzer input range (dBV) | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `6` | dBV | run | always |
 | `fft` | FFT size | 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576 | `131072` |  | run | always |
 | `avg` | Averages | 1, 2, 4, 8, 16, 32, 64, 100 | `1` |  | run | always |
 | `liveHop` | FFT overlap | "Faster", "Every block" | `"Faster"` |  | view | always |
-| `liveSettle` | Live: settle after a change | 0, 0.1, 0.25, 0.5, 1, 2, 5 | `0` | s | view | always |
-| `avgType` | Averaging | "Power", "Synchronous", "Exponential" | `"Power"` |  | analysis | avg > 1 |
+| `liveSettle` | Live settling time | 0, 0.1, 0.25, 0.5, 1, 2, 5 | `0` | s | view | always |
+| `avgType` | Averaging type | "Power", "Synchronous", "Exponential" | `"Power"` |  | analysis | avg > 1 |
 | `xtalk` | Crosstalk | "On", "Off" | `"On"` |  | run | always |
-| `release` | Time the attenuator’s release | "Off", "Measure" | `"Off"` |  | run | wave == "Sine" |
+| `release` | Analyzer attenuator release measurement | "Off", "Measure" | `"Off"` |  | run | wave == "Sine" |
 | `snr` | SNR method | "Spectrum", "Measured" | `"Spectrum"` |  | run | wave == "Sine" |
 | `band` | Measurement bandwidth | "20-20k", "22-22k", "10-24k", "20-30k", "20-80k", "Custom" | `"20-20k"` |  | analysis | always |
 | `lo` | High-pass | 5 … 96000 | `20.0` | Hz | analysis | band == "Custom" |
 | `hi` | Low-pass | 10 … 96000 | `20000.0` | Hz | analysis | band == "Custom" |
 | `weight` | Weighting | "None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User", "CCIR-RMS" | `"None"` |  | analysis | always |
-| `weightUser` | With the user curve | "Off", "On" | `"Off"` |  | analysis | always |
+| `weightUser` | Additional user weighting | "Off", "On" | `"Off"` |  | analysis | always |
 | `win` | Window | "Rectangle", "Bartlett", "Hamming", "Hann", "Blackman-Harris", "Flat top", "Kaiser 5", "Kaiser 7", "Kaiser 14", "Equiripple" | `"Hann"` |  | analysis | always |
 | `fund` | Fundamental | "Generator", "Strongest peak", "Typed" | `"Generator"` |  | analysis | always |
-| `fit` | Read the tone by | "Resample", "Window" | `"Resample"` |  | analysis | wave == "Off: listen only" |
+| `fit` | Resample to FFT bin | "Resample", "Window" | `"Resample"` |  | analysis | wave == "Off: listen only" |
 | `fundHz` | Fundamental frequency | 1 … 96000 | `1000.0` | Hz | analysis | fund == "Typed" |
 | `harm` | Maximum harmonic order | "H10", "H5", "Band" | `"H10"` |  | analysis | always |
-| `hFrom` | Harmonic group, from | 2 … 20 | `2` |  | analysis | always |
-| `hTo` | Harmonic group, to | 2 … 20 | `5` |  | analysis | always |
-| `thdUnit` | THD and THD+N in | "dB", "%" | `"dB"` |  | analysis | always |
+| `hFrom` | Harmonic group minimum order | 2 … 20 | `2` |  | analysis | always |
+| `hTo` | Harmonic group maximum order | 2 … 20 | `5` |  | analysis | always |
+| `thdUnit` | Distortion unit | "dB", "%" | `"dB"` |  | analysis | always |
 | `thdRef` | THD reference | "Fundamental (IEEE)", "Whole signal (IEC, AP)" | `"Fundamental (IEEE)"` |  | analysis | always |
 | `notch` | THD+N notch | "\u00b110 Hz (QA40x)", "One octave (AES17-2015)", "AES17-2020, second-order" | `"\u00b110 Hz (QA40x)"` |  | analysis | always |
-| `thdCount` | THD counts | "Clear harmonics", "Every harmonic bin" | `"Clear harmonics"` |  | analysis | always |
-| `units` | Units | "dBV", "dBu", "V", "dBr", "W" | `"dBV"` |  | analysis | always |
+| `thdCount` | THD harmonic selection | "Clear harmonics", "Every harmonic bin" | `"Clear harmonics"` |  | analysis | always |
+| `units` | Level unit | "dBV", "dBu", "V", "dBr", "W" | `"dBV"` |  | analysis | always |
 | `dbrRef` | dBr reference | "Left level", "Typed" | `"Left level"` |  | analysis | units == "dBr" |
-| `dbrVal` | Reference | -200 … 60 | `0.0` | dBV | analysis | units == "dBr" and dbrRef == "Typed" |
+| `dbrVal` | dBr reference level | -200 … 60 | `0.0` | dBV | analysis | units == "dBr" and dbrRef == "Typed" |
 | `extGain` | DUT gain (input-referred) | -100 … 100 | `0.0` | dB | analysis | always |
 | `markers` | Harmonic markers | "On", "Off" | `"On"` |  | view | always |
 | `peak` | Peak hold | "Off", "On" | `"Off"` |  | view | always |
 | `view` | Graph | "Spectrum", "Bands", "Waveform", "Residual", "X\u2013Y", "Transfer", "Envelope", "Spectrogram" | `"Spectrum"` |  | view | always |
-| `sgFrame` | Spectrogram frame | 256, 512, 1024, 2048, 4096, 8192 | `2048` | points | analysis | always |
+| `sgFrame` | Spectrogram FFT size | 256, 512, 1024, 2048, 4096, 8192 | `2048` | points | analysis | always |
 | `fscale` | Frequency scale | "Log", "Linear" | `"Log"` |  | view | always |
 | `rta` | Octave resolution | "1", "3", "6", "12" | `"3"` |  | analysis | always |
 | `rtaBase` | Octave base | "Base 10", "Base 2" | `"Base 10"` |  | analysis | always |
 | `scopeMs` | Time span | "Auto", 1, 2, 5, 10, 20, 50, 100, 200, 500 | `"Auto"` | ms | analysis | always |
-| `trig` | Trigger | "Tone", "Rising", "Falling", "Free" | `"Tone"` |  | analysis | always |
+| `trig` | Scope trigger | "Tone", "Rising", "Falling", "Free" | `"Tone"` |  | analysis | always |
 | `trigV` | Trigger level | -200 … 200 | `0.0` | V | analysis | trig in ("Rising", "Falling") |
 | `trigCh` | Trigger source | "L", "R" | `"L"` |  | analysis | trig in ("Rising", "Falling") |
-| `panes` | Second pane | "None", "Spectrum", "Bands", "Waveform", "X\u2013Y" | `"None"` |  | view | always |
+| `panes` | Second graph pane | "None", "Spectrum", "Bands", "Waveform", "X\u2013Y" | `"None"` |  | view | always |
 
 ### `fr`
 
@@ -288,39 +288,39 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `stop` | Stop frequency | 10 … 96000 | `23000.0` | Hz | run | always |
 | `level` | Generator level | -120 … 0 | `0.0` | dBV | run | drive == "Generator" |
 | `emph` | Generator EQ | "None", "RIAA inv" | `"None"` |  | run | method != "Noise" |
-| `emphTop` | The inverse curve's top | "Unlimited", "3.18 \u00b5s pole", "Flat above 20 kHz" | `"Unlimited"` |  | run | method != "Noise" and g.get("emph") == "RIAA inv" |
+| `emphTop` | Inverse RIAA high-frequency limit | "Unlimited", "3.18 \u00b5s pole", "Flat above 20 kHz" | `"Unlimited"` |  | run | method != "Noise" and g.get("emph") == "RIAA inv" |
 | `target` | Target curve | "Flat", "RIAA", "RIAA + IEC 7950 \u00b5s" | `"Flat"` |  | analysis | always |
 | `drive` | Level control | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | always |
-| `outV` | Output level | 0.0001 … 100 | `1.0` | V | run | drive == "Output volts" |
-| `outW` | Output power | 0.00001 … 1000 | `1.0` | W | run | drive == "Output watts" |
+| `outV` | DUT output voltage (RMS) | 0.0001 … 100 | `1.0` | V | run | drive == "Output volts" |
+| `outW` | DUT output power | 0.00001 … 1000 | `1.0` | W | run | drive == "Output watts" |
 | `range` | Analyzer input range (dBV) | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `6` | dBV | run | always |
 | `len` | Sweep length | 65536, 131072, 262144, 524288, 1048576 | `131072` |  | run | method == "Chirp" |
-| `fade` | Fade at the ends | 0, 1, 5, 10 | `5` | ms | run | method == "Chirp" |
-| `sweeps` | Sweeps to average | 1, 2, 4, 8, 16 | `1` |  | run | method == "Chirp" |
-| `noise` | Noise | "Pink", "White" | `"Pink"` |  | run | method == "Noise" |
+| `fade` | Sweep fade | 0, 1, 5, 10 | `5` | ms | run | method == "Chirp" |
+| `sweeps` | Sweep averages | 1, 2, 4, 8, 16 | `1` |  | run | method == "Chirp" |
+| `noise` | Noise colour | "Pink", "White" | `"Pink"` |  | run | method == "Noise" |
 | `periodic` | Noise type | "Periodic", "Random" | `"Periodic"` |  | run | method == "Noise" |
 | `nfft` | FFT size | 4096, 8192, 16384, 32768, 65536 | `16384` |  | run | method == "Noise" |
 | `navg` | Averages | 4, 8, 16, 32, 64, 128 | `16` |  | run | method == "Noise" |
 | `ppo` | Sweep points | "ISO3", "ISO", "1", "3", "6", "12" | `"ISO3"` |  | run | method == "Stepped" |
 | `dwell` | Dwell time | 0.0, 0.1, 0.5, 1.0, 2.0 | `0.0` | s | run | method == "Stepped" |
-| `ref` | Reference | "Generator", "Right input" | `"Generator"` |  | analysis | always |
+| `ref` | Reference signal | "Generator", "Right input" | `"Generator"` |  | analysis | always |
 | `loop` | Loop gain | "Off", "On" | `"Off"` |  | analysis | always |
 | `smooth` | Smoothing | "None", "48", "24", "12", "6", "3" | `"24"` |  | analysis | always |
-| `cal` | Calibration | "Off", "On" | `"Off"` |  | analysis | always |
+| `cal` | Path calibration | "Off", "On" | `"Off"` |  | analysis | always |
 | `corr` | Correction curve | "Off", "On" | `"Off"` |  | analysis | always |
-| `corrOn` | Correction curve on | "Both inputs", "IN L", "IN R" | `"Both inputs"` |  | analysis | corr == "On" |
+| `corrOn` | Correction channels | "Both inputs", "IN L", "IN R" | `"Both inputs"` |  | analysis | corr == "On" |
 | `gate` | Impulse gate | "Off", "On" | `"Off"` |  | analysis | method == "Chirp" |
 | `gateMs` | Gate length | 0.2 … 1000 | `10.0` | ms | analysis | method == "Chirp" and gate == "On" |
-| `norm` | Gain | "1 kHz", "Absolute" | `"1 kHz"` |  | analysis | view == "Gain" |
+| `norm` | Gain normalisation | "1 kHz", "Absolute" | `"1 kHz"` |  | analysis | view == "Gain" |
 | `csdSpan` | Waterfall span | 1, 2, 5, 10, 20, 50, 100 | `2` | ms | analysis | always |
-| `csdWin` | Slice window | 4, 8, 16, 32, 64, 128, 256 | `8` | ms | analysis | always |
-| `csdSlices` | Slices | 12, 24, 48 | `24` |  | analysis | always |
-| `burstPeriods` | Burst decay shows | 10, 20, 40 | `20` | periods | analysis | always |
+| `csdWin` | Waterfall window length | 4, 8, 16, 32, 64, 128, 256 | `8` | ms | analysis | always |
+| `csdSlices` | Waterfall slices | 12, 24, 48 | `24` |  | analysis | always |
+| `burstPeriods` | Burst decay length | 10, 20, 40 | `20` | periods | analysis | always |
 | `normHz` | Reference frequency | 5 … 96000 | `1000.0` | Hz | analysis | always |
 | `marks` | Spot frequencies | text, up to 500 characters | `"20, 100, 1k, 10k, 20k"` |  | analysis | always |
 | `bwRef` | Bandwidth reference | "Passband median", "1 kHz" | `"Passband median"` |  | analysis | always |
 | `delay` | Analyzer delay | "Removed", "Included" | `"Removed"` |  | analysis | view in ("Phase", "Group delay") |
-| `view` | Show | "Gain", "Phase", "Bode", "Group delay", "Phase delay", "Impulse", "Step", "Waterfall", "Burst decay", "Harmonics", "Nyquist", "Nichols", "Coherence" | `"Gain"` |  | view | always |
+| `view` | Graph | "Gain", "Phase", "Bode", "Group delay", "Phase delay", "Impulse", "Step", "Waterfall", "Burst decay", "Harmonics", "Nyquist", "Nichols", "Coherence" | `"Gain"` |  | view | always |
 
 ### `noise`
 
@@ -330,31 +330,31 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `fft` | FFT size | 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576 | `32768` |  | run | always |
 | `avg` | Averages | 1, 2, 4, 8, 16, 32, 64, 100, 200, 500, 1000 | `1` |  | run | always |
 | `liveHop` | FFT overlap | "Faster", "Every block" | `"Faster"` |  | view | always |
-| `avgType` | Averaging | "Power", "Exponential" | `"Power"` |  | analysis | avg > 1 |
-| `floors` | Floors on other ranges | "On", "Off", "Every range" | `"Off"` |  | run | always |
-| `settleTime` | Time the inputs’ settling | "Off", "Measure" | `"Off"` |  | run | floors == "Every range" |
-| `outputs` | The outputs’ own noise | "Off", "Every range" | `"Off"` |  | run | always |
+| `avgType` | Averaging type | "Power", "Exponential" | `"Power"` |  | analysis | avg > 1 |
+| `floors` | Analyzer noise floor by range | "On", "Off", "Every range" | `"Off"` |  | run | always |
+| `settleTime` | Analyzer input settling measurement | "Off", "Measure" | `"Off"` |  | run | floors == "Every range" |
+| `outputs` | Generator noise floor | "Off", "Every range" | `"Off"` |  | run | always |
 | `input` | Input termination | "Not stated", "Shorted", "Terminated", "Generator, silent" | `"Not stated"` |  | run | always |
 | `inputOhms` | Source impedance | 0.1 … 10000000 | `600.0` | Ω | run | input == "Terminated" |
 | `band` | Measurement bandwidth | "20-20k", "22-22k", "10-24k", "20-30k", "20-80k", "Custom" | `"20-20k"` |  | analysis | always |
 | `lo` | High-pass | 5 … 96000 | `20.0` | Hz | analysis | band == "Custom" |
 | `hi` | Low-pass | 10 … 96000 | `20000.0` | Hz | analysis | band == "Custom" |
 | `weight` | Weighting | "None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User", "CCIR-RMS" | `"None"` |  | analysis | always |
-| `weightUser` | With the user curve | "Off", "On" | `"Off"` |  | analysis | always |
+| `weightUser` | Additional user weighting | "Off", "On" | `"Off"` |  | analysis | always |
 | `detector` | Detector | "RMS", "Quasi-peak", "Average" | `"RMS"` |  | analysis | always |
-| `qpRead` | Quasi-peak read as | "Mean", "Highest" | `"Mean"` |  | analysis | detector == "Quasi-peak" |
+| `qpRead` | Quasi-peak statistic | "Mean", "Highest" | `"Mean"` |  | analysis | detector == "Quasi-peak" |
 | `win` | Window | "Rectangle", "Bartlett", "Hamming", "Hann", "Blackman-Harris", "Flat top", "Kaiser 5", "Kaiser 7", "Kaiser 14", "Equiripple" | `"Hann"` |  | analysis | always |
 | `mains` | Mains frequency | 50, 60 | `60` | Hz | analysis | always |
 | `snrRef` | SNR reference level | -100 … 60 | `0.0` | dBV | analysis | always |
-| `grade` | The limit grades | "Level", "S/N against the reference" | `"Level"` |  | analysis | always |
-| `units` | Units | "dBV", "dBu", "V", "W" | `"dBV"` |  | analysis | always |
+| `grade` | Noise limit metric | "Level", "S/N against the reference" | `"Level"` |  | analysis | always |
+| `units` | Level unit | "dBV", "dBu", "V", "W" | `"dBV"` |  | analysis | always |
 | `extGain` | DUT gain (input-referred) | -100 … 100 | `0.0` | dB | analysis | always |
 | `density` | Spectral density | "Off", "On" | `"Off"` |  | view | always |
 | `rtaBase` | Octave base | "Base 10", "Base 2" | `"Base 10"` |  | analysis | always |
 | `view` | Graph | "Spectrum", "Bands", "Waveform", "Hum", "Spectrogram", "Envelope" | `"Spectrum"` |  | view | always |
 | `fscale` | Frequency scale | "Log", "Linear" | `"Log"` |  | view | always |
 | `rta` | Octave resolution | "1", "3", "6", "12" | `"3"` |  | analysis | always |
-| `panes` | Second pane | "None", "Spectrum", "Bands", "Waveform", "Hum", "Spectrogram" | `"None"` |  | view | always |
+| `panes` | Second graph pane | "None", "Spectrum", "Bands", "Waveform", "Hum", "Spectrogram" | `"None"` |  | view | always |
 | `peak` | Peak hold | "Off", "On" | `"Off"` |  | view | always |
 
 ### `tvf`
@@ -362,19 +362,19 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | Key | Label | Values | Default | Unit | Kind | Matters when |
 |---|---|---|---|---|---|---|
 | `source` | Signal source | "The analyzer", "Outside source" | `"The analyzer"` |  | run | always |
-| `steadiness` | The source holds a tone | "Digital (CD, file)", "Record", "Tape" | `"Digital (CD, file)"` |  | run | source == "Outside source" |
+| `steadiness` | External source type | "Digital (CD, file)", "Record", "Tape" | `"Digital (CD, file)"` |  | run | source == "Outside source" |
 | `listen` | Acquisition timeout | 10 … 1800 | `120.0` | s | run | source == "Outside source" |
 | `quiet` | Silence timeout | 1 … 60 | `5.0` | s | run | source == "Outside source" |
 | `silence` | Silence threshold | -120 … 40 | `-50.0` | dBV | run | source == "Outside source" |
 | `ref` | Reference frequency | 10 … 96000 | `1000.0` | Hz | analysis | source == "Outside source" |
-| `fit` | Read the tone by | "Resample", "Window" | `"Resample"` |  | analysis | source == "Outside source" |
+| `fit` | Resample to FFT bin | "Resample", "Window" | `"Resample"` |  | analysis | source == "Outside source" |
 | `fileRate` | Test file: sample rate | 44100, 48000, 96000, 192000 | `44100` | Hz | label | always |
-| `fileBits` | Test file: bits | 16, 24 | `24` |  | label | always |
+| `fileBits` | Test file: word length | 16, 24 | `24` |  | label | always |
 | `fileTone` | Test file: tone duration | 1 … 60 | `3.0` | s | label | always |
 | `fileGap` | Test file: inter-tone interval | 0 … 10 | `0.5` | s | label | always |
 | `fileLevel` | Test file: level | -60 … 0 | `-6.0` | dBFS | label | always |
 | `emph` | Generator EQ | "None", "RIAA inv" | `"None"` |  | run | source == "The analyzer" |
-| `emphTop` | The inverse curve's top | "Unlimited", "3.18 \u00b5s pole", "Flat above 20 kHz" | `"Unlimited"` |  | run | g.get("emph") == "RIAA inv" |
+| `emphTop` | Inverse RIAA high-frequency limit | "Unlimited", "3.18 \u00b5s pole", "Flat above 20 kHz" | `"Unlimited"` |  | run | g.get("emph") == "RIAA inv" |
 | `start` | Start frequency | 1 … 96000 | `20.0` | Hz | run | source == "The analyzer" |
 | `stop` | Stop frequency | 10 … 96000 | `20000.0` | Hz | run | source == "The analyzer" |
 | `pts` | Sweep points | "ISO3", "ISO", "1", "3", "6", "12", "10", "31", "PPO", "N", "Custom" | `"ISO3"` |  | run | source == "The analyzer" |
@@ -385,33 +385,33 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `spacing` | Spacing | "Log", "Linear" | `"Log"` |  | run | source == "The analyzer" |
 | `level` | Generator level | -120 … 0 | `0.0` | dBV | run | source == "The analyzer" and drive == "Generator" |
 | `drive` | Level control | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | source == "The analyzer" |
-| `outV` | Output level | 0.0001 … 100 | `1.0` | V | run | source == "The analyzer" and drive == "Output volts" |
-| `outW` | Output power | 0.00001 … 1000 | `1.0` | W | run | source == "The analyzer" and drive == "Output watts" |
+| `outV` | DUT output voltage (RMS) | 0.0001 … 100 | `1.0` | V | run | source == "The analyzer" and drive == "Output volts" |
+| `outW` | DUT output power | 0.00001 … 1000 | `1.0` | W | run | source == "The analyzer" and drive == "Output watts" |
 | `range` | Analyzer input range (dBV) | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `dwell` | Dwell time | 0.0, 0.1, 0.5, 1.0, 2.0 | `0.0` | s | run | source == "The analyzer" |
 | `regulate` | Output regulation | "Off", "On" | `"Off"` |  | run | source == "The analyzer" and drive != "Generator" and emph != "RIAA inv" |
-| `approach` | Coming up to the level limit | "Normal", "Careful" | `"Normal"` |  | run | source == "The analyzer" and drive != "Generator" |
+| `approach` | Generator level increments | "Normal", "Careful" | `"Normal"` |  | run | source == "The analyzer" and drive != "Generator" |
 | `settle` | Settling tolerance | null, 0.1, 0.05, 0.01 | `0.05` | dB | run | source == "The analyzer" |
-| `settleFloor` | Settling floor | -200 … 60 | `-100.0` | dBV | run | g.get("settle") is not None |
-| `settleOn` | If it never settles | "Keep the last", "Keep the median try" | `"Keep the last"` |  | run | g.get("settle") is not None |
-| `fft` | FFT size per step | 8192, 16384, 32768, 65536, 131072 | `32768` |  | run | always |
+| `settleFloor` | Settling tolerance floor | -200 … 60 | `-100.0` | dBV | run | g.get("settle") is not None |
+| `settleOn` | Settling timeout action | "Keep the last", "Keep the median try" | `"Keep the last"` |  | run | g.get("settle") is not None |
+| `fft` | FFT size | 8192, 16384, 32768, 65536, 131072 | `32768` |  | run | always |
 | `win` | Window | "Rectangle", "Bartlett", "Hamming", "Hann", "Blackman-Harris", "Flat top", "Kaiser 5", "Kaiser 7", "Kaiser 14", "Equiripple" | `"Hann"` |  | analysis | always |
 | `band` | Measurement bandwidth | "20-20k", "22-22k", "10-24k", "20-30k", "20-80k", "Custom" | `"20-20k"` |  | analysis | always |
 | `lo` | High-pass | 5 … 96000 | `20.0` | Hz | analysis | band == "Custom" |
 | `hi` | Low-pass | 10 … 96000 | `20000.0` | Hz | analysis | band == "Custom" |
 | `weight` | Weighting | "None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User", "CCIR-RMS" | `"None"` |  | analysis | always |
-| `weightUser` | With the user curve | "Off", "On" | `"Off"` |  | analysis | always |
+| `weightUser` | Additional user weighting | "Off", "On" | `"Off"` |  | analysis | always |
 | `floor` | Noise-floor trace | "On", "Off" | `"On"` |  | run | source == "The analyzer" |
-| `avg` | Averages per step | 1, 2, 4, 8, 16 | `1` |  | run | always |
-| `fftMode` | FFT size is | "Fixed", "Adaptive" | `"Fixed"` |  | run | source == "The analyzer" |
-| `dist` | Distortion in | "dB", "%" | `"dB"` |  | view | always |
-| `show` | Graph shows | "THD+N", "Level", "Gain", "Phase", "SNR", "Harmonics", "Even and odd", "THD, normalised", "Harmonics, normalised" | `"THD+N"` |  | view | always |
+| `avg` | Averages | 1, 2, 4, 8, 16 | `1` |  | run | always |
+| `fftMode` | FFT size mode | "Fixed", "Adaptive" | `"Fixed"` |  | run | source == "The analyzer" |
+| `dist` | Distortion unit | "dB", "%" | `"dB"` |  | view | always |
+| `show` | Graph | "THD+N", "Level", "Gain", "Phase", "SNR", "Harmonics", "Even and odd", "THD, normalised", "Harmonics, normalised" | `"THD+N"` |  | view | always |
 
 ### `tvl`
 
 | Key | Label | Values | Default | Unit | Kind | Matters when |
 |---|---|---|---|---|---|---|
-| `freq` | Frequency | 1 … 96000 | `1000.0` | Hz | run | always |
+| `freq` | Generator frequency | 1 … 96000 | `1000.0` | Hz | run | always |
 | `from` | Start generator level | -120 … 0 | `-40.0` | dBV | run | drive == "Generator" and plan != "Custom" |
 | `to` | Stop generator level | -120 … 0 | `0.0` | dBV | run | drive == "Generator" and plan != "Custom" |
 | `drive` | Level control | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | always |
@@ -420,26 +420,26 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `fromW` | Start DUT output level | 0.00001 … 1000 | `0.01` | W | run | drive == "Output watts" and plan != "Custom" |
 | `toW` | Stop DUT output level | 0.00001 … 1000 | `10.0` | W | run | drive == "Output watts" and plan != "Custom" |
 | `step` | Step size | 0.1 … 20 | `2.0` | dB | run | always |
-| `plan` | Levels | "Steps", "Custom" | `"Steps"` |  | run | always |
-| `list` | Levels | text, up to 500 characters | `"-40, -30, -20, -10, -6, -3, 0"` |  | run | plan == "Custom" |
+| `plan` | Sweep levels | "Steps", "Custom" | `"Steps"` |  | run | always |
+| `list` | Level list | text, up to 500 characters | `"-40, -30, -20, -10, -6, -3, 0"` |  | run | plan == "Custom" |
 | `nest` | Nested sweep frequencies | text, up to 500 characters | `""` |  | run | always |
-| `stopAt` | Stop when THD+N exceeds | "Off", 1, 3, 10 | `"Off"` | % | run | always |
+| `stopAt` | THD+N stop threshold | "Off", 1, 3, 10 | `"Off"` | % | run | always |
 | `range` | Analyzer input range (dBV) | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `dwell` | Dwell time | 0.0, 0.1, 0.5, 1.0, 2.0 | `0.0` | s | run | always |
 | `settle` | Settling tolerance | null, 0.1, 0.05, 0.01 | `null` | dB | run | always |
-| `settleFloor` | Settling floor | -200 … 60 | `-100.0` | dBV | run | g.get("settle") is not None |
-| `settleOn` | If it never settles | "Keep the last", "Keep the median try" | `"Keep the last"` |  | run | g.get("settle") is not None |
-| `fft` | FFT size per step | 8192, 16384, 32768, 65536, 131072 | `32768` |  | run | always |
+| `settleFloor` | Settling tolerance floor | -200 … 60 | `-100.0` | dBV | run | g.get("settle") is not None |
+| `settleOn` | Settling timeout action | "Keep the last", "Keep the median try" | `"Keep the last"` |  | run | g.get("settle") is not None |
+| `fft` | FFT size | 8192, 16384, 32768, 65536, 131072 | `32768` |  | run | always |
 | `win` | Window | "Rectangle", "Bartlett", "Hamming", "Hann", "Blackman-Harris", "Flat top", "Kaiser 5", "Kaiser 7", "Kaiser 14", "Equiripple" | `"Hann"` |  | analysis | always |
 | `band` | Measurement bandwidth | "20-20k", "22-22k", "10-24k", "20-30k", "20-80k", "Custom" | `"20-20k"` |  | analysis | always |
 | `lo` | High-pass | 5 … 96000 | `20.0` | Hz | analysis | band == "Custom" |
 | `hi` | Low-pass | 10 … 96000 | `20000.0` | Hz | analysis | band == "Custom" |
 | `weight` | Weighting | "None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User", "CCIR-RMS" | `"None"` |  | analysis | always |
-| `weightUser` | With the user curve | "Off", "On" | `"Off"` |  | analysis | always |
+| `weightUser` | Additional user weighting | "Off", "On" | `"Off"` |  | analysis | always |
 | `floor` | Noise-floor trace | "On", "Off" | `"On"` |  | run | always |
-| `avg` | Averages per step | 1, 2, 4, 8, 16 | `1` |  | run | always |
-| `show` | Graph shows | "THD+N", "Output level", "Linearity", "Noise", "Noise modulation", "Gain", "Harmonics", "Even and odd" | `"THD+N"` |  | view | always |
-| `dist` | Distortion in | "dB", "%", "dBV" | `"dB"` |  | view | always |
+| `avg` | Averages | 1, 2, 4, 8, 16 | `1` |  | run | always |
+| `show` | Graph | "THD+N", "Output level", "Linearity", "Noise", "Noise modulation", "Gain", "Harmonics", "Even and odd" | `"THD+N"` |  | view | always |
+| `dist` | Distortion unit | "dB", "%", "dBV" | `"dB"` |  | view | always |
 | `xAxis` | X-axis | "As set", "Generator level", "Output level", "Output volts", "Output watts" | `"As set"` |  | view | always |
 
 ### `imp`
@@ -448,16 +448,16 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 |---|---|---|---|---|---|---|
 | `start` | Start frequency | 1 … 96000 | `10.0` | Hz | run | always |
 | `stop` | Stop frequency | 10 … 96000 | `23000.0` | Hz | run | always |
-| `level` | Level at the jig | -120 … 0 | `-6.0` | dBV | run | always |
+| `level` | Generator level | -120 … 0 | `-6.0` | dBV | run | always |
 | `range` | Analyzer input range (dBV) | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `len` | Sweep length | 65536, 131072, 262144, 524288, 1048576 | `131072` |  | run | always |
 | `smooth` | Smoothing | "None", "48", "24", "12", "6", "3" | `"24"` |  | analysis | always |
 | `rin` | Analyzer input impedance | 100000, 200000 | `100000` | Ω | analysis | always |
 | `cin` | Shunt capacitance | 0 … 100000 | `0.0` | pF | analysis | always |
-| `re` | DC resistance, measured | 0 … 100000 | `0.0` | Ω | analysis | always |
-| `sd` | Cone area, Sd | 0 … 100000 | `0.0` | cm² | analysis | always |
+| `re` | DC resistance (Re) | 0 … 100000 | `0.0` | Ω | analysis | always |
+| `sd` | Effective cone area (Sd) | 0 … 100000 | `0.0` | cm² | analysis | always |
 | `mass` | Added mass | 0 … 10000 | `0.0` | g | run | always |
-| `view` | Show | "Impedance", "Phase", "R and X" | `"Impedance"` |  | view | always |
+| `view` | Graph | "Impedance", "Phase", "R and X" | `"Impedance"` |  | view | always |
 
 ### `xtalk`
 
@@ -469,47 +469,47 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `pts` | Sweep points | "ISO3", "ISO", "1", "3", "6" | `"ISO"` |  | run | method == "Stepped" |
 | `level` | Generator level | -120 … 0 | `0.0` | dBV | run | drive == "Generator" |
 | `drive` | Level control | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | always |
-| `outV` | Output level | 0.0001 … 100 | `1.0` | V | run | drive == "Output volts" |
-| `outW` | Output power | 0.00001 … 1000 | `1.0` | W | run | drive == "Output watts" |
+| `outV` | DUT output voltage (RMS) | 0.0001 … 100 | `1.0` | V | run | drive == "Output volts" |
+| `outW` | DUT output power | 0.00001 … 1000 | `1.0` | W | run | drive == "Output watts" |
 | `range` | Analyzer input range (dBV) | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `dwell` | Dwell time | 0.0, 0.1, 0.5, 1.0, 2.0 | `0.0` | s | run | method == "Stepped" |
-| `fft` | FFT size per step | 8192, 16384, 32768, 65536, 131072 | `32768` |  | run | method == "Stepped" |
+| `fft` | FFT size | 8192, 16384, 32768, 65536, 131072 | `32768` |  | run | method == "Stepped" |
 | `len` | Sweep length | 65536, 131072, 262144, 524288, 1048576 | `131072` |  | run | method == "Sweep" |
 
 ### `zout`
 
 | Key | Label | Values | Default | Unit | Kind | Matters when |
 |---|---|---|---|---|---|---|
-| `side` | The impedance of | "Output", "Input" | `"Output"` |  | run | always |
-| `rs` | Series resistor, each leg | 1 … 10000000 | `10000.0` | Ω | run | side == "Input" |
+| `side` | Impedance measured | "Output", "Input" | `"Output"` |  | run | always |
+| `rs` | Series resistance (per leg) | 1 … 10000000 | `10000.0` | Ω | run | side == "Input" |
 | `load2` | Second load | 0 … 1000000 | `4.0` | Ω | run | always |
-| `openOk` | Allow a pass with no load | true, false | `false` |  | run | always |
+| `openOk` | Open-circuit measurement | true, false | `false` |  | run | always |
 | `start` | Start frequency | 1 … 96000 | `20.0` | Hz | run | always |
 | `stop` | Stop frequency | 10 … 96000 | `20000.0` | Hz | run | always |
 | `pts` | Sweep points | "ISO3", "ISO", "1", "3", "6" | `"ISO"` |  | run | always |
 | `level` | Generator level | -120 … 0 | `-20.0` | dBV | run | drive == "Generator" |
 | `drive` | Level control | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | always |
-| `outV` | Output level | 0.0001 … 100 | `1.0` | V | run | drive == "Output volts" |
-| `outW` | Output power | 0.00001 … 1000 | `0.5` | W | run | drive == "Output watts" |
+| `outV` | DUT output voltage (RMS) | 0.0001 … 100 | `1.0` | V | run | drive == "Output volts" |
+| `outW` | DUT output power | 0.00001 … 1000 | `0.5` | W | run | drive == "Output watts" |
 | `range` | Analyzer input range (dBV) | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `dwell` | Dwell time | 0.0, 0.1, 0.5, 1.0, 2.0 | `0.0` | s | run | always |
-| `fft` | FFT size per step | 8192, 16384, 32768, 65536, 131072 | `16384` |  | run | always |
+| `fft` | FFT size | 8192, 16384, 32768, 65536, 131072 | `16384` |  | run | always |
 | `rin` | Analyzer input impedance | 100000, 200000 | `100000` | Ω | analysis | always |
 | `cin` | Shunt capacitance | 0 … 100000 | `0.0` | pF | analysis | always |
 | `nominal` | Nominal load impedance | 0.1 … 1000000 | `8.0` | Ω | analysis | always |
-| `dfForm` | Damping factor from | "Complex |Z|", "Scalar levels (AP)" | `"Complex |Z|"` |  | analysis | always |
-| `spk` | Response into a loudspeaker | "Off", "Simulated 8 \u03a9", "Simulated 4 \u03a9", "Imported" | `"Off"` |  | analysis | always |
-| `show` | Graph shows | "Impedance", "Damping factor", "Phase", "R and X", "Into a loudspeaker" | `"Impedance"` |  | view | always |
+| `dfForm` | Damping factor method | "Complex |Z|", "Scalar levels (AP)" | `"Complex |Z|"` |  | analysis | always |
+| `spk` | Loudspeaker load model | "Off", "Simulated 8 \u03a9", "Simulated 4 \u03a9", "Imported" | `"Off"` |  | analysis | always |
+| `show` | Graph | "Impedance", "Damping factor", "Phase", "R and X", "Into a loudspeaker" | `"Impedance"` |  | view | always |
 
 ### `wave`
 
 | Key | Label | Values | Default | Unit | Kind | Matters when |
 |---|---|---|---|---|---|---|
 | `shape` | Waveform | "Square", "Triangle" | `"Square"` |  | run | always |
-| `freq` | Frequency | 1 … 9600 | `1000.0` | Hz | run | always |
+| `freq` | Generator frequency | 1 … 9600 | `1000.0` | Hz | run | always |
 | `drive` | Level control | "Generator", "Output volts" | `"Generator"` |  | run | always |
-| `vpp` | Level at its input, peak to peak | 0.001 … 2.8284 | `1.0` | Vpp | run | drive == "Generator" |
-| `outVpp` | Output, peak to peak | 0.001 … 80 | `2.0` | Vpp | run | drive == "Output volts" |
+| `vpp` | Generator level (Vpp) | 0.001 … 2.8284 | `1.0` | Vpp | run | drive == "Generator" |
+| `outVpp` | DUT output voltage (Vpp) | 0.001 … 80 | `2.0` | Vpp | run | drive == "Output volts" |
 | `range` | Analyzer input range (dBV) | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `fft` | FFT size | 16384, 32768, 65536, 131072, 262144 | `65536` |  | run | always |
 | `avg` | Averages | 1, 2, 4, 8, 16 | `4` |  | run | always |
@@ -519,19 +519,19 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 
 | Key | Label | Values | Default | Unit | Kind | Matters when |
 |---|---|---|---|---|---|---|
-| `std` | Standard | "SMPTE", "DIN", "CCIF", "DIM30", "DIM100", "Custom", "Multitone", "NPR" | `"SMPTE"` |  | run | always |
-| `f1` | Lower tone | 10 … 96000 | `60.0` | Hz | run | std == "Custom" |
-| `f2` | Upper tone | 20 … 96000 | `7000.0` | Hz | run | std == "Custom" |
+| `std` | IMD type | "SMPTE", "DIN", "CCIF", "DIM30", "DIM100", "Custom", "Multitone", "NPR" | `"SMPTE"` |  | run | always |
+| `f1` | Lower tone frequency | 10 … 96000 | `60.0` | Hz | run | std == "Custom" |
+| `f2` | Upper tone frequency | 20 … 96000 | `7000.0` | Hz | run | std == "Custom" |
 | `ratio` | Amplitude ratio | 0.1 … 20 | `4.0` | :1 | run | std == "Custom" |
-| `kind` | Products | "Sidebands", "Difference" | `"Sidebands"` |  | run | std == "Custom" |
+| `kind` | IMD products | "Sidebands", "Difference" | `"Sidebands"` |  | run | std == "Custom" |
 | `lowTone` | SMPTE low tone | "As the standard", "Off the mains" | `"As the standard"` |  | run | std == "SMPTE" |
 | `maxOrder` | Maximum IMD order | "Standard", "RP 120 (to 400 Hz)", "4 pairs (orders 2\u20135)", 2, 3, 5, 7, 9 | `"Standard"` |  | analysis | std in ("SMPTE", "DIN", "CCIF", "Custom") |
-| `sum` | An order's products add as | "Voltages", "Powers", "AM only (RP120)" | `"Voltages"` |  | analysis | std in ("SMPTE", "DIN", "CCIF", "Custom") |
+| `sum` | IMD summation method | "Voltages", "Powers", "AM only (RP120)" | `"Voltages"` |  | analysis | std in ("SMPTE", "DIN", "CCIF", "Custom") |
 | `ccifRef` | IMD reference | "Both, RMS", "Both tones", "One tone" | `"Both, RMS"` |  | analysis | std == "CCIF" or (std == "Custom" and kind == "Difference") |
-| `mtHum` | Hum in TD+N and the noise | "Included", "Left out" | `"Included"` |  | analysis | std == "Multitone" |
+| `mtHum` | Multitone hum inclusion | "Included", "Left out" | `"Included"` |  | analysis | std == "Multitone" |
 | `mtDensity` | Tones per octave | 3, 6, 12 | `3` |  | run | std == "Multitone" |
-| `mtExtra` | Crosstalk and SNR | "On", "Off" | `"On"` |  | run | std == "Multitone" and mode == "Single" |
-| `mode` | Measure | "Single", "Sweep", "Frequency" | `"Single"` |  | run | always |
+| `mtExtra` | Multitone crosstalk and SNR | "On", "Off" | `"On"` |  | run | std == "Multitone" and mode == "Single" |
+| `mode` | Measurement mode | "Single", "Sweep", "Frequency" | `"Single"` |  | run | always |
 | `fStart` | Start frequency | 20 … 96000 | `1000.0` | Hz | run | mode == "Frequency" |
 | `fStop` | Stop frequency | 40 … 96000 | `20000.0` | Hz | run | mode == "Frequency" |
 | `fPts` | Sweep points | "ISO3", "ISO", "1", "3", "6" | `"ISO3"` |  | run | mode == "Frequency" |
@@ -546,20 +546,20 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `fromW` | Start DUT output level | 0.00001 … 1000 | `0.01` | W | run | mode == "Sweep" and drive == "Output watts" |
 | `toW` | Stop DUT output level | 0.00001 … 1000 | `10.0` | W | run | mode == "Sweep" and drive == "Output watts" |
 | `step` | Step size | 0.1 … 20 | `2.0` | dB | run | mode == "Sweep" |
-| `stopAt` | Stop when IMD exceeds | "Off", 1, 3, 10 | `"Off"` | % | run | mode == "Sweep" |
+| `stopAt` | IMD stop threshold | "Off", 1, 3, 10 | `"Off"` | % | run | mode == "Sweep" |
 | `floor` | Noise-floor trace | "On", "Off" | `"On"` |  | run | mode == "Sweep" |
 | `range` | Analyzer input range (dBV) | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `fft` | FFT size | 32768, 65536, 131072, 262144 | `65536` |  | run | always |
-| `dist` | Distortion in | "dB", "%" | `"dB"` |  | view | mode != "Single" |
+| `dist` | Distortion unit | "dB", "%" | `"dB"` |  | view | mode != "Single" |
 | `view` | Graph | "Spectrum", "Distortion against frequency" | `"Spectrum"` |  | view | std == "Multitone" and mode == "Single" |
-| `mtRef` | Distortion against frequency, against | "All the tones", "Each tone" | `"All the tones"` |  | view | std == "Multitone" and mode == "Single" |
+| `mtRef` | Multitone TD+N reference | "All the tones", "Each tone" | `"All the tones"` |  | view | std == "Multitone" and mode == "Single" |
 
 ### `maxout`
 
 | Key | Label | Values | Default | Unit | Kind | Matters when |
 |---|---|---|---|---|---|---|
-| `mode` | Measure | "One frequency", "Across frequency", "Burst" | `"One frequency"` |  | run | always |
-| `freq` | Frequency | 10 … 96000 | `1000.0` | Hz | run | mode != "Across frequency" |
+| `mode` | Measurement mode | "One frequency", "Across frequency", "Burst" | `"One frequency"` |  | run | always |
+| `freq` | Generator frequency | 10 … 96000 | `1000.0` | Hz | run | mode != "Across frequency" |
 | `start` | Start frequency | 1 … 96000 | `20.0` | Hz | run | mode == "Across frequency" |
 | `stop` | Stop frequency | 10 … 96000 | `20000.0` | Hz | run | mode == "Across frequency" |
 | `pts` | Sweep points | "ISO3", "ISO", "1", "3", "6" | `"ISO"` |  | run | mode == "Across frequency" |
@@ -568,15 +568,15 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `startLevel` | Start generator level | -80 … 0 | `-30.0` | dBV | run | always |
 | `top` | Stop generator level | -80 … 17.5 | `0.0` | dBV | run | always |
 | `range` | Analyzer input range (dBV) | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
-| `fft` | FFT size per step | 8192, 16384, 32768, 65536, 131072 | `16384` |  | run | always |
+| `fft` | FFT size | 8192, 16384, 32768, 65536, 131072 | `16384` |  | run | always |
 | `win` | Window | "Rectangle", "Bartlett", "Hamming", "Hann", "Blackman-Harris", "Flat top", "Kaiser 5", "Kaiser 7", "Kaiser 14", "Equiripple" | `"Hann"` |  | analysis | always |
 | `band` | Measurement bandwidth | "20-20k", "22-22k", "10-24k", "20-30k", "20-80k", "Custom" | `"20-20k"` |  | analysis | always |
 | `lo` | High-pass | 5 … 96000 | `20.0` | Hz | analysis | band == "Custom" |
 | `hi` | Low-pass | 10 … 96000 | `20000.0` | Hz | analysis | band == "Custom" |
 | `weight` | Weighting | "None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User", "CCIR-RMS" | `"None"` |  | analysis | always |
-| `weightUser` | With the user curve | "Off", "On" | `"Off"` |  | analysis | always |
-| `hold` | Hold each level for | 0, 1, 2, 5, 10, 30, 60 | `0` | s | run | always |
-| `confirm` | Confirm the level found | "Off", "On" | `"Off"` |  | run | always |
+| `weightUser` | Additional user weighting | "Off", "On" | `"Off"` |  | analysis | always |
+| `hold` | Dwell time | 0, 1, 2, 5, 10, 30, 60 | `0` | s | run | always |
+| `confirm` | Confirmation measurement | "Off", "On" | `"Off"` |  | run | always |
 | `view` | Graph | "Search", "Burst waveform" | `"Search"` |  | view | always |
 
 ### `cmrr`
@@ -589,7 +589,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `level` | Generator level | -120 … 0 | `-10.0` | dBV | run | always |
 | `range` | Analyzer input range (dBV) | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `dwell` | Dwell time | 0.0, 0.1, 0.5, 1.0, 2.0 | `0.0` | s | run | always |
-| `fft` | FFT size per step | 8192, 16384, 32768, 65536, 131072 | `32768` |  | run | always |
+| `fft` | FFT size | 8192, 16384, 32768, 65536, 131072 | `32768` |  | run | always |
 | `method` | Method | "Balanced source", "IEC 60268-3, 10 \u03a9 imbalance" | `"Balanced source"` |  | run | always |
 
 ### `wf`
@@ -600,8 +600,8 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `carrier` | Carrier frequency | 3150, 3000 | `3150` | Hz | run | always |
 | `duration` | Acquisition length | 7 … 120 | `30.0` | s | run | always |
 | `level` | Generator level | -60 … 0 | `-10.0` | dBV | run | source == "The analyzer" |
-| `rate` | Flutter added, at | 0.5, 1.0, 2.0, 4.0, 10.0, 20.0 | `4.0` | Hz | run | source == "The analyzer" |
-| `depth` | Flutter added, peak | 0 … 5 | `0.0` | % | run | source == "The analyzer" |
+| `rate` | Test flutter rate | 0.5, 1.0, 2.0, 4.0, 10.0, 20.0 | `4.0` | Hz | run | source == "The analyzer" |
+| `depth` | Test flutter depth (peak) | 0 … 5 | `0.0` | % | run | source == "The analyzer" |
 | `range` | Analyzer input range (dBV) | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `standard` | Weighting standard | "IEC/DIN", "NAB", "JIS", "Unweighted" | `"IEC/DIN"` |  | analysis | always |
 | `peak` | Peak detector | "2\u03c3 (95th percentile)", "2 \u00d7 standard deviation", "Highest peak", "Quasi-peak meter (IEC 60386 Method 2)" | `"2\u03c3 (95th percentile)"` |  | analysis | always |
@@ -620,8 +620,8 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 
 | Key | Label | Values | Default | Unit | Kind | Matters when |
 |---|---|---|---|---|---|---|
-| `signal` | Signal | "Tone", "Listen" | `"Tone"` |  | run | always |
-| `freq` | Frequency | 10 … 96000 | `1000.0` | Hz | run | signal == "Tone" |
+| `signal` | Generator signal | "Tone", "Listen" | `"Tone"` |  | run | always |
+| `freq` | Generator frequency | 10 … 96000 | `1000.0` | Hz | run | signal == "Tone" |
 | `level` | Generator level | -120 … 0 | `-10.0` | dBV | run | signal == "Tone" |
 | `by` | Trigger mode | "Time", "By hand" | `"Time"` |  | run | always |
 | `what` | Sweep variable | text, up to 500 characters | `""` |  | run | by == "By hand" |
@@ -634,65 +634,65 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `lo` | High-pass | 5 … 96000 | `20.0` | Hz | run | band == "Custom" |
 | `hi` | Low-pass | 10 … 96000 | `20000.0` | Hz | run | band == "Custom" |
 | `weight` | Weighting | "None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User", "CCIR-RMS" | `"None"` |  | run | always |
-| `weightUser` | With the user curve | "Off", "On" | `"Off"` |  | run | always |
-| `show` | Graph shows | "Level", "THD+N", "THD", "Frequency", "DC", "Balance" | `"Level"` |  | view | always |
+| `weightUser` | Additional user weighting | "Off", "On" | `"Off"` |  | run | always |
+| `show` | Graph | "Level", "THD+N", "THD", "Frequency", "DC", "Balance" | `"Level"` |  | view | always |
 
 ### `limits`
 
 | Key | Label | Values | Default | Unit | Kind | Matters when |
 |---|---|---|---|---|---|---|
-| `on` | Show limits | true, false | `false` |  | view | always |
-| `thd` | THD+N at most | -200 … 0 | `-100.0` | dB | view | always |
-| `fr` | Within ± | 0.001 … 20 | `0.1` | dB | view | always |
-| `noise` | Noise at most | -200 … 200 | `-110.0` | dBV | view | always |
-| `tvf` | Worst THD+N at most | -200 … 0 | `-100.0` | dB | view | always |
-| `tvl` | THD+N at most, -20 to 0 dBV | -200 … 0 | `-85.0` | dB | view | always |
-| `wave` | Square overshoot at most | 0 … 100 | `10.0` | % | view | always |
-| `imd` | IMD at most | -200 … 0 | `-50.0` | dB | view | always |
-| `xtalk` | Worst crosstalk at most | -200 … 0 | `-60.0` | dB | view | always |
-| `pop` | Pop peak at most | 0.0001 … 200 | `1.0` | V | view | always |
-| `wf` | Wow & flutter at most | 0.0001 … 10 | `0.1` | % | view | always |
+| `on` | Limit check | true, false | `false` |  | view | always |
+| `thd` | THD+N limit | -200 … 0 | `-100.0` | dB | view | always |
+| `fr` | Response tolerance (±) | 0.001 … 20 | `0.1` | dB | view | always |
+| `noise` | Noise limit | -200 … 200 | `-110.0` | dBV | view | always |
+| `tvf` | Frequency sweep THD+N limit | -200 … 0 | `-100.0` | dB | view | always |
+| `tvl` | Level sweep THD+N limit | -200 … 0 | `-85.0` | dB | view | always |
+| `wave` | Overshoot limit | 0 … 100 | `10.0` | % | view | always |
+| `imd` | IMD limit | -200 … 0 | `-50.0` | dB | view | always |
+| `xtalk` | Crosstalk limit | -200 … 0 | `-60.0` | dB | view | always |
+| `pop` | Transient peak limit | 0.0001 … 200 | `1.0` | V | view | always |
+| `wf` | Wow & flutter limit | 0.0001 … 10 | `0.1` | % | view | always |
 
 ### `gen`
 
 | Key | Label | Values | Default | Unit | Kind | Matters when |
 |---|---|---|---|---|---|---|
-| `signal` | Signal | "Sine", "Square", "Triangle", "Sawtooth", "Two tones", "White noise", "Pink noise", "Burst", "AM", "FM", "File" | `"Sine"` |  | run | always |
-| `freq` | Frequency | 1 … 96000 | `1000.0` | Hz | run | signal not in ("White noise", "Pink noise", "File") |
+| `signal` | Waveform | "Sine", "Square", "Triangle", "Sawtooth", "Two tones", "White noise", "Pink noise", "Burst", "AM", "FM", "File" | `"Sine"` |  | run | always |
+| `freq` | Generator frequency | 1 … 96000 | `1000.0` | Hz | run | signal not in ("White noise", "Pink noise", "File") |
 | `level` | Generator level (equivalent sine) | -120 … 0 | `-10.0` | dBV | run | always |
-| `f2` | Second tone | 1 … 96000 | `7000.0` | Hz | run | signal in ('Two tones',) |
-| `ratio` | First tone to second | 0.01 … 100 | `1.0` | :1 | run | signal in ('Two tones',) |
+| `f2` | Second tone frequency | 1 … 96000 | `7000.0` | Hz | run | signal in ('Two tones',) |
+| `ratio` | Amplitude ratio | 0.01 … 100 | `1.0` | :1 | run | signal in ('Two tones',) |
 | `on` | Burst length | 1 … 100000 | `10.0` |  | run | signal in ('Burst',) |
 | `period` | Burst period | 2 … 1000000 | `1000.0` | cycles | run | signal in ('Burst',) |
 | `down` | Interburst attenuation | "Silent", 10, 20, 35, 40 | `"Silent"` | dB | run | signal in ('Burst',) |
-| `timing` | Attack and release read | "Within 1 dB", "ANSI S3.22", "Time constant" | `"Within 1 dB"` |  | analysis | signal == "Burst" and down != "Silent" |
+| `timing` | Attack and release timing criterion | "Within 1 dB", "ANSI S3.22", "Time constant" | `"Within 1 dB"` |  | analysis | signal == "Burst" and down != "Silent" |
 | `modHz` | Modulation frequency | 0.1 … 20000 | `100.0` | Hz | run | signal in ('AM', 'FM') |
-| `depth` | Depth | 0 … 100 | `50.0` | % | run | signal in ('AM',) |
-| `deviation` | Deviation | 0 … 20000 | `100.0` | Hz | run | signal in ('FM',) |
+| `depth` | Amplitude modulation (AM) depth | 0 … 100 | `50.0` | % | run | signal in ('AM',) |
+| `deviation` | Frequency modulation (FM) deviation | 0 … 20000 | `100.0` | Hz | run | signal in ('FM',) |
 | `file` | File | text, up to 500 characters | `""` |  | run | signal in ('File',) |
 | `phaseR` | Interchannel phase | 0 … 360 | `0.0` | ° | run | always |
 | `polR` | Right channel | "Normal", "Inverted" | `"Normal"` |  | run | always |
 | `noiseTop` | Generator noise bandwidth | "20 kHz", "The band's top", "0.45 \u00d7 the rate" | `"20 kHz"` |  | run | signal in ('White noise', 'Pink noise') |
-| `duration` | Play for | 1 … 3600 | `5.0` | s | run | always |
+| `duration` | Generator duration | 1 … 3600 | `5.0` | s | run | always |
 | `range` | Analyzer input range (dBV) | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `fft` | FFT size | 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576 | `131072` |  | run | always |
 | `avg` | Averages | 1, 2, 4, 8, 16, 32, 64, 100 | `1` |  | run | always |
-| `avgType` | Averaging | "Power", "Synchronous", "Exponential" | `"Power"` |  | analysis | avg > 1 |
+| `avgType` | Averaging type | "Power", "Synchronous", "Exponential" | `"Power"` |  | analysis | avg > 1 |
 | `band` | Measurement bandwidth | "20-20k", "22-22k", "10-24k", "20-30k", "20-80k", "Custom" | `"20-20k"` |  | analysis | always |
 | `lo` | High-pass | 5 … 96000 | `20.0` | Hz | analysis | band == "Custom" |
 | `hi` | Low-pass | 10 … 96000 | `20000.0` | Hz | analysis | band == "Custom" |
 | `weight` | Weighting | "None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User", "CCIR-RMS" | `"None"` |  | analysis | always |
-| `weightUser` | With the user curve | "Off", "On" | `"Off"` |  | analysis | always |
+| `weightUser` | Additional user weighting | "Off", "On" | `"Off"` |  | analysis | always |
 | `win` | Window | "Rectangle", "Bartlett", "Hamming", "Hann", "Blackman-Harris", "Flat top", "Kaiser 5", "Kaiser 7", "Kaiser 14", "Equiripple" | `"Hann"` |  | analysis | always |
 | `fund` | Fundamental | "Generator", "Strongest peak", "Typed" | `"Strongest peak"` |  | analysis | always |
 | `fundHz` | Fundamental frequency | 1 … 96000 | `1000.0` | Hz | analysis | fund == "Typed" |
 | `harm` | Maximum harmonic order | "H10", "H5", "Band" | `"H10"` |  | analysis | always |
-| `hFrom` | Harmonic group, from | 2 … 20 | `2` |  | analysis | always |
-| `hTo` | Harmonic group, to | 2 … 20 | `5` |  | analysis | always |
-| `thdUnit` | THD and THD+N in | "dB", "%" | `"dB"` |  | analysis | always |
-| `units` | Units | "dBV", "dBu", "V", "dBr", "W" | `"dBV"` |  | analysis | always |
+| `hFrom` | Harmonic group minimum order | 2 … 20 | `2` |  | analysis | always |
+| `hTo` | Harmonic group maximum order | 2 … 20 | `5` |  | analysis | always |
+| `thdUnit` | Distortion unit | "dB", "%" | `"dB"` |  | analysis | always |
+| `units` | Level unit | "dBV", "dBu", "V", "dBr", "W" | `"dBV"` |  | analysis | always |
 | `dbrRef` | dBr reference | "Left level", "Typed" | `"Left level"` |  | analysis | units == "dBr" |
-| `dbrVal` | Reference | -200 … 60 | `0.0` | dBV | analysis | units == "dBr" and dbrRef == "Typed" |
+| `dbrVal` | dBr reference level | -200 … 60 | `0.0` | dBV | analysis | units == "dBr" and dbrRef == "Typed" |
 | `extGain` | DUT gain (input-referred) | -100 … 100 | `0.0` | dB | analysis | always |
 | `markers` | Harmonic markers | "On", "Off" | `"On"` |  | view | always |
 | `peak` | Peak hold | "Off", "On" | `"Off"` |  | view | always |
@@ -701,23 +701,23 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `rta` | Octave resolution | "1", "3", "6", "12" | `"3"` |  | analysis | always |
 | `rtaBase` | Octave base | "Base 10", "Base 2" | `"Base 10"` |  | analysis | always |
 | `scopeMs` | Time span | "Auto", 1, 2, 5, 10, 20, 50, 100, 200, 500 | `"Auto"` | ms | analysis | always |
-| `trig` | Trigger | "Tone", "Rising", "Falling", "Free" | `"Tone"` |  | analysis | always |
+| `trig` | Scope trigger | "Tone", "Rising", "Falling", "Free" | `"Tone"` |  | analysis | always |
 | `trigV` | Trigger level | -200 … 200 | `0.0` | V | analysis | trig in ("Rising", "Falling") |
 | `trigCh` | Trigger source | "L", "R" | `"L"` |  | analysis | trig in ("Rising", "Falling") |
-| `panes` | Second pane | "None", "Spectrum", "Bands", "Waveform", "X\u2013Y" | `"None"` |  | view | always |
-| `sgFrame` | Spectrogram frame | 256, 512, 1024, 2048, 4096, 8192 | `2048` | points | analysis | always |
+| `panes` | Second graph pane | "None", "Spectrum", "Bands", "Waveform", "X\u2013Y" | `"None"` |  | view | always |
+| `sgFrame` | Spectrogram FFT size | 256, 512, 1024, 2048, 4096, 8192 | `2048` | points | analysis | always |
 
 ### `dac`
 
 | Key | Label | Values | Default | Unit | Kind | Matters when |
 |---|---|---|---|---|---|---|
 | `source` | Signal source | "Analyzer outputs", "Audio device", "Test files" | `"Analyzer outputs"` |  | run | always |
-| `device` | Audio device | text, up to 500 characters | `""` |  | run | source == "Audio device" |
+| `device` | Playback device | text, up to 500 characters | `""` |  | run | source == "Audio device" |
 | `player` | Playback mode | "This computer", "I play them" | `"This computer"` |  | run | source == "Test files" |
 | `format` | Format | "PCM", "DSD" | `"PCM"` |  | run | source in ("Audio device", "Test files") |
-| `rate` | Sample rate | 44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000, 705600, 768000 | `48000` | Hz | run | format == "PCM" |
+| `rate` | PCM sample rate | 44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000, 705600, 768000 | `48000` | Hz | run | format == "PCM" |
 | `bits` | Word length | 16, 24 | `24` | bits | run | format == "PCM" |
-| `inputBits` | The DAC's input word length (0: not stated) | 0 … 32 | `0` | bits | run | format == "PCM" |
+| `inputBits` | DUT input word length (0: not stated) | 0 … 32 | `0` | bits | run | format == "PCM" |
 | `dsdRate` | DSD rate | 2822400, 3072000, 5644800, 6144000, 11289600, 12288000 | `2822400` | Hz | run | format == "DSD" |
 | `transport` | DSD transport | "DoP" | `"DoP"` |  | run | format == "DSD" |
 | `dsdFile` | DSD file format | "DSF", "DSDIFF" | `"DSF"` |  | run | format == "DSD" |
@@ -725,54 +725,57 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `zero` | Digital zero | "Dither alone (AES17)", "All-zero codes", "Both" | `"Both"` |  | run | format == "PCM" |
 | `profile` | DSD modulator | "Quiet", "High level" | `"Quiet"` |  | run | format == "DSD" |
 | `modDither` | Modulator dither | "As profiled", "Off" | `"As profiled"` |  | run | format == "DSD" |
-| `seed` | Seed | 0 … 2147483647 | `1` |  | run | always |
+| `seed` | Random seed | 0 … 2147483647 | `1` |  | run | always |
 | `level` | Generator level | -140 … 0 | `-1.0` | dBFS | run | always |
-| `bandEdge` | Upper band-edge | 10000 … 96000 | `20000.0` | Hz | analysis | always |
+| `bandEdge` | Upper band-edge frequency | 10000 … 96000 | `20000.0` | Hz | analysis | always |
 | `capture` | Analyzer sample rate | 192000, 384000 | `192000` | Hz | run | always |
 | `acquisitionS` | Acquisition length | 0.25 … 60 | `1.4` | s | run | always |
 | `settleS` | Settling time | 0 … 30 | `2.0` | s | run | source == "Audio device" or (source == "Test files" and format == "PCM" and player == "This computer") |
-| `checks` | Path checks | "All", "Rate, level and continuity" | `"All"` |  | run | always |
+| `checks` | Signal path checks | "All", "Rate, level and continuity" | `"All"` |  | run | always |
 | `fullScaleV` | Rated full-scale output (0: not given) | 0 … 100 | `0.0` | V | label | always |
-| `output` | Output used | "Unbalanced", "Balanced" | `"Unbalanced"` |  | label | always |
-| `control` | Its volume control | "No volume control", "Fixed (line) mode", "At maximum" | `"No volume control"` |  | label | always |
-| `emphasis` | Its de-emphasis | "Not stated", "No emphasis control", "Off, as the maker recommends", "On, as the maker recommends", "Off (supplementary)", "On (supplementary)" | `"Not stated"` |  | label | always |
-| `shows` | What it shows and how it is set (filter, mode, firmware) | text, up to 500 characters | `""` |  | label | always |
-| `shownRate` | The rate its display shows | text, up to 500 characters | `""` |  | label | always |
-| `shownFormat` | PCM or DSD, as its display shows | "Not asked", "PCM", "DSD" | `"Not asked"` |  | label | always |
-| `volume` | Its volume setting | text, up to 500 characters | `""` |  | label | always |
-| `supply` | Its power supply | text, up to 500 characters | `""` |  | label | always |
+| `output` | DUT output configuration | "Unbalanced", "Balanced" | `"Unbalanced"` |  | label | always |
+| `control` | DUT volume control | "No volume control", "Fixed (line) mode", "At maximum" | `"No volume control"` |  | label | always |
+| `emphasis` | DUT de-emphasis | "Not stated", "No emphasis control", "Off, as the maker recommends", "On, as the maker recommends", "Off (supplementary)", "On (supplementary)" | `"Not stated"` |  | label | always |
+| `shows` | DUT filter, mode and firmware | text, up to 500 characters | `""` |  | label | always |
+| `shownFilter` | DUT filter | text, up to 500 characters | `""` |  | label | always |
+| `shownMode` | DUT mode | text, up to 500 characters | `""` |  | label | always |
+| `shownFirmware` | DUT firmware | text, up to 500 characters | `""` |  | label | always |
+| `shownRate` | DUT sample rate | text, up to 500 characters | `""` |  | label | always |
+| `shownFormat` | DUT audio format | "Not asked", "PCM", "DSD" | `"Not asked"` |  | label | always |
+| `volume` | DUT volume setting | text, up to 500 characters | `""` |  | label | always |
+| `supply` | DUT power supply | text, up to 500 characters | `""` |  | label | always |
 | `mainsV` | Mains voltage (0: not known) | 0 … 300 | `0.0` | V | label | always |
-| `computer` | The computer | "Not stated", "Earthed", "On battery" | `"Not stated"` |  | label | always |
-| `warmupMin` | Warm-up (0: not stated) | 0 … 240 | `5.0` | min | label | always |
+| `computer` | Computer earthing | "Earthed", "Mains, no earth pin", "On battery", "Not stated" | `"Not stated"` |  | label | always |
+| `warmupMin` | Warm-up time (0: not stated) | 0 … 240 | `5.0` | min | label | always |
 | `temperatureC` | Room temperature (0: not stated) | 0 … 60 | `0.0` | °C | label | always |
 | `notchQ` | Notch Q | 1.2, 1.41, 3.0 | `3.0` |  | analysis | always |
-| `gateExcessNs` | Clock gate: most excess scatter | 1 … 100000 | `100.0` | ns | analysis | always |
-| `gateMarginDb` | Clock gate: margin | 0 … 40 | `10.0` | dB | analysis | always |
-| `formats` | Formats a sequence repeats over (44.1k/16, 48k/24, DSD64) | text, up to 500 characters | `""` |  | run | always |
+| `gateExcessNs` | Clock wander limit | 1 … 100000 | `100.0` | ns | analysis | always |
+| `gateMarginDb` | Clock error margin | 0 … 40 | `10.0` | dB | analysis | always |
+| `formats` | Sequence formats | text, up to 500 characters | `""` |  | run | always |
 | `view` | Graph | "Checks", "Levels", "Spectrum", "Clock" | `"Checks"` |  | view | always |
 
 ### `nmod`
 
 | Key | Label | Values | Default | Unit | Kind | Matters when |
 |---|---|---|---|---|---|---|
-| `what` | Measure | "Signal modulation (6.4.4)", "Low-level noise modulation (6.4.5)", "Both" | `"Both"` |  | run | always |
+| `what` | Test | "Signal modulation (6.4.4)", "Low-level noise modulation (6.4.5)", "Both" | `"Both"` |  | run | always |
 | `view` | Graph | "Signal modulation", "Noise modulation" | `"Signal modulation"` |  | view | always |
 
 ### `oob`
 
 | Key | Label | Values | Default | Unit | Kind | Matters when |
 |---|---|---|---|---|---|---|
-| `what` | Measure | "Out-of-band noise", "Images", "Filter response", "One high tone", "Peaks and headroom", "Impulse and step", "Compression against frequency", "All" | `"Out-of-band noise"` |  | run | always |
+| `what` | Test | "Out-of-band noise", "Images", "Filter response", "One high tone", "Peaks and headroom", "Impulse and step", "Compression against frequency", "All" | `"Out-of-band noise"` |  | run | always |
 | `view` | Graph | "Spectrum", "Images", "Filter", "Impulse", "Peaks" | `"Spectrum"` |  | view | always |
 
 ### `lowlevel`
 
 | Key | Label | Values | Default | Unit | Kind | Matters when |
 |---|---|---|---|---|---|---|
-| `what` | Measure | "Low-level tone", "Staircase", "Tone on an offset", "Idle tones", "Truncation", "All" | `"Low-level tone"` |  | run | always |
-| `offsetPlan` | Offsets | "1/2, 1/4 and 1/8 of full scale", "One offset" | `"1/2, 1/4 and 1/8 of full scale"` |  | run | what in ("Tone on an offset", "All") |
+| `what` | Test | "Low-level tone", "Staircase", "Tone on an offset", "Idle tones", "Truncation", "All" | `"Low-level tone"` |  | run | always |
+| `offsetPlan` | DC offset mode | "1/2, 1/4 and 1/8 of full scale", "One offset" | `"1/2, 1/4 and 1/8 of full scale"` |  | run | what in ("Tone on an offset", "All") |
 | `offset` | DC offset | -1 … 1 | `0.5` | of full scale | run | what in ("Tone on an offset", "All") and offsetPlan == "One offset" |
-| `toneAt` | Low-level tone at | "1 kHz", "Near 1 kHz, clear of mains and USB lines" | `"1 kHz"` |  | run | what in ("Low-level tone", "All") |
+| `toneAt` | Low-level tone frequency | "1 kHz", "Near 1 kHz, clear of mains and USB lines" | `"1 kHz"` |  | run | what in ("Low-level tone", "All") |
 | `view` | Graph | "Waveform", "Staircase", "Offsets", "Autocorrelation", "Spectrum" | `"Waveform"` |  | view | always |
 
 ### `jtest`
@@ -889,7 +892,7 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `not_a_pad` | 409 | The loop reads … dB of gain, not attenuation: is the attenuator in it? |
 | `not_a_self_test` | 409 | Only the self-test holds the reads of a recording (python -m app --smoke). |
 | `not_a_setup` | 400 | That isn't a QA403 setup (format qa403-setup). |
-| `not_available` | 409 | 384 kHz capture is greyed out for now: it isn't confirmed for the QA403 |
+| `not_available` | 409 | 384 kHz sample rate is greyed out for now: it isn't confirmed for the QA403 |
 | `not_connected` | 409 | Not connected to an analyzer: connect first (POST /api/v1/connect). |
 | `not_found` | 404 | No API endpoint …. GET /api/v1 lists them. |
 | `not_in_sequence` | 400 | … …: run it on its own |

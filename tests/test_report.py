@@ -1036,7 +1036,7 @@ def test_with_external_gain_or_other_units_the_report_gives_the_window_s_level_t
         assert any(t.startswith(noise["per"][c]["text"] + " dBu") for t in text)
     foot = " ".join(text)
     assert "Referred to the device's input" in foot
-    assert "Units dBu" in foot and "DUT gain (input-referred) 34 dB (taken off the readings referred to the device’s input" in foot
+    assert "Level unit dBu" in foot and "DUT gain (input-referred) 34 dB (taken off the readings referred to the device’s input" in foot
     rows = {r[0]: r for r in csv.reader(open(next(f for f in res["files"] if f.endswith(".csv")), encoding="utf-8")) if r}
     said = next(k for k in rows if k.startswith("Noise, "))
     assert rows[said][1] == RD.csv_text(noise["per"]["L"]["text"] + " dBu")       # (a CSV's minus the hyphen-minus)
@@ -1155,7 +1155,7 @@ def test_a_run_s_csv_names_its_band_s_edges_the_user_curve_and_an_adaptive_sweep
     assert d["band"] == "20-20k, 20 Hz to 20 kHz" and d["weighting"] == "A"
     ctl.patch_settings({"tvf": {"pts": "1", "fft": 8192, "fftMode": "Adaptive", "level": -30.0}})
     d, rows = details(ctl.wait_job(ctl.run("tvf")["id"], 300)["runIds"][-1])
-    assert d["FFT size per step"] == "adaptive, 8192 to 131072"
+    assert d["FFT size"] == "adaptive, 8192 to 131072"
     k = next(i for i, r in enumerate(rows) if r and r[0] == "step")
     assert rows[k][-1] == "FFT size" and {int(r[-1]) for r in rows[k + 1:] if r and r[0].isdigit()} == {8192, 16384, 32768, 65536, 131072}
 

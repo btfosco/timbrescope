@@ -453,7 +453,7 @@ _DAC_FALLBACK: Dict[str, Any] = {
     "transport": "DoP", "dither": "Triangular", "zero": "Both", "profile": "Quiet", "modDither": "As profiled",
     "seed": 1, "level": -1.0, "bandEdge": _T.UPPER_BAND_EDGE_HZ, "capture": _T.CAPTURE_RATE_DEFAULT,
     "acquisitionS": _T.ACQUISITION_S_DEFAULT, "checks": "All", "fullScaleV": 0.0, "output": "Unbalanced",
-    "control": "No volume control", "shows": "", "shownRate": "", "shownFormat": "Not asked", "volume": "",
+    "control": "No volume control", "shows": "", "shownFilter": "", "shownMode": "", "shownFirmware": "", "shownRate": "", "shownFormat": "Not asked", "volume": "",
     "supply": "", "mainsV": 0.0, "computer": "Not stated", "warmupMin": 5.0, "notchQ": _T.AES17_NOTCH_Q,
     "gateExcessNs": _T.GATE_EXCESS_MAX_S * 1e9, "gateMarginDb": _T.GATE_MARGIN_DB, "formats": "", "view": "Checks"}
 _GROUP_FALLBACK = {"nmod": {"what": "Both"}, "oob": {"what": "Out-of-band noise"}, "lowlevel": {"what": "Low-level tone"},
@@ -1207,7 +1207,7 @@ SWEEP_ADDED_WORDS = ("{added} played beside the points chosen: AES17 {clause} sw
 INPUT_WORD_WORDS = ("Dithered at {n} bits, the DAC's input word length ({how}), not the stream's {w}: each dithered "
                     "part was made at {n} bits and played with the stream's lowest {k} bits zero; parts with a word "
                     'length of their own, and the signals defined by their codes, keep theirs.')
-INPUT_WORD_OVER_WORDS = ("The DAC's input word length, {n} bits as stated, is over the stream's {w}: the stimulus is "
+INPUT_WORD_OVER_WORDS = ("The DUT input word length, {n} bits as stated, is over the stream's {w}: the stimulus is "
                          "dithered at the stream's {w} bits.")
 INPUT_WORD_HOW = {"stated": "as stated", "toggle": "as the 6.7.3 toggle found it in the last device check"}
 OFFSET_LOWERED_WORDS = ("The offset asked, {asked} of full scale, with the tone's peak{dith} would pass full scale: "

@@ -1,6 +1,6 @@
 {
 "analog/cmrr.json.gz|cmrr|flags": [],
-"analog/cmrr.json.gz|csv": "751c4e87ed3b053d5e6ed0c7351d1ba6964e38476d403ce89cd2d3cf0ce21f3e",
+"analog/cmrr.json.gz|csv": "b06c2031fbb394f6737885aaae8061606dd02003cb50e73d55b030b7f35a2521",
 "analog/cmrr.json.gz|imd|flags": [],
 "analog/cmrr.json.gz|noise|flags": [],
 "analog/cmrr.json.gz|numbers": {
@@ -22,7 +22,7 @@
 "analog/cmrr_empty.json.gz|tvl|flags": [],
 "analog/cmrr_empty.json.gz|xtalk|flags": [],
 "analog/cmrr_iec.json.gz|cmrr|flags": [],
-"analog/cmrr_iec.json.gz|csv": "a7e070a4c5427435dc92d6d44573cb10bb52608bb82d7872ad7f556e70b5908a",
+"analog/cmrr_iec.json.gz|csv": "16d5438ff4a9cf1c4d921d4778d59c6d0ba2cdc8e6a526ddc6b19955da541ced",
 "analog/cmrr_iec.json.gz|imd|flags": [],
 "analog/cmrr_iec.json.gz|noise|flags": [],
 "analog/cmrr_iec.json.gz|numbers": {
@@ -34,7 +34,7 @@
 "analog/cmrr_iec.json.gz|tvl|flags": [],
 "analog/cmrr_iec.json.gz|xtalk|flags": [],
 "analog/cmrr_loop.json.gz|cmrr|flags": [],
-"analog/cmrr_loop.json.gz|csv": "b5187b102144c03a6a3235cd7d9e14c96279f42c349f7a6531466dfca6271bed",
+"analog/cmrr_loop.json.gz|csv": "39e1aefe76379173de60fd87a21684c763555e4d7e5dcad5c36795d67b09d6a3",
 "analog/cmrr_loop.json.gz|imd|flags": [],
 "analog/cmrr_loop.json.gz|noise|flags": [],
 "analog/cmrr_loop.json.gz|numbers": {
@@ -46,7 +46,7 @@
 "analog/cmrr_loop.json.gz|tvl|flags": [],
 "analog/cmrr_loop.json.gz|xtalk|flags": [],
 "analog/cmrr_low.json.gz|cmrr|flags": [],
-"analog/cmrr_low.json.gz|csv": "980c1c56b40336d3497b57047527b0bfda206f338516df9a319b892517d5798c",
+"analog/cmrr_low.json.gz|csv": "ee3d679e4aa7ad156e834a68374f7c8b9a0d843167ddccca6aed09cf4f91be71",
 "analog/cmrr_low.json.gz|imd|flags": [],
 "analog/cmrr_low.json.gz|noise|flags": [],
 "analog/cmrr_low.json.gz|numbers": {
@@ -58,7 +58,7 @@
 "analog/cmrr_low.json.gz|tvl|flags": [],
 "analog/cmrr_low.json.gz|xtalk|flags": [],
 "analog/cmrr_lower.json.gz|cmrr|flags": [],
-"analog/cmrr_lower.json.gz|csv": "74819628f5a5e802f87f42747fccd53dbc50b7bad54e1c1cfb5593ffcb13bd0d",
+"analog/cmrr_lower.json.gz|csv": "e2d540334e42f587dae762f18ce1e6ed26e2045fb24f790c180295173cee22cd",
 "analog/cmrr_lower.json.gz|imd|flags": [],
 "analog/cmrr_lower.json.gz|noise|flags": [],
 "analog/cmrr_lower.json.gz|numbers": {
@@ -70,7 +70,7 @@
 "analog/cmrr_lower.json.gz|tvl|flags": [],
 "analog/cmrr_lower.json.gz|xtalk|flags": [],
 "analog/cmrr_one.json.gz|cmrr|flags": [],
-"analog/cmrr_one.json.gz|csv": "d3af20f87ec70e3017ac67630f128196eff00f8982dabf12eee26f37bf5afade",
+"analog/cmrr_one.json.gz|csv": "4854f4f828b9dabd6449590c95c5be7900dc31df5efbee0891d2d4b30db0729c",
 "analog/cmrr_one.json.gz|imd|flags": [],
 "analog/cmrr_one.json.gz|noise|flags": [],
 "analog/cmrr_one.json.gz|numbers": {
@@ -269,7 +269,7 @@
 "analog/imp_mass.json.gz|tvf|flags": [],
 "analog/imp_mass.json.gz|tvl|flags": [],
 "analog/imp_mass.json.gz|xtalk|flags": [],
-"analog/zout.json.gz|csv": "b5c1af3577b121824a72aa1d4aad96fcead6e046b934bc7453b7551e7ebd4f29",
+"analog/zout.json.gz|csv": "4edcf94edb323edb0980013bf4b4fc0854881a8e55b2b07642a867e34e987cbc",
 "analog/zout.json.gz|imd|flags": [],
 "analog/zout.json.gz|noise|flags": [],
 "analog/zout.json.gz|numbers": {
@@ -291,7 +291,7 @@
 "analog/zout_empty.json.gz|tvl|flags": [],
 "analog/zout_empty.json.gz|xtalk|flags": [],
 "analog/zout_empty.json.gz|zout|flags": [],
-"analog/zout_input.json.gz|csv": "d7d9c718033234e7ecef86dba47d4b70bc03ca842e80c50660af5fb18ec8b898",
+"analog/zout_input.json.gz|csv": "51ad8763b7301027d9d70d246e0a07c64cb846db1acc9822172cd1c77b2bae8e",
 "analog/zout_input.json.gz|imd|flags": [],
 "analog/zout_input.json.gz|noise|flags": [],
 "analog/zout_input.json.gz|numbers": {
@@ -303,7 +303,7 @@
 "analog/zout_input.json.gz|tvl|flags": [],
 "analog/zout_input.json.gz|xtalk|flags": [],
 "analog/zout_input.json.gz|zout|flags": [],
-"analog/zout_noload.json.gz|csv": "9a71ecddc11b2703dcdcf5af76936df6b740b8f1708d8bfaff3594ebcf758c36",
+"analog/zout_noload.json.gz|csv": "d84a8367143df8857908c07d40d8d6f252c5bc96c484f6e0f1ee770e63b81dac",
 "analog/zout_noload.json.gz|imd|flags": [],
 "analog/zout_noload.json.gz|noise|flags": [],
 "analog/zout_noload.json.gz|numbers": {
@@ -315,7 +315,7 @@
 "analog/zout_noload.json.gz|tvl|flags": [],
 "analog/zout_noload.json.gz|xtalk|flags": [],
 "analog/zout_noload.json.gz|zout|flags": [],
-"analog/zout_one.json.gz|csv": "4185acd2225f4d6a73d6b0fe772a4093bb51db70a811ba3f4fa8415d9591c8a6",
+"analog/zout_one.json.gz|csv": "d46c9cb8f3a0a8da47b6be3a55a482522947d9f9740983cf7a113cb771f513d8",
 "analog/zout_one.json.gz|imd|flags": [],
 "analog/zout_one.json.gz|noise|flags": [],
 "analog/zout_one.json.gz|numbers": {
@@ -327,7 +327,7 @@
 "analog/zout_one.json.gz|tvl|flags": [],
 "analog/zout_one.json.gz|xtalk|flags": [],
 "analog/zout_one.json.gz|zout|flags": [],
-"analog/zout_spk.json.gz|csv": "64da2e253b2e83de4d56bad152e8c86b32fc6c4f22b79b38b0d33156de2b7ed0",
+"analog/zout_spk.json.gz|csv": "57702701c06bf943835832591a2842825ae9986cccafcb68c315d358b908020c",
 "analog/zout_spk.json.gz|imd|flags": [],
 "analog/zout_spk.json.gz|noise|flags": [],
 "analog/zout_spk.json.gz|numbers": {
@@ -497,7 +497,7 @@
 "present/analog2_an_gen_twotone.json.gz|tvf|flags": [],
 "present/analog2_an_gen_twotone.json.gz|tvl|flags": [],
 "present/analog2_an_gen_twotone.json.gz|xtalk|flags": [],
-"present/analog2_an_maxout_across.json.gz|csv": "36efd21f485dee7905bbb5cc119429b904a58bc04df8c20646177b889e5cbfb3",
+"present/analog2_an_maxout_across.json.gz|csv": "45d110ede408332b1479649ac334f02568800d58545eaea0e9ed37d6997f6759",
 "present/analog2_an_maxout_across.json.gz|imd|flags": [
 {
 "code": "check",
@@ -557,7 +557,7 @@
 "text": "10023.7 Hz, 20000 Hz were left out: the second harmonic lies beyond the reach of THD+N (20000 Hz), so distortion there can't be seen. 96 or 192 kHz with the 20-30k or 20-80k band reaches it."
 }
 ],
-"present/analog2_an_maxout_burst.json.gz|csv": "11483907353d0ad300cef53cb67d71294d7148688462f57d6bee88a6054d130e",
+"present/analog2_an_maxout_burst.json.gz|csv": "ad689a33460f4fac0c043a4809c9758c885331b4af54b36ebcf6236caf1a455a",
 "present/analog2_an_maxout_burst.json.gz|imd|flags": [],
 "present/analog2_an_maxout_burst.json.gz|maxout|flags": [],
 "present/analog2_an_maxout_burst.json.gz|noise|flags": [],
@@ -569,7 +569,7 @@
 "present/analog2_an_maxout_burst.json.gz|tvf|flags": [],
 "present/analog2_an_maxout_burst.json.gz|tvl|flags": [],
 "present/analog2_an_maxout_burst.json.gz|xtalk|flags": [],
-"present/analog2_an_maxout_clip.json.gz|csv": "7e64c15dcca9f5a0533265b66770d810bc04cb10ceb8638d2bd1acd5e66cbdf6",
+"present/analog2_an_maxout_clip.json.gz|csv": "9647df962c8c44bf50efdac327b91d93878bf3e3f87f7f4bcceff4dc4a61e6a6",
 "present/analog2_an_maxout_clip.json.gz|imd|flags": [
 {
 "code": "clipped",
@@ -709,7 +709,7 @@
 "text": "The input clipped: choose a higher input range."
 }
 ],
-"present/analog2_an_maxout_left.json.gz|csv": "38ab4638754d07fee041e3e06194fc5721f1840f6e8c7042079e67b0a6c06d9c",
+"present/analog2_an_maxout_left.json.gz|csv": "286e4f21dc8390b05975db0c2fd116bff17aeb6c33ee80c1e9cfd71d36d34e5a",
 "present/analog2_an_maxout_left.json.gz|imd|flags": [],
 "present/analog2_an_maxout_left.json.gz|maxout|flags": [],
 "present/analog2_an_maxout_left.json.gz|noise|flags": [],
@@ -721,7 +721,7 @@
 "present/analog2_an_maxout_left.json.gz|tvf|flags": [],
 "present/analog2_an_maxout_left.json.gz|tvl|flags": [],
 "present/analog2_an_maxout_left.json.gz|xtalk|flags": [],
-"present/analog2_an_maxout_one.json.gz|csv": "a19adb0b98c15fbfe2f2f60eb54ee52f30eb23de4ee68eeed3999a3db337cb5e",
+"present/analog2_an_maxout_one.json.gz|csv": "933628e6a8d2f33f6fe730e5210cd40b70d0601eadb404c5e06a56493483eff1",
 "present/analog2_an_maxout_one.json.gz|imd|flags": [],
 "present/analog2_an_maxout_one.json.gz|maxout|flags": [],
 "present/analog2_an_maxout_one.json.gz|noise|flags": [],
@@ -733,7 +733,7 @@
 "present/analog2_an_maxout_one.json.gz|tvf|flags": [],
 "present/analog2_an_maxout_one.json.gz|tvl|flags": [],
 "present/analog2_an_maxout_one.json.gz|xtalk|flags": [],
-"present/analog2_an_maxout_short.json.gz|csv": "9d7a6748147bfef21dee681ef36b9fe6ad76d0b43e06dde9cc66093ed914ba74",
+"present/analog2_an_maxout_short.json.gz|csv": "83649f5ac3599ca83f7991916617c45f5377d8871e82d001f3730cb3a0815078",
 "present/analog2_an_maxout_short.json.gz|imd|flags": [],
 "present/analog2_an_maxout_short.json.gz|maxout|flags": [],
 "present/analog2_an_maxout_short.json.gz|noise|flags": [],
@@ -1381,7 +1381,7 @@
 "present/analog2_ao_gen_old.json.gz|tvf|flags": [],
 "present/analog2_ao_gen_old.json.gz|tvl|flags": [],
 "present/analog2_ao_gen_old.json.gz|xtalk|flags": [],
-"present/analog2_ao_maxout_old.json.gz|csv": "a2de21e2ad0be980d01728bbceaddc440722d3605531fe9712949d4331b40dd4",
+"present/analog2_ao_maxout_old.json.gz|csv": "50b554e51cb17062309ae2175140dfb86c60ba292a97e373248b9080e012a6d4",
 "present/analog2_ao_maxout_old.json.gz|imd|flags": [],
 "present/analog2_ao_maxout_old.json.gz|maxout|flags": [],
 "present/analog2_ao_maxout_old.json.gz|noise|flags": [],
@@ -1423,7 +1423,7 @@
 "present/analog2_ao_wf_old.json.gz|tvl|flags": [],
 "present/analog2_ao_wf_old.json.gz|wf|flags": [],
 "present/analog2_ao_wf_old.json.gz|xtalk|flags": [],
-"present/analog2_ax_maxout_noload.json.gz|csv": "a8ff6dd6ee51a3d73efef97d7ff0345896e9d3adb123fb403afffacbed114d86",
+"present/analog2_ax_maxout_noload.json.gz|csv": "152b963ae771728da3806872b262c556528f15cee459e7bbdbd5dadd65b95e45",
 "present/analog2_ax_maxout_noload.json.gz|imd|flags": [],
 "present/analog2_ax_maxout_noload.json.gz|maxout|flags": [],
 "present/analog2_ax_maxout_noload.json.gz|noise|flags": [],
@@ -1503,7 +1503,7 @@
 "text": "Nothing stood out of the noise: was the device switched while the app listened? A small pop may need a more sensitive input range."
 }
 ],
-"present/analog2_ay_maxout_short.json.gz|csv": "7ebfd67b56e6fc8a2ceb57149121d73bb3521faaf6537bd33f400fd2b6cb8d28",
+"present/analog2_ay_maxout_short.json.gz|csv": "12bc9fcbd1991376e9ffd1e8c14082f1c367244ff65731657f5ea9930366c75c",
 "present/analog2_ay_maxout_short.json.gz|imd|flags": [
 {
 "code": "check",
@@ -1603,7 +1603,7 @@
 "text": "IN R didn't reach 1 % THD+N: the At most you set, -10.0 dBV (THD+N 0.11 % at the highest level)."
 }
 ],
-"present/analog2_ay_maxout_thd.json.gz|csv": "cb0976e809314641271a281ce137712443a3200ce409b2f8e6b4ad83ab2c4249",
+"present/analog2_ay_maxout_thd.json.gz|csv": "a007392281fa4c416819c2e439cdc57707037f2c1c3307dae85df03a4ca907bf",
 "present/analog2_ay_maxout_thd.json.gz|imd|flags": [],
 "present/analog2_ay_maxout_thd.json.gz|maxout|flags": [],
 "present/analog2_ay_maxout_thd.json.gz|noise|flags": [],
@@ -3443,7 +3443,7 @@
 "present/pages_dc_imd.json.gz|tvf|flags": [],
 "present/pages_dc_imd.json.gz|tvl|flags": [],
 "present/pages_dc_imd.json.gz|xtalk|flags": [],
-"present/pages_dc_jtest.json.gz|csv": "22eb38fc57b5d7ee6d41d75e8f5c8059e09286c777ea08977e8ca30625c65f4d",
+"present/pages_dc_jtest.json.gz|csv": "28bd87159824960b5324eb1adf0f473b4122dddea57df917ffb1585d19a17348",
 "present/pages_dc_jtest.json.gz|imd|flags": [],
 "present/pages_dc_jtest.json.gz|jtest|flags": [
 {
@@ -3468,7 +3468,7 @@
 "present/pages_dc_jtest.json.gz|tvf|flags": [],
 "present/pages_dc_jtest.json.gz|tvl|flags": [],
 "present/pages_dc_jtest.json.gz|xtalk|flags": [],
-"present/pages_dc_jtest_44k.json.gz|csv": "3b1efdb5d025cb90875902dbdf7a186f9beacf34fbd85b8e470f193842c74bcd",
+"present/pages_dc_jtest_44k.json.gz|csv": "7fdfd161927e9999c1de80cc424bf72ea176fdb0dac63a5eb355aea938475b31",
 "present/pages_dc_jtest_44k.json.gz|imd|flags": [],
 "present/pages_dc_jtest_44k.json.gz|jtest|flags": [
 {
@@ -3700,7 +3700,7 @@
 "present/pages_dc_noise.json.gz|tvf|flags": [],
 "present/pages_dc_noise.json.gz|tvl|flags": [],
 "present/pages_dc_noise.json.gz|xtalk|flags": [],
-"present/pages_dc_oob.json.gz|csv": "41de72dea7d9e8e667c32db84ac3f996d984563b25da1eff2b0da8a2a2d35b44",
+"present/pages_dc_oob.json.gz|csv": "787e8cd0f7b6801691625843f0db0844bbcecddce7a85231fc9c9e9e952cf195",
 "present/pages_dc_oob.json.gz|imd|flags": [],
 "present/pages_dc_oob.json.gz|noise|flags": [],
 "present/pages_dc_oob.json.gz|numbers": {
@@ -3733,7 +3733,7 @@
 "present/pages_dc_oob.json.gz|tvf|flags": [],
 "present/pages_dc_oob.json.gz|tvl|flags": [],
 "present/pages_dc_oob.json.gz|xtalk|flags": [],
-"present/pages_dc_oob_192k.json.gz|csv": "92b2cdb6c869a30737aaf2a8e00f60160a52838c03a02694fd3af6c5f44427cb",
+"present/pages_dc_oob_192k.json.gz|csv": "e2d4822f694af8333f2a6a0b026af5b620edfe42adebe9809cfb97df5fae7871",
 "present/pages_dc_oob_192k.json.gz|imd|flags": [],
 "present/pages_dc_oob_192k.json.gz|noise|flags": [],
 "present/pages_dc_oob_192k.json.gz|numbers": {
@@ -3766,7 +3766,7 @@
 "present/pages_dc_oob_192k.json.gz|tvf|flags": [],
 "present/pages_dc_oob_192k.json.gz|tvl|flags": [],
 "present/pages_dc_oob_192k.json.gz|xtalk|flags": [],
-"present/pages_dc_oob_44k.json.gz|csv": "cd31e628272d9aa90e449f1fcff798f4ab810a7d268d186865e05a2ef61cd521",
+"present/pages_dc_oob_44k.json.gz|csv": "5d78411d22d1285c4c9d99637710dc23a7f1faca4fd279a2ea220d27fbc7dfe6",
 "present/pages_dc_oob_44k.json.gz|imd|flags": [],
 "present/pages_dc_oob_44k.json.gz|noise|flags": [],
 "present/pages_dc_oob_44k.json.gz|numbers": {
@@ -3799,7 +3799,7 @@
 "present/pages_dc_oob_44k.json.gz|tvf|flags": [],
 "present/pages_dc_oob_44k.json.gz|tvl|flags": [],
 "present/pages_dc_oob_44k.json.gz|xtalk|flags": [],
-"present/pages_dc_oob_dsd.json.gz|csv": "078f552db09090f436c7dcfd564f3a9ef391643d4b1bfbc7766c4d01376eaccc",
+"present/pages_dc_oob_dsd.json.gz|csv": "45a5a7af93c17fcf018d3411a58706bdff7480833500a57709f8aa4d0b6f1279",
 "present/pages_dc_oob_dsd.json.gz|imd|flags": [],
 "present/pages_dc_oob_dsd.json.gz|noise|flags": [],
 "present/pages_dc_oob_dsd.json.gz|numbers": {
@@ -3976,7 +3976,7 @@
 "present/pages_dx_imd.json.gz|tvf|flags": [],
 "present/pages_dx_imd.json.gz|tvl|flags": [],
 "present/pages_dx_imd.json.gz|xtalk|flags": [],
-"present/pages_dx_jtest_drop.json.gz|csv": "05a54a4704ec09becbaa31216a87218725514470146bcef77b3910dfe5fff151",
+"present/pages_dx_jtest_drop.json.gz|csv": "f4bb8d4e9b9a790d504a095a20a84f2754dcfe6d7ddcc563d84216c82f44d0bd",
 "present/pages_dx_jtest_drop.json.gz|imd|flags": [],
 "present/pages_dx_jtest_drop.json.gz|jtest|flags": [
 {
@@ -4001,7 +4001,7 @@
 "present/pages_dx_jtest_drop.json.gz|tvf|flags": [],
 "present/pages_dx_jtest_drop.json.gz|tvl|flags": [],
 "present/pages_dx_jtest_drop.json.gz|xtalk|flags": [],
-"present/pages_dx_jtest_drop2.json.gz|csv": "06dbba8ab30ab12617526b564634125792d604b1729ef277a7f407067fad4f32",
+"present/pages_dx_jtest_drop2.json.gz|csv": "0155c06cf714f914753e63f37f3db5c68253519c4eae3829796e791764492375",
 "present/pages_dx_jtest_drop2.json.gz|imd|flags": [],
 "present/pages_dx_jtest_drop2.json.gz|jtest|flags": [
 {
@@ -4026,7 +4026,7 @@
 "present/pages_dx_jtest_drop2.json.gz|tvf|flags": [],
 "present/pages_dx_jtest_drop2.json.gz|tvl|flags": [],
 "present/pages_dx_jtest_drop2.json.gz|xtalk|flags": [],
-"present/pages_dx_jtest_nochar.json.gz|csv": "f19dee894907ecaa212511eb8fa1a365182655e3d7e126ac1aba2571269d188f",
+"present/pages_dx_jtest_nochar.json.gz|csv": "ba24fe9a74d2ab41ca10bff45271f3abe1eed3f71248cc11ad014f3604b6e7e9",
 "present/pages_dx_jtest_nochar.json.gz|imd|flags": [],
 "present/pages_dx_jtest_nochar.json.gz|jtest|flags": [
 {
@@ -4325,7 +4325,7 @@
 "text": "2 readings not judged"
 }
 ],
-"present/pages_dx_oob_drop.json.gz|csv": "6de786de4872ffe5b0048b5d337e10bcb3c8b02c9f3b846a8f7677e32bc64878",
+"present/pages_dx_oob_drop.json.gz|csv": "c049390dc13d1502864cdc57b273cad793e6a60c6e7e6e161a190728e3ff886b",
 "present/pages_dx_oob_drop.json.gz|imd|flags": [
 {
 "code": "check",
@@ -4394,7 +4394,7 @@
 "text": "A dropout at −20 dBFS"
 }
 ],
-"present/pages_dx_oob_nochar.json.gz|csv": "3dc6e066e20099fa0e1c42f5097270520cb6608938e9d40917a13a4ddb0641e3",
+"present/pages_dx_oob_nochar.json.gz|csv": "daf7079076b8b6d42f045f8efb9a007f0c09efdeab3e9aabadf92f19f566bdaa",
 "present/pages_dx_oob_nochar.json.gz|imd|flags": [],
 "present/pages_dx_oob_nochar.json.gz|noise|flags": [],
 "present/pages_dx_oob_nochar.json.gz|numbers": {
@@ -4484,7 +4484,7 @@
 "text": "A dropout at −6 dBFS"
 }
 ],
-"present/sweep_ac_tvf.json.gz|csv": "316449fd8a5024836e5fd05ba2ec022aad4536f992d911b40825c6e839909f19",
+"present/sweep_ac_tvf.json.gz|csv": "dcde171d11b4f4250d6a693316f29c212b5566990ff94773504a0ee8a0165a31",
 "present/sweep_ac_tvf.json.gz|imd|flags": [],
 "present/sweep_ac_tvf.json.gz|noise|flags": [],
 "present/sweep_ac_tvf.json.gz|numbers": {
@@ -4495,7 +4495,7 @@
 "present/sweep_ac_tvf.json.gz|tvf|flags": [],
 "present/sweep_ac_tvf.json.gz|tvl|flags": [],
 "present/sweep_ac_tvf.json.gz|xtalk|flags": [],
-"present/sweep_ac_tvl.json.gz|csv": "dedbdede63f22e9a40af5ee1734996f04d397871dabceb8072348c767e09e20c",
+"present/sweep_ac_tvl.json.gz|csv": "ae9eb630a351533b090827390dc0b7c657868358da8684d124f29cd71059b6cf",
 "present/sweep_ac_tvl.json.gz|imd|flags": [],
 "present/sweep_ac_tvl.json.gz|noise|flags": [],
 "present/sweep_ac_tvl.json.gz|numbers": {
@@ -4506,7 +4506,7 @@
 "present/sweep_ac_tvl.json.gz|tvf|flags": [],
 "present/sweep_ac_tvl.json.gz|tvl|flags": [],
 "present/sweep_ac_tvl.json.gz|xtalk|flags": [],
-"present/sweep_ac_xtalk.json.gz|csv": "db949ffbd18495f85d5151b39601e21f77e8dbd02fbb5ed300f9003e02a54ea6",
+"present/sweep_ac_xtalk.json.gz|csv": "65ddc535179a5b392d871180979dc558881dd9755fdf99694a0b5af0b5c8b991",
 "present/sweep_ac_xtalk.json.gz|imd|flags": [],
 "present/sweep_ac_xtalk.json.gz|noise|flags": [],
 "present/sweep_ac_xtalk.json.gz|numbers": {
@@ -4517,7 +4517,7 @@
 "present/sweep_ac_xtalk.json.gz|tvf|flags": [],
 "present/sweep_ac_xtalk.json.gz|tvl|flags": [],
 "present/sweep_ac_xtalk.json.gz|xtalk|flags": [],
-"present/sweep_aw_tvf.json.gz|csv": "8a6777cd265887ff894c8804e6967669e41e629133bfb6b42c82a81402f86355",
+"present/sweep_aw_tvf.json.gz|csv": "11e32a01002edde9e5679f96cfd379672e21c0406d86fab94c94c4128343ed19",
 "present/sweep_aw_tvf.json.gz|imd|flags": [
 {
 "code": "check",
@@ -4675,7 +4675,7 @@
 "text": "Hum was read where the tone's harmonics fall on the mains' multiples (H2 and H6 at 29.3 Hz; H4 at 41 Hz; H2 at 82 Hz): THD there reads it as distortion, so THD corrected for the response (each step's and the worst) leaves those harmonics out; THD (the THD+N and THD view) counts them, as measured."
 }
 ],
-"present/sweep_aw_tvl.json.gz|csv": "508794167b78cd8181acf1ff7494b3333ae741b7904a73a5519aa60e08a02c93",
+"present/sweep_aw_tvl.json.gz|csv": "b6961168ef2e33e08500d38eb8ad6efed06b636eda6e86cb9e37131092be6bcc",
 "present/sweep_aw_tvl.json.gz|imd|flags": [
 {
 "code": "check",
@@ -4763,7 +4763,7 @@
 "text": "The input range changed over the sweep (+0, +6, +12, +18, +24 dBV): the analyzer's own noise floor moves with it, about 6 dB a range, and that reads as noise modulation, so the Noise modulation view's figure may be the range change, not the device, and is not judged. For that view, set Input range to the one the loudest step needs, for every step."
 }
 ],
-"present/sweep_aw_xtalk.json.gz|csv": "31242bb6a7b552a678438b059b3b8397f940df367d95bce43063bcf387cf77c5",
+"present/sweep_aw_xtalk.json.gz|csv": "20534f26fe8e8b45d0b3ab2bafe8d957882765b6ac86a64a19afe27ba3bb5941",
 "present/sweep_aw_xtalk.json.gz|imd|flags": [],
 "present/sweep_aw_xtalk.json.gz|noise|flags": [],
 "present/sweep_aw_xtalk.json.gz|numbers": {
@@ -4928,7 +4928,7 @@
 "text": "A dropout at 997 Hz, L driven, −20 dBFS"
 }
 ],
-"present/sweep_old_tvf.json.gz|csv": "530a3fa6effaa6f501c3192a7e8f63e3305afaad2fd58fabd804b4306e60a88b",
+"present/sweep_old_tvf.json.gz|csv": "8ea1be9b4e57543a142dedae3b62b337f6ff21f07f91a951d72c5c9af09e91ab",
 "present/sweep_old_tvf.json.gz|imd|flags": [],
 "present/sweep_old_tvf.json.gz|noise|flags": [],
 "present/sweep_old_tvf.json.gz|numbers": {
@@ -4939,7 +4939,7 @@
 "present/sweep_old_tvf.json.gz|tvf|flags": [],
 "present/sweep_old_tvf.json.gz|tvl|flags": [],
 "present/sweep_old_tvf.json.gz|xtalk|flags": [],
-"present/sweep_old_tvl.json.gz|csv": "a7de2d8843692f1fbd85a728e3545a820797064fd006056bcadcf3cc806f319a",
+"present/sweep_old_tvl.json.gz|csv": "bfae660b1d2116cfc2e73353ae2bea6735bf9799d126148a29fbc22e2557e3d8",
 "present/sweep_old_tvl.json.gz|imd|flags": [],
 "present/sweep_old_tvl.json.gz|noise|flags": [],
 "present/sweep_old_tvl.json.gz|numbers": {
@@ -4950,7 +4950,7 @@
 "present/sweep_old_tvl.json.gz|tvf|flags": [],
 "present/sweep_old_tvl.json.gz|tvl|flags": [],
 "present/sweep_old_tvl.json.gz|xtalk|flags": [],
-"present/sweep_old_xtalk.json.gz|csv": "0b98459881f99195f4dd62a80f8f45137f282b918b35296fa9c39db6ffa84dcc",
+"present/sweep_old_xtalk.json.gz|csv": "d737c9a6f8bf9f45bcee17d0ac5320b2704d5e5431f94c411f70571a12340251",
 "present/sweep_old_xtalk.json.gz|imd|flags": [],
 "present/sweep_old_xtalk.json.gz|noise|flags": [],
 "present/sweep_old_xtalk.json.gz|numbers": {
@@ -5513,7 +5513,7 @@
 }
 ],
 "present/words_wa_cmrr.json.gz|cmrr|flags": [],
-"present/words_wa_cmrr.json.gz|csv": "97858b18b85d177aed8509b8c30286219895529ba20412ffb590342bf075d37a",
+"present/words_wa_cmrr.json.gz|csv": "da2a222434f196bb20e92ec25d32f8c69a0c3b98a725aa2352982ad314c9d19f",
 "present/words_wa_cmrr.json.gz|imd|flags": [],
 "present/words_wa_cmrr.json.gz|noise|flags": [],
 "present/words_wa_cmrr.json.gz|numbers": {
@@ -5708,7 +5708,7 @@
 "text": "The part reads 0.202 mΩ to 179 mΩ, far from the 1 kΩ resistor in places: there the reading is less precise. A resistor nearer the impedances of interest reads them better."
 }
 ],
-"present/words_wa_maxout.json.gz|csv": "bb815a832fb9b7dda142129076e125fa1bfdf5a74a9981673d66de36eb6464e3",
+"present/words_wa_maxout.json.gz|csv": "0cfa87affa3d334f6615c000ee5a09745578a89f9295cf933066790eaf811dfd",
 "present/words_wa_maxout.json.gz|imd|flags": [],
 "present/words_wa_maxout.json.gz|maxout|flags": [],
 "present/words_wa_maxout.json.gz|noise|flags": [],
@@ -5803,7 +5803,7 @@
 "present/words_wa_trend.json.gz|tvf|flags": [],
 "present/words_wa_trend.json.gz|tvl|flags": [],
 "present/words_wa_trend.json.gz|xtalk|flags": [],
-"present/words_wa_tvf.json.gz|csv": "c3a2f6eb39b33db2b667e94e0ba1b2f74edb884cffa785a0a2136fe8fb7e2b5a",
+"present/words_wa_tvf.json.gz|csv": "729023c962fc38d36449f8ba91f18f9e15a6f8ab293399ee79cb415b2e70d224",
 "present/words_wa_tvf.json.gz|imd|flags": [
 {
 "code": "check",
@@ -5961,7 +5961,7 @@
 "text": "Hum was read where the tone's harmonics fall on the mains' multiples (H2 and H6 at 29.3 Hz; H4 at 41 Hz; H2 at 82 Hz): THD there reads it as distortion, so THD corrected for the response (each step's and the worst) leaves those harmonics out; THD (the THD+N and THD view) counts them, as measured."
 }
 ],
-"present/words_wa_tvl.json.gz|csv": "e33b8582077c9ac391c91ed06eec07f9fbd92a1801f5bacfc10d76e4882cd335",
+"present/words_wa_tvl.json.gz|csv": "e08d923cb35c8b81f79eb4f3829d73969e8cf8b655ddbdaa62eea4e5c52d2424",
 "present/words_wa_tvl.json.gz|imd|flags": [
 {
 "code": "check",
@@ -6164,7 +6164,7 @@
 "present/words_wa_wf.json.gz|tvl|flags": [],
 "present/words_wa_wf.json.gz|wf|flags": [],
 "present/words_wa_wf.json.gz|xtalk|flags": [],
-"present/words_wa_xtalk.json.gz|csv": "9df785d0b28bd4940347ddaba446f78c5168a62bfa6d0e32711d03ae66a72526",
+"present/words_wa_xtalk.json.gz|csv": "06fe1adb54d6f8c1573cf24a5d584cfc62888aed3e750f064df07ca61ebd76ac",
 "present/words_wa_xtalk.json.gz|imd|flags": [
 {
 "code": "check",
@@ -6217,7 +6217,7 @@
 "text": "2 tones left out: no bin between their neighbours is clear of the mains' multiples at this FFT size (a larger FFT reads them): 79.62 Hz, 158.9 Hz"
 }
 ],
-"present/words_wa_zout.json.gz|csv": "22f1b000d831fba28a06dc52988fe3cf41f6bc04d1e8cadee47545958c6e12e5",
+"present/words_wa_zout.json.gz|csv": "76e242784e21b646cdcc49602004674087fffd9c44efbb815bb26c0b05059965",
 "present/words_wa_zout.json.gz|imd|flags": [
 {
 "code": "check",
@@ -6512,7 +6512,7 @@
 "present/words_wc_imd.json.gz|tvf|flags": [],
 "present/words_wc_imd.json.gz|tvl|flags": [],
 "present/words_wc_imd.json.gz|xtalk|flags": [],
-"present/words_wc_jtest.json.gz|csv": "f4f38d4446fa11a597f4093d9f75820de39859e9c4eee335964119ce8168448e",
+"present/words_wc_jtest.json.gz|csv": "f6936e323a5fb7d26f272ac5d1e5895455da0d4f33b6e5897050a2b69ef0e204",
 "present/words_wc_jtest.json.gz|imd|flags": [],
 "present/words_wc_jtest.json.gz|jtest|flags": [
 {
@@ -6664,7 +6664,7 @@
 "text": "26 readings not judged"
 }
 ],
-"present/words_wc_oob.json.gz|csv": "c3c88313493924ed5dab2e8778b889e8122b978fa905bf5df2464e13acf67fb2",
+"present/words_wc_oob.json.gz|csv": "b2423fd0f720f8fcb3c30ad68f263cd6d59d1dbc941e97d379afde9b3eb526dd",
 "present/words_wc_oob.json.gz|imd|flags": [],
 "present/words_wc_oob.json.gz|noise|flags": [],
 "present/words_wc_oob.json.gz|numbers": {
@@ -7536,7 +7536,7 @@
 "present/words_wd_imd.json.gz|tvf|flags": [],
 "present/words_wd_imd.json.gz|tvl|flags": [],
 "present/words_wd_imd.json.gz|xtalk|flags": [],
-"present/words_wd_jtest.json.gz|csv": "e5b3ed6bbea45a499f0ae0b1e0ec085bd12769549694e766233a0bdb284869ea",
+"present/words_wd_jtest.json.gz|csv": "5493d83031191e948d88b4c3c0a87e5b49a44cae299166ba73ce06d8caba54ef",
 "present/words_wd_jtest.json.gz|imd|flags": [],
 "present/words_wd_jtest.json.gz|jtest|flags": [],
 "present/words_wd_jtest.json.gz|noise|flags": [],
@@ -7661,7 +7661,7 @@
 "text": "26 readings not judged"
 }
 ],
-"present/words_wd_oob.json.gz|csv": "ab262860a43ea9981510a82e321c4e5c492ae5bef4b6d79cc98a37a3d5670894",
+"present/words_wd_oob.json.gz|csv": "f2f830242861809b32c7d423dbf5a681a9321603007789faa086ed5c4ab8a415",
 "present/words_wd_oob.json.gz|imd|flags": [],
 "present/words_wd_oob.json.gz|noise|flags": [],
 "present/words_wd_oob.json.gz|numbers": {
@@ -8717,7 +8717,7 @@
 "present/words_ws_noise.json.gz|tvf|flags": [],
 "present/words_ws_noise.json.gz|tvl|flags": [],
 "present/words_ws_noise.json.gz|xtalk|flags": [],
-"present/words_ws_oob.json.gz|csv": "5fbc9e9c6d8b917b4dc86f3ebac801443094e1ea12697f210f865bdde0c783f2",
+"present/words_ws_oob.json.gz|csv": "425c7abed4a5bf8d7249f26f827258fe7381b5ad5befea21b2795f100ec28545",
 "present/words_ws_oob.json.gz|imd|flags": [],
 "present/words_ws_oob.json.gz|noise|flags": [],
 "present/words_ws_oob.json.gz|numbers": {

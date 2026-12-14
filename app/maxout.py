@@ -1458,7 +1458,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         if worst_held is not None and worst_held > target_db + CONFIRM_METRIC_DB:
             checks.append({"level": "warn", "text": f"Held {at} {metric} read {W.pct_of_db(worst_held)} against the {target:g} % found{as_run}: the held "
                                                     "maximum is lower than the " + ("level the search found" if reread else "short-term figure")
-                                                    + " (a supply sagging or a stage heating). Hold each level for longer to rate it."})
+                                                    + " (a supply sagging or a stage heating). Raise Dwell time to rate it."})
         elif worst_drop is not None and worst_drop < CONFIRM_DROP_DB:
             checks.append({"level": "ok", "text": f"Confirmed: held {at} the output read within "
                                                   f"{max(abs(v) for v in drops.values()) if drops else 0:.2f} dB of the search's reading"
@@ -1469,7 +1469,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         ns = sorted({int(b) for b in (meta.get("blocks") or [int(g["fft"])])})
         span = f"{(ns[0] + lead) / fs:.2f} s" if len(ns) == 1 else f"{(ns[0] + lead) / fs:.2f} to {(ns[-1] + lead) / fs:.2f} s"
         checks.append({"level": "ok", "text": f"Short-term: each level played about {span}, one block of it read. A supply that "
-                                              "sags or an output stage that heats shows less held longer: Hold each level for, under Run, holds the "
+                                              "sags or an output stage that heats shows less held longer: Dwell time, under Run, holds the "
                                               "tone that long first (the FTC rates after five minutes at full power)."})
     else:
         checks.append({"level": "ok", "text": f"Each level was held {hold_s:g} s before it was read."})

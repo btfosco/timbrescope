@@ -1027,7 +1027,7 @@ details.menu:not([open]) > .menu-items { display: none; }
 
 /* a panel's head on one line: its title wraps inside its button, the (i) never left alone on a line of its own */
 .panel-head { flex-wrap: nowrap; }
-.panel-head .panel-fold { min-width: 0; text-align: left; }
+.panel-head .panel-fold { min-width: 0; flex-shrink: 1; text-align: left; }
 .panel-head .panel-fold b { white-space: normal; }
 /* the analyzer's calibration: columns wide enough for a range and its pair of corrections on one line */
 .kv.kv-cal { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }

@@ -1846,11 +1846,11 @@ def test_a_level_sweep_s_top_from_the_level_with_your_own_list_of_levels_is_refu
             c.run_recipe(rid, show=False, levels={"level": "a"}, every=False)
         assert (e.value.status, e.value.code) == (409, "step_unfit") and e.value.message == (
             "Step 1, Up to 0.5 V: tvl.toV (Stop DUT output level) follows the sequence's level, but has no effect as the page stands "
-            "then: Levels is “Custom” (it takes effect with anything but “Custom”). Set it in the sequence's step, or on the page.")
+            "then: Sweep levels is “Custom list…” (it takes effect with anything but “Custom list…”). Set it in the sequence's step, or on the page.")
         with pytest.raises(ApiError) as e:
             c.save_recipe(dict(rec, steps=[dict(rec["steps"][0], settings={"tvl": dict(sweep, plan="Custom")})]), None, "replace")
         assert e.value.code == "bad_recipe" and "tvl.toV (Stop DUT output level) follows the sequence's level, but has no effect as the step " \
-                                                "sets it: Levels is “Custom”" in e.value.message
+                                                "sets it: Sweep levels is “Custom list…”" in e.value.message
         c.patch_settings({"tvl": {"plan": "Steps"}})
         confirm(c)
         j = finish(c, c.run_recipe(rid, show=False, levels={"level": "a"}, every=False))
@@ -1878,7 +1878,7 @@ def test_a_level_a_step_leaves_to_the_page_after_a_step_set_it_from_the_level_mu
         with pytest.raises(ApiError) as e:
             c.run_recipe(rid, show=False, levels={"level": "hi"}, every=False)
         assert (e.value.code, e.value.extra["step"]) == ("step_unfit", 1) and e.value.message == (
-            "Step 2, Into 4 Ω, the page's level: thd.outV (Output level) is left to the page, where step 1, Volts at 1 W, sets it "
+            "Step 2, Into 4 Ω, the page's level: thd.outV (DUT output voltage (RMS)) is left to the page, where step 1, Volts at 1 W, sets it "
             "from the sequence's level as it works it out for itself: here it would play 2.83 V into 4 Ω, where the level is 2 V. "
             "Give this step the sequence's level too, or a level of its own.")
         assert c.recipe_runs() == []
@@ -1895,7 +1895,7 @@ def test_a_level_a_step_leaves_to_the_page_after_a_step_set_it_from_the_level_mu
         with pytest.raises(ApiError) as e:                                 # in a series it would run once, at one round's level
             c.run_recipe(wid, show=False, every="level")
         assert e.value.message == (
-            "Step 2, Into 4 Ω, the page's level: thd.outW (Output power) is left to the page, where step 1, Watts at 1 W, sets it "
+            "Step 2, Into 4 Ω, the page's level: thd.outW (DUT output power) is left to the page, where step 1, Watts at 1 W, sets it "
             "from the sequence's level: this step doesn't follow the level and runs once, so it would play one round's level as its "
             "own. Give it the sequence's level too (it then runs in every round), or a level of its own. (a step run once in a run "
             "at every level, after the rounds)")
@@ -2077,9 +2077,9 @@ def test_a_step_that_leaves_its_drive_to_the_page_is_worked_out_from_the_page_th
         with pytest.raises(ApiError) as e:
             c.run_recipe(rid, show=False, every="level")
         assert (e.value.status, e.value.code, e.value.extra["step"]) == (409, "step_unfit", 0)
-        assert e.value.message == ("Step 1, Volts at 1 V: thd.outV (Output level) follows the sequence's level, but has no effect as "
+        assert e.value.message == ("Step 1, Volts at 1 V: thd.outV (DUT output voltage (RMS)) follows the sequence's level, but has no effect as "
                                    "the page stands then: Level control is “Generator”, as step 2, The generator at -30 dBV, "
-                                   "leaves it in round 1 (it takes effect with “Output volts”). Set it in this step. (the entry "
+                                   "leaves it in round 1 (it takes effect with “DUT output voltage”). Set it in this step. (the entry "
                                    "'1 V' of a run at every level, round 2 of 2)")
         assert c.recipe_runs() == [] and c.settings["thd"]["drive"] == "Output volts"        # nothing ran
         for pick, volts in (("a", 0.5), ("b", 1.0)):                                         # once, from the page: its own level
@@ -2094,7 +2094,7 @@ def test_a_step_that_leaves_its_drive_to_the_page_is_worked_out_from_the_page_th
         with pytest.raises(ApiError) as e:
             c.run_recipe(rid, show=False, levels={"level": "a"}, every=False)
         assert e.value.code == "step_unfit" and e.value.message.endswith(
-            "Level control is “Generator” (it takes effect with “Output volts”). Set it in the sequence's step, or on the page.")
+            "Level control is “Generator” (it takes effect with “DUT output voltage”). Set it in the sequence's step, or on the page.")
         rec["steps"][0]["settings"]["thd"]["drive"] = "Output volts"                         # the step sets its drive
         c.save_recipe(rec, rid, "replace")
         confirm(c)
@@ -2122,8 +2122,8 @@ def test_a_step_whose_level_token_does_nothing_as_the_page_stands_when_it_runs_i
             {"meas": "thd", "name": "Volts at {level}", "ask": "Connect the outputs again.", "settings": {"thd": dict(THD_PAGE, outV={"level": "V"})}},
             {"meas": "thd", "name": "Generator at -30 dBV", "settings": {"thd": dict(THD_PAGE, drive="Generator", level=-30.0)}}]},
             None, "replace")["id"]
-        idle = ("thd.outV (Output level) follows the sequence's level, but has no effect as the page stands now, so the step would "
-                "play another level than its own: Level control is “Generator” (it takes effect with “Output volts”). Set it in "
+        idle = ("thd.outV (DUT output voltage (RMS)) follows the sequence's level, but has no effect as the page stands now, so the step would "
+                "play another level than its own: Level control is “Generator” (it takes effect with “DUT output voltage”). Set it in "
                 "the sequence's step, or on the page. ")
         for at, end in ((0, "Nothing was asked for it, and nothing played."), (1, "Nothing played for it.")):
             c.patch_settings({"thd": {"drive": "Output volts"}})
@@ -3566,7 +3566,7 @@ def test_a_step_changed_by_hand_at_its_own_stop_is_checked_again_once_set_up(tmp
                            lambda: c.patch_settings({"thd": {"outW": 12.0}}))
         assert j["state"] == "done" and played == [4.0]
         assert j["recipe"]["note"] == (
-            "1 of 2 steps couldn't run: Step 2, Distortion at 2 kHz, as step 1 left it: thd.outW (Output power) is 12 W here, "
+            "1 of 2 steps couldn't run: Step 2, Distortion at 2 kHz, as step 1 left it: thd.outW (DUT output power) is 12 W here, "
             "where the check before the run worked out 4 W: it was changed on the Level & distortion page while the sequence "
             "ran. Nothing played for it.")
     finally:
@@ -3635,7 +3635,7 @@ def test_a_change_through_the_api_after_a_step_is_set_up_and_before_it_plays_is_
         j, seen = _prompts(c, c.run_recipe(rid, show=False, every=False))
         assert j["state"] == "failed" and seen == [] and played == []
         assert c.jobs[j["id"]].couldnt[(0, 0)] == (
-            "thd.outW (Output power) is 12 W here, where the check before the run worked out 1 W: it was changed on the Level & "
+            "thd.outW (DUT output power) is 12 W here, where the check before the run worked out 1 W: it was changed on the Level & "
             "distortion page while the sequence ran, after the step had set the page up. Nothing played for it.")
     finally:
         c.shutdown()

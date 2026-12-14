@@ -1993,7 +1993,7 @@ def _no_image_in_reach(rate: float, f0: float, lo: float, top: float) -> Optiona
     from dac.sink.files import CAPTURE_RATES       # here: dac.sink.files imports the runner, which imports dac.meas
     reach = [fs for fs in sorted(CAPTURE_RATES) if _F.CAPTURE_USABLE_SHARE * fs > first]
     could = (f"; a capture at {_W.num(reach[0] / 1000.0, 'kHz')} reaches it"
-             + (" (where 384 kHz capture is allowed)" if reach[0] >= 384000 else "") if reach else "")
+             + (" (where the 384 kHz sample rate is allowed)" if reach[0] >= 384000 else "") if reach else "")
     if first < lo:
         return (f"no image of the {_W.num(f0, 'Hz')} tone lies in the sum's band: the first, at "
                 f"{_W.num(first / 1000.0, 'kHz', n=4)}, is under its {_W.num(lo / 1000.0, 'kHz')}")

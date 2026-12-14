@@ -102,7 +102,7 @@ def test_the_series_resistor_on_unbalanced_wiring_goes_in_the_signal_conductor()
     assert "one in OUT+ and one in OUT− of each channel" in ZO.series_prompt(100, True)["steps"][0]
     sw = ZO.swap_prompt(4, 8, 5.0, "amp", 30)
     rating = sw["caution"][1]
-    assert "up to 20 W" in rating and "rated for at least 40 W" in rating and "the 30 W Your loads rates it for" in rating
+    assert "up to 20 W" in rating and "rated for at least 40 W" in rating and "the 30 W Saved loads rates it for" in rating
     assert rating in ZO.swap_text(4, 8, 5.0, "amp", 30)                                            # one calculation, both words
 
 

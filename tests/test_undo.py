@@ -24,18 +24,18 @@ def test_each_change_is_a_step_back_and_forward(tmp_path):
     c.patch_settings({"thd": {"view": "Waveform"}})                    # how the graph is looked at: not a step
     c.patch_settings({"limits": {"thd": -80.0}})                       # a limit is
     info = c.undo_info()
-    assert info["depth"] == 3 and info["undo"]["labels"] == ["THD+N at most"] and info["undo"]["where"] == ["Limits"]
+    assert info["depth"] == 3 and info["undo"]["labels"] == ["THD+N limit"] and info["undo"]["where"] == ["Limits"]
     r = c.undo()
-    assert r["did"]["labels"] == ["THD+N at most"] and c.get_settings()["limits"]["thd"] == ST.SCHEMA["limits"]["thd"].default
+    assert r["did"]["labels"] == ["THD+N limit"] and c.get_settings()["limits"]["thd"] == ST.SCHEMA["limits"]["thd"].default
     r = c.undo()
     s = c.get_settings()["thd"]
     assert r["did"]["n"] == 2 and r["did"]["where"] == ["Level & distortion"] and s["level"] != -20.0 and s["fft"] != 65536 and s["freq"] == 440.0
     assert s["view"] == "Waveform"                                     # the view stays where it was put
     c.undo()
-    assert c.get_settings()["thd"]["freq"] == f0 and c.undo_info()["undo"] is None and c.undo_info()["redo"]["labels"] == ["Frequency"]
+    assert c.get_settings()["thd"]["freq"] == f0 and c.undo_info()["undo"] is None and c.undo_info()["redo"]["labels"] == ["Generator frequency"]
     c.redo(); c.redo()
     s = c.get_settings()["thd"]
-    assert s["freq"] == 440.0 and s["level"] == -20.0 and s["fft"] == 65536 and c.undo_info()["redo"]["labels"] == ["THD+N at most"]
+    assert s["freq"] == 440.0 and s["level"] == -20.0 and s["fft"] == 65536 and c.undo_info()["redo"]["labels"] == ["THD+N limit"]
     c.patch_settings({"thd": {"freq": 100.0}})                         # a new change: what was undone can no longer be made again
     assert c.undo_info()["redo"] is None
     with pytest.raises(ApiError) as e:
@@ -85,7 +85,7 @@ def test_an_undo_refused_while_a_measurement_runs_keeps_its_step(tmp_path):
         c.patch_settings({"analyzer": {"rate": 96000}})
         c.patch_settings({"tvf": {"pts": "ISO", "fft": 8192}})
         c.undo()                                                       # the sweep's own step, out of the way
-        assert c.undo_info()["undo"]["labels"] == ["Sample rate"]
+        assert c.undo_info()["undo"]["labels"] == ["Analyzer sample rate"]
         depth = c.undo_info()["depth"]
         c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="the undo tests")
         job = c.run("tvf", show=False)
@@ -93,12 +93,12 @@ def test_an_undo_refused_while_a_measurement_runs_keeps_its_step(tmp_path):
             c.undo()
         assert e.value.status == 409 and e.value.code == "cannot_undo" and "try again when it ends" in e.value.message
         info = c.undo_info()
-        assert info["undo"]["labels"] == ["Sample rate"] and info["depth"] == depth
+        assert info["undo"]["labels"] == ["Analyzer sample rate"] and info["depth"] == depth
         assert c.get_settings()["analyzer"]["rate"] == 96000
         c.cancel_job(job["id"])
         c.wait_job(job["id"], 60)
         r = c.undo()
-        assert r["did"]["labels"] == ["Sample rate"] and c.get_settings()["analyzer"]["rate"] != 96000
+        assert r["did"]["labels"] == ["Analyzer sample rate"] and c.get_settings()["analyzer"]["rate"] != 96000
         assert c.undo_info()["undo"]["labels"] == ["FFT size"]
     finally:
         c.shutdown()

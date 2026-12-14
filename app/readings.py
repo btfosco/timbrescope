@@ -1361,7 +1361,7 @@ def _size_row(m: str, g: dict, r: Optional[dict] = None) -> tuple:
     if m == "tvf" and g.get("fftMode") == "Adaptive":
         sizes = sorted({st.get("fft") for st in ((r or {}).get("steps") or []) if st.get("fft")})
         f = (ST.SCHEMA.get(m) or {}).get("fft")
-        label = f.label if f is not None else "FFT size per step"
+        label = f.label if f is not None else "FFT size"
         if sizes:
             return label, f"adaptive, {sizes[0]} to {sizes[-1]}" if len(sizes) > 1 else f"adaptive, {sizes[0]}"
         return label, "adaptive"

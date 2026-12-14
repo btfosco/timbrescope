@@ -368,6 +368,191 @@
    "file": "docs/api.md",
    "text": "`failed:Left and right not swapped`",
    "reason": "a notice's id for programs, kept as 0.23.0 gave it"
+  },
+  {
+   "file": "app/readings.py",
+   "text": "IMD at most dB",
+   "reason": "a column of the CSV's sweep table, kept as programs read it"
+  },
+  {
+   "file": "app/readings.py",
+   "text": "L phase deg",
+   "reason": "a column of the CSV's harmonics table, kept as programs read it"
+  },
+  {
+   "file": "app/readings.py",
+   "text": "R phase deg",
+   "reason": "a column of the CSV's harmonics table, kept as programs read it"
+  },
+  {
+   "file": "app/ui/js/pages.js",
+   "text": "L level,",
+   "reason": "a step table's absolute level at the left input, not the harmonics table's level re the tone (L dBc)"
+  },
+  {
+   "file": "app/ui/js/pages.js",
+   "text": "R level,",
+   "reason": "a step table's absolute level at the right input, not the harmonics table's level re the tone (R dBc)"
+  },
+  {
+   "file": "app/ui/js/creator.js",
+   "text": "Not worked out: the app couldn’t check the sequence",
+   "reason": "the sequence editor's check, not the loudspeaker load model's choice"
+  },
+  {
+   "file": "dac/meas/spectra.py",
+   "text": "Reference: the floor a tone of the same peak shows",
+   "reason": "a graph series' name, not the dBr reference level"
+  },
+  {
+   "file": "app/ui/js/graph.js",
+   "text": "'Show'",
+   "reason": "the verb of a button's hover line (Show or Hide the simulation)"
+  },
+  {
+   "file": "app/ui/help.json",
+   "text": "under Measure, Go, View and Help",
+   "reason": "the menu bar's own menus"
+  },
+  {
+   "file": "app/ui/help.json",
+   "text": "Earlier versions called this check “Sample rate”",
+   "reason": "history: the check's name before"
+  },
+  {
+   "file": "app/ui/help.json",
+   "text": "Products: the change between the full-level copy",
+   "reason": "a reading of Out-of-band tests' peaks, not IMD products"
+  },
+  {
+   "file": "app/ui/help.json",
+   "text": "Link: on from Connect until",
+   "reason": "the analyzer's front-panel Link light, named so on the analyzer"
+  },
+  {
+   "file": "app/ui/help.json",
+   "text": "Name: what the step is called",
+   "reason": "a sequence step's own field, not the project's name"
+  },
+  {
+   "file": "app/ui/help.json",
+   "text": "If the analyzer is unplugged while it waits",
+   "reason": "a sentence, not the setting"
+  },
+  {
+   "file": "app/ui/help.json",
+   "text": "The impedance of a part, against frequency",
+   "reason": "a sentence, not the setting"
+  },
+  {
+   "file": "app/ui/help.json",
+   "text": "the Products and IMD reference settings of IMD",
+   "reason": "names the IMD settings as a pair; IMD products is the first"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "`FFT size per step` before 0.25.0",
+   "reason": "the detail's name before, for programs"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "`IMD at most dB`",
+   "reason": "a column of the CSV's step table, as programs read it"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "IMD at most (`imd`)",
+   "reason": "what each measurement's own verdict judges, in words, beside its key"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "false where it is the most): THD+N at most",
+   "reason": "what each measurement's own verdict judges, in words, beside its key"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "`L level dBV, peak as a sine`",
+   "reason": "a column of the CSV, as programs read it"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "`L level against the tone at 1 kHz dB`",
+   "reason": "a column of the CSV, as programs read it"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "`L over R phase deg`",
+   "reason": "a column of the CSV, as programs read it"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "Left out: the app places it",
+   "reason": "a sequence file's field left out, not the multitone hum choice"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "Left out: the project's limit as it is",
+   "reason": "a sequence file's field left out, not the multitone hum choice"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "`per` key is `Part`",
+   "reason": "a key programs read"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "[[\"Part\", \"The part\"]]",
+   "reason": "a key programs read"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "`stimWord` (\"Signal\")",
+   "reason": "a stored word programs read"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "the harmonics THD counts",
+   "reason": "a sentence: the harmonics THD sums"
+  },
+  {
+   "file": "docs/protocol.md",
+   "text": "**Inputs:** two differential pairs",
+   "reason": "the analyzer's hardware, described"
+  },
+  {
+   "file": "docs/protocol.md",
+   "text": "**Outputs:** two differential pairs",
+   "reason": "the analyzer's hardware, described"
+  },
+  {
+   "file": "app/dacviews.py",
+   "text": "The DAC's input word length",
+   "reason": "a converter's record row: a readings row a limit rule may name, kept as runs gave it (not yet decided)"
+  },
+  {
+   "file": "app/report.py",
+   "text": "L phase",
+   "reason": "the report's harmonics table: its column is too narrow for \"(°)\" (measured: past the page's edge), the window's head says L phase (°)"
+  },
+  {
+   "file": "app/report.py",
+   "text": "R phase",
+   "reason": "the report's harmonics table: its column is too narrow for \"(°)\" (measured: past the page's edge), the window's head says R phase (°)"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "(it said `FFT size per step`)",
+   "reason": "the detail's name before 0.25.0, for programs"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "(`L phase deg`,",
+   "reason": "columns of the CSV, as programs read them"
+  },
+  {
+   "file": "README.md",
+   "text": "## When something misbehaves",
+   "reason": "a section of the README on what to do, not the Analyzer page's Diagnostic archive"
   }
  ],
  "terms": [
@@ -478,25 +663,31 @@
    "basis": "confirmed: \"the Generator Level control in AP audio analyzers\" (APGEN)",
    "was": [
     "Level at its input",
-    "Level, outside the AES17 set"
+    "Level, outside the AES17 set",
+    "Level at the jig"
    ],
    "status": "decided",
    "built": true,
    "ids": [
+    "n-013",
     "r006",
     "r110"
    ],
    "keys": [
     "cmrr.level",
+    "dac.level",
     "fr.level",
+    "imp.level",
     "thd.level",
     "trend.level",
     "tvf.level",
     "wf.level",
     "xtalk.level",
-    "zout.level",
-    "dac.level"
-   ]
+    "zout.level"
+   ],
+   "hintsByKey": {
+    "imp.level": "The level the generator plays into the impedance jig."
+   }
   },
   {
    "name": "Level control",
@@ -548,15 +739,20 @@
    "hint": "The most the generator may play, as an equivalent sine.",
    "basis": "close to the industry's wording: UPV \"Max Voltage\": \"Maximum value for the output voltage\" (UPV)",
    "was": [
-    "Ceiling: the most the outputs may play"
+    "Ceiling: the most the outputs may play",
+    "Ceiling"
    ],
    "status": "decided",
    "built": true,
    "ids": [
+    "n-101",
     "r009"
    ],
    "keys": [
     "session.ceiling"
+   ],
+   "labelOnlyWas": [
+    "Ceiling"
    ]
   },
   {
@@ -634,21 +830,29 @@
    "hint": "Samples in each block analysed.",
    "basis": "confirmed: UPV \"FFT size\"; QA40x \"set FFT sizes and averaging\" (QA)",
    "was": [
-    "Block"
+    "Block",
+    "FFT size per step"
    ],
    "status": "decided",
    "built": true,
    "ids": [
+    "n-100",
     "r014"
    ],
    "keys": [
+    "cmrr.fft",
     "fr.nfft",
-    "trend.fft",
-    "wave.fft",
-    "thd.fft",
-    "noise.fft",
+    "gen.fft",
     "imd.fft",
-    "gen.fft"
+    "maxout.fft",
+    "noise.fft",
+    "thd.fft",
+    "trend.fft",
+    "tvf.fft",
+    "tvl.fft",
+    "wave.fft",
+    "xtalk.fft",
+    "zout.fft"
    ],
    "labelOnlyWas": [
     "Block"
@@ -749,15 +953,26 @@
    "hint": "The rate the analyzer records the DAC's output at.",
    "basis": "close to the industry's wording: APx \"ADC sample rate\", \"Input Sample Rate\" (APX)",
    "was": [
-    "Capture rate"
+    "Capture rate",
+    "Sample rate",
+    "Rate"
    ],
    "status": "decided",
    "built": true,
    "ids": [
+    "n-083",
     "r019"
    ],
    "keys": [
+    "analyzer.rate",
     "dac.capture"
+   ],
+   "hintsByKey": {
+    "analyzer.rate": "The rate the analyzer records at."
+   },
+   "labelOnlyWas": [
+    "Sample rate",
+    "Rate"
    ]
   },
   {
@@ -1190,21 +1405,27 @@
    "hint": "How long each tone plays before it is recorded.",
    "basis": "confirmed: UPV \"Dwell times for automatic generator sweeps\"",
    "was": [
-    "Dwell at each tone"
+    "Dwell at each tone",
+    "Hold each level for"
    ],
    "status": "decided",
    "built": true,
    "ids": [
+    "n-053",
     "r043"
    ],
    "keys": [
     "cmrr.dwell",
     "fr.dwell",
+    "maxout.hold",
     "tvf.dwell",
     "tvl.dwell",
     "xtalk.dwell",
     "zout.dwell"
-   ]
+   ],
+   "hintsByKey": {
+    "maxout.hold": "How long each search level plays before it is recorded."
+   }
   },
   {
    "name": "Start generator level",
@@ -1572,16 +1793,22 @@
    "hint": "The lower tone's amplitude to the upper tone's, as n:1.",
    "basis": "close to the industry's wording: APx \"FB:FA Level Ratio\" (APX, IMD)",
    "was": [
-    "Lower tone to upper"
+    "Lower tone to upper",
+    "First tone to second"
    ],
    "status": "decided",
    "built": true,
    "ids": [
+    "n-099",
     "r064"
    ],
    "keys": [
+    "gen.ratio",
     "imd.ratio"
-   ]
+   ],
+   "hintsByKey": {
+    "gen.ratio": "The first tone's amplitude to the second tone's."
+   }
   },
   {
    "name": "Tones per octave",
@@ -2014,19 +2241,23 @@
    "hint": "How many blocks are averaged into one result.",
    "basis": "confirmed: APx \"Averages\" (APX p. 660)",
    "was": [
-    "Blocks averaged"
+    "Blocks averaged",
+    "Averages per step"
    ],
    "status": "decided",
    "built": true,
    "ids": [
+    "n-100",
     "r091"
    ],
    "keys": [
-    "wave.avg",
-    "thd.avg",
     "fr.navg",
+    "gen.avg",
     "noise.avg",
-    "gen.avg"
+    "thd.avg",
+    "tvf.avg",
+    "tvl.avg",
+    "wave.avg"
    ],
    "labelOnlyWas": [
     "Blocks averaged"
@@ -2056,15 +2287,22 @@
    "hint": "Balanced or unbalanced, at the generator and the analyzer input.",
    "basis": "close to the industry's wording: APx \"Signal Path Setup\"",
    "was": [
-    "Wiring, both ends"
+    "Wiring, both ends",
+    "Wiring",
+    "Wired as"
    ],
    "status": "decided",
    "built": true,
    "ids": [
+    "n-102",
     "r093"
    ],
    "keys": [
     "path.mode"
+   ],
+   "labelOnlyWas": [
+    "Wiring",
+    "Wired as"
    ]
   },
   {
@@ -2073,15 +2311,20 @@
    "hint": "How the generator outputs are wired.",
    "basis": "close to the industry's wording: APx \"Output Configuration\"",
    "was": [
-    "Outputs wired"
+    "Outputs wired",
+    "Wired"
    ],
    "status": "decided",
    "built": true,
    "ids": [
+    "n-102",
     "r094"
    ],
    "keys": [
     "path.out"
+   ],
+   "labelOnlyWas": [
+    "Wired"
    ]
   },
   {
@@ -2090,15 +2333,20 @@
    "hint": "How the analyzer inputs are wired.",
    "basis": "close to the industry's wording: APx \"Input Configuration\"",
    "was": [
-    "Inputs wired"
+    "Inputs wired",
+    "Wired"
    ],
    "status": "decided",
    "built": true,
    "ids": [
+    "n-102",
     "r095"
    ],
    "keys": [
     "path.in"
+   ],
+   "labelOnlyWas": [
+    "Wired"
    ]
   },
   {
@@ -2250,11 +2498,13 @@
    "was": [
     "The analyzer's input across the part",
     "The analyzer's input across the load",
-    "across the load"
+    "across the load",
+    "Load on the device"
    ],
    "status": "decided",
    "built": true,
    "ids": [
+    "n-017",
     "r104"
    ],
    "keys": [
@@ -2294,19 +2544,26 @@
    "hint": "Square or triangle.",
    "basis": "confirmed: APx \"setting Waveform, Level and Frequency\" (APX ch. 69)",
    "was": [
-    "Shape"
+    "Shape",
+    "Signal"
    ],
    "status": "decided",
    "built": true,
    "ids": [
+    "n-084",
     "r106"
    ],
    "keys": [
+    "gen.signal",
     "wave.shape"
    ],
    "labelOnlyWas": [
-    "Shape"
-   ]
+    "Shape",
+    "Signal"
+   ],
+   "hintsByKey": {
+    "gen.signal": "What the generator plays: sine, square, noise, AM, FM, a file…"
+   }
   },
   {
    "name": "Carrier frequency",
@@ -2386,11 +2643,13 @@
    "hint": "The largest sine the analyzer input takes before clipping.",
    "basis": "confirmed: APx \"Input Range\" (APX p. 96); QA40x \"Full Scale Input\"",
    "was": [
-    "Range, dBV: the largest sine before clipping"
+    "Range, dBV: the largest sine before clipping",
+    "Input range"
    ],
    "status": "decided",
    "built": true,
    "ids": [
+    "n-007",
     "r112"
    ],
    "keys": [
@@ -2410,6 +2669,9 @@
     "wf.range",
     "xtalk.range",
     "zout.range"
+   ],
+   "labelOnlyWas": [
+    "Input range"
    ]
   },
   {
@@ -3173,7 +3435,7 @@
     "Name"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "session.name"
    ],
@@ -3194,7 +3456,7 @@
     "Between the outputs and the inputs"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "session.dut"
    ],
@@ -3203,29 +3465,13 @@
    ]
   },
   {
-   "name": "none",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "session.dut"
-   ],
-   "value": "none"
-  },
-  {
    "name": "Loopback",
    "kind": "choice",
    "hint": "",
    "basis": "the owner, 13 December 2026",
-   "was": [
-    "none"
-   ],
+   "was": [],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "session.dut"
    ],
@@ -3235,51 +3481,25 @@
    ]
   },
   {
-   "name": "device",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "session.dut"
-   ],
-   "value": "device"
-  },
-  {
    "name": "DUT",
    "kind": "choice",
    "hint": "",
    "basis": "the owner, 13 December 2026",
    "was": [
-    "device",
     "A device"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "session.dut"
    ],
    "value": "device",
+   "labelOnlyWas": [
+    "A device"
+   ],
    "ids": [
     "n-094"
    ]
-  },
-  {
-   "name": "jig",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "session.dut"
-   ],
-   "value": "jig"
   },
   {
    "name": "Test sequence",
@@ -3290,7 +3510,7 @@
     "What are you testing?"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "session.kind"
    ],
@@ -3309,7 +3529,7 @@
     "Part"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "session.device"
    ],
@@ -3349,7 +3569,7 @@
     "Serial"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "session.serial"
    ],
@@ -3369,7 +3589,7 @@
     "Valves or op-amps fitted"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "session.tubes"
    ],
@@ -3386,7 +3606,7 @@
     "Rated output"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "session.rated"
    ],
@@ -3406,7 +3626,7 @@
     "Rated output in"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "session.ratedUnit"
    ],
@@ -3472,7 +3692,7 @@
     "Series resistor"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "session.rs"
    ],
@@ -3616,7 +3836,7 @@
     "The most a divider before the inputs takes"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "path.extMaxV"
    ],
@@ -3633,7 +3853,7 @@
     "Generator levels in"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "path.genUnit"
    ],
@@ -3682,7 +3902,7 @@
     "Sample rate"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "dac.rate"
    ],
@@ -3702,7 +3922,7 @@
     "Sample rate"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "tvf.fileRate"
    ],
@@ -3711,21 +3931,6 @@
    ],
    "ids": [
     "n-091"
-   ]
-  },
-  {
-   "name": "Sample rate",
-   "kind": "setting",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "app/settings.py analyzer.rate"
-   ],
-   "keys": [
-    "analyzer.rate"
    ]
   },
   {
@@ -3802,7 +4007,7 @@
     "384 kHz capture"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "analyzer.capture384"
    ],
@@ -3821,8 +4026,6 @@
    "where": [],
    "of": [
     "analyzer.capture384",
-    "analyzer.idle",
-    "analyzer.reconnect",
     "thd.round",
     "thd.xtalk",
     "thd.release",
@@ -3845,7 +4048,6 @@
     "tvl.stopAt",
     "tvl.weightUser",
     "tvl.floor",
-    "zout.spk",
     "imd.mtExtra",
     "imd.stopAt",
     "imd.floor",
@@ -3869,11 +4071,14 @@
     "Outputs off"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "analyzer.idle"
    ],
    "value": "Off",
+   "labelOnlyWas": [
+    "Outputs off"
+   ],
    "ids": [
     "n-153"
    ]
@@ -3887,11 +4092,14 @@
     "Not worked out"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "zout.spk"
    ],
    "value": "Off",
+   "labelOnlyWas": [
+    "Not worked out"
+   ],
    "ids": [
     "n-074"
    ]
@@ -3905,11 +4113,14 @@
     "Only say so"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "analyzer.reconnect"
    ],
    "value": "Off",
+   "labelOnlyWas": [
+    "Only say so"
+   ],
    "ids": [
     "n-058"
    ]
@@ -3925,7 +4136,6 @@
    "where": [],
    "of": [
     "analyzer.capture384",
-    "analyzer.reconnect",
     "thd.round",
     "thd.xtalk",
     "thd.weightUser",
@@ -3964,11 +4174,14 @@
     "Look for it"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "analyzer.reconnect"
    ],
    "value": "On",
+   "labelOnlyWas": [
+    "Look for it"
+   ],
    "ids": [
     "n-058"
    ]
@@ -3982,7 +4195,7 @@
     "Simulated QA403"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "analyzer.demo"
    ],
@@ -3991,29 +4204,13 @@
    ]
   },
   {
-   "name": "False",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "analyzer.demo"
-   ],
-   "value": false
-  },
-  {
    "name": "Off",
    "kind": "choice",
    "hint": "",
    "basis": "the owner, 13 December 2026",
-   "was": [
-    "False"
-   ],
+   "was": [],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "analyzer.demo"
    ],
@@ -4023,29 +4220,13 @@
    ]
   },
   {
-   "name": "True",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "analyzer.demo"
-   ],
-   "value": true
-  },
-  {
    "name": "On",
    "kind": "choice",
    "hint": "",
    "basis": "the owner, 13 December 2026",
-   "was": [
-    "True"
-   ],
+   "was": [],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "analyzer.demo"
    ],
@@ -4063,7 +4244,7 @@
     "What it simulates"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "analyzer.demoDevice"
    ],
@@ -4075,7 +4256,7 @@
    "name": "Loopback",
    "kind": "choice",
    "status": "decided",
-   "built": false,
+   "built": true,
    "hint": "",
    "basis": "the owner, 13 December 2026",
    "was": [
@@ -4086,23 +4267,12 @@
     "analyzer.demoDevice"
    ],
    "value": "Loopback",
+   "labelOnlyWas": [
+    "A loopback: cables only"
+   ],
    "ids": [
     "n-154"
    ]
-  },
-  {
-   "name": "Line stage",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "analyzer.demoDevice"
-   ],
-   "value": "Line stage"
   },
   {
    "name": "Valve line stage",
@@ -4113,28 +4283,17 @@
     "A valve line stage, unity gain"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "analyzer.demoDevice"
    ],
    "value": "Line stage",
+   "labelOnlyWas": [
+    "A valve line stage, unity gain"
+   ],
    "ids": [
     "n-154"
    ]
-  },
-  {
-   "name": "Push-pull amp",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "analyzer.demoDevice"
-   ],
-   "value": "Push-pull amp"
   },
   {
    "name": "Push-pull amplifier",
@@ -4145,28 +4304,17 @@
     "An EL84 push-pull amp, 8 Ω"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "analyzer.demoDevice"
    ],
    "value": "Push-pull amp",
+   "labelOnlyWas": [
+    "An EL84 push-pull amp, 8 Ω"
+   ],
    "ids": [
     "n-154"
    ]
-  },
-  {
-   "name": "Single-ended amp",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "analyzer.demoDevice"
-   ],
-   "value": "Single-ended amp"
   },
   {
    "name": "Single-ended amplifier",
@@ -4177,11 +4325,14 @@
     "A 300B single-ended amp, 8 Ω"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "analyzer.demoDevice"
    ],
    "value": "Single-ended amp",
+   "labelOnlyWas": [
+    "A 300B single-ended amp, 8 Ω"
+   ],
    "ids": [
     "n-154"
    ]
@@ -4190,7 +4341,7 @@
    "name": "Feedback loop",
    "kind": "choice",
    "status": "decided",
-   "built": false,
+   "built": true,
    "hint": "",
    "basis": "the owner, 13 December 2026",
    "was": [
@@ -4201,6 +4352,9 @@
     "analyzer.demoDevice"
    ],
    "value": "Feedback loop",
+   "labelOnlyWas": [
+    "A feedback loop, by injection"
+   ],
    "ids": [
     "n-154"
    ]
@@ -4209,7 +4363,7 @@
    "name": "Loudspeaker driver",
    "kind": "choice",
    "status": "decided",
-   "built": false,
+   "built": true,
    "hint": "",
    "basis": "the owner, 13 December 2026",
    "was": [
@@ -4220,23 +4374,12 @@
     "analyzer.demoDevice"
    ],
    "value": "Loudspeaker driver",
+   "labelOnlyWas": [
+    "A loudspeaker driver, on the impedance jig"
+   ],
    "ids": [
     "n-154"
    ]
-  },
-  {
-   "name": "Keep playing",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "analyzer.idle"
-   ],
-   "value": "Keep playing"
   },
   {
    "name": "Generator on",
@@ -4247,11 +4390,14 @@
     "Keep playing"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "analyzer.idle"
    ],
    "value": "Keep playing",
+   "labelOnlyWas": [
+    "Keep playing"
+   ],
    "ids": [
     "n-153"
    ]
@@ -4259,34 +4405,22 @@
   {
    "name": "Measured",
    "kind": "choice",
-   "status": "not yet decided",
+   "status": "decided",
    "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "analyzer.settle",
-    "analyzer.relock",
-    "thd.snr"
-   ],
-   "value": "Measured"
-  },
-  {
-   "name": "Measured",
-   "kind": "choice",
    "hint": "",
    "basis": "the owner, 13 December 2026",
    "was": [
     "Measured: this unit’s own"
    ],
-   "status": "decided",
-   "built": false,
+   "where": [],
    "of": [
-    "analyzer.relock",
-    "analyzer.settle"
+    "analyzer.settle",
+    "analyzer.relock"
    ],
    "value": "Measured",
+   "labelOnlyWas": [
+    "Measured: this unit’s own"
+   ],
    "ids": [
     "n-152"
    ]
@@ -4300,11 +4434,14 @@
     "Measured"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "thd.snr"
    ],
    "value": "Measured",
+   "labelOnlyWas": [
+    "Measured"
+   ],
    "ids": [
     "n-141"
    ]
@@ -4399,7 +4536,7 @@
     "Output range"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "analyzer.outRange"
    ],
@@ -4420,7 +4557,6 @@
    "was": [],
    "where": [],
    "of": [
-    "analyzer.outRange",
     "thd.range",
     "thd.scopeMs",
     "fr.range",
@@ -4450,11 +4586,14 @@
     "Auto: the smallest that fits"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "analyzer.outRange"
    ],
    "value": "Auto",
+   "labelOnlyWas": [
+    "Auto: the smallest that fits"
+   ],
    "ids": [
     "n-152"
    ]
@@ -4633,7 +4772,7 @@
     "If the analyzer is unplugged"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "analyzer.reconnect"
    ],
@@ -4651,7 +4790,7 @@
     "Level & distortion plays"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "thd.wave",
     "trend.signal"
@@ -4662,21 +4801,6 @@
    "ids": [
     "n-018",
     "n-084"
-   ]
-  },
-  {
-   "name": "Signal",
-   "kind": "setting",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "app/settings.py gen.signal"
-   ],
-   "keys": [
-    "gen.signal"
    ]
   },
   {
@@ -4695,20 +4819,6 @@
    "value": "Sine"
   },
   {
-   "name": "Off: listen only",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "thd.wave"
-   ],
-   "value": "Off: listen only"
-  },
-  {
    "name": "Off (listen only)",
    "kind": "choice",
    "hint": "",
@@ -4717,11 +4827,14 @@
     "Off: listen only"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "thd.wave"
    ],
    "value": "Off: listen only",
+   "labelOnlyWas": [
+    "Off: listen only"
+   ],
    "ids": [
     "n-138"
    ]
@@ -4735,7 +4848,7 @@
     "Frequency"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "gen.freq",
     "maxout.freq",
@@ -4749,7 +4862,11 @@
    ],
    "ids": [
     "n-010"
-   ]
+   ],
+   "labelDiffers": {
+    "Carrier": "the AM and FM signals' carrier: the generator's frequency named as that signal names it (not yet decided)",
+    "First tone": "a two-tone signal's first tone: the generator's frequency named as that signal names it (not yet decided)"
+   }
   },
   {
    "name": "Generator",
@@ -4785,15 +4902,7 @@
    "was": [],
    "where": [],
    "of": [
-    "thd.drive",
-    "fr.drive",
-    "tvf.drive",
-    "tvl.drive",
-    "tvl.xAxis",
-    "xtalk.drive",
-    "zout.drive",
-    "wave.drive",
-    "imd.drive"
+    "tvl.xAxis"
    ],
    "value": "Output volts"
   },
@@ -4807,7 +4916,7 @@
     "Volts out"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "fr.drive",
     "imd.drive",
@@ -4819,6 +4928,10 @@
     "zout.drive"
    ],
    "value": "Output volts",
+   "labelOnlyWas": [
+    "Output volts",
+    "Volts out"
+   ],
    "ids": [
     "n-139"
    ]
@@ -4833,14 +4946,7 @@
    "was": [],
    "where": [],
    "of": [
-    "thd.drive",
-    "fr.drive",
-    "tvf.drive",
-    "tvl.drive",
-    "tvl.xAxis",
-    "xtalk.drive",
-    "zout.drive",
-    "imd.drive"
+    "tvl.xAxis"
    ],
    "value": "Output watts"
   },
@@ -4854,7 +4960,7 @@
     "Watts out"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "fr.drive",
     "imd.drive",
@@ -4865,6 +4971,10 @@
     "zout.drive"
    ],
    "value": "Output watts",
+   "labelOnlyWas": [
+    "Output watts",
+    "Watts out"
+   ],
    "ids": [
     "n-139"
    ]
@@ -4879,7 +4989,7 @@
     "Output level, RMS"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "fr.outV",
     "thd.outV",
@@ -4903,7 +5013,7 @@
     "Output power"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "fr.outW",
     "thd.outW",
@@ -4916,38 +5026,6 @@
    ],
    "ids": [
     "n-008"
-   ]
-  },
-  {
-   "name": "Input range",
-   "kind": "setting",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "app/settings.py thd.range",
-    "app/settings.py fr.range",
-    "app/settings.py noise.range"
-   ],
-   "keys": [
-    "thd.range",
-    "fr.range",
-    "noise.range",
-    "tvf.range",
-    "tvl.range",
-    "imp.range",
-    "xtalk.range",
-    "zout.range",
-    "wave.range",
-    "imd.range",
-    "maxout.range",
-    "cmrr.range",
-    "wf.range",
-    "pop.range",
-    "trend.range",
-    "gen.range"
    ]
   },
   {
@@ -5573,21 +5651,6 @@
    "value": 100
   },
   {
-   "name": "Faster",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "thd.liveHop",
-    "noise.liveHop"
-   ],
-   "value": "Faster"
-  },
-  {
    "name": "Auto (up to 87.5 %)",
    "kind": "choice",
    "hint": "",
@@ -5596,30 +5659,18 @@
     "Faster"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "noise.liveHop",
     "thd.liveHop"
    ],
    "value": "Faster",
+   "labelOnlyWas": [
+    "Faster"
+   ],
    "ids": [
     "n-137"
    ]
-  },
-  {
-   "name": "Every block",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "thd.liveHop",
-    "noise.liveHop"
-   ],
-   "value": "Every block"
   },
   {
    "name": "None",
@@ -5630,12 +5681,15 @@
     "Every block"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "noise.liveHop",
     "thd.liveHop"
    ],
    "value": "Every block",
+   "labelOnlyWas": [
+    "Every block"
+   ],
    "ids": [
     "n-137"
    ]
@@ -5649,7 +5703,7 @@
     "Live: settle after a change"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "thd.liveSettle"
    ],
@@ -5724,7 +5778,7 @@
     "Averaging"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "gen.avgType",
     "noise.avgType",
@@ -5809,28 +5863,13 @@
     "Time the attenuator’s release"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "thd.release"
    ],
    "ids": [
     "n-027"
    ]
-  },
-  {
-   "name": "Measure",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "thd.release",
-    "noise.settleTime"
-   ],
-   "value": "Measure"
   },
   {
    "name": "On",
@@ -5841,12 +5880,15 @@
     "Measure"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "noise.settleTime",
     "thd.release"
    ],
    "value": "Measure",
+   "labelOnlyWas": [
+    "Measure"
+   ],
    "ids": [
     "n-016"
    ]
@@ -5989,11 +6031,8 @@
    "of": [
     "thd.band",
     "noise.band",
-    "tvf.pts",
     "tvf.band",
-    "tvl.plan",
     "tvl.band",
-    "imd.std",
     "maxout.band",
     "trend.band",
     "gen.band"
@@ -6009,11 +6048,14 @@
     "Your own list"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "tvl.plan"
    ],
    "value": "Custom",
+   "labelOnlyWas": [
+    "Your own list"
+   ],
    "ids": [
     "n-145"
    ]
@@ -6027,11 +6069,14 @@
     "Your own list…"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "tvf.pts"
    ],
    "value": "Custom",
+   "labelOnlyWas": [
+    "Your own list…"
+   ],
    "ids": [
     "n-145"
    ]
@@ -6045,11 +6090,14 @@
     "Your own"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "imd.std"
    ],
    "value": "Custom",
+   "labelOnlyWas": [
+    "Your own"
+   ],
    "ids": [
     "n-048"
    ]
@@ -6216,7 +6264,7 @@
     "With the user curve"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "gen.weightUser",
     "maxout.weightUser",
@@ -6254,26 +6302,6 @@
    ]
   },
   {
-   "name": "Rectangle",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "thd.win",
-    "noise.win",
-    "tvf.win",
-    "tvl.win",
-    "maxout.win",
-    "trend.win",
-    "gen.win"
-   ],
-   "value": "Rectangle"
-  },
-  {
    "name": "Rectangular",
    "kind": "choice",
    "hint": "",
@@ -6282,7 +6310,7 @@
     "Rectangle"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "gen.win",
     "maxout.win",
@@ -6293,6 +6321,9 @@
     "tvl.win"
    ],
    "value": "Rectangle",
+   "labelOnlyWas": [
+    "Rectangle"
+   ],
    "ids": [
     "n-155"
    ]
@@ -6552,7 +6583,7 @@
     "Read the tone by"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "thd.fit",
     "tvf.fit"
@@ -6562,54 +6593,26 @@
    ]
   },
   {
-   "name": "Resample",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "thd.fit",
-    "tvf.fit"
-   ],
-   "value": "Resample"
-  },
-  {
    "name": "On",
    "kind": "choice",
    "hint": "",
    "basis": "the owner, 13 December 2026",
    "was": [
-    "Resample",
     "Resampling"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "thd.fit",
     "tvf.fit"
    ],
    "value": "Resample",
+   "labelOnlyWas": [
+    "Resampling"
+   ],
    "ids": [
     "n-025"
    ]
-  },
-  {
-   "name": "Window",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "thd.fit",
-    "tvf.fit"
-   ],
-   "value": "Window"
   },
   {
    "name": "Off",
@@ -6617,16 +6620,18 @@
    "hint": "",
    "basis": "the owner, 13 December 2026",
    "was": [
-    "Window",
     "Its window"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "thd.fit",
     "tvf.fit"
    ],
    "value": "Window",
+   "labelOnlyWas": [
+    "Its window"
+   ],
    "ids": [
     "n-025"
    ]
@@ -6671,7 +6676,7 @@
     "Harmonic group, from H"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "gen.hFrom",
     "thd.hFrom"
@@ -6690,7 +6695,7 @@
     "to H"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "gen.hTo",
     "thd.hTo"
@@ -6712,7 +6717,7 @@
     "Distortion in"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "gen.thdUnit",
     "imd.dist",
@@ -6860,27 +6865,16 @@
     "THD counts"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "thd.thdCount"
+   ],
+   "labelOnlyWas": [
+    "THD counts"
    ],
    "ids": [
     "n-026"
    ]
-  },
-  {
-   "name": "Clear harmonics",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "thd.thdCount"
-   ],
-   "value": "Clear harmonics"
   },
   {
    "name": "Resolved harmonics",
@@ -6891,28 +6885,17 @@
     "Clear harmonics"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "thd.thdCount"
    ],
    "value": "Clear harmonics",
+   "labelOnlyWas": [
+    "Clear harmonics"
+   ],
    "ids": [
     "n-026"
    ]
-  },
-  {
-   "name": "Every harmonic bin",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "thd.thdCount"
-   ],
-   "value": "Every harmonic bin"
   },
   {
    "name": "All harmonic bins",
@@ -6923,11 +6906,14 @@
     "Every harmonic bin"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "thd.thdCount"
    ],
    "value": "Every harmonic bin",
+   "labelOnlyWas": [
+    "Every harmonic bin"
+   ],
    "ids": [
     "n-026"
    ]
@@ -6941,7 +6927,7 @@
     "Units"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "gen.units",
     "noise.units",
@@ -6986,21 +6972,6 @@
    "value": "dBr"
   },
   {
-   "name": "Left level",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "thd.dbrRef",
-    "gen.dbrRef"
-   ],
-   "value": "Left level"
-  },
-  {
    "name": "Measured IN L",
    "kind": "choice",
    "hint": "",
@@ -7010,12 +6981,16 @@
     "The left level"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "gen.dbrRef",
     "thd.dbrRef"
    ],
    "value": "Left level",
+   "labelOnlyWas": [
+    "Left level",
+    "The left level"
+   ],
    "ids": [
     "n-140"
    ]
@@ -7029,7 +7004,7 @@
     "Reference"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "gen.dbrVal",
     "thd.dbrVal"
@@ -7050,7 +7025,7 @@
     "Reference"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "fr.ref"
    ],
@@ -7108,7 +7083,7 @@
     "Graph shows"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "dac.view",
     "fr.view",
@@ -7281,7 +7256,7 @@
     "Spectrogram frame"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "gen.sgFrame",
     "thd.sgFrame"
@@ -7524,7 +7499,7 @@
     "Trigger"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "gen.trig",
     "thd.trig"
@@ -7654,7 +7629,7 @@
     "Second pane"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "gen.panes",
     "noise.panes",
@@ -7687,35 +7662,6 @@
    ]
   },
   {
-   "name": "Chirp",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "fr.method"
-   ],
-   "value": "Chirp"
-  },
-  {
-   "name": "Stepped",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "fr.method",
-    "xtalk.method"
-   ],
-   "value": "Stepped"
-  },
-  {
    "name": "Stepped sine",
    "kind": "choice",
    "hint": "",
@@ -7725,12 +7671,16 @@
     "Stepped tones"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "fr.method",
     "xtalk.method"
    ],
    "value": "Stepped",
+   "labelOnlyWas": [
+    "Stepped",
+    "Stepped tones"
+   ],
    "ids": [
     "n-142"
    ]
@@ -7759,7 +7709,7 @@
     "The inverse curve's top"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "fr.emphTop",
     "tvf.emphTop"
@@ -7850,7 +7800,7 @@
     "Fade at the ends"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "fr.fade"
    ],
@@ -7867,7 +7817,7 @@
     "Sweeps to average"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "fr.sweeps"
    ],
@@ -7884,7 +7834,7 @@
     "Noise"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "fr.noise"
    ],
@@ -8026,20 +7976,6 @@
    "value": 0.0
   },
   {
-   "name": "Right input",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "fr.ref"
-   ],
-   "value": "Right input"
-  },
-  {
    "name": "IN R",
    "kind": "choice",
    "hint": "",
@@ -8048,11 +7984,14 @@
     "Right input"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "fr.ref"
    ],
    "value": "Right input",
+   "labelOnlyWas": [
+    "Right input"
+   ],
    "ids": [
     "n-143"
    ]
@@ -8116,7 +8055,7 @@
     "Calibration"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "fr.cal"
    ],
@@ -8152,27 +8091,13 @@
     "Correction curve on"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "fr.corrOn"
    ],
    "ids": [
     "n-036"
    ]
-  },
-  {
-   "name": "Both inputs",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "fr.corrOn"
-   ],
-   "value": "Both inputs"
   },
   {
    "name": "IN L and IN R",
@@ -8183,11 +8108,14 @@
     "Both inputs"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "fr.corrOn"
    ],
    "value": "Both inputs",
+   "labelOnlyWas": [
+    "Both inputs"
+   ],
    "ids": [
     "n-143"
    ]
@@ -8261,7 +8189,7 @@
     "Gain"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "fr.norm"
    ],
@@ -8327,7 +8255,7 @@
     "Slice window"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "fr.csdWin"
    ],
@@ -8344,7 +8272,7 @@
     "Slices"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "fr.csdSlices"
    ],
@@ -8364,7 +8292,7 @@
     "Burst decay shows"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "fr.burstPeriods"
    ],
@@ -8677,7 +8605,7 @@
     "Floors on other ranges"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "noise.floors"
    ],
@@ -8709,7 +8637,7 @@
     "Time the inputs’ settling"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "noise.settleTime"
    ],
@@ -8726,7 +8654,7 @@
     "The outputs’ own noise"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "noise.outputs"
    ],
@@ -8745,10 +8673,26 @@
    "where": [],
    "of": [
     "noise.input",
-    "dac.emphasis",
-    "dac.computer"
+    "dac.emphasis"
    ],
    "value": "Not stated"
+  },
+  {
+   "name": "Not stated",
+   "kind": "choice",
+   "status": "kept",
+   "built": true,
+   "hint": "",
+   "basis": "the owner, 13 December 2026: kept as it is",
+   "was": [],
+   "where": [],
+   "of": [
+    "dac.computer"
+   ],
+   "value": "Not stated",
+   "ids": [
+    "n-064"
+   ]
   },
   {
    "name": "Shorted",
@@ -8859,7 +8803,7 @@
     "Quasi-peak read as"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "noise.qpRead"
    ],
@@ -8904,7 +8848,7 @@
     "The limit grades"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "noise.grade"
    ],
@@ -8922,7 +8866,6 @@
    "was": [],
    "where": [],
    "of": [
-    "noise.grade",
     "tvf.show",
     "trend.show"
    ],
@@ -8937,28 +8880,17 @@
     "Level"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "noise.grade"
    ],
    "value": "Level",
+   "labelOnlyWas": [
+    "Level"
+   ],
    "ids": [
     "n-041"
    ]
-  },
-  {
-   "name": "S/N against the reference",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "noise.grade"
-   ],
-   "value": "S/N against the reference"
   },
   {
    "name": "SNR",
@@ -8969,11 +8901,14 @@
     "S/N against the reference"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "noise.grade"
    ],
    "value": "S/N against the reference",
+   "labelOnlyWas": [
+    "S/N against the reference"
+   ],
    "ids": [
     "n-041"
    ]
@@ -9002,7 +8937,7 @@
     "The source holds a tone"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "tvf.steadiness"
    ],
@@ -9077,7 +9012,7 @@
     "Bits"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "tvf.fileBits"
    ],
@@ -9127,7 +9062,7 @@
     "Level"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "tvf.fileLevel"
    ],
@@ -9153,20 +9088,6 @@
    "value": "31"
   },
   {
-   "name": "PPO",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "tvf.pts"
-   ],
-   "value": "PPO"
-  },
-  {
    "name": "Points per octave…",
    "kind": "choice",
    "hint": "",
@@ -9175,28 +9096,17 @@
     "Any number per octave…"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "tvf.pts"
    ],
    "value": "PPO",
+   "labelOnlyWas": [
+    "Any number per octave…"
+   ],
    "ids": [
     "n-145"
    ]
-  },
-  {
-   "name": "N",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "tvf.pts"
-   ],
-   "value": "N"
   },
   {
    "name": "Number of points…",
@@ -9207,11 +9117,14 @@
     "Any number of steps…"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "tvf.pts"
    ],
    "value": "N",
+   "labelOnlyWas": [
+    "Any number of steps…"
+   ],
    "ids": [
     "n-145"
    ]
@@ -9259,7 +9172,7 @@
     "Coming up to the level limit"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "tvf.approach"
    ],
@@ -9277,7 +9190,6 @@
    "was": [],
    "where": [],
    "of": [
-    "tvf.approach",
     "gen.polR"
    ],
    "value": "Normal"
@@ -9291,28 +9203,17 @@
     "Normal"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "tvf.approach"
    ],
    "value": "Normal",
+   "labelOnlyWas": [
+    "Normal"
+   ],
    "ids": [
     "n-043"
    ]
-  },
-  {
-   "name": "Careful",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "tvf.approach"
-   ],
-   "value": "Careful"
   },
   {
    "name": "1 dB maximum",
@@ -9323,11 +9224,14 @@
     "Careful"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "tvf.approach"
    ],
    "value": "Careful",
+   "labelOnlyWas": [
+    "Careful"
+   ],
    "ids": [
     "n-043"
    ]
@@ -9371,7 +9275,7 @@
     "Settling floor"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "tvf.settleFloor",
     "tvl.settleFloor"
@@ -9389,7 +9293,7 @@
     "If it never settles"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "tvf.settleOn",
     "tvl.settleOn"
@@ -9397,21 +9301,6 @@
    "ids": [
     "n-044"
    ]
-  },
-  {
-   "name": "Keep the last",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "tvf.settleOn",
-    "tvl.settleOn"
-   ],
-   "value": "Keep the last"
   },
   {
    "name": "Last acquisition",
@@ -9422,30 +9311,18 @@
     "Keep the last"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "tvf.settleOn",
     "tvl.settleOn"
    ],
    "value": "Keep the last",
+   "labelOnlyWas": [
+    "Keep the last"
+   ],
    "ids": [
     "n-044"
    ]
-  },
-  {
-   "name": "Keep the median try",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "tvf.settleOn",
-    "tvl.settleOn"
-   ],
-   "value": "Keep the median try"
   },
   {
    "name": "Median acquisition",
@@ -9456,36 +9333,17 @@
     "Keep the median try"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "tvf.settleOn",
     "tvl.settleOn"
    ],
    "value": "Keep the median try",
+   "labelOnlyWas": [
+    "Keep the median try"
+   ],
    "ids": [
     "n-044"
-   ]
-  },
-  {
-   "name": "FFT size per step",
-   "kind": "setting",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "app/settings.py tvf.fft",
-    "app/settings.py tvl.fft",
-    "app/settings.py xtalk.fft"
-   ],
-   "keys": [
-    "tvf.fft",
-    "tvl.fft",
-    "xtalk.fft",
-    "zout.fft",
-    "maxout.fft",
-    "cmrr.fft"
    ]
   },
   {
@@ -9508,24 +9366,6 @@
    ]
   },
   {
-   "name": "Averages per step",
-   "kind": "setting",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "app/settings.py tvf.avg",
-    "app/settings.py tvl.avg",
-    "app/ui/js/panels.js:1455 *.avg"
-   ],
-   "keys": [
-    "tvf.avg",
-    "tvl.avg"
-   ]
-  },
-  {
    "name": "FFT size mode",
    "kind": "setting",
    "hint": "Fixed, or each step's FFT size chosen for its frequency.",
@@ -9534,9 +9374,12 @@
     "FFT size is"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "tvf.fftMode"
+   ],
+   "labelOnlyWas": [
+    "FFT size is"
    ],
    "ids": [
     "n-046"
@@ -9617,20 +9460,6 @@
    "value": "Even and odd"
   },
   {
-   "name": "THD, normalised",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "tvf.show"
-   ],
-   "value": "THD, normalised"
-  },
-  {
    "name": "THD, response-corrected",
    "kind": "choice",
    "hint": "",
@@ -9640,28 +9469,18 @@
     "THD, corrected for the response"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "tvf.show"
    ],
    "value": "THD, normalised",
+   "labelOnlyWas": [
+    "THD, normalised",
+    "THD, corrected for the response"
+   ],
    "ids": [
     "n-146"
    ]
-  },
-  {
-   "name": "Harmonics, normalised",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "tvf.show"
-   ],
-   "value": "Harmonics, normalised"
   },
   {
    "name": "Harmonics, response-corrected",
@@ -9673,11 +9492,15 @@
     "Harmonics, corrected for the response"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "tvf.show"
    ],
    "value": "Harmonics, normalised",
+   "labelOnlyWas": [
+    "Harmonics, normalised",
+    "Harmonics, corrected for the response"
+   ],
    "ids": [
     "n-146"
    ]
@@ -9706,7 +9529,7 @@
     "Levels"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "tvl.plan"
    ],
@@ -9718,6 +9541,30 @@
    ]
   },
   {
+   "name": "Levels",
+   "kind": "setting",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "app/ui/js/panels.js R.txt (a DAC sweep's levels, read-only)"
+   ]
+  },
+  {
+   "name": "Level",
+   "kind": "setting",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "app/ui/js/panels.js R.txt (a level sweep's level control, its error)"
+   ]
+  },
+  {
    "name": "Level list",
    "kind": "setting",
    "hint": "The levels to play, as typed.",
@@ -9726,7 +9573,7 @@
     "Levels"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "tvl.list"
    ],
@@ -9746,28 +9593,13 @@
     "Stop when THD+N exceeds"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "tvl.stopAt"
    ],
    "ids": [
     "n-047"
    ]
-  },
-  {
-   "name": "Output level",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "tvl.show",
-    "tvl.xAxis"
-   ],
-   "value": "Output level"
   },
   {
    "name": "DUT output level",
@@ -9778,11 +9610,14 @@
     "Output level"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "tvl.show"
    ],
    "value": "Output level",
+   "labelOnlyWas": [
+    "Output level"
+   ],
    "ids": [
     "n-139"
    ]
@@ -9796,11 +9631,14 @@
     "Output level"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "tvl.xAxis"
    ],
    "value": "Output level",
+   "labelOnlyWas": [
+    "Output level"
+   ],
    "ids": [
     "n-139"
    ]
@@ -9856,20 +9694,6 @@
    ]
   },
   {
-   "name": "As set",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "tvl.xAxis"
-   ],
-   "value": "As set"
-  },
-  {
    "name": "As level control",
    "kind": "choice",
    "hint": "",
@@ -9878,11 +9702,14 @@
     "As set"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "tvl.xAxis"
    ],
    "value": "As set",
+   "labelOnlyWas": [
+    "As set"
+   ],
    "ids": [
     "n-147"
    ]
@@ -9900,22 +9727,6 @@
     "tvl.xAxis"
    ],
    "value": "Generator level"
-  },
-  {
-   "name": "Level at the jig",
-   "kind": "setting",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "app/settings.py imp.level",
-    "app/ui/js/panels.js:1003 imp.level"
-   ],
-   "keys": [
-    "imp.level"
-   ]
   },
   {
    "name": "100000",
@@ -9956,7 +9767,7 @@
     "DC resistance, measured"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "imp.re"
    ],
@@ -9973,7 +9784,7 @@
     "Cone area, Sd"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "imp.sd"
    ],
@@ -10037,8 +9848,7 @@
    "was": [],
    "where": [],
    "of": [
-    "xtalk.method",
-    "imd.mode"
+    "xtalk.method"
    ],
    "value": "Sweep"
   },
@@ -10051,11 +9861,14 @@
     "Against level"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "imd.mode"
    ],
    "value": "Sweep",
+   "labelOnlyWas": [
+    "Against level"
+   ],
    "ids": [
     "n-149"
    ]
@@ -10069,27 +9882,13 @@
     "The impedance of"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "zout.side"
    ],
    "ids": [
     "n-073"
    ]
-  },
-  {
-   "name": "Output",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "zout.side"
-   ],
-   "value": "Output"
   },
   {
    "name": "DUT output",
@@ -10101,28 +9900,18 @@
     "Its output"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "zout.side"
    ],
    "value": "Output",
+   "labelOnlyWas": [
+    "Output",
+    "Its output"
+   ],
    "ids": [
     "n-073"
    ]
-  },
-  {
-   "name": "Input",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "zout.side"
-   ],
-   "value": "Input"
   },
   {
    "name": "DUT input",
@@ -10134,11 +9923,15 @@
     "Its input"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "zout.side"
    ],
    "value": "Input",
+   "labelOnlyWas": [
+    "Input",
+    "Its input"
+   ],
    "ids": [
     "n-073"
    ]
@@ -10152,7 +9945,7 @@
     "Series resistor, each leg"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "zout.rs"
    ],
@@ -10186,7 +9979,7 @@
     "A pass with no load"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "zout.openOk"
    ],
@@ -10203,7 +9996,7 @@
     "Damping factor from"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "zout.dfForm"
    ],
@@ -10248,27 +10041,13 @@
     "Response into a loudspeaker"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "zout.spk"
    ],
    "ids": [
     "n-074"
    ]
-  },
-  {
-   "name": "Simulated 8 Ω",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "zout.spk"
-   ],
-   "value": "Simulated 8 Ω"
   },
   {
    "name": "Simulated 8 Ω two-way",
@@ -10279,28 +10058,17 @@
     "A simulated 8 Ω two-way"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "zout.spk"
    ],
    "value": "Simulated 8 Ω",
+   "labelOnlyWas": [
+    "A simulated 8 Ω two-way"
+   ],
    "ids": [
     "n-074"
    ]
-  },
-  {
-   "name": "Simulated 4 Ω",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "zout.spk"
-   ],
-   "value": "Simulated 4 Ω"
   },
   {
    "name": "Simulated 4 Ω two-way",
@@ -10311,11 +10079,14 @@
     "A simulated 4 Ω two-way"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "zout.spk"
    ],
    "value": "Simulated 4 Ω",
+   "labelOnlyWas": [
+    "A simulated 4 Ω two-way"
+   ],
    "ids": [
     "n-074"
    ]
@@ -10324,7 +10095,7 @@
    "name": "Imported",
    "kind": "choice",
    "status": "decided",
-   "built": false,
+   "built": true,
    "hint": "",
    "basis": "the owner, 13 December 2026",
    "was": [
@@ -10335,6 +10106,9 @@
     "zout.spk"
    ],
    "value": "Imported",
+   "labelOnlyWas": [
+    "Yours (import one)"
+   ],
    "ids": [
     "n-074"
    ]
@@ -10354,20 +10128,6 @@
    "value": "Damping factor"
   },
   {
-   "name": "Into a loudspeaker",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "zout.show"
-   ],
-   "value": "Into a loudspeaker"
-  },
-  {
    "name": "Loaded response",
    "kind": "choice",
    "hint": "",
@@ -10376,11 +10136,14 @@
     "Into a loudspeaker"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "zout.show"
    ],
    "value": "Into a loudspeaker",
+   "labelOnlyWas": [
+    "Into a loudspeaker"
+   ],
    "ids": [
     "n-074"
    ]
@@ -10424,7 +10187,7 @@
     "Level at its input, peak to peak"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "wave.vpp"
    ],
@@ -10441,7 +10204,7 @@
     "Output, peak to peak"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "wave.outVpp"
    ],
@@ -10500,7 +10263,7 @@
     "Standard"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "imd.std"
    ],
@@ -10618,7 +10381,7 @@
     "Lower tone"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "imd.f1"
    ],
@@ -10638,7 +10401,7 @@
     "Upper tone"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "imd.f2"
    ],
@@ -10658,7 +10421,7 @@
     "Products"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "imd.kind"
    ],
@@ -10718,20 +10481,6 @@
    ]
   },
   {
-   "name": "As the standard",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "imd.lowTone"
-   ],
-   "value": "As the standard"
-  },
-  {
    "name": "60 Hz (standard)",
    "kind": "choice",
    "hint": "",
@@ -10740,28 +10489,17 @@
     "As the standard"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "imd.lowTone"
    ],
    "value": "As the standard",
+   "labelOnlyWas": [
+    "As the standard"
+   ],
    "ids": [
     "n-148"
    ]
-  },
-  {
-   "name": "Off the mains",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "imd.lowTone"
-   ],
-   "value": "Off the mains"
   },
   {
    "name": "Away from mains",
@@ -10772,11 +10510,14 @@
     "Off the mains"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "imd.lowTone"
    ],
    "value": "Off the mains",
+   "labelOnlyWas": [
+    "Off the mains"
+   ],
    "ids": [
     "n-148"
    ]
@@ -10860,7 +10601,7 @@
     "An order's products add as"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "imd.sum"
    ],
@@ -10961,27 +10702,13 @@
     "Hum in TD+N and the noise"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "imd.mtHum"
    ],
    "ids": [
     "n-050"
    ]
-  },
-  {
-   "name": "Left out",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "imd.mtHum"
-   ],
-   "value": "Left out"
   },
   {
    "name": "Excluded",
@@ -10992,11 +10719,14 @@
     "Left out"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "imd.mtHum"
    ],
    "value": "Left out",
+   "labelOnlyWas": [
+    "Left out"
+   ],
    "ids": [
     "n-050"
    ]
@@ -11010,7 +10740,7 @@
     "Crosstalk and SNR"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "imd.mtExtra"
    ],
@@ -11027,7 +10757,7 @@
     "Measure"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "imd.mode",
     "maxout.mode"
@@ -11048,7 +10778,7 @@
     "Measure"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "lowlevel.what",
     "nmod.what",
@@ -11062,20 +10792,6 @@
    ]
   },
   {
-   "name": "Single",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "imd.mode"
-   ],
-   "value": "Single"
-  },
-  {
    "name": "Single level",
    "kind": "choice",
    "hint": "",
@@ -11084,11 +10800,14 @@
     "At one level"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "imd.mode"
    ],
    "value": "Single",
+   "labelOnlyWas": [
+    "At one level"
+   ],
    "ids": [
     "n-149"
    ]
@@ -11103,7 +10822,6 @@
    "was": [],
    "where": [],
    "of": [
-    "imd.mode",
     "trend.show"
    ],
    "value": "Frequency"
@@ -11117,11 +10835,14 @@
     "Against frequency"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "imd.mode"
    ],
    "value": "Frequency",
+   "labelOnlyWas": [
+    "Against frequency"
+   ],
    "ids": [
     "n-149"
    ]
@@ -11135,7 +10856,7 @@
     "Stop when IMD exceeds"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "imd.stopAt"
    ],
@@ -11171,7 +10892,7 @@
     "Distortion against frequency, against"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "imd.mtRef"
    ],
@@ -11272,21 +10993,6 @@
    "value": "THD"
   },
   {
-   "name": "Hold each level for",
-   "kind": "setting",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "app/settings.py maxout.hold"
-   ],
-   "keys": [
-    "maxout.hold"
-   ]
-  },
-  {
    "name": "Confirmation measurement",
    "kind": "setting",
    "hint": "Measures the level found once more, held 5 s or longer.",
@@ -11295,7 +11001,7 @@
     "Confirm the level found"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "maxout.confirm"
    ],
@@ -11412,7 +11118,7 @@
     "Flutter added, at"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "wf.rate"
    ],
@@ -11471,7 +11177,7 @@
     "Flutter added, peak"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "wf.depth"
    ],
@@ -11536,20 +11242,6 @@
    "value": "Unweighted"
   },
   {
-   "name": "2σ (95th percentile)",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "wf.peak"
-   ],
-   "value": "2σ (95th percentile)"
-  },
-  {
    "name": "95th percentile (AES6)",
    "kind": "choice",
    "hint": "",
@@ -11558,11 +11250,14 @@
     "2σ (95th percentile)"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "wf.peak"
    ],
    "value": "2σ (95th percentile)",
+   "labelOnlyWas": [
+    "2σ (95th percentile)"
+   ],
    "ids": [
     "n-150"
    ]
@@ -11652,20 +11347,6 @@
    "value": "Deviation"
   },
   {
-   "name": "The pop",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "pop.view"
-   ],
-   "value": "The pop"
-  },
-  {
    "name": "Transient",
    "kind": "choice",
    "hint": "",
@@ -11674,11 +11355,14 @@
     "The pop"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "pop.view"
    ],
    "value": "The pop",
+   "labelOnlyWas": [
+    "The pop"
+   ],
    "ids": [
     "n-151"
    ]
@@ -11701,20 +11385,6 @@
    ]
   },
   {
-   "name": "Listen",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "trend.signal"
-   ],
-   "value": "Listen"
-  },
-  {
    "name": "Off (listen only)",
    "kind": "choice",
    "hint": "",
@@ -11724,11 +11394,15 @@
     "Listen only"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "trend.signal"
    ],
    "value": "Listen",
+   "labelOnlyWas": [
+    "Listen",
+    "Listen only"
+   ],
    "ids": [
     "n-138"
    ]
@@ -11770,7 +11444,7 @@
     "Show limits"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "limits.on"
    ],
@@ -11787,7 +11461,7 @@
     "THD+N at most"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "limits.thd"
    ],
@@ -11805,7 +11479,7 @@
     "Flat within ±"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "limits.fr"
    ],
@@ -11822,7 +11496,7 @@
     "Noise at most"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "limits.noise"
    ],
@@ -11839,7 +11513,7 @@
     "Worst THD+N at most"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "limits.tvf"
    ],
@@ -11856,7 +11530,7 @@
     "THD+N at most, -20 to 0 dBV"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "limits.tvl"
    ],
@@ -11874,7 +11548,7 @@
     "Overshoot at most"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "limits.wave"
    ],
@@ -11891,7 +11565,7 @@
     "IMD at most"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "limits.imd"
    ],
@@ -11908,7 +11582,7 @@
     "Worst crosstalk at most"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "limits.xtalk"
    ],
@@ -11926,7 +11600,7 @@
     "Largest peak at most"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "limits.pop"
    ],
@@ -11943,7 +11617,7 @@
     "Wow & flutter at most"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "limits.wf"
    ],
@@ -12058,7 +11732,7 @@
     "Second tone"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "gen.f2"
    ],
@@ -12067,22 +11741,6 @@
    ],
    "ids": [
     "n-022"
-   ]
-  },
-  {
-   "name": "First tone to second",
-   "kind": "setting",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "app/settings.py gen.ratio",
-    "app/ui/js/panels.js:1020 gen.ratio"
-   ],
-   "keys": [
-    "gen.ratio"
    ]
   },
   {
@@ -12122,7 +11780,7 @@
     "Attack and release read"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "gen.timing"
    ],
@@ -12181,7 +11839,7 @@
     "Depth"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "gen.depth"
    ],
@@ -12201,7 +11859,7 @@
     "Deviation"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "gen.deviation"
    ],
@@ -12257,20 +11915,6 @@
    "value": "20 kHz"
   },
   {
-   "name": "The band's top",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "gen.noiseTop"
-   ],
-   "value": "The band's top"
-  },
-  {
    "name": "Measurement bandwidth",
    "kind": "choice",
    "hint": "",
@@ -12279,28 +11923,17 @@
     "The band's top"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "gen.noiseTop"
    ],
    "value": "The band's top",
+   "labelOnlyWas": [
+    "The band's top"
+   ],
    "ids": [
     "n-156"
    ]
-  },
-  {
-   "name": "0.45 × the rate",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "gen.noiseTop"
-   ],
-   "value": "0.45 × the rate"
   },
   {
    "name": "0.45 × sample rate",
@@ -12311,11 +11944,14 @@
     "0.45 × the rate"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "gen.noiseTop"
    ],
    "value": "0.45 × the rate",
+   "labelOnlyWas": [
+    "0.45 × the rate"
+   ],
    "ids": [
     "n-156"
    ]
@@ -12329,7 +11965,7 @@
     "Play for"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "gen.duration"
    ],
@@ -12374,7 +12010,7 @@
     "Audio device"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "dac.device"
    ],
@@ -12532,7 +12168,7 @@
     "The DAC's input word length"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "dac.inputBits"
    ],
@@ -12759,20 +12395,6 @@
    ]
   },
   {
-   "name": "Quiet",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "dac.profile"
-   ],
-   "value": "Quiet"
-  },
-  {
    "name": "Low noise",
    "kind": "choice",
    "hint": "",
@@ -12781,11 +12403,14 @@
     "Quiet"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "dac.profile"
    ],
    "value": "Quiet",
+   "labelOnlyWas": [
+    "Quiet"
+   ],
    "ids": [
     "n-157"
    ]
@@ -12824,20 +12449,6 @@
    ]
   },
   {
-   "name": "As profiled",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "dac.modDither"
-   ],
-   "value": "As profiled"
-  },
-  {
    "name": "Profile default",
    "kind": "choice",
    "hint": "",
@@ -12846,11 +12457,14 @@
     "As profiled"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "dac.modDither"
    ],
    "value": "As profiled",
+   "labelOnlyWas": [
+    "As profiled"
+   ],
    "ids": [
     "n-157"
    ]
@@ -12864,7 +12478,7 @@
     "Seed"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "dac.seed"
    ],
@@ -12884,7 +12498,7 @@
     "Upper band-edge"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "dac.bandEdge"
    ],
@@ -12901,7 +12515,7 @@
     "Path checks"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "dac.checks"
    ],
@@ -12951,7 +12565,7 @@
     "Output used"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "dac.output"
    ],
@@ -12968,7 +12582,7 @@
     "Its volume control"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "dac.control"
    ],
@@ -13027,7 +12641,7 @@
     "Its de-emphasis"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "dac.emphasis"
    ],
@@ -13106,21 +12720,6 @@
    "value": "On (supplementary)"
   },
   {
-   "name": "What it shows and how it is set (filter, mode, firmware)",
-   "kind": "setting",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "app/settings.py dac.shows"
-   ],
-   "keys": [
-    "dac.shows"
-   ]
-  },
-  {
    "name": "DUT sample rate",
    "kind": "setting",
    "hint": "The sample rate the DAC's own display shows.",
@@ -13130,7 +12729,7 @@
     "The rate it shows"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "dac.shownRate"
    ],
@@ -13148,7 +12747,7 @@
     "PCM or DSD, as it shows"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "dac.shownFormat"
    ],
@@ -13179,7 +12778,7 @@
     "Its volume setting"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "dac.volume"
    ],
@@ -13196,7 +12795,7 @@
     "Its power supply"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "dac.supply"
    ],
@@ -13232,27 +12831,16 @@
     "The computer"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "dac.computer"
+   ],
+   "labelOnlyWas": [
+    "The computer"
    ],
    "ids": [
     "n-064"
    ]
-  },
-  {
-   "name": "Earthed",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "dac.computer"
-   ],
-   "value": "Earthed"
   },
   {
    "name": "Mains, earth pin",
@@ -13263,11 +12851,14 @@
     "Earthed"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "dac.computer"
    ],
    "value": "Earthed",
+   "labelOnlyWas": [
+    "Earthed"
+   ],
    "ids": [
     "n-064"
    ]
@@ -13298,9 +12889,12 @@
     "Warm-up"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "dac.warmupMin"
+   ],
+   "labelOnlyWas": [
+    "Warm-up"
    ],
    "ids": [
     "n-065"
@@ -13392,7 +12986,7 @@
     "Clock gate: most excess scatter"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "dac.gateExcessNs"
    ],
@@ -13409,7 +13003,7 @@
     "Clock gate: margin"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "dac.gateMarginDb"
    ],
@@ -13427,7 +13021,7 @@
     "Formats a sequence repeats over"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "dac.formats"
    ],
@@ -13726,7 +13320,7 @@
     "Offsets"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "lowlevel.offsetPlan"
    ],
@@ -13774,27 +13368,13 @@
     "Low-level tone at"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "keys": [
     "lowlevel.toneAt"
    ],
    "ids": [
     "n-066"
    ]
-  },
-  {
-   "name": "Near 1 kHz, clear of mains and USB lines",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "lowlevel.toneAt"
-   ],
-   "value": "Near 1 kHz, clear of mains and USB lines"
   },
   {
    "name": "Near 1 kHz (clear of mains and USB lines)",
@@ -13806,11 +13386,15 @@
     "Near 1 kHz, off the mains harmonics"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "lowlevel.toneAt"
    ],
    "value": "Near 1 kHz, clear of mains and USB lines",
+   "labelOnlyWas": [
+    "Near 1 kHz, clear of mains and USB lines",
+    "Near 1 kHz, off the mains harmonics"
+   ],
    "ids": [
     "n-158"
    ]
@@ -13858,36 +13442,6 @@
    "value": "Skirt"
   },
   {
-   "name": "Filter, mode and firmware",
-   "kind": "setting",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "app/ui/js/panels.js:752 dac.shows"
-   ],
-   "keys": [
-    "dac.shows"
-   ]
-  },
-  {
-   "name": "Rate",
-   "kind": "setting",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "app/ui/js/panels.js:1320 analyzer.rate"
-   ],
-   "keys": [
-    "analyzer.rate"
-   ]
-  },
-  {
    "name": "Between runs",
    "kind": "setting",
    "status": "not yet decided",
@@ -13926,24 +13480,12 @@
     "On the outputs"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "labelOnlyWas": [
     "On the outputs"
    ],
    "ids": [
     "n-018"
-   ]
-  },
-  {
-   "name": "Wiring",
-   "kind": "setting",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "app/ui/js/panels.js:482 R.txt"
    ]
   },
   {
@@ -13955,7 +13497,7 @@
     "Measures"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "labelOnlyWas": [
     "Measures"
    ],
@@ -13972,7 +13514,7 @@
     "Simulated distortion"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "n-078"
    ]
@@ -13986,7 +13528,7 @@
     "Simulations"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "labelOnlyWas": [
     "Simulations"
    ],
@@ -14005,7 +13547,7 @@
     "Plays"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "labelOnlyWas": [
     "Outputs",
     "Why",
@@ -14036,7 +13578,7 @@
     "How"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "labelOnlyWas": [
     "How"
    ],
@@ -14068,7 +13610,7 @@
     "Hookup"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "labelOnlyWas": [
     "Hookup"
    ],
@@ -14085,7 +13627,7 @@
     "First"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "labelOnlyWas": [
     "First"
    ],
@@ -14102,7 +13644,7 @@
     "Then"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "labelOnlyWas": [
     "Then"
    ],
@@ -14134,7 +13676,7 @@
     "Kept"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "labelOnlyWas": [
     "Kept"
    ],
@@ -14151,7 +13693,7 @@
     "Channels"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "labelOnlyWas": [
     "Channels"
    ],
@@ -14168,7 +13710,7 @@
     "Its input"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "n-006"
    ]
@@ -14182,7 +13724,7 @@
     "Both outputs"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "labelOnlyWas": [
     "Both outputs"
    ],
@@ -14199,7 +13741,7 @@
     "Made"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "labelOnlyWas": [
     "Made"
    ],
@@ -14216,24 +13758,12 @@
     "Kept in"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "labelOnlyWas": [
     "Kept in"
    ],
    "ids": [
     "n-079"
-   ]
-  },
-  {
-   "name": "Wired as",
-   "kind": "setting",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "app/ui/js/panels.js:1267 R.txt"
    ]
   },
   {
@@ -14245,7 +13775,7 @@
     "Goes in"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "labelOnlyWas": [
     "Goes in"
    ],
@@ -14274,7 +13804,7 @@
     "A setup"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "labelOnlyWas": [
     "A setup"
    ],
@@ -14291,7 +13821,7 @@
     "At start"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "labelOnlyWas": [
     "At start"
    ],
@@ -14308,7 +13838,7 @@
     "Before a tone"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "labelOnlyWas": [
     "Before a tone"
    ],
@@ -14325,7 +13855,7 @@
     "After each run"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "labelOnlyWas": [
     "After each run"
    ],
@@ -14354,7 +13884,7 @@
     "Link"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "labelOnlyWas": [
     "Link"
    ],
@@ -14407,25 +13937,12 @@
     "Clock"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "labelOnlyWas": [
     "Clock"
    ],
    "ids": [
     "n-081"
-   ]
-  },
-  {
-   "name": "Ceiling",
-   "kind": "setting",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "app/ui/js/panels.js:1328 R.txt",
-    "app/ui/js/panels.js:1382 R.txt"
    ]
   },
   {
@@ -14452,7 +13969,7 @@
     "When something misbehaves"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "n-080"
    ]
@@ -14466,7 +13983,7 @@
     "Glitches"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "labelOnlyWas": [
     "Glitches"
    ],
@@ -14483,7 +14000,7 @@
     "Recordings"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "labelOnlyWas": [
     "Recordings"
    ],
@@ -14500,7 +14017,7 @@
     "Address"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "labelOnlyWas": [
     "Address"
    ],
@@ -14593,31 +14110,6 @@
    ]
   },
   {
-   "name": "Wired",
-   "kind": "setting",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "app/ui/js/panels.js:1373 R.txt",
-    "app/ui/js/panels.js:1383 R.txt"
-   ]
-  },
-  {
-   "name": "Load on the device",
-   "kind": "setting",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "app/ui/js/panels.js:1385 R.txt"
-   ]
-  },
-  {
    "name": "Connected DUT",
    "kind": "setting",
    "hint": "What is connected now, as set on the Project page.",
@@ -14626,7 +14118,7 @@
     "Now"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "labelOnlyWas": [
     "Now"
    ],
@@ -14658,7 +14150,7 @@
     "Each tone must last"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "n-091"
    ]
@@ -14672,7 +14164,7 @@
     "Input"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "labelOnlyWas": [
     "Input"
    ],
@@ -14689,7 +14181,7 @@
     "Band & weighting"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "n-111"
    ]
@@ -14719,7 +14211,7 @@
     "Listen"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "n-116",
     "n-120"
@@ -14751,7 +14243,7 @@
     "The DAC as described"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "n-117"
    ]
@@ -14765,7 +14257,7 @@
     "What its display shows"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "n-002"
    ]
@@ -14779,7 +14271,7 @@
     "Power and warm-up"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "n-118"
    ]
@@ -14793,7 +14285,7 @@
     "Measure"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "labelOnlyWas": [
     "Measure"
    ],
@@ -14805,7 +14297,7 @@
    "name": "Generator",
    "kind": "panel",
    "status": "decided",
-   "built": false,
+   "built": true,
    "hint": "",
    "basis": "the owner, 13 December 2026",
    "was": [
@@ -14827,7 +14319,7 @@
    "name": "Display",
    "kind": "panel",
    "status": "decided",
-   "built": false,
+   "built": true,
    "hint": "",
    "basis": "the owner, 13 December 2026",
    "was": [
@@ -14946,7 +14438,7 @@
     "Outputs"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "labelOnlyWas": [
     "Outputs"
    ],
@@ -14963,7 +14455,10 @@
     "The test tone"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
+   "labelOnlyWas": [
+    "The test tone"
+   ],
    "ids": [
     "n-119"
    ]
@@ -14990,7 +14485,7 @@
     "The two passes"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "n-075"
    ]
@@ -15016,7 +14511,7 @@
     "The channel listening"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "n-121"
    ]
@@ -15084,7 +14579,7 @@
     "Setups and sharing"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "n-123"
    ]
@@ -15113,7 +14608,7 @@
     "How the app knows"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "n-124"
    ]
@@ -15127,7 +14622,7 @@
     "This analyzer’s own figures"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "n-125"
    ]
@@ -15153,7 +14648,7 @@
     "Sample rate"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "labelOnlyWas": [
     "Sample rate"
    ],
@@ -15185,7 +14680,7 @@
     "Input timing"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "n-114"
    ]
@@ -15271,7 +14766,7 @@
     "Inputs"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "labelOnlyWas": [
     "Inputs"
    ],
@@ -15300,7 +14795,7 @@
     "Wiring, pin by pin"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "n-127"
    ]
@@ -15309,7 +14804,7 @@
    "name": "Device under test",
    "kind": "panel",
    "status": "decided",
-   "built": false,
+   "built": true,
    "hint": "",
    "basis": "the owner, 13 December 2026",
    "was": [
@@ -15331,7 +14826,7 @@
     "A test file to match"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "n-128"
    ]
@@ -15403,7 +14898,7 @@
    "name": "Square & triangle response",
    "kind": "page",
    "status": "decided",
-   "built": false,
+   "built": true,
    "hint": "",
    "basis": "the owner, 13 December 2026",
    "was": [
@@ -15510,7 +15005,7 @@
    "name": "Out-of-band tests",
    "kind": "page",
    "status": "decided",
-   "built": false,
+   "built": true,
    "hint": "",
    "basis": "the owner, 13 December 2026",
    "was": [
@@ -15539,7 +15034,7 @@
    "name": "J-test & jitter",
    "kind": "page",
    "status": "decided",
-   "built": false,
+   "built": true,
    "hint": "",
    "basis": "the owner, 13 December 2026",
    "was": [
@@ -15553,24 +15048,6 @@
    ]
   },
   {
-   "name": "Manual mode: no sequence",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [
-    "Manual mode: no recipe"
-   ],
-   "where": [],
-   "of": [
-    "session.kind"
-   ],
-   "value": "",
-   "shownInPlace": true,
-   "note": "recipe becomes sequence by rule 5 of docs/terminology.md (the owner's decision, 12 December 2026); the rest of the name is not yet decided"
-  },
-  {
    "name": "Manual (no sequence)",
    "kind": "choice",
    "hint": "",
@@ -15580,11 +15057,15 @@
     "Manual mode: no recipe"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "session.kind"
    ],
    "value": "",
+   "labelOnlyWas": [
+    "Manual mode: no sequence",
+    "Manual mode: no recipe"
+   ],
    "ids": [
     "n-005"
    ]
@@ -15845,21 +15326,6 @@
    "shownInPlace": true
   },
   {
-   "name": "A device",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "session.dut"
-   ],
-   "value": "device",
-   "shownInPlace": true
-  },
-  {
    "name": "Signal path",
    "kind": "menu",
    "status": "kept",
@@ -15878,12 +15344,10 @@
    "name": "DAC: device and path",
    "kind": "menu",
    "status": "decided",
-   "built": false,
+   "built": true,
    "hint": "",
-   "basis": "the owner, 13 December 2026",
-   "was": [
-    "DAC"
-   ],
+   "basis": "the owner, 13 December 2026; the menu entry read \"DAC\", the page's title kept by the owner",
+   "was": [],
    "where": [
     "the window, project a, page session"
    ],
@@ -15900,7 +15364,7 @@
     "A run started elsewhere"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "n-082"
    ]
@@ -15914,191 +15378,13 @@
     "Dates"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "labelOnlyWas": [
     "Dates"
    ],
    "ids": [
     "n-082"
    ]
-  },
-  {
-   "name": "Look for it",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "analyzer.reconnect"
-   ],
-   "value": "On",
-   "shownInPlace": true
-  },
-  {
-   "name": "Only say so",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "analyzer.reconnect"
-   ],
-   "value": "Off",
-   "shownInPlace": true
-  },
-  {
-   "name": "Measured: this unit’s own",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "analyzer.relock"
-   ],
-   "value": "Measured",
-   "shownInPlace": true
-  },
-  {
-   "name": "Auto: the smallest that fits",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "analyzer.outRange"
-   ],
-   "value": "Auto",
-   "shownInPlace": true
-  },
-  {
-   "name": "Outputs off",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "analyzer.idle"
-   ],
-   "value": "Off",
-   "shownInPlace": true
-  },
-  {
-   "name": "A loopback: cables only",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "analyzer.demoDevice"
-   ],
-   "value": "Loopback",
-   "shownInPlace": true
-  },
-  {
-   "name": "A valve line stage, unity gain",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "analyzer.demoDevice"
-   ],
-   "value": "Line stage",
-   "shownInPlace": true
-  },
-  {
-   "name": "An EL84 push-pull amp, 8 Ω",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "analyzer.demoDevice"
-   ],
-   "value": "Push-pull amp",
-   "shownInPlace": true
-  },
-  {
-   "name": "A 300B single-ended amp, 8 Ω",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "analyzer.demoDevice"
-   ],
-   "value": "Single-ended amp",
-   "shownInPlace": true
-  },
-  {
-   "name": "A feedback loop, by injection",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "analyzer.demoDevice"
-   ],
-   "value": "Feedback loop",
-   "shownInPlace": true
-  },
-  {
-   "name": "A loudspeaker driver, on the impedance jig",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "analyzer.demoDevice"
-   ],
-   "value": "Loudspeaker driver",
-   "shownInPlace": true
-  },
-  {
-   "name": "Show it here",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [],
-   "value": "Show it here",
-   "shownInPlace": true
   },
   {
    "name": "Follow",
@@ -16109,25 +15395,15 @@
     "Show it here"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [],
    "value": "Show it here",
+   "labelOnlyWas": [
+    "Show it here"
+   ],
    "ids": [
     "n-082"
    ]
-  },
-  {
-   "name": "Stay on this page",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [],
-   "value": "Stay on this page",
-   "shownInPlace": true
   },
   {
    "name": "Stay",
@@ -16138,9 +15414,12 @@
     "Stay on this page"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [],
    "value": "Stay on this page",
+   "labelOnlyWas": [
+    "Stay on this page"
+   ],
    "ids": [
     "n-082"
    ]
@@ -16172,19 +15451,6 @@
    "shownInPlace": true
   },
   {
-   "name": "As the Mac has them",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [],
-   "value": "As the Mac has them",
-   "shownInPlace": true
-  },
-  {
    "name": "System setting",
    "kind": "choice",
    "hint": "",
@@ -16193,9 +15459,12 @@
     "As the Mac has them"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [],
    "value": "As the Mac has them",
+   "labelOnlyWas": [
+    "As the Mac has them"
+   ],
    "ids": [
     "n-082"
    ]
@@ -16222,7 +15491,7 @@
     "Your dividers"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "n-004"
    ]
@@ -16396,36 +15665,6 @@
    "shownInPlace": true
   },
   {
-   "name": "Volts out",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "thd.drive"
-   ],
-   "value": "Output volts",
-   "shownInPlace": true
-  },
-  {
-   "name": "Watts out",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "thd.drive"
-   ],
-   "value": "Output watts",
-   "shownInPlace": true
-  },
-  {
    "name": "Custom…",
    "kind": "choice",
    "status": "not yet decided",
@@ -16444,12 +15683,10 @@
    "name": "Log sweep",
    "kind": "choice",
    "status": "decided",
-   "built": false,
+   "built": true,
    "hint": "",
    "basis": "the owner, 13 December 2026",
-   "was": [
-    "Chirp"
-   ],
+   "was": [],
    "where": [],
    "of": [
     "fr.method"
@@ -16521,51 +15758,6 @@
    "shownInPlace": true
   },
   {
-   "name": "Any number per octave…",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "tvf.pts"
-   ],
-   "value": "PPO",
-   "shownInPlace": true
-  },
-  {
-   "name": "Any number of steps…",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "tvf.pts"
-   ],
-   "value": "N",
-   "shownInPlace": true
-  },
-  {
-   "name": "Your own list…",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "tvf.pts"
-   ],
-   "value": "Custom",
-   "shownInPlace": true
-  },
-  {
    "name": "THD+N and THD",
    "kind": "choice",
    "status": "not yet decided",
@@ -16581,36 +15773,6 @@
    "shownInPlace": true
   },
   {
-   "name": "THD, corrected for the response",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "tvf.show"
-   ],
-   "value": "THD, normalised",
-   "shownInPlace": true
-  },
-  {
-   "name": "Harmonics, corrected for the response",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "tvf.show"
-   ],
-   "value": "Harmonics, normalised",
-   "shownInPlace": true
-  },
-  {
    "name": "Loudspeaker impedance",
    "kind": "setting",
    "hint": "The loudspeaker's impedance curve, imported from a file.",
@@ -16619,40 +15781,10 @@
     "Your loudspeaker"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "n-074"
    ]
-  },
-  {
-   "name": "Its output",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "zout.side"
-   ],
-   "value": "Output",
-   "shownInPlace": true
-  },
-  {
-   "name": "Not allowed",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "zout.openOk"
-   ],
-   "value": "false",
-   "shownInPlace": true
   },
   {
    "name": "Off",
@@ -16663,29 +15795,17 @@
     "Not allowed"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "zout.openOk"
    ],
    "value": "false",
+   "labelOnlyWas": [
+    "Not allowed"
+   ],
    "ids": [
     "n-096"
    ]
-  },
-  {
-   "name": "Allowed: line stages",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "zout.openOk"
-   ],
-   "value": "true",
-   "shownInPlace": true
   },
   {
    "name": "On (line stages only)",
@@ -16696,74 +15816,17 @@
     "Allowed: line stages"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "zout.openOk"
    ],
    "value": "true",
+   "labelOnlyWas": [
+    "Allowed: line stages"
+   ],
    "ids": [
     "n-096"
    ]
-  },
-  {
-   "name": "Not worked out",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "zout.spk"
-   ],
-   "value": "Off",
-   "shownInPlace": true
-  },
-  {
-   "name": "A simulated 8 Ω two-way",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "zout.spk"
-   ],
-   "value": "Simulated 8 Ω",
-   "shownInPlace": true
-  },
-  {
-   "name": "A simulated 4 Ω two-way",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "zout.spk"
-   ],
-   "value": "Simulated 4 Ω",
-   "shownInPlace": true
-  },
-  {
-   "name": "Yours (import one)",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "zout.spk"
-   ],
-   "value": "Imported",
-   "shownInPlace": true
   },
   {
    "name": "DIM 30",
@@ -16796,66 +15859,6 @@
    "shownInPlace": true
   },
   {
-   "name": "Your own",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "imd.std"
-   ],
-   "value": "Custom",
-   "shownInPlace": true
-  },
-  {
-   "name": "At one level",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "imd.mode"
-   ],
-   "value": "Single",
-   "shownInPlace": true
-  },
-  {
-   "name": "Against level",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "imd.mode"
-   ],
-   "value": "Sweep",
-   "shownInPlace": true
-  },
-  {
-   "name": "Against frequency",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "imd.mode"
-   ],
-   "value": "Frequency",
-   "shownInPlace": true
-  },
-  {
    "name": "Audio Precision’s: 13th, to ±750 Hz",
    "kind": "choice",
    "status": "not yet decided",
@@ -16883,21 +15886,6 @@
     "imd.maxOrder"
    ],
    "value": "RP 120 (to 400 Hz)",
-   "shownInPlace": true
-  },
-  {
-   "name": "Listen only",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "trend.signal"
-   ],
-   "value": "Listen",
    "shownInPlace": true
   },
   {
@@ -16999,31 +15987,19 @@
     "The tone’s frequency"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
+   "labelOnlyWas": [
+    "The tone’s frequency"
+   ],
    "ids": [
     "n-066"
    ]
   },
   {
-   "name": "Near 1 kHz, off the mains harmonics",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "lowlevel.toneAt"
-   ],
-   "value": "Near 1 kHz, clear of mains and USB lines",
-   "shownInPlace": true
-  },
-  {
    "name": "Order",
    "kind": "column",
    "status": "decided",
-   "built": false,
+   "built": true,
    "hint": "",
    "basis": "the owner, 13 December 2026",
    "was": [
@@ -17040,7 +16016,7 @@
    "name": "L dBc",
    "kind": "column",
    "status": "decided",
-   "built": false,
+   "built": true,
    "hint": "",
    "basis": "the owner, 13 December 2026",
    "was": [
@@ -17072,7 +16048,7 @@
    "name": "L phase (°)",
    "kind": "column",
    "status": "decided",
-   "built": false,
+   "built": true,
    "hint": "",
    "basis": "the owner, 13 December 2026",
    "was": [
@@ -17089,7 +16065,7 @@
    "name": "R dBc",
    "kind": "column",
    "status": "decided",
-   "built": false,
+   "built": true,
    "hint": "",
    "basis": "the owner, 13 December 2026",
    "was": [
@@ -17121,7 +16097,7 @@
    "name": "R phase (°)",
    "kind": "column",
    "status": "decided",
-   "built": false,
+   "built": true,
    "hint": "",
    "basis": "the owner, 13 December 2026",
    "was": [
@@ -17162,7 +16138,7 @@
    "name": "L · above noise floor, dB",
    "kind": "column",
    "status": "decided",
-   "built": false,
+   "built": true,
    "hint": "",
    "basis": "the owner, 13 December 2026",
    "was": [
@@ -17203,7 +16179,7 @@
    "name": "R · above noise floor, dB",
    "kind": "column",
    "status": "decided",
-   "built": false,
+   "built": true,
    "hint": "",
    "basis": "the owner, 13 December 2026",
    "was": [
@@ -17289,21 +16265,6 @@
    ]
   },
   {
-   "name": "None: one reading per step",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "tvf.settle"
-   ],
-   "value": "null",
-   "shownInPlace": true
-  },
-  {
    "name": "Off",
    "kind": "choice",
    "hint": "",
@@ -17312,30 +16273,18 @@
     "None: one reading per step"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "tvf.settle",
     "tvl.settle"
    ],
    "value": "null",
+   "labelOnlyWas": [
+    "None: one reading per step"
+   ],
    "ids": [
     "n-144"
    ]
-  },
-  {
-   "name": "Even steps",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "tvl.plan"
-   ],
-   "value": "Steps",
-   "shownInPlace": true
   },
   {
    "name": "Uniform steps",
@@ -17346,44 +16295,17 @@
     "Even steps"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "tvl.plan"
    ],
    "value": "Steps",
+   "labelOnlyWas": [
+    "Even steps"
+   ],
    "ids": [
     "n-145"
    ]
-  },
-  {
-   "name": "Your own list",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "tvl.plan"
-   ],
-   "value": "Custom",
-   "shownInPlace": true
-  },
-  {
-   "name": "Stepped tones",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "xtalk.method"
-   ],
-   "value": "Stepped",
-   "shownInPlace": true
   },
   {
    "name": "By the clock",
@@ -17409,7 +16331,7 @@
     "Your loads"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "ids": [
     "n-004"
    ]
@@ -17478,12 +16400,10 @@
    "name": "Impedance jig",
    "kind": "choice",
    "status": "decided",
-   "built": false,
+   "built": true,
    "hint": "",
    "basis": "the owner, 13 December 2026",
-   "was": [
-    "jig"
-   ],
+   "was": [],
    "where": [],
    "of": [
     "session.dut"
@@ -17517,21 +16437,6 @@
    "where": [
     "the window, project a, page analyzer"
    ]
-  },
-  {
-   "name": "Its input",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "zout.side"
-   ],
-   "value": "Input",
-   "shownInPlace": true
   },
   {
    "name": "Frequency",
@@ -17584,22 +16489,6 @@
    ]
   },
   {
-   "name": "Steps",
-   "kind": "choice",
-   "of": [
-    "tvl.plan"
-   ],
-   "value": "Steps",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "app/settings.py tvl.plan"
-   ]
-  },
-  {
    "name": "Sampling",
    "kind": "panel",
    "hint": "",
@@ -17609,7 +16498,7 @@
     "Readings"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "labelOnlyWas": [
     "Time",
     "Readings"
@@ -17631,19 +16520,21 @@
    ]
   },
   {
-   "name": "Sequences",
+   "name": "Sequence formats",
    "kind": "panel",
-   "status": "not yet decided",
-   "built": true,
    "hint": "",
-   "basis": "",
+   "basis": "the owner, 13 December 2026",
    "was": [
-    "Recipes"
+    "Sequences"
    ],
-   "where": [
-    "app/ui/js/panels.js DAC page (dac.formats)"
+   "status": "decided",
+   "built": true,
+   "labelOnlyWas": [
+    "Sequences"
    ],
-   "note": "recipe becomes sequence by rule 5 of docs/terminology.md (the owner's decision, 12 December 2026); the rest of the name is not yet decided"
+   "ids": [
+    "p-163"
+   ]
   },
   {
    "name": "Sweep data",
@@ -23987,6 +22878,67 @@
    ]
   },
   {
+   "name": "DUT filter, mode and firmware",
+   "kind": "setting",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "keys": [
+    "dac.shows"
+   ],
+   "where": [
+    "app/settings.py dac.shows"
+   ],
+   "note": "the one field of earlier versions (0.25.0 split it into DUT filter, DUT mode and DUT firmware): read from files and the API, its text shown as typed; the name is not yet decided"
+  },
+  {
+   "name": "DUT filter",
+   "kind": "setting",
+   "hint": "The filter the DAC's display shows, as typed.",
+   "basis": "the owner, 13 December 2026",
+   "was": [],
+   "status": "decided",
+   "built": true,
+   "keys": [
+    "dac.shownFilter"
+   ],
+   "ids": [
+    "n-002"
+   ]
+  },
+  {
+   "name": "DUT mode",
+   "kind": "setting",
+   "hint": "The mode the DAC's display shows, as typed.",
+   "basis": "the owner, 13 December 2026",
+   "was": [],
+   "status": "decided",
+   "built": true,
+   "keys": [
+    "dac.shownMode"
+   ],
+   "ids": [
+    "n-002"
+   ]
+  },
+  {
+   "name": "DUT firmware",
+   "kind": "setting",
+   "hint": "The firmware version the DAC's display shows, as typed.",
+   "basis": "the owner, 13 December 2026",
+   "was": [],
+   "status": "decided",
+   "built": true,
+   "keys": [
+    "dac.shownFirmware"
+   ],
+   "ids": [
+    "n-002"
+   ]
+  },
+  {
    "name": "Results",
    "kind": "panel",
    "hint": "",
@@ -23995,7 +22947,7 @@
     "Readings"
    ],
    "status": "decided",
-   "built": false,
+   "built": true,
    "labelOnlyWas": [
     "Readings"
    ],
@@ -24010,7 +22962,7 @@
    "basis": "the owner, 13 December 2026",
    "was": [],
    "status": "decided",
-   "built": false,
+   "built": true,
    "of": [
     "dac.computer"
    ],
@@ -24043,24 +22995,18 @@
   "app/server.py|The analyzer": 1,
   "app/ts.py|Length": 1,
   "app/ui/help.json|0 dBr is": 1,
-  "app/ui/help.json|468": 1,
-  "app/ui/help.json|Mains": 2,
-  "app/ui/help.json|Signal to noise": 1,
   "app/ui/help.json|Triangular": 1,
   "app/ui/help.json|reaches": 2,
   "app/ui/js/pages.js|The analyzer": 3,
-  "app/ui/js/panels.js|468": 2,
   "app/ui/js/panels.js|The device’s input": 1,
   "app/ui/js/tiles.js|External gain": 1,
   "app/xtalk.py|From": 2,
   "app/zout.py|From": 2,
   "dac/meas/aes17more.py|Capture rate": 1,
   "dac/meas/spectra.py|Capture rate": 1,
-  "dac/names.py|Mains": 2,
+  "dac/names.py|Mains": 1,
   "dac/names.py|reaches": 2,
-  "docs/api-reference.md|ARM": 7,
   "docs/api-reference.md|The analyzer": 1,
-  "docs/api-reference.md|Triangular": 1,
   "docs/api.md|468": 1,
   "docs/api.md|ARM": 1,
   "docs/api.md|Mains": 1,
@@ -24071,53 +23017,19 @@
  },
  "knownFaults": [
   "choice|Blackman-Harris|is in title case",
-  "panel|What its display shows|has \"its\" as a word",
-  "setting|Between the outputs and the inputs|says input or output without whose",
-  "setting|Both outputs|says input or output without whose",
-  "setting|Coming up to the level limit|says level without whose",
-  "setting|Confirm the level found|says level without whose",
-  "setting|Hold each level for|says level without whose",
-  "setting|Its de-emphasis|has \"its\" as a word",
-  "setting|Its input|has \"its\" as a word",
-  "setting|Its input|says input or output without whose",
-  "setting|Its power supply|has \"its\" as a word",
-  "setting|Its volume control|has \"its\" as a word",
-  "setting|Its volume setting|has \"its\" as a word",
-  "setting|Level & distortion plays|says level without whose",
-  "setting|Level at its input, peak to peak|has \"its\" as a word",
-  "setting|Level at its input, peak to peak|says input or output without whose",
-  "setting|Level at its input, peak to peak|says level without whose",
-  "setting|Level at the jig|says level without whose",
   "setting|Level|says level without whose",
-  "setting|Low-level tone at|says level without whose",
-  "setting|On the outputs|says input or output without whose",
-  "setting|Output level|says input or output without whose",
-  "setting|Output level|says level without whose",
-  "setting|Output power|says input or output without whose",
-  "setting|Output range|says input or output without whose",
-  "setting|Output used|says input or output without whose",
-  "setting|Output, peak to peak|says input or output without whose",
-  "setting|Outputs|says input or output without whose",
-  "setting|PCM or DSD, as its display shows|has \"its\" as a word",
-  "setting|Rated output in|says input or output without whose",
-  "setting|Rated output|says input or output without whose",
-  "setting|Test file: level|says level without whose",
-  "setting|The most a divider before the inputs takes|says input or output without whose",
-  "setting|The outputs’ own noise|says input or output without whose",
-  "setting|The rate its display shows|has \"its\" as a word",
-  "setting|Time the inputs’ settling|says input or output without whose",
   "setting|Trigger level|says level without whose"
  ],
  "undecidedMost": {
-  "check": 44,
-  "choice": 470,
-  "column": 22,
+  "check": 43,
+  "choice": 359,
+  "column": 13,
   "graph": 7,
-  "menu": 3,
-  "page": 15,
-  "panel": 56,
+  "menu": 1,
+  "page": 9,
+  "panel": 21,
   "result": 301,
-  "setting": 259,
+  "setting": 60,
   "view": 44
  }
 }

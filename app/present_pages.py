@@ -2822,7 +2822,7 @@ def card_topics() -> Dict[str, Dict[str, Any]]:
                       else "Data logging" if k.startswith("card_trend") else
                       "Data logging, DAC" if k in ("card_dac_gain", "card_dac_clock") else
                       "IMD, DAC" if k in ("card_dac_diff", "card_dac_mod", "card_dac_pairs", "card_dac_multi", "card_dac_phase")
-                      else "Noise modulation" if k.startswith("card_nmod") else "Out of band" if k.startswith("card_out")
-                      else "Low-level signals" if k.startswith("card_low") else "J-test and jitter" if k.startswith("card_jt")
+                      else "Noise modulation" if k.startswith("card_nmod") else "Out-of-band tests" if k.startswith("card_out")
+                      else "Low-level signals" if k.startswith("card_low") else "J-test & jitter" if k.startswith("card_jt")
                       else "Noise & hum, DAC")       # noqa: E731
     return {k: {"title": f"{page(k)}: {t}", "paras": [p]} for k, (t, p) in CARD_TOPICS.items()}

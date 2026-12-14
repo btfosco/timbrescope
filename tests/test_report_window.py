@@ -1082,4 +1082,4 @@ def test_a_report_grades_with_the_limits_it_took_and_says_a_deleted_run_plainly(
 
 
 def test_a_choice_of_true_and_false_is_said_in_the_panel_s_words():
-    assert RP._value("zout", "openOk", True) == "Allowed: line stages" and RP._value("zout", "openOk", False) == "Not allowed"
+    assert RP._value("zout", "openOk", True) == "On (line stages only)" and RP._value("zout", "openOk", False) == "Off"

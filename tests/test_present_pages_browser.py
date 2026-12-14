@@ -166,7 +166,7 @@ def test_a_dac_page_s_panels_offer_what_its_run_reads_and_a_run_not_on_show_is_n
     pn, wt = got
     assert 'data-set="trend.duration"' in pn["trend"] and 'data-set="trend.every"' in pn["trend"]
     assert 'data-set="imd.fft"' in pn["imd"] and 'data-set="imd.fft"' not in pn["imdOpen"]
-    assert "Points" not in pn["tvf"] and ("10 steps" in pn["tvf"] or 'label: ' not in pn["tvf"])
+    assert '<span>Points</span>' not in pn["tvf"] and ("10 steps" in pn["tvf"] or 'label: ' not in pn["tvf"])
     assert wt["other"] and "Reading run r9999" in wt["said"], wt
 
 

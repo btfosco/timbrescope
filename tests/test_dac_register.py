@@ -98,8 +98,8 @@ def _run(c, m):
 def test_the_tables_list_the_same_keys_the_dac_ones_after_the_others():
     assert set(E.ACQUIRE) == set(E.ANALYSE) == set(ST.MEASUREMENTS) == set(plots.VIEWS) == set(plots.VIEW_MAP)
     assert ST.MEASUREMENTS[-5:] == NEW == ST.DAC_ONLY and ST.MEASUREMENTS[:16][-1] == "wf"
-    assert [ST.TITLES[m] for m in NEW] == ["DAC: device and path", "Noise modulation", "Out of band", "Low-level signals",
-                                         "J-test and jitter"]
+    assert [ST.TITLES[m] for m in NEW] == ["DAC: device and path", "Noise modulation", "Out-of-band tests", "Low-level signals",
+                                         "J-test & jitter"]
     assert set(NEW) <= set(ST.SEQUENCED) and set(NEW) <= set(HL.GOOD) and all(HL.GOOD[m] == "" for m in NEW)
     assert plots.VIEWS["dac"] == ("checks", "levels", "spectrum", "clock")
     assert plots.VIEWS["nmod"] == ("sigmod", "noisemod")

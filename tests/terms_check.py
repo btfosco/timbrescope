@@ -265,38 +265,49 @@ def findings_retired(found: Iterable[Tuple[str, str, str]], prose: Iterable[Tupl
     holding = sorted({s for s in shown for n, _ in phrases if n in s and s != n}, key=len, reverse=True)
     from app import settings as ST
     values = {TM.norm(str(c)) for g in ST.SCHEMA.values() for f in g.values() for c in f.choices}
-    quoted = sorted((v for v in values if " " in v or v in ("468", "arm")), key=len, reverse=True)
+    # (a stored value as code and files compare it, quoted: "Outside source", "Stepped", "device"; a former name that is
+    # also a stored value is renamed where it is shown, never where a program names the value)
+    quoted = sorted((v for v in values if " " in v or v in ("468", "arm") or len(v) > 1), key=len, reverse=True)
+    # (each phrase's patterns compiled once, and each label-only word's longer names on the list found once: the same
+    # matches, in a time that stays short as the list grows)
+    rx_phrase = []
+    for n, e in phrases:
+        low = n[:1].lower() + n[1:]
+        rx_phrase.append((n, e, re.compile(r"(?<![\w-])" + re.escape(n) + r"(?![\w-])"), re.compile(
+            r"[‘“'\"]" + re.escape(low) + r"[’”'\"]|(?<![\w-])" + re.escape(low) + r":(?!\d)|\b(?:under|choose|set|raise|lower) "
+            + re.escape(low) + r"(?![\w-])") if low != n else None))
+    rx_single = []
+    for n, e in single:
+        w = re.escape(n)
+        longer = sorted((h for h in shown if n in h and h != n), key=len, reverse=True)
+        rx_single.append((n, e, longer, re.compile(r"[‘“'\"]" + w + r"[’”'\"]|(?<![\w-])" + w + r":(?!\d)|\b(?:under|choose|set|raise|lower) " + w
+                                                   + r"(?![\w-])|[a-z,;] " + w + r" (?:is|to|on|set|says|and|or)\b")))
     for where, text in prose:
         t = TM.norm(text)
         if t in shown or t in values:
             continue                                     # (a name on the list, or a stored value as code compares it)
+        for f, a in allowed:                             # (an honest use the list allows, with its reason)
+            if where.startswith(f) and a in t:
+                t = t.replace(a, " ")
         for v in quoted:                                 # (a stored value written as one, for programs: "Outside source")
             if v in t:
                 t = t.replace(f'"{v}"', " ").replace(f"`{v}`", " ").replace(f"'{v}'", " ")
         for s in holding:
             if s in t:
                 t = t.replace(s, " ")
-        for f, a in allowed:                             # (an honest use the list allows, with its reason)
-            if where.startswith(f) and a in t:
-                t = t.replace(a, " ")
-        for n, e in phrases:
+        for n, e, rx, rx_low in rx_phrase:
             # (a name of two words or more: as written, capitalised, wherever it stands; in lower case, where it stands
             # as a label: quoted, before a colon, after under/choose/set/raise. "read against the reference" is English)
-            low = n[:1].lower() + n[1:]
-            if re.search(r"(?<![\w-])" + re.escape(n) + r"(?![\w-])", t) or (low != n and re.search(
-                    r"[‘“'\"]" + re.escape(low) + r"[’”'\"]|(?<![\w-])" + re.escape(low) + r":(?!\d)|\b(?:under|choose|set|raise|lower) "
-                    + re.escape(low) + r"(?![\w-])", t)):
+            if n.lower() in t.lower() and (rx.search(t) or (rx_low is not None and rx_low.search(t))):
                 bad.append(f"retired name {e['wasShown'][n]!r} (now {e['name']!r}) in {where}: {text[:120]}")
-        for n, e in single:                              # (an ordinary word: only where it stands as a label in prose)
-            if any(n in h and h != n and h in t for h in shown):
-                t0 = t
-                for h in sorted((h for h in shown if n in h and h != n), key=len, reverse=True):
+        for n, e, longer, rx in rx_single:               # (an ordinary word: only where it stands as a label in prose)
+            if n not in t:
+                continue
+            t0 = t
+            if any(h in t for h in longer):
+                for h in longer:
                     t0 = t0.replace(h, " ")
-            else:
-                t0 = t
-            w = re.escape(n)
-            if re.search(r"[‘“'\"]" + w + r"[’”'\"]|(?<![\w-])" + w + r":(?!\d)|\b(?:under|choose|set|raise|lower) " + w + r"(?![\w-])"
-                         r"|[a-z,;] " + w + r" (?:is|to|on|set|says|and|or)\b", t0):
+            if rx.search(t0):
                 bad.append(f"retired name {e['wasShown'][n]!r} (now {e['name']!r}) as a label in {where}: {text[:120]}")
     for e in terms["terms"]:
         if e.get("kind") in ("setting", "result", "check", "view", "graph") and e.get("status") == "decided":

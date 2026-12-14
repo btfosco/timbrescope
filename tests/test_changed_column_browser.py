@@ -47,7 +47,7 @@ def served(tmp_path_factory):
 
 
 READY = "!!(window.QA && QA.S && QA.S.results && QA.S.results.thd && QA.page() === 'thd' && document.querySelector('#panels .chg-box'))"
-SET = ("(function () { QA.S.ui.arr = %r; QA.S.ui.folded = { 'thd:Analysis': true, 'thd:Band & weighting': true }; QA.saveUi && QA.saveUi();"
+SET = ("(function () { QA.S.ui.arr = %r; QA.S.ui.folded = { 'thd:Analysis': true, 'thd:Bandwidth & weighting': true }; QA.saveUi && QA.saveUi();"
        " QA.render(); return true; })()")
 MEASURE = r"""
 (function () {

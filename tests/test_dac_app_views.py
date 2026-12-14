@@ -23,6 +23,7 @@ import pytest
 
 from dac import names as NM
 
+from app import terms as TM  # noqa: E402
 from app import dacviews as V
 from app import headline as HL
 from dac import meas, signals
@@ -577,6 +578,8 @@ def test_the_record_rows_say_what_the_analysis_record_holds(analysed):
                # (since 0.17.1 a signal's kind and a sample format are said in words: "rate check", "24-bit integer")
                and not (p[0] == "signals" and p[-1] == "description" and V._signal_words(w, []).lower() in text)
                and not (p == ("readback", "physical") and re.fullmatch(r"(?:int|float)\d+", str(w)))
+               # (since 0.25.0 a stored computer earthing is shown by its name: "Earthed" as "Mains, earth pin")
+               and not (p == ("power", "computer") and TM.choice_label("dac", "computer", w).lower() in text)
                # a path check's own word: its row says it in the page's words (above)
                and not (p[0] == "paths" and w in WORDS)]
     assert not missing, missing

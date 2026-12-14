@@ -44,7 +44,7 @@ def problem(s: dict) -> Optional[str]:
         return E.drive_problem("zout", s)
     r1, r2 = loads_of(s)
     if (r1 <= 0 or r2 <= 0) and not g["openOk"]:
-        return ("A pass with no load is off: never run a valve amplifier's output transformer unloaded. Name the first "
+        return ("Open-circuit measurement is off: never run a valve amplifier's output transformer unloaded. Name the first "
                 "load on the Project page and type the second, or allow a pass with no load (line stages only).")
     if r1 == r2:
         return f"The two loads are the same ({r1:g} Ω): the second must differ from the first."
@@ -141,7 +141,7 @@ def _swap_bits(r1: float, r2: float, power_w: Optional[float], rated_w: float = 
     takes = (f"it takes at most {W.power(power_w)} at this level" if r1 <= 0 or r2 < r1 else
              f"it takes at least {W.power(power_w)} at this level, more with the output’s own impedance, up to "
              f"{W.power(most)}") if power_w else ""
-    stops = f"; the run stops if it passes the {W.power(rated_w)} Your loads rates it for" if power_w and rated_w > 0 else ""
+    stops = f"; the run stops if it passes the {W.power(rated_w)} Saved loads rates it for" if power_w and rated_w > 0 else ""
     rating = (f"rated for at least {W.power(2 * most)}: {takes}, and a load is best run at half its rating{stops}"
               if power_w else "")
     nominal = (f"The result uses the loads as given, {W.ohms(r1)} and {W.ohms(r2)}, not their measured values: "
@@ -402,7 +402,7 @@ def _over_rating_words(res, r1: float, r2: float, w2: float, first_dbv: float) -
     v = 10 ** (dbv / 20)
     why = "Into a larger load the output's own impedance raises the voltage the first pass set. " if 0 < r1 < r2 else ""
     return (f"Into the {W.ohms(r2)} second load the output {'reached' if reads else 'was to reach'} {W.sig(v)} V RMS "
-            f"({W.power(v * v / r2)}) at {W.hz(f)}, more than the {W.power(w2)} Your loads rates it for: stopped. {why}"
+            f"({W.power(v * v / r2)}) at {W.hz(f)}, more than the {W.power(w2)} Saved loads rates it for: stopped. {why}"
             "Fit a load rated for more, or lower the level.")
 
 

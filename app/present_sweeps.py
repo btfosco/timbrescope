@@ -1896,12 +1896,12 @@ def with_help(figs: List[Dict[str, Any]]) -> None:
 # what a notice says of a check by its id: (its head with the steps counted, the one thing that helps as the page names
 # it); a check of an id not here makes no notice of its own (its row in the checks says it)
 NOTICE = {
-    "sweep.harmonics_unread": ("Too few FFT bins to read harmonics at {n}", "Raise FFT size per step, then measure again."),
+    "sweep.harmonics_unread": ("Too few FFT bins to read harmonics at {n}", "Raise FFT size, then measure again."),
     "sweep.harmonics_beside": ("The tone's skirt covers its harmonics at {n}", "Hann or Blackman-Harris, under Window, reads them."),
     "sweep.points_left_out": ("Left out of the curve: {n}", "Give the device a longer Dwell time."),
     "sweep.never_settled": ("Never settled: {n}", ""),
     "tvl.range_changed": ("The input range changed: noise modulation not judged", "Set the Analyzer input range to the loudest step's range."),
-    "sweep.left_off_mains": ("No bin clear of the mains at {n}", "Raise FFT size per step, then measure again."),
+    "sweep.left_off_mains": ("No bin clear of the mains at {n}", "Raise FFT size, then measure again."),
     "xtalk.late": ("Response too late for the sweep's gate", "Use the Stepped method."),
 }
 SHORT_NOTICE = 120                 # a notice longer than this wraps to three lines in a column 1280 wide allows
@@ -1969,7 +1969,7 @@ def notices(m: str, table: Dict[str, Any], checks: List[Dict[str, Any]], p: Dict
             "out of reach" in x for i in marked for x in p["steps"]["flags"][i])
         at = (f" at {_steps_said(len(idx), said)}" if idx else " at every step" if m == "tvl" else "")
         text = (f"Harmonics outside the band{at}: THD+N reads low. "
-                + ("Raise Sample rate (Analyzer page) and Band." if beyond else "Widen the Band, at a Sample rate that offers it."))
+                + ("Raise Analyzer sample rate (Analyzer page) and Band." if beyond else "Widen the Band, at an Analyzer sample rate that offers it."))
         out.append({"id": "do:reach", "level": "warn", "cause": "reach", "text": PR._shorten(text),
                     "head": f"Harmonics outside the band{at}".split(" (")[0],
                     "rows": list(dict.fromkeys(row_of(k)["id"] for k in reach if row_of(k))), "action": None, "steps": idx})

@@ -331,7 +331,7 @@ def test_hann_reads_a_low_outside_tone_where_its_leakage_model_is_good_and_the_c
     assert L["snr"] is None and L["leakageOver"]
     text = [c["text"] for c in r["checks"] if "stands too far over" in c["text"]]
     assert len(text) == 1 and "so SNR read nothing" in text[0]
-    assert text[0].endswith("Read the tone by Resample reads them.") and "Equiripple" not in text[0]
+    assert text[0].endswith("Resample to FFT bin On reads them.") and "Equiripple" not in text[0]
     assert "Round to FFT bin" not in text[0] and "Hann window" not in text[0]
     raw, s = _outside_at(20.5)
     ref = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"win": "Hann", "fit": "Resample"}}))["channels"]["L"]
@@ -389,7 +389,7 @@ def test_a_walked_off_leakage_model_is_named_as_such_and_its_harmonics_stand_cle
     assert L["thd"] is None or L["thd"] < -79                         # H3 -80 dBc: no harmonic read out of the model's error
     text = [c["text"] for c in r["checks"] if c["text"].startswith("The tone's leakage through Hann")]
     assert len(text) == 1 and "missed the bins it was fitted to" in text[0]
-    assert text[0].endswith("Read the tone by Resample reads them.")
+    assert text[0].endswith("Resample to FFT bin On reads them.")
     sp = M.spectrum(raw.arrays["L"][0].astype(float), FS, "hann")
     t = M.analyse_tone_spectrum(sp, 31.29, max_harmonic=10)
     assert t.leakage_misfit is not None and abs(t.leakage_misfit) > M.LEAK_MISFIT and t.leakage_over
@@ -451,7 +451,7 @@ def test_a_notch_widened_for_a_tone_between_bins_is_named_with_thdn(win, fft):
             if abs(L["thdn"] - truth) <= 0.2:
                 continue
             assert L["notchHz"] >= off - 1, (lvl, off, L["notchHz"], L["thdn"])
-            assert len(said) == 1 and f"±{L['notchHz']:.3g} Hz" in said[0] and "Read the tone by Resample keeps it at" in said[0]
+            assert len(said) == 1 and f"±{L['notchHz']:.3g} Hz" in said[0] and "Resample to FFT bin On keeps it at" in said[0]
             row = [x for x in readings.readings_rows("thd", r, s["thd"]) if x[0] == "THD+N notch, either side"]
             assert row and row[0][1] == f"{L['notchHz']:.1f} Hz"
             if L["notchHz"] <= r["notchNominalHz"] * 1.001:
@@ -607,7 +607,7 @@ def test_thd_beside_the_skirt_is_a_dash_with_its_reason_not_h3_alone():
         assert x["thd"] is None or abs(x["thd"] + 79.6) <= 1.0
         assert x["thd"] is None and x["harmonicsBeside"] and x["harmonicsUnread"] and x["snr"] is None
     text = [c["text"] for c in r["checks"]]
-    assert any("can't be told from the skirt" in t and "Read the tone by Resample" in t for t in text)
+    assert any("can't be told from the skirt" in t and "Resample to FFT bin On" in t for t in text)
     assert not any("so few FFT bins up" in t for t in text)
     ref = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"fit": "Resample"}}))["channels"]["L"]
     assert ref["thd"] == pytest.approx(-79.6, abs=0.5) and not ref["harmonicsBeside"]

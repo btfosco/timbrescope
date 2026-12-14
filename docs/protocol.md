@@ -165,7 +165,7 @@ and **[W]**.
   unbalanced input; which supply leads, and what the −122 dBV of a cable-only loopback is made of, is not known [T].
 - **Third harmonic:** about 3 dB lower through this path than through QuantAsylum's application (−124.5 against
   −121.6 dBc). The THD arithmetic of 9 Nov 2026 reproduced the application's to 0.1 dB on the application's own samples
-  (the arithmetic since takes the floor off each harmonic; "Every harmonic bin" reads as the application does), so the
+  (the arithmetic since takes the floor off each harmonic; "All harmonic bins" reads as the application does), so the
   difference is in the signal; the cause is not known [T].
 - **Front-panel LEDs:** RUN follows register 8 [B]; Atten follows the input range [T]; Link stays on "if the
   application is running" [W], because the application writes register 0 about once a second [R]; each write lights it for one second [F]. Until 10 Nov 2026

@@ -302,7 +302,7 @@ def test_the_record_holds_every_item_of_11_1(dac_raw):
     assert rec["points"]["ladder:0"]["frames"] > 0 and rec["points"]["ladder:0"]["captureRate"] == 96000
     assert set(rec["paths"]) >= {"rate", "level", "continuity"}
     assert rec["answers"] == {"shownRate": "48 kHz", "shownFormat": "PCM", "volume": "fixed", "fullScaleV": None,
-                              "shows": "filter: sharp"}
+                              "shows": "filter: sharp", "shownFilter": "", "shownMode": "", "shownFirmware": ""}   # (0.25.0: the three)
     pb = rec["playback"]
     assert pb["system"] and pb["device"] == "Test DAC" and pb["transport"] == "usb" and pb["soleUse"] is True
     assert rec["dacSettings"]["shows"] == "filter: sharp" and rec["dacSettings"]["control"] == "No volume control"

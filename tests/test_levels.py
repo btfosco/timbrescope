@@ -119,7 +119,7 @@ def test_a_level_from_the_rated_output_is_refused_when_the_project_gives_none():
             why = LV.unmet(bound, device(rated=0.0))
             assert why.startswith("Step ") and "rated output" in why and "Project page" in why
             assert LV.unmet(bound, device()) is None
-    assert ST.SCHEMA["session"]["rated"].label == "Rated output"
+    assert ST.SCHEMA["session"]["rated"].label == "DUT rated output"
 
 
 # -- every choice ------------------------------------------------------------------------------------------------------------
@@ -904,13 +904,13 @@ def test_a_level_token_with_no_effect_as_the_step_sets_it_is_refused():
     with pytest.raises(RC.RecipeError) as e:
         RC.check({"name": "x", "levels": lv, "steps": [{"meas": "thd", "settings": {"thd": {"drive": "Output volts", "level": {"level": "dBV"}}}}]})
     assert str(e.value) == ("step 1: thd.level (" + ST.SCHEMA["thd"]["level"].label + ") follows the sequence's level, but has no effect as the step "
-                            "sets it: Level control is “Output volts” (it takes effect with “Generator”)") and e.value.step == 0
-    with pytest.raises(RC.RecipeError, match="Level control is “Generator” \\(it takes effect with “Output volts”\\)"):
+                            "sets it: Level control is “DUT output voltage” (it takes effect with “Generator”)") and e.value.step == 0
+    with pytest.raises(RC.RecipeError, match="Level control is “Generator” \\(it takes effect with “DUT output voltage”\\)"):
         RC.check(one_step("thd", "outV", {"level": "V"}, lv, base="defaults"))         # the app's defaults: Generator
-    with pytest.raises(RC.RecipeError, match=ST.SCHEMA["imd"]["mode"].label + " is “Sweep” \\(it takes effect with anything but “Sweep”\\)"):
+    with pytest.raises(RC.RecipeError, match=ST.SCHEMA["imd"]["mode"].label + " is “Level sweep” \\(it takes effect with anything but “Level sweep”\\)"):
         RC.check({"name": "x", "levels": lv, "steps": [{"meas": "imd", "settings": {"imd": {"mode": "Sweep", "drive": "Output volts", "outV": {"level": "V"}}}}]})
     assert RC.check(one_step("thd", "outV", {"level": "V"}, lv))                         # the drive left to the page: the run checks it
-    with pytest.raises(RC.RecipeError, match="Signal is “Square” \\(it takes effect with “Sine”\\)$"):   # whatever the page's drive
+    with pytest.raises(RC.RecipeError, match="Generator signal is “Square” \\(it takes effect with “Sine”\\)$"):   # whatever the page's drive
         RC.check({"name": "x", "levels": lv, "steps": [{"meas": "thd", "settings": {"thd": {"wave": "Square", "outV": {"level": "V"}}}}]})
     assert RC.no_effect("thd", "outV", {"outV": {"level": "V"}}, page=dict(ST.defaults()["thd"], drive="Generator"))
     assert RC.no_effect("thd", "outV", {"outV": {"level": "V"}}, page=dict(ST.defaults()["thd"], drive="Output volts")) is None
@@ -1165,8 +1165,8 @@ def test_a_level_output_impedance_follows_says_the_power_its_second_load_takes()
     s = device(rated=10.0, load=8.0)
     assert words([zout(load2={"timesLoad": 0.5})], s) == {"t": "3.33 W (Output impedance’s second load: 6.67 W into 4 Ω)",
                                                          "w": "1 W (Output impedance’s second load: 2 W into 4 Ω)"}
-    assert words([zout(load2=16.0)], s) == {"t": "3.33 W (Output impedance’s second load: at least 1.67 W into 16 Ω, up to 6.67 W with the output’s own impedance; the run stops if it passes the rating Your loads gives it)",
-                                            "w": "1 W (Output impedance’s second load: at least 500 mW into 16 Ω, up to 2 W with the output’s own impedance; the run stops if it passes the rating Your loads gives it)"}
+    assert words([zout(load2=16.0)], s) == {"t": "3.33 W (Output impedance’s second load: at least 1.67 W into 16 Ω, up to 6.67 W with the output’s own impedance; the run stops if it passes the rating Saved loads gives it)",
+                                            "w": "1 W (Output impedance’s second load: at least 500 mW into 16 Ω, up to 2 W with the output’s own impedance; the run stops if it passes the rating Saved loads gives it)"}
     page = ST.validate_patch(s, {"zout": {"load2": 2.0}})                                    # the step leaves it to the page
     assert words([zout()], page)["w"] == "1 W (Output impedance’s second load: 4 W into 2 Ω)"
     assert words([dict(zout(), base="defaults")], page)["w"] == "1 W (Output impedance’s second load: 2 W into 4 Ω)"   # the default 4 Ω

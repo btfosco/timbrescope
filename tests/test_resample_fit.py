@@ -56,7 +56,7 @@ def test_listen_only_level_and_distortion_reads_by_resampling_unless_asked_for_t
     # high), and a check says why
     wl = w["channels"]["L"]
     assert w["fit"]["how"] == "Window" and wl["thdn"] is None and wl["snr"] is None and wl["leakageOver"]
-    assert any("stands too far over what is left" in c["text"] and "Read the tone by Resample" in c["text"] and "Round to FFT bin" not in c["text"] for c in w["checks"])
+    assert any("stands too far over what is left" in c["text"] and "Resample to FFT bin On" in c["text"] and "Round to FFT bin" not in c["text"] for c in w["checks"])
     assert ST.SCHEMA["thd"]["fit"].relevant(ST.defaults()["thd"]) is False                 # the analyzer's own tone: not asked
 
 

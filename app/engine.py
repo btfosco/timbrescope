@@ -148,7 +148,7 @@ def weighting_of(g: dict, s: Optional[dict] = None) -> str:
     if w == "User":
         uw = (s or {}).get("userWeighting") or g.get("_userWeighting")
         if not uw or not uw.get("points"):
-            raise MeasureError("The User weighting has no curve: import one under Band & weighting first.")
+            raise MeasureError("The User weighting has no curve: import one under Bandwidth & weighting first.")
         return M.register_weighting(uw["points"])
     # CCIR-RMS: AES17-2020's name [AES17 5.2.7] for the ARM curve, the 468 network set 0 dB at 2 kHz
     # [design Decision 13]
@@ -156,7 +156,7 @@ def weighting_of(g: dict, s: Optional[dict] = None) -> str:
     if g.get("weightUser") == "On":                             # the project's curve on top of the standard one
         uw = (s or {}).get("userWeighting") or g.get("_userWeighting")
         if not uw or not uw.get("points"):
-            raise MeasureError("With the user curve is On but no curve is imported: import one under Band & weighting, or turn it off.")
+            raise MeasureError("Additional user weighting is On but no curve is imported: import one under Bandwidth & weighting, or turn it off.")
         user = M.register_weighting(uw["points"])
         return user if name == "none" else name + "+" + user
     return name
@@ -1376,7 +1376,7 @@ def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None,
         f = steps[0]["f"]
         out.append(ck("warn", "sweep.harmonics_unread", f"The {W.hz(f)} tone is too low for this FFT size to tell its harmonics from it, so "
                                                         + ("no step has" if no_thd == len(steps) else f"{no_thd} of the {len(steps)} steps have no")
-                                                        + f" {what}: a larger FFT size per step reads them.",
+                                                        + f" {what}: a larger FFT size reads them.",
                       "too-few-bins", ["thd", "thdn", "snr"], at=[st["dbv"] for st in low]))
     elif no_thd:
         out.append(ck("warn", "sweep.harmonics_unread", f"{_steps(no_thd, 'low ')} {'are' if no_thd > 1 else 'is'} too low for this FFT size to tell harmonics from the "
@@ -3332,7 +3332,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                                                    "A window whose sidelobes fall faster (Hann, Blackman-Harris) or a smaller FFT may read them.")})
     # what puts a tone between bins onto one, as this run was made: the analyzer's own tone rounded to the FFT, an
     # outside one resampled (Read the tone by is offered only when listening, and not where resampling just failed)
-    onto_bin = ["Round to FFT bin On"] if tone else ([] if fit.get("why") else ["Read the tone by Resample"])
+    onto_bin = ["Round to FFT bin On"] if tone else ([] if fit.get("why") else ["Resample to FFT bin On"])
     # THD+N's notch widened past the stated one, where the tone's leakage stands ten times over the noise (the band left
     # out of THD+N and SNR is named with them: a 1000.3 Hz tone at 0 dBV, read by Window through Hann at 32k, had its
     # ±60 Hz sidebands at -60 dBc inside a ±189 Hz notch, and THD+N read -117 dB for a true -57.0)
@@ -8021,7 +8021,7 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
     if nm and len(nm["ranges"]) > 1:
         checks.append(ck("warn", "tvl.range_changed", "The input range changed over the sweep (" + ", ".join(f"{r:+d}" for r in nm["ranges"])
                          + " dBV): the analyzer's own noise floor moves with it, about 6 dB a range, and that reads as noise modulation, "
-                         "so the Noise modulation view's figure may be the range change, not the device, and is not judged. For that view, set Input range to the one "
+                         "so the Noise modulation view's figure may be the range change, not the device, and is not judged. For that view, set Analyzer input range (dBV) to the one "
                          "the loudest step needs, for every step.", "range-changed", ["noiseMod"]))
     return {"meas": "tvl", "noiseMod": nm, "fs": raw.fs, "freq": raw.meta["f"], "freqPlayed": num(f_played, 6), "channelsPlayed": played, "steps": steps, "channels": chans,
             "stopped": raw.meta.get("stopped"), "stopReason": raw.meta.get("stop_reason"), "window": g["win"],

@@ -116,7 +116,7 @@ window.QA = (() => {
     return !!w && (own === undefined ? w === 'live' : !!own);
   };
   // A sweep's graph views as the window names them (the setting keeps its value)
-  QA.VIEW_WORDS = { 'THD+N': 'THD+N and THD', 'THD, normalised': 'THD, corrected for the response', 'Harmonics, normalised': 'Harmonics, corrected for the response' };
+  QA.VIEW_WORDS = { 'THD+N': 'THD+N and THD', 'Output level': 'DUT output level', 'THD, normalised': 'THD, response-corrected', 'Harmonics, normalised': 'Harmonics, response-corrected' };
   // A topic's hover line: its own (`hover`, at most twelve words), or its first sentence where that is as short
   QA.topicHover = (topic) => {
     const T = ((QA.S.help || {}).topics || {})[topic];
@@ -300,8 +300,8 @@ window.QA = (() => {
   // a state's or a button's hint as the list holds it (Continuous: what pressed and released do)
   QA.termState = (name) => (QA.terms.state || {})[name] || '';
   QA.termChoice = (g, k, v) => { const n = QA.terms.choice[g + '.' + k + '|' + v]; return n === undefined ? String(v) : n; };
-  QA.titles = { thd: 'Level & distortion', fr: 'Frequency response', noise: 'Noise & hum', tvf: 'Stepped frequency sweep', tvl: 'Stepped level sweep', zout: 'Output & input impedance', wave: 'Square & triangle', imd: 'IMD', xtalk: 'Crosstalk sweep', imp: 'Impedance', maxout: 'Maximum output', trend: 'Data logging', cmrr: 'CMRR', pop: 'Switching transients', gen: 'Signal generator', wf: 'Wow & flutter',
-    dac: 'DAC: device and path', nmod: 'Noise modulation', oob: 'Out of band', lowlevel: 'Low-level signals', jtest: 'J-test and jitter',
+  QA.titles = { thd: 'Level & distortion', fr: 'Frequency response', noise: 'Noise & hum', tvf: 'Stepped frequency sweep', tvl: 'Stepped level sweep', zout: 'Output & input impedance', wave: 'Square & triangle response', imd: 'IMD', xtalk: 'Crosstalk sweep', imp: 'Impedance', maxout: 'Maximum output', trend: 'Data logging', cmrr: 'CMRR', pop: 'Switching transients', gen: 'Signal generator', wf: 'Wow & flutter',
+    dac: 'DAC: device and path', nmod: 'Noise modulation', oob: 'Out-of-band tests', lowlevel: 'Low-level signals', jtest: 'J-test & jitter',
     session: 'Project', analyzer: 'Analyzer', signal: 'Signal path' };
   // the last five measure a DAC fed digital codes (the app's DAC_ONLY): their pages draw the generic result (QA.DAC_ONLY)
   QA.MEAS = ['thd', 'fr', 'noise', 'tvf', 'tvl', 'xtalk', 'zout', 'cmrr', 'wave', 'imd', 'maxout', 'trend', 'pop', 'gen', 'imp', 'wf',

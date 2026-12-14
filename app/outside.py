@@ -353,7 +353,7 @@ def outside_checks(meta: dict, steps: List[dict], window: str = "Hann") -> List[
     if lost:
         out.append(E.ck("ok", "outside.not_steady", f"{lost} look{'s' if lost != 1 else ''} at the inputs weren't one steady tone (a glide, a change, music, "
                                                     "noise): tones heard but never steady long enough aren't recorded. A record or tape that wobbles wants "
-                                                    "the Record or Tape preset under The source holds a tone.", "not-steady"))
+                                                    "Record or Tape under External source type.", "not-steady"))
     return out
 
 

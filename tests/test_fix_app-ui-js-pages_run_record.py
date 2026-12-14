@@ -36,7 +36,7 @@ def test_the_rows_read_the_route_full_scale_and_warm_up_the_run_recorded(app):
     c.set(dac={"source": "Audio device", "device": DEVICE, "fullScaleV": 4.0, "warmupMin": 0})
     kv, p = _played(c, ctl, tmp, res)
     assert kv["Signal source"] == ("File playback", "Audio device")
-    assert kv["Warm-up"] == ("15 min, as stated, not timed", "— (not stated)")
+    assert kv["Warm-up time"] == ("15 min, as stated, not timed", "— (not stated)")
     assert kv["Rated full-scale output"] == ("2 V", "4 V") and _maker(p) == "2 V"
     # a run that recorded none of the three: each unknown, never the settings in force
     for k in ("route", "warmUp"):
@@ -45,7 +45,7 @@ def test_the_rows_read_the_route_full_scale_and_warm_up_the_run_recorded(app):
     res["dac"]["record"]["answers"].pop("fullScaleV")
     kv, p = _played(c, ctl, tmp, res)
     assert kv["Signal source"][0] == "— (not recorded with the run)"
-    assert kv["Warm-up"][0] == "— (not recorded with the run)"
+    assert kv["Warm-up time"][0] == "— (not recorded with the run)"
     assert kv["Rated full-scale output"][0] == "— (not recorded with the run)" and _maker(p) == "not recorded with the run"
 
 
@@ -92,20 +92,20 @@ def test_a_run_without_its_answers_settings_or_power_never_shows_the_settings_in
                "volume": "-3 dB", "shows": "Slow filter", "output": "Balanced", "control": "At maximum",
                "supply": "A bench supply", "mainsV": 120.0, "computer": "Earthed"})
     kv, p = _played(c, ctl, tmp, res)
-    names = ("The rate its display shows", "PCM or DSD, as it shows", "Its volume setting", "Rated full-scale output",
-             "Filter or mode selected", "Output used", "Its volume control", "Power supply", "Mains voltage", "The computer")
+    names = ("DUT sample rate", "DUT audio format", "DUT volume setting", "Rated full-scale output",
+             "DUT filter, mode and firmware", "DUT output configuration", "DUT volume control", "DUT power supply", "Mains voltage", "Computer earthing")
     for name in names:
         assert kv[name][0] == "— (not recorded with the run)", name
     runs = " ".join(kv[n][0] for n in names)
     for live in ("96 kHz", "4 V", "-3 dB", "Slow filter", "Balanced", "At maximum", "A bench supply", "120 V", "Earthed"):
         assert live not in runs, live
-    assert kv["Power supply"][1] == "A bench supply"                         # (what is set now: beside, said so)
+    assert kv["DUT power supply"][1] == "A bench supply"                         # (what is set now: beside, said so)
     assert _maker(p) == "not recorded with the run"
     # a record that kept the answers flat (as app.dacviews also reads them): those, still never the settings in force
     res["dac"]["record"].update(fullScaleV=2.0, supply="Its own mains supply")
     kv, _ = _played(c, ctl, tmp, res)
     assert kv["Rated full-scale output"][0] == "2 V"
-    assert kv["Power supply"][0] == "Its own mains supply"
+    assert kv["DUT power supply"][0] == "Its own mains supply"
 
 
 def test_a_run_without_its_device_says_so_never_the_route_set_now(app):

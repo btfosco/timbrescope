@@ -1827,7 +1827,7 @@ class Controller:
             rate = self.qa.sample_rate if self.qa is not None else None
             asked = patch.get("analyzer") if isinstance(patch, dict) and isinstance(patch.get("analyzer"), dict) else {}
             if not self.capture_384 and (asked.get("capture384") == "On" or str(asked.get("rate")) == str(P.CAPTURE_RATE)):
-                raise ApiError(409, "not_available", "384 kHz capture is greyed out for now: it isn't confirmed for the QA403 "
+                raise ApiError(409, "not_available", "384 kHz sample rate is greyed out for now: it isn't confirmed for the QA403 "
                                                      "(QuantAsylum's own application shows that rate greyed out). "
                                                      "The highest rate is 192 kHz.", group="analyzer", key="capture384")
             if isinstance(patch, dict) and isinstance(patch.get("session"), dict) and "kind" in patch["session"]:
@@ -3224,7 +3224,7 @@ class Controller:
                     raise ApiError(400, "imp_setup", problem)
             elif self.settings["session"]["dut"] == "jig":
                 raise ApiError(409, "jig_connected", "The Project page says the impedance jig is connected: only Impedance "
-                                                     "plays into it. Change What's connected first.")
+                                                     "plays into it. Change Test configuration first.")
 
     # -- runs and jobs ----------------------------------------------------------------------------------------------------
     def _shows(self, show: Optional[bool]) -> bool:
@@ -4804,7 +4804,7 @@ class Controller:
         w2, rated = v1 * v1 / r2, self._rating_for(r2)
         if rated > 0 and w2 > rated * (1 + 1e-6):
             return (f"its second pass plays the level the first set into the {W.ohms(r2)} second load, {float(f'{w2:.3g}'):g} W, "
-                    f"more than the {rated:g} W Your loads rates it for.")
+                    f"more than the {rated:g} W Saved loads rates it for.")
         return None
 
     SHAPED = ("fr", "tvf")                           # measurements whose generator can be shaped (Generator EQ)
@@ -9203,7 +9203,7 @@ class Controller:
             if int(rate) == int(old.sample_rate):
                 return
             if int(rate) == P.CAPTURE_RATE and not self.capture_384:
-                raise ValueError("384 kHz capture is greyed out")
+                raise ValueError("384 kHz sample rate is greyed out")
             patch: Dict[str, Any] = {"rate": int(rate)}
             if int(rate) == CH.CAPTURE_384_RATE:
                 patch["capture384"] = "On"
@@ -11153,7 +11153,7 @@ class Controller:
             S = self.settings or {}
             sess, d = S.get("session") or {}, S.get("dac") or {}
             xs = [getattr(self.session, "name", None) if self.session is not None else None, sess.get("device"), sess.get("name")]
-            xs += [d.get(k) for k in ("shows", "volume", "shownRate", "supply", "computer", "output", "control")]
+            xs += [d.get(k) for k in ("shows", "shownFilter", "shownMode", "shownFirmware", "volume", "shownRate", "supply", "computer", "output", "control")]
             # (the DAC's names as dac_info lists them, read from what is kept: nothing asked of a device, nothing presented)
             devices = self._dac_devices(bool((S.get("analyzer") or {}).get("demo")))
             xs += [x.get("name") for x in devices if isinstance(x, dict)]
@@ -12878,7 +12878,7 @@ class Controller:
                         ignored.append(f"session.kind: no sequence {v!r} here")
                         continue
                     if not self.capture_384 and g == "analyzer" and ((k == "capture384" and v == "On") or (k == "rate" and str(v) == str(P.CAPTURE_RATE))):
-                        ignored.append(f"{g}.{k}: 384 kHz capture is greyed out for now")
+                        ignored.append(f"{g}.{k}: 384 kHz sample rate is greyed out for now")
                         continue
                     try:
                         new = ST.validate_patch(new, {g: {k: v}}, capture_384=self.capture_384)

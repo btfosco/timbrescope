@@ -233,7 +233,7 @@ def test_a_level_sweep_whose_tone_is_too_few_bins_up_says_so_and_names_the_tone_
     assert all(st["L"]["thdn"] is None for st in r["steps"])
     said = [c["text"] for c in r["checks"]]
     assert ("The 17.6 Hz tone is too low for this FFT size to tell its harmonics from it, so no step has THD, THD+N or SNR: a larger "
-            "FFT size per step reads them.") in said, said
+            "FFT size reads them.") in said, said
     assert not any("60 Hz)" in t for t in said), said
     assert any(f["text"].startswith("The 17.6 Hz tone is too low") for f in E.run_flags("tvl", r))
     q.close()
@@ -638,7 +638,7 @@ def test_weighting_names_riaa_and_the_user_curve_on_top():
     assert E.weighting_of({"weight": "RIAA"}) == "RIAA" and E.weighting_of({"weight": "RIAA inv"}) == "RIAA inv"
     both = E.weighting_of({"weight": "A", "weightUser": "On"}, {"userWeighting": uw})
     assert both.startswith("A+user:") and E.weighting_of({"weight": "None", "weightUser": "On"}, {"userWeighting": uw}).startswith("user:")
-    with pytest.raises(E.MeasureError, match="user curve"):                      # no curve: refused, not silently the standard one
+    with pytest.raises(E.MeasureError, match="no curve"):                      # no curve: refused, not silently the standard one
         E.weighting_of({"weight": "A", "weightUser": "On"}, {})
 
 
@@ -1416,7 +1416,7 @@ def test_low_fixes_a75_to_a85():
     # A76
     assert E.band_of({"band": "10-24k"}, 48000) == (10.0, 21600.0) and E.band_of({"band": "20-20k"}, 48000) == (20.0, 20000.0)
     # A77
-    with pytest.raises(E.MeasureError, match="user curve"):
+    with pytest.raises(E.MeasureError, match="no curve"):
         E.weighting_of({"weight": "A", "weightUser": "On"}, {})
     # A78: a tone 5 dB over the noise in a kilohertz around it is no oscillation whatever the FFT size (per bin it stood
     # 24 dB over at 8k and 33 dB at 64k, 'suspect' at both)
@@ -2012,6 +2012,6 @@ def test_a_sweep_whose_harmonics_are_crowded_keeps_thd_n_and_its_check_doesnt_de
     raw, r = run(q, "tvl", s)
     assert all(st["L"]["thdn"] is not None and st["L"]["thd"] is None and st["L"].get("harmonicsUnread") for st in r["steps"]), r["steps"]
     said = [c["text"] for c in r["checks"]]
-    assert any("so no step has THD or SNR: a larger FFT size per step reads them." in t for t in said), said
+    assert any("so no step has THD or SNR: a larger FFT size reads them." in t for t in said), said
     assert not any("THD+N or SNR" in t for t in said), said
     q.close()

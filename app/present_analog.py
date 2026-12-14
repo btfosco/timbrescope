@@ -31,7 +31,7 @@ ELSEWHERE = {
     "fr": "A DAC’s frequency response is read with steady stepped tones, on the Stepped frequency sweep page.",
     "zout": "Output and input impedance play the analyzer’s own outputs into the device, while a DAC project plays test signals "
             "through the DAC: they are read in a project for an analogue device.",
-    "imp": "Impedance reads a part on the impedance jig, not a DAC: it is read in a project whose What’s connected is Impedance jig.",
+    "imp": "Impedance reads a part on the impedance jig, not a DAC: it is read in a project whose Test configuration is Impedance jig.",
     "cmrr": "CMRR plays the analyzer’s own outputs into the device’s balanced input, while a DAC project plays "
             "test signals through the DAC: it is read in a project for an analogue device.",
 }
@@ -1401,7 +1401,7 @@ CARD_TOPICS = {
                     "passes' loads (one may be no load), the analyzer's input across them taken into account. It is given at 1 kHz, at the sweep's lowest "
                     "and highest tones, and at its largest, with where."),
     "card_zout_df": ("Damping factor", "The nominal load over the output impedance at 1 kHz, and its lowest across the sweep. It is worked "
-                    "out from the complex |Z| or from the two levels alone, as the run's Damping factor from says."),
+                    "out from the complex |Z| or from the two levels alone, as the run's Damping factor method says."),
     "card_zout_speaker": ("Into a loudspeaker", "The divider this output's impedance makes with the loudspeaker chosen, the output's own response in. "
                          "The figure is how far the level into it moves across the sweep, highest to lowest, against its value "
                          "at 1 kHz or the frequency named."),

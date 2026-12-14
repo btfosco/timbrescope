@@ -600,7 +600,7 @@ INFO.update({
            "bin. In the second case the blocks were power-averaged instead.",
     "connected": "After each run the gain (and, where read, the delay) is held against what the Project page says is "
                  "connected: a loopback reads the wiring's own gain and the analyzer's own delay. Inconclusive: they "
-                 "disagree; look at What's connected on the Project page, then at the cables.",
+                 "disagree; look at Test configuration on the Project page, then at the cables.",
     "gain": "The device's gain at the tone, as this run read it, said beside the readings. It notes the figure and "
             "claims nothing either way.",
     "heard": "Shown when an input played to read no signal: its readings there are left out, its level and gain among "
@@ -631,7 +631,7 @@ INFO.update({
               "tone near a mains multiple can beat with hum and never settle.",
     "reach": "THD counts harmonics up to 0.45 of the sample rate, THD+N only up to the top of its band. A step whose "
              "second or third harmonic lies beyond one of them reads less distortion than the device makes there; a "
-             "higher Sample rate or a wider Band takes the harmonic in.",
+             "higher Analyzer sample rate or a wider Band takes the harmonic in.",
     "louder": "At some steps another line on the input, often hum, was stronger than the tone. The tone still stood clear "
               "of the noise beside it, so the step was read and kept.",
     "regulate": "With Output regulation on, the generator is moved at each step until the device's output is "
@@ -646,7 +646,7 @@ INFO.update({
     "stopworst": "A sweep stopped by its THD+N limit takes its worst THD+N from the steps below the one that stopped it. "
                  "Where none was read there, no worst figure is given.",
     "rangekept": "The analyzer's own noise floor moves about 6 dB with each input range. A level sweep whose range changed "
-                 "reads that as noise modulation, so that figure is not judged; set Input range to the one the loudest "
+                 "reads that as noise modulation, so that figure is not judged; set Analyzer input range (dBV) to the one the loudest "
                  "step needs.",
     "stopped": "Shown when the sweep was stopped before its last step: its readings are those of the steps it reached. "
                "Run it again for the whole sweep.",
@@ -670,7 +670,7 @@ INFO.update({
                "the device. Choose a higher Analyzer input range and measure again.",
     "imdmains": "Shown when the low tone, a product or a sideband the IMD reading counts falls on the mains or one of its "
                 "multiples. Hum or the device's supply ripple there reads as IMD, so the figure may read high. A low tone "
-                "clear of the mains avoids it; for SMPTE, SMPTE low tone: Off the mains does that.",
+                "clear of the mains avoids it; for SMPTE, SMPTE low tone: Away from mains does that.",
     "imdbins": "The multitone's tones each sit on a bin of their own, spaced so its products fall in the gaps. Where the FFT's bins "
                "are too coarse for that, the lowest tones fall in equal steps and the products there read coarsely; a "
                "larger FFT size, or a lower rate, spaces them.",
@@ -684,16 +684,16 @@ INFO.update({
                 "product: it is left out, so that order reads low, or the order is not read for this pair at all.",
     "imdgraded": "With limits on, each channel's IMD is held against the limit. Shown when a channel could not be: "
                  "nothing came back on it, a figure is not given, or what lies under the noise could take it over.",
-    "imdstop": "An IMD level sweep stops where the input overloads, or once IMD passes Stop when IMD exceeds. Noted: "
+    "imdstop": "An IMD level sweep stops where the input overloads, or once IMD passes the IMD stop threshold. Noted: "
                "the steps it read are kept, and a sweep that ends short of its target output says so here. Not checked: "
                "the sweep was stopped by hand, its steps so far kept.",
     "trendstop": "Shown when the run was stopped before its end: before the time set, or, taken by hand, while it "
                  "waited for the next reading. The readings so far are kept and drawn; run it again for the whole of it.",
     # (Frequency response, Output & input impedance, Impedance and CMRR: each written from the code that makes it)
     "aclip": "Shown when the analyzer's input clipped while the run played. Failed: what was read then is the input "
-             "clipping, not the device; choose a higher Input range and measure again. On a stepped frequency "
+             "clipping, not the device; choose a higher Analyzer input range (dBV) and measure again. On a stepped frequency "
              "response, tones that clipped while others did not are left out of the curve, and it is inconclusive.",
-    "frref": "With Reference set to Right input, the left input is read over the right. Failed: the right input could "
+    "frref": "With Reference signal set to IN R, the left input is read over the right. Failed: the right input could "
              "not serve (it heard nothing, or too little), so the readings are of the left against the generator.",
     "frlate": "A device slower than the silence after the sweep, or than the noise's blocks allow, has the end of its "
               "response cut off by the recording. Failed: the curve is left out above the frequency named. "
@@ -704,10 +704,10 @@ INFO.update({
     "frgate": "A log sweep's harmonics land ahead of its response and are gated out of it, if the sweep is long enough. "
               "Shown when it is too short at this rate: a distorting device's harmonics then ripple the low end. A longer "
               "Sweep length gates them.",
-    "frcal": "With Calibration on, the stored loopback run is taken out of the gain and phase. Shown when none is stored, "
+    "frcal": "With Path calibration on, the stored loopback run is taken out of the gain and phase. Shown when none is stored, "
              "or when it was made at another rate, wiring or input range than this run, or covers less of the band, or "
              "looks like a curve rather than a path.",
-    "frcorr": "With Correction curve on, the imported curve is taken out of the response. Shown when none is imported, "
+    "frcorr": "With Correction curve set to On, the imported curve is taken out of the response. Shown when none is imported, "
               "or when it is set on both inputs and so cancels in L over R.",
     "frrefhz": "Flatness, the corners and the limit are read against the gain at the reference frequency. Shown when "
                "the sweep did not reach it (outside the span, or stopped before it): those have nothing to read against.",
@@ -874,11 +874,11 @@ INFO.update({
                "out, and one whose third does is said. A higher sample rate with a wider band reaches them.",
     "maxjudge": "Where the tone sits too close to DC for THD to be resolved at this rate, the search was judged by THD+N "
                 "there. The check names the frequencies where that was so.",
-    "maxheld": "With Confirm the level found on, the level found is played again for the time held. Noted: the output and "
+    "maxheld": "With Confirmation measurement on, the level found is played again for the time held. Noted: the output and "
                "the distortion held; otherwise the output fell or the distortion rose, and the maximum is a short-term "
                "figure.",
     "maxhold": "How long each level of the search played before its block was read. A supply that sags or a stage that "
-               "heats shows less when held longer: Hold each level for sets that.",
+               "heats shows less when held longer: Dwell time sets that.",
 })
 HOVER_MAX = 12                                  # words in a hover line (a test holds every one to it)
 
@@ -1449,7 +1449,7 @@ REASONS = {
     # (Frequency response, Output & input impedance, Impedance and CMRR: a warning is inconclusive, as the run stored it)
     "right-ref-missing": _r("failed", "no L over R", "The right input could not serve as the reference.",
                             "The right input could not serve as the reference: the readings are of L against the generator.",
-                            "Set Reference to Generator, or put IN R on the device's input."),
+                            "Set Reference signal to Generator, or put IN R on the device's input."),
     "tones-clipped": _r("inconclusive", "tones clipped", "Tones that clipped the input are left out of the curve.",
                         "Tones that clipped the input are left out of the curve, the flatness and the verdict.",
                         "Choose a higher Input range, then measure again."),
@@ -1550,13 +1550,13 @@ REASONS = {
                         "The step's readings never agreed within the Settling tolerance."),
     "beyond-reach": _r("inconclusive", "harmonic out of reach", "A harmonic lies above what this sample rate reads.",
                        "A harmonic lies above 0.45 of the sample rate: THD and THD+N leave it out.",
-                       "A higher Sample rate, on the Analyzer page, reads it."),
+                       "A higher Analyzer sample rate, on the Analyzer page, reads it."),
     "past-band": _r("inconclusive", "harmonic above the band", "A harmonic lies above the band THD+N reads.",
                     "A harmonic lies above the top of the band THD+N reads.",
                     "A wider Band, where the sample rate allows one, takes it in."),
     "too-few-bins": _r("inconclusive", "too few FFT bins", "Too few FFT bins between the tone and its harmonics.",
                        "Too few FFT bins lie between the tone and its harmonics to tell them apart.",
-                       "Raise FFT size per step, then measure again."),
+                       "Raise FFT size, then measure again."),
     "skirt-over-harmonics": _r("inconclusive", "skirt over harmonics", "The tone's skirt through the window covers its harmonics.",
                                "The tone's skirt through the window stands over its harmonics' bins.",
                                "Hann or Blackman-Harris, under Window, reads them."),
@@ -1570,7 +1570,7 @@ REASONS = {
     "moved-off-mains": _r("noted", "moved off the mains", "Tones were moved a few bins off a mains multiple."),
     "left-off-mains": _r("missing", "left out: on the mains", "No bin clear of the mains' multiples was found for these tones.",
                          "No bin between their neighbours is clear of the mains' multiples.",
-                         "Raise FFT size per step, then measure again."),
+                         "Raise FFT size, then measure again."),
     "output-held": _r("noted", "output held", "How many steps held the output at its target."),
     "held-at-ceiling": _r("inconclusive", "generator at its ceiling", "The generator reached its ceiling before the output its target.",
                           "The generator reached its ceiling before the output reached its target."),
@@ -2230,9 +2230,9 @@ REASONS.update({
                          "THD could not be resolved there, so THD+N judged the search.",
                          "Read THD+N's figure there, or leave out the lowest frequencies."),
     "held-fell": _r("inconclusive", "fell when held", "Held longer, the output fell.",
-                    "Held longer, the output fell: the maximum found is a short-term figure.", "Hold each level for longer to rate it."),
+                    "Held longer, the output fell: the maximum found is a short-term figure.", "Raise Dwell time to rate it."),
     "held-metric": _r("inconclusive", "distortion rose held", "Held longer, the distortion rose over the target.",
-                      "Held longer, the distortion rose over the target: the held maximum is lower.", "Hold each level for longer to rate it."),
+                      "Held longer, the distortion rose over the target: the held maximum is lower.", "Raise Dwell time to rate it."),
     "held-ok": _r("noted", "held", "Held longer, the output stayed within the allowance."),
     "short-term": _r("noted", "short-term", "Each level played under a second, one block of it read."),
     "held-each": _r("noted", "held first", "Each level was held before it was read."),

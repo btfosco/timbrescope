@@ -266,6 +266,21 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.25.0 (the names, part 3: settings, choices, panels, read-only rows, column heads):
+    - [ ] step 4 of the brief not built: the twelve results and words found in part 2 (the maximum output level,
+          Maximum input level (DSD), a converter's Frequency response flatness, Noise spectral density at a spot
+          frequency, Data logging's ten statistics, Peak-to-peak level, Lower and Upper ±1 dB point, Repeatability,
+          THD, THD+N and SNR); shown as they were, on the list as not yet decided
+    - [ ] step 5 not built: Not judged for the chip "Not graded", Batch for the job a script starts, Sequence editor;
+          the input gives the Project page's empty choice twice ("Manual (no sequence)", n-005, built; "Manual mode",
+          p-163, not built)
+    - [ ] the window list's "(recommended)" stays words beside the four windows (an earlier decision: the word itself,
+          not a mark); the input asks for a mark
+    - [ ] names met that the input does not decide, shown as they were and on the list as not yet decided: "DUT
+          filter, mode and firmware" (the one field of earlier versions, dac.shows), "Carrier" and "First tone"
+          (gen.freq as the signal names it), a converter record's row names ("Rate the DAC shows", "The DAC's input word
+          length"), the panels "Series resistor", "Wiring", "Averaging", the read-only "Levels"
+    - [ ] the report's harmonics table keeps "L phase" and "R phase": "(°)" does not fit its column (measured)
   - Left from 0.24.0 (the names, part 2: results, checks, graphs and views):
     - [ ] the names test collects only each page's saved state, not every state the words guard opens; the words
           guard's 19 retired phrases are its own, not the list's (step 5 of the brief, not built)
@@ -291,8 +306,7 @@ and feedback are queued in issue #6.
     - [ ] the names guard's holes: a qualified result passes on its base name alone ("Gain matching, unicorn"); a
           graph's title is held only to "vs", not to the list; names only a converter's record gives and titles built
           from parts are not collected
-    - [ ] the IMD setting "Distortion against frequency, against" (imd.mtRef) keeps "against" in a graph's name: it is
-          on the owner's list of names not yet decided, so left as it is
+    - [x] the IMD setting "Distortion against frequency, against" (imd.mtRef) is Multitone TD+N reference (0.25.0)
     - [ ] what a new run stores differs from 0.23.0 in three sentences that name a renamed thing: its flags (a failed
           check by today's name), a converter run's path-checks sentence ("In this run, confirmed: Stream continuity
           …"), a DSD check's note ("the maximum input level"); listed in tests/test_stored_as_main.py and docs/api.md

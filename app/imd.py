@@ -1625,7 +1625,7 @@ def other_family(blocks: List[Tuple[np.ndarray, List[float]]], fs: int, mains: f
 def other_family_text(found: dict, mains: float, std: str) -> str:
     """The warning for other_family: the recording's mains against the setting, and what follows the setting."""
     other = found["other"]
-    follows = ("the low tone Off the mains and the mains checks follow it" if std == "SMPTE"
+    follows = ("the low tone Away from mains and the mains checks follow it" if std == "SMPTE"
                else "NPR's notches and the mains checks follow it" if std == "NPR"
                else "the hum taken out and the mains checks follow it" if std == "Multitone"
                else "the mains checks follow it")

@@ -355,7 +355,9 @@ def _same(mine, main):
     # (renamed on purpose in 0.24.0, by the list of names: main's words put as the list names them now, main's side
     # alone, and compared with this page's words as they are)
     from app import terms as TM
-    renamed = {n: e["name"] for n, e in TM.retired().items() if e.get("kind") == "result"}      # (whole titles, the list's)
+    # (whole titles, the list's results; a former name also a setting's, "Level", taken as the result's)
+    renamed = {TM.norm(w): e["name"] for e in TM.load()["terms"] if e.get("kind") == "result" and e.get("built", True)
+               for w in e.get("was") or [] if TM.norm(w) != TM.norm(e["name"])}
     main = dict(main, head=renamed.get(TM.norm(main["head"]), TM.shown_label(main["head"])))
     main_now = lambda t: (str(t).replace("maximum usable level", "maximum input level").replace('"Tone ', '"Fundamental ')    # noqa: E731
                           .replace("highest side lobe", "peak sidelobe level").replace(" noise bandwidth ", " ENBW ")
@@ -579,7 +581,7 @@ def test_a_dac_run_folds_the_panels_it_does_not_read_under_one_line(tmp_path):
     stay open: its spectrum for display takes their FFT size, window and markers."""
     dac = _drawn(tmp_path, _got(load("dac_thd")), " return QA.panels('thd');")
     m = re.search(r'<details class="panel-unused"><summary>Not used by a DAC run: ([^<]*)</summary>', dac)
-    assert m and m.group(1) == "Generator, Input, Band &amp; weighting, LTspice", m and m.group(1)
+    assert m and m.group(1) == "Generator, Analyzer input, Bandwidth &amp; weighting, LTspice", m and m.group(1)
     head = dac.split('<details class="panel-unused">')[0]
     assert ">Analysis</b>" in head and ">Display</b>" in head
     assert "panel-unused" not in _drawn(tmp_path, _got(load("analogue_thd")), " return QA.panels('thd');")

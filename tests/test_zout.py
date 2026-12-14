@@ -344,7 +344,7 @@ def test_the_swap_asks_for_twice_what_the_second_load_takes_and_says_what_it_tak
     r, prompts = run(qa, stage, zsettings(), 4.0)
     v8 = 10 ** (r["channels"]["L"]["level"] / 20)                     # the first pass's output on the 8 Ω load
     assert v8 == pytest.approx(0.869, rel=0.01)                        # 0 dBV from a 1.2 Ω + 40 µH output into 8 Ω
-    takes = v8 * v8 / 4.0                                              # V² ÷ R2, as the recipe card and Your loads' check
+    takes = v8 * v8 / 4.0                                              # V² ÷ R2, as the recipe card and Saved loads' check
     text = prompts[0][0]
     assert f"it takes at most {E.W.power(takes)} at this level" in text and f"rated for at least {E.W.power(2 * takes)}" in text, text
     assert r["channels"]["L"]["watts2"] <= takes * 1.001               # into the smaller load the voltage only falls
@@ -458,7 +458,7 @@ def test_the_swap_s_load_error_words_are_plain_figures():
 
 
 def _second_into_larger(z_out, rated):
-    """2 W set into 8 Ω at the output, then the same generator level into 16 Ω, Your loads rating the 16 Ω load for
+    """2 W set into 8 Ω at the output, then the same generator level into 16 Ω, Saved loads rating the 16 Ω load for
     `rated` W (0: none listed, as the controller hands it on in `_load2Watts`): (result or the error, the second pass's
     points as they were measured, the prompt)."""
     stage = OutputStage(r_ohm=z_out, l_h=0.0, load_ohm=8.0, input_ohm=200e3)
@@ -482,18 +482,18 @@ def _second_into_larger(z_out, rated):
 
 def test_the_second_pass_stops_at_a_larger_second_loads_rating():
     """loads2-4: into a larger second load the output's own impedance raises the voltage the first pass set: a 3 Ω
-    output at 2 W into 8 Ω put 1.34 W into the 16 Ω second load, rated 1.2 W in Your loads, where V² ÷ R2 said 1 W and
+    output at 2 W into 8 Ω put 1.34 W into the 16 Ω second load, rated 1.2 W in Saved loads, where V² ÷ R2 said 1 W and
     nothing stopped it. The second pass now stops at the rating, at most one tone past it, and fails saying so."""
     out, pts, prompts = _second_into_larger(3.0, 1.2)
     assert isinstance(out, E.MeasureError), out
     text = str(out)
-    assert "Into the 16 Ω second load the output reached" in text and "more than the 1.2 W Your loads rates it for: stopped" in text
+    assert "Into the 16 Ω second load the output reached" in text and "more than the 1.2 W Saved loads rates it for: stopped" in text
     assert "Into a larger load the output's own impedance raises the voltage" in text
     over = [p for p in pts if max(10 ** (p[c]["level"] / 10) for c in "LR") / 16.0 > 1.2]
     assert len(over) == 1 and over[0] is pts[-1], pts                   # one tone past it, the last played
     # the pause says the least it takes, the most the output's impedance can raise it to, and the stop
     assert "it takes at least 1 W at this level, more with the output’s own impedance, up to 4 W" in prompts[0], prompts[0]
-    assert "the run stops if it passes the 1.2 W Your loads rates it for" in prompts[0]
+    assert "the run stops if it passes the 1.2 W Saved loads rates it for" in prompts[0]
 
 
 def test_the_second_pass_into_a_larger_load_within_its_rating_runs_through():

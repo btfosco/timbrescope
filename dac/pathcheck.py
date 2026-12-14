@@ -861,7 +861,7 @@ def _beyond_reach(ratecheck: Part, reference: Optional[Part], ft: float, f_img: 
     reach = (f"The capture at {_X.num(fs / 1000.0, 'kHz', n=4)} is read to {_hz(top)} (7.1), and {past} lies past "
              f"that, so neither it nor where its image falls can be seen")
     could = (f"; a capture at {_X.num(better / 1000.0, 'kHz', n=4)} reaches both"
-             + (" (where 384 kHz capture is allowed, 12.8)" if better >= 384000 else "")
+             + (" (where the 384 kHz sample rate is allowed, 12.8)" if better >= 384000 else "")
              if better is not None else "; no capture rate of the analyzer reaches both")
     if ref_seen is False:
         return PathCheck(name, "failed",

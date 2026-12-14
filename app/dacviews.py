@@ -1034,7 +1034,11 @@ def _record_rows(res: Optional[dict], levels: _Levels) -> List[List[str]]:
         if key == "shownFormat" and v == "Not asked":
             v = None
         row(name, _plain_value(v, unit), "not given")
-    rest("Answers", answers, ("shownRate", "shownFormat", "volume", "fullScaleV", "shows"))
+    # (0.25.0: the filter, mode and firmware the DAC shows, in three fields; a record of an earlier version has the one above)
+    for key, name in (("shownFilter", "DUT filter"), ("shownMode", "DUT mode"), ("shownFirmware", "DUT firmware")):
+        if key in answers:
+            row(name, _plain_value(answers.get(key)), "not given")
+    rest("Answers", answers, ("shownRate", "shownFormat", "volume", "fullScaleV", "shows", "shownFilter", "shownMode", "shownFirmware"))
 
     # the playback chain [design 11.1]: system version, device, transport, sole use held; for files, the player
     pb = sub("playback")
@@ -1078,7 +1082,8 @@ def _record_rows(res: Optional[dict], levels: _Levels) -> List[List[str]]:
     row("The DAC's supply", _plain_value(supply), "not stated")
     mv = _finite(_first(power.get("mainsV"), rec.get("mainsV")))
     row("Mains voltage", T.num(mv, "V") if mv else None, "not stated")
-    row("The computer", _plain_value(_first(power.get("computer"), rec.get("computer"))), "not stated")
+    comp = _first(power.get("computer"), rec.get("computer"))
+    row("The computer", _plain_value(TM.choice_label("dac", "computer", comp) if isinstance(comp, str) else comp), "not stated")
     mhz = _finite(power.get("mainsHz"))
     if mhz:
         row("Mains frequency", T.num(mhz, "Hz"))

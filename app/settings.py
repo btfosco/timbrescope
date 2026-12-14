@@ -74,11 +74,11 @@ def ceiling(s: dict) -> float:
     return max(CEILING_DBV, min(CEILING_MAX_DBV, float(ses.get("ceiling", CEILING_DBV) or 0.0)))
 TITLES = {"thd": "Level & distortion", "fr": "Frequency response", "noise": "Noise & hum",
           "tvf": "Stepped frequency sweep", "tvl": "Stepped level sweep", "zout": "Output & input impedance",
-          "wave": "Square & triangle", "imd": "IMD", "xtalk": "Crosstalk sweep", "imp": "Impedance",
+          "wave": "Square & triangle response", "imd": "IMD", "xtalk": "Crosstalk sweep", "imp": "Impedance",
           "maxout": "Maximum output", "trend": "Data logging", "cmrr": "CMRR", "wf": "Wow & flutter", "pop": "Switching transients", "gen": "Signal generator",
           # the DAC's own measurements [design 12.4]
-          "dac": "DAC: device and path", "nmod": "Noise modulation", "oob": "Out of band", "lowlevel": "Low-level signals",
-          "jtest": "J-test and jitter"}
+          "dac": "DAC: device and path", "nmod": "Noise modulation", "oob": "Out-of-band tests", "lowlevel": "Low-level signals",
+          "jtest": "J-test & jitter"}
 
 
 class SettingsError(ValueError):
@@ -192,29 +192,29 @@ def drive_fields(volts=1.0, watts=1.0, when=None) -> Dict[str, Field]:
     pre = (when.when + " and ") if when else ""
     ok = when or (lambda g: True)
     return {"drive": E("run", "Generator", "Level control", DRIVES, "drive", relevant=when),
-            "outV": N("run", volts, "Output level", 1e-4, 100.0, "V", "drive", relevant=cond(pre + by_v.when, lambda g: ok(g) and by_v(g))),
-            "outW": N("run", watts, "Output power", 1e-5, 1000.0, "W", "drive", relevant=cond(pre + by_w.when, lambda g: ok(g) and by_w(g)))}
+            "outV": N("run", volts, "DUT output voltage (RMS)", 1e-4, 100.0, "V", "drive", relevant=cond(pre + by_v.when, lambda g: ok(g) and by_v(g))),
+            "outW": N("run", watts, "DUT output power", 1e-5, 1000.0, "W", "drive", relevant=cond(pre + by_w.when, lambda g: ok(g) and by_w(g)))}
 
 
 SCHEMA: Dict[str, Dict[str, Field]] = {
     "session": {
-        "name": T("Bench session", "Name", "session_name"),
-        "dut": E("label", "none", "What's connected", ("none", "device", "jig"), "session_dut"),
+        "name": T("Bench session", "Project name", "session_name"),
+        "dut": E("label", "none", "Test configuration", ("none", "device", "jig"), "session_dut"),
         # the kind of thing on the bench: it only chooses which recipe is put forward. A recipe's id (built in or the
         # user's), or empty; the controller checks it against the recipes present when it is set
-        "kind": T("", "What are you testing?", "session_kind"),
-        "device": T("", "Device", "session_device"),
+        "kind": T("", "Test sequence", "session_kind"),
+        "device": T("", "DUT name", "session_device"),
         "model": T("", "Model or build", "session_model"),
-        "serial": T("", "Serial", "session_serial"),
-        "tubes": T("", "Valves or op-amps fitted", "session_tubes"),
+        "serial": T("", "Serial number", "session_serial"),
+        "tubes": T("", "Valve or op-amp types", "session_tubes"),
         "load": N("label", 0.0, "Load impedance", 0.0, 1e6, "Ω", "load_ohms", relevant=lambda g: g["dut"] == "device"),
         "loadWatts": N("label", 0.0, "Load power rating", 0.0, 10000.0, "W", "load_rating", relevant=lambda g: g["dut"] == "device"),
         "loadTol": N("label", 5.0, "Load impedance tolerance", 0.0, 50.0, "%", "load_ohms", relevant=lambda g: g["dut"] == "device"),
         # the device's rated output, as its maker states it: the level results are stated against (Metzler, AMH pp.86, 98)
-        "rated": N("label", 0.0, "Rated output", 0.0, 10000.0, "", "rated", relevant=lambda g: g["dut"] == "device"),
+        "rated": N("label", 0.0, "DUT rated output", 0.0, 10000.0, "", "rated", relevant=lambda g: g["dut"] == "device"),
         # W for a power amplifier, mW for a headphone amplifier, V for a line or phono stage: it follows the kind of
         # device ("What it is") while no rating is given (see controller._unit_for_kind)
-        "ratedUnit": E("label", "W", "Rated output in", ("W", "V", "mW"), "rated", relevant=lambda g: g["dut"] == "device"),
+        "ratedUnit": E("label", "W", "DUT rated output unit", ("W", "V", "mW"), "rated", relevant=lambda g: g["dut"] == "device"),
         # the load a rating in watts is into: the one the Project page named, kept while a recipe's step connects
         # another and when the rating is edited then, until the person names a load (it still reads 50 W into 8 Ω, and
         # an S/N is stated against its 20 V, while a level taken from it is a power into the 4 Ω connected); 0: the
@@ -224,7 +224,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
                        relevant=cond('dut == "device" and ratedUnit != "V"', lambda g: g["dut"] == "device" and g.get("ratedUnit", "W") != "V")),
         "ceiling": N("label", CEILING_DBV, "Generator level limit", CEILING_DBV, CEILING_MAX_DBV, "dBV", "ceiling",
                      relevant=lambda g: g["dut"] != "jig"),
-        "rs": N("label", 1000.0, "The jig's series resistor", 0.1, 1e7, "Ω", "imp_rs", relevant=lambda g: g["dut"] == "jig"),
+        "rs": N("label", 1000.0, "Jig series resistance", 0.1, 1e7, "Ω", "imp_rs", relevant=lambda g: g["dut"] == "jig"),
         "operator": T("", "Operator", "session_operator"),
         "notes": T("", "Notes", "session_notes"),
     },
@@ -236,24 +236,24 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "pad": N("run", 0.0, "External attenuation", 0.0, PAD_MAX_DB, "dB", "pad"),
         "extL": N("run", 0.0, "Probe / preamp gain (L)", -60.0, 60.0, "dB", "ext_in"),
         "extR": N("run", 0.0, "Probe / preamp gain (R)", -60.0, 60.0, "dB", "ext_in"),
-        "extMaxV": N("run", 0.0, "The most a divider before the inputs takes", 0.0, 5000.0, "V", "ext_max"),
-        "genUnit": E("view", "dBV", "Generator levels in", ("dBV", "dBrG"), "gen_ref"),
+        "extMaxV": N("run", 0.0, "Divider voltage rating (RMS)", 0.0, 5000.0, "V", "ext_max"),
+        "genUnit": E("view", "dBV", "Generator level unit", ("dBV", "dBrG"), "gen_ref"),
         "genRef": N("view", 0.0, "dBrG reference", -120.0, CEILING_DBV, "dBV", "gen_ref"),
     },
     "analyzer": {
-        "rate": E("run", 48000, "Sample rate", (48000, 96000, 192000, 384000), "rate", "Hz"),
-        "capture384": E("run", "Off", "384 kHz capture", ("Off", "On"), "capture384"),
+        "rate": E("run", 48000, "Analyzer sample rate", (48000, 96000, 192000, 384000), "rate", "Hz"),
+        "capture384": E("run", "Off", "384 kHz sample rate", ("Off", "On"), "capture384"),
         "demo": E("label", False, "Demo mode", (False, True), "demo"),
         "demoDevice": E("label", "Loopback", "Demo device", DEMO_DEVICES, "demo_device"),
         "idle": E("view", "Off", "Idle output", ("Off", "Keep playing"), "idle"),
         "settle": E("run", "Measured", "Range settling time", ("Measured", 0.1, 0.3, 1.0, 2.0), "settle", "s"),
-        "outRange": E("run", "Auto", "Output range", ("Auto", -12, -2, 8, 18), "out_range", "dBV"),
+        "outRange": E("run", "Auto", "Generator output range", ("Auto", -12, -2, 8, 18), "out_range", "dBV"),
         "relock": E("run", "Measured", "Sample-rate settling time", ("Measured", 0, 20, 45, 60), "relock", "s"),
-        "reconnect": E("view", "On", "If the analyzer is unplugged", ("On", "Off"), "reconnect"),
+        "reconnect": E("view", "On", "Automatic reconnection", ("On", "Off"), "reconnect"),
     },
     "thd": {
-        "wave": E("run", "Sine", "Signal", ("Sine", "Off: listen only"), "gen_signal"),
-        "freq": N("run", 1000.0, "Frequency", 1.0, 96000.0, "Hz", "gen_freq", relevant=lambda g: g["wave"] == "Sine"),
+        "wave": E("run", "Sine", "Generator signal", ("Sine", "Off: listen only"), "gen_signal"),
+        "freq": N("run", 1000.0, "Generator frequency", 1.0, 96000.0, "Hz", "gen_freq", relevant=lambda g: g["wave"] == "Sine"),
         "round": E("run", "On", "Round to FFT bin", ("On", "Off"), "gen_round", relevant=lambda g: g["wave"] == "Sine"),
         "level": N("run", 0.0, "Generator level", -120.0, CEILING_DBV, "dBV", "gen_level", relevant=cond('wave == "Sine" and drive == "Generator"', lambda g: sine(g) and by_gen(g))),
         **drive_fields(when=sine),
@@ -261,47 +261,47 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "fft": E("run", 131072, "FFT size", FFT_ALL, "fft"),
         "avg": E("run", 1, "Averages", AVERAGES, "avg"),
         "liveHop": E("view", "Faster", "FFT overlap", ("Faster", "Every block"), "live_hop"),
-        "liveSettle": E("view", 0, "Live: settle after a change", (0, 0.1, 0.25, 0.5, 1, 2, 5), "live_hop", "s"),
-        "avgType": E("analysis", "Power", "Averaging", ("Power", "Synchronous", "Exponential"), "avg", relevant=lambda g: g["avg"] > 1),
+        "liveSettle": E("view", 0, "Live settling time", (0, 0.1, 0.25, 0.5, 1, 2, 5), "live_hop", "s"),
+        "avgType": E("analysis", "Power", "Averaging type", ("Power", "Synchronous", "Exponential"), "avg", relevant=lambda g: g["avg"] > 1),
         "xtalk": E("run", "On", "Crosstalk", ("On", "Off"), "xtalk"),
-        "release": E("run", "Off", "Time the attenuator’s release", ("Off", "Measure"), "range", relevant=lambda g: g["wave"] == "Sine"),
+        "release": E("run", "Off", "Analyzer attenuator release measurement", ("Off", "Measure"), "range", relevant=lambda g: g["wave"] == "Sine"),
         "snr": E("run", "Spectrum", "SNR method", ("Spectrum", "Measured"), "snr_measured", relevant=lambda g: g["wave"] == "Sine"),
         "band": E("analysis", "20-20k", "Measurement bandwidth", BANDS, "band"),
         "lo": N("analysis", 20.0, "High-pass", 5.0, 96000.0, "Hz", "band", relevant=custom),
         "hi": N("analysis", 20000.0, "Low-pass", 10.0, 96000.0, "Hz", "band", relevant=custom),
         "weight": E("analysis", "None", "Weighting", WEIGHTS, "weight"),
-        "weightUser": E("analysis", "Off", "With the user curve", ("Off", "On"), "weight"),
+        "weightUser": E("analysis", "Off", "Additional user weighting", ("Off", "On"), "weight"),
         "win": E("analysis", "Hann", "Window", WINDOWS, "win"),
         "fund": E("analysis", "Generator", "Fundamental", ("Generator", "Strongest peak", "Typed"), "fund"),
         # a tone the analyzer didn't play: resampled onto a bin and read with no window, or through the window
-        "fit": E("analysis", "Resample", "Read the tone by", ("Resample", "Window"), "fit_resample",
+        "fit": E("analysis", "Resample", "Resample to FFT bin", ("Resample", "Window"), "fit_resample",
                  relevant=cond('wave == "Off: listen only"', lambda g: g.get("wave") == "Off: listen only")),
         "fundHz": N("analysis", 1000.0, "Fundamental frequency", 1.0, 96000.0, "Hz", "fund", relevant=lambda g: g["fund"] == "Typed"),
         "harm": E("analysis", "H10", "Maximum harmonic order", ("H10", "H5", "Band"), "harm"),
-        "hFrom": N("analysis", 2, "Harmonic group, from", 2, 20, "", "harm_groups"),     # harmonics are read to H20 (engine.HARMONICS_LISTED):
-        "hTo": N("analysis", 5, "Harmonic group, to", 2, 20, "", "harm_groups"),         # a group typed beyond that used to stop there silently
-        "thdUnit": E("analysis", "dB", "THD and THD+N in", ("dB", "%"), "thdunit"),
+        "hFrom": N("analysis", 2, "Harmonic group minimum order", 2, 20, "", "harm_groups"),     # harmonics are read to H20 (engine.HARMONICS_LISTED):
+        "hTo": N("analysis", 5, "Harmonic group maximum order", 2, 20, "", "harm_groups"),         # a group typed beyond that used to stop there silently
+        "thdUnit": E("analysis", "dB", "Distortion unit", ("dB", "%"), "thdunit"),
         "thdRef": E("analysis", "Fundamental (IEEE)", "THD reference", ("Fundamental (IEEE)", "Whole signal (IEC, AP)"), "thdunit"),
         # [AES17 5.2.8] (Q 1.2 to 3, its shape unstated): a second-order notch of Q 3 weighting the residual's bins
         # [design Decision 8, 10.1] (engine.NOTCH_WIDTHS)
         "notch": E("analysis", "±10 Hz (QA40x)", "THD+N notch", ("±10 Hz (QA40x)", "One octave (AES17-2015)", "AES17-2020, second-order"), "thdn"),
-        "thdCount": E("analysis", "Clear harmonics", "THD counts", ("Clear harmonics", "Every harmonic bin"), "thd"),
-        "units": E("analysis", "dBV", "Units", ("dBV", "dBu", "V", "dBr", "W"), "units"),
+        "thdCount": E("analysis", "Clear harmonics", "THD harmonic selection", ("Clear harmonics", "Every harmonic bin"), "thd"),
+        "units": E("analysis", "dBV", "Level unit", ("dBV", "dBu", "V", "dBr", "W"), "units"),
         "dbrRef": E("analysis", "Left level", "dBr reference", ("Left level", "Typed"), "dbr", relevant=lambda g: g["units"] == "dBr"),
-        "dbrVal": N("analysis", 0.0, "Reference", -200.0, 60.0, "dBV", "dbr", relevant=lambda g: g["units"] == "dBr" and g["dbrRef"] == "Typed"),
+        "dbrVal": N("analysis", 0.0, "dBr reference level", -200.0, 60.0, "dBV", "dbr", relevant=lambda g: g["units"] == "dBr" and g["dbrRef"] == "Typed"),
         "extGain": N("analysis", 0.0, "DUT gain (input-referred)", -100.0, 100.0, "dB", "extgain"),
         "markers": E("view", "On", "Harmonic markers", ("On", "Off"), "markers"),
         "peak": E("view", "Off", "Peak hold", ("Off", "On"), "peak_hold"),
         "view": E("view", "Spectrum", "Graph", ("Spectrum", "Bands", "Waveform", "Residual", "X–Y", "Transfer", "Envelope", "Spectrogram"), "graph"),
-        "sgFrame": E("analysis", 2048, "Spectrogram frame", (256, 512, 1024, 2048, 4096, 8192), "plot_spectrogram", "points"),
+        "sgFrame": E("analysis", 2048, "Spectrogram FFT size", (256, 512, 1024, 2048, 4096, 8192), "plot_spectrogram", "points"),
         "fscale": E("view", "Log", "Frequency scale", ("Log", "Linear"), "fscale"),
         "rta": E("analysis", "3", "Octave resolution", ("1", "3", "6", "12"), "rta"),
         "rtaBase": E("analysis", "Base 10", "Octave base", ("Base 10", "Base 2"), "rta"),
         "scopeMs": E("analysis", "Auto", "Time span", ("Auto", 1, 2, 5, 10, 20, 50, 100, 200, 500), "scope", "ms"),
-        "trig": E("analysis", "Tone", "Trigger", ("Tone", "Rising", "Falling", "Free"), "scope"),
+        "trig": E("analysis", "Tone", "Scope trigger", ("Tone", "Rising", "Falling", "Free"), "scope"),
         "trigV": N("analysis", 0.0, "Trigger level", -200.0, 200.0, "V", "scope", relevant=cond('trig in ("Rising", "Falling")', lambda g: g.get("trig") in ("Rising", "Falling"))),
         "trigCh": E("analysis", "L", "Trigger source", ("L", "R"), "scope", relevant=cond('trig in ("Rising", "Falling")', lambda g: g.get("trig") in ("Rising", "Falling"))),
-        "panes": E("view", "None", "Second pane", ("None", "Spectrum", "Bands", "Waveform", "X–Y"), "panes"),
+        "panes": E("view", "None", "Second graph pane", ("None", "Spectrum", "Bands", "Waveform", "X–Y"), "panes"),
     },
     "fr": {
         "method": E("run", "Chirp", "Method", ("Chirp", "Stepped", "Noise"), "fr_method"),
@@ -309,43 +309,43 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "stop": N("run", 23000.0, "Stop frequency", 10.0, 96000.0, "Hz", "fr_range"),
         "level": N("run", 0.0, "Generator level", -120.0, CEILING_DBV, "dBV", "gen_level", relevant=by_gen),
         "emph": E("run", "None", "Generator EQ", ("None", "RIAA inv"), "fr_emph", relevant=lambda g: g["method"] != "Noise"),
-        "emphTop": E("run", "Unlimited", "The inverse curve's top", ("Unlimited", "3.18 µs pole", "Flat above 20 kHz"), "fr_emph",
+        "emphTop": E("run", "Unlimited", "Inverse RIAA high-frequency limit", ("Unlimited", "3.18 µs pole", "Flat above 20 kHz"), "fr_emph",
                      relevant=lambda g: g["method"] != "Noise" and g.get("emph") == "RIAA inv"),
         "target": E("analysis", "Flat", "Target curve", ("Flat", "RIAA", "RIAA + IEC 7950 µs"), "fr_target"),
         **drive_fields(),
         "range": E("run", 6, "Analyzer input range (dBV)", ("Auto",) + RANGES, "range", "dBV"),
         "len": E("run", 131072, "Sweep length", FR_LEN, "fr_len", relevant=lambda g: g["method"] == "Chirp"),
-        "fade": E("run", 5, "Fade at the ends", (0, 1, 5, 10), "fr_fade", "ms", relevant=lambda g: g["method"] == "Chirp"),
-        "sweeps": E("run", 1, "Sweeps to average", (1, 2, 4, 8, 16), "fr_sweeps", relevant=cond('method == "Chirp"', lambda g: g["method"] == "Chirp")),
-        "noise": E("run", "Pink", "Noise", ("Pink", "White"), "fr_noise", relevant=lambda g: g["method"] == "Noise"),
+        "fade": E("run", 5, "Sweep fade", (0, 1, 5, 10), "fr_fade", "ms", relevant=lambda g: g["method"] == "Chirp"),
+        "sweeps": E("run", 1, "Sweep averages", (1, 2, 4, 8, 16), "fr_sweeps", relevant=cond('method == "Chirp"', lambda g: g["method"] == "Chirp")),
+        "noise": E("run", "Pink", "Noise colour", ("Pink", "White"), "fr_noise", relevant=lambda g: g["method"] == "Noise"),
         # periodic: a block-long noise played round and round and read with no window (AMH: stable readings, no leakage)
         "periodic": E("run", "Periodic", "Noise type", ("Periodic", "Random"), "fr_noise", relevant=cond('method == "Noise"', lambda g: g["method"] == "Noise")),
         "nfft": E("run", 16384, "FFT size", (4096, 8192, 16384, 32768, 65536), "fr_noise", relevant=lambda g: g["method"] == "Noise"),
         "navg": E("run", 16, "Averages", (4, 8, 16, 32, 64, 128), "fr_noise", relevant=lambda g: g["method"] == "Noise"),
         "ppo": E("run", "ISO3", "Sweep points", ("ISO3", "ISO", "1", "3", "6", "12"), "points", relevant=lambda g: g["method"] == "Stepped"),
         "dwell": E("run", 0.0, "Dwell time", (0.0, 0.1, 0.5, 1.0, 2.0), "dwell", "s", relevant=lambda g: g["method"] == "Stepped"),
-        "ref": E("analysis", "Generator", "Reference", ("Generator", "Right input"), "fr_ref"),
+        "ref": E("analysis", "Generator", "Reference signal", ("Generator", "Right input"), "fr_ref"),
         "loop": E("analysis", "Off", "Loop gain", ("Off", "On"), "fr_loop"),
         "smooth": E("analysis", "24", "Smoothing", ("None", "48", "24", "12", "6", "3"), "smooth"),
-        "cal": E("analysis", "Off", "Calibration", ("Off", "On"), "fr_cal"),
+        "cal": E("analysis", "Off", "Path calibration", ("Off", "On"), "fr_cal"),
         "corr": E("analysis", "Off", "Correction curve", ("Off", "On"), "fr_curve"),
         # which input's path the curve belongs to: on both it cancels in L over R (the right input as the reference)
-        "corrOn": E("analysis", "Both inputs", "Correction curve on", ("Both inputs", "IN L", "IN R"), "fr_curve",
+        "corrOn": E("analysis", "Both inputs", "Correction channels", ("Both inputs", "IN L", "IN R"), "fr_curve",
                     relevant=cond('corr == "On"', lambda g: g.get("corr") == "On")),
         "gate": E("analysis", "Off", "Impulse gate", ("Off", "On"), "fr_gate", relevant=cond('method == "Chirp"', lambda g: g["method"] == "Chirp")),
         "gateMs": N("analysis", 10.0, "Gate length", 0.2, 1000.0, "ms", "fr_gate",
                     relevant=cond('method == "Chirp" and gate == "On"', lambda g: g["method"] == "Chirp" and g.get("gate") == "On")),
-        "norm": E("analysis", "1 kHz", "Gain", ("1 kHz", "Absolute"), "fr_norm", relevant=lambda g: g["view"] == "Gain"),
+        "norm": E("analysis", "1 kHz", "Gain normalisation", ("1 kHz", "Absolute"), "fr_norm", relevant=lambda g: g["view"] == "Gain"),
         "csdSpan": E("analysis", 2, "Waterfall span", (1, 2, 5, 10, 20, 50, 100), "plot_csd", "ms"),
-        "csdWin": E("analysis", 8, "Slice window", (4, 8, 16, 32, 64, 128, 256), "plot_csd", "ms"),
-        "csdSlices": E("analysis", 24, "Slices", (12, 24, 48), "plot_csd"),
-        "burstPeriods": E("analysis", 20, "Burst decay shows", (10, 20, 40), "plot_burst", "periods"),
+        "csdWin": E("analysis", 8, "Waterfall window length", (4, 8, 16, 32, 64, 128, 256), "plot_csd", "ms"),
+        "csdSlices": E("analysis", 24, "Waterfall slices", (12, 24, 48), "plot_csd"),
+        "burstPeriods": E("analysis", 20, "Burst decay length", (10, 20, 40), "plot_burst", "periods"),
         "normHz": N("analysis", 1000.0, "Reference frequency", 5.0, 96000.0, "Hz", "fr_norm"),
         "marks": T("20, 100, 1k, 10k, 20k", "Spot frequencies", "fr_marks", "analysis"),
         "bwRef": E("analysis", "Passband median", "Bandwidth reference", ("Passband median", "1 kHz"), "fr_corners"),
         "delay": E("analysis", "Removed", "Analyzer delay", ("Removed", "Included"), "fr_delay",
                    relevant=cond('view in ("Phase", "Group delay")', lambda g: g["view"] in ("Phase", "Group delay"))),
-        "view": E("view", "Gain", "Show", ("Gain", "Phase", "Bode", "Group delay", "Phase delay", "Impulse", "Step", "Waterfall", "Burst decay", "Harmonics", "Nyquist",
+        "view": E("view", "Gain", "Graph", ("Gain", "Phase", "Bode", "Group delay", "Phase delay", "Impulse", "Step", "Waterfall", "Burst decay", "Harmonics", "Nyquist",
                                            "Nichols", "Coherence"),
                   "fr_view"),
     },
@@ -354,10 +354,10 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "fft": E("run", 32768, "FFT size", FFT_ALL, "fft"),
         "avg": E("run", 1, "Averages", NOISE_AVERAGES, "avg"),
         "liveHop": E("view", "Faster", "FFT overlap", ("Faster", "Every block"), "live_hop"),
-        "avgType": E("analysis", "Power", "Averaging", ("Power", "Exponential"), "avg", relevant=lambda g: g["avg"] > 1),
-        "floors": E("run", "Off", "Floors on other ranges", ("On", "Off", "Every range"), "floors"),      # On: +6 and +42 dBV
-        "settleTime": E("run", "Off", "Time the inputs’ settling", ("Off", "Measure"), "floors", relevant=lambda g: g["floors"] == "Every range"),
-        "outputs": E("run", "Off", "The outputs’ own noise", ("Off", "Every range"), "floors"),
+        "avgType": E("analysis", "Power", "Averaging type", ("Power", "Exponential"), "avg", relevant=lambda g: g["avg"] > 1),
+        "floors": E("run", "Off", "Analyzer noise floor by range", ("On", "Off", "Every range"), "floors"),      # On: +6 and +42 dBV
+        "settleTime": E("run", "Off", "Analyzer input settling measurement", ("Off", "Measure"), "floors", relevant=lambda g: g["floors"] == "Every range"),
+        "outputs": E("run", "Off", "Generator noise floor", ("Off", "Every range"), "floors"),
         # what the device's input sees while its noise is read: a noise figure means little without it (Metzler, AMH pp.17, 87)
         "input": E("run", "Not stated", "Input termination", NOISE_INPUTS, "noise_input"),
         "inputOhms": N("run", 600.0, "Source impedance", 0.1, 1e7, "Ω", "noise_input", relevant=lambda g: g["input"] == "Terminated"),
@@ -365,43 +365,43 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "lo": N("analysis", 20.0, "High-pass", 5.0, 96000.0, "Hz", "band", relevant=custom),
         "hi": N("analysis", 20000.0, "Low-pass", 10.0, 96000.0, "Hz", "band", relevant=custom),
         "weight": E("analysis", "None", "Weighting", WEIGHTS, "weight"),
-        "weightUser": E("analysis", "Off", "With the user curve", ("Off", "On"), "weight"),
+        "weightUser": E("analysis", "Off", "Additional user weighting", ("Off", "On"), "weight"),
         # how the noise is read: RMS, or as the standards' meters read it (468: quasi-peak; CCIR-ARM: average-responding)
         "detector": E("analysis", "RMS", "Detector", ("RMS", "Quasi-peak", "Average"), "detector"),
-        "qpRead": E("analysis", "Mean", "Quasi-peak read as", ("Mean", "Highest"), "detector",
+        "qpRead": E("analysis", "Mean", "Quasi-peak statistic", ("Mean", "Highest"), "detector",
                     relevant=cond('detector == "Quasi-peak"', lambda g: g.get("detector") == "Quasi-peak")),
         "win": E("analysis", "Hann", "Window", WINDOWS, "win"),
         "mains": E("analysis", 60, "Mains frequency", (50, 60), "mains", "Hz"),
         "snrRef": N("analysis", 0.0, "SNR reference level", -100.0, 60.0, "dBV", "snrref"),
-        "grade": E("analysis", "Level", "The limit grades", ("Level", "S/N against the reference"), "snrref"),
-        "units": E("analysis", "dBV", "Units", ("dBV", "dBu", "V", "W"), "units"),
+        "grade": E("analysis", "Level", "Noise limit metric", ("Level", "S/N against the reference"), "snrref"),
+        "units": E("analysis", "dBV", "Level unit", ("dBV", "dBu", "V", "W"), "units"),
         "extGain": N("analysis", 0.0, "DUT gain (input-referred)", -100.0, 100.0, "dB", "extgain"),
         "density": E("view", "Off", "Spectral density", ("Off", "On"), "noise_density"),
         "rtaBase": E("analysis", "Base 10", "Octave base", ("Base 10", "Base 2"), "rta"),
         "view": E("view", "Spectrum", "Graph", ("Spectrum", "Bands", "Waveform", "Hum", "Spectrogram", "Envelope"), "graph"),
         "fscale": E("view", "Log", "Frequency scale", ("Log", "Linear"), "fscale"),
         "rta": E("analysis", "3", "Octave resolution", ("1", "3", "6", "12"), "rta"),
-        "panes": E("view", "None", "Second pane", ("None", "Spectrum", "Bands", "Waveform", "Hum", "Spectrogram"), "panes"),
+        "panes": E("view", "None", "Second graph pane", ("None", "Spectrum", "Bands", "Waveform", "Hum", "Spectrogram"), "panes"),
         "peak": E("view", "Off", "Peak hold", ("Off", "On"), "peak_hold"),
     },
     "tvf": {
         # an outside source (app/outside.py): a test record, CD, tape or DAC plays the tones and the analyzer only listens
         "source": E("run", "The analyzer", "Signal source", ("The analyzer", "Outside source"), "st_outside"),
-        "steadiness": E("run", "Digital (CD, file)", "The source holds a tone", ("Digital (CD, file)", "Record", "Tape"), "st_outside",
+        "steadiness": E("run", "Digital (CD, file)", "External source type", ("Digital (CD, file)", "Record", "Tape"), "st_outside",
                         relevant=cond('source == "Outside source"', lambda g: g.get("source") == "Outside source")),
         "listen": N("run", 120.0, "Acquisition timeout", 10.0, 1800.0, "s", "st_outside", relevant=_outside),
         "quiet": N("run", 5.0, "Silence timeout", 1.0, 60.0, "s", "st_outside", relevant=_outside),
         "silence": N("run", -50.0, "Silence threshold", -120.0, 40.0, "dBV", "st_outside", relevant=_outside),
         "ref": N("analysis", 1000.0, "Reference frequency", 10.0, 96000.0, "Hz", "st_outside", relevant=_outside),
-        "fit": E("analysis", "Resample", "Read the tone by", ("Resample", "Window"), "fit_resample", relevant=_outside),
+        "fit": E("analysis", "Resample", "Resample to FFT bin", ("Resample", "Window"), "fit_resample", relevant=_outside),
         # the test file that plays this sweep's tones (POST /api/v1/tvf/testfile): kept with the project, never marked
         "fileRate": E("label", 44100, "Test file: sample rate", (44100, 48000, 96000, 192000), "st_testfile", "Hz"),
-        "fileBits": E("label", 24, "Test file: bits", (16, 24), "st_testfile"),
+        "fileBits": E("label", 24, "Test file: word length", (16, 24), "st_testfile"),
         "fileTone": N("label", 3.0, "Test file: tone duration", 1.0, 60.0, "s", "st_testfile"),
         "fileGap": N("label", 0.5, "Test file: inter-tone interval", 0.0, 10.0, "s", "st_testfile"),
         "fileLevel": N("label", -6.0, "Test file: level", -60.0, 0.0, "dBFS", "st_testfile"),
         "emph": E("run", "None", "Generator EQ", ("None", "RIAA inv"), "fr_emph"),
-        "emphTop": E("run", "Unlimited", "The inverse curve's top", ("Unlimited", "3.18 µs pole", "Flat above 20 kHz"), "fr_emph", relevant=lambda g: g.get("emph") == "RIAA inv"),
+        "emphTop": E("run", "Unlimited", "Inverse RIAA high-frequency limit", ("Unlimited", "3.18 µs pole", "Flat above 20 kHz"), "fr_emph", relevant=lambda g: g.get("emph") == "RIAA inv"),
         "start": N("run", 20.0, "Start frequency", 1.0, 96000.0, "Hz", "fr_range"),
         "stop": N("run", 20000.0, "Stop frequency", 10.0, 96000.0, "Hz", "fr_range"),
         "pts": E("run", "ISO3", "Sweep points", ("ISO3", "ISO", "1", "3", "6", "12", "10", "31", "PPO", "N", "Custom"), "points"),
@@ -421,27 +421,27 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
                       relevant=cond('drive != "Generator" and emph != "RIAA inv"', lambda g: g.get("drive", "Generator") != "Generator" and g.get("emph") != "RIAA inv")),
         # near the load's rating (or any level limit): Careful comes up on it at most 1 dB a reading, for a device whose gain
         # changes with the level (an expander, a gate, a limiter's release), at the cost of more readings a step
-        "approach": E("run", "Normal", "Coming up to the level limit", ("Normal", "Careful"), "st_approach",
+        "approach": E("run", "Normal", "Generator level increments", ("Normal", "Careful"), "st_approach",
                       relevant=cond('drive != "Generator"', lambda g: g.get("drive", "Generator") != "Generator")),
         "settle": E("run", 0.05, "Settling tolerance", (None, 0.1, 0.05, 0.01), "settling", "dB"),
-        "settleFloor": N("run", -100.0, "Settling floor", -200.0, 60.0, "dBV", "settling", relevant=lambda g: g.get("settle") is not None),
-        "settleOn": E("run", "Keep the last", "If it never settles", ("Keep the last", "Keep the median try"), "settling", relevant=lambda g: g.get("settle") is not None),
-        "fft": E("run", 32768, "FFT size per step", FFT_STEP, "fft"),
+        "settleFloor": N("run", -100.0, "Settling tolerance floor", -200.0, 60.0, "dBV", "settling", relevant=lambda g: g.get("settle") is not None),
+        "settleOn": E("run", "Keep the last", "Settling timeout action", ("Keep the last", "Keep the median try"), "settling", relevant=lambda g: g.get("settle") is not None),
+        "fft": E("run", 32768, "FFT size", FFT_STEP, "fft"),
         "win": E("analysis", "Hann", "Window", WINDOWS, "win"),
         "band": E("analysis", "20-20k", "Measurement bandwidth", BANDS, "band"),
         "lo": N("analysis", 20.0, "High-pass", 5.0, 96000.0, "Hz", "band", relevant=custom),
         "hi": N("analysis", 20000.0, "Low-pass", 10.0, 96000.0, "Hz", "band", relevant=custom),
         "weight": E("analysis", "None", "Weighting", WEIGHTS, "weight"),
-        "weightUser": E("analysis", "Off", "With the user curve", ("Off", "On"), "weight"),
+        "weightUser": E("analysis", "Off", "Additional user weighting", ("Off", "On"), "weight"),
         "floor": E("run", "On", "Noise-floor trace", ("On", "Off"), "sweep_floor"),
-        "avg": E("run", 1, "Averages per step", (1, 2, 4, 8, 16), "st_avg"),
-        "fftMode": E("run", "Fixed", "FFT size is", ("Fixed", "Adaptive"), "st_adapt"),
-        "dist": E("view", "dB", "Distortion in", ("dB", "%"), "st_dist"),
-        "show": E("view", "THD+N", "Graph shows", ("THD+N", "Level", "Gain", "Phase", "SNR", "Harmonics", "Even and odd", "THD, normalised",
+        "avg": E("run", 1, "Averages", (1, 2, 4, 8, 16), "st_avg"),
+        "fftMode": E("run", "Fixed", "FFT size mode", ("Fixed", "Adaptive"), "st_adapt"),
+        "dist": E("view", "dB", "Distortion unit", ("dB", "%"), "st_dist"),
+        "show": E("view", "THD+N", "Graph", ("THD+N", "Level", "Gain", "Phase", "SNR", "Harmonics", "Even and odd", "THD, normalised",
                                                    "Harmonics, normalised"), "st_show"),
     },
     "tvl": {
-        "freq": N("run", 1000.0, "Frequency", 1.0, 96000.0, "Hz", "st_freq"),
+        "freq": N("run", 1000.0, "Generator frequency", 1.0, 96000.0, "Hz", "st_freq"),
         "from": N("run", -40.0, "Start generator level", -120.0, CEILING_DBV, "dBV", "gen_level", relevant=_stepped(by_gen)),
         "to": N("run", 0.0, "Stop generator level", -120.0, CEILING_DBV, "dBV", "gen_level", relevant=_stepped(by_gen)),
         "drive": E("run", "Generator", "Level control", DRIVES, "drive"),
@@ -450,32 +450,32 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "fromW": N("run", 0.01, "Start DUT output level", 1e-5, 1000.0, "W", "drive", relevant=_stepped(by_w)),
         "toW": N("run", 10.0, "Stop DUT output level", 1e-5, 1000.0, "W", "drive", relevant=_stepped(by_w)),
         "step": N("run", 2.0, "Step size", 0.1, 20.0, "dB", "st_step"),
-        "plan": E("run", "Steps", "Levels", ("Steps", "Custom"), "st_levels"),
-        "list": T("-40, -30, -20, -10, -6, -3, 0", "Levels", "st_levels", "run", cond('plan == "Custom"', lambda g: g.get("plan") == "Custom")),
+        "plan": E("run", "Steps", "Sweep levels", ("Steps", "Custom"), "st_levels"),
+        "list": T("-40, -30, -20, -10, -6, -3, 0", "Level list", "st_levels", "run", cond('plan == "Custom"', lambda g: g.get("plan") == "Custom")),
         "nest": T("", "Nested sweep frequencies", "st_nest", "run"),
-        "stopAt": E("run", "Off", "Stop when THD+N exceeds", ("Off", 1, 3, 10), "st_stop", "%"),
+        "stopAt": E("run", "Off", "THD+N stop threshold", ("Off", 1, 3, 10), "st_stop", "%"),
         "range": E("run", "Auto", "Analyzer input range (dBV)", ("Auto",) + RANGES, "range", "dBV"),
         "dwell": E("run", 0.0, "Dwell time", (0.0, 0.1, 0.5, 1.0, 2.0), "dwell", "s"),
         "settle": E("run", None, "Settling tolerance", (None, 0.1, 0.05, 0.01), "settling", "dB"),
-        "settleFloor": N("run", -100.0, "Settling floor", -200.0, 60.0, "dBV", "settling", relevant=lambda g: g.get("settle") is not None),
-        "settleOn": E("run", "Keep the last", "If it never settles", ("Keep the last", "Keep the median try"), "settling", relevant=lambda g: g.get("settle") is not None),
-        "fft": E("run", 32768, "FFT size per step", FFT_STEP, "fft"),
+        "settleFloor": N("run", -100.0, "Settling tolerance floor", -200.0, 60.0, "dBV", "settling", relevant=lambda g: g.get("settle") is not None),
+        "settleOn": E("run", "Keep the last", "Settling timeout action", ("Keep the last", "Keep the median try"), "settling", relevant=lambda g: g.get("settle") is not None),
+        "fft": E("run", 32768, "FFT size", FFT_STEP, "fft"),
         "win": E("analysis", "Hann", "Window", WINDOWS, "win"),
         "band": E("analysis", "20-20k", "Measurement bandwidth", BANDS, "band"),
         "lo": N("analysis", 20.0, "High-pass", 5.0, 96000.0, "Hz", "band", relevant=custom),
         "hi": N("analysis", 20000.0, "Low-pass", 10.0, 96000.0, "Hz", "band", relevant=custom),
         "weight": E("analysis", "None", "Weighting", WEIGHTS, "weight"),
-        "weightUser": E("analysis", "Off", "With the user curve", ("Off", "On"), "weight"),
+        "weightUser": E("analysis", "Off", "Additional user weighting", ("Off", "On"), "weight"),
         "floor": E("run", "On", "Noise-floor trace", ("On", "Off"), "sweep_floor"),
-        "avg": E("run", 1, "Averages per step", (1, 2, 4, 8, 16), "st_avg"),
-        "show": E("view", "THD+N", "Graph shows", ("THD+N", "Output level", "Linearity", "Noise", "Noise modulation", "Gain", "Harmonics", "Even and odd"), "st_show"),
-        "dist": E("view", "dB", "Distortion in", ("dB", "%", "dBV"), "st_dist"),      # dBV: the residual as a level (AMH p.86)
+        "avg": E("run", 1, "Averages", (1, 2, 4, 8, 16), "st_avg"),
+        "show": E("view", "THD+N", "Graph", ("THD+N", "Output level", "Linearity", "Noise", "Noise modulation", "Gain", "Harmonics", "Even and odd"), "st_show"),
+        "dist": E("view", "dB", "Distortion unit", ("dB", "%", "dBV"), "st_dist"),      # dBV: the residual as a level (AMH p.86)
         "xAxis": E("view", "As set", "X-axis", ("As set", "Generator level", "Output level", "Output volts", "Output watts"), "st_xaxis"),
     },
     "imp": {
         "start": N("run", 10.0, "Start frequency", 1.0, 96000.0, "Hz", "fr_range"),
         "stop": N("run", 23000.0, "Stop frequency", 10.0, 96000.0, "Hz", "fr_range"),
-        "level": N("run", -6.0, "Level at the jig", -120.0, CEILING_DBV, "dBV", "gen_level"),
+        "level": N("run", -6.0, "Generator level", -120.0, CEILING_DBV, "dBV", "gen_level"),
         "range": E("run", "Auto", "Analyzer input range (dBV)", ("Auto",) + RANGES, "range", "dBV"),
         "len": E("run", 131072, "Sweep length", FR_LEN, "fr_len"),
         "smooth": E("analysis", "24", "Smoothing", ("None", "48", "24", "12", "6", "3"), "smooth"),
@@ -484,10 +484,10 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         # a loudspeaker driver's parameters (app/ts.py), each 0 until typed: the DC resistance as measured (0: the lowest
         # |Z| on the curve), the cone's effective area, and a mass put on the cone for this run (the added-mass method's
         # second run; it is the run's own, so it stays with the run whatever is typed later)
-        "re": N("analysis", 0.0, "DC resistance, measured", 0.0, 100000.0, "Ω", "ts"),
-        "sd": N("analysis", 0.0, "Cone area, Sd", 0.0, 100000.0, "cm²", "ts"),
+        "re": N("analysis", 0.0, "DC resistance (Re)", 0.0, 100000.0, "Ω", "ts"),
+        "sd": N("analysis", 0.0, "Effective cone area (Sd)", 0.0, 100000.0, "cm²", "ts"),
         "mass": N("run", 0.0, "Added mass", 0.0, 10000.0, "g", "ts"),
-        "view": E("view", "Impedance", "Show", ("Impedance", "Phase", "R and X"), "imp_view"),
+        "view": E("view", "Impedance", "Graph", ("Impedance", "Phase", "R and X"), "imp_view"),
     },
     "xtalk": {
         "start": N("run", 20.0, "Start frequency", 1.0, 96000.0, "Hz", "fr_range"),
@@ -498,14 +498,14 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         **drive_fields(),
         "range": E("run", "Auto", "Analyzer input range (dBV)", ("Auto",) + RANGES, "range", "dBV"),
         "dwell": E("run", 0.0, "Dwell time", (0.0, 0.1, 0.5, 1.0, 2.0), "dwell", "s", relevant=cond('method == "Stepped"', lambda g: g.get("method", "Stepped") == "Stepped")),
-        "fft": E("run", 32768, "FFT size per step", FFT_STEP, "fft", relevant=cond('method == "Stepped"', lambda g: g.get("method", "Stepped") == "Stepped")),
+        "fft": E("run", 32768, "FFT size", FFT_STEP, "fft", relevant=cond('method == "Stepped"', lambda g: g.get("method", "Stepped") == "Stepped")),
         "len": E("run", 131072, "Sweep length", FR_LEN, "fr_len", relevant=cond('method == "Sweep"', lambda g: g.get("method") == "Sweep")),
     },
     "zout": {
-        "side": E("run", "Output", "The impedance of", ("Output", "Input"), "zin"),
-        "rs": N("run", 10000.0, "Series resistor, each leg", 1.0, 1e7, "Ω", "zin", relevant=cond('side == "Input"', lambda g: g.get("side") == "Input")),
+        "side": E("run", "Output", "Impedance measured", ("Output", "Input"), "zin"),
+        "rs": N("run", 10000.0, "Series resistance (per leg)", 1.0, 1e7, "Ω", "zin", relevant=cond('side == "Input"', lambda g: g.get("side") == "Input")),
         "load2": N("run", 4.0, "Second load", 0.0, 1e6, "Ω", "zout_loads"),
-        "openOk": B("run", False, "Allow a pass with no load", "zout_open"),
+        "openOk": B("run", False, "Open-circuit measurement", "zout_open"),
         "start": N("run", 20.0, "Start frequency", 1.0, 96000.0, "Hz", "fr_range"),
         "stop": N("run", 20000.0, "Stop frequency", 10.0, 96000.0, "Hz", "fr_range"),
         "pts": E("run", "ISO", "Sweep points", ("ISO3", "ISO", "1", "3", "6"), "points"),
@@ -513,47 +513,47 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         **drive_fields(volts=1.0, watts=0.5),
         "range": E("run", "Auto", "Analyzer input range (dBV)", ("Auto",) + RANGES, "range", "dBV"),
         "dwell": E("run", 0.0, "Dwell time", (0.0, 0.1, 0.5, 1.0, 2.0), "dwell", "s"),
-        "fft": E("run", 16384, "FFT size per step", FFT_STEP, "fft"),
+        "fft": E("run", 16384, "FFT size", FFT_STEP, "fft"),
         "rin": E("analysis", 100000, "Analyzer input impedance", (100000, 200000), "zout_rin", "Ω"),
         "cin": N("analysis", 0.0, "Shunt capacitance", 0.0, 100000.0, "pF", "zout_rin"),
         "nominal": N("analysis", 8.0, "Nominal load impedance", 0.1, 1e6, "Ω", "zout_df"),
-        "dfForm": E("analysis", "Complex |Z|", "Damping factor from", ("Complex |Z|", "Scalar levels (AP)"), "zout_df"),
-        "spk": E("analysis", "Off", "Response into a loudspeaker", ("Off", "Simulated 8 Ω", "Simulated 4 Ω", "Imported"), "zout_spk"),
-        "show": E("view", "Impedance", "Graph shows", ("Impedance", "Damping factor", "Phase", "R and X", "Into a loudspeaker"), "zout_show"),
+        "dfForm": E("analysis", "Complex |Z|", "Damping factor method", ("Complex |Z|", "Scalar levels (AP)"), "zout_df"),
+        "spk": E("analysis", "Off", "Loudspeaker load model", ("Off", "Simulated 8 Ω", "Simulated 4 Ω", "Imported"), "zout_spk"),
+        "show": E("view", "Impedance", "Graph", ("Impedance", "Damping factor", "Phase", "R and X", "Into a loudspeaker"), "zout_show"),
     },
     "wave": {
         "shape": E("run", "Square", "Waveform", ("Square", "Triangle"), "wave_shape"),
-        "freq": N("run", 1000.0, "Frequency", 1.0, 9600.0, "Hz", "wave_freq"),
+        "freq": N("run", 1000.0, "Generator frequency", 1.0, 9600.0, "Hz", "wave_freq"),
         "drive": E("run", "Generator", "Level control", ("Generator", "Output volts"), "drive"),
-        "vpp": N("run", 1.0, "Level at its input, peak to peak", 0.001, round(2 * math.sqrt(2) * 10 ** (CEILING_DBV / 20), 4), "Vpp",
+        "vpp": N("run", 1.0, "Generator level (Vpp)", 0.001, round(2 * math.sqrt(2) * 10 ** (CEILING_DBV / 20), 4), "Vpp",
                  "wave_level", relevant=by_gen),
-        "outVpp": N("run", 2.0, "Output, peak to peak", 0.001, 80.0, "Vpp", "drive", relevant=by_v),
+        "outVpp": N("run", 2.0, "DUT output voltage (Vpp)", 0.001, 80.0, "Vpp", "drive", relevant=by_v),
         "range": E("run", "Auto", "Analyzer input range (dBV)", ("Auto",) + RANGES, "range", "dBV"),
         "fft": E("run", 65536, "FFT size", (16384, 32768, 65536, 131072, 262144), "fft"),
         "avg": E("run", 4, "Averages", (1, 2, 4, 8, 16), "avg"),
         "view": E("view", "One period", "Graph", ("One period", "Rising edge", "Falling edge"), "wave_view"),
     },
     "imd": {
-        "std": E("run", "SMPTE", "Standard", ("SMPTE", "DIN", "CCIF", "DIM30", "DIM100", "Custom", "Multitone", "NPR"), "imd_std"),
-        "f1": N("run", 60.0, "Lower tone", 10.0, 96000.0, "Hz", "imd_std", relevant=cond('std == "Custom"', lambda g: g["std"] == "Custom")),
-        "f2": N("run", 7000.0, "Upper tone", 20.0, 96000.0, "Hz", "imd_std", relevant=cond('std == "Custom"', lambda g: g["std"] == "Custom")),
+        "std": E("run", "SMPTE", "IMD type", ("SMPTE", "DIN", "CCIF", "DIM30", "DIM100", "Custom", "Multitone", "NPR"), "imd_std"),
+        "f1": N("run", 60.0, "Lower tone frequency", 10.0, 96000.0, "Hz", "imd_std", relevant=cond('std == "Custom"', lambda g: g["std"] == "Custom")),
+        "f2": N("run", 7000.0, "Upper tone frequency", 20.0, 96000.0, "Hz", "imd_std", relevant=cond('std == "Custom"', lambda g: g["std"] == "Custom")),
         "ratio": N("run", 4.0, "Amplitude ratio", 0.1, 20.0, ":1", "imd_std", relevant=cond('std == "Custom"', lambda g: g["std"] == "Custom")),
-        "kind": E("run", "Sidebands", "Products", ("Sidebands", "Difference"), "imd_std", relevant=cond('std == "Custom"', lambda g: g["std"] == "Custom")),
+        "kind": E("run", "Sidebands", "IMD products", ("Sidebands", "Difference"), "imd_std", relevant=cond('std == "Custom"', lambda g: g["std"] == "Custom")),
         "lowTone": E("run", "As the standard", "SMPTE low tone", ("As the standard", "Off the mains"), "imd_std", relevant=cond('std == "SMPTE"', lambda g: g["std"] == "SMPTE")),
         "maxOrder": E("analysis", "Standard", "Maximum IMD order", ("Standard", "RP 120 (to 400 Hz)", "4 pairs (orders 2–5)", 2, 3, 5, 7, 9), "imd_orders",
                       relevant=cond('std in ("SMPTE", "DIN", "CCIF", "Custom")', lambda g: g["std"] in ("SMPTE", "DIN", "CCIF", "Custom"))),
-        "sum": E("analysis", "Voltages", "An order's products add as", ("Voltages", "Powers", "AM only (RP120)"), "imd_sum",
+        "sum": E("analysis", "Voltages", "IMD summation method", ("Voltages", "Powers", "AM only (RP120)"), "imd_sum",
                  relevant=cond('std in ("SMPTE", "DIN", "CCIF", "Custom")', lambda g: g["std"] in ("SMPTE", "DIN", "CCIF", "Custom"))),
         "ccifRef": E("analysis", "Both, RMS", "IMD reference", ("Both, RMS", "Both tones", "One tone"), "imd_ref",
                      relevant=cond('std == "CCIF" or (std == "Custom" and kind == "Difference")',
                                    lambda g: g["std"] == "CCIF" or (g["std"] == "Custom" and g.get("kind") == "Difference"))),
-        "mtHum": E("analysis", "Included", "Hum in TD+N and the noise", ("Included", "Left out"), "imd_mthum",
+        "mtHum": E("analysis", "Included", "Multitone hum inclusion", ("Included", "Left out"), "imd_mthum",
                    relevant=cond('std == "Multitone"', lambda g: g["std"] == "Multitone")),
         "mtDensity": E("run", 3, "Tones per octave", (3, 6, 12), "imd_mtdensity",
                        relevant=cond('std == "Multitone"', lambda g: g["std"] == "Multitone")),
-        "mtExtra": E("run", "On", "Crosstalk and SNR", ("On", "Off"), "imd_multi",
+        "mtExtra": E("run", "On", "Multitone crosstalk and SNR", ("On", "Off"), "imd_multi",
                      relevant=cond('std == "Multitone" and mode == "Single"', lambda g: g["std"] == "Multitone" and g["mode"] == "Single")),
-        "mode": E("run", "Single", "Measure", ("Single", "Sweep", "Frequency"), "imd_mode"),
+        "mode": E("run", "Single", "Measurement mode", ("Single", "Sweep", "Frequency"), "imd_mode"),
         "fStart": N("run", 1000.0, "Start frequency", 20.0, 96000.0, "Hz", "imd_mode", relevant=cond('mode == "Frequency"', lambda g: g["mode"] == "Frequency")),
         "fStop": N("run", 20000.0, "Stop frequency", 40.0, 96000.0, "Hz", "imd_mode", relevant=cond('mode == "Frequency"', lambda g: g["mode"] == "Frequency")),
         "fPts": E("run", "ISO3", "Sweep points", ("ISO3", "ISO", "1", "3", "6"), "points", relevant=cond('mode == "Frequency"', lambda g: g["mode"] == "Frequency")),
@@ -573,19 +573,19 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "fromW": N("run", 0.01, "Start DUT output level", 1e-5, 1000.0, "W", "drive", relevant=cond('mode == "Sweep" and drive == "Output watts"', lambda g: g["mode"] == "Sweep" and by_w(g))),
         "toW": N("run", 10.0, "Stop DUT output level", 1e-5, 1000.0, "W", "drive", relevant=cond('mode == "Sweep" and drive == "Output watts"', lambda g: g["mode"] == "Sweep" and by_w(g))),
         "step": N("run", 2.0, "Step size", 0.1, 20.0, "dB", "st_step", relevant=cond('mode == "Sweep"', lambda g: g["mode"] == "Sweep")),
-        "stopAt": E("run", "Off", "Stop when IMD exceeds", ("Off", 1, 3, 10), "st_stop", "%", relevant=cond('mode == "Sweep"', lambda g: g["mode"] == "Sweep")),
+        "stopAt": E("run", "Off", "IMD stop threshold", ("Off", 1, 3, 10), "st_stop", "%", relevant=cond('mode == "Sweep"', lambda g: g["mode"] == "Sweep")),
         "floor": E("run", "On", "Noise-floor trace", ("On", "Off"), "imd_mode", relevant=cond('mode == "Sweep"', lambda g: g["mode"] == "Sweep")),
         "range": E("run", "Auto", "Analyzer input range (dBV)", ("Auto",) + RANGES, "range", "dBV"),
         "fft": E("run", 65536, "FFT size", (32768, 65536, 131072, 262144), "fft"),
-        "dist": E("view", "dB", "Distortion in", ("dB", "%"), "st_dist", relevant=cond('mode != "Single"', lambda g: g["mode"] != "Single")),
+        "dist": E("view", "dB", "Distortion unit", ("dB", "%"), "st_dist", relevant=cond('mode != "Single"', lambda g: g["mode"] != "Single")),
         "view": E("view", "Spectrum", "Graph", ("Spectrum", "Distortion against frequency"), "plot_mtdist",
                   relevant=cond('std == "Multitone" and mode == "Single"', lambda g: g["std"] == "Multitone" and g["mode"] == "Single")),
-        "mtRef": E("view", "All the tones", "Distortion against frequency, against", ("All the tones", "Each tone"), "plot_mtdist",
+        "mtRef": E("view", "All the tones", "Multitone TD+N reference", ("All the tones", "Each tone"), "plot_mtdist",
                    relevant=cond('std == "Multitone" and mode == "Single"', lambda g: g["std"] == "Multitone" and g["mode"] == "Single")),
     },
     "maxout": {
-        "mode": E("run", "One frequency", "Measure", ("One frequency", "Across frequency", "Burst"), "maxout_mode"),
-        "freq": N("run", 1000.0, "Frequency", 10.0, 96000.0, "Hz", "st_freq", relevant=cond('mode != "Across frequency"', lambda g: g["mode"] != "Across frequency")),
+        "mode": E("run", "One frequency", "Measurement mode", ("One frequency", "Across frequency", "Burst"), "maxout_mode"),
+        "freq": N("run", 1000.0, "Generator frequency", 10.0, 96000.0, "Hz", "st_freq", relevant=cond('mode != "Across frequency"', lambda g: g["mode"] != "Across frequency")),
         "start": N("run", 20.0, "Start frequency", 1.0, 96000.0, "Hz", "fr_range", relevant=cond('mode == "Across frequency"', lambda g: g["mode"] == "Across frequency")),
         "stop": N("run", 20000.0, "Stop frequency", 10.0, 96000.0, "Hz", "fr_range", relevant=cond('mode == "Across frequency"', lambda g: g["mode"] == "Across frequency")),
         "pts": E("run", "ISO", "Sweep points", ("ISO3", "ISO", "1", "3", "6"), "points", relevant=cond('mode == "Across frequency"', lambda g: g["mode"] == "Across frequency")),
@@ -594,15 +594,15 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "startLevel": N("run", -30.0, "Start generator level", -80.0, CEILING_DBV, "dBV", "maxout_target"),
         "top": N("run", CEILING_DBV, "Stop generator level", -80.0, CEILING_MAX_DBV, "dBV", "maxout_target"),
         "range": E("run", "Auto", "Analyzer input range (dBV)", ("Auto",) + RANGES, "range", "dBV"),
-        "fft": E("run", 16384, "FFT size per step", FFT_STEP, "fft"),
+        "fft": E("run", 16384, "FFT size", FFT_STEP, "fft"),
         "win": E("analysis", "Hann", "Window", WINDOWS, "win"),
         "band": E("analysis", "20-20k", "Measurement bandwidth", BANDS, "band"),
         "lo": N("analysis", 20.0, "High-pass", 5.0, 96000.0, "Hz", "band", relevant=custom),
         "hi": N("analysis", 20000.0, "Low-pass", 10.0, 96000.0, "Hz", "band", relevant=custom),
         "weight": E("analysis", "None", "Weighting", WEIGHTS, "weight"),
-        "weightUser": E("analysis", "Off", "With the user curve", ("Off", "On"), "weight"),
-        "hold": E("run", 0, "Hold each level for", (0, 1, 2, 5, 10, 30, 60), "maxout", "s"),
-        "confirm": E("run", "Off", "Confirm the level found", ("Off", "On"), "maxout"),
+        "weightUser": E("analysis", "Off", "Additional user weighting", ("Off", "On"), "weight"),
+        "hold": E("run", 0, "Dwell time", (0, 1, 2, 5, 10, 30, 60), "maxout", "s"),
+        "confirm": E("run", "Off", "Confirmation measurement", ("Off", "On"), "maxout"),
         "view": E("view", "Search", "Graph", ("Search", "Burst waveform"), "maxout_view"),
     },
     "cmrr": {
@@ -612,7 +612,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "level": N("run", -10.0, "Generator level", -120.0, CEILING_DBV, "dBV", "gen_level"),
         "range": E("run", "Auto", "Analyzer input range (dBV)", ("Auto",) + RANGES, "range", "dBV"),
         "dwell": E("run", 0.0, "Dwell time", (0.0, 0.1, 0.5, 1.0, 2.0), "dwell", "s"),
-        "fft": E("run", 32768, "FFT size per step", FFT_STEP, "fft"),
+        "fft": E("run", 32768, "FFT size", FFT_STEP, "fft"),
         "method": E("run", "Balanced source", "Method", ("Balanced source", "IEC 60268-3, 10 Ω imbalance"), "cmrr"),
     },
     # wow and flutter (app/flutter.py): a test record's or tape's steady tone, its frequency's wandering read as speed
@@ -621,8 +621,8 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "carrier": E("run", 3150, "Carrier frequency", (3150, 3000), "wf", "Hz"),
         "duration": N("run", 30.0, "Acquisition length", 7.0, 120.0, "s", "wf"),      # AMH's 30 s run; at least 7 s, so 5 s are counted (AES6: 5 s or more)
         "level": N("run", -10.0, "Generator level", -60.0, CEILING_DBV, "dBV", "gen_level", relevant=cond('source == "The analyzer"', lambda g: g["source"] == "The analyzer")),
-        "rate": E("run", 4.0, "Flutter added, at", (0.5, 1.0, 2.0, 4.0, 10.0, 20.0), "wf_source", "Hz", relevant=cond('source == "The analyzer"', lambda g: g["source"] == "The analyzer")),
-        "depth": N("run", 0.0, "Flutter added, peak", 0.0, 5.0, "%", "wf_source", relevant=cond('source == "The analyzer"', lambda g: g["source"] == "The analyzer")),
+        "rate": E("run", 4.0, "Test flutter rate", (0.5, 1.0, 2.0, 4.0, 10.0, 20.0), "wf_source", "Hz", relevant=cond('source == "The analyzer"', lambda g: g["source"] == "The analyzer")),
+        "depth": N("run", 0.0, "Test flutter depth (peak)", 0.0, 5.0, "%", "wf_source", relevant=cond('source == "The analyzer"', lambda g: g["source"] == "The analyzer")),
         "range": E("run", "Auto", "Analyzer input range (dBV)", ("Auto",) + RANGES, "range", "dBV"),
         "standard": E("analysis", "IEC/DIN", "Weighting standard", ("IEC/DIN", "NAB", "JIS", "Unweighted"), "wf_standard"),
         "peak": E("analysis", "2σ (95th percentile)", "Peak detector", ("2σ (95th percentile)", "2 × standard deviation", "Highest peak", "Quasi-peak meter (IEC 60386 Method 2)"), "wf_standard"),
@@ -635,8 +635,8 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "view": E("view", "The pop", "Graph", ("The pop", "Whole recording"), "pop_view"),
     },
     "trend": {
-        "signal": E("run", "Tone", "Signal", ("Tone", "Listen"), "trend"),
-        "freq": N("run", 1000.0, "Frequency", 10.0, 96000.0, "Hz", "st_freq", relevant=cond('signal == "Tone"', lambda g: g["signal"] == "Tone")),
+        "signal": E("run", "Tone", "Generator signal", ("Tone", "Listen"), "trend"),
+        "freq": N("run", 1000.0, "Generator frequency", 10.0, 96000.0, "Hz", "st_freq", relevant=cond('signal == "Tone"', lambda g: g["signal"] == "Tone")),
         "level": N("run", -10.0, "Generator level", -120.0, CEILING_DBV, "dBV", "gen_level", relevant=cond('signal == "Tone"', lambda g: g["signal"] == "Tone")),
         "by": E("run", "Time", "Trigger mode", ("Time", "By hand"), "trend_hand"),
         "what": T("", "Sweep variable", "trend_hand", "run", cond('by == "By hand"', lambda g: g["by"] == "By hand")),
@@ -649,21 +649,21 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "lo": N("run", 20.0, "High-pass", 5.0, 96000.0, "Hz", "band", relevant=custom),
         "hi": N("run", 20000.0, "Low-pass", 10.0, 96000.0, "Hz", "band", relevant=custom),
         "weight": E("run", "None", "Weighting", WEIGHTS, "weight"),
-        "weightUser": E("run", "Off", "With the user curve", ("Off", "On"), "weight"),
-        "show": E("view", "Level", "Graph shows", ("Level", "THD+N", "THD", "Frequency", "DC", "Balance"), "trend_show"),
+        "weightUser": E("run", "Off", "Additional user weighting", ("Off", "On"), "weight"),
+        "show": E("view", "Level", "Graph", ("Level", "THD+N", "THD", "Frequency", "DC", "Balance"), "trend_show"),
     },
     "limits": {
-        "on": B("view", False, "Show limits", "limits"),     # off until asked for: the figures below are analyzer-class, and most devices fail them
-        "thd": N("view", -100.0, "THD+N at most", -200.0, 0.0, "dB", "limits"),
-        "fr": N("view", 0.1, "Within ±", 0.001, 20.0, "dB", "limits"),
-        "noise": N("view", -110.0, "Noise at most", -200.0, 200.0, "dBV", "limits"),      # or, with noise.grade S/N, the S/N at least (dB)
-        "tvf": N("view", -100.0, "Worst THD+N at most", -200.0, 0.0, "dB", "limits"),
-        "tvl": N("view", -85.0, "THD+N at most, -20 to 0 dBV", -200.0, 0.0, "dB", "limits"),
-        "wave": N("view", 10.0, "Square overshoot at most", 0.0, 100.0, "%", "limits"),
-        "imd": N("view", -50.0, "IMD at most", -200.0, 0.0, "dB", "limits"),
-        "xtalk": N("view", -60.0, "Worst crosstalk at most", -200.0, 0.0, "dB", "limits"),
-        "pop": N("view", 1.0, "Pop peak at most", 0.0001, 200.0, "V", "limits"),
-        "wf": N("view", 0.1, "Wow & flutter at most", 0.0001, 10.0, "%", "limits"),
+        "on": B("view", False, "Limit check", "limits"),     # off until asked for: the figures below are analyzer-class, and most devices fail them
+        "thd": N("view", -100.0, "THD+N limit", -200.0, 0.0, "dB", "limits"),
+        "fr": N("view", 0.1, "Response tolerance (±)", 0.001, 20.0, "dB", "limits"),
+        "noise": N("view", -110.0, "Noise limit", -200.0, 200.0, "dBV", "limits"),      # or, with noise.grade S/N, the S/N at least (dB)
+        "tvf": N("view", -100.0, "Frequency sweep THD+N limit", -200.0, 0.0, "dB", "limits"),
+        "tvl": N("view", -85.0, "Level sweep THD+N limit", -200.0, 0.0, "dB", "limits"),
+        "wave": N("view", 10.0, "Overshoot limit", 0.0, 100.0, "%", "limits"),
+        "imd": N("view", -50.0, "IMD limit", -200.0, 0.0, "dB", "limits"),
+        "xtalk": N("view", -60.0, "Crosstalk limit", -200.0, 0.0, "dB", "limits"),
+        "pop": N("view", 1.0, "Transient peak limit", 0.0001, 200.0, "V", "limits"),
+        "wf": N("view", 0.1, "Wow & flutter limit", 0.0001, 10.0, "%", "limits"),
     },
 }
 
@@ -675,26 +675,26 @@ _GEN_SHARED = ("range", "fft", "avg", "avgType", "band", "lo", "hi", "weight", "
 GEN_SIGNALS = ("Sine", "Square", "Triangle", "Sawtooth", "Two tones", "White noise", "Pink noise", "Burst", "AM", "FM", "File")
 _gs = lambda *kinds: cond("signal in " + repr(kinds), lambda g: g["signal"] in kinds)       # noqa: E731
 SCHEMA["gen"] = {
-    "signal": E("run", "Sine", "Signal", GEN_SIGNALS, "sig_gen"),
-    "freq": N("run", 1000.0, "Frequency", 1.0, 96000.0, "Hz", "sig_gen", relevant=cond('signal not in ("White noise", "Pink noise", "File")',
+    "signal": E("run", "Sine", "Waveform", GEN_SIGNALS, "sig_gen"),
+    "freq": N("run", 1000.0, "Generator frequency", 1.0, 96000.0, "Hz", "sig_gen", relevant=cond('signal not in ("White noise", "Pink noise", "File")',
                                                                                          lambda g: g["signal"] not in ("White noise", "Pink noise", "File"))),
     "level": N("run", -10.0, "Generator level (equivalent sine)", -120.0, CEILING_DBV, "dBV", "sig_gen"),
-    "f2": N("run", 7000.0, "Second tone", 1.0, 96000.0, "Hz", "sig_gen", relevant=_gs("Two tones")),
-    "ratio": N("run", 1.0, "First tone to second", 0.01, 100.0, ":1", "sig_gen", relevant=_gs("Two tones")),
+    "f2": N("run", 7000.0, "Second tone frequency", 1.0, 96000.0, "Hz", "sig_gen", relevant=_gs("Two tones")),
+    "ratio": N("run", 1.0, "Amplitude ratio", 0.01, 100.0, ":1", "sig_gen", relevant=_gs("Two tones")),
     "on": N("run", 10.0, "Burst length", 1.0, 100000.0, "", "sig_gen", relevant=_gs("Burst")),
     "period": N("run", 1000.0, "Burst period", 2.0, 1000000.0, "cycles", "sig_gen", relevant=_gs("Burst")),     # 10 in 1000 at 1 kHz: 990 ms of quiet tone, long enough for most releases (E1)
     "down": E("run", "Silent", "Interburst attenuation", ("Silent", 10, 20, 35, 40), "sig_gen", "dB", relevant=_gs("Burst")),
     # how the burst's attack and release are read (recovery.py RULES)
-    "timing": E("analysis", "Within 1 dB", "Attack and release read", ("Within 1 dB", "ANSI S3.22", "Time constant"), "dynamics",
+    "timing": E("analysis", "Within 1 dB", "Attack and release timing criterion", ("Within 1 dB", "ANSI S3.22", "Time constant"), "dynamics",
                 relevant=cond('signal == "Burst" and down != "Silent"', lambda g: g["signal"] == "Burst" and g.get("down") != "Silent")),
     "modHz": N("run", 100.0, "Modulation frequency", 0.1, 20000.0, "Hz", "sig_gen", relevant=_gs("AM", "FM")),
-    "depth": N("run", 50.0, "Depth", 0.0, 100.0, "%", "sig_gen", relevant=_gs("AM")),
-    "deviation": N("run", 100.0, "Deviation", 0.0, 20000.0, "Hz", "sig_gen", relevant=_gs("FM")),
+    "depth": N("run", 50.0, "Amplitude modulation (AM) depth", 0.0, 100.0, "%", "sig_gen", relevant=_gs("AM")),
+    "deviation": N("run", 100.0, "Frequency modulation (FM) deviation", 0.0, 20000.0, "Hz", "sig_gen", relevant=_gs("FM")),
     "file": T("", "File", "sig_gen", "run", _gs("File")),
     "phaseR": N("run", 0.0, "Interchannel phase", 0.0, 360.0, "°", "sig_gen"),
     "polR": E("run", "Normal", "Right channel", ("Normal", "Inverted"), "sig_gen"),
     "noiseTop": E("run", "20 kHz", "Generator noise bandwidth", ("20 kHz", "The band's top", "0.45 × the rate"), "sig_gen", relevant=_gs("White noise", "Pink noise")),
-    "duration": N("run", 5.0, "Play for", 1.0, 3600.0, "s", "sig_gen"),
+    "duration": N("run", 5.0, "Generator duration", 1.0, 3600.0, "s", "sig_gen"),
     **{k: SCHEMA["thd"][k] for k in _GEN_SHARED},
 }
 SCHEMA["gen"]["fft"] = dataclasses.replace(SCHEMA["thd"]["fft"], default=131072)      # two 1000-cycle burst periods at 1 kHz, 48 kHz
@@ -747,17 +747,17 @@ _dsd = cond('format == "DSD"', lambda g: g.get("format") == "DSD")
 _digital = cond('source in ("Audio device", "Test files")', lambda g: g.get("source") in DAC_DIGITAL)
 SCHEMA["dac"] = {
     "source": E("run", "Analyzer outputs", "Signal source", DAC_SOURCES, "dac_source"),
-    "device": T("", "Audio device", "dac_device", "run", cond('source == "Audio device"', lambda g: g.get("source") == "Audio device")),
+    "device": T("", "Playback device", "dac_device", "run", cond('source == "Audio device"', lambda g: g.get("source") == "Audio device")),
     # [design 4.3]: who plays the test files: this computer, to its sound output, as each part comes up (nobody asked),
     # or the person, file by file when asked (a player the computer can't drive: a streamer, a disc player)
     "player": E("run", DAC_PLAYERS[0], "Playback mode", DAC_PLAYERS, "dac_player",
                 relevant=cond('source == "Test files"', lambda g: g.get("source") == "Test files")),
     "format": E("run", "PCM", "Format", ("PCM", "DSD"), "dac_format", relevant=_digital),
-    "rate": E("run", 48000, "Sample rate", DAC_RATES, "dac_rate", "Hz", relevant=_pcm),
+    "rate": E("run", 48000, "PCM sample rate", DAC_RATES, "dac_rate", "Hz", relevant=_pcm),
     "bits": E("run", 24, "Word length", DAC_BITS, "dac_bits", "bits", relevant=_pcm),
     # [AES17 3.7, 5.1.3]: the stimulus is dithered at the DAC's own input word length, which may differ from the
     # stream's (a 16-bit DAC fed 24-bit words). 0: not stated (the word length the path check found stands in)
-    "inputBits": N("run", 0, "The DAC's input word length (0: not stated)", 0, DAC_INPUT_BITS_MOST, "bits", "dac_input_bits", relevant=_pcm),
+    "inputBits": N("run", 0, "DUT input word length (0: not stated)", 0, DAC_INPUT_BITS_MOST, "bits", "dac_input_bits", relevant=_pcm),
     "dsdRate": E("run", _DT.DSD_RATES[0], "DSD rate", _DT.DSD_RATES, "dac_dsd_rate", "Hz", relevant=_dsd),   # [DoP 1.1 §2; design 4.4]
     "transport": E("run", "DoP", "DSD transport", ("DoP",), "dac_transport", relevant=_dsd),   # [DoP 1.1 §2; design 4.4]
     # [design 4.3, 5.5]: DSD file format DSF [DSF 1.01] or DSDIFF [DSDIFF 1.5]
@@ -766,9 +766,9 @@ SCHEMA["dac"] = {
     "zero": E("run", "Both", "Digital zero", ("Dither alone (AES17)", "All-zero codes", "Both"), "dac_zero", relevant=_pcm),   # [AES17 3.14, 6.4.2; design Decision 17]
     "profile": E("run", "Quiet", "DSD modulator", ("Quiet", "High level"), "dac_profile", relevant=_dsd),
     "modDither": E("run", "As profiled", "Modulator dither", ("As profiled", "Off"), "dac_profile", relevant=_dsd),
-    "seed": N("run", 1, "Seed", 0, SEED_MOST, "", "dac_seed"),
+    "seed": N("run", 1, "Random seed", 0, SEED_MOST, "", "dac_seed"),
     "level": N("run", DAC_LEVEL_DBFS, "Generator level", -140.0, 0.0, "dBFS", "dac_level"),   # [design Decision 7]
-    "bandEdge": N("analysis", _DT.UPPER_BAND_EDGE_HZ, "Upper band-edge", 10000.0, 96000.0, "Hz", "dac_band_edge"),     # [AES17 4.3]
+    "bandEdge": N("analysis", _DT.UPPER_BAND_EDGE_HZ, "Upper band-edge frequency", 10000.0, 96000.0, "Hz", "dac_band_edge"),     # [AES17 4.3]
     "capture": E("run", _DT.CAPTURE_RATE_DEFAULT, "Analyzer sample rate", DAC_CAPTURE, "dac_capture", "Hz"),
     "acquisitionS": N("run", _DT.ACQUISITION_S_DEFAULT, "Acquisition length", 0.25, 60.0, "s", "dac_read"),
     # the least time from a signal starting or the input range changing to a reading (dac.run.Runner._reading_record
@@ -782,36 +782,41 @@ SCHEMA["dac"] = {
                                lambda g: g.get("source") == "Audio device"
                                or (g.get("source") == "Test files" and g.get("format", "PCM") == "PCM"
                                    and g.get("player", DAC_PLAYERS[0]) == DAC_PLAYERS[0]))),
-    "checks": E("run", "All", "Path checks", ("All", "Rate, level and continuity"), "dac_checks"),   # [design 6]
+    "checks": E("run", "All", "Signal path checks", ("All", "Rate, level and continuity"), "dac_checks"),   # [design 6]
     "fullScaleV": N("label", 0.0, "Rated full-scale output (0: not given)", 0.0, 100.0, "V", "dac_full_scale"),   # [design 6.2]
-    "output": E("label", "Unbalanced", "Output used", ("Unbalanced", "Balanced"), "dac_output"),
-    "control": E("label", "No volume control", "Its volume control", ("No volume control", "Fixed (line) mode", "At maximum"), "dac_control"),   # [AES17 6.2.1, 6.2.6; design 9.3, Decision 12]
-    "emphasis": E("label", "Not stated", "Its de-emphasis", DAC_EMPHASIS, "dac_emphasis"),          # [AES17 4.4]
-    "shows": T("", "What it shows and how it is set (filter, mode, firmware)", "dac_shows"),
-    "shownRate": T("", "The rate its display shows", "dac_answers"),
-    "shownFormat": E("label", "Not asked", "PCM or DSD, as its display shows", ("Not asked", "PCM", "DSD"), "dac_answers"),
-    "volume": T("", "Its volume setting", "dac_answers"),
-    "supply": T("", "Its power supply", "dac_power"),   # [AES17 4.2; design 12.2, 11.1]
+    "output": E("label", "Unbalanced", "DUT output configuration", ("Unbalanced", "Balanced"), "dac_output"),
+    "control": E("label", "No volume control", "DUT volume control", ("No volume control", "Fixed (line) mode", "At maximum"), "dac_control"),   # [AES17 6.2.1, 6.2.6; design 9.3, Decision 12]
+    "emphasis": E("label", "Not stated", "DUT de-emphasis", DAC_EMPHASIS, "dac_emphasis"),          # [AES17 4.4]
+    # [0.25.0]: one field for the filter, mode and firmware the DAC shows, before it became the three below; still read
+    # from files and the API, and an old project's or run's text shown as it was typed (nothing stored is rewritten)
+    "shows": T("", "DUT filter, mode and firmware", "dac_shows"),
+    "shownFilter": T("", "DUT filter", "dac_shows"),
+    "shownMode": T("", "DUT mode", "dac_shows"),
+    "shownFirmware": T("", "DUT firmware", "dac_shows"),
+    "shownRate": T("", "DUT sample rate", "dac_answers"),
+    "shownFormat": E("label", "Not asked", "DUT audio format", ("Not asked", "PCM", "DSD"), "dac_answers"),
+    "volume": T("", "DUT volume setting", "dac_answers"),
+    "supply": T("", "DUT power supply", "dac_power"),   # [AES17 4.2; design 12.2, 11.1]
     "mainsV": N("label", 0.0, "Mains voltage (0: not known)", 0.0, 300.0, "V", "dac_power"),   # [AES17 4.2; design 12.2, 11.1]
-    "computer": E("label", "Not stated", "The computer", ("Not stated", "Earthed", "On battery"), "dac_power"),   # [AES17 4.2; design 12.2, 11.1]
-    "warmupMin": N("label", DAC_WARMUP_MIN, "Warm-up (0: not stated)", 0.0, 240.0, "min", "dac_warmup"),       # [AES17 4.5; design 7.4]
+    "computer": E("label", "Not stated", "Computer earthing", ("Earthed", "Mains, no earth pin", "On battery", "Not stated"), "dac_power"),   # [AES17 4.2; design 12.2, 11.1]
+    "warmupMin": N("label", DAC_WARMUP_MIN, "Warm-up time (0: not stated)", 0.0, 240.0, "min", "dac_warmup"),       # [AES17 4.5; design 7.4]
     # [AES17 4.1]: the room's temperature, as stated (nothing on the bench reads it); 0: not stated
     "temperatureC": N("label", 0.0, "Room temperature (0: not stated)", 0.0, DAC_TEMPERATURE_MOST_C, "°C", "dac_temperature"),
     "notchQ": E("analysis", _DT.AES17_NOTCH_Q, "Notch Q", DAC_NOTCH_Q, "dac_notch"),
-    "gateExcessNs": N("analysis", round(_DT.GATE_EXCESS_MAX_S * 1e9, 6), "Clock gate: most excess scatter", 1.0, 100000.0, "ns", "dac_gate"),   # [design 8.4]
-    "gateMarginDb": N("analysis", _DT.GATE_MARGIN_DB, "Clock gate: margin", 0.0, 40.0, "dB", "dac_gate"),                           # [design 8.4]
-    "formats": T("", "Formats a sequence repeats over (44.1k/16, 48k/24, DSD64)", "dac_formats", "run"),
+    "gateExcessNs": N("analysis", round(_DT.GATE_EXCESS_MAX_S * 1e9, 6), "Clock wander limit", 1.0, 100000.0, "ns", "dac_gate"),   # [design 8.4]
+    "gateMarginDb": N("analysis", _DT.GATE_MARGIN_DB, "Clock error margin", 0.0, 40.0, "dB", "dac_gate"),                           # [design 8.4]
+    "formats": T("", "Sequence formats", "dac_formats", "run"),
     "view": E("view", "Checks", "Graph", ("Checks", "Levels", "Spectrum", "Clock"), "dac_view"),
 }
 # The new measurements' own groups [design 12.4] (registered as measurements further down): nmod for signal
 # modulation noise and low-level noise modulation [AES17 6.4.4, 6.4.5], oob for out-of-band noise and images
 # [AES17 6.4.3, 6.6.7]; lowlevel and jtest further down
 SCHEMA["nmod"] = {
-    "what": E("run", "Both", "Measure", ("Signal modulation (6.4.4)", "Low-level noise modulation (6.4.5)", "Both"), "nmod_what"),
+    "what": E("run", "Both", "Test", ("Signal modulation (6.4.4)", "Low-level noise modulation (6.4.5)", "Both"), "nmod_what"),
     "view": E("view", "Signal modulation", "Graph", ("Signal modulation", "Noise modulation"), "nmod_view"),
 }
 SCHEMA["oob"] = {
-    "what": E("run", "Out-of-band noise", "Measure", ("Out-of-band noise", "Images", "Filter response", "One high tone", "Peaks and headroom",
+    "what": E("run", "Out-of-band noise", "Test", ("Out-of-band noise", "Images", "Filter response", "One high tone", "Peaks and headroom",
                                                       "Impulse and step", "Compression against frequency", "All"), "oob_what"),
     "view": E("view", "Spectrum", "Graph", ("Spectrum", "Images", "Filter", "Impulse", "Peaks"), "oob_view"),
 }
@@ -829,10 +834,10 @@ _one_offset = cond(_offsets.when + ' and offsetPlan == "One offset"', lambda g: 
 _low_tone = cond('what in ("Low-level tone", "All")', lambda g: g.get("what") in ("Low-level tone", "All"))
 # Low-level waveforms, the tone on an offset, idle tones and truncation inside the DAC [design 12.4, X6, X8, X27]
 SCHEMA["lowlevel"] = {
-    "what": E("run", "Low-level tone", "Measure", ("Low-level tone", "Staircase", "Tone on an offset", "Idle tones", "Truncation", "All"), "lowlevel_what"),
-    "offsetPlan": E("run", LOWLEVEL_OFFSET_PLANS[0], "Offsets", LOWLEVEL_OFFSET_PLANS, "lowlevel_offsets", relevant=_offsets),
+    "what": E("run", "Low-level tone", "Test", ("Low-level tone", "Staircase", "Tone on an offset", "Idle tones", "Truncation", "All"), "lowlevel_what"),
+    "offsetPlan": E("run", LOWLEVEL_OFFSET_PLANS[0], "DC offset mode", LOWLEVEL_OFFSET_PLANS, "lowlevel_offsets", relevant=_offsets),
     "offset": N("run", 0.5, "DC offset", -1.0, 1.0, LOWLEVEL_OFFSET_UNIT, "lowlevel_offsets", relevant=_one_offset),
-    "toneAt": E("run", LOWLEVEL_TONE_AT[0], "Low-level tone at", LOWLEVEL_TONE_AT, "lowlevel_tone_at", relevant=_low_tone),
+    "toneAt": E("run", LOWLEVEL_TONE_AT[0], "Low-level tone frequency", LOWLEVEL_TONE_AT, "lowlevel_tone_at", relevant=_low_tone),
     "view": E("view", "Waveform", "Graph", ("Waveform", "Staircase", "Offsets", "Autocorrelation", "Spectrum"), "lowlevel_view"),
 }
 # The J-test and sidebands read as jitter [design 12.4, X14, X15]
@@ -1097,7 +1102,7 @@ def validate_patch(settings: dict, patch: dict, rate: Optional[int] = None, capt
     asked_dac = patch.get("dac") if isinstance(patch.get("dac"), dict) else {}
     allowed = CAPTURE_384_AVAILABLE if capture_384 is None else bool(capture_384)
     if "capture" in asked_dac and int(out["dac"]["capture"]) == 384000 and not allowed:
-        raise SettingsError("dac", "capture", "384 kHz capture is greyed out for now: it isn't confirmed for the QA403 "
+        raise SettingsError("dac", "capture", "384 kHz sample rate is greyed out for now: it isn't confirmed for the QA403 "
                                               "(QuantAsylum's own application shows that rate greyed out). The highest "
                                               "capture rate is 192 kHz.")
     turned_off = isinstance(patch.get("analyzer"), dict) and "capture384" in patch["analyzer"] and "rate" not in patch["analyzer"]
@@ -1161,7 +1166,7 @@ def check_consistency(s: dict, rate: Optional[int] = None, patch: Optional[dict]
     (the program's own rule, as for 384 kHz capture in validate_patch). None checks every limit."""
     named = (lambda *gs: True) if patch is None else (lambda *gs: any(g in patch for g in gs))
     if s["analyzer"]["rate"] == 384000 and s["analyzer"].get("capture384") != "On":
-        raise SettingsError("analyzer", "rate", "384 kHz is capture only and off until 384 kHz capture is turned on (analyzer.capture384)")
+        raise SettingsError("analyzer", "rate", "384 kHz is capture only and off until 384 kHz sample rate is turned on (analyzer.capture384)")
     d = s.get("dac")
     if isinstance(d, dict):
         # (384 kHz itself is refused where it is asked for, in validate_patch: see there)

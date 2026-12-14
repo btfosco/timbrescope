@@ -54,12 +54,16 @@ DAC = {
     "emphasis": ("enum", "label", "Not stated", ("Not stated", "No emphasis control", "Off, as the maker recommends", "On, as the maker recommends",
                                                  "Off (supplementary)", "On (supplementary)"), "dac_emphasis"),          # [AES17 4.4]
     "shows": ("text", "label", "", None, "dac_shows"),
+    # (0.25.0: the filter, mode and firmware the DAC shows, in three fields beside the one of earlier versions)
+    "shownFilter": ("text", "label", "", None, "dac_shows"),
+    "shownMode": ("text", "label", "", None, "dac_shows"),
+    "shownFirmware": ("text", "label", "", None, "dac_shows"),
     "shownRate": ("text", "label", "", None, "dac_answers"),
     "shownFormat": ("enum", "label", "Not asked", ("Not asked", "PCM", "DSD"), "dac_answers"),
     "volume": ("text", "label", "", None, "dac_answers"),
     "supply": ("text", "label", "", None, "dac_power"),
     "mainsV": ("number", "label", 0.0, (0, 300), "dac_power"),
-    "computer": ("enum", "label", "Not stated", ("Not stated", "Earthed", "On battery"), "dac_power"),
+    "computer": ("enum", "label", "Not stated", ("Earthed", "Mains, no earth pin", "On battery", "Not stated"), "dac_power"),
     "warmupMin": ("number", "label", 5.0, (0, 240), "dac_warmup"),
     "temperatureC": ("number", "label", 0.0, (0, 60), "dac_temperature"),   # [AES17 4.1]
     "notchQ": ("enum", "analysis", 3.0, (1.2, 1.41, 3.0), "dac_notch"),
@@ -159,7 +163,7 @@ def test_384_khz_capture_is_refused_while_the_switch_is_off(monkeypatch):
     with pytest.raises(ST.SettingsError) as e:
         ST.validate_patch(s, {"dac": {"capture": 384000}})
     assert (e.value.group, e.value.key) == ("dac", "capture")
-    assert "384 kHz capture is greyed out for now" in e.value.message and "192 kHz" in e.value.message
+    assert "384 kHz sample rate is greyed out for now" in e.value.message and "192 kHz" in e.value.message
     # the band-edge can go no higher than the capture reads (0.45 of its rate [design 12.8, 2.3])
     with pytest.raises(ST.SettingsError) as e:
         ST.validate_patch(s, {"dac": {"bandEdge": 90000}})
@@ -466,7 +470,7 @@ def test_the_api_reference_writes_every_bound_in_full():
     sys.path.insert(0, str(ROOT / "scripts"))
     import gen_api_reference as G
     text = G.render()
-    assert "| `seed` | Seed | 0 … 2147483647 |" in text
+    assert "| `seed` | Random seed | 0 … 2147483647 |" in text
     assert not re.search(r"\d[eE][+-]\d", text)                         # 2.14748e+09, 1e+06, 1e-05 were printed so
     assert G.plain(0.00001) == "0.00001" and G.plain(10000000.0) == "10000000" and G.plain(2.8284) == "2.8284"
 

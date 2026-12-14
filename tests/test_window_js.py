@@ -608,7 +608,7 @@ def test_a_watts_rating_into_the_load_named_with_it_says_so_beside_a_step_s_load
 
 
 def test_while_a_recipe_runs_the_project_page_shows_the_rating_and_the_load_held(app):
-    """Final pass, L4: while a recipe runs, the Project page's what's connected, load on its output (and Your loads,
+    """Final pass, L4: while a recipe runs, the Project page's what's connected, load on its output (and Saved loads,
     which sets it), rated output, its unit and Rated into are shown but can't be changed (the app refuses them, 409
     busy), the reason said once above them; the other details stay open. Once the run ends they can be changed again."""
     c, ctl, tmp = app
@@ -630,7 +630,7 @@ def test_while_a_recipe_runs_the_project_page_shows_the_rating_and_the_load_held
     assert se.count('<div ' + tip + ' class="field held ') == 2 and se.count('<div ' + tip + ' class="segs held ') == 2
     for key in ("session.dut", "session.ratedUnit"):
         assert len(re.findall(r'<button type="button" disabled aria-disabled="true" ' + tip + ' data-set="' + key + '"', se)) == 3, key
-    assert ('data-act="rated-into" disabled aria-disabled="true" ' + tip) in se                                     # Your loads too
+    assert ('data-act="rated-into" disabled aria-disabled="true" ' + tip) in se                                     # Saved loads too
     assert ('<select disabled aria-disabled="true" class="held" ' + tip + ' data-part="loads"') in se
     # the rating's hint says it is held, and no longer offers Rated into beside a button that can't be pressed
     assert "Held while the sequence runs: stop it to change it. Into the 8 Ω named with it" in _shown(se) and "names that one" not in se
@@ -2026,20 +2026,21 @@ def test_the_level_sweep_s_own_limit_in_the_limits_view_names_the_window_its_ver
     with no run, no window at all."""
     c, ctl, tmp = app
     bench(c, ctl)
-    own = lambda html: re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", re.search(r'<div class="hrow own-limit">(.*?)</div>', html, re.S).group(1)))  # noqa: E731
+    # (0.25.0: the limit is named "Level sweep THD+N limit", the span it is judged on said in the line under it)
+    own = lambda html: re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", re.search(r'<div class="hrow own-limit-span">(.*?)</div>', html, re.S).group(1)))  # noqa: E731
     js = "QA.S.server.view.page = 'tvl'; QA.S.results.tvl = %s; return QA.pages.moreLimits('tvl');"
     c.set(tvl={"plan": "Custom", "list": "-60, -45, -30", "freq": 1000.0, "fft": 8192}, limits={"on": True})
     c.run("tvl", wait=True)
     res = c.results("tvl")
     assert res["verdict"]["metric"] == "Worst THD+N, the whole sweep"
     t = own(run(tmp, c, ctl, js % json.dumps(res)))
-    assert "Worst THD+N, the whole sweep, at most" in t and "−20 to 0" not in t, t
+    assert "Judged on worst THD+N, the whole sweep: at most this." in t and "−20 to 0" not in t, t
     c.set(tvl={"list": "-20, -10"})
     c.run("tvl", wait=True)
     t = own(run(tmp, c, ctl, js % json.dumps(c.results("tvl"))))
-    assert "Worst THD+N, −20 to 0 dBV, at most" in t, t
+    assert "Judged on worst THD+N, −20 to 0 dBV: at most this." in t, t
     t = own(run(tmp, c, ctl, js % "null"))
-    assert "Worst THD+N at most" in t and "dBV" not in t, t
+    assert "Judged on worst THD+N, −20 to 0 dBV: at most this." in t, t
 
 
 def test_with_one_channel_playing_the_distortion_tiles_say_not_playing_reports_f03(app):
@@ -3181,7 +3182,7 @@ def test_the_frequency_hint_states_the_harmonics_thd_counts_by_the_engine_s_rule
     c.new_project("Counts", dut="device")
     c.set(thd={"fft": 32768})
     h = _hints(run(tmp, c, ctl, "return QA.panels('thd');"))
-    fq = next(v for k, v in h.items() if k.startswith("Frequency"))
+    fq = next(v for k, v in h.items() if k.startswith("Generator frequency"))
     hc = next(v for k, v in h.items() if k.startswith("Maximum harmonic order"))
     assert "THD counts H2 to H10." in fq[0] and fq[1] == ""           # at the defaults, H10 (it said H2 to H19)
     assert hc[0].startswith("H2 to H10,")
@@ -3189,7 +3190,7 @@ def test_the_frequency_hint_states_the_harmonics_thd_counts_by_the_engine_s_rule
     c.set(analyzer={"rate": 96000})
     c.set(thd={"freq": 15000})
     h = _hints(run(tmp, c, ctl, "QA.S.server.analyzer.rate = 96000; return QA.panels('thd');"))
-    fq = next(v for k, v in h.items() if k.startswith("Frequency"))
+    fq = next(v for k, v in h.items() if k.startswith("Generator frequency"))
     assert "Plays 14997.07 Hz" in fq[0] and "THD counts H2 only." in fq[0] and fq[1] == "", fq
 
 
@@ -3289,12 +3290,12 @@ def test_a_clipped_run_s_tiles_and_hints_quote_no_figure_or_key_of_the_device_s(
         out = look(res)
         assert _foot(out["tiles"], "harm_groups") == "Even harmonics / odd harmonics, against the tone"
         assert "the input clipped" in re.sub(r"<[^>]+>", " ", out["tiles"].split('data-tile="harm_groups"')[1].split('<div class="tfoot">')[0])
-        hint = _hints(out["panels"])["THD and THD+N in"][0]
+        hint = _hints(out["panels"])["Distortion unit"][0]
         assert "shows as" not in hint and ("%.1f" % abs(thdn)) not in hint, hint
         plain = json.loads(json.dumps(res))
         plain["results"]["overloaded"] = False                         # the same figures, read as the device's
         out = look(plain)
-        assert "shows as" in _hints(out["panels"])["THD and THD+N in"][0]
+        assert "shows as" in _hints(out["panels"])["Distortion unit"][0]
     finally:
         ctl.shutdown()
         srv.stop()
@@ -3865,7 +3866,7 @@ def test_the_dac_page_shows_the_input_word_length_emphasis_and_temperature(app):
     # among the DAC's own settings
     assert h.index('data-set="dac.bits"') < h.index('data-set="dac.inputBits"') < h.index('data-set="dac.dither"')
     assert h.index('data-set="dac.warmupMin"') < h.index('data-set="dac.temperatureC"')
-    assert h.index('data-set="dac.control"') < h.index('data-set="dac.emphasis"') < h.index('data-set="dac.shows"')
+    assert h.index('data-set="dac.control"') < h.index('data-set="dac.emphasis"') < h.index('data-set="dac.shownFilter"')
     assert "own 16 bits, not at the 24 bits played" in h and "31 °C is outside AES17’s 23 ± 5 °C" in h
     assert "labelled supplementary" in h
     assert _select_options(h, "dac.emphasis") == ["Not stated", "No emphasis control", "Off, as the maker recommends", "On, as the maker recommends",
@@ -4069,13 +4070,13 @@ def test_the_signal_path_says_what_level_and_distortion_plays_as_that_page_is_se
     c.edit_project(load=8.0)
     c.set(thd={"drive": "Output watts", "outW": 1.0, "level": 0.0})
     sig = run(tmp, c, ctl, "return QA.panels('signal');").replace(" ", " ")
-    i = sig.index("Level &amp; distortion plays")
+    i = sig.index("Generator signal")
     line = re.sub(r"<[^>]+>", " ", sig[i:i + 1500])
     assert "1 kHz for 1.000 W into 8 Ω out" in line and "0.0 dBV at the device" not in line and "(−6.0 dBV)" not in line, line
     # a converter's: the DAC plays, the analyzer's outputs are silent
     c.set(dac={"source": "Test files"})
     sig = run(tmp, c, ctl, "return QA.panels('signal');").replace("\u00a0", " ")
-    i = sig.index("Level &amp; distortion plays")
+    i = sig.index("Generator signal")
     line = re.sub(r"<[^>]+>", " ", sig[i:i + 1500])
     assert "the DAC plays its own signals" in line and "silent while a DAC run plays" in line, line
 

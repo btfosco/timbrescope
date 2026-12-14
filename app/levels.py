@@ -828,7 +828,7 @@ def worked(levels: Any, settings: dict, asked: Optional[dict] = None, loads: Opt
     Output impedance step follows says, besides, the power its second load takes at the level the first set, "3.33 W
     (Output impedance’s second load: 6.67 W into 4 Ω)", the most it takes; into a larger second load that is the least,
     with the most the output's own impedance can raise it to, "2 W (Output impedance’s second load: at least 1 W into
-    16 Ω, up to 4 W with the output’s own impedance; the run stops if it passes the rating Your loads gives it)"; a
+    16 Ω, up to 4 W with the output’s own impedance; the run stops if it passes the rating Saved loads gives it)"; a
     voltage is that voltage there too, as it says. {level:
     {choice id: words}}, only for levels that have such an entry; {} for levels that aren't sound. `asked`: the picks the levels are at (an entry held the same as another level follows that level's
     pick; their defaults otherwise)."""
@@ -926,7 +926,7 @@ def worked(levels: Any, settings: dict, asked: Optional[dict] = None, loads: Opt
                     vo = _value_object(lv, pid, c["id"], vos)
                     # into a smaller one the output's own impedance only lowers the voltage, so V² ÷ R2 is the most it
                     # takes; into a larger one it raises it, up to R2 ÷ R1 times (an output impedance far above both),
-                    # so that is the least, and the run stops at the rating Your loads gives it (zout.acquire)
+                    # so that is the least, and the run stops at the rating Saved loads gives it (zout.acquire)
                     each = []
                     for f, r2 in secs:
                         v1 = _express(vo, 'V', f, r0, True, rated_missing(settings))[0]
@@ -934,7 +934,7 @@ def worked(levels: Any, settings: dict, asked: Optional[dict] = None, loads: Opt
                                     f"at least {_other_unit(v1, 'V', r2)} into {ohms(r2)}, up to "
                                     f"{_other_unit(v1 * r2 / f, 'V', r2)} with the output’s own impedance")
                     larger = any(r2 > f for f, r2 in secs)
-                    took = ("; ".join(each) + "; the run stops if it passes the rating Your loads gives it") if larger else ", ".join(each)
+                    took = ("; ".join(each) + "; the run stops if it passes the rating Saved loads gives it") if larger else ", ".join(each)
                     clause = "Output impedance’s second load: " + took
                     words = words[:-1] + "; " + clause + ")" if words.endswith(")") else words + " (" + clause + ")"
             except LevelError as e:

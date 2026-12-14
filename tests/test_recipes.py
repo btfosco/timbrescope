@@ -341,7 +341,7 @@ def _thd_into(load, volts, name=None):
 
 def test_the_load_the_project_page_named_keeps_its_rating_when_a_step_connects_it_again(tmp_path):
     """A load's rating belongs to the load. A recipe going 330 ohm, 33 ohm, then 330 ohm again used to take the 330 ohm
-    load's rating from Your loads only (none listed: none), forgetting the 0.02 W typed on the Project page that the
+    load's rating from Saved loads only (none listed: none), forgetting the 0.02 W typed on the Project page that the
     confirmed hookup promised to keep: its clipping search drove the load to 120 mW (6.29 V RMS)."""
     c = _amp_into_330(tmp_path)
     rid = c.save_recipe({"name": "Load and back", "session": {"dut": "device"}, "steps": [
@@ -361,7 +361,7 @@ def test_the_load_the_project_page_named_keeps_its_rating_when_a_step_connects_i
 
 
 def test_the_load_the_project_page_named_takes_the_smaller_of_its_rating_and_your_loads(tmp_path):
-    """Your loads rating 330 ohm at 0.75 W does not loosen the 0.02 W typed for the load named on the Project page: the
+    """Saved loads rating 330 ohm at 0.75 W does not loosen the 0.02 W typed for the load named on the Project page: the
     smaller is the one kept, whenever a step connects it again."""
     c = _amp_into_330(tmp_path, parts=[{"ohms": 330, "watts": 0.75}, {"ohms": 33, "watts": 5}])
     rid = c.save_recipe({"name": "Load and back", "session": {"dut": "device"},

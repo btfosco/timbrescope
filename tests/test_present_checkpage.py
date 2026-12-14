@@ -177,10 +177,10 @@ def test_the_dac_card_and_what_was_said_of_it_are_rows_as_the_run_recorded_them(
         assert rows["Format the device reported"]["run"] is None and rows["Format the device reported"]["why"] == "not known on this route"
         assert rows["Playback mode"]["run"] == "Automatic"          # (This computer, stored, by its name)
     ans = rec_["answers"]
-    assert rows["The rate its display shows"]["run"] == (ans["shownRate"] or None)
-    assert rows["Its volume setting"]["run"] is None and rows["Its volume setting"]["why"] == "not given"
-    assert rows["Power supply"]["run"] == rec_["power"]["supply"]
-    assert rows["Warm-up"]["run"] == "5 min, as stated, not timed"
+    assert rows["DUT sample rate"]["run"] == (ans["shownRate"] or None)
+    assert rows["DUT volume setting"]["run"] is None and rows["DUT volume setting"]["why"] == "not given"
+    assert rows["DUT power supply"]["run"] == rec_["power"]["supply"]
+    assert rows["Warm-up time"]["run"] == "5 min, as stated, not timed"
     for a in rows.values():
         assert (a["run"] is None) != (a["why"] is None), a
 
@@ -213,7 +213,7 @@ def test_an_older_record_s_figures_come_from_its_record_and_channels_as_the_old_
     assert by["compressionFs"]["per"]["L"]["text"] == "−0.04 dB" and "R" not in by["compressionFs"]["per"]
     assert by["clockPpm"]["per"]["LR"]["text"] == "−47.1 ppm" and by["#drift"]["per"]["LR"]["text"] == "−0.0031 ppm/s"
     rows = {a["name"]: a["run"] for a in p["asPlayed"]}
-    assert rows["Mains voltage"] == "230 V" and rows["The computer"] == "On battery" and rows["Filter or mode selected"] == "Sharp filter, firmware 1.2"
+    assert rows["Mains voltage"] == "230 V" and rows["Computer earthing"] == "On battery" and rows["DUT filter, mode and firmware"] == "Sharp filter, firmware 1.2"
 
 
 def test_a_maximum_usable_level_known_only_as_a_bound_reads_as_one_and_the_output_says_why_it_is_not_known():
@@ -782,7 +782,7 @@ def test_an_empty_check_s_overlay_as_measured_says_it_kept_no_results(saved):
 def test_what_the_run_recorded_as_not_known_is_never_said_not_recorded_and_temperature_and_de_emphasis_are_rows():
     rows = {a["name"]: a for a in pres("dc_clean")["asPlayed"]}
     assert rows["Mains voltage"]["run"] is None and rows["Mains voltage"]["why"] == "not known"     # (recorded as null)
-    assert rows["Room temperature"]["why"] == "not stated" and rows["Its de-emphasis"]["why"] == "not stated"
+    assert rows["Room temperature"]["why"] == "not stated" and rows["DUT de-emphasis"]["why"] == "not stated"
     r = _planted()                                       # (an older record that kept neither: said so)
     rows = {a["name"]: a for a in pres(r=r)["asPlayed"]}
     assert rows["Room temperature"]["why"] == "not recorded with the run"
@@ -888,7 +888,7 @@ def test_a_one_letter_code_is_never_put_into_a_person_s_own_words():
     r["results"]["dac"]["record"].setdefault("answers", {})["shows"] = "n"
     p = pres(r=r)
     rows = {a["name"]: a for a in p["asPlayed"]}
-    assert rows["Filter or mode selected"]["run"] == "n"
+    assert rows["DUT filter, mode and firmware"]["run"] == "n"
     assert PR._by_name("n", {"n": "a low-level tone"}) == "n"
     assert PR._by_name("2^(n−1)", {"n": "a low-level tone"}) == "2^(n−1)"
     assert PR._by_name("Signal n", {"n": "a low-level tone"}) == "Signal a low-level tone"

@@ -43,7 +43,7 @@ def si(v: float, unit: str) -> str:
 def problem(s: dict) -> Optional[str]:
     sess = s["session"]
     if sess["dut"] != "jig":
-        return "Impedance needs the jig: choose What's connected: Impedance jig on the Project page, with its series resistor."
+        return "Impedance needs the jig: choose Test configuration: Impedance jig on the Project page, with its series resistor."
     w = wiring(s["path"])
     if w["out"] != "unbalanced" or w["in"] != "unbalanced":
         return "The impedance jig is wired unbalanced at both ends: set Wiring to Unbalanced."

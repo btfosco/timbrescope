@@ -672,7 +672,7 @@ def test_the_self_test_visits_the_new_pages_and_runs_each_from_a_simulated_dac(t
     # the last of the sequence: the six DAC runs, Level & distortion read at two widths among them
     # (since 0.12.0's fix round the step reads Noise & hum, Intermodulation and Readings over time from the DAC too)
     assert len(runs) == 6 and runs == [n for n in SEQUENCE[-7:] if n in runs] and any(n.startswith("Level & distortion, Noise & hum, Intermodulation and Readings over time at 1280") for n in SEQUENCE[-7:])
-    for title in ("DAC: device and path", "Level & distortion", "Noise modulation", "Out of band", "Low-level signals", "J-test and jitter"):
+    for title in ("DAC: device and path", "Level & distortion", "Noise modulation", "Out-of-band tests", "Low-level signals", "J-test & jitter"):
         assert any(n.startswith(title) for n in runs), title
     shard = {n: s for s in t["shards"] for n in s["steps"]}
     assert {shard[n]["name"] for n in runs} == {"dac", "dacmore"}

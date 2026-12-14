@@ -137,7 +137,7 @@
     if (typedKey && key.every((x, i) => x === typedKey[i])) return typedList;
     const S = st.settings || {}, d = S.dac || {}, sd = st.dac || {};
     let xs = [].concat(typedOf((st.project || {}).name), typedOf((S.session || {}).device), typedOf((S.session || {}).name),
-      ['shows', 'volume', 'shownRate', 'supply', 'computer', 'output', 'control'].reduce((a, k) => a.concat(typedOf(d[k])), []),
+      ['shows', 'shownFilter', 'shownMode', 'shownFirmware', 'volume', 'shownRate', 'supply', 'computer', 'output', 'control'].reduce((a, k) => a.concat(typedOf(d[k])), []),
       typedOf((sd.device || {}).name), (sd.devices || []).reduce((a, x) => a.concat(typedOf(x.name)), []),
       (st.runs || []).reduce((a, r) => a.concat(typedOf(r.name), typedOf(r.note), typedOf(r.device)), []));
     Object.keys(res).forEach((k) => { const pr = res[k] && res[k].present; if (pr && Array.isArray(pr.typed)) pr.typed.forEach((x) => { xs = xs.concat(typedOf(x)); }); });
@@ -1071,12 +1071,12 @@
       case 'l1now': if (d.format === 'DSD') return { t: null, why: 'a DSD format is set now' }; return v(finite(sd.l1Dbfs) ? QA.dacNum(+sd.l1Dbfs, 'dBFS') + (sd.runId ? ', from run ' + sd.runId : '') : null, sd.l1Why || (sd.checkedWords ? 'not checked as set up now' : sd.runId ? 'not found in that check' : 'no DAC check yet'));
       case 'l2now': if (d.format === 'DSD') return { t: null, why: 'a DSD format is set now' }; return v(sd.l2V > 0 ? QA.si(+sd.l2V, 'V') + ' · ' + QA.dacNum(QA.dbuOf(+sd.l2V), 'dBu', true) + (sd.runId ? ', from run ' + sd.runId : '') : null, sd.l2Why || (sd.checkedWords ? 'not checked as set up now' : sd.runId ? 'not found in that check' : 'no DAC check yet'));
       case 'hinow': if (d.format !== 'DSD') return { t: null, why: 'a PCM format is set now' }; return v(finite(sd.l1DbSacd) ? QA.dacNum(+sd.l1DbSacd, 'dB SA-CD', true) + (sd.l1DbSacdRunId ? ', from run ' + sd.l1DbSacdRunId : '') : null, 'not measured as set up now');
-      case 'shownRate': case 'volume': case 'shows': return v(d[key], 'not given');
+      case 'shownRate': case 'volume': case 'shows': case 'shownFilter': case 'shownMode': case 'shownFirmware': return v(d[key], 'not given');
       case 'shownFormat': return v(d.shownFormat === 'Not asked' ? null : d.shownFormat, 'not asked');
       case 'fullScaleV': return v(+d.fullScaleV > 0 ? QA.si(+d.fullScaleV, 'V') : null, 'not given');
       case 'output': case 'control': case 'supply': return v(d[key], 'not given');
       case 'mainsV': return v(+d.mainsV > 0 ? QA.sig(+d.mainsV) + ' V' : null, 'not known');
-      case 'computer': return v(d.computer === 'Not stated' ? null : d.computer, 'not stated');
+      case 'computer': return v(d.computer === 'Not stated' ? null : QA.termChoice('dac', 'computer', d.computer), 'not stated');
       case 'warmupMin': return v(+d.warmupMin > 0 ? QA.sig(+d.warmupMin) + ' min, as stated, not timed' : null, 'not stated');      // (as a run records it)
       case 'temperatureC': return v(+d.temperatureC > 0 ? QA.sig(+d.temperatureC) + ' °C' : null, 'not stated');
       case 'emphasis': return v(!d.emphasis || d.emphasis === 'Not stated' ? null : d.emphasis, 'not stated');
@@ -1110,16 +1110,19 @@
       + setNowNotes() + '</section>';
   };
   // the DAC check page with no run on show: the DAC as set now, the same rows, and what the state says of it
+  // the filter, mode and firmware an earlier version kept in one field (dac.shows), where the three fields hold nothing
+  const oneFieldNow = () => { const d = (QA.S.server.settings || {}).dac || {}; return !!String(d.shows || '').trim() && !['shownFilter', 'shownMode', 'shownFirmware'].some((k) => String(d[k] || '').trim()); };
   P.dacSetNow = () => {
     const files = ((QA.S.server.settings || {}).dac || {}).source === 'Test files', dsd = ((QA.S.server.settings || {}).dac || {}).format === 'DSD';
     const keys = [['device', 'source', 'Signal source']].concat(files ? [['device', 'player', 'Playback mode']] : [['device', 'device', 'Device'], ['device', 'about', 'About it']],
       [['device', 'format', 'Format'], ['device', 'held', 'Playback device'],
       ['device', 'reported', 'Format the device reported'], ['device', dsd ? 'hinow' : 'l1now', dsd ? 'Highest usable level, for later runs' : 'Maximum input level, for later runs'],
       ['device', 'l2now', 'Output there, for later runs'], ['device', 'gainnow', 'Gain, for later runs'], ['device', 'clocknow', 'Clock offset, as last checked'],
-      ['said', 'shownRate', 'The rate its display shows'], ['said', 'shownFormat', 'PCM or DSD, as it shows'],
-      ['said', 'volume', 'Its volume setting'], ['said', 'fullScaleV', 'Rated full-scale output'], ['said', 'shows', 'Filter or mode selected'],
-      ['said', 'output', 'Output used'], ['said', 'control', 'Its volume control'], ['said', 'supply', 'Power supply'], ['said', 'mainsV', 'Mains voltage'],
-      ['said', 'computer', 'The computer'], ['said', 'warmupMin', 'Warm-up'], ['said', 'temperatureC', 'Room temperature'], ['said', 'emphasis', 'Its de-emphasis']]);
+      ['said', 'shownRate', 'DUT sample rate'], ['said', 'shownFormat', 'DUT audio format'],
+      ['said', 'volume', 'DUT volume setting'], ['said', 'fullScaleV', 'Rated full-scale output'], ['said', 'shownFilter', 'DUT filter'], ['said', 'shownMode', 'DUT mode'],
+      ['said', 'shownFirmware', 'DUT firmware']].concat(oneFieldNow() ? [['said', 'shows', 'DUT filter, mode and firmware']] : [], [
+      ['said', 'output', 'DUT output configuration'], ['said', 'control', 'DUT volume control'], ['said', 'supply', 'DUT power supply'], ['said', 'mainsV', 'Mains voltage'],
+      ['said', 'computer', 'Computer earthing'], ['said', 'warmupMin', 'Warm-up time'], ['said', 'temperatureC', 'Room temperature'], ['said', 'emphasis', 'DUT de-emphasis']]));
     const tr = (k) => { const now = setNow(k[1]); return now.t === null && !now.why ? '' : `<tr><th scope="row" class="what">${esc(k[2])}</th><td class="w">${now.t !== null ? escNb(now.t) : dash(now)}</td></tr>`; };
     const group = (g, title) => `<tr class="cs-group"><th scope="rowgroup" colspan="2">${esc(title)}</th></tr>` + keys.filter((k) => k[0] === g).map(tr).join('');
     return `<section class="detail cs-played" aria-label="The DAC, as set now"><div class="card-head"><b>The DAC, as set now</b>${QA.infoBtn('dac_device', 'About the DAC')}<span class="muted" style="font-size: 12px">no DAC check shown: Run checks the path</span></div>`
@@ -1240,12 +1243,12 @@
   const ELSEWHERE = {
     fr: 'A DAC’s frequency response is read with steady stepped tones, on the Stepped frequency sweep page.',
     zout: 'Output and input impedance play the analyzer’s own outputs into the device, while a DAC project plays test signals through the DAC: they are read in a project for an analogue device.',
-    imp: 'Impedance reads a part on the impedance jig, not a DAC: it is read in a project whose What’s connected is Impedance jig.',
+    imp: 'Impedance reads a part on the impedance jig, not a DAC: it is read in a project whose Test configuration is Impedance jig.',
     cmrr: 'CMRR plays the analyzer’s own outputs into the device’s balanced input, while a DAC project plays test signals through the DAC: it is read in a project for an analogue device.',
   };
   // (and the three of app/present_analog2.py that play from the analyzer's outputs: its ELSEWHERE, word for word)
   const ELSEWHERE2 = {
-    wave: 'Square & triangle plays the analyzer’s own square or triangle into an analogue device, while a DAC project plays test signals through the DAC: a DAC’s step response and filter are read on Out of band.',
+    wave: 'Square & triangle response plays the analyzer’s own square or triangle into an analogue device, while a DAC project plays test signals through the DAC: a DAC’s step response and filter are read on Out-of-band tests.',
     maxout: 'Maximum output raises the analyzer’s own tone until the device distorts, while a DAC project plays test signals through the DAC: a DAC’s maximum input level is read by its check, DAC: device and path.',
     gen: 'The Signal generator plays from the analyzer’s own outputs, while a DAC project plays test signals through the DAC: a DAC’s own test tones are played and read on Level & distortion.',
   };
@@ -1312,7 +1315,7 @@
   // in one line (the three of app/present_analog2.py that play from the analyzer's outputs are not read there: above)
   const CONVERTER = {
     wf: { why: 'Wow & flutter reads the speed of a steady test tone: on a DAC project only a tone you play to the converter reaches the inputs, never the analyzer’s own.',
-      near: 'A converter’s clock is read as jitter on J-test and jitter.', page: 'jtest' },
+      near: 'A converter’s clock is read as jitter on J-test & jitter.', page: 'jtest' },
     pop: { why: 'Switching transients listens to the inputs: on a DAC project, the converter’s output while you switch it on or off.', near: '', page: '' },
   };
   P.converterOf = (page) => (CONVERTER[page] && QA.isDigital && QA.isDigital(QA.settings() || {}) ? CONVERTER[page] : null);

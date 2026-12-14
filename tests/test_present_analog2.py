@@ -1130,7 +1130,7 @@ def test_on_a_dac_project_each_page_says_why_and_offers_the_nearest_reading(tmp_
         ans = window_js(tmp_path, body, st, sch)
     finally:
         ctl.shutdown()
-    near = {"wave": "Open Out of band", "maxout": "Open DAC: device and path", "gen": "Open Level &amp; distortion"}
+    near = {"wave": "Open Out-of-band tests", "maxout": "Open DAC: device and path", "gen": "Open Level &amp; distortion"}
     for p in ("wave", "maxout", "gen", "wf", "pop"):
         a = ans[p]
         assert a["analogue"] == "", p                                       # (nothing said on an analogue project)
@@ -1143,7 +1143,7 @@ def test_on_a_dac_project_each_page_says_why_and_offers_the_nearest_reading(tmp_
             words = re.sub(r"<[^>]+>", " ", a["note"])
             assert a["away"] == "" and a["hover"] == "" and a["note"].count('<div class="notice ') == 1, p
             assert "Not used on a DAC project:" not in a["panels"], p
-            assert ("Open J-test and jitter" in words) == (p == "wf") and "DAC project" in words, (p, words)
+            assert ("Open J-test &amp; jitter" in words) == (p == "wf") and "DAC project" in words, (p, words)
     assert "platter" not in ans["wf"]["panels"] and "test record" not in re.sub(r"<[^>]+>", " ", ans["wf"]["panels"]).split("Signal source")[1][:300]
     assert 'data-v="The analyzer"' not in ans["wf"]["panels"]           # (only a tone played to the converter reaches it)
     # a page that plays nothing: its wiring said of the inputs alone, never "OUT+ to the device"

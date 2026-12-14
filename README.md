@@ -71,7 +71,7 @@ Ten minutes, cables only, nothing at risk. The same steps are in the window: Gui
 
 1. Connect each output to its own input: OUT L+ to IN L+ and OUT L− to IN L−, the same for R (balanced), or one lead
    a channel with a shorting cap on each IN− (unbalanced). With `--demo` there is nothing to connect.
-2. On the welcome screen, name a project, choose Check the analyzer under What are you testing?, and press Make the
+2. On the welcome screen, name a project, choose Check the analyzer under Test sequence, and press Make the
    project. A project is a folder that keeps everything about one device; a run needs one open.
 3. Open Signal path and set Wiring to match the cables.
 4. Open Test sequences and press Run on Check the analyzer. A sheet shows the hookup as the app understands it: tick each
@@ -81,7 +81,7 @@ Ten minutes, cables only, nothing at risk. The same steps are in the window: Gui
 6. Open Level & distortion, turn Continuous off and press Run. The sentence over the tiles says what was measured in plain words; the
    (i) beside anything explains it.
 
-After that, make a project for a real device: choose it under What are you testing? on the welcome screen and its
+After that, make a project for a real device: choose it under Test sequence on the welcome screen and its
 sequence is put forward.
 
 ## What it measures
@@ -177,7 +177,7 @@ and its recording as a WAV file. LTspice simulations can be laid beside the meas
   so, the points whose tone would pass it. Levels and the ceiling are the voltage at the device: with a balanced output that is twice either leg, so
   each leg plays half.
 - Characterising the analyzer for DAC work (its own outputs into its own inputs: harmonics, range steps and the like)
-  starts from the welcome screen's card "This analyzer's own figures" or from Hardware, Analyzer, on one sheet
+  starts from the welcome screen's card "Analyzer characterisation" or from Hardware, Analyzer, on one sheet
   ("Characterise this analyzer") that also keeps the baseline for analogue readings. Opening the sheet silences the
   outputs and withdraws the page's hookup first. It needs no project, confirms its own hookup and level on the sheet
   (bound to the analyzer connected), refuses any part that plays while a DAC is the signal source, asks for each
@@ -251,7 +251,7 @@ what each found and where its captures are, are in [docs/bench-log.md](docs/benc
 Last full pass: 12 November 2026, evening, on that day's code (`captures/2026-11-12_evening_*`).
 
 - **Every measurement that runs on a loopback**, at 48, 96 and 192 kHz: Level & distortion, Frequency response (log
-  sweep and stepped), Noise & hum, the stepped sweeps, Crosstalk (stepped and swept), Square & triangle, every kind
+  sweep and stepped), Noise & hum, the stepped sweeps, Crosstalk (stepped and swept), Square & triangle response, every kind
   of Intermodulation, Maximum output, Readings over time, Switching transients and the Signal generator's signals;
   live mode, Repeat, a list of measurements as one job, the recipes made for a loopback and the baseline; and each
   stepped measurement's points read while it ran. `scripts/bench_pass.py`, all sections: no expectation unmet.
@@ -291,7 +291,7 @@ These need a device, loads or a jig on the bench, which a loopback is not:
 
 ### Left out, and why
 
-- **384 kHz capture** is built (capture only) and tested on the simulated analyzer, but greyed out: QuantAsylum's own
+- **384 kHz sample rate** is built (capture only) and tested on the simulated analyzer, but greyed out: QuantAsylum's own
   application shows that rate greyed out and, by a reply on its forum, offers it for the ADC alone behind a start-up
   flag. Capture at that rate worked in a loopback here (22 November 2026, `docs/bench-log.md`), but its response above
   86 kHz, its level calibration and its rejection above 192 kHz need an outside source to measure, so the app still

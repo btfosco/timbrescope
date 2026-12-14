@@ -251,7 +251,7 @@ def typed_words(res: Optional[Dict[str, Any]], got: Optional[Dict[str, Any]] = N
         sub = rec.get(k) if isinstance(rec.get(k), dict) else {}
         for x in sub.values():
             add(x)
-    for k in ("shows", "volume", "shownRate", "supply", "computer"):
+    for k in ("shows", "shownFilter", "shownMode", "shownFirmware", "volume", "shownRate", "supply", "computer"):
         add(rec.get(k))
     for k in ("name", "note", "device"):
         add((got or {}).get(k))
@@ -294,7 +294,7 @@ def own_words(res: Optional[Dict[str, Any]], got: Optional[Dict[str, Any]] = Non
     add((ver.get("curve") or {}).get("name") if isinstance(ver.get("curve"), dict) else None)
     st = got.get("settings") if isinstance(got.get("settings"), dict) else {}
     for g, keys in (("session", ("name", "kind", "device", "model", "serial", "tubes", "operator", "notes")), ("gen", ("file",)),
-                    ("dac", ("device", "dsdFile", "profile", "shows", "shownRate", "volume", "supply")), ("analyzer", ("demoDevice",)),
+                    ("dac", ("device", "dsdFile", "profile", "shows", "shownFilter", "shownMode", "shownFirmware", "shownRate", "volume", "supply")), ("analyzer", ("demoDevice",)),
                     ("trend", ("what",))):
         sub = st.get(g) if isinstance(st.get(g), dict) else {}
         for k in keys:
@@ -302,7 +302,8 @@ def own_words(res: Optional[Dict[str, Any]], got: Optional[Dict[str, Any]] = Non
     d = res.get("dac") if isinstance(res.get("dac"), dict) else {}
     rec = d.get("record") if isinstance(d.get("record"), dict) else {}
     add(d.get("device"))
-    for k in ("device", "answers", "dacSettings", "power", "playback", "shows", "volume", "shownRate", "supply", "computer"):
+    for k in ("device", "answers", "dacSettings", "power", "playback", "shows", "shownFilter", "shownMode", "shownFirmware", "volume", "shownRate", "supply",
+              "computer"):
         add(rec.get(k))
     sig = res.get("signal") if isinstance(res.get("signal"), dict) else {}
     for k in ("text", "file", "name"):

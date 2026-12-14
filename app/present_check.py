@@ -905,7 +905,7 @@ def as_played(res: Dict[str, Any]) -> List[Dict[str, Any]]:
         o = rec.get(name) if isinstance(rec.get(name), dict) else {}
         kept.update(k for k in keys if k in o or k in rec)
         return {k: (o[k] if k in o else rec.get(k)) for k in keys}
-    ans = from_run("answers", ["shownRate", "shownFormat", "volume", "fullScaleV", "shows"])
+    ans = from_run("answers", ["shownRate", "shownFormat", "volume", "fullScaleV", "shows", "shownFilter", "shownMode", "shownFirmware"])
     ds = from_run("dacSettings", ["output", "control"])
     pw = from_run("power", ["supply", "mainsV", "computer"])
     wu = rec.get("warmUp")
@@ -940,24 +940,28 @@ def as_played(res: Dict[str, Any]) -> List[Dict[str, Any]]:
     if dev.get("about") and not files:               # (the test-file route's own words are the program's, not a DAC's)
         out.append(row("about", "device", "About it", dev.get("about")))
     said = lambda v, dflt, k=None: dflt if v is not None or (k in kept) else NR      # noqa: E731
-    out += [row("shownRate", "said", "The rate its display shows", ans["shownRate"], said(ans["shownRate"], "not given", "shownRate")),
-            row("shownFormat", "said", "PCM or DSD, as it shows", None if ans["shownFormat"] == "Not asked" else ans["shownFormat"],
+    out += [row("shownRate", "said", "DUT sample rate", ans["shownRate"], said(ans["shownRate"], "not given", "shownRate")),
+            row("shownFormat", "said", "DUT audio format", None if ans["shownFormat"] == "Not asked" else ans["shownFormat"],
                 said(ans["shownFormat"], "not asked", "shownFormat")),
-            row("volume", "said", "Its volume setting", ans["volume"], said(ans["volume"], "not given", "volume")),
+            row("volume", "said", "DUT volume setting", ans["volume"], said(ans["volume"], "not given", "volume")),
             row("fullScaleV", "said", "Rated full-scale output", W.volts(float(ans["fullScaleV"])) if _ok(ans["fullScaleV"]) and float(ans["fullScaleV"]) > 0 else None,
                 said(ans["fullScaleV"], "not given", "fullScaleV")),
-            row("shows", "said", "Filter or mode selected", ans["shows"], said(ans["shows"], "not given", "shows")),
-            row("emphasis", "said", "Its de-emphasis", None if str(emph or "").lower() in ("", "not stated") else emph,
+            # (0.25.0: the filter, mode and firmware in three fields; a run of an earlier version kept them in one, shown as typed)
+            *[row(k, "said", n, ans[k], said(ans[k], "not given", k)) for k, n in (("shownFilter", "DUT filter"), ("shownMode", "DUT mode"),
+                                                                                  ("shownFirmware", "DUT firmware")) if k in kept],
+            *([row("shows", "said", "DUT filter, mode and firmware", ans["shows"], said(ans["shows"], "not given", "shows"))]
+              if not ({"shownFilter", "shownMode", "shownFirmware"} & kept and not ans["shows"]) else []),
+            row("emphasis", "said", "DUT de-emphasis", None if str(emph or "").lower() in ("", "not stated") else emph,
                 "not stated" if "emphasis" in rec else NR),
-            row("output", "said", "Output used", ds["output"], said(ds["output"], "not given", "output")),
-            row("control", "said", "Its volume control", ds["control"], said(ds["control"], "not given", "control")),
-            row("supply", "said", "Power supply", pw["supply"], said(pw["supply"], "not given", "supply")),
+            row("output", "said", "DUT output configuration", ds["output"], said(ds["output"], "not given", "output")),
+            row("control", "said", "DUT volume control", ds["control"], said(ds["control"], "not given", "control")),
+            row("supply", "said", "DUT power supply", pw["supply"], said(pw["supply"], "not given", "supply")),
             row("mainsV", "said", "Mains voltage", f"{T.sig(float(pw['mainsV']))} V" if _ok(pw["mainsV"]) and float(pw["mainsV"]) > 0 else None,
                 said(pw["mainsV"], "not known", "mainsV")),
-            row("computer", "said", "The computer", None if pw["computer"] == "Not stated" else pw["computer"], said(pw["computer"], "not stated", "computer")),
+            row("computer", "said", "Computer earthing", None if pw["computer"] == "Not stated" else TM.choice_label("dac", "computer", pw["computer"]) if isinstance(pw["computer"], str) else pw["computer"], said(pw["computer"], "not stated", "computer")),
             row("temperatureC", "said", "Room temperature", f"{T.sig(float(temp))} °C" if _ok(temp) and float(temp) > 0 else None,
                 "not stated" if "temperatureC" in rec else NR),
-            row("warmupMin", "said", "Warm-up", (f"{T.sig(float(wu['statedMin']))} min, " + ("timed by the program" if wu.get("timed") else "as stated, not timed"))
+            row("warmupMin", "said", "Warm-up time", (f"{T.sig(float(wu['statedMin']))} min, " + ("timed by the program" if wu.get("timed") else "as stated, not timed"))
                 if isinstance(wu, dict) and _ok(wu.get("statedMin")) and float(wu["statedMin"]) > 0 else None,
                 "not stated" if isinstance(wu, dict) else NR)]
     return out

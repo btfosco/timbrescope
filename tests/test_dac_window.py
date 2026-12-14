@@ -241,7 +241,7 @@ def test_the_dac_page_draws_its_run_summary_first_with_the_four_words_and_readab
     assert figs["compressionFs"]["per"]["L"]["text"] == DT.num(COMP, "dB", signed=True)
     assert figs["#drift"]["per"]["LR"]["text"] == "−0.0031 ppm/s"
     assert "Sharp-filter DAC" in page and "PCM 48 kHz 24-bit" in page and "48.0 kHz" in page
-    assert "The rate its display shows" in page and "On battery" in page and "230 V" in page
+    assert "DUT sample rate" in page and "On battery" in page and "230 V" in page
     assert ans["extra"] == ""                                                         # (nothing above the run on show)
 
 
@@ -416,8 +416,8 @@ def test_a_count_or_a_list_of_one_s_own_sits_inside_its_row_with_no_second_label
     assert _row_labels(ans["tvf"], "Sweep points") == 1 and 'data-set="tvf.count"' in ans["tvf"]
     row = ans["tvf"][ans["tvf"].index("<span>Sweep points</span>"):]
     assert row.index('data-set="tvf.count"') < re.search(r'<div class="row[" ]', row).start()     # (inside the row, before the next)
-    assert _row_labels(ans["tvl"], "Levels") == 1 and 'data-set="tvl.list"' in ans["tvl"] and 'aria-label="Levels"' in ans["tvl"]
-    row = ans["tvl"][ans["tvl"].index("<span>Levels</span>"):]
+    assert _row_labels(ans["tvl"], "Sweep levels") == 1 and 'data-set="tvl.list"' in ans["tvl"] and 'aria-label="Level list"' in ans["tvl"]
+    row = ans["tvl"][ans["tvl"].index("<span>Sweep levels</span>"):]
     assert row.index('data-set="tvl.list"') < re.search(r'<div class="row[" ]', row).start()
 
 
@@ -469,7 +469,7 @@ def test_the_dac_panel_shows_dsd_rows_only_for_dsd_and_greys_384_khz_until_the_a
     # every other field of the dac group has its row on the DAC page (view is the graph's; who plays the files is
     # shown with test files alone, below)
     for k in ST.SCHEMA["dac"]:
-        if "dac." + k not in dsd_rows + pcm_rows + ("dac.view", "dac.player"):
+        if "dac." + k not in dsd_rows + pcm_rows + ("dac.view", "dac.player", "dac.shows"):   # (dac.shows: an earlier version's one field, a line under DUT firmware)
             assert f'data-set="dac.{k}"' in ans["pcm"], k
     # 384 kHz: there, greyed out with why, not to be had; offered once the app allows it
     assert 'data-off="384000"' in ans["pcm"] and 'data-set="dac.capture" data-v="384000"' not in ans["pcm"]

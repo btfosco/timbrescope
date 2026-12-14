@@ -1239,13 +1239,13 @@
     const d = await call(() => QA.post('/api/v1/dialog', { kind: 'open', types: ['Impedance curves (*.zma;*.txt;*.csv)'], start: QA.S.server.app.dataDir }));
     if (!d || !d.path) return;
     const r = await call(() => QA.api('PUT', '/api/v1/speaker', { path: d.path }));
-    if (r) QA.toast('Your loudspeaker: ' + r.speaker.name + ', ' + r.speaker.points.length + ' points.');     // (chosen as Imported by the import itself)
+    if (r) QA.toast('Loudspeaker impedance: ' + r.speaker.name + ', ' + r.speaker.points.length + ' points.');     // (chosen as Imported by the import itself)
   });
   QA.on('speaker-run', async () => {
     const rid = QA.S.server.current.imp;
     if (!rid) return;
     const r = await call(() => QA.api('PUT', '/api/v1/speaker', { run: rid }));
-    if (r) QA.toast('Your loudspeaker: ' + r.speaker.name + ', from Impedance run ' + rid + '.');
+    if (r) QA.toast('Loudspeaker impedance: ' + r.speaker.name + ', from Impedance run ' + rid + '.');
   });
   QA.on('speaker-remove', async () => { await call(() => QA.del('/api/v1/speaker')); });
   // The bench's parts: the list is the app's own, for every project
@@ -1285,7 +1285,7 @@
   // A limit curve made or changed by hand: a table of points, drawn on the graph as it is typed, kept on Save
   QA.on('curve-edit', () => {
     const pg = QA.page(), cur = ((QA.S.server.settings.moreLimits || {}).curves || {})[pg];
-    QA.S.ui.curveEdit = QA.S.ui.curveEdit && QA.S.ui.curveEdit.page === pg ? null : { page: pg, name: cur ? cur.name : (pg === 'tvf' ? 'THD+N at most' : 'Response window'), tol: pg === 'tvf' ? 6 : 0.5,
+    QA.S.ui.curveEdit = QA.S.ui.curveEdit && QA.S.ui.curveEdit.page === pg ? null : { page: pg, name: cur ? cur.name : (pg === 'tvf' ? 'THD+N limit' : 'Response window'), tol: pg === 'tvf' ? 6 : 0.5,
       points: cur ? cur.points.map((p) => p.slice()) : (pg === 'tvf' ? [[20, null, -60], [20000, null, -60]] : [[20, -1, 1], [1000, -0.5, 0.5], [20000, -1, 1]]) };
     QA.graph.invalidate(); QA.render();
   });
@@ -2182,14 +2182,14 @@
   });
   QA.on('fr-cal-store', async () => {
     const r = await call(() => QA.post('/api/v1/fr/calibration', {}));
-    if (r && r.cal) QA.toast('Calibration stored from ' + r.cal.runId + '. Turn Calibration on to apply it.');
+    if (r && r.cal) QA.toast('Calibration stored from ' + r.cal.runId + '. Turn Path calibration on to apply it.');
   });
   QA.on('fr-cal-clear', () => call(() => QA.api('DELETE', '/api/v1/fr/calibration')));
   QA.on('fr-curve-import', async () => {
     const d = await call(() => QA.post('/api/v1/dialog', { kind: 'open', types: ['Curves (*.txt;*.csv;*.frd;*.cal)'], start: QA.S.server.app.dataDir }));
     if (!d || !d.path) return;
     const r = await call(() => QA.api('PUT', '/api/v1/fr/curve', { path: d.path }));
-    if (r && r.curve) QA.toast('Correction curve ' + r.curve.name + ': ' + r.curve.points + ' points. Turn Correction curve on to apply it.');
+    if (r && r.curve) QA.toast('Correction curve ' + r.curve.name + ': ' + r.curve.points + ' points. Set Correction curve to On to apply it.');
   });
   QA.on('fr-curve-clear', () => call(() => QA.api('PUT', '/api/v1/fr/curve', { points: null })));
   QA.on('weight-clear', () => call(() => QA.api('PUT', '/api/v1/weighting', { points: null })));

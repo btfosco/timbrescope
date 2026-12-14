@@ -935,7 +935,7 @@ def test_a_run_that_can_t_finish_is_refused_before_anything_is_asked(app):
     follows = {"name": "Follows", "levels": HALF, "steps": [first, {"meas": "thd", "name": "At {level}", "settings": {"thd": {"outV": {"level": "V"}}}}]}
     ctl.patch_settings({"thd": {"drive": "Generator"}})
     e = unfit(follows)
-    assert e.code == "step_unfit" and e.message.startswith("Step 2, At 500 mV: thd.outV (Output level) follows the sequence's level, but has no effect as "
+    assert e.code == "step_unfit" and e.message.startswith("Step 2, At 500 mV: thd.outV (DUT output voltage (RMS)) follows the sequence's level, but has no effect as "
                                                             "the page stands then: Level control is “Generator”")
     ctl.patch_settings({"thd": {"drive": "Output volts"}})
     j = through(ctl, c.run_recipe(c.save_recipe(follows, if_exists="replace")["id"], show=False))
@@ -1068,7 +1068,7 @@ def test_editing_the_rating_its_unit_or_what_is_connected_leaves_a_rating_into_n
     """Second pass of R1, its review (17 Nov 2026): after a run with a rating of 50 W and no load named, the 4 Ω a step
     left on the Project page (the rating into none, ratedLoad -1) became the rating's load when the rating, its unit or
     what is connected was edited: "60 W into 4 Ω", and the card's words a third of 60 W into each load, though nobody
-    named a load. Only naming one does: typing it, picking it from Your loads, or Rated into (the load the page shows,
+    named a load. Only naming one does: typing it, picking it from Saved loads, or Rated into (the load the page shows,
     sent again). Edits that touch none of these leave it as it was, as before."""
     c, ctl, tmp = app
     device_project(c, ctl, load=0.0, rated=50.0)
@@ -1131,7 +1131,7 @@ def test_editing_the_rating_while_a_step_s_load_is_on_the_page_keeps_the_rating_
 
 def test_naming_the_load_a_step_left_on_the_page_puts_the_rating_into_it(app):
     """The final pass's review (S1): once a step left 4 Ω on the Project page with the rating into the 8 Ω named with it,
-    sending the 4 Ω shown (picking it from Your loads, or the window's Rated into button) kept the rating into 8 Ω, though
+    sending the 4 Ω shown (picking it from Saved loads, or the window's Rated into button) kept the rating into 8 Ω, though
     the hint says naming a load puts the rating into it; the only way was to name another load, then 4 Ω. Sending
     session.load names it, the one shown too; editing the rating still doesn't."""
     c, ctl, tmp = app
@@ -1167,11 +1167,11 @@ def test_while_a_recipe_runs_the_rating_its_unit_the_load_and_what_is_connected_
         assert (e.status, e.code) == (409, "busy") and e.body["group"] == "session" and e.body["key"] == next(iter(edit)), edit
         assert "can't be changed while a sequence runs" in e.message and "Waits, then into 4 Ω" in e.message and "Stop it to change them" in e.message
         # the field's label quoted, so it never reads as the sentence's own words ("Rated output in can't be changed")
-        label = {"rated": "Rated output", "ratedUnit": "Rated output in", "load": "Load impedance", "dut": "What's connected",
+        label = {"rated": "DUT rated output", "ratedUnit": "DUT rated output unit", "load": "Load impedance", "dut": "Test configuration",
                  "ratedLoad": "Rated load impedance"}[next(iter(edit))]
         assert e.message.startswith(f"“{label}” can't be changed while a sequence runs"), e.message
     e = refused(c.set, session={"rated": 7.0})
-    assert (e.status, e.code) == (409, "busy") and e.message.startswith("“Rated output” can't be changed while a sequence runs")
+    assert (e.status, e.code) == (409, "busy") and e.message.startswith("“DUT rated output” can't be changed while a sequence runs")
     # a setup that would change one is refused as a whole: nothing of it applied, what goes beside the settings neither
     setup = copy.deepcopy(c.setup())
     setup["settings"]["session"]["load"] = 4.0
@@ -1246,7 +1246,7 @@ def test_output_impedance_at_a_level_in_watts_says_and_checks_what_its_second_lo
     a 10 W rating into 8 Ω, with a second load half the first. The card said 3.33 W, and the up-front check worked out
     the first load only, while the second pass played the same generator level into the 4 Ω: 6.67 W, twice the power
     into half the load (the method: both passes play the same level). The words say what the second load takes, and
-    the check refuses the step before anything plays (409 step_unfit) when Your loads rates that load for less."""
+    the check refuses the step before anything plays (409 step_unfit) when Saved loads rates that load for less."""
     c, ctl, tmp = app
     device_project(c, ctl, load=8.0, rated=10.0)
     lv = {"level": {"label": "Measurement level", "default": "t", "choices": [
@@ -1264,7 +1264,7 @@ def test_output_impedance_at_a_level_in_watts_says_and_checks_what_its_second_lo
     e = refused(c.run_recipe, r["id"], show=False, levels={"level": "t"})
     assert (e.status, e.code, e.body["step"]) == (409, "step_unfit", 0)
     assert e.message == ("Step 1, Output impedance at a third of rated power: its second pass plays the level the first set into the "
-                         "4 Ω second load, 6.67 W, more than the 5 W Your loads rates it for.")
+                         "4 Ω second load, 6.67 W, more than the 5 W Saved loads rates it for.")
     asked = []
     job = c.run_recipe(r["id"], show=False, levels={"level": "w"})                          # 2 W: within the 5 W
     for _ in range(10):
@@ -1284,7 +1284,7 @@ def test_output_impedance_at_a_level_in_watts_says_and_checks_what_its_second_lo
 def test_output_impedance_into_a_larger_second_load_says_the_least_it_takes_and_stops_at_its_rating(tmp_path):
     """loads2-4: into a larger second load the output's own impedance raises the voltage the first pass set. The demo's
     single-ended amplifier (a 3 Ω output) at 2 W into 8 Ω, then a second load twice that: the card said "1 W into 16 Ω",
-    the check before the run passed a 16 Ω load rated 1.2 W in Your loads, and the second pass put 1.34 W into it. The
+    the check before the run passed a 16 Ω load rated 1.2 W in Saved loads, and the second pass put 1.34 W into it. The
     card now says that is the least, with the most the output's impedance can raise it to; the check still refuses
     where the least is over the rating; and the second pass stops at the rating as it plays."""
     ctl = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
@@ -1303,7 +1303,7 @@ def test_output_impedance_into_a_larger_second_load_says_the_least_it_takes_and_
                     "range": "Auto", "side": "Output", "start": 20.0, "stop": 20000.0}}}]}
         assert ctl.check_recipe(recipe(2.0))["worked"]["level"]["w2"] == (
             "2 W (Output impedance’s second load: at least 1 W into 16 Ω, up to 4 W with the output’s own impedance; "
-            "the run stops if it passes the rating Your loads gives it)")
+            "the run stops if it passes the rating Saved loads gives it)")
         assert ctl.check_recipe(recipe(0.5))["worked"]["level"]["w2"] == "2 W (Output impedance’s second load: 4 W into 4 Ω)"
         r = ctl.save_recipe(recipe(2.0))
         ctl.set_parts({"loads": [{"name": "16 Ω, 1.2 W", "ohms": 16.0, "watts": 1.2}, {"name": "8 Ω, 50 W", "ohms": 8.0, "watts": 50.0}]})
@@ -1313,7 +1313,7 @@ def test_output_impedance_into_a_larger_second_load_says_the_least_it_takes_and_
         j = through(ctl, ctl.run_recipe(r["id"], show=False, levels={"level": "w2"}))
         assert j["state"] == "failed", j
         assert ("Into the 16 Ω second load the output reached" in j["error"]
-                and "more than the 1.2 W Your loads rates it for: stopped" in j["error"]), j["error"]
+                and "more than the 1.2 W Saved loads rates it for: stopped" in j["error"]), j["error"]
         assert ctl.recipe_runs()[-1]["steps"][0].get("runId") is None              # nothing kept of a run stopped there
     finally:
         ctl.shutdown()
@@ -1321,7 +1321,7 @@ def test_output_impedance_into_a_larger_second_load_says_the_least_it_takes_and_
 
 def test_output_impedance_with_no_first_load_checks_its_second_load_too(app):
     """The follow-up pass, N2: Output impedance with its first pass into no load ("Allow a pass with no load", a line
-    stage, no load on the Project page) never had its second load checked against Your loads, though a level in volts
+    stage, no load on the Project page) never had its second load checked against Saved loads, though a level in volts
     says that load's power directly: 2 V across a 32 Ω second load rated 50 mW is 125 mW. It is checked whatever the
     first pass runs into, and refused before anything plays (409 step_unfit); within the rating it runs."""
     c, ctl, tmp = app
@@ -1335,7 +1335,7 @@ def test_output_impedance_with_no_first_load_checks_its_second_load_too(app):
     e = refused(c.run_recipe, r["id"], show=False)
     assert (e.status, e.code, e.body["step"]) == (409, "step_unfit", 0)
     assert e.message == ("Step 1, Output impedance at 2 V: its second pass plays the level the first set into the 32 Ω second "
-                         "load, 0.125 W, more than the 0.05 W Your loads rates it for.")
+                         "load, 0.125 W, more than the 0.05 W Saved loads rates it for.")
     c.set_parts(loads=[{"name": "32 Ω, 250 mW", "ohms": 32.0, "watts": 0.25}])
     j = through(ctl, c.run_recipe(r["id"], show=False))
     assert j["state"] == "done", j.get("error")
@@ -1355,10 +1355,10 @@ def test_generator_shaping_with_the_level_set_at_the_output_is_refused_but_for_a
     e = refused(c.run_recipe, own["id"], show=False)
     assert (e.status, e.code, e.body["step"]) == (409, "step_unfit", 0)
     assert e.message == ("Step 1, Response at 10 mW: Generator EQ is “Inverse RIAA”, as the step sets it, while the level is set "
-                         "at the device's output (Level control is “Output watts”): the inverse RIAA curve plays up to about "
+                         "at the device's output (Level control is “DUT output power”): the inverse RIAA curve plays up to about "
                          "20 dB above that level at the top of the band, which only a phono stage's playback curve takes off "
                          "again. Set Generator EQ to Flat in the step; for a phono stage, say so on the Project page "
-                         "(What are you testing?).")
+                         "(Test sequence).")
     c.save_preset("tvf", "Shaped", {"pts": "3", "start": 1000.0, "stop": 20000.0, "emph": "RIAA inv", "range": "Auto"})
     preset = c.save_recipe({"name": "Shaped, its preset", "device": "amp", "session": {"dut": "device"}, "steps": [
         {"meas": "thd", "name": "Distortion at 1 W", "settings": {"thd": {"drive": "Output watts", "outW": 1.0, "fft": 8192, "range": "Auto"}}},
@@ -1367,7 +1367,7 @@ def test_generator_shaping_with_the_level_set_at_the_output_is_refused_but_for_a
     e = refused(c.run_recipe, preset["id"], show=False)
     assert (e.status, e.code, e.body["step"]) == (409, "step_unfit", 1)
     assert e.message.startswith("Step 2, Distortion across the band at 1 W: Generator EQ is “Inverse RIAA”, as its preset "
-                                "“Shaped” sets it, while the level is set at the device's output (Level control is “Output watts”)")
+                                "“Shaped” sets it, while the level is set at the device's output (Level control is “DUT output power”)")
     gen = c.save_recipe({"name": "Shaped, by the generator", "device": "amp", "session": {"dut": "device"}, "steps": [
         {"meas": "fr", "name": "Response, shaped", "settings": {"fr": dict(fr, emph="RIAA inv", drive="Generator", level=-30.0)}}]})
     assert through(ctl, c.run_recipe(gen["id"], show=False))["state"] == "done"
@@ -1378,7 +1378,7 @@ def test_generator_shaping_with_the_level_set_at_the_output_is_refused_but_for_a
 
 def test_a_phono_stage_of_one_s_own_named_on_the_project_page_takes_shaping_on_an_output_level(app):
     """The follow-up pass, N3: the phono stage's exemption read only the built-in recipes named on the Project page
-    (What are you testing?), though it may name a recipe of one's own: one for a phono stage ("device": "phono") named
+    (Test sequence), though it may name a recipe of one's own: one for a phono stage ("device": "phono") named
     there had its shaped step at an output level refused, told to say on the Project page that it is a phono stage,
     which it said. It runs; named as one of one's own for another kind of device, it is refused as before."""
     c, ctl, tmp = app
@@ -1394,7 +1394,7 @@ def test_a_phono_stage_of_one_s_own_named_on_the_project_page_takes_shaping_on_a
     e = refused(c.run_recipe, mine["id"], show=False)
     assert (e.status, e.code, e.body["step"]) == (409, "step_unfit", 0)
     assert e.message.endswith("Set Generator EQ to Flat in the step; for a phono stage, say so on the Project page "
-                              "(What are you testing?).")
+                              "(Test sequence).")
     c.edit_project(kind=mine["id"])
     c.confirm_hookup(key=c.hookup()["key"], by=BY)
     j = through(ctl, c.run_recipe(mine["id"], show=False))
@@ -1427,14 +1427,14 @@ def test_generator_shaping_on_the_recipe_s_input_level_is_refused_but_for_a_phon
         assert e.message == (
             "Step 1, Response at 5 mV: Generator EQ is “Inverse RIAA”, as the step sets it, while the level is the sequence's, at "
             "the generator: the inverse RIAA curve plays up to about 20 dB above it at the top of the band, which only a phono "
-            "stage's playback curve takes off again, and the Project page says the device is not one (What are you testing? "
+            "stage's playback curve takes off again, and the Project page says the device is not one (Test sequence "
             f"“{next(r for r in canned.load() if r['id'] == 'amp-solid')['name']}”). Set Generator EQ to Flat in the step; for a phono stage, say so on "
-            "the Project page (What are you testing?).")
+            "the Project page (Test sequence).")
     c.edit_project(kind="")
     c.confirm_hookup(key=c.hookup()["key"], by=BY)
     e = refused(c.run_recipe, amp["id"], show=False)                   # nothing says it is a phono stage
-    assert (e.status, e.code) == (409, "step_unfit") and ("and nothing says the device is one (the Project page's What are "
-                                                          "you testing? names no kind of device, and the sequence isn't for a "
+    assert (e.status, e.code) == (409, "step_unfit") and ("and nothing says the device is one (the Project page's Test "
+                                                          "sequence names no kind of device, and the sequence isn't for a "
                                                           "phono stage)") in e.message
     assert through(ctl, c.run_recipe(phono["id"], show=False))["state"] == "done"     # a phono recipe, nothing said otherwise
     c.edit_project(kind="phono-solid")
@@ -1483,8 +1483,8 @@ def test_the_card_s_second_load_words_come_from_each_step_s_own_second_load(app)
     rec = {"name": "Two second loads", "device": "amp", "levels": lv, "steps": [
         {"meas": "zout", "name": "Then a quarter of the load at {level}", "settings": {"zout": dict(zout, load2={"timesLoad": 0.25})}},
         {"meas": "zout", "name": "Then 16 Ω at {level}", "settings": {"zout": dict(zout, load2=16.0)}}]}
-    words = {"level": {"t": "4 W (Output impedance’s second load: 16 W into 2 Ω; at least 2 W into 16 Ω, up to 8 W with the output’s own impedance; the run stops if it passes the rating Your loads gives it)",
-                       "w": "1 W (Output impedance’s second load: 4 W into 2 Ω; at least 500 mW into 16 Ω, up to 2 W with the output’s own impedance; the run stops if it passes the rating Your loads gives it)"}}
+    words = {"level": {"t": "4 W (Output impedance’s second load: 16 W into 2 Ω; at least 2 W into 16 Ω, up to 8 W with the output’s own impedance; the run stops if it passes the rating Saved loads gives it)",
+                       "w": "1 W (Output impedance’s second load: 4 W into 2 Ω; at least 500 mW into 16 Ω, up to 2 W with the output’s own impedance; the run stops if it passes the rating Saved loads gives it)"}}
     assert c.check_recipe(rec)["worked"] == words
     r = c.save_recipe(rec)
     assert c.state()["recipeWorked"][r["id"]] == words == c.recipe_levels(r["id"])["worked"]
@@ -1534,8 +1534,8 @@ def test_the_card_s_second_load_words_use_the_second_load_the_step_will_set(app)
         {"meas": "zout", "name": "Z at {level}", "settings": {"zout": tok}}]}
     rid = c.save_recipe(left)["id"]
     c.set_recipe_levels(rid, every=False)
-    assert said(left, rid) == {"w": "1 W (Output impedance’s second load: at least 500 mW into 16 Ω, up to 2 W with the output’s own impedance; the run stops if it passes the rating Your loads gives it)",
-                               "w2": "2 W (Output impedance’s second load: at least 1 W into 16 Ω, up to 4 W with the output’s own impedance; the run stops if it passes the rating Your loads gives it)"}
+    assert said(left, rid) == {"w": "1 W (Output impedance’s second load: at least 500 mW into 16 Ω, up to 2 W with the output’s own impedance; the run stops if it passes the rating Saved loads gives it)",
+                               "w2": "2 W (Output impedance’s second load: at least 1 W into 16 Ω, up to 4 W with the output’s own impedance; the run stops if it passes the rating Saved loads gives it)"}
     c.confirm_hookup(key=c.hookup()["key"], by=BY)
     j = through(ctl, c.run_recipe(rid, show=False))
     assert j["state"] == "done", j.get("error")
@@ -1760,7 +1760,7 @@ def test_a_token_whose_effect_a_saved_setup_decides_is_judged_with_the_saved_set
     assert (played["drive"], played["outV"]) == ("Output volts", 0.5)
     other = c.save_recipe(dict(r, name="Preset at the generator", steps=[dict(r["steps"][0], preset="Generator")]))
     e = refused(c.run_recipe, other["id"], show=False)
-    assert e.code == "step_unfit" and "thd.outV (Output level) follows the sequence's level, but has no effect" in e.message
+    assert e.code == "step_unfit" and "thd.outV (DUT output voltage (RMS)) follows the sequence's level, but has no effect" in e.message
     e = refused(c.save_recipe, dict(r, name="No preset", steps=[dict(r["steps"][0], preset="")]))     # the defaults alone: at the check
     assert e.code == "bad_recipe" and "Level control is “Generator”" in e.message
 

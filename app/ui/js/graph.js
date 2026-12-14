@@ -2397,7 +2397,7 @@
         sub = QA.hz(res.fundamentalHz);
         rows = ['L', 'R'].map((c) => ({ c, t: lvl(C[c].fundamental) + ' · THD ' + ratio(C[c].thd) + ' · THD+N ' + ratio(C[c].thdn) }));
         note = res.tone ? 'The tone the generator plays' + (QA.settings().thd.round === 'On' ? ', rounded to the FFT so it fills a single bin' : '') + '. THD, THD+N and every harmonic are measured against it.'
-          : 'Listen only: the largest line in the band is taken as the fundamental.';
+          : 'Off (listen only): the largest line in the band is taken as the fundamental.';
       } else {
         const n = parseInt(mk.id.slice(1), 10);
         const topH = QA.harmTop(S, res);
@@ -2653,7 +2653,7 @@
     else {
       const sch = QA.S.schema && QA.S.schema.groups[page] && QA.S.schema.groups[page].show;
       const opts = sch ? sch.choices : ['THD+N', 'Gain'];             // every view the setting offers
-      views = `<select data-set="${page}.show" aria-label="Graph shows" style="height: 28px">${opts.map((o) => `<option value="${esc(o)}"${S.show === o ? ' selected' : ''}>${esc(QA.VIEW_WORDS[o] || o)}</option>`).join('')}</select>`;
+      views = `<select data-set="${page}.show" aria-label="Graph" style="height: 28px">${opts.map((o) => `<option value="${esc(o)}"${S.show === o ? ' selected' : ''}>${esc(QA.VIEW_WORDS[o] || o)}</option>`).join('')}</select>`;
     }
     // (between two runs: no views offered, none the run to come may not have, a DAC's or an analogue one's)
     if (!live && QA.arriving(page)) views = '';
@@ -2753,7 +2753,7 @@
     if (page === 'tvf' && (QA.settings().tvf || {}).show === 'Phase') return 'Phase needs the analyzer’s own generator to measure against: the tones of this run came from an outside source.';
     if (page === 'maxout' && v === 'Burst waveform') return 'The burst waveform needs the Burst mode: choose it under Search and press Run.';
     if (page === 'zout' && QA.S.results.zout && QA.S.results.zout.results && QA.S.results.zout.results.side === 'input' && ['Into a loudspeaker', 'Damping factor'].indexOf((QA.settings().zout || {}).show) >= 0) return 'This view needs an output impedance: this run measured the input’s. Impedance, Phase and R and X show it.';
-    if (page === 'zout' && (QA.settings().zout || {}).show === 'Into a loudspeaker') return (QA.settings().zout.spk === 'Imported' && !QA.settings().speaker) ? 'This needs your loudspeaker’s impedance, and none has been imported: import a file or use an Impedance run, under Readings.' : 'This needs a loudspeaker chosen under Readings (Response into a loudspeaker): it is worked out from this run, nothing is played.';
+    if (page === 'zout' && (QA.settings().zout || {}).show === 'Into a loudspeaker') return (QA.settings().zout.spk === 'Imported' && !QA.settings().speaker) ? 'This needs your loudspeaker’s impedance, and none has been imported: import a file or use an Impedance run, under Readings.' : 'This needs a loudspeaker chosen under Results (Loudspeaker load model): it is worked out from this run, nothing is played.';
     if (QA.isThd(page) && v === 'Spectrogram') {
       if (QA.S.live && QA.S.live.measurement === page) return QA.S.live.stopped ? 'The spectrogram of a block is worked out for runs, not for live mode’s view: press Run, or Keep.' : 'The spectrogram of a block is worked out for runs, not for live mode’s updates: press Keep, or stop Live and press Run.';
       // the block's frames, from the run itself (sample rate over bin width): the size is blamed only when it is the cause
@@ -2762,7 +2762,7 @@
       const frames = sp && sp.binHz && R.fs ? Math.round(R.fs / sp.binHz) : null;
       const frame = +((QA.settings()[page] || {}).sgFrame) || 2048;
       if (frames != null && frames >= 2 * frame) return five ? 'This run was made by a version of the app that worked out no spectrogram.' : 'The spectrogram of a block was not worked out for this run: press Run.';
-      return 'The spectrogram needs a run whose block holds two frames or more: press Run (a larger FFT size, or a shorter Spectrogram frame under Analysis).';
+      return 'The spectrogram needs a run whose block holds two frames or more: press Run (a larger FFT size, or a smaller Spectrogram FFT size under Analysis).';
     }
     if (QA.isThd(page) && v === 'Transfer') return 'The transfer curve needs a tone whose frequency the app knows: play one from the generator, or type the fundamental under Analysis.';
     if (page === 'gen' && v === 'Recovery') return 'Recovery needs a burst with a quieter tone between bursts, and a block that holds at least two burst periods (a larger FFT size, or fewer cycles in the period).';
