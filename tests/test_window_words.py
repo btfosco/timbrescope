@@ -88,7 +88,7 @@ COLLECT = r"""
   // page the menu lists; not the project's own name, a sequence's or a value written as a figure)
   var termNames = function () {
     var got = [];
-    document.querySelectorAll('#panels .panel-head > .panel-fold > b').forEach(function (b) { got.push({ kind: 'panel', text: b.textContent.trim() }); });
+    document.querySelectorAll('#panels .panel-head .panel-fold > b').forEach(function (b) { got.push({ kind: 'panel', text: b.textContent.trim() }); });
     document.querySelectorAll('#panels .row .segs > button[data-v], #panels .row select[data-set] > option, #panels .row select[data-set] > optgroup > option').forEach(function (o) {
       var v = o.getAttribute('data-v') !== null ? o.getAttribute('data-v') : o.value, t = o.textContent.trim();
       if (!t || /^[-−+]?[\d.]+$/.test(v) || /\d/.test(t) && /^[-−+]?[\d.]/.test(t)) return;

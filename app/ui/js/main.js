@@ -818,6 +818,7 @@
     if (show('creator', !!cr) && cr) QA.setHTML($('creator'), QA.creator.view());
     const welcome = !st.project;
     show('welcome', welcome);
+    show('skip', !welcome && isMeas);                             // the skip link: to a measurement's results
     ['nav', 'titlebar', 'banners', 'panels', 'pageExtra'].forEach((id) => show(id, !welcome));
     if (welcome) {                                                 // no project open: the welcome screen and the footer
       QA.setHTML($('welcome'), QA.pages.welcome());

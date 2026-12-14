@@ -810,21 +810,21 @@
     const open = ui('presentDetail', page);
     if (p.kind === 'sweep' && P.stepsOpen(page)) {
       const n = ((p.steps || {}).rows || []).length;
-      return `<section class="detail" aria-label="${esc(stepsTitle(p))}"><div class="card-head"><b>${esc(stepsTitle(p))}</b><span class="muted" style="font-size: 12px">${n} ${n === 1 ? 'row' : 'rows'}, ${sortedBy(page, p) || 'in the order of the sweep'}</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="#steps" aria-label="Close ${esc(stepsTitle(p).toLowerCase())}">×</button></div>${stepsHtml(page, p)}</section>`;
+      return `<section class="detail" aria-label="${esc(stepsTitle(p))}"><div class="card-head"><h2 class="hd"><b>${esc(stepsTitle(p))}</b></h2><span class="muted" style="font-size: 12px">${n} ${n === 1 ? 'row' : 'rows'}, ${sortedBy(page, p) || 'in the order of the sweep'}</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="#steps" aria-label="Close ${esc(stepsTitle(p).toLowerCase())}">×</button></div>${stepsHtml(page, p)}</section>`;
     }
     if (tabled(p) && everyOpen(page)) {
       const then = p.kind === 'sweep' ? QA.lowerFirst(stepsTitle(p)) : (p.tables || []).map((t) => QA.lowerFirst(t.title.split(',')[0])).join(', ');
-      return `<section class="detail" aria-label="All results"><div class="card-head"><b>All results of the run</b><span class="muted" style="font-size: 12px">${(p.figures || []).length} figures${then ? ', then ' + esc(then) : ''}</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="*" aria-label="Close all results">×</button></div>${everySweepHtml(page, p)}</section>`;
+      return `<section class="detail" aria-label="All results"><div class="card-head"><h2 class="hd"><b>All results of the run</b></h2><span class="muted" style="font-size: 12px">${(p.figures || []).length} figures${then ? ', then ' + esc(then) : ''}</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="*" aria-label="Close all results">×</button></div>${everySweepHtml(page, p)}</section>`;
     }
     if (everyOpen(page)) {
       // (a row of typed words, marked where made, is no result: not counted)
       const n = p.source === 'dac' ? (p.record || []).reduce((a, s) => a + (s.rows || []).filter((r, i) => !/^\s/.test(r[0]) && (s.typed || []).indexOf(i) < 0).length, 0) : tiles.length;
-      return `<section class="detail" aria-label="All results"><div class="card-head"><b>All results of the run</b><span class="muted" style="font-size: 12px">${n} ${p.source === 'dac' ? 'readings, procedure by procedure' : 'cards'}</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="*" aria-label="Close all results">×</button></div>${p.source === 'dac' ? sharedHtml(page, p) : ''}${scrollBox(recordHtml(page, p, tiles), 'All results')}</section>`;
+      return `<section class="detail" aria-label="All results"><div class="card-head"><h2 class="hd"><b>All results of the run</b></h2><span class="muted" style="font-size: 12px">${n} ${p.source === 'dac' ? 'readings, procedure by procedure' : 'cards'}</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="*" aria-label="Close all results">×</button></div>${p.source === 'dac' ? sharedHtml(page, p) : ''}${scrollBox(recordHtml(page, p, tiles), 'All results')}</section>`;
     }
     if (!open || open.run !== runOf(page)) return '';
     const f = (p.figures || []).find((x) => x.id === open.fig);
     if (!f) return '';
-    return `<section class="detail" aria-label="Detail of ${esc(f.name)}"><div class="card-head"><b>${esc(f.name)}</b><span class="muted" style="font-size: 12px">${esc(f.stimulus && stimName(p, f.stimulus) ? 'read at ' + stimName(p, f.stimulus) : 'as measured')}</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="${esc(f.id)}" aria-label="Close the detail">×</button></div>${scrollBox(figureHtml(page, p, f, tiles), 'Detail of ' + f.name)}</section>`;
+    return `<section class="detail" aria-label="Detail of ${esc(f.name)}"><div class="card-head"><h2 class="hd"><b>${esc(f.name)}</b></h2><span class="muted" style="font-size: 12px">${esc(f.stimulus && stimName(p, f.stimulus) ? 'read at ' + stimName(p, f.stimulus) : 'as measured')}</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="${esc(f.id)}" aria-label="Close the detail">×</button></div>${scrollBox(figureHtml(page, p, f, tiles), 'Detail of ' + f.name)}</section>`;
   };
 
   // -- the run's notices: one per cause, what failed and where, what the figures show, what to do; failed first --------
@@ -926,7 +926,7 @@
     const toggle = counts.length ? `<button type="button" class="ck-toggle" data-act="present-checks" aria-expanded="${open}">${open ? 'Hide checks ▴' : 'Show checks ▸'}</button>` : '';
     // one rule for the count, said on the line: each row of the checks table once, by the result the row shows
     const rule = 'Each check counted once, by its worst result';
-    return `<div class="ck-line"><b>Checks</b><span class="grow ck-counts" tabindex="0" data-tip="${esc(rule)}" aria-description="${esc(rule)}">${said}</span>${QA.infoBtn(t.topic || 'session_check', 'About these checks')}${toggle}</div>`;
+    return `<div class="ck-line"><h2 class="hd"><b>Checks</b></h2><span class="grow ck-counts" tabindex="0" data-tip="${esc(rule)}" aria-description="${esc(rule)}">${said}</span>${QA.infoBtn(t.topic || 'session_check', 'About these checks')}${toggle}</div>`;
   };
   // a check's evidence, opened under its row: why and what to do, what it compared, then its rows (a table that
   // scrolls inside its own box where long), its short words, and a run kept before: its stored words behind a
@@ -1135,7 +1135,7 @@
       return `<tr><th scope="row" class="what">${esc(x.name)}</th><td class="w">${was !== null ? escNb(was) : dash(x)}</td><td class="w">${nowCell}</td></tr>`;
     };
     const group = (g, title) => { const xs = rows.filter((x) => x.group === g); return xs.length ? `<tr class="cs-group"><th scope="rowgroup" colspan="3">${esc(title)}</th></tr>` + xs.map(tr).join('') : ''; };
-    return `<section class="detail cs-played" aria-label="The DAC, as this run played it"><div class="card-head"><b>The DAC, as this run played it</b>${QA.infoBtn('dac_as_played', 'About the DAC as the run played it')}<span class="muted" style="font-size: 12px">as run ${esc(run)} recorded it, beside what is set now</span></div>`
+    return `<section class="detail cs-played" aria-label="The DAC, as this run played it"><div class="card-head"><h2 class="hd"><b>The DAC, as this run played it</b></h2>${QA.infoBtn('dac_as_played', 'About the DAC as the run played it')}<span class="muted" style="font-size: 12px">as run ${esc(run)} recorded it, beside what is set now</span></div>`
       + `<table class="dt cs-played-t"><thead><tr><th scope="col" class="what">Type / parameter</th><th scope="col" class="what">As run ${esc(run)} played it</th><th scope="col" class="what">Set now</th></tr></thead><tbody>${group('device', 'The DAC and its route')}${group('said', 'What you say of it')}</tbody></table>`
       + setNowNotes() + '</section>';
   };
@@ -1155,7 +1155,7 @@
       ['said', 'computer', 'Computer earthing'], ['said', 'warmupMin', 'Warm-up time'], ['said', 'temperatureC', 'Room temperature'], ['said', 'emphasis', 'DUT de-emphasis']]));
     const tr = (k) => { const now = setNow(k[1]); return now.t === null && !now.why ? '' : `<tr><th scope="row" class="what">${esc(k[2])}</th><td class="w">${now.t !== null ? escNb(now.t) : dash(now)}</td></tr>`; };
     const group = (g, title) => `<tr class="cs-group"><th scope="rowgroup" colspan="2">${esc(title)}</th></tr>` + keys.filter((k) => k[0] === g).map(tr).join('');
-    return `<section class="detail cs-played" aria-label="The DAC, as set now"><div class="card-head"><b>The DAC, as set now</b>${QA.infoBtn('dac_device', 'About the DAC')}<span class="muted" style="font-size: 12px">no DAC check shown: Run checks the path</span></div>`
+    return `<section class="detail cs-played" aria-label="The DAC, as set now"><div class="card-head"><h2 class="hd"><b>The DAC, as set now</b></h2>${QA.infoBtn('dac_device', 'About the DAC')}<span class="muted" style="font-size: 12px">no DAC check shown: Run checks the path</span></div>`
       + `<table class="dt cs-played-t"><tbody>${group('device', 'The DAC and its route')}${group('said', 'What you say of it')}</tbody></table>` + setNowNotes() + '</section>';
   };
 

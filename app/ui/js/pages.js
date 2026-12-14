@@ -391,7 +391,7 @@
         rows.push(k ? `<li class="nr-more">${row(lead)}</li>` : `<li>${i ? '<span class="nr-arrow" aria-hidden="true">→</span>' : ''}${row(lead)}</li>`);
       });
     });
-    return `<div class="next-run" role="group" aria-label="Next run"><div class="next-run-head"><b>Next run</b>${QA.infoBtn('chain', 'About the next run')}</div><ol class="next-run-rows num">${rows.join('')}</ol></div>`;
+    return `<div class="next-run" role="group" aria-label="Next run"><div class="next-run-head"><h2 class="hd"><b>Next run</b></h2>${QA.infoBtn('chain', 'About the next run')}</div><ol class="next-run-rows num">${rows.join('')}</ol></div>`;
   }
 
   function runLine(page) {
@@ -719,7 +719,7 @@
     // a page drawn from its run's presentation has its steps in its own table (Sweep data): here, the picked step's
     // spectrum and waveform alone, and the run's data
     if (QA.present && QA.present.of(page)) {
-      return `<div class="card-head"><b>A step's spectrum and waveform</b><span class="muted" style="font-size: 12px">${pk ? '' : 'Pick a step in Sweep data, above.'}</span><span class="grow"></span><button type="button" class="small-btn" data-act="report" data-fmt="csv" data-run="${esc(r.runId)}">Data (CSV)</button></div>` + (pk ? preview : '');
+      return `<div class="card-head"><h2 class="hd"><b>A step's spectrum and waveform</b></h2><span class="muted" style="font-size: 12px">${pk ? '' : 'Pick a step in Sweep data, above.'}</span><span class="grow"></span><button type="button" class="small-btn" data-act="report" data-fmt="csv" data-run="${esc(r.runId)}">Data (CSV)</button></div>` + (pk ? preview : '');
     }
     // A level sweep set at the output: the generator level each step played, and what each channel put out in watts or volts.
     const d = !tvf && res.drive, U = d ? d.unit : '', ok = d ? (U === 'W' ? 'watts' : 'volts') : '';
@@ -754,7 +754,7 @@
       const on = QA.S.ui.stepPick && QA.S.ui.stepPick.run === r.runId && QA.S.ui.stepPick.i === i;
       return `<div class="table-row num pick${on ? ' on' : ''}" style="${grid}" data-act="step-pick" data-i="${i}" data-run="${esc(r.runId)}" title="Show this step’s spectrum and waveform">${cells.map(cell).join('')}${inp}${rest.map(cell).join('')}${reads}</div>`;
     }).join('');
-    return `<div class="card-head"><b>Sweep data</b>${QA.infoBtn('steps_table', 'About the steps table')}<span class="muted num" style="font-size: 12px">${rows.length} steps, both channels${res.stopped ? ' · stopped: ' + esc(res.stopped) : ''}</span><span class="grow"></span><button type="button" class="small-btn" data-act="report" data-fmt="csv" data-run="${esc(r.runId)}">Data (CSV)</button></div>`
+    return `<div class="card-head"><h2 class="hd"><b>Sweep data</b></h2>${QA.infoBtn('steps_table', 'About the steps table')}<span class="muted num" style="font-size: 12px">${rows.length} steps, both channels${res.stopped ? ' · stopped: ' + esc(res.stopped) : ''}</span><span class="grow"></span><button type="button" class="small-btn" data-act="report" data-fmt="csv" data-run="${esc(r.runId)}">Data (CSV)</button></div>`
       + `<div class="table-scroll"><div class="table-head num" style="${grid}">${QA.sortHead(table, heads, 'i', 1)}</div>${body}</div>` + preview;
   }
 
@@ -778,7 +778,7 @@
     const st = QA.S.stretch, r = QA.resultsOn(page);
     if (!st || st.page !== page || !r || st.run !== r.runId) return '';
     const p = st.p, lv = ['L', 'R'].map((c) => c + ' ' + sg(p.levels[c], 1) + ' dBV').join(' · ');
-    return `<div class="card-head"><b>The stretch from ${m(p.from, 2)} to ${m(p.to, 2)} ms</b>${QA.infoBtn('stretch', 'About a stretch')}<span class="muted num" style="font-size: 12px">${p.frames} frames · ${esc(p.window)} window · bins ${m(p.binHz, 2)} Hz apart · ${esc(lv)}</span><span class="grow"></span><button type="button" class="small-btn" data-act="stretch-close" title="Put the stretch away">Close</button></div>`
+    return `<div class="card-head"><h2 class="hd"><b>The stretch from ${m(p.from, 2)} to ${m(p.to, 2)} ms</b></h2>${QA.infoBtn('stretch', 'About a stretch')}<span class="muted num" style="font-size: 12px">${p.frames} frames · ${esc(p.window)} window · bins ${m(p.binHz, 2)} Hz apart · ${esc(lv)}</span><span class="grow"></span><button type="button" class="small-btn" data-act="stretch-close" title="Put the stretch away">Close</button></div>`
       + `<div class="step-prev"><canvas id="prevSpec"></canvas><canvas id="prevWave"></canvas></div>`;
   }
 
@@ -836,7 +836,7 @@
     const lastN = rows[rows.length - 1].n, thdTop = Math.max.apply(null, ['L', 'R'].map((c) => (res.channels[c] && isFinite(res.channels[c].thdTop) ? +res.channels[c].thdTop : 0)));
     const aboveOf = (c) => (res.channels[c] && okv(res.channels[c].thdAboveListed) ? m(res.channels[c].thdAboveListed, 1) + ' dBc together' : 'below the noise');
     const pastTable = thdTop > lastN ? ' · THD counts to H' + thdTop + ', H' + (lastN + 1) + ' and up' + (['L', 'R'].some((c) => res.channels[c] && okv(res.channels[c].thdAboveListed)) ? ': L ' + aboveOf('L') + ', R ' + aboveOf('R') : ' below the noise') : '';
-    return `<div class="card-head"><b>Harmonics</b>${QA.infoBtn('harm_table', 'About the harmonics table')}<span class="muted num" style="font-size: 12px">H2 to H${lastN} · ${seen} above the noise${esc(pastTable)} · level against the tone, and phase against it${QA.atInputsOf(page)}</span></div>`
+    return `<div class="card-head"><h2 class="hd"><b>Harmonics</b></h2>${QA.infoBtn('harm_table', 'About the harmonics table')}<span class="muted num" style="font-size: 12px">H2 to H${lastN} · ${seen} above the noise${esc(pastTable)} · level against the tone, and phase against it${QA.atInputsOf(page)}</span></div>`
       + bars
       + `<div class="table-scroll"><div class="table-head num" style="${grid}">${QA.sortHead('harm', [['n', 'Order', '', 'The harmonic’s number: 2 is twice the tone’s frequency'], ['', 'Frequency', '', 'Where the harmonic falls'], ['dbcL', 'L dBc', cl, 'Left: the harmonic against the tone'], ['', 'L dBV', cl, 'Left: the harmonic’s own level'], ['phL', 'L phase (°)', cl, 'Left: its phase against the tone’s'], ['dbcR', 'R dBc', cr, 'Right: the harmonic against the tone'], ['', 'R dBV', cr, 'Right: the harmonic’s own level'], ['phR', 'R phase (°)', cr, 'Right: its phase against the tone’s']].concat(sim ? [['sim', 'Simulated', 'color: var(--ov3)', 'What the simulation gave for it']] : []), 'n', 1)}</div>${body}</div>`;
   }
@@ -850,7 +850,7 @@
     const grid = 'grid-template-columns: minmax(120px, 1.6fr) repeat(' + (tone ? 5 : 3) + ', minmax(90px, 1fr))';
     const body = H.rows.map((x, i) => `<div class="table-row num" style="${grid}"><span>${esc(x.label)}<span class="muted"> · ${i + 1}</span></span><span style="color: var(--trace-l)">${QA.fig.level(x.L.level, 3)}</span><span style="color: var(--trace-r-text)">${QA.fig.level(x.R.level, 3)}</span><span style="font-weight: 600">${x.balance === null ? '—' : sg(x.balance, 3)}</span>`
       + (tone ? `<span style="color: var(--trace-l)">${m(x.L.thdn, 1)}</span><span style="color: var(--trace-r-text)">${m(x.R.thdn, 1)}</span>` : '') + '</div>').join('');
-    return `<div class="card-head"><b>All results</b>${QA.infoBtn('trend_hand', 'About readings by hand')}<span class="muted num" style="font-size: 12px">${H.rows.length} readings against ${esc(H.what.charAt(0).toLowerCase() + H.what.slice(1))}, in the order taken</span></div>`
+    return `<div class="card-head"><h2 class="hd"><b>All results</b></h2>${QA.infoBtn('trend_hand', 'About readings by hand')}<span class="muted num" style="font-size: 12px">${H.rows.length} readings against ${esc(H.what.charAt(0).toLowerCase() + H.what.slice(1))}, in the order taken</span></div>`
       + `<div class="table-scroll hand-table"><div class="table-head num" style="${grid}"><span>${esc(H.what)}</span><span style="color: var(--trace-l)">L · dBV</span><span style="color: var(--trace-r-text)">R · dBV</span><span>R−L · dB</span>${tone ? '<span style="color: var(--trace-l)">L · THD+N dB</span><span style="color: var(--trace-r-text)">R · THD+N dB</span>' : ''}</div>${body}</div>`;
   }
 
@@ -953,7 +953,7 @@
       + (ownSpan ? `<div class="hrow own-limit-span"><span class="muted" style="font-size: 12px">${esc(ownSpan)}</span></div>` : '')
       + ownDefault
       + (otherRule ? `<div class="hrow own-limit-other"><span class="muted" style="font-size: 12px">This run was graded by another rule: ${esc(otherRule)}: <span class="verdict ${ownPass0 ? 'pass' : 'fail'}">${ownPass0 ? 'PASS' : 'FAIL'}</span>. Recalculate grades it by this one.</span></div>` : '');
-    return own + `<div class="card-head"><b>Limits on other readings</b>${QA.infoBtn('more_limits', 'About limits on other readings')}<span class="muted" style="font-size: 12px">${mine ? 'Beside the page’s own limit. Pass or Fail answers for all of them.' : 'None yet: any reading of this page can have a least, a most, or both.'}</span><span class="grow"></span><button type="button" class="tool" data-act="rule-add" ${names.length ? '' : 'disabled title="Run the page first: the readings to choose from come from a run"'}>Add a limit</button></div>`
+    return own + `<div class="card-head"><h2 class="hd"><b>Limits on other readings</b></h2>${QA.infoBtn('more_limits', 'About limits on other readings')}<span class="muted" style="font-size: 12px">${mine ? 'Beside the page’s own limit. Pass or Fail answers for all of them.' : 'None yet: any reading of this page can have a least, a most, or both.'}</span><span class="grow"></span><button type="button" class="tool" data-act="rule-add" ${names.length ? '' : 'disabled title="Run the page first: the readings to choose from come from a run"'}>Add a limit</button></div>`
       + (mine ? `<div class="table-scroll"><div class="table-head" style="${grid}"><span>Result</span><span>Channels</span><span>At least</span><span>At most</span><span>Margin</span><span>This run</span><span></span></div>${rows}</div>` : '') + cv;
   }
 
@@ -977,7 +977,7 @@
     const body = t.rows.filter((r) => r.L.concat(r.R).some((x) => x && x !== '—')).map((r) => `<div class="table-row num" style="${grid}"><span style="white-space: normal">${QA.keepUnits(esc(said(r.shown || r.reading)))}</span>`
       // (each run's own stored words through the page's rules, as every page says them: no clause numbers, no codes)
       + r.L.map((x) => `<span>${cellT(x, r.typed)}</span>`).join('') + cellD(r.deltaL) + r.R.map((x) => `<span>${cellT(x, r.typed)}</span>`).join('') + cellD(r.deltaR) + '</div>').join('');
-    return `<div class="card-head"><b>Runs side by side</b>${QA.infoBtn('compare', 'About runs side by side')}<span class="muted num" style="font-size: 12px">${n} runs: the ${n > 2 ? n - 1 + ' laid over the graph' : 'one laid over the graph'}, then this run, ${t && t.analysis === 'measured' ? 'each as it was measured' : 'each analysed as the page is set now'} · ${two ? 'change: the second less the first' : 'spread: the most less the least'}</span><span class="grow"></span><button type="button" class="tool" data-act="compare-save" title="Write this table as a CSV into the project’s reports folder">Save as CSV</button></div>`
+    return `<div class="card-head"><h2 class="hd"><b>Runs side by side</b></h2>${QA.infoBtn('compare', 'About runs side by side')}<span class="muted num" style="font-size: 12px">${n} runs: the ${n > 2 ? n - 1 + ' laid over the graph' : 'one laid over the graph'}, then this run, ${t && t.analysis === 'measured' ? 'each as it was measured' : 'each analysed as the page is set now'} · ${two ? 'change: the second less the first' : 'spread: the most less the least'}</span><span class="grow"></span><button type="button" class="tool" data-act="compare-save" title="Write this table as a CSV into the project’s reports folder">Save as CSV</button></div>`
       + `<div class="table-scroll compare-table">${head}${body}</div>`;
   }
 
@@ -988,7 +988,7 @@
     if (!res || !res.channels || !res.channels.L) return '';
     // the generator's noise, file or a signal of several lines: what it played isn't told from spurs, and the card says so
     const notTone = res.toneless ? 'No tone in this signal: its own bins aren’t told from spurs' : res.notOneTone ? 'Not one steady tone: its own lines aren’t told from spurs' : null;
-    if (!res.channels.L.spurs) return notTone && res.signal ? `<div class="card-head"><b>Spurs</b>${QA.infoBtn('spurs', 'About spurs')}<span class="muted num" style="font-size: 12px">${esc(notTone)}</span></div>` : '';
+    if (!res.channels.L.spurs) return notTone && res.signal ? `<div class="card-head"><h2 class="hd"><b>Spurs</b></h2>${QA.infoBtn('spurs', 'About spurs')}<span class="muted num" style="font-size: 12px">${esc(notTone)}</span></div>` : '';
     // one row per peak, both channels side by side when they share it (within a few bins); on Noise & hum the mains lines
     // are its own table's (Mains hum, line by line), never listed here again
     const rows = [];
@@ -1012,7 +1012,7 @@
     const shown = QA.sortRows(rows.slice(0, 10), 'spurs', (x, k) => (k === 'hz' ? x.hz : k === 'big' ? big(x) : x[k] ? x[k].dbv : null), 'big', -1);
     const hzCol = QA.hzColumn(shown.map((x) => x.hz));
     const body = shown.map((x) => `<div class="table-row num" style="${grid}"><span>${QA.keepUnits(esc(hzCol(x.hz)))}</span>${cols.map((k) => `<span style="${colour(k[0])}">${esc(k[2](x[k[0][0]]))}</span>`).join('')}<span class="muted">${esc(x.what)}</span></div>`).join('');
-    return `<div class="card-head"><b>Spurs</b>${QA.infoBtn('spurs', 'About spurs')}<span class="muted num" style="font-size: 12px">${rows.length ? 'The largest peaks that aren’t ' + (thd ? 'the tone or its harmonics' : 'part of the noise' + (lined ? ' nor a mains line (those are in Mains hum, line by line, under All results)' : '')) + ', well clear of the floor around them' : 'Nothing stands clear of the floor besides ' + (thd ? 'the tone and its harmonics' : 'the noise' + (lined ? ' and the mains lines' : ''))}${rows.length ? QA.atInputsOf(page) : ''}</span></div>`
+    return `<div class="card-head"><h2 class="hd"><b>Spurs</b></h2>${QA.infoBtn('spurs', 'About spurs')}<span class="muted num" style="font-size: 12px">${rows.length ? 'The largest peaks that aren’t ' + (thd ? 'the tone or its harmonics' : 'part of the noise' + (lined ? ' nor a mains line (those are in Mains hum, line by line, under All results)' : '')) + ', well clear of the floor around them' : 'Nothing stands clear of the floor besides ' + (thd ? 'the tone and its harmonics' : 'the noise' + (lined ? ' and the mains lines' : ''))}${rows.length ? QA.atInputsOf(page) : ''}</span></div>`
       + (rows.length ? `<div class="table-scroll"><div class="table-head num" style="${grid}">${QA.sortHead('spurs', [['hz', 'Frequency', '', 'Where the peak stands']].concat(cols.map((k) => [k[0].length === 1 ? k[0] : '', k[1], colour(k[0]), (k[0][0] === 'L' ? 'Left' : 'Right') + ': ' + k[3]])).concat([['', 'Type / parameter', '', 'What the peak is likely to be']]), 'big', -1)}</div>${body}</div>` : '');
   }
 
@@ -1136,7 +1136,7 @@
     const tCards = tOpen ? trash.slice().reverse().map((r) => `<div class="fcard trashed"><div class="fopen"><b>${esc(QA.titles[r.meas] || r.meas)}</b><small class="num">${esc(r.id)} · ${esc(day(r.created) + ' ' + time(r.created))}</small><small class="num" style="color: var(--text-2)" title="${esc(QA.keptWords(r.summary || ''))}">${esc(QA.keptWords(r.summary || ''))}</small><small class="num">deleted ${esc(day(r.deletedAt) + ' ' + time(r.deletedAt))}</small></div><div class="fbtns"><span class="grow"></span><button type="button" class="fbtn on" data-act="trash-restore" data-id="${esc(r.id)}">Restore</button></div></div>`) : [];
     const emptyAsk = QA.S.ui.emptyAsk;
     return badge(7, 'top: -8px; left: -8px')
-      + `<div class="film-head"><b style="font-weight: 600">Run history</b>${QA.infoBtn('film', 'About the run history')}<span class="muted num" style="font-size: 12px">${every.length} run${every.length === 1 ? '' : 's'}${all ? ' in this project' : ' of ' + esc(QA.titles[page])}${every.length > runs.length ? ', the newest ' + runs.length + ' shown' : ''}</span><span class="grow"></span>${trash.length ? `<button type="button" class="toggle${tOpen ? ' on' : ''}" data-act="trash-toggle" aria-pressed="${!!tOpen}" title="Runs you deleted: they can come back">Trash (${trash.length})</button>` : ''}<button type="button" class="toggle${all ? ' on' : ''}" data-act="film-all" aria-pressed="${!!all}">All measurements</button></div>`
+      + `<div class="film-head"><h2 class="hd"><b style="font-weight: 600">Run history</b></h2>${QA.infoBtn('film', 'About the run history')}<span class="muted num" style="font-size: 12px">${every.length} run${every.length === 1 ? '' : 's'}${all ? ' in this project' : ' of ' + esc(QA.titles[page])}${every.length > runs.length ? ', the newest ' + runs.length + ' shown' : ''}</span><span class="grow"></span>${trash.length ? `<button type="button" class="toggle${tOpen ? ' on' : ''}" data-act="trash-toggle" aria-pressed="${!!tOpen}" title="Runs you deleted: they can come back">Trash (${trash.length})</button>` : ''}<button type="button" class="toggle${all ? ' on' : ''}" data-act="film-all" aria-pressed="${!!all}">All measurements</button></div>`
       + `<div class="film-row">${cards.length ? cards.join('') : '<span class="muted" style="font-size: 12px">Runs appear here as you make them, and stay with the project.</span>'}${every.length > runs.length ? `<button type="button" class="tool" data-act="film-more" title="Show the ${Math.min(60, every.length - runs.length)} runs before these">Earlier runs (${every.length - runs.length})…</button>` : ''}</div>`
       + (tOpen ? `<div class="film-head" style="margin-top: 12px"><b style="font-weight: 600">Trash</b><span class="muted" style="font-size: 12px">${trash.length} run${trash.length === 1 ? '' : 's'}: restore one to put it back with the others</span><span class="grow"></span><button type="button" class="toggle" data-act="trash-empty" style="${emptyAsk ? 'color: var(--danger); border-color: var(--danger)' : ''}" title="Delete these for good">${emptyAsk ? 'Delete ' + trash.length + ' for good?' : 'Empty the trash'}</button></div><div class="film-row">${tCards.join('')}</div>` : '');
   }
@@ -1159,7 +1159,7 @@
       if (st.analyzer.connected && cal) {
         const rows = cal.inputs.map((r) => ['In ' + (r.rangeDbv ? '+' + r.rangeDbv : '0') + ' dBV', sg(r.L, 3) + ' / ' + sg(r.R, 3)])
           .concat(cal.outputs.map((r) => ['Out ' + sg(r.rangeDbv, 0) + ' dBV', sg(r.L, 3) + ' / ' + sg(r.R, 3)]));
-        parts.push(`<section class="card"><div class="card-head"><b>Calibration, read from the analyzer</b><span class="muted" style="font-size: 12px">Corrections in dB, left / right, as stored by QuantAsylum</span>${QA.infoBtn('cal', 'About the calibration')}</div><div class="kv num kv-cal">${rows.map((r) => `<div><span class="muted2">${esc(r[0])}</span><span class="nw">${esc(r[1])}</span></div>`).join('')}</div></section>`);
+        parts.push(`<section class="card"><div class="card-head"><h2 class="hd"><b>Calibration, read from the analyzer</b></h2><span class="muted" style="font-size: 12px">Corrections in dB, left / right, as stored by QuantAsylum</span>${QA.infoBtn('cal', 'About the calibration')}</div><div class="kv num kv-cal">${rows.map((r) => `<div><span class="muted2">${esc(r[0])}</span><span class="nw">${esc(r[1])}</span></div>`).join('')}</div></section>`);
       }
       // Scripts and the API: one section, among the panels above (its address, the projects folder, the version)
       return parts.join('');
@@ -1179,7 +1179,7 @@
           : e.kind === 'analyzer' ? t0.replace(/ \(the DAC['’]s capture rate, \d+(?:\.\d+)*\)\.$/, ' (the capture rate a DAC run needs).') : t0;
         return e.kind === 'error' || /\b(fail|refus|could ?n[o’']t|stopp|clipp)/i.test(t) ? esc(t) : QA.oneLine('log:' + (QA.S.server.project || {}).path + ':' + e.at + ':' + t.slice(0, 24), t, 90);
       };
-      return `<section class="card"><div class="card-head"><b>What happened</b><span class="muted" style="font-size: 12px">The project’s log: connections, hookup confirmations, runs, errors</span></div><div class="table-scroll">${log.length ? log.map((e, i) => `<div class="table-row num" style="grid-template-columns: 70px 90px minmax(0, 1fr)"><span class="muted">${esc(time(e.at))}</span><span class="muted2">${esc(e.kind)}</span><span style="color: ${e.kind === 'error' ? 'var(--danger)' : 'var(--text)'}">${logLine(e, i)}</span></div>`).join('') : '<div class="table-row muted">Nothing yet.</div>'}</div></section>`;
+      return `<section class="card"><div class="card-head"><h2 class="hd"><b>What happened</b></h2><span class="muted" style="font-size: 12px">The project’s log: connections, hookup confirmations, runs, errors</span></div><div class="table-scroll">${log.length ? log.map((e, i) => `<div class="table-row num" style="grid-template-columns: 70px 90px minmax(0, 1fr)"><span class="muted">${esc(time(e.at))}</span><span class="muted2">${esc(e.kind)}</span><span style="color: ${e.kind === 'error' ? 'var(--danger)' : 'var(--text)'}">${logLine(e, i)}</span></div>`).join('') : '<div class="table-row muted">Nothing yet.</div>'}</div></section>`;
     }
     return '';
   }
@@ -1619,7 +1619,7 @@
       + (pick ? `<p class="muted wpath num">${esc(pick.path)}</p>` : '') : '<p class="muted">None yet.</p>';
     return `<section class="card welcome">`
       + `<div class="welcome-brand"><svg width="44" height="44" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" style="fill: var(--accent)"></rect><path d="M5 18h2.4l1.8-7.5 2.4 11.5 2.6-16 2.4 14 2-5.5h4.4" class="ico" style="stroke: #FFF; stroke-width: 1.8"></path></svg><div><div class="wb-name">${QA.tname}</div><div class="muted">Audio analyzer for the QuantAsylum QA403, on the Mac</div></div></div>`
-      + `<div class="card-head"><b>Projects</b>${QA.infoBtn('project', 'About projects')}<span class="muted" style="font-size: 12px">A project keeps everything about one device: its settings, runs, reports and log</span></div>`
+      + `<div class="card-head"><h2 class="hd"><b>Projects</b></h2>${QA.infoBtn('project', 'About projects')}<span class="muted" style="font-size: 12px">A project keeps everything about one device: its settings, runs, reports and log</span></div>`
       + `<div class="welcome-grid"><div class="wcol"><h3>Start a new project</h3>`
       + `<label class="wfield"><span>Name</span><div class="field"><input type="text" id="wName" data-ui="wName" value="${esc(ui.wName || '')}" placeholder="for example, Line stage, unit 1" autocomplete="off" spellcheck="false"></div></label>`
       + `<div class="wfield"><span>Location</span><span class="num wpath">${esc(where)}/${esc((ui.wName || 'Project name').trim() || 'Project name')}.qa403</span></div>`
@@ -1653,7 +1653,7 @@
     for (let i = 0; i < n; i++) list.push({ i, L: L[i], R: Rr[i], hz: (L[i] || Rr[i]).hz, readHz: (L[i] || Rr[i]).readHz, between: ((L[i] && L[i].between) || (Rr[i] && Rr[i].between)) });
     const body = QA.sortRows(list, 'marks', (o, k) => (k === 'i' ? o.i : k === 'hz' ? o.hz : o[k[0]] ? o[k[0]][k.slice(1)] : null), 'i', 1)
       .map((o) => `<div class="table-row num" style="${grid}"><span>${QA.keepUnits(esc(QA.hzShort(o.hz) + (o.readHz ? ', read at ' + QA.hzShort(o.readHz) : '') + (o.between ? ', not read: the nearest points, ' + QA.hzShort(o.between[0]) + ' and ' + QA.hzShort(o.between[1]) + ', are too far apart' : '')))}</span>${cell(o.L, 'L', cl)}${cell(o.R, 'R', cr)}</div>`).join('');
-    return `<div class="card-head"><b>At your frequencies</b>${QA.infoBtn('fr_marks', 'About reading at chosen frequencies')}<span class="muted num" style="font-size: 12px">${QA.riaaCurve(res) ? esc('against ' + QA.riaaCurve(res) + ', relative to ' + QA.hzShort(res.refHz || 1000)) : esc('against the gain at ' + QA.hzShort(res.refHz || 1000))}, and the gain ${res.reference === 'Right input' ? 'itself (L: L over R)' : 'against the generator'} · phase ${QA.riaaCurve(res) ? 'against the curve, ' : ''}with the analyzer’s delay removed</span></div>`
+    return `<div class="card-head"><h2 class="hd"><b>At your frequencies</b></h2>${QA.infoBtn('fr_marks', 'About reading at chosen frequencies')}<span class="muted num" style="font-size: 12px">${QA.riaaCurve(res) ? esc('against ' + QA.riaaCurve(res) + ', relative to ' + QA.hzShort(res.refHz || 1000)) : esc('against the gain at ' + QA.hzShort(res.refHz || 1000))}, and the gain ${res.reference === 'Right input' ? 'itself (L: L over R)' : 'against the generator'} · phase ${QA.riaaCurve(res) ? 'against the curve, ' : ''}with the analyzer’s delay removed</span></div>`
       + `<div class="table-scroll"><div class="table-head num" style="${grid}">${QA.sortHead('marks', [['hz', 'Frequency', '', 'Where the response is read'], ['Lgain', 'L relative', cl, 'Left: gain against the reference frequency'], ['Labs', 'L gain', cl, 'Left: output over input'], ['Lphase', 'L phase (°)', cl, 'Left: the phase read at this step'], ['Rgain', 'R relative', cr, 'Right: gain against the reference frequency'], ['Rabs', 'R gain', cr, 'Right: output over input'], ['Rphase', 'R phase (°)', cr, 'Right: the phase read at this step']], 'i', 1)}</div>${body}</div>`;
   }
 
@@ -2113,7 +2113,7 @@
     const report = !running && kept ? `<button type="button" class="small-btn" data-act="recipe-report" data-run="${esc(kept.id)}"${se ? ` data-series="${esc(se.jid)}"` : ''} title="${se ? 'A PDF of this round, or of the whole series' : 'A PDF of this sequence run'}: its steps’ runs, grouped under it">Report this run…</button>` : '';
     const notes = [];
     [job && (job.recipe.note || job.error), now.job && now.job !== job && (now.job.recipe.note || now.job.error), kept && kept.note].forEach((n) => { if (n && notes.indexOf(n) < 0) notes.push(n); });
-    return `<section class="card recipe-run" id="recipeRun"><div class="card-head"><b>${esc(name)}</b>${headTag}<span class="muted num rr-head">${esc(head)}</span><span class="grow"></span>${running ? '<button type="button" class="small-btn" data-act="stop">Stop the sequence</button>' : report}</div>`
+    return `<section class="card recipe-run" id="recipeRun"><div class="card-head"><h2 class="hd"><b>${esc(name)}</b></h2>${headTag}<span class="muted num rr-head">${esc(head)}</span><span class="grow"></span>${running ? '<button type="button" class="small-btn" data-act="stop">Stop the sequence</button>' : report}</div>`
       + roundsRow
       + `<div class="table-head rr"><span class="rr-n"></span><span class="rr-name">Step</span><span class="rr-meas">Measurement</span><span class="rr-load">Load</span><span class="rr-res">Result</span><span class="rr-out">Outcome</span></div>${rows}`
       + notes.map((n) => `<div class="hint warn" style="padding: 8px 12px">${esc(n)}</div>`).join('') + `</section>`;
@@ -2187,7 +2187,7 @@
     const group = (title, list) => (list.length ? `<h3 class="rc-group">${esc(title)}</h3><div class="recipe-grid">${list.map(card).join('')}</div>` : '');
     const bad = st.recipeUnreadable || [];
     const unread = bad.length ? `<p class="hint warn rc-unread">Not read from the sequence folder: ${bad.map((x) => esc(x.file) + ' (' + esc(x.error) + ')').join('; ')}. ${QA.infoBtn('recipe_folder', 'About the sequence folder')}</p>` : '';
-    return runCard + `<section class="card"><div class="card-head"><b>Test sequences</b>${QA.infoBtn('recipes', 'About sequences')}<span class="muted" style="font-size: 12px">A kind of device, measured whole: steps run in order as one job</span><span class="grow"></span>`
+    return runCard + `<section class="card"><div class="card-head"><h2 class="hd"><b>Test sequences</b></h2>${QA.infoBtn('recipes', 'About sequences')}<span class="muted" style="font-size: 12px">A kind of device, measured whole: steps run in order as one job</span><span class="grow"></span>`
       + `<button type="button" class="tool" data-act="creator-open" title="A sequence of your own, in the sequence editor: every setting starts at the app’s defaults">New sequence…</button>`
       + `<button type="button" class="tool" data-act="recipe-import" title="A sequence file (.json): checked, then saved as yours">Import a sequence…</button>`
       + (st.recipeFolder ? `<button type="button" class="tool" data-act="recipe-folder" title="${esc(st.recipeFolder)}">Show the folder</button>` : '') + `</div>`
@@ -2226,7 +2226,7 @@
   };
   QA.charCard = (where) => {
     const C = QA.S.char;
-    const head = `<div class="card-head"><b>Analyzer characterisation</b>${QA.infoBtn('characterise', 'About the analyzer’s own figures')}<span class="muted" style="font-size: 12px">Kept for the unit, not for a project: what readings are judged against</span></div>`;
+    const head = `<div class="card-head"><h2 class="hd"><b>Analyzer characterisation</b></h2>${QA.infoBtn('characterise', 'About the analyzer’s own figures')}<span class="muted" style="font-size: 12px">Kept for the unit, not for a project: what readings are judged against</span></div>`;
     if (!C) return `<section class="card char-card">${head}<p class="muted char-pad">Reading what is kept…</p></section>`;
     const others = (C.others || []).length ? `<details class="char-others"><summary>${C.others.length} other analyzer${C.others.length === 1 ? '' : 's'} with figures kept</summary>${C.others.map((o) => `<div class="char-other"><b>${esc(o.label)}</b>${(o.wirings || []).filter((w) => w.state !== 'notBuilt').map((w) => charLine(w, true)).join('')}<div class="char-line"><div class="grow muted">Analogue readings (the baseline): ${esc((o.baseline || {}).words || 'not kept.')}</div></div></div>`).join('')}</details>` : '';
     if (!C.connected) return `<section class="card char-card">${head}<div class="char-pad">${QA.charEnding()}<p class="muted">${esc(C.words || 'No analyzer is connected.')}</p>${others}</div></section>`;
@@ -2323,7 +2323,7 @@
     const cl = 'color: var(--trace-l)', cr = 'color: var(--trace-r-text)';
     const rates = ro.rates || [];
     const ng = 'grid-template-columns: minmax(64px, 0.8fr) ' + rates.map(() => 'minmax(58px, 1fr) minmax(58px, 1fr)').join(' ');
-    const noise = `<div class="card-head"><b>Each input range’s own noise</b><span class="muted num" style="font-size: 12px">dBV, 20 Hz to 20 kHz, inputs shorted</span></div>`
+    const noise = `<div class="card-head"><h2 class="hd"><b>Each input range’s own noise</b></h2><span class="muted num" style="font-size: 12px">dBV, 20 Hz to 20 kHz, inputs shorted</span></div>`
       + `<div class="table-scroll"><div class="table-head num" style="${ng}"><span>Range</span>${rates.map((r) => `<span style="${cl}">L, ${r / 1000} kHz</span><span style="${cr}">R, ${r / 1000} kHz</span>`).join('')}</div>`
       + (ro.noise || []).map((n) => `<div class="table-row num" style="${ng}"><span>${esc(rng(n.range))}</span>${rates.map((r) => { const x = n.byRate[String(r)] || {}; return `<span style="${cl}">${dbv(x.L)}</span><span style="${cr}">${dbv(x.R)}</span>`; }).join('')}</div>`).join('') + `</div>`;
     const rg = 'grid-template-columns: minmax(64px, 0.7fr) minmax(60px, 0.8fr) minmax(60px, 0.8fr) minmax(104px, 1fr) minmax(56px, 0.7fr) minmax(56px, 0.7fr) minmax(150px, 1.4fr)';

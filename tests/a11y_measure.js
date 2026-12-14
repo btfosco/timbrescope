@@ -116,6 +116,7 @@ window.A11Y = (() => {
     rec(document.body);
     return out;
   };
+  A.seenOrder = (els) => seenOrder(els);
   const lisLength = (xs) => { const t = []; xs.forEach((x) => { let lo = 0, hi = t.length; while (lo < hi) { const m = (lo + hi) >> 1; if (t[m] < x) lo = m + 1; else hi = m; } t[lo] = x; }); return t.length; };
   const sig = (el) => {
     if (!el) return '';
@@ -196,7 +197,9 @@ window.A11Y = (() => {
       if (!nameOf(n)) out.tables.push('no name: ' + where(n));
     });
     // 5. the outline: one h1, no level skipped; each landmark once and named
-    const hs = live.filter((n) => n.r === 'heading' && (() => { const e = elOf(n); return !e || shown(e); })());
+    // (in the document's order: the tree's own list is not)
+    const docOrder = (a, b) => { const x = elOf(a), y = elOf(b); return !x || !y || x === y ? 0 : (x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1); };
+    const hs = live.filter((n) => n.r === 'heading' && (() => { const e = elOf(n); return !e || shown(e); })()).sort(docOrder);
     const h1 = hs.filter((n) => +n.pr.level === 1).length;
     if (h1 !== 1) out.headings.push(h1 + ' headings of level 1');
     let prev = 0;
@@ -210,7 +213,7 @@ window.A11Y = (() => {
     });
     ['banner', 'navigation', 'main', 'contentinfo'].forEach((r) => { if (QA.S.server && QA.S.server.project && !lm.some((n) => n.r === r)) out.landmarks.push('none: ' + r); });
     const navEl = $('#nav');
-    if (navEl && shown(navEl) && !navEl.querySelector('[aria-current]')) out.landmarks.push('the page on show not marked in the list of pages');
+    if (navEl && shown(navEl) && !navEl.querySelector('[aria-current]:not([aria-current="false"])')) out.landmarks.push('the page on show not marked in the list of pages');
     // 6. what can be pressed but not reached; stops that do nothing
     const stopEls = T.map((t) => t.el).filter((e) => e && e.isConnected);
     const stopSet = new Set(stopEls);
@@ -229,10 +232,14 @@ window.A11Y = (() => {
       if (INTERACTIVE.indexOf(role) >= 0 && n && !n.pr.disabled) return;
       if (scrolls && n && nameOf(n)) return;
       // (a word or a mark whose hover line the keyboard shows: a stop where it is said, its name and the line)
-      if (e.hasAttribute('data-tip') && n && nameOf(n) && n.d) return;
+      // (a word the page shows, reached for its line: said by its own words where the tree gives it no name)
+      if (e.hasAttribute('data-tip') && n && (nameOf(n) || (n.r === 'generic' && txt(e))) && n.d) return;
       out.deadstops.push(regionOf(e) + ': ' + (role || 'no role') + (n && n.pr.disabled ? ' (disabled)' : '') + ' ' + describe(e));
     });
-    // 7. the keyboard's order against the page's
+    // 7. the keyboard's order against the page's (read with nothing focused, the page at its top: a skip link shown only
+    // with the focus, a column that sticks, each where the page puts it)
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    if ($('#main')) $('#main').scrollTop = 0;
     const seenStops = seenOrder(stopEls);
     const rank = new Map(); seenStops.forEach((e, i) => rank.set(e, i));
     const ranks = stopEls.map((e) => rank.get(e)).filter((x) => x !== undefined);
