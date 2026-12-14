@@ -3,6 +3,55 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.26.0, 14 December 2026: the last results and four names take the owner's names (part 4)
+
+**What changed.** Part 4 of the names (`docs/terminology.md`, decided by the owner on 13 December): the results and
+words found while part 2 was built, and four names left from part 1. Nothing is measured, judged or stored
+differently.
+
+- One thing, one name: the DAC pages say **the maximum output level** where they said "the full-level output", as its
+  card already did; the two results named after it are **Mains hum re maximum output level** and **Out-of-band noise
+  re maximum output level**.
+- A DSD run's levels are **Maximum input level (DSD)** and **Maximum output level (DSD)** (were "Highest usable
+  level" and "Output at the highest usable level"), and the DAC check's row **Maximum input level (DSD), for later
+  runs**.
+- A converter's stepped frequency sweep shows **Frequency response flatness**, as the analogue page does, with the
+  frequency it was read against under the figure: "re 997 Hz" on PCM, a DSD run's own 1 kHz tone (was "Response,
+  largest departure from 997 Hz"), a run kept by an earlier version too; where a channel has no reading, the card
+  says why instead.
+- **Noise spectral density** at a spot frequency (was "Noise density"), on Noise & hum, the Signal generator and
+  Level & distortion.
+- Data logging's ten statistics are the **RMS level**'s: RMS level, mean · first · last · lowest · highest ·
+  standard deviation · first to last · lowest to highest · highest less lowest · largest jump (the readings' row
+  "Level, span" is RMS level, highest less lowest, as its card).
+- IMD's **Level (equivalent sine)** (was "Level, peak as a sine"); Square & triangle response's **Peak-to-peak
+  level**; Frequency response's **Lower ±1 dB point** and **Upper ±1 dB point** (were "±1 dB, low end" and "high
+  end"); a converter's repeat card **Repeatability**; Maximum output's **Maximum output re rated output**.
+- The explanations under a card's (i): the Signal generator's distortion card is **THD, THD+N and SNR**, Frequency
+  response's flatness card **Frequency response flatness**, each as its card is named.
+- Where your limit cannot judge a figure, the window says **Not judged** (was "Not graded"), and so do its words:
+  "Pass on R, L not judged", "so L is not judged", a sweep's "1 point left out, not judged". A step you set not to be
+  graded still says Limit checking disabled.
+- A job of several measurements that only a script can start is a **batch**: "Batch started", "Batch 1 of 3", "one
+  of a batch" (a test sequence keeps its name).
+- The sheet where you make or change a sequence is the **Sequence editor**.
+- A sweep's notice "Harmonics outside the band" names the setting **Measurement bandwidth**.
+
+A run saved by an earlier version is shown under the new names; a limit you set on a renamed row keeps judging it.
+Nothing it stored is rewritten: words an earlier run kept ("not graded") stay as it kept them. Labels you typed for
+Data logging's readings by hand are never renamed, and no word you typed or named ("Tap L2", "sweep re L2.wav") is
+read out as the maximum output level.
+
+**How far readings move.** Not at all. A new run keeps today's words where it keeps the program's words: "not judged"
+in its verdict and summary, and a DSD run's notes say the maximum output level and the maximum input level (DSD).
+
+**What programs read now.** No key, id, path, setting or stored value changes, and the CSV's readings at full
+precision keep each row's key. Text that changed: the names of the results above in `present`, the row names of
+`GET /results/{m}/readings`, the CSV and runs side by side ("RMS level, first", "Peak-to-peak level", "Lower ±1 dB
+point", "Noise spectral density at 1 kHz, tone on"), the words "not judged", the log's "Batch started", a run's "one
+of a batch". A limit rule under a row's earlier name is read as today's row. `docs/api.md` ("Since 0.26.0") lists
+them.
+
 ## Version 0.25.0, 14 December 2026: settings, panels and choices take the industry's names (part 3)
 
 **What changed.** Part 3 of the names (`docs/terminology.md`, decided by the owner on 13 December): 160 settings,

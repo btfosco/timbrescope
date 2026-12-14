@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 14 December 2026, at version 0.25.0.
+Last updated: 14 December 2026, at version 0.26.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -17,8 +17,8 @@ Last updated: 14 December 2026, at version 0.25.0.
    on 11 December (under item 4 below) the window's three changes (0.21.0), and the first part of the program's
    terminology brought to the industry's (decided 12 December: `docs/terminology.md`; 0.23.0: settings, pages
    and states; 0.24.0: results, checks, graphs and views; 0.25.0: the settings, choices and panels the first
-   audit missed, as the owner named them on 13 December); next its fourth part (the twelve results and four names
-   of 13 December not yet built), then the analysis and limits changes of 11 December, then a screen-reader pass.
+   audit missed, as the owner named them on 13 December; 0.26.0: the twelve results and four names of
+   13 December); next the analysis and limits changes of 11 December, then a screen-reader pass.
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. **Released in 0.22.0**, on the simulated analyzer only: its
    first bench run is the owner's. With it, the parts too weak to time themselves (Noise modulation's low levels
@@ -117,6 +117,9 @@ and feedback are queued in issue #6.
 - [x] 0.25.0 160 settings, choices, panels and column heads take the industry's names; the DAC's filter, mode and
       firmware are three fields; Computer earthing has four choices; what is typed of the DAC is words everywhere,
       never judged, differenced or counted; a renamed panel keeps its fold
+- [x] 0.26.0 the twelve results and four names of 13 December: the maximum output level, Frequency response
+      flatness with the frequency it was read against, Noise spectral density, Data logging's ten RMS level
+      statistics, Not judged, Batch, Sequence editor; words a person typed are never read out as a level's name
 
 ## 1. The plan of record (issue #5), in order
 
