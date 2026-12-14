@@ -940,9 +940,17 @@
     const otherRule = !sameRule && (ownPass0 === true || ownPass0 === false) ? (((r || {}).present || {}).grade || {}).rule || v.metric : '';
     // (the limit with every digit its field takes, down to 0.0001: 0.04 % never shown as 0.0 %)
     const limDp = (v, dp) => { for (let d = dp; d < 4; d++) if (Math.abs(+v - +(+v).toFixed(d)) < 1e-9) return d; return 4; };
+    // where the limit differs from the default its project's kind of device gives it (its Test sequence's figure, or
+    // the program's own in Manual mode: the state's limitDefaults, worked out by the app), that default, and the panels'
+    // Defaults control to put it back (one step for Undo)
+    const ld = st.limitDefaults || null, dv = ld && ld.values ? ld.values[page] : undefined;
+    const ownDefault = !ownLabel || dv === undefined || dv === null || Math.abs(+st.settings.limits[page] - +dv) < 1e-9 ? ''
+      : `<div class="hrow own-limit-default"><span class="muted" style="font-size: 12px">Default for ${esc(ld.name)}: ${esc(m(dv, limDp(dv, page === 'fr' ? 3 : 1)))} ${ownUnit}</span>`
+        + `<button type="button" class="panel-defaults" data-act="panel-defaults" data-keys="limits.${page}" data-title="${esc(ownLabel)}" title="Put this limit back to ${esc(ld.name)}’s default (Undo brings it back)">Defaults</button></div>`;
     const own = !ownLabel ? '' : `<div class="hrow own-limit"><b style="font-weight: 600">This page’s limit</b>${QA.infoBtn('limits', 'About limits')}<span class="muted">${esc(ownLabel)}</span><input class="limit-input num" data-set="limits.${page}" value="${esc(m(st.settings.limits[page], limDp(st.settings.limits[page], page === 'fr' ? 3 : 1)))}" aria-label="${esc(QA.titles[page])} limit"><span class="muted">${ownUnit}</span>`
       + (ownPass === true || ownPass === false ? `<span class="verdict ${ownPass ? 'pass' : 'fail'}">${esc(ownWord(ownPass))}</span>` : '') + `${r && r.results && ['fr', 'tvf', 'tvl', 'pop'].indexOf(page) >= 0 ? '<span class="muted" style="font-size: 12px">or drag its handle on the graph</span>' : ''}</div>`
       + (ownSpan ? `<div class="hrow own-limit-span"><span class="muted" style="font-size: 12px">${esc(ownSpan)}</span></div>` : '')
+      + ownDefault
       + (otherRule ? `<div class="hrow own-limit-other"><span class="muted" style="font-size: 12px">This run was graded by another rule: ${esc(otherRule)}: <span class="verdict ${ownPass0 ? 'pass' : 'fail'}">${ownPass0 ? 'PASS' : 'FAIL'}</span>. Recalculate grades it by this one.</span></div>` : '');
     return own + `<div class="card-head"><b>Limits on other readings</b>${QA.infoBtn('more_limits', 'About limits on other readings')}<span class="muted" style="font-size: 12px">${mine ? 'Beside the page’s own limit. Pass or Fail answers for all of them.' : 'None yet: any reading of this page can have a least, a most, or both.'}</span><span class="grow"></span><button type="button" class="tool" data-act="rule-add" ${names.length ? '' : 'disabled title="Run the page first: the readings to choose from come from a run"'}>Add a limit</button></div>`
       + (mine ? `<div class="table-scroll"><div class="table-head" style="${grid}"><span>Result</span><span>Channels</span><span>At least</span><span>At most</span><span>Margin</span><span>This run</span><span></span></div>${rows}</div>` : '') + cv;

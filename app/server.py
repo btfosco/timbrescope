@@ -350,6 +350,14 @@ class Handler(BaseHTTPRequestHandler):
     def get_calibration(self):
         self._json(200, self.ctl.calibration())
 
+    def _defaults_now(self) -> dict:
+        """{"limits.thd": {"default": -46.0, "sequence": "Line stage, valve"}, ...}: the project's own limits whose
+        default its Test sequence gives otherwise than the schema (Controller.limit_defaults)."""
+        with self.ctl.lock:
+            d = self.ctl.limit_defaults()
+        return {f"limits.{k}": {"default": v, "sequence": d["name"]} for k, v in d["values"].items()
+                if v != ST.SCHEMA["limits"][k].default}
+
     @route("GET", r"/api/v1/schema", "Every setting: type, values, default, unit, label, help topic, kind.")
     def get_schema(self):
         from .engine import ISO_POINTS
@@ -365,6 +373,9 @@ class Handler(BaseHTTPRequestHandler):
                          # where Noise & hum's limit metric is the SNR)
                          "labelsNow": {f"{g}.{k}": dict(zip(("label", "unit"), ST.label_now(g, k, self.ctl.settings)))
                                        for g, k in (("limits", "noise"),) if ST.label_now(g, k, self.ctl.settings)[0] != ST.SCHEMA[g][k].label},
+                         # (the project's own limits' defaults where its Test sequence gives one other than the schema's
+                         # `default`, which stays the program's own: 0.27.0)
+                         "defaultsNow": self._defaults_now(),
                          "groups": ST.schema_public()})
 
     @route("GET", r"/api/v1/windows", "What each window costs at a transform length: ?n= (points, " + f"{WINDOW_N_LEAST:,} to {WINDOW_N_MOST:,}"

@@ -1814,8 +1814,10 @@ class Controller:
             if g in ("session", "analyzer"):
                 raise ApiError(400, "bad_request", f"{item}: the project's and the analyzer's own details have no defaults to go back to.")
             with self.lock:
-                if self.settings[g].get(k) != ST.SCHEMA[g][k].default:
-                    patch.setdefault(g, {})[k] = ST.SCHEMA[g][k].default
+                # (a limit's: the project's kind's, limit_defaults; any other: a new project's)
+                d = self.limit_defaults()["values"].get(k, ST.SCHEMA[g][k].default) if g == "limits" else ST.SCHEMA[g][k].default
+                if self.settings[g].get(k) != d:
+                    patch.setdefault(g, {})[k] = d
         if not patch:
             return {"settings": self.get_settings(), "changes": self.all_changes(), "changed": 0}
         return dict(self.patch_settings(patch), changed=sum(len(v) for v in patch.values()))
@@ -1837,6 +1839,11 @@ class Controller:
                 unit = self._unit_for_kind(new["session"], self.settings["session"], patch.get("session") if isinstance(patch, dict) else None)
                 if unit:
                     new = ST.validate_patch(new, {"session": {"ratedUnit": unit}})
+                if self._setting_for is None and new["session"].get("kind") != self.settings["session"].get("kind"):
+                    # the limits at the previous kind's defaults follow it to the new kind's (one step for Undo with it)
+                    follow = self._limits_follow(self.settings, new, patch.get("limits") if isinstance(patch, dict) else None)
+                    if follow:
+                        new = ST.validate_patch(new, {"limits": follow})
             except ST.SettingsError as e:
                 raise ApiError(400, "invalid_setting", str(e), group=e.group, key=e.key)
             old = self.settings
@@ -3573,6 +3580,47 @@ class Controller:
         """Whether "What it is" (session.kind) may be set to this: empty, a recipe's id present now, or what the project
         already holds (a recipe of the user's that isn't in the folder here is kept)."""
         return kind == "" or (holds is not None and kind == holds) or (isinstance(kind, str) and kind in self._recipe_ids())
+
+    def limit_defaults(self, settings: Optional[dict] = None) -> dict:
+        """The defaults of the project's own limits by its kind of device (the owner's decision of 11 December 2026):
+        {kind, name, values {limits key: default}, fromSequence [keys]}: the figure its Test sequence (`session.kind`)
+        gives the first step of each measurement that carries one (RC.limit_defaults), Noise & hum's only while the
+        project grades by the metric that step grades by; the schema's own default for every other key, in Manual mode
+        (`name` "Manual mode"), for a sequence not here or one with no figure. `settings`: whose (the settings in force
+        where None). The schema's `default` stays the program's own."""
+        s = settings if settings is not None else self.settings
+        kind = str((s.get("session") or {}).get("kind") or "")
+        values = {k: f.default for k, f in ST.SCHEMA["limits"].items() if k != "on"}
+        name, given = "Manual mode", []
+        if kind:
+            name = kind
+            try:
+                rec = self._stored_recipe(kind)
+            except ApiError:                           # (a sequence of the user's not in the folder here: today's)
+                rec = None
+            if rec is not None:
+                name = str(rec.get("name") or kind)
+                grade = (s.get("noise") or {}).get("grade")
+                for k, x in RC.limit_defaults(rec).items():
+                    if k == "noise" and x["grade"] != grade:
+                        continue                       # (a figure of the other metric: not this project's default)
+                    values[k] = x["value"]
+                    given.append(k)
+        return {"kind": kind, "name": name, "values": values, "fromSequence": given}
+
+    def _limits_follow(self, was: dict, now: dict, sent: Optional[dict] = None) -> Dict[str, float]:
+        """The limits that move with a change of the kind of device (`was` to `now`, settings): each that stands at the
+        previous kind's default, in `was` and `now` alike, goes to the new kind's; one set otherwise, or sent with the
+        change (`sent`, the patch's limits), stays."""
+        sent = sent if isinstance(sent, dict) else {}
+        a, b = self.limit_defaults(was)["values"], self.limit_defaults(now)["values"]
+        out = {}
+        for k, v in a.items():
+            if k in sent or b.get(k) == v:
+                continue
+            if (was.get("limits") or {}).get(k) == v and (now.get("limits") or {}).get(k) == v:
+                out[k] = b[k]
+        return out
 
     def _check_kind(self, kind: Any, holds: Optional[str]) -> None:
         if not self._kind_ok(kind, holds):
@@ -13234,6 +13282,11 @@ class Controller:
                 unit = self._unit_for_kind(settings["session"], None, fields)     # the rating's unit follows the kind
                 if unit:
                     settings = ST.validate_patch(settings, {"session": {"ratedUnit": unit}})
+                # a new project of a kind starts with that kind's limits: those carried over at the defaults of the
+                # project's before (its kind's) take the new kind's; one set otherwise carries over, as before
+                follow = self._limits_follow(self.settings, settings)
+                if follow:
+                    settings = ST.validate_patch(settings, {"limits": follow})
             except ST.SettingsError as e:
                 raise ApiError(400, "invalid_setting", str(e))
             try:
@@ -13371,6 +13424,7 @@ class Controller:
                     "recipeEvery": self._kept_every_listed(recipes) if self.session else {},
                     "recipeSet": self.recipe_set_info(),
                     "baseline": BL.summary(self.baseline()["baseline"]), "parts": self.store.parts(), "history": self.undo_info(),
+                    "limitDefaults": self.limit_defaults(),
                     "prefs": self.store.prefs(), "stamps": dict(self._stamps), "analysisMode": {m: self._mode_of(m, self.current.get(m)) for m in PR.PAGES}, "analysing": self.analysing,
                     # what is being read of a run's recording, off the window's path (app.reads), and for what
                     "reading": self._reads.public(), "readsLanded": dict(self._reads_landed), "windowAsk": self.window_ask,

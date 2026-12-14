@@ -1077,6 +1077,32 @@ def _named(label: str, what: str) -> str:
     return f"“{label}” ({what})" if label else what
 
 
+def limit_defaults(recipe: Optional[dict]) -> Dict[str, dict]:
+    """What a sequence gives a project's own limits as their defaults (the owner's decision of 11 December 2026: limits
+    stay off by default, and their defaults follow the project's kind of device, its Test sequence): {limits key: {value,
+    step, grade}}, from the first step of each measurement whose limit is a number (a step with none, or set not to be
+    graded, gives none, and the next step of that measurement is looked at); a figure its limit cannot hold is none.
+    Noise & hum's figure is one of the metric its step grades by (`grade`: the step's own Noise limit metric, else
+    "Level", as the step sets it where it carries a limit, step_patch): it is the default only while the project grades
+    by that metric. Every other measurement's `grade` is None."""
+    out: Dict[str, dict] = {}
+    for i, st in enumerate((recipe or {}).get("steps") or []):
+        m = st.get("meas") if isinstance(st, dict) else None
+        lim = st.get("limit") if isinstance(st, dict) else None
+        if m == "on" or m not in ST.SCHEMA["limits"] or m in out or isinstance(lim, bool) or not isinstance(lim, (int, float)):
+            continue
+        try:
+            value = ST.check_value("limits", m, float(lim))
+        except (ST.SettingsError, TypeError, ValueError, OverflowError):
+            continue
+        grade = None
+        if m == "noise":
+            own = (st.get("settings") or {}).get("noise")
+            grade = own.get("grade") if isinstance(own, dict) and isinstance(own.get("grade"), str) else "Level"
+        out[m] = {"value": value, "step": i, "grade": grade}
+    return out
+
+
 def defaults_patch(meas: str) -> Dict[str, dict]:
     """What a step whose base is "defaults" puts back first: every run and analysis setting of its measurement's group
     at the app's default (its view settings are left as they are), but the Generator's file: chosen on this computer,
