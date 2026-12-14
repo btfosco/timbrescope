@@ -4329,3 +4329,32 @@ def test_the_limits_editor_reads_each_legacy_rule_as_the_grading_does(app):
     res = c.results("thd")
     kept = dict(res["verdict"], more=[dict(x, reading=old) for x, old in zip(res["verdict"]["more"], ("Level", "Channel match, R−L"))])
     assert [x["reading"] for x in LMT.verdict_now("thd", kept, res["results"])["more"]] == ["RMS level", "Gain matching, R−L"]
+
+
+def test_the_limits_editor_writes_back_a_rule_nobody_touched_as_it_was_kept(app):
+    """0.26.0 left this: changing one limit on a reading wrote every kept rule back under today's name of its row. A rule
+    the person did not touch is sent exactly as kept; only a rule whose reading the person chooses anew takes today's
+    name (0.27.0). The editor still shows and matches every rule by today's name."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(limits={"on": True})
+    kept = [{"meas": "thd", "reading": "Level", "channel": "LR", "min": -500.0, "max": None, "margin": 0.0},
+            {"meas": "thd", "reading": "Channel match, R−L", "channel": "LR", "min": None, "max": 500.0, "margin": 0.0},
+            {"meas": "noise", "reading": "SNR", "channel": "LR", "min": -500.0, "max": None, "margin": 0.0}]
+    c.set_limit_rules(kept)
+    c.run("thd", wait=True, timeout=300)
+    rows = c.readings("thd")
+    terms = (ROOT / "app" / "ui" / "terms.json").read_text(encoding="utf-8")
+    st = ctl.state()
+    st["view"]["page"] = "thd"
+    ans = window_js_async(tmp, "QA.setTerms(" + terms + "); QA.S.readings.thd = " + json.dumps(rows) + """;
+      var sent = []; QA.api = function (verb, p, b) { sent.push(JSON.parse(JSON.stringify(b.rules))); return Promise.resolve({}); };
+      await QA.actions['rule-del']({ dataset: { i: '2' } });
+      done(sent);""", st, c.schema())
+    assert ans == [kept[:2]], ans                       # (the two thd rules as kept, their earlier names and all)
+    ans = window_js_async(tmp, "QA.setTerms(" + terms + "); QA.S.readings.thd = " + json.dumps(rows) + """;
+      var sent = []; QA.api = function (verb, p, b) { sent.push(JSON.parse(JSON.stringify(b.rules))); return Promise.resolve({}); };
+      __ls.change.forEach(function (f) { f({ target: { dataset: { rule: 'reading', i: '1' }, value: 'Gain matching, R−L' } }); });
+      await Promise.resolve(); await Promise.resolve();
+      done(sent);""", st, c.schema(), pre="var __ls = {}; document.addEventListener = function (k, f) { (__ls[k] = __ls[k] || []).push(f); };")
+    assert ans and ans[-1][0] == kept[0] and ans[-1][1]["reading"] == "Gain matching, R−L" and ans[-1][2] == kept[2], ans
