@@ -175,3 +175,35 @@ def test_a_channel_without_its_reading_keeps_its_own_reason_never_the_reference(
         assert "re 997 Hz" not in json.dumps(f["per"].get(c) or f["per"].get("LR") or {}), f["per"]
     if drop == ("L", "R"):
         assert f["detail"][0][1] == "the reference tone, not read", f["detail"]
+
+
+OWN_L = ["Tap L2", "L2.wav", "sweep re L2.wav", "L1 and L2 (mine)"]
+
+
+@pytest.mark.parametrize("own", OWN_L)
+def test_l1_and_l2_are_read_out_in_the_program_s_words_never_in_a_person_s(own):
+    """The reading-out of AES17's codes ("L2": the maximum output level) leaves a person's own words as typed, on an
+    analogue page (a label typed for a reading by hand) and on a converter's (a run's name and note, a file played), in
+    the program (app.shown.Words) and in the window (present.js, P.plain and P.named), from the same set: the run's own
+    words (present.own_words) carried as its presentation's `typed`."""
+    import test_shown as TS
+    from app import shown as SH
+    r, res = _by_hand()
+    res["hand"]["labels"] = [own] + res["hand"]["labels"][1:]
+    for row in res["hand"].get("rows") or []:
+        if row.get("label") == LABELS[0]:
+            row["label"] = own
+    an = PR.present("trend", {"results": res, "runId": "r0001", "settings": r.get("settings")})
+    d = _load("words_wc_thd.json.gz")
+    dc = PR.present("thd", {"results": d["results"], "runId": "r0002", "settings": d.get("settings"), "name": own, "note": "played " + own})
+    cases = []
+    for page, pres in (("trend", an), ("thd", dc)):
+        assert own in (pres.get("typed") or []), (page, pres.get("typed"))
+        cases.append({"page": page, "pres": pres, "strs": [f"Played {own}; L2 at 1 kHz", own]})
+    got = TS._window(cases)
+    for c, rows in zip(cases, got):
+        w = SH.Words(c["page"], c["pres"])
+        for s, js in zip(c["strs"], rows):
+            for x in [w.plain(s), w.shown(s), js[1], js[3]]:
+                assert own in x, (c["page"], s, x)
+        assert "the maximum output level at 1 kHz" in w.plain(c["strs"][0]) and "the maximum output level at 1 kHz" in rows[0][1]

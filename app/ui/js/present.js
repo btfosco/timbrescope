@@ -139,7 +139,10 @@
     let xs = [].concat(typedOf((st.project || {}).name), typedOf((S.session || {}).device), typedOf((S.session || {}).name),
       ['shows', 'shownFilter', 'shownMode', 'shownFirmware', 'volume', 'shownRate', 'supply', 'computer', 'output', 'control'].reduce((a, k) => a.concat(typedOf(d[k])), []),
       typedOf((sd.device || {}).name), (sd.devices || []).reduce((a, x) => a.concat(typedOf(x.name)), []),
-      (st.runs || []).reduce((a, r) => a.concat(typedOf(r.name), typedOf(r.note), typedOf(r.device)), []));
+      (st.runs || []).reduce((a, r) => a.concat(typedOf(r.name), typedOf(r.note), typedOf(r.device), typedOf((r.recipe || {}).name)), []),
+      // (the project's other fields and the names of what a run plays or reads, as present.own_words takes them)
+      ['model', 'serial', 'tubes', 'operator', 'notes'].reduce((a, k) => a.concat(typedOf((S.session || {})[k])), []),
+      typedOf((S.gen || {}).file), typedOf(d.dsdFile), typedOf(d.profile), typedOf((S.trend || {}).what), typedOf((S.analyzer || {}).demoDevice));
     Object.keys(res).forEach((k) => { const pr = res[k] && res[k].present; if (pr && Array.isArray(pr.typed)) pr.typed.forEach((x) => { xs = xs.concat(typedOf(x)); }); });
     typedKey = key; typedList = xs.filter((x, i, a) => a.indexOf(x) === i).sort((a, b) => b.length - a.length);
     return typedList;

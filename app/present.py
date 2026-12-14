@@ -255,6 +255,11 @@ def typed_words(res: Optional[Dict[str, Any]], got: Optional[Dict[str, Any]] = N
         add(rec.get(k))
     for k in ("name", "note", "device"):
         add((got or {}).get(k))
+    # (and every other word of the run the person typed or named, own_words' sources: a label typed for a reading
+    # taken by hand, a file played, a curve's name, a sequence's, the project's fields: "Tap L2" is never read out as
+    # the maximum output level, nor "sweep re L2.wav")
+    for x in own_words(res, got):
+        add(x)
     return sorted(set(out), key=len, reverse=True)
 
 
