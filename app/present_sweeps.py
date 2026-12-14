@@ -1537,6 +1537,12 @@ def _short_reason(whole: str, st: str) -> str:
 def _dac_cell(r: Dict[str, Any], levels: Any, unverified: bool) -> Dict[str, Any]:
     """A DAC step reading as a card shows it (app.present's, copied); a dash's reason in a few words on the card, its
     whole reason in the figure's Detail."""
+    m = REF_UNREAD.match(str(r.get("reason") or ""))
+    if m and r.get("value") is None:
+        # (a DSD response whose reference tone could not be read: said in words, never the part's code)
+        rest = m.group(1).strip().rstrip(".")
+        tail = re.sub(r"^the tone (?:was )?", "", rest) if rest.startswith("the tone ") else None
+        r = dict(r, reason=f"its reference tone {tail}" if tail else f"its reference tone could not be read ({rest})")
     c = PR._dac_cell(r, levels, unverified)
     why = str(c.get("why") or "")
     st = str(c.get("standing") or "")
@@ -1573,6 +1579,9 @@ def _extreme(cand: List[Tuple[float, dict]], fn, key=lambda v: v) -> Optional[Tu
 def _pick(by: Dict[Tuple[float, Optional[float]], Dict[str, dict]], lv: Optional[float], ch: str, fn) -> Optional[Tuple[float, dict]]:
     """The step reading of one channel that fn picks (max or min of its value), at one level (_extreme's rule)."""
     return _extreme(sorted(((x, rs[ch]) for (x, l), rs in by.items() if l == lv and ch in rs), key=lambda t: t[0]), fn)
+
+
+REF_UNREAD = re.compile(r"^the reference \S+ could not be read: (.+)$", re.S)     # (dac.meas.dsd.s7_response's dash)
 
 
 def response_ref(readings) -> Optional[str]:
@@ -1612,10 +1621,16 @@ def _dac_tvf(res, by, levels, unverified, l1, tests) -> List[Dict[str, Any]]:
         per[c] = cl
     # (Frequency response flatness, as the analogue page names it: its reference frequency, as the run read it, in the
     # line under the figure where every channel has its reading; a channel without one keeps its own reason there)
-    ref = response_ref(r for rs in resp.values() for r in rs.values())
+    every = [r for rs in resp.values() for r in rs.values()]
+    ref = response_ref(every)
+    unread = any(REF_UNREAD.match(str(r.get("reason") or "")) for r in every)
+    if ref is None and not unread and not PR.is_dsd(res):
+        ref = _hz(997.0)          # (a PCM run that says nothing of it, kept by an earlier version: read against its 997 Hz tone)
     read = bool(per) and all(_ok((per.get(c) or {}).get("value")) for c in ("L", "R") if c in per)
-    figs.append(_figure("responseDeparture", "Frequency response flatness", per, True, 1, rows,
-                        detail=[["Against", f"{ref}, the tone every point is read against" if ref else "the reference tone, not read", ""]],
+    # (the Detail's reference: the frequency where the run gives one, "not read" only where the run says so, else no row)
+    against = ([["Against", f"{ref}, the tone every point is read against", ""]] if ref else
+               [["Against", "the reference tone, not read", ""]] if unread else [])
+    figs.append(_figure("responseDeparture", "Frequency response flatness", per, True, 1, rows, detail=against,
                         short=f"re {ref}" if ref and read and rows else ""))
     th = by.get("thdn") or {}
     lvs = sorted({lv for (x, lv) in th if lv is not None}, reverse=True)

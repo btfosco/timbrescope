@@ -141,17 +141,21 @@ def test_the_words_guard_finds_a_one_word_setting_after_and_or_the_in_a_message(
     assert "and Measurement bandwidth." in src and "Widen Measurement bandwidth, at an Analyzer sample rate" in src
 
 
-def _tvf(note=None, drop=()):
+def _tvf(note=None, drop=(), dsd=False, unread=None):
     r = _load("words_wc_tvf.json.gz")
     res = copy.deepcopy(r["results"])
+    if dsd:
+        res["dac"].setdefault("record", {})["format"] = "DSD64"
     for p in res["dac"]["results"]:
         rows = []
         for x in p.get("readings") or []:
             if str(x.get("key", "")).startswith("response:"):
                 if x.get("channel") in drop:
                     continue
-                if note:
-                    x["notes"] = [note if "tone's level" in str(n) else n for n in x.get("notes") or []]
+                if note is not None:
+                    x["notes"] = [note for n in x.get("notes") or [] if "tone's level" in str(n) and note]
+                if unread and x.get("channel") == "R":
+                    x.update(value=None, reason=unread, standing=None)
             rows.append(x)
         p["readings"] = rows
     pres = PR.present("tvf", {"results": res, "runId": "r0001", "settings": r.get("settings"), "appVersion": r.get("appVersion")})
@@ -174,8 +178,28 @@ def test_a_channel_without_its_reading_keeps_its_own_reason_never_the_reference(
     assert "short" not in f and "re 997 Hz" not in json.dumps(f["said"]), (f.get("short"), f["said"])
     for c in drop:
         assert "re 997 Hz" not in json.dumps(f["per"].get(c) or f["per"].get("LR") or {}), f["per"]
-    if drop == ("L", "R"):
-        assert f["detail"][0][1] == "the reference tone, not read", f["detail"]
+    if drop == ("L", "R"):                             # (a PCM run with nothing read: still its 997 Hz tone, no line)
+        assert f["detail"][0][1].startswith("997 Hz,"), f["detail"]
+
+
+@pytest.mark.parametrize("dsd,want", [(False, "re 997 Hz"), (True, None)])
+def test_a_run_that_says_nothing_of_its_reference_is_pcm_s_997_hz_and_a_dsd_run_s_nothing(dsd, want):
+    """A sweep kept by an earlier version keeps no note of its reference: on PCM it was read against its 997 Hz tone,
+    as 0.25.0's name said; on DSD the line and the Detail row are left out, never "not read"."""
+    f = _tvf("", dsd=dsd)
+    assert f.get("short") == want, f.get("short")
+    rows = [d for d in f["detail"] if d[0] == "Against"]
+    assert (rows[0][1].startswith("997 Hz,") if want else rows == []), f["detail"]
+    assert "not read" not in json.dumps(f)
+
+
+def test_a_channel_whose_reference_could_not_be_read_says_so_in_words():
+    f = _tvf("against dsd:f:1000", dsd=True, unread="the reference dsd:f:1000 could not be read: the tone was not found in the capture")
+    text = json.dumps(f, ensure_ascii=False)
+    assert "dsd:f" not in text and "the reference dsd" not in text, text[:600]
+    r = f["per"].get("R") or {}
+    assert r.get("why") == "its reference tone not found in the capture", r
+    assert [d for d in f["detail"] if d[0] == "Against"][0][1].startswith("1 kHz,"), f["detail"]
 
 
 OWN_L = ["Tap L2", "L2.wav", "sweep re L2.wav", "L1 and L2 (mine)"]
