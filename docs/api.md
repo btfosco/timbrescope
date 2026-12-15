@@ -848,7 +848,9 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   `{points}` (a sweep's tones), `{samples, spacingS}` (Data logging's logged samples and their spacing) or `{refused}`
   (the words Run would refuse it with); a new run's record keeps the flags past the first six as `flagsMore` (a
   run with more than six), and where one of its six becomes quiet the next takes its place in Run history and the
-  report (a run kept before 0.31.0 has none: it shows one fewer, as it did). Nothing stored by 0.30.0 is rewritten.
+  report (a run kept before 0.31.0 has none: it shows one fewer, as it did); `PATCH /settings` writes the change into
+  the project file before it is made, and one the file can't take is 500 `not_saved` with nothing of it made (it was
+  made and left unsaved). Nothing stored by 0.30.0 is rewritten.
 
 `kind` decides what a change does:
 

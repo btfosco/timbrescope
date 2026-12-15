@@ -558,7 +558,7 @@
       await click('[data-act="rule-add"]');
       await until('a limit of this page', () => $('#moreLimits select[data-rule="reading"]') && (QA.settings().moreLimits || {}).rules);
       const sel = $('#moreLimits select[data-rule="reading"]');
-      sel.value = 'Gain';
+      sel.value = Array.from(sel.options).find((o) => o.textContent === 'Gain').value;     // (each row by its place, 0.31.0)
       sel.dispatchEvent(new Event('change', { bubbles: true }));
       await until('the limit is on Gain', () => QA.settings().moreLimits.rules[0].reading === 'Gain');
       await type('#moreLimits input[data-rule="max"]', '100');
