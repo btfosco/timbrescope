@@ -564,7 +564,7 @@
       await type('#moreLimits input[data-rule="max"]', '100');
       await until('at most 100', () => QA.settings().moreLimits.rules[0].max === 100);
       await type('#moreLimits input[data-rule="min"]', '6');
-      await until('gain at least 6 dB: a loopback fails it, though its THD+N passes', () => { const v = QA.S.results.thd && QA.S.results.thd.verdict; return v && v.more && v.more[0].state === 'fail' && v.own === true && !v.pass && /FAIL/.test($('#moreLimits').textContent) && /0 of 1 limits on readings/.test($('#graphHead').textContent); });
+      await until('gain at least 6 dB: a loopback fails it, though its THD+N passes', () => { const v = QA.S.results.thd && QA.S.results.thd.verdict; return v && v.more && v.more[0].state === 'fail' && v.own === true && !v.pass && /FAIL/.test($('#moreLimits').textContent) && /0 of 1 limits on results/.test($('#graphHead').textContent); });
       await type('#moreLimits input[data-rule="min"]', '-0.1');
       await until('at least -0.1', () => QA.settings().moreLimits.rules[0].min === -0.1);
       await type('#moreLimits input[data-rule="max"]', '0.1');
