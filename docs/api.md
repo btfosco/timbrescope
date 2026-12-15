@@ -871,9 +871,10 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   60, 90, 120, 150, 180 or 200, 150 by default; earlier versions drew 90), `sgTop` (`Peak`: the loudest cell rounded up
   to 10 dB, as before; `Typed`: `sgTopLevel`, dBV, −180 to +55, an empty or unreadable one read as `Peak`) and `sgAxes`
   (`Time across`, the default, or `Frequency across`, as earlier versions drew it); nothing is measured or analysed
-  again for them, live mode's blocks included. The default look of the spectrograms `/plot.png`, `POST /export/png` and
-  the report draw changed with them (the report draws a run with today's look, also one shown as measured); bands
-  under two FFT bins are drawn empty. Frequency response
+  again for them, live mode's blocks included (nor for a change that changes nothing). The default look of the
+  spectrograms `/plot.png`, `POST /export/png` and the report draw changed with them: every report draws each run's
+  spectrogram with the look in force, whatever `analysis` it is asked with, a sequence run's and a series' too, and
+  with the channels its `selection` shows for that run (both without one); bands under two FFT bins are drawn empty. Frequency response
   gains the view `Spectrogram` (`fr.view`, and `spectrogram` for `?view=`) and the analysis setting `fr.sgFrame`; a run
   made with the log sweep has `graph.spectrogram` (see [Frequency response](#frequency-response-fr)), one kept by an
   earlier version has it once recalculated, from the recording it kept. Taken out of Frequency response: the views
@@ -884,12 +885,14 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   (a key), `?view=waterfall` or `burst` on `/plot.png` and `POST /export/png` 400 `bad_view`, as `POST /report` with
   `views` by measurement (a plain list of views leaves out the ones a page doesn't have, as before). A sequence sent
   with `POST`/`PUT` that holds them is taken without them and without an error, as a sequence file of an earlier
-  version is read. A project, preset or setup kept by an earlier version that holds them opens without them: the view
-  reads as the default (Gain), the settings are not read, and a preset or a setup lists them as not applied; a project
-  is saved without them the next time it is saved or closed, as any setting the program no longer has. A run kept
+  version is read. A project kept by an earlier version that holds them opens without them, its view the default
+  (Gain), and is saved without them the next time it is saved or closed, as any setting the program no longer has. A
+  preset or a setup that holds them applies the rest as it did (a preset's group checked whole, without them), leaves
+  the view on show as it is and lists them under `ignored` as not applied. A run kept
   with `graph.csd` or `graph.burst` keeps them in its record, unread; analysed again, it is the same as kept
-  (`sameAsKept`) though its graph gains or loses them, its record read without the removed settings, and a view
-  setting is no longer listed among what was assumed. Nothing else stored by 0.31.0 is rewritten.
+  (`sameAsKept`) though its graph gains or loses them, its record read without the removed settings, and a setting
+  only shown (a spectrogram's look, a graph's view) is no longer listed among what was assumed; a limit or the
+  frequency scale still is. Nothing else stored by 0.31.0 is rewritten.
 
 `kind` decides what a change does:
 
