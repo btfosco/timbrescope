@@ -3,6 +3,66 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.30.0, 15 December 2026: the program plays to the DAC itself, with sole use of it
+
+**What changed.** With test files played by this computer, the program no longer hands each file to the Mac's own
+player and whatever output the Mac has selected. It plays to a device you choose, takes sole use of it, sets the
+device's rate to each file's and reads it back, so the Mac has no reason to convert the rate, and nothing else
+plays to the DAC during a run. Audio MIDI Setup is no longer needed. It has not yet been tried on a real DAC.
+
+- **Playback device.** Under Signal source, with File playback and Playback mode Automatic (or with Audio device),
+  Playback device lists this computer's audio outputs; one that another program holds or is playing through is
+  marked. Nothing is chosen for you: a run to no device, or to one that is not attached, is refused.
+- **What the program sets.** It takes sole use of the device, sets its sample rate to each file's and a 24-bit
+  integer format and reads both back before the file plays, unmutes the device and sets its volume to full (0 dB),
+  and hands the samples over as 32-bit floating point, which carries 24-bit codes exactly. Whether the codes reach
+  the DAC bit for bit (with no software volume or processing after the program) is not yet confirmed: the window
+  says so, and an analogue trial can show the rate and about 20 bits, not the lowest bits.
+- **Loudspeakers.** An output the Mac reports as its own loudspeakers is refused. A display or receiver on HDMI or
+  DisplayPort, or a headphone output, is offered with one more hookup check: whatever it drives plays the test
+  signals at full level. If such an output changes during a run (headphones pulled), the play stops at once.
+- **The hookup check names the device** by its name and connection and says what the program will set. Changing the
+  device, or the way the files are played, asks for the check again and stops a run that is preparing or playing.
+- **The program puts back what it set, and says at once what it could not**, however a run ends: finished,
+  stopped, an error, the device unplugged, the app quit or killed (a guard process does it), or the computer
+  restarted (at the next start). A setting you changed yourself meanwhile is left as you set it. What could not be
+  put back is shown in a banner with what to do in Audio MIDI Setup. The Mac's default output is never changed by
+  the program; if macOS moves it while a device is held, a banner says so.
+- **A play that runs short, overloads or is handed a buffer layout it was not started for is played again**,
+  within the usual five tries, then left out and recorded. A device that changes during a run (its rate, format,
+  output, sole use, or unplugged) stops the run. A device with more than one output stream is refused.
+- **Audio device as the Signal source works on a real analyzer** with this computer's devices, held for the
+  session as the demo's simulated DACs are, and given back by Release. DSD is not played on this route yet.
+- **If this computer's audio devices can't be reached**, the program says why and does not fall back to the Mac's
+  own player; Manual playback still works.
+- **The record of a run** played this way has the rows "Played to" (the device) and "Read back before the files
+  played" (each rate, format, sole use and volume read back).
+
+**How far readings move.** Not at all for analogue runs, simulated converter runs and runs kept earlier: every
+presentation, CSV and flag set of the kept runs is the same as in 0.29.0. A converter run played by this computer
+on a real analyzer is now played at the file's own rate, which the Mac's player did not guarantee.
+
+**What programs read now.** `GET /audio/devices` lists the Mac's devices, each with `default`, `inUse`,
+`heldElsewhere`, `speakers`, `drives`, `source` and `sourceCode`; `GET /dac` has `computerPlays` (`"device"`,
+`"system"`, `"failed"` with `audioWords`, `"simulated"`); `dac.device` also applies to File playback played by this
+computer; the DAC hookup's key has `|to <device id>` and may end `|drives`; a refusal's `condition` may be
+`in_use`, `speakers`, `source` or `format`; confirming a DAC hookup with no playback device chosen is refused 409
+`dac_device_gone`; two alerts, `dacNotPutBack` and `dacOutputMoved`; a run's record has `playback.playedTo` and
+`playback.readBack`, and fills `playback.transport` and `playback.soleUse`; a direct stream's status has `faults`,
+`error` and `overloadsCounted`. `TIMBRESCOPE_AUDIO_LAYER=off` starts the app without the computer's audio devices.
+`docs/api.md` has the "Since 0.30.0" note. Nothing stored by 0.29.0 is rewritten.
+
+**Checked.** The whole suite (9,153 tests passed, none failed) and the window's self-test (13 parts of 13), on the
+simulated analyzer and on a stand-in for the Mac's audio layer that plays through the program's own native
+callback. On one real device, an HDMI output without volume or mute controls, with digital silence only: sole use
+taken and given up, a second process refused meanwhile; another rate and format set, steady in 0.71 s, and put
+back; five seconds of zeros with no underrun or fault; the program's own open, play and close with every frame
+delivered; a holder killed and the guard putting the device back in 0.33 s. Setting volume and mute and putting
+them back has run on the stand-in only. No real DAC and no real analyzer was used: the first trial with a DAC is
+the owner's (`docs/backlog.md`, "Left from 0.30.0"). Two rounds of fixes followed outside readings of the first
+build, which chose the first device where none was chosen, fell back to the Mac's own player without saying so,
+passed a play with a dropout as clean and could stop putting back at the first error; all are cured and tested.
+
 ## Version 0.29.0, 15 December 2026: the words around the names, and the guards that keep them
 
 **What changed.** No name changes and none is coined. Four releases brought the names to the industry's terms; this

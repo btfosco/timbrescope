@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 15 December 2026, at version 0.29.0.
+Last updated: 15 December 2026, at version 0.30.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -19,7 +19,8 @@ Last updated: 15 December 2026, at version 0.29.0.
    and states; 0.24.0: results, checks, graphs and views; 0.25.0: the settings, choices and panels the first
    audit missed, as the owner named them on 13 December; 0.26.0: the twelve results and four names of
    13 December); the analysis and limits changes of 11 December (0.27.0); the screen-reader pass (0.28.0); the
-   prose and guard pass (0.29.0); next the program playing to the DAC itself.
+   prose and guard pass (0.29.0); the program playing to the DAC itself (0.30.0; its first bench trial is the
+   owner's, "Left from 0.30.0").
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. **Released in 0.22.0**, on the simulated analyzer only: its
    first bench run is the owner's. With it, the parts too weak to time themselves (Noise modulation's low levels
@@ -40,7 +41,8 @@ Last updated: 15 December 2026, at version 0.29.0.
    relock ("automatic sample rate switching you can definitely do in hog mode"); and while it is built the Mac's
    audio system may be called, playing only silence or short quiet signals and putting back everything changed
    ("I think the builders can contact Mac's audio system. Just don't play anything objectionable through it").
-   **Built for 0.30.0, on the fake audio layer and the simulated analyzer** (branch `play1`): the device chosen in
+   **Released in 0.30.0**, tried on a stand-in for the Mac's audio layer, on the simulated analyzer and, with
+   digital silence only, on one HDMI output: the device chosen in
    the program, sole use, rate and integer format set and read back before every file, samples as 32-bit float,
    everything put back however a run ends; the Mac's default output is read and never changed (the window says when
    it is the device chosen). Its first trial with a real DAC is the owner's: "Left from 0.30.0" below.
@@ -134,8 +136,9 @@ and feedback are queued in issue #6.
 - [x] 0.29.0 the prose and guard pass: the Guide, the (i) texts, the hints and the window's sentences by today's
       terms (result, acquisition, logged sample, measurement), no name changed; the names guard's holes closed; a
       converter sweep's record with the DAC's typed answers; the hint bubble in the theme's own colours
-- [ ] 0.30.0 the program plays to the DAC itself, with sole use of it: built (test files played by this computer to
-      the device chosen, and the audio-device route on a real analyzer), its first bench trial outstanding
+- [x] 0.30.0 the program plays to the DAC itself, with sole use of it: test files played by this computer to the
+      device chosen, and the audio-device route on a real analyzer; what it set is put back however a run ends; its
+      first trial with a real DAC is the owner's ("Left from 0.30.0")
 
 ## 1. The plan of record (issue #5), in order
 
@@ -332,6 +335,11 @@ and feedback are queued in issue #6.
       given up, a second process refused; 44.1 kHz and another integer format set, steady in 0.71 s, put back in
       1.07 s; five seconds of zeros through the callback, no underrun or fault; open, play and close through the
       program's own sink; a holder killed, the guard putting the device back in 0.33 s. No real DAC was tried.
+    - Whether the program has the computer's audio devices is kept in one flag for the whole process
+      (`Controller._AUDIO_ON`), since the hookup's checks are made from the settings alone: right with one
+      controller in a process, as the app has; to be carried in the controller itself.
+    - The order in which the callback reads the feed's end and its write position is cured in the native code, but
+      no test can drive the two threads into the faulty order: the test checks the result only.
   - Left from 0.29.0 (the prose and guard pass):
     - [ ] names met that hold "reading", left as they are for the owner's decision: the settling tolerance's choices
           "Until two readings agree within …", the Logging interval's "As often as a reading allows", the button
