@@ -1105,8 +1105,10 @@ window.QA = (() => {
     const active = document.activeElement;
     // (being typed into: a field of words or figures, a select whose list is open, a word being composed; never a radio
     // button or a box ticked, whose change is drawn at once)
-    const typing = !!active && el.contains(active) && ((active.tagName === 'INPUT' && active.type !== 'checkbox' && active.type !== 'radio') || active.tagName === 'TEXTAREA'
-      || (active.tagName === 'SELECT' && QA.S.selectOpen === active));
+    // (a field of words with the keyboard on it but nothing typed in it yet, a dialog's first field among them, is drawn
+    // again like any control, the keyboard and its selection put back: only what is typed is never written over)
+    const words = !!active && ((active.tagName === 'INPUT' && active.type !== 'checkbox' && active.type !== 'radio') || active.tagName === 'TEXTAREA');
+    const typing = !!active && el.contains(active) && ((words && QA.S.typed === active) || (active.tagName === 'SELECT' && QA.S.selectOpen === active));
     if (typing) {
       // being typed into: left alone, except a search box whose list must follow each key (data-live): redrawn, the cursor put back
       if (!(active.dataset && active.dataset.live !== undefined && active.id) || QA.composing) {
@@ -1123,9 +1125,11 @@ window.QA = (() => {
     // the control that had the keyboard keeps it across the redraw: found again by what it is of (QA.focusKey); one
     // that can take the keyboard only once the draw is done (a table box that scrolls) gets it then (QA.render)
     const fk = active && active !== el && el.contains(active) ? QA.focusKey(active) : null;
+    const sel = fk && words && typeof active.selectionStart === 'number' ? [active.selectionStart, active.selectionEnd, active.selectionDirection] : null;
     last[el.id] = html;
     el.innerHTML = html;
     if (fk && !el.contains(document.activeElement) && !refocus(fk)) { QA.S.focusLater = fk; QA.render(); }
+    else if (sel && document.activeElement && typeof document.activeElement.setSelectionRange === 'function') { try { document.activeElement.setSelectionRange(sel[0], sel[1], sel[2] || 'none'); } catch (e) { /* no selection */ } }
   };
   // (put back now where it can be taken: a key whose control is drawn but not yet able to take the keyboard waits)
   const refocus = (fk) => {
@@ -1136,6 +1140,9 @@ window.QA = (() => {
   };
   QA.composing = false;
   if (typeof document !== 'undefined' && document.addEventListener) {
+    // (the field typed into since the keyboard came to it: the one a redraw leaves alone)
+    document.addEventListener('input', (e) => { if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) QA.S.typed = e.target; }, true);
+    ['focusout', 'change'].forEach((ev) => document.addEventListener(ev, (e) => { if (QA.S.typed === e.target) QA.S.typed = null; }, true));
     document.addEventListener('compositionstart', () => { QA.composing = true; });
     document.addEventListener('compositionend', () => { QA.composing = false; QA.render(); });
   }

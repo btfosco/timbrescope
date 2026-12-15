@@ -557,6 +557,7 @@ def test_the_hints_beside_a_field_being_typed_into_follow_what_the_app_now_says(
       region.querySelectorAll = function (s) { return s === '.hint' ? hints : []; };
       region.contains = function (x) { return x === field; };
       document.activeElement = field;
+      QA.S.typed = field;                     // (typed into since the keyboard came to it: a field with nothing typed is drawn again)
       document.createElement = function () {
         var box = { innerHTML: '' };
         box.querySelectorAll = function (s) { var out = []; box.innerHTML.replace(/<div class="(hint[^"]*)">([^<]*)<\/div>/g, function (m, c, t) { out.push({ className: c, innerHTML: t }); }); return out; };
