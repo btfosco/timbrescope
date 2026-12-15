@@ -353,8 +353,8 @@ def test_an_older_record_with_a_value_removed_is_analysed_and_says_what_was_assu
     said = {a["setting"]: a for a in res["assumed"]}
     assert f"noise.{gone}" in said and said[f"noise.{gone}"]["value"] == ST.SCHEMA["noise"][gone].default
     assert "isn't in the record (made by a version that didn't name itself" in said[f"noise.{gone}"]["words"]
-    # (0.32.0: a view setting changes no figure, so it is not said to be assumed; every other one of the group is)
-    assert all((f"wf.{k}" in said) == (f.kind != "view") for k, f in ST.SCHEMA["wf"].items())
+    # (0.32.0: a setting only shown changes no figure, so it is not said to be assumed; every other one of the group is)
+    assert all((f"wf.{k}" in said) == (not ST.shown_only("wf", k)) for k in ST.SCHEMA["wf"])
     assert "appVersion" in said and "doesn't name the program version" in said["appVersion"]["words"]
     assert res["versions"]["record"] is None and res["versions"]["same"] is False
     assert res["sameAsKept"] is True and stored(res["results"]) == stored(rec["results"])

@@ -183,8 +183,8 @@ def own_settings(record: Optional[dict]) -> Tuple[dict, List[dict]]:
                                          f"runs kept it): {v}, as it was made, was {ST.INFERRED_WORD}."})
             elif key not in have:
                 have[key] = copy.deepcopy(f.default)
-                if f.kind == "view":                  # (what is shown changes no figure: not said to be assumed)
-                    continue
+                if ST.shown_only(group, key):        # (what is only shown changes no figure: not said to be assumed;
+                    continue                         # a limit or the frequency scale is, as the checks and figures read them)
                 assumed.append({"setting": _where(group, key), "value": f.default,
                                 "words": f"{f.label} ({_where(group, key)}) isn't in the record (made by {by}): the "
                                          f"program's default, {_shown(f.default)}, was assumed."})

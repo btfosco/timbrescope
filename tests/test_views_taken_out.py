@@ -154,3 +154,23 @@ def test_a_0_31_0_preset_naming_the_waterfall_applies_whole_but_for_the_view(ctl
     r = ctl.apply_setup({"format": "qa403-setup", "settings": {"fr": {"view": "Burst decay", "smooth": "6"}}})
     assert ctl.settings["fr"]["view"] == "Phase" and ctl.settings["fr"]["smooth"] == "6"
     assert [x for x in r["ignored"] if x.startswith("fr.view")] and all("taken out" in x for x in r["ignored"] if x.startswith("fr.view"))
+
+
+def test_a_record_without_its_limits_or_frequency_scale_still_says_they_were_assumed(ctl):
+    """A view setting a figure, a check or a verdict reads (a limit, the frequency scale) is listed as assumed where an
+    older record lacks it, as 0.31.0 listed it; one only shown (a spectrogram's look) is not."""
+    from app import reanalyse as RA
+    ctl.new_project("Kept", {"dut": "none"})
+    ctl.patch_settings({"thd": {"fft": 16384, "xtalk": "Off"}})
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="test")
+    ctl.wait_job(ctl.run("thd")["id"], 120)
+    rid = ctl.results("thd")["runId"]
+    f = ctl.session.path / "runs" / f"{rid}.json"
+    rec = json.loads(f.read_text(encoding="utf-8"))
+    del rec["settings"]["limits"]
+    del rec["settings"]["thd"]["fscale"]
+    del rec["settings"]["thd"]["sgColours"]
+    f.write_text(json.dumps(rec), encoding="utf-8")
+    assumed = {a["setting"] for a in RA.for_app(ctl, rid, {"settings": None, "keep": False})["assumed"]}
+    assert "thd.fscale" in assumed and "limits.on" in assumed and "limits.thd" in assumed, sorted(assumed)
+    assert "thd.sgColours" not in assumed
