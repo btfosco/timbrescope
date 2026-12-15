@@ -495,3 +495,38 @@ def test_the_report_draws_a_run_as_measured_with_the_look_the_window_shows_today
         assert ctl.run_record(rid)["settings"]["thd"]["sgColours"] == "Rainbow"
     finally:
         ctl.shutdown()
+
+
+def test_every_report_draws_today_s_look_and_the_channel_the_window_shows(tmp_path, monkeypatch):
+    from app import report as RP
+    from app.controller import Controller
+    from app.store import Store
+    ctl = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    try:
+        ctl.new_project("Looks", {"dut": "none"})
+        ctl.patch_settings({"analyzer": {"settle": 0.1}, "thd": {"fft": 32768, "xtalk": "Off", "view": "Spectrogram"}})
+        ctl.connect()
+        ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="test")
+        ctl.wait_job(ctl.run("thd")["id"], 120)
+        rid = ctl.results("thd")["runId"]
+        ctl.patch_settings({"thd": {"sgColours": "Violet to yellow", "sgAxes": "Frequency across"}})
+        seen = []
+        real = plots._draw_spectrogram
+
+        def spy(ax, t, m, results, settings, theme, channels=None):
+            seen.append(((settings.get(m) or {}).get("sgColours"), (settings.get(m) or {}).get("sgAxes"), channels))
+            return real(ax, t, m, results, settings, theme, channels)
+        monkeypatch.setattr(plots, "_draw_spectrogram", spy)
+        # a report asked for as measured draws today's look too
+        RP.make_report(ctl, "pdf", [rid], analysis="measured")
+        assert seen and all(s[:2] == ("Violet to yellow", "Frequency across") for s in seen), seen
+        # the window's selection names the channels shown: IN R alone, or none; a program without a selection: both
+        for shown in ("R", ""):
+            seen.clear()
+            RP.make_report(ctl, "pdf", [rid], selection={"thd": {"runId": rid, "view": "spectrogram", "channels": shown}})
+            assert seen and all(s[2] == shown for s in seen), (shown, seen)
+        seen.clear()
+        RP.make_report(ctl, "pdf", [rid])
+        assert seen and all(s[2] in (None, "LR") for s in seen), seen
+    finally:
+        ctl.shutdown()

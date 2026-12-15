@@ -1074,6 +1074,8 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
             except KeyError:
                 raise ApiError(404, "no_such_run", f"No run {rid}.")
         made = _dt.datetime.now()
+        for rec in recs:                               # every run's spectrogram drawn as the window draws it now
+            _drawn_as_shown(ctl, rec, sel_of(rec))
         again = _as_now(ctl, recs, made, sel_of) if how == "now" else []
         if how == "measured":
             for rec in recs:
@@ -1294,6 +1296,14 @@ def _as_measured(rec: dict, why: str = "") -> str:
     return as_measured_words(rec.get("created"), why)
 
 
+def _drawn_as_shown(ctl, rec: dict, sel: Optional[dict]) -> None:
+    """(the lock held) What a run's graph is drawn with beside its own settings, whatever mode it is reported in: the
+    look of its page's spectrogram as the window has it now (`_look`), and the channels the window shows where its
+    selection names this run (`_channels`; a report a program asks for without one: both)."""
+    rec["_look"] = plots.look_of(ctl.settings, rec["meas"])
+    rec["_channels"] = sel.get("channels") if isinstance(sel, dict) and isinstance(sel.get("channels"), str) else None
+
+
 def _as_now(ctl, recs: List[dict], made, sel_of=lambda rec: None) -> List[dict]:
     """Each run as the window shows it (the lock held), its mode resolved once: a page built on `present` shows its run
     on show as measured or analysed again (the window's selection says which, else the page's mode); every other run
@@ -1310,7 +1320,6 @@ def _as_now(ctl, recs: List[dict], made, sel_of=lambda rec: None) -> List[dict]:
             mode = sel.get("analysis") if sel.get("analysis") in PR.MODES else (
                 ctl._mode_of(m, rid) if ctl.current.get(m) == rid else "analysed again")
         rec["_mode"] = mode
-        rec["_look"] = plots.look_of(ctl.settings, m)     # its spectrogram drawn as the window draws it now, either way
         kept = rec.get("settings")
         # (the limits it is graded with, taken once with its settings: a change made while the report is made never
         # grades it against newer limits beside older settings)
@@ -1865,7 +1874,7 @@ BRAND_W = 0.13                                      # the Timbrescope mark above
 TITLE_SIZE = 8.5                                    # a graph's title in a report, wrapped to the frame
 
 
-def _graph(book, fig, box, m, r, s, view, theme, notes, stimulus=None, said=None, pres=None) -> None:
+def _graph(book, fig, box, m, r, s, view, theme, notes, stimulus=None, said=None, pres=None, channels=None) -> None:
     """One view of a run in a box of the page; a view with nothing to draw says so rather than stopping the report. Its
     head as the window's graph head has it (_graph_head): the view's name, then what is drawn against what; wrapped
     inside the frame, clear of the mark above its right corner; its words (axes, legend) the run's page's (said:
@@ -1876,7 +1885,7 @@ def _graph(book, fig, box, m, r, s, view, theme, notes, stimulus=None, said=None
     plots.brand(fig, theme, x=box[0] + box[2], y=box[1] + box[3] + 0.004, anchor="right", size=7.0)      # above the graph's top right corner
     drawn = False
     try:
-        plots.draw(ax, m, r, s, view, theme, notes, stimulus)
+        plots.draw(ax, m, r, s, view, theme, notes, stimulus, channels if stimulus is None else None)
         plots.window_axes([ax])                        # each axis ticked and labelled as the window's graph labels it
         if said is not None:
             plots.words_drawn(ax, said)
@@ -2153,7 +2162,7 @@ class _Flow:
         self.room(h + 0.06)
         box = [LEFT + 0.02, self.y - h - 0.044, RIGHT - LEFT - 0.02, h]       # (room above it for a head of three lines)
         _graph(self.book, self.fig, box, rec["meas"], rec["results"], plots.with_look(rec["meas"], rec["settings"], rec.get("_look")), view, theme,
-               notes, stimulus, said, self.pres)
+               notes, stimulus, said, self.pres, rec.get("_channels"))
         self.y -= h + 0.084
         self.drawn = True
 
@@ -2977,7 +2986,7 @@ def _together_page(book, m: str, recs: List[dict], theme: str, pages_of: Optiona
         drawn, left = [], []
         try:
             view = plots.default_view(m, main["settings"])
-            plots.draw(ax, m, main["results"], plots.with_look(m, main["settings"], main.get("_look")), view, theme)
+            plots.draw(ax, m, main["results"], plots.with_look(m, main["settings"], main.get("_look")), view, theme, channels=main.get("_channels"))
             # (each drawn with the external gain of its own run, never the newest's: its levels were read through its own)
             done = plots.draw_overlays(ax, m, [(_run_name(r), r["results"], ((r.get("settings") or {}).get(m) or {}).get("extGain"))
                                                for r in earlier], main["settings"], view, theme, main=main["results"])
