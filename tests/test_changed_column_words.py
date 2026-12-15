@@ -66,7 +66,7 @@ var control = function (html, id, v) {
   if (sel) { var o = /<option value="[^"]*" selected[^>]*>([^<]*)<\/option>/.exec(sel[1]); return o ? { kind: 'choice', text: unesc(o[1]) } : null; }
   var seg = new RegExp('data-set="' + rx(id) + '" data-v="' + rx(QA.esc(String(v))) + '"[^>]*>([^<]*)</button>').exec(html);
   if (seg) return { kind: 'choice', text: unesc(seg[1]) };
-  var inp = new RegExp('<input data-set="' + rx(id) + '"([^>]*)>(?:<span>([^<]*)</span>)?').exec(html);
+  var inp = new RegExp('<input data-set="' + rx(id) + '"([^>]*)>(?:<span[^>]*>([^<]*)</span>)?').exec(html);
   if (inp) { var val = /value="([^"]*)"/.exec(inp[1]); return { kind: 'field', text: val ? unesc(val[1]) : '', unit: inp[2] ? unesc(inp[2]) : '' }; }
   return null;
 };
@@ -102,7 +102,7 @@ CASES.forEach(function (c) {
     try { html = QA.panels(pg); } catch (e) { bad.push(pg + ' ' + id + ' ' + v + ': ' + e); return; }
     var at = html.indexOf('data-chg="' + id + '"'); if (at < 0) at = html.indexOf('data-chg-top="' + id + '"');
     if (at < 0) { absent.push(pg + ' ' + id); return; }
-    var m = /<span class="was-text">[^<]*<b class="num">([\s\S]*?)<\/b>[^<]*<b class="num">([\s\S]*?)<\/b>/.exec(html.slice(at));
+    var m = /<span class="was-text"[^>]*>[^<]*<b class="num">([\s\S]*?)<\/b>[^<]*<b class="num">([\s\S]*?)<\/b>/.exec(html.slice(at));
     if (!m) { bad.push(pg + ' ' + id + ' ' + v + ': no value line with both values'); return; }
     n++;
     [[v, unesc(m[1].replace(/<[^>]+>/g, '')), 'this run'], [nw, unesc(m[2].replace(/<[^>]+>/g, '')), 'next run']].forEach(function (side) {
