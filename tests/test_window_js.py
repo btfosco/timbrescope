@@ -4721,18 +4721,27 @@ def test_a_converter_run_s_plan_before_run_is_the_planner_s_own_count_and_refusa
         s[m].update(g)
         got, want = DS.plan_summary(m, s), tones(s, m)
         assert {x: got[x] for x in want} == want, (k, got, want)
+        if "refused" not in got:
+            assert got["parts"] == len(DS.plans(m, s)), (k, got)
         seen[k] = got
     assert seen["tvf ISO3"]["points"] > 2                        # a narrow span, valid: AES17's own sweep, never red
     assert "refused" in seen["trend long"] and "Shorten Measurement duration" in seen["trend long"]["refused"]
     assert seen["trend"]["spacingS"] > 0
     d = copy.deepcopy(s0)
     d["dac"]["format"] = "DSD"
-    assert DS.plan_summary("tvf", d) == tones(d, "tvf") and "refused" in DS.plan_summary("xtalk", d)
+    assert DS.plan_summary("tvf", d)["points"] == tones(d, "tvf")["points"] and "refused" in DS.plan_summary("xtalk", d)
     assert DS.plan_summary("thd", s0) is None
     js = window_js(tmp_path, "var c = QA.dacCounted; return [c({points: 9}, 'From a DAC: x.'), c({refused: 'No.'}, 'From a DAC: x.'), c(null, 'From a DAC: x.'),"
                    " QA.dacLogged({samples: 61, spacingS: 10}), QA.dacLogged({refused: 'Shorten it.'}), QA.dacLogged(null)];", {}, {}, {})
     assert js[0] == "9 tones. From a DAC: x." and js[1] == "No." and js[2] == "From a DAC: x."
     assert js[3] == " · from a DAC: 61 logged samples, 10.0 s apart." and js[4] == " · Shorten it."
+    # (review F8) DSD Data logging says the plan's own refusal, and that marks it red
+    st = {"project": {"path": "/p"}, "settings": json.loads(json.dumps(d)), "view": {"page": "trend"}, "analyzer": {"rate": 48000, "connected": True},
+          "dac": {"plan": {"trend": DS.plan_summary("trend", d)}}, "changes": {}, "current": {}, "presets": {}, "stamps": {}}
+    html_ = window_js(tmp_path, "return QA.panels('trend');", st, {"groups": {}}, {})
+    i = html_.index('data-set="trend.duration"')
+    row = html_[html_.rindex('<div class="row', 0, i):html_.index('<div class="row', i)]
+    assert "Data logging has no DSD form yet: choose PCM for it." in row and re.search(r'class="[^"]*\bbad\b', row), row[:1200]
     assert "at most 120 logged samples" in js[5]
 
 
@@ -4748,7 +4757,7 @@ def test_a_dac_sweep_s_narrow_valid_span_is_not_marked_and_its_hint_counts_the_p
     st = ctl.state()
     st["view"]["page"] = "tvf"
     n = DS.plan_summary("tvf", ctl.get_settings())["points"]
-    assert st["dac"]["plan"]["tvf"] == {"points": n}
+    assert st["dac"]["plan"]["tvf"] == DS.plan_summary("tvf", ctl.get_settings()) and st["dac"]["plan"]["tvf"]["points"] == n
     out = window_js(tmp, "return QA.panels('tvf');", st, c.schema(), {})
     i = out.index('data-set="tvf.pts"')
     row = out[out.rindex('<div class="row', 0, i):out.index('<div class="row', i) if '<div class="row' in out[i:] else len(out)]
@@ -4756,6 +4765,19 @@ def test_a_dac_sweep_s_narrow_valid_span_is_not_marked_and_its_hint_counts_the_p
     assert not re.search(r'class="[^"]*\bbad\b', row), row[:1500]
     nav = window_js(tmp, "return QA.pages.nav();", st, c.schema(), {})       # (the page's line in the list: the plan's count too)
     assert f"{n} frequencies · " in nav and "0 frequencies" not in nav, nav[:3000]
+    # (review F8) the time beside the Sweep panel's title: the plan's parts, each a part's time, never the analogue plan's;
+    # the Crosstalk sweep's line names what its plan plays, not Start to Stop; the settings' reply carries the plan
+    parts = DS.plan_summary("tvf", ctl.get_settings())["parts"]
+    chip = window_js(tmp, "return ['≈ ' + QA.secs(" + str(parts) + " * QA.dacPartS(QA.settings())), QA.panels('tvf')];", st, c.schema(), {})
+    assert f'class="panel-chip"' in chip[1] and f">{chip[0]}</span>" in chip[1], chip[0]
+    xt = DS.plan_summary("xtalk", ctl.get_settings())["points"]
+    assert f"{xt} frequencies · " in nav and "1.01 kHz – 1.10 kHz" not in nav
+    r = c.set(xtalk={"pts": "1", "start": 100.0, "stop": 200.0})
+    assert r["dacPlan"]["xtalk"] == DS.plan_summary("xtalk", ctl.get_settings())
+    st2 = ctl.state()
+    st2["dac"]["plan"] = {}
+    none = window_js(tmp, "return QA.panels('tvf');", st2, c.schema(), {})
+    assert ">≈ " not in none.split('data-panel="stepped"')[1].split("</h2>")[1][:400]      # (no plan here yet: no time)
 
 
 def test_a_dac_sweep_s_points_hint_says_for_each_case_what_the_plan_plays(tmp_path):

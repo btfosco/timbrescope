@@ -132,8 +132,9 @@
   // (with: the settings of a step about to run, over the page's: a recipe's prompt gives them)
   QA.estimate = (meas, withS) => {
     const S = withS ? Object.assign({}, QA.settings(), withS, { analyzer: Object.assign({}, QA.settings().analyzer, withS.analyzer || {}) }) : QA.settings(), rate = QA.rate();
-    // a crosstalk run a DAC plays: each frequency on each channel at two levels, a part each
-    if (meas === 'xtalk' && QA.dacRun(meas, S)) return 4 * QA.stepPoints({ start: S.xtalk.start, stop: S.xtalk.stop, pts: S.xtalk.pts, spacing: 'Log' }, 'tvf').length * QA.dacPartS(S);
+    // a sweep a DAC plays: its plan's parts (the program's planner: GET /state's dac.plan), each a part's time; none known
+    // (a step of a sequence, a plan not here yet): no time (NaN), never the analogue plan's
+    if ((meas === 'xtalk' || meas === 'tvf') && QA.dacRun(meas, S)) { const p = withS || !QA.dacPlan ? null : QA.dacPlan(meas, S, null); return p && p.parts ? p.parts * QA.dacPartS(S) : NaN; }
     if (meas === 'thd') return S.thd.fft * S.thd.avg / rate + 0.4 + (S.thd.xtalk === 'On' && S.path.chan === 'Both' ? 2 * S.thd.fft / rate + 0.3 : 0) + (S.thd.range === 'Auto' ? 0.5 : 0) + (S.thd.snr === 'Measured' && S.thd.wave === 'Sine' ? 2 * S.thd.fft / rate + 1 : 0);
     if (meas === 'noise') return S.noise.fft * S.noise.avg / rate + 0.4 + (S.noise.floors === 'Off' ? 0 : (S.noise.floors === 'On' ? 2 : 8) * (32768 / rate + S.analyzer.settle));
     if (meas === 'fr') return S.fr.method === 'Stepped' ? QA.stepTime(QA.stepPoints(S.fr, 'fr').length, 32768, S.fr.dwell) : S.fr.method === 'Noise' ? (S.fr.periodic === 'Random' ? S.fr.nfft * (S.fr.navg + 1) / 2 : 2 * S.fr.nfft * S.fr.navg) / rate + 0.5 : (S.fr.len / rate + 0.5) * (S.fr.sweeps || 1);
@@ -280,6 +281,8 @@
     const nf = QA.stepPoints(S.tvf, 'tvf').length, nl = QA.stepPoints(S.tvl, 'tvl').length;
     // (a DAC sweep's count is its plan's, the program's planner's: never the analogue plan's, which a valid narrow span empties)
     const dacTones = viaDac ? ((QA.dacPlan ? QA.dacPlan('tvf', S, null) : null) || {}).points : null;
+    // (a DAC crosstalk sweep plays its plan's frequencies, AES17's from 20 Hz for the ISO choices: never Start to Stop)
+    const dacXt = viaDac ? ((QA.dacPlan ? QA.dacPlan('xtalk', S, null) : null) || {}).points : null;
     // the recipes that fit what is connected, and one's own: a click opens it on the Recipes page
     const want = sess.dut === 'jig' ? '-' : sess.dut;
     const fits = (st.recipes || []).filter((r) => r.kind !== 'planned' && (r.kind === 'user' || !(r.session || {}).dut || (r.session || {}).dut === want));
@@ -289,7 +292,7 @@
     const measList = [
       meas('thd', 'Level & distortion', thdSub) + meas('fr', 'Frequency response', viaDac ? 'Read in Stepped frequency sweep' : frSub) + meas('noise', 'Noise & hum', viaDac ? dacLine : 'No signal · ' + rangeText(S.noise.range)),
       meas('tvf', 'Stepped frequency sweep', viaDac ? (dacTones ? dacTones + ' frequencies · ' : '') + dacLine : QA.tvfListens(S) ? QA.termChoice('tvf', 'source', 'Outside source') + ' · up to ' + QA.secs(+S.tvf.listen) : nf + ' frequencies · ≈ ' + QA.secs(QA.estimate('tvf'))) + meas('tvl', 'Stepped level sweep', viaDac ? dacLine : nl + ' levels · ≈ ' + QA.secs(QA.estimate('tvl')))
-      + meas('xtalk', 'Crosstalk sweep', viaDac ? QA.hzShort(S.xtalk.start) + ' – ' + QA.hzShort(S.xtalk.stop) + ' · ' + dacLine : 'Each channel alone · ' + QA.hzShort(S.xtalk.start) + ' – ' + QA.hzShort(S.xtalk.stop)),
+      + meas('xtalk', 'Crosstalk sweep', viaDac ? (dacXt ? dacXt + ' frequencies · ' : '') + dacLine : 'Each channel alone · ' + QA.hzShort(S.xtalk.start) + ' – ' + QA.hzShort(S.xtalk.stop)),
       meas('zout', 'Output & input impedance', viaDac ? 'Not read of a DAC' : S.zout.side === 'Input' ? 'Its input · ' + QA.ohms(S.zout.rs) + ' in series' : (QA.loadOhms() > 0 ? QA.loadOhms() + ' Ω' : 'no load') + ' then ' + (+S.zout.load2 > 0 ? S.zout.load2 + ' Ω' : 'no load') + ' · damping factor')
       + meas('cmrr', 'CMRR', viaDac ? 'Not read of a DAC' : String(S.cmrr.method || '').indexOf('IEC') === 0 ? 'Four passes · you rewire the input, then put 10 Ω in each leg in turn' : 'Two passes · you rewire the input between them')
       + meas('wave', 'Square & triangle response', S.wave.shape + ' · ' + QA.hzShort(S.wave.freq) + ' · ' + (S.wave.drive === 'Output volts' ? S.wave.outVpp + ' Vpp out' : S.wave.vpp + ' Vpp'))

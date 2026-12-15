@@ -1191,7 +1191,7 @@
         panel('Generator', 'trend', [R.seg('trend', 'signal', 'Generator signal', [{ v: 'Tone', label: 'Tone' }, { v: 'Listen', label: 'Off (listen only)' }], 'trend', tone ? 'A tone plays the whole time, between logged samples too.' : 'The outputs stay off: for a device making its own signal, or for noise and DC alone.')]
           .concat(tone ? [R.inp('trend', 'freq', 'Generator frequency', 'Hz', 'st_freq'), R.inp('trend', 'level', 'Generator level', 'dBV', 'gen_level', lh[0], lh[1], X.level > 0, (v) => m(v, 1))] : [], tone ? c.outRows(X.level) : c.wiringRows())),
         panel('Sampling', 'trend_time', digKeep('trend', ['duration', 'every'], [R.seg('trend', 'by', 'Trigger mode', ['Time', 'By hand'], 'trend_hand', byHand ? 'You set something, type what it is, and Take the reading takes it. Finish, from the third logged sample on, ends the run.' : 'Logged samples at steady intervals, for as long as set.')]
-          .concat(byHand ? [R.inp('trend', 'what', 'Sweep variable', '', 'trend_hand', X.what ? 'Asked for at each logged sample. Numbers place them on the graph; names list them.' : 'For example: Volume, o’clock · Bias, mA · Valve')] : [R.inp('trend', 'duration', 'Measurement duration', 's', 'trend_time', QA.clock(X.duration) + (QA.isDigital(S) ? ((S.dac || {}).format === 'DSD' ? ' · not made from a DAC playing DSD.' : QA.dacLogged(QA.dacPlan('trend', S, cr))) : n > 20000 ? ': more than 20 000 logged samples, too many.' : ' · about ' + n + ' logged samples.'), (n > 20000 && !QA.isDigital(S)) || (QA.isDigital(S) && (S.dac || {}).format !== 'DSD' && (QA.dacPlan('trend', S, cr) || {}).refused) ? 'bad' : '', n > 20000 && !QA.isDigital(S)),
+          .concat(byHand ? [R.inp('trend', 'what', 'Sweep variable', '', 'trend_hand', X.what ? 'Asked for at each logged sample. Numbers place them on the graph; names list them.' : 'For example: Volume, o’clock · Bias, mA · Valve')] : [R.inp('trend', 'duration', 'Measurement duration', 's', 'trend_time', QA.clock(X.duration) + (QA.isDigital(S) ? ((S.dac || {}).format === 'DSD' && !QA.dacPlan('trend', S, cr) ? ' · not made from a DAC playing DSD.' : QA.dacLogged(QA.dacPlan('trend', S, cr))) : n > 20000 ? ': more than 20 000 logged samples, too many.' : ' · about ' + n + ' logged samples.'), (n > 20000 && !QA.isDigital(S)) || (QA.isDigital(S) && (QA.dacPlan('trend', S, cr) || {}).refused) ? 'bad' : '', n > 20000 && !QA.isDigital(S)),
           R.sel('trend', 'every', 'Logging interval', [{ v: 0, label: QA.isDigital(S) ? 'As often as a reading allows' : 'Every block (' + QA.secs(X.fft / c.rate) + ')' }, { v: 1, label: '1 s' }, { v: 2, label: '2 s' }, { v: 5, label: '5 s' }, { v: 10, label: '10 s' }, { v: 30, label: '30 s' }, { v: 60, label: '1 minute' }], 'trend_time', !QA.isDigital(S) && X.every && X.every < X.fft / c.rate ? 'A block takes longer than that: every block, then.' : ''),
           ], [R.sel('trend', 'fft', 'FFT size', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft', 'Each logged sample is taken from one block: ' + QA.secs(X.fft / c.rate) + '.'),
           c.rangeRow('trend', tone ? X.level : NaN),
@@ -1237,7 +1237,7 @@
         return [panel('Sweep', 'xtalk', [R.inp('xtalk', 'start', 'Start frequency', 'Hz', 'fr_range'), R.inp('xtalk', 'stop', 'Stop frequency', 'Hz', 'fr_range'),
           R.sel('xtalk', 'pts', 'Sweep points', [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }], 'points', QA.dacCounted(QA.dacPlan('xtalk', S, cr), QA.dacPointsHint(S.xtalk, S.dac, false)), (QA.dacPlan('xtalk', S, cr) || {}).refused ? 'bad' : ''),
           R.txt('Levels', 'Set by this test, from the maximum input level', 'var(--text-2)', 'stepped'),
-          R.txt('Driven channel', 'Each channel alone, the other carrying dither', 'var(--text-2)', 'xtalk')], ['≈ ' + QA.secs(QA.estimate('xtalk'))]),
+          R.txt('Driven channel', 'Each channel alone, the other carrying dither', 'var(--text-2)', 'xtalk')], isFinite(QA.estimate('xtalk')) ? ['≈ ' + QA.secs(QA.estimate('xtalk'))] : null),
         panel('Each step', 'stepped', [c.rangeRow('xtalk', sig), c.dwellRow('xtalk')]),
         panel('Undriven channel', 'xtalk', [R.txt('Undriven DUT input', 'Shorted or terminated at the device: nothing drives it', 'var(--text)', 'xtalk')])];
       }
@@ -1500,7 +1500,7 @@
     const dr = QA.drive(kind);
     const top = dr ? NaN : n ? Math.max.apply(null, tvf ? [F.level] : plan) : NaN;
     const sig = dr ? dr.targetDbv : top;
-    const time = '≈ ' + QA.secs(QA.estimate(kind));
+    const time = isFinite(QA.estimate(kind)) ? '≈ ' + QA.secs(QA.estimate(kind)) : '';
     const ptsOpts = [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }, { v: '12', label: '12 per octave' }, { v: '10', label: '10 steps' }, { v: '31', label: '31 steps' },
       { v: 'PPO', label: 'Points per octave…' }, { v: 'N', label: 'Number of points…' }, { v: 'Custom', label: 'Custom list…' }];
     const ownPts = tvf && F.pts === 'Custom';
@@ -1543,7 +1543,7 @@
     if (QA.isDigital(S)) {
       // a DAC plays the sweep: of this panel it reads the frequencies alone (a level sweep, none); its levels are the test's
       const levels = R.txt('Levels', 'Set by this test, from the maximum input level', 'var(--text-2)', 'stepped');
-      return [panel('Sweep', 'stepped', (tvf ? planRows : []).concat([levels]), [time])].concat(
+      return [panel('Sweep', 'stepped', (tvf ? planRows : []).concat([levels]), time ? [time] : null)].concat(
         [panel('Each step', 'stepped', [c.rangeRow(kind, sig), c.fftRowOf ? c.fftRowOf(kind) : R.sel(kind, 'fft', 'FFT size', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft', c.fftHint(F.fft))]),
           c.bandPanel(kind), panel('Display', 'st_show', [R.sel(kind, 'show', 'Graph', ((QA.S.schema && QA.S.schema.groups[kind].show.choices) || ['THD+N']).map((v) => ({ v, label: QA.VIEW_WORDS[v] || v })), 'st_show')])]);
     }
@@ -1553,7 +1553,7 @@
         return R.inp(kind, 'nest', tvf ? 'Nested sweep levels' : 'Nested sweep frequencies', unit, 'st_nest',
           !l ? 'Something in the list isn’t a number.' : k > 4 ? 'Four at most.' : k ? (k + 1) + ' sweeps from one Run: ' + (k > 1 ? 'these' : 'this one') + ' first, then the one above; the earlier ones are overlaid on the last.' : 'Empty: one sweep. A list (' + (tvf ? (dr ? (dr.unit === 'W' ? '1, 10, 50' : '1, 2.83, 10') : '-20, -10') : '100, 10k') + ') runs a family of them.',
           !l || k > 4 ? 'bad' : '', !l || k > 4);
-      })()], c.outRows(top)), [time]),
+      })()], c.outRows(top)), time ? [time] : null),
       panel('Each step', 'stepped', [c.rangeRow(kind, sig), c.dwellRow(kind), c.settleRow(kind),
         R.seg(kind, 'floor', 'Noise-floor trace', ['On', 'Off'], 'sweep_floor', F.floor === 'On' ? 'After the sweep the generator goes silent and the noise is read on each range used: the grey dots.' : 'Skipped.'),
         R.sel(kind, 'fft', 'FFT size', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft', c.fftHint(F.fft)),

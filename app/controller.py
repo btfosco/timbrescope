@@ -2048,6 +2048,8 @@ class Controller:
                                   "noise limit was set as is kept for this session only.")
             self._bump()
             out = {"settings": copy.deepcopy(self.settings), "changes": self.all_changes(), "liveStopped": stop_reason, "stamps": dict(self._stamps)}
+            # (the converter run's plan for these settings, so the window draws the reply with its own plan, 0.31.0)
+            out["dacPlan"] = self._dac_plan_now(self.settings) if ST.dac_digital(self.settings) else {}
             if renamed:
                 out["notes"] = renamed
             return out

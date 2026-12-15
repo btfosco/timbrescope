@@ -1197,9 +1197,9 @@ PLANNED = ("tvf", "xtalk", "trend")      # the converter runs whose plan the win
 
 def plan_summary(meas: str, s: dict) -> Optional[Dict[str, Any]]:
     """What a converter run of `meas` will play under settings `s`, for the window before Run, worked out by plans()
-    itself (never a second copy of its arithmetic): {"points": n} for a sweep (tvf, xtalk), the tones it plays (the
-    sweep's points with what the standard adds, 997 Hz at the response level among them); {"samples": n, "spacingS": s}
-    for Data logging; {"refused": words} where plans() refuses, in its own words; None for any other measurement."""
+    itself (never a second copy of its arithmetic): {"points": n, "parts": k} for a sweep (tvf, xtalk), the tones it plays
+    (the sweep's points with what the standard adds, 997 Hz at the response level among them) and the parts played;
+    {"samples": n, "spacingS": s, "parts": k} for Data logging; {"refused": words} where plans() refuses, in its own words; None for any other measurement."""
     if meas not in PLANNED:
         return None
     try:
@@ -1209,9 +1209,10 @@ def plan_summary(meas: str, s: dict) -> Optional[Dict[str, Any]]:
     if meas == "trend":
         d = dac_settings(s)
         st = _stab(s, float(d.get("acquisitionS", _T.ACQUISITION_S_DEFAULT)))
-        return {"samples": sum(1 for p in ps if p.name.startswith("stab:")), "spacingS": float(st.step_s)}
+        return {"samples": sum(1 for p in ps if p.name.startswith("stab:")), "spacingS": float(st.step_s), "parts": len(ps)}
     head = ("f:", "dsd:f:") if meas == "tvf" else ("xt:",)
-    return {"points": len({float(p.spec.freq) for p in ps if p.name.startswith(head) and p.spec.freq is not None})}
+    # (parts: how many the run plays, each a file or a play of its own: the window's time beside the sweep is that many)
+    return {"points": len({float(p.spec.freq) for p in ps if p.name.startswith(head) and p.spec.freq is not None}), "parts": len(ps)}
 
 
 XTALK_DITHER_WORDS = ("Crosstalk keeps dither on in both channels although dither is off for the run: the standard's "
