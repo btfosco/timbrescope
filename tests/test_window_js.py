@@ -4131,6 +4131,22 @@ def test_the_window_and_the_program_take_the_same_stop_generator_level(app):
         assert py == js == ok, (start, top, py, js)
 
 
+def test_a_preset_name_typed_with_two_spaces_is_one_the_window_says_it_replaces(app):
+    """(0.28.0 left this) a name typed with two spaces was trimmed by the window and collapsed by the program, so it
+    could replace another of that name without the window's "There is one of that name". One rule: the window takes
+    the name as the program keeps it (fed the same cases as the program's own), and says so."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    cases = ["A  B", " A B ", "A\tB", "A\u00a0 B", "x" * 70 + " y", "  ", "1 W  into 8 Ω"]
+    got = window_js(tmp, "return " + json.dumps(cases) + ".map(QA.nameAsKept);", {}, {}, {})
+    assert got == [" ".join(x.split())[:60] for x in cases]
+    ctl.save_preset("thd", "A B")
+    st = ctl.state()
+    st["view"]["page"] = "thd"
+    html_ = window_js(tmp, "QA.S.ui.pName = 'A  B'; return QA.panels('thd');", st, c.schema(), {"pName": "A  B"})
+    assert "There is one of that name: saving replaces it." in html_
+
+
 def test_smpte_s_low_tone_is_named_as_it_plays_and_the_analyzer_page_says_where_record_is(app):
     """Off the mains on 60 Hz mains plays 50 Hz: the standard's hover and the run's line say 50 Hz, not 60. The Analyzer
     page's Glitches and Recordings name the pages that read live, where Record is (it has no Record of its own)."""

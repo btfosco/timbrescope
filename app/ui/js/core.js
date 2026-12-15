@@ -1232,6 +1232,9 @@ window.QA = (() => {
     QA._toastT = setTimeout(() => { QA.S.ui.toast = null; QA.render(); }, ms || 5000);
   };
   QA.fail = (e) => { QA.toast((e && e.message) || String(e), 7000); };
+  // A preset's name as the program keeps it (app/controller.py save_preset): runs of spaces as one, none at either end,
+  // 60 characters at most; the window compares and says the name by it (tests/test_window_js.py feeds both the same cases)
+  QA.nameAsKept = (x) => String(x || '').split(/\s+/).filter(Boolean).join(' ').slice(0, 60);
 
   // Change a setting: PATCH it, then show the new settings and changes at once (the state stream follows).
   QA.set = async (group, key, value) => { const body = {}; body[group] = {}; body[group][key] = value; return QA.setMany(body, group, key, value); };
