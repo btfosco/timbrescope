@@ -1062,6 +1062,19 @@ class LiveBench:
         self._other_mains = raw.meta.get("otherMainsNow")
         return res
 
+    @staticmethod
+    def _shown_only(old: dict, new: dict) -> bool:
+        """Whether a change is of what is shown alone: every setting it changes a view setting the analysis doesn't read
+        (not the frequency scale, whose spectrum columns the analysis makes, nor a limit, which the checks read).
+        Live's blocks are then not analysed again: a second reading of the same samples moves the other-mains memory,
+        and with it the hum readings."""
+        changed = [(g, k) for g in set(old) | set(new) for k in set((old.get(g) or {}) if isinstance(old.get(g), dict) else ())
+                   | set((new.get(g) or {}) if isinstance(new.get(g), dict) else ())
+                   if ((old.get(g) or {}).get(k) if isinstance(old.get(g), dict) else None) != ((new.get(g) or {}).get(k) if isinstance(new.get(g), dict) else None)]
+        changed += [(g, None) for g in set(old) | set(new) if not isinstance(old.get(g), dict) and not isinstance(new.get(g), dict) and old.get(g) != new.get(g)]
+        return bool(changed) and all(k is not None and g != "limits" and k != "fscale" and (ST.SCHEMA.get(g) or {}).get(k) is not None
+                                     and ST.SCHEMA[g][k].kind == "view" for g, k in changed)
+
     def apply(self, old: dict, new: dict) -> Optional[str]:
         """Apply a settings change while live. Returns why live had to stop, if it did."""
         g0, g1 = old[self.meas], new[self.meas]
@@ -1101,7 +1114,7 @@ class LiveBench:
             # a session the probe makes later reads the latest settings itself
             self.session.settle_s = float(g1.get("liveSettle", 0) or 0)
         self.settings = copy.deepcopy(new)
-        if self.blocks:
+        if self.blocks and not self._shown_only(old, new):
             try:
                 res = self.analyse(new)
             except Exception:
