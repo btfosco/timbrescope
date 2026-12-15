@@ -465,3 +465,33 @@ def test_the_report_draws_a_spectrogram_s_note_at_its_frequency_and_time(tmp_pat
         finally:
             import matplotlib.pyplot as plt
             plt.close(fig)
+
+
+def test_the_report_draws_a_run_as_measured_with_the_look_the_window_shows_today(tmp_path, monkeypatch):
+    from app import report as RP
+    from app.controller import Controller
+    from app.store import Store
+    ctl = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    try:
+        ctl.new_project("Looks", {"dut": "none"})
+        ctl.patch_settings({"analyzer": {"settle": 0.1}, "thd": {"fft": 32768, "xtalk": "Off", "view": "Spectrogram"}})
+        ctl.connect()
+        ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="test")
+        ctl.wait_job(ctl.run("thd")["id"], 120)
+        rid = ctl.results("thd")["runId"]
+        ctl.set_analysis("thd", "as measured")
+        # the look changed after the run: the window draws it so at once, and so must the report of the run as measured
+        ctl.patch_settings({"thd": {"sgColours": "Violet to yellow", "sgAxes": "Frequency across", "sgRange": 90}})
+        seen = []
+        real = plots._draw_spectrogram
+
+        def spy(ax, t, m, results, settings, theme, channels=None):
+            seen.append(dict((settings.get(m) or {})))
+            return real(ax, t, m, results, settings, theme, channels)
+        monkeypatch.setattr(plots, "_draw_spectrogram", spy)
+        RP.make_report(ctl, "pdf", [rid])
+        assert seen and all(g["sgColours"] == "Violet to yellow" and g["sgAxes"] == "Frequency across" and g["sgRange"] == 90 for g in seen), seen
+        # the run's own record is untouched: its settings as kept
+        assert ctl.run_record(rid)["settings"]["thd"]["sgColours"] == "Rainbow"
+    finally:
+        ctl.shutdown()

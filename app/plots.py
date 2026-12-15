@@ -97,6 +97,23 @@ def sg_plan(sg: dict, g: dict, shown: str = "LR") -> dict:
     return {"channel": c, "grid": grid, "first": first, "lowestHz": lowest, "peak": peak, "lo": lo, "hi": hi}
 
 
+SG_LOOK = ("sgColours", "sgRange", "sgTop", "sgTopLevel", "sgAxes")       # the look of a page's spectrogram (view settings)
+
+
+def look_of(settings: dict, m: str) -> dict:
+    """The look of page m's spectrogram as the settings hold it: {m: {key: value}}, {} for a page without one."""
+    g = (settings or {}).get(m) or {}
+    return {m: {k: g[k] for k in SG_LOOK if k in g}} if any(k in g for k in SG_LOOK) else {}
+
+
+def with_look(m: str, settings: dict, look: Optional[dict]) -> dict:
+    """A run's settings, to draw it, with the look of its page's spectrogram taken from `look` (look_of the settings in
+    force: as the window draws it today), the run's own settings left as they are."""
+    if not look or not (look.get(m)):
+        return settings
+    return dict(settings, **{m: dict((settings or {}).get(m) or {}, **look[m])})
+
+
 def sg_cmap(name: str):
     """The colour map as matplotlib takes it: 256 steps of sg_rgb."""
     from matplotlib.colors import ListedColormap
@@ -592,6 +609,8 @@ def _draw_spectrogram(ax, t, m: str, results: dict, settings: dict, theme: str, 
         mesh = ax.pcolormesh(fe, te, cells, cmap=cmap, vmin=lo, vmax=hi, shading="flat")
         _freq_axis(ax, sg["fmin"], sg["fmax"])
         ax.set_ylabel("seconds")
+    mesh.set_zorder(2)                                 # the image over the grid, as the window draws it
+    ax.set_axisbelow(True)
     bar = ax.figure.colorbar(mesh, ax=ax, pad=0.015, fraction=0.04)
     bar.set_label("dBV", color=t["muted"])
     bar.ax.tick_params(colors=t["muted"], labelsize=8)

@@ -1310,6 +1310,7 @@ def _as_now(ctl, recs: List[dict], made, sel_of=lambda rec: None) -> List[dict]:
             mode = sel.get("analysis") if sel.get("analysis") in PR.MODES else (
                 ctl._mode_of(m, rid) if ctl.current.get(m) == rid else "analysed again")
         rec["_mode"] = mode
+        rec["_look"] = plots.look_of(ctl.settings, m)     # its spectrogram drawn as the window draws it now, either way
         kept = rec.get("settings")
         # (the limits it is graded with, taken once with its settings: a change made while the report is made never
         # grades it against newer limits beside older settings)
@@ -2151,7 +2152,8 @@ class _Flow:
         self._flush(h + 0.06)
         self.room(h + 0.06)
         box = [LEFT + 0.02, self.y - h - 0.044, RIGHT - LEFT - 0.02, h]       # (room above it for a head of three lines)
-        _graph(self.book, self.fig, box, rec["meas"], rec["results"], rec["settings"], view, theme, notes, stimulus, said, self.pres)
+        _graph(self.book, self.fig, box, rec["meas"], rec["results"], plots.with_look(rec["meas"], rec["settings"], rec.get("_look")), view, theme,
+               notes, stimulus, said, self.pres)
         self.y -= h + 0.084
         self.drawn = True
 
@@ -2975,7 +2977,7 @@ def _together_page(book, m: str, recs: List[dict], theme: str, pages_of: Optiona
         drawn, left = [], []
         try:
             view = plots.default_view(m, main["settings"])
-            plots.draw(ax, m, main["results"], main["settings"], view, theme)
+            plots.draw(ax, m, main["results"], plots.with_look(m, main["settings"], main.get("_look")), view, theme)
             # (each drawn with the external gain of its own run, never the newest's: its levels were read through its own)
             done = plots.draw_overlays(ax, m, [(_run_name(r), r["results"], ((r.get("settings") or {}).get(m) or {}).get("extGain"))
                                                for r in earlier], main["settings"], view, theme, main=main["results"])
