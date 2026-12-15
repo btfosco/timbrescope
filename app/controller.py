@@ -22,6 +22,7 @@ import json
 import math
 import os
 import shutil
+import sys
 import re
 import stat as _stat
 import threading
@@ -1168,6 +1169,7 @@ class Controller:
         # audio_layer: the computer's audio layer by name (_audio_hal): "coreaudio" on a Mac as the app starts it,
         # "fake:<state file>" for the fake, None for none (the tests)
         self.audio_layer = audio_layer
+        Controller._AUDIO_ON = bool(audio_layer)
         # fake_realtime: the demo analyzer's pace (qa403.fake): True at real time, a number n that many times faster
         # (the self-test's shards that don't watch the clock: the same data, sooner), False not paced at all (the tests)
         # reconnect_demo: look for a lost analyzer again in demo mode too (the tests' simulated one comes back)
@@ -2673,6 +2675,8 @@ class Controller:
                     + (f"|player {d['player']}" if d["player"] else "")
                     # the device this computer plays the files to itself (since 0.30.0; none: as before)
                     + (f"|to {d['to']}" if d.get("to") else "")
+                    # the extra check of a device that drives something aloud, where it was shown (since 0.30.0)
+                    + ("|drives" if d.get("drives") else "")
                     # a gain or divider before the inputs, as the analogue hookup's key has it
                     + (f"|ext {d['ext'][0]:g} {d['ext'][1]:g}" if d.get("ext") else "")
                     # the stated output exactly as set: two that the checks show differently never share a key
@@ -2755,8 +2759,8 @@ class Controller:
         d = settings.get("dac") or {}
         if d.get("source") != "Test files" or str(d.get("player") or "I play them") != "This computer":
             return ""
-        if settings["analyzer"].get("demo"):
-            return ""
+        if settings["analyzer"].get("demo") or not Controller._AUDIO_ON:
+            return ""                                  # (the demo's player, or macOS's own: no device of ours)
         return str(d.get("device") or "").strip()
 
     @staticmethod
@@ -2794,6 +2798,17 @@ class Controller:
                     return device.name
         # a device of this computer's by its name and connection, never its identifier (which can carry a serial)
         return Controller._audio_words(dev) if dev else "the DAC"
+
+    @classmethod
+    def _dac_drives(cls, s: dict) -> bool:
+        """Whether the device a real route plays to drives something aloud (a display, a receiver, a headphone output),
+        as last listed: its hookup then has one more check, and its key says so."""
+        if s["analyzer"].get("demo") or not ST.dac_digital(s):
+            return False
+        d = s.get("dac") or {}
+        to = cls._dac_files_device(s) if d.get("source") == "Test files" else (
+            str(d.get("device") or "") if Controller._AUDIO_ON else "")
+        return bool(to) and bool(cls._AUDIO_NAMES.get(to, ("", "", False))[2])
 
     _TRANSPORT_WORDS = {"usb": "USB", "built-in": "built in", "hdmi": "HDMI", "displayport": "DisplayPort",
                         "thunderbolt": "Thunderbolt", "firewire": "FireWire", "pci": "PCI"}
@@ -2852,6 +2867,7 @@ class Controller:
                 "device": cls._dac_device_id(settings) if ST.dac_digital(settings) else "",
                 "player": cls._dac_player_of(settings),
                 "to": cls._dac_files_device(settings) or None,
+                "drives": cls._dac_drives(settings),
                 "family": "DSD" if d.get("format") == "DSD" else "PCM",
                 "output": str(d.get("output") or "Unbalanced"), "in": ST.wiring(settings["path"])["in"],
                 # the gain or divider before the inputs: a DAC's readings are scaled for it (E.set_bench), as an
@@ -2907,10 +2923,10 @@ class Controller:
         computer = files and cls._dac_player_of(s) == "This computer"     # one default for both (_dac_player_of)
         # (since 0.30.0) the program plays the files itself to the device chosen, with sole use of it
         itself = bool(cls._dac_files_device(s))
-        real = not s["analyzer"].get("demo") and d.get("source") == "Audio device"
+        real = not s["analyzer"].get("demo") and d.get("source") == "Audio device" and Controller._AUDIO_ON
         to = cls._dac_files_device(s) if itself else str(d.get("device") or "") if real else ""
         pd = cls._audio_words(to) if to else ""
-        drives = bool(to) and bool(cls._AUDIO_NAMES.get(to, ("", "", False))[2])
+        drives = cls._dac_drives(s)
         dev = cls._dac_device_name(s)
         Dev = dev[:1].upper() + dev[1:]
         bal = str(d.get("output") or "Unbalanced") == "Balanced"
@@ -3057,8 +3073,16 @@ class Controller:
                           "terminator or shorting cap is on an output.")
         return checks
 
+    def _audio_refresh(self, s: Optional[dict] = None) -> None:
+        """(the lock held) A fresh listing of the computer's devices where a real route plays to one, so the hookup's
+        checks and key are made from what is attached now (never a cold or old cache)."""
+        s = self.settings if s is None else s
+        if getattr(self, "audio_layer", None) and not s["analyzer"].get("demo") and ST.dac_digital(s):
+            self._audio_list(fresh=True)
+
     def hookup_info(self) -> dict:
         with self.lock:
+            self._audio_refresh()
             s = self.settings
             checks = self.hookup_lines_of(s)
             bal_out = ST.wiring(s["path"])["out"] == "balanced"
@@ -3234,6 +3258,9 @@ class Controller:
             if missing:                                # (a hookup that names no device can't be confirmed)
                 raise ApiError(409, "dac_device_gone", missing)
             self.hookup = {"key": info["key"], "at": _now(), "by": who}
+            src = self._dac_source_now(self.settings)
+            if src is not None:                        # (the output's source the run is then held to)
+                self.hookup["source"] = src
             if self.qa is not None and getattr(self.qa, "input_over", None) is not None:
                 self.qa.input_over = None              # stopped for a block past the inputs' limit: the outputs may play again
             if ST.dac_digital(self.settings):
@@ -8339,8 +8366,9 @@ class Controller:
             return
         s = self.settings
         from . import dacsource as DS
-        if DS.dac_settings(s).get("source") == "Audio device" and held.get("demo") == bool(s["analyzer"].get("demo")):
-            return
+        if (DS.dac_settings(s).get("source") == "Audio device" and held.get("demo") == bool(s["analyzer"].get("demo"))
+                and held["key"][0] == self._dac_device_id(s)):
+            return                                     # (another device chosen: the held one goes back at once)
         job = self.job
         if job is not None and job.state in ("running", "waiting") and job.dac_stream is held["stream"]:
             return
@@ -8357,6 +8385,8 @@ class Controller:
         hookup confirmed (409 dac_hookup_not_confirmed) [design 12.3, 12.6]."""
         if m in ST.DAC_ONLY:
             self._need_dac_source(m)
+        if self._dac_run(m):
+            self._audio_refresh()                      # (the player, the device and its extra check as attached now)
         if self._dac_run(m) and not self.hookup_holds():
             raise ApiError(409, "dac_hookup_not_confirmed", "Confirm the DAC hookup before anything plays to the DAC: "
                                                             "GET /api/v1/hookup, then POST /api/v1/hookup/confirm.")
@@ -8391,6 +8421,31 @@ class Controller:
     # The computer's devices by id as last listed: (name, transport, drives something that plays aloud), so the
     # hookup's checks (worded from the settings alone) name the device by its name and connection, never its id
     _AUDIO_NAMES: Dict[str, Tuple[str, str, bool]] = {}
+    # whether the controller last made has the computer's audio layer (asked for by name): without one the test files
+    # are played by macOS's own player, so no device is named in the hookup's checks or key (_dac_files_device)
+    _AUDIO_ON = False
+
+    def _audio_applier(self) -> Optional[str]:
+        """The restore records' applier of the controller's own audio layer ("coreaudio:", "fakehal:<file>"), or
+        None without one."""
+        name = getattr(self, "audio_layer", None)
+        if not name:
+            return None
+        return f"fakehal:{name[len('fake:'):]}" if str(name).startswith("fake:") else f"{name}:"
+
+    def _dac_source_now(self, s: dict) -> Optional[str]:
+        """(the lock held) The data source of the device a real route plays to, as listed now ("" for none said), or
+        None where no device of this computer's is played to."""
+        d = s.get("dac") or {}
+        to = self._dac_files_device(s) if d.get("source") == "Test files" else (
+            str(d.get("device") or "") if d.get("source") == "Audio device" and not s["analyzer"].get("demo") else "")
+        if not to or not getattr(self, "audio_layer", None):
+            return None
+        return next((str(x.get("source") or "") for x in self._audio_list() if x.get("id") == to), None)
+
+    def _dac_expect_source(self) -> Optional[str]:
+        """(the lock held) The output's source the confirmed hookup holds the run to, or None."""
+        return (self.hookup or {}).get("source")
 
     def _dac_device_missing(self, s: dict) -> Optional[str]:
         """(the lock held) On a real route that plays to a device of this computer's (the audio-device route, and test
@@ -8450,7 +8505,7 @@ class Controller:
         why = getattr(self, "_audio_list_why", None)
         return AUDIO_FAILED_WORDS.format(why=why) if why else None
 
-    def _audio_list(self) -> List[dict]:
+    def _audio_list(self, fresh: bool = False) -> List[dict]:
         """The computer's audio output devices as the window lists them (dac.sink.device.describe), read from the layer
         at most once every AUDIO_LIST_S; [] with no layer, or when it can't be read."""
         hal = self._audio_hal()
@@ -8458,7 +8513,7 @@ class Controller:
             return []
         import time as _time
         got = getattr(self, "_audio_list_cache", None)
-        if got is not None and _time.monotonic() - got[0] < self.AUDIO_LIST_S:
+        if got is not None and not fresh and _time.monotonic() - got[0] < self.AUDIO_LIST_S:
             return got[1]
         try:
             from dac.sink.device import describe
@@ -8508,9 +8563,12 @@ class Controller:
         except Exception as e:                         # noqa: BLE001  a folder that can't be read is said, never fatal
             self._log("dac", f"The DAC restore records couldn't be read: {e}")
             return
+        own = self._audio_applier()
         for p, rec in now:
             if RS.held_here(p):                        # this very process's own session's record: not one left behind
                 continue
+            if rec.applier_kind in ("coreaudio", "fakehal") and rec.applier != own:
+                continue                               # (a record of another layer is never applied through this one)
             name = rec.device_name or rec.device_id
             try:
                 ok = RS.apply_file(p)
@@ -8528,6 +8586,12 @@ class Controller:
             else:
                 self._log("dac", f"{name}'s settings from an earlier session couldn't be put back: the record is kept, "
                                  "to be tried again at the next start, or dismissed.", device=rec.device_id)
+                if rec.applier_kind in ("coreaudio", "fakehal"):
+                    from dac.sink import device as DVS
+                    left = list(DVS.LAST.get(rec.device_id, ([], []))[0])
+                    if left:
+                        DVS.notice("dacNotPutBack", DVS.not_put_back_words(name, left))
+        self._dac_notices()
         for _, rec in later:
             self._log("dac", f"{rec.device_name or rec.device_id}'s settings from an earlier session are kept to be put "
                              "back when the device is next attached (or dismissed).", device=rec.device_id)
@@ -8601,10 +8665,11 @@ class Controller:
                              "another device or format was chosen")
         try:
             sink = DS.sink_from_settings(s, qa, self._dac_dir(self.DAC_DEVICES), guard=self.DAC_GUARD,
-                                         layer=self._audio_hal())
+                                         layer=self._audio_hal(), expect_source=self._dac_expect_source())
             import types
             _, stream = DS.sink_for(types.SimpleNamespace(settings=s, qa=qa, sink=sink))
         except (DS.Refusal, Refused) as e:
+            self._dac_notices()                        # (a failed open says what it could not put back)
             raise self._dac_error(e) from None
         self._dac_held = {"stream": stream, "sink": sink, "qa": qa, "key": want, "since": _now(), "format": DS.format_words(d),
                           "demo": bool(s["analyzer"].get("demo"))}
@@ -8646,18 +8711,22 @@ class Controller:
             return
         dev = getattr(st, "device", None)
         name, did = getattr(dev, "name", "The DAC"), getattr(dev, "id", None)
-        left = list(getattr(st, "left", None) or [])
-        if getattr(st, "restored_ok", None) is False and left:
-            words = f"{name}: " + "; ".join(left)
-            self._log("dac", f"{name} could not be put back whole: " + "; ".join(left), device=did)
-            self._alert("dacNotPutBack", words)
         for w in getattr(st, "left_alone", None) or []:
             self._log("dac", f"{name}: {w}.", device=did)
-        for w in getattr(st, "moved", None) or []:
-            self._log("dac", w, device=did)
-            self._alert("dacOutputMoved", w)
         for w in getattr(st, "notes", None) or []:
             self._log("dac", w, device=did)
+        self._dac_notices()
+
+    def _dac_notices(self) -> None:
+        """(the lock held) What the device sink has to say, as alerts, the same for a failed open, a close and a
+        recovery at the start: what could not be put back (dacNotPutBack) and the sound output moved
+        (dacOutputMoved), each in the log too."""
+        if "dac.sink.device" not in sys.modules:
+            return
+        from dac.sink.device import drain_notices
+        for kind, words in drain_notices():
+            self._log("dac", words)
+            self._alert(kind, words)
 
     def _dac_capture_rate(self, s: Optional[dict] = None) -> Optional[dict]:
         """(the lock held, nothing running) [design 7.1]: switch the analyzer to the capture rate DAC work names
@@ -8948,7 +9017,10 @@ class Controller:
                 raise DS.Refusal(DS.CODE_GONE, missing)
             if sim is None and self._audio_hal() is not None and DS.dac_settings(snap).get("player", DS.PLAYERS[0]) == DS.PLAYERS[0]:
                 from dac.sink.device import DeviceSink
-                dsink = DeviceSink(self._audio_hal(), self._dac_dir(self.DAC_DEVICES), guard=self.DAC_GUARD)
+                with self.lock:
+                    want_src = self._dac_expect_source()
+                dsink = DeviceSink(self._audio_hal(), self._dac_dir(self.DAC_DEVICES), guard=self.DAC_GUARD,
+                                   expect_source=want_src)
             player = DS.file_player(snap, qa, sim_dac=sim, **({"sink": dsink} if dsink is not None else {}))
             # [design 4.3]: every failed play's timings go to the log, and its record (at most a few to a run) into
             # the project's diagnostics, so one failed play can be looked at afterwards
@@ -9034,6 +9106,7 @@ class Controller:
         and DSD offset, the restore records waiting, the measurements in which the analyzer plays nothing (`silent`: the
         one list the window reads, from engine.needs_tone under the settings in force) and the run's sentence."""
         with self.lock:
+            self._dac_notices()                        # (what the device sink has to say, said at once)
             s = self.settings
             d = s.get("dac") or {}
             demo = bool(s["analyzer"].get("demo"))

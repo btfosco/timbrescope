@@ -818,8 +818,16 @@ class Runner:
             st = self.stream.status()
         except Exception:
             return {}
-        return {"framesPlayed": int(st.frames_played), "underruns": int(st.underruns), "overloads": int(st.overloads),
-                "changes": list(st.changes), "playing": bool(st.playing)}
+        out = {"framesPlayed": int(st.frames_played), "underruns": int(st.underruns), "overloads": int(st.overloads),
+               "changes": list(st.changes), "playing": bool(st.playing)}
+        # (a device stream's own, where it has them: kept with the reading, never dropped)
+        if getattr(st, "faults", 0):
+            out["faults"] = int(st.faults)
+        if getattr(st, "error", None) is not None:
+            out["error"] = str(st.error)
+        if getattr(st, "overloads_counted", True) is False:
+            out["overloadsCounted"] = False
+        return out
 
     def _frames_now(self) -> int:
         try:

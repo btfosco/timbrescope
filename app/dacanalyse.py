@@ -1509,6 +1509,8 @@ def _base_record(raw: Any, s: dict, dac: Dict[str, Any], parts: Dict[str, _M.Par
         rec["playback"]["transport"] = (pt.get("device") or {}).get("transport") or rec["playback"]["transport"]
         rec["playback"]["soleUse"] = all(bool((x.get("readback") or {}).get("soleUse")) for x in rbs) if rbs else None
         rec["playback"]["readBack"] = "; ".join(_played_words(x) for x in rbs) or None
+        if pt.get("overloadsCounted") is False and rec["playback"]["readBack"]:
+            rec["playback"]["readBack"] += "; overloads not counted (the system did not let the program listen)"
     rec["dacSettings"] = {"shows": dac.get("shows") or "", "output": dac.get("output"), "control": dac.get("control"),
                           "volume": dac.get("volume") or ""}
     rec["power"] = {"supply": dac.get("supply") or "", "mainsV": _num(dac.get("mainsV")) or None,

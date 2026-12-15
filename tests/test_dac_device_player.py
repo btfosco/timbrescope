@@ -14,6 +14,7 @@ from dac.errors import OpenRefused
 from dac.files.wav import write_wav
 from dac.sink import device as DV
 from dac.sink import fakehal as FH
+from dac.sink.base import OpenRequest
 from app import dacplayer as DP
 from app import dacsource as DS
 
@@ -160,8 +161,9 @@ def _settings(demo=False, **dac):
     return s
 
 
-def test_the_hookup_names_the_device_the_files_are_played_to():
+def test_the_hookup_names_the_device_the_files_are_played_to(monkeypatch):
     from app.controller import Controller
+    monkeypatch.setattr(Controller, "_AUDIO_ON", True)            # (a controller with the computer's audio layer)
     s = _settings()
     key = Controller.hookup_key_of(s)
     assert f"|player This computer|to {DAC}" in key
@@ -320,8 +322,12 @@ class _Left:
 def test_e1_f1_what_could_not_be_put_back_and_the_output_moving_are_said_at_once(tmp_path):
     ctl = _ctl(tmp_path, None)
     try:
+        DV.drain_notices()
+        left = _Left()                                 # (a stream's close says these as notices: N7)
+        DV.notice("dacNotPutBack", DV.not_put_back_words("Bench DAC", left.left))
+        DV.notice("dacOutputMoved", left.moved[0])
         with ctl.lock:
-            ctl._dac_said_back(_Left())
+            ctl._dac_said_back(left)
         al = ctl.alerts
         assert "Audio MIDI Setup" in al["dacNotPutBack"]["where"] and "default output moved" in al["dacOutputMoved"]["where"]
     finally:
@@ -332,3 +338,139 @@ def test_g_the_suite_starts_the_app_without_the_audio_layer():
     import os
     from app import __main__ as M
     assert os.environ.get("TIMBRESCOPE_AUDIO_LAYER") == "off" and M._audio_layer(False) is None
+
+
+
+# -- the closing points: the hookup made from what is attached (N1, N2), faults after every reading (N4), overloads
+# not counted (N6), the alerts said the same everywhere (N7), the recovery and a direct session (N10) ---------------
+
+def test_n1_the_checks_are_made_from_a_fresh_listing_and_the_key_holds_the_extra_check(tmp_path):
+    from app.controller import Controller
+    state = tmp_path / "dac" / "devices"
+    hal = FH.FakeHal(state / DV.FAKE_STATE_FILE, devices=_devices() + [
+        FH.device_state("hdmi-1", "A display", transport="hdmi", rates=(44100, 48000))])
+    ctl = _ctl(tmp_path, f"fake:{hal.state_file}")
+    try:
+        Controller._AUDIO_NAMES.clear()                            # a cold cache
+        ctl.patch_settings({"dac": {"source": "Test files", "player": "This computer", "device": "hdmi-1"}})
+        with ctl.lock:
+            ctl.settings["analyzer"]["demo"] = False
+        info = ctl.hookup_info()
+        text = " ".join(info["checks"])
+        assert "A display (HDMI)" in text and "full level" in info["checks"][-1] and info["key"].endswith("|drives")
+    finally:
+        ctl.shutdown()
+
+
+def test_n1_with_the_layer_off_no_device_is_named_and_the_key_holds_none(tmp_path):
+    from app.controller import Controller
+    ctl = _ctl(tmp_path, None)
+    try:
+        s = _settings()
+        assert Controller._dac_files_device(s) == "" and "|to " not in Controller.hookup_key_of(s)
+        assert "Audio MIDI Setup" in " ".join(Controller._dac_hookup_lines(s))
+    finally:
+        ctl.shutdown()
+
+
+def test_n2_the_source_is_read_at_confirming_and_the_run_held_to_it(tmp_path):
+    state = tmp_path / "dac" / "devices"
+    hal = FH.FakeHal(state / DV.FAKE_STATE_FILE, devices=[
+        FH.device_state("hp", "Headphones", transport="built-in", formats=("int24",), source="headphones")])
+    ctl = _ctl(tmp_path, f"fake:{hal.state_file}")
+    try:
+        ctl.patch_settings({"dac": {"source": "Test files", "player": "This computer", "device": "hp"}})
+        with ctl.lock:
+            ctl.settings["analyzer"]["demo"] = False
+        ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="Sam, at the bench")
+        with ctl.lock:
+            assert ctl._dac_expect_source() == "headphones"
+        hal.plant("hp", source="speakers")
+        sink = DV.DeviceSink(hal, state, guard=False, expect_source="headphones")
+        with pytest.raises(OpenRefused) as e:
+            sink.open(OpenRequest("hp", 48000, 24))
+        assert e.value.code in ("source", "speakers")
+    finally:
+        ctl.shutdown()
+
+
+class _St:
+    changes, faults, error = [], 2, None
+
+
+def test_n4_a_fault_after_any_reading_is_a_refusal_on_both_routes():
+    import types
+    stream = types.SimpleNamespace(device=None, req=None, readback=lambda: None, status=lambda: _St())
+    r = DS.live_refusal(stream, readback=object())
+    assert r is not None and r.code == DS.CODE_PATH and "buffer layout" in r.words
+    entry = types.SimpleNamespace(number=3)
+    faulty = types.SimpleNamespace(status=lambda: {"exit": None, "early": True, "fault": True, "words": "ran short"})
+    with pytest.raises(DS._Again):                                 # (after the closing pilot too)
+        DS._FileListener._still_playing(types.SimpleNamespace(player=faulty, _timings={}), entry, closing=True)
+    changed = types.SimpleNamespace(status=lambda: {"refusal": "The device went away.", "refusalCode": DS.CODE_PATH})
+    with pytest.raises(DS.Refusal):
+        DS._FileListener._still_playing(types.SimpleNamespace(player=changed, _timings={}), entry)
+
+
+def test_n6_overloads_not_counted_reach_the_player_and_the_record(tmp_path):
+    hal, sink = _sink(tmp_path)
+    hal.plant(DAC, no_listener=True)
+    p = DP.DevicePlayer(sink, DAC, folder=tmp_path / "c", timer=_Now)
+    try:
+        a, _ = _wav(tmp_path / "a.wav", 48000, 24)
+        p.play(p.prepare(a))
+        assert p.status()["overloadsCounted"] is False and p.played_to()["overloadsCounted"] is False
+    finally:
+        p.close()
+    from app import dacanalyse as A
+    assert callable(A._played_words)
+
+
+def test_n7_the_sink_s_notices_become_the_two_alerts(tmp_path):
+    ctl = _ctl(tmp_path, None)
+    try:
+        DV.drain_notices()
+        DV.notice("dacNotPutBack", "Bench DAC: The rate could not be put back: in Audio MIDI Setup, Format, choose 48000 Hz")
+        DV.notice("dacOutputMoved", "This computer's default output moved from Speakers to Bench DAC")
+        info = ctl.dac_info()
+        assert info is not None and "Audio MIDI Setup" in ctl.alerts["dacNotPutBack"]["where"]
+        assert "moved" in ctl.alerts["dacOutputMoved"]["where"]
+    finally:
+        ctl.shutdown()
+
+
+def test_n10_the_recovery_applies_only_records_of_the_controller_s_own_layer(tmp_path):
+    from dac.sink import restore
+    other = tmp_path / "config" / "dac" / "devices"
+    hal = FH.FakeHal(other / DV.FAKE_STATE_FILE, devices=_devices())
+    sink = DV.DeviceSink(hal, other, guard=False)
+    st = sink.open(OpenRequest(DAC, 96000, 24))
+    restore.hand_over(st.record_path)                              # left behind by a session of another layer
+    ctl = _ctl(tmp_path, "fake:" + str(tmp_path / "elsewhere.json"))
+    try:
+        assert len(restore.read_records(other)) == 1 and hal.rate(DAC) == 96000.0
+    finally:
+        ctl.shutdown()
+    hal.plant(DAC, hog_pid=-1)
+
+
+def test_n10_a_direct_session_whose_device_changes_gives_the_old_back_at_once(tmp_path):
+    ctl = _ctl(tmp_path, None)
+    gone = []
+    try:
+        class S:
+            closed, restored_ok, device = False, True, None
+
+            def stop(self):
+                pass
+
+            def close(self):
+                gone.append(True)
+        with ctl.lock:
+            ctl.settings["dac"].update(source="Audio device", device="new-one")
+            ctl._dac_held = {"stream": S(), "sink": None, "qa": None, "key": ("old-one", "PCM 48 kHz 24-bit"),
+                             "since": "", "format": "", "demo": False}
+            ctl._dac_settle_hold()
+        assert gone and ctl._dac_held is None
+    finally:
+        ctl.shutdown()

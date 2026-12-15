@@ -1388,7 +1388,8 @@ def relay_s(qa: Any) -> float:
     return max(0.0, float(getattr(qa, "settle_s", RELAY_S_DEFAULT) or 0.0)) + max(0.0, float(getattr(qa, "via6_s", 0.0) or 0.0))
 
 
-def sink_from_settings(s: dict, qa: Any, state_dir: Path, *, guard: bool = False, layer: Any = None) -> Any:
+def sink_from_settings(s: dict, qa: Any, state_dir: Path, *, guard: bool = False, layer: Any = None,
+                       expect_source: Optional[str] = None) -> Any:
     """The sink the settings name. "Audio device": in demo (qa's transport is the simulated analyzer) the demo's
     simulated DACs (dac.sim.presets.demo_sink: opening a device attaches its DAC as the analyzer's source, closing
     the stream detaches it; guard: run the restore guard per stream, as a real device would); on a real analyzer the
@@ -1401,7 +1402,7 @@ def sink_from_settings(s: dict, qa: Any, state_dir: Path, *, guard: bool = False
         if _fake_of(qa) is None:
             if layer is not None:
                 from dac.sink.device import DeviceSink
-                return DeviceSink(layer, Path(state_dir), guard=bool(guard))
+                return DeviceSink(layer, Path(state_dir), guard=bool(guard), expect_source=expect_source)
             raise NotBuilt(NOT_BUILT_WORDS)
         from dac.sim.presets import demo_sink
         return demo_sink(Path(state_dir), qa, guard=bool(guard))
@@ -1449,6 +1450,7 @@ def _refusal_of(e: Refused) -> Refusal:
     return Refusal(e.code, e.words or str(e), e)
 
 
+FAULT_WORDS = "The device did not play cleanly: {why}. Nothing more was played on it; run again."
 CHANGED_WORDS = ("The device changed while the program held it: {changes} Nothing more was played on it; release the "
                  "DAC and run again.")
 
@@ -1473,11 +1475,18 @@ def live_refusal(stream: Any, readback: Any = None) -> Optional[Refusal]:
         except OpenRefused as e:
             return _refusal_of(e)
     try:
-        changes = [str(c) for c in (stream.status().changes or [])]
+        st = stream.status()
+        changes = [str(c) for c in (st.changes or [])]
     except Exception:                              # noqa: BLE001  a status that can't be read announces nothing
-        changes = []
+        st, changes = None, []
     if changes:
         return Refusal(CODE_PATH, CHANGED_WORDS.format(changes=" ".join(changes)))
+    # (a device stream's own: a callback handed another buffer layout, or a feed that failed, is no clean play)
+    faults, err = int(getattr(st, "faults", 0) or 0), getattr(st, "error", None)
+    if faults or err is not None:
+        why = (f"its callback was handed another buffer layout than it was started for ({faults} time"
+               f"{'' if faults == 1 else 's'}: silence was played)" if faults else f"its samples stopped ({err})")
+        return Refusal(CODE_PATH, FAULT_WORDS.format(why=why))
     return None
 
 
@@ -3438,7 +3447,10 @@ class _FileListener:
         if self.player is None:
             return
         st = self.player.status() or {}
-        if st.get("exit") not in (None, 0) or (st.get("early") and not closing):
+        if st.get("refusal"):                          # the device changed under the run: it stops, after any reading
+            raise Refusal(st.get("refusalCode") or CODE_PATH, str(st["refusal"]))
+        # (a fault of the program's own player counts after the closing pilot too: only an end that came early doesn't)
+        if st.get("exit") not in (None, 0) or (st.get("early") and not closing) or st.get("fault"):
             failed = str(st.get("words") or "the player stopped before its part had played")
             raise _Again(f"File {entry.number} was not heard whole: {failed}", "player",
                          getattr(self, "_timings", {}), reason=failed)

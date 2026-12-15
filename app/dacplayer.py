@@ -510,6 +510,7 @@ class DevicePlayer(_Player):
         self._fmt: Optional[Tuple[int, int]] = None
         self._name = self.device_id
         self.closed_stream: Any = None
+        self.overloads_uncounted = False       # a play whose overloads the system did not let the program count
         self.restored_ok: Optional[bool] = None
 
     def check(self) -> str:
@@ -601,22 +602,25 @@ class DevicePlayer(_Player):
         out); a device that changed under the run gives `refusal` (and `refusalCode`), which stops the run."""
         with self._lock:
             st = self.stream.status() if (self.stream is not None and self._started) else None
-            words, early, refusal = self._words, bool(self._words), None
+            words, early, refusal, fault = self._words, bool(self._words), None, False
             if st is not None:
+                if getattr(st, "overloads_counted", True) is False:
+                    self.overloads_uncounted = True
                 n, k, f = int(st.underruns), int(st.overloads), int(getattr(st, "faults", 0) or 0)
                 err = getattr(st, "error", None)
                 if st.changes:
                     refusal = " ".join(st.changes) + " Nothing more was played on it."
                 elif not words and (n or k or f or err is not None):
-                    early = True
+                    early = fault = True
                     words = (UNDERRUN_WORDS.format(device=self._name, n=n, s="" if n == 1 else "s",
                                                    frames=int(self.stream.counts().get("silent", 0))) if n else
                              OVERLOAD_WORDS.format(n=k, s="" if k == 1 else "s") if k else
                              FAULT_WORDS.format(n=f, s="" if f == 1 else "s") if f else
                              f"the samples stopped reaching {self._name} ({err})")
             return {"running": bool(st is not None and st.playing), "startedAt": self._started_at, "exit": None,
-                    "early": early, "words": words, "refusal": refusal,
-                    "refusalCode": "dac_path_not_exact" if refusal else None}
+                    "early": early, "fault": fault, "words": words, "refusal": refusal,
+                    "refusalCode": "dac_path_not_exact" if refusal else None,
+                    "overloadsCounted": not self.overloads_uncounted}
 
     def played_to(self) -> Optional[Dict[str, Any]]:
         """What the run's record keeps of the device the files were played to: its id, name and transport, and each
@@ -624,8 +628,11 @@ class DevicePlayer(_Player):
         if self.stream is None and not self.readbacks:
             return None
         dev = getattr(self.stream, "device", None)
-        return {"device": dev.to_json() if dev is not None else {"id": self.device_id, "name": self._name},
-                "readbacks": [dict(x) for x in self.readbacks]}
+        out = {"device": dev.to_json() if dev is not None else {"id": self.device_id, "name": self._name},
+               "readbacks": [dict(x) for x in self.readbacks]}
+        if self.overloads_uncounted:
+            out["overloadsCounted"] = False            # (the system did not let the program listen for them)
+        return out
 
     def close(self) -> None:
         """Halt, make sure the play has ended, give the device back as it was found (its rate, format, volume and
