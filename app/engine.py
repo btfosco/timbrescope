@@ -8284,10 +8284,20 @@ def limit_band(f, gain, ref_hz: float, lim: float) -> Optional[dict]:
     return {"lo": walk(-1), "hi": walk(+1)}
 
 
+FLAGS_KEPT = 6                         # a run's flags kept in its record's "flags" and the project's list
+
+
 def run_flags(meas: str, results: dict) -> List[dict]:
     """What makes a run suspect, [{level: bad|warn, code, text}]: the checks its analysis raised (clipping, unsettled
     steps, a stop, a loopback where a device is named...) and, for a tone, a channel that reads none, channels more
-    than 1 dB apart, or a level within 1 dB of clipping. Empty: nothing stands out."""
+    than 1 dB apart, or a level within 1 dB of clipping. Empty: nothing stands out. The first FLAGS_KEPT of
+    run_flags_all."""
+    return run_flags_all(meas, results)[:FLAGS_KEPT]
+
+
+def run_flags_all(meas: str, results: dict) -> List[dict]:
+    """Every flag of run_flags, uncut: a run keeps those past the first FLAGS_KEPT as its record's `flagsMore` (since
+    0.31.0), so that one of them takes its place when one of the first becomes quiet (shown_flags)."""
     out: List[dict] = []
 
     def add(level, code, text):
@@ -8311,7 +8321,7 @@ def run_flags(meas: str, results: dict) -> List[dict]:
             for f in (p or {}).get("flags") or []:
                 text = str(f.get("text") or "")
                 add("bad" if f.get("level") == "bad" else "warn", code_of(text), text)
-            return out[:6]
+            return out
         except Exception:                              # (a page that can't be built: the checks' own words, as before)
             out.clear()
     from dac import names as _NM
@@ -8358,20 +8368,24 @@ def run_flags(meas: str, results: dict) -> List[dict]:
                 pk = ch[c].get("peakV")
                 if pk and 20 * math.log10(abs(pk)) + ext["LR".index(c)] > rng + 3.01 - 1.0:
                     add("warn", "near-clip", f"IN {c} is within 1 dB of clipping on the {rng:+g} dBV range.")
-    return out[:6]
+    return out
 
 
-def shown_flags(flags: Optional[List[dict]], results: Optional[dict]) -> List[dict]:
+def shown_flags(flags: Optional[List[dict]], results: Optional[dict], more: Optional[List[dict]] = None) -> List[dict]:
     """The flags a run kept, as they are shown now: those of a two-ranges check its evidence reads as quiet, or as
-    confirmed (dac.names.quiet_lines), left out. A copy: the run's record and the project's list keep them as
-    they were saved. Without its results (nothing to read the reason from): as kept."""
+    confirmed (dac.names.quiet_lines), left out, and the place of each taken by the next of those it kept past them
+    (`more`, its record's flagsMore: since 0.31.0), FLAGS_KEPT at most. A copy: the run's record and the project's list
+    keep them as they were saved. Without its results (nothing to read the reason from): as kept. A run kept before
+    0.31.0 has no flagsMore: one left out leaves its place empty, as before."""
     flags = list(flags or [])
     if not isinstance(results, dict) or not flags:
         return flags
     from dac import names as _NM
     from dac import text as _T
     quiet = set(_NM.quiet_lines(results))
-    return [f for f in flags if _T.minus(str((f or {}).get("text") or "")) not in quiet] if quiet else flags
+    if not quiet:
+        return flags
+    return [f for f in flags + list(more or []) if _T.minus(str((f or {}).get("text") or "")) not in quiet][:max(FLAGS_KEPT, len(flags))]
 
 
 def quiet_flagged(flags: Optional[List[dict]]) -> bool:

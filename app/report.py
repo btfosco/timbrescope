@@ -1582,7 +1582,7 @@ def _write(book, job: dict, toc_in: Optional[list]) -> list:
             pv = pages_of.get(rec["id"]) or {}
             said = pv.get("headline") or W.minus(str(rec["results"].get("summary", "")))     # the run's lines as the history strip names them
             flags = [f"{f['mark']} {f['text']}" for f in pv.get("flags") or []] if pv else \
-                ["⚠ " + f["text"] for f in E.ranked_flags(E.shown_flags(rec.get("flags"), rec.get("results")))[:2]]
+                ["⚠ " + f["text"] for f in E.ranked_flags(E.shown_flags(rec.get("flags"), rec.get("results"), rec.get("flagsMore")))[:2]]
             return (f"{pad}{_run_name(rec, head)} · {what} · {rec['created'].replace('T', ' ')} · {said}{verdict}"
                     + (f" · imported from {origin}" if origin else "") + "".join(" · " + f for f in flags))
         for b in blocks:                               # the recipe runs, then the runs not from a recipe, together

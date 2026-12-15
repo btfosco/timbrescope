@@ -4153,7 +4153,11 @@ class Controller:
         key = (rid, json.dumps(flags, sort_keys=True, default=str))
         if key not in seen:
             try:
-                seen[key] = E.shown_flags(flags, sess.run_record(rid).get("results"))
+                rec = sess.run_record(rid)
+                # (the flags it kept past the first ones, where these are the record's own: a sequence step's warnings
+                # are its run's checks, not its flags)
+                more = rec.get("flagsMore") if flags == rec.get("flags") else None
+                seen[key] = E.shown_flags(flags, rec.get("results"), more)
             except (KeyError, OSError, ValueError, TypeError):
                 seen[key] = list(flags)
         return list(seen[key])

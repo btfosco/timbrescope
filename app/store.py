@@ -905,10 +905,13 @@ class Session:
             # which resampler made a digital run's figures: the compiled one and its NumPy reference agree to rounding,
             # not bit for bit, so a re-analysis on a machine with the other one says so [design F10 step 1, 3]
             record["resampler"] = resampler_in_use()
-        from .engine import run_flags
-        flags = run_flags(meas, results)
+        from .engine import run_flags_all, FLAGS_KEPT
+        every = run_flags_all(meas, results)
+        flags = every[:FLAGS_KEPT]
         if flags:                                      # what makes the run suspect: with it wherever it is listed
             record["flags"] = flags
+        if every[FLAGS_KEPT:]:                         # (those past them: one takes the place of a flag that becomes quiet)
+            record["flagsMore"] = every[FLAGS_KEPT:]
         _dump(runs_dir / f"{rid}.json", record)
         info = {"id": rid, "meas": meas, "created": record["created"], "summary": results.get("summary", ""),
                 "verdict": _listed_verdict(verdict, settings), "limitsOn": _limits_on(verdict, settings), "wiring": _wiring_text(settings),

@@ -107,6 +107,7 @@ def test_run_history_in_the_window_shows_a_kept_run_without_it(tmp_path):
         p = Path(c.session.path) / "runs" / f"{info['id']}.json"
         rec = json.loads(p.read_text(encoding="utf-8"))
         rec["flags"] = r["flags"]
+        rec.pop("flagsMore", None)                     # (kept before 0.31.0: no flags past the six)
         p.write_text(json.dumps(rec), encoding="utf-8")
         c.session.data["runs"][-1]["flags"] = r["flags"]
         before = p.read_bytes()
@@ -280,3 +281,28 @@ def test_the_not_judged_sentence_names_the_channel_it_begins_with():
     """(D2) "L: … and R is not judged." is not the not-judged check of L."""
     assert NM.unnamed_check("imd", {"text": "L: none of the signal played was on this input at 3 of 10 steps, so the sweep's "
                                             "worst isn't known and R is not judged.", "level": "warn"}) == (None, None)
+
+
+def test_a_seventh_flag_kept_past_the_six_takes_the_place_of_one_that_becomes_quiet(tmp_path, monkeypatch):
+    """(0.27.0 left this) a run's six stored flags were filtered after the cut, so a seventh dropped when it was saved
+    did not come back when one of the six became quiet. A new run keeps those past the six (flagsMore) and the next
+    takes the place; a run kept before has none, and shows as it did (one fewer)."""
+    from app.controller import Controller
+    from app.store import Store
+    res = {"checks": [{"level": "warn", "text": f"Check {k} says something."} for k in range(8)]}
+    assert len(E.run_flags_all("noise", res)) == 8 and E.run_flags("noise", res) == E.run_flags_all("noise", res)[:6]
+    c = Controller(Store(tmp_path / "d", config_dir=tmp_path / "c"), demo=True, fake_realtime=False)
+    try:
+        c.new_project("Flags")
+        rid = c.session.add_run("noise", {}, E.Raw("noise", 48000, {}), res, None)["id"]
+        rec = c.session.run_record(rid)
+        assert [f["text"] for f in rec["flags"]] == [f"Check {k} says something." for k in range(6)]
+        assert [f["text"] for f in rec["flagsMore"]] == ["Check 6 says something.", "Check 7 says something."]
+        monkeypatch.setattr(NM, "quiet_lines", lambda r: {"Check 2 says something.": "confirmed"})
+        texts = [f["text"] for f in E.shown_flags(rec["flags"], rec["results"], rec.get("flagsMore"))]
+        assert texts == [f"Check {k} says something." for k in (0, 1, 3, 4, 5, 6)]
+        assert [f["text"] for f in E.shown_flags(rec["flags"], rec["results"])] == [f"Check {k} says something." for k in (0, 1, 3, 4, 5)]
+        with c.lock:                                   # (as Run history lists it, where a flag may be quiet)
+            assert [f["text"] for f in c._kept_flags_shown(rid, rec["flags"])] == texts
+    finally:
+        c.shutdown()
