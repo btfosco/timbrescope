@@ -1598,10 +1598,11 @@
   "plot_spectrogram": {
    "title": "Spectrogram",
    "paras": [
-    "Each block the run recorded, one row each, oldest at the bottom, newest at the top; colour is the level per bin, dark violet for quiet through teal to yellow for loud, over the 90 dB below the loudest. Where the spectrum shows the average, this shows how it changed.",
+    "Each block the run recorded, one slice each, oldest first (at the left with time across, at the bottom with frequency across); colour is the level per bin, as the colour bar beside the graph gives it, over the range set below the loudest (Spectrogram range, 150 dB by default). Where the spectrum shows the average, this shows how it changed.",
     "A line straight up is steady (hum at the mains frequency and its multiples); one that wanders is drift; a bright streak across is a burst, a click, a valve’s microphonic ring when you tap it (a bright band near its resonance that fades upward), or interference that came and went.",
-    "For a long look, a small FFT and many averages: 4096 × 1000 at 48 kHz is 85 s. The graph has 160 rows at most, so the blocks are then averaged in sevens: 142 rows of 0.6 s each. In live mode it rolls over the last blocks averaged. The cursor gives, at each frequency, the loudest moment and the mean.",
-    "On Level & distortion and the Signal generator the Spectrogram is of one block, the run’s first: short FFTs through it (Spectrogram FFT size, 2048 points by default, 43 ms at 48 kHz) a quarter of a frame apart or further, 120 rows at most. Where Noise & hum’s rows are whole blocks, these show what happens within one: distortion arriving during a burst’s attack, a compressor pumping, a clip, a dropout. A short frame sees quicker changes and coarser frequencies (2048 points at 48 kHz: bins 23 Hz apart); a long one the opposite. It is worked out for runs and for a run kept from live mode, not for live mode’s own updates."
+    "For a long look, a small FFT and many averages: 4096 × 1000 at 48 kHz is 85 s. The graph has 160 slices at most, so the blocks are then averaged in sevens: 142 slices of 0.6 s each. In live mode it rolls over the last blocks averaged. The cursor gives, at each frequency, the loudest moment and the mean.",
+    "On Level & distortion and the Signal generator the Spectrogram is of one block, the run’s first: short FFTs through it (Spectrogram FFT size, 2048 points by default, 43 ms at 48 kHz) a quarter of a frame apart or further, 120 slices at most. Where Noise & hum’s rows are whole blocks, these show what happens within one: distortion arriving during a burst’s attack, a compressor pumping, a clip, a dropout. A short frame sees quicker changes and coarser frequencies (2048 points at 48 kHz: bins 23 Hz apart); a long one the opposite. It is worked out for runs and for a run kept from live mode, not for live mode’s own updates.",
+    "On Frequency response, with the log sweep, the Spectrogram is of the sweep’s recording: short FFTs through it (its own Spectrogram FFT size under Analysis), 320 at most. The sweep is a line rising from low to high frequency, and each harmonic the device adds a fainter line above it, at two, three, four times its frequency: on the log axis parallel to it, an octave above for the second. A stepped or noise response has no spectrogram."
    ]
   },
   "peak_hold": {
@@ -5372,6 +5373,27 @@
     "A group of choices is one stop, and so are the graph’s views (where More stands between two rows of views, each row is one): the arrows move within it, Home and End go to its ends, and Return or Space chooses. Tab leaves it; coming back, the keyboard is on the choice made. A menu opens with Return or Space, the arrows go through its items, and Esc closes it.",
     "An (i) pressed from the keyboard opens its words and goes there: in the Guide, or, for an (i) in a dialog, in the dialog. A dialog keeps the keyboard until it is closed. Esc closes the innermost thing first (a menu, an (i)’s words, then the dialog), and the keyboard goes back to what opened it. After the page is drawn again the keyboard stays on the control it was on; where that control is gone (a note deleted, a panel’s Defaults done), it goes to the next one like it or to the heading of what held it.",
     "A screen reader says each control by the name the window shows, a channel’s L and R as Left and Right, and a setting’s unit, hint and change after its name; a graph by its title and the lines under it, its results in the tables beside it. It is told when a run starts, ends (with the lines under the page’s title), stops or waits for you (all it asks), when live readings start and stop, when an error comes up or a warning that stays (once a run), what the line at the foot says (Saved, Undone), and when the analyzer connects or is lost; one thing at a time, never each step of a run’s progress."
+   ]
+  },
+  "sg_colours": {
+   "hover": "Which colours stand for which levels.",
+   "title": "Spectrogram colour map",
+   "paras": [
+    "Rainbow, the default, runs from violet through blue, green, yellow and orange to red: many clearly different colours, so levels far apart are told apart at a glance. Violet to yellow steps evenly in lightness, so equal steps of level look equal, and it suits colour-blind readers. The colour bar beside the graph gives the dBV each colour stands for."
+   ]
+  },
+  "sg_range": {
+   "hover": "How many dB the colours span, and the level of the top one.",
+   "title": "Spectrogram range and top of scale",
+   "paras": [
+    "How many dB the colours span, and the level the top colour stands for: the picture’s loudest cell rounded up to 10 dB (Peak), or a level you type, to compare runs on one scale. A cell quieter than the range is drawn in the lowest colour and a louder one in the highest, so nothing is left blank. A wide range, 150 dB or more, shows a good device’s harmonics and the noise floor; a narrow one spreads the colours over the loud part."
+   ]
+  },
+  "sg_axes": {
+   "hover": "Time across and frequency up, or the other way round.",
+   "title": "Spectrogram orientation",
+   "paras": [
+    "Time across, the default, puts time along the bottom and frequency up the side, as most analyzers draw it: a log sweep rises from left to right with its harmonics above it. Frequency across puts frequency along the bottom, as the spectrum has it, and time up the side, oldest at the bottom. Only the drawing changes: nothing is measured again."
    ]
   }
  },

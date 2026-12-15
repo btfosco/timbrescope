@@ -271,6 +271,11 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `peak` | Peak hold | "Off", "On" | `"Off"` |  | view | always |
 | `view` | Graph | "Spectrum", "Bands", "Waveform", "Residual", "X\u2013Y", "Transfer", "Envelope", "Spectrogram" | `"Spectrum"` |  | view | always |
 | `sgFrame` | Spectrogram FFT size | 256, 512, 1024, 2048, 4096, 8192 | `2048` | points | analysis | always |
+| `sgColours` | Spectrogram colour map | "Rainbow", "Violet to yellow" | `"Rainbow"` |  | view | always |
+| `sgRange` | Spectrogram range | 60, 90, 120, 150, 180, 200 | `150` | dB | view | always |
+| `sgTop` | Spectrogram top of scale | "Peak", "Typed" | `"Peak"` |  | view | always |
+| `sgTopLevel` | Spectrogram typed top of scale | -200 … 55 | `0.0` | dBV | view | sgTop == "Typed" |
+| `sgAxes` | Spectrogram orientation | "Time across", "Frequency across" | `"Time across"` |  | view | always |
 | `fscale` | Frequency scale | "Log", "Linear" | `"Log"` |  | view | always |
 | `rta` | Octave resolution | "1", "3", "6", "12" | `"3"` |  | analysis | always |
 | `rtaBase` | Octave base | "Base 10", "Base 2" | `"Base 10"` |  | analysis | always |
@@ -321,7 +326,13 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `marks` | Spot frequencies | text, up to 500 characters | `"20, 100, 1k, 10k, 20k"` |  | analysis | always |
 | `bwRef` | Bandwidth reference | "Passband median", "1 kHz" | `"Passband median"` |  | analysis | always |
 | `delay` | Analyzer delay | "Removed", "Included" | `"Removed"` |  | analysis | view in ("Phase", "Group delay") |
-| `view` | Graph | "Gain", "Phase", "Bode", "Group delay", "Phase delay", "Impulse", "Step", "Waterfall", "Burst decay", "Harmonics", "Nyquist", "Nichols", "Coherence" | `"Gain"` |  | view | always |
+| `view` | Graph | "Gain", "Phase", "Bode", "Group delay", "Phase delay", "Impulse", "Step", "Waterfall", "Burst decay", "Harmonics", "Nyquist", "Nichols", "Coherence", "Spectrogram" | `"Gain"` |  | view | always |
+| `sgFrame` | Spectrogram FFT size | 256, 512, 1024, 2048, 4096, 8192 | `2048` | points | analysis | method == "Chirp" |
+| `sgColours` | Spectrogram colour map | "Rainbow", "Violet to yellow" | `"Rainbow"` |  | view | always |
+| `sgRange` | Spectrogram range | 60, 90, 120, 150, 180, 200 | `150` | dB | view | always |
+| `sgTop` | Spectrogram top of scale | "Peak", "Typed" | `"Peak"` |  | view | always |
+| `sgTopLevel` | Spectrogram typed top of scale | -200 … 55 | `0.0` | dBV | view | sgTop == "Typed" |
+| `sgAxes` | Spectrogram orientation | "Time across", "Frequency across" | `"Time across"` |  | view | always |
 
 ### `noise`
 
@@ -357,6 +368,11 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `rta` | Octave resolution | "1", "3", "6", "12" | `"3"` |  | analysis | always |
 | `panes` | Second graph pane | "None", "Spectrum", "Bands", "Waveform", "Hum", "Spectrogram" | `"None"` |  | view | always |
 | `peak` | Peak hold | "Off", "On" | `"Off"` |  | view | always |
+| `sgColours` | Spectrogram colour map | "Rainbow", "Violet to yellow" | `"Rainbow"` |  | view | always |
+| `sgRange` | Spectrogram range | 60, 90, 120, 150, 180, 200 | `150` | dB | view | always |
+| `sgTop` | Spectrogram top of scale | "Peak", "Typed" | `"Peak"` |  | view | always |
+| `sgTopLevel` | Spectrogram typed top of scale | -200 … 55 | `0.0` | dBV | view | sgTop == "Typed" |
+| `sgAxes` | Spectrogram orientation | "Time across", "Frequency across" | `"Time across"` |  | view | always |
 
 ### `tvf`
 
@@ -707,6 +723,11 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `trigCh` | Trigger source | "L", "R" | `"L"` |  | analysis | trig in ("Rising", "Falling") |
 | `panes` | Second graph pane | "None", "Spectrum", "Bands", "Waveform", "X\u2013Y" | `"None"` |  | view | always |
 | `sgFrame` | Spectrogram FFT size | 256, 512, 1024, 2048, 4096, 8192 | `2048` | points | analysis | always |
+| `sgColours` | Spectrogram colour map | "Rainbow", "Violet to yellow" | `"Rainbow"` |  | view | always |
+| `sgRange` | Spectrogram range | 60, 90, 120, 150, 180, 200 | `150` | dB | view | always |
+| `sgTop` | Spectrogram top of scale | "Peak", "Typed" | `"Peak"` |  | view | always |
+| `sgTopLevel` | Spectrogram typed top of scale | -200 … 55 | `0.0` | dBV | view | sgTop == "Typed" |
+| `sgAxes` | Spectrogram orientation | "Time across", "Frequency across" | `"Time across"` |  | view | always |
 
 ### `dac`
 

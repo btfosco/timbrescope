@@ -375,18 +375,27 @@ def spectrogram_graph(arrays: Dict[str, np.ndarray], fs: int, win: str, starts: 
 
 
 SG_ROWS = 120                      # a block's spectrogram: at most this many frames
+# A log sweep's spectrogram (Frequency response): at most this many frames, an eighth of a frame apart or further. The
+# sweep crosses the picture as a line and its harmonics as lines above it: at 1280 wide the plot is some 650 pixels
+# across, so 320 frames give each two and the lines stay lines; the result kept with each run grows by 320 x 256 bytes
+# a channel, some 220 kB as base64 for both (a default sweep's result held about 220 kB before: its waterfall, burst
+# decay, impulse and harmonics views together). More frames would only repeat pixels and double what a run keeps.
+SWEEP_SG_ROWS = 320
 
 
-def block_spectrogram(xs: Dict[str, np.ndarray], fs: int, win: str, frame: int) -> Optional[dict]:
-    """One block's spectrogram: short FFTs of `frame` points through it, a quarter of a frame apart or further (at most
-    SG_ROWS of them), oldest first; SPEC_COLS log-spaced columns (each its loudest bin), whole dB as bytes, base64, as
-    spectrogram_graph keeps them. None when the block holds under two frames."""
+def block_spectrogram(xs: Dict[str, np.ndarray], fs: int, win: str, frame: int, most: int = SG_ROWS,
+                      overlap: int = 4) -> Optional[dict]:
+    """One block's spectrogram: short FFTs of `frame` points through it, 1/`overlap` of a frame apart or further (at
+    most `most` of them), oldest first; SPEC_COLS log-spaced columns (each its loudest bin), whole dB as bytes, base64,
+    as spectrogram_graph keeps them. None when the block holds under two frames."""
     import base64
+    if not xs:
+        return None
     n = min(len(x) for x in xs.values())
     frame = int(frame)
     if n < 2 * frame:
         return None
-    hop = max(frame // 4, int(math.ceil((n - frame) / (SG_ROWS - 1))))
+    hop = max(frame // overlap, int(math.ceil((n - frame) / (most - 1))))
     starts = np.arange(0, n - frame + 1, hop)
     out = {"rows": len(starts), "cols": SPEC_COLS, "fmin": FMIN, "fmax": fs / 2, "dt": hop / fs, "offset": SPEC_OFFSET,
            "frame": frame, "frameMs": num(frame / fs * 1000, 3), "hopMs": num(hop / fs * 1000, 3), "blocks": 1, "merge": 1}
@@ -400,6 +409,13 @@ def block_spectrogram(xs: Dict[str, np.ndarray], fs: int, win: str, frame: int) 
             grid[r] = np.clip(np.round(np.asarray(av) / 10.0) + SPEC_OFFSET, 0, 255).astype(np.uint8)
         out[c] = base64.b64encode(grid.tobytes()).decode("ascii")
     return out
+
+
+def sweep_spectrogram(raw: "Raw", frame: int) -> Optional[dict]:
+    """A log sweep's spectrogram: short FFTs of `frame` points through the whole recording of each input (Hann), at
+    most SWEEP_SG_ROWS of them; None where the run kept no recording of its inputs."""
+    xs = {c: np.asarray(raw.arrays[c], dtype=float) for c in "LR" if c in raw.arrays and np.ndim(raw.arrays[c]) == 1}
+    return block_spectrogram(xs, raw.fs, "hann", frame, most=SWEEP_SG_ROWS, overlap=8) if len(xs) == 2 else None
 
 
 def waveform_graph(xs: Dict[str, np.ndarray], fs: int, dc_removed: bool = False) -> dict:
@@ -6535,6 +6551,8 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
             else:
                 chans[c].update(irZeroMs=num(ir_zero[c] / fs * 1000, 5), irDeviceMs=num((ir_zero[c] - own) / fs * 1000, 4))
         graph["ir"], graph["csd"], graph["burst"] = ir, csd, burst
+        # the sweep's spectrogram, from its recording: the sweep a rising line, each harmonic a line above it
+        graph["spectrogram"] = sweep_spectrogram(raw, int(g.get("sgFrame", 2048)))
         harm = {}
         stim_len = (len(raw.arrays["stim"]) - 2 * SWEEP_MARGIN) / fs
         stim = raw.arrays["stim"].astype(float)

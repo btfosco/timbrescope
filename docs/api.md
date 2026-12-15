@@ -865,6 +865,15 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   (`POST /runs/{id}/analyse`, and the window's Recalculate) has in its record's `answers`, and so in its CSV's record
   rows, only the DAC answers its own settings kept; one kept as a run (`keep`) keeps no more of them in its settings.
   Nothing stored by 0.30.0 is rewritten.
+  Since 0.32.0, what a program meets that is new: five view settings of a spectrogram's look on Level & distortion,
+  the generator, Noise & hum and Frequency response (`thd`, `gen`, `noise`, `fr`): `sgColours` (`Rainbow`, the
+  default, or `Violet to yellow`, the colours earlier versions drew), `sgRange` (the dB the colours span below the top:
+  60, 90, 120, 150, 180 or 200, 150 by default; earlier versions drew 90), `sgTop` (`Peak`: the loudest cell rounded up
+  to 10 dB, as before; `Typed`: `sgTopLevel`, dBV, −200 to +55) and `sgAxes` (`Time across`, the default, or
+  `Frequency across`, as earlier versions drew it); nothing is measured or analysed again for them. Frequency response
+  gains the view `Spectrogram` (`fr.view`, and `spectrogram` for `?view=`) and the analysis setting `fr.sgFrame`; a run
+  made with the log sweep has `graph.spectrogram` (see [Frequency response](#frequency-response-fr)), one kept by an
+  earlier version has it once recalculated, from the recording it kept. Nothing stored by 0.31.0 is rewritten.
 
 `kind` decides what a change does:
 
@@ -3619,7 +3628,11 @@ the floor, `null` when there are none, and `sweepFloor1k` (also `sweepThdBound1k
 the impulse and step responses and the waterfall (`{times, f, db, windowMs}` per channel: `fr.csdSlices` slices starting
 0 to `fr.csdSpan` ms after the impulse, each taking in `fr.csdWin` ms, drawn from two cycles of the window up) and
 `graph.burst` the burst decay (`{periods, f, db}`: each frequency through a third-octave Gaussian band, its envelope
-every `fr.burstPeriods` / 24 cycles, dB against the largest at time 0)), `fittedDelayFrames` (the delay the data alone suggest: the
+every `fr.burstPeriods` / 24 cycles, dB against the largest at time 0); `graph.spectrogram` (since 0.32.0; the view
+`Spectrogram`) short FFTs through the whole recording of each input, Hann, `fr.sgFrame` points each (256 to 8192,
+2048 by default), an eighth of a frame apart or further, 320 frames at most, in the form Level & distortion's has it
+(`{rows, cols, fmin, fmax, dt, offset, frame, frameMs, hopMs, L, R}`, a row a frame, oldest first): the sweep a rising
+line, each harmonic of the device a line above it; null where the run kept no recording of its inputs), `fittedDelayFrames` (the delay the data alone suggest: the
 window's Delay tile shows this, in ms. Every method defines it alike: whole frames from where the impulse response peaks,
 then the fraction from the phase slope between 100 Hz and 10 kHz where that is under a frame, or, where the peak is
 flat (the frames either side within 0.1 % of it), the vertex of a parabola fitted to its top, so a response spread out in
@@ -4369,6 +4382,9 @@ setting, also on Noise & hum) adds a second view of the same run under the windo
 `{rows, cols, fmin, fmax, dt (the frames' spacing, s), offset, frame, frameMs, hopMs, L, R}`, the cells as Noise &
 hum's spectrogram keeps them (whole dB plus `offset`, a byte each, base64, each column its loudest bin). Null for
 live mode's own results (`/live/latest`), or a block under two frames; a run kept from live (`/live/keep`) has it.
+Every spectrogram is drawn (the window, the PNG, the report) under its page's view settings `sgColours`, `sgRange`,
+`sgTop`, `sgTopLevel` and `sgAxes`, with a colour bar in dBV beside it; a cell below the range is drawn in the lowest
+colour, one above its top in the highest.
 
 `GET /api/v1/runs/{id}/residual.wav` is what's left of a run, to be heard (Cabot: listening to the distortion products
 tells what kind they are): for Level & distortion and the generator, each block less its own least-squares fundamental
@@ -5342,7 +5358,7 @@ form, `U-` and eight characters, or one that is another unit's serial) is never 
   `spectrum`, `bands`, `waveform`, `residual`, `xy`, `transfer`, `envelope`, `spectrogram`; gen: `spectrum`, `bands`,
   `waveform`, `residual`, `xy`, `transfer`, `envelope`, `spectrogram`, `recovery`; noise: `spectrum`, `bands`,
   `waveform`, `hum`, `spectrogram`, `envelope`; fr: `gain`, `phase`, `bode`, `gd`, `pd`, `impulse`, `step`,
-  `waterfall`, `burst`, `harmonics`, `nyquist`, `nichols`, `coherence`; tvf: `thdn`, `level`, `gain`, `phase`, `snr`,
+  `waterfall`, `burst`, `harmonics`, `nyquist`, `nichols`, `coherence`, `spectrogram`; tvf: `thdn`, `level`, `gain`, `phase`, `snr`,
   `harmonics`, `evenodd`, `thdnorm`, `hnorm`; tvl: `thdn`, `output`, `gain`, `harmonics`, `evenodd`, `noisemod`, `linearity`, `noise` (`thdn` with `tvl.dist` `dBV` draws
   THD+N and THD as levels in dBV with the generator-off floor, as the window does; `output` is the tone alone with a dashed
   slope-1 line through each channel's `gainRef`); zout:

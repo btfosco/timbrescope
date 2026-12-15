@@ -4829,7 +4829,11 @@
     "analyzer.relock",
     "noise.mains",
     "maxout.hold",
-    "trend.every"
+    "trend.every",
+    "thd.sgRange",
+    "gen.sgRange",
+    "noise.sgRange",
+    "fr.sgRange"
    ],
    "value": 60
   },
@@ -5316,7 +5320,8 @@
     "thd.sgFrame",
     "noise.fft",
     "gen.fft",
-    "gen.sgFrame"
+    "gen.sgFrame",
+    "fr.sgFrame"
    ],
    "value": 1024
   },
@@ -5334,7 +5339,8 @@
     "thd.sgFrame",
     "noise.fft",
     "gen.fft",
-    "gen.sgFrame"
+    "gen.sgFrame",
+    "fr.sgFrame"
    ],
    "value": 2048
   },
@@ -5353,7 +5359,8 @@
     "fr.nfft",
     "noise.fft",
     "gen.fft",
-    "gen.sgFrame"
+    "gen.sgFrame",
+    "fr.sgFrame"
    ],
    "value": 4096
   },
@@ -5379,7 +5386,8 @@
     "cmrr.fft",
     "trend.fft",
     "gen.fft",
-    "gen.sgFrame"
+    "gen.sgFrame",
+    "fr.sgFrame"
    ],
    "value": 8192
   },
@@ -6622,7 +6630,11 @@
    "where": [],
    "of": [
     "thd.fund",
-    "gen.fund"
+    "gen.fund",
+    "thd.sgTop",
+    "gen.sgTop",
+    "noise.sgTop",
+    "fr.sgTop"
    ],
    "value": "Typed"
   },
@@ -7313,7 +7325,8 @@
     "thd.view",
     "noise.view",
     "noise.panes",
-    "gen.view"
+    "gen.view",
+    "fr.view"
    ],
    "value": "Spectrogram"
   },
@@ -7328,6 +7341,7 @@
    "status": "decided",
    "built": true,
    "keys": [
+    "fr.sgFrame",
     "gen.sgFrame",
     "thd.sgFrame"
    ],
@@ -7347,7 +7361,8 @@
    "of": [
     "thd.sgFrame",
     "fr.csdWin",
-    "gen.sgFrame"
+    "gen.sgFrame",
+    "fr.sgFrame"
    ],
    "value": 256
   },
@@ -7362,7 +7377,8 @@
    "where": [],
    "of": [
     "thd.sgFrame",
-    "gen.sgFrame"
+    "gen.sgFrame",
+    "fr.sgFrame"
    ],
    "value": 512
   },
@@ -7540,7 +7556,11 @@
    "of": [
     "thd.scopeMs",
     "noise.avg",
-    "gen.scopeMs"
+    "gen.scopeMs",
+    "thd.sgRange",
+    "gen.sgRange",
+    "noise.sgRange",
+    "fr.sgRange"
    ],
    "value": 200
   },
@@ -23417,6 +23437,234 @@
    "where": [
     "app/dacviews.py"
    ]
+  },
+  {
+   "name": "Spectrogram colour map",
+   "kind": "setting",
+   "hint": "Which colours stand for which levels.",
+   "basis": "Matplotlib and MATLAB: \"colormap\"; Audacity's spectrogram settings: \"Scheme\" (the build of 0.32.0)",
+   "was": [],
+   "status": "not yet decided",
+   "built": true,
+   "keys": [
+    "thd.sgColours",
+    "gen.sgColours",
+    "noise.sgColours",
+    "fr.sgColours"
+   ]
+  },
+  {
+   "name": "Spectrogram range",
+   "kind": "setting",
+   "hint": "How many dB the colours span below the top.",
+   "basis": "Audacity's spectrogram settings: \"Range (dB)\" (the build of 0.32.0)",
+   "was": [],
+   "status": "not yet decided",
+   "built": true,
+   "keys": [
+    "thd.sgRange",
+    "gen.sgRange",
+    "noise.sgRange",
+    "fr.sgRange"
+   ]
+  },
+  {
+   "name": "Spectrogram top of scale",
+   "kind": "setting",
+   "hint": "The level the top colour stands for: the peak, or typed.",
+   "basis": "the program's own words for a colour scale's top (Audacity sets the same thing as a \"Gain (dB)\") (the build of 0.32.0)",
+   "was": [],
+   "status": "not yet decided",
+   "built": true,
+   "keys": [
+    "thd.sgTop",
+    "gen.sgTop",
+    "noise.sgTop",
+    "fr.sgTop"
+   ]
+  },
+  {
+   "name": "Spectrogram typed top of scale",
+   "kind": "setting",
+   "hint": "The dBV level the top colour stands for.",
+   "basis": "after \"dBr reference level\", the program's own form for a typed level (the build of 0.32.0)",
+   "was": [],
+   "status": "not yet decided",
+   "built": true,
+   "keys": [
+    "thd.sgTopLevel",
+    "gen.sgTopLevel",
+    "noise.sgTopLevel",
+    "fr.sgTopLevel"
+   ]
+  },
+  {
+   "name": "Spectrogram orientation",
+   "kind": "setting",
+   "hint": "Time across and frequency up, or the other way round.",
+   "basis": "the program's own word; analyzers draw time across (the build of 0.32.0)",
+   "was": [],
+   "status": "not yet decided",
+   "built": true,
+   "keys": [
+    "thd.sgAxes",
+    "gen.sgAxes",
+    "noise.sgAxes",
+    "fr.sgAxes"
+   ]
+  },
+  {
+   "name": "Rainbow",
+   "kind": "choice",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [],
+   "of": [
+    "thd.sgColours",
+    "gen.sgColours",
+    "noise.sgColours",
+    "fr.sgColours"
+   ],
+   "value": "Rainbow"
+  },
+  {
+   "name": "Violet to yellow",
+   "kind": "choice",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [],
+   "of": [
+    "thd.sgColours",
+    "gen.sgColours",
+    "noise.sgColours",
+    "fr.sgColours"
+   ],
+   "value": "Violet to yellow"
+  },
+  {
+   "name": "90",
+   "kind": "choice",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [],
+   "of": [
+    "thd.sgRange",
+    "gen.sgRange",
+    "noise.sgRange",
+    "fr.sgRange"
+   ],
+   "value": 90
+  },
+  {
+   "name": "120",
+   "kind": "choice",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [],
+   "of": [
+    "thd.sgRange",
+    "gen.sgRange",
+    "noise.sgRange",
+    "fr.sgRange"
+   ],
+   "value": 120
+  },
+  {
+   "name": "150",
+   "kind": "choice",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [],
+   "of": [
+    "thd.sgRange",
+    "gen.sgRange",
+    "noise.sgRange",
+    "fr.sgRange"
+   ],
+   "value": 150
+  },
+  {
+   "name": "180",
+   "kind": "choice",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [],
+   "of": [
+    "thd.sgRange",
+    "gen.sgRange",
+    "noise.sgRange",
+    "fr.sgRange"
+   ],
+   "value": 180
+  },
+  {
+   "name": "Peak",
+   "kind": "choice",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [],
+   "of": [
+    "thd.sgTop",
+    "gen.sgTop",
+    "noise.sgTop",
+    "fr.sgTop"
+   ],
+   "value": "Peak"
+  },
+  {
+   "name": "Time across",
+   "kind": "choice",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [],
+   "of": [
+    "thd.sgAxes",
+    "gen.sgAxes",
+    "noise.sgAxes",
+    "fr.sgAxes"
+   ],
+   "value": "Time across"
+  },
+  {
+   "name": "Frequency across",
+   "kind": "choice",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [],
+   "of": [
+    "thd.sgAxes",
+    "gen.sgAxes",
+    "noise.sgAxes",
+    "fr.sgAxes"
+   ],
+   "value": "Frequency across"
   }
  ],
  "knownRetired": {
@@ -23438,7 +23686,7 @@
  ],
  "undecidedMost": {
   "check": 43,
-  "choice": 359,
+  "choice": 368,
   "column": 13,
   "graph": 7,
   "menu": 1,
@@ -23446,7 +23694,7 @@
   "page": 9,
   "panel": 21,
   "result": 301,
-  "setting": 60,
+  "setting": 65,
   "view": 44
  },
  "retiredPhrases": [

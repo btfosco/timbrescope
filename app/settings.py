@@ -174,6 +174,23 @@ def B(kind, default, label, topic=""):
 custom = lambda g: g["band"] == "Custom"          # noqa: E731
 
 
+# A spectrogram's look, on every page that has one (view settings: no new run, no reading moves): its colour map, the
+# span of levels its colours cover and where that span's top is, and which way round its axes are. The window
+# (graph.js SG_COLOURS) and the report (plots.SG_COLOURS) each hold the colour stops and the span's rule once.
+SG_COLOURS = ("Rainbow", "Violet to yellow")
+SG_RANGES = (60, 90, 120, 150, 180, 200)
+SG_TOP_MIN, SG_TOP_MAX = -200.0, 55.0          # what a spectrogram's cells can hold (engine.SPEC_OFFSET: whole dB, one byte)
+
+
+def spectrogram_fields() -> Dict[str, Field]:
+    typed = cond('sgTop == "Typed"', lambda g: g.get("sgTop") == "Typed")
+    return {"sgColours": E("view", "Rainbow", "Spectrogram colour map", SG_COLOURS, "sg_colours"),
+            "sgRange": E("view", 150, "Spectrogram range", SG_RANGES, "sg_range", "dB"),
+            "sgTop": E("view", "Peak", "Spectrogram top of scale", ("Peak", "Typed"), "sg_range"),
+            "sgTopLevel": N("view", 0.0, "Spectrogram typed top of scale", SG_TOP_MIN, SG_TOP_MAX, "dBV", "sg_range", relevant=typed),
+            "sgAxes": E("view", "Time across", "Spectrogram orientation", ("Time across", "Frequency across"), "sg_axes")}
+
+
 def cond(text: str, fn: Callable[[dict], bool]) -> Callable[[dict], bool]:
     """A `relevant` test with its condition in words, for the API reference."""
     fn.when = text
@@ -303,6 +320,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "peak": E("view", "Off", "Peak hold", ("Off", "On"), "peak_hold"),
         "view": E("view", "Spectrum", "Graph", ("Spectrum", "Bands", "Waveform", "Residual", "X–Y", "Transfer", "Envelope", "Spectrogram"), "graph"),
         "sgFrame": E("analysis", 2048, "Spectrogram FFT size", (256, 512, 1024, 2048, 4096, 8192), "plot_spectrogram", "points"),
+        **spectrogram_fields(),
         "fscale": E("view", "Log", "Frequency scale", ("Log", "Linear"), "fscale"),
         "rta": E("analysis", "3", "Octave resolution", ("1", "3", "6", "12"), "rta"),
         "rtaBase": E("analysis", "Base 10", "Octave base", ("Base 10", "Base 2"), "rta"),
@@ -355,8 +373,12 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "delay": E("analysis", "Removed", "Analyzer delay", ("Removed", "Included"), "fr_delay",
                    relevant=cond('view in ("Phase", "Group delay")', lambda g: g["view"] in ("Phase", "Group delay"))),
         "view": E("view", "Gain", "Graph", ("Gain", "Phase", "Bode", "Group delay", "Phase delay", "Impulse", "Step", "Waterfall", "Burst decay", "Harmonics", "Nyquist",
-                                           "Nichols", "Coherence"),
+                                           "Nichols", "Coherence", "Spectrogram"),
                   "fr_view"),
+        # a log sweep's spectrogram, worked out from its recording: the sweep a rising line, its harmonics above it
+        "sgFrame": E("analysis", 2048, "Spectrogram FFT size", (256, 512, 1024, 2048, 4096, 8192), "plot_spectrogram", "points",
+                     relevant=cond('method == "Chirp"', lambda g: g["method"] == "Chirp")),
+        **spectrogram_fields(),
     },
     "noise": {
         "range": E("run", 0, "Analyzer input range (dBV)", ("Auto",) + RANGES, "range", "dBV"),
@@ -392,6 +414,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "rta": E("analysis", "3", "Octave resolution", ("1", "3", "6", "12"), "rta"),
         "panes": E("view", "None", "Second graph pane", ("None", "Spectrum", "Bands", "Waveform", "Hum", "Spectrogram"), "panes"),
         "peak": E("view", "Off", "Peak hold", ("Off", "On"), "peak_hold"),
+        **spectrogram_fields(),
     },
     "tvf": {
         # an outside source (app/outside.py): a test record, CD, tape or DAC plays the tones and the analyzer only listens
@@ -680,7 +703,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
 # same names (the analysis is that page's, listening).
 _GEN_SHARED = ("range", "fft", "avg", "avgType", "band", "lo", "hi", "weight", "weightUser", "win", "fund", "fundHz", "harm", "hFrom",
                "hTo", "thdUnit", "units", "dbrRef", "dbrVal", "extGain", "markers", "peak", "view", "fscale", "rta", "rtaBase", "scopeMs", "trig", "trigV", "trigCh", "panes",
-               "sgFrame")
+               "sgFrame", "sgColours", "sgRange", "sgTop", "sgTopLevel", "sgAxes")
 GEN_SIGNALS = ("Sine", "Square", "Triangle", "Sawtooth", "Two tones", "White noise", "Pink noise", "Burst", "AM", "FM", "File")
 _gs = lambda *kinds: cond("signal in " + repr(kinds), lambda g: g["signal"] in kinds)       # noqa: E731
 SCHEMA["gen"] = {
