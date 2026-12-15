@@ -1908,6 +1908,11 @@ class Controller:
                                                  or (a1["demo"] and device_changed))
             if reconnect or (self.qa is None and a0["demo"] != a1["demo"]):
                 self._need_idle_analyzer("change the analyzer")
+            # a person's change written into the project before anything of it is made, the driver and live among it:
+            # one the file can't take is no change (0.31.0); with it saved, the change is made and said as made
+            presaved = record and self._setting_for is None and self.session is not None
+            if presaved:
+                self._saved_first(old, new)
             if (self.qa is not None and not reconnect and not self._acquiring()
                     and (a0["settle"] != a1["settle"] or a0["relock"] != a1["relock"] or a0.get("outRange") != a1.get("outRange"))):
                 # the output range pinned or Auto, and the waits (by hand, or "Measured" from the unit's own figures): onto
@@ -1933,8 +1938,7 @@ class Controller:
             if not by_recipe:                          # what the noise limit was set as, before a grade switched by hand
                 self._noise_limit_as()
                 limit_was = dict((self.session.data if self.session is not None else self._no_project)["noiseLimitAs"])
-            if record and self._setting_for is None:   # (a person's change written before anything of it is made:
-                self._saved_first(old, new)            # one that can't be saved is no change)
+            kept_as = copy.deepcopy(self.session.data.get("noiseLimitAs")) if self.session is not None else None
             self._demo_withdraw(old, new)
             self.settings = new
             if self.hookup is not None and self.hookup_key_of(new) != self.hookup["key"]:
@@ -2007,7 +2011,10 @@ class Controller:
                 # distortion page's sine, frequency and level, while the hookup stands: a change to either stops it
                 self._stop_live_and_idle()
             if reconnect:
-                self.connect()
+                try:
+                    self.connect()                     # (it says what fails in the error line; the change stands, saved)
+                except ApiError as e:
+                    self.error = str(e)
                 if stop_reason:                        # said once connected again (connecting clears the error line)
                     self.error = "Live stopped: " + stop_reason
                     self._log("live", self.error)
@@ -2028,7 +2035,16 @@ class Controller:
                         self._start_analysis(m)
                     else:
                         self._reanalyse(m)             # (the spectrum's columns are made for its frequency axis: log or linear)
-            self._save_settings()
+            if not presaved or (self.session is not None and self.session.data.get("noiseLimitAs") != kept_as):
+                # one write for a person's change (written first) but where what the noise limit was set as moved since;
+                # a write failing here leaves the change made and saved, but for that record: said, never "not changed"
+                try:
+                    self._save_settings()
+                except OSError as e:
+                    if not presaved:
+                        raise
+                    self.error = (f"The project file couldn't be written after the change ({self._os_words(e)}): what the "
+                                  "noise limit was set as is kept for this session only.")
             self._bump()
             out = {"settings": copy.deepcopy(self.settings), "changes": self.all_changes(), "liveStopped": stop_reason, "stamps": dict(self._stamps)}
             if renamed:
