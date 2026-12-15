@@ -565,6 +565,14 @@ class _Taken(NamedTuple):
     seen: Optional[tuple] = None                       # a file listed but not yet read: which it was then (_file_seen)
 
 
+def _recipe_seen(name: str, st: os.stat_result) -> tuple:
+    """Which sequence file a name holds, as it stood: its name, the file itself (device and inode: a file put in its
+    place by moving another there is another file), its length, modified time and status-change time (the time of the
+    last write to it or its inode, which no program can set back). A file replaced by one of the same size and
+    modified time is read again (0.31.0: it served the earlier defaults until restart)."""
+    return name, st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
+
+
 def _file_seen(st: os.stat_result) -> tuple:
     """Which file a path names, as it stood: the program rewrites a file by moving a new one into its place
     (_replace_with) and only adds to the end of an older log, so the same file, length and time means the same bytes."""
@@ -1185,7 +1193,7 @@ class Store:
         self._mem: Dict[str, object] = {"recent": [], "prefs": dict(DEFAULT_PREFS), "templates": {}, "presets": {}, "recipes": {}, "baselines": {}, "parts": {}}
         # the recipe folder: the user's recipes, one file each, beside read-only copies of the built-in ones (None: in memory)
         self.recipe_dir: Optional[Path] = self.config_dir / RECIPE_FOLDER if self.config_dir else None
-        self._recipe_cache: Dict[str, tuple] = {}       # file name -> ((name, mtime_ns, size), what it was read as)
+        self._recipe_cache: Dict[str, tuple] = {}       # file name -> (_recipe_seen, what it was read as)
         self._mem_rev = 0                               # in memory: counts the changes to the user's recipes
         self.recipe_sync = self.sync_recipes()
 
@@ -1567,7 +1575,7 @@ class Store:
                 if e.is_symlink():
                     bad.append({"file": e.name, "error": f"it is a link that can't be followed ({x.strerror or x})"})
                 continue
-            key = (e.name, st.st_mtime_ns, st.st_size)
+            key = _recipe_seen(e.name, st)
             hit = self._recipe_cache.get(e.name)
             if hit is None or hit[0] != key:
                 try:
@@ -1603,7 +1611,7 @@ class Store:
                 if e.name.endswith(".json") and not e.name.startswith("."):
                     try:
                         st = e.stat()
-                        out.append((e.name, st.st_mtime_ns, st.st_size))
+                        out.append(_recipe_seen(e.name, st))
                     except OSError as x:
                         out.append((e.name, -1, x.errno or 0))
             return tuple(sorted(out))

@@ -222,3 +222,27 @@ def test_a_noise_step_with_a_limit_of_nought_is_run_with_that_limit(ctl):
     j = ctl.wait_job(ctl.run_recipe(rid, show=False)["id"], 120)
     v = ctl.run_record(j["runIds"][-1])["verdict"]
     assert v["limit"] == 0.0 and v["pass"] is True, v
+
+
+def test_a_sequence_file_replaced_by_one_of_the_same_size_and_time_gives_its_own_defaults(ctl):
+    """(0.27.0 left this) the sequence folder's files were known by name, size and modified time: one replaced by a file
+    of the same size and modified time served the earlier defaults until restart."""
+    import os
+    ctl.new_project("Replaced")
+    rid = ctl.save_recipe({"name": "Mine", "steps": [{"meas": "thd", "limit": -61.0}]})["id"]
+    ctl.patch_settings({"session": {"kind": rid}})
+    assert ctl.limit_defaults()["values"]["thd"] == -61.0
+    f = ctl.store.recipe_dir / f"{rid}.json"
+    st = f.stat()
+    text = f.read_text(encoding="utf-8")
+    assert "-61.0" in text
+    new = ctl.store.recipe_dir / "new.tmp"
+    new.write_text(text.replace("-61.0", "-62.0"), encoding="utf-8")
+    os.utime(new, ns=(st.st_atime_ns, st.st_mtime_ns))
+    new.replace(f)                                     # (a file of the same size and modified time put in its place)
+    assert f.stat().st_size == st.st_size and f.stat().st_mtime_ns == st.st_mtime_ns
+    assert ctl.limit_defaults()["values"]["thd"] == -62.0
+    with open(f, "r+", encoding="utf-8") as h:         # and one written over in place, its time put back
+        h.write(text)
+    os.utime(f, ns=(st.st_atime_ns, st.st_mtime_ns))
+    assert ctl.limit_defaults()["values"]["thd"] == -61.0
