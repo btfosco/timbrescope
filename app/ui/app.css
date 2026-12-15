@@ -27,10 +27,9 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .cr-top button:not(.info), .cr-ask button, .rc-buttons button, .wbuttons button, .fcard .fbtns button, .preset-row button, .annot button,
 .undo-pair .tool, .tiles-bar button, .panel-head button, .film-head button, .legend button { white-space: nowrap; flex-shrink: 0; }
 input, select, textarea { font: inherit; color: var(--text); }
-button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* A heading that is only that to a screen reader: its words keep the box and the look they had (a title in a panel's
    head, a card's, the graph's) */
-.hd { display: contents; font: inherit; }      /* (its own size and weight left to what it holds: a heading passes them on) */
 /* The skip link: out of sight until the keyboard is on it, then over the top bar's start */
 .skip { position: absolute; left: -10000px; top: 8px; z-index: 50; padding: 6px 12px; border-radius: 6px; background: var(--panel); color: var(--accent); font-weight: 600; }
 .skip:focus { left: 8px; outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -539,8 +538,8 @@ input::placeholder { color: var(--text-3); opacity: .7; }
 .note-list { margin-top: 8px; display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--text-2); }
 .note-list span b { display: inline-block; min-width: 18px; color: var(--accent); }
 .annot-text { pointer-events: auto; margin-top: 6px; background: var(--panel-2); border: 1px solid var(--line-strong); border-radius: 6px; padding: 2px 6px; font-size: 11.5px; max-width: 240px; color: var(--text); box-shadow: var(--shadow); display: inline-flex; gap: 6px; align-items: baseline; }
-.annot-del { border: 0; background: none; color: var(--text-3); cursor: pointer; padding: 0; font-size: 10px; visibility: hidden; }
-.annot-text:hover .annot-del { visibility: visible; }
+.annot-del { border: 0; background: none; color: var(--text-3); cursor: pointer; padding: 0; font-size: 10px; opacity: 0; }
+.annot-text:hover .annot-del, .annot-del:focus-visible { opacity: 1; }      /* (out of sight, never out of the keyboard's reach) */
 .annot-input { pointer-events: auto; margin-top: 6px; width: 220px; font-size: 12px; }
 .small-btn.on { background: var(--accent-weak); color: var(--accent); border-color: var(--accent); }
 details.menu { position: relative; display: inline-flex; align-items: center; }
@@ -1018,7 +1017,7 @@ td.stream { text-align: left; }
 .tiles:not(:has(> .headline)):has(> .tiles-choose) { padding-top: 20px; }
 .tiles:not(:has(> .headline)) > .tiles-choose { top: -2px; }
 details.menu.open-right > .menu-items { right: auto; left: 0; }
-.film-head > b { white-space: nowrap; }
+.film-head > b, .film-head > .hd > b { white-space: nowrap; }
 details.menu:not([open]) > .menu-items { display: none; }
 /* the graph's actions in one group that wraps as a whole; its summary on a line of its own under them */
 .graph-acts { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
@@ -1231,3 +1230,13 @@ main.meas .panels { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
 /* the cards' buttons: Every step and All results together at the right; in the room of the last row of cards they keep
    to its right */
 .cards-links { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; white-space: nowrap; }
+/* A heading that is that to a screen reader only (a panel's, a card's, the graph's, the checks'): a box of its own, as
+   the app's web view keeps a heading, with no look of its own: no size, weight, margin, spacing or line height but what
+   it holds; last here, so no rule for a dialog's or a page's headings gives it theirs */
+:is(h1, h2, h3, h4).hd { display: block; margin: 0; padding: 0; border: 0; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; }
+/* (a sort head's cell holds its button as the head's grid held it; the views' rows of tabs where "More" stands between
+   them; the run history's "more" an item of its list; the cards' chooser over the cards, first in the markup) */
+.sort-cell { min-width: 0; } .sort-cell > .sort-head { display: block; width: 100%; }
+.seg-in { display: inline-flex; gap: inherit; flex-wrap: inherit; align-items: inherit; }
+.film-more { display: flex; }
+.tiles-choose { z-index: 2; }

@@ -108,7 +108,7 @@ COLLECT = r"""
     }
     document.querySelectorAll('#main .graph-title').forEach(function (b) { var t = b.textContent.trim(); if (t) got.push({ kind: 'graph', text: t }); });
     // (a view a setting holds is a choice of that setting, by its key and stored value; a converter's own, a view)
-    document.querySelectorAll('#main .seg[aria-label="Graph"] > button, #main select[aria-label="Graph shows"] > option').forEach(function (b) {
+    document.querySelectorAll('#main [role="tablist"][aria-label="Graph"] > button, #main select[aria-label="Graph shows"] > option').forEach(function (b) {
       var t = b.textContent.trim(), set = b.getAttribute('data-set') || (b.closest('select') && b.closest('select').getAttribute('data-set'));
       if (t) got.push(set ? { kind: 'choice', text: t, key: set + ' ' + (b.getAttribute('data-v') !== null ? b.getAttribute('data-v') : b.value) } : { kind: 'view', text: t });
     });

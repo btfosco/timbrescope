@@ -615,21 +615,38 @@ window.QA = (() => {
   // A group of choices, or a row of views, is one stop for the keyboard (its arrows move within it, main.js
   // QA.groupKey): the one the keyboard is on, else the choice made, else the first that can be had; the others out of
   // the Tab order. Every such group in the window, after each draw (QA.render), and as the keyboard moves within one.
-  QA.ROVE = '.segs[role="group"], .seg[role="group"], [role="tablist"]';
-  QA.rove = (root) => {
+  QA.ROVE = '[role="radiogroup"], [role="tablist"], [role="menu"]';
+  QA.rove = (root, away) => {
     (root || document).querySelectorAll(QA.ROVE).forEach((g) => {
       const bs = Array.prototype.filter.call(g.querySelectorAll('button'), (b) => b.closest(QA.ROVE) === g && !b.disabled);
       if (!bs.length) return;
-      const here = bs.indexOf(document.activeElement);
-      const on = bs.findIndex((b) => b.getAttribute('aria-pressed') === 'true' || b.getAttribute('aria-selected') === 'true');
+      const here = away ? -1 : bs.indexOf(document.activeElement);
+      const on = bs.findIndex((b) => b.getAttribute('aria-checked') === 'true' || b.getAttribute('aria-selected') === 'true');
       const stop = here >= 0 ? here : on >= 0 ? on : 0;
       bs.forEach((b, i) => { const want = i === stop ? '0' : '-1'; if (b.getAttribute('tabindex') !== want) b.setAttribute('tabindex', want); });
     });
   };
   // A channel's chip as the page writes it ("L", "R"), said by the channels' names the settings give them (Left, Right,
-  // Both): the letters seen, the names heard; the attributes for the chip's element
+  // Both): the letters seen, the names heard; what the chip holds
   QA.CH_SAID = { L: 'Left', R: 'Right', LR: 'Both' };
-  QA.chSaid = (ch) => (QA.CH_SAID[ch] ? ` role="img" aria-label="${QA.CH_SAID[ch]}"` : '');
+  QA.chSaid = (ch) => (QA.CH_SAID[ch] ? `<span aria-hidden="true">${QA.esc(ch)}</span><span class="sr">${QA.CH_SAID[ch]}</span>` : QA.esc(ch));
+  // A line a screen reader reads as a thing's description (aria-describedby): kept once, in a hidden list of its own
+  // (index.html #saidTips), by an id made of its words; the words are the hover line's, never other words
+  QA.tipId = (text) => {
+    const t = String(text === null || text === undefined ? '' : text);
+    let h = 0;
+    for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0;
+    let id = 'said-' + (h >>> 0).toString(36);
+    if (typeof document !== 'undefined' && document.getElementById && document.createElement) {
+      const box = document.getElementById('saidTips');
+      if (box && box.appendChild && box.id === 'saidTips') {
+        let el = document.getElementById(id);
+        if (el && el.textContent !== t) { id += '-' + t.length; el = document.getElementById(id); }
+        if (!el) { el = document.createElement('span'); el.id = id; el.textContent = t; box.appendChild(el); }
+      }
+    }
+    return id;
+  };
   QA.badge = (n, pos) => (QA.S && QA.S.ui.explain ? `<span class="badge" style="${pos}">${n}</span>` : '');
   // an (i): its hover line in the window's own box (data-tip, present.js; on keyboard focus too), or where it has none,
   // the browser's title "About …"
@@ -662,6 +679,8 @@ window.QA = (() => {
   // whole words): a <details> whose state is kept by its key (QA.S.ui.opened), so a redraw never closes it. `summary`
   // and `body` are HTML.
   QA.foldKey = (key) => (((QA.S.server || {}).project || {}).path || '') + '|' + key;      // never the same fold in another project
+  // (the same kept state for a <details> drawn by hand, a menu among them: its attributes, open where it was left open)
+  QA.foldAttrs = (key) => ` data-fold="${QA.esc(QA.foldKey(key))}"${(QA.S.ui.opened || {})[QA.foldKey(key)] ? ' open' : ''}`;
   QA.fold = (key, summary, body, cls) => `<details class="fold${cls ? ' ' + cls : ''}" data-fold="${QA.esc(QA.foldKey(key))}"${(QA.S.ui.opened || {})[QA.foldKey(key)] ? ' open' : ''}><summary>${summary}</summary>${body}</details>`;
   // A long run of explanation as one line to act on and the rest folded: its first sentence, then "More" (a hint, a
   // log entry). Short text, or text with no sentence to stop at, is given whole.
@@ -914,6 +933,8 @@ window.QA = (() => {
         try { fn(); } catch (e) { console.error(e); QA.report('render', e); }
       }
       QA.rove();
+      const later = QA.S.focusLater;
+      if (later) { QA.S.focusLater = null; if (!document.activeElement || document.activeElement === document.body) QA.focusAgain(later); }
       // the control a person used, found again in what was just drawn: the keyboard stays where it was
       const f = QA.S.ui.focusNext;
       if (f) { QA.S.ui.focusNext = null; const el = document.querySelector(f); if (el) el.focus(); }
@@ -963,22 +984,66 @@ window.QA = (() => {
   window.addEventListener('error', (e) => QA.report('error', (e.message || 'script error') + ' at ' + (e.filename || '').split('/').pop() + ':' + e.lineno));
   window.addEventListener('unhandledrejection', (e) => QA.report('promise', e.reason));
 
-  // A control told by what it does, never by where it stands: a selector of its tag and its own data- attributes (its
-  // action, setting and value, run, figure, topic, fold) and its id; null for one with none. The keyboard is put back
-  // on it by this after a redraw (QA.setHTML), after a dialog closes (QA.modal), wherever what had it was drawn again.
+  // A control told by what it is of, never by where it stands: its region (the part of the window drawn as one), its
+  // tag, its action or setting, its run, figure, topic, row (data-n, data-i), the fold it heads, a table box's name; the
+  // value of a choice (one of a group, a radio button, a tab: it is which choice it is); never a value that changes as
+  // it is pressed (a toggle's data-v, a choice's data-patch). One with none of these is told by its hover line or its
+  // words. QA.focusKey(el) -> {sel, nth, of, region}: the selector, which of the controls alike it is, of how many.
+  const KEY_ATTRS = ['data-act', 'data-set', 'data-topic', 'data-page', 'data-fig', 'data-id', 'data-key', 'data-i', 'data-n', 'data-row', 'data-part', 'data-kind',
+    'data-ch', 'data-k', 'data-l', 'data-j', 'data-cs', 'data-cl', 'data-cc', 'data-cr-key', 'data-job', 'data-name', 'data-menu', 'data-level', 'data-recipe-level',
+    'data-recipe-every', 'data-curve', 'data-rule', 'data-ui', 'data-ui-check', 'data-ui-select', 'data-creator', 'data-d', 'data-s', 'data-theme', 'data-col', 'data-table', 'name', 'id'];
+  const isChoice = (el) => el.type === 'radio' || /^(radio|tab|menuitemradio)$/.test(el.getAttribute('role') || '') || !!(el.closest && el.closest(QA.ROVE));
+  const regionOf = (el) => { for (let x = el.parentElement; x; x = x.parentElement) if (x.id && QA.REGIONS.indexOf(x.id) >= 0) return x; return null; };
+  QA.REGIONS = ['bar', 'nav', 'titlebar', 'banners', 'panels', 'pageExtra', 'tilesHead', 'tiles', 'graphHead', 'plotOverlay', 'plotCaption', 'noteList', 'steps', 'compare',
+    'moreLimits', 'film', 'foot', 'sheet', 'creator', 'welcome', 'guide', 'toast'];
   QA.focusKey = (el) => {
-    if (!el || el === document.body || !el.tagName) return null;
-    if (el.tagName === 'SUMMARY' && el.parentElement && el.parentElement.dataset && el.parentElement.dataset.fold !== undefined) return 'details[data-fold="' + CSS.escape(el.parentElement.dataset.fold) + '"] > summary';
-    const parts = Array.prototype.filter.call(el.attributes, (a) => /^data-(?!tip$|ax$)/.test(a.name) || a.name === 'id').map((a) => '[' + a.name + '="' + CSS.escape(a.value) + '"]');
-    return parts.length ? el.tagName.toLowerCase() + parts.join('') : null;
+    if (!el || el === document.body || !el.tagName || !el.querySelectorAll) return null;
+    let sel;
+    if (el.tagName === 'SUMMARY' && el.parentElement && el.parentElement.dataset && el.parentElement.dataset.fold !== undefined) sel = 'details[data-fold="' + CSS.escape(el.parentElement.dataset.fold) + '"] > summary';
+    else {
+      const parts = KEY_ATTRS.filter((a) => el.hasAttribute(a)).map((a) => '[' + a + '="' + CSS.escape(el.getAttribute(a)) + '"]');
+      if (el.hasAttribute('data-v') && isChoice(el)) parts.push('[data-v="' + CSS.escape(el.getAttribute('data-v')) + '"]');
+      if (!parts.length && el.hasAttribute('data-tip')) parts.push('[data-tip="' + CSS.escape(el.getAttribute('data-tip')) + '"]');
+      const cls = typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).map((c) => CSS.escape(c)).join('.') : '';
+      sel = el.tagName.toLowerCase() + (parts.length ? parts.join('') : cls);
+      if (!parts.length && !cls) return null;
+    }
+    const region = regionOf(el), alike = region ? Array.prototype.filter.call(region.querySelectorAll(sel), (x) => !x.disabled) : [el];
+    // (one told by its words where nothing else tells it: the same words)
+    const words = !/\[/.test(sel) && el.tagName !== 'SUMMARY' ? String(el.textContent || '').trim() : null;
+    const same = words !== null ? alike.filter((x) => String(x.textContent || '').trim() === words) : alike;
+    return { sel, nth: Math.max(0, same.indexOf(el)), of: same.length, words, region: region ? region.id : null, row: el.getAttribute('data-n') !== null || el.getAttribute('data-i') !== null };
   };
-  // (found by all of it, else by what names it alone: a toggle's value or a choice's patch flips as it is pressed)
+  // The control a key names, put back with the keyboard on it: the one of that identity in its region (where several
+  // are alike, the same of as many); where none or several unlike are left, a stated successor (QA.SUCCESSOR, Run for
+  // Stop; a row gone, the same control of the row now in its place, else the head of what held it); never another
+  // control of the region, never nothing said. True when the keyboard is there.
+  QA.SUCCESSOR = { run: 'stop', stop: 'run', 'outputs-off': 'run', 'tiles-edit': 'tiles-edit', 'settings-undo': 'settings-redo' };
+  const usable = (x) => !x.disabled && x.getClientRects().length && (x.tabIndex >= 0 || x.matches('summary'));
+  const headOf = (from) => {
+    const box = from && from.closest ? from.closest('section, aside, .card, .panel, [role="dialog"], [role="alertdialog"], header, nav, footer') || from : null;
+    const h = box && box.querySelector ? box.querySelector('h1, h2, h3, h4') : null;
+    return [h, box].some((to) => {
+      if (!to || !to.focus) return false;
+      if (to.tabIndex < 0 && !to.hasAttribute('tabindex')) to.setAttribute('tabindex', '-1');
+      to.focus({ preventScroll: true });
+      return document.activeElement === to;
+    });
+  };
   QA.focusAgain = (key, root) => {
-    if (!key) return false;
-    const R = root || document, el = R.querySelector(key) || R.querySelector(key.replace(/\[data-(?:v|patch|n)="(?:[^"\\]|\\.)*"\]/g, ''));
-    if (!el || el.disabled || !el.getClientRects().length) return false;
-    el.focus({ preventScroll: true });
-    return document.activeElement === el;
+    if (!key || !document.querySelectorAll) return false;
+    if (typeof key === 'string') key = { sel: key, nth: 0, of: 1, words: null, region: null };
+    const R = (key.region && document.getElementById(key.region)) || root || document;
+    let all = Array.prototype.filter.call(R.querySelectorAll(key.sel), (x) => !x.disabled);
+    if (key.words !== null && key.words !== undefined) all = all.filter((x) => String(x.textContent || '').trim() === key.words);
+    let el = all.length === key.of ? all[key.nth] : all.length === 1 && !key.row ? all[0] : null;
+    if (!el) {
+      const act = /\[data-act="([^"]+)"\]/.exec(key.sel), next = act && QA.SUCCESSOR[act[1]];
+      if (next) el = Array.prototype.find.call(R.querySelectorAll('[data-act="' + next + '"]'), usable) || null;
+    }
+    if (el && usable(el)) { el.focus({ preventScroll: true }); if (document.activeElement === el) return true; }
+    // (none of it, or nothing to put the keyboard on: the head of what held it, said by its words)
+    return key.region ? headOf(document.getElementById(key.region)) : false;
   };
   // Replace a region's HTML only when it changed, and never while the user is typing in it.
   const last = {};
@@ -992,11 +1057,15 @@ window.QA = (() => {
     const box = document.createElement('div');
     box.innerHTML = html;
     const next = box.querySelectorAll('.hint');
-    if (next.length !== now.length) return;
+    // (a hint with an id, its field's, follows by its id; the others by their place, where the region has as many)
+    const byId = {};
+    Array.prototype.forEach.call(next, (h) => { if (h.id) byId[h.id] = h; });
     for (let i = 0; i < now.length; i++) {
       if (now[i].contains(active)) continue;
-      if (now[i].innerHTML !== next[i].innerHTML) now[i].innerHTML = next[i].innerHTML;
-      if (now[i].className !== next[i].className) now[i].className = next[i].className;
+      const n = now[i].id ? byId[now[i].id] : next.length === now.length ? next[i] : null;
+      if (!n) continue;
+      if (now[i].innerHTML !== n.innerHTML) now[i].innerHTML = n.innerHTML;
+      if (now[i].className !== n.className) now[i].className = n.className;
     }
   };
   // The settings column while one of its fields is typed into: the card of what changed since this run, every row but
@@ -1034,43 +1103,73 @@ window.QA = (() => {
     if (!el) return;
     if (last[el.id] === html) return;
     const active = document.activeElement;
-    if (active && el.contains(active) && (active.tagName === 'INPUT' && active.type !== 'checkbox' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT')) {
+    // (being typed into: a field of words or figures, a select whose list is open, a word being composed; never a radio
+    // button or a box ticked, whose change is drawn at once)
+    const typing = !!active && el.contains(active) && ((active.tagName === 'INPUT' && active.type !== 'checkbox' && active.type !== 'radio') || active.tagName === 'TEXTAREA'
+      || (active.tagName === 'SELECT' && QA.S.selectOpen === active));
+    if (typing) {
       // being typed into: left alone, except a search box whose list must follow each key (data-live): redrawn, the cursor put back
-      if (!(active.dataset && active.dataset.live !== undefined && active.id)) {
+      if (!(active.dataset && active.dataset.live !== undefined && active.id) || QA.composing) {
         // (the region now differs from any HTML drawn whole: the next state is compared afresh, so a mark put back is repaired)
         followChanges(el, html, active); followHints(el, html, active); last[el.id] = null; return;
       }
-      const id = active.id, a = active.selectionStart, b = active.selectionEnd;
+      const id = active.id, a = active.selectionStart, b = active.selectionEnd, dir = active.selectionDirection, sl = active.scrollLeft, st = active.scrollTop;
       last[el.id] = html;
       el.innerHTML = html;
       const again = document.getElementById(id);
-      if (again) { again.focus(); try { again.setSelectionRange(a, b); } catch (e) { /* a field without a selection */ } }
+      if (again) { again.focus({ preventScroll: true }); try { again.setSelectionRange(a, b, dir || 'none'); } catch (e) { /* a field without a selection */ } again.scrollLeft = sl; again.scrollTop = st; }
       return;
     }
-    // the control that had the keyboard keeps it across the redraw: found again by what it does (QA.focusKey)
+    // the control that had the keyboard keeps it across the redraw: found again by what it is of (QA.focusKey); one
+    // that can take the keyboard only once the draw is done (a table box that scrolls) gets it then (QA.render)
     const fk = active && active !== el && el.contains(active) ? QA.focusKey(active) : null;
     last[el.id] = html;
     el.innerHTML = html;
-    if (fk && !el.contains(document.activeElement)) QA.focusAgain(fk, el);
+    if (fk && !el.contains(document.activeElement) && !refocus(fk)) { QA.S.focusLater = fk; QA.render(); }
   };
+  // (put back now where it can be taken: a key whose control is drawn but not yet able to take the keyboard waits)
+  const refocus = (fk) => {
+    const R = (fk.region && document.getElementById(fk.region)) || document;
+    const all = R.querySelectorAll ? Array.prototype.filter.call(R.querySelectorAll(fk.sel), (x) => !x.disabled) : [];
+    if (all.length === fk.of && all[fk.nth] && all[fk.nth].tabIndex < 0 && !all[fk.nth].matches('summary, details > summary')) return false;
+    return QA.focusAgain(fk);
+  };
+  QA.composing = false;
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('compositionstart', () => { QA.composing = true; });
+    document.addEventListener('compositionend', () => { QA.composing = false; QA.render(); });
+  }
 
   // What happens while a person is not looking at it, said to a screen reader in the window's own words: one polite
   // region and one for alerts (index.html), written here alone. A line said once: the same words again within four
   // seconds are not said again; nothing is said of the window's first drawing (the callers say only what changed).
   QA.saidLog = [];
   let saidLast = { text: '', at: 0 };
+  // (one queue, said in order, each line written into its region alone and emptied after it is heard, so none is
+  // written over another; an alert for what stops the person, the polite region for the rest)
+  const sayQueue = [];
+  let saying = false;
+  const sayNext = () => {
+    const x = sayQueue.shift();
+    if (!x) { saying = false; return; }
+    saying = true;
+    const el = document.getElementById(x.alert ? 'sayAlert' : 'sayPolite');
+    if (!el) { sayNext(); return; }
+    el.textContent = x.text;
+    // (heard for as long as its words take, a second at least; then emptied, and the next written)
+    setTimeout(() => { el.textContent = ''; setTimeout(sayNext, 120); }, Math.max(1000, 60 * x.text.split(' ').length));
+  };
   QA.say = (text, alert) => {
     const t = String(text === null || text === undefined ? '' : text).replace(/\s+/g, ' ').trim();
     if (!t) return false;
     const now = Date.now();
     if (t === saidLast.text && now - saidLast.at < 4000) return false;
+    if (sayQueue.some((x) => x.text === t)) return false;
     saidLast = { text: t, at: now };
     QA.saidLog.push((alert ? '! ' : '') + t);
     QA.saidLog.splice(0, Math.max(0, QA.saidLog.length - 20));
-    const el = document.getElementById(alert ? 'sayAlert' : 'sayPolite');
-    if (!el) return false;
-    el.textContent = '';
-    setTimeout(() => { el.textContent = t; }, 60);           // (emptied first: the same region said again is heard again)
+    sayQueue.push({ text: t, alert: !!alert });
+    if (!saying && typeof document !== 'undefined' && document.getElementById) sayNext();
     return true;
   };
   QA.toastLog = [];

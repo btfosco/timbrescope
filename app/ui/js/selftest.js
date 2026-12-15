@@ -1491,7 +1491,7 @@
     def('a run started from outside: the window goes to it, or stays when told to', async () => {
       await nav('analyzer');
       const sel = (v) => '[data-act="pref-follow"][data-v="' + v + '"]';
-      await until('the choice, set to show it here', () => $(sel(true)) && $(sel(true)).getAttribute('aria-pressed') === 'true' && /\/api\/v1/.test($('#panels').textContent));
+      await until('the choice, set to show it here', () => $(sel(true)) && $(sel(true)).getAttribute('aria-checked') === 'true' && /\/api\/v1/.test($('#panels').textContent));
       const outside = async (body) => {              // as a script would: straight to the API, no click
         const j0 = QA.S.server.job ? QA.S.server.job.id : null;
         await QA.post('/api/v1/run', body);
@@ -1502,7 +1502,7 @@
       await until('the window on its page, its result on show', () => QA.page() === 'noise' && QA.S.results.noise && QA.S.results.noise.runId === j.runIds[0] && /Noise/.test($('#titlebar h1').textContent));
       await nav('analyzer');
       await click(sel(false));
-      await until('told to stay', () => QA.S.server.prefs.followRuns === false && $(sel(false)).getAttribute('aria-pressed') === 'true');
+      await until('told to stay', () => QA.S.server.prefs.followRuns === false && $(sel(false)).getAttribute('aria-checked') === 'true');
       j = await outside({ measurement: 'noise' });
       if (QA.page() !== 'analyzer') throw new Error('the window left its page for ' + QA.page());
       j = await outside({ measurement: 'noise', show: true });

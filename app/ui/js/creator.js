@@ -920,7 +920,7 @@
   };
   const sideHtml = (c) => {
     const d = c.draft, st = QA.S.server, chk = c.check, text = C.checked() && chk.text ? chk.text : null, hasLv = !!Object.keys(d.levels || {}).length;
-    const topic = QA.S.ui.topic && QA.topicBox ? QA.topicBox(QA.S.ui.topic) : '';
+    const topic = QA.S.ui.topic && QA.S.ui.topicIn === 'creator' && QA.topicBox ? QA.topicBox(QA.S.ui.topic) : '';
     const copy = c.mode === 'edit' ? '' : `<section class="cr-sec"><label class="cr-f"><span>Copy from</span><select data-creator="copyFrom" aria-label="Copy from a sequence">${opt('', 'Nothing: start from the defaults', !c.copyFrom)}${recipeOpts(c.copyFrom)}${opt('*file', 'From a file…', false)}</select></label>`
       + `<div class="cr-row"><button type="button" class="tool" data-act="creator-from-file" title="A sequence file (.json): opened here, saved only when you save">From a file…</button></div>`
       + (c.originalName ? `<p class="cr-note">${c.mode === 'import' ? 'From the file ' + esc(c.fileName) : 'A copy of “' + esc(c.originalName) + '”'}: nothing is saved until you save it.</p>` : '') + '</section>';

@@ -114,7 +114,7 @@
     : ['Applied', 'Changed since this run: its readings already use it']; };
   const chgTag = (st, it, key) => {
     const t = tagWords(st, it, key), id = key ? ` id="${tie('t', ...key.split('.'))}"` : '';
-    return `<span class="tag ${st}"${id} tabindex="0" data-tip="${t[1]}" aria-description="${t[1]}">${t[0]}</span>`;
+    return `<span class="tag ${st}"${id} tabindex="0" data-tip="${esc(t[1])}" aria-describedby="${QA.tipId(t[1])}">${esc(t[0])}</span>`;
   };
   // -- what changed since the run on show, in the column of a measurement's page -----------------------------------------
   // chg, while that column is drawn: the changes by id ('group.key'), those a row or folded panel shows, what they are
@@ -156,7 +156,7 @@
     : it.recorded === false ? 'Put back the default, ' + words
     : it.used === false ? 'Put back ' + words + ', the value kept with this run' : 'Put back ' + words + ', as ' + chg.ref.had);
   const wasUndo = (it, words) => (it.recipe ? `<span class="was-by">${esc(QA.lowerFirst(it.recipe))}</span>`
-    : chg.busy ? '' : `<button type="button" class="was-undo" data-act="revert-one" data-g="${esc(it.group)}" data-k="${esc(it.key)}" data-tip="${esc(undoTip(it, words))}" aria-description="${esc(undoTip(it, words))}" aria-label="${esc('Undo ' + it.label + ': put back ' + words)}">Undo</button>`);
+    : chg.busy ? '' : `<button type="button" class="was-undo" data-act="revert-one" data-g="${esc(it.group)}" data-k="${esc(it.key)}" data-tip="${esc(undoTip(it, words))}" aria-describedby="${QA.tipId(undoTip(it, words))}" aria-label="${esc('Undo ' + it.label + ': put back ' + words)}">Undo</button>`);
   // the one form of a changed setting, on its row and in the card, each value as its control writes it (words,
   // nowWords; left out, as the setting is written), then its own Undo: one that waits for the next run, "This run
   // 1000 Hz → next run 2000 Hz" (a held live view: "When it stopped …"); one the readings use, or on a run shown as
@@ -168,7 +168,7 @@
     const now = nowWords === undefined || nowWords === null ? QA.valueWords(g, k, ((S || {})[g] || {})[k]) : nowWords;
     const next = it.kind === 'run';
     // (a value this run's record does not hold but it was made with all the same: its value, said inferred, why on hover)
-    const left = it.inferred ? `${next ? chg.ref.was : 'Was'} <b class="num">${QA.keepUnits(esc(w))}</b> <span class="was-inferred" tabindex="0" data-tip="${esc(it.inferredWhy || '')}">(${esc(it.inferredWord)})</span>`
+    const left = it.inferred ? `${next ? chg.ref.was : 'Was'} <b class="num">${QA.keepUnits(esc(w))}</b> <span class="was-inferred" tabindex="0" data-tip="${esc(it.inferredWhy || '')}" aria-describedby="${QA.tipId(it.inferredWhy || '')}">(${esc(it.inferredWord)})</span>`
       : it.recorded === false ? 'Not recorded with this run' : it.used === false ? 'Not used by this run'
       : `${next ? chg.ref.was : 'Was'} <b class="num">${QA.keepUnits(esc(w))}</b>`;
     const err = (QA.S.ui.revertErr || {})[it.id];
@@ -211,7 +211,7 @@
   // of its own and put inside that row, named for a screen reader by the row's label; its change, was line and hint
   // its own
   const nest = (html, lbl) => html.replace(/^<div class="row( chg [a-z]+)?"/, (a, c) => '<div class="row-in' + (c || '') + '"')
-    .replace('<div class="row-label"><span></span></div>', '').replace(/aria-label=""/g, 'aria-label="' + esc(lbl) + '"');
+    .replace('<div class="row-label"><span></span></div>', '').replace(/aria-label=""/g, () => 'aria-label="' + esc(lbl) + '"');
   const R = {
     sel(g, k, lbl, options, topic, h, hc, extra) {
       if (!h) h = QA.termHint(g, k);                  // (the setting's hint as the list of names holds it, where the row has none)
@@ -247,8 +247,9 @@
       if (cr) { const tk = cr.token(g, k); if (tk) return crToken(g, k, lbl, '', topic, tk); const fe = cr.err(g, k); if (fe) { h = fe.text; hc = 'bad'; } }
       const v = S[g][k], st = markFor(g, k);
       // an option with `off` (the reason) is shown greyed out: there, but not to be had
-      const btns = opts.map((o) => { const on = String(optV(o)) === String(v); return o && o.off ? `<button type="button" class="off" disabled aria-disabled="true" data-off="${esc(String(optV(o)))}" title="${esc(o.off)}">${esc(optLabel(g, k, o))}</button>` : `<button type="button" data-set="${g}.${k}" data-v="${esc(String(optV(o)))}" class="${on ? 'on' : ''}" aria-pressed="${on}" ${o && o.tip ? `data-tip="${esc(o.tip)}" aria-description="${esc(o.tip)}"` : `title="${esc(optLabel(g, k, o))}"`}>${esc(optLabel(g, k, o))}</button>`; }).join('');
-      return `${rowOpen(g, k, st)}${label(lbl, topic, st, g, k)}<div class="segs ${st || ''}" role="group" aria-label="${esc(lbl)}"${told(g, k)}${cols ? ` style="grid-auto-flow: row; grid-template-columns: ${cols}"` : ''}>${btns}</div>${wasLine(g, k, ...wasChoice(g, k, opts))}${hint(h, hc, tie('h', g, k))}${extra || ''}</div>`;
+      const btns = opts.map((o) => { const on = String(optV(o)) === String(v); const dsc = ` aria-describedby="${[o && o.tip ? QA.tipId(o.tip) : ''].concat(told(g, k).replace(/^ aria-describedby="|"$/g, '').split(' ')).filter(Boolean).join(' ')}"`;
+        return o && o.off ? `<button type="button" class="off" disabled aria-disabled="true" role="radio" aria-checked="false" data-off="${esc(String(optV(o)))}" title="${esc(o.off)}">${esc(optLabel(g, k, o))}</button>` : `<button type="button" data-set="${g}.${k}" data-v="${esc(String(optV(o)))}" class="${on ? 'on' : ''}" role="radio" aria-checked="${on}"${dsc} ${o && o.tip ? `data-tip="${esc(o.tip)}"` : `title="${esc(optLabel(g, k, o))}"`}>${esc(optLabel(g, k, o))}</button>`; }).join('');
+      return `${rowOpen(g, k, st)}${label(lbl, topic, st, g, k)}<div class="segs ${st || ''}" role="radiogroup" aria-label="${esc(lbl)}"${cols ? ` style="grid-auto-flow: row; grid-template-columns: ${cols}"` : ''}>${btns}</div>${wasLine(g, k, ...wasChoice(g, k, opts))}${hint(h, hc, tie('h', g, k))}${extra || ''}</div>`;
     },
     txt(lbl, text, color, topic, h) {
       return `<div class="row">${label(lbl, topic, null)}<div class="text" style="color: ${color || 'var(--text)'}">${esc(text)}</div>${hint(h)}</div>`;
@@ -625,14 +626,14 @@
     const wasD = itD ? itD.was : d.source, wasT = itT ? itT.was : T.source, wasWord = word(wasD, wasT);
     const btns = opts.map(([gk, v, tip, patch]) => {
       const lbl = word(gk === 'tvf.source' ? 'Analyzer outputs' : v, gk === 'tvf.source' ? 'Outside source' : 'The analyzer'), on = lbl === nowWord;
-      return `<button type="button" data-set="${gk}" data-v="${esc(v)}" data-patch="${esc(JSON.stringify(on ? {} : patch))}" class="${on ? 'on' : ''}" aria-pressed="${on}" data-tip="${esc(tip)}" aria-description="${esc(tip)}">${esc(lbl)}</button>`;
+      return `<button type="button" data-set="${gk}" data-v="${esc(v)}" data-patch="${esc(JSON.stringify(on ? {} : patch))}" class="${on ? 'on' : ''}" role="radio" aria-checked="${on}" data-tip="${esc(tip)}" aria-describedby="${[QA.tipId(tip), tie('t', g0, 'source'), tie('w', g0, 'source'), tie('h', g0, 'source')].join(' ')}">${esc(lbl)}</button>`;
     }).join('');
     // the pair's Undo: both keys back as the run on show had them, in one change (none while a sequence set either)
     const pairUndo = itD && itD.pair && !chg.busy && !itD.recipe && !itD.pair.recipe
-      ? `<button type="button" class="was-undo" data-act="set-many" data-patch="${esc(JSON.stringify(both(wasD, wasT)))}" data-tip="${esc('Put back ' + wasWord + ', as ' + chg.ref.had)}" aria-description="${esc('Put back ' + wasWord + ', as ' + chg.ref.had)}" aria-label="${esc('Undo Signal source: put back ' + wasWord)}">Undo</button>` : null;
+      ? `<button type="button" class="was-undo" data-act="set-many" data-patch="${esc(JSON.stringify(both(wasD, wasT)))}" data-tip="${esc('Put back ' + wasWord + ', as ' + chg.ref.had)}" aria-describedby="${QA.tipId('Put back ' + wasWord + ', as ' + chg.ref.had)}" aria-label="${esc('Undo Signal source: put back ' + wasWord)}">Undo</button>` : null;
     const fe = QA.S.ui.fieldErr['dac.source'] || QA.S.ui.fieldErr['tvf.source'];       // a refusal of the change, said here
     const text = fe ? fe.text : ext ? SRC_TEXT.ext : dig ? h[0] : SRC_TEXT.gen;
-    return `<!--source-row-->${rowOpen(g0, 'source', st)}${label('Signal source', 'dac_source', st, g0, 'source')}<div class="segs ${st || ''}" role="group" aria-label="Signal source"${told(g0, 'source')} style="grid-auto-flow: row; grid-template-columns: 1fr 1fr">${btns}</div>`
+    return `<!--source-row-->${rowOpen(g0, 'source', st)}${label('Signal source', 'dac_source', st, g0, 'source')}<div class="segs ${st || ''}" role="radiogroup" aria-label="Signal source" style="grid-auto-flow: row; grid-template-columns: 1fr 1fr">${btns}</div>`
       + `${wasLine(g0, 'source', wasWord, nowWord, pairUndo)}${hint(text, fe ? 'bad' : ext || !dig ? '' : h[1], tie('h', g0, 'source'))}</div><!--/source-row-->`;
   };
   // Where the signal comes from, and the device: the Signal source rows of every DAC page and of each DAC-capable one
@@ -762,7 +763,7 @@
     const unread = page === 'dac' ? [level].concat(dsd && d.source !== 'Test files' ? [R.seg('dac', 'dsdFile', 'DSD file format', choicesOf('dac', 'dsdFile'), 'dac_dsd_file', 'For test files written for a player.')] : []) : [];
     const inIds = [];
     if (chg) unread.join('').replace(/ data-chg="([^"]+)"/g, (a, id) => { if (inIds.indexOf(id) < 0) inIds.push(id); chg.folded[id] = 1; return a; });
-    if (unread.length) rows.push(`<details class="row-unused"><summary>Not read by the check: ${unread.length > 1 ? 'Generator level; DSD file format' : 'Generator level'}${inIds.length ? ' ' + foldCount(inIds, 'under it') : ''}</summary>${unread.join('')}</details>`);
+    if (unread.length) rows.push(`<details class="row-unused"${QA.foldAttrs('row-unused:' + page)}><summary>Not read by the check: ${unread.length > 1 ? 'Generator level; DSD file format' : 'Generator level'}${inIds.length ? ' ' + foldCount(inIds, 'under it') : ''}</summary>${unread.join('')}</details>`);
     else rows.push(level);
     return rows;
   };
@@ -1305,9 +1306,9 @@
       // each held field says why where it is too (its tooltip), the reason above being out of view lower down the page;
       // a held field shows its value without the box of one to type in, and a held pulldown likewise (app.css .held)
       const heldTip = runJob ? esc('Held while the sequence ' + ((runJob.recipe || {}).name || '') + ' runs: its run was checked against it. Stop it to change it.') : '';
-      const held = (html) => (runJob ? html.replace(/<input data-set=/g, `<input disabled aria-disabled="true" title="${heldTip}" data-set=`).replace(/<button type="button" data-set=/g, `<button type="button" disabled aria-disabled="true" title="${heldTip}" data-set=`)
-        .replace(/data-act="rated-into"/g, `data-act="rated-into" disabled aria-disabled="true" title="${heldTip}"`).replace(/<select data-part="loads"/g, `<select disabled aria-disabled="true" class="held" title="${heldTip}" data-part="loads"`)
-        .replace(/<div class="field /g, `<div title="${heldTip}" class="field held `).replace(/<div class="segs /g, `<div title="${heldTip}" class="segs held `) : html);
+      const held = (html) => (runJob ? html.replace(/<input data-set=/g, () => `<input disabled aria-disabled="true" title="${heldTip}" data-set=`).replace(/<button type="button" data-set=/g, () => `<button type="button" disabled aria-disabled="true" title="${heldTip}" data-set=`)
+        .replace(/data-act="rated-into"/g, () => `data-act="rated-into" disabled aria-disabled="true" title="${heldTip}"`).replace(/<select data-part="loads"/g, () => `<select disabled aria-disabled="true" class="held" title="${heldTip}" data-part="loads"`)
+        .replace(/<div class="field /g, () => `<div title="${heldTip}" class="field held `).replace(/<div class="segs /g, () => `<div title="${heldTip}" class="segs held `) : html);
       const cables = c.w.bal && c.w.balIn ? 'four cables, each output leg to the input leg of the same name' : 'two cables, OUT L+ to IN L+ and OUT R+ to IN R+, terminators on IN−';
       if (!info) return [];
       const recent = (QA.S.server.recent || []).filter((x) => x.path !== info.path && x.exists).slice(0, 6);
@@ -1355,7 +1356,7 @@
           .concat((QA.S.server.templates || []).map((x) => `<div class="row"><div class="trow2"><span class="grow"><b>${esc(x.name)}</b> <small class="muted">from ${esc(x.from || '—')} · ${esc((x.made || '').slice(0, 10))}</small></span><button type="button" class="tool" data-act="template-apply" data-name="${esc(x.name)}" title="Apply it to this project">Apply</button><button type="button" class="tool" data-act="template-delete" data-name="${esc(x.name)}" title="Delete the template" aria-label="Delete ${esc(x.name)}">✕</button></div></div>`))
           .concat([`<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Export the project (.zip)…', 'project-export', 'title="Everything, runs and reports, in one file: to share or back up"')}</div></div>`])),
         panel('Other projects', 'project', [R.txt('On startup', '', 'var(--text-2)', 'project'),
-          `<div class="row"><div class="seg" role="group" aria-label="On startup">${[[false, 'Welcome screen'], [true, 'Last project']].map(([v, l]) => `<button type="button" data-act="pref-open-last" data-v="${v}" class="${!!((QA.S.server.prefs || P.prefs || {}).openLastAtStart) === v ? 'on' : ''}" aria-pressed="${!!((QA.S.server.prefs || P.prefs || {}).openLastAtStart) === v}">${l}</button>`).join('')}</div></div>`]
+          `<div class="row"><div class="seg" role="radiogroup" aria-label="On startup">${[[false, 'Welcome screen'], [true, 'Last project']].map(([v, l]) => `<button type="button" data-act="pref-open-last" data-v="${v}" class="${!!((QA.S.server.prefs || P.prefs || {}).openLastAtStart) === v ? 'on' : ''}" role="radio" aria-checked="${!!((QA.S.server.prefs || P.prefs || {}).openLastAtStart) === v}">${l}</button>`).join('')}</div></div>`]
           .concat(recent.map((x) => `<div class="row"><button type="button" class="nav-item" data-act="project-open" data-path="${esc(x.path)}" title="${esc(x.path)}"><span class="grow"><b>${esc(x.name)}</b><small>opened ${esc((x.opened || '').replace('T', ' ').slice(0, 16))}</small></span></button></div>`))
           .concat([`<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Open another…', 'project-open-other')}${R.button('New project…', 'project-close', 'title="Back to the welcome screen, where a new project is made"')}</div></div>`])),
         panel('Hookup checks', 'session_check', [R.txt('Hookup confirmation', 'It can’t see the cables. The labels come from this page and Signal path, and the hookup check asks you to confirm them.', 'var(--text-2)', 'hookup'),
@@ -1403,11 +1404,11 @@
           R.txt('WAV recording', 'On those pages, while Run reads live, Record above their graph writes what the inputs hear to a WAV file.', 'var(--text-2)', 'recorder')]),
         panel('Scripts and the API', 'api_follow', [R.txt('API address', location.origin + '/api/v1', 'var(--text)', 'api', 'On this Mac only. Everything the window does, a script can: the (i) says how.'),
           R.txt('Projects folder', (QA.S.server.app || {}).dataDir || '', 'var(--text-2)', 'api'), R.txt('Version', ((QA.S.server.app || {}).version || '') + ((QA.S.apiInfo || {}).pid ? ' · pid ' + QA.S.apiInfo.pid : ''), 'var(--text-2)', 'api'),
-          `<div class="row">${label('Script and sequence runs', 'api_follow', null)}<div class="segs" role="group" aria-label="Script and sequence runs" aria-describedby="s-h-pref-follow">${[[true, 'Follow'], [false, 'Stay']].map(([v, l]) => `<button type="button" data-act="pref-follow" data-v="${v}" class="${follows === v ? 'on' : ''}" aria-pressed="${follows === v}">${l}</button>`).join('')}</div><div class="hint" id="s-h-pref-follow">${follows ? 'The window goes to each measurement a script or a sequence starts: you see it run, and its readings when it ends; a sequence ends on its last step’s page, its table on the Test sequences page.' : 'The window stays where you are; the progress line still says what runs, and a sequence’s card links each step’s run.'}</div></div>`],
+          `<div class="row">${label('Script and sequence runs', 'api_follow', null)}<div class="segs" role="radiogroup" aria-label="Script and sequence runs">${[[true, 'Follow'], [false, 'Stay']].map(([v, l]) => `<button type="button" data-act="pref-follow" data-v="${v}" class="${follows === v ? 'on' : ''}" role="radio" aria-checked="${follows === v}" aria-describedby="s-h-pref-follow">${l}</button>`).join('')}</div><div class="hint" id="s-h-pref-follow">${follows ? 'The window goes to each measurement a script or a sequence starts: you see it run, and its readings when it ends; a sequence ends on its last step’s page, its table on the Test sequences page.' : 'The window stays where you are; the progress line still says what runs, and a sequence’s card links each step’s run.'}</div></div>`],
           [follows ? 'Follows' : 'Stays', follows ? 'var(--accent-weak)' : 'transparent', follows ? 'var(--accent)' : 'var(--text-3)']),
         panel('Appearance', 'appearance', [
-          `<div class="row">${label('Appearance', 'appearance', null)}<div class="segs" role="group" aria-label="Appearance" aria-describedby="s-h-appearance">${['dark', 'light', 'auto'].map((v) => `<button type="button" data-act="theme" data-v="${v}" class="${QA.S.ui.theme === v ? 'on' : ''}" aria-pressed="${QA.S.ui.theme === v}">${{ dark: 'Dark', light: 'Light', auto: 'Auto' }[v]}</button>`).join('')}</div>${hint(QA.S.ui.theme === 'auto' ? 'Follows the Mac’s own appearance.' : 'Stays ' + QA.S.ui.theme + '.', '', 's-h-appearance')}</div>`,
-          `<div class="row">${label('Date format', 'appearance', null)}<div class="segs" role="group" aria-label="Date format" aria-describedby="s-h-dates" style="grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr))">${['Auto', 'ISO', 'Day first', 'Month first'].map((v) => `<button type="button" data-act="dates" data-v="${v}" class="${QA.S.ui.dates === v ? 'on' : ''}" aria-pressed="${QA.S.ui.dates === v}">${{ Auto: 'System setting', ISO: '2026-11-11', 'Day first': '11 Nov 2026', 'Month first': 'Nov 11, 2026' }[v]}</button>`).join('')}</div>${hint('Today reads ' + QA.fmtDay(new Date().toISOString(), true) + '.', '', 's-h-dates')}</div>`,
+          `<div class="row">${label('Appearance', 'appearance', null)}<div class="segs" role="radiogroup" aria-label="Appearance">${['dark', 'light', 'auto'].map((v) => `<button type="button" data-act="theme" data-v="${v}" class="${QA.S.ui.theme === v ? 'on' : ''}" role="radio" aria-checked="${QA.S.ui.theme === v}" aria-describedby="s-h-appearance">${{ dark: 'Dark', light: 'Light', auto: 'Auto' }[v]}</button>`).join('')}</div>${hint(QA.S.ui.theme === 'auto' ? 'Follows the Mac’s own appearance.' : 'Stays ' + QA.S.ui.theme + '.', '', 's-h-appearance')}</div>`,
+          `<div class="row">${label('Date format', 'appearance', null)}<div class="segs" role="radiogroup" aria-label="Date format" style="grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr))">${['Auto', 'ISO', 'Day first', 'Month first'].map((v) => `<button type="button" data-act="dates" data-v="${v}" class="${QA.S.ui.dates === v ? 'on' : ''}" role="radio" aria-checked="${QA.S.ui.dates === v}" aria-describedby="s-h-dates">${{ Auto: 'System setting', ISO: '2026-11-11', 'Day first': '11 Nov 2026', 'Month first': 'Nov 11, 2026' }[v]}</button>`).join('')}</div>${hint('Today reads ' + QA.fmtDay(new Date().toISOString(), true) + '.', '', 's-h-dates')}</div>`,
           R.txt('Panels', 'Click a panel’s title to fold it away; the window remembers', 'var(--text-2)', 'appearance')]),
         panel('Front panel', 'front', [R.txt('Run light', 'On while the analyzer is measuring', 'var(--text)', 'front'), R.txt('Atten light', 'On from +24 dBV up', 'var(--text)', 'front'), R.txt('Link light', 'On while connected', 'var(--text)', 'front')]),
       ];
@@ -1670,7 +1671,7 @@
       : (recipes.length ? 'Put back the ' + own.length + ' not set by the sequence' : 'Put all ' + n + ' back as ' + chg.ref.hadThem)
         + (dflt ? ', ' + dflt + ' to ' + (dflt === 1 ? 'its default' : 'their defaults') : '')) + (moves ? ', readings too' : '');
     const all = chg.busy ? '<span class="chg-busy">No undo while a sequence runs</span>'
-      : !own.length ? '' : `<button type="button" class="chg-all" data-act="revert-all" data-tip="${esc(allTip)}" aria-description="${esc(allTip)}">${recipes.length ? 'Undo the other ' + own.length : n === 1 ? 'Undo' : 'Undo all'}</button>`;
+      : !own.length ? '' : `<button type="button" class="chg-all" data-act="revert-all" data-tip="${esc(allTip)}" aria-describedby="${QA.tipId(allTip)}">${recipes.length ? 'Undo the other ' + own.length : n === 1 ? 'Undo' : 'Undo all'}</button>`;
     const allErr = (QA.S.ui.revertErr || {})['*'];
     // where they are: on their rows (folded ones counted), or listed here under the page each is set on (a link to it)
     // or, one of this page's own with no row now, under where it is set
@@ -1709,11 +1710,11 @@
       const ids = [];
       all.join('').replace(/data-chg(?:-ids)?="([^"]+)"/g, (x, v) => { v.split(' ').forEach((id) => { if (ids.indexOf(id) < 0) ids.push(id); }); return x; });
       chg && ids.forEach((id) => { chg.folded[id] = 1; });
-      return all.length ? `<details class="panel-unused"><summary>Not used on a DAC project: ${titles.join(', ')}${ids.length ? ' ' + foldCount(ids, 'under it') : ''}</summary>${all.join('')}</details>` : '';
+      return all.length ? `<details class="panel-unused"${QA.foldAttrs('panel-unused:' + pg + ':dac')}><summary>Not used on a DAC project: ${titles.join(', ')}${ids.length ? ' ' + foldCount(ids, 'under it') : ''}</summary>${all.join('')}</details>` : '';
     }
     if (noDsd && own.length) {
       // (nothing of the page is read, as nothing of it runs in DSD: its panels kept, folded under the reason)
-      own = [`<details class="panel-unused"><summary>No DSD form of this page: choose PCM on the DAC page</summary>${unclaimed(own.join(''), 'No DSD form of this page')}</details>`];
+      own = [`<details class="panel-unused"${QA.foldAttrs('panel-unused:' + pg + ':dsd')}><summary>No DSD form of this page: choose PCM on the DAC page</summary>${unclaimed(own.join(''), 'No DSD form of this page')}</details>`];
     } else if (unused) {
       // the panels a DAC run does not read (it plays its own signal, at the DAC page's level, band and ranges): kept, one
       // line that says so, opened on demand
@@ -1722,7 +1723,7 @@
       // (each panel by its own title, whole; "a DSD run" where the DSD set is what leaves them unread)
       const title = (h) => { const m = /<b>([^<]*)<\/b>/.exec(h); return m ? m[1] : esc(unused[key(h)]); };     // (as the panel has it, escaped once)
       // (the DAC check page: what the check itself does not read, said of the check)
-      if (off.length) own = own.filter((h) => !(key(h) in unused)).concat([`<details class="panel-unused"><summary>${pg === 'dac' ? 'Not read by the check' : 'Not used by a ' + (dsd && DSD_UNUSED[pg] ? 'DSD' : 'DAC') + ' run'}: ${off.map(title).join(', ')}</summary>${unclaimed(off.join(''), pg === 'dac' ? 'Not read by the check' : 'Not used by a ' + (dsd && DSD_UNUSED[pg] ? 'DSD' : 'DAC') + ' run')}</details>`]);
+      if (off.length) own = own.filter((h) => !(key(h) in unused)).concat([`<details class="panel-unused"${QA.foldAttrs('panel-unused:' + pg + ':off')}><summary>${pg === 'dac' ? 'Not read by the check' : 'Not used by a ' + (dsd && DSD_UNUSED[pg] ? 'DSD' : 'DAC') + ' run'}: ${off.map(title).join(', ')}</summary>${unclaimed(off.join(''), pg === 'dac' ? 'Not read by the check' : 'Not used by a ' + (dsd && DSD_UNUSED[pg] ? 'DSD' : 'DAC') + ' run')}</details>`]);
     }
     return (S.dac && QA.DAC_CAPABLE.indexOf(pg) >= 0 ? [signalPanel(pg)] : []).concat(own).concat((QA.S.server.presets || {})[pg] && S[pg] ? [presetPanel(pg)] : []).join('');
   }

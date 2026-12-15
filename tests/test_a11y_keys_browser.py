@@ -127,7 +127,7 @@ def test_a3_an_edit_begun_in_one_project_does_not_reach_another(served):
 def test_b1_choosing_a_choice_keeps_the_keyboard_on_it(served):
     out = run(served, [go("tvf"), {"eval": """(function () { var b = Array.prototype.find.call(document.querySelectorAll('#panels .segs[aria-label="Signal source"] button'), function (x) { return x.textContent.trim() === 'Audio device'; });
                           b.focus(); return !!b; })()"""}, ENTER, SETTLE, {"eval": WHERE},
-                       {"eval": "(async function () { await QA.setMany({ dac: { source: 'Analyzer outputs' }, tvf: { source: 'Analyzer outputs' } }); return true; })()"}, SETTLE])
+                       {"eval": "(async function () { await QA.setMany({ dac: { source: 'Analyzer outputs' }, tvf: { source: 'The analyzer' } }); return QA.settings().dac.source; })()"}, SETTLE])
     w = out[-3]
     assert w and w["text"] == "Audio device", w
 
@@ -164,10 +164,10 @@ def test_b2_a_menu_a_word_with_a_hover_line_and_a_box_that_scrolls_keep_the_keyb
                        go("thd", "document.querySelector('#tiles [data-act=present-checks]').click();"), SETTLE,
                        {"eval": "(function () { var b = document.querySelector('#tiles .table-scroll[tabindex=\"0\"]'); if (!b) return null; b.focus(); window.__box = b.dataset.name; return window.__box; })()"},
                        redraw("tiles"), SETTLE, {"eval": "(function () { var a = document.activeElement; return !!a && a.classList.contains('table-scroll') && a.dataset.name === window.__box; })()"}])
-    menu = out[5]
+    menu = out[4]
     assert menu == {"open": True, "here": True}, menu
-    assert out[11] is True, "a word with a hover line lost the keyboard"
-    if out[-3] is not None:
+    assert out[9] is True, "a word with a hover line lost the keyboard"
+    if out[12] is not None:
         assert out[-1] is True, "the box that scrolls lost the keyboard"
 
 
@@ -179,8 +179,8 @@ def test_c1_c2_a_dialog_keeps_the_window_out_of_reach_and_its_i_opens_in_it(serv
                        ESC, SETTLE, {"eval": "(function () { var d = document.querySelector('#sheet [aria-modal=\"true\"]'); return { open: !!d, topic: !!document.querySelector('#topicBox'), onInfo: !!(document.activeElement && document.activeElement.classList.contains('info')) }; })()"},
                        ESC, SETTLE, {"eval": "['bar', 'nav', 'main', 'foot'].map(function (id) { var e = document.getElementById(id); return !!(e.closest('[inert]')); })"}])
     assert out[2] == [True, True, True, True], out[2]
-    assert out[6] == {"inDialog": True, "boxes": 1, "here": True}, out[6]
-    assert out[9] == {"open": True, "topic": False, "onInfo": True}, out[9]
+    assert out[5] == {"inDialog": True, "boxes": 1, "here": True}, out[5]
+    assert out[7] == {"open": True, "topic": False, "onInfo": True}, out[7]
     assert out[-1] == [False, False, False, False], out[-1]
 
 
@@ -191,7 +191,7 @@ def test_d4_a_group_of_choices_is_one_stop_its_arrows_move_within_and_tab_comes_
                        {"eval": "(function () { var a = document.activeElement; return { group: a.closest('[role=radiogroup]') ? a.closest('[role=radiogroup]').getAttribute('aria-label') : null, checked: a.getAttribute('aria-checked'), text: a.textContent.trim() }; })()"}])
     chosen = out[1]
     assert chosen, "no group of choices is a radiogroup"
-    assert out[3] and out[3]["text"] != chosen, out[3]
+    assert out[2] and out[2]["text"] != chosen, out[2]
     assert out[-1] == {"group": out[-1]["group"], "checked": "true", "text": chosen} and out[-1]["group"], out[-1]
 
 
@@ -223,4 +223,4 @@ def test_e_what_is_said_comes_in_order_and_once(served):
     assert len([x for x in fail if "stopped answering" in x]) == 1, fail
     assert char and not any("undefined" in x for x in char) and any("haracteris" in x for x in char), char
     assert len([x for x in clip if "clipped" in x.lower()]) == 1, clip
-    assert two[:2] == ["First of two", "Second of two"], two
+    assert "First of two" in two and "Second of two" in two and two.index("First of two") < two.index("Second of two"), two

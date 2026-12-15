@@ -384,7 +384,7 @@
   const STAND = { verified: ['s-ok', '✓'], measured: ['s-plain', ''], between: ['s-plain', '↔'], 'a bound': ['s-plain', '<'], 'below the noise': ['s-noise', '<'],
     'limited by the analyzer': ['s-warn', '◐'], 'limited by the test signal': ['s-warn', '◐'], 'limited by the window': ['s-warn', '◐'], 'not judged': ['s-plain', '○'],
     withheld: ['s-bad', '✗'], clipped: ['s-bad', '✗'], 'not measured': ['s-plain', '–'] };
-  const standChip = (w, ch, words, sign) => { const s = STAND[w] || ['s-plain', '']; const mk = w === 'a bound' && sign ? sign : s[1]; return `<span class="stand ${s[0]}">${mk ? `<i aria-hidden="true">${esc(mk)}</i>` : ''}${ch ? `<span${QA.chSaid(ch)}>${esc(ch)}</span>: ` : ''}${esc(words || STAND_SAID[w] || w)}</span>`; };
+  const standChip = (w, ch, words, sign) => { const s = STAND[w] || ['s-plain', '']; const mk = w === 'a bound' && sign ? sign : s[1]; return `<span class="stand ${s[0]}">${mk ? `<i aria-hidden="true">${esc(mk)}</i>` : ''}${ch ? `${QA.chSaid(ch)}: ` : ''}${esc(words || STAND_SAID[w] || w)}</span>`; };
   // a stored standing shown by the list's name for it (app/ui/terms.json, the state Below noise floor): its value unchanged
   const STAND_SAID = { 'below the noise': 'below noise floor' };
   // a bound's sign as its figure has it ('>' at least, '<' at most), for its standing's mark
@@ -420,13 +420,13 @@
     // every tile said it)
     if (!(r && r.verdict) && r && r.ungraded && S.limits && S.limits.on && f.id === (p.gradeFigure || (g && g.figure))) {
       const why = ['L', 'R'].filter((c) => r.ungraded[c]).map((c) => r.ungraded[c]).join(' ');
-      return why ? `<span class="fv ungraded" tabindex="0" data-tip="${esc(why)}" aria-description="${esc(why)}">Not judged</span>` : '';
+      return why ? `<span class="fv ungraded" tabindex="0" data-tip="${esc(why)}" aria-describedby="${QA.tipId(why)}">Not judged</span>` : '';
     }
     if (!g || !g.inForce || !v || (g.figure !== f.id && (g.figures || []).indexOf(f.id) < 0) || !g.own) return '';
     const w = [g.own === 'fail' ? 'fail' : 'pass', P.gradeWord(null, p)];
     // (the rule it was graded by, said with it: never today's limit row in its place)
     const rule = g.rule ? 'Limit check: ' + g.rule : '';
-    return `<span class="fv ${w[0]}"${rule ? ` tabindex="0" data-tip="${esc(rule)}" aria-description="${esc(rule)}"` : ''}>${esc(w[1])}</span>`;
+    return `<span class="fv ${w[0]}"${rule ? ` tabindex="0" data-tip="${esc(rule)}" aria-describedby="${QA.tipId(rule)}"` : ''}>${esc(w[1])}</span>`;
   };
 
   // -- the cards: name and stimulus, each channel's figure, the standing once, a reason in a few words; the rest in Detail ----
@@ -441,7 +441,7 @@
     const where = c.where && v !== '—' ? `<span class="tsub${P.dacOnly(page) ? ' wrap' : ''}">${escNb(c.where)}</span>` : '';
     const one = ((p || {}).columns || []).length === 1 && ['L', 'R'].indexOf(p.columns[0][0]) < 0;     // (the part on the jig: no channel to badge)
     // (a channel's chip said by the channel's name: "L" read as a letter means nothing)
-    const badge = f.count || one ? '' : `<span class="ch ${ch === 'L' ? 'l' : ch === 'R' ? 'r' : 'n'}"${QA.chSaid(ch)}>${esc(ch)}</span>`;
+    const badge = f.count || one ? '' : `<span class="ch ${ch === 'L' ? 'l' : ch === 'R' ? 'r' : 'n'}">${QA.chSaid(ch)}</span>`;
     return `<div class="trow">${badge}<span class="tfig nw"><span class="tval num${v === '—' ? ' dash' : ''}">${esc(v)}</span>${unit ? `<span class="tunit">${esc(unit)}</span>` : ''}</span>${c.alt ? `<span class="tsub num">${escNb(unsigned0(c.alt))}</span>` : ''}${where}${why}</div>`
       + (c.span && v !== '—' ? `<div class="pc-span num">${esc(QA.present.named(page, P.public(c.span)))}</div>` : '');
   }).join('');
@@ -459,9 +459,11 @@
     // on the name's last line)
     // (the name the keyboard reaches is one element, its hover line on it, the whole name its label; the (i) a button of
     // its own after it, never inside it; the last word and the (i) held on one line by a span of their own)
-    const tip = f.hover ? ` tabindex="0" data-tip="${esc(f.hover)}" aria-description="${esc(f.hover)}"` : '';
+    const tip = f.hover ? ` tabindex="0" data-tip="${esc(f.hover)}" aria-describedby="${QA.tipId(f.hover)}"` : '';
     const name = words.length
-      ? `<span class="pc-namebox"><span class="pc-name"${tip}>${QA.keepUnits(esc(words.join(' ')))}</span> <span class="nw"><span class="pc-name-end"${f.hover ? ` data-tip="${esc(f.hover)}"` : ''}>${QA.keepUnits(esc(last))}</span>${info}</span></span>`
+      // (the name the keyboard reaches holds the whole name, its last word too; a word joiner keeps the (i) on its line)
+      ? (f.hover ? `<span class="pc-namebox"><span class="pc-name"${tip}>${QA.keepUnits(esc(words.join(' ')))} <span class="nw pc-name-end">${QA.keepUnits(esc(last))}</span></span>${info ? '\u2060' + info : ''}</span>`
+        : `<span class="pc-namebox"><span class="pc-name">${QA.keepUnits(esc(words.join(' ')))}</span> <span class="nw"><span class="pc-name-end">${QA.keepUnits(esc(last))}</span>${info}</span></span>`)
       : `<span class="pc-namebox"><span class="nw"><span class="pc-name"${tip}>${QA.keepUnits(esc(last))}</span>${info}</span></span>`;
     return `<div class="pc${on ? ' on' : ''}${off ? ' off' : ''}${bad ? ' bad' : ''}" data-fig="${esc(f.id)}" data-tile="${esc(f.tile || '')}" role="group" aria-label="${esc(f.name + (sn ? ', ' + sn : ''))}"><div class="tile-head">${name}${sn ? `<span class="pc-stim">· ${esc(sn)}</span>` : ''}<span class="grow"></span>${gradeChip(p, f, r)}</div>`
       + `<div class="pc-figs">${cellHtml(page, f, p)}</div>`
@@ -532,14 +534,14 @@
     let col = 0;
     const groups = top && top.some((g) => g[0]) ? `<tr class="dt-top">${top.map((g) => { const at = col; col += g[1]; return `<th scope="colgroup" colspan="${g[1]}" class="${g[0] && figs[at] ? 'n grp' : 'what'}">${esc(g[0])}</th>`; }).join('')}</tr>` : '';
     return `<table class="dt${cls ? ' ' + cls : ''}"><thead>${groups}<tr>${(head || []).map((h, i) => `<th scope="col" class="${figs[i] ? 'n' : 'what'}"${headCell ? headCell(i, h).attr : ''}>${headCell ? headCell(i, h).html : esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r, ri) => `<tr${on && on.indexOf(ri) >= 0 ? ' class="on"' : ''}${rowAttr ? rowAttr(ri) : ''}>${r.map((x, i) => {
-      const add = more && more[ri] && i === r.length - 1 ? `<details class="ck-more"><summary>More on this row</summary><div>${escNb(more[ri])}</div></details>` : '';
-      const tip = tips && tips[ri] && tips[ri][String(i)], said = tip ? `<span class="ck-tipped" tabindex="0" data-tip="${esc(tip)}" aria-description="${esc(tip)}">${escNb(cellText(x))}</span>` : escNb(cellText(x));
+      const add = more && more[ri] && i === r.length - 1 ? `<details class="ck-more"${QA.foldAttrs('ck-more:' + String(more[ri]).slice(0, 60))}><summary>More on this row</summary><div>${escNb(more[ri])}</div></details>` : '';
+      const tip = tips && tips[ri] && tips[ri][String(i)], said = tip ? `<span class="ck-tipped" tabindex="0" data-tip="${esc(tip)}" aria-describedby="${QA.tipId(tip)}">${escNb(cellText(x))}</span>` : escNb(cellText(x));
       return i === 0 && rowHeads ? `<th scope="row" class="what">${said}</th>` : `<td class="${figs[i] ? 'n' : i === 0 ? 'what' : 'w'}">${said}${add}</td>`;
     }).join('')}</tr>`).join('')}</tbody></table>`;
   };
   // a table that may be wider or longer than its box scrolls inside a box marked for it, reachable by keyboard
   // (a table in it named as the box is: a screen reader says the table's name as it enters it)
-  const scrollBox = (html, label, cls) => `<div class="table-scroll ck-scroll${cls ? ' ' + cls : ''}" data-name="${esc(label)}">${String(html).replace(/^<table /, `<table aria-label="${esc(label)}" `)}</div>`;
+  const scrollBox = (html, label, cls) => `<div class="table-scroll ck-scroll${cls ? ' ' + cls : ''}" data-name="${esc(label)}">${/^<table (?![^>]*aria-label=)/.test(String(html)) ? String(html).replace(/^<table /, () => `<table aria-label="${esc(label)}" `) : html}</div>`;
   // the record's sections as the report has them: a table each, its rows and its producer's notes
   // a figure alone stays on one line; a figure with its words wraps in its column
   const noteParts = (n) => { const m = /^(.*?\((?:left|right|both channels)\)): ([\s\S]*)$/.exec(n); return m ? [m[1], m[2].split('; ').filter(Boolean)] : ['', [n]]; };
@@ -576,7 +578,7 @@
       : `<tr><th scope="row" class="${/^\s/.test(r[0]) ? 'sub' : 'what'}">${escNb(QA.present.named(page, P.plain(P.public(String(r[0]).trim()))))}</th>${String(r[2] || '') === '' && r[1] ? (!span && onceRows.has(r)
       // (one figure with no channel of its own, as the back end names it: the stream's clock, the gain matching, the
       // phase between the channels: one cell across both columns, set left as its neighbours, its hover saying so)
-      ? ((fig1) => `<td colspan="2" class="w stream"><span class="ck-tipped" tabindex="0" data-tip="${esc(ONCE_TIP)}" aria-description="${esc(ONCE_TIP)}">${escNb(fig1)}</span></td>`)(
+      ? ((fig1) => `<td colspan="2" class="w stream"><span class="ck-tipped" tabindex="0" data-tip="${esc(ONCE_TIP)}" aria-describedby="${QA.tipId(ONCE_TIP)}">${escNb(fig1)}</span></td>`)(
         (P.isFigure(String(r[1]).trim()) || /^[<>]?\s?[−+]?\d[^;:]{0,24}$/.test(String(r[1]).trim())) ? String(r[1]) : QA.present.named(page, P.plain(P.public(r[1]))))
       : (P.isFigure(String(r[1]).trim()) || /^[<>]?\s?[−+]?\d[^;:]{0,24}$/.test(String(r[1]).trim()))
         ? `<td colspan="2" class="w">${escNb(r[1])}</td>`
@@ -584,7 +586,7 @@
     + ((sec.notes || []).length ? `<tr><td colspan="3" class="nt">${(sec.notes || []).map((n) => escNb(QA.present.named(page, P.plain(P.public(n))))).join('<br>')}</td></tr>` : '')
     + '</tbody></table>';
     // (what a record keeps of each signal played: one table, folded closed, its rows counted on its fold)
-    return sec.fold ? `<details class="rec-fold"><summary>${esc(sec.title)} <span class="muted num">(${(sec.rows || []).length} signals: description, level, range, points, digest)</span></summary>${table}</details>` : table;
+    return sec.fold ? `<details class="rec-fold"${QA.foldAttrs('rec:' + page + ':' + sec.title)}><summary>${esc(sec.title)} <span class="muted num">(${(sec.rows || []).length} signals: description, level, range, points, digest)</span></summary>${table}</details>` : table;
   }).join('');
   // what is said of many readings, once, above them all (present.hoist_shared)
   const sharedHtml = (page, p) => ((p.recordShared || []).length ? `<div class="rec-shared"><b>Applies to several readings</b><ul>${p.recordShared.map((x) => `<li>${esc(QA.present.named(page, P.plain(P.public(x.text))))} <span class="muted num">(${x.count} readings)</span></li>`).join('')}</ul></div>` : '');
@@ -597,7 +599,7 @@
     if (tabled(p)) return sweepFigureHtml(page, p, f);
     const t = tiles.find((x) => x.key === f.tile);
     const as = (f.said || {}).words && /limited by the analyzer's own/.test(f.said.words) ? f.said.words : '';
-    const same = (h) => (as ? h.replace(/limited by the analyzer(?!'s own)/g, as) : h);
+    const same = (h) => (as ? h.replace(/limited by the analyzer(?!'s own)/g, () => as) : h);
     const tile = t ? `<div class="tiles">${same(tileWords(page, t.html))}</div>` : '';
     if (p.source !== 'dac') return tile;
     // the record's rows of this figure, without the notes the tile already says
@@ -930,7 +932,7 @@
     const toggle = counts.length ? `<button type="button" class="ck-toggle" data-act="present-checks" aria-expanded="${open}">${open ? 'Hide checks ▴' : 'Show checks ▸'}</button>` : '';
     // one rule for the count, said on the line: each row of the checks table once, by the result the row shows
     const rule = 'Each check counted once, by its worst result';
-    return `<div class="ck-line"><h2 class="hd"><b>Checks</b></h2><span class="grow ck-counts" tabindex="0" data-tip="${esc(rule)}" aria-description="${esc(rule)}">${said}</span>${QA.infoBtn(t.topic || 'session_check', 'About these checks')}${toggle}</div>`;
+    return `<div class="ck-line"><h2 class="hd"><b>Checks</b></h2><span class="grow ck-counts" tabindex="0" data-tip="${esc(rule)}" aria-describedby="${QA.tipId(rule)}">${said}</span>${QA.infoBtn(t.topic || 'session_check', 'About these checks')}${toggle}</div>`;
   };
   // a check's evidence, opened under its row: why and what to do, what it compared, then its rows (a table that
   // scrolls inside its own box where long), its short words, and a run kept before: its stored words behind a
@@ -956,7 +958,7 @@
     // the same reading by its method's name with the same figure is the same sentence; present._public does so too)
     const sameAs = (w) => String(w).replace(/\s*\(by the method of AES17[^()]*\)/g, '');
     const stored = [].concat(ev.stored || []).filter(Boolean).filter((w, i, a) => !/ \([LR]\) is limited by the (?:analyzer|test signal)\b/.test(w) || a.findIndex((y) => sameAs(y) === sameAs(w)) === i);
-    const kept = stored.length ? `<details class="ck-stored"><summary>The words this run kept (${stored.length > 1 ? stored.length + ' checks' : 'one check'})</summary><div class="ck-stored-box" tabindex="0" role="region" aria-label="The words this run kept for ${esc(r.name)}">${stored.map((w) => `<p>${escNb(QA.present.named(page, P.public(w)))}</p>`).join('')}</div></details>` : '';
+    const kept = stored.length ? `<details class="ck-stored"${QA.foldAttrs('ck-stored:' + page + ':' + (r && r.id))}><summary>The words this run kept (${stored.length > 1 ? stored.length + ' checks' : 'one check'})</summary><div class="ck-stored-box" tabindex="0" role="region" aria-label="The words this run kept for ${esc(r.name)}">${stored.map((w) => `<p>${escNb(QA.present.named(page, P.public(w)))}</p>`).join('')}</div></details>` : '';
     const members = (ev.members || []).map((id) => (p.checks || []).find((k) => k.id === id)).filter((k) => k && !k.quiet)
       .map((k) => `<div class="ck-member"><div class="ck-why">${result(k, k.stimulus || k.coverage)}</div>${evidenceHtml(page, p, Object.assign({}, r, { compared: '' }), Object.assign({}, k, { whyWords: k.whyWords === x.whyWords ? '' : k.whyWords, do: k.do === x.do ? '' : k.do }))}</div>`).join('');
     const none = !table && !words && !kept && !members ? `<div class="ck-words">${esc(ev.notKept || 'no evidence kept')}</div>` : '';
@@ -1135,7 +1137,7 @@
       const now = setNow(x.key), was = x.run === null || x.run === undefined ? null : String(x.run);
       // (set otherwise now: its figure, never the run it came from)
       const moved = was !== null && now.t !== null && was !== now.t.replace(/, from run \S+$/, '');
-      const nowCell = now.t !== null ? (moved ? `<span class="cs-moved" tabindex="0" data-tip="Set otherwise now than when the run played" aria-description="Set otherwise now than when the run played">${escNb(now.t)}</span>` : escNb(now.t)) : now.why ? dash(now) : '';
+      const nowCell = now.t !== null ? (moved ? `<span class="cs-moved" tabindex="0" data-tip="Set otherwise now than when the run played" aria-describedby="${QA.tipId('Set otherwise now than when the run played')}">${escNb(now.t)}</span>` : escNb(now.t)) : now.why ? dash(now) : '';
       return `<tr><th scope="row" class="what">${esc(x.name)}</th><td class="w">${was !== null ? escNb(was) : dash(x)}</td><td class="w">${nowCell}</td></tr>`;
     };
     const group = (g, title) => { const xs = rows.filter((x) => x.group === g); return xs.length ? `<tr class="cs-group"><th scope="rowgroup" colspan="3">${esc(title)}</th></tr>` + xs.map(tr).join('') : ''; };
@@ -1237,7 +1239,7 @@
     const held = rdA && rdA.state === 'held';
     const failed = !live && !rdA && r && r.readFailed ? `<span class="mode-failed" role="status">${escNb(r.readFailed)} · ${before} is shown, without the last change</span>` : '';
     const again = live ? (live.stopped ? '' : `<span class="muted">Live: the readings keep updating</span>`) : rdA
-      ? `<span class="mode-busy" role="status" aria-busy="true" tabindex="0" data-tip="${held ? 'Its recording is read once the measurement in progress ends' : 'Under today’s settings; what is shown stays until it is in'}">${held ? 'Recalculated once the measurement ends' : 'Recalculating…'}</span><span class="muted">${before} is shown meanwhile</span><button type="button" class="small-btn" data-act="present-mode" data-v="as measured" title="Stop analysing it again and show the run as it was measured">Show as measured</button>`
+      ? `<span class="mode-busy" role="status" aria-busy="true" tabindex="0" data-tip="${held ? 'Its recording is read once the measurement in progress ends' : 'Under today’s settings; what is shown stays until it is in'}" aria-describedby="${QA.tipId(held ? 'Its recording is read once the measurement in progress ends' : 'Under today’s settings; what is shown stays until it is in')}">${held ? 'Recalculated once the measurement ends' : 'Recalculating…'}</span><span class="muted">${before} is shown meanwhile</span><button type="button" class="small-btn" data-act="present-mode" data-v="as measured" title="Stop analysing it again and show the run as it was measured">Show as measured</button>`
       : coming ? `<span class="mode-busy" role="status" aria-busy="true">The new analysis is on its way…</span><span class="muted">${before} is shown meanwhile</span>`
       : p.mode.analysis === 'analysed again'
       // (after a failure the figures are an earlier analysis: never said to be today's)
@@ -1325,7 +1327,7 @@
     // (a DAC sweep's views take earlier sweeps laid over them: only the second pane is not drawn there)
     const sweepView = ['tvf', 'tvl', 'xtalk'].indexOf(page) >= 0 && !tone, ovOn = !sweepView && (QA.S.server.overlays[page] || []).length;
     const off = p.source === 'dac' && (ovOn || (S.panes && S.panes !== 'None')) ? '<span class="muted" style="font-size: 12px">' + (ovOn ? 'Overlays and the second pane are' : 'The second pane is') + ' not drawn on ' + (sweepView ? 'a DAC sweep' : 'one tone of a DAC run') + '.</span>' : '';
-    const sel = have.length > 1 ? `<span class="seg" role="group" aria-label="${word}">${have.map((s) => `<button type="button" data-act="present-stim" data-v="${esc(s.id)}" class="${s.id === on.id ? 'on' : ''}" aria-pressed="${s.id === on.id}">${esc(s.name)}</button>`).join('')}</span>` : `<span class="stim-one"><b>${esc(on.name)}</b></span>`;
+    const sel = have.length > 1 ? `<span class="seg" role="radiogroup" aria-label="${word}">${have.map((s) => `<button type="button" data-act="present-stim" data-v="${esc(s.id)}" class="${s.id === on.id ? 'on' : ''}" role="radio" aria-checked="${s.id === on.id}">${esc(s.name)}</button>`).join('')}</span>` : `<span class="stim-one"><b>${esc(on.name)}</b></span>`;
     return `<div class="stim-row" style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%"><span class="stim"><span>${word}</span>${sel}</span><span class="muted" style="font-size: 12px">${esc([note, tr].filter(Boolean).join(' · '))}</span>${fit}${off}</div>`;
   };
   // the DAC page's views, as buttons in the graph's head
@@ -1333,16 +1335,20 @@
     const p = P.of(page);
     if (!p || p.source !== 'dac') return '';
     const on = P.view(page);
-    const btn = (v) => `<button type="button" data-act="present-view" data-v="${esc(v.id)}" class="${on === v.id ? 'on' : ''}" role="tab" aria-selected="${on === v.id}" aria-controls="plotBox">${esc(v.name)}</button>`;
+    const btn = (v) => `<button type="button" data-act="present-view" data-v="${esc(v.id)}" id="view-${esc(v.id)}" class="${on === v.id ? 'on' : ''}" role="tab" aria-selected="${on === v.id}" aria-controls="plotBox">${esc(v.name)}</button>`;
     // (what the Graph setting lists, then the clock, in one row; the views rarely wanted folded under More, open while
     // one of them is on show, none lost)
     const all = p.views || [], more = all.filter((v) => v.more), main = all.filter((v) => !v.more);
     const open = more.length && (!!ui('presentViewsMore', page) || more.some((v) => v.id === on));
-    const fold = more.length ? `<button type="button" data-act="present-views-more" aria-expanded="${!!open}" title="${open ? 'Fold the other views' : more.length + ' more views of this run'}">More ${open ? '▾' : '▸'}</button>${open ? more.map(btn).join('') : ''}` : '';
-    const clock = main.filter((v) => v.id === 'clock'), rest = main.filter((v) => v.id !== 'clock');
-    const n = rest.length + clock.length + (more.length ? 1 : 0) + (open ? more.length : 0);
+    const fold = more.length ? `<button type="button" data-act="present-views-more" aria-expanded="${!!open}" title="${open ? 'Fold the other views' : more.length + ' more views of this run'}">More ${open ? '▾' : '▸'}</button>` : '';
+    if (open) clockFirst = more;
+    let clockFirst = [];
+    const clock0 = main.filter((v) => v.id === 'clock'), rest = main.filter((v) => v.id !== 'clock');
+    const clock = clockFirst.concat(clock0), n = rest.length + clock0.length + (more.length ? 1 : 0) + (open ? more.length : 0);
     // (one row that scrolls where they are few; where many, they wrap to a second line in sight)
-    return `<div class="seg${n > 6 ? '' : ' seg-row'}" role="tablist" aria-label="Graph">${rest.map(btn).join('')}${fold}${clock.map(btn).join('')}</div>`;
+    // (the tabs in rows of tabs of their own, "More" between them a plain button: two rows where it stands, one otherwise)
+    if (!fold) return `<div class="seg${n > 6 ? '' : ' seg-row'}" role="tablist" aria-label="Graph">${rest.map(btn).join('')}${clock.map(btn).join('')}</div>`;
+    return `<div class="seg${n > 6 ? '' : ' seg-row'}"><span class="seg-in" role="tablist" aria-label="Graph">${rest.map(btn).join('')}</span>${fold}<span class="seg-in" role="tablist" aria-label="Graph">${clock.map(btn).join('')}</span></div>`;
   };
 
   // -- Switching transients and Wow & flutter on a DAC project: they listen, and are read there; what each does there,

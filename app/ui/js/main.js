@@ -459,15 +459,46 @@
   const MODAL = '#sheet:not(.hidden) [aria-modal="true"], #creator:not(.hidden) [aria-modal="true"], #creator:not(.hidden) [role="alertdialog"]';
   QA.modalBox = () => { const all = document.querySelectorAll(MODAL); return all.length ? all[all.length - 1] : null; };
   const modalWas = { box: null, from: null };
-  const firstIn = (box) => Array.prototype.find.call(box.querySelectorAll('input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), [tabindex="0"], summary, a[href]'), (e) => e.getClientRects().length && e.tabIndex >= 0);
+  // (the first a dialog asks about: its first field; where it has none, its main button; never a button that quits,
+  // cancels, closes, deletes or replaces, never an (i)); null where it has none of these
+  const ENDS = /(?:^|-)(?:quit|cancel|close|delete|del|discard|remove|replace|clear|forget)(?:$|-)/;
+  const firstIn = (box) => {
+    const ok = (e) => e.getClientRects().length && e.tabIndex >= 0 && !e.disabled;
+    const field = Array.prototype.find.call(box.querySelectorAll('input, select, textarea'), (e) => ok(e) && e.type !== 'hidden');
+    if (field) return field;
+    const main = Array.prototype.find.call(box.querySelectorAll('.primary'), ok);
+    if (main) return main;
+    return Array.prototype.find.call(box.querySelectorAll('button'), (e) => ok(e) && !e.classList.contains('info') && !e.classList.contains('danger')
+      && !ENDS.test(e.getAttribute('data-act') || '') && !(e.getAttribute('data-act') === 'quit-answer' && e.dataset.v === 'quit')) || null;
+  };
+  // (outside the dialog: each sibling of it and of what holds it, up to the window, made inert and hidden from a reader,
+  // but the lines said aloud and the hover line's box; what this made so is put back, and only that)
+  const KEEP_OUT = ['sayPolite', 'sayAlert', 'saidTips', 'ckTipBox', 'toast'];
+  let shut = [];
+  const shutOut = (box) => {
+    shut.forEach((e) => { e.inert = false; e.removeAttribute('inert'); e.removeAttribute('aria-hidden'); });
+    shut = [];
+    if (!box) return;
+    for (let x = box; x && x !== document.body; x = x.parentElement) {
+      Array.prototype.forEach.call(x.parentElement ? x.parentElement.children : [], (sib) => {
+        if (sib === x || KEEP_OUT.indexOf(sib.id) >= 0 || sib.tagName === 'SCRIPT' || sib.hasAttribute('inert')) return;
+        sib.setAttribute('inert', ''); sib.setAttribute('aria-hidden', 'true'); shut.push(sib);
+      });
+    }
+  };
   QA.modal = () => {
     if (!document.querySelectorAll) return;
     const box = QA.modalBox(), a = document.activeElement;
+    if (box !== modalWas.box || (box && shut.some((e) => !document.contains(e)))) shutOut(box);
     if (box && modalWas.box !== box) {
       // (what opened the first of them: a dialog drawn again, or another over it, keeps it)
       if (!modalWas.box) modalWas.from = a && !box.contains(a) ? QA.focusKey(a) : null;
       modalWas.box = box;
-      if (!box.contains(a)) { const f = firstIn(box); if (f) f.focus({ preventScroll: true }); }
+      if (!box.contains(a)) {
+        const f = firstIn(box) || box;                     // (a dialog with nothing to take the keyboard first: itself)
+        if (f === box && !box.hasAttribute('tabindex')) box.setAttribute('tabindex', '-1');
+        f.focus({ preventScroll: true });
+      }
     } else if (!box && modalWas.box) {
       const from = modalWas.from;
       modalWas.box = null; modalWas.from = null;
@@ -502,35 +533,54 @@
   // read as the page is).
   QA.tell = (prev, st) => {
     if (!prev || !st || (prev.project ? prev.project.path : null) !== (st.project ? st.project.path : null)) return;
-    const j = st.job, pj = prev.job, head = (x) => QA.progressHead(x), after = QA.S.ui.tellAfter || (QA.S.ui.tellAfter = []);
-    const was = QA.jobActive(pj), now = QA.jobActive(j);
-    if (now && (!was || pj.id !== j.id)) QA.say(head(j) + ': Running');
+    const j = st.job, pj = prev.job, after = QA.S.ui.tellAfter || (QA.S.ui.tellAfter = []);
+    const head = (x) => (x.kind === 'characterise' ? 'Characterising the analyzer' : QA.progressHead(x));
+    const was = QA.jobActive(pj), now = QA.jobActive(j), fresh = !!j && (!pj || pj.id !== j.id);
+    // (by the job's identity: a job first seen running, or first seen already ended, is said)
+    if (now && fresh) QA.say(head(j) + ': Running');
+    const ended = !!j && !now && ((fresh && ['done', 'failed', 'cancelled'].indexOf(j.state) >= 0) || (was && pj.id === j.id));
+    if (ended) {
+      if (j.state === 'cancelled') QA.say(head(j) + ': Stopped');
+      else if (j.state === 'failed') QA.say(head(j) + ': ' + (j.error || 'failed'), true);
+      else if (j.kind === 'characterise') after.push(() => { const b = document.querySelector('#banners .char-ending .grow'); QA.say(b ? b.textContent : head(j) + ': done'); });
+      else if (j.state === 'done') QA.S.ui.tellEnd = { page: (j.progress || {}).measurement || (j.measurements || [])[0], runs: j.runIds || [], at: Date.now() };
+    }
+    // (a pause for the person: the whole of what it asks, as the banner says it)
     if (j && j.state === 'waiting' && j.prompt && !(pj && pj.id === j.id && pj.state === 'waiting' && JSON.stringify(pj.prompt) === JSON.stringify(j.prompt))) {
-      after.push(() => { const b = document.querySelector('#banners .banner.wait b'); if (b) QA.say(b.textContent); });
+      after.push(() => { const b = document.querySelector('#banners .banner.wait .grow'); if (b) QA.say(b.textContent); });
     }
-    if (was && j && j.id === pj.id && !now) {
-      if (j.state === 'cancelled') QA.say(head(pj) + ': Stopped');
-      else if (j.state === 'failed') QA.say(head(pj) + ': ' + (j.error || 'failed'), true);
-      else if (j.state === 'done') QA.S.ui.tellEnd = { page: (pj.progress || {}).measurement || (pj.measurements || [])[0], runs: j.runIds || [], at: Date.now() };
-    }
-    if (st.error && st.error !== prev.error) QA.say(st.error, true);
-    const al = st.alerts || {}, pal = prev.alerts || {};
-    Object.keys(al).forEach((k) => { if (al[k] && (!pal[k] || pal[k].count !== al[k].count)) after.push(() => { const b = document.querySelector('#banners [data-kind="' + k + '"]'), w = b && b.closest('.banner'); if (w) QA.say(w.querySelector('.grow').textContent, true); }); });
+    // (live readings started and stopped, by the page's name)
+    const lv = (x) => (x && x.live && x.live.measurement ? x.live.measurement : null);
+    if (lv(st) && lv(st) !== lv(prev)) QA.say((QA.titles[lv(st)] || '') + ': Live');
+    if (!lv(st) && lv(prev)) QA.say((QA.titles[lv(prev)] || '') + ': Stopped');
+    // (an error, once: not again where the failure that brought it was said)
+    if (st.error && st.error !== prev.error && !(ended && j.state === 'failed' && String(st.error).indexOf(j.error || '\u0000') >= 0)) QA.say(st.error, true);
+    // (a warning that stays, once a run: its count going up within the run is not said again)
+    const al = st.alerts || {}, pal = prev.alerts || {}, run = (j && j.id) || 'none', told = QA.S.ui.alertsSaid || (QA.S.ui.alertsSaid = {});
+    Object.keys(al).forEach((k) => {
+      if (!al[k] || (pal[k] && pal[k].count === al[k].count) || told[k] === run) return;
+      told[k] = run;
+      after.push(() => { const b = document.querySelector('#banners [data-kind="' + k + '"]'), w = b && b.closest('.banner'); if (w) QA.say(w.querySelector('.grow').textContent, k === 'inputLimit'); });
+    });
     if (!!st.analyzer.connected !== !!prev.analyzer.connected) QA.say(st.analyzer.connected ? (st.analyzer.demo ? 'Demo' : 'QA403') : 'Not connected');
   };
-  // A run that ended, said once its page shows it: the page's title and the line under it, as the title block says them
-  // (its flags where it has any); on another page, the page's title and the run's id
+  // A run that ended, said once its page shows it: the page's title and the whole line under it as the title block
+  // shows it (its flags where it has any); on another page, the page's title and the run's id; its results not come in
+  // twenty seconds, the page's title and "finished", never nothing
   QA.tellEnded = () => {
     (QA.S.ui.tellAfter || []).splice(0).forEach((f) => f());       // (what is said in the words the page now shows)
     const t = QA.S.ui.tellEnd;
     if (!t) return;
-    const page = QA.page(), r = QA.resultsOn(t.page);
-    if (Date.now() - t.at > 20000) { QA.S.ui.tellEnd = null; return; }
-    if (page === t.page && !(r && r.runId && t.runs.indexOf(r.runId) >= 0)) return;      // (its results not here yet)
+    const page = QA.page(), r = QA.resultsOn(t.page), title = QA.titles[t.page] || '';
+    if (Date.now() - t.at > 20000) { QA.S.ui.tellEnd = null; QA.say(title + ': finished'); return; }
+    if (page === t.page && !(r && r.runId && t.runs.indexOf(r.runId) >= 0)) {
+      if (!t.timer) t.timer = setTimeout(() => { t.timer = null; QA.render(); }, 20500);        // (asked again at the limit)
+      return;
+    }
     QA.S.ui.tellEnd = null;
-    if (page !== t.page) { QA.say(QA.titles[t.page] + ': ' + (t.runs[t.runs.length - 1] || '')); return; }
-    const tb = document.getElementById('titlebar'), fl = tb && tb.querySelector('.run-flags'), sub = tb && tb.querySelector('.sub');
-    QA.say(QA.titles[t.page] + ': ' + (fl ? fl.textContent : sub ? sub.textContent.split(' · ')[0] : ''));
+    if (page !== t.page) { QA.say(title + ': ' + (t.runs[t.runs.length - 1] || 'finished')); return; }
+    const tb = document.getElementById('titlebar'), text = tb ? Array.prototype.map.call(tb.querySelectorAll('.tb-text > .sub'), (x) => x.textContent).join('. ') : '';
+    QA.say(title + ': ' + (text || 'finished'));
   };
   // A new run (any job, or live mode) starts: what the run before left on the screen goes (the owner, 26 November): the
   // message at the bottom (a refusal), an error once dismissed (so the next one shows), the characterisation's ending.
@@ -886,15 +936,29 @@
   // the results where the arrangement stands it after them (on the right, the graph first, or under them where the
   // column is too narrow for both: app.css gives it the flex order 2 there), before them otherwise (on the left, above).
   // The style's own decision read, never a second copy of it; moved only when its place changes, the keyboard kept.
+  // (the style read again only when what decides it may have changed: the arrangement, the Guide, the window's width;
+  // a move keeps the column's and each panel's scroll, and the selection of a field being typed into)
+  let panelsAt = null;
   function placePanels() {
     const p = $('panels'), w = $('workMain');
     if (!p || !w || !p.parentNode || p.parentNode !== w.parentNode || typeof getComputedStyle !== 'function') return;
+    const ui = QA.S.ui, key = [ui.arr, !!(ui.guide || ui.explain || ui.topic), window.innerWidth, $('main').classList.contains('meas')].join('|');
+    if (key === panelsAt) return;
+    panelsAt = key;
     const after = getComputedStyle(p).order === '2';
-    if (after === (w.nextElementSibling === p || !!(w.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING))) return;
+    if (after === !!(w.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING)) return;
     const a = document.activeElement, had = !!a && a !== document.body && p.contains(a);
+    const sel = had && typeof a.selectionStart === 'number' ? [a.selectionStart, a.selectionEnd, a.selectionDirection] : null;
+    const scrolls = [p].concat(Array.prototype.slice.call(p.querySelectorAll('.panel, .chg-box, details.panel-unused'))).map((e) => [e, e.scrollTop, e.scrollLeft]);
     p.parentNode.insertBefore(p, after ? w.nextSibling : w);
-    if (had && a.isConnected && document.activeElement !== a) a.focus({ preventScroll: true });
+    scrolls.forEach(([e, t, l]) => { e.scrollTop = t; e.scrollLeft = l; });
+    if (had && a.isConnected && document.activeElement !== a) { a.focus({ preventScroll: true }); if (sel) { try { a.setSelectionRange(sel[0], sel[1], sel[2] || 'none'); } catch (e) { /* no selection */ } } }
   }
+  // A sheet's markup, with the topic of an (i) pressed in it at its foot, inside the dialog (one topic box at a time)
+  const sheetWithTopic = () => {
+    const html = QA.pages.sheet();
+    return QA.S.ui.topic && QA.S.ui.topicIn === 'sheet' && /<\/div>\s*$/.test(html) ? html.replace(/<\/div>\s*$/, () => QA.topicBox(QA.S.ui.topic) + '</div>') : html;
+  };
   function renderAll() {
     const st = QA.S.server;
     const app = $('app');
@@ -918,9 +982,9 @@
       ['tilesHead', 'tiles', 'graph', 'steps', 'film'].forEach((id) => show(id, false));
       // asked before quitting; or the analyzer's own figures: its sheet and its readout, which need no project
       const wsheet = !!st.quitAsk || !!QA.S.ui.charSheet || !!QA.S.ui.charView;
-      if (show('sheet', wsheet) && wsheet) QA.setHTML($('sheet'), QA.pages.sheet());
+      if (show('sheet', wsheet) && wsheet) QA.setHTML($('sheet'), sheetWithTopic());
       // an (i) pressed here: its topic beside the welcome screen at once (the rest of the guide is a project's pages')
-      const tp = QA.S.ui.topic && QA.S.help && QA.S.help.topics[QA.S.ui.topic];
+      const tp = QA.S.ui.topic && !QA.S.ui.topicIn && QA.S.help && QA.S.help.topics[QA.S.ui.topic];
       if (show('guide', !!tp) && tp) QA.setHTML($('guide'), QA.topicBox(QA.S.ui.topic));
       QA.setHTML($('foot'), QA.pages.foot());
       const tw = QA.S.ui.toast;
@@ -931,7 +995,7 @@
       return;
     }
     // the guide first: opening or closing it changes the main column's width, which the graph is drawn to below
-    const g = QA.S.ui.guide || QA.S.ui.explain || !!QA.S.ui.topic;
+    const g = QA.S.ui.guide || QA.S.ui.explain || (!!QA.S.ui.topic && !QA.S.ui.topicIn);      // (a topic opened in a dialog is shown there)
     if (show('guide', g) && g) QA.setHTML($('guide'), QA.guide());
     QA.setHTML($('nav'), QA.pages.nav());
     QA.setHTML($('titlebar'), QA.pages.titlebar());
@@ -969,7 +1033,7 @@
     if (show('film', isMeas) && isMeas) QA.setHTML($('film'), QA.pages.film(page));
     QA.setHTML($('foot'), QA.pages.foot());
     const sheetOn = !!st.quitAsk || !!QA.S.ui.sheet || !!(QA.S.ui.report && QA.S.ui.report.open) || !!QA.S.ui.xfer || !!QA.S.ui.charSheet || !!QA.S.ui.charView;
-    if (show('sheet', sheetOn) && sheetOn) QA.setHTML($('sheet'), QA.pages.sheet());
+    if (show('sheet', sheetOn) && sheetOn) QA.setHTML($('sheet'), sheetWithTopic());
     const t = QA.S.ui.toast;
     if (show('toast', !!t) && t) QA.setHTML($('toast'), `<span>${QA.esc(t.text)}</span>${(t.actions || []).map((a, i) => `<button type="button" data-act="toast-act" data-i="${i}">${QA.esc(a.label)}</button>`).join('')}`);
     document.title = 'QA403 · ' + st.project.name + ' · ' + (QA.titles[page] || '');
@@ -992,15 +1056,22 @@
   // A table the window draws as rows of a grid (.table-head, .table-row in a box): said as the table it is, named by
   // its box, its head's cells the column headers. True where it is one.
   const gridTable = (el) => {
+    const set = (e, a, v) => { if (e.getAttribute(a) !== v) e.setAttribute(a, v); };
+    // (a log's lines, with no heads: a list of them, each an item)
+    if (el.dataset && el.dataset.list !== undefined && el.querySelectorAll) {
+      set(el, 'role', 'list'); if (el.dataset.name) set(el, 'aria-label', el.dataset.name);
+      Array.prototype.forEach.call(el.querySelectorAll(':scope > .table-row'), (r) => set(r, 'role', 'listitem'));
+      return true;
+    }
     const head = el.querySelector && el.querySelectorAll ? el.querySelector(':scope > .table-head') : null;
     if (!head) return false;
-    const set = (e, a, v) => { if (e.getAttribute(a) !== v) e.setAttribute(a, v); };
     set(el, 'role', 'table');
     if (el.dataset.name) set(el, 'aria-label', el.dataset.name);
     Array.prototype.forEach.call(el.querySelectorAll('.table-head, .table-row'), (r) => {
       if (r.closest('.table-scroll') !== el) return;
       set(r, 'role', 'row');
-      Array.prototype.forEach.call(r.children, (c) => set(c, 'role', r.classList.contains('table-head') ? 'columnheader' : 'cell'));
+      // (a cell that says what it is already, a sort head's, keeps it)
+      Array.prototype.forEach.call(r.children, (c) => { if (!c.getAttribute('role') || c.dataset.gridRole) { c.dataset.gridRole = '1'; set(c, 'role', r.classList.contains('table-head') ? 'columnheader' : 'cell'); } });
     });
     return true;
   };
@@ -1017,7 +1088,7 @@
       else if (!scrolls && el.dataset.tabbed) { el.removeAttribute('tabindex'); if (!grid) { el.removeAttribute('role'); el.removeAttribute('aria-label'); } delete el.dataset.tabbed; }
     }
   };
-  const scrollCues = () => { document.querySelectorAll('.table-scroll').forEach(cueOne); };
+  const scrollCues = () => { document.querySelectorAll('.table-scroll').forEach(cueOne); document.querySelectorAll('.grid-table').forEach(gridTable); };
   QA.scrollCues = scrollCues;
   document.addEventListener('scroll', (e) => { const t = e.target; if (t && t.classList && t.classList.contains('table-scroll')) cues(t); }, true);
 
@@ -1686,6 +1757,8 @@
   QA.can = (sel) => { const b = document.querySelector(sel); return !!(b && !b.disabled); };
   QA.command = (name, args) => {
     if (!name || !QA.S.server) return false;
+    // (a dialog open: nothing that takes the keyboard out of it, a page, the list's search, the Guide, the hookup)
+    if (QA.modalBox && QA.modalBox() && /^(find|guide|check|explain|page-|run-older|run-newer|topic-)/.test(name)) return false;
     const st = QA.S.server, press = (sel) => { const b = document.querySelector(sel); if (b && !b.disabled) { b.click(); return true; } return false; };
     if (name === 'run') return press('.bar [data-act="run"]');
     // once and repeat: that way, whatever Until stopped says beside Run (its button the test that Run may start now)
@@ -1864,7 +1937,7 @@
   QA.on('panel-fold', (t) => { const k = t.dataset.key; if (QA.S.ui.folded[k]) delete QA.S.ui.folded[k]; else QA.S.ui.folded[k] = 1; QA.saveUi(); QA.render(); });
   // a topic closed: drawn without it, the keyboard back on the (i) that opened it
   // the one way a topic closes (its ✕, Escape, the menu, the interface): the keyboard goes back to what opened it
-  QA.closeTopic = () => { if (!QA.S.ui.topic) return false; QA.S.ui.topic = null; QA.topicClosed(); return true; };
+  QA.closeTopic = () => { if (!QA.S.ui.topic) return false; QA.S.ui.topic = null; QA.S.ui.topicIn = null; QA.topicClosed(); return true; };
   QA.topicClosed = () => {
     const from = QA.S.ui.topicFrom; QA.S.ui.topicFrom = null;
     QA.render(); QA.renderNow();
@@ -1951,6 +2024,8 @@
     QA.S.ui.opened = QA.S.ui.opened || {};
     if (d.open) QA.S.ui.opened[d.dataset.fold] = true; else delete QA.S.ui.opened[d.dataset.fold];
   }, true);
+  // (when a pointer last pressed: a click with none just before it came from the keyboard or a screen reader)
+  ['pointerdown', 'mousedown'].forEach((ev) => document.addEventListener(ev, () => { QA.lastPointer = Date.now(); }, true));
   document.addEventListener('click', (e) => {
     const t = e.target.closest('[data-act], [data-topic], button[data-set]');
     if (!t || t.disabled) return;
@@ -1960,11 +2035,14 @@
       return;
     }
     if (t.dataset.topic) {
+      // (where it was pressed: in a dialog, its words open in that dialog; else in the Guide)
+      QA.S.ui.topicIn = t.closest('#creator') ? 'creator' : t.closest('#sheet') ? 'sheet' : t.closest('.topic') ? QA.S.ui.topicIn : null;
       // the (i) that opened the topic, found again when the topic is closed: the keyboard goes back to it
       if (!t.closest('.topic')) { const same = Array.prototype.filter.call(document.querySelectorAll('[data-topic]'), (x) => x.dataset.topic === t.dataset.topic && !x.closest('.topic')); QA.S.ui.topicFrom = { topic: t.dataset.topic, i: same.indexOf(t) }; }
       QA.openTopic(t.dataset.topic);
-      // (pressed from the keyboard: its words read next, the keyboard on them; Escape or its cross takes it back to the (i))
-      if (e.detail === 0 && !t.closest('.topic')) { QA.renderNow(); const box = document.getElementById('topicBox'); if (box) box.focus({ preventScroll: true }); }
+      // (pressed from the keyboard, or by a screen reader: no pointer pressed it just before; its words read next, the
+      // keyboard on them; Escape or its cross takes it back to the (i))
+      if (Date.now() - (QA.lastPointer || 0) > 800 && !t.closest('.topic')) { QA.renderNow(); const box = document.getElementById('topicBox'); if (box) box.focus({ preventScroll: true }); }
       return;
     }
     if (t.dataset.patch !== undefined && !t.closest('[data-creator-step]')) {
@@ -2053,6 +2131,15 @@
       if (!Object.keys(mine).length) delete L[id];
     });
   };
+  // A field's project: the one open when the person first came to it (QA.S.server.project.path; the window coming back
+  // to the front keeps it), its change dropped if another is open by then; a select's list known open (pressed, or a key that opens it) until it is chosen from or left
+  document.addEventListener('focusin', (e) => {
+    const t = e.target;
+    if (t && t.dataset && t.dataset.set && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName) && QA.S.server && QA.S.server.project && t._qaProject === undefined) t._qaProject = QA.S.server.project.path;
+  });
+  document.addEventListener('mousedown', (e) => { if (e.button === 0 && e.target && e.target.tagName === 'SELECT') QA.S.selectOpen = e.target; }, true);
+  document.addEventListener('keydown', (e) => { const t = e.target; if (t && t.tagName === 'SELECT') { if ([' ', 'Enter', 'ArrowDown', 'ArrowUp'].indexOf(e.key) >= 0 && !(e.key === 'Enter' && QA.S.selectOpen === t)) QA.S.selectOpen = t; else if (e.key === 'Escape' || e.key === 'Tab') QA.S.selectOpen = null; } }, true);
+  ['change', 'focusout'].forEach((ev) => document.addEventListener(ev, (e) => { if (QA.S.selectOpen && e.target === QA.S.selectOpen) QA.S.selectOpen = null; }, true));
   // A window select's list opened (pressed, or a key that opens it): only then are the other windows' costs asked
   // (panels.js QA.winSelectOpened); while it sits shut the app works out none but the chosen one's [design F4/F5 2]
   document.addEventListener('mousedown', (e) => { if (e.button === 0 && e.target && e.target.tagName === 'SELECT') QA.winSelectOpened(e.target); });
@@ -2062,7 +2149,7 @@
     if (t.id === 'layoutPick') { QA.arrange(t.value); return; }
     if (t.dataset && t.dataset.recipeLevel !== undefined) {
       if (t.dataset.recipeLevelOwn !== undefined) recipeLevel(t, { own: t.value });
-      else { const was = ((QA.S.ui.recipeLevel || {})[t.dataset.recipeLevel] || {})[t.dataset.level]; recipeLevel(t, t.value === '*own' ? { own: was && typeof was === 'object' ? was.own : '' } : t.value); t.blur(); }
+      else { const was = ((QA.S.ui.recipeLevel || {})[t.dataset.recipeLevel] || {})[t.dataset.level]; recipeLevel(t, t.value === '*own' ? { own: was && typeof was === 'object' ? was.own : '' } : t.value); }
       return;
     }
     // the recipe creator: a setting of the open step (its panels), a field of a step, of the recipe, of a level or a choice
@@ -2075,7 +2162,7 @@
       else if (t.dataset.cl) QA.creator.levelField(t.dataset.l, t.dataset.cl, value);
       else if (t.dataset.cc) QA.creator.choiceField(t.dataset.l, t.dataset.j, t.dataset.cc, value);
       else done = false;
-      if (done) { if (t.tagName === 'SELECT' || t.type === 'radio') t.blur(); return; }
+      if (done) return;
     }
     if (t.dataset && t.dataset.part) {                                // one of the bench's parts chosen: its values go onto the page
       const p = ((QA.S.server.parts || {})[t.dataset.part] || [])[+t.value];
@@ -2105,6 +2192,12 @@
     if (t.dataset && t.dataset.uiSelect) { QA.S.ui[t.dataset.uiSelect] = t.value; QA.render(); return; }
     if (!t.dataset || !t.dataset.set) return;
     const [g, k] = t.dataset.set.split('.');
+    // (begun in a project no longer open, a script having opened another meanwhile: dropped, never sent to this one)
+    if (t._qaProject !== undefined && QA.S.server && QA.S.server.project && t._qaProject !== QA.S.server.project.path) {
+      const sch = QA.S.schema && QA.S.schema.groups[g] && QA.S.schema.groups[g][k];
+      QA.toast((sch && sch.label ? sch.label + ': ' : '') + 'another project is open now. Not changed.', 6000);
+      return;
+    }
     // a level typed against the generator reference goes to the settings in dBV
     // a field with a unit takes what one would write: 1k, 100 mV, 0 dBu (against the generator reference only a plain number)
     let typed = t.value;
@@ -2120,16 +2213,15 @@
       }
     }
     QA.set(g, k, t.type === 'checkbox' ? t.checked : typed);
-    if (t.tagName === 'SELECT') t.blur();
   });
   // A group of choices, a row of views (tabs) or a menu's items: the arrows move the keyboard among its buttons (Home
   // and End to its ends), Enter and Space press the one it is on, as the pointer would; Tab leaves the group
   QA.groupKey = (e) => {
     const k = e.key, t = e.target;
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].indexOf(k) < 0 || e.metaKey || e.altKey || e.ctrlKey || !t || !t.closest) return false;
-    const g = t.closest('.segs[role="group"], .seg[role="group"], [role="tablist"], .menu-items[role="menu"]');
+    const g = t.closest(QA.ROVE);
     if (!g || t.tagName !== 'BUTTON') return false;
-    const all = Array.prototype.filter.call(g.querySelectorAll('button'), (b) => !b.disabled && b.closest('.segs[role="group"], .seg[role="group"], [role="tablist"], .menu-items[role="menu"]') === g);
+    const all = Array.prototype.filter.call(g.querySelectorAll('button'), (b) => !b.disabled && b.closest(QA.ROVE) === g);
     const i = all.indexOf(t);
     if (i < 0 || all.length < 2) return false;
     const to = k === 'Home' ? 0 : k === 'End' ? all.length - 1 : (i + (k === 'ArrowRight' || k === 'ArrowDown' ? 1 : -1) + all.length) % all.length;
@@ -2137,10 +2229,15 @@
     QA.rove(g.parentNode);                                  // (the group's one stop follows the keyboard)
     return true;
   };
+  // (the keyboard leaving a group: its one stop back on the choice made, where Tab comes back to it)
+  document.addEventListener('focusout', (e) => {
+    const g = e.target && e.target.closest && e.target.closest(QA.ROVE);
+    if (g && !(e.relatedTarget && g.contains(e.relatedTarget))) QA.rove(g.parentNode, true);
+  });
   document.addEventListener('keydown', (e) => {
     if (QA.groupKey(e) || QA.trapKey(e) || QA.menuKey(e)) { e.preventDefault(); return; }
     if (QA.notesKey && QA.notesKey(e)) { e.preventDefault(); return; }
-    if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') { e.target.blur(); return; }
+    if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox' && e.target.type !== 'radio') { e.target.blur(); return; }
     if (e.key === 'Enter' && !e.metaKey && e.target.tagName !== 'TEXTAREA' && e.target.tagName !== 'BUTTON' && e.target.tagName !== 'SELECT') {
       const ask = document.querySelector('#creator:not(.hidden) .cr-ask button');          // the creator's question: Return is its first button
       if (ask) { e.preventDefault(); ask.click(); return; }
@@ -2149,6 +2246,7 @@
     }
     if (e.metaKey && !e.ctrlKey && QA.command && QA.command(QA.keyCommand(e))) { e.preventDefault(); return; }
     if (e.key === 'Escape') {
+      if (QA.S.ui.topic && QA.S.ui.topicIn) { QA.closeTopic(); return; }
       if (QA.S.server && QA.S.server.quitAsk) { QA.actions['quit-answer']({ dataset: { v: 'keep' } }); return; }     // Escape keeps it running
       if (QA.S.ui.report && QA.S.ui.report.open) QA.S.ui.report.open = false;
       else if (QA.S.ui.creator && QA.S.ui.topic) { QA.closeTopic(); return; }

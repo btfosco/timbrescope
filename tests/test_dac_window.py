@@ -161,7 +161,7 @@ def _cards(html: str):
         fid = re.search(r'data-fig="([^"]*)"', part).group(1)
         rows = []
         for row in re.findall(r'<div class="trow">(.*?)</div>', part):
-            ch = re.search(r'<span class="ch [^"]*"[^>]*>(.*?)</span>', row)
+            ch = re.search(r'<span class="ch [^"]*"[^>]*>(?:<span aria-hidden="true">)?(.*?)</span>', row)
             val = re.search(r'<span class="tval[^"]*">(.*?)</span>', row)
             subs = [html_.unescape(x) for x in re.findall(r'<span class="tsub[^"]*">(.*?)</span>', row)]
             rows.append((ch.group(1) if ch else "", html_.unescape(val.group(1)) if val else "", subs))

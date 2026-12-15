@@ -2503,7 +2503,7 @@
     });
     placed.slice().sort((a, b) => a.x - b.x).forEach((p) => {
       const on = mkOpen(page) === p.mk.id;
-      parts.push(`<button type="button" class="marker${on ? ' on' : ''}" data-act="marker" data-id="${esc(p.mk.id)}" style="left: ${p.x.toFixed(1)}px; top: ${p.y.toFixed(1)}px; transform: translateX(-50%);${p.mk.dim ? ' opacity: .75;' : ''}" title="Details of ${esc(p.mk.name)}" aria-label="Details of ${esc(p.mk.name)}">${esc(p.mk.name)}</button>`);
+      parts.push(`<button type="button" class="marker${on ? ' on' : ''}" data-act="marker" data-id="${esc(p.mk.id)}" data-x="${p.x.toFixed(1)}" aria-expanded="${on}" style="left: ${p.x.toFixed(1)}px; top: ${p.y.toFixed(1)}px; transform: translateX(-50%);${p.mk.dim ? ' opacity: .75;' : ''}" title="Details of ${esc(p.mk.name)}" aria-label="Details of ${esc(p.mk.name)}">${esc(p.mk.name)}</button>`);
     });
     if (mkOpen(page) && res) {
       const p = placed.find((q) => q.mk.id === mkOpen(page));
@@ -2537,12 +2537,12 @@
         const xa = Math.max(M.x.lo, Math.min(a.x, a.x2)), xb = Math.min(M.x.hi, Math.max(a.x, a.x2)), ya = Math.max(M.y.lo, Math.min(a.y, a.y2)), yb = Math.min(M.y.hi, Math.max(a.y, a.y2));
         if (!(xb > xa && yb > ya)) return;
         parts.push(`<div class="annot-box" style="left: ${X(xa).toFixed(1)}px; top: ${Y(yb).toFixed(1)}px; width: ${(X(xb) - X(xa)).toFixed(1)}px; height: ${(Y(ya) - Y(yb)).toFixed(1)}px"></div>`);
-        parts.push(`<div class="annot" style="left: ${X(xa).toFixed(1)}px; top: ${Y(yb).toFixed(1)}px"><span class="annot-dot">${num}</span><span class="annot-text${mv && mv.n === n ? ' drag' : ''}" data-note="${n}" title="Drag to move it">${esc(a.text)}<button type="button" class="annot-del" data-act="annot-del" data-n="${n}" title="Delete this note">✕</button></span></div>`);
+        parts.push(`<div class="annot" data-x="${X(xa).toFixed(1)}" style="left: ${X(xa).toFixed(1)}px; top: ${Y(yb).toFixed(1)}px"><span class="annot-dot">${num}</span><span class="annot-text${mv && mv.n === n ? ' drag' : ''}" data-note="${n}" title="Drag to move it">${esc(a.text)}<button type="button" class="annot-del" data-act="annot-del" data-n="${n}" title="Delete this note" aria-label="${esc('Delete this note: ' + a.text)}">✕</button></span></div>`);
         return;
       }
       if (!(a.x >= M.x.lo && a.x <= M.x.hi && a.y >= M.y.lo && a.y <= M.y.hi)) return;
       const x = X(a.x), y = Y(a.y);
-      parts.push(`<div class="annot" style="left: ${x.toFixed(1)}px; top: ${y.toFixed(1)}px"><span class="annot-dot">${num}</span><span class="annot-text${mv && mv.n === n ? ' drag' : ''}" data-note="${n}" title="Drag to move it">${esc(a.text)}<button type="button" class="annot-del" data-act="annot-del" data-n="${n}" title="Delete this note">✕</button></span></div>`);
+      parts.push(`<div class="annot" data-x="${x.toFixed(1)}" style="left: ${x.toFixed(1)}px; top: ${y.toFixed(1)}px"><span class="annot-dot">${num}</span><span class="annot-text${mv && mv.n === n ? ' drag' : ''}" data-note="${n}" title="Drag to move it">${esc(a.text)}<button type="button" class="annot-del" data-act="annot-del" data-n="${n}" title="Delete this note" aria-label="${esc('Delete this note: ' + a.text)}">✕</button></span></div>`);
     });
     const dr = QA.S.ui.annotDraft;
     if (dr && dr.page === page && dr.x2 !== undefined) {
@@ -2586,7 +2586,11 @@
         parts.push(`<div class="cursor-tip num" style="left: ${tipLeft.toFixed(1)}px; max-width: ${(box.w - 16).toFixed(0)}px">${c.parts.map((p, i) => `<span style="color: ${p.head ? 'var(--text)' : 'var(' + p.color + ')'}; font-weight: ${p.head ? 600 : 400}">${esc(words[i])}</span>`).join('')}</div>`);
       }
     }
-    return parts.join('');
+    // (the marks laid over the plot, a marker and a note alike, in the markup by the point they mark from the axis's
+    // start, as they are read; what has no point of its own stays where it is)
+    const at = (h) => { const m = /^<[a-z]+ [^>]*data-x="(-?[\d.]+)"/.exec(h); return m ? +m[1] : null; };
+    const pts = parts.filter((h) => at(h) !== null).sort((a, b) => at(a) - at(b));
+    return parts.map((h) => (at(h) !== null ? pts.shift() : h)).join('');
   }
 
   // The note behind the graph's (i): plot_<kind> where there is one, else the note the view already has under another name.
@@ -2629,10 +2633,10 @@
     let views = '';
     const gres = res && QA.isGeneric(res) ? res : null;
     // (a view a setting holds, shown by the list of names' name for it; its stored value unchanged)
-    const seg = (key, opts) => `<div class="seg" role="tablist" aria-label="Graph">${opts.map((o) => `<button type="button" data-set="${page}.${key}" data-v="${esc(o)}" class="${S[key] === o ? 'on' : ''}" role="tab" aria-selected="${S[key] === o}" aria-controls="plotBox">${esc(QA.termChoice(page, key, o))}</button>`).join('')}</div>`;
+    const seg = (key, opts) => `<div class="seg" role="tablist" aria-label="Graph">${opts.map((o) => `<button type="button" data-set="${page}.${key}" data-v="${esc(o)}" id="view-${esc(String(o).replace(/[^A-Za-z0-9]+/g, '-'))}" class="${S[key] === o ? 'on' : ''}" role="tab" aria-selected="${S[key] === o}" aria-controls="plotBox">${esc(QA.termChoice(page, key, o))}</button>`).join('')}</div>`;
     // a DAC's generic result: its own views, whatever the page's setting offers
     if (gres && QA.present && QA.present.dac(page)) views = QA.present.viewSeg(page);
-    else if (gres) { const on = dacViewOf(page, gres, S); views = dacViews(gres).length ? `<div class="seg" role="tablist" aria-label="Graph">${dacViews(gres).map((k) => `<button type="button" data-act="dac-view" data-v="${esc(k)}" class="${on === k ? 'on' : ''}" role="tab" aria-selected="${on === k}" aria-controls="plotBox">${esc(gres.graph.views[k].title || k)}</button>`).join('')}</div>` : ''; }
+    else if (gres) { const on = dacViewOf(page, gres, S); views = dacViews(gres).length ? `<div class="seg" role="tablist" aria-label="Graph">${dacViews(gres).map((k) => `<button type="button" data-act="dac-view" data-v="${esc(k)}" id="view-${esc(String(k).replace(/[^A-Za-z0-9]+/g, '-'))}" class="${on === k ? 'on' : ''}" role="tab" aria-selected="${on === k}" aria-controls="plotBox">${esc(gres.graph.views[k].title || k)}</button>`).join('')}</div>` : ''; }
     else if (QA.isThd(page)) views = seg('view', ['Spectrum', 'Bands', 'Waveform', 'Residual', 'X–Y', 'Transfer', 'Envelope', 'Spectrogram'].concat(page === 'gen' && (res ? !!res.recovery : QA.settings().gen.signal === 'Burst' && QA.settings().gen.down !== 'Silent') ? ['Recovery'] : []));
     else if (page === 'noise') views = seg('view', ['Spectrum', 'Bands', 'Waveform', 'Hum', 'Spectrogram', 'Envelope']);
     else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Bode', 'Group delay', 'Phase delay', 'Impulse', 'Step', 'Waterfall', 'Burst decay', 'Harmonics', 'Nyquist', 'Nichols'].concat(frCoh(res, S) ? ['Coherence'] : []));
@@ -2674,7 +2678,7 @@
     // a limit set and no channel graded (each one's range straddles it): said where the verdict would stand, with why
     const unG = !v && !live && r && r.ungraded && limitsShown() ? ['L', 'R'].filter((c) => r.ungraded[c]).map((c) => r.ungraded[c]).join(' ') : '';
     const verdict = v && limitsShown() ? `<span class="verdict ${v.pass ? (v.marginal ? 'marginal' : 'pass') : 'fail'}" title="${esc(v.metric || '')}${v.limit !== null && v.limit !== undefined ? (v.atLeast ? ' at least ' : ' at most ') + esc(String(v.limit) + (limUnit ? ' ' + limUnit : '')) : ''}${vPart ? esc(' · ' + vPart.why) : ''}">${v.pass ? (v.marginal ? 'MARGINAL' : 'PASS') : 'FAIL'}${vPart ? ' on ' + vPart.on : ''}${esc(vText)}</span>`
-      : unG ? `<span class="verdict ungraded" tabindex="0" data-tip="${esc(unG)}" aria-description="${esc(unG)}">Not judged</span>` : '';
+      : unG ? `<span class="verdict ungraded" tabindex="0" data-tip="${esc(unG)}" aria-describedby="${QA.tipId(unG)}">Not judged</span>` : '';
     // a live view held after a stop: said stopped and not kept, nothing pulsing
     const liveTag = live && live.stopped ? `<span class="verdict" style="background: var(--panel-2); color: var(--text-2)" title="Live mode as it was when it stopped; Keep saves it as a run">Stopped ${esc(QA.timeOfDay(live.stopped.at))} · not kept</span>`
       : live ? `<span class="verdict" style="background: var(--accent-weak); color: var(--accent)"><span class="dot live pulse" style="margin-right: 6px"></span>Live · ${live.live ? live.live.averaged + ' of ' + live.live.of + ' averaged' : ''}</span>` : '';
@@ -2693,10 +2697,10 @@
       + `<button type="button" class="small-btn" data-act="axes-apply" title="Zoom to these ranges">Apply</button>${ax.err ? `<span class="muted" style="color: var(--warn)">${esc(ax.err)}</span>` : '<span class="muted">empty height: the whole height</span>'}</div>` : '';
     const peakBtn = M && M.peak && live && !live.stopped ? `<button type="button" class="small-btn" data-act="peak-reset" title="Start the peak hold again">Reset peaks</button>` : '';
     const recOn = live && QA.S.server.live && QA.S.server.live.recording && !QA.S.server.live.recording.done;
-    const recBtn = live && !live.stopped && !recOn ? `<details class="menu"><summary class="small-btn" title="Record what the inputs hear to a WAV file">Record</summary><div class="menu-items">${[10, 30, 60, 300].map((sec) => `<button type="button" data-act="record" data-s="${sec}">${sec < 60 ? sec + ' s' : sec / 60 + ' min'}</button>`).join('')}</div></details>` : '';
+    const recBtn = live && !live.stopped && !recOn ? `<details class="menu"${QA.foldAttrs('menu:record:' + page)}><summary class="small-btn" data-menu="record" title="Record what the inputs hear to a WAV file">Record</summary><div class="menu-items" role="menu" aria-label="Record">${[10, 30, 60, 300].map((sec) => `<button type="button" role="menuitem" data-act="record" data-s="${sec}">${sec < 60 ? sec + ' s' : sec / 60 + ' min'}</button>`).join('')}</div></details>` : '';
     const rOn = !live && r && r.runId;
     const noteBtn = rOn ? `<button type="button" class="small-btn${QA.S.ui.annot ? ' on' : ''}" data-act="annot-toggle" aria-pressed="${!!QA.S.ui.annot}" title="Then click the graph where the note goes">${QA.S.ui.annot ? 'Click the graph…' : 'Note'}</button>` : '';
-    const pngBtn = rOn ? `<details class="menu"><summary class="small-btn" title="Save this graph as a picture">PNG</summary><div class="menu-items"><button type="button" data-act="png" data-theme="light">Colour, light</button><button type="button" data-act="png" data-theme="dark">Colour, dark</button><button type="button" data-act="png" data-theme="bw">Black and white</button></div></details>` : '';
+    const pngBtn = rOn ? `<details class="menu"${QA.foldAttrs('menu:png:' + page)}><summary class="small-btn" data-menu="png" title="Save this graph as a picture">PNG</summary><div class="menu-items" role="menu" aria-label="PNG"><button type="button" role="menuitem" data-act="png" data-theme="light">Colour, light</button><button type="button" role="menuitem" data-act="png" data-theme="dark">Colour, dark</button><button type="button" role="menuitem" data-act="png" data-theme="bw">Black and white</button></div></details>` : '';
     const wavBtn = rOn && !live && page !== 'trend' ? `<button type="button" class="small-btn" data-act="run-wav" title="Write this run’s whole recording to a WAV file in the project’s recordings folder">Recording as WAV</button>` : '';
     const stretchBtn = M && M.kind === 'envelope' && !live ? `<button type="button" class="small-btn" data-act="stretch"${M.zoomed ? '' : ' disabled'} title="${M.zoomed ? 'The spectrum, waveform and level of the stretch shown' : 'Zoom into a stretch first: drag across it, or set it under Axes'}">Spectrum of this stretch</button>` : '';
     // what's left, to be heard: the residual (Level & distortion, the generator), an SMPTE / DIN run's demodulated products
@@ -2706,7 +2710,7 @@
       + `<button type="button" class="small-btn" data-act="listen-save" title="Write what’s left (the residual) to a WAV file in the project’s recordings folder">Residual as WAV</button>` : '';
     // the graph's actions together, never one of them alone on the summary's line (at 1280 wide the last dropped onto it)
     legend.push(zoomBtns + peakBtn + `<span class="grow"></span><span class="graph-acts">` + recBtn + stretchBtn + listenBtn + axesBtn + noteBtn + pngBtn + wavBtn + '</span>');
-    return QA.badge(6, 'top: -9px; left: -9px') + `<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%"><h2 class="hd"><b class="graph-title" style="font-size: 14px">${esc(M ? M.title : QA.measuring(page) ? 'Measuring' : 'Graph')}</b></h2>${QA.infoBtn(M ? plotTopic(page, M) : 'readings', 'About this graph')}<span class="sub" id="graphHint">${QA.keepUnits(esc(M ? M.hint : ''))}</span><span class="grow"></span>${liveTag}${M && M.growing ? '<span class="verdict" style="background: var(--accent-weak); color: var(--accent)"><span class="dot live pulse" style="margin-right: 6px"></span>Measuring</span>' : verdict}${views}</div>`
+    return QA.badge(6, 'top: -9px; left: -9px') + `<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%"><h2 class="hd" style="font-size: 14px"><b class="graph-title">${esc(M ? M.title : QA.measuring(page) ? 'Measuring' : 'Graph')}</b></h2>${QA.infoBtn(M ? plotTopic(page, M) : 'readings', 'About this graph')}<span class="sub" id="graphHint">${QA.keepUnits(esc(M ? M.hint : ''))}</span><span class="grow"></span>${liveTag}${M && M.growing ? '<span class="verdict" style="background: var(--accent-weak); color: var(--accent)"><span class="dot live pulse" style="margin-right: 6px"></span>Measuring</span>' : verdict}${views}</div>`
       + (QA.present && QA.present.of(page) && !live ? QA.present.stimBar(page) : '')
       // (what counts and explains the traces: under the controls; from 1240 to 1439 wide under the plot instead, in
       // #plotCaption, where a legend's explanation belongs)
@@ -2835,7 +2839,13 @@
       const by = ids.filter((id) => { const e = document.getElementById(id); return e && !(e.classList && e.classList.contains('hidden')) && String(e.textContent || '').trim(); }).join(' ');
       if (cv.getAttribute('role') !== 'img') cv.setAttribute('role', 'img');
       if (cv.getAttribute('aria-label') !== name) cv.setAttribute('aria-label', name);
+      if (cv.textContent !== name) cv.textContent = name;                 // (a canvas's own fallback words: the same)
       if ((cv.getAttribute('aria-describedby') || '') !== by) { if (by) cv.setAttribute('aria-describedby', by); else cv.removeAttribute('aria-describedby'); }
+      const box = cv.id === 'plot' ? document.getElementById('plotBox') : null, tab = document.querySelector('#graphHead [role="tab"][aria-selected="true"]');
+      if (box && box.setAttribute) {
+        if (tab && tab.id) { if (box.getAttribute('role') !== 'tabpanel') box.setAttribute('role', 'tabpanel'); if (box.getAttribute('aria-labelledby') !== tab.id) box.setAttribute('aria-labelledby', tab.id); }
+        else if (box.getAttribute('role')) { box.removeAttribute('role'); box.removeAttribute('aria-labelledby'); }
+      }
     },
     render(page, again) {
       const cv = document.getElementById('plot');
@@ -2868,7 +2878,8 @@
       const cap = document.getElementById('plotCaption'), capText = QA.band1280() && M && M.chip ? M.chip : '';
       cap.classList.toggle('hidden', !capText);
       QA.setHTML(cap, capText ? QA.keepUnits(QA.esc(capText)) : '');
-      QA.graph.said(cv, M ? M.title : QA.measuring(page) ? 'Measuring' : 'Graph', ['graphHint', 'graphChip', 'plotCaption', 'plotEmpty']);
+      // (the picture's name and words, said once its empty message, where it has one, is settled below)
+      const sayIt = () => QA.graph.said(cv, M ? M.title : QA.measuring(page) ? 'Measuring' : 'Graph', ['graphHint', 'graphChip', 'plotCaption', 'plotEmpty']);
       // (the plot's height reckoned again now the head and the line under it are laid out: where it differs, this same
       // draw is made again at it, once, so the height shown is never one draw late)
       if (!again && pb.style.height !== QA.plotHeight() + 'px') { lastKey = null; this.render(page, true); return; }
@@ -2886,15 +2897,17 @@
       const job = QA.S.server.job;
       const running = job && job.state === 'running' && job.measurements.indexOf(page) >= 0;
       empty.classList.toggle('top', !!busy && growing);
-      if (busy) { QA.setHTML(empty, busyHtml(busy, growing)); return; }
+      if (busy) { QA.setHTML(empty, busyHtml(busy, growing)); sayIt(); return; }
       if (arriving) {
         // (another run on show than the results to hand: never the run before drawn; its own being read, or not readable)
         const cur = QA.S.server.current[page];
         QA.setHTML(empty, (QA.S.resultsFailed || {})[page] === cur ? 'Run ' + QA.esc(cur) + ' couldn’t be read: the page asks for it again.' : 'Reading run ' + QA.esc(cur) + '…');
+        sayIt();
         return;
       }
       QA.setHTML(empty, M ? '' : live ? 'Live: waiting for the first block…' : QA.S.server.job && QA.S.server.job.state === 'waiting' ? 'Waiting for you: see the banner above.' : running ? 'Measuring…'
         : QA.S.results[page] ? needs(page) : QA.present && QA.present.converter(page) ? 'Not read on a DAC project: see above.' : 'No run yet. Press Run' + (QA.runWays(page) ? (QA.runsUntilStopped(page) ? ': it runs until stopped (Continuous is pressed)' : ': it runs once (Continuous is released)') : '') + '.');
+      sayIt();
     },
     invalidate() { lastKey = null; },
     // a run on show with no graph in any view: a DAC run that kept none (its readings in the cards and the table), or a

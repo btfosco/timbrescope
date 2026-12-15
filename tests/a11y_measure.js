@@ -61,7 +61,8 @@ window.A11Y = (() => {
     const ui = QA.S.ui;
     ['presentChecks', 'presentDetail', 'presentCheck', 'presentCell'].forEach((k) => { ui[k] = {}; });
     ui.arr = st.arr || 'A'; ui.guide = !!st.guide; ui.topic = null; ui.explain = false; ui.theme = st.theme || 'light';
-    ui.report = null; ui.sheet = null;
+    ui.report = null; ui.sheet = null; ui.xfer = null; ui.charSheet = null; ui.charView = null;
+    if (window.__kept) { QA.S.server = window.__kept; window.__kept = null; }
     if (ui.creator && QA.creator && QA.creator.close) { try { QA.creator.close(); } catch (e) { ui.creator = null; } }
     QA.graph && QA.graph.invalidate && QA.graph.invalidate(); QA.render();
     await settle();
@@ -123,6 +124,8 @@ window.A11Y = (() => {
       const A1 = boxOf(a, memo), B1 = boxOf(b, memo);
       if (!A1 || !B1) return 0;
       // (marks laid over a graph where they fall, each centred on its place: from the start)
+      // (a mark that names the point it marks, data-x, by that point)
+      if (a.hasAttribute('data-x') && b.hasAttribute('data-x')) return +a.getAttribute('data-x') - +b.getAttribute('data-x');
       if (getComputedStyle(a).position === 'absolute' && getComputedStyle(b).position === 'absolute') return (A1.l + A1.r) - (B1.l + B1.r) || A1.t - B1.t;
       const over = Math.min(A1.b, B1.b) - Math.max(A1.t, B1.t), least = Math.min(A1.b - A1.t, B1.b - B1.t);
       if (over > 0.5 * least && over > 0) return Math.abs(A1.l - B1.l) < 2 ? 0 : A1.l - B1.l;
@@ -210,6 +213,8 @@ window.A11Y = (() => {
       if (e.parentElement && e.parentElement.closest('svg')) return;
       const k = named(e);
       if (k === true) return;
+      const modalBox = $$('[aria-modal="true"]').filter(shown).pop();
+      if (modalBox && !modalBox.contains(e)) return;                // (behind a dialog: out of a reader's reach)
       out.noalt.push(regionOf(e) + ': ' + describe(e) + (k === 'hidden' ? ' (hidden from the reader)' : ''));
     });
     live.filter((n) => n.r === 'table' || n.r === 'grid' || n.r === 'treegrid').forEach((n) => {
@@ -226,9 +231,10 @@ window.A11Y = (() => {
     // (in the document's order: the tree's own list is not)
     const docOrder = (a, b) => { const x = elOf(a), y = elOf(b); return !x || !y || x === y ? 0 : (x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1); };
     const hs = live.filter((n) => n.r === 'heading' && (() => { const e = elOf(n); return !e || shown(e); })()).sort(docOrder);
-    const h1 = hs.filter((n) => +n.pr.level === 1).length;
-    if (h1 !== 1) out.headings.push(h1 + ' headings of level 1');
-    let prev = 0;
+    // (a dialog open: its own outline is what a reader has; the page's is out of reach)
+    const h1 = hs.filter((n) => +n.pr.level === 1).length, held = $$('[aria-modal="true"]').filter(shown).pop();
+    if (h1 !== 1 && !held) out.headings.push(h1 + ' headings of level 1');
+    let prev = held ? 1 : 0;
     hs.forEach((n) => { const l = +n.pr.level || 2; if (l > prev + 1) out.headings.push('level ' + l + ' after ' + prev + ': ' + where(n)); prev = l; });
     const lm = live.filter((n) => LANDMARKS.indexOf(n.r) >= 0 && (() => { const e = elOf(n); return !e || shown(e); })());
     const seen = {};
@@ -237,13 +243,12 @@ window.A11Y = (() => {
       if (seen[k]) out.landmarks.push('twice: ' + where(n)); seen[k] = 1;
       if (!nameOf(n) && ['navigation', 'complementary', 'region', 'form', 'search'].indexOf(n.r) >= 0) out.landmarks.push('no name: ' + where(n));
     });
-    ['banner', 'navigation', 'main', 'contentinfo'].forEach((r) => { if (QA.S.server && QA.S.server.project && !lm.some((n) => n.r === r)) out.landmarks.push('none: ' + r); });
+    ['banner', 'navigation', 'main', 'contentinfo'].forEach((r) => { if (QA.S.server && QA.S.server.project && !held && !lm.some((n) => n.r === r)) out.landmarks.push('none: ' + r); });
     const navEl = $('#nav');
     if (navEl && shown(navEl) && !navEl.querySelector('[aria-current]:not([aria-current="false"])')) out.landmarks.push('the page on show not marked in the list of pages');
     // 6. what can be pressed but not reached; stops that do nothing
     const stopEls = T.map((t) => t.el).filter((e) => e && e.isConnected);
     const stopSet = new Set(stopEls);
-    const held = $$('[aria-modal="true"]').filter(shown).pop();
     $$(CLICK).forEach((e) => {
       if (!shown(e) || e.disabled || e.closest('[inert]') || e.getAttribute('aria-disabled') === 'true') return;
       if (held && !held.contains(e)) return;                       // (behind a dialog: out of reach while it is open)
@@ -266,6 +271,8 @@ window.A11Y = (() => {
       // (a word or a mark whose hover line the keyboard shows: a stop where it is said, its words and the line)
       // (a word the page shows, reached for its line: said by its own words where the tree gives it no name)
       if (n && n.d && (nameOf(n) || (n.r === 'generic' && txt(e)))) return;
+      // (a row the keyboard picks by Enter or Space, saying whether it is the one picked)
+      if (role === 'row' && e.hasAttribute('data-act') && e.hasAttribute('aria-current')) return;
       out.deadstops.push(regionOf(e) + ': ' + (role || 'no role') + (n && n.pr.disabled ? ' (disabled)' : '') + ' ' + describe(e));
     });
     // 7. the keyboard's order against the page's (read with nothing focused, the page at its top: a skip link shown only
@@ -310,7 +317,7 @@ window.A11Y = (() => {
     // 12. a state said otherwise than shown: each choice of a group (pressed, checked or selected as its mark .on
     // shows), a panel's fold (expanded as its panel is open)
     $$('.segs button, .seg button, [role="tablist"] button, [role="radiogroup"] button').forEach((b) => {
-      if (!shown(b) || b.disabled || !(b.closest('.segs, .seg, [role="tablist"], [role="radiogroup"]'))) return;
+      if (!shown(b) || b.disabled || b.hasAttribute('aria-expanded') || !(b.closest('.segs, .seg, [role="tablist"], [role="radiogroup"]'))) return;
       const on = b.classList.contains('on'), said = ['aria-pressed', 'aria-checked', 'aria-selected'].map((a) => b.getAttribute(a)).filter((v) => v !== null);
       if (!said.length || said.some((v) => (v === 'true') !== on)) out.state.push(regionOf(b) + ': ' + describe(b) + ' shown ' + (on ? 'on' : 'off') + ', said ' + (said.join('/') || 'nothing'));
     });
@@ -340,7 +347,7 @@ window.A11Y = (() => {
     // 15. a name cut short: the stop the keyboard reaches says the first words of a name the page shows whole
     T.forEach((t) => {
       const e = t.el, n = axOf.get(t.ax);
-      if (!e || !e.isConnected || !n) return;
+      if (!e || !e.isConnected || !n || /^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName)) return;
       const heard = norm(nameOf(n) || txt(e)), box = e.closest('.pc-namebox, .tile-head, th, label, .row-label');
       if (!box || !heard) return;
       const seen = norm(Array.prototype.filter.call(box.childNodes, () => true).map((c) => (c.nodeType === 3 ? c.nodeValue : c.matches && c.matches('button, .info, .sr') ? '' : c.textContent)).join(''));
