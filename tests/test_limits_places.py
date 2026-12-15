@@ -286,3 +286,17 @@ def test_over_http_an_edit_made_in_another_project_is_refused(served, tmp_path):
     assert e.value.status == 409 and e.value.code == "project_changed" and all(r["max"] != 2.0 for r in kept)
     c.edit_limit_rule(dict(r0, reading="THD"))         # (none named: made in the project open, as before)
     assert c.limits()["rules"][-1]["reading"] == "THD"
+
+
+def test_over_http_polarity_is_not_offered_for_a_limit(served):
+    """(closing G7) Polarity could be chosen for a limit and always read "not read": its cells are words. A row is
+    offered only where grading reads a number from it."""
+    c, ctl = served
+    ctl.patch_settings({"analyzer": {"settle": 0.1}, "session": {"dut": "none"}, "thd": {"fft": 16384, "xtalk": "Off"}, "limits": {"on": True}})
+    ctl.connect()
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the test")
+    assert ctl.wait_job(ctl.run("thd")["id"], 120)["state"] == "done"
+    rd = c.readings("thd")
+    shown = {r[0]: p for r, p in zip(rd["rows"], rd["places"])}
+    assert "Polarity" in shown and shown["Polarity"] is None, shown.get("Polarity")
+    assert shown["Gain"] == {"reading": "Gain"}

@@ -177,12 +177,19 @@ def row_addresses(rows: List[list]) -> List[Optional[dict]]:
 def offered_places(m: str, results: dict, shown: Optional[List[list]] = None) -> List[Optional[dict]]:
     """The places a limit can be put on, as the grading finds rows (one function for both, 0.31.0): row_addresses of the
     rows grading reads (readings_rows_raw, never with the page's display settings), a place beyond the name (under,
-    nth) only where the row holds a raw value (a placed rule judges that value, never a rounded figure). `shown`: the
+    nth) only where the row holds a raw value (a placed rule judges that value, never a rounded figure), and a row only
+    where grading reads a number from it (Polarity's words: none; a rule kept on such a row is shown and judged as
+    before). `shown`: the
     rows as the window shows them (with its units and external gain): a place for each, None for a row grading never
     finds ("RMS level · in V") or one with no raw value behind it."""
-    rows, _raw, raw_rows, _least = RD.readings_rows_raw(m, results)
+    rows, _raw, raw_rows, least = RD.readings_rows_raw(m, results)
+
+    def figure(i: int, row: list) -> bool:              # (grading reads a number here: a raw value, a figure, a bound)
+        if any((i, c) in raw_rows or (row[0], c) in least for c in "LR"):
+            return True
+        return any(_parse(str(x).strip().lstrip("<>≤≥ "))[0] is not None for x in row[1:3])
     good = [a for i, a in enumerate(row_addresses(rows))
-            if a and (not placed(a) or any((i, c) in raw_rows for c in "LR"))]
+            if a and figure(i, rows[i]) and (not placed(a) or any((i, c) in raw_rows for c in "LR"))]
     return [a if a in good else None for a in row_addresses(shown if shown is not None else rows)]
 
 
