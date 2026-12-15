@@ -27,7 +27,12 @@ where its kept evidence shows nothing over the noise on either range is a quiet 
 lose their lines of it where it is so ("K2 two ranges (t0) not shown: …"; a run keeps six flags, so a check after them
 takes their place), and their nine CSV hashes move by its words in the checks and evidence rows alone (noted, "nothing
 above the noise", its why); no number moves. A new converter run keeps that check's line in its checks as "ok",
-outcome "noted" (or "confirmed"), where 0.26.0 kept "warn".)"""
+outcome "noted" (or "confirmed"), where 0.26.0 kept "warn".)
+(Changed on purpose in 0.29.0, the prose and guard pass: 81 CSV hashes move by words alone, no flag and no number:
+"results" where the CSV said "readings" (a note said of several, "Applies to several results"), Spot frequencies for
+Read at in a note, and a converter sweep's rows of the DAC's answers in its section The record. A new converter sweep
+stores one sentence by today's names in its plan notes: "… the page's Start frequency and Stop frequency (… to …) do
+not narrow it.", which no kept run holds.)"""
 from __future__ import annotations
 
 import json
