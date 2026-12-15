@@ -373,7 +373,7 @@ The app enforces these; a script must also respect them in what it asks for.
 | `liveFrozen` | Live mode's last view, held after it stopped: `{measurement, id, seq, at, why, canKeep}`, or `null`. See [Live mode](#live-mode) |
 | `hookup` | As `GET /hookup` |
 | `runs` | The project's last 60 runs (the film strip); since 0.27.0 a run's `flags` as shown, without a quiet check's |
-| `alerts` | Sticky warnings until cleared: `clipped` (a run's or a live block's input overloaded), `dropped` (live mode lost blocks or the output ran dry), `glitch` (a crackle or dropout caught in live mode) `ranged` (Noise & hum live raised its input range after a clipped block, its average started again) and `inputLimit` (a block read more than 40.5 V peak on an analyzer input, on an input range of +30 dBV and up: the outputs were silenced and the hookup withdrawn) and `dacRestored` (a DAC's settings were put back at the start as a session that ended without giving the device back had found them; `where` names the device), each `{count, first, last, where}` when set. `POST /api/v1/alerts/clear` `{kind?}` clears one, or all. A run starting (a measurement, a `/sequence` job, a Repeat, a sequence, the characterisation, live mode) clears those a run raises (all but `dacRestored`, and `inputLimit` while the driver's stop for it is still latched) and `error`, unless it says why the analyzer isn't connected: what the run before left is never read as the new run's. Each goes into the log first, under the new job ("Cleared as job j0007 started: The input clipped twice, last in Level & distortion, r0012 at 14:02."), and the run's own record keeps its checks. Opening, making, copying or closing a project clears them all (they name the last project's runs), and `error` with them unless it says why the analyzer isn't connected (a Connect that failed, or one lost and looked for): a job's failure, live mode's stop or an analysis that failed goes with its project, whether the analyzer is connected or not |
+| `alerts` | Sticky warnings until cleared: `clipped` (a run's or a live block's input overloaded), `dropped` (live mode lost blocks or the output ran dry), `glitch` (a crackle or dropout caught in live mode) `ranged` (Noise & hum live raised its input range after a clipped block, its average started again) and `inputLimit` (a block read more than 40.5 V peak on an analyzer input, on an input range of +30 dBV and up: the outputs were silenced and the hookup withdrawn) and `dacRestored` (a DAC's settings were put back at the start as a session that ended without giving the device back had found them; `where` names the device), `dacNotPutBack` (a playback device could not be put back whole: `where` names it, each setting left and what to do by hand) and `dacOutputMoved` (this computer's default or alert-sound output moved while the program held a device: `where` says from what to what), each `{count, first, last, where}` when set. `POST /api/v1/alerts/clear` `{kind?}` clears one, or all. A run starting (a measurement, a `/sequence` job, a Repeat, a sequence, the characterisation, live mode) clears those a run raises (all but `dacRestored`, and `inputLimit` while the driver's stop for it is still latched) and `error`, unless it says why the analyzer isn't connected: what the run before left is never read as the new run's. Each goes into the log first, under the new job ("Cleared as job j0007 started: The input clipped twice, last in Level & distortion, r0012 at 14:02."), and the run's own record keeps its checks. Opening, making, copying or closing a project clears them all (they name the last project's runs), and `error` with them unless it says why the analyzer isn't connected (a Connect that failed, or one lost and looked for): a job's failure, live mode's stop or an analysis that failed goes with its project, whether the analyzer is connected or not |
 | `dac` | The DAC as set up, as `GET /api/v1/dac`: the source, the device and whether it is held, the last DAC check's path checks, L1, L2, the gain, the clock, `restorePending` and `silent` (see [The DAC check, and what GET /dac says](#the-dac-check-and-what-get-dac-says)) |
 | `error` | The last error worth showing, or `null` |
 | `prefs` | The app's preferences: `{openLastAtStart, followRuns}` |
@@ -819,12 +819,18 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   source](#the-dac-a-digital-source)). What a program meets that is new: `GET /audio/devices` lists the devices on a
   Mac, each with `default` (the computer's default output), `inUse` (another program is playing through it) and
   `heldElsewhere` (another program holds sole use), and the answer's `default` names the default output's `id`
-  (`words` only where the program has no access to the devices); `GET /dac` has `computerPlays` (`"device"`, the
-  program plays test files itself to the device chosen; `"system"`, macOS's own player; `"simulated"`, demo mode);
+  (`words` only where the program has no access to the devices), each also with `speakers` (this computer's own
+  loudspeakers: refused) and `drives` (a display, receiver or headphone output: one more hookup check); `GET /dac` has
+  `computerPlays` (`"device"`, the program plays test files itself to the device chosen; `"system"`, macOS's own
+  player; `"failed"`, the devices were asked for and can't be reached, with `audioWords`; `"simulated"`, demo mode);
   `dac.device` is relevant for File playback with Playback mode `"This computer"` too; the DAC hookup's key has
   `|to <device id>` after `|player This computer` where that device is set on a real analyzer (a confirmation, or a
-  DAC check, made without it does not count for it); a refusal's `condition` may be `in_use` (with
-  `dac_device_busy`); a test-file run so played keeps `playedTo` `{device, readbacks: [{rate, bits, readback}]}` in its
+  DAC check, made without it does not count for it), and the hookup's checks name the device by its name and
+  connection, say it is unmuted and set to full volume, and add a check for a device that drives something aloud; a
+  refusal's `condition` may be `in_use` (with `dac_device_busy`) or `speakers`; two alerts, `dacNotPutBack` and
+  `dacOutputMoved`; confirming a DAC hookup on a real route with no playback device chosen is refused 409
+  `dac_device_gone`; a test-file run's record fills `playback.transport` and `playback.soleUse` for files this
+  computer played itself; a test-file run so played keeps `playedTo` `{device, readbacks: [{rate, bits, readback}]}` in its
   raw recording's meta, and its record's `playback` has `playedTo` (the device's name) and `readBack` (each read-back
   in words), the rows "Played to" and "Read back before the files played". `TIMBRESCOPE_AUDIO_LAYER=off` starts the
   app without the computer's audio devices. Nothing stored by 0.29.0 is rewritten: an earlier run reads as it did.
@@ -2160,26 +2166,39 @@ the source the DAC's own five are refused, 400 `dac_source_needed`. Live mode is
 settings in force; the window takes its list from there.
 
 **The computer's audio output (since 0.30.0).** On a Mac the program lists the computer's audio output devices and
-plays to one itself, with sole use of it: opening a device writes its settings as found (rate, physical format, volume
-and mute of each control) to a restore record and starts the guard, then takes sole use, sets the rate, an integer
-physical format (24-bit where it carries the signal), the volume to 0 dB and every mute off, waits for each and reads
-it all back; the conditions below judge the read-back, and a refusal puts the device back first. The samples go to the
-device as 32-bit floating point (a code over 2^(bits−1), exact for every word length up to 24), through a callback in
-the program's compiled helper that counts the frames delivered, the frames it filled with silence (an underrun) and
-the overloads the system reports; a play with any underrun or overload says so and is not taken as exact. Before
-anything changes it refuses a device another program holds (`dac_device_busy`, condition `sole_use`) or is playing
-through (`dac_device_busy`, condition `in_use`), a rate the device does not offer (`dac_format_not_offered`, the words
-naming the rates it offers), a device with no integer physical format or whose callback does not take 32-bit float
-(`dac_path_not_exact`, condition `format`), and one not attached (`dac_device_gone`). Everything is put back however
-the run ends: closing it, a refusal, the device unplugged (the record waits until it is attached again), the app quit,
-the app killed (the guard), the computer restarted (the next start). The computer's default output is read, never
-changed; when the device chosen is the default output, the window says the computer's other sound is silent while a
-run plays. Whether this path is exact on a real DAC (no resampling, no volume, no shortened word) is confirmed only at
-the bench: until then the window says so where the device is chosen and in the hookup's checks. Where the program has
-no access to the computer's audio devices (another system, a self-test), `GET /audio/devices` lists none with `words`
-saying why, and `dac.source` `"Audio device"` on a real analyzer is refused, 409 `dac_not_built`, as before. In demo
-mode the source is three simulated DACs (a sharp filter; a slow filter with a volume control of its own; one that takes
-DSD by DoP), attached to the simulated analyzer's inputs, so everything below can be tried with nothing connected.
+plays to one itself, with sole use of it. Every write to a device is preceded by a read that sole use is this
+program's, and followed by a read-back that is acted on. Before anything changes it refuses a device another program
+holds (`dac_device_busy`, condition `sole_use`) or is playing through (`dac_device_busy`, condition `in_use`; the
+computer's own alert sounds can hold a device for a moment), one this program already holds (`dac_device_busy`), this
+computer's own loudspeakers (`dac_path_not_exact`, condition `speakers`: they are not a DAC to measure), a rate the
+device does not offer (`dac_format_not_offered`, the words naming the rates it offers), a device with no integer,
+mixable physical format offered at that rate (`dac_path_not_exact`, condition `format`), and one not attached
+(`dac_device_gone`); a device is never chosen for the person: none chosen is `dac_device_gone` too. Then it reads the
+settings as found whole (rate, physical format, volume and mute of each control that can be set; one that can't be
+read is a refusal) and writes them to a restore record, starts the guard, reads again that no program is playing
+through the device, takes sole use and reads it back, writes into the record what it will set, sets the rate and
+the physical format and reads them, with the format the device's callback takes on every stream (32-bit float, this
+computer's byte order, packed, at the rate), until they hold steady for a quarter of a second (at most 5 s; else
+`dac_path_not_exact`, condition `rate` or `format`), sets each volume that can be set to 0 dB, the master first, and
+every mute off; the conditions below judge the read-back, and any refusal puts the device back first. The samples go
+to the device as 32-bit floating point (a code over 2^(bits−1), exact as floats for every word length up to 24),
+through a callback in the program's compiled helper that counts the frames delivered, the frames it filled with
+silence (an underrun), the overloads the system reports (where the system lets it listen: otherwise "not counted")
+and any buffer layout it was not started for (silence written); a play with any of them is not clean. Putting back
+(the stream closed, a refusal, the guard after the app was killed, the next start) tries every step whatever the
+others did, touches a setting only while it still reads as the program set it (one changed since by someone is left
+as it is, and the log says so), never while another program holds the device or plays through it, and gives up sole
+use last; what could not be put back stays in the record and is said at once (the `dacNotPutBack` alert), with what
+to do by hand. The computer's default output and alert-sound output are read before and after, never set: if either
+moved, the `dacOutputMoved` alert says so. What this does not show: the codes are exact as floats; what the system does
+after that (a software volume, scaling, a device's own processing) is not known by reading the device, so the path is
+not claimed bit-exact until it is shown at the bench. Where the program has no access to the computer's audio devices
+on purpose (another system, a self-test, `TIMBRESCOPE_AUDIO_LAYER=off`), `GET /audio/devices` lists none with `words`
+saying why, and `dac.source` `"Audio device"` on a real analyzer is refused, 409 `dac_not_built`, as before; where they
+were asked for and could not be reached, `words` and `GET /dac`'s `audioWords` say why, `computerPlays` is `"failed"`,
+and a run by this computer is refused (never played by macOS's own player instead). In demo mode the source is three
+simulated DACs (a sharp filter; a slow filter with a volume control of its own; one that takes DSD by DoP), attached to
+the simulated analyzer's inputs, so everything below can be tried with nothing connected.
 
 ### The DAC hookup
 
@@ -2258,7 +2277,8 @@ format selected, from the settings, held or not and checked or not: `{family: "P
 `"PCM 48 kHz 24-bit"`). `checks` are the last DAC check's path checks for the device and format in force,
 each `{name, word, detail, figures}`; `checkedWords` says so when there is none, and `words` when the route isn't built.
 `readback` is what the held device reports (`{rate, physical, integer, width, volumeDb, unityDb, muted, soleUse,
-transport}`), null when nothing is held. `computerPlays` says how this computer plays test files (`device`, `system` or `simulated`). `GET /api/v1/audio/devices`:
+transport}`), null when nothing is held. `computerPlays` says how this computer plays test files (`device`, `system`, `failed` with `audioWords`, or
+`simulated`). `GET /api/v1/audio/devices`:
 `{devices: [{id, name, transport, channels, rates, formats, volume, mute, dop, about, transportAllowed, default?, inUse?,
 heldElsewhere?}], source, demo, default?, words?}` (the last four keys of a device, and `default`, on a real analyzer
 with the computer's devices; `words` where it has none).
@@ -2558,9 +2578,12 @@ itself to the device `dac.device` names, with sole use of it, as the audio-devic
 device is opened at the first file and held for the run, its rate set to each file's under the sole use held and read
 back before the file plays (during the file's preparation, ahead of the analyzer's record), its volume at 0 dB, and
 everything put back when the run ends; a play with an underrun or overload is said as the player's fault and played
-again. No device chosen, or one not attached, is refused before anything is written, 409 `dac_device_gone`; one
-another program holds or is playing through, 409 `dac_device_busy`. The record names the device and each read-back
-(`playback.playedTo`, `playback.readBack`). Where the program has no access to the computer's audio devices it plays
+again, and a device that changes under the run (its rate, format, callback format, output, sole use, or gone)
+stops the run with that refusal. Confirming the hookup with no device chosen, or one not attached, is refused, 409
+`dac_device_gone`; a run whose device is missing, held or in use fails as it starts, its job's `error` saying why.
+The record names the device and each read-back (`playback.playedTo`, `playback.readBack`), and fills
+`playback.transport` (the device's) and `playback.soleUse` (true where every read-back held it); the DAC table of the
+run (`as played`) gives the device for "Playback device" and the read-backs for "Format the device reported". Where the program has no access to the computer's audio devices it plays
 them with macOS's own player as before: the DAC must then be the Mac's sound output, its format set in Audio MIDI
 Setup to the rate and word length on the DAC page, and the Mac's volume and the DAC's at full. In demo mode a
 simulated player plays them the same way through the demo's DAC.

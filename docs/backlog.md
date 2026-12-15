@@ -292,50 +292,39 @@ and feedback are queued in issue #6.
           module's one browser
   - Left from 0.30.0 (the program plays to the DAC itself; needs the bench):
     What only a real DAC at the bench can show, and the owner's first trial, step by step:
-
     1. Plug in the DAC by USB, nothing on its outputs but the analyzer's inputs (the DAC hookup as the window
-       draws it).
-       Quit any program playing through it (the chooser says "in use by another program" otherwise).
-    2. On the DAC page: Signal source File playback, Playback mode This computer, Playback device the DAC (not the
-       Mac's
-       speakers), PCM 44.1 kHz 16-bit. Confirm the hookup (its checks now say the program takes sole use and sets
-       the
-       rate). Note the DAC's own rate display before the run.
+       draws it). Quit any program playing through it (the chooser says "in use" otherwise).
+    2. On the DAC page: Signal source File playback, Playback mode Automatic, Playback device the DAC, PCM
+       44.1 kHz 16-bit. Confirm the hookup: its checks name the DAC by its name and connection and say the program
+       unmutes it, sets it to full volume, takes sole use and sets the rate. Note the DAC's own rate display.
     3. Run the DAC check. Look for: the DAC's display following each file's rate; the record's rows "Played to"
-       (the
-       DAC's name) and "Read back before the files played" (44100 Hz, 24-bit integer, sole use held, volume at
-       unity);
-       the rate check `confirmed`; the word-length checks showing 16 bits arriving (bit for bit at the format); no
-       "ran short" or overload words in the log.
-    4. Repeat at 96 kHz 24-bit: the word-length toggle should count 24 bits in use where the DAC and the
-       analyzer's
-       noise allow; a lower count on a DAC that takes 24 bits means the float path is not exact on it.
-    5. While a run plays, try to play something else to the DAC from another program: it must not be heard (sole
-       use).
-    6. After the run, and again after Release and after quitting: in Audio MIDI Setup the DAC's rate, format and
-       volume
-       are as before the run, and other programs play to it again. Then kill the app during a run (Activity
-       Monitor,
-       Force Quit): within ten seconds the DAC is back as it was (the guard), and the next start says nothing is
-       left.
+       (the DAC's name) and "Read back before the files played" (44100 Hz, 24-bit integer, sole use held, volume
+       at unity); the rate check `confirmed`; no "ran short", overload or layout words in the log.
+    4. Repeat at 96 kHz 24-bit. What the analogue trial can and can't show: the rate (no resampling) and about
+       20 bits arriving, as far as the analyzer's noise lets the word-length checks see; not the lowest bits, nor
+       the two end codes. Only a digital capture at the DAC's input (an S/PDIF or AES receiver recording what the
+       Mac sends) could show the path bit for bit; until then it is not claimed.
+    5. While a run plays, play something else to the DAC from another program: it must not be heard (sole use).
+    6. After the run, after Release and after quitting: in Audio MIDI Setup the DAC's rate, format, volume and
+       mute are as before the run, other programs play to it again, and the window raised no "could not be put
+       back" or "sound output moved" banner. Then force-quit the app during a run (Activity Monitor): within ten
+       seconds the DAC is back as it was (the guard), and the next start says nothing is left.
     7. Unplug the DAC during a run: the run stops and says the device went away; plug it back and start the
-       program:
-       its settings are put back and the log says so.
+       program: its settings are put back and the log says so.
     8. Watch the first file after each rate change: if its header is missed (the lead-in grows on the retries),
-       the
-       DAC's relock is slower than the play's start allows, and the lead-in's first try needs lengthening.
-
+       the DAC's relock is slower than the play's start allows, and the lead-in's first try needs lengthening.
     Not built, or not settled, in 0.30.0:
     - DSD over DoP through the device: devices are listed without DoP (the program can't know a DAC decodes it),
-       so DSD
-      on this route is refused; the float path carries DoP's 24-bit words exactly in principle, untried.
+      so DSD on this route is refused; the float path carries DoP's 24-bit words exactly in principle, untried.
     - Setting volume and mute on a real device is built and tested on the fake only (the build's trials never
-       changed a
-      real device's volume).
-    - The built-in output of the build machine was in use by another program throughout the build, so the trials
-       on it
-      (sole use, a rate change, five seconds of silence) were not run; they are in the build's notes for a later
-      night.
+      changed a real device's volume or mute).
+    - This computer's own loudspeakers are refused (the owner may overrule); a display or receiver on HDMI or
+      DisplayPort and a built-in headphone or line output are offered with one more hookup check.
+    - Tried on the build machine with digital silence only (15 December, on its HDMI display's output, which has no
+      volume or mute control; the built-in output was in use by another program all night): sole use taken and
+      given up, a second process refused; 44.1 kHz and another integer format set, steady in 0.71 s, put back in
+      1.07 s; five seconds of zeros through the callback, no underrun or fault; open, play and close through the
+      program's own sink; a holder killed, the guard putting the device back in 0.33 s. No real DAC was tried.
   - Left from 0.29.0 (the prose and guard pass):
     - [ ] names met that hold "reading", left as they are for the owner's decision: the settling tolerance's choices
           "Until two readings agree within …", the Logging interval's "As often as a reading allows", the button
