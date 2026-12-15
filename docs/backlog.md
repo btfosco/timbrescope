@@ -284,6 +284,11 @@ and feedback are queued in issue #6.
     - [ ] the announcements' timing: a run's end said once its page shows it; a waiting step's words; the toast's
     - [ ] an (i) opened from the keyboard reads its words in the Guide and Esc comes back; a table's rows and columns
           read by their headers
+    - [ ] with the Mac's screen reader and its quick navigation on, whether the arrows still reach the choices and the
+          views' tabs; how a canvas graph's name and description are spoken; whether a focused field's changed
+          description is spoken again
+    - [ ] the settings column moved at the width where the layout switches (940 points) closes a select whose list is
+          open
   - Left from 0.27.0 (the analysis and limits changes of 11 December):
     - [ ] a CCIF run made before the tone reference (`imd.ccifRef`) was kept reads 3.01 dB lower when analysed again,
           and a DIN run of that time summed orders to five where today's sums to three: not reproduced (found by the
@@ -293,8 +298,8 @@ and feedback are queued in issue #6.
           does not come back when one of the six becomes quiet
     - [ ] the Project page does not list which limits differ from the new kind's defaults after a change of Test
           sequence (each limit's row says it)
-    - [ ] a sequence run leaves its steps' limits in the project and turns limits on, as before 0.27.0 (a limit set by
-          hand before the run is replaced): to be put to the owner
+    - [x] a sequence run leaves its steps' limits in the project and turns limits on, as before 0.27.0 (a limit set by
+          hand before the run is replaced): the owner's decision of 14 December, it stays as it is
     - [ ] a new project of another Test sequence, made while Noise & hum is judged by SNR and the new sequence gives
           no SNR figure, keeps the open project's noise limit and metric
     - [ ] the two-ranges check's quiet outcome is tested against the noise kept for the pair of ranges (the record
