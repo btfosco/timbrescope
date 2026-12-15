@@ -4427,10 +4427,10 @@ def test_a_dac_sweep_s_points_hint_says_for_each_case_what_the_plan_plays(tmp_pa
             DS.plans(m, d, l1_dbfs=0.0, input_bits=24)
     js = window_js(tmp_path, "var h = QA.dacPointsHint; return [h({pts: 'ISO'}, {format: 'PCM'}, true), h({pts: '3'}, {format: 'PCM'}, true),"
                    " h({pts: 'Custom'}, {format: 'PCM'}, true), h({pts: 'Custom'}, {format: 'DSD'}, true), h({pts: 'ISO'}, {format: 'DSD'}, false)];", {}, {}, {})
-    assert "Start and Stop frequency aside" in js[0] and "from 20 Hz" in js[0]
+    assert "Start and Stop frequency are not used" in js[0] and "from 20 Hz" in js[0]
     assert "from Start to Stop frequency" in js[1] and "997 Hz added where none is near" in js[1]
     assert "your list sorted, doubles dropped, none above the band edge" in js[2]
-    assert "the points chosen aside" in js[3] and js[4] == "Not measured from a DAC playing DSD."
+    assert "the points chosen are not used" in js[3] and js[4] == "Not measured from a DAC playing DSD."
     assert not any("lowest first" in x or "to the band edge" in x for x in js)
     panels = (JS / "panels.js").read_text(encoding="utf-8")
     assert f"at most {DS.STAB_MOST} logged samples" in panels and "not made from a DAC playing DSD" in panels

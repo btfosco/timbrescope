@@ -10,8 +10,8 @@
   // (its cases: DSD, its own plan (crosstalk not made from DSD: ref false); AES17's own sweep, the ISO choices, Start and
   // Stop frequency aside; your list; the other choices, from Start to Stop frequency. tests/test_window_js.py holds each
   // to the plan's own output)
-  QA.dacPointsHint = (g, d, ref) => (d && d.format === 'DSD' ? (ref ? 'From a DAC playing DSD: its own octave points from 20 Hz; the points chosen aside.' : 'Not measured from a DAC playing DSD.')
-    : g.pts === 'ISO3' || g.pts === 'ISO' ? 'From a DAC: AES17’s ' + (g.pts === 'ISO3' ? 'third-octave' : 'octave') + ' points from 20 Hz; Start and Stop frequency aside.'
+  QA.dacPointsHint = (g, d, ref) => (d && d.format === 'DSD' ? (ref ? 'From a DAC playing DSD: its own octave points from 20 Hz; the points chosen are not used.' : 'Not measured from a DAC playing DSD.')
+    : g.pts === 'ISO3' || g.pts === 'ISO' ? 'From a DAC: AES17’s ' + (g.pts === 'ISO3' ? 'third-octave' : 'octave') + ' points from 20 Hz; Start and Stop frequency are not used.'
     : g.pts === 'Custom' ? 'From a DAC: your list sorted, doubles dropped, none above the band edge; a low and a top tone' + (ref ? ' and 997 Hz' : '') + ' added where none is near.'
     : 'From a DAC: these points from Start to Stop frequency, none above the band edge; a low and a top tone' + (ref ? ' and 997 Hz' : '') + ' added where none is near.');
 
