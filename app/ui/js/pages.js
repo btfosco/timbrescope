@@ -904,7 +904,7 @@
       const g = whole ? g0 : null;
       const other = g0 && !whole && g0.state && g0.state !== 'not read' ? 'graded by another rule: ' + [g0.channel, num0(g0.min) !== null ? 'at least ' + m(g0.min, 3) : '', num0(g0.max) !== null ? 'at most ' + m(g0.max, 3) : '', num0(g0.margin) ? 'margin ' + m(g0.margin, 3) : ''].filter(Boolean).join(', ') + ': ' + String(g0.state).toUpperCase() : '';
       const opts = (at < 0 ? [`<option value="" selected>${esc(placed ? QA.placeText(rule) : rn)}</option>`] : [])
-        .concat(places.map((p, j) => (p ? `<option value="${j}"${j === at ? ' selected' : ''}>${esc(QA.placeText(p))}</option>` : '')));
+        .concat(places.map((p, j) => (p ? `<option value="${j}" data-place="${esc(JSON.stringify(p))}"${j === at ? ' selected' : ''}>${esc(QA.placeText(p))}</option>` : '')));
       const val = g && g.state !== 'not read' ? ['L', 'R'].filter((c) => g.values[c] !== undefined).map((c) => c + ' ' + (g.least && g.least[c] ? 'at least ' : '') + m(g.values[c], 3)).join(' · ') + (g.unit ? ' ' + g.unit : '') : '';
       // with no verdict for it (none at all when no rule's reading is in the run), a rule on a reading the run on show hasn't is not read
       const badge = other ? `<span class="muted rule-other">${esc(other)}</span>` : !g ? (r && r.results && names.length && at < 0 ? '<span class="muted">not read</span>' : '') : g.state === 'pass' ? '<span class="verdict pass">PASS</span>' : g.state === 'marginal' ? '<span class="verdict marginal">MARGINAL</span>' : g.state === 'fail' ? '<span class="verdict fail">FAIL</span>' : '<span class="muted">not read</span>';

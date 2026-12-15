@@ -1486,12 +1486,14 @@
   const ruleDels = [];
   let ruleFollow = new Map();
   QA.ruleOps = () => ruleOps;
-  const putList = (r) => {                // the program's own list into the editor, drawn whatever the boxes show
+  // the program's own list into the editor, drawn again; `box`, the box of an edit refused ({f, i}): put back to the
+  // kept value, unless it has the keyboard (what is being typed there, and in every other box, is never written over)
+  const putList = (r, box) => {
     if (r && Array.isArray(r.rules) && QA.S.server && QA.S.server.settings) QA.S.server.settings.moreLimits = r.rules.length || Object.keys(r.curves || {}).length ? r : undefined;
     QA.forget('moreLimits');
     QA.render();
-    // (a box still holding what was typed, the keyboard on it, put back to the kept value)
-    document.querySelectorAll && document.querySelectorAll('#moreLimits input[data-rule]').forEach((el) => { const v = el.getAttribute('value') || ''; if (el.value !== v) el.value = v; });
+    const el = box && document.querySelector ? document.querySelector('#moreLimits input[data-rule="' + box.f + '"][data-i="' + box.i + '"]') : null;
+    if (el && el !== document.activeElement) { const v = el.getAttribute('value') || ''; if (el.value !== v) el.value = v; }
   };
   const queueRule = (job) => { ruleQueue = ruleQueue.then(job).catch((e) => { QA.fail(e); }); return ruleQueue; };
   const rowOf = (t) => {
@@ -1513,7 +1515,7 @@
     }
     return cur;
   };
-  const sendEdit = async (edit, project, done) => {
+  const sendEdit = async (edit, project, done, box) => {
     try {
       // (the project it was made in goes with it: the program refuses it where another is open by then)
       const r = await QA.api('PATCH', '/api/v1/limits/rules', { index: edit.index, was: edit.was, rule: edit.rule, project });     // (an Add: rule alone)
@@ -1524,10 +1526,10 @@
     } catch (e) {
       QA.fail(e);
       // (the list of the project that is open now, whichever it is, into the editor)
-      try { putList(await QA.api('GET', '/api/v1/limits')); } catch (e2) { putList(null); }
+      try { putList(await QA.api('GET', '/api/v1/limits'), box); } catch (e2) { putList(null, box); }
     }
   };
-  const editRow = (row, make) => queueRule(async () => {
+  const editRow = (row, make, box) => queueRule(async () => {
     if (!row) return;
     if (projectNow() !== row.project) { QA.toast('Limits on other readings: another project is open now. Not changed.', 6000); return; }
     const cur = ruleNow(row);
@@ -1535,7 +1537,7 @@
     const list = rulesNow();
     const at = list[cur.index] && ruleKey(list[cur.index]) === ruleKey(cur.rule) ? cur.index : list.findIndex((x) => ruleKey(x) === ruleKey(cur.rule));
     let rule;
-    try { rule = make(clone(cur.rule)); } catch (e) { QA.fail(e); putList(null); return; }
+    try { rule = make(clone(cur.rule)); } catch (e) { QA.fail(e); putList(null, box); return; }
     if (rule === undefined) return;
     await sendEdit({ index: cur.index, was: cur.rule, rule }, row.project, (r) => {
       const idx = at >= 0 ? at : cur.index;
@@ -1550,7 +1552,7 @@
         const k = r.rules[idx] && ruleKey(r.rules[idx]) === ruleKey(rule) ? idx : r.rules.findIndex((x) => ruleKey(x) === ruleKey(rule));
         if (k >= 0) ruleFollow.set(cur.index + '|' + ruleKey(cur.rule), { index: k, rule: r.rules[k], op: ruleOps });
       }
-    });
+    }, box);
   });
   // a row's first figure: the left reading where it has one, else the right (a 0 is a figure)
   const firstFigure = (row) => { for (const c of [row[1], row[2]]) { if (/^\s*[-+−]?\d/.test(c || '')) { const v = QA.num(c); if (isFinite(v)) return v; } } return null; };
@@ -2303,15 +2305,21 @@
       let set;
       if (f === 'reading') {
         // a row chosen by its place: its name, and the rows it sits under or which of a repeated name it is
-        const pg = QA.page(), rd = QA.S.readings[pg] || {}, p = t.value === '' ? null : (rd.places || [])[+t.value] || (rd.rows && rd.rows[+t.value] ? { reading: String(rd.rows[+t.value][0]).trim() } : null);
+        // (the place the chosen option carries, as drawn: never looked up in rows that came later)
+        const opt = t.options && t.selectedIndex >= 0 ? t.options[t.selectedIndex] : null;
+        let p = null;
+        if (opt && opt.dataset && opt.dataset.place) { try { p = JSON.parse(opt.dataset.place); } catch (e) { p = null; } } else if (!opt) {
+          const pg = QA.page(), rd = QA.S.readings[pg] || {};
+          p = t.value === '' ? null : (rd.places || [])[+t.value] || null;
+        }
         if (!p) return;
         set = (r) => { r.reading = p.reading; delete r.under; delete r.nth; if (p.under) r.under = p.under; if (p.nth !== undefined) r.nth = p.nth; return r; };
       } else if (f === 'channel') { const v = t.value; set = (r) => { r.channel = v; return r; }; } else {
         const v = t.value.trim() === '' ? (f === 'margin' ? 0 : null) : QA.num(t.value);
-        if (v !== null && !isFinite(v)) { QA.toast('“' + t.value + '” isn’t a number.'); putList(null); return; }
+        if (v !== null && !isFinite(v)) { QA.toast('“' + t.value + '” isn’t a number.'); putList(null, { f, i: t.dataset.i }); return; }
         set = (r) => { r[f] = v; return r; };
       }
-      editRow(row, set);
+      editRow(row, set, { f, i: t.dataset.i });
       return;
     }
     if (t.dataset && t.dataset.uiCheck) { QA.S.ui[t.dataset.uiCheck] = t.checked; QA.render(); return; }

@@ -4411,7 +4411,7 @@ def test_the_limits_editor_reads_each_legacy_rule_as_the_grading_does(app):
         for g in graded:
             # (0.31.0: each option a row by its place in the table, its value that place; the kept rule's own words
             # are an option of their own, value "", only where no row is found for it)
-            got = re.findall(r'<option value="(\d*)"( selected)?>' + re.escape(g) + "</option>", html)
+            got = re.findall(r'<option value="(\d*)"(?: data-place="[^"]*")?( selected)?>' + re.escape(g) + "</option>", html)
             assert any(v and sel for v, sel in got) and len(got) <= 2, (g, html)
     # a verdict kept under the earlier name: named as the grading names it today
     res = c.results("thd")
@@ -4598,6 +4598,38 @@ def test_limits_editor_sends_the_project_it_was_made_in_and_says_a_refusal(tmp_p
     assert any("another project than the one open now" in x for x in ans["server"]["said"]) and ["GET", None] in ans["server"]["sent"]
 
 
+def test_limits_editor_a_reply_keeps_what_is_being_typed_in_another_box(tmp_path):
+    """(closing G1) every reply put every box of the editor back to its drawn value: tab out of At most, begin typing
+    At least, and the reply to the first edit erased the second before it was sent. Only a refused edit's box goes back,
+    and never one with the keyboard."""
+    ans = window_js_async(tmp_path, _FAKE_LIMITS + """
+      var mk = function (f, v) { return { tagName: 'INPUT', value: v, dataset: { rule: f, i: '0' }, getAttribute: function () { return ''; } }; };
+      var atMost = mk('max', '2'), atLeast = mk('min', '');
+      document.querySelectorAll = function () { return [atMost, atLeast]; };
+      document.querySelector = function (q) { return q.indexOf('"max"') >= 0 ? atMost : q.indexOf('"min"') >= 0 ? atLeast : null; };
+      server.slow = 10; var rw = row(0);
+      (__ls.change || []).forEach(function (h) { h({ target: Object.assign(atMost, { closest: function () { return rw; } }) }); });
+      document.activeElement = atLeast; atLeast.value = '-3';  // At least being typed while the first edit is on its way
+      await settle();
+      var kept = atLeast.value;
+      (__ls.change || []).forEach(function (h) { h({ target: Object.assign(atLeast, { closest: function () { return rw; } }) }); });
+      await settle(); done({ server: server, kept: kept });""", _limits_state([_R]), {}, pre=_PRE)
+    assert ans["kept"] == "-3" and ans["server"]["rules"] == [dict(_R, max=2, min=-3)], ans
+
+
+def test_limits_editor_a_result_chosen_takes_the_place_its_option_was_drawn_with(tmp_path):
+    """(closing G2) the Result menu looked its choice up in the readings as they were when chosen: a run ending while the
+    menu was open, one row more above, put the limit on another reading. Each option carries its whole place."""
+    rows = {"rows": [["Gain", "1 dB", "1 dB"], ["THD", "-80 dB", "-81 dB"]], "places": [{"reading": "Gain"}, {"reading": "THD"}]}
+    ans = window_js_async(tmp_path, "QA.S.readings.thd = " + json.dumps(rows) + ";" + _FAKE_LIMITS + """
+      var rw = row(0);
+      QA.S.readings.thd = { rows: [["RMS level", "0 dBV", "0 dBV"]].concat(QA.S.readings.thd.rows), places: [{ reading: "RMS level" }].concat(QA.S.readings.thd.places) };
+      var opt = { dataset: { place: JSON.stringify({ reading: 'THD' }) } };   // the option drawn for THD, value 1
+      (__ls.change || []).forEach(function (h) { h({ target: { tagName: 'SELECT', value: '1', options: [null, opt], selectedIndex: 1, dataset: { rule: 'reading', i: '0' }, closest: function () { return rw; } } }); });
+      await settle(); done(server);""", _limits_state([_R]), {}, pre=_PRE)
+    assert ans["rules"][0]["reading"] == "THD", ans
+
+
 def test_limits_editor_two_quick_adds_take_two_rows_and_a_zero_is_a_figure(tmp_path):
     rows = {"rows": [["Gain", "0.00 dB", "1.50 dB"], ["Offset", "—", "2.00 mV"], ["THD", "-80 dB", "-81 dB"]],
             "places": [{"reading": "Gain"}, {"reading": "Offset"}, {"reading": "THD"}]}
@@ -4698,7 +4730,7 @@ def test_the_limits_editor_shows_a_rule_on_a_sub_row_by_its_place(app):
     assert re.search(r'<select data-rule="reading"[^>]*title="Peak, true \(between samples\) · sample peak"', html_), html_[-3000:]
     assert '<span class="muted rule-place">Peak, true (between samples) · sample peak</span>' in html_
     sel = re.search(r'<select data-rule="reading"[^>]*>(.*?)</select>', html_, re.S).group(1)
-    assert re.search(r'<option value="' + str(i) + r'" selected>Peak, true \(between samples\) · sample peak</option>', sel), sel
+    assert re.search(r'<option value="' + str(i) + r'" data-place="[^"]*" selected>Peak, true \(between samples\) · sample peak</option>', sel), sel
     assert '<option value="" selected>' not in sel
 
 
