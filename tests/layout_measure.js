@@ -24,11 +24,14 @@ window.LAYOUT = async function (states) {
   const name = (el) => (el.id ? '#' + el.id : el.tagName.toLowerCase() + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : ''));
   // the window still: nothing it asked for still to come, no draw on its way, the page the same two frames running
   // (tests/settle.js, put in the page by tests/browser_drive.mjs); 340 ms where it is not there
-  const settle = async () => { QA.renderNow && QA.renderNow(); if (window.__settle) await window.__settle(0, 340); else { await sleep(120); QA.renderNow && QA.renderNow(); await sleep(220); } QA.renderNow && QA.renderNow(); };
+  // one limit for a state's waits together (tests/settle.js's), so a state that fails costs that once, not at each wait
+  let stateEnd = 0;
+  const left = () => Math.max(1000, stateEnd - Date.now());
+  const settle = async () => { QA.renderNow && QA.renderNow(); if (window.__settle) await window.__settle(left(), 340); else { await sleep(120); QA.renderNow && QA.renderNow(); await sleep(220); } QA.renderNow && QA.renderNow(); };
   const nav = async (page) => {
     if (QA.page() !== page) { const b = $('#nav [data-act=nav][data-page="' + page + '"]'); if (b) b.click(); else await QA.api('POST', '/api/v1/window', { command: 'page', args: { page } }).catch(() => null); }
-    await until(() => QA.page() === page, window.__SETTLE_LIMIT || 30000);
-    return until(() => !QA.isMeas(page) || !QA.S.server.current[page] || (QA.S.results[page] && $('#tiles') && $('#tiles').innerHTML.length > 40), window.__SETTLE_LIMIT || 30000);
+    await until(() => QA.page() === page, left());
+    return until(() => !QA.isMeas(page) || !QA.S.server.current[page] || (QA.S.results[page] && $('#tiles') && $('#tiles').innerHTML.length > 40), left());
   };
   const BOX = '.ck-counts, .chip, .pill, .bar, .panel, .chg-box, .fcard, .card, .pc, .notice, .cs-summary, .checks, .detail, .banner, td, th, .guide, .topic, .seg, .field, .dialog, .recipe-card, .tile, #main, #panels, #nav, .film-row';
   const past = (scope) => {
@@ -97,6 +100,7 @@ window.LAYOUT = async function (states) {
   const out = [];
   for (const st of states) {
     const rec = { page: st.page, state: st.state || '' };
+    stateEnd = Date.now() + (window.__SETTLE_LIMIT || 30000);
     try {
       if (!(await nav(st.page))) throw new Error('the page never came: ' + st.page);
       const ui = QA.S.ui, R = document.documentElement;
@@ -116,8 +120,21 @@ window.LAYOUT = async function (states) {
       // (a state laid over the window: drawn before it is read)
       if (st.js) { rec.js = await (0, eval)(st.js); QA.render(); await settle(); }
       // (what the state's own code laid over the window, waited for until the page shows it, by the page's state, not a
-      // fixed time: a state the program sent meanwhile drawn over it is laid on again; the one limit of tests/settle.js)
-      if (st.expect) rec.expect = !!(await until(() => { if ((0, eval)(st.expect)) return true; if (st.js) { (0, eval)(st.js); QA.render(); QA.renderNow && QA.renderNow(); } return false; }, window.__SETTLE_LIMIT || 30000));
+      // fixed time: laid on again only where a newer state from the program has in fact arrived since and replaced it,
+      // the times counted; a window that drops the state it was given with nothing newer is not hidden, and more than
+      // three times is a failure that says so; read once more once the window is still)
+      if (st.expect) {
+        let laid = QA.S.server, again = 0;
+        await until(() => {
+          if ((0, eval)(st.expect)) return true;
+          if (st.js && QA.S.server !== laid && QA.S.server && laid && QA.S.server.rev > laid.rev) { window.__kept = null; (0, eval)(st.js); laid = QA.S.server; again++; QA.render(); QA.renderNow && QA.renderNow(); }
+          return false;
+        }, left());
+        await settle();
+        rec.expect = !!(0, eval)(st.expect);
+        rec.laidAgain = again;
+        if (again > 3) throw new Error('the state laid over the window was drawn over by the program ' + again + ' times');
+      }
       // (the run's notices under the cards, or over the graph where it stands first: #tilesHead)
       if (st.noNotices) { $$('#tiles .notices, #tilesHead .notices, #banners > *').forEach((n) => { n.style.display = 'none'; }); window.__painted = []; QA.graph.invalidate(); QA.render(); await settle(); }
       // what of the run's tables is open: Every reading, the steps (their rows), a check's evidence

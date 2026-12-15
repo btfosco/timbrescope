@@ -1,5 +1,5 @@
 {
- "about": "The program's one list of names (docs/terminology.md, \"How the terminology is kept\"). Each entry: name, kind (setting, choice, panel, page, menu, state, column, view, button, name, result, check, graph), keys (settings keys or pages), of and value (a choice: the settings it is a choice of and the value stored), codes (a result's, check's or view's identity in the program: page.figure id, dac.reading key, check.family, view.view id), hint (twelve words at most), basis, was (the names it had before), status (decided, kept, not yet decided), built (false: decided, the window still shows the old name). A result's or a graph's name with a figure in it is held by its shape ({level} stands for the figure). Beside the entries: retiredPhrases (the phrases and words an earlier version's window used, which the words guard finds in what the window shows), qualifiers (what may follow a listed result's name, by its shape, each with why) and unlisted (names a guard found that are not on the list and wait for the owner's decision, each with where and why: held as shown, and only ever fewer).",
+ "about": "The program's one list of names (docs/terminology.md, \"How the terminology is kept\"). Each entry: name, kind (setting, choice, panel, page, menu, state, column, view, button, name, result, check, graph), keys (settings keys or pages), of and value (a choice: the settings it is a choice of and the value stored), codes (a result's, check's or view's identity in the program: page.figure id, dac.reading key, check.family, view.view id), hint (twelve words at most), basis, was (the names it had before), status (decided, kept, not yet decided), built (false: decided, the window still shows the old name). A result's or a graph's name with a figure in it is held by its shape ({level} stands for the figure). Beside the entries: retiredPhrases (the phrases and words an earlier version's window used, which the words guard finds in what the window shows), qualifiers (what may follow a listed result's name, by its shape with each figure's unit kept, each with the names it may follow, where the program makes it, and why) and unlisted (names a guard found that are not on the list and wait for the owner's decision, each held only where it is found, with why; never exempt from the retired check, and only ever fewer).",
  "kinds": [
   "setting",
   "choice",
@@ -23378,6 +23378,21 @@
     "f-2"
    ],
    "note": "a row of the DAC check page, what later runs take from a level sweep"
+  },
+  {
+   "name": "DUT input word length",
+   "kind": "result",
+   "hint": "The word length the DAC accepts, as stated.",
+   "basis": "the owner, 13 December 2026; the same name for the row a converter's record gives of it (0.29.0: the record's row still showed the former name)",
+   "was": [
+    "The DAC's input word length"
+   ],
+   "status": "decided",
+   "built": true,
+   "codes": [],
+   "ids": [
+    "n-063"
+   ]
   }
  ],
  "knownRetired": {
@@ -23508,222 +23523,795 @@
  "qualifiers": [
   {
    "tail": " (L#)",
-   "reason": "where the result was read, as a figure: a frequency, a level or a band's edge",
+   "bases": [
+    "Maximum input level",
+    "Maximum output level"
+   ],
+   "where": {
+    "Maximum input level": [
+     "app"
+    ],
+    "Maximum output level": [
+     "app"
+    ]
+   },
+   "reason": "the condition the result was read under, said after its name",
    "example": "Maximum input level (L1)"
   },
   {
    "tail": " (effective number of bits), at the maximum input level",
+   "bases": [
+    "ENOB"
+   ],
+   "where": {
+    "ENOB": [
+     "da",
+     "dc"
+    ]
+   },
    "reason": "the condition the result was read under, said after its name",
    "example": "ENOB (effective number of bits), at the maximum input level"
   },
   {
-   "tail": " at #",
-   "reason": "where the result was read, as a figure: a frequency, a level or a band's edge",
-   "example": "Gain at 1 kHz"
+   "tail": " at # Hz",
+   "bases": [
+    "Noise spectral density"
+   ],
+   "where": {
+    "Noise spectral density": [
+     "an",
+     "presented"
+    ]
+   },
+   "reason": "the condition the result was read under, said after its name",
+   "example": "Noise spectral density at 100 Hz"
   },
   {
-   "tail": " at # · #",
-   "reason": "where the result was read, as a figure: a frequency, a level or a band's edge",
+   "tail": " at # Hz · # dBFS",
+   "bases": [
+    "Crosstalk"
+   ],
+   "where": {
+    "Crosstalk": [
+     "da",
+     "dc",
+     "presented"
+    ]
+   },
+   "reason": "the condition the result was read under, said after its name",
    "example": "Crosstalk at 997 Hz · −20 dBFS"
   },
   {
-   "tail": " at #, input-referred",
+   "tail": " at # W",
+   "bases": [
+    "THD+N"
+   ],
+   "where": {
+    "THD+N": [
+     "an",
+     "presented"
+    ]
+   },
+   "reason": "the condition the result was read under, said after its name",
+   "example": "THD+N at 1 W"
+  },
+  {
+   "tail": " at # dB SA-CD",
+   "bases": [
+    "THD+N"
+   ],
+   "where": {
+    "THD+N": [
+     "da",
+     "presented"
+    ]
+   },
+   "reason": "the condition the result was read under, said after its name",
+   "example": "THD+N at 0 dB SA-CD"
+  },
+  {
+   "tail": " at # dBFS",
+   "bases": [
+    "THD+N"
+   ],
+   "where": {
+    "THD+N": [
+     "da",
+     "dc",
+     "presented"
+    ]
+   },
+   "reason": "the condition the result was read under, said after its name",
+   "example": "THD+N at 0 dBFS"
+  },
+  {
+   "tail": " at # dBV",
+   "bases": [
+    "THD+N"
+   ],
+   "where": {
+    "THD+N": [
+     "an",
+     "presented"
+    ]
+   },
+   "reason": "the condition the result was read under, said after its name",
+   "example": "THD+N at 0 dBV"
+  },
+  {
+   "tail": " at # kHz",
+   "bases": [
+    "Gain",
+    "Gain matching",
+    "Interchannel phase",
+    "Noise spectral density",
+    "Series resistance"
+   ],
+   "where": {
+    "Gain": [
+     "an",
+     "presented"
+    ],
+    "Gain matching": [
+     "an",
+     "presented"
+    ],
+    "Interchannel phase": [
+     "an",
+     "presented"
+    ],
+    "Noise spectral density": [
+     "an",
+     "presented"
+    ],
+    "Series resistance": [
+     "an",
+     "presented"
+    ]
+   },
+   "reason": "the condition the result was read under, said after its name",
+   "example": "Gain at 1 kHz"
+  },
+  {
+   "tail": " at # kHz, input-referred",
+   "bases": [
+    "Noise spectral density"
+   ],
+   "where": {
+    "Noise spectral density": [
+     "an"
+    ]
+   },
    "reason": "the condition the result was read under, said after its name",
    "example": "Noise spectral density at 1 kHz, input-referred"
   },
   {
    "tail": " at the level found",
+   "bases": [
+    "Gain"
+   ],
+   "where": {
+    "Gain": [
+     "an",
+     "presented"
+    ]
+   },
    "reason": "the condition the result was read under, said after its name",
    "example": "Gain at the level found"
   },
   {
    "tail": " at the probe",
+   "bases": [
+    "Gain"
+   ],
+   "where": {
+    "Gain": [
+     "an",
+     "presented"
+    ]
+   },
    "reason": "the condition the result was read under, said after its name",
    "example": "Gain at the probe"
   },
   {
-   "tail": " at the tone nearest #",
+   "tail": " at the tone nearest # kHz",
+   "bases": [
+    "Gain"
+   ],
+   "where": {
+    "Gain": [
+     "an",
+     "presented"
+    ]
+   },
    "reason": "the condition the result was read under, said after its name",
    "example": "Gain at the tone nearest 1 kHz"
   },
   {
-   "tail": " from the sweep, at #",
+   "tail": " from the sweep, at # kHz",
+   "bases": [
+    "THD"
+   ],
+   "where": {
+    "THD": [
+     "an",
+     "presented"
+    ]
+   },
    "reason": "the condition the result was read under, said after its name",
    "example": "THD from the sweep, at 1 kHz"
   },
   {
    "tail": " from the sweep, highest",
-   "reason": "which of the run's values it is: a statistic, an end, or one of several",
+   "bases": [
+    "THD"
+   ],
+   "where": {
+    "THD": [
+     "an",
+     "presented"
+    ]
+   },
+   "reason": "the condition the result was read under, said after its name",
    "example": "THD from the sweep, highest"
   },
   {
-   "tail": " to #",
-   "reason": "where the result was read, as a figure: a frequency, a level or a band's edge",
+   "tail": " to # kHz",
+   "bases": [
+    "THD+N"
+   ],
+   "where": {
+    "THD+N": [
+     "da",
+     "dc",
+     "presented"
+    ]
+   },
+   "reason": "the condition the result was read under, said after its name",
    "example": "THD+N to 22.4 kHz"
   },
   {
    "tail": " to the analyzer's reach",
+   "bases": [
+    "THD+N"
+   ],
+   "where": {
+    "THD+N": [
+     "da",
+     "dc",
+     "presented"
+    ]
+   },
    "reason": "the condition the result was read under, said after its name",
    "example": "THD+N to the analyzer's reach"
   },
   {
-   "tail": " · #",
-   "reason": "where the result was read, as a figure: a frequency, a level or a band's edge",
+   "tail": " · # dB SA-CD",
+   "bases": [
+    "Worst THD+N"
+   ],
+   "where": {
+    "Worst THD+N": [
+     "da",
+     "presented"
+    ]
+   },
+   "reason": "the condition the result was read under, said after its name",
+   "example": "Worst THD+N · −20 dB SA-CD"
+  },
+  {
+   "tail": " · # dBFS",
+   "bases": [
+    "Worst THD+N"
+   ],
+   "where": {
+    "Worst THD+N": [
+     "da",
+     "dc",
+     "presented"
+    ]
+   },
+   "reason": "the condition the result was read under, said after its name",
    "example": "Worst THD+N · −1 dBFS"
   },
   {
-   "tail": ", # and #",
-   "reason": "where the result was read, as a figure: a frequency, a level or a band's edge",
+   "tail": ", # and # kHz",
+   "bases": [
+    "Difference-frequency distortion"
+   ],
+   "where": {
+    "Difference-frequency distortion": [
+     "da",
+     "dc",
+     "presented"
+    ]
+   },
+   "reason": "the condition the result was read under, said after its name",
    "example": "Difference-frequency distortion, 18 and 20 kHz"
   },
   {
    "tail": ", A-weighted",
+   "bases": [
+    "Dynamic range"
+   ],
+   "where": {
+    "Dynamic range": [
+     "da",
+     "dc",
+     "presented"
+    ]
+   },
    "reason": "the condition the result was read under, said after its name",
    "example": "Dynamic range, A-weighted"
   },
   {
    "tail": ", DAC against analyzer",
+   "bases": [
+    "Clock offset"
+   ],
+   "where": {
+    "Clock offset": [
+     "app"
+    ]
+   },
    "reason": "the condition the result was read under, said after its name",
    "example": "Clock offset, DAC against analyzer"
   },
   {
    "tail": ", ITU-R # quasi-peak",
+   "bases": [
+    "Dynamic range"
+   ],
+   "where": {
+    "Dynamic range": [
+     "da",
+     "dc",
+     "presented"
+    ]
+   },
    "reason": "the condition the result was read under, said after its name",
    "example": "Dynamic range, ITU-R 468 quasi-peak"
   },
   {
    "tail": ", as IEC # reads it",
+   "bases": [
+    "Difference-frequency distortion"
+   ],
+   "where": {
+    "Difference-frequency distortion": [
+     "da",
+     "dc",
+     "presented"
+    ]
+   },
    "reason": "the condition the result was read under, said after its name",
    "example": "Difference-frequency distortion, as IEC 60268 reads it"
   },
   {
    "tail": ", between the samples",
+   "bases": [
+    "Largest peak"
+   ],
+   "where": {
+    "Largest peak": [
+     "an",
+     "da",
+     "dc",
+     "presented"
+    ]
+   },
    "reason": "the condition the result was read under, said after its name",
    "example": "Largest peak, between the samples"
   },
   {
    "tail": ", beyond the band",
+   "bases": [
+    "THD+N"
+   ],
+   "where": {
+    "THD+N": [
+     "da",
+     "dc",
+     "presented"
+    ]
+   },
    "reason": "the condition the result was read under, said after its name",
    "example": "THD+N, beyond the band"
   },
   {
    "tail": ", burst",
+   "bases": [
+    "Polarity"
+   ],
+   "where": {
+    "Polarity": [
+     "da",
+     "dc",
+     "presented"
+    ]
+   },
    "reason": "the condition the result was read under, said after its name",
    "example": "Polarity, burst"
   },
   {
    "tail": ", by DSD rate",
+   "bases": [
+    "Output at 0 dB SA-CD"
+   ],
+   "where": {
+    "Output at 0 dB SA-CD": [
+     "app"
+    ]
+   },
    "reason": "the condition the result was read under, said after its name",
    "example": "Output at 0 dB SA-CD, by DSD rate"
   },
   {
    "tail": ", digital zero",
+   "bases": [
+    "Out-of-band noise"
+   ],
+   "where": {
+    "Out-of-band noise": [
+     "da",
+     "dc",
+     "presented"
+    ]
+   },
    "reason": "the condition the result was read under, said after its name",
    "example": "Out-of-band noise, digital zero"
   },
   {
    "tail": ", falling",
+   "bases": [
+    "Slew rate"
+   ],
+   "where": {
+    "Slew rate": [
+     "an",
+     "presented"
+    ]
+   },
    "reason": "the condition the result was read under, said after its name",
    "example": "Slew rate, falling"
   },
   {
    "tail": ", first",
+   "bases": [
+    "THD+N"
+   ],
+   "where": {
+    "THD+N": [
+     "an",
+     "presented"
+    ]
+   },
    "reason": "which of the run's values it is: a statistic, an end, or one of several",
    "example": "THD+N, first"
   },
   {
    "tail": ", first step",
+   "bases": [
+    "THD"
+   ],
+   "where": {
+    "THD": [
+     "an",
+     "presented"
+    ]
+   },
    "reason": "which of the run's values it is: a statistic, an end, or one of several",
    "example": "THD, first step"
   },
   {
    "tail": ", highest",
+   "bases": [
+    "Gain",
+    "THD+N"
+   ],
+   "where": {
+    "Gain": [
+     "an",
+     "presented"
+    ],
+    "THD+N": [
+     "an",
+     "presented"
+    ]
+   },
    "reason": "which of the run's values it is: a statistic, an end, or one of several",
    "example": "Gain, highest"
   },
   {
    "tail": ", largest",
+   "bases": [
+    "Deviation from linear phase",
+    "Gain matching",
+    "Gain non-linearity",
+    "Interchannel phase"
+   ],
+   "where": {
+    "Deviation from linear phase": [
+     "da",
+     "dc",
+     "presented"
+    ],
+    "Gain matching": [
+     "an",
+     "presented"
+    ],
+    "Gain non-linearity": [
+     "da",
+     "dc",
+     "presented"
+    ],
+    "Interchannel phase": [
+     "an",
+     "da",
+     "dc",
+     "presented"
+    ]
+   },
    "reason": "which of the run's values it is: a statistic, an end, or one of several",
    "example": "Deviation from linear phase, largest"
   },
   {
    "tail": ", largest change",
+   "bases": [
+    "Gain"
+   ],
+   "where": {
+    "Gain": [
+     "an",
+     "presented"
+    ]
+   },
    "reason": "which of the run's values it is: a statistic, an end, or one of several",
    "example": "Gain, largest change"
   },
   {
    "tail": ", last",
+   "bases": [
+    "THD+N"
+   ],
+   "where": {
+    "THD+N": [
+     "an",
+     "presented"
+    ]
+   },
    "reason": "which of the run's values it is: a statistic, an end, or one of several",
    "example": "THD+N, last"
   },
   {
    "tail": ", lowest",
+   "bases": [
+    "Gain",
+    "THD+N"
+   ],
+   "where": {
+    "Gain": [
+     "an",
+     "presented"
+    ],
+    "THD+N": [
+     "an",
+     "presented"
+    ]
+   },
    "reason": "which of the run's values it is: a statistic, an end, or one of several",
    "example": "Gain, lowest"
   },
   {
    "tail": ", mean",
+   "bases": [
+    "THD+N"
+   ],
+   "where": {
+    "THD+N": [
+     "an",
+     "presented"
+    ]
+   },
    "reason": "which of the run's values it is: a statistic, an end, or one of several",
    "example": "THD+N, mean"
   },
   {
    "tail": ", narrow notch",
+   "bases": [
+    "THD+N"
+   ],
+   "where": {
+    "THD+N": [
+     "da",
+     "dc",
+     "presented"
+    ]
+   },
    "reason": "the condition the result was read under, said after its name",
    "example": "THD+N, narrow notch"
   },
   {
    "tail": ", no notch",
+   "bases": [
+    "Dynamic range"
+   ],
+   "where": {
+    "Dynamic range": [
+     "da",
+     "dc",
+     "presented"
+    ]
+   },
    "reason": "the condition the result was read under, said after its name",
    "example": "Dynamic range, no notch"
   },
   {
    "tail": ", over every step",
+   "bases": [
+    "Best THD+N"
+   ],
+   "where": {
+    "Best THD+N": [
+     "an",
+     "presented"
+    ]
+   },
    "reason": "which of the run's values it is: a statistic, an end, or one of several",
    "example": "Best THD+N, over every step"
   },
   {
    "tail": ", reading #",
+   "bases": [
+    "THD+N"
+   ],
+   "where": {
+    "THD+N": [
+     "da",
+     "dc",
+     "presented"
+    ]
+   },
    "reason": "which of the run's values it is: a statistic, an end, or one of several",
    "example": "THD+N, reading 1"
   },
   {
    "tail": ", rising",
+   "bases": [
+    "Slew rate"
+   ],
+   "where": {
+    "Slew rate": [
+     "an",
+     "presented"
+    ]
+   },
    "reason": "the condition the result was read under, said after its name",
    "example": "Slew rate, rising"
   },
   {
    "tail": ", standard deviation",
+   "bases": [
+    "THD+N"
+   ],
+   "where": {
+    "THD+N": [
+     "an",
+     "presented"
+    ]
+   },
    "reason": "which of the run's values it is: a statistic, an end, or one of several",
    "example": "THD+N, standard deviation"
   },
   {
    "tail": ", the removed bins",
+   "bases": [
+    "Dynamic range",
+    "THD+N"
+   ],
+   "where": {
+    "Dynamic range": [
+     "da",
+     "dc",
+     "presented"
+    ],
+    "THD+N": [
+     "da",
+     "dc",
+     "presented"
+    ]
+   },
    "reason": "the condition the result was read under, said after its name",
    "example": "Dynamic range, the removed bins"
   },
   {
    "tail": ", the tones against silence",
+   "bases": [
+    "SNR"
+   ],
+   "where": {
+    "SNR": [
+     "an",
+     "presented"
+    ]
+   },
    "reason": "the condition the result was read under, said after its name",
    "example": "SNR, the tones against silence"
   },
   {
    "tail": ", the whole band",
+   "bases": [
+    "Crosstalk",
+    "THD+N"
+   ],
+   "where": {
+    "Crosstalk": [
+     "da",
+     "dc",
+     "presented"
+    ],
+    "THD+N": [
+     "da",
+     "dc",
+     "presented"
+    ]
+   },
    "reason": "the condition the result was read under, said after its name",
    "example": "Crosstalk, the whole band"
   },
   {
    "tail": ", unweighted",
+   "bases": [
+    "Dynamic range",
+    "Largest mains line"
+   ],
+   "where": {
+    "Dynamic range": [
+     "da",
+     "dc",
+     "presented"
+    ],
+    "Largest mains line": [
+     "an",
+     "presented"
+    ]
+   },
    "reason": "the condition the result was read under, said after its name",
    "example": "Dynamic range, unweighted"
   },
   {
    "tail": ", worst tone",
+   "bases": [
+    "Crosstalk"
+   ],
+   "where": {
+    "Crosstalk": [
+     "an",
+     "presented"
+    ]
+   },
    "reason": "which of the run's values it is: a statistic, an end, or one of several",
    "example": "Crosstalk, worst tone"
   },
   {
-   "tail": ", worst · #",
-   "reason": "which of the run's values it is: a statistic, an end, or one of several",
+   "tail": ", worst · # dBFS",
+   "bases": [
+    "Crosstalk",
+    "Selective crosstalk"
+   ],
+   "where": {
+    "Crosstalk": [
+     "da",
+     "dc",
+     "presented"
+    ],
+    "Selective crosstalk": [
+     "da",
+     "dc",
+     "presented"
+    ]
+   },
+   "reason": "the condition the result was read under, said after its name",
    "example": "Crosstalk, worst · −20 dBFS"
   }
  ],
@@ -23945,7 +24533,7 @@
   },
   {
    "kind": "graph",
-   "name": "Level vs #",
+   "name": "Level vs {typed}",
    "where": [
     "an/trend"
    ],
@@ -24118,17 +24706,9 @@
   },
   {
    "kind": "record",
-   "name": "The DAC's input word length",
-   "where": [
-    "app/dacviews.py:767 the record's row"
-   ],
-   "reason": "a row of a converter's record that still shows the retired name of DUT input word length (found by the record's guard, 0.29.0): held as it is, since this build changes no name; for the owner"
-  },
-  {
-   "kind": "record",
    "name": "The DAC's output",
    "where": [
-    "app/dacviews.py:1084 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24136,7 +24716,7 @@
    "kind": "record",
    "name": "The DAC's supply",
    "where": [
-    "app/dacviews.py:1105 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24144,7 +24724,7 @@
    "kind": "record",
    "name": "The DAC's volume control",
    "where": [
-    "app/dacviews.py:1087 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24152,7 +24732,7 @@
    "kind": "record",
    "name": "The device's connection",
    "where": [
-    "app/dacviews.py:1072 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24160,7 +24740,7 @@
    "kind": "record",
    "name": "The device's identifier",
    "where": [
-    "app/dacviews.py:749 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24168,7 +24748,7 @@
    "kind": "record",
    "name": "Analyzer sample rate as confirmed",
    "where": [
-    "app/dacviews.py:967 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24176,8 +24756,7 @@
    "kind": "record",
    "name": "Band",
    "where": [
-    "app/dacviews.py:883 the record's row",
-    "app/dacviews.py:885 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24185,7 +24764,7 @@
    "kind": "record",
    "name": "Clock drift",
    "where": [
-    "app/dacviews.py:1138 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24193,7 +24772,7 @@
    "kind": "record",
    "name": "Clock fitted on",
    "where": [
-    "app/dacviews.py:1147 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24201,7 +24780,7 @@
    "kind": "record",
    "name": "Clock gate",
    "where": [
-    "app/dacviews.py:1150 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24209,7 +24788,7 @@
    "kind": "record",
    "name": "Departures from the standard",
    "where": [
-    "app/dacviews.py:1173 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24217,8 +24796,7 @@
    "kind": "record",
    "name": "Departures",
    "where": [
-    "app/dacviews.py:1169 the record's row",
-    "app/dacviews.py:1171 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24226,7 +24804,7 @@
    "kind": "record",
    "name": "Device",
    "where": [
-    "app/dacviews.py:747 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24234,8 +24812,7 @@
    "kind": "record",
    "name": "Difference between ranges",
    "where": [
-    "app/dacviews.py:1044 the record's row",
-    "app/dacviews.py:1046 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24243,8 +24820,7 @@
    "kind": "record",
    "name": "Digest",
    "where": [
-    "app/dacviews.py:806 the record's row",
-    "app/dacviews.py:822 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24252,8 +24828,7 @@
    "kind": "record",
    "name": "Dither and seed",
    "where": [
-    "app/dacviews.py:787 the record's row",
-    "app/dacviews.py:789 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24261,7 +24836,7 @@
    "kind": "record",
    "name": "Emphasis",
    "where": [
-    "app/dacviews.py:1095 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24269,7 +24844,7 @@
    "kind": "record",
    "name": "Figures at each DSD rate",
    "where": [
-    "app/dacviews.py:1214 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24277,7 +24852,7 @@
    "kind": "record",
    "name": "Format the DAC shows",
    "where": [
-    "app/dacviews.py:1050 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24285,7 +24860,7 @@
    "kind": "record",
    "name": "Full scale (the volts beside each dBFS level)",
    "where": [
-    "app/dacviews.py:930 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24293,7 +24868,7 @@
    "kind": "record",
    "name": "Guard round the tone",
    "where": [
-    "app/dacviews.py:899 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24301,7 +24876,7 @@
    "kind": "record",
    "name": "Input ranges",
    "where": [
-    "app/dacviews.py:988 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24309,7 +24884,7 @@
    "kind": "record",
    "name": "Leakage the scatter implies",
    "where": [
-    "app/dacviews.py:1144 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24317,7 +24892,7 @@
    "kind": "record",
    "name": "Level figures",
    "where": [
-    "app/dacviews.py:819 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24325,7 +24900,7 @@
    "kind": "record",
    "name": "Notch",
    "where": [
-    "app/dacviews.py:896 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24333,7 +24908,7 @@
    "kind": "record",
    "name": "Note",
    "where": [
-    "app/dacviews.py:1186 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24341,7 +24916,7 @@
    "kind": "record",
    "name": "Path",
    "where": [
-    "app/dacviews.py:1176 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24349,7 +24924,7 @@
    "kind": "record",
    "name": "Points",
    "where": [
-    "app/dacviews.py:1036 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24357,7 +24932,7 @@
    "kind": "record",
    "name": "Rate the DAC shows",
    "where": [
-    "app/dacviews.py:1050 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24365,7 +24940,7 @@
    "kind": "record",
    "name": "Rate",
    "where": [
-    "app/dacviews.py:752 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24373,7 +24948,7 @@
    "kind": "record",
    "name": "Reference of each dB figure",
    "where": [
-    "app/dacviews.py:902 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24381,7 +24956,7 @@
    "kind": "record",
    "name": "Route",
    "where": [
-    "app/dacviews.py:741 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24389,7 +24964,7 @@
    "kind": "record",
    "name": "Signal",
    "where": [
-    "app/dacviews.py:797 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24397,7 +24972,7 @@
    "kind": "record",
    "name": "Sole use of the device",
    "where": [
-    "app/dacviews.py:1075 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24405,7 +24980,7 @@
    "kind": "record",
    "name": "System version",
    "where": [
-    "app/dacviews.py:1069 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24413,7 +24988,7 @@
    "kind": "record",
    "name": "Test levels",
    "where": [
-    "app/dacviews.py:868 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24421,7 +24996,7 @@
    "kind": "record",
    "name": "The computer",
    "where": [
-    "app/dacviews.py:1109 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24429,7 +25004,7 @@
    "kind": "record",
    "name": "Timing scatter (sigma)",
    "where": [
-    "app/dacviews.py:1140 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24437,7 +25012,7 @@
    "kind": "record",
    "name": "Transport",
    "where": [
-    "app/dacviews.py:752 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24445,8 +25020,7 @@
    "kind": "record",
    "name": "Volume as set",
    "where": [
-    "app/dacviews.py:1051 the record's row",
-    "app/dacviews.py:1088 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24454,7 +25028,7 @@
    "kind": "record",
    "name": "Warm-up",
    "where": [
-    "app/dacviews.py:1126 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24462,8 +25036,7 @@
    "kind": "record",
    "name": "What the DAC shows and how it is set",
    "where": [
-    "app/dacviews.py:1052 the record's row",
-    "app/dacviews.py:1088 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
@@ -24471,7 +25044,7 @@
    "kind": "record",
    "name": "Word length the system reports",
    "where": [
-    "app/dacviews.py:753 the record's row"
+    "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },

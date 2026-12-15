@@ -85,9 +85,21 @@ SHAPED = ("result", "graph", "view", "check")
 
 
 def shape(name: str) -> str:
-    """A name as it is held when a figure stands in it: each figure with its unit, or a {placeholder}, as "#"."""
+    """A name as it is held when a figure stands in it: each figure with its unit, or a {placeholder}, as "#"; what a
+    person typed, "{typed}", stays as that (a typed word is no figure)."""
     from app import terms as TM
-    return _FIGURE.sub("#", TM.norm(name))
+    return _FIGURE.sub("#", TM.norm(name).replace("{typed}", "\ue000")).replace("\ue000", "{typed}")
+
+
+# a figure in what qualifies a result: the number "#", its unit kept ("Gain at 1 kHz" is " at # kHz", never " at #"),
+# so a qualifier held for a frequency does not pass a resistance ("Gain at 99999 Ω")
+_NUMBER = re.compile(r"[−+-]?\d[\d.,]*")
+
+
+def qshape(text: str) -> str:
+    """A qualifier's shape, its leading space kept (" at # kHz")."""
+    t = re.sub(r"\s+", " ", str(text).replace("’", "'").replace("‘", "'"))
+    return _NUMBER.sub("#", t).rstrip()
 
 
 _QUALIFIED = re.compile(r", | at | · | \(| over | from | re | to | vs |: ")
@@ -215,25 +227,63 @@ def graph_faults(titles: Iterable[Tuple[str, str]], found: Iterable[Tuple[str, s
 
 
 def qualifier(name: str, base_name: str) -> str:
-    """What qualifies a result after the name it qualifies, as it is held: its shape (each figure "#"), the name left
-    out: "Gain matching, largest" of "Gain matching" is ", largest"; "THD+N at 1 kHz" of "THD+N" is " at #"."""
-    return shape(name)[len(shape(base_name)):]
+    """What qualifies a result after the name it qualifies, as it is held: each number "#", its unit kept, the name
+    left out: "Gain matching, largest" of "Gain matching" is ", largest"; "THD+N at 1 kHz" of "THD+N" is " at # kHz"."""
+    n = TM_norm(name)
+    return qshape(n[len(TM_norm(base_name)):]) if n.startswith(TM_norm(base_name)) else qshape(n)
+
+
+def TM_norm(x: str) -> str:
+    from app import terms as TM
+    return TM.norm(x)
 
 
 def qualifiers(terms=None) -> set:
-    """The list's qualifiers a result may carry after a name on the list (app/ui/terms.json, "qualifiers")."""
+    """(tail, base) of each pair the list holds (app/ui/terms.json, "qualifiers": each tail with the names it may follow,
+    the pairs the program makes): "Polarity, A-weighted" does not pass on "Dynamic range, A-weighted"."""
     from app import terms as TM
     terms = TM.load() if terms is None else terms
-    return {q["tail"] for q in terms.get("qualifiers") or []}
+    return {(q["tail"], TM.norm(b)) for q in terms.get("qualifiers") or [] for b in q.get("bases") or []}
 
 
-def unlisted(terms=None) -> set:
-    """(kind, name as held) of each name a guard found that is not on the list and waits for the owner's decision
-    (app/ui/terms.json, "unlisted", each with where it was found and why it is held): shown as it is, passed, and the
-    list of them may only become shorter."""
+def unlisted(terms=None) -> dict:
+    """{(kind, name as held): [where it is held, ...]} of each name a guard found that is not on the list and waits for
+    the owner's decision (app/ui/terms.json, "unlisted", each with where it was found and why): held only where it was
+    found (a place begins with one of its `where`: "an/tvf", "app/dacviews.py"), never exempt from the retired check,
+    and the list of them may only become shorter."""
     from app import terms as TM
     terms = TM.load() if terms is None else terms
-    return {(u["kind"], shape(u["name"]) if u["kind"] in SHAPED else TM.norm(u["name"])) for u in terms.get("unlisted") or []}
+    return {(u["kind"], shape(u["name"]) if u["kind"] in SHAPED else TM.norm(u["name"])): list(u.get("where") or [])
+            for u in terms.get("unlisted") or []}
+
+
+def held_where(held: dict, kind: str, name: str, where: str) -> bool:
+    """Whether a name found at `where` is held there by the list's unlisted."""
+    from app import terms as TM
+    ws = held.get((kind, shape(name) if kind in SHAPED else TM.norm(name)))
+    return bool(ws) and any(where.startswith(w) for w in ws)
+
+
+def holdings_used(found: Iterable[Tuple[str, str, str]], terms=None) -> Tuple[set, set]:
+    """({(kind, name as held, where)}, {(tail, base)}) of the list's unlisted places and qualifier pairs that the names
+    found use: an entry no name uses fails its test (only what the program shows is held)."""
+    from app import terms as TM
+    terms = TM.load() if terms is None else terms
+    held, quals = unlisted(terms), qualifiers(terms)
+    shown = {TM.norm(e["name"]) for e in terms["terms"]} | {shape(e["name"]) for e in terms["terms"]}
+    places, pairs = set(), set()
+    for kind, name, where in found:
+        k = (kind, shape(name) if kind in SHAPED else TM.norm(name))
+        for w in held.get(k) or []:
+            if where.startswith(w):
+                places.add(k + (w,))
+        if kind in ("result", "record"):
+            for b in reversed(bases(name)):
+                if TM.norm(b) in shown or shape(b) in shown:
+                    if (qualifier(name, b), TM.norm(b)) in quals:
+                        pairs.add((qualifier(name, b), TM.norm(b)))
+                    break
+    return places, pairs
 
 
 # a row of a converter's record names a setting, a result or a state: held by the list's name of any kind
@@ -259,14 +309,14 @@ def findings_new(found: Iterable[Tuple[str, str, str]], terms=None) -> List[str]
     same = {"menu": ("menu", "page"), "page": ("page", "menu"), "record": RECORD_KINDS, "graph": ("graph", "view", "choice", "result")}
     for kind, name, where in found:
         n = shape(name) if kind in SHAPED else TM.norm(name)
-        if (kind, n) in held:
+        if held_where(held, kind, name, where):
             continue
         es = [e for k in same.get(kind, (kind,)) for e in by_kind.get((k, shape(name) if k in SHAPED else TM.norm(name)), [])]
         if not es and kind in ("result", "record"):      # (a result qualified: held by the name it qualifies, with a listed qualifier)
             for b in reversed(bases(name)):
                 hit = [e for k in same.get(kind, (kind,)) for e in by_kind.get((k, shape(b)), [])]
                 if hit:
-                    if qualifier(name, b) in quals:
+                    if (qualifier(name, b), TM.norm(b)) in quals:
                         es = hit
                     else:
                         bad.append(f"{kind} {name!r} qualifies {b!r} by {qualifier(name, b)!r}, not a qualifier on the list "
@@ -326,8 +376,6 @@ def findings_retired(found: Iterable[Tuple[str, str, str]], prose: Iterable[Tupl
     from app import terms as TM
     terms = TM.load() if terms is None else terms
     retired = TM.retired(terms)
-    held = unlisted(terms)
-    found = [(k, n, w) for k, n, w in found if (k, shape(n) if k in SHAPED else TM.norm(n)) not in held]
     bad = []
     shaped = {(e.get("kind"), shape(n)): (n, e) for n, e in retired.items() if e.get("kind") in SHAPED}
     shown_shapes = {k: {shape(x) for x in TM.shown_names(terms, k)} for k in SHAPED}
@@ -375,7 +423,11 @@ def findings_retired(found: Iterable[Tuple[str, str, str]], prose: Iterable[Tupl
                                                    # "Widen the Band,")
                                                    # (a name with a capital, matched with its case: an ordinary word or a
                                                    # number on the list, "reaches", "468", is prose)
-                                                   + (r"|\b(?:and|the) " + w + r"(?=[.,;:!?)]|$)" if " " not in n and n[:1].isupper() else ""))))
+                                                   + (r"|\b(?:and|the) " + w + r"(?=[.,;:!?)]|$)" if " " not in n and n[:1].isupper() else "")
+                                                   # (0.29.0: a one-word name as a message's subject or as what it is
+                                                   # set against: "From must be below To")
+                                                   + (r"|^" + w + r" (?:must|can't|cannot|should)\b|\b(?:below|above|under|over|than) " + w
+                                                      + r"(?=[.,;:!?)]|$)" if " " not in n and n[:1].isupper() else ""))))
     for where, text in prose:
         t = TM.norm(text)
         if t in shown or t in values:

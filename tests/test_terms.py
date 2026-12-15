@@ -70,7 +70,7 @@ def test_every_result_check_and_view_a_kept_run_shows_is_on_the_list():
 
 def test_the_checks_find_a_result_check_or_view_not_on_the_list_and_a_retired_one_by_shape_and_by_what_it_qualifies():
     # (since 0.29.0 a qualified result passes only with a qualifier on the list: this list's own)
-    terms = {"kinds": ["result", "check", "view"], "exceptions": [], "qualifiers": [{"tail": " at #", "reason": "where it was read"}], "terms": [
+    terms = {"kinds": ["result", "check", "view"], "exceptions": [], "qualifiers": [{"tail": " at # kHz", "bases": ["Gain matching"], "reason": "where it was read"}], "terms": [
         {"name": "Gain matching", "kind": "result", "hint": "The two channels' gains apart.", "basis": "confirmed", "was": ["Channel match"],
          "status": "decided", "built": True},
         {"name": "SNR re {level}", "kind": "result", "hint": "The reference less the noise.", "basis": "b", "was": ["SNR against {level}"],
@@ -105,6 +105,8 @@ def test_no_retired_name_or_excluded_pattern_stands_where_a_person_reads():
     have = Counter(TC.retired_key(x) for x in found if TC.retired_key(x))
     bad = [x for x in found if not TC.retired_key(x)]
     bad += [f"{k}: {n} now, {known.get(k, 0)} known" for k, n in have.items() if n > known.get(k, 0)]
+    # (since 0.29.0 the count is exact: a place cured leaves the list in the same change, and an entry nothing uses fails)
+    bad += [f"{k}: {have.get(k, 0)} now, {n} known (cured: take it off the list)" for k, n in known.items() if have.get(k, 0) != n]
     assert not bad, f"{len(bad)} found:\n" + "\n".join(sorted(bad)[:200]) + "\n" + "\n".join(
         x for x in found if any(x.startswith(("retired name", "setting", "choice", "panel", "page")) and TC.retired_key(x) == b.split(":")[0] for b in bad))[:4000]
 
@@ -403,19 +405,24 @@ def test_a_stored_value_told_to_a_person_in_quotes_is_still_a_retired_label():
 
 # (0.29.0: the names guard's holes closed. Each list below may only become shorter: an entry goes by curing what it
 # holds, never by loosening the test)
-UNLISTED_MOST = 93            # names a guard found that are not on the list and wait for the owner (terms.json "unlisted")
-QUALIFIERS_MOST = 44          # what may qualify a result after a listed name (terms.json "qualifiers")
+UNLISTED = 92                 # names a guard found that are not on the list and wait for the owner (terms.json "unlisted")
+QUALIFIER_PAIRS = 64          # (what qualifies a result, the name it follows) the program makes (terms.json "qualifiers")
 
 
 def test_a_qualified_result_passes_only_with_a_qualifier_on_the_list():
     """"Gain matching, largest" passes on the name it qualifies with a listed qualifier; "Gain matching, unicorn" does
     not pass on its base name alone (the hole 0.24.0 left)."""
-    terms = {"kinds": ["result"], "exceptions": [], "qualifiers": [{"tail": ", largest", "reason": "r"}, {"tail": " at #", "reason": "r"}], "terms": [
-        {"name": "Gain matching", "kind": "result", "hint": "h", "basis": "b", "was": [], "status": "decided", "built": True}]}
+    terms = {"kinds": ["result"], "exceptions": [], "qualifiers": [{"tail": ", largest", "bases": ["Gain matching"], "reason": "r"},
+                                                                    {"tail": " at # kHz", "bases": ["Gain matching"], "reason": "r"}], "terms": [
+        {"name": "Gain matching", "kind": "result", "hint": "h", "basis": "b", "was": [], "status": "decided", "built": True},
+        {"name": "Polarity", "kind": "result", "hint": "h", "basis": "b", "was": [], "status": "decided", "built": True}]}
     ok = TC.findings_new([("result", "Gain matching, largest", "p"), ("result", "Gain matching at 20 kHz", "p")], terms=terms)
     assert not ok, ok
     bad = TC.findings_new([("result", "Gain matching, unicorn", "p fr")], terms=terms)
     assert len(bad) == 1 and "'Gain matching, unicorn' qualifies 'Gain matching' by ', unicorn'" in bad[0], bad
+    # (a tail is held with the names it follows, and a figure keeps its unit: neither passes another)
+    bad = TC.findings_new([("result", "Polarity, largest", "p"), ("result", "Gain matching at 99999 Ω", "p")], terms=terms)
+    assert len(bad) == 2, bad
     # (and the list's own qualifiers hold every result a kept run gives: the test above it passes on them)
     assert TC.qualifiers() and all(q.get("reason") for q in TM.load()["qualifiers"])
 
@@ -436,12 +443,29 @@ def test_every_row_a_converter_s_record_gives_is_on_the_list_or_held_with_its_re
     assert len(bad) == 3 and not any("'DUT mode'" in b for b in bad), bad
 
 
-def test_the_names_held_unlisted_and_the_qualifiers_only_become_fewer_and_each_says_why():
+def test_the_names_held_unlisted_and_the_qualifiers_are_each_used_where_they_say_and_each_says_why():
+    """The list's unlisted and qualifiers hold what the program makes, exactly: their counts are the program's (an
+    entry goes when its name is decided, never by loosening), each says why and where, an entry or a pair the kept
+    runs' presentations and a converter's record should use and no name uses fails (the window's own are held by the
+    words guard's test, per kind of project), a name is held only where it was found, and a held name is still found
+    by the retired check."""
     terms = TM.load()
     held, quals = terms.get("unlisted") or [], terms.get("qualifiers") or []
-    assert len(held) <= UNLISTED_MOST and len(quals) <= QUALIFIERS_MOST, (len(held), len(quals))
-    assert all(u.get("kind") and u.get("name") and u.get("reason") for u in held), [u for u in held if not u.get("reason")]
-    assert all(q.get("tail") is not None and q.get("reason") for q in quals)
+    assert len(held) == UNLISTED and sum(len(q.get("bases") or []) for q in quals) == QUALIFIER_PAIRS, (len(held), sum(len(q.get("bases") or []) for q in quals))
+    assert all(u.get("kind") and u.get("name") and u.get("reason") and u.get("where") for u in held), [u["name"] for u in held if not u.get("where")]
+    assert all(q.get("tail") is not None and q.get("reason") and q.get("bases") and q.get("where") for q in quals)
+    found = [(k, n, "app/dacviews.py") for k, n, _ in TC.collect_record_rows()] + \
+            [(k, n, "presented/" + w.split("presentation of ")[1].split(",")[0]) for k, n, w in TC.collect_presented()]
+    places, pairs = TC.holdings_used(found)
+    want = {(u["kind"], TC.shape(u["name"]) if u["kind"] in TC.SHAPED else TM.norm(u["name"]), w) for u in held for w in u["where"] if w.startswith("app/")}
+    assert not want - places, sorted(want - places)
+    wantq = {(q["tail"], TM.norm(b)) for q in quals for b in q["bases"] if "presented" in (q["where"].get(b) or [])}
+    assert not wantq - pairs, sorted(wantq - pairs)
+    # (held where found only: the same name elsewhere is not; and a held name that is a retired one is still found)
+    rec = next(u for u in held if u["kind"] == "record")
+    assert TC.findings_new([("record", rec["name"], "app/elsewhere.py")]) and not TC.findings_new([("record", rec["name"], "app/dacviews.py")])
+    t2 = dict(terms, unlisted=held + [{"kind": "record", "name": "The DAC's input word length", "where": ["app/dacviews.py"], "reason": "planted"}])
+    assert TC.findings_retired([("record", "The DAC's input word length", "app/dacviews.py")], [], terms=t2)
     # (a name held is not on the list: once the owner decides it and it is added, it leaves the held ones)
     listed = {(e["kind"], TM.norm(e["name"])) for e in terms["terms"]}
     assert not [u["name"] for u in held if (u["kind"], TM.norm(u["name"])) in listed]

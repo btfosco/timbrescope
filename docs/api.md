@@ -537,7 +537,7 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   and "Harmonics, corrected for the response" (titled "… normalised to the response" before); since 0.25.0, "THD,
   response-corrected" and "Harmonics, response-corrected".
 - `PATCH /api/v1/settings` `{group: {key: value, ...}, ...}`: change any number at once. The whole patch is checked
-  first (types, ranges, the ceiling, From below To, frequencies below the Nyquist limit) and applies all or nothing.
+  first (types, ranges, the ceiling, Start frequency below Stop frequency, frequencies below the Nyquist limit) and applies all or nothing.
   Returns `{settings, changes, liveStopped, stamps}`; a bad value gives `400 invalid_setting` with `group` and `key`.
   Since 0.23.0 the setting the window calls "Acquisition length" (the stretch of recording analysed for one reading of a
   DAC run; "Each reading lasts" before) is `dac.acquisitionS`; it was `dac.readS`. What keeps working with the old key:
@@ -757,11 +757,20 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   single-level run's section "The record" gives them (Rate the DAC shows, Format the DAC shows, Volume as set, Rated
   full-scale output, What the DAC shows and how it is set, and DUT filter, DUT mode and DUT firmware where the record
   holds them), `typed` the places of the rows of a person's words; its CSV has those rows. An earlier run's record
-  gives what it kept: no row of a field it never held. The report's record of the setup of a converter run gives
+  gives what it kept: no row of a field it never held. On every converter page the record's answer rows follow one
+  rule: a row for an answer the run kept, "— (not given)" for one kept empty, the format's `Not asked` as "Not asked"
+  (it read "— (not given)"), and no row for an answer the run never kept. The record's row of the DAC's input word
+  length is named `DUT input word length` (it still had the setting's name of before 0.24.0); a
+  limit kept under the earlier name reads the same row. A person's typed answer reaches the CSV as typed (a minus
+  sign it holds is no longer written as a hyphen). The list of names a program can read (`GET /ui/terms.json`) has
+  three more parts: `retiredPhrases`, `qualifiers` (each with the names it may follow and where) and `unlisted` (each
+  with where it is found and why it is held). The report's record of the setup of a converter run gives
   Computer earthing and DUT filter, DUT mode and DUT firmware (as typed) where the run's settings hold them. What a
-  new run stores is what 0.28.0 stored, but for one sentence of a converter sweep's plan notes, which names the
-  settings by today's names: "… the page's Start frequency and Stop frequency (… to …) do not narrow it." (where it named the two settings by
-  their one-word names of before 0.23.0). Every other key and id is as in 0.28.0, and some strings of prose differ (results,
+  new run stores is what 0.28.0 stored, but for two sentences that name settings by today's names: a converter
+  sweep's plan note "… the page's Start frequency and Stop frequency (… to …) do not narrow it." (where it named the
+  two settings by their one-word names of before 0.23.0), and the refusal a step of a sequence keeps where this
+  computer's player cannot play the files, "Choose Manual under Playback mode …" (where it named the choice and the
+  setting by their names of before 0.23.0). Every other key and id is as in 0.28.0, and some strings of prose differ (results,
   acquisitions and samples where 0.28.0 said readings).
   Settings may be changed while a job runs: each measurement takes the settings as they stand when it starts. While a
   sequence runs, though, what its run was checked against before anything played stays as it stood: the Project page's

@@ -1040,6 +1040,19 @@ def names_findings(got: list) -> list:
     bad = TC.findings_new(found)
     bad += [x for x in TC.findings_retired(found, []) if x.startswith(("setting", "column", "panel", "choice", "menu", "result", "check", "view", "graph"))]
     bad += TC.graph_faults([], found)
+    # (and what the list holds for this kind of project is used here: an unlisted place, a qualifier's pair; one this
+    # kind's states never show fails, so the list holds only what the program makes, since 0.29.0)
+    from app import terms as TM
+    kinds = {g["kind"] for g in got}
+    places, pairs = TC.holdings_used(found)
+    for u in TM.load().get("unlisted") or []:
+        for w in u.get("where") or []:
+            if w.split("/")[0] in kinds and (u["kind"], TC.shape(u["name"]) if u["kind"] in TC.SHAPED else TM.norm(u["name"]), w) not in places:
+                bad.append(f"unlisted {u['kind']} {u['name']!r} is held at {w}, where no state of this project shows it")
+    for q in TM.load().get("qualifiers") or []:
+        for b in q.get("bases") or []:
+            if kinds & set((q.get("where") or {}).get(b) or []) and (q["tail"], TM.norm(b)) not in pairs:
+                bad.append(f"qualifier {q['tail']!r} after {b!r} is held for {sorted(kinds)}, where no state of this project shows it")
     return sorted(set(bad))
 
 

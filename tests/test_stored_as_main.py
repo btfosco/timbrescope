@@ -32,7 +32,8 @@ outcome "noted" (or "confirmed"), where 0.26.0 kept "warn".)
 "results" where the CSV said "readings" (a note said of several, "Applies to several results"), Spot frequencies for
 Read at in a note, and a converter sweep's rows of the DAC's answers in its section The record. A new converter sweep
 stores one sentence by today's names in its plan notes: "… the page's Start frequency and Stop frequency (… to …) do
-not narrow it.", which no kept run holds.)"""
+not narrow it.", and a sequence's step this computer's player could not play keeps its refusal by today's names,
+"Choose Manual under Playback mode …"; no kept run holds either.)"""
 from __future__ import annotations
 
 import json

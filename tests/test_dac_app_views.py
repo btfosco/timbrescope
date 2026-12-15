@@ -912,7 +912,7 @@ def test_the_record_rows_print_the_conditions_and_the_input_word_length(analysed
     from dac.meas import aes17 as A17
     gres, _ = analysed
     got = _record_of(V.readings_rows(gres))
-    assert got["The DAC's input word length"] == f"— ({V.INPUT_BITS_UNKNOWN})"
+    assert got["DUT input word length"] == f"— ({V.INPUT_BITS_UNKNOWN})"
     assert got["Emphasis"] == "No emphasis control"          # the analysis tests' settings state the conditions
     assert got["Room temperature"] == "23 °C"
     assert got["Warm-up"] == "5 min, as stated, not timed"
@@ -923,9 +923,9 @@ def test_the_record_rows_print_the_conditions_and_the_input_word_length(analysed
     def rows(**rec):
         g = dict(gres, dac=dict(gres["dac"], record=dict(gres["dac"]["record"], **rec)))
         return _record_of(V.readings_rows(g))
-    assert rows(inputBits=16)["The DAC's input word length"] == "16 bits (as stated)"
-    assert rows(bitsInUse=20)["The DAC's input word length"] == "20 bits (as the 6.7.3 toggle found it)"
-    assert rows(inputBits=16, bitsInUse=20)["The DAC's input word length"] == \
+    assert rows(inputBits=16)["DUT input word length"] == "16 bits (as stated)"
+    assert rows(bitsInUse=20)["DUT input word length"] == "20 bits (as the 6.7.3 toggle found it)"
+    assert rows(inputBits=16, bitsInUse=20)["DUT input word length"] == \
         "16 bits (as stated); the 6.7.3 toggle found 20 bits"
     r = rows(emphasis="Not stated", temperatureC=None)
     assert r["Emphasis"] == "not stated"

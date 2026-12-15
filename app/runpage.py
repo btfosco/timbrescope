@@ -35,6 +35,7 @@ from dac import names as NM
 NO_FIGURE = "Measured, no figure"                 # (present.js NO_FIGURE)
 CARDS = 8                                         # the cards a page shows at most (present.js CARDS)
 ONCE_SAID = "A figure across both columns is one figure, not one for each channel."
+SHARED_HEAD = "Applies to several readings"           # what is said once of many readings: the report's head, the CSV's `table` (present.js)
 STAND_MARK = {"verified": "✓", "measured": "", "between": "↔", "a bound": "<", "below the noise": "<",
               "limited by the analyzer": "◐", "limited by the test signal": "◐", "limited by the window": "◐",
               "not judged": "○", "withheld": "✗", "clipped": "✗", "not measured": "–"}
@@ -51,7 +52,9 @@ def table(title: str, head: List[str], rows: List[List[str]], numeric: Optional[
 
 
 def _s(x: Any) -> str:
-    return "" if x is None else str(x)
+    # (a person's typed words keep their mark, app.terms.Typed, through to the CSV's writer, which leaves them as typed)
+    from . import terms as _TM
+    return "" if x is None else x if _TM.is_typed(x) else str(x)
 
 
 def span(t: Any, n: int, once: bool = False) -> Dict[str, Any]:
@@ -450,14 +453,19 @@ class Page:
             if rest is not None:
                 out.append(rest)
         if self.p.get("source") == "dac" and self.p.get("record"):
-            shared = [f"{self.w.shown(x.get('text'))} ({x.get('count')} results)" for x in self.p.get("recordShared") or []]
+            shared = self.shared_lines()
             recs = self.record_tables(self.p.get("record") or [], self.p.get("recordShared") or [])
-            title = "The other results, procedure by procedure" if self.tabled else "All results, procedure by procedure"
+            title = "The other readings, procedure by procedure" if self.tabled else "All results, procedure by procedure"
             if recs:
-                recs[0]["before"] = (["Applies to several results:"] + shared if shared else []) + recs[0]["before"]
+                recs[0]["before"] = ([SHARED_HEAD + ":"] + shared if shared else []) + recs[0]["before"]
                 recs[0]["group"] = title
             out += [dict(t, full=True) for t in recs]
         return out
+
+    def shared_lines(self) -> List[str]:
+        """What is said once of many readings (the presentation's recordShared), a line each with its count, as the
+        report prints it above the record and the CSV gives it, a row each (its `table` SHARED_HEAD)."""
+        return [f"{self.w.shown(x.get('text'))} ({x.get('count')} readings)" for x in self.p.get("recordShared") or []]
 
     def readings_count(self) -> int:
         """How many readings the run's full record holds, as the window's All results counts them: a DAC run's

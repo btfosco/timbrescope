@@ -780,7 +780,8 @@ def _record_rows(res: Optional[dict], levels: _Levels) -> List[List[str]]:
         if used is not None and used > 0:
             bits.append(f"{_figure(used, 'bits')} ({INPUT_BITS_TOGGLE})" if not bits
                         else f"the 6.7.3 toggle found {_figure(used, 'bits')}")
-        row("The DAC's input word length", "; ".join(bits) or None, INPUT_BITS_UNKNOWN)
+        # (named as the list names the setting, DUT input word length, since 0.29.0: 0.24.0's decision, missed here)
+        row("DUT input word length", "; ".join(bits) or None, INPUT_BITS_UNKNOWN)
 
     # dither and its seed [design 11.1, 5.2]: the setting, then each part whose own differs
     parts = _parts(res)
@@ -1066,11 +1067,15 @@ def _record_rows(res: Optional[dict], levels: _Levels) -> List[List[str]]:
     for key, name, unit in (("shownRate", "Rate the DAC shows", ""), ("shownFormat", "Format the DAC shows", ""),
                             ("volume", "Volume as set", ""), ("fullScaleV", "Rated full-scale output", "V"),
                             ("shows", "What the DAC shows and how it is set", "")):
+        # (one rule for every answer, since 0.29.0: a row for an answer the run kept, "— (not given)" for one kept
+        # empty, the format's "Not asked" as that; an answer the run never kept has no row)
+        if key not in answers and key not in rec:
+            continue
         v = _first(answers.get(key), rec.get(key))
         if key == "fullScaleV" and _finite(v) == 0:
             v = None                                   # [design 12.2]: optional, 0 means not given
         if key == "shownFormat" and v == "Not asked":
-            v = None
+            v = TM.choice_label("dac", "shownFormat", "Not asked")
         # (a person's typed words, as typed: never read as a sample format or a figure)
         row(name, _typed(v) if key in ("shownRate", "volume", "shows") else _plain_value(v, unit), "not given")
     # (0.25.0: the filter, mode and firmware the DAC shows, in three fields; a record of an earlier version has the one above)

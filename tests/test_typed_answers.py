@@ -36,7 +36,9 @@ from test_window_js import window_js  # noqa: E402
 
 HERE = Path(__file__).resolve().parent / "fixtures" / "present"
 ANSWERS = ["Delay 0 ns to 5 ms", "from part A", "int24", "cannot tell", "Mode: NOS; DSP: Off", "— slow", "key: NOS",
-           "Trim 3 dBV", "1.2", "Sharp", "not given", "failed: De-emphasis", ""]
+           "Trim 3 dBV", "1.2", "Sharp", "not given", "failed: De-emphasis", "",
+           # (0.29.0: a minus sign typed, kept as typed through to the CSV; no digit or bracket to be set aside by)
+           "A−B", "Slow − sharp"]
 NOT_GIVEN = "— (not given)"
 
 
@@ -125,7 +127,7 @@ BROWSER_READ = r"""(async function () {
   var b = document.querySelector('[data-act="present-detail"][data-fig="*"]');
   if (b && b.getAttribute('aria-expanded') !== 'true') b.click();
   for (var i = 0; i < 100 && !document.querySelector('#tiles section.detail[aria-label="All results"] table.rec'); i++) await sleep(100);
-  if (window.__settle) await window.__settle(20000, 200);
+  if (window.__settle) await window.__settle(0, 200);
   var sec = document.querySelector('#tiles section.detail[aria-label="All results"]');
   var rows = sec ? Array.prototype.map.call(sec.querySelectorAll('table.rec tr'), function (tr) {
     var th = tr.querySelector('th[scope="row"]'), td = tr.querySelector('td');

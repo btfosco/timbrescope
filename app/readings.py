@@ -1490,6 +1490,7 @@ def every_rows(view: dict) -> List[List[str]]:
     own; a crosstalk reading of a DAC by the channel that heard it, as the line above the table says)."""
     rows: List[List[str]] = []
     dac = (getattr(view.get("page"), "p", None) or {}).get("source") == "dac"
+    shared_done = False
     for t in view.get("everyAll") or view.get("every") or []:
         head = t.get("head") or []
         if t.get("kind") == "figures":
@@ -1512,9 +1513,13 @@ def every_rows(view: dict) -> List[List[str]]:
                 name = cells[0] + ((" (L: R→L, R: L→R)" if dac else " (L: L→R, R: R→L)") if way else "")
                 rows.append([name, vals[0], vals[1], how, t.get("title") or ""])
         elif t.get("kind") == "record":
-            for x in t.get("before") or []:
-                if x.endswith("results)"):
-                    rows.append([x, "", "", "", "Applies to several results"])
+            # (what is said once of many readings: a row each, at the first of the record's tables, from the page's
+            # own list of them, never by recognising a sentence)
+            pg0 = view.get("page")
+            if not shared_done and pg0 is not None and hasattr(pg0, "shared_lines"):
+                shared_done = True
+                from .runpage import SHARED_HEAD
+                rows += [[x, "", "", "", SHARED_HEAD] for x in pg0.shared_lines()]
             ways = len(head) > 1 and head[1].startswith("L→R")
             title = t.get("title") or ""
             for r in t["rows"]:

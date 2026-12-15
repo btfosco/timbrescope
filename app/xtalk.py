@@ -143,7 +143,7 @@ def acquire_sweep(ctx: E.Ctx) -> E.Raw:
     fs, n = qa.sample_rate, int(g["len"])
     f1, f2 = float(g["start"]), min(float(g["stop"]), fs * 0.49)
     if not f1 < f2:
-        raise E.MeasureError("From must be below To")
+        raise E.MeasureError("Start frequency must be below Stop frequency")
     lv = _levels(ctx)
     # each output's sweep at its own level; the bands are read against L→R's (stim), and R→L's recording, played at its
     # own level, carries the difference itself, so the readings stay against what each output played
