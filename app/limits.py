@@ -174,6 +174,18 @@ def row_addresses(rows: List[list]) -> List[Optional[dict]]:
     return out
 
 
+def offered_places(m: str, results: dict, shown: Optional[List[list]] = None) -> List[Optional[dict]]:
+    """The places a limit can be put on, as the grading finds rows (one function for both, 0.31.0): row_addresses of the
+    rows grading reads (readings_rows_raw, never with the page's display settings), a place beyond the name (under,
+    nth) only where the row holds a raw value (a placed rule judges that value, never a rounded figure). `shown`: the
+    rows as the window shows them (with its units and external gain): a place for each, None for a row grading never
+    finds ("RMS level · in V") or one with no raw value behind it."""
+    rows, _raw, raw_rows, _least = RD.readings_rows_raw(m, results)
+    good = [a for i, a in enumerate(row_addresses(rows))
+            if a and (not placed(a) or any((i, c) in raw_rows for c in "LR"))]
+    return [a if a in good else None for a in row_addresses(shown if shown is not None else rows)]
+
+
 def placed(rule: dict) -> bool:
     """Whether a rule names its row by more than its name (under, nth: since 0.31.0)."""
     return bool(rule.get("under")) or rule.get("nth") is not None
@@ -546,6 +558,8 @@ def grade_rules(m: str, results: dict, rules: List[dict]) -> List[dict]:
                 continue
             v, unit, _ = _parse(row[k])
             rawv = raw_rows.get((at, c)) if at is not None else raw.get((name, c))
+            if at is not None and rawv is None:
+                continue                        # (a placed rule judges the raw value alone: none behind this cell, not read)
             if rawv is not None:
                 v = rawv                        # the value itself, not its printed rounding
             cell = str(row[k]).strip()

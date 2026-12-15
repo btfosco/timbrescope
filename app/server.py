@@ -707,12 +707,12 @@ class Handler(BaseHTTPRequestHandler):
         res = self.ctl.results(m, wait=self.query.get("wait") != "0")
         # (the rows said with the external gain the page draws this run with: one truth, extGainShown)
         g = dict(self.ctl.settings.get(m) or {}, **({"extGain": res["extGainShown"]} if res.get("extGainShown") is not None else {}))
-        from .limits import row_addresses
+        from .limits import offered_places
         rows = readings_rows(m, res["results"], g) if res["results"] else []
         # (where a limit rule finds each row: its name, and the rows it sits under or which of a repeated name it is)
         self._json(200, {"measurement": m, "runId": res["runId"], "summary": (res["results"] or {}).get("summary"),
                          "verdict": res["verdict"], "checks": (res["results"] or {}).get("checks", []), "rows": rows,
-                         "places": row_addresses(rows)})
+                         "places": offered_places(m, res["results"], rows) if res["results"] else []})
 
     @route("GET", r"/api/v1/compare/" + M_RE, "Runs of one measurement side by side (?wait=0: 409 still_reading or held_for_measurement at once while a run's recording is read): every reading, a column per run, and their difference (?runs=r0001,r0002; left out: the runs laid over the graph and the run on show; ?analysis=now|measured: each run analysed as the page is set now, the default, or as it was made; ?format=csv: the same table, its names and cells in the page's words as the window's table says them, a minus sign the hyphen-minus and no cell beginning with a plus sign).")
     def get_compare(self, m):

@@ -179,3 +179,35 @@ def test_over_http_an_edit_that_can_t_be_saved_is_not_made(served, monkeypatch):
         assert e.value.status == 500 and e.value.code == "not_saved"
     assert ctl.more_limits() == {"rules": [r0], "curves": {}} and ctl.session.data["settings"].get("moreLimits") == {"rules": [r0], "curves": {}}
     assert dict(ctl._stamps) == stamps
+
+
+def test_over_http_the_places_offered_are_the_rows_grading_finds_with_a_raw_value(served):
+    """(review F4) the readings route gave places from rows made with the page's display settings, so with Units V the
+    editor offered "RMS level · in V", which grading never finds (not read for ever); and a place on a row with no raw
+    value behind it (Maximum output's burst "re rated output") judged its rounded figure. One function gives both."""
+    import gzip, json
+    from pathlib import Path
+    from app import engine as E
+    c, ctl = served
+    ctl.patch_settings({"analyzer": {"settle": 0.1}, "session": {"dut": "none"}, "thd": {"fft": 16384, "xtalk": "Off", "units": "V"},
+                        "limits": {"on": True}})
+    ctl.connect()
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the test")
+    assert ctl.wait_job(ctl.run("thd")["id"], 120)["state"] == "done"
+    rd = c.readings("thd")
+    shown = {r[0]: p for r, p in zip(rd["rows"], rd["places"])}
+    sub = [k for k in shown if k.startswith("  in V")]
+    assert sub and all(shown[k] is None for k in sub), {k: shown[k] for k in sub}
+    assert shown["  sample peak"] == {"reading": "sample peak", "under": ["Peak, true (between samples)"]}
+    r = json.load(gzip.open(Path(__file__).parent / "fixtures" / "present" / "analog2_an_maxout_burst.json.gz", "rt"))
+    rid = ctl.session.add_run("maxout", r["settings"], E.Raw("maxout", 48000, {}), r["results"], r.get("verdict"))["id"]
+    ctl.open_run(rid)
+    rd = c.readings("maxout")
+    places = dict(zip(range(len(rd["rows"])), rd["places"]))
+    rated = [i for i, row in enumerate(rd["rows"]) if row[0] == "  re rated output"]
+    assert len(rated) == 2 and places[rated[0]] == {"reading": "re rated output", "under": ["Gain there"]}
+    assert places[rated[1]] is None                    # (the burst's: no raw value behind it, so no place to judge)
+    # a rule put on it all the same, by a program, is not read: never judged on its two-decimal text
+    c.set_limit_rules([{"meas": "maxout", "reading": "re rated output", "under": ["Dynamic headroom"], "min": -1.0}])
+    v = c.results("maxout")["verdict"]
+    assert v is None or all(x["state"] == "not read" for x in v.get("more") or [])
