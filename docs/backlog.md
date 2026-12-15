@@ -291,22 +291,28 @@ and feedback are queued in issue #6.
           a reading", the qualifier ", reading 1" ("THD+N, reading 1"), a check evidence column "Reading", the
           screen reader's name "Reading" of the rule editor's select under the column Result, the detail row "Read
           at"
-    - [ ] 93 names the closed holes found, held on the list's `unlisted` with where and why (39 graph titles as
-          drawn, 8 column heads, 44 rows of a converter's record, "Hann window", an earlier run's "thdn"), among
-          them the record row "The DAC's input word length", which still shows the retired name of DUT input word
-          length
+    - [ ] 92 names the closed holes found, held on the list's `unlisted` only where they are found, with why (39
+          graph titles as drawn, 8 column heads, 43 rows of a converter's record, "Hann window", an earlier run's
+          "thdn": an old tile drawn from a channel's key, which the window's tile code does not name from the
+          registry)
     - [ ] the report's picture titles (app/plots.py) are captions and are not held to the list; some kept runs'
           views title themselves by a view's id ("Imd", "Mtdist", "Spectrum-log", "Spectrum-near") or a part's code
           and a section number ("t1 L: resampling (8.2)")
-    - [ ] retired names left in 17 places the guard holds (`knownRetired`): the warnings a run stores ("Set Mains
-          to", engine and IMD; "an outside source"; "Signal to noise: the generator off"; a converter's "capture
-          rate" in two notes; Thiele-Small's "No Length is long enough"): changing them changes what a new run
-          stores, left for a build that does; and false finds, the analyzer named where the guard reads the retired
-          label "The analyzer" (three in the window, the API's route list and its reference), and two in docs/api.md
+    - [ ] retired names left in 10 files the guard holds exactly (`knownRetired`, 17 places): the warnings a run
+          stores ("Set Mains to", engine and IMD; "an outside source"; "Signal to noise: the generator off"; a
+          converter's "capture rate" in two notes; Thiele-Small's "No Length is long enough"): changing them changes
+          what a new run stores; and false finds, the analyzer named where the guard reads the retired label "The
+          analyzer" (three in the window, the API's route list and its reference). Not found by the guard at all: a
+          run's stored warning "Calibration is on but none is stored …" (Path calibration), which dac/names.py
+          recognises by those words
     - [ ] "reading" in docs/api.md's prose (about 490 places, many the key `readings` or the API's readings
           command): not gone through; nor the Python messages a run stores
-    - [ ] the converter's hints say less where the count would need the program's own rule twice (a DAC sweep's
-          tones, DAC data logging's samples): a figure from the program, given once to the window, is not built
+    - [ ] a converter run's hints say what is true for every choice and give no count (a DAC sweep's tones, DAC data
+          logging's logged samples and their spacing, a duration the plan would refuse): one function in Python
+          giving the window the DAC plan, by the state the window has for the next run's line, is not built
+    - [ ] the self-test's part `start` (and `files`, `progress` since) could not run after its first run: its hidden
+          window's page never draws (no render in its first heartbeat), on 0.28.0's source as on this one; its first
+          run passed every step but the one fixed then ("limits on readings")
   - Left from 0.28.0 (the screen-reader pass), for the owner to try in the app's own window with VoiceOver:
     - [ ] how each name, description and announcement is actually spoken, and that nothing is said twice
     - [ ] that the app's web view keeps what Chrome keeps: the panels', cards' and graph's headings read as headings
