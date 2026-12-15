@@ -847,7 +847,11 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   digital source (`{}` otherwise): what the next converter run of each will play, worked out by the planner itself,
   `{points, parts}` (a sweep's tones and the parts it plays), `{samples, spacingS, parts}` (Data logging's logged samples
   and their spacing) or `{refused}` (the words Run would refuse it with), and `PATCH /settings`' answer has `dacPlan`, the
-  same for the settings it answers with (`{}` on an analogue source); a new run's record keeps the flags past the first six as `flagsMore` (a
+  same for the settings it answers with (`{}` on an analogue source), as have Undo's, Redo's, Defaults' and Revert's; a
+  converter sweep (`tvf`, `tvl` from a DAC) makes one pass: a list of levels or frequencies (`nest`) the analogue sweep
+  left in the settings is not played (it played the whole run once per entry); only `PATCH /settings` answers a reconnect
+  that fails after the change is saved with the change made and the error in `analyzer.error`, every other change of the
+  analyzer's rate (a DAC run's own among them) stops on it; a new run's record keeps the flags past the first six as `flagsMore` (a
   run with more than six), and where one of its six becomes quiet the next takes its place in Run history and the
   report (a run kept before 0.31.0 has none: it shows one fewer, as it did); `PATCH /settings` writes the change into
   the project file before it is made, and one the file can't take is 500 `not_saved` with nothing of it made (it was
@@ -4889,7 +4893,8 @@ Each measurement has one limit of its own (`settings.limits`). A project can hol
   "|Z| at 1 kHz"); a Noise & hum rule naming the bare "SNR" (kept from before that row was named with its reference,
   "SNR re 6 dBV") grades the row "SNR re …" whatever its reference, never the one re rated output (a rule kept under a row's name before 0.24.0, "SNR against 6 dBV", "Channel match, R−L", reads the same row by its name today); `channel` `LR` (default), `L` or `R`; `min` and `max` in the reading's own unit, either or both;
   `margin`: a reading that passes by less than this is marginal. 400 `bad_limit` says what is wrong. Since 0.31.0 a
-  rule (here, in `PATCH`, in a preset, a setup or a sequence alike) may hold two more members, to name its row more
+  rule (here, in `PATCH`, and in a setup or template's `moreLimits` alike; a preset keeps a measurement's own limit
+  alone, and a sequence's step its own `limit`, never rules) may hold two more members, to name its row more
   exactly than its name does: `under`, the names of the rows a
   sub-row sits under, outermost first (the sub-row's own name without the spaces it is indented by: `{reading: "sample
   peak", under: ["Peak, true (between samples)"]}`), and `nth`, which of the rows of its name under the same rows it is,

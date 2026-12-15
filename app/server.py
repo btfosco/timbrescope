@@ -389,7 +389,7 @@ class Handler(BaseHTTPRequestHandler):
     def get_settings(self):
         self._json(200, self.ctl.get_settings())
 
-    @route("PATCH", r"/api/v1/settings", "Change settings: {group: {key: value}}. Returns settings and changes.")
+    @route("PATCH", r"/api/v1/settings", "Change settings: {group: {key: value}}. Returns settings and changes, and dacPlan (the converter run's plan for those settings).")
     def patch_settings(self):
         self._json(200, self.ctl.patch_settings(self._body(), person=True))
 
@@ -514,7 +514,7 @@ class Handler(BaseHTTPRequestHandler):
     def get_limits(self):
         self._json(200, self.ctl.more_limits())
 
-    @route("PUT", r"/api/v1/limits/rules", "Replace the limits on readings: {rules: [{meas, reading, channel?, min?, max?, margin?}]}.")
+    @route("PUT", r"/api/v1/limits/rules", "Replace the limits on readings: {rules: [{meas, reading, under?, nth?, channel?, min?, max?, margin?}]}.")
     def put_limit_rules(self):
         self._json(200, self.ctl.set_limit_rules(self._body().get("rules")))
 
@@ -574,7 +574,7 @@ class Handler(BaseHTTPRequestHandler):
     def get_audio_devices(self):
         self._json(200, self.ctl.audio_devices())
 
-    @route("GET", r"/api/v1/dac", "The DAC as set up: {source, route, devices, device, open, readback, soleUse, computerPlays (how this computer plays test files: device, system, failed with audioWords, or simulated), checks: the last DAC check's path checks [{name, word, detail, figures}], checkedAt, runId, l1Dbfs, l2V, l1Why, l2Why (why L1 or L2 has no figure, as the check recorded it), gainDbVfs, ppm, driftPpmPerS, dsdOffsetDb, restorePending, silent, sentence, plan (what the next converter sweep, crosstalk sweep and Data logging will play: {points}, {samples, spacingS} or {refused})}; checkedWords when the device and format in force have no DAC check.")
+    @route("GET", r"/api/v1/dac", "The DAC as set up: {source, route, devices, device, open, readback, soleUse, computerPlays (how this computer plays test files: device, system, failed with audioWords, or simulated), checks: the last DAC check's path checks [{name, word, detail, figures}], checkedAt, runId, l1Dbfs, l2V, l1Why, l2Why (why L1 or L2 has no figure, as the check recorded it), gainDbVfs, ppm, driftPpmPerS, dsdOffsetDb, restorePending, silent, sentence, plan (what the next converter sweep, crosstalk sweep and Data logging will play: {points, parts}, {samples, spacingS, parts} or {refused})}; checkedWords when the device and format in force have no DAC check.")
     def get_dac(self):
         self._json(200, self.ctl.dac_info())
 
@@ -703,7 +703,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, self.ctl.spectrum_zoom(m, fmin, fmax, q.get("run") or None, q.get("stimulus") or None,
                                                    q.get("analysis") or None))
 
-    @route("GET", r"/api/v1/results/" + M_RE + r"/readings", "The run on show's readings as rows of [reading, L, R] text, as the report prints them (?wait=0: at once, as GET /results?wait=0).")
+    @route("GET", r"/api/v1/results/" + M_RE + r"/readings", "The run on show's readings as rows of [reading, L, R] text, as the report prints them, and places: where a limit rule finds each row ({reading, under?, nth?}, or null) (?wait=0: at once, as GET /results?wait=0).")
     def get_results_readings(self, m):
         from .readings import readings_rows
         res = self.ctl.results(m, wait=self.query.get("wait") != "0")
