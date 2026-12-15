@@ -28,9 +28,10 @@ lose their lines of it where it is so ("K2 two ranges (t0) not shown: …"; a ru
 takes their place), and their nine CSV hashes move by its words in the checks and evidence rows alone (noted, "nothing
 above the noise", its why); no number moves. A new converter run keeps that check's line in its checks as "ok",
 outcome "noted" (or "confirmed"), where 0.26.0 kept "warn".)
-(Changed on purpose in 0.29.0, the prose and guard pass: 81 CSV hashes move by words alone, no flag and no number:
-"results" where the CSV said "readings" (a note said of several, "Applies to several results"), Spot frequencies for
-Read at in a note, and a converter sweep's rows of the DAC's answers in its section The record. A new converter sweep
+(Changed on purpose in 0.29.0, the prose and guard pass: 91 CSV hashes move by words alone, no flag and no number:
+"results" or "samples" where a check's reason said "readings", Spot frequencies for Read at in a note, a converter
+sweep's rows of the DAC's answers in its section The record, the record's row "DUT input word length" (was "The DAC's
+input word length") and a format not asked said "Not asked" (was "— (not given)"); the `table` values as in 0.28.0. A new converter sweep
 stores one sentence by today's names in its plan notes: "… the page's Start frequency and Stop frequency (… to …) do
 not narrow it.", and a sequence's step this computer's player could not play keeps its refusal by today's names,
 "Choose Manual under Playback mode …"; no kept run holds either.)"""

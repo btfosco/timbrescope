@@ -15,10 +15,12 @@ bracket in it, so that none is read out as AES17's L1 or L2.) (And in 0.27.0, by
 hashes moved, the five converter runs whose comparison of harmonics on two input ranges found nothing over the noise,
 on each of their eleven pages: that check's members whose kept evidence shows nothing over the noise on either range,
 and their rows, cells and record lines, are noted, "nothing above the noise"; the strict proof against 0.26.0 finds
-every id the same and nothing else moved.) (And in 0.29.0, the prose and guard pass: 249 hashes moved; the strict
-proof against 0.28.0 finds every key, id, name, number and standing the same, six strings of prose changed ("result"
-and "acquisition" where they said "reading", "DUT gain (input-referred)" for "External gain") and one section added: a
-converter sweep's record (tvf, tvl, xtalk) gives "The record", the DAC's answers, as a single-level run's does.)"""
+every id the same and nothing else moved.) (And in 0.29.0, the prose and guard pass: 449 hashes moved; the strict
+proof against 0.28.0 finds every key, id, number and standing the same, six strings of prose changed ("result" and
+"acquisition" where they said "reading", "DUT gain (input-referred)" for "External gain"), one section added (a
+converter sweep's record gives "The record", the DAC's answers, as a single-level run's does), one record row named as
+the list names its setting ("DUT input word length", was "The DAC's input word length") and the format not asked
+said as "Not asked" (was "— (not given)").)"""
 from __future__ import annotations
 
 import json
