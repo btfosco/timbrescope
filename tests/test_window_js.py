@@ -1162,6 +1162,13 @@ def test_white_on_the_filled_buttons_and_the_right_channel_s_text_read_at_4_5_to
         body = css.split(rule)[1].split("}")[0]
         assert "var(--accent)" not in body and "var(--danger)" not in body, rule
     assert "opacity: .75" in (JS / "graph.js").read_text(encoding="utf-8")       # the dimmed harmonic markers, still secondary
+    # (0.29.0) the hint bubble in the theme's own colours, as the toast: its words at 4.5 : 1 on its ground in both
+    # themes, a border and the theme's shadow that tell it from the panel behind it, no colour of its own
+    tip = css.split("#ckTipBox {")[1].split("}")[0]
+    assert "background: var(--panel-2)" in tip and "color: var(--text)" in tip and "border: 1px solid var(--line-strong)" in tip
+    assert "box-shadow: var(--shadow)" in tip and not re.search(r"#[0-9A-Fa-f]{3,6}\b|rgba?\(", tip), tip
+    for theme in (dark, light):
+        assert _contrast(theme["text"], theme["panel-2"]) >= 4.5
 
 
 def test_a_table_wider_than_its_column_scrolls_with_a_cue(app):

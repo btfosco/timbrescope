@@ -977,7 +977,9 @@ td.stream { text-align: left; }
 /* -- the checks' words: a hover line beside a name, a result or a cell (one shared box, also on keyboard focus), the
    (i) beside each check's name, the header of the evidence column, a finding's whole text on demand; what is said of
    many readings once, above every reading ----------------------------------------------------------------------- */
-#ckTipBox { position: fixed; z-index: 60; display: none; max-width: 300px; padding: 5px 9px; border-radius: 7px; background: var(--text); color: var(--panel); font-size: 12px; line-height: 1.35; pointer-events: none; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); }
+/* the hint bubble in the theme's own colours, as the toast and the window's other floating things (0.29.0); its 1 px
+   border taken out of the padding, so the box is the size it was */
+#ckTipBox { position: fixed; z-index: 60; display: none; max-width: 300px; padding: 4px 8px; border-radius: 7px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line-strong); font-size: 12px; line-height: 1.35; pointer-events: none; box-shadow: var(--shadow); }
 #ckTipBox.on { display: block; }
 .ck-name, .ck-tipped { cursor: help; border-radius: 4px; }
 .ck-name { text-decoration: underline dotted var(--line-strong); text-underline-offset: 3px; }
