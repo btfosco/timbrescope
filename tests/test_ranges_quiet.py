@@ -306,3 +306,31 @@ def test_a_seventh_flag_kept_past_the_six_takes_the_place_of_one_that_becomes_qu
             assert [f["text"] for f in c._kept_flags_shown(rid, rec["flags"])] == texts
     finally:
         c.shutdown()
+
+
+def test_a_sequence_step_s_warnings_follow_its_runs_to_the_trash_and_back_and_read_every_run(tmp_path):
+    """(0.27.0 left this) a kept sequence step's warnings were read from its linked run and kept between polls: a run
+    moved to the Trash or restored meanwhile showed the earlier reading until the project was opened again; a step of
+    several runs read only the last. Each is read as it stands now, and every run of a step is read."""
+    from app.controller import Controller
+    from app.store import Store
+    r = fixture("words_wc_thd.json.gz")
+    quiet = [f for f in r["flags"] if " not shown: " in f["text"]]
+    assert len(quiet) == 3
+    c = Controller(Store(tmp_path / "d", config_dir=tmp_path / "c"), demo=True, fake_realtime=False)
+    try:
+        c.new_project("DAC")
+        a = c.session.add_run("thd", r["settings"], E.Raw("thd", 48000, {}), r["results"], r.get("verdict"), {"appVersion": r["appVersion"]})["id"]
+        b = c.session.add_run("thd", r["settings"], E.Raw("thd", 48000, {}), {"checks": []}, None, {"appVersion": r["appVersion"]})["id"]
+        warn = [{"level": f["level"], "text": f["text"]} for f in quiet]
+        c.session.data["recipeRuns"] = [{"id": "q1", "recipe": "x", "name": "X", "state": "done", "steps": [
+            {"name": "One", "meas": "thd", "state": "done", "runId": a, "checks": list(warn)},
+            {"name": "Two", "meas": "thd", "state": "done", "runId": b, "runs": [a, b], "checks": list(warn)}]}]
+        steps = lambda: c.recipe_runs()[-1]["steps"]          # noqa: E731
+        assert steps()[0]["checks"] == [] and steps()[1]["checks"] == []     # quiet in run a, never raised by run b
+        c.delete_run(a)
+        assert steps()[0]["checks"] == warn and steps()[1]["checks"] == warn  # its run in the Trash: as kept
+        c.restore_run(a)
+        assert steps()[0]["checks"] == [] and steps()[1]["checks"] == []
+    finally:
+        c.shutdown()

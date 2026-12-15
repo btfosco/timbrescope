@@ -8388,6 +8388,24 @@ def shown_flags(flags: Optional[List[dict]], results: Optional[dict], more: Opti
     return [f for f in flags + list(more or []) if _T.minus(str((f or {}).get("text") or "")) not in quiet][:max(FLAGS_KEPT, len(flags))]
 
 
+def shown_checks_of_runs(flags: Optional[List[dict]], results: List[Optional[dict]]) -> List[dict]:
+    """A sequence step's kept warnings, where the step made several runs, as shown (0.31.0: the last run alone was read):
+    one is left out where a run's evidence reads it as quiet or confirmed (dac.names.quiet_lines) and no other of the
+    step's runs raised it otherwise (its checks hold the line and its evidence does not read it so). A copy."""
+    from dac import names as _NM
+    from dac import text as _T
+    quiet = [set(_NM.quiet_lines(r)) if isinstance(r, dict) else set() for r in results]
+    held = [{_T.minus(str((c or {}).get("text") or "")) for c in (r.get("checks") or []) if isinstance(c, dict)}
+            if isinstance(r, dict) else set() for r in results]
+    out = []
+    for f in flags or []:
+        t = _T.minus(str((f or {}).get("text") or ""))
+        if any(t in q for q in quiet) and not any(t in h and t not in q for h, q in zip(held, quiet)):
+            continue
+        out.append(f)
+    return out
+
+
 def quiet_flagged(flags: Optional[List[dict]]) -> bool:
     """Whether any of a run's kept flags may be a quiet outcome's (its check's family is one QUIET names): only such a
     run's record is read to show its flags (shown_flags)."""

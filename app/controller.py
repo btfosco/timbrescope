@@ -428,6 +428,14 @@ def _cut_short(results: Optional[dict]) -> bool:
     return isinstance(stopped, str) and stopped.startswith("cancelled")
 
 
+def rid_here(sess: Any, rid: Any) -> bool:
+    """Whether a run's record is among the project's runs now (not in the Trash, not gone)."""
+    try:
+        return (Path(sess.path) / "runs" / f"{rid}.json").exists()
+    except (AttributeError, TypeError, OSError):
+        return False
+
+
 def _graded(m: str, results: dict, limits: dict, more: Any, marginal: bool = True) -> Optional[dict]:
     """A run's verdict against the limits, or None for one a cancel cut short. marginal False: a recipe's step that
     grades pass or fail only."""
@@ -4154,29 +4162,39 @@ class Controller:
         with self.lock:
             return self._recipe_runs_listed(copy.deepcopy(self.session.data.get("recipeRuns") or [])) if self.session else []
 
-    def _kept_flags_shown(self, rid: Any, flags: List[dict]) -> List[dict]:
+    def _kept_flags_shown(self, rid: Any, flags: List[dict], runs: Any = None) -> List[dict]:
         """(the lock held) A run's kept flags (or a sequence step's warnings) as shown (engine.shown_flags), its record
-        read once and the answer remembered for the open project; as kept where the run is not here."""
+        read once and the answer remembered for the open project while the run stays where it is (one moved to the
+        Trash or restored meanwhile is read again: 0.31.0); as kept where the run is not here. `runs`: a sequence
+        step's runs where it has several (engine.shown_checks_of_runs reads every one of them, not the last alone)."""
         sess = self.session
         seen = getattr(sess, "_flags_shown", None)
         if seen is None:
             seen = sess._flags_shown = {}
-        key = (rid, json.dumps(flags, sort_keys=True, default=str))
+        ids = [r for r in runs if isinstance(r, str)] if isinstance(runs, list) and len(runs) > 1 else [rid]
+        here = tuple(rid_here(sess, r) for r in ids)
+        key = (tuple(ids), here, json.dumps(flags, sort_keys=True, default=str))
         if key not in seen:
             try:
-                rec = sess.run_record(rid)
-                # (the flags it kept past the first ones, where these are the record's own: a sequence step's warnings
-                # are its run's checks, not its flags)
-                more = rec.get("flagsMore") if flags == rec.get("flags") else None
-                seen[key] = E.shown_flags(flags, rec.get("results"), more)
+                if not all(here):
+                    raise KeyError(ids)                # (a run not here: as kept)
+                recs = [sess.run_record(r) for r in ids]
+                if len(recs) == 1:
+                    # (the flags it kept past the first ones, where these are the record's own: a sequence step's
+                    # warnings are its run's checks, not its flags)
+                    more = recs[0].get("flagsMore") if flags == recs[0].get("flags") else None
+                    seen[key] = E.shown_flags(flags, recs[0].get("results"), more)
+                else:
+                    seen[key] = E.shown_checks_of_runs(flags, [rec.get("results") for rec in recs])
             except (KeyError, OSError, ValueError, TypeError):
                 seen[key] = list(flags)
         return list(seen[key])
 
     def _recipe_runs_listed(self, entries: Any) -> Any:
         """(the lock held; `entries` a copy) Sequence runs as they are listed: each step's kept warnings ({level, text})
-        without those of a two-ranges check its run's evidence now reads as quiet or confirmed (engine.shown_flags), read
-        from the step's run where it is kept; a step whose run is not kept here keeps its warnings as stored."""
+        without those of a two-ranges check its runs' evidence now reads as quiet or confirmed (engine.shown_flags), read
+        from the step's runs (every one of a step of several) where they are kept; a step whose run is not kept here
+        keeps its warnings as stored."""
         sess = self.session
         if sess is None:
             return entries
@@ -4188,7 +4206,7 @@ class Controller:
             elif isinstance(x, dict):
                 ck, rid = x.get("checks"), x.get("runId")
                 if isinstance(ck, list) and ck and isinstance(rid, str) and E.quiet_flagged(ck):
-                    x["checks"] = self._kept_flags_shown(rid, ck)
+                    x["checks"] = self._kept_flags_shown(rid, ck, x.get("runs"))
                 for v in x.values():
                     if isinstance(v, (list, dict)):
                         walk(v)
