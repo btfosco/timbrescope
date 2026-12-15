@@ -668,6 +668,22 @@ highest", is titled **Frequency response flatness**, the card's name.
 “Afterwards”, “All in band”, “All the tones”, “Atten light”, “Both passes”, “Each step”, “Each tone”, “Format”, “From the spectrum”, “Fundamental (IEEE)”, “Generator safety”, “H2 – H10”, “H2 – H5”, “High level”, “High voltage”, “Impedance”, “Included”, “L dBV”, “Link light”, “Mains voltage”, “Maximum output”, “Method”, “Model or build”, “On battery”, “Other projects”, “Output & input impedance”, “R dBV”, “Range change to 0 dBV”, “Room temperature”, “Run light”, “Runs between projects”, “SMPTE low tone”, “Save a copy”, “Signal path”, “Typed”, “Version”, “Whole recording”, “Whole signal (IEC, AP)”.
 
 
+## Names added in 0.30.0, not yet decided
+
+The program playing to a DAC itself added these; the two record rows are on the list (`app/ui/terms.json`, kind
+`name`) as not yet decided, and the words beside them are the program's own sentences, for the owner:
+
+- **Played to** (a converter record's row): the device this computer played the test files to itself, with sole
+  use. Weighed: "Playback device" (the setting's name, kept for the setting), "Output device" (Audio MIDI Setup's).
+- **Read back before the files played** (a converter record's row): each rate, format, sole use and volume the device
+  read back before the files at that rate played. Weighed: "Device read-back" (but "readback" already names the
+  audio-device route's own row), "Settings read back".
+- **in use by another program**, **held by another program** (the Playback device list, and the refusal with the
+  condition `in_use`): a device running for another program, or whose sole use another program holds. Weighed:
+  Core Audio's "running somewhere" and "hog mode" (the system's terms, not a user's; the program says "sole use").
+- No setting was added: **Playback device** (`dac.device`) is shown also for File playback with Playback mode
+  Automatic ("This computer"), where the program has the computer's audio devices.
+
 ## How the terminology is kept
 
 Renaming once is not enough: the next change can coin a new phrase or use two words for one thing. These are

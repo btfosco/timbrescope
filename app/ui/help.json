@@ -3264,7 +3264,7 @@
    "title": "Signal source",
    "paras": [
     "Generator: the analyzer plays the tones, as for any device. The other two are for a digital-to-analogue converter (DAC), which plays codes the program makes, while the analyzer only listens.",
-    "Audio device (in the demo; for a real DAC, choose File playback): the program plays to a DAC through this computer’s audio output, after taking sole use of it and checking its rate, word length and volume. File playback: the program writes the signals as files (WAV for PCM, DSF or DSDIFF for DSD) and plays each one itself, through this computer’s sound output, as its part of the measurement comes up; or, with Playback mode set to Manual, you play them from any player when asked. Either way the program recognises each by the short header it starts with. On that route nothing can be read back, so results say the path was checked for rate and word length only: a player’s volume, normalisation or equaliser can pass every measured check.",
+    "Audio device: the program plays to a DAC through this computer’s audio output, after taking sole use of it and checking its rate, word length and volume (in the demo, to simulated DACs). File playback: the program writes the signals as files (WAV for PCM, DSF or DSDIFF for DSD) and plays each one itself, to the playback device chosen, as its part of the measurement comes up; or, with Playback mode set to Manual, you play them from any player when asked. Either way the program recognises each by the short header it starts with. On that route nothing can be read back, so results say the path was checked for rate and word length only: a player’s volume, normalisation or equaliser can pass every measured check.",
     "It is kept with the project. On the Stepped frequency sweep, External source listens to tones played by something else; choosing it puts the project’s source back to Generator."
    ]
   },
@@ -3272,7 +3272,7 @@
    "hover": "Whether this computer or you play the test files.",
    "title": "Playback mode",
    "paras": [
-    "Automatic: the program plays each test file itself, to the sound output the Mac has selected (System Settings, Sound), as its part of the measurement comes up. It starts listening first, so the whole header is heard, and nobody is asked anything: the progress line names the part being measured. Choose the DAC as the Mac’s output, set its format in Audio MIDI Setup to the rate and word length on this page, and put the Mac’s volume and the DAC’s at full. PCM only: DSD needs a player that sends DoP untouched.",
+    "Automatic: the program plays each test file itself, as its part of the measurement comes up. On a Mac it plays to the playback device chosen below it, with sole use of it: before each file plays it sets the device to the file’s sample rate and reads it back, with the device’s volume at 0 dB, so the Mac neither resamples nor mixes anything in; afterwards everything is put back as it was found. It starts listening first, so the whole header is heard, and nobody is asked anything: the progress line names the part being measured. PCM only: DSD needs a player that sends DoP untouched. This path is not yet confirmed exact on a real DAC at the bench.",
     "A part that isn’t heard is played again at once, up to five times in all, each time after a longer lead-in (none, then 1.5 s and 3 s of very quiet noise, then a quiet 200 Hz tone), for a DAC that mutes or takes a while to lock when a stream starts. A part still not heard is left out, and the result says which and why in one line; the rest of the measurement stands. The run’s record keeps every play’s timings. If nothing at all is heard in the first two parts, the run stops and says so.",
     "Manual: for a source this computer can’t drive (a streamer, a disc player, a phone). The run stops at each file and asks you to play it by its number; you start the player, then press Continue."
    ]
@@ -3281,6 +3281,7 @@
    "title": "Audio device",
    "paras": [
     "The output the DAC is on, as this computer names it. It is chosen by the device’s own identifier, never its name, because two DACs of one model share a name.",
+    "With File playback played by this computer, the program plays the files to it, with sole use; with Audio device, it plays the codes to it. A device another program holds or is playing through is marked, and refused until that program lets go. If it is this computer’s default output, the computer’s other sound is silent while a run plays; the default output itself is never changed.",
     "It belongs to this computer: it is kept in the project, but left out of an exported setup, so a setup taken to another Mac never names a device that isn’t there. The demo offers simulated DACs."
    ]
   },

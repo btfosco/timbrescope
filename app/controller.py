@@ -8895,7 +8895,8 @@ class Controller:
 
     def audio_devices(self) -> dict:
         """The computer's audio output devices and what each offers [design 12.6]: the simulated DACs in demo mode; on a
-        real analyzer none yet, with why (the computer's audio output waits for its bench trial [design 15.2])."""
+        real analyzer the computer's devices through its audio layer (dac.sink.device.describe), or none, with why,
+        where the program has none."""
         with self.lock:
             demo = bool(self.settings["analyzer"].get("demo"))
             out = {"devices": self._dac_devices(demo), "source": (self.settings.get("dac") or {}).get("source"),

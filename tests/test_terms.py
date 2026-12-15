@@ -198,7 +198,9 @@ def test_a_decided_setting_has_one_name_in_the_schema_and_on_every_row_that_show
 # part 2 carried out "Level", which had held the twelve results that qualify it, "Level, mean" and the rest: each on the
 # list of its own now, shown as before; no name is new)
 # (0.25.0: part 3 decided 160 names the first audit missed; the counts lowered to what stands)
-UNDECIDED_MOST = {'check': 43, 'choice': 359, 'column': 13, 'graph': 7, 'menu': 1, 'page': 9, 'panel': 21, 'result': 301, 'setting': 60, 'view': 44}
+# (0.30.0: two names a converter's record gained, Played to and Read back before the files played, put on the list as
+# not yet decided as new names must be, for the owner)
+UNDECIDED_MOST = {'check': 43, 'choice': 359, 'column': 13, 'graph': 7, 'menu': 1, 'name': 2, 'page': 9, 'panel': 21, 'result': 301, 'setting': 60, 'view': 44}
 
 
 def test_names_not_yet_decided_only_ever_become_fewer_and_carry_no_new_fault():

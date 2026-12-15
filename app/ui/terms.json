@@ -23393,6 +23393,30 @@
    "ids": [
     "n-063"
    ]
+  },
+  {
+   "name": "Played to",
+   "kind": "name",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "The device this computer played the test files to, with sole use.",
+   "basis": "0.30.0: a row of a converter's record for test files this computer plays itself to a device; no industry term found for the row (Audio MIDI Setup names the device an output device)",
+   "was": [],
+   "where": [
+    "app/dacviews.py"
+   ]
+  },
+  {
+   "name": "Read back before the files played",
+   "kind": "name",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "What the device read back before the files at each rate played.",
+   "basis": "0.30.0: a row of a converter's record for test files this computer plays itself to a device; no industry term found for the row (Audio MIDI Setup names the device an output device)",
+   "was": [],
+   "where": [
+    "app/dacviews.py"
+   ]
   }
  ],
  "knownRetired": {
@@ -23418,6 +23442,7 @@
   "column": 13,
   "graph": 7,
   "menu": 1,
+  "name": 2,
   "page": 9,
   "panel": 21,
   "result": 301,
@@ -25047,22 +25072,6 @@
     "app/dacviews.py"
    ],
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
-  },
-  {
-   "kind": "record",
-   "name": "Played to",
-   "where": [
-    "app/dacviews.py"
-   ],
-   "reason": "a row of a converter's record (app/dacviews.py, _record_rows) added in 0.30.0 for test files this computer plays itself to a device: not yet decided, shown as it is until the owner decides"
-  },
-  {
-   "kind": "record",
-   "name": "Read back before the files played",
-   "where": [
-    "app/dacviews.py"
-   ],
-   "reason": "a row of a converter's record (app/dacviews.py, _record_rows) added in 0.30.0 for test files this computer plays itself to a device: not yet decided, shown as it is until the owner decides"
   },
   {
    "kind": "result",

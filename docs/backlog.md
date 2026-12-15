@@ -40,6 +40,10 @@ Last updated: 15 December 2026, at version 0.29.0.
    relock ("automatic sample rate switching you can definitely do in hog mode"); and while it is built the Mac's
    audio system may be called, playing only silence or short quiet signals and putting back everything changed
    ("I think the builders can contact Mac's audio system. Just don't play anything objectionable through it").
+   **Built for 0.30.0, on the fake audio layer and the simulated analyzer** (branch `play1`): the device chosen in
+   the program, sole use, rate and integer format set and read back before every file, samples as 32-bit float,
+   everything put back however a run ends; the Mac's default output is read and never changed (the window says when
+   it is the device chosen). Its first trial with a real DAC is the owner's: "Left from 0.30.0" below.
 
 The owner's word to work down this list in order, at a measured pace, was given on 5 December. On 9 December he
 confirmed the order ("Chip rework (0.17.0), then step 10 and the carried items, then settle time, then exclusive
@@ -130,6 +134,8 @@ and feedback are queued in issue #6.
 - [x] 0.29.0 the prose and guard pass: the Guide, the (i) texts, the hints and the window's sentences by today's
       terms (result, acquisition, logged sample, measurement), no name changed; the names guard's holes closed; a
       converter sweep's record with the DAC's typed answers; the hint bubble in the theme's own colours
+- [ ] 0.30.0 the program plays to the DAC itself, with sole use of it: built (test files played by this computer to
+      the device chosen, and the audio-device route on a real analyzer), its first bench trial outstanding
 
 ## 1. The plan of record (issue #5), in order
 
@@ -284,6 +290,52 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.30.0 (the program plays to the DAC itself; needs the bench):
+    What only a real DAC at the bench can show, and the owner's first trial, step by step:
+
+    1. Plug in the DAC by USB, nothing on its outputs but the analyzer's inputs (the DAC hookup as the window
+       draws it).
+       Quit any program playing through it (the chooser says "in use by another program" otherwise).
+    2. On the DAC page: Signal source File playback, Playback mode This computer, Playback device the DAC (not the
+       Mac's
+       speakers), PCM 44.1 kHz 16-bit. Confirm the hookup (its checks now say the program takes sole use and sets
+       the
+       rate). Note the DAC's own rate display before the run.
+    3. Run the DAC check. Look for: the DAC's display following each file's rate; the record's rows "Played to"
+       (the
+       DAC's name) and "Read back before the files played" (44100 Hz, 24-bit integer, sole use held, volume at
+       unity);
+       the rate check `confirmed`; the word-length checks showing 16 bits arriving (bit for bit at the format); no
+       "ran short" or overload words in the log.
+    4. Repeat at 96 kHz 24-bit: the word-length toggle should count 24 bits in use where the DAC and the
+       analyzer's
+       noise allow; a lower count on a DAC that takes 24 bits means the float path is not exact on it.
+    5. While a run plays, try to play something else to the DAC from another program: it must not be heard (sole
+       use).
+    6. After the run, and again after Release and after quitting: in Audio MIDI Setup the DAC's rate, format and
+       volume
+       are as before the run, and other programs play to it again. Then kill the app during a run (Activity
+       Monitor,
+       Force Quit): within ten seconds the DAC is back as it was (the guard), and the next start says nothing is
+       left.
+    7. Unplug the DAC during a run: the run stops and says the device went away; plug it back and start the
+       program:
+       its settings are put back and the log says so.
+    8. Watch the first file after each rate change: if its header is missed (the lead-in grows on the retries),
+       the
+       DAC's relock is slower than the play's start allows, and the lead-in's first try needs lengthening.
+
+    Not built, or not settled, in 0.30.0:
+    - DSD over DoP through the device: devices are listed without DoP (the program can't know a DAC decodes it),
+       so DSD
+      on this route is refused; the float path carries DoP's 24-bit words exactly in principle, untried.
+    - Setting volume and mute on a real device is built and tested on the fake only (the build's trials never
+       changed a
+      real device's volume).
+    - The built-in output of the build machine was in use by another program throughout the build, so the trials
+       on it
+      (sole use, a rate change, five seconds of silence) were not run; they are in the build's notes for a later
+      night.
   - Left from 0.29.0 (the prose and guard pass):
     - [ ] names met that hold "reading", left as they are for the owner's decision: the settling tolerance's choices
           "Until two readings agree within …", the Logging interval's "As often as a reading allows", the button
@@ -683,8 +735,8 @@ and feedback are queued in issue #6.
 - [ ] One crosstalk run on a real converter, once the wait acts on the test-file route: the 20 Hz and 40 Hz
       records no longer flagged, their clock fit agreeing with the higher tones'; then the setting "Wait for the
       input to settle" brought down if the input settles faster than 2 s
-- [ ] The audio-device route (the program streaming to a sound device itself) on a real analyzer: its bench trial
-      with a real converter; until then that route is refused there and test files are the only way to feed one
+- [ ] The program playing to a sound device itself (0.30.0: test files played by this computer, and the
+      audio-device route) on a real analyzer: its bench trial with a real converter, as "Left from 0.30.0" says
 - [ ] "File was not heard": the timing confirmed with timestamps
 - [ ] Image attenuation and overload, run again
 - [ ] DSD runs

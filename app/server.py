@@ -560,7 +560,7 @@ class Handler(BaseHTTPRequestHandler):
     def get_characterisation(self):
         self._json(200, self.ctl.characterisation())
 
-    @route("GET", r"/api/v1/audio/devices", "The computer's audio output devices and what each offers: {devices: [{id, name, transport, channels, rates, formats, volume, mute, dop, about, transportAllowed}], source, demo}. The simulated DACs in demo mode; on a real analyzer none yet, words saying why (the computer's audio output waits for its bench trial).")
+    @route("GET", r"/api/v1/audio/devices", "The computer's audio output devices and what each offers: {devices: [{id, name, transport, channels, rates, formats, volume, mute, dop, about, transportAllowed}], source, demo}. The simulated DACs in demo mode; on a real analyzer the computer's audio output devices, each also with default, inUse and heldElsewhere, and default (the id of the computer's default output); none, with words saying why, where the program has no access to them.")
     def get_audio_devices(self):
         self._json(200, self.ctl.audio_devices())
 
