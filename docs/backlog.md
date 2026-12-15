@@ -281,6 +281,32 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.29.0 (the prose and guard pass):
+    - [ ] names met that hold "reading", left as they are for the owner's decision: the settling tolerance's choices
+          "Until two readings agree within …", the Logging interval's "As often as a reading allows", the button
+          "Take the reading", the field "Reading asked for", the card head "Limits on other readings", the card
+          "Readings", the topic "Readings by hand", the report dialog's "Its readings", the checks "Analyzer's share
+          of each reading", "Same readings through a low-pass", "Readings limited by analyzer or signal", "Readings
+          held for clock timing", "Readings not made yet", "Harmonics within the reading's reach", "Input clipped on
+          a reading", the qualifier ", reading 1" ("THD+N, reading 1"), a check evidence column "Reading", the
+          screen reader's name "Reading" of the rule editor's select under the column Result, the detail row "Read
+          at"
+    - [ ] 93 names the closed holes found, held on the list's `unlisted` with where and why (46 graph titles as
+          drawn, 8 column heads, 37 rows of a converter's record, "Hann window", an earlier run's "thdn"), among
+          them the record row "The DAC's input word length", which still shows the retired name of DUT input word
+          length
+    - [ ] the report's picture titles (app/plots.py) are captions and are not held to the list; some kept runs'
+          views title themselves by a view's id ("Imd", "Mtdist", "Spectrum-log", "Spectrum-near") or a part's code
+          and a section number ("t1 L: resampling (8.2)")
+    - [ ] retired names left in 17 places the guard holds (`knownRetired`): the warnings a run stores ("Set Mains
+          to", engine and IMD; "an outside source"; "Signal to noise: the generator off"; a converter's "capture
+          rate" in two notes; Thiele-Small's "No Length is long enough"): changing them changes what a new run
+          stores, left for a build that does; and false finds, the analyzer named where the guard reads the retired
+          label "The analyzer" (three in the window, the API's route list and its reference), and two in docs/api.md
+    - [ ] "reading" in docs/api.md's prose (about 490 places, many the key `readings` or the API's readings
+          command): not gone through; nor the Python messages a run stores
+    - [ ] the converter's hints say less where the count would need the program's own rule twice (a DAC sweep's
+          tones, DAC data logging's samples): a figure from the program, given once to the window, is not built
   - Left from 0.28.0 (the screen-reader pass), for the owner to try in the app's own window with VoiceOver:
     - [ ] how each name, description and announcement is actually spoken, and that nothing is said twice
     - [ ] that the app's web view keeps what Chrome keeps: the panels', cards' and graph's headings read as headings
@@ -327,8 +353,9 @@ and feedback are queued in issue #6.
     - [ ] a sequence file replaced by one of the same size and modified time serves the earlier defaults until restart
     - [ ] a noise step with `limit: 0` is run with no limit (the editor offers it as a Level limit)
   - Left from 0.26.0 (the names, part 4: results and words found in part 2, four names left from part 1):
-    - [ ] the class test of typed answers (tests/test_typed_answers.py) still lacks two routes: Run history's line,
+    - [x] the class test of typed answers (tests/test_typed_answers.py) still lacks two routes: Run history's line,
           and the window's own drawing and count of the record in a real browser (step 4 of the brief, not built)
+          (0.29.0)
     - [ ] names met that the owner's rows do not decide, shown as they were (the builder's found names): "Inside the
           ±1 dB limit, low end / high end", Data logging's column "Level, dBV", a sweep's "Level, first tone", IMD's
           axis "… peak as a sine", a converter's stored "Power-line products re L2" shown "… re maximum output
@@ -339,12 +366,12 @@ and feedback are queued in issue #6.
     - [ ] Noise & hum's card Noise spectral density at 1 kHz takes two lines for its name at 1280: the graph 15
           points lower in the first screen (measured, tests/test_layout_1280_browser.py)
     - [ ] words a run kept before 0.26.0 keep "not graded" (a sweep's summary, a verdict's reasons), shown as kept
-    - [ ] the limits editor writes every stored rule back under today's row name when any one rule is changed
-          (main.js 1269, 1973): an untouched rule's stored name is rewritten
+    - [x] the limits editor writes every stored rule back under today's row name when any one rule is changed
+          (main.js 1269, 1973): an untouched rule's stored name is rewritten (0.27.0)
     - [ ] a sub-row cannot be addressed by a limit rule (its leading spaces are stripped when kept), and Maximum
           output gives the row "re rated output" twice, for the steady and the burst result
-    - [ ] an IMD sweep's sentence "… and R is not judged." is not recognised as the not-judged check in either
-          spelling (dac/names.py expects "so R"): it shows as a note kept with the run
+    - [x] an IMD sweep's sentence "… and R is not judged." is not recognised as the not-judged check in either
+          spelling (dac/names.py expects "so R"): it shows as a note kept with the run (0.27.0)
     - [ ] a converter's stored "Power-line products" stands beside the card Mains hum re maximum output level: one
           thing under two names
     - [ ] a word a person typed that is exactly "L2" (or "L1") leaves the program's own "re L2" on that page as
@@ -358,8 +385,9 @@ and feedback are queued in issue #6.
           THD, THD+N and SNR); shown as they were, on the list as not yet decided (built in 0.26.0)
     - [x] step 5 not built: Not judged for the chip "Not graded", Batch for the job a script starts, Sequence editor
           (the Project page's empty choice is Manual mode, p-163, built; the rest built in 0.26.0)
-    - [ ] a converter sweep's procedure record gives none of the DAC's typed answers, and the report's settings
+    - [x] a converter sweep's procedure record gives none of the DAC's typed answers, and the report's settings
           table no label setting (Computer earthing, the three DUT display fields): as 0.24.0 did for `dac.shows`
+          (0.29.0: the sweep's section The record, its CSV, the report's record of the setup)
     - [ ] names met that the input does not decide, shown as they were and on the list as not yet decided: "DUT
           filter, mode and firmware" (the one field of earlier versions, dac.shows), "Carrier" and "First tone"
           (gen.freq as the signal names it), a converter record's row names ("Rate the DAC shows", "The DAC's input word
@@ -370,10 +398,11 @@ and feedback are queued in issue #6.
           names in messages (0.26.0; the guard found six "between From and To" and one "and Slices", put right; it
           cannot flag "Band" itself, which is still a choice's name not yet decided)
   - Left from 0.24.0 (the names, part 2: results, checks, graphs and views):
-    - [ ] the names test collects only each page's saved state, not every state the words guard opens; the words
-          guard's 19 retired phrases are its own, not the list's (step 5 of the brief, not built)
-    - [ ] prose: result, acquisition and sample where the program says "reading"; "measurement" where prose says
-          "page"; the (i) texts of the settings renamed in part 1 (step 6, not built)
+    - [x] the names test collects only each page's saved state, not every state the words guard opens; the words
+          guard's 19 retired phrases are its own, not the list's (step 5 of the brief, not built) (0.29.0)
+    - [x] prose: result, acquisition and sample where the program says "reading"; "measurement" where prose says
+          "page"; the (i) texts of the settings renamed in part 1 (step 6, not built) (0.29.0; the names that hold
+          "reading" are under "Left from 0.29.0")
     - [ ] twelve names found during the build, shown as they were and on the list as not yet decided: the owner
           decided them on 13 December with the 160 the first audit missed; all go into part 3 (the full-level
           output beside Maximum output level, Highest usable level for DSD, a converter's Response, largest
@@ -391,9 +420,10 @@ and feedback are queued in issue #6.
           "Against", but a readings row, the CSV's readable block and a comparison say only "Frequency response
           flatness" (the full-precision key keeps the old name with it). To be named with its reference, "Frequency
           response flatness, re 1 kHz", the list's pattern carrying it for a kept rule
-    - [ ] the names guard's holes: a qualified result passes on its base name alone ("Gain matching, unicorn"); a
+    - [x] the names guard's holes: a qualified result passes on its base name alone ("Gain matching, unicorn"); a
           graph's title is held only to "vs", not to the list; names only a converter's record gives and titles built
-          from parts are not collected
+          from parts are not collected (0.29.0, for the window; the report's picture titles are under "Left from
+          0.29.0")
     - [x] the IMD setting "Distortion against frequency, against" (imd.mtRef) is Multitone TD+N reference (0.25.0)
     - [ ] what a new run stores differs from 0.23.0 in three sentences that name a renamed thing: its flags (a failed
           check by today's name), a converter run's path-checks sentence ("In this run, confirmed: Stream continuity
@@ -404,18 +434,20 @@ and feedback are queued in issue #6.
           Measurement, Type / parameter, ENBW, Peak sidelobe level), two views (All results, Sweep data), the two
           crosstalk results, and the results "SNR against …", "Right against left" and "Blocks averaged" (stored
           limit rules match them by name)
-    - [ ] the (i) texts of the renamed settings are not rewritten; prose still says "page" for a measurement
+    - [x] the (i) texts of the renamed settings are not rewritten; prose still says "page" for a measurement (0.29.0)
     - [ ] 834 names on the list are "not yet decided" and shown as they were; 160 of them are put to the owner
           (issue #6), four more found since
-    - [ ] the names test reads each page in its saved state, not every state the words guard opens; the words
-          guard keeps 19 retired phrases of its own instead of taking them from the list
-    - [ ] known leftovers the guard tests list and hold (they may only go down): retired names still in prose
-          in 78 places, and 37 names that break a pattern (title case, "its", an input or output without whose)
-    - [ ] hints that need the program to work something out, not only new words: a DAC sweep's line says the
+    - [x] the names test reads each page in its saved state, not every state the words guard opens; the words
+          guard keeps 19 retired phrases of its own instead of taking them from the list (0.29.0)
+    - [ ] known leftovers the guard tests list and hold (they may only go down): retired names still in prose in 78
+          places (17 in 0.29.0, listed under "Left from 0.29.0"), and 37 names that break a pattern (title case,
+          "its", an input or output without whose)
+    - [x] hints that need the program to work something out, not only new words: a DAC sweep's line says the
           analogue plan's number of tones and "exactly the frequencies you type", where a DAC run takes the
           AES17 grid or adds frequencies to the list; DAC data logging says the analogue count of readings,
           where a DAC run spreads at most 120 over the time asked; "acquisitions of … s" where an averaged part
-          or the −60 dB test records longer
+          or the −60 dB test records longer (0.29.0: each said truly, saying less where the window
+          would need a second copy of the program's rule)
     - [ ] the window refuses a Stop generator level equal to the Start one and the program accepts it
     - [ ] a row with a live line under it never shows the list's short hint
     - [ ] a settings change of several keys is checked all or none, but a failed save afterwards is not undone

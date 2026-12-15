@@ -714,6 +714,13 @@ result qualified ("Gain matching, largest") by the name it qualifies. A name tha
 name it replaces) in a commit that says who decided. Honest exceptions to a rule (a label that says "input" or
 "output" without whose) go in the list's `exceptions`, each with its reason.
 
+Beside the entries the list holds three more things the tests read (since 0.29.0): `retiredPhrases`, the phrases and
+words an earlier version's window used, which the words guard finds wherever the window shows text; `qualifiers`,
+what may follow a listed result's name ("Gain matching, largest", "THD+N at 1 kHz"), by its shape, each with why, so
+that a result qualified by anything else is not held by its base name; and `unlisted`, the names a guard found that
+are not on the list and wait for the owner (each with where it was found and why it is held): shown as they are,
+passed, and only ever fewer, by the owner deciding them.
+
 What the tests cannot catch is a sentence of prose that explains something in loose words; that is what the
 reviews and the reading of each release's pictures are for.
 
@@ -727,3 +734,15 @@ sine)" names, "Octave base", "Bandwidth reference", "Spot frequencies"). Four ar
 Not checked: AES17's text beyond its clause titles; the IEC standards beyond their public previews; the labels a
 QA40x shows only in its running program. Whether a name reads well on its page is judged when it is built, with
 pictures.
+
+The guards, as of 0.29.0. The names test reads every state the words guard opens (each page with each kept run on
+show, opened through its checks, evidence, cards' detail, every result, steps and every view of its graph, the
+Guide, the dialogs and editors, the stops at the bench and the nothing-run-yet project), for both kinds of project,
+and holds there every setting, choice, panel, page, column head, result, check, view and graph title as drawn (a
+title built from parts, whole) to the list; a converter record's row names are held too, read where the record is
+made. Not held: the report's picture titles (captions, app/plots.py), a check evidence table's column heads, and the
+words a person typed (a by-hand log's sweep variable stands as "{typed}" in a name). The prose was gone through for
+"reading" and "page" in the Guide, every (i) and hint, and the window's, the report's and the CSV's sentences:
+result for a figure a measurement gives, acquisition for one recording analysed, sample for one point of a log,
+measurement for "page" meaning one; "reading" stays in a name that holds it and for a meter's live reading. Not gone
+through: docs/api.md's prose (much of it the key `readings`) and the Python messages a run stores.
