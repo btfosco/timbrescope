@@ -454,12 +454,22 @@ def test_the_names_held_unlisted_and_the_qualifiers_are_each_used_where_they_say
     assert len(held) == UNLISTED and sum(len(q.get("bases") or []) for q in quals) == QUALIFIER_PAIRS, (len(held), sum(len(q.get("bases") or []) for q in quals))
     assert all(u.get("kind") and u.get("name") and u.get("reason") and u.get("where") for u in held), [u["name"] for u in held if not u.get("where")]
     assert all(q.get("tail") is not None and q.get("reason") and q.get("bases") and q.get("where") for q in quals)
+    # (a pair "app" is a converter record's row, used by the record rows below, as "presented" by the kept runs')
+    # (each place is one the tests read: a record's file, or a kind of project the words guard opens and a page; a place
+    # of another kind fails here, never escaping the check that it is used)
+    sys.path.insert(0, str(TC.ROOT / "tests"))
+    from window_project import WORDS_PROJECTS
+    import re as _re
+    odd = [(u["name"], w) for u in held for w in u["where"] if not (w == "app/dacviews.py" or _re.fullmatch(r"(?:" + "|".join(WORDS_PROJECTS) + r")/\w+", w))]
+    assert not odd, odd
+    oddq = [(q["tail"], b, x) for q in quals for b, ws in (q.get("where") or {}).items() for x in ws if x not in ("presented", "app") + tuple(WORDS_PROJECTS)]
+    assert not oddq, oddq
     found = [(k, n, "app/dacviews.py") for k, n, _ in TC.collect_record_rows()] + \
             [(k, n, "presented/" + w.split("presentation of ")[1].split(",")[0]) for k, n, w in TC.collect_presented()]
     places, pairs = TC.holdings_used(found)
     want = {(u["kind"], TC.shape(u["name"]) if u["kind"] in TC.SHAPED else TM.norm(u["name"]), w) for u in held for w in u["where"] if w.startswith("app/")}
     assert not want - places, sorted(want - places)
-    wantq = {(q["tail"], TM.norm(b)) for q in quals for b in q["bases"] if "presented" in (q["where"].get(b) or [])}
+    wantq = {(q["tail"], TM.norm(b)) for q in quals for b in q["bases"] if {"presented", "app"} & set(q["where"].get(b) or [])}
     assert not wantq - pairs, sorted(wantq - pairs)
     # (held where found only: the same name elsewhere is not; and a held name that is a retired one is still found)
     rec = next(u for u in held if u["kind"] == "record")
@@ -472,3 +482,21 @@ def test_the_names_held_unlisted_and_the_qualifiers_are_each_used_where_they_say
     # (and the words guard's retired phrases are the list's, each with what it says)
     assert len([x for x in terms.get("retiredPhrases") or [] if x.get("text")]) == 19
     assert all(x.get("reason") and (x.get("text") or x.get("pattern")) for x in terms["retiredPhrases"])
+
+
+def test_a_limit_kept_under_the_record_row_s_earlier_name_reads_the_row_under_today_s():
+    """(0.29.0) A rule kept under "The DAC's input word length", the converter record's row before it took its setting's
+    name, judges the row "DUT input word length", and the verdict names it as the table does now (as the rows renamed
+    since 0.24.0 are read)."""
+    import gzip
+    from app import limits as LM
+    from app import readings as RD
+    for n in ("check_dc_192k.json.gz", "dac_thd.json"):
+        p = TC.ROOT / "tests" / "fixtures" / "present" / n
+        r = json.load(gzip.open(p, "rt", encoding="utf-8")) if n.endswith(".gz") else json.loads(p.read_text(encoding="utf-8"))
+        m = r.get("meas") or "thd"
+        rows = [x[0] for x in RD.readings_rows(m, r["results"], (r.get("settings") or {}).get(m))]
+        assert "DUT input word length" in rows and "The DAC's input word length" not in rows, n
+        got = LM.grade_rules(m, r["results"], [{"meas": m, "reading": "The DAC's input word length", "channel": "L", "min": 10.0, "max": None, "margin": None}])
+        assert [g["reading"] for g in got] == ["DUT input word length"], got
+        assert LM.verdict_now(m, {"more": [{"reading": "The DAC's input word length"}]}, r["results"])["more"][0]["reading"] == "DUT input word length"

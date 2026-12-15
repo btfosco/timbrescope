@@ -310,6 +310,17 @@ and feedback are queued in issue #6.
     - [ ] a converter run's hints say what is true for every choice and give no count (a DAC sweep's tones, DAC data
           logging's logged samples and their spacing, a duration the plan would refuse): one function in Python
           giving the window the DAC plan, by the state the window has for the next run's line, is not built
+    - [ ] a converter run analysed again is given the five answer keys whether or not it kept them
+          (app/dacanalyse.py, the record's answers), so its record shows "Not asked" or "— (not given)" for answers
+          it never had
+    - [ ] the As played comparison and the report word an empty format "— (not asked)" (app/present_check.py,
+          app/runpage.py), where the record says "Not asked"
+    - [ ] a DAC sweep's Sweep points row still takes the analogue plan's count to mark an entry red: a valid narrow
+          span can be marked for a DAC sweep
+    - [ ] a result named with a figure and a unit on a listed name's shape passes whatever the figure ("CMRR at
+          99999 Ω")
+    - [ ] the layout measure looks for a newer state from the program only once the window is still: a state
+          replaced and replaced back in between is not counted
   - Left from 0.28.0 (the screen-reader pass), for the owner to try in the app's own window with VoiceOver:
     - [ ] how each name, description and announcement is actually spoken, and that nothing is said twice
     - [ ] that the app's web view keeps what Chrome keeps: the panels', cards' and graph's headings read as headings

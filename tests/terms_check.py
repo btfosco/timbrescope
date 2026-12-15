@@ -257,11 +257,17 @@ def unlisted(terms=None) -> dict:
             for u in terms.get("unlisted") or []}
 
 
+def place_of(where: str) -> str:
+    """Where a name was found, as an unlisted entry names its place, matched whole: "an/tvf" of "an/tvf (a state)",
+    "app/dacviews.py" of "app/dacviews.py:767 the record's row"."""
+    return re.sub(r":\d+.*$", "", re.sub(r" \(.*$", "", str(where)))
+
+
 def held_where(held: dict, kind: str, name: str, where: str) -> bool:
-    """Whether a name found at `where` is held there by the list's unlisted."""
+    """Whether a name found at `where` is held there by the list's unlisted (its place matched whole)."""
     from app import terms as TM
     ws = held.get((kind, shape(name) if kind in SHAPED else TM.norm(name)))
-    return bool(ws) and any(where.startswith(w) for w in ws)
+    return bool(ws) and place_of(where) in ws
 
 
 def holdings_used(found: Iterable[Tuple[str, str, str]], terms=None) -> Tuple[set, set]:
@@ -274,9 +280,8 @@ def holdings_used(found: Iterable[Tuple[str, str, str]], terms=None) -> Tuple[se
     places, pairs = set(), set()
     for kind, name, where in found:
         k = (kind, shape(name) if kind in SHAPED else TM.norm(name))
-        for w in held.get(k) or []:
-            if where.startswith(w):
-                places.add(k + (w,))
+        if place_of(where) in (held.get(k) or []):
+            places.add(k + (place_of(where),))
         if kind in ("result", "record"):
             for b in reversed(bases(name)):
                 if TM.norm(b) in shown or shape(b) in shown:

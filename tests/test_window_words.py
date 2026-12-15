@@ -386,7 +386,9 @@ def test_no_retired_name_is_shown_outside_a_note_of_earlier_versions(pages):
     words += [x for g in h["guides"].values() for f in ("what", "steps", "reading") for x in ([g.get(f)] if isinstance(g.get(f), str) else g.get(f) or [])]
     words += [e[0] for e in h["explain"]]
     words += [t for got in (p for by in pages.values() for p in by.values()) for t in got["texts"] + got["attrs"]]
-    bad = sorted({s for w in words for s in _sentences(w) if (any(r in s for r in RETIRED) or RETIRED_WORDS.search(s)) and not re.search(r"\b[Ee]arlier versions\b", s)})
+    bad = sorted({s for w in words for s in _sentences(w) if (any(r in s for r in RETIRED) or RETIRED_WORDS.search(s)) and "earlier versions" not in s
+                  # (and the one sentence of the check topics that says a check's earlier names, as dac/names.py writes it)
+                  and not s.startswith("Earlier versions called this check ")})
     assert not bad, "\n".join(bad)
     # and the names the list retired (app/ui/terms.json: the `was` of each entry carried out, not one marked label-only),
     # in what the window shows
