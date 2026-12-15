@@ -2,6 +2,7 @@
 same in the report and the window. The window's rule (graph.js SG_COLOURS, sgRgb, sgSpan) and the report's (plots.SG_COLOURS,
 sg_rgb, sg_span) are each held once; the cases below are fed to both."""
 import base64
+import re
 import json
 import shutil
 import subprocess
@@ -553,3 +554,16 @@ def test_outside_the_recorded_time_and_the_kept_frequencies_there_is_no_reading(
     assert t["past"] is None and t["inside"] is True
     f = _js(app, body % "Frequency across")              # kept to 24 kHz: nothing above it
     assert f["past"] is None and f["inside"] is True
+
+
+def test_the_words_give_a_typed_top_as_typed_and_the_range_hint_is_true_when_the_floor_cuts_the_span(app):
+    body = _sg_page(_sg(), {"sgTop": "Typed", "sgTopLevel": -20.4, "sgRange": 60},
+                    "QA.graph.render('thd'); var M = QA.graph.model(); QA.S.server.settings.thd.sgRange = 200; QA.S.server.settings.thd.sgTopLevel = -50;"
+                    " var chip = M.chip, ticks = M.bar.ticks; delete QA.S.results.thd; return { chip: chip, ticks: ticks, panel: QA.panels('thd') };")
+    r = _js(app, body)
+    assert "−80.4 dBV (violet) to −20.4 dBV (red)" in r["chip"] and r["ticks"] == [-80, -60, -40]
+    plan = plots.sg_plan(_sg(), {"sgTop": "Typed", "sgTopLevel": -20.4, "sgRange": 60}, "LR")
+    assert (plan["lo"], plan["hi"]) == (-80.4, -20.4)                  # the report's figures, the same
+    hint = re.search(r'data-set="thd\.sgRange".*?<div class="hint[^"]*"[^>]*>(.*?)</div>', r["panel"], re.S)
+    words = re.sub(r"<[^>]+>", "", hint.group(1)) if hint else ""
+    assert words and "150 dB below the top" not in words and len(words.split()) <= 12 and "−200 dBV" in words, words

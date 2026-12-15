@@ -415,7 +415,8 @@
     const gapMs = (one || sweep) && g.hopMs > g.frameMs * 1.0001 ? g.hopMs - g.frameMs : 0;
     const frames = m(T * (sweep ? 1 : 1000), sweep ? 1 : 0) + (sweep ? ' s' : ' ms') + ' in ' + H.rows + ' frames of ' + m(g.frameMs, 1) + ' ms, every ' + m(g.hopMs, 1) + ' ms'
       + (gapMs ? ': ' + m(gapMs, 1) + ' ms between frames not shown; a larger Spectrogram FFT size closes it' : '');
-    M.chip = 'Colour: ' + QA.fig.level(lo, 0) + ' dBV (' + ends[0] + ') to ' + QA.fig.level(hi, 0) + ' dBV (' + ends[1] + '), quieter or louder in the end colours; each cell the power mean of the bins in its band (a floor reads its density × bin; a tone reads under its level by the bins it shares the band with)'
+    const lv = (v) => QA.fig.level(v, Math.abs(v - Math.round(v)) > 1e-9 ? 1 : 0);      // (a typed top as typed: its tenth kept)
+    M.chip = 'Colour: ' + lv(lo) + ' dBV (' + ends[0] + ') to ' + lv(hi) + ' dBV (' + ends[1] + '), quieter or louder in the end colours; each cell the power mean of the bins in its band (a floor reads its density × bin; a tone reads under its level by the bins it shares the band with)'
       + (below ? ' · ' + below + '; a larger ' + (page === 'noise' ? 'FFT size' : 'Spectrogram FFT size') + ' shows lower' : '') + ' · '
       + (sweep ? frames + ' · the sweep rises as a line, each harmonic a line above it (the second an octave up)'
         : (one ? frames : m(T, 1) + ' s in ' + H.rows + ' rows every ' + m(H.dt * 1000, 0) + ' ms' + (overlapping ? ' (blocks of ' + m(g.block * 1000, 0) + ' ms, overlapping)' : g.merge > 1 ? ' (' + g.merge + ' blocks each)' : '') + (g.records > 1 ? ' · ' + g.records + ' records, a gap between each' : ''))
