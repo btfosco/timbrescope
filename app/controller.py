@@ -12117,7 +12117,7 @@ class Controller:
             fl = r.get("flags")
             if fl and E.quiet_flagged(fl):
                 kept = self._kept_flags_shown(r.get("id"), fl)
-                if len(kept) != len(fl):
+                if kept != fl:                         # (the lists, not their lengths: one quiet, the next in its place)
                     r = dict(r, flags=kept) if kept else {k: v for k, v in r.items() if k != "flags"}
             out.append(r)
         return out

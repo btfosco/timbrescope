@@ -334,3 +334,27 @@ def test_a_sequence_step_s_warnings_follow_its_runs_to_the_trash_and_back_and_re
         assert steps()[0]["checks"] == [] and steps()[1]["checks"] == []
     finally:
         c.shutdown()
+
+
+def test_run_history_shows_the_flag_that_takes_a_quiet_one_s_place(tmp_path, monkeypatch):
+    """(review F1) six kept flags, one read quiet now and one kept past them: still six, so Run history, which replaced
+    the list only when its length changed, showed the quiet flag and hid the new one. It compares the lists."""
+    from app.controller import Controller
+    from app.store import Store
+    from dac import text as T
+    r = fixture("words_wc_thd.json.gz")
+    c = Controller(Store(tmp_path / "d", config_dir=tmp_path / "c"), demo=True, fake_realtime=False)
+    try:
+        c.new_project("DAC")
+        rid = c.session.add_run("thd", r["settings"], E.Raw("thd", 48000, {}), r["results"], r.get("verdict"), {"appVersion": r["appVersion"]})["id"]
+        rec = c.session.run_record(rid)
+        six, more = rec["flags"], rec.get("flagsMore") or []
+        assert len(six) == 6 and more
+        gone = next(f["text"] for f in six if f["text"].startswith("K2 two ranges"))
+        real = NM.quiet_lines
+        monkeypatch.setattr(NM, "quiet_lines", lambda res: dict(real(res), **{T.minus(gone): "confirmed"}))
+        listed = next(x for x in c.state()["runs"] if x["id"] == rid)
+        texts = [f["text"] for f in listed["flags"]]
+        assert gone not in texts and more[0]["text"] in texts and len(texts) == 6, texts
+    finally:
+        c.shutdown()
