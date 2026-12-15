@@ -814,3 +814,22 @@ def test_a_converter_sweep_plays_one_pass_whatever_levels_the_analogue_sweep_lef
     assert [lab for lab, _ in E.nest_plan("tvf", ctl.settings)] == [""]
     j = wait_state(ctl, ctl.run("tvf")["id"], ("done", "failed", "cancelled"))
     assert len(passes) == 1, (passes, j)
+
+
+def test_the_plan_before_run_opens_nothing_plays_nothing_and_is_no_run_s_plan(ctl, monkeypatch):
+    """(check of 0.31.0) the plan shown before Run (GET /state's dac.plan) builds specifications only: no sink, device,
+    player or acquisition is reached, and it goes through the planner's own entry, never DS.plans, which watches what a
+    run plays (the format-family tests record it to prove nothing plays before a hookup is confirmed)."""
+    def never(*a, **k):
+        raise AssertionError("the plan before Run reached a device, a player or an acquisition")
+    for name in ("sink_for", "sink_from_settings", "file_player", "demo_player", "_open", "acquire"):
+        monkeypatch.setattr(DS, name, never)
+    for m in ("tvf", "xtalk", "trend"):
+        monkeypatch.setitem(E.ACQUIRE, m, never)
+    seen = []
+    real = DS.plans
+    monkeypatch.setattr(DS, "plans", lambda *a, **k: (seen.append(a[0]), real(*a, **k))[1])
+    digital(ctl, device=SLOW)
+    plan = ctl.state()["dac"]["plan"]
+    assert set(plan) == {"tvf", "xtalk", "trend"} and plan["tvf"]["points"] > 0 and plan["trend"]["samples"] > 0
+    assert seen == [] and ctl._dac_held is None

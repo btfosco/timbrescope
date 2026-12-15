@@ -1097,6 +1097,13 @@ def lowmod_levels(bits: int) -> List[float]:
 
 
 def plans(meas: str, s: dict, *, l1_dbfs: Optional[float] = None, input_bits: Optional[int] = None) -> List[Plan]:
+    """What a run of `meas` plays: _parts_of's parts. The entry a run (and the test files written for one) goes
+    through; the plan shown before Run (plan_summary) goes through _parts_of itself, so what watches the parts a run
+    plays never sees a preview, which builds specifications only and opens and plays nothing."""
+    return _parts_of(meas, s, l1_dbfs=l1_dbfs, input_bits=input_bits)
+
+
+def _parts_of(meas: str, s: dict, *, l1_dbfs: Optional[float] = None, input_bits: Optional[int] = None) -> List[Plan]:
     """The parts measurement `meas` plays, each a dac.run.Plan, from the settings: the dac group's
     rate and word length (or DSD rate and profile), dither, digital zero, reading length and band-edge; the group of
     the measurement itself where it chooses (tvf and xtalk points, tvl, trend, nmod/oob/lowlevel 'what', jtest bits).
@@ -1203,7 +1210,7 @@ def plan_summary(meas: str, s: dict) -> Optional[Dict[str, Any]]:
     if meas not in PLANNED:
         return None
     try:
-        ps = plans(meas, s)
+        ps = _parts_of(meas, s)                         # (specifications only: nothing opened, nothing played)
     except (E.MeasureError, ValueError) as e:
         return {"refused": str(getattr(e, "words", None) or e)}
     if meas == "trend":
