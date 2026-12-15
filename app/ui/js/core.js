@@ -877,6 +877,7 @@ window.QA = (() => {
     const f = (((QA.S.schema || {}).groups || {})[group] || {})[key] || {}, u = QA.unitOf(group, key, s || QA.settings()) || f.unit || '';
     if (v === null || v === undefined) return 'none';
     if (typeof v === 'boolean') return v ? 'On' : 'Off';
+    if (group === 'dac' && key === 'device' && v === '') return 'none chosen';      // (a device never chosen)
     if (f.type === 'text') return v === '' ? (QA.UNIT_OF[group + '.' + key] ? 'none' : 'empty') : QA.UNIT_OF[group + '.' + key] ? v + ' ' + u : '“' + v + '”';
     const sent = QA.sentinelWords(group, key, v);
     if (sent) return sent;

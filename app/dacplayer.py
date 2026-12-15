@@ -481,6 +481,8 @@ GONE_DEVICE_WORDS = "The playback device chosen, {device}, is not attached: plug
 UNDERRUN_WORDS = ("the stream to {device} ran short {n} time{s} ({frames} frames of silence filled in): the file did "
                   "not play exact")
 OVERLOAD_WORDS = "the audio system reported {n} overload{s} while the file played: it did not play exact"
+FAULT_WORDS = ("the device's callback was handed another buffer layout than it was started for ({n} time{s}): "
+               "silence was played")
 
 
 class DevicePlayer(_Player):
@@ -507,6 +509,8 @@ class DevicePlayer(_Player):
         self._started = False
         self._fmt: Optional[Tuple[int, int]] = None
         self._name = self.device_id
+        self.closed_stream: Any = None
+        self.restored_ok: Optional[bool] = None
 
     def check(self) -> str:
         if not self.device_id:
@@ -592,21 +596,27 @@ class DevicePlayer(_Player):
         return None
 
     def status(self) -> Dict[str, Any]:
+        """As the other players', and: a play that ran short (an underrun), overloaded, was handed another buffer layout
+        or whose feed failed is `early` (not clean: the route plays it again within its limit, then leaves the part
+        out); a device that changed under the run gives `refusal` (and `refusalCode`), which stops the run."""
         with self._lock:
             st = self.stream.status() if (self.stream is not None and self._started) else None
-            words = self._words
-            if st is not None and not words:
-                n = int(st.underruns)
-                if n:
-                    words = UNDERRUN_WORDS.format(device=self._name, n=n, s="" if n == 1 else "s",
-                                                  frames=int(self.stream.counts().get("silent", 0)))
-                elif int(st.overloads):
-                    k = int(st.overloads)
-                    words = OVERLOAD_WORDS.format(n=k, s="" if k == 1 else "s")
-                elif st.changes:
-                    words = " ".join(st.changes)
+            words, early, refusal = self._words, bool(self._words), None
+            if st is not None:
+                n, k, f = int(st.underruns), int(st.overloads), int(getattr(st, "faults", 0) or 0)
+                err = getattr(st, "error", None)
+                if st.changes:
+                    refusal = " ".join(st.changes) + " Nothing more was played on it."
+                elif not words and (n or k or f or err is not None):
+                    early = True
+                    words = (UNDERRUN_WORDS.format(device=self._name, n=n, s="" if n == 1 else "s",
+                                                   frames=int(self.stream.counts().get("silent", 0))) if n else
+                             OVERLOAD_WORDS.format(n=k, s="" if k == 1 else "s") if k else
+                             FAULT_WORDS.format(n=f, s="" if f == 1 else "s") if f else
+                             f"the samples stopped reaching {self._name} ({err})")
             return {"running": bool(st is not None and st.playing), "startedAt": self._started_at, "exit": None,
-                    "early": False, "words": words}
+                    "early": early, "words": words, "refusal": refusal,
+                    "refusalCode": "dac_path_not_exact" if refusal else None}
 
     def played_to(self) -> Optional[Dict[str, Any]]:
         """What the run's record keeps of the device the files were played to: its id, name and transport, and each
@@ -625,6 +635,7 @@ class DevicePlayer(_Player):
         finally:
             st, self.stream = self.stream, None
             if st is not None:
+                self.closed_stream = st            # what it left (put back, moved) is said by the controller
                 st.close()
                 self.restored_ok = getattr(st, "restored_ok", None)
 

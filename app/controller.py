@@ -70,6 +70,14 @@ def _wiring_of(settings: dict) -> str:
     return f"{w['out']} out, {w['in']} in"
 
 
+# The words of a route that plays to a device of this computer's, when it can't (_dac_device_missing)
+AUDIO_FAILED_WORDS = ("This computer's audio devices can't be reached ({why}), so the program can't play to a device "
+                      "itself: nothing was played. Manual playback (Playback mode) still works.")
+CHOOSE_DEVICE_WORDS = "Choose the playback device: under Signal source, choose the output the DAC is on."
+NOT_ATTACHED_WORDS = ("The playback device chosen is not attached: plug it in, or choose the output the DAC is on under "
+                      "Signal source.")
+
+
 class ApiError(Exception):
     def __init__(self, status: int, code: str, message: str, **extra):
         super().__init__(message)
@@ -1916,9 +1924,12 @@ class Controller:
                     job = self.job if self.job is not None and self.job.state in ("running", "waiting") else None
                     # (the characterisation plays on its own sheet's confirmation only, never this one;
                     # what stops it is below, _char_unsafe)
-                    if job is not None and getattr(job, "dac_player", None) is not None:
-                        # [design 4.3]: the program plays test files to what the confirmation named: with it gone (who
-                        # plays them, the route, the DAC) the run stops and its player with it, as a withdrawal does
+                    if job is not None and job.kind != "characterise" and (
+                            getattr(job, "dac_player", None) is not None or getattr(job, "dac_stream", None) is not None
+                            or ST.dac_digital(old)):
+                        # [design 4.3]: the program plays to what the confirmation named: with it gone (who plays the
+                        # files, the route, the device, the DAC) a DAC run stops, its player or stream with it, as a
+                        # withdrawal does, whether it already plays or is still preparing (since 0.30.0: both routes)
                         job.cancel_why = job.cancel_why or self.WITHDRAWN
                         job.cancel.set()
                         job.resume.set()
@@ -2166,7 +2177,9 @@ class Controller:
     ALERT_TEXT = {"clipped": "The input clipped", "dropped": "Live mode lost data", "glitch": "Live mode caught a glitch",
                   "ranged": "A transient raised the input range",
                   "inputLimit": "The analyzer's inputs read more than they take",
-                  "dacRestored": "A DAC's settings were put back as an earlier session found them"}
+                  "dacRestored": "A DAC's settings were put back as an earlier session found them",
+                  "dacNotPutBack": "A playback device could not be put back whole",
+                  "dacOutputMoved": "This computer's sound output moved while the program held a device"}
 
     def _input_limit_hit(self, qa, where: str, job: Optional["Job"] = None) -> Optional[str]:
         """(The lock held.) After anything that played: when a block read past what the analyzer's inputs take, the
@@ -2779,7 +2792,21 @@ class Controller:
             for device, _ in DEMO_DACS:
                 if device.id == dev:
                     return device.name
-        return dev or "the DAC"
+        # a device of this computer's by its name and connection, never its identifier (which can carry a serial)
+        return Controller._audio_words(dev) if dev else "the DAC"
+
+    _TRANSPORT_WORDS = {"usb": "USB", "built-in": "built in", "hdmi": "HDMI", "displayport": "DisplayPort",
+                        "thunderbolt": "Thunderbolt", "firewire": "FireWire", "pci": "PCI"}
+
+    @classmethod
+    def _audio_words(cls, uid: Any) -> str:
+        """A device of this computer's in words: its name and how it is connected ("Bench DAC (USB)"), from the
+        devices last listed; "the playback device chosen" for one not listed."""
+        got = cls._AUDIO_NAMES.get(str(uid or ""))
+        if not got or not got[0]:
+            return "the playback device chosen"
+        how = cls._TRANSPORT_WORDS.get(got[1])
+        return f"{got[0]} ({how})" if how else got[0]
 
     @staticmethod
     def _dac_shown_name(parts: Dict[str, Any]) -> str:
@@ -2880,6 +2907,10 @@ class Controller:
         computer = files and cls._dac_player_of(s) == "This computer"     # one default for both (_dac_player_of)
         # (since 0.30.0) the program plays the files itself to the device chosen, with sole use of it
         itself = bool(cls._dac_files_device(s))
+        real = not s["analyzer"].get("demo") and d.get("source") == "Audio device"
+        to = cls._dac_files_device(s) if itself else str(d.get("device") or "") if real else ""
+        pd = cls._audio_words(to) if to else ""
+        drives = bool(to) and bool(cls._AUDIO_NAMES.get(to, ("", "", False))[2])
         dev = cls._dac_device_name(s)
         Dev = dev[:1].upper() + dev[1:]
         bal = str(d.get("output") or "Unbalanced") == "Balanced"
@@ -2897,9 +2928,12 @@ class Controller:
             f"Nothing else is on {dev}'s outputs: no amplifier, loudspeakers or headphones, only a load you have described "
             "with its rating. The program plays tones at full scale, signals that go past full scale between samples, and "
             "DSD streams that are a hiss near −50 dBFS where the DAC doesn't recognise them.",
-            ("The program sets the playback device's volume to 0 dB for each run and puts it back as it was found "
-             f"afterwards; {dev}'s own volume is at 0 dB for the session, and you put it back afterwards."
+            (f"The program unmutes {pd} and sets its volume to full (0 dB) for each run, and puts both back as they "
+             f"were found afterwards; {dev}'s own volume is at 0 dB for the session, and you put it back afterwards."
              if itself else
+             f"The program unmutes {pd} and sets its volume to full (0 dB) for the session, and puts both back as they "
+             "were found afterwards (when it is released, when the program quits, or at its next start if it stops "
+             "unexpectedly)." if real else
              f"This computer's volume and {dev}'s are at full (0 dB) for the session, and you put them back as they were "
              "afterwards." if computer else
              f"The player's and {dev}'s volume are at 0 dB for the session, and you put them back as they were afterwards."
@@ -2908,9 +2942,11 @@ class Controller:
              "released, when the program quits, or at its next start if it stops unexpectedly)."),
             f"{Dev}'s stated output" + (f" ({W.volts(stated)} RMS at full scale)" if stated > 0 else "")
             + " is within what the analyzer's inputs take, and nothing connected to the analyzer is above +/-50 V.",
-            (f"The program may take sole use of the playback device that feeds {dev} and set its sample rate to each "
+            (f"The program may take sole use of {pd}, which feeds {dev}, and set its sample rate to each "
              "file's, read back before the file plays; nothing else plays to it while a run plays. (Not yet confirmed "
              "exact on a real DAC at the bench.)" if itself else
+             f"The program may take sole use of {pd} and change its sample rate. (Not yet confirmed exact on a real "
+             "DAC at the bench.)" if real else
              f"{Dev} is this computer's sound output, set (Audio MIDI Setup) to the rate and word length on the DAC "
              "page, with no effects or other sounds between it and the DAC: the program's player plays each part to it "
              "as written." if computer
@@ -2918,6 +2954,10 @@ class Controller:
              "The player plays each file as written, at its own rate and word length, with no volume control, "
              "resampling or effects between it and the DAC." if files else
              f"The program may take sole use of {dev} and change its sample rate."),
+            # (since 0.30.0) a device that plays what it drives aloud (a display or receiver, a headphone or line
+            # output of this computer's): one more check, naming it
+            *([f"Anything {pd} drives (a display's or receiver's loudspeakers, headphones) plays the test signals at "
+               "full level: nothing is connected to it but the DAC."] if drives else []),
         ]
 
     def hookup_holds(self, settings: Optional[dict] = None) -> bool:
@@ -3190,6 +3230,9 @@ class Controller:
             info = self.hookup_info()
             if not isinstance(checks, list) or len(checks) != len(info["checks"]) or not all(c is True for c in checks):
                 raise ApiError(400, "hookup_incomplete", f"Confirm all {len(info['checks'])} checks (a list of true values, in order).")
+            missing = self._dac_device_missing(self.settings)
+            if missing:                                # (a hookup that names no device can't be confirmed)
+                raise ApiError(409, "dac_device_gone", missing)
             self.hookup = {"key": info["key"], "at": _now(), "by": who}
             if self.qa is not None and getattr(self.qa, "input_over", None) is not None:
                 self.qa.input_over = None              # stopped for a block past the inputs' limit: the outputs may play again
@@ -8345,6 +8388,34 @@ class Controller:
         p.mkdir(parents=True, exist_ok=True)
         return p
 
+    # The computer's devices by id as last listed: (name, transport, drives something that plays aloud), so the
+    # hookup's checks (worded from the settings alone) name the device by its name and connection, never its id
+    _AUDIO_NAMES: Dict[str, Tuple[str, str, bool]] = {}
+
+    def _dac_device_missing(self, s: dict) -> Optional[str]:
+        """(the lock held) On a real route that plays to a device of this computer's (the audio-device route, and test
+        files this computer plays itself, where it has its audio layer): why no device can be played to, in plain
+        words (the layer failed; none chosen; the one chosen is not attached), or None. The demo chooses for itself."""
+        if s["analyzer"].get("demo") or not ST.dac_digital(s):
+            return None
+        d = s.get("dac") or {}
+        route_device = d.get("source") == "Audio device"
+        files_itself = (d.get("source") == "Test files" and str(d.get("player") or "I play them") == "This computer"
+                        and bool(getattr(self, "audio_layer", None)))
+        if not (route_device or files_itself):
+            return None
+        failed = self._audio_failed()
+        if failed:
+            return failed
+        if not getattr(self, "audio_layer", None):
+            return None                                # (no layer on purpose: the audio-device route says not built)
+        dev = str(d.get("device") or "").strip()
+        if not dev:
+            return CHOOSE_DEVICE_WORDS
+        if dev not in self._dac_attached(False):
+            return NOT_ATTACHED_WORDS
+        return None
+
     # The computer's audio layer, asked for by name when the controller is made (audio_layer): "coreaudio" (macOS's
     # Core Audio, as the app starts it on a Mac), "fake:<state file>" (the fake, for pictures and tests), or None (no
     # audio devices: the suite, a self-test, another system). Nothing loads the real layer unless it is named here.
@@ -8362,12 +8433,22 @@ class Controller:
                 from dac.sink.hal import layer
                 hal = (layer("fake", state_file=name[len("fake:"):]) if str(name).startswith("fake:")
                        else layer(str(name)))
-            except Exception as e:                     # noqa: BLE001  no audio layer here: said, never fatal
+            except Exception as e:                     # noqa: BLE001  asked for and failed: said, never a fallback
                 self._audio_why = str(e)
-                self.audio_layer = None
                 return None
             self._audio_hal_obj = hal
         return hal
+
+    def _audio_failed(self) -> Optional[str]:
+        """Why the computer's audio layer, asked for, can't be used (it failed to load, or a listing of its devices
+        failed), in plain words; None when it is in use or was never asked for. A layer asked for and failed is never
+        taken for "no layer": a run by this computer is then refused, never played by macOS's own player."""
+        if not getattr(self, "audio_layer", None):
+            return None
+        if self._audio_hal() is None:
+            return AUDIO_FAILED_WORDS.format(why=getattr(self, "_audio_why", "") or "it could not be loaded")
+        why = getattr(self, "_audio_list_why", None)
+        return AUDIO_FAILED_WORDS.format(why=why) if why else None
 
     def _audio_list(self) -> List[dict]:
         """The computer's audio output devices as the window lists them (dac.sink.device.describe), read from the layer
@@ -8382,9 +8463,14 @@ class Controller:
         try:
             from dac.sink.device import describe
             out = describe(hal)
-        except Exception:                              # noqa: BLE001  a list that can't be read: none shown
+            self._audio_list_why = None
+        except Exception as e:                         # noqa: BLE001  a list that can't be read: said (_audio_failed)
             out = []
+            self._audio_list_why = f"its devices could not be listed ({e})"
         self._audio_list_cache = (_time.monotonic(), out)
+        # (the devices' names and kinds, for the hookup's checks, which are worded from the settings alone)
+        Controller._AUDIO_NAMES.update({d["id"]: (str(d.get("name") or ""), str(d.get("transport") or ""),
+                                                   bool(d.get("drives"))) for d in out})
         return out
 
     def _audio_name(self, uid: Any) -> str:
@@ -8495,6 +8581,9 @@ class Controller:
         d = DS.dac_settings(s)
         if d.get("source") != "Audio device":
             return None
+        missing = self._dac_device_missing(s)
+        if missing:
+            raise ApiError(409, "dac_device_gone", missing)
         qa = self._need_qa()
         want = (self._dac_device_id(s), DS.format_words(d))
         held = self._dac_held
@@ -8544,7 +8633,31 @@ class Controller:
         self._log("dac", f"{name} given back ({why}): " + ("its settings are as they were found." if ok is not False else
                                                            "its settings couldn't be put back; the restore record is "
                                                            "kept, and the guard keeps trying."), device=did)
+        self._dac_said_back(st)
         return {"device": did, "name": name, "restored": ok}
+
+    def _dac_said_back(self, st: Any) -> None:
+        """(the lock held) What a stream (or the program's player) given back left, said at once in the log and the
+        window: each setting that could not be put back with what to do by hand (alert dacNotPutBack), each left as
+        someone changed it since, the computer's default or alert-sound output moved (alert dacOutputMoved), a buffer
+        the callback may still have held (kept, not freed)."""
+        st = getattr(st, "closed_stream", None) if hasattr(st, "played_to") else st
+        if st is None:
+            return
+        dev = getattr(st, "device", None)
+        name, did = getattr(dev, "name", "The DAC"), getattr(dev, "id", None)
+        left = list(getattr(st, "left", None) or [])
+        if getattr(st, "restored_ok", None) is False and left:
+            words = f"{name}: " + "; ".join(left)
+            self._log("dac", f"{name} could not be put back whole: " + "; ".join(left), device=did)
+            self._alert("dacNotPutBack", words)
+        for w in getattr(st, "left_alone", None) or []:
+            self._log("dac", f"{name}: {w}.", device=did)
+        for w in getattr(st, "moved", None) or []:
+            self._log("dac", w, device=did)
+            self._alert("dacOutputMoved", w)
+        for w in getattr(st, "notes", None) or []:
+            self._log("dac", w, device=did)
 
     def _dac_capture_rate(self, s: Optional[dict] = None) -> Optional[dict]:
         """(the lock held, nothing running) [design 7.1]: switch the analyzer to the capture rate DAC work names
@@ -8829,6 +8942,10 @@ class Controller:
             # on a real analyzer, with the computer's audio layer: the program's own player, to the device chosen
             # with sole use of it (its restore record and guard as for the audio-device route)
             dsink = None
+            with self.lock:
+                missing = self._dac_device_missing(snap) if sim is None else None
+            if missing:
+                raise DS.Refusal(DS.CODE_GONE, missing)
             if sim is None and self._audio_hal() is not None and DS.dac_settings(snap).get("player", DS.PLAYERS[0]) == DS.PLAYERS[0]:
                 from dac.sink.device import DeviceSink
                 dsink = DeviceSink(self._audio_hal(), self._dac_dir(self.DAC_DEVICES), guard=self.DAC_GUARD)
@@ -8857,6 +8974,7 @@ class Controller:
                     p.close()
                     with self.lock:
                         job.dac_player = None
+                        self._dac_said_back(p)
                         if hasattr(p, "stuck") and p.stuck():
                             # its process could not be confirmed to have ended: held here, and no other player
                             # starts until it has
@@ -8901,7 +9019,9 @@ class Controller:
             demo = bool(self.settings["analyzer"].get("demo"))
             out = {"devices": self._dac_devices(demo), "source": (self.settings.get("dac") or {}).get("source"),
                    "demo": demo}
-            if not demo and self._audio_hal() is None:
+            if not demo and self._audio_failed():
+                out["words"] = self._audio_failed()
+            elif not demo and self._audio_hal() is None:
                 from . import dacsource as DS
                 out["words"] = DS.NOT_BUILT_WORDS
             elif not demo:
@@ -8968,7 +9088,11 @@ class Controller:
             # (since 0.30.0) how this computer plays test files: "simulated" (demo), "device" (the program itself, to
             # the device chosen, with sole use of it: where it has the computer's audio layer) or "system" (macOS's
             # own player, where it has none); the window shows the device chooser for "device"
-            out["computerPlays"] = ("simulated" if demo else "device" if self._audio_hal() is not None else "system")
+            failed = None if demo else self._audio_failed()
+            out["computerPlays"] = ("simulated" if demo else "failed" if failed else
+                                    "device" if self._audio_hal() is not None else "system")
+            if failed:
+                out["audioWords"] = failed
             out["l1DbSacdRunId"] = last[0] if last and out["l1DbSacd"] is not None else None
             if out["l1DbSacd"] is None and digital and str(d.get("format") or "").upper() == "DSD":
                 hi = self._dac_highest_sacd(s)         # [design 9.2]: the level sweep's S2, as the check plays no higher
@@ -8983,7 +9107,9 @@ class Controller:
                                        if made else
                                        f"Not checked: no DAC check in this project for “{did}” at {fmt}, so the path and the maximum "
                                        "input level are not known. Run the DAC check.")
-            if not demo and d.get("source") == "Audio device" and self._audio_hal() is None:
+            if not demo and d.get("source") == "Audio device" and self._audio_failed():
+                out["words"] = self._audio_failed()
+            elif not demo and d.get("source") == "Audio device" and self._audio_hal() is None:
                 from . import dacsource as DS
                 out["words"] = DS.NOT_BUILT_WORDS
             # the Frequency response page of a converter project names where a DAC's response is read, with the latest

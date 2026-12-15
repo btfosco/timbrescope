@@ -14,6 +14,11 @@ if not os.environ.get("TIMBRESCOPE_NATIVE_DIR", "").strip():
     os.environ["TIMBRESCOPE_NATIVE_DIR"] = _native_dir
     atexit.register(shutil.rmtree, _native_dir, True)
 
+# The suite never reaches the computer's audio devices: every app it starts (in this process or as a subprocess, a
+# browser test's server among them) is told to start without the audio layer (app.__main__, TIMBRESCOPE_AUDIO_LAYER),
+# and the session ends with a check that the real layer (dac.sink.coreaudio) was never loaded in this process.
+os.environ["TIMBRESCOPE_AUDIO_LAYER"] = "off"
+
 # The run's one folder for the compiled library, as the run began (the folder made above in the process that started
 # the run, which pytest-xdist's workers inherit, or the caller's): the library is built there once and every test that
 # only needs it uses it (run_native_dir()). A test about the build itself (tests/test_dac_native*.py,
@@ -79,3 +84,7 @@ def pytest_sessionfinish(session, exitstatus):
     b = sys.modules.get("browser")
     if b is not None and hasattr(b, "_SHARED"):
         b._SHARED.stop()
+    if "dac.sink.coreaudio" in sys.modules:
+        session.exitstatus = 1
+        sys.stderr.write("\nThe real audio layer (dac.sink.coreaudio) was loaded during the tests: no test may reach "
+                         "the computer's audio devices.\n")

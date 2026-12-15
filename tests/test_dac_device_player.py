@@ -197,3 +197,138 @@ def test_the_controller_lists_the_fake_devices_and_says_how_this_computer_plays(
         assert plain.audio_devices()["devices"] == [] and plain.dac_info()["computerPlays"] == "system"
     finally:
         plain.shutdown()
+
+
+# -- the fix round: what may play, and where (A), what is said (E1, F1), the suite kept off real devices (G) -----------
+
+def _ctl(tmp_path, layer):
+    from app.controller import Controller
+    from app.store import Store
+    ctl = Controller(Store(tmp_path / "data", config_dir=tmp_path / "config"), demo=False, audio_layer=layer)
+    with ctl.lock:
+        ctl.settings["analyzer"]["demo"] = False
+    return ctl
+
+
+def test_a1_no_device_is_chosen_for_the_person_on_a_real_route(tmp_path):
+    hal, sink = _sink(tmp_path)
+    ctl = _ctl(tmp_path, f"fake:{hal.state_file}")
+    try:
+        for src in ({"source": "Test files", "player": "This computer"}, {"source": "Audio device"}):
+            s = _settings(**dict(src, device=""))
+            with ctl.lock:
+                assert "Choose the playback device" in ctl._dac_device_missing(s)
+                assert "not attached" in ctl._dac_device_missing(_settings(**dict(src, device="gone-one")))
+                assert ctl._dac_device_missing(_settings(**dict(src, device=DAC))) is None
+                assert ctl._dac_device_missing(_settings(demo=True, **dict(src, device=""))) is None
+        with pytest.raises(DS.Refusal) as e:
+            DS._device_id(sink, {"device": ""})
+        assert e.value.code == DS.CODE_GONE
+    finally:
+        ctl.shutdown()
+
+
+def test_a1_the_hookup_naming_no_device_can_not_be_confirmed(tmp_path):
+    from app.controller import ApiError
+    hal, sink = _sink(tmp_path)
+    ctl = _ctl(tmp_path, f"fake:{hal.state_file}")
+    try:
+        ctl.patch_settings({"dac": {"source": "Test files", "player": "This computer", "device": ""}})
+        with ctl.lock:
+            ctl.settings["analyzer"]["demo"] = False
+        n = len(ctl.hookup_info()["checks"])
+        with pytest.raises(ApiError) as e:
+            ctl.confirm_hookup([True] * n, by="Sam, at the bench")
+        assert e.value.code == "dac_device_gone" and ctl.hookup is None
+    finally:
+        ctl.shutdown()
+
+
+def test_a2_a_layer_asked_for_and_failed_is_said_never_taken_for_none(tmp_path):
+    ctl = _ctl(tmp_path, "no-such-layer")
+    try:
+        with ctl.lock:
+            s = _settings()
+            why = ctl._dac_device_missing(s)
+            assert "can't be reached" in why and "Manual playback" in why
+            info = ctl.dac_info()
+        assert info["computerPlays"] == "failed" and "can't be reached" in info["audioWords"]
+        assert "can't be reached" in ctl.audio_devices()["words"]
+    finally:
+        ctl.shutdown()
+
+
+def test_a2_a_listing_that_fails_is_said_not_an_empty_list(tmp_path, monkeypatch):
+    hal, sink = _sink(tmp_path)
+    ctl = _ctl(tmp_path, f"fake:{hal.state_file}")
+    try:
+        h = ctl._audio_hal()
+        monkeypatch.setattr(h, "list", lambda: (_ for _ in ()).throw(RuntimeError("the system said no")))
+        ctl._audio_list_cache = None
+        assert ctl._audio_list() == [] and "could not be listed" in ctl._audio_failed()
+    finally:
+        ctl.shutdown()
+
+
+def test_a3_the_hookup_names_the_device_by_name_and_connection_and_says_unmuted_full_volume(tmp_path):
+    from app.controller import Controller
+    hal, sink = _sink(tmp_path)
+    ctl = _ctl(tmp_path, f"fake:{hal.state_file}")
+    try:
+        ctl._audio_list()
+        lines = " ".join(Controller._dac_hookup_lines(_settings()))
+        assert "Bench DAC (USB)" in lines and DAC not in lines
+        assert "unmutes Bench DAC (USB) and sets its volume to full (0 dB)" in lines
+        direct = " ".join(Controller._dac_hookup_lines(_settings(source="Audio device")))
+        assert "sole use of Bench DAC (USB)" in direct and "unmutes" in direct
+        Controller._AUDIO_NAMES["hdmi-1"] = ("A display", "hdmi", True)
+        shown = " ".join(Controller._dac_hookup_lines(_settings(device="hdmi-1")))
+        assert "Anything A display (HDMI) drives" in shown and "full level" in shown
+    finally:
+        Controller._AUDIO_NAMES.pop("hdmi-1", None)
+        ctl.shutdown()
+
+
+def test_a5_an_underrun_fails_the_play_and_a_change_stops_the_run(tmp_path):
+    hal, sink = _sink(tmp_path)
+    p = DP.DevicePlayer(sink, DAC, folder=tmp_path / "c", timer=_Now)
+    try:
+        a, _ = _wav(tmp_path / "a.wav", 48000, 24, n=48000 * 2)
+        p.play(p.prepare(a))
+        hal.tick(DAC, p.stream._ring.capacity + 1000)
+        st = p.status()
+        assert st["early"] and "ran short" in st["words"] and not st["refusal"]
+        hal.change(DAC, rate=44100.0)
+        st = p.status()
+        assert st["refusal"] and "rate changed" in st["refusal"] and st["refusalCode"] == DS.CODE_PATH
+    finally:
+        hal.change(DAC, rate=48000.0)
+        p.close()
+
+
+class _Left:
+    def __init__(self):
+        self.device = type("D", (), {"name": "Bench DAC", "id": DAC})()
+        self.restored_ok = False
+        self.left = ["The mute (master) could not be put back (refused): in Audio MIDI Setup, Output, turn mute on"]
+        self.left_alone = []
+        self.moved = ["This computer's default output moved from Speakers to Bench DAC while the program held "
+                      "Bench DAC: choose it again in System Settings, Sound, if you want it back."]
+        self.notes = []
+
+
+def test_e1_f1_what_could_not_be_put_back_and_the_output_moving_are_said_at_once(tmp_path):
+    ctl = _ctl(tmp_path, None)
+    try:
+        with ctl.lock:
+            ctl._dac_said_back(_Left())
+        al = ctl.alerts
+        assert "Audio MIDI Setup" in al["dacNotPutBack"]["where"] and "default output moved" in al["dacOutputMoved"]["where"]
+    finally:
+        ctl.shutdown()
+
+
+def test_g_the_suite_starts_the_app_without_the_audio_layer():
+    import os
+    from app import __main__ as M
+    assert os.environ.get("TIMBRESCOPE_AUDIO_LAYER") == "off" and M._audio_layer(False) is None

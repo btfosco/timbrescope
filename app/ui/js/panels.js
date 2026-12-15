@@ -662,7 +662,7 @@
       { v: 'Audio device', label: 'Audio device', tip: 'This computer plays codes to a DAC' }, { v: 'Test files', label: QA.termChoice('dac', 'source', 'Test files'), tip: 'Files played to the DAC' }], 'dac_source', h[0], h[1])];
     // (since 0.30.0) the program plays test files itself to a device of this computer's, with sole use of it, where it
     // has the computer's audio devices (state.dac.computerPlays "device"); macOS's own player elsewhere
-    const itself = d.source === 'Test files' && !byMe && st.computerPlays === 'device';
+    const itself = d.source === 'Test files' && !byMe && (st.computerPlays === 'device' || st.computerPlays === 'failed');
     if (d.source === 'Test files') {
       rows.push(R.seg('dac', 'player', 'Playback mode', choicesOf('dac', 'player'), 'dac_player',
         byMe ? 'You play each file when asked, on any player.' : (d.format === 'DSD' ? 'This computer plays PCM only: for DSD choose Manual.'
@@ -672,17 +672,21 @@
     }
     if (d.source === 'Audio device' || itself) {
       const list = st.devices || [], dev = list.find((x) => x.id === d.device) || null;
-      // a device another program holds, or is playing through, is said in its name: opening it is refused
-      const busy = (x) => (x.heldElsewhere ? ' (held by another program)' : x.inUse ? ' (in use by another program)' : '');
-      if (list.length) {
-        const opts = (dev ? [] : [{ v: d.device || '', label: d.device ? d.device + ' (not attached)' : 'Choose one…' }])
-          .concat(list.map((x) => ({ v: x.id, label: x.name + (x.transportAllowed === false ? ' (' + x.transport + ': not offered)' : busy(x)) })));
-        const said = !dev ? 'Choose the device that feeds the DAC.'
-          : dev.heldElsewhere ? 'Another program holds sole use of ' + dev.name + ': quit it, or have it let go, before a run.'
-            : dev.inUse ? 'Another program is playing through ' + dev.name + ': stop its sound before a run.'
-              : (dev.default ? 'This computer’s default output: its other sound is silent while a run plays. ' : '')
-                + (st.computerPlays === 'device' ? 'Not yet confirmed exact on a real DAC at the bench.' : dev.about || dev.name);
-        rows.push(R.sel('dac', 'device', 'Playback device', opts, 'dac_device', said, !dev || dev.heldElsewhere || dev.inUse ? 'warn' : ''));
+      // a device another program holds, or is playing through, is said in a word in its name (the hint says it in full);
+      // this computer's own loudspeakers are not offered
+      const busy = (x) => (x.speakers ? ' (loudspeakers)' : x.heldElsewhere ? ' (held)' : x.inUse ? ' (in use)' : '');
+      if (st.computerPlays === 'failed') rows.push(R.txt('Playback device', st.audioWords || st.words || 'This computer’s audio devices can’t be reached.', 'var(--danger)', 'dac_device'));
+      else if (list.length) {
+        const opts = (dev ? [] : [{ v: d.device || '', label: d.device ? 'Not attached' : 'Choose one…' }])
+          .concat(list.map((x) => ({ v: x.id, label: x.name + (x.transportAllowed === false ? ' (' + x.transport + ': not offered)' : busy(x)), disabled: !!x.speakers && x.id !== d.device })));
+        const said = !dev ? (d.device ? 'The device chosen is not attached: plug it in, or choose the output the DAC is on.' : 'Choose the output the DAC is on.')
+          : dev.speakers ? 'This computer’s own loudspeakers are not a DAC to measure: choose the output the DAC is on.'
+            : dev.heldElsewhere ? 'Another program holds sole use of ' + dev.name + ': quit it, or have it let go, before a run.'
+              : dev.inUse ? 'Another program is playing through ' + dev.name + ': stop its sound before a run.'
+                : (dev.default ? 'This computer’s default output: its other sound is silent while a run plays. ' : '')
+                  + (dev.drives ? 'Whatever it drives plays the test signals at full level. ' : '')
+                  + (st.computerPlays === 'device' ? 'Not yet confirmed exact on a real DAC at the bench.' : dev.about || dev.name);
+        rows.push(R.sel('dac', 'device', 'Playback device', opts, 'dac_device', said, !dev || dev.speakers || dev.heldElsewhere || dev.inUse ? 'warn' : ''));
       } else rows.push(R.txt('Playback device', st.words || 'No audio device is listed.', 'var(--text-2)', 'dac_device'));
     }
     return rows;

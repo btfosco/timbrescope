@@ -1418,10 +1418,16 @@ def _request(d: Dict[str, Any], device_id: str) -> Any:
     return OpenRequest(device_id, int(d["rate"]), int(d["bits"]))
 
 
+CHOOSE_DEVICE_WORDS = "Choose the playback device: under Signal source, choose the output the DAC is on."
+
+
 def _device_id(sink: Any, d: Dict[str, Any]) -> str:
     want = str(d.get("device") or "")
     if want:
         return want
+    if getattr(sink, "kind", "") == "device":
+        # a device of this computer's is never chosen for the person: only the simulation chooses for itself
+        raise Refusal(CODE_GONE, CHOOSE_DEVICE_WORDS)
     devs = sink.list_devices()
     if not devs:
         raise Refusal(CODE_GONE, "The sink lists no device to play to.")
@@ -3339,6 +3345,8 @@ class _FileListener:
                                    further=UNKNOWN_LEVEL_WORDS if known is None else None)
         except _Again as e:
             st = self.player.status() or {}
+            if st.get("refusal"):                      # the device changed under the run: it stops, said
+                raise Refusal(st.get("refusalCode") or CODE_PATH, str(st["refusal"])) from None
             if st.get("words") and e.kind in ("nothing", "short", "header"):
                 raise _Again(f"File {entry.number} was not heard: {st['words']}", "player", t,
                              reason=st["words"]) from None
@@ -3448,10 +3456,14 @@ class _FileListener:
 
     def _player_failed(self) -> str:
         """What went wrong with the program's player in this play, in words, or "": it stopped with an error, or
-        before its part had played through."""
+        before its part had played through, or (the program's own player) it ran short, overloaded or was handed
+        another layout. A device that changed under the run (its rate, format, sole use, output, or gone) stops the
+        run with its refusal."""
         if self.player is None:
             return ""
         st = self.player.status() or {}
+        if st.get("refusal"):
+            raise Refusal(st.get("refusalCode") or CODE_PATH, str(st["refusal"]))
         if st.get("exit") not in (None, 0) or st.get("early"):
             return str(st.get("words") or "the player stopped before its part had played")
         return ""
