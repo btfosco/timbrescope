@@ -165,7 +165,8 @@ class FakeHal:
         keys = {"hog_pid": "hog", "running_elsewhere": "runningElsewhere", "refuse_rates": "refuseRates",
                 "rate_reads": "rateReads", "format_reads": "formatReads", "volume_db": "volumeDb",
                 "virtual_for": "virtualFor", "late_s": "lateS", "volume_range": "volumeRange",
-                "system_default": "systemDefault", "no_listener": "noListener", "stop_fails": "stopFails"}
+                "system_default": "systemDefault", "no_listener": "noListener", "stop_fails": "stopFails",
+                "start_fails": "startFails", "format_on_rate": "formatOnRate", "late_controls": "lateControls"}
         with _updating(self.state_file) as st:
             d = st[uid]
             for k, v in kw.items():
@@ -300,6 +301,8 @@ class FakeHal:
                 return
             d["rate"] = v
             d["physical"]["rate"] = d["rate"]
+            if d.get("formatOnRate"):                  # a rate change that resets the physical format
+                d["physical"] = dict(phys(d["formatOnRate"], int(d["channels"])).to_json(), rate=v)
         self._changing(uid, "rate", go)
 
     def set_physical(self, uid: str, fmt: PhysFormat, rate: Optional[float] = None) -> None:
@@ -321,7 +324,13 @@ class FakeHal:
     def set_volume_db(self, uid: str, key: str, db: float) -> None:
         self.calls.append(("volume", uid, (key, float(db))))
         self._settable(uid, key)
-        self._changing(uid, "volume", lambda d: d["volumeDb"].__setitem__(key, float(db)))
+        def go(d):
+            if float(d.get("lateS") or 0) > 0 and d.get("lateControls"):
+                new = dict(d["volumeDb"], **{key: float(db)})
+                d.setdefault("pending", {})["volumeDb"] = (new, time.time() + float(d["lateS"]))
+                return
+            d["volumeDb"][key] = float(db)
+        self._changing(uid, "volume", go)
 
     def set_mute(self, uid: str, key: str, on: bool) -> None:
         self.calls.append(("mute", uid, (key, bool(on))))
@@ -362,6 +371,10 @@ class FakeHal:
                "rate": float(d["rate"]), "stall": 0.0, "thread": None, "started": time.monotonic(),
                "layout": list(d.get("layout") or [int(d["channels"])]), "stopFails": bool(d.get("stopFails"))}
         ring.set_listening(not d.get("noListener"))
+        if d.get("startFails") is not None:            # a start that fails, and what its taking apart could not do
+            err = HalError("the device could not be started (planted)", 0x73746F70)
+            err.failed = list(d.get("startFails") or [])
+            raise err
         self.played.setdefault(uid, [])
         self._runs[uid] = run
         if self.clock == "real":

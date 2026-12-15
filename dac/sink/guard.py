@@ -58,6 +58,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 2
     path, generation = Path(args[0]), args[1]      # the record this guard is for, as its writer read it
     from dac.sink import restore
+    restore.CONTEXT = "guard"
     _say_ready()
     data = b""
     try:

@@ -295,16 +295,24 @@ class CoreAudioHal:
                          default=dev == default_id, alive=bool(self._u32(dev, SEL["alive"])),
                          volume=self._controls(dev, SEL["volume_db"], chans),
                          mute=self._controls(dev, SEL["mute"], chans), object_id=dev,
-                         source=self._source(dev))
+                         source=self._source(dev), source_code=self._source_code(dev))
+
+    def _source_code(self, dev: int) -> str:
+        try:
+            return letters(self._u32(dev, SEL["data_source"], OUTPUT)) if self._has(dev, SEL["data_source"], OUTPUT) else ""
+        except HalError:
+            return ""
 
     def _source(self, dev: int) -> str:
+        """The output's data source in the program's word ("speakers", "headphones"), or its own four letters as
+        they are for any other code (treated as the allowed-with-check kind); "" where the device has none."""
         if not self._has(dev, SEL["data_source"], OUTPUT):
             return ""
         try:
             code = self._u32(dev, SEL["data_source"], OUTPUT)
         except HalError:
-            return ""
-        return SOURCES.get(letters(code), "line")
+            return "unreadable"
+        return SOURCES.get(letters(code), f"'{letters(code)}'")
 
     def data_source(self, uid: str) -> str:
         return self._source(self._find(uid))
@@ -316,8 +324,8 @@ class CoreAudioHal:
         for dev in self._ids():
             try:
                 d = self._describe(dev, default_id)
-            except HalError:
-                continue
+            except HalError as e:                      # (said, never dropped from the list in silence)
+                raise HalError(f"device {dev} could not be read ({e})", e.status) from None
             if d is not None:
                 out.append(d)
         return out
@@ -471,10 +479,17 @@ class CoreAudioHal:
         ring.set_listening(listening)
         st = self._ca.AudioDeviceStart(dev, proc_id)
         if st != 0:
+            failed = []
             if listening:
-                self._ca.AudioObjectRemovePropertyListener(dev, byref(over), ring.listener, ring.ptr)
-            self._ca.AudioDeviceDestroyIOProcID(dev, proc_id)
-            raise HalError(f"the device could not be started ({letters(st)})", st)
+                r = self._ca.AudioObjectRemovePropertyListener(dev, byref(over), ring.listener, ring.ptr)
+                if r != 0:
+                    failed.append(f"the overload listener could not be removed ({letters(r)})")
+            r = self._ca.AudioDeviceDestroyIOProcID(dev, proc_id)
+            if r != 0:
+                failed.append(f"the device's callback could not be let go of ({letters(r)})")
+            err = HalError(f"the device could not be started ({letters(st)})", st)
+            err.failed = failed                        # (the stream keeps the ring's storage when any failed)
+            raise err
         return {"dev": dev, "proc": proc_id, "listening": listening, "ring": ring}
 
     def stop(self, handle: Any) -> List[str]:

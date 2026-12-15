@@ -256,8 +256,16 @@ class StreamStatus:
     playing: bool = False
 
     def to_json(self) -> Dict[str, Any]:
-        return {"framesPlayed": int(self.frames_played), "underruns": int(self.underruns),
-                "overloads": int(self.overloads), "changes": list(self.changes), "playing": bool(self.playing)}
+        out = {"framesPlayed": int(self.frames_played), "underruns": int(self.underruns),
+               "overloads": int(self.overloads), "changes": list(self.changes), "playing": bool(self.playing)}
+        # (a device stream's own, where it has them: layout faults, a feed that failed, overloads not counted)
+        if getattr(self, "faults", 0):
+            out["faults"] = int(self.faults)
+        if getattr(self, "error", None) is not None:
+            out["error"] = str(self.error)
+        if getattr(self, "overloads_counted", True) is False:
+            out["overloadsCounted"] = False
+        return out
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -669,6 +677,12 @@ class Feeder:
     def available(self) -> int:
         with self._cond:
             return self._w - self._r
+
+    def state(self) -> Tuple[Optional[BaseException], bool]:
+        """(the feed's error, whether every frame of the feed has been taken out), read together under the feeder's
+        lock: a failure is never taken for a clean end."""
+        with self._cond:
+            return self.error, (self._ended and self._w == self._r and self.error is None)
 
     @property
     def ended(self) -> bool:

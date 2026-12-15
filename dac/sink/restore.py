@@ -63,6 +63,11 @@ DEVICE_LOCK_WAIT_S = 30.0
 HOLD_RETRY_S = 0.5
 
 
+# Who is putting a record back in this process: "" (the program itself, or a later start), "guard" (set by the guard
+# process before it applies the record it was started for), read by appliers that treat the two differently.
+CONTEXT = ""
+
+
 class GuardNotStarted(DacError):
     """The guard process did not start: nothing may be changed on the device without it [design 4.1]."""
 

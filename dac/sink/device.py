@@ -31,6 +31,7 @@ module registers the "coreaudio" and "fakehal" appliers for restore records; it 
 from __future__ import annotations
 
 import math
+import os
 import threading
 import time
 from pathlib import Path
@@ -82,6 +83,11 @@ UNREAD_WORDS = "The device's {what} could not be read, so it could not be put ba
 NOT_TAKEN_WORDS = "Sole use of the device could not be taken (it reads back as held by process {pid}): nothing was set."
 NOT_STEADY_WORDS = ("The device did not settle at {want} within {secs:g} s (it read {got}): it was put back as found.")
 GONE_WORDS = "The device went away while the program held it."
+SOURCE_CONFIRMED_WORDS = ("{device}'s output reads as {now}, not {was} as when the hookup was confirmed: nothing "
+                          "plays to it. Put it back as it was (headphones plugged in again), or confirm the hookup "
+                          "again.")
+STREAMS_WORDS = ("{device} has {n} output streams: the program sets and reads the format of a device with one output "
+                 "stream only, so it is refused.")
 LOST_WORDS = "Sole use of the device was lost."
 SOURCE_WORDS = "The device's output moved from {was} to {now}."
 FAULT_WORDS = "the device's callback was handed another buffer layout than it was started for ({n} time{s})"
@@ -189,30 +195,48 @@ def _near(a: Any, b: Any) -> bool:
     return a is not None and b is not None and abs(float(a) - float(b)) <= VOLUME_TOL_DB
 
 
-def put_back(hal: Any, uid: str, settings: Dict[str, Any], wait_s: Optional[float] = None
+def put_back(hal: Any, uid: str, settings: Dict[str, Any], wait_s: Optional[float] = None, live: bool = True
              ) -> Tuple[bool, List[str], List[str]]:
     """One attempt to put a device back as the record found it: (all done, what could not be put back with what to do
-    by hand, what was left alone because it no longer reads as the program set it). Refused (nothing touched) while
-    the device is gone, held by another process (one that just died may still show), or running for another program
-    while nobody holds it. Each step is tried whatever the others did: the master's volume, the channels', the mutes,
-    the physical format, the rate; sole use given up last, always tried."""
+    by hand, what was left alone because it no longer reads as the program set it). Refused while the device is gone,
+    held by another process (one that just died may still show), or running for another program while nobody holds
+    it. Each step is tried whatever the others did: the master's volume, the channels', the mutes, the rate, the
+    physical format at that rate; sole use given up last, always tried whenever this process holds it, whatever else
+    failed; then rate, format and controls read together once more, and anything not as found (and not left alone)
+    is listed. `live`: put back by the program that set it (its own close, or its guard): a value it saw after its
+    write counts as its own too, and a write never seen to land is written back; at a later start only the value it
+    wrote last counts as its own."""
     found = settings.get("found") or {}
-    was_set = settings.get("set") or {}
-    seen = settings.get("seen") or {}
+    intent = settings.get("set") or {}
+    seen = (settings.get("seen") or {}) if live else {}
     left: List[str] = []
     alone: List[str] = []
+    skipped: set = set()
+
+    def give() -> None:
+        try:
+            if hal.hog_pid(uid) == hal.pid:
+                hal.give_sole_use(uid)
+            if hal.hog_pid(uid) == hal.pid:
+                raise ValueError("it still reads as held by this program")
+        except (HalError, DeviceGone, ValueError) as e:
+            left.append(f"Sole use could not be given up ({_err(e)}): quit Timbrescope: the system lets go of it "
+                        "when the program ends")
+
     try:
         if not hal.alive(uid):
             return False, ["the device is not attached: it is put back when it is next seen"], []
         held = hal.hog_pid(uid)
-        if not any(was_set.values()) and held != hal.pid:
+        if not any(intent.values()) and held != hal.pid:
             return True, [], []                     # nothing was set and nothing is held: nothing to put back
         if held not in (-1, hal.pid):
             return False, [f"another program (process {held}) holds the device: it is put back once it lets go"], []
         if held == -1 and hal.running_elsewhere(uid):
             return False, ["another program is playing through the device: it is put back once it stops"], []
     except (HalError, DeviceGone) as e:
-        return False, [f"the device could not be read ({_err(e)})"], []
+        left.append(f"the device could not be read ({_err(e)})")
+        give()                                      # (on its own, whatever else could not be read)
+        return False, left, alone
 
     def step(what: str, fn: Callable[[], None], by_hand: str) -> None:
         try:
@@ -220,86 +244,164 @@ def put_back(hal: Any, uid: str, settings: Dict[str, Any], wait_s: Optional[floa
         except (HalError, DeviceGone, ValueError, TypeError) as e:
             left.append(f"{what} could not be put back ({_err(e)}): {by_hand}")
 
-    for kind, read, write, unit in (("volumeDb", hal.volume_db, hal.set_volume_db, "dB"),
-                                    ("muted", hal.muted, hal.set_mute, "")):
-        want_all, set_all = found.get(kind) or {}, was_set.get(kind) or {}
-        for key in _vol_keys(set_all):
-            want, target = want_all.get(key), set_all.get(key)
-            label = ("the volume" if kind == "volumeDb" else "the mute") + (" (master)" if key == "master"
-                                                                           else f" of channel {key}")
-            hand = (f"in Audio MIDI Setup, Output, set it to {want:g} dB" if kind == "volumeDb" and want is not None
-                    else f"in Audio MIDI Setup, Output, turn mute {'on' if want else 'off'}")
+    def labels(kind: str, key: str, want: Any) -> Tuple[str, str]:
+        label = ("the volume" if kind == "volumeDb" else "the mute") + (" (master)" if key == "master"
+                                                                       else f" of channel {key}")
+        hand = (f"in Audio MIDI Setup, Output, set it to {want:g} dB" if kind == "volumeDb" and want is not None
+                else f"in Audio MIDI Setup, Output, turn mute {'on' if want else 'off'}")
+        return label, hand
 
-            def one(key=key, want=want, target=target, label=label, read=read, write=write, kind=kind):
-                now = read(uid).get(key)
-                same = (lambda a, b: _near(a, b)) if kind == "volumeDb" else (lambda a, b: a is not None and bool(a) == bool(b))
+    for kind, read, write in (("volumeDb", hal.volume_db, hal.set_volume_db), ("muted", hal.muted, hal.set_mute)):
+        want_all, int_all, seen_all = found.get(kind) or {}, intent.get(kind) or {}, seen.get(kind) or {}
+        same = (lambda a, b: _near(a, b)) if kind == "volumeDb" else (lambda a, b: a is not None and bool(a) == bool(b))
+        for key in _vol_keys(int_all):
+            want, target = want_all.get(key), int_all.get(key)
+            label, hand = labels(kind, key, want)
+
+            def one(key=key, want=want, target=target, label=label, read=read, write=write, kind=kind, same=same,
+                    seen_all=seen_all):
+                now = read(uid).get(key)                       # (read again: the master may have moved the channels)
+                if now is None:
+                    raise ValueError("it can't be read")
                 if same(now, want):
                     return
-                if not same(now, target):
-                    alone.append(f"{label} was changed since the program set it, and is left as it is")
+                confirmed = key in seen_all
+                ours = same(now, target) or (confirmed and same(now, seen_all[key]))
+                if ours or (live and not confirmed):            # (a write never confirmed may still land: undone)
+                    write(uid, key, float(want) if kind == "volumeDb" else bool(want))
                     return
-                write(uid, key, float(want) if kind == "volumeDb" else bool(want))
-                if not same(read(uid).get(key), want):
-                    raise ValueError("it reads back otherwise")
+                alone.append(f"{label} was changed since the program set it, and is left as it is")
+                skipped.add((kind, key))
             step(label[0].upper() + label[1:], one, hand)
 
-    if was_set.get("physical") and found.get("physical"):
-        want, target = PhysFormat.from_json(found["physical"]), PhysFormat.from_json(was_set["physical"])
-
-        others = [PhysFormat.from_json(x) for x in seen.get("physical") or []]
-
-        def fmt():
-            now = hal.physical(uid)
-            if now.same(want):
-                if not target.same(want) and not any(o.same(target) for o in others):
-                    hal.set_physical(uid, want, float(hal.rate(uid)))     # (never seen to land: written again)
-                return
-            if not now.same(target) and not any(now.same(o) for o in others):
-                alone.append("the physical format was changed since the program set it, and is left as it is")
-                return
-            hal.set_physical(uid, want, float(hal.rate(uid)))
-            ok, got = settle(hal, uid, float(hal.rate(uid)), want, wait_s)
-            if not ok:
-                raise ValueError(f"it reads {got}")
-        step("The physical format", fmt, f"in Audio MIDI Setup, Format, choose {want.name}")
-
-    if was_set.get("rate") and found.get("rate"):
-        want_r, target_r = float(found["rate"]), float(was_set["rate"])
+    want_r = float(found["rate"]) if found.get("rate") else None
+    wrote_rate = []                                 # a rate written back here: a format it moved is this program's
+    if intent.get("rate") and want_r:
+        target_r = float(intent["rate"])
+        seen_r = [float(x) for x in seen.get("rate") or []]
 
         def rate():
             now = float(hal.rate(uid))
-            landed = target_r in [float(x) for x in seen.get("rate") or []] and target_r != want_r
-            if now == want_r and not (target_r != want_r and not landed):
-                return
             if now == want_r:
-                # the program's write was never seen to land: it may still be on its way, so the rate as found is
-                # written again (the last write is the one that holds)
-                hal.set_rate(uid, want_r)
-                settle(hal, uid, want_r, None, wait_s)
+                if live and target_r != want_r and target_r not in seen_r:
+                    hal.set_rate(uid, want_r)                   # never seen to land: written again, the last holds
+                    wrote_rate.append(want_r)
+                    ok, got = settle(hal, uid, want_r, None, wait_s)
+                    if not ok:
+                        raise ValueError(f"it reads {got}")
                 return
-            if now != target_r and now not in [float(x) for x in seen.get("rate") or []]:
+            if now != target_r and now not in seen_r:
                 alone.append("the rate was changed since the program set it, and is left as it is")
+                skipped.add(("rate", ""))
                 return
             hal.set_rate(uid, want_r)
+            wrote_rate.append(want_r)
             ok, got = settle(hal, uid, want_r, None, wait_s)
             if not ok:
                 raise ValueError(f"it reads {got}")
         step("The rate", rate, f"in Audio MIDI Setup, Format, choose {_rate_words(want_r)}")
 
-    def give():
-        if hal.hog_pid(uid) == hal.pid:
-            hal.give_sole_use(uid)
-        if hal.hog_pid(uid) == hal.pid:
-            raise ValueError("it still reads as held by this program")
-    step("Sole use", give, "quit Timbrescope: the system lets go of it when the program ends")
+    if intent.get("physical") and found.get("physical"):
+        want_f, target_f = PhysFormat.from_json(found["physical"]), PhysFormat.from_json(intent["physical"])
+        others = [PhysFormat.from_json(x) for x in seen.get("physical") or []]
+
+        def fmt():
+            now = hal.physical(uid)
+            at = want_r if (want_r and ("rate", "") not in skipped) else float(hal.rate(uid))
+            if now.same(want_f):
+                if live and not target_f.same(want_f) and not any(o.same(target_f) for o in others):
+                    hal.set_physical(uid, want_f, at)          # (never seen to land: written again)
+                    ok, got = settle(hal, uid, at, want_f, wait_s)
+                    if not ok:
+                        raise ValueError(f"it reads {got}")
+                return
+            if not now.same(target_f) and not any(now.same(o) for o in others) and not wrote_rate:
+                alone.append("the physical format was changed since the program set it, and is left as it is")
+                skipped.add(("physical", ""))
+                return
+            hal.set_physical(uid, want_f, at)
+            ok, got = settle(hal, uid, at, want_f, wait_s)
+            if not ok:
+                raise ValueError(f"it reads {got}")
+        step("The physical format", fmt, f"in Audio MIDI Setup, Format, choose {want_f.name}")
+
+    give()
+
+    # everything read together once more: the final state is what counts (a rate change can undo a format, a master
+    # its channels, a write can land late)
+    try:
+        if want_r and intent.get("rate") and ("rate", "") not in skipped and float(hal.rate(uid)) != want_r:
+            left.append(f"The rate reads {_rate_words(hal.rate(uid))}, not {_rate_words(want_r)} as found: in Audio "
+                        f"MIDI Setup, Format, choose {_rate_words(want_r)}")
+        if intent.get("physical") and found.get("physical") and ("physical", "") not in skipped:
+            want_f = PhysFormat.from_json(found["physical"])
+            now_f = hal.physical(uid)
+            if not now_f.same(want_f):
+                left.append(f"The physical format reads {now_f.name}, not {want_f.name} as found: in Audio MIDI Setup, "
+                            f"Format, choose {want_f.name}")
+        for kind, read in (("volumeDb", hal.volume_db), ("muted", hal.muted)):
+            got = read(uid)
+            for key in _vol_keys(intent.get(kind) or {}):
+                if (kind, key) in skipped:
+                    continue
+                want = (found.get(kind) or {}).get(key)
+                now = got.get(key)
+                ok = _near(now, want) if kind == "volumeDb" else (now is not None and bool(now) == bool(want))
+                label, hand = labels(kind, key, want)
+                if not ok and not any(w.lower().startswith(label) for w in left):
+                    left.append(f"{label[0].upper() + label[1:]} reads {now}, not {want} as found: {hand}")
+    except (HalError, DeviceGone) as e:
+        left.append(f"the device could not be read back ({_err(e)})")
     return (not left), left, alone
 
 
 def _device_applier(rec: restore.RestoreRecord) -> bool:
     hal = _layer_for(rec)
-    ok, left, alone = put_back(hal, rec.device_id, rec.settings)
+    # put back by the program that set it (its own process, or its guard), or at a later start
+    live = int(rec.pid) == os.getpid() or restore.CONTEXT == "guard"
+    ok, left, alone = put_back(hal, rec.device_id, rec.settings, live=live)
     LAST[rec.device_id] = (left, alone)
     return ok
+
+
+# What the device sink has to say to the window, as alerts (kind, words), for the controller to take (drain_notices):
+# what could not be put back (a failed open, a close, a recovery at the start) and the computer's sound output moved
+NOTICES: List[Tuple[str, str]] = []
+_NOTICES_LOCK = threading.Lock()
+
+
+def notice(kind: str, words: str) -> None:
+    with _NOTICES_LOCK:
+        NOTICES.append((kind, words))
+
+
+def drain_notices() -> List[Tuple[str, str]]:
+    with _NOTICES_LOCK:
+        out = list(NOTICES)
+        NOTICES.clear()
+    return out
+
+
+def moved_words(hal: Any, before: Optional[Dict[str, str]], held: str) -> List[str]:
+    """The computer's default output and alert-sound output, against what they were before the device was taken:
+    each that moved, in words (by name), with what to do. Never set back by the program."""
+    try:
+        now = hal.default_outputs()
+        names = {d.uid: d.name for d in hal.list()}
+    except Exception:                                     # noqa: BLE001  can't be read: nothing said
+        return []
+    out = []
+    for k, what in (("default", "default output"), ("system", "alert-sound output")):
+        a, b = (before or {}).get(k), now.get(k)
+        if a and b != a:
+            out.append(f"This computer's {what} moved from {names.get(a, 'another device')} to "
+                       f"{names.get(b, 'another device') if b else 'none'} while the program held {held}: choose it "
+                       "again in System Settings, Sound, if you want it back.")
+    return out
+
+
+def not_put_back_words(name: str, left: List[str]) -> str:
+    return f"{name}: " + "; ".join(left)
 
 
 restore.APPLIERS[APPLIER_REAL] = _device_applier
@@ -341,7 +443,8 @@ def describe(hal: Any) -> List[Dict[str, Any]]:
         j = device_of(h).to_json()
         held = int(h.hog_pid)
         j.update({"default": bool(h.default), "inUse": bool(h.running_elsewhere) and held != hal.pid,
-                  "heldElsewhere": held not in (-1, hal.pid), "speakers": speakers(h),
+                  "heldElsewhere": held not in (-1, hal.pid), "speakers": speakers(h), "source": h.source,
+                  "sourceCode": getattr(h, "source_code", ""),
                   "drives": h.transport in ("hdmi", "displayport", "built-in") and not speakers(h)})
         out.append(j)
     return out
@@ -355,8 +458,11 @@ class DeviceSink(Sink):
 
     kind = "device"
 
-    def __init__(self, hal: Any, state_dir: Path, *, guard: bool = True):
+    def __init__(self, hal: Any, state_dir: Path, *, guard: bool = True, expect_source: Optional[str] = None):
         self.hal = hal
+        # the output's data source as the hookup was confirmed with (None: not held to one): a device whose source
+        # reads otherwise when opened or before a play is refused, never taken as the new baseline
+        self.expect_source = expect_source
         self.state_dir = Path(state_dir)
         self.state_dir.mkdir(parents=True, exist_ok=True)
         self.guard = bool(guard)
@@ -378,7 +484,10 @@ class DeviceSink(Sink):
                 if restore.apply_file(p):
                     self.restored.append(rec)
                 else:
-                    self.kept.append((rec, list(LAST.get(rec.device_id, ([], []))[0])))
+                    left = list(LAST.get(rec.device_id, ([], []))[0])
+                    self.kept.append((rec, left))
+                    if left:
+                        notice("dacNotPutBack", not_put_back_words(rec.device_name or rec.device_id, left))
             except restore.OutsideFolder as e:
                 self.refused.append((p, str(e)))
 
@@ -409,6 +518,12 @@ class DeviceSink(Sink):
             out.insert(0, ("in_use", IN_USE_WORDS))
         if speakers(h):
             out.append(("speakers", SPEAKERS_WORDS.format(device=dev.name)))
+        if self.expect_source is not None and str(h.source or "") != str(self.expect_source):
+            out.append(("source", SOURCE_CONFIRMED_WORDS.format(device=dev.name, was=self.expect_source or "its output",
+                                                                now=h.source or "another output")))
+        streams = len(self.hal.layout(dev.id))
+        if streams > 1:
+            out.append(("format", STREAMS_WORDS.format(device=dev.name, n=streams)))
         if int(req.channels) > int(dev.channels):
             out.append(("not_offered", f"The device has {dev.channels} channels, not the {req.channels} asked for."))
         if int(req.device_rate) not in dev.rates:
@@ -509,6 +624,12 @@ class DeviceSink(Sink):
                     restore.hand_over(path)
                 if guard is not None:
                     guard.clean() if ok else guard.release(timeout=0.2)
+                # what the rollback could not put back, and the sound output moving, said as a close says them
+                left = list(LAST.get(uid, ([], []))[0]) if not ok else []
+                if left:
+                    notice("dacNotPutBack", not_put_back_words(dev.name, left))
+                for w in moved_words(hal, defaults, dev.name):
+                    notice("dacOutputMoved", w)
             if isinstance(e, (HalError, DeviceGone)):
                 code = "gone" if isinstance(e, DeviceGone) else "busy"
                 raise OpenRefused(code, f"The device could not be set: {e}", device=uid) from None
@@ -546,6 +667,7 @@ class DeviceStream(Stream):
         self._last: Dict[str, int] = {}
         self._gone = False
         self._kept_rings: list = []
+        self._watched: List[str] = []         # changes the watcher saw (and stopped the play for)
         self.error: Optional[BaseException] = None
 
     # -- ownership and the record
@@ -569,9 +691,13 @@ class DeviceStream(Stream):
         restore.write_record(self.sink.state_dir, self.record, replace=True)
 
     def _seen(self, **values: Any) -> None:
+        """What the device read after the program's writes: rate and format as lists of values seen; volume and mute
+        as {control: the value confirmed} (kept apart from what the program meant to set, in "set")."""
         seen = self.record.settings.setdefault("seen", {})
         for k, v in values.items():
-            if v not in seen.setdefault(k, []):
+            if k in ("volumeDb", "muted"):
+                seen.setdefault(k, {}).update(v)
+            elif v not in seen.setdefault(k, []):
                 seen[k].append(v)
         restore.write_record(self.sink.state_dir, self.record, replace=True)
 
@@ -618,12 +744,15 @@ class DeviceStream(Stream):
             hal.set_volume_db(uid, key, target)
             back = hal.volume_db(uid).get(key)
             if back is not None:
-                self._intend(volumeDb={key: float(back)})                  # the value as the control holds it
+                self._seen(volumeDb={key: float(back)})                    # the value as the control holds it
         for key in _vol_keys(h.mute):
             if hal.muted(uid).get(key):
                 self._intend(muted={key: False})
                 self._own()
                 hal.set_mute(uid, key, False)
+                back = hal.muted(uid).get(key)
+                if back is not None:
+                    self._seen(muted={key: bool(back)})
 
     def _now(self) -> Dict[str, Any]:
         uid = self.device.id
@@ -694,7 +823,8 @@ class DeviceStream(Stream):
         with self._lock:
             self._stop = threading.Event()
             self._ring = native.ring(cap, chans)
-            self._ring.layout(self.hal.layout(uid))
+            checked_layout = list(self.hal.layout(uid))
+            self._ring.layout(checked_layout)
             self._feeder = Feeder(feed, capacity=max(cap, CHUNK_FRAMES * 4), chunk=CHUNK_FRAMES, loop=loop).start()
             self._length = None if (loop or feed.length is None) else int(feed.length)
             self._last = {}
@@ -709,11 +839,32 @@ class DeviceStream(Stream):
                                                     f"{READY_S:g} s: nothing was started.", device=uid)
             self.stop()
             raise err
+        # again, immediately before the callback starts (filling the ring may have taken seconds): sole use, the
+        # streams, every callback format, the layout and the output's source as checked; else nothing starts
+        try:
+            self._own()
+            virt = self.hal.virtuals(uid)
+            bad = [b for b in (v.callback_ok(rate) for v in virt) if b]
+            lay = self.hal.layout(uid)
+            why = ("the device has no output stream" if not virt else NOT_FLOAT_WORDS.format(why=bad[0]) if bad else
+                   "the device's buffer layout changed" if list(lay) != list(checked_layout) else
+                   SOURCE_WORDS.format(was=self.opened.get("source") or "its first output",
+                                       now=self.hal.data_source(uid) or "another output")
+                   if self.opened and self.hal.data_source(uid) != self.opened.get("source") else None)
+        except (OpenRefused, HalError, DeviceGone) as e:
+            self.stop()
+            raise e if isinstance(e, OpenRefused) else OpenRefused("gone", GONE_WORDS, device=uid) from None
+        if why:
+            self.stop()
+            raise OpenRefused("format" if "format" in why or "stream" in why or "layout" in why else "source", why,
+                              device=uid)
         try:
             with self._lock:
                 self._handle = self.hal.start(uid, self._ring)
         except (HalError, DeviceGone) as e:
-            self.stop()
+            # a failed start: what the layer could not take apart (the callback, the listener) keeps the ring's
+            # storage (the one teardown, told what failed), never freed under a callback that may still run
+            self._teardown(also=list(getattr(e, "failed", None) or []))
             raise OpenRefused("gone" if isinstance(e, DeviceGone) else "busy",
                               f"The device could not be started: {e}", device=uid) from None
         threading.Thread(target=self._watch, args=(self._stop,), name="dac-device-watch", daemon=True).start()
@@ -723,9 +874,10 @@ class DeviceStream(Stream):
         buf = np.zeros((CHUNK_FRAMES, chans), dtype=np.int32)
         try:
             while not stop.is_set():
-                if feeder.error is not None:              # a feeder that failed is not the feed's end
-                    raise feeder.error
-                if feeder.ended:
+                err, ended = feeder.state()               # (one look, under the feeder's lock)
+                if err is not None:                       # a feeder that failed is not the feed's end
+                    raise err
+                if ended:
                     ring.end()
                     break
                 k = feeder.read_into(buf, block=True, timeout=0.5)
@@ -744,10 +896,28 @@ class DeviceStream(Stream):
             self.error = e
 
     def _watch(self, stop: threading.Event) -> None:
-        """Be told when the device goes away while playing: the stream is taken apart at once (the one teardown)."""
+        """Each turn while playing: the device still attached, sole use still this process's, its output's source as
+        it was opened. On any change the play is taken apart at once (the one teardown), so tones never go on through
+        another output; the change is said by status()."""
+        uid = self.device.id
         while not stop.wait(WATCH_S):
-            if not self.hal.alive(self.device.id):
-                self._gone = True
+            try:
+                if not self.hal.alive(uid):
+                    self._gone = True
+                    change = GONE_WORDS
+                elif self.hal.hog_pid(uid) != self.hal.pid:
+                    change = LOST_WORDS
+                elif self.opened and self.hal.data_source(uid) != self.opened.get("source"):
+                    change = SOURCE_WORDS.format(was=self.opened.get("source") or "its first output",
+                                                 now=self.hal.data_source(uid) or "another output")
+                else:
+                    change = None
+            except DeviceGone:
+                self._gone, change = True, GONE_WORDS
+            except HalError:
+                change = None
+            if change:
+                self._watched.append(change)
                 self._teardown()
                 return
 
@@ -779,7 +949,7 @@ class DeviceStream(Stream):
         if self._gone or not self.hal.alive(self.device.id):
             return [GONE_WORDS]
         if not self.opened:
-            return []
+            return list(self._watched)
         try:
             now = self._now()
         except DeviceGone:
@@ -804,9 +974,9 @@ class DeviceStream(Stream):
             words.append("The device's volume changed.")
         if now["muted"] != self.opened["muted"]:
             words.append("The device's mute changed.")
-        return words
+        return list(dict.fromkeys(self._watched + words))
 
-    def _teardown(self) -> None:
+    def _teardown(self, also: Optional[List[str]] = None) -> None:
         """The one place a play is taken apart, under the stream's lock: the callback stopped and let go of and the
         listener removed (each step's failure kept), the feeder stopped, the pump ended; the ring's storage freed only
         when all of that succeeded, else kept (said in `notes`), never freed under a callback that may still run."""
@@ -814,7 +984,7 @@ class DeviceStream(Stream):
             h, self._handle = self._handle, None
             ring, feeder, pump = self._ring, self._feeder, self._pump
             self._stop.set()
-            failed: List[str] = []
+            failed: List[str] = list(also or [])
             if h is not None:
                 try:
                     failed = list(self.hal.stop(h) or [])
@@ -862,6 +1032,10 @@ class DeviceStream(Stream):
             self.closed = True
             self.restored_ok = ok
             self.moved = self._moved()
+            if not ok and self.left:
+                notice("dacNotPutBack", not_put_back_words(self.device.name, self.left))
+            for w in self.moved:
+                notice("dacOutputMoved", w)
             if self.sink._streams.get(self.device.id) is self:
                 del self.sink._streams[self.device.id]
             with _HOLDING_LOCK:
@@ -870,18 +1044,4 @@ class DeviceStream(Stream):
                     del _HOLDING[key]
 
     def _moved(self) -> List[str]:
-        """The computer's default output and alert-sound output, against what they were before the device was taken:
-        each that moved, in words (by name), with what to do. Never set back by the program."""
-        try:
-            now = self.hal.default_outputs()
-            names = {d.uid: d.name for d in self.hal.list()}
-        except Exception:                                 # noqa: BLE001  can't be read: nothing said
-            return []
-        out = []
-        for k, what in (("default", "default output"), ("system", "alert-sound output")):
-            a, b = self.defaults.get(k), now.get(k)
-            if a and b != a:
-                out.append(f"This computer's {what} moved from {names.get(a, 'another device')} to "
-                           f"{names.get(b, 'another device') if b else 'none'} while the program held "
-                           f"{self.device.name}: choose it again in System Settings, Sound, if you want it back.")
-        return out
+        return moved_words(self.hal, self.defaults, self.device.name)

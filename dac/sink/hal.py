@@ -131,7 +131,8 @@ class HalDevice:
     volume: Tuple[str, ...] = ()
     mute: Tuple[str, ...] = ()
     object_id: int = 0
-    source: str = ""                    # the output's data source: "speakers", "headphones", "line", "" not said
+    source: str = ""                    # the output's data source: "speakers", "headphones", another code as it is, ""
+    source_code: str = ""               # ... and the system's own code for it, kept beside the word
 
     def format_names(self) -> Tuple[str, ...]:
         return tuple(dict.fromkeys(f.name for f in self.formats))
@@ -141,7 +142,8 @@ class HalDevice:
                 "rates": [int(r) for r in self.rates], "formats": [f.to_json() for f in self.formats],
                 "runningElsewhere": bool(self.running_elsewhere), "hogPid": int(self.hog_pid),
                 "default": bool(self.default), "alive": bool(self.alive), "volume": list(self.volume),
-                "mute": list(self.mute), "objectId": int(self.object_id), "source": self.source}
+                "mute": list(self.mute), "objectId": int(self.object_id), "source": self.source,
+                "sourceCode": self.source_code}
 
 
 def rates_in(ranges: List[Tuple[float, float]]) -> Tuple[int, ...]:
