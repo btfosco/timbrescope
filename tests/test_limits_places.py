@@ -1,5 +1,7 @@
 """(0.31.0) Limits on readings: one edit at a time, made to the list as it stands; a rule on a sub-row, or on one of
 the rows that share a name, reads that row alone; a rule kept before reads what it read."""
+import json
+
 import pytest
 
 from app import limits as LM
@@ -211,3 +213,19 @@ def test_over_http_the_places_offered_are_the_rows_grading_finds_with_a_raw_valu
     c.set_limit_rules([{"meas": "maxout", "reading": "re rated output", "under": ["Dynamic headroom"], "min": -1.0}])
     v = c.results("maxout")["verdict"]
     assert v is None or all(x["state"] == "not read" for x in v.get("more") or [])
+
+
+def test_a_placed_rule_is_named_by_its_place_in_the_presentation_and_the_report(monkeypatch):
+    """(review F5) the report and the presentation named a failed rule by its reading alone: "FAIL (re rated output)"
+    did not say which. A placed rule is named as the limits editor's list names it."""
+    from app import present as PR
+    from app import report as RP
+    _fake_rows(monkeypatch)
+    rules = LM.check_rules([{"meas": "thd", "reading": "re rated output", "under": ["Dynamic headroom"], "min": 0.0}])
+    v = LM.grade("thd", {"channels": {}}, {"thd": None, "on": True}, {"rules": rules})
+    assert v["more"][0]["state"] == "fail"
+    words = json.dumps(RP.grade("thd", v), ensure_ascii=False)
+    assert "Dynamic headroom · re rated output" in words, words
+    g = PR._grade(v, None, {"measurement": "thd"}, {"on": True})
+    assert g["rules"][0]["name"] == "Dynamic headroom · re rated output", g["rules"]
+    assert LM.place_text({"reading": "THD+N at 1 kHz", "nth": 1}) == "THD+N at 1 kHz · 2"

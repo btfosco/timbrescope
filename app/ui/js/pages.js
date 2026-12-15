@@ -892,7 +892,9 @@
       // the run's grade beside this rule only where this rule graded it: the same reading (its reference in its name),
       // channels, least, most and margin; a grade by another rule on the same reading is said as that, with its rule
       const num0 = (x) => (x === null || x === undefined || x === '' ? null : +x);
-      const g0 = graded[k] && graded[k].reading === rn ? graded[k] : null;
+      // (by the whole place: a rule moved from the steady "re rated output" to the burst one is not the rule that graded)
+      const samePlace = (x) => JSON.stringify(x.under || []) === JSON.stringify(rule.under || []) && (x.nth === undefined || x.nth === null ? null : x.nth) === (rule.nth === undefined || rule.nth === null ? null : rule.nth);
+      const g0 = graded[k] && graded[k].reading === rn && samePlace(graded[k]) ? graded[k] : null;
       const whole = !!g0 && String(g0.channel || '') === String(rule.channel || '') && num0(g0.min) === num0(rule.min) && num0(g0.max) === num0(rule.max)
         && (num0(g0.margin) || 0) === (num0(rule.margin) || 0);
       const g = whole ? g0 : null;

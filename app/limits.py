@@ -186,6 +186,14 @@ def offered_places(m: str, results: dict, shown: Optional[List[list]] = None) ->
     return [a if a in good else None for a in row_addresses(shown if shown is not None else rows)]
 
 
+def place_text(rule: dict, name: Optional[str] = None) -> str:
+    """A rule's row in words, as the limits editor's list says it: the rows it sits under, then its name, and which of a
+    repeated name it is ("Gain there · re rated output", "THD+N at 1 kHz · 2"): the table's own names joined. `name`:
+    the row's name as said today, else the rule's."""
+    head = [str(u) for u in (rule.get("under") or [])] + [str(name if name is not None else rule.get("reading") or "")]
+    return " · ".join(head) + (f" · {rule['nth'] + 1}" if isinstance(rule.get("nth"), int) and not isinstance(rule.get("nth"), bool) else "")
+
+
 def placed(rule: dict) -> bool:
     """Whether a rule names its row by more than its name (under, nth: since 0.31.0)."""
     return bool(rule.get("under")) or rule.get("nth") is not None

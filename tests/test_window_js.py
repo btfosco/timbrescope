@@ -4552,6 +4552,27 @@ def test_the_window_finds_a_limit_rule_s_row_as_the_program_does(tmp_path):
     assert want[-6] is None and want[-5] is None and want[-4] == 8   # a stripped sub-row reads none; the last of two
 
 
+def test_the_limits_editor_shows_no_grade_beside_a_rule_moved_to_another_place(tmp_path):
+    """(review F5) the editor matched a graded rule to its row by reading, channels and bounds, not by the place: a rule
+    moved from the steady "re rated output" to the burst one kept the steady one's PASS until the next results."""
+    rows = {"rows": [["Gain there", "1 dB", "1 dB"], ["  re rated output", "-1.00 dB", "-1.00 dB"], ["Dynamic headroom", "1 dB", "1 dB"],
+                     ["  re rated output", "-5.00 dB", "-5.00 dB"]],
+            "places": [{"reading": "Gain there"}, {"reading": "re rated output", "under": ["Gain there"]}, {"reading": "Dynamic headroom"},
+                       {"reading": "re rated output", "under": ["Dynamic headroom"]}]}
+    rule = {"meas": "maxout", "reading": "re rated output", "under": ["Dynamic headroom"], "channel": "LR", "min": -2.0, "max": None, "margin": 0.0}
+    graded = dict(rule, under=["Gain there"], values={"L": -1.0, "R": -1.0}, unit="dB", passes={"L": True, "R": True}, state="pass", ok=True,
+                  marginal={}, by={}, bounds={}, least={})
+    st = {"project": {"path": "/p"}, "settings": {"limits": {"on": True, "maxout": None}, "moreLimits": {"rules": [rule]}, "maxout": {}},
+          "current": {"maxout": "r0001"}, "view": {"page": "maxout"}, "results": {}, "stamps": {}}
+    html_ = window_js(tmp_path, "QA.S.readings.maxout = " + json.dumps(rows) + "; QA.S.results.maxout = " + json.dumps({"runId": "r0001", "results": {"x": 1}, "verdict": {"pass": True, "more": [graded]}})
+                      + "; QA.resultsOn = function () { return QA.S.results.maxout; }; return QA.pages.moreLimits('maxout');", st, {}, {})
+    assert "verdict pass" not in html_.split("data-name=\"Limits on other readings\"")[1], html_[-1500:]
+    graded["under"] = ["Dynamic headroom"]                         # (graded at its own place: its grade beside it)
+    html_ = window_js(tmp_path, "QA.S.readings.maxout = " + json.dumps(rows) + "; QA.S.results.maxout = " + json.dumps({"runId": "r0001", "results": {"x": 1}, "verdict": {"pass": True, "more": [graded]}})
+                      + "; QA.resultsOn = function () { return QA.S.results.maxout; }; return QA.pages.moreLimits('maxout');", st, {}, {})
+    assert "verdict pass" in html_.split("data-name=\"Limits on other readings\"")[1], html_[-1500:]
+
+
 def test_the_limits_editor_shows_a_rule_on_a_sub_row_by_its_place(app):
     c, ctl, tmp = app
     bench(c, ctl)

@@ -2238,7 +2238,8 @@ def _grade(v: Optional[Dict[str, Any]], ungraded: Optional[Dict[str, Any]], out:
             # limits it was graded with, today's where they stand unchanged) and the limits on now
             "inForce": LM.in_force(v, limits) and (limits is None or bool(limits.get("on", True))),
             # (a verdict a run kept "as measured" names a rule as its readings table did then: as the table names it now)
-            "rules": [{"name": x.get("label") or TM.rule_reading(str(out.get("measurement") or ""), x.get("reading")) if x.get("reading") else x.get("label"),
+            # (a rule with a place, a sub-row or one of two rows of a name: named as the limits editor's list says it)
+            "rules": [{"name": x.get("label") or (LM.place_text(x) if LM.placed(x) else TM.rule_reading(str(out.get("measurement") or ""), x.get("reading"))) if x.get("reading") else x.get("label"),
                        "state": x.get("state"), "channels": x.get("passes")} for x in v.get("more") or []],
             "curve": None if not v.get("curve") else {"pass": v["curve"].get("pass")},
             "why": " ".join(str(x) for x in unsure.values()) if state == "partial" else ""}

@@ -232,7 +232,8 @@ def grade(meas: str, verdict: Optional[dict], margin_db: float = MARGIN_DB) -> O
         return None
     unit = UNITS.get(meas, "dB")
     # (a verdict a run kept "as measured" names a rule as the readings table did then: as the table names it now)
-    said = lambda x: (TM.rule_reading(meas, x["reading"]) if x.get("reading") else None) or x.get("metric") or "a reading"     # noqa: E731
+    # (a rule with a place: named as the limits editor's list says it, so a failed "re rated output" says which)
+    said = lambda x: ((LM.place_text(x) if LM.placed(x) else TM.rule_reading(meas, x["reading"])) if x.get("reading") else None) or x.get("metric") or "a reading"     # noqa: E731
     failed = [said(x) for x in (verdict.get("more") or []) if x.get("ok") is False]
     inside = [said(x) for x in (verdict.get("more") or []) if x.get("state") == "marginal"]
     curve = verdict.get("curve")
