@@ -278,13 +278,14 @@ def test_a3_the_hookup_names_the_device_by_name_and_connection_and_says_unmuted_
     ctl = _ctl(tmp_path, f"fake:{hal.state_file}")
     try:
         ctl._audio_list()
-        lines = " ".join(Controller._dac_hookup_lines(_settings()))
+        # (through the controller that has the layer: since 0.31.0 the flag is its own, not the process's)
+        lines = " ".join(ctl._dac_hookup_lines(_settings()))
         assert "Bench DAC (USB)" in lines and DAC not in lines
         assert "unmutes Bench DAC (USB) and sets its volume to full (0 dB)" in lines
-        direct = " ".join(Controller._dac_hookup_lines(_settings(source="Audio device")))
+        direct = " ".join(ctl._dac_hookup_lines(_settings(source="Audio device")))
         assert "sole use of Bench DAC (USB)" in direct and "unmutes" in direct
         Controller._AUDIO_NAMES["hdmi-1"] = ("A display", "hdmi", True)
-        shown = " ".join(Controller._dac_hookup_lines(_settings(device="hdmi-1")))
+        shown = " ".join(ctl._dac_hookup_lines(_settings(device="hdmi-1")))
         assert "Anything A display (HDMI) drives" in shown and "full level" in shown
     finally:
         Controller._AUDIO_NAMES.pop("hdmi-1", None)
@@ -474,3 +475,22 @@ def test_n10_a_direct_session_whose_device_changes_gives_the_old_back_at_once(tm
         assert gone and ctl._dac_held is None
     finally:
         ctl.shutdown()
+
+
+def test_two_controllers_of_different_audio_layers_in_one_process_each_keep_their_own(tmp_path):
+    """(0.30.0 left this) whether the program has the computer's audio devices was one flag for the whole process
+    (Controller._AUDIO_ON, set by the controller last made): a second controller made without a layer turned it off for
+    the first. Each controller carries its own now: its hookup's key and checks name the device only where it has a
+    layer (here a fake one; the other none)."""
+    hal, _ = _sink(tmp_path)
+    with_layer = _ctl(tmp_path / "a", f"fake:{hal.state_file}")
+    without = _ctl(tmp_path / "b", None)
+    try:
+        s = _settings()
+        assert f"|to {DAC}" in with_layer.hookup_key_of(s) and "|to " not in without.hookup_key_of(s)
+        assert with_layer._dac_files_device(s) == DAC and without._dac_files_device(s) == ""
+        assert "Audio MIDI Setup" not in " ".join(with_layer._dac_hookup_lines(s))
+        assert "Audio MIDI Setup" in " ".join(without._dac_hookup_lines(s))
+    finally:
+        with_layer.shutdown()
+        without.shutdown()

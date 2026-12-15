@@ -1170,6 +1170,18 @@ def _failed_words(e: BaseException) -> str:
         return "its recording lacks part of what the analysis reads"
     return str(e) or type(e).__name__
 
+class _either:
+    """A method handed the controller it is called on, or the class where it is called on the class (the hookup's key
+    and checks, worded from the settings alone): what one controller has (its audio layer) never answers for another."""
+
+    def __init__(self, f):
+        self.f = f
+        functools.update_wrapper(self, f)
+
+    def __get__(self, obj, cls=None):
+        return functools.partial(self.f, obj if obj is not None else cls)
+
+
 class Controller:
     def __init__(self, store: Store, demo: bool = False, fake_realtime=True, project: Optional[str] = None,
                  fake_factory=None, capture_384: Optional[bool] = None, reconnect_demo: bool = False,
@@ -1177,7 +1189,7 @@ class Controller:
         # audio_layer: the computer's audio layer by name (_audio_hal): "coreaudio" on a Mac as the app starts it,
         # "fake:<state file>" for the fake, None for none (the tests)
         self.audio_layer = audio_layer
-        Controller._AUDIO_ON = bool(audio_layer)
+        self._AUDIO_ON = bool(audio_layer)             # this controller's own (0.31.0: one flag for the whole process)
         # fake_realtime: the demo analyzer's pace (qa403.fake): True at real time, a number n that many times faster
         # (the self-test's shards that don't watch the clock: the same data, sooner), False not paced at all (the tests)
         # reconnect_demo: look for a lost analyzer again in demo mode too (the tests' simulated one comes back)
@@ -2664,7 +2676,7 @@ class Controller:
                 # given to the simulation, where nothing is wired, it says nothing of the analyzer's own outputs (nor the other way)
                 "demo": bool(settings["analyzer"].get("demo"))}
 
-    @classmethod
+    @_either
     def hookup_key_of(cls, settings: dict) -> str:
         """The hookup a set of settings needs confirmed: the wiring, channels, what's connected, its load and the load's
         rating, and what sits
@@ -2705,7 +2717,7 @@ class Controller:
                           "ceiling": "the raised ceiling", "pad": "the attenuator after the outputs",
                           "demo": "demo mode"}
 
-    @classmethod
+    @_either
     def _hookup_changed_words(cls, was: dict, now: dict) -> str:
         """What changed between the hookups two sets of settings need, in words: "the attenuator after the outputs, from 40 dB
         to none; the channels, from both to left". A DAC's hookup names its own parts (route, device, format, output)."""
@@ -2758,8 +2770,8 @@ class Controller:
             return None
         return str(d.get("player") or "I play them")
 
-    @staticmethod
-    def _dac_files_device(settings: dict) -> str:
+    @_either
+    def _dac_files_device(cls, settings: dict) -> str:
         """The audio device this computer plays the test files to itself, with sole use of it (app.dacplayer.
         DevicePlayer), by its identifier: dac.device where the files come from this computer (dac.player "This
         computer") on the real analyzer; "" otherwise (the person plays them, the demo's simulated player, or none
@@ -2767,7 +2779,7 @@ class Controller:
         d = settings.get("dac") or {}
         if d.get("source") != "Test files" or str(d.get("player") or "I play them") != "This computer":
             return ""
-        if settings["analyzer"].get("demo") or not Controller._AUDIO_ON:
+        if settings["analyzer"].get("demo") or not cls._AUDIO_ON:
             return ""                                  # (the demo's player, or macOS's own: no device of ours)
         return str(d.get("device") or "").strip()
 
@@ -2785,7 +2797,7 @@ class Controller:
             dev = DEMO_DACS[0][0].id
         return dev
 
-    @classmethod
+    @_either
     def _dac_device_name(cls, settings: dict) -> str:
         """The DAC's name as the checks word it: a simulated DAC's own name in demo mode, else what identifies it."""
         d = settings.get("dac") or {}
@@ -2807,7 +2819,7 @@ class Controller:
         # a device of this computer's by its name and connection, never its identifier (which can carry a serial)
         return Controller._audio_words(dev) if dev else "the DAC"
 
-    @classmethod
+    @_either
     def _dac_drives(cls, s: dict) -> bool:
         """Whether the device a real route plays to drives something aloud (a display, a receiver, a headphone output),
         as last listed: its hookup then has one more check, and its key says so."""
@@ -2815,13 +2827,13 @@ class Controller:
             return False
         d = s.get("dac") or {}
         to = cls._dac_files_device(s) if d.get("source") == "Test files" else (
-            str(d.get("device") or "") if Controller._AUDIO_ON else "")
+            str(d.get("device") or "") if cls._AUDIO_ON else "")
         return bool(to) and bool(cls._AUDIO_NAMES.get(to, ("", "", False))[2])
 
     _TRANSPORT_WORDS = {"usb": "USB", "built-in": "built in", "hdmi": "HDMI", "displayport": "DisplayPort",
                         "thunderbolt": "Thunderbolt", "firewire": "FireWire", "pci": "PCI"}
 
-    @classmethod
+    @_either
     def _audio_words(cls, uid: Any) -> str:
         """A device of this computer's in words: its name and how it is connected ("Bench DAC (USB)"), from the
         devices last listed; "the playback device chosen" for one not listed."""
@@ -2842,7 +2854,7 @@ class Controller:
                     return device.name
         return "The DAC"
 
-    @classmethod
+    @_either
     def hookup_drawing_of(cls, settings: dict, bench: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """The hookup a set of settings needs, drawn (app/hookupdraw.py): made from the same parts as its key
         (hookup_key_of), so it shows nothing the key and its checks do not hold. `bench`: a change a prompt asks for at
@@ -2852,7 +2864,7 @@ class Controller:
             return HD.dac(p, cls._dac_shown_name(p), bench)
         return HD.analogue(cls._hookup_parts(settings), bench)
 
-    @classmethod
+    @_either
     def hookup_drawings_of(cls, settings: dict) -> Dict[str, Any]:
         """The drawings a page draws beside the hookup's own where its measurement wires the bench otherwise: Noise &
         hum's, the device's input as noise.input has it (shorted; terminated, with inputOhms; or the generator
@@ -2864,7 +2876,7 @@ class Controller:
         return {"noise": HD.analogue(cls._hookup_parts(settings), {"noise": {"input": g.get("input") or "Not stated",
                                                                             "ohms": g.get("inputOhms")}})}
 
-    @classmethod
+    @_either
     def _dac_hookup_parts(cls, settings: dict) -> Dict[str, Any]:
         """The parts of a DAC's hookup ([design 12.3]: the route, the device, the format family and the output wiring),
         the analyzer's inputs' wiring and the DAC's stated full-scale output in volts (None when not given), which its
@@ -2883,7 +2895,7 @@ class Controller:
                 "ext": (tuple(E.ext_db(settings)) if any(E.ext_db(settings)) else None) if ST.dac_digital(settings) else None,
                 "fs": fs if fs > 0 else None, "demo": bool(settings["analyzer"].get("demo"))}
 
-    @classmethod
+    @_either
     def _dac_family_apart(cls, key: str, s: dict) -> bool:
         """Whether the DAC hookup settings s need is another than the hookup `key` in its format family alone (PCM for
         DSD or the other way) [design 12.3]: a recipe run once for each format confirms it before that family's first
@@ -2894,7 +2906,7 @@ class Controller:
         other = dict(s, dac=dict(d, format="PCM" if d.get("format") == "DSD" else "DSD"))
         return cls.hookup_key_of(s) != key and cls.hookup_key_of(other) == key
 
-    @classmethod
+    @_either
     def _dac_moved_words(cls, a: Dict[str, Any], b: Dict[str, Any]) -> str:
         def say(k: str, v: Any) -> str:
             if k == "demo":
@@ -2921,7 +2933,7 @@ class Controller:
                  and not (k in ("player", "to") and a.get("route") != b.get("route"))]
         return "; ".join(moved) if moved else "the hookup these settings need is another"
 
-    @classmethod
+    @_either
     def _dac_hookup_lines(cls, s: dict) -> List[str]:
         """The five checks of a DAC's hookup [design 12.3], in words: the wiring, nothing else on the DAC's outputs, its
         volume, its output within the analyzer's limits, and sole use of the device."""
@@ -2931,7 +2943,7 @@ class Controller:
         computer = files and cls._dac_player_of(s) == "This computer"     # one default for both (_dac_player_of)
         # (since 0.30.0) the program plays the files itself to the device chosen, with sole use of it
         itself = bool(cls._dac_files_device(s))
-        real = not s["analyzer"].get("demo") and d.get("source") == "Audio device" and Controller._AUDIO_ON
+        real = not s["analyzer"].get("demo") and d.get("source") == "Audio device" and cls._AUDIO_ON
         to = cls._dac_files_device(s) if itself else str(d.get("device") or "") if real else ""
         pd = cls._audio_words(to) if to else ""
         drives = cls._dac_drives(s)
@@ -3007,15 +3019,15 @@ class Controller:
         return [f"Between {between} and IN L there is {what(ext[0])}, and before IN R {what(ext[1])}: "
                 f"readings are given at {at}."]
 
-    @staticmethod
-    def hookup_lines_of(s: dict) -> List[str]:
+    @_either
+    def hookup_lines_of(self, s: dict) -> List[str]:
         """The checks of the hookup a set of settings (`s`) needs, in words and in order, as GET /hookup gives them: what's
         connected, the outputs' and the inputs' wiring, the attenuator after the outputs, the gain before the inputs, the
         load, the terminators, the jig, a raised ceiling. Two sets of settings compared line by line give what a change
         between them changes at the bench (a recipe's step that sets the wiring it needs: _rewire_words). When the signal
         comes from a DAC, the five checks of [design 12.3] (_dac_hookup_lines)."""
         if ST.dac_digital(s):
-            return Controller._dac_hookup_lines(s)
+            return self._dac_hookup_lines(s)
         w = ST.wiring(s["path"])
         outs = list(w["channels"])
         bal_out, bal_in = w["out"] == "balanced", w["in"] == "balanced"
@@ -3191,7 +3203,7 @@ class Controller:
         return {"route": bits[1], "device": "|".join(bits[2:-2]), "family": bits[-2], "output": bits[-1], "in": wiring,
                 "player": player, "to": to, "ext": ext_t, "fs": fs, "demo": demo}
 
-    @classmethod
+    @_either
     def _hookup_key_change_words(cls, was: str, now: str) -> str:
         """What differs between the hookup a key was read for and the one now needed, in words ("the attenuator after the
         outputs, from 20 dB to 40 dB"), or both keys as given when one can't be read as a key."""
@@ -6046,7 +6058,7 @@ class Controller:
                 return None
             return pp if now is not None and self.hookup_key_of(now) != self._hookup_key() else None
 
-    @classmethod
+    @_either
     def _rewire_words(cls, was: dict, now: dict) -> str:
         """What the stop before a recipe's step that sets the wiring it needs says: what changes between the hookups the
         page needs as it stands (`was`) and as the step sets it (`now`), then each check of the new hookup the old one
@@ -6091,7 +6103,7 @@ class Controller:
             out["drawing"] = drawing
         return out
 
-    @classmethod
+    @_either
     def _drawing_moved(cls, was: dict, now: dict, bench: Optional[Dict[str, Any]] = None,
                        was_bench: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """The hookup the settings `now` need, drawn (with `bench`: the change the stop asks for), with what differs
