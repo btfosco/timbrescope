@@ -339,10 +339,16 @@ def test_what_run_will_do_reads_the_same_way_on_every_page(pages):
     assert pages["a"]["thd"]["run"]["mode"] is None                      # a DAC fed codes runs once only
 
 
-# names the window no longer uses: a sentence that holds one says it was so called in earlier versions
-RETIRED = ("Single run", "Run repeatedly", "film strip", "Film strip", "No colour", "DAC group", "Check, in the top bar",
-           "Live mode watches", "Record, above a live graph", "the question is with them", "Greyed out for now",
-           "Not held by this program", "Hookup withdrawn", "Withdraw<", "the jig’s series resistor", "on the jig'")
+# names and phrases the window no longer uses, from the one list (app/ui/terms.json, "retiredPhrases": each a phrase
+# matched as written, or a word's pattern): a sentence that holds one says it was so called in earlier versions
+def _retired_phrases():
+    from app import terms as TM
+    xs = TM.load().get("retiredPhrases") or []
+    return (tuple(x["text"] for x in xs if x.get("text")),
+            re.compile("|".join(x["pattern"] for x in xs if x.get("pattern")) or r"(?!x)x"))
+
+
+RETIRED, RETIRED_WORDS = _retired_phrases()
 
 
 def test_every_name_the_window_shows_is_on_the_list_of_names(pages):
@@ -380,7 +386,7 @@ def test_no_retired_name_is_shown_outside_a_note_of_earlier_versions(pages):
     words += [x for g in h["guides"].values() for f in ("what", "steps", "reading") for x in ([g.get(f)] if isinstance(g.get(f), str) else g.get(f) or [])]
     words += [e[0] for e in h["explain"]]
     words += [t for got in (p for by in pages.values() for p in by.values()) for t in got["texts"] + got["attrs"]]
-    bad = sorted({s for w in words for s in _sentences(w) if any(r in s for r in RETIRED) and "earlier versions" not in s})
+    bad = sorted({s for w in words for s in _sentences(w) if (any(r in s for r in RETIRED) or RETIRED_WORDS.search(s)) and not re.search(r"\b[Ee]arlier versions\b", s)})
     assert not bad, "\n".join(bad)
     # and the names the list retired (app/ui/terms.json: the `was` of each entry carried out, not one marked label-only),
     # in what the window shows
@@ -803,10 +809,9 @@ EXEMPT_FILES = [
     # (a file the person chose: a loudspeaker's impedance file, the generator's own file)
     ("a file the person chose", re.compile(r"\b(?:Imported|imported|from the file|Your file|your file)\b"), re.compile(r"\b[\w .-]+\.(?:zma|frd|txt|wav|csv)\b|" + _PATH)),
 ]
-# the retired names: a sentence that holds one says it was so called in earlier versions
-RETIRED_GUARD = RETIRED + ("Tiles…", "run on show", "Tone wanders")
+# the retired names: a sentence that holds one says it was so called in earlier versions (the list's, above)
+RETIRED_GUARD = RETIRED
 _PATH_ALONE = re.compile(r"^/(?:Users|private|tmp|var|Volumes)/")
-RETIRED_WORDS = re.compile(r"\bon show\b|\b[Tt]iles?\b")
 
 
 def offences(text: str, where: str = "text", spot: str = "") -> list:
@@ -1022,6 +1027,22 @@ def guard_findings(got: list) -> list:
     return sorted(set(bad))
 
 
+def names_findings(got: list) -> list:
+    """The names test over every state the words guard opened (not only each page's saved state): each name the window
+    showed there, by what it is (words_guard.js, `names`), on the list of names (tests/terms_check.py: a qualified
+    result by the name it qualifies with a listed qualifier, a graph's title as drawn, whole), none of them retired, no
+    graph's title or view saying "against"; one that is not is named with its project, page and state."""
+    import terms_check as TC
+    found = [("result" if n["kind"] == "tile" else n["kind"], n["text"], f"{g['kind']}/{g['page']} ({g['state']})" + (f" ({n['key']})" if n.get("key") else ""))
+             for g in got for n in g.get("names") or [] if n.get("text")]
+    if not found:
+        return ["no names gathered in any state"]
+    bad = TC.findings_new(found)
+    bad += [x for x in TC.findings_retired(found, []) if x.startswith(("setting", "column", "panel", "choice", "menu", "result", "check", "view", "graph"))]
+    bad += TC.graph_faults([], found)
+    return sorted(set(bad))
+
+
 # the DSD runs a project on the audio-device route must have read, page by page (the store "ws")
 DSD_PAGES = ("dac", "thd", "tvf", "tvl", "noise", "imd", "oob", "lowlevel")
 
@@ -1047,6 +1068,9 @@ def test_the_words_guard_over_every_page_state_and_source(tmp_path, kind):
     assert stops and all(g["texts"] for g in stops), "a stop at the bench not read"
     bad = guard_findings(got)
     assert not bad, f"{len(bad)} findings:\n" + "\n".join(bad[:300])
+    # (and the names test over the same states)
+    named = names_findings(got)
+    assert not named, f"{len(named)} names:\n" + "\n".join(named[:300])
 
 
 # what the window is sent beside its pages, read where it comes from: the Guide (every topic, each (i) is one), the
@@ -1586,3 +1610,22 @@ def test_a_column_head_s_text_leaves_out_its_sort_arrow_alone():
     js = (Path(__file__).resolve().parents[1] / "app" / "ui" / "js" / "pages.js").read_text(encoding="utf-8")
     assert "k.querySelectorAll('.sort-mark')" in src and "querySelectorAll('[aria-hidden" not in src
     assert '<span class="sort-mark" aria-hidden="true">' in js
+
+
+def test_the_words_guard_takes_its_retired_phrases_from_the_list_and_finds_each():
+    """The words guard's retired phrases are the list's (app/ui/terms.json, "retiredPhrases"), not a second list of its
+    own: each one is found in a sentence that does not say it is an earlier version's, a word's pattern too, and a
+    phrase planted on the list is found by the guard read from it."""
+    from app import terms as TM
+    xs = TM.load()["retiredPhrases"]
+    assert RETIRED == tuple(x["text"] for x in xs if x.get("text")) and len(RETIRED) == 19
+    for r in RETIRED:
+        assert ("retired", r) in offences("Press " + r + " now"), r
+        assert not offences("Earlier versions said " + r.rstrip("<'") + ".") or r in ("Withdraw<", "on the jig'"), r
+    for w in ("the run on show here", "the tiles above"):
+        assert [c for c, _ in offences(w)] == ["retired"], w
+    planted = dict(TM.load(), retiredPhrases=xs + [{"text": "Gizmo strip", "reason": "planted"}])
+    import unittest.mock as M
+    with M.patch.object(TM, "load", return_value=planted):
+        got, _ = _retired_phrases()
+    assert "Gizmo strip" in got

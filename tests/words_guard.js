@@ -13,7 +13,7 @@
 // another figure); of the graph, the cursor at the middle of its axis and the first marker of each view.
 //
 // GUARD(plan) -> [{page, state, texts: [[t, [[kind, place], ..]], ..], attrs: [[t, [[attr, typed, place], ..]], ..],
-//                  visible, unreadable: {"1440x900": [..], ...}, missing: [..], opened: {...}}]
+//                  names: [{kind, text, key}, ..], visible, unreadable: {"1440x900": [..], ...}, missing: [..], opened: {...}}]
 //   plan: {states: [{page, state, run?: id, prompt?: {...}, views?: bool, ui?: 'guide'|'report'|'trash'|'creator'|
 //          'curve'|'progress'|'live', plant?: {where: 'hover'|'canvas', text}}], sizes: [[w, h], ...]}
 window.GUARD = async function (plan) {
@@ -54,11 +54,58 @@ window.GUARD = async function (plan) {
     : el.closest('td.w, td.nt') ? 'text'
     // (a unit set just after its figure, in a span of its own)
     : afterFigure(el) ? 'cell' : el.closest('td, th, .table-row, .table-head, .tfig, .tval, .tunit, .pc-name-end, [class*="unit"]') ? 'cell' : 'text');
+  // every name the window shows in this state, by what it is, for the list of names (tests/terms_check.py, the names test):
+  // each setting's label, card, column head, settings panel's title, choice, page in the menu, the run's results, checks
+  // and views as its presentation gives them, the graph's title as drawn (a title built from parts, whole) and the views
+  // it offers. (The same reading as the names test's of each page's saved state, test_window_words.py, in every state.)
+  // (what a person typed stands in a name as "{typed}": a by-hand log's sweep variable heads its column and names its
+  // graph's axis, and is no name of the program's; a column that holds a run's number and time names that run, no name)
+  const typedOn = () => {
+    const pg = QA.page(), r = (QA.S.results || {})[pg], res = r && r.results, w = res && res.hand && res.hand.what ? String(res.hand.what) : '';
+    return w ? [w, w.charAt(0).toLowerCase() + w.slice(1)] : [];
+  };
+  const named = (got) => {
+    const typed = typedOn();
+    const add = (kind, text, key) => {
+      let t = String(text || '').replace(/\s+/g, ' ').trim(); if (!t) return;
+      typed.forEach((w) => { if (w && t.indexOf(w) >= 0) t = t.split(w).join('{typed}'); });
+      if (t === '{typed}' || (kind === 'column' && /\br\d{4}\b/.test(t))) return;
+      const k = kind + '\u0001' + t + '\u0001' + (key || '');
+      if (!got.nameSeen[k]) { got.nameSeen[k] = 1; got.names.push({ kind, text: t, key: key || '' }); }
+    };
+    $$('#panels .row > .row-label').forEach((l) => { const sp = l.querySelector('span'); if (sp) add('setting', sp.textContent); });
+    $$('#tiles .tile-head').forEach((h) => { if (h.closest('.pc')) return; const sp = h.querySelector('span'); if (sp) add('result', sp.textContent); });
+    $$('.table-head > *').forEach((c) => { const k = c.cloneNode(true); k.querySelectorAll('.sort-mark').forEach((x) => x.remove()); add('column', k.textContent); });
+    $$('#panels .panel-head .panel-fold > b').forEach((b) => add('panel', b.textContent));
+    $$('#panels .row .segs > button[data-v], #panels .row select[data-set] > option, #panels .row select[data-set] > optgroup > option').forEach((o) => {
+      const v = o.getAttribute('data-v') !== null ? o.getAttribute('data-v') : o.value, t = o.textContent.trim();
+      if (!t || /^[-−+]?[\d.]+$/.test(v) || (/\d/.test(t) && /^[-−+]?[\d.]/.test(t))) return;
+      const sel = o.closest('select');
+      add('choice', t, (o.getAttribute('data-set') || (sel && sel.getAttribute('data-set')) || '') + ' ' + v);
+    });
+    $$('#nav .nav-item[data-page]:not([data-page="session"])').forEach((b) => {
+      if (b.closest('.nav-subs')) return;
+      const h = b.querySelector('.grow > b'); if (h && h.firstChild && h.firstChild.nodeType === 3) add('menu', h.firstChild.nodeValue);
+    });
+    const pg = QA.page(), r = (QA.S.results || {})[pg], p = r && r.present;
+    if (p && p.measurement === pg) {
+      (p.figures || []).forEach((f) => add('result', f.name));
+      (p.checks || []).forEach((c) => add('check', c.name));
+      (p.views || []).forEach((v) => add('view', v.name));
+    }
+    // (the graph's title as its model gives it: none while a measurement runs, the title's place then saying so)
+    if (QA.graph && QA.graph.model && QA.graph.model()) $$('#main .graph-title').forEach((b) => add('graph', b.textContent));
+    $$('#main [role="tablist"][aria-label="Graph"] > button, #main select[aria-label="Graph shows"] > option').forEach((b) => {
+      const t = b.textContent.trim(), set = b.getAttribute('data-set') || (b.closest('select') && b.closest('select').getAttribute('data-set'));
+      if (set) add('choice', t, set + ' ' + (b.getAttribute('data-v') !== null ? b.getAttribute('data-v') : b.value)); else add('view', t);
+    });
+  };
   // (each place a string stands, once: an exempt place never stands for another)
   const keep = (map, t, ctx) => { const xs = map[t] || (map[t] = []); const k = JSON.stringify(ctx); if (!xs.some((x) => JSON.stringify(x) === k)) xs.push(ctx); };
   // a run of text as drawn: its line breaks and tabs one space, a doubled space within a line kept (so it is seen)
   const asDrawn = (s) => s.replace(/[ \t]*[\n\r]+[ \t]*/g, ' ').replace(/\t/g, ' ').trim();
   const gather = (got, withGuide) => {
+    named(got);
     const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     let n;
     while ((n = w.nextNode())) {
@@ -244,7 +291,7 @@ window.GUARD = async function (plan) {
   const out = [];
   const ovSet = {};
   for (const st of plan.states) {
-    const got = { page: st.page, state: st.state, texts: {}, attrs: {}, empty: [], unreadable: {}, missing: [], visible: '', opened: { cells: 0, views: 0, cursor: 0, marker: 0, folds: 0 } };
+    const got = { page: st.page, state: st.state, texts: {}, attrs: {}, names: [], nameSeen: {}, empty: [], unreadable: {}, missing: [], visible: '', opened: { cells: 0, views: 0, cursor: 0, marker: 0, folds: 0 } };
     out.push(got);
     try {
       if (!(await nav(st.page))) { got.missing.push('the page never arrived'); continue; }
@@ -369,5 +416,5 @@ window.GUARD = async function (plan) {
       got.missing.push('error: ' + (e && e.message || e));
     }
   }
-  return out.map((g) => Object.assign(g, { texts: Object.entries(g.texts), attrs: Object.entries(g.attrs) }));
+  return out.map((g) => { delete g.nameSeen; return Object.assign(g, { texts: Object.entries(g.texts), attrs: Object.entries(g.attrs) }); });
 };

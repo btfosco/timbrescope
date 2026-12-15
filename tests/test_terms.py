@@ -69,7 +69,8 @@ def test_every_result_check_and_view_a_kept_run_shows_is_on_the_list():
 
 
 def test_the_checks_find_a_result_check_or_view_not_on_the_list_and_a_retired_one_by_shape_and_by_what_it_qualifies():
-    terms = {"kinds": ["result", "check", "view"], "exceptions": [], "terms": [
+    # (since 0.29.0 a qualified result passes only with a qualifier on the list: this list's own)
+    terms = {"kinds": ["result", "check", "view"], "exceptions": [], "qualifiers": [{"tail": " at #", "reason": "where it was read"}], "terms": [
         {"name": "Gain matching", "kind": "result", "hint": "The two channels' gains apart.", "basis": "confirmed", "was": ["Channel match"],
          "status": "decided", "built": True},
         {"name": "SNR re {level}", "kind": "result", "hint": "The reference less the noise.", "basis": "b", "was": ["SNR against {level}"],
@@ -398,3 +399,52 @@ def test_a_stored_value_told_to_a_person_in_quotes_is_still_a_retired_label():
     bad = TC.findings_retired([], [("docs/a.md:1", 'Choose "Triangular" for dither.'), ("docs/a.md:2", 'Send `"Triangular"` as `dac.dither`.')], terms=t)
     assert any("docs/a.md:1" in b and "Triangular" in b for b in bad), bad
     assert not any("docs/a.md:2" in b for b in bad), bad
+
+
+# (0.29.0: the names guard's holes closed. Each list below may only become shorter: an entry goes by curing what it
+# holds, never by loosening the test)
+UNLISTED_MOST = 93            # names a guard found that are not on the list and wait for the owner (terms.json "unlisted")
+QUALIFIERS_MOST = 44          # what may qualify a result after a listed name (terms.json "qualifiers")
+
+
+def test_a_qualified_result_passes_only_with_a_qualifier_on_the_list():
+    """"Gain matching, largest" passes on the name it qualifies with a listed qualifier; "Gain matching, unicorn" does
+    not pass on its base name alone (the hole 0.24.0 left)."""
+    terms = {"kinds": ["result"], "exceptions": [], "qualifiers": [{"tail": ", largest", "reason": "r"}, {"tail": " at #", "reason": "r"}], "terms": [
+        {"name": "Gain matching", "kind": "result", "hint": "h", "basis": "b", "was": [], "status": "decided", "built": True}]}
+    ok = TC.findings_new([("result", "Gain matching, largest", "p"), ("result", "Gain matching at 20 kHz", "p")], terms=terms)
+    assert not ok, ok
+    bad = TC.findings_new([("result", "Gain matching, unicorn", "p fr")], terms=terms)
+    assert len(bad) == 1 and "'Gain matching, unicorn' qualifies 'Gain matching' by ', unicorn'" in bad[0], bad
+    # (and the list's own qualifiers hold every result a kept run gives: the test above it passes on them)
+    assert TC.qualifiers() and all(q.get("reason") for q in TM.load()["qualifiers"])
+
+
+def test_every_row_a_converter_s_record_gives_is_on_the_list_or_held_with_its_reason():
+    """The record of a converter run names its rows itself (app/dacviews.py): each row's name, a name built from parts by
+    its words before the first part, is on the list as a name of any kind, or held on the list's `unlisted` with its
+    reason; none is a retired name unless held so; a row with a new name fails."""
+    rows = TC.collect_record_rows()
+    assert len(rows) > 50 and any(n == "DUT mode" for _, n, _ in rows) and any(n == "Difference between ranges" for _, n, _ in rows), rows[:5]
+    assert not TC.findings_new(rows), TC.findings_new(rows)
+    assert not TC.findings_retired(rows, []), TC.findings_retired(rows, [])
+    planted = TC.collect_record_rows('def _record_rows(res, levels):\n    row("Gizmo the DAC shows", None)\n'
+                                     '    for key, name in (("k", "DUT mode"), ("j", "Widget answer")):\n        row(name, None)\n'
+                                     '    row(f"Gizmo spread, {n}", None)\n')
+    assert sorted(n for _, n, _ in planted) == ["DUT mode", "Gizmo spread", "Gizmo the DAC shows", "Widget answer"], planted
+    bad = TC.findings_new(planted)
+    assert len(bad) == 3 and not any("'DUT mode'" in b for b in bad), bad
+
+
+def test_the_names_held_unlisted_and_the_qualifiers_only_become_fewer_and_each_says_why():
+    terms = TM.load()
+    held, quals = terms.get("unlisted") or [], terms.get("qualifiers") or []
+    assert len(held) <= UNLISTED_MOST and len(quals) <= QUALIFIERS_MOST, (len(held), len(quals))
+    assert all(u.get("kind") and u.get("name") and u.get("reason") for u in held), [u for u in held if not u.get("reason")]
+    assert all(q.get("tail") is not None and q.get("reason") for q in quals)
+    # (a name held is not on the list: once the owner decides it and it is added, it leaves the held ones)
+    listed = {(e["kind"], TM.norm(e["name"])) for e in terms["terms"]}
+    assert not [u["name"] for u in held if (u["kind"], TM.norm(u["name"])) in listed]
+    # (and the words guard's retired phrases are the list's, each with what it says)
+    assert len([x for x in terms.get("retiredPhrases") or [] if x.get("text")]) == 19
+    assert all(x.get("reason") and (x.get("text") or x.get("pattern")) for x in terms["retiredPhrases"])

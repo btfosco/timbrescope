@@ -146,6 +146,48 @@ def collect_presented(fixtures=None) -> List[Tuple[str, str, str]]:
     return sorted(x for x in out if x[1].strip())
 
 
+def collect_record_rows(src: Optional[str] = None) -> List[Tuple[str, str, str]]:
+    """[(\"record\", name, where)] of every row name a converter's record gives (app/dacviews.py, _record_rows): each
+    name written to `row(...)`, each name a loop of (key, name) pairs gives it, and the words of a name built from parts
+    (an f-string: its words before the first part, "Difference between ranges, {n}" as "Difference between ranges")."""
+    import ast
+    src = (ROOT / "app" / "dacviews.py").read_text(encoding="utf-8") if src is None else src
+    tree = ast.parse(src)
+    fn = next((n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "_record_rows"), None)
+    out = []
+    if fn is None:
+        return out
+
+    from app import dacviews as DV
+
+    def add(text, node):
+        # (as the record shows it: a minus sign for a hyphen, a stored section number left out, "Clock gate (8.4)")
+        t = re.sub(r"\s*\((?:\d+\.)+\d+\)$", "", DV._words(str(text))).strip()
+        if t:
+            out.append(("record", t, f"app/dacviews.py:{node.lineno} the record's row"))
+    for node in ast.walk(fn):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "row" and node.args:
+            a = node.args[0]
+            if isinstance(a, ast.Constant) and isinstance(a.value, str):
+                add(a.value, a)
+            elif isinstance(a, ast.JoinedStr):
+                head = ""
+                for v in a.values:
+                    if isinstance(v, ast.Constant):
+                        head += str(v.value)
+                    else:
+                        break
+                add(re.sub(r"(?:,| of| at| re| from| for| on)\s*$", "", head.strip()), a)
+        if isinstance(node, ast.For) and isinstance(node.target, ast.Tuple) and isinstance(node.iter, (ast.Tuple, ast.List)):
+            names = [i for i, t in enumerate(node.target.elts) if isinstance(t, ast.Name) and t.id == "name"]
+            if not names:
+                continue
+            for el in node.iter.elts:
+                if isinstance(el, ast.Tuple) and len(el.elts) > names[0] and isinstance(el.elts[names[0]], ast.Constant):
+                    add(el.elts[names[0]].value, el)
+    return out
+
+
 _TITLE = re.compile(r"M\.title\s*=\s*([^;\n]+);")
 
 
@@ -172,10 +214,38 @@ def graph_faults(titles: Iterable[Tuple[str, str]], found: Iterable[Tuple[str, s
     return bad
 
 
+def qualifier(name: str, base_name: str) -> str:
+    """What qualifies a result after the name it qualifies, as it is held: its shape (each figure "#"), the name left
+    out: "Gain matching, largest" of "Gain matching" is ", largest"; "THD+N at 1 kHz" of "THD+N" is " at #"."""
+    return shape(name)[len(shape(base_name)):]
+
+
+def qualifiers(terms=None) -> set:
+    """The list's qualifiers a result may carry after a name on the list (app/ui/terms.json, "qualifiers")."""
+    from app import terms as TM
+    terms = TM.load() if terms is None else terms
+    return {q["tail"] for q in terms.get("qualifiers") or []}
+
+
+def unlisted(terms=None) -> set:
+    """(kind, name as held) of each name a guard found that is not on the list and waits for the owner's decision
+    (app/ui/terms.json, "unlisted", each with where it was found and why it is held): shown as it is, passed, and the
+    list of them may only become shorter."""
+    from app import terms as TM
+    terms = TM.load() if terms is None else terms
+    return {(u["kind"], shape(u["name"]) if u["kind"] in SHAPED else TM.norm(u["name"])) for u in terms.get("unlisted") or []}
+
+
+# a row of a converter's record names a setting, a result or a state: held by the list's name of any kind
+RECORD_KINDS = ("setting", "result", "check", "column", "state", "name", "panel", "view")
+
+
 def findings_new(found: Iterable[Tuple[str, str, str]], terms=None) -> List[str]:
     """Each name found that the list does not hold for its own kind (a menu entry as a menu entry or a page, a column
-    head as a column head), and, for a setting found with its key, as the name of that setting: a new setting called
-    "None" or "Spectrum" does not pass on a choice's or another setting's name."""
+    head as a column head, a row of a converter's record as a name of any kind), and, for a setting found with its
+    key, as the name of that setting: a new setting called "None" or "Spectrum" does not pass on a choice's or another
+    setting's name. A result qualified is held by the name it qualifies only with a qualifier on the list ("Gain
+    matching, largest" passes, "Gain matching, unicorn" does not). A name on the list's `unlisted` passes, as held."""
     from app import terms as TM
     terms = TM.load() if terms is None else terms
     bad = []
@@ -184,12 +254,27 @@ def findings_new(found: Iterable[Tuple[str, str, str]], terms=None) -> List[str]
         names = {TM.norm(e["name"])} | ({TM.norm(w) for w in e.get("was") or []} if not e.get("built", True) else set())
         for n in names:
             by_kind.setdefault((e["kind"], shape(n) if e["kind"] in SHAPED else n), []).append(e)
-    same = {"menu": ("menu", "page"), "page": ("page", "menu")}
+    quals, held = qualifiers(terms), unlisted(terms)
+    # (a graph's title that is the list's name of the view it draws, or of the result it plots, is that name)
+    same = {"menu": ("menu", "page"), "page": ("page", "menu"), "record": RECORD_KINDS, "graph": ("graph", "view", "choice", "result")}
     for kind, name, where in found:
         n = shape(name) if kind in SHAPED else TM.norm(name)
-        es = [e for k in same.get(kind, (kind,)) for e in by_kind.get((k, n), [])]
-        if not es and kind == "result":                  # (a result qualified: held by the name it qualifies)
-            es = next((by_kind[(kind, shape(b))] for b in reversed(bases(name)) if (kind, shape(b)) in by_kind), [])
+        if (kind, n) in held:
+            continue
+        es = [e for k in same.get(kind, (kind,)) for e in by_kind.get((k, shape(name) if k in SHAPED else TM.norm(name)), [])]
+        if not es and kind in ("result", "record"):      # (a result qualified: held by the name it qualifies, with a listed qualifier)
+            for b in reversed(bases(name)):
+                hit = [e for k in same.get(kind, (kind,)) for e in by_kind.get((k, shape(b)), [])]
+                if hit:
+                    if qualifier(name, b) in quals:
+                        es = hit
+                    else:
+                        bad.append(f"{kind} {name!r} qualifies {b!r} by {qualifier(name, b)!r}, not a qualifier on the list "
+                                   f"(app/ui/terms.json, qualifiers), at {where}")
+                        es = None
+                    break
+        if es is None:
+            continue
         if not es:
             bad.append(f"{kind} {name!r} is not on the list of names as a {kind} (app/ui/terms.json), at {where}")
             continue
@@ -241,6 +326,8 @@ def findings_retired(found: Iterable[Tuple[str, str, str]], prose: Iterable[Tupl
     from app import terms as TM
     terms = TM.load() if terms is None else terms
     retired = TM.retired(terms)
+    held = unlisted(terms)
+    found = [(k, n, w) for k, n, w in found if (k, shape(n) if k in SHAPED else TM.norm(n)) not in held]
     bad = []
     shaped = {(e.get("kind"), shape(n)): (n, e) for n, e in retired.items() if e.get("kind") in SHAPED}
     shown_shapes = {k: {shape(x) for x in TM.shown_names(terms, k)} for k in SHAPED}
@@ -248,6 +335,8 @@ def findings_retired(found: Iterable[Tuple[str, str, str]], prose: Iterable[Tupl
         n = TM.norm(name)
         # (matched as a label of its own kind: "Band", a setting's name retired, may still be a choice's in another sense)
         if n in retired and n not in TM.shown_names(terms, kind) and retired[n].get("kind") == kind:
+            bad.append(f"{kind} {name!r} is a retired name (now {retired[n]['name']!r}), at {where}")
+        elif kind == "record" and n in retired and not retired[n].get("labelOnly") and n not in TM.shown_names(terms):
             bad.append(f"{kind} {name!r} is a retired name (now {retired[n]['name']!r}), at {where}")
         elif kind in SHAPED and (kind, shape(n)) in shaped and shape(n) not in shown_shapes[kind]:
             bad.append(f"{kind} {name!r} is a retired name (now {shaped[(kind, shape(n))][1]['name']!r}), at {where}")

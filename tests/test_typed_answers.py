@@ -6,8 +6,10 @@ never counted as a result; an empty answer adds no result and reads "not given".
 
 Routes: a converter's check page (its presentation and its All results count, in Python and in the window), a
 converter's Level & distortion (its presentation, its page as the report draws it, its CSV), two runs side by side
-(the table, the window's words of it and its CSV). Left out on purpose, as 0.24.0 left the one field out there too
-(docs/backlog.md, "Left from 0.25.0"): a converter sweep's procedure record and the report's settings table."""
+(the table, the window's words of it and its CSV), and, in a rendering browser, the window's own drawing of the record
+(the row, its cell marked typed, All results' count the same with the answer as without it) and Run history's line
+of the run (since 0.29.0). Left out on purpose, as 0.24.0 left the one field out there too (docs/backlog.md, "Left
+from 0.25.0"): a converter sweep's procedure record and the report's settings table."""
 from __future__ import annotations
 
 import copy
@@ -28,6 +30,7 @@ from app import readings as RD  # noqa: E402
 from app import runpage as RP  # noqa: E402
 from app import shown as SH  # noqa: E402
 from app import terms as TM  # noqa: E402
+from browser import READY, Browser, need_browser, serve_run  # noqa: E402
 from test_window_js import window_js  # noqa: E402
 
 HERE = Path(__file__).resolve().parent / "fixtures" / "present"
@@ -112,3 +115,58 @@ def test_the_window_draws_the_answer_as_typed_and_does_not_count_it(tmp_path, an
     sec = next(s for s in rec if any(str(row[0]) == "DUT mode" for row in s.get("rows") or []))
     i = next(i for i, row in enumerate(sec["rows"]) if str(row[0]) == "DUT mode")
     assert i in sec.get("typed", []) and sec["rows"][i][1] == _want(answer)
+
+
+# the window's own drawing, in a rendering browser: Level & distortion of a converter run with All results open, the
+# record's row DUT mode, its cell marked typed, the count of results All results says, and Run history's card of the run
+BROWSER_READ = r"""(async function () {
+  var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  var b = document.querySelector('[data-act="present-detail"][data-fig="*"]');
+  if (b && b.getAttribute('aria-expanded') !== 'true') b.click();
+  for (var i = 0; i < 100 && !document.querySelector('#tiles section.detail[aria-label="All results"] table.rec'); i++) await sleep(100);
+  if (window.__settle) await window.__settle(20000, 200);
+  var sec = document.querySelector('#tiles section.detail[aria-label="All results"]');
+  var rows = sec ? Array.prototype.map.call(sec.querySelectorAll('table.rec tr'), function (tr) {
+    var th = tr.querySelector('th[scope="row"]'), td = tr.querySelector('td');
+    return th && td ? [th.textContent.trim(), td.textContent, td.hasAttribute('data-typed')] : null; }).filter(Boolean) : [];
+  var cells = sec ? Array.prototype.map.call(sec.querySelectorAll('td'), function (td) { return td.textContent; }) : [];
+  var card = document.querySelector('#film .fcard');
+  return { count: sec ? sec.querySelector('.card-head .muted').textContent : null, rows: rows, cells: cells,
+           film: card ? card.textContent : null, filmTitles: card ? Array.prototype.map.call(card.querySelectorAll('[title]'), function (x) { return x.getAttribute('title'); }) : [] };
+})()"""
+
+
+@need_browser
+@pytest.mark.parametrize("answer", ["Mode: NOS; DSP: Off", "Delay 0 ns to 5 ms", ""])
+def test_in_a_browser_the_window_draws_the_answer_once_as_typed_and_run_history_never_rewords_it(tmp_path, answer):
+    """The window, in a rendering browser: the record's row DUT mode holds the answer letter for letter in one cell
+    marked typed, the answer stands in no other cell and makes no row of its own ("Mode", "DSP"), All results counts as
+    many results with the answer as without it, and Run history's card of the run never shows the answer reworded:
+    where its words hold the answer at all, they hold it once and whole."""
+    want = _want(answer)
+    got = {}
+    for tag, drop in (("with", False), ("without", True)):
+        m, res, r, _ = _run("dac_thd.json", answer)
+        if drop:
+            for k in ("shownFilter", "shownMode", "shownFirmware"):
+                res["dac"]["record"]["answers"].pop(k)
+        rec = dict(r, results=res)
+        with Browser(tmp_path / f"b-{tag}") as b:
+            ctl, srv = serve_run(tmp_path / f"s-{tag}", rec)
+            try:
+                got[tag] = b.run(srv.url + "/", 1440, 900, READY, [{"eval": BROWSER_READ}], timeout=240)[0]
+            finally:
+                ctl.shutdown()
+                srv.stop()
+    w = got["with"]
+    mine = [x for x in w["rows"] if x[0] == "DUT mode"]
+    assert len(mine) == 1 and mine[0][1] == want and mine[0][2] is True, (answer, mine, w["rows"][:12])
+    assert w["cells"].count(want) == 1 or (want == NOT_GIVEN and want in w["cells"]), (answer, [c for c in w["cells"] if c == want])
+    assert not any(x[0] in ("Mode", "DSP", "key") for x in w["rows"]), w["rows"]
+    assert w["count"] and w["count"] == got["without"]["count"], (w["count"], got["without"]["count"])
+    film = (w["film"] or "") + " ".join(w["filmTitles"])
+    assert w["film"], w
+    if answer:
+        assert film.count(answer) <= 1, film
+        for part in answer.split("; ") if ";" in answer else []:
+            assert film.count(part) == film.count(answer), (part, film)

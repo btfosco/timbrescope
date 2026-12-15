@@ -1,5 +1,5 @@
 {
- "about": "The program's one list of names (docs/terminology.md, \"How the terminology is kept\"). Each entry: name, kind (setting, choice, panel, page, menu, state, column, view, button, name, result, check, graph), keys (settings keys or pages), of and value (a choice: the settings it is a choice of and the value stored), codes (a result's, check's or view's identity in the program: page.figure id, dac.reading key, check.family, view.view id), hint (twelve words at most), basis, was (the names it had before), status (decided, kept, not yet decided), built (false: decided, the window still shows the old name). A result's or a graph's name with a figure in it is held by its shape ({level} stands for the figure).",
+ "about": "The program's one list of names (docs/terminology.md, \"How the terminology is kept\"). Each entry: name, kind (setting, choice, panel, page, menu, state, column, view, button, name, result, check, graph), keys (settings keys or pages), of and value (a choice: the settings it is a choice of and the value stored), codes (a result's, check's or view's identity in the program: page.figure id, dac.reading key, check.family, view.view id), hint (twelve words at most), basis, was (the names it had before), status (decided, kept, not yet decided), built (false: decided, the window still shows the old name). A result's or a graph's name with a figure in it is held by its shape ({level} stands for the figure). Beside the entries: retiredPhrases (the phrases and words an earlier version's window used, which the words guard finds in what the window shows), qualifiers (what may follow a listed result's name, by its shape, each with why) and unlisted (names a guard found that are not on the list and wait for the owner's decision, each with where and why: held as shown, and only ever fewer).",
  "kinds": [
   "setting",
   "choice",
@@ -23439,5 +23439,1088 @@
   "result": 301,
   "setting": 60,
   "view": 44
- }
+ },
+ "retiredPhrases": [
+  {
+   "text": "Single run",
+   "now": "Run (it runs once where Until stopped is off)",
+   "reason": "a phrase of an earlier version's window, no longer used: a sentence that holds it says it was so called in earlier versions"
+  },
+  {
+   "text": "Run repeatedly",
+   "now": "Until stopped",
+   "reason": "a phrase of an earlier version's window, no longer used: a sentence that holds it says it was so called in earlier versions"
+  },
+  {
+   "text": "film strip",
+   "now": "Run history",
+   "reason": "a phrase of an earlier version's window, no longer used: a sentence that holds it says it was so called in earlier versions"
+  },
+  {
+   "text": "Film strip",
+   "now": "Run history",
+   "reason": "a phrase of an earlier version's window, no longer used: a sentence that holds it says it was so called in earlier versions"
+  },
+  {
+   "text": "No colour",
+   "reason": "a phrase of an earlier version's window, no longer used: a sentence that holds it says it was so called in earlier versions"
+  },
+  {
+   "text": "DAC group",
+   "reason": "a phrase of an earlier version's window, no longer used: a sentence that holds it says it was so called in earlier versions"
+  },
+  {
+   "text": "Check, in the top bar",
+   "reason": "a phrase of an earlier version's window, no longer used: a sentence that holds it says it was so called in earlier versions"
+  },
+  {
+   "text": "Live mode watches",
+   "now": "Continuous",
+   "reason": "a phrase of an earlier version's window, no longer used: a sentence that holds it says it was so called in earlier versions"
+  },
+  {
+   "text": "Record, above a live graph",
+   "reason": "a phrase of an earlier version's window, no longer used: a sentence that holds it says it was so called in earlier versions"
+  },
+  {
+   "text": "the question is with them",
+   "reason": "a phrase of an earlier version's window, no longer used: a sentence that holds it says it was so called in earlier versions"
+  },
+  {
+   "text": "Greyed out for now",
+   "reason": "a phrase of an earlier version's window, no longer used: a sentence that holds it says it was so called in earlier versions"
+  },
+  {
+   "text": "Not held by this program",
+   "reason": "a phrase of an earlier version's window, no longer used: a sentence that holds it says it was so called in earlier versions"
+  },
+  {
+   "text": "Hookup withdrawn",
+   "reason": "a phrase of an earlier version's window, no longer used: a sentence that holds it says it was so called in earlier versions"
+  },
+  {
+   "text": "Withdraw<",
+   "reason": "a phrase of an earlier version's window, no longer used: a sentence that holds it says it was so called in earlier versions"
+  },
+  {
+   "text": "the jig’s series resistor",
+   "reason": "a phrase of an earlier version's window, no longer used: a sentence that holds it says it was so called in earlier versions"
+  },
+  {
+   "text": "on the jig'",
+   "reason": "a phrase of an earlier version's window, no longer used: a sentence that holds it says it was so called in earlier versions"
+  },
+  {
+   "text": "Tiles…",
+   "now": "Cards…",
+   "reason": "a phrase of an earlier version's window, no longer used: a sentence that holds it says it was so called in earlier versions"
+  },
+  {
+   "text": "run on show",
+   "now": "this run",
+   "reason": "a phrase of an earlier version's window, no longer used: a sentence that holds it says it was so called in earlier versions"
+  },
+  {
+   "text": "Tone wanders",
+   "now": "Tone steady",
+   "reason": "a phrase of an earlier version's window, no longer used: a sentence that holds it says it was so called in earlier versions"
+  },
+  {
+   "pattern": "\\bon show\\b",
+   "now": "this run, the run shown",
+   "reason": "a word of an earlier version's window (a run \"on show\"), no longer used"
+  },
+  {
+   "pattern": "\\b[Tt]iles?\\b",
+   "now": "card, cards",
+   "reason": "a word of an earlier version's window (a result's \"tile\"), no longer used"
+  }
+ ],
+ "qualifiers": [
+  {
+   "tail": " (L#)",
+   "reason": "where the result was read, as a figure: a frequency, a level or a band's edge",
+   "example": "Maximum input level (L1)"
+  },
+  {
+   "tail": " (effective number of bits), at the maximum input level",
+   "reason": "the condition the result was read under, said after its name",
+   "example": "ENOB (effective number of bits), at the maximum input level"
+  },
+  {
+   "tail": " at #",
+   "reason": "where the result was read, as a figure: a frequency, a level or a band's edge",
+   "example": "Gain at 1 kHz"
+  },
+  {
+   "tail": " at # · #",
+   "reason": "where the result was read, as a figure: a frequency, a level or a band's edge",
+   "example": "Crosstalk at 997 Hz · −20 dBFS"
+  },
+  {
+   "tail": " at #, input-referred",
+   "reason": "the condition the result was read under, said after its name",
+   "example": "Noise spectral density at 1 kHz, input-referred"
+  },
+  {
+   "tail": " at the level found",
+   "reason": "the condition the result was read under, said after its name",
+   "example": "Gain at the level found"
+  },
+  {
+   "tail": " at the probe",
+   "reason": "the condition the result was read under, said after its name",
+   "example": "Gain at the probe"
+  },
+  {
+   "tail": " at the tone nearest #",
+   "reason": "the condition the result was read under, said after its name",
+   "example": "Gain at the tone nearest 1 kHz"
+  },
+  {
+   "tail": " from the sweep, at #",
+   "reason": "the condition the result was read under, said after its name",
+   "example": "THD from the sweep, at 1 kHz"
+  },
+  {
+   "tail": " from the sweep, highest",
+   "reason": "which of the run's values it is: a statistic, an end, or one of several",
+   "example": "THD from the sweep, highest"
+  },
+  {
+   "tail": " to #",
+   "reason": "where the result was read, as a figure: a frequency, a level or a band's edge",
+   "example": "THD+N to 22.4 kHz"
+  },
+  {
+   "tail": " to the analyzer's reach",
+   "reason": "the condition the result was read under, said after its name",
+   "example": "THD+N to the analyzer's reach"
+  },
+  {
+   "tail": " · #",
+   "reason": "where the result was read, as a figure: a frequency, a level or a band's edge",
+   "example": "Worst THD+N · −1 dBFS"
+  },
+  {
+   "tail": ", # and #",
+   "reason": "where the result was read, as a figure: a frequency, a level or a band's edge",
+   "example": "Difference-frequency distortion, 18 and 20 kHz"
+  },
+  {
+   "tail": ", A-weighted",
+   "reason": "the condition the result was read under, said after its name",
+   "example": "Dynamic range, A-weighted"
+  },
+  {
+   "tail": ", DAC against analyzer",
+   "reason": "the condition the result was read under, said after its name",
+   "example": "Clock offset, DAC against analyzer"
+  },
+  {
+   "tail": ", ITU-R # quasi-peak",
+   "reason": "the condition the result was read under, said after its name",
+   "example": "Dynamic range, ITU-R 468 quasi-peak"
+  },
+  {
+   "tail": ", as IEC # reads it",
+   "reason": "the condition the result was read under, said after its name",
+   "example": "Difference-frequency distortion, as IEC 60268 reads it"
+  },
+  {
+   "tail": ", between the samples",
+   "reason": "the condition the result was read under, said after its name",
+   "example": "Largest peak, between the samples"
+  },
+  {
+   "tail": ", beyond the band",
+   "reason": "the condition the result was read under, said after its name",
+   "example": "THD+N, beyond the band"
+  },
+  {
+   "tail": ", burst",
+   "reason": "the condition the result was read under, said after its name",
+   "example": "Polarity, burst"
+  },
+  {
+   "tail": ", by DSD rate",
+   "reason": "the condition the result was read under, said after its name",
+   "example": "Output at 0 dB SA-CD, by DSD rate"
+  },
+  {
+   "tail": ", digital zero",
+   "reason": "the condition the result was read under, said after its name",
+   "example": "Out-of-band noise, digital zero"
+  },
+  {
+   "tail": ", falling",
+   "reason": "the condition the result was read under, said after its name",
+   "example": "Slew rate, falling"
+  },
+  {
+   "tail": ", first",
+   "reason": "which of the run's values it is: a statistic, an end, or one of several",
+   "example": "THD+N, first"
+  },
+  {
+   "tail": ", first step",
+   "reason": "which of the run's values it is: a statistic, an end, or one of several",
+   "example": "THD, first step"
+  },
+  {
+   "tail": ", highest",
+   "reason": "which of the run's values it is: a statistic, an end, or one of several",
+   "example": "Gain, highest"
+  },
+  {
+   "tail": ", largest",
+   "reason": "which of the run's values it is: a statistic, an end, or one of several",
+   "example": "Deviation from linear phase, largest"
+  },
+  {
+   "tail": ", largest change",
+   "reason": "which of the run's values it is: a statistic, an end, or one of several",
+   "example": "Gain, largest change"
+  },
+  {
+   "tail": ", last",
+   "reason": "which of the run's values it is: a statistic, an end, or one of several",
+   "example": "THD+N, last"
+  },
+  {
+   "tail": ", lowest",
+   "reason": "which of the run's values it is: a statistic, an end, or one of several",
+   "example": "Gain, lowest"
+  },
+  {
+   "tail": ", mean",
+   "reason": "which of the run's values it is: a statistic, an end, or one of several",
+   "example": "THD+N, mean"
+  },
+  {
+   "tail": ", narrow notch",
+   "reason": "the condition the result was read under, said after its name",
+   "example": "THD+N, narrow notch"
+  },
+  {
+   "tail": ", no notch",
+   "reason": "the condition the result was read under, said after its name",
+   "example": "Dynamic range, no notch"
+  },
+  {
+   "tail": ", over every step",
+   "reason": "which of the run's values it is: a statistic, an end, or one of several",
+   "example": "Best THD+N, over every step"
+  },
+  {
+   "tail": ", reading #",
+   "reason": "which of the run's values it is: a statistic, an end, or one of several",
+   "example": "THD+N, reading 1"
+  },
+  {
+   "tail": ", rising",
+   "reason": "the condition the result was read under, said after its name",
+   "example": "Slew rate, rising"
+  },
+  {
+   "tail": ", standard deviation",
+   "reason": "which of the run's values it is: a statistic, an end, or one of several",
+   "example": "THD+N, standard deviation"
+  },
+  {
+   "tail": ", the removed bins",
+   "reason": "the condition the result was read under, said after its name",
+   "example": "Dynamic range, the removed bins"
+  },
+  {
+   "tail": ", the tones against silence",
+   "reason": "the condition the result was read under, said after its name",
+   "example": "SNR, the tones against silence"
+  },
+  {
+   "tail": ", the whole band",
+   "reason": "the condition the result was read under, said after its name",
+   "example": "Crosstalk, the whole band"
+  },
+  {
+   "tail": ", unweighted",
+   "reason": "the condition the result was read under, said after its name",
+   "example": "Dynamic range, unweighted"
+  },
+  {
+   "tail": ", worst tone",
+   "reason": "which of the run's values it is: a statistic, an end, or one of several",
+   "example": "Crosstalk, worst tone"
+  },
+  {
+   "tail": ", worst · #",
+   "reason": "which of the run's values it is: a statistic, an end, or one of several",
+   "example": "Crosstalk, worst · −20 dBFS"
+  }
+ ],
+ "unlisted": [
+  {
+   "kind": "column",
+   "name": "Highest, dB",
+   "where": [
+    "an/fr"
+   ],
+   "reason": "a column head of a table the window draws, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "column",
+   "name": "Hz",
+   "where": [
+    "an/fr"
+   ],
+   "reason": "a column head of a table the window draws, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "column",
+   "name": "L · THD+N dB",
+   "where": [
+    "an/trend"
+   ],
+   "reason": "a column head of a table the window draws, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "column",
+   "name": "L · change",
+   "where": [
+    "dc/tvf",
+    "dc/tvl",
+    "dc/xtalk"
+   ],
+   "reason": "a column head of a table the window draws, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "column",
+   "name": "Lowest, dB",
+   "where": [
+    "an/fr"
+   ],
+   "reason": "a column head of a table the window draws, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "column",
+   "name": "R · THD+N dB",
+   "where": [
+    "an/trend"
+   ],
+   "reason": "a column head of a table the window draws, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "column",
+   "name": "R · change",
+   "where": [
+    "dc/tvf",
+    "dc/tvl",
+    "dc/xtalk"
+   ],
+   "reason": "a column head of a table the window draws, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "column",
+   "name": "R−L · dB",
+   "where": [
+    "an/trend"
+   ],
+   "reason": "a column head of a table the window draws, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "graph",
+   "name": "#/#-octave bands, IEC base #",
+   "where": [
+    "an/gen",
+    "an/noise",
+    "an/thd"
+   ],
+   "reason": "a graph's title as the window draws it, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "graph",
+   "name": "Balance, right less left vs time",
+   "where": [
+    "an/trend"
+   ],
+   "reason": "a graph's title as the window draws it, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "graph",
+   "name": "CCIF IMD vs frequency",
+   "where": [
+    "an/imd"
+   ],
+   "reason": "a graph's title as the window draws it, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "graph",
+   "name": "Common-mode rejection vs frequency",
+   "where": [
+    "an/cmrr"
+   ],
+   "reason": "a graph's title as the window draws it, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "graph",
+   "name": "DC at the input vs time",
+   "where": [
+    "an/trend"
+   ],
+   "reason": "a graph's title as the window draws it, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "graph",
+   "name": "DUT output level vs level",
+   "where": [
+    "an/tvl"
+   ],
+   "reason": "a graph's title as the window draws it, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "graph",
+   "name": "Departure from a straight line vs level",
+   "where": [
+    "an/tvl"
+   ],
+   "reason": "a graph's title as the window draws it, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "graph",
+   "name": "Even and odd harmonics vs frequency",
+   "where": [
+    "an/tvf"
+   ],
+   "reason": "a graph's title as the window draws it, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "graph",
+   "name": "Even and odd harmonics vs level",
+   "where": [
+    "an/tvl"
+   ],
+   "reason": "a graph's title as the window draws it, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "graph",
+   "name": "Frequency of the largest tone vs time",
+   "where": [
+    "an/trend"
+   ],
+   "reason": "a graph's title as the window draws it, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "graph",
+   "name": "Gain vs frequency",
+   "where": [
+    "an/tvf"
+   ],
+   "reason": "a graph's title as the window draws it, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "graph",
+   "name": "Gain vs level",
+   "where": [
+    "an/tvl"
+   ],
+   "reason": "a graph's title as the window draws it, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "graph",
+   "name": "Harmonics vs frequency",
+   "where": [
+    "an/fr",
+    "an/tvf"
+   ],
+   "reason": "a graph's title as the window draws it, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "graph",
+   "name": "Harmonics vs level",
+   "where": [
+    "an/tvl"
+   ],
+   "reason": "a graph's title as the window draws it, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "graph",
+   "name": "Harmonics, response-corrected vs frequency",
+   "where": [
+    "an/tvf"
+   ],
+   "reason": "a graph's title as the window draws it, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "graph",
+   "name": "Impedance, phase",
+   "where": [
+    "an/imp"
+   ],
+   "reason": "a graph's title as the window draws it, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "graph",
+   "name": "Input impedance",
+   "where": [
+    "an/zout"
+   ],
+   "reason": "a graph's title as the window draws it, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "graph",
+   "name": "Level vs frequency",
+   "where": [
+    "an/tvf"
+   ],
+   "reason": "a graph's title as the window draws it, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "graph",
+   "name": "Level vs #",
+   "where": [
+    "an/trend"
+   ],
+   "reason": "a graph's title as the window draws it, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "graph",
+   "name": "Maximum output vs frequency",
+   "where": [
+    "an/maxout"
+   ],
+   "reason": "a graph's title as the window draws it, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "graph",
+   "name": "Noise with the tone playing vs level",
+   "where": [
+    "an/tvl"
+   ],
+   "reason": "a graph's title as the window draws it, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "graph",
+   "name": "Output impedance, phase",
+   "where": [
+    "an/zout"
+   ],
+   "reason": "a graph's title as the window draws it, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "graph",
+   "name": "Phase vs frequency",
+   "where": [
+    "an/tvf"
+   ],
+   "reason": "a graph's title as the window draws it, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "graph",
+   "name": "Resistance and reactance",
+   "where": [
+    "an/imp",
+    "an/zout"
+   ],
+   "reason": "a graph's title as the window draws it, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "graph",
+   "name": "SMPTE IMD vs level",
+   "where": [
+    "an/imd"
+   ],
+   "reason": "a graph's title as the window draws it, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "graph",
+   "name": "SNR vs frequency",
+   "where": [
+    "an/tvf"
+   ],
+   "reason": "a graph's title as the window draws it, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "graph",
+   "name": "Spectral density · #",
+   "where": [
+    "da/thd",
+    "dc/thd"
+   ],
+   "reason": "a graph's title as the window draws it, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "graph",
+   "name": "Square wave, falling edge",
+   "where": [
+    "an/wave"
+   ],
+   "reason": "a graph's title as the window draws it, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "graph",
+   "name": "Square wave, rising edge",
+   "where": [
+    "an/wave"
+   ],
+   "reason": "a graph's title as the window draws it, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "graph",
+   "name": "THD vs output level: the search",
+   "where": [
+    "an/maxout"
+   ],
+   "reason": "a graph's title as the window draws it, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "graph",
+   "name": "THD vs time",
+   "where": [
+    "an/trend"
+   ],
+   "reason": "a graph's title as the window draws it, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "graph",
+   "name": "THD+N and THD vs level",
+   "where": [
+    "an/tvl"
+   ],
+   "reason": "a graph's title as the window draws it, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "graph",
+   "name": "THD+N vs output level: the search",
+   "where": [
+    "an/maxout"
+   ],
+   "reason": "a graph's title as the window draws it, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "graph",
+   "name": "THD+N vs time",
+   "where": [
+    "an/trend"
+   ],
+   "reason": "a graph's title as the window draws it, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "graph",
+   "name": "THD, response-corrected vs frequency",
+   "where": [
+    "an/tvf"
+   ],
+   "reason": "a graph's title as the window draws it, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "graph",
+   "name": "The speed's departure",
+   "where": [
+    "an/wf"
+   ],
+   "reason": "a graph's title as the window draws it, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "graph",
+   "name": "The speed's spectrum",
+   "where": [
+    "an/wf"
+   ],
+   "reason": "a graph's title as the window draws it, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "graph",
+   "name": "The whole recording",
+   "where": [
+    "an/pop",
+    "da/pop",
+    "dc/pop"
+   ],
+   "reason": "a graph's title as the window draws it, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "graph",
+   "name": "Transfer characteristic: departure from a straight line",
+   "where": [
+    "an/gen",
+    "an/thd"
+   ],
+   "reason": "a graph's title as the window draws it, found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "The DAC's input word length",
+   "where": [
+    "app/dacviews.py:767 the record's row"
+   ],
+   "reason": "a row of a converter's record that still shows the retired name of DUT input word length (found by the record's guard, 0.29.0): held as it is, since this build changes no name; for the owner"
+  },
+  {
+   "kind": "record",
+   "name": "The DAC's output",
+   "where": [
+    "app/dacviews.py:1084 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "The DAC's supply",
+   "where": [
+    "app/dacviews.py:1105 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "The DAC's volume control",
+   "where": [
+    "app/dacviews.py:1087 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "The device's connection",
+   "where": [
+    "app/dacviews.py:1072 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "The device's identifier",
+   "where": [
+    "app/dacviews.py:749 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "Analyzer sample rate as confirmed",
+   "where": [
+    "app/dacviews.py:967 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "Band",
+   "where": [
+    "app/dacviews.py:883 the record's row",
+    "app/dacviews.py:885 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "Clock drift",
+   "where": [
+    "app/dacviews.py:1138 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "Clock fitted on",
+   "where": [
+    "app/dacviews.py:1147 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "Clock gate",
+   "where": [
+    "app/dacviews.py:1150 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "Departures from the standard",
+   "where": [
+    "app/dacviews.py:1173 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "Departures",
+   "where": [
+    "app/dacviews.py:1169 the record's row",
+    "app/dacviews.py:1171 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "Device",
+   "where": [
+    "app/dacviews.py:747 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "Difference between ranges",
+   "where": [
+    "app/dacviews.py:1044 the record's row",
+    "app/dacviews.py:1046 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "Digest",
+   "where": [
+    "app/dacviews.py:806 the record's row",
+    "app/dacviews.py:822 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "Dither and seed",
+   "where": [
+    "app/dacviews.py:787 the record's row",
+    "app/dacviews.py:789 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "Emphasis",
+   "where": [
+    "app/dacviews.py:1095 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "Figures at each DSD rate",
+   "where": [
+    "app/dacviews.py:1214 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "Format the DAC shows",
+   "where": [
+    "app/dacviews.py:1050 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "Full scale (the volts beside each dBFS level)",
+   "where": [
+    "app/dacviews.py:930 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "Guard round the tone",
+   "where": [
+    "app/dacviews.py:899 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "Input ranges",
+   "where": [
+    "app/dacviews.py:988 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "Leakage the scatter implies",
+   "where": [
+    "app/dacviews.py:1144 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "Level figures",
+   "where": [
+    "app/dacviews.py:819 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "Notch",
+   "where": [
+    "app/dacviews.py:896 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "Note",
+   "where": [
+    "app/dacviews.py:1186 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "Path",
+   "where": [
+    "app/dacviews.py:1176 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "Points",
+   "where": [
+    "app/dacviews.py:1036 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "Rate the DAC shows",
+   "where": [
+    "app/dacviews.py:1050 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "Rate",
+   "where": [
+    "app/dacviews.py:752 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "Reference of each dB figure",
+   "where": [
+    "app/dacviews.py:902 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "Route",
+   "where": [
+    "app/dacviews.py:741 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "Signal",
+   "where": [
+    "app/dacviews.py:797 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "Sole use of the device",
+   "where": [
+    "app/dacviews.py:1075 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "System version",
+   "where": [
+    "app/dacviews.py:1069 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "Test levels",
+   "where": [
+    "app/dacviews.py:868 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "The computer",
+   "where": [
+    "app/dacviews.py:1109 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "Timing scatter (sigma)",
+   "where": [
+    "app/dacviews.py:1140 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "Transport",
+   "where": [
+    "app/dacviews.py:752 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "Volume as set",
+   "where": [
+    "app/dacviews.py:1051 the record's row",
+    "app/dacviews.py:1088 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "Warm-up",
+   "where": [
+    "app/dacviews.py:1126 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "What the DAC shows and how it is set",
+   "where": [
+    "app/dacviews.py:1052 the record's row",
+    "app/dacviews.py:1088 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "Word length the system reports",
+   "where": [
+    "app/dacviews.py:753 the record's row"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "result",
+   "name": "Hann window",
+   "where": [
+    "an/thd"
+   ],
+   "reason": "the card a Level & distortion run names for the window it was read through (its name is the window's choice and the word window), found by the names test over every state the words guard opens (0.29.0): not on the list, shown as it is until the owner decides"
+  },
+  {
+   "kind": "result",
+   "name": "thdn",
+   "where": [
+    "da/thd"
+   ],
+   "reason": "a series an earlier version kept with its key alone and no label, shown in a card's Detail as that run kept it (found by the names test, 0.29.0)"
+  }
+ ]
 }
