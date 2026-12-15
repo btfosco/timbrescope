@@ -4632,6 +4632,8 @@ def test_a_dac_sweep_s_narrow_valid_span_is_not_marked_and_its_hint_counts_the_p
     row = out[out.rindex('<div class="row', 0, i):out.index('<div class="row', i) if '<div class="row' in out[i:] else len(out)]
     assert f"{n} tones. From a DAC" in row, row[:1500]
     assert not re.search(r'class="[^"]*\bbad\b', row), row[:1500]
+    nav = window_js(tmp, "return QA.pages.nav();", st, c.schema(), {})       # (the page's line in the list: the plan's count too)
+    assert f"{n} frequencies · " in nav and "0 frequencies" not in nav, nav[:3000]
 
 
 def test_a_dac_sweep_s_points_hint_says_for_each_case_what_the_plan_plays(tmp_path):

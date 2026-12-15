@@ -278,6 +278,8 @@
     const thdSub = viaDac ? dacLine : S.thd.wave === 'Sine' ? QA.hzShort(S.thd.freq) + ' · ' + (dThd ? (dThd.err ? 'level unset' : QA.outText(dThd.hi, dThd).replace(' RMS', '') + ' out') : m(S.thd.level, 1) + ' dBV') + ' · ' + chText(w) : 'Listen only · ' + rangeText(S.thd.range);
     const frSub = S.fr.method === 'Stepped' ? 'Stepped · ' + QA.stepPoints(S.fr, 'fr').length + ' tones' : (S.fr.method === 'Noise' ? S.fr.noise + ' noise · ' : 'Log sweep · ') + QA.hzShort(S.fr.start) + ' – ' + QA.hzShort(S.fr.stop);
     const nf = QA.stepPoints(S.tvf, 'tvf').length, nl = QA.stepPoints(S.tvl, 'tvl').length;
+    // (a DAC sweep's count is its plan's, the program's planner's: never the analogue plan's, which a valid narrow span empties)
+    const dacTones = viaDac ? ((QA.dacPlan ? QA.dacPlan('tvf', S, null) : null) || {}).points : null;
     // the recipes that fit what is connected, and one's own: a click opens it on the Recipes page
     const want = sess.dut === 'jig' ? '-' : sess.dut;
     const fits = (st.recipes || []).filter((r) => r.kind !== 'planned' && (r.kind === 'user' || !(r.session || {}).dut || (r.session || {}).dut === want));
@@ -286,7 +288,7 @@
     const recipeList = fits.slice(0, 4).map((r) => `<button type="button" class="nav-sub${QA.S.ui.recipeFocus === r.id && page === 'recipes' ? ' current' : ''}" data-act="recipe-open" data-id="${esc(r.id)}" title="${esc(r.about || r.name)}">${esc(r.name)}${r.id === kind ? '<span class="later-tag">for this project</span>' : ''}</button>`).join('');
     const measList = [
       meas('thd', 'Level & distortion', thdSub) + meas('fr', 'Frequency response', viaDac ? 'Read in Stepped frequency sweep' : frSub) + meas('noise', 'Noise & hum', viaDac ? dacLine : 'No signal · ' + rangeText(S.noise.range)),
-      meas('tvf', 'Stepped frequency sweep', viaDac ? nf + ' frequencies · ' + dacLine : QA.tvfListens(S) ? QA.termChoice('tvf', 'source', 'Outside source') + ' · up to ' + QA.secs(+S.tvf.listen) : nf + ' frequencies · ≈ ' + QA.secs(QA.estimate('tvf'))) + meas('tvl', 'Stepped level sweep', viaDac ? dacLine : nl + ' levels · ≈ ' + QA.secs(QA.estimate('tvl')))
+      meas('tvf', 'Stepped frequency sweep', viaDac ? (dacTones ? dacTones + ' frequencies · ' : '') + dacLine : QA.tvfListens(S) ? QA.termChoice('tvf', 'source', 'Outside source') + ' · up to ' + QA.secs(+S.tvf.listen) : nf + ' frequencies · ≈ ' + QA.secs(QA.estimate('tvf'))) + meas('tvl', 'Stepped level sweep', viaDac ? dacLine : nl + ' levels · ≈ ' + QA.secs(QA.estimate('tvl')))
       + meas('xtalk', 'Crosstalk sweep', viaDac ? QA.hzShort(S.xtalk.start) + ' – ' + QA.hzShort(S.xtalk.stop) + ' · ' + dacLine : 'Each channel alone · ' + QA.hzShort(S.xtalk.start) + ' – ' + QA.hzShort(S.xtalk.stop)),
       meas('zout', 'Output & input impedance', viaDac ? 'Not read of a DAC' : S.zout.side === 'Input' ? 'Its input · ' + QA.ohms(S.zout.rs) + ' in series' : (QA.loadOhms() > 0 ? QA.loadOhms() + ' Ω' : 'no load') + ' then ' + (+S.zout.load2 > 0 ? S.zout.load2 + ' Ω' : 'no load') + ' · damping factor')
       + meas('cmrr', 'CMRR', viaDac ? 'Not read of a DAC' : String(S.cmrr.method || '').indexOf('IEC') === 0 ? 'Four passes · you rewire the input, then put 10 Ω in each leg in turn' : 'Two passes · you rewire the input between them')
