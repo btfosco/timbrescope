@@ -1679,6 +1679,9 @@
   const turnNote = (a) => Object.assign({}, a, { x: a.y, y: a.x }, a.x2 !== undefined ? { x2: a.y2, y2: a.x2 } : {});
   QA.noteAxes = (M, a) => (sgTurned(M) ? turnNote(a) : a);           // a note as kept, in the axes drawn
   QA.noteKept = (M, a) => (sgTurned(M) ? turnNote(a) : a);           // a note in the axes drawn, as it is kept
+  // a note being written: held as it will be kept from its first click (a spectrogram's as frequency and time), so the
+  // orientation changed before Return keeps it where it was put; px, py its place on the canvas as drawn then
+  QA.noteDraft = (page, M, d) => { QA.S.ui.annotDraft = Object.assign(QA.noteKept(M, d), { page, px: d.px, py: d.py }); };
   QA.zoom = {
     stack: (page, M) => (QA.S.ui.zoom || (QA.S.ui.zoom = {}))[zoomKey(page, M)] || [],
     push(page, M, box) { const z = QA.S.ui.zoom || (QA.S.ui.zoom = {}), k = zoomKey(page, M); (z[k] = z[k] || []).push(sgTurned(M) ? turnBox(box) : box); QA.S.ui.zoomRev = (QA.S.ui.zoomRev || 0) + 1; },
@@ -2630,7 +2633,7 @@
       const x = X(a.x), y = Y(a.y);
       parts.push(`<div class="annot" data-x="${x.toFixed(1)}" style="left: ${x.toFixed(1)}px; top: ${y.toFixed(1)}px"><span class="annot-dot">${num}</span><span class="annot-text${mv && mv.n === n ? ' drag' : ''}" data-note="${n}" title="Drag to move it">${esc(a.text)}<button type="button" class="annot-del" data-act="annot-del" data-n="${n}" title="Delete this note" aria-label="${esc('Delete this note: ' + a.text)}">✕</button></span></div>`);
     });
-    const dr = QA.S.ui.annotDraft;
+    const dr0 = QA.S.ui.annotDraft, dr = dr0 ? Object.assign(QA.noteAxes(M, dr0), { page: dr0.page, px: dr0.px, py: dr0.py }) : null;     // (held as kept)
     if (dr && dr.page === page && dr.x2 !== undefined) {
       const xa = Math.min(dr.x, dr.x2), xb = Math.max(dr.x, dr.x2), ya = Math.min(dr.y, dr.y2), yb = Math.max(dr.y, dr.y2);
       parts.push(`<div class="annot-box" style="left: ${X(xa).toFixed(1)}px; top: ${Y(yb).toFixed(1)}px; width: ${(X(xb) - X(xa)).toFixed(1)}px; height: ${(Y(ya) - Y(yb)).toFixed(1)}px"></div>`);

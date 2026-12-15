@@ -2421,14 +2421,14 @@
     QA.S.ui.sel = null;
     if (QA.S.ui.annot && (Math.abs(s.x1 - s.x0) > 8 || Math.abs(s.y1 - s.y0) > 8) && s.a && s.b) {      // a drag while Note is on: a box
       QA.S.ui.annot = false;
-      QA.S.ui.annotDraft = { page: s.page, x: s.a.x, y: s.a.y, x2: s.b.x, y2: s.b.y, px: Math.min(s.x0, s.x1), py: Math.min(s.y0, s.y1) };
+      QA.noteDraft(s.page, QA.graph.model(), { x: s.a.x, y: s.a.y, x2: s.b.x, y2: s.b.y, px: Math.min(s.x0, s.x1), py: Math.min(s.y0, s.y1) });
       QA.render();
       setTimeout(() => { const el = $('annotInput'); if (el) el.focus(); }, 0);
       return;
     }
     if (QA.S.ui.annot && Math.abs(s.x1 - s.x0) <= 8 && s.a) {      // a click while Note is on: write a note there
       QA.S.ui.annot = false;
-      QA.S.ui.annotDraft = { page: s.page, x: s.a.x, y: s.a.y, px: s.x0, py: s.y0 };
+      QA.noteDraft(s.page, QA.graph.model(), { x: s.a.x, y: s.a.y, px: s.x0, py: s.y0 });
       QA.render();
       setTimeout(() => { const el = $('annotInput'); if (el) el.focus(); }, 0);
       return;
@@ -2637,7 +2637,7 @@
     if (e.key === 'Enter') {
       const text = e.target.value.trim(), r = QA.S.results[d.page];
       QA.S.ui.annotDraft = null;
-      if (text && r) saveNotes(d.page, (r.annotations || []).concat([QA.noteKept(QA.graph.model(), Object.assign({ view: QA.noteView(d.page), x: d.x, y: d.y, text }, d.x2 !== undefined ? { x2: d.x2, y2: d.y2 } : {}))]));
+      if (text && r) saveNotes(d.page, (r.annotations || []).concat([Object.assign({ view: QA.noteView(d.page), x: d.x, y: d.y, text }, d.x2 !== undefined ? { x2: d.x2, y2: d.y2 } : {})]));
       else QA.render();
       return true;
     }

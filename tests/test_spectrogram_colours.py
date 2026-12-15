@@ -530,3 +530,15 @@ def test_every_report_draws_today_s_look_and_the_channel_the_window_shows(tmp_pa
         assert seen and all(s[2] in (None, "LR") for s in seen), seen
     finally:
         ctl.shutdown()
+
+
+def test_a_note_begun_one_way_round_and_finished_the_other_keeps_its_frequency_and_time(app):
+    body = _sg_page(_sg(), {"sgAxes": "Time across"},
+                    "QA.graph.render('thd'); var M = QA.graph.model(), sent = null;"
+                    " QA.api = function (method, url, body) { sent = body; return new Promise(function () {}); };"
+                    " QA.noteDraft('thd', M, { x: 0.2, y: 1000, px: 100, py: 100 });"          # a click at 0.2 s, 1 kHz (time across)
+                    " QA.S.server.settings.thd.sgAxes = 'Frequency across'; QA.graph.invalidate(); QA.graph.render('thd');"
+                    " QA.notesKey({ key: 'Enter', target: { id: 'annotInput', value: 'here' } });"
+                    " return sent && sent.annotations[sent.annotations.length - 1];")
+    n = _js(app, body)
+    assert n and n["x"] == 1000 and n["y"] == 0.2 and n["text"] == "here"           # kept as frequency and time
