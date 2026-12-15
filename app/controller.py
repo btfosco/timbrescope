@@ -6272,6 +6272,22 @@ class Controller:
         finally:
             self._setting_for = None
 
+    def _dac_plan_now(self, s: dict) -> Dict[str, Any]:
+        """{meas: dacsource.plan_summary} for the converter runs whose plan the window shows, under settings s, kept while
+        the settings it reads stay the same (the state is asked for often; the plan only changes with them)."""
+        from . import dacsource as DS
+        key = json.dumps([s.get(g) for g in ("dac",) + DS.PLANNED], sort_keys=True, default=str)
+        hit = getattr(self, "_dac_plan_kept", None)
+        if hit is None or hit[0] != key:
+            out = {}
+            for m in DS.PLANNED:
+                try:
+                    out[m] = DS.plan_summary(m, s)
+                except Exception as e:                 # noqa: BLE001  (settings it can't plan from: said, never a broken state)
+                    out[m] = {"refused": str(e)}
+            hit = self._dac_plan_kept = (key, out)
+        return copy.deepcopy(hit[1])
+
     def _l1_of(self, s: dict) -> Optional[float]:
         """L1 (dBFS) from the project's last DAC check for the device and format of settings s, or None: none made, or L1
         only a bound [design 9.1]. A level re L1 then stands on 0 dBFS, as the DAC's runs take it (recipes.from_l1)."""
@@ -9191,6 +9207,9 @@ class Controller:
             dsd = ds.get("format") == "DSD"
             out["format"] = {"family": "DSD" if dsd else "PCM", "rate": int(ds["dsdRate"] if dsd else ds["rate"]),
                              "bits": None if dsd else int(ds["bits"]), "words": DS.format_words(ds)}
+            # (0.31.0) what the next converter run of each page with a plan to show will play, by the planner itself
+            # (dacsource.plan_summary): the window's hints give its count, or its refusal in its own words, before Run
+            out["plan"] = self._dac_plan_now(s) if digital else {}
             # (since 0.30.0) how this computer plays test files: "simulated" (demo), "device" (the program itself, to
             # the device chosen, with sole use of it: where it has the computer's audio layer) or "system" (macOS's
             # own player, where it has none); the window shows the device chooser for "device"

@@ -1192,6 +1192,28 @@ def plans(meas: str, s: dict, *, l1_dbfs: Optional[float] = None, input_bits: Op
     raise ValueError(f"{meas!r} plays no digital signal: it is not one of {', '.join(DAC_ONLY + DAC_CAPABLE)}")
 
 
+PLANNED = ("tvf", "xtalk", "trend")      # the converter runs whose plan the window shows before Run (plan_summary)
+
+
+def plan_summary(meas: str, s: dict) -> Optional[Dict[str, Any]]:
+    """What a converter run of `meas` will play under settings `s`, for the window before Run, worked out by plans()
+    itself (never a second copy of its arithmetic): {"points": n} for a sweep (tvf, xtalk), the tones it plays (the
+    sweep's points with what the standard adds, 997 Hz at the response level among them); {"samples": n, "spacingS": s}
+    for Data logging; {"refused": words} where plans() refuses, in its own words; None for any other measurement."""
+    if meas not in PLANNED:
+        return None
+    try:
+        ps = plans(meas, s)
+    except (E.MeasureError, ValueError) as e:
+        return {"refused": str(getattr(e, "words", None) or e)}
+    if meas == "trend":
+        d = dac_settings(s)
+        st = _stab(s, float(d.get("acquisitionS", _T.ACQUISITION_S_DEFAULT)))
+        return {"samples": sum(1 for p in ps if p.name.startswith("stab:")), "spacingS": float(st.step_s)}
+    head = ("f:", "dsd:f:") if meas == "tvf" else ("xt:",)
+    return {"points": len({float(p.spec.freq) for p in ps if p.name.startswith(head) and p.spec.freq is not None})}
+
+
 XTALK_DITHER_WORDS = ("Crosstalk keeps dither on in both channels although dither is off for the run: the standard's "
                       'undriven channel carries dither, never all-zero codes, which a DAC could mute on.')
 MOVED_WORDS = "{part} plays at {got}: {want} lies over 0.45 of the {rate} rate."

@@ -843,7 +843,10 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   app without the computer's audio devices. Nothing stored by 0.29.0 is rewritten: an earlier run reads as it did.
   Since 0.31.0, what a program meets that is new: a limit rule may hold `under` and `nth` beside its `reading`, and
   `PATCH /limits/rules` makes one edit (see [Limits on any reading, and limit curves](#limits-on-any-reading-and-limit-curves));
-  `GET /results/{m}/readings` has `places`; a new run's record keeps the flags past the first six as `flagsMore` (a
+  `GET /results/{m}/readings` has `places`; `GET /dac` (and the state's `dac`) has `plan`, `{tvf, xtalk, trend}` on a
+  digital source (`{}` otherwise): what the next converter run of each will play, worked out by the planner itself,
+  `{points}` (a sweep's tones), `{samples, spacingS}` (Data logging's logged samples and their spacing) or `{refused}`
+  (the words Run would refuse it with); a new run's record keeps the flags past the first six as `flagsMore` (a
   run with more than six), and where one of its six becomes quiet the next takes its place in Run history and the
   report (a run kept before 0.31.0 has none: it shows one fewer, as it did). Nothing stored by 0.30.0 is rewritten.
 

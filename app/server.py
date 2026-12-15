@@ -569,7 +569,7 @@ class Handler(BaseHTTPRequestHandler):
     def get_audio_devices(self):
         self._json(200, self.ctl.audio_devices())
 
-    @route("GET", r"/api/v1/dac", "The DAC as set up: {source, route, devices, device, open, readback, soleUse, computerPlays (how this computer plays test files: device, system, failed with audioWords, or simulated), checks: the last DAC check's path checks [{name, word, detail, figures}], checkedAt, runId, l1Dbfs, l2V, l1Why, l2Why (why L1 or L2 has no figure, as the check recorded it), gainDbVfs, ppm, driftPpmPerS, dsdOffsetDb, restorePending, silent, sentence}; checkedWords when the device and format in force have no DAC check.")
+    @route("GET", r"/api/v1/dac", "The DAC as set up: {source, route, devices, device, open, readback, soleUse, computerPlays (how this computer plays test files: device, system, failed with audioWords, or simulated), checks: the last DAC check's path checks [{name, word, detail, figures}], checkedAt, runId, l1Dbfs, l2V, l1Why, l2Why (why L1 or L2 has no figure, as the check recorded it), gainDbVfs, ppm, driftPpmPerS, dsdOffsetDb, restorePending, silent, sentence, plan (what the next converter sweep, crosstalk sweep and Data logging will play: {points}, {samples, spacingS} or {refused})}; checkedWords when the device and format in force have no DAC check.")
     def get_dac(self):
         self._json(200, self.ctl.dac_info())
 

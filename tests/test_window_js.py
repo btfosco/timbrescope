@@ -4488,6 +4488,72 @@ def test_the_limits_editor_shows_a_rule_on_a_sub_row_by_its_place(app):
     assert '<option value="" selected>' not in sel
 
 
+def test_a_converter_run_s_plan_before_run_is_the_planner_s_own_count_and_refusal(tmp_path):
+    """(0.29.0 left this) A converter run's hints gave no count, and a DAC sweep's Sweep points row was marked red by
+    the analogue plan's count. One function in the program (app.dacsource.plan_summary, in GET /state's dac.plan) gives
+    the window the plan: each case the hint tells apart is held to the planner's own output (app.dacsource.plans); the
+    window adds the count to 0.29.0's sentence, or says the refusal in its own words and marks the row red for it alone."""
+    import copy
+    from app import dacsource as DS
+    from app import settings as ST
+    s0 = ST.defaults()
+    s0["dac"].update(source="Test files", format="PCM")
+
+    def tones(s, m):
+        try:
+            ps = DS.plans(m, s)
+        except Exception as e:                                   # noqa: BLE001
+            return {"refused": str(getattr(e, "words", None) or e)}
+        if m == "trend":
+            return {"samples": len([p for p in ps if p.name.startswith("stab:")])}
+        head = ("f:", "dsd:f:") if m == "tvf" else ("xt:",)
+        return {"points": len({p.spec.freq for p in ps if p.name.startswith(head)})}
+    cases = {"tvf ISO": ("tvf", dict(pts="ISO", start=100.0, stop=5000.0)), "tvf ISO3": ("tvf", dict(pts="ISO3", start=100.0, stop=110.0)),
+             "tvf PPO": ("tvf", dict(pts="3", start=100.0, stop=5000.0)),
+             "tvf Custom": ("tvf", dict(pts="Custom", start=100.0, stop=5000.0, list="5000, 100, 100, 30000")),
+             "xtalk ISO": ("xtalk", dict(pts="ISO", start=100.0, stop=5000.0)), "xtalk 1": ("xtalk", dict(pts="1", start=100.0, stop=200.0)),
+             "trend": ("trend", dict(duration=600.0, every=10.0)), "trend long": ("trend", dict(duration=1e6, every=0.0))}
+    seen = {}
+    for k, (m, g) in cases.items():
+        s = copy.deepcopy(s0)
+        s[m].update(g)
+        got, want = DS.plan_summary(m, s), tones(s, m)
+        assert {x: got[x] for x in want} == want, (k, got, want)
+        seen[k] = got
+    assert seen["tvf ISO3"]["points"] > 2                        # a narrow span, valid: AES17's own sweep, never red
+    assert "refused" in seen["trend long"] and "Shorten Measurement duration" in seen["trend long"]["refused"]
+    assert seen["trend"]["spacingS"] > 0
+    d = copy.deepcopy(s0)
+    d["dac"]["format"] = "DSD"
+    assert DS.plan_summary("tvf", d) == tones(d, "tvf") and "refused" in DS.plan_summary("xtalk", d)
+    assert DS.plan_summary("thd", s0) is None
+    js = window_js(tmp_path, "var c = QA.dacCounted; return [c({points: 9}, 'From a DAC: x.'), c({refused: 'No.'}, 'From a DAC: x.'), c(null, 'From a DAC: x.'),"
+                   " QA.dacLogged({samples: 61, spacingS: 10}), QA.dacLogged({refused: 'Shorten it.'}), QA.dacLogged(null)];", {}, {}, {})
+    assert js[0] == "9 tones. From a DAC: x." and js[1] == "No." and js[2] == "From a DAC: x."
+    assert js[3] == " · from a DAC: 61 logged samples, 10.0 s apart." and js[4] == " · Shorten it."
+    assert "at most 120 logged samples" in js[5]
+
+
+def test_a_dac_sweep_s_narrow_valid_span_is_not_marked_and_its_hint_counts_the_plan(app):
+    """(0.29.0 left this) a DAC sweep's Sweep points row was marked red by the analogue plan's count: a valid narrow span
+    (AES17's own sweep, Start and Stop frequency not used) was marked. The row is red only for what the DAC plan
+    refuses, and its hint gives the plan's count."""
+    from app import dacsource as DS
+    c, ctl, tmp = app
+    c.new_project("DAC sweep")
+    c.set(dac={"source": "Test files", "format": "PCM"})
+    c.set(tvf={"pts": "ISO", "start": 1010.0, "stop": 1100.0})      # (no ISO point between: the analogue plan has none)
+    st = ctl.state()
+    st["view"]["page"] = "tvf"
+    n = DS.plan_summary("tvf", ctl.get_settings())["points"]
+    assert st["dac"]["plan"]["tvf"] == {"points": n}
+    out = window_js(tmp, "return QA.panels('tvf');", st, c.schema(), {})
+    i = out.index('data-set="tvf.pts"')
+    row = out[out.rindex('<div class="row', 0, i):out.index('<div class="row', i) if '<div class="row' in out[i:] else len(out)]
+    assert f"{n} tones. From a DAC" in row, row[:1500]
+    assert not re.search(r'class="[^"]*\bbad\b', row), row[:1500]
+
+
 def test_a_dac_sweep_s_points_hint_says_for_each_case_what_the_plan_plays(tmp_path):
     """(0.29.0) The hint a converter sweep's Sweep points row gives (QA.dacPointsHint), each of its cases held to the
     DAC plan's own output (app.dacsource.plans) for one example: AES17's own sweep for the ISO choices, Start and Stop
