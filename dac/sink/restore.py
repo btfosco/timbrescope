@@ -13,7 +13,8 @@ those whose device is attached are applied now (and the user told), the others a
 How a record's settings reach a device is an applier, named by the record's `applier` field as "<kind>:<argument>"
 and looked up in APPLIERS by its kind. Each applier makes ONE attempt: write the settings, read them back, and say
 whether they match. `apply` repeats the attempt until they do. The only applier here is "file": a JSON file standing
-for devices, used by the tests; the simulated sink registers "sim". Nothing here touches a real audio device."""
+for devices, used by the tests; the simulated sink registers "sim", the device sink "coreaudio" (the computer's audio
+devices) and "fakehal" (its fake). Nothing here touches a real audio device itself."""
 from __future__ import annotations
 
 import errno
@@ -455,7 +456,8 @@ def _file_applier(rec: RestoreRecord) -> bool:
 APPLIERS: Dict[str, Callable[[RestoreRecord], bool]] = {"file": _file_applier}
 # The module that registers each other kind when imported, so that a guard (a fresh process that imported nothing
 # else) finds the applier a record names. The simulated sink registers "sim".
-APPLIER_MODULES: Dict[str, str] = {"sim": "dac.sink.simulated"}
+APPLIER_MODULES: Dict[str, str] = {"sim": "dac.sink.simulated", "coreaudio": "dac.sink.device",
+                                   "fakehal": "dac.sink.device"}
 
 
 def applier(kind: str) -> Callable[[RestoreRecord], bool]:
@@ -472,10 +474,10 @@ def applier(kind: str) -> Callable[[RestoreRecord], bool]:
 
 # The appliers whose argument is a file they write (the device state they stand for): such a file must lie inside the
 # program's own DAC folder, the folder that holds the records' folder (<config>/dac for <config>/dac/devices).
-FILE_APPLIERS = ("file", "sim")
+FILE_APPLIERS = ("file", "sim", "fakehal")
 # The appliers whose file is the one state file the program keeps beside the records, by its name there
 # (dac.sink.simulated.STATE_FILE): a record of such a kind names that file and no other (the program's own rule).
-STATE_FILES: Dict[str, str] = {"sim": "sim-devices.json"}
+STATE_FILES: Dict[str, str] = {"sim": "sim-devices.json", "fakehal": "fake-audio-devices.json"}
 
 
 def dac_folder_of(record_dir: Path) -> Path:
