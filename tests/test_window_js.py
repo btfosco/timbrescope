@@ -4147,6 +4147,25 @@ def test_a_preset_name_typed_with_two_spaces_is_one_the_window_says_it_replaces(
     assert "There is one of that name: saving replaces it." in html_
 
 
+def test_a_field_put_back_unchanged_keeps_no_project_for_a_later_edit(tmp_path):
+    """(0.28.0 left this) a field typed in and put back to its value without a change kept the project it was begun in:
+    one later edit there, after another project was opened, was refused once. Leaving the field lets that go."""
+    st = {"project": {"path": "/a"}, "settings": {"thd": {"level": -10.0}}, "view": {"page": "thd"}}
+    ans = window_js_async(tmp_path, """
+      var said = [], sent = [];
+      QA.toast = function (t) { said.push(t); }; QA.render = function () {};
+      QA.setMany = function (body) { sent.push(body); return Promise.resolve(true); }; QA.set = function (g, k, v) { sent.push([g, k, v]); return Promise.resolve(true); };
+      var f = { tagName: 'INPUT', type: 'text', value: '-10', dataset: { set: 'thd.level' } };
+      var fire = function (k) { (__ls[k] || []).forEach(function (h) { h({ target: f }); }); };
+      fire('input'); fire('focusout');                       // typed in, put back, left: no change
+      QA.S.server.project = { path: '/b' };                  // another project opened
+      f.value = '-12'; fire('input'); fire('change');
+      for (var k = 0; k < 6; k++) await Promise.resolve();
+      done({ said: said, sent: sent });""", st, {}, pre="var __ls = {}; document.addEventListener = function (k, f) { (__ls[k] = __ls[k] || []).push(f); };")
+    assert not any("another project is open now" in t for t in ans["said"]), ans
+    assert ans["sent"], ans
+
+
 def test_smpte_s_low_tone_is_named_as_it_plays_and_the_analyzer_page_says_where_record_is(app):
     """Off the mains on 60 Hz mains plays 50 Hz: the standard's hover and the run's line say 50 Hz, not 60. The Analyzer
     page's Glitches and Recordings name the pages that read live, where Record is (it has no Record of its own)."""

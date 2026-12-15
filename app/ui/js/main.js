@@ -2284,6 +2284,9 @@
     QA.rove(g.parentNode);                                  // (the group's one stop follows the keyboard)
     return true;
   };
+  // (a field left without a change, typed in and put back to its value: its project's stamp goes with the focus, so
+  // a later edit there, after another project is opened, is never refused for the project it was begun in: 0.31.0)
+  document.addEventListener('focusout', (e) => { if (e.target && e.target._qaProject !== undefined) e.target._qaProject = undefined; });
   // (the keyboard leaving a group: its one stop back on the choice made, where Tab comes back to it)
   document.addEventListener('focusout', (e) => {
     const g = e.target && e.target.closest && e.target.closest(QA.ROVE);
