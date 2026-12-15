@@ -259,7 +259,7 @@ ACTIONS = {
     "record": "POST /live/record", "record-stop": "POST /live/record/stop", "repeat": "POST /repeat",
     "report": "POST /report", "report-open": "draft: POST /report", "rs-cancel": LOOKS, "rs-make": "POST /report", "rs-pick": "draft: POST /report",
     "rs-sec": "draft: POST /report", "rs-set": "draft: POST /report", "reveal": "POST /reveal", "revert-one": "POST /settings/revert", "revert-all": "POST /settings/revert", "chg-show": LOOKS,
-    "rule-add": "PUT /limits/rules", "rule-del": "PUT /limits/rules", "run": "POST /run; POST /live/start", "run-wav": "POST /runs/r0001/audio",
+    "rule-add": "PATCH /limits/rules", "rule-del": "PATCH /limits/rules", "run": "POST /run; POST /live/start", "run-wav": "POST /runs/r0001/audio",
     "settings-redo": "POST /settings/redo", "settings-undo": "POST /settings/undo", "set-many": "PATCH /settings", "setup-export": "POST /dialog; POST /setup/export", "tvf-testfile": "POST /dialog; POST /tvf/testfile",
     "setup-import": "POST /dialog; POST /setup", "single": "POST /run", "run-mode": LOOKS, "snap-toggle": LOOKS, "sort": LOOKS,
     "speaker-import": "POST /dialog; PUT /speaker", "speaker-remove": "DELETE /speaker", "speaker-run": "PUT /speaker",
