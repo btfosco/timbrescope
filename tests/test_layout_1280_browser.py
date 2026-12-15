@@ -117,7 +117,7 @@ NEXT_ROWS = {
         "cmrr": ["15 tones from 25 Hz to 16 kHz at −10.0 dBV at the device on both channels", "Then, after you rewire the input for common mode, the same again"] + _AN + ["IN L, R balanced, range automatic", "32k points"],
         "fr": ["A log sweep from 10 Hz to 23 kHz at 0.0 dBV at the device on both channels"] + _AN + ["IN L, R balanced, +6 dBV range", "128k points"],
         "gen": ["A sine at 1 kHz at −10.0 dBV"] + _AN + ["IN L, R balanced, range automatic", "128k points, Hann, 20 Hz – 20 kHz"],
-        "imd": ["60 Hz and 7 kHz"] + _AN + ["IN L, R balanced, range automatic", "64k points"],
+        "imd": ["60 Hz and 7 kHz (4:1) at −6.0 dBV at the device"] + _AN + ["IN L, R balanced, range automatic", "64k points"],
         "imp": ["A log sweep from 10 Hz to 23 kHz at −6.0 dBV at the device on OUT L alone, through the 1000 Ω series resistor into Power amplifier"] + _AN + ["IN L, R balanced, range automatic", "128k points"],
         "maxout": ["1 kHz, rising from −30.0 dBV until THD+N reaches 1 %, no higher than 0.0 dBV at the device, on both channels"] + _AN + ["IN L, R balanced, range automatic", "16k points, Hann, 20 Hz – 20 kHz"],
         "noise": ["Nothing played", "Power amplifier into 8 Ω", "IN L, R balanced, 0 dBV range", "32k points, Hann, 20 Hz – 20 kHz"],

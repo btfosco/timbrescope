@@ -350,7 +350,10 @@
     }
     // a page that only listens says what for (an outside source's tones, a switch's pop), as the hookup sheet does
     const quiet = QA.needsTone(page) ? '' : QA.playText(page), listens = /^nothing: (it listens .*)$/.exec(quiet);
-    const plays = QA.needsTone(page) ? QA.playText(page).replace(/ \(.*$/, '') : 'Nothing played' + (listens ? ': ' + listens[1] : '');
+    // (what plays up to its level: the words from "(a peak as a sine’s)" on left out, else from the first bracket, so a
+    // pair's ratio, "60 Hz and 7 kHz (4:1)", keeps its level after it)
+    const pt = QA.needsTone(page) ? QA.playText(page) : '', peakAt = pt.indexOf(' (a peak as a sine’s)');
+    const plays = QA.needsTone(page) ? (peakAt >= 0 ? pt.slice(0, peakAt) : pt.replace(/ \(.*$/, '')) : 'Nothing played' + (listens ? ': ' + listens[1] : '');
     const outs = QA.needsTone(page) ? 'OUT ' + (S.path.chan === 'Both' ? 'L, R' : S.path.chan === 'Left' ? 'L' : 'R') + ' ' + (w.out === 'balanced' ? 'balanced' : 'unbalanced') : null;
     // (a page that only listens, on a converter project with nothing else named: what it hears is the DAC's output)
     const hearsDac = QA.isDigital(S) && ss.dut === 'none' && !QA.needsTone(page);

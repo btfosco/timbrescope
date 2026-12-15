@@ -4089,6 +4089,25 @@ def test_the_signal_path_says_what_level_and_distortion_plays_as_that_page_is_se
     assert "the DAC plays its own signals" in line and "silent while a DAC run plays" in line, line
 
 
+def test_an_analogue_intermodulation_page_s_next_run_names_its_tones_with_their_level(app):
+    """(0.21.0 left this) the Next run box cut what plays at its first bracket: "60 Hz and 7 kHz" without its ratio and
+    level. It keeps both, up to the words that say the level is a peak as a sine's."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    for std, want in (("SMPTE", "60 Hz and 7 kHz (4:1) at −12.0 dBV at the device"), ("DIM30", "a 3.15 kHz square and a 15 kHz sine (DIM 30) at −12.0 dBV at the device")):
+        c.set(noise={"mains": 50}, imd={"std": std, "level": -12.0})
+        box = run(tmp, c, ctl, "return QA.pages.nextRun('imd');")
+        first = re.search(r"<li>(.*?)</li>", box).group(1)
+        assert QA_words(first) == want[0].upper() + want[1:], first
+    c.set(thd={"level": -10.0})
+    first = re.search(r"<li>(.*?)</li>", run(tmp, c, ctl, "return QA.pages.nextRun('gen');")).group(1)
+    assert "(a peak" not in first                                      # (a page with no bracket before it: as before)
+
+
+def QA_words(x):
+    return re.sub(r"<[^>]+>", "", x).replace("\u00a0", " ")
+
+
 def test_smpte_s_low_tone_is_named_as_it_plays_and_the_analyzer_page_says_where_record_is(app):
     """Off the mains on 60 Hz mains plays 50 Hz: the standard's hover and the run's line say 50 Hz, not 60. The Analyzer
     page's Glitches and Recordings name the pages that read live, where Record is (it has no Record of its own)."""
