@@ -188,6 +188,17 @@ def own_settings(record: Optional[dict]) -> Tuple[dict, List[dict]]:
     return settings, assumed
 
 
+def _kept_answers(results: Any, assumed: List[dict]) -> None:
+    """A converter run's record of the DAC's typed answers, analysed again, without those its record did not keep (own
+    settings filled them with the program's defaults, each listed as assumed): it is given what it kept (0.31.0)."""
+    rec = ((results or {}).get("dac") or {}).get("record") if isinstance(results, dict) else None
+    ans = rec.get("answers") if isinstance(rec, dict) else None
+    if isinstance(ans, dict):
+        filled = {a["setting"][len("dac."):] for a in assumed if str(a.get("setting") or "").startswith("dac.")}
+        for k in [k for k in ans if k in filled]:
+            del ans[k]
+
+
 def _shown(v: Any) -> str:
     if v is None:
         return "none"
@@ -423,6 +434,8 @@ def analyse_capture(raw: E.Raw, record: Optional[dict], *, changes: Optional[dic
         value, what = META_ASSUMED[key]
         assumed.append({"setting": f"meta.{key}", "value": value,
                         "words": f"The recording's notes have no {key} (it was kept before they did): {what}."})
+    if digital and record is not None:
+        _kept_answers(results, assumed)
     verdict = _verdict(m, seen, results, s, record)
     out: Dict[str, Any] = {"runId": rid, "measurement": m, "title": ST.TITLES.get(m, m),
                            "created": (record or {}).get("created"), "settings": settings, "changed": changed,

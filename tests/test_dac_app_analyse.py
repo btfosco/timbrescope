@@ -905,3 +905,19 @@ def test_the_gate_keeps_a_less_than_bound_and_never_gates_the_stream_as_sent():
     assert n == 1 and rs[0].bound == "<" and rs[1].is_dash and "leakage" in why
     rs, n, why = DA._gate_result("spectra.x16_pairs", two, steered, 997.0, 100e-9, 10.0)
     assert n == 2 and rs[0].is_dash and rs[1].is_dash and "steered" in why
+
+
+def test_a_converter_run_analysed_again_is_given_the_answers_it_kept_and_no_others(dac_raw):
+    """(0.29.0 left this) a converter run analysed again was given the five answer keys whether or not it kept them, so
+    its record showed "Not asked" or "— (not given)" for answers it never had. It is given what it kept: by its own
+    settings (the window's Recalculate), and where own settings filled a gap with a default (app.reanalyse)."""
+    from app import reanalyse as RA
+    raw, _ = dac_raw
+    s = settings()
+    for k in ("shownRate", "volume"):
+        del s["dac"][k]
+    rec = DA.analyse(raw, s)["dac"]["record"]
+    assert rec["answers"] == {"shownFormat": "PCM", "fullScaleV": None, "shows": "filter: sharp"}
+    res = {"dac": {"record": {"answers": {"shownRate": "", "shownFormat": "Not asked", "volume": ""}}}}
+    RA._kept_answers(res, [{"setting": "dac.shownFormat", "value": "Not asked", "words": "…"}, {"setting": "thd.fft", "value": 1}])
+    assert res["dac"]["record"]["answers"] == {"shownRate": "", "volume": ""}

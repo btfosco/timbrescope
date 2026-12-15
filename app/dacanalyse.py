@@ -1485,12 +1485,15 @@ def _base_record(raw: Any, s: dict, dac: Dict[str, Any], parts: Dict[str, _M.Par
     rec["points"] = points
     rec["twoRanges"] = two
     rec["paths"] = {}
-    rec["answers"] = {"shownRate": dac.get("shownRate") or "", "shownFormat": dac.get("shownFormat") or "Not asked",
-                      "volume": dac.get("volume") or "", "fullScaleV": _num(dac.get("fullScaleV")) or None,
-                      "shows": dac.get("shows") or "",
-                      # (0.25.0's three, only where the run's own settings hold them: a run of an earlier version,
-                      # recalculated, reads as it did, its one field alone)
-                      **{k: dac.get(k) or "" for k in ("shownFilter", "shownMode", "shownFirmware") if k in (s.get("dac") or {})}}
+    # the DAC's typed answers, each only where the run's own settings hold it: a run kept before an answer was asked,
+    # analysed again, is given what it kept (0.31.0: all five were given, "Not asked" or "— (not given)" for answers it
+    # never had); a run of an earlier version keeps its one field of 0.25.0's three alone
+    own = s.get("dac") or {}
+    answers = {"shownRate": lambda: dac.get("shownRate") or "", "shownFormat": lambda: dac.get("shownFormat") or "Not asked",
+               "volume": lambda: dac.get("volume") or "", "fullScaleV": lambda: _num(dac.get("fullScaleV")) or None,
+               "shows": lambda: dac.get("shows") or "",
+               **{k: (lambda k=k: dac.get(k) or "") for k in ("shownFilter", "shownMode", "shownFirmware")}}
+    rec["answers"] = {k: f() for k, f in answers.items() if k in own}
     route = str(rec["route"] or "")
     # [design 11.1]: the system that played, kept with the capture; a capture from before it was kept: this host's
     # (said as assumed)
