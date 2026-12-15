@@ -845,12 +845,22 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   `PATCH /limits/rules` makes one edit (see [Limits on any reading, and limit curves](#limits-on-any-reading-and-limit-curves));
   `GET /results/{m}/readings` has `places`; `GET /dac` (and the state's `dac`) has `plan`, `{tvf, xtalk, trend}` on a
   digital source (`{}` otherwise): what the next converter run of each will play, worked out by the planner itself,
-  `{points}` (a sweep's tones), `{samples, spacingS}` (Data logging's logged samples and their spacing) or `{refused}`
-  (the words Run would refuse it with); a new run's record keeps the flags past the first six as `flagsMore` (a
+  `{points, parts}` (a sweep's tones and the parts it plays), `{samples, spacingS, parts}` (Data logging's logged samples
+  and their spacing) or `{refused}` (the words Run would refuse it with), and `PATCH /settings`' answer has `dacPlan`, the
+  same for the settings it answers with (`{}` on an analogue source); a new run's record keeps the flags past the first six as `flagsMore` (a
   run with more than six), and where one of its six becomes quiet the next takes its place in Run history and the
   report (a run kept before 0.31.0 has none: it shows one fewer, as it did); `PATCH /settings` writes the change into
   the project file before it is made, and one the file can't take is 500 `not_saved` with nothing of it made (it was
-  made and left unsaved). Nothing stored by 0.30.0 is rewritten.
+  made and left unsaved). A sequence step's `limit: 0` is a limit the run takes and a default it gives (it was run as
+  none); `limit: true` is refused (400 `bad_recipe`). A new project of another Test sequence made while
+  Noise & hum is judged by the S/N, where that sequence gives no S/N figure, is judged by the level (`noise.grade`
+  "Level") with the level's default (its sequence's figure, else −110 dBV), not the open project's S/N limit. A
+  sequence step of several runs (`runs`) has its warnings (`checks`) read from every one of its runs, and again when
+  one goes to the Trash or comes back. A converter check's `present.asPlayed` row `shownFormat` for a format not asked
+  has `run` "Not asked" and `why` null (it was `run` null, `why` "not asked"). A converter run recalculated
+  (`POST /runs/{id}/analyse`, and the window's Recalculate) has in its record's `answers`, and so in its CSV's record
+  rows, only the DAC answers its own settings kept; one kept as a run (`keep`) keeps no more of them in its settings.
+  Nothing stored by 0.30.0 is rewritten.
 
 `kind` decides what a change does:
 
@@ -4879,15 +4889,22 @@ Each measurement has one limit of its own (`settings.limits`). A project can hol
   "|Z| at 1 kHz"); a Noise & hum rule naming the bare "SNR" (kept from before that row was named with its reference,
   "SNR re 6 dBV") grades the row "SNR re …" whatever its reference, never the one re rated output (a rule kept under a row's name before 0.24.0, "SNR against 6 dBV", "Channel match, R−L", reads the same row by its name today); `channel` `LR` (default), `L` or `R`; `min` and `max` in the reading's own unit, either or both;
   `margin`: a reading that passes by less than this is marginal. 400 `bad_limit` says what is wrong. Since 0.31.0 a
-  rule may hold two more members, to name its row more exactly than its name does: `under`, the names of the rows a
+  rule (here, in `PATCH`, in a preset, a setup or a sequence alike) may hold two more members, to name its row more
+  exactly than its name does: `under`, the names of the rows a
   sub-row sits under, outermost first (the sub-row's own name without the spaces it is indented by: `{reading: "sample
   peak", under: ["Peak, true (between samples)"]}`), and `nth`, which of the rows of its name under the same rows it is,
-  from 0, where a result shows that name more than once (Maximum output's "re rated output" under the steady and under
-  the burst result has `under` each; two rows of one name side by side have `nth`). A rule with either reads that row
-  alone. A rule without them reads as before: the row of its name at the top level, the last of them where a result
-  shows that name more than once; a rule kept naming a sub-row ("  sample peak", its spaces taken off when kept) reads
-  nothing, as it always has. `GET /api/v1/results/{m}/readings` gives `places`, one per row: the `{reading, under?,
-  nth?}` a rule holds for that row, or null for a row no limit reads (a person's typed words).
+  from 0, counted in the order the readings table gives the rows, where a result shows that name more than once under
+  the same rows (Maximum output's "re rated output" under "Gain there" and under "Dynamic headroom" has `under` each).
+  A rule with either reads that row alone, by the raw value behind it: a row with none (the burst's "re rated output",
+  a converter's rows) is not read for such a rule, never judged on its rounded text. A rule without them reads as
+  before: the row of its name at the top level, the last of them where a result shows that name more than once; a rule
+  kept naming a sub-row ("  sample peak", its spaces taken off when kept) reads nothing, as it always has. `PUT` still
+  replaces the whole list (a program that wants one edit uses `PATCH`). `GET /api/v1/results/{m}/readings` gives
+  `places`, one per row as the rows are shown: the `{reading, under?, nth?}` a rule holds for that row, worked out
+  from the rows grading reads (the page's units and external gain aside); null for a row grading never finds (a level
+  "in V" row under it), a person's typed words, or a sub-row or repeated name with no raw value behind it. A verdict, the
+  presentation's `grade.rules` and the report name a rule with `under` or `nth` by its place, as the window's list does
+  ("Peak, true (between samples) · sample peak", "THD+N at 1 kHz · 2").
 - `PATCH /api/v1/limits/rules` `{index?, was?, rule?}` (since 0.31.0) makes one edit to the rules as they stand: `{rule}`
   adds it; `{index, was, rule}` changes the rule that was `was` (as you last read it) into `rule`, at `index` where it
   still stands there, else wherever it alone stands now; `rule` null removes it. Where no rule is `was` any more

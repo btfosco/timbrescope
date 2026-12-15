@@ -229,3 +229,28 @@ def test_a_placed_rule_is_named_by_its_place_in_the_presentation_and_the_report(
     g = PR._grade(v, None, {"measurement": "thd"}, {"on": True})
     assert g["rules"][0]["name"] == "Dynamic headroom · re rated output", g["rules"]
     assert LM.place_text({"reading": "THD+N at 1 kHz", "nth": 1}) == "THD+N at 1 kHz · 2"
+
+
+def test_nth_counts_the_rows_of_a_name_in_the_order_the_readings_table_gives_them():
+    """(review F12) `nth` counts the rows of one name under the same rows in the readings table's order, from 0: held
+    over every kept run of the fixtures whose table repeats a name (converter runs among them)."""
+    import gzip
+    from pathlib import Path
+    seen = 0
+    for f in sorted((Path(__file__).parent / "fixtures" / "present").glob("*.json.gz")):
+        r = json.load(gzip.open(f, "rt"))
+        m, res = r.get("meas"), r.get("results")
+        if not m or not isinstance(res, dict):
+            continue
+        try:
+            rows = RD.readings_rows(m, res)
+        except Exception:                              # noqa: BLE001  (a fixture its table can't be made for here)
+            continue
+        count = {}
+        for a in LM.row_addresses(rows):
+            if a and a.get("nth") is not None:
+                k = (tuple(a.get("under") or ()), a["reading"])
+                assert a["nth"] == count.get(k, 0), (f.name, a)
+                count[k] = a["nth"] + 1
+                seen += 1
+    assert seen > 0
