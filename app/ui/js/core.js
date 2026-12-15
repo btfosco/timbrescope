@@ -1243,6 +1243,17 @@ window.QA = (() => {
   QA.set = async (group, key, value) => { const body = {}; body[group] = {}; body[group][key] = value; return QA.setMany(body, group, key, value); };
   // Change several settings in one PATCH ({group: {key: value}}), all or none: a refusal is put under the control it
   // names (group.key: …), else under the first one written
+  // A reply that carries settings installed whole: the settings, their changes, the stamps and history where it has
+  // them, and the converter run's plan made for those settings (none in the reply: the plan cleared, so no hint counts
+  // the plan of the settings before). PATCH /settings, Undo, Redo, Defaults and Revert answer this way (0.31.0)
+  QA.takeSettings = (r) => {
+    if (!QA.S.server || !r || !r.settings) return;
+    QA.S.server.settings = r.settings;
+    if (r.changes) QA.S.server.changes = r.changes;
+    if (r.stamps) QA.S.server.stamps = r.stamps;
+    if (r.history) QA.S.server.history = r.history;
+    if (QA.S.server.dac) QA.S.server.dac.plan = r.dacPlan || {};
+  };
   QA.setMany = async (body, group, key, value) => {
     if (group === undefined) {
       group = Object.keys(body)[0]; key = Object.keys(body[group])[0]; value = body[group][key];
@@ -1253,9 +1264,7 @@ window.QA = (() => {
       if (mine !== QA._setSeq) return r;
       Object.keys(body).forEach((g) => Object.keys(body[g]).forEach((k) => { delete QA.S.ui.fieldErr[g + '.' + k]; }));
       QA.S.ui.revertErr = {};                                    // (a refused Undo's reason: of the settings as they were)
-      if (QA.S.server) { QA.S.server.settings = r.settings; QA.S.server.changes = r.changes; if (r.stamps) QA.S.server.stamps = r.stamps; }
-      // (the converter run's plan for these settings comes with them: a hint never counts the plan of the settings before)
-      if (QA.S.server && r.dacPlan && QA.S.server.dac) QA.S.server.dac.plan = r.dacPlan;
+      QA.takeSettings(r);
       if (r.liveStopped) QA.toast('Live stopped: ' + r.liveStopped, 7000);
       QA.render();
       return r;

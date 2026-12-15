@@ -17,11 +17,13 @@
 
   // (0.31.0) The plan of the next converter run, as the program's planner works it out (GET /state's dac.plan,
   // app/dacsource.py plan_summary): never in the sequence editor, whose step is not the next run
-  QA.dacPlan = (m, S, cr) => (!cr && QA.isDigital(S) ? ((((QA.S.server || {}).dac || {}).plan) || {})[m] || null : null);
+  // (none while a sequence step is drawn, its settings not the project's: the module's own cr says so too)
+  QA.dacPlan = (m, S, crArg) => (!crArg && !cr && QA.isDigital(S) ? ((((QA.S.server || {}).dac || {}).plan) || {})[m] || null : null);
   // a sweep's hint with the plan's count of tones in front, or the plan's refusal in its own words in its place
   QA.dacCounted = (plan, hint) => (plan && plan.refused ? plan.refused : (plan && plan.points ? plan.points + ' tones. ' : '') + hint);
   // Data logging's duration, after its clock: the plan's logged samples and their spacing, or its refusal
-  QA.dacLogged = (plan) => (plan && plan.refused ? ' · ' + plan.refused : plan && plan.samples ? ' · from a DAC: ' + plan.samples + ' logged samples, ' + QA.secs(plan.spacingS) + ' apart.'
+  // (files the person plays: nothing holds them to the spacing, so none is said)
+  QA.dacLogged = (plan, S) => (plan && plan.refused ? ' · ' + plan.refused : plan && plan.samples ? ' · from a DAC: ' + plan.samples + ' logged samples' + (S && S.dac && S.dac.source === 'Test files' && S.dac.player === 'I play them' ? '.' : ', ' + QA.secs(plan.spacingS) + ' apart.')
     : ' · from a DAC, at most 120 logged samples; a time too long for them is refused when Run is pressed.');
 
   // The set points a stepped sweep will play (the same rule as app/engine.py step_points).
@@ -1191,7 +1193,7 @@
         panel('Generator', 'trend', [R.seg('trend', 'signal', 'Generator signal', [{ v: 'Tone', label: 'Tone' }, { v: 'Listen', label: 'Off (listen only)' }], 'trend', tone ? 'A tone plays the whole time, between logged samples too.' : 'The outputs stay off: for a device making its own signal, or for noise and DC alone.')]
           .concat(tone ? [R.inp('trend', 'freq', 'Generator frequency', 'Hz', 'st_freq'), R.inp('trend', 'level', 'Generator level', 'dBV', 'gen_level', lh[0], lh[1], X.level > 0, (v) => m(v, 1))] : [], tone ? c.outRows(X.level) : c.wiringRows())),
         panel('Sampling', 'trend_time', digKeep('trend', ['duration', 'every'], [R.seg('trend', 'by', 'Trigger mode', ['Time', 'By hand'], 'trend_hand', byHand ? 'You set something, type what it is, and Take the reading takes it. Finish, from the third logged sample on, ends the run.' : 'Logged samples at steady intervals, for as long as set.')]
-          .concat(byHand ? [R.inp('trend', 'what', 'Sweep variable', '', 'trend_hand', X.what ? 'Asked for at each logged sample. Numbers place them on the graph; names list them.' : 'For example: Volume, o’clock · Bias, mA · Valve')] : [R.inp('trend', 'duration', 'Measurement duration', 's', 'trend_time', QA.clock(X.duration) + (QA.isDigital(S) ? ((S.dac || {}).format === 'DSD' && !QA.dacPlan('trend', S, cr) ? ' · not made from a DAC playing DSD.' : QA.dacLogged(QA.dacPlan('trend', S, cr))) : n > 20000 ? ': more than 20 000 logged samples, too many.' : ' · about ' + n + ' logged samples.'), (n > 20000 && !QA.isDigital(S)) || (QA.isDigital(S) && (QA.dacPlan('trend', S, cr) || {}).refused) ? 'bad' : '', n > 20000 && !QA.isDigital(S)),
+          .concat(byHand ? [R.inp('trend', 'what', 'Sweep variable', '', 'trend_hand', X.what ? 'Asked for at each logged sample. Numbers place them on the graph; names list them.' : 'For example: Volume, o’clock · Bias, mA · Valve')] : [R.inp('trend', 'duration', 'Measurement duration', 's', 'trend_time', QA.clock(X.duration) + (QA.isDigital(S) ? ((S.dac || {}).format === 'DSD' && !QA.dacPlan('trend', S, cr) ? ' · not made from a DAC playing DSD.' : QA.dacLogged(QA.dacPlan('trend', S, cr), S)) : n > 20000 ? ': more than 20 000 logged samples, too many.' : ' · about ' + n + ' logged samples.'), (n > 20000 && !QA.isDigital(S)) || (QA.isDigital(S) && (QA.dacPlan('trend', S, cr) || {}).refused) ? 'bad' : '', n > 20000 && !QA.isDigital(S)),
           R.sel('trend', 'every', 'Logging interval', [{ v: 0, label: QA.isDigital(S) ? 'As often as a reading allows' : 'Every block (' + QA.secs(X.fft / c.rate) + ')' }, { v: 1, label: '1 s' }, { v: 2, label: '2 s' }, { v: 5, label: '5 s' }, { v: 10, label: '10 s' }, { v: 30, label: '30 s' }, { v: 60, label: '1 minute' }], 'trend_time', !QA.isDigital(S) && X.every && X.every < X.fft / c.rate ? 'A block takes longer than that: every block, then.' : ''),
           ], [R.sel('trend', 'fft', 'FFT size', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft', 'Each logged sample is taken from one block: ' + QA.secs(X.fft / c.rate) + '.'),
           c.rangeRow('trend', tone ? X.level : NaN),

@@ -134,6 +134,7 @@
     const S = withS ? Object.assign({}, QA.settings(), withS, { analyzer: Object.assign({}, QA.settings().analyzer, withS.analyzer || {}) }) : QA.settings(), rate = QA.rate();
     // a sweep a DAC plays: its plan's parts (the program's planner: GET /state's dac.plan), each a part's time; none known
     // (a step of a sequence, a plan not here yet): no time (NaN), never the analogue plan's
+    if (meas === 'tvl' && QA.dacRun(meas, S)) return NaN;    // (a converter's level sweep: no plan here gives its time)
     if ((meas === 'xtalk' || meas === 'tvf') && QA.dacRun(meas, S)) { const p = withS || !QA.dacPlan ? null : QA.dacPlan(meas, S, null); return p && p.parts ? p.parts * QA.dacPartS(S) : NaN; }
     if (meas === 'thd') return S.thd.fft * S.thd.avg / rate + 0.4 + (S.thd.xtalk === 'On' && S.path.chan === 'Both' ? 2 * S.thd.fft / rate + 0.3 : 0) + (S.thd.range === 'Auto' ? 0.5 : 0) + (S.thd.snr === 'Measured' && S.thd.wave === 'Sine' ? 2 * S.thd.fft / rate + 1 : 0);
     if (meas === 'noise') return S.noise.fft * S.noise.avg / rate + 0.4 + (S.noise.floors === 'Off' ? 0 : (S.noise.floors === 'On' ? 2 : 8) * (32768 / rate + S.analyzer.settle));

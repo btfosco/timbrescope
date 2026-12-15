@@ -4789,6 +4789,28 @@ def test_a_converter_run_s_plan_before_run_is_the_planner_s_own_count_and_refusa
     assert "at most 120 logged samples" in js[5]
 
 
+def test_undo_and_the_other_settings_replies_install_their_plan_and_a_converter_level_sweep_has_no_time(app):
+    """(closing G6a, b, d) Undo, Redo, Defaults and Revert installed settings without the plan, so the earlier count,
+    refusal or time stood until the next poll; a converter's level sweep showed a time from the analogue plan; files the
+    person plays were said to be logged at a spacing nothing holds them to."""
+    c, ctl, tmp = app
+    c.new_project("Replies")
+    c.set(dac={"source": "Test files", "format": "PCM"})
+    c.set(tvf={"pts": "3", "start": 100.0, "stop": 5000.0})
+    st = ctl.state()
+    r = c.request("POST", "/api/v1/settings/undo")
+    assert r["dacPlan"]["tvf"] == ctl.state()["dac"]["plan"]["tvf"]
+    ans = window_js_async(tmp, "QA.post = function () { return Promise.resolve(" + json.dumps(r) + "); }; QA.render = function () {};"
+                          " QA.S.server.dac.plan = { tvf: { points: 999, parts: 999 } };"
+                          " await QA.actions['settings-undo'](); var a = QA.S.server.dac.plan.tvf;"
+                          " QA.post = function () { return Promise.resolve(" + json.dumps(dict(r, dacPlan=None)) + "); };"
+                          " await QA.actions['settings-redo'](); done([a, QA.S.server.dac.plan]);", st, c.schema())
+    assert ans[0] == r["dacPlan"]["tvf"] and ans[1] == {}, ans
+    js = window_js(tmp, "return [QA.estimate('tvl'), QA.dacLogged({samples: 5, spacingS: 60}, {dac: {source: 'Test files', player: 'I play them'}}),"
+                   " QA.dacPlan('tvf', QA.settings(), {})];", ctl.state(), c.schema(), {})
+    assert js[0] is None and js[1] == " · from a DAC: 5 logged samples." and js[2] is None, js
+
+
 def test_a_dac_sweep_s_narrow_valid_span_is_not_marked_and_its_hint_counts_the_plan(app):
     """(0.29.0 left this) a DAC sweep's Sweep points row was marked red by the analogue plan's count: a valid narrow span
     (AES17's own sweep, Start and Stop frequency not used) was marked. The row is red only for what the DAC plan

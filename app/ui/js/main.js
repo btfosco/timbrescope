@@ -1134,7 +1134,8 @@
   const stepSettings = async (which) => {
     const r = await call(() => QA.post('/api/v1/settings/' + which, {}));
     if (!r) return false;
-    if (QA.S.server) { QA.S.server.settings = r.settings; QA.S.server.changes = r.changes; QA.S.server.history = { undo: r.undo, redo: r.redo, depth: r.depth }; }
+    QA.takeSettings(r);
+    if (QA.S.server) QA.S.server.history = { undo: r.undo, redo: r.redo, depth: r.depth };
     QA.S.ui.fieldErr = {};
     QA.toast((which === 'undo' ? 'Undone: ' : 'Done again: ') + r.did.labels.join(', ') + (r.did.n > r.did.labels.length ? ' and ' + (r.did.n - r.did.labels.length) + ' more' : '') + ' (' + r.did.where.join(', ') + ').', 4000);
     return true;
@@ -1144,7 +1145,7 @@
   QA.on('panel-defaults', async (t) => {
     const r = await call(() => QA.post('/api/v1/settings/defaults', { keys: t.dataset.keys.split(',') }));
     if (!r) return;
-    if (QA.S.server) { QA.S.server.settings = r.settings; QA.S.server.changes = r.changes; }
+    QA.takeSettings(r);
     QA.S.ui.fieldErr = {};
     QA.toast(r.changed ? t.dataset.title + ': ' + r.changed + ' setting' + (r.changed === 1 ? '' : 's') + ' back to the defaults. Undo brings ' + (r.changed === 1 ? 'it' : 'them') + ' back.' : t.dataset.title + ' is at its defaults.', 5000);
   });
@@ -1250,7 +1251,7 @@
       QA.render();
       return null;
     }
-    if (QA.S.server) { QA.S.server.settings = r.settings; QA.S.server.changes = r.changes; if (r.stamps) QA.S.server.stamps = r.stamps; if (r.history) QA.S.server.history = r.history; }
+    QA.takeSettings(r);
     (r.reverted || []).concat(r.with || []).forEach((x) => { delete QA.S.ui.fieldErr[x.group + '.' + x.key]; });
     if (r.liveStopped) QA.toast('Live stopped: ' + r.liveStopped, 7000);
     else if ((r.with || []).length) QA.toast(r.with.map((x) => x.label + ' went with it, to ' + QA.valueWords(x.group, x.key, x.value)).join('; ') + '.', 7000);
