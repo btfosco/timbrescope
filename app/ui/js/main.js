@@ -1524,7 +1524,7 @@
   QA.on('compare-save', async () => {
     const pg = QA.page(), t = (QA.S.compare[pg] || {}).t;         // the table on show, in the mode it was made in
     const r = await call(() => QA.post('/api/v1/compare/' + pg + '/save', t && t.analysis === 'measured' ? { analysis: 'measured' } : {}));
-    if (r) QA.toast('Saved ' + r.name + ' (' + r.rows + ' readings, ' + r.runs.length + ' runs)');
+    if (r) QA.toast('Saved ' + r.name + ' (' + r.rows + ' results, ' + r.runs.length + ' runs)');
   });
   QA.on('baseline-forget', async () => {
     const r = await call(() => QA.del('/api/v1/baseline'));

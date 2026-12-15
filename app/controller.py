@@ -9759,7 +9759,7 @@ class Controller:
                     # parts that play are greyed
                     + ([{"key": "shorted", "label": "For DAC readings: the shorted inputs' noise only", "enabled": True,
                          "ticked": unb_st["state"] in ("none", "outOfDate"),
-                         "beside": "Every input range's own noise at each capture rate: it plays nothing, so it can be "
+                         "beside": "Every input range's own noise at each analyzer sample rate: it plays nothing, so it can be "
                                    "read while the signal comes from a DAC. The rest of the characterisation waits for "
                                    "the analyzer's outputs."}] if blocked else []),
                     "options": [

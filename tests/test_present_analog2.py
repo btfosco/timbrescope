@@ -797,7 +797,7 @@ def test_the_generator_s_level_follows_the_page_s_units_as_its_tile_did(units):
         assert c["unit"] == ("V" if v >= 1 else "mV") and c["text"] == (f"{v:.4f}" if v >= 1 else f"{v * 1000:.3f}") and c["alt"].endswith("dBV")
     else:
         assert c["unit"] in ("W", "mW") and c["alt"].endswith("dBW")
-    assert "external gain of +6.0 dB" in dict(fig(p, "level")["detail"])["At"]
+    assert "DUT gain of +6.0 dB" in dict(fig(p, "level")["detail"])["At"]
     # a reference typed for dBr; THD in per cent where the page asks it, its dB beside it
     p = PR.present("gen", got_of(r, units="dBr", dbrRef="Typed", dbrVal=-10.0, thdUnit="%"), "as measured", {"on": True})
     assert cells(fig(p, "level"))["L"]["text"] == sg(x["level"] + 10.0, 3) and "0 dBr is −10.0 dBV typed" in cells(fig(p, "level"))["L"]["alt"]

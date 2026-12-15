@@ -111,7 +111,7 @@ def test_the_guide_s_noise_steps_never_contradict_its_input_setting(app, how):  
     c.set(noise={"input": how})
     g = html.unescape(window_js(tmp, "QA.S.server.view.page = 'noise'; var g = QA.guide(); return g.slice(g.indexOf('>Steps<'), g.indexOf('>Reading it<'));",
                                 ctl.state(), c.schema()))
-    assert "Terminate the device inputs" not in g and "as this reading’s input setting says" in g
+    assert "Terminate the device inputs" not in g and "as this measurement’s input setting says" in g
 
 
 def test_the_dac_hookup_s_help_lists_what_makes_its_confirmation_lapse():

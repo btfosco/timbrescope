@@ -591,7 +591,7 @@ def test_hum_too_coarse_or_at_the_other_mains_says_so_never_no_hum():
         ch.update(hum=None, hiss=None, humShare=None, humKind=None, humLines=[], lines=[], biggestLine=None, humOther=50.6)
     p = pres("an_noise", r)
     for fid in ("hum", "largestLine", "hiss"):
-        assert _cell(_fig(p, fid), "L")["why"] == "mains reads 50 Hz: set Mains", fid
+        assert _cell(_fig(p, fid), "L")["why"] == "mains reads 50 Hz: set Mains frequency", fid
     r = rec("an_noise")
     for ch in r["results"]["channels"].values():
         ch.update(biggestLine=None)
@@ -607,7 +607,7 @@ def test_with_an_external_gain_the_noise_is_referred_to_the_device_and_every_oth
     # (changed in the fix round: its companion is the same input-referred level in volts, as the tile had it, never the
     # analyzer's reading beside it; every other level card says it is the analyzer's inputs' on its face and in Detail)
     assert _cell(n, "L")["value"] == pytest.approx(v - 20.0) and _cell(n, "L")["alt"].endswith("V") and "analyzer" not in _cell(n, "L")["alt"]
-    assert "external gain" in dict(n["detail"])["Read at"]
+    assert "DUT gain" in dict(n["detail"])["Read at"]
     for fid in ("hum", "a", "hiss", "largestLine"):
         assert any(d[0] == "Read at" and d[1].startswith("the analyzer's inputs") for d in _fig(p, fid)["detail"]), fid
     assert not any(d[0] == "Read at" for d in _fig(p, "density:1000")["detail"])
@@ -657,7 +657,7 @@ def test_two_faults_are_two_notices_counted_and_named_by_their_fault_most_severe
     p = pres("an_imd_ccif", r)
     heads = [n["head"] for n in p["notices"]]
     assert heads[:2] == ["IN R heard none of the tones", "The input clipped"] or heads[:2] == ["The input clipped", "IN R heard none of the tones"], heads
-    assert [n["level"] for n in p["notices"]] == ["bad", "bad", "warn"] and "Set Mains to 50 Hz on Noise & hum" in p["notices"][2]["text"]
+    assert [n["level"] for n in p["notices"]] == ["bad", "bad", "warn"] and "Set Mains frequency to 50 Hz on Noise & hum" in p["notices"][2]["text"]
     assert p["line"]["head"] == "2 checks failed" and p["checkTable"]["failedCount"] == 2
     assert p["flags"][0]["level"] == "bad" and p["flags"][1]["level"] == "warn"
     # one fault: one notice, the line says one

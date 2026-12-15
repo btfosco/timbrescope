@@ -2085,7 +2085,7 @@ def test_with_one_channel_playing_the_polarity_and_match_tiles_say_not_playing(a
     pol = text[text.find("Polarity"):text.find("Gain and phase")]
     assert "R — not playing" in pol and "differ" not in pol and "Inverted" not in pol
     mt = text[text.find("Gain matching"):text.find("Crosstalk", text.find("Gain matching"))]
-    assert "R−L — no reading Needs both channels playing" in mt and "dB +" not in mt
+    assert "R−L — no result Needs both channels playing" in mt and "dB +" not in mt
 
 
 def test_the_polarity_tile_gives_the_delay_caveat_for_an_inverted_channel(app):
@@ -3332,7 +3332,7 @@ def test_the_noise_modulation_help_says_the_tile_gives_no_figure_when_the_range_
     help_ = json.loads((Path(__file__).resolve().parents[1] / "app" / "ui" / "help.json").read_text(encoding="utf-8"))
     p = help_["topics"]["noise_mod"]["paras"][1]
     assert "the tile and the readings then give" not in p
-    assert "the card then gives no figure" in p and "the readings and the graph give how far the bands moved" in p
+    assert "the card then gives no figure" in p and "the results and the graph give how far the bands moved" in p
 
 
 @pytest.mark.parametrize("text, said", [

@@ -45,7 +45,7 @@ EXITED_WORDS = "it stopped with exit code {code}, before its part had played"
 EARLY_WORDS = "it stopped before its part had played through"
 NOT_STARTED_WORDS = "{command} could not be started ({why})"
 MISSING_WORDS = ("{command}, the player this computer plays test files with, is not here (it comes with macOS). "
-                 "Choose I play them under Who plays the files, and play them on another player.")
+                 "Choose Manual under Playback mode, and play them on another player.")
 STUCK_WORDS = "the play before could not be stopped, so no other was started"
 KILL_FAILED_WORDS = "the player could not be stopped: {why}"
 EARLY_SLACK_S = 0.5                 # a play that ended this much or more before its copy's length ended early

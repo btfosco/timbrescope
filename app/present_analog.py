@@ -641,7 +641,7 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         # (read against the right input: L is L over R, R the reference itself; said once, over the columns and on the
         # cards of both channels, never on every row)
         out["columns"] = [["L", "L over R"], ["R", "R, the reference"]]
-        out["pageNote"] = "Read against the right input: L is L over R; R is the reference itself, against the generator."
+        out["pageNote"] = "Referred to the right input: L is L over R; R is the reference itself, against the generator."
     return out
 
 
@@ -726,9 +726,9 @@ def _marks_table(res: Dict[str, Any], pl: str, riaa: Optional[str], ref_hz: floa
     note = ("Against: " + (f"{riaa}, relative to {_hz(ref_hz)}" if riaa else f"the gain at {_hz(ref_hz)}") + ". Gain: "
             + ("L over R; R the reference, against the generator" if rel else "against the generator")
             + ". Phase: " + ("against the curve, " if riaa else "") + "the analyzer's delay removed.")
-    note += " In the order of the frequencies named under Display, Read at: not sorted."
+    note += " In the order of the frequencies named under Display, Spot frequencies: not sorted."
     return {"id": "marks", "title": "The response at your frequencies", "head": head, "top": top, "numeric": numeric,
-            "rows": rows, "axis": axis, "note": note, "empty": "No frequency was named under Read at."}
+            "rows": rows, "axis": axis, "note": note, "empty": "No frequency was named under Spot frequencies."}
 
 
 # -- Output & input impedance ----------------------------------------------------------------------------------------------
@@ -1380,7 +1380,7 @@ CARD_TOPICS = {
                       "the stereo image. Each needs both channels played."),
     "card_fr_phase": ("Phase and group delay", "The phase at the band's ends, the analyzer's own delay taken out, and how "
                       "late 20 Hz arrives from the phase's slope. Where the sweep's points don't reach 20 Hz or 20 kHz, "
-                      "the reading is taken at the nearest point and says where."),
+                      "the result is taken at the nearest point and says where."),
     "card_fr_thd": ("THD from the sweep", "A log sweep carries its own harmonics, each landing ahead of the response after "
                     "deconvolution: H2 to H5 at 1 kHz, added. Where none stands above the sweep's noise the figure is a "
                     "bound, the sum of what each could hide there."),
@@ -1395,7 +1395,7 @@ CARD_TOPICS = {
                       "The stepped method takes the analyzer's own as known and doesn't measure it."),
     "card_fr_averages": ("Averages in effect", "The noise method's blocks are averaged; overlapping blocks count for fewer "
                          "than their number. Each channel's averages in effect, with the overlap."),
-    "card_points": ("Tones", "How many tones the stepped run read. A tone whose first reading missed what was asked for is "
+    "card_points": ("Tones", "How many tones the stepped run read. A tone whose first acquisition missed what was asked for is "
                     "read again after a longer dwell, or left out of the curve and of any grade."),
     "card_zout_z": ("Output impedance", "The output's Thevenin impedance, from how far the level moves between the "
                     "passes' loads (one may be no load), the analyzer's input across them taken into account. It is given at 1 kHz, at the sweep's lowest "
@@ -1428,7 +1428,7 @@ CARD_TOPICS = {
                         "capacitance. A reactance within its own noise is named neither: a bound it lies below."),
     "card_cmrr": ("Common-mode rejection ratio", "How much less comes out for the same voltage on both legs than across them: the "
                   "lowest across the sweep, and at the mains, 1 kHz and 10 kHz, read between the tones either side. Where "
-                  "nothing came through clear of the floor, or the hum was in the reading, the figure is a bound."),
+                  "nothing came through clear of the floor, or the hum was in the result, the figure is a bound."),
     "card_cmrr_counted": ("The common-mode pass", "How many tones came through clear of the floor in the common-mode pass; the others are bounds. "
                          "Beside it, how much lower that pass drives the input than the differential one, which is taken into "
                          "account."),

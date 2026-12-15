@@ -271,7 +271,7 @@ def test_a_player_that_cannot_be_started_says_so_and_the_run_ends(tmp_path, monk
         DS.acquire(ctx, "thd")
     assert e.value.code == "dac_file_not_heard"
     assert e.value.words.startswith("This computer's player played nothing: /usr/bin/afplay could not be started") \
-        and "I play them" in e.value.words
+        and "Manual under Playback mode" in e.value.words
     _silent_outputs(fake)
 
 
@@ -510,7 +510,7 @@ def test_dsd_files_are_not_offered_to_this_computers_player(tmp_path):
     ctx.dac_player = DP.ComputerPlayer(popen=_popen([]), folder=tmp_path / "c")
     with pytest.raises(DS.Refusal) as e:
         DS.acquire(ctx, "noise")
-    assert e.value.code == "dac_format_not_offered" and "I play them" in e.value.words
+    assert e.value.code == "dac_format_not_offered" and "Manual under Playback mode" in e.value.words
 
 
 # ---- which player, and the window's words ----------------------------------------------------------------------------

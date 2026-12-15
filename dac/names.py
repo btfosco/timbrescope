@@ -116,12 +116,12 @@ RUN_CHECKS = {"stream.slip": "continuity", "stream.glitch": "continuity", "proce
 # the producer compares (the function named beside it), never from its code; INFO says it in two or three sentences
 FAMILIES = {
     # dac.meas.checks.k1_analyzer
-    "own": ("Analyzer's share of each reading", "Is each reading about 9.5 dB clear of the analyzer's own?", "run"),
+    "own": ("Analyzer's share of each reading", "Is each result about 9.5 dB clear of the analyzer's own?", "run"),
     # dac.meas.checks.k2_ranges (_k2_part)
     "ranges": ("Same harmonics on two input ranges", "Harmonics read again on the analyzer's next input range should match.",
                "tone"),
     # dac.meas.checks.k3_lowpass
-    "lowpass": ("Same readings through a low-pass", "Readings with and without a low-pass filter should agree.", "run"),
+    "lowpass": ("Same readings through a low-pass", "Results with and without a low-pass filter should agree.", "run"),
     # dac.meas.checks.k4_known
     "known": ("Known distortion read back", "A harmonic added on purpose should read back at its sent level.",
               "channel"),
@@ -170,15 +170,15 @@ FAMILIES = {
     # app.dacanalyse (procedure.failed)
     "procedure": ("Every measurement ran", "Whether a step of the analysis stopped with an error.", "run"),
     # app.dacanalyse._checks (reading.limited)
-    "limited": ("Readings limited by analyzer or signal", "Readings under about 9.5 dB clear of the analyzer's or signal's own.",
+    "limited": ("Readings limited by analyzer or signal", "Results under about 9.5 dB clear of the analyzer's or signal's own.",
                 "run"),
     # app.dacanalyse._checks (dac.mute)
     "mute": ("Zero-data auto-mute", "Whether digital silence reads quieter than the DAC's noise.", "run"),
     # app.dacanalyse._checks (clock.gate)
-    "gate": ("Readings held for clock timing", "Readings shown as dashes because the DAC's clock was not timed.",
+    "gate": ("Readings held for clock timing", "Results shown as dashes because the DAC's clock was not timed.",
              "run"),
     # app.dacanalyse._checks (not.built)
-    "notbuilt": ("Readings not made yet", "Readings this version of the program does not make yet.", "run"),
+    "notbuilt": ("Readings not made yet", "Results this version of the program does not make yet.", "run"),
     # dac.meas.dsd.s11_lock (the DoP check again, on the run's DSD tones, as dac.pathcheck._dop makes it)
     "dsdlock": ("DSD locks and stays locked", "DoP decoded on every DSD tone, with no moment of hiss.", "run"),
     # app.dacanalyse (part.unreadable, part.left)
@@ -186,10 +186,10 @@ FAMILIES = {
 }
 # what each check compares, what each result means and what to do, two or three sentences (behind its (i))
 INFO = {
-    "own": "Each reading (THD+N, the residual, every harmonic, dynamic range, idle noise) is set beside the analyzer's own "
-           "figure for the same input range and sample rate, from its saved characterisation. A reading about 9.5 dB or "
+    "own": "Each result (THD+N, the residual, every harmonic, dynamic range, idle noise) is set beside the analyzer's own "
+           "figure for the same input range and sample rate, from its saved characterisation. A result about 9.5 dB or "
            "more clear of it is verified (AES17's three-times rule); one closer is limited by the analyzer or given as "
-           "a bound or a range, and one whose analyzer figure is only partly known is not judged or limited. Where readings are not "
+           "a bound or a range, and one whose analyzer figure is only partly known is not judged or limited. Where results are not "
            "judged, characterise the analyzer for these inputs and levels on the Analyzer page, then measure again.",
     "ranges": "Each tone is read on its analyzer input range and again one range up, and each harmonic is compared "
               "between the two. Confirmed when every harmonic seen stands about 9.5 dB or more over both the difference "
@@ -199,7 +199,7 @@ INFO = {
                "response taken off: confirmed when every pair agrees within 0.5 dB, failed when one does not. A figure "
                "read one way only leaves it not checked, and on a DSD run no such comparison is made.",
     "known": "A tone is played with a harmonic of known level added, its phase stepped through a full turn, and a circle "
-             "is fitted to the readings. Confirmed when the added harmonic (and the extra tone that is no harmonic, "
+             "is fitted to the results. Confirmed when the added harmonic (and the extra tone that is no harmonic, "
              "where one was sent) reads within 0.5 dB of what was sent; failed when it does not; inconclusive when a "
              "phase step does not clear the noise.",
     "methods": "THD+N, the noise under the −60 dB tone, dynamic range and idle noise are worked out a second time by a "
@@ -238,7 +238,7 @@ INFO = {
               "confirmed: no rounding shown; otherwise it cannot say.",
     "continuity": "Every record of the run is searched for a break in the stream: the stream's own counts, blocks and "
                   "periods unlike their neighbours, a splice in the samples, and the timing tones round a record. "
-                  "Failed: something was found in a record, said in its row; readings that use the record may be "
+                  "Failed: something was found in a record, said in its row; results that use the record may be "
                   "withheld or marked, the notice says which; measure again. Inconclusive: a record could not show a "
                   "slip as small as one sample.",
     "channels": "A quiet tone is played on the left only, then on the right only. Confirmed when each arrives on its "
@@ -257,16 +257,16 @@ INFO = {
     "dsdprofile": "The DSD modulator that made the test signals is checked on its own, for repeating patterns, idle "
                   "tones, harmonics and noise against level, overloads and its stability. Failed: that profile is not "
                   "fit to test a DAC with; choose another.",
-    "procedure": "Each step of the analysis runs on its own; one that stops with an error leaves its readings as "
+    "procedure": "Each step of the analysis runs on its own; one that stops with an error leaves its results as "
                  "dashes with the error beside them, and the rest of the run stands. Failed names the step: measure "
                  "again, and keep the run if it repeats.",
-    "limited": "Each reading less than about 9.5 dB clear of the analyzer's own figure, or of the test signal's, is listed "
-               "here. The DAC's own may be better than the reading shows; it is not a fault of the DAC.",
+    "limited": "Each result less than about 9.5 dB clear of the analyzer's own figure, or of the test signal's, is listed "
+               "here. The DAC's own may be better than the result shows; it is not a fault of the DAC.",
     "mute": "Digital silence is held against the noise under the −60 dBFS tone. If silence reads quieter, or exactly "
-            "silent, the DAC may mute on all-zero codes, and its idle-noise reading flatters it.",
-    "gate": "A reading that needs the DAC's clock timed is shown as a dash when the clock could not be timed well "
-            "enough on that record. The readings it holds back are counted here.",
-    "notbuilt": "Some readings of this measurement are not made by this version of the program. They are shown as "
+            "silent, the DAC may mute on all-zero codes, and its idle-noise result flatters it.",
+    "gate": "A result that needs the DAC's clock timed is shown as a dash when the clock could not be timed well "
+            "enough on that record. The results it holds back are counted here.",
+    "notbuilt": "Some results of this measurement are not made by this version of the program. They are shown as "
                 "dashes and named here; nothing else of the run depends on them.",
     "dsdlock": "The DoP check made again on the run's DSD tones: each decoded tone at its level, its noise held against "
                "the stream's own, and every tone searched for a moment out of lock (a burst of hiss). Failed: a tone "
@@ -356,9 +356,9 @@ FORMERLY = {
 }
 # the analogue after-run checks, by their id: the family each is a member of, its plain name and its hover line
 # (app.engine, the function that writes each id)
-_CLIPPED = ("clipped", "Input clipped", "The analyzer's input clipped during the reading.")
+_CLIPPED = ("clipped", "Input clipped", "The analyzer's input clipped during the acquisition.")
 _THDTHDN = ("thdthdn", "THD read above THD+N", "THD counts harmonics past the band THD+N stops at.")
-_WINDOW = ("window", "Window changed for distortion", "The distortion readings were taken through another window.")
+_WINDOW = ("window", "Window changed for distortion", "The distortion results were taken through another window.")
 _SETTLED = ("settled", "Frequency stability", "Whether the tone's frequency holds within the analysis block.")
 _NOTCH = ("notch", "THD+N's notch differs", "THD+N's notch was widened, or departs from AES17's.")
 _LEAK = ("leakage", "Spectral leakage below noise", "Whether the tone's window leakage stays below what is read.")
@@ -377,7 +377,7 @@ _OOB = ("oob", "Out-of-band energy", "A tone or noise far above the audio band a
 _INPEAK = ("inpeak", "Input peak too high", "An input read more than the peak this program allows.")
 # the stepped sweeps' own (engine._sweep_checks and the checks beside it, app.xtalk, app.outside): each a step or a
 # list of steps where it was found (the check's `at`)
-_RETAKE = ("retake", "Points retaken or left out", "Steps whose first reading missed the tone, read again or left out.")
+_RETAKE = ("retake", "Points retaken or left out", "Steps whose first acquisition missed the tone, read again or left out.")
 _SETTLE = ("settle", "Each step settled", "Each step read until its results agreed within Settling tolerance.")
 _REACH = ("reach", "Harmonics inside the band", "Whether each step's harmonics fall where THD and THD+N read.")
 _LOUDER = ("louder", "A line stronger than the tone", "Steps where another line was stronger than the tone.")
@@ -414,7 +414,7 @@ _FRLATE = ("frlate", "Response inside the recording", "Whether the device's resp
 _FRPHASE = ("frphase", "Phase followed between tones", "Whether the phase could be followed from one tone to the next.")
 _FRGATE = ("frgate", "Harmonics gated out of the response", "Whether the sweep is long enough to gate its harmonics out.")
 _FRCAL = ("frcal", "Calibration fits the run", "Whether the stored calibration was made as this run was.")
-_FRCORR = ("frcorr", "Correction curve applied", "Whether the correction curve is there and changes the reading.")
+_FRCORR = ("frcorr", "Correction curve applied", "Whether the correction curve is there and changes the result.")
 _FRREFHZ = ("frrefhz", "Reference frequency read", "Whether the sweep reached the frequency flatness is read against.")
 _ZRES = ("zres", "Series resistor suits the input", "Whether the level fell a readable amount with the resistor in.")
 _ZSPK = ("zspk", "Loudspeaker curve covers the sweep", "Whether the loudspeaker's curve covers the sweep's tones and 1 kHz.")
@@ -423,10 +423,10 @@ _ZSWAP = ("zswap", "Load swapped between the passes", "Whether the level moved t
 _ICAP = ("icap", "Capacitance at the node counted", "Whether a shunt at the jig's node could read as the part.")
 _IFAR = ("ifar", "Part near the resistor's value", "Whether the part's impedance stays near the series resistor's value.")
 _TSRES = ("tsres", "Resonance spans enough steps", "Whether the resonance's peak spans enough of the sweep's frequency steps.")
-_TSIND = ("tsind", "Voice coil's inductance", "Whether the voice coil's inductance skews the Q readings.")
+_TSIND = ("tsind", "Voice coil's inductance", "Whether the voice coil's inductance skews the Q results.")
 _TSRE = ("tsre", "DC resistance typed", "Whether the typed DC resistance fits the curve's lowest |Z|.")
 _CMFLOOR = ("cmfloor", "Common-mode tone above the floor", "Whether anything came through clear of the floor.")
-_CMHUM = ("cmhum", "Common-mode tones clear of hum", "Whether hum beside a tone was in its reading.")
+_CMHUM = ("cmhum", "Common-mode tones clear of hum", "Whether hum beside a tone was in its result.")
 _CMWIRED = ("cmwired", "Input rewired for common mode", "Whether the second pass reads well under the first.")
 _CMIEC = ("cmiec", "IEC's imbalance method", "The 10 Ω imbalance passes, the lower rejection of the two reported.")
 ANALOGUE = {
@@ -577,10 +577,10 @@ def unnamed_check(meas: Optional[str], c: Dict[str, Any]) -> tuple:
 INFO.update({
     "clipped": "Shown when the analyzer's input clipped. Failed: the level, THD, THD+N and SNR are not the device's; "
                "choose a higher input range and measure again. Noted: a peak the first look missed clipped it, and the "
-               "reading was taken again on a higher range.",
+               "acquisition was taken again on a higher range.",
     "thdthdn": "Shown when THD reads above THD+N: THD counts each harmonic up to the order set wherever it falls, while "
                "THD+N stops at the top of its band. Maximum harmonic order: All in band keeps both to the same band.",
-    "window": "Shown when the window chosen leaks too much for a distortion reading. THD, the harmonics, THD+N and SNR "
+    "window": "Shown when the window chosen leaks too much for a distortion result. THD, the harmonics, THD+N and SNR "
               "are then taken through Hann from the same blocks; the spectrum keeps the window chosen.",
     "settled": "Shown when the tone's frequency moves within a block (wow, drift, modulation), spreading its harmonics "
                "past their lobes or its skirt past THD+N's notch. Part of THD or THD+N may then be the tone's own "
@@ -603,15 +603,15 @@ INFO.update({
     "connected": "After each run the gain (and, where read, the delay) is held against what the Project page says is "
                  "connected: a loopback reads the wiring's own gain and the analyzer's own delay. Inconclusive: they "
                  "disagree; look at Test configuration on the Project page, then at the cables.",
-    "gain": "The device's gain at the tone, as this run read it, said beside the readings. It notes the figure and "
+    "gain": "The device's gain at the tone, as this run read it, said beside the results. It notes the figure and "
             "claims nothing either way.",
-    "heard": "Shown when an input played to read no signal: its readings there are left out, its level and gain among "
+    "heard": "Shown when an input played to read no signal: its results there are left out, its level and gain among "
              "them. Check its cable, then measure again.",
     "ratings": "The output reached is held against the ratings of the parts named on the Project page (a load, a "
                "transformer). Failed: it went past one; let the part cool, lower the level or fit a part rated for it. "
                "Inconclusive: the input clipped, so the level reached is not known.",
-    "step": "A sequence's step can hold the level to a ceiling, refer a reading to another round or add its own note. "
-            "Noted: the readings are as the step took them, said here.",
+    "step": "A sequence's step can hold the level to a ceiling, refer a result to another round or add its own note. "
+            "Noted: the results are as the step took them, said here.",
     "mains": "Shown when the tone sits on or near the mains, so THD+N reads its hum low, or a harmonic falls on it and "
              "THD reads hum as distortion, or the hum is at another mains frequency than the one set. Move the tone "
              "clear of the mains, or set Mains frequency to the frequency found.",
@@ -624,11 +624,11 @@ INFO.update({
     "note": "An older run kept its after-run notes without saying which check made them. Its words are shown as they "
             "were kept.",
     # the stepped sweeps' own, each from the code that makes it (app.engine, app.xtalk, app.outside)
-    "retake": "A step whose first reading did not hold the tone asked for, or not at the level the gain so far led to "
-              "expect, is read again after a longer dwell. Noted: the second reading is kept. Not checked: even the second "
+    "retake": "A step whose first acquisition did not hold the tone asked for, or not at the level the gain so far led to "
+              "expect, is read again after a longer dwell. Noted: the second acquisition is kept. Not checked: even the second "
               "missed it, so the step is left out of the curve, the figures and the grade; give the device a longer Dwell "
               "time.",
-    "settle": "With Settling tolerance set, each step is read again until two readings agree within it, up to a number of tries. "
+    "settle": "With Settling tolerance set, each step is read again until two acquisitions agree within it, up to a number of tries. "
               "A step that never agreed keeps its last try, or the try nearest the tries' median where that is chosen; a "
               "tone near a mains multiple can beat with hum and never settle.",
     "reach": "THD counts harmonics up to 0.45 of the sample rate, THD+N only up to the top of its band. A step whose "
@@ -650,18 +650,18 @@ INFO.update({
     "rangekept": "The analyzer's own noise floor moves about 6 dB with each input range. A level sweep whose range changed "
                  "reads that as noise modulation, so that figure is not judged; set Analyzer input range (dBV) to the one the loudest "
                  "step needs.",
-    "stopped": "Shown when the sweep was stopped before its last step: its readings are those of the steps it reached. "
+    "stopped": "Shown when the sweep was stopped before its last step: its results are those of the steps it reached. "
                "Run it again for the whole sweep.",
     "calibrated": "The stored loopback calibration at this rate and wiring is taken out of each step's gain and phase. "
-                  "The readings as made are kept beside them.",
+                  "The results as made are kept beside them.",
     "outside": "An outside source (a test record, a CD, a file) plays the tones and the analyzer only listens. These "
                "notes say how long it listened, what it recorded and what it may have missed.",
     "sweepclip": "Shown when the analyzer's input clipped at one step or more: what it read there is the input "
                  "clipping, not the device. Choose a higher input range and measure again.",
-    "late": "A swept crosstalk reading is taken in a time gate round the sweep. A device slower than the gate, such as "
+    "late": "A swept crosstalk measurement is taken in a time gate round the sweep. A device slower than the gate, such as "
             "a DSP stage, reaches its input outside it, so nothing is said of that direction; the Stepped method reads it.",
     "lone": "A band of the sweep that stood over the floor with no neighbour that did is given as a bound at its own "
-            "reading, not a figure. A narrow span or a sharp resonance does this; the Stepped method reads it tone by tone.",
+            "result, not a figure. A narrow span or a sharp resonance does this; the Stepped method reads it tone by tone.",
     "floor": "Shown when no crosstalk stood clear of the analyzer's floor in either direction. The channels are "
              "separated better than the analyzer can read at this level, and the figures are bounds.",
     "drive": "With the level set at the device's output, each output is set for its own direction. Shown when the right "
@@ -670,14 +670,14 @@ INFO.update({
               "it, it settles nothing. Shown when a channel is left ungraded for that.",
     "runclip": "Shown when the analyzer's input clipped while the run read: what it read then is the input clipping, not "
                "the device. Choose a higher Analyzer input range and measure again.",
-    "imdmains": "Shown when the low tone, a product or a sideband the IMD reading counts falls on the mains or one of its "
+    "imdmains": "Shown when the low tone, a product or a sideband the IMD result counts falls on the mains or one of its "
                 "multiples. Hum or the device's supply ripple there reads as IMD, so the figure may read high. A low tone "
                 "clear of the mains avoids it; for SMPTE, SMPTE low tone: Away from mains does that.",
     "imdbins": "The multitone's tones each sit on a bin of their own, spaced so its products fall in the gaps. Where the FFT's bins "
                "are too coarse for that, the lowest tones fall in equal steps and the products there read coarsely; a "
                "larger FFT size, or a lower rate, spaces them.",
     "imdhum": "The hum lines in the multitone's spectrum are fitted and taken out of the gaps between the tones. Shown "
-              "when a line could not be fitted or taken out: the hum, and the readings that count it, are then not given "
+              "when a line could not be fitted or taken out: the hum, and the results that count it, are then not given "
               "or are read with it.",
     "nprhum": "Each notch of the noise should hold only what the device adds. Shown when hum or another line fills a "
               "notch, so its figure is a bound, or when a notch lies so near the mains' multiples that hum there can't be "
@@ -690,13 +690,13 @@ INFO.update({
                "the steps it read are kept, and a sweep that ends short of its target output says so here. Not checked: "
                "the sweep was stopped by hand, its steps so far kept.",
     "trendstop": "Shown when the run was stopped before its end: before the time set, or, taken by hand, while it "
-                 "waited for the next reading. The readings so far are kept and drawn; run it again for the whole of it.",
+                 "waited for the next sample. The samples so far are kept and drawn; run it again for the whole of it.",
     # (Frequency response, Output & input impedance, Impedance and CMRR: each written from the code that makes it)
     "aclip": "Shown when the analyzer's input clipped while the run played. Failed: what was read then is the input "
              "clipping, not the device; choose a higher Analyzer input range (dBV) and measure again. On a stepped frequency "
              "response, tones that clipped while others did not are left out of the curve, and it is inconclusive.",
     "frref": "With Reference signal set to IN R, the left input is read over the right. Failed: the right input could "
-             "not serve (it heard nothing, or too little), so the readings are of the left against the generator.",
+             "not serve (it heard nothing, or too little), so the results are of the left against the generator.",
     "frlate": "A device slower than the silence after the sweep, or than the noise's blocks allow, has the end of its "
               "response cut off by the recording. Failed: the curve is left out above the frequency named. "
               "Inconclusive: fewer of the noise's averages were in the record than asked.",
@@ -728,7 +728,7 @@ INFO.update({
     "icap": "A capacitance at the jig's node (the analyzer's input and the cable) reads as part of a part over a few "
             "kilohms at the top of the band. Shown when none is typed under Analysis; typing it takes it out.",
     "ifar": "The part is read against the series resistor. Shown when its impedance runs far from the resistor's value: "
-            "there the reading is less precise, and a resistor nearer the impedances of interest reads them better.",
+            "there the result is less precise, and a resistor nearer the impedances of interest reads them better.",
     "tsres": "Shown when the resonance's peak spans few of the sweep's frequency steps: Qms and Zmax read low, and Qes and "
              "Qts may too; where it spans very few, they are not given. A longer Sweep length reads it.",
     "tsind": "An inductance-free driver's f1 × f2 equals fs². Shown when it falls short: the voice coil's inductance then "
@@ -737,8 +737,8 @@ INFO.update({
             "well under it: a low Re makes Qes and Qts read low. Check the ohmmeter's reading, its leads taken off.",
     "cmfloor": "Each common-mode tone counts only where it stands clear of the floor beside it. Noted when none did: the "
                "rejection is better than this level and FFT size can read, and every figure is a bound.",
-    "cmhum": "A common-mode tone that stands no clearer of the hum beside it than the hum itself reaches is given as a "
-             "bound at its own reading, not as the rejection. Shown with the tones where that happened.",
+    "cmhum": "A common-mode tone that does not stand clear of the hum beside it is given as a "
+             "bound at its own result, not as the rejection. Shown with the tones where that happened.",
     "cmwired": "The second pass drives both legs at once, so a balanced input should put out far less. Shown when it "
                "read about what the first did: was the input rewired for common mode between the passes?",
     "cmiec": "IEC 60268-3's method puts 10 Ω in series with each leg in turn, as a real source is never quite balanced. "
@@ -766,7 +766,7 @@ _MAXGAIN = ("maxgain", "Gain compression", "Whether the gain fell before the dis
 _MAXFLOOR = ("maxfloor", "THD seen down to the target", "Whether THD's floor lay under the target, so its crossing was seen.")
 _MAXCOLLAPSE = ("maxcollapse", "Output held up as the level rose", "Whether the output collapsed: muting, protection or fold-back.")
 _MAXREACH = ("maxreach", "Target reached in the search", "Whether each channel's distortion reached the target before the search stopped.")
-_MAXSKIP = ("maxskip", "Harmonics within the reading's reach", "Frequencies whose harmonics lie past what the distortion reading reaches.")
+_MAXSKIP = ("maxskip", "Harmonics within the reading's reach", "Frequencies whose harmonics lie past the reach of the distortion reading.")
 _MAXJUDGE = ("maxjudge", "THD resolved at each frequency", "Where THD could not be resolved, so THD+N judged the search.")
 _MAXHELD = ("maxheld", "Held at the level found", "Whether the output held when the level found was played for longer.")
 _MAXHOLD = ("maxhold", "How long each level played", "How long each level of the search played before it was read.")
@@ -838,7 +838,7 @@ INFO.update({
                "edge, overshoot and ringing are read, settling only as a bound and tilt not, and a lower square frequency "
                "gives it room; a top that rises rather than sags is a bass boost or a slow settling.",
     "flatpeaks": "A triangle's peaks are held against the stimulus's own: peaks that stay flat for more of the period than "
-                 "the stimulus's are clipping or slew limiting. The figure is on the Flat at the peaks reading.",
+                 "the stimulus's are clipping or slew limiting. The figure is on the Flat at the peaks result.",
     "lost": "While it listens the computer reads the stream block by block; a block it fell behind on is lost, and a pop in "
             "it is missed. Listen again with less running on the computer.",
     "popfound": "A pop is a peak that stands ten times or more over the quietest quarter second. Where none did, nothing "
@@ -850,12 +850,12 @@ INFO.update({
     "wfcarrier": "The tone heard is held against the test tone chosen: one near the other test tone offered, 4.76 % away, "
                  "is named rather than taken for a speed error, and one more than 5 % off is said. Set Carrier frequency to the "
                  "one played.",
-    "wfcheck": "With the analyzer playing its own tone and a flutter of its own added, the reading should come back as the "
+    "wfcheck": "With the analyzer playing its own tone and a flutter of its own added, the result should come back as the "
                "flutter put in. The words say what a check reads, weighted or not, as the statistic chosen.",
     "genplayed": "A burst's cycle is a whole number of frames, and a modulation or a second tone makes whole cycles in the "
                  "block, so what plays can be off the frequency typed. Shown where it is more than 1 % off.",
     "gentone": "THD, THD+N, SNR, SINAD and the noise are read against one steady tone. A noise, a file, a burst, two tones "
-               "or a modulated tone has none, so those readings are left blank and the level, wideband reading, crest "
+               "or a modulated tone has none, so those results are left blank and the level, wideband result, crest "
                "factor and spectrum stand.",
     "genback": "A noise loops once a block, so what came back of it repeats from block to block and the input's own noise "
                "doesn't. An input that holds little of it reads its own floor: check its lead and that the device is on.",
@@ -865,14 +865,14 @@ INFO.update({
     "maxgain": "As the search climbs, the gain at each level is held against its largest so far. Where it fell before the "
                "distortion reached the target, the device is compressing or clipping where the distortion can't see it, "
                "and the maximum is at most the figure given.",
-    "maxfloor": "THD is read only as far as its floor allows. Where the floor lay over the target, or a reading over the "
+    "maxfloor": "THD is read only as far as its floor allows. Where the floor lay over the target, or a result over the "
                 "target lay near it, where THD passed the target isn't known and the figure is a bound; a larger FFT "
                 "lowers the floor.",
     "maxcollapse": "Shown where the output fell as the level rose (muting, protection or fold-back). The maximum is then "
                    "more than the last clean output, how much more isn't known.",
     "maxreach": "Shown where a channel's search stopped before its distortion reached the target: at the Stop generator level set, at "
                 "the analyzer's input range or a part's rating. The maximum is then more than the figure given.",
-    "maxskip": "Across frequency, a frequency whose second harmonic lies past what the distortion reading reaches is left "
+    "maxskip": "Across frequency, a frequency whose second harmonic lies past the reach of the distortion reading is left "
                "out, and one whose third does is said. A higher sample rate with a wider band reaches them.",
     "maxjudge": "Where the tone sits too close to DC for THD to be resolved at this rate, the search was judged by THD+N "
                 "there. The check names the frequencies where that was so.",
@@ -1302,8 +1302,8 @@ REASONS = {
                    "A part was left out of the run: it was never heard."),
     "not-measured": _r("missing", "not measured", "Nothing was measured for this check in this run.",
                        "Nothing was measured for this check."),
-    "not-built": _r("missing", "not in this version", "This version does not make these readings yet.",
-                    "This version does not make these readings yet."),
+    "not-built": _r("missing", "not in this version", "This version does not make these results yet.",
+                    "This version does not make these results yet."),
     "off-bin": _r("missing", "tone off an FFT bin", "Synchronous averaging needs the tone on an FFT bin.",
                   "Synchronous averaging needs the tone on an FFT bin.", "Turn Round to FFT bin on."),
     "l1-moved": _r("missing", "maximum level moved", "The maximum input level differs from the earlier run's.",
@@ -1369,8 +1369,8 @@ REASONS = {
                  "The block check flagged a glitch with no slip in the stream."),
     "mute-suspected": _r("inconclusive", "may mute on silence", "Digital silence reads quieter than the DAC's own noise.",
                          "The DAC may mute on silence."),
-    "gated": _r("inconclusive", "held for clock timing", "Readings the clock could not time are shown as dashes.",
-                "The clock's gate held back readings it could not time."),
+    "gated": _r("inconclusive", "held for clock timing", "Results the clock could not time are shown as dashes.",
+                "The clock's gate held back results it could not time."),
     "skirt-past-notch": _r("inconclusive", "tone spreads past notch", "The tone's skirt reaches past THD+N's notch.",
                            "The tone's skirt reaches past THD+N's notch."),
     "tone-wanders": _r("inconclusive", "tone wanders", "The tone's frequency wanders within the analysis block.",
@@ -1385,7 +1385,7 @@ REASONS = {
                      "The tone sits on or near the mains."),
     "mains-other": _r("inconclusive", "other mains frequency", "Hum is at another mains frequency than the one set.",
                       "The input hums at another mains frequency than the one set.",
-                      "Set Mains to the frequency found, then run again."),
+                      "Set Mains frequency to the frequency found, then run again."),
     "band-reach": _r("inconclusive", "band cut short", "The band asked for is wider than this sample rate reaches.",
                      "The band asked for is wider than this sample rate reaches."),
     "out-of-band": _r("inconclusive", "energy above the band", "Strong energy above the audio band reaches the input.",
@@ -1409,8 +1409,8 @@ REASONS = {
                   "Something in a record shows a dropout: a break in the stream.", "Measure again."),
     "stream-reported": _r("failed", "counted by the stream", "The stream itself counted an underrun or overload.",
                           "The stream counted an underrun or overload.", "Measure again."),
-    "disagree": _r("failed", "do not agree", "The two readings differ by more than allowed.",
-                   "The two readings differ by more than they may.", "Measure again."),
+    "disagree": _r("failed", "do not agree", "The two results differ by more than allowed.",
+                   "The two results differ by more than they may.", "Measure again."),
     "power-only": _r("failed", "line not locked", "Part of a harmonic is not locked to the tone.",
                      "The power average shows more than the vector average: part of the line is not locked to the signal."),
     "vector-only": _r("failed", "averages differ", "The synchronous average holds more than the power average.",
@@ -1446,11 +1446,11 @@ REASONS = {
     "short-of-target": _r("noted", "ends short of target", "The sweep ends short of the output asked for."),
     "stopped-by-hand": _r("missing", "stopped early", "The steps so far are kept.", "The steps so far are kept.",
                           "Run it again for the whole sweep."),
-    "trend-stopped": _r("missing", "stopped early", "The readings so far are kept.",
-                        "The readings so far are kept.", "Run it again for the whole of it."),
+    "trend-stopped": _r("missing", "stopped early", "The samples so far are kept.",
+                        "The samples so far are kept.", "Run it again for the whole of it."),
     # (Frequency response, Output & input impedance, Impedance and CMRR: a warning is inconclusive, as the run stored it)
     "right-ref-missing": _r("failed", "no L over R", "The right input could not serve as the reference.",
-                            "The right input could not serve as the reference: the readings are of L against the generator.",
+                            "The right input could not serve as the reference: the results are of L against the generator.",
                             "Set Reference signal to Generator, or put IN R on the device's input."),
     "tones-clipped": _r("inconclusive", "tones clipped", "Tones that clipped the input are left out of the curve.",
                         "Tones that clipped the input are left out of the curve, the flatness and the verdict.",
@@ -1524,14 +1524,14 @@ REASONS = {
                  "The DC resistance typed is well under the curve's lowest |Z|: Qes and Qts read low.",
                  "Check the DC resistance typed, then analyse again."),
     "cm-nothing-through": _r("noted", "nothing came through", "Nothing came through clear of the floor: every figure a bound."),
-    "cm-hum": _r("inconclusive", "hum in tones", "Hum beside some tones was in their reading.",
-                 "Hum beside some common-mode tones was in their reading: those are bounds.",
+    "cm-hum": _r("inconclusive", "hum in tones", "Hum beside some tones was in their result.",
+                 "Hum beside some common-mode tones was in their result: those are bounds.",
                  "Raise the level, then measure again."),
     "not-rewired": _r("inconclusive", "input rewired?", "The second pass read about what the first did.",
                       "The second pass read about what the first did: was the input rewired for common mode?",
                       "Rewire the input for common mode between the passes."),
     "iec-method": _r("noted", "IEC's method", "10 Ω in each leg in turn, the lower rejection reported."),
-    "clipped": _r("failed", "input clipped", "The analyzer's input clipped during the reading.",
+    "clipped": _r("failed", "input clipped", "The analyzer's input clipped during the acquisition.",
                   "The analyzer's input clipped.", "Choose a higher input range and measure again."),
     "over-rating": _r("failed", "over a part's rating", "The output went past a part's rating.",
                       "The output went over a part's rating.", "Lower the level."),
@@ -1540,16 +1540,16 @@ REASONS = {
     "input-peak": _r("failed", "input peak too high", "An input took more than the peak this program allows.",
                      "An input read more than the peak this program lets it take.",
                      "Lower the level, or put a divider before the inputs."),
-    "retaken": _r("noted", "taken again", "A missed peak clipped the input; the reading was retaken.",
-                  "A peak the first look missed clipped the input: the reading was taken again."),
+    "retaken": _r("noted", "taken again", "A missed peak clipped the input; the acquisition was retaken.",
+                  "A peak the first look missed clipped the input: the acquisition was taken again."),
     # the stepped sweeps' (app.engine, app.xtalk, app.outside): each said of the steps the check names
-    "point-retaken": _r("noted", "read again", "The first reading missed the tone; the second is kept.",
-                        "The first reading missed the tone; the second reading is kept."),
+    "point-retaken": _r("noted", "read again", "The first acquisition missed the tone; the second is kept.",
+                        "The first acquisition missed the tone; the second acquisition is kept."),
     "points-left-out": _r("missing", "steps left out", "Steps that missed the tone even when read again.",
                           "These steps missed the tone even when read again, and are left out.",
                           "Give the device a longer Dwell time, then measure again."),
-    "never-settled": _r("inconclusive", "never settled", "Its readings never agreed within the Settling tolerance.",
-                        "The step's readings never agreed within the Settling tolerance."),
+    "never-settled": _r("inconclusive", "never settled", "Its acquisitions never agreed within the Settling tolerance.",
+                        "The step's acquisitions never agreed within the Settling tolerance."),
     "beyond-reach": _r("inconclusive", "harmonic out of reach", "A harmonic lies above what this sample rate reads.",
                        "A harmonic lies above 0.45 of the sample rate: THD and THD+N leave it out.",
                        "A higher Analyzer sample rate, on the Analyzer page, reads it."),
@@ -1576,14 +1576,14 @@ REASONS = {
     "output-held": _r("noted", "output held", "How many steps held the output at its target."),
     "held-at-ceiling": _r("inconclusive", "generator at its ceiling", "The generator reached its ceiling before the output its target.",
                           "The generator reached its ceiling before the output reached its target."),
-    "played-at-ceiling": _r("inconclusive", "played at the ceiling", "The generator played at its ceiling for some readings.",
-                            "The generator played at its ceiling for some readings."),
+    "played-at-ceiling": _r("inconclusive", "played at the ceiling", "The generator played at its ceiling for some acquisitions.",
+                            "The generator played at its ceiling for some acquisitions."),
     "held-short": _r("inconclusive", "held short of target", "The output was held short so that no input passed its limit.",
                      "The output was held short of its target so that no input passed its limit."),
     "not-held": _r("inconclusive", "not within tolerance", "The output did not come within tolerance at these steps.",
                    "The output did not come within tolerance of its target."),
-    "held-lost": _r("inconclusive", "held input heard nothing", "The held input heard no tone on a reading.",
-                    "The held input heard no tone on a reading."),
+    "held-lost": _r("inconclusive", "held input heard nothing", "The held input heard no tone on an acquisition.",
+                    "The held input heard no tone on an acquisition."),
     "top-held": _r("noted", "top step held", "The top step was held under the level ceiling."),
     "stopped-early": _r("missing", "stopped early", "The sweep was stopped before its last step.",
                         "The sweep was stopped before its last step.", "Run it again for the whole sweep."),
@@ -1667,13 +1667,13 @@ REASONS = {
                               "Check for a volume control, resampling or a 16-bit format in the path."),
     "faint-harmonics": _r("inconclusive", "harmonics barely seen", "The tone's harmonics stand just over the noise.",
                           "The tone below one bit came through with harmonics just over the noise.",
-                          "Run again with longer readings to lower the noise."),
+                          "Run again with longer acquisitions to lower the noise."),
     "level-unsure": _r("inconclusive", "level off, within noise", "The tone's level is off by less than the noise moves it.",
                        "The tone below one bit came out off its level by less than the noise could move it.",
-                       "Run again with longer readings to lower the noise."),
+                       "Run again with longer acquisitions to lower the noise."),
     "tone-unseen": _r("inconclusive", "tone under the noise", "The tone sent could not be seen over the noise.",
                       "The tone sent could not be seen over the noise.",
-                      "Run again with longer readings to lower the noise."),
+                      "Run again with longer acquisitions to lower the noise."),
     "dither-floor": _r("inconclusive", "noise of a dithered word", "Idle noise at a 16-bit dithered word's level: path or DAC?",
                        "The idle noise sits at a 16-bit dithered word's level: the path's dither, or the DAC's own noise."),
     "rounds-words": _r("failed", "path shortens words", "The low-level tones match one rule that shortens words.",
@@ -1721,8 +1721,8 @@ REASONS = {
     "no-word": _r("inconclusive", "came back with no word", "The check came back without one of its four words.",
                   "The check came back without one of its four words: no answer the program knows.",
                   "Run again; if it stays, keep the run and report it."),
-    "no-lowpass-run": _r("missing", "no low-pass comparison", "No reading was made through a low-pass in this run.",
-                         "No reading was made through a low-pass in this run.",
+    "no-lowpass-run": _r("missing", "no low-pass comparison", "No measurement was made through a low-pass in this run.",
+                         "No measurement was made through a low-pass in this run.",
                          "Measure again with a low-pass between the DAC and the analyzer."),
     "not-played": _r("missing", "not played with this set", "The shorter set of path checks does not play this check.",
                      "The shorter set of path checks was chosen: this check was not played. Not a fault of the DAC.",

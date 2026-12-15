@@ -132,8 +132,8 @@ def test_the_tag_says_whether_the_readings_on_show_use_the_change(app):
     measured = window_js(tmp, body % json.dumps("analysed again"), st, c.schema(), {})
     tag = lambda col, k: re.search(r'data-chg="thd\.%s">.*?<span class="tag [a-z]+"(?: id="[^"]*")? tabindex="0" data-tip="([^"]*)" aria-describedby="[^"]*">([^<]*)</span>' % k, col).groups()  # noqa: E731
     assert tag(again, "freq")[1] == "Next run" and tag(measured, "freq")[1] == "Next run"
-    assert tag(again, "win") == ("Changed since this run: its readings already use it", "Applied")
-    assert tag(measured, "win") == ("Not in this run’s readings yet: Recalculate applies it", "Not applied")
+    assert tag(again, "win") == ("Changed since this run: its results already use it", "Applied")
+    assert tag(measured, "win") == ("Not in this run’s results yet: Recalculate applies it", "Not applied")
 
 
 def test_the_undo_buttons_send_one_setting_or_all(app):
@@ -163,7 +163,7 @@ def test_a_recipe_steps_setting_has_no_undo_and_none_is_offered_while_a_recipe_r
     head = text(top(col))
     assert head.startswith("3 settings changed since this run, 1 by the sequence “Line stage”, step 2") and "Undo the other 2" in head
     # (Undo all says when it moves the readings on the page: the window, in them, goes back with it)
-    assert 'data-tip="Put back the 2 not set by the sequence, readings too"' in top(col)
+    assert 'data-tip="Put back the 2 not set by the sequence, results too"' in top(col)
     # every change the recipe's: nothing to put back, no button
     st["changes"]["thd"] = {"run": [item("thd", "freq", 1000.0, recipe=said)], "applied": []}
     col = window_js(tmp, "return QA.panels('thd');", st, c.schema(), {})
@@ -320,7 +320,7 @@ def test_undo_all_says_when_it_moves_the_readings_and_one_change_has_its_undo_na
     st["changes"]["thd"]["applied"] = [item("thd", "win", "Hann", inReadings=False)]       # not in the readings: none move
     assert tip(window_js(tmp, "return QA.panels('thd');", st, c.schema(), {}))[0] == "Put all 3 back as this run had them"
     st["changes"]["thd"]["applied"] = [item("thd", "win", "Hann")]
-    assert tip(window_js(tmp, "return QA.panels('thd');", st, c.schema(), {}))[0] == "Put all 3 back as this run had them, readings too"
+    assert tip(window_js(tmp, "return QA.panels('thd');", st, c.schema(), {}))[0] == "Put all 3 back as this run had them, results too"
     st["changes"]["thd"] = {"run": [item("thd", "freq", 1000.0)], "applied": []}
     assert tip(window_js(tmp, "return QA.panels('thd');", st, c.schema(), {})) == ("Put it back as this run had it", "Undo")
 
@@ -510,7 +510,7 @@ def test_undo_all_says_when_one_goes_to_its_default(app):
     st["view"]["page"] = "thd"
     st["changes"]["thd"] = {"run": [item("thd", "freq", 1000.0)], "applied": [item("thd", "units", "dBV", recorded=False, inReadings=True)]}
     col = window_js(tmp, "return QA.panels('thd');", st, c.schema(), {})
-    assert 'data-tip="Put all 2 back as this run had them, 1 to its default, readings too"' in col
+    assert 'data-tip="Put all 2 back as this run had them, 1 to its default, results too"' in col
     st["changes"]["thd"] = {"run": [], "applied": [item("thd", "units", "dBV", recorded=False, inReadings=False)]}
     col = window_js(tmp, "return QA.panels('thd');", st, c.schema(), {})
     assert 'data-tip="Put it back to its default"' in col

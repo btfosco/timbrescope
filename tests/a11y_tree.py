@@ -61,7 +61,7 @@ QUIT = """(function () { window.__kept = window.__kept || QA.S.server; var s = w
 NOTES = """(function () { var r = QA.S.results.thd, v = QA.noteView('thd'); r.annotations = [{ x: 1000, y: -20, text: 'First note', view: v }, { x: 5000, y: -60, text: 'Second note', view: v }];
   QA.graph.invalidate(); return true; })()"""
 # the title block's rows of a setting used as today's and of one inferred, as a run kept before them shows them
-TODAY = """(function () { window.__today = window.__today || QA.todayFlags; QA.todayFlags = function () { return [{ text: 'External gain: none kept, levels at the analyzer’s inputs', tip: 'Made before the setting existed', topic: 'readings' }]; };
+TODAY = """(function () { window.__today = window.__today || QA.todayFlags; QA.todayFlags = function () { return [{ text: 'DUT gain (input-referred): none kept, levels at the analyzer’s inputs', tip: 'Made before the setting existed', topic: 'readings' }]; };
   var p = QA.present.of('thd'); if (p) p.inferred = [{ label: 'IMD summation method', said: 'Powers (inferred)', why: 'The run kept no record of it' }]; return true; })()"""
 TODAY_BACK = "(function () { if (window.__today) { QA.todayFlags = window.__today; window.__today = null; } var p = QA.present.of('thd'); if (p) delete p.inferred; return true; })()"
 

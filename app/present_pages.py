@@ -254,7 +254,7 @@ def _noise(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                else f"RMS: the {DETECTOR_WORDS.get(det, str(det).lower())} reading was not made for every channel"]]
     if res.get("inputCondition") or dut == "device":
         detail.append(["Input termination", str(res.get("inputCondition") or "not stated")])
-    detail.append(["Read at", ("the device's input: the analyzer's reading less the external gain of " + _db(eg, 1, signed=True) if eg else "the analyzer's inputs")
+    detail.append(["Read at", ("the DUT input: the analyzer's result less the DUT gain of " + _db(eg, 1, signed=True) if eg else "the analyzer's inputs")
                    + (f", the {_sg(res['inputRange'], 0)} dBV range" if _ok(res.get("inputRange")) else "")])
     if units == "W":
         detail.append(["Power into", f"{float(res['loadOhms']):g} Ω, the run's load" if _ok(res.get("loadOhms")) and float(res["loadOhms"]) > 0 else
@@ -308,7 +308,7 @@ def _noise(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         elif x.get("humCoarse"):
             per[c] = dash("not told apart from the noise: a larger FFT")
         elif x.get("humOther"):
-            per[c] = dash(f"mains reads {_nominal(x['humOther'])} Hz: set Mains")
+            per[c] = dash(f"mains reads {_nominal(x['humOther'])} Hz: set Mains frequency")
         elif _ok(x.get("hum")):
             hs = x.get("humShare")
             # (its share is of the band's power, read RMS: said so beside a noise card read through another detector)
@@ -325,7 +325,7 @@ def _noise(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     hd = [["Mains", f"{_m(res['mainsHz'], 2)} Hz, as read" if _ok(res.get("mainsHz")) else f"{res.get('mains')} Hz, as set"],
           ["Weighting", wt + ": each line's power through it, the noise under it taken off"]]
     if other:
-        hd.append(["Mains found", f"{_nominal(other)} Hz, not the {res.get('mains')} Hz set: set Mains under Hum"])
+        hd.append(["Mains found", f"{_nominal(other)} Hz, not the {res.get('mains')} Hz set: set Mains frequency under Hum"])
     elif any(kinds):
         hd.append(["What kind", "mostly " + str(next(k for k in kinds if k))])
     elif coarse:
@@ -351,7 +351,7 @@ def _noise(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             at.append(next((i for i, r in enumerate(lines["_hz"]) if _ok(b.get("hz")) and abs(r - float(b["hz"])) < 0.5), None))
         else:
             x = C.get(c) or {}
-            per[c] = dash(f"mains reads {_nominal(x['humOther'])} Hz: set Mains" if x.get("humOther") else
+            per[c] = dash(f"mains reads {_nominal(x['humOther'])} Hz: set Mains frequency" if x.get("humOther") else
                           "bins too coarse: a larger FFT" if x.get("humCoarse") else "no mains line found",
                           "not measured" if x.get("humOther") or x.get("humCoarse") else "below the noise")
     figs.append(_fig("largestLine", "Largest mains line, unweighted", per, True, 4, table="lines", rows=[i for i in at if i is not None],
@@ -374,7 +374,7 @@ def _noise(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         else:
             per[c] = lvl(x.get("hiss"))
         if x.get("humOther") and per[c].get("value") is None:
-            per[c] = dash(f"mains reads {_nominal(x['humOther'])} Hz: set Mains")
+            per[c] = dash(f"mains reads {_nominal(x['humOther'])} Hz: set Mains frequency")
         _leaked(per[c], x, "hiss")
     figs.append(_fig("hiss", f"Noise less the hum, {wt}", per, True, 6,
                      detail=[["What", "the band's noise with every mains line clear of it taken out"]]
@@ -396,8 +396,8 @@ def _noise(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                       if _ok(v) else dash("no reading"))
             _leaked(per[c], (C.get(c) or {}), f"density:{k}")
         figs.append(_fig(f"density:{k}", f"Noise spectral density at {_hz(float(k))}" + (", input-referred" if k == "1000" and eg else ""), per, card, 7 + i * 0.1,
-                         detail=[["Referred to", f"the device's input: the output's, less the {_db(eg, 1, signed=True)} external gain" if eg and k == "1000" else
-                                  "the analyzer's inputs" + ("" if eg else ": type the device's gain in External gain, under Display, for its input noise")]]))
+                         detail=[["Referred to", f"the DUT input: the output's, less the {_db(eg, 1, signed=True)} DUT gain" if eg and k == "1000" else
+                                  "the analyzer's inputs" + ("" if eg else ": type the device's gain in DUT gain (input-referred), under Display, for its input noise")]]))
     if res.get("weighting") != "C" or res.get("weightingUser") is True:
         plain("c", "c", "Noise, C-weighted, RMS", False, 20, detail=[["Band", band_words(res.get("band")) or DASH]])
     if res.get("weighting") not in (None, "None") or res.get("weightingUser") is True or read_det:
@@ -2568,8 +2568,8 @@ def notices(m: str, table: Dict[str, Any], checks: List[Dict[str, Any]], p: Dict
             mm = re.search(r"reads (\d+(?:\.\d+)?) Hz", text) or re.search(r"hum on (\d+(?:\.\d+)?) Hz mains", text)
             other = mm.group(1) if mm else None
             head = f"Hum on {other} Hz mains, not the {mains:g} Hz set" if other else "Hum at another mains frequency than the one set"
-            do = (f"Set Mains to {other} Hz{' on Noise & hum' if m != 'noise' else ''}, then measure again." if other else
-                  "Set Mains to the frequency found, then measure again.")
+            do = (f"Set Mains frequency to {other} Hz{' on Noise & hum' if m != 'noise' else ''}, then measure again." if other else
+                  "Set Mains frequency to the frequency found, then measure again.")
         elif cid == "imd.low_on_mains":
             smpte = str(res.get("std")) == "SMPTE" and "Off the mains plays" in text
             head = "The low tone sits on the mains: hum and ripple read as IMD"
@@ -2610,7 +2610,7 @@ CARD_TOPICS = {
     "card_noise": ("Noise", "The level at each input with nothing played, in the band, weighting and detector the run kept, "
                    "which the card's name gives, in the units the Display panel chooses. With an external gain typed it is "
                    "referred to the device's input, the figure beside it too; beside it, how far it stands above the "
-                   "analyzer's own noise where Check the analyzer kept one for the same reading."),
+                   "analyzer's own noise where Check the analyzer kept one for the same measurement."),
     "card_noise_own": ("Above the analyzer's own", "How far the noise stands above the analyzer's own noise on the same "
                        "input range, as Check the analyzer kept it. Under 9.5 dB (three times) part of what is read is the "
                        "analyzer's; a figure is given only where the analyzer's own was read through the same weighting, "
@@ -2620,7 +2620,7 @@ CARD_TOPICS = {
                  "by line, under All results lists each line unweighted."),
     "card_hum_line": ("Largest mains line", "The strongest single line of the mains or its first multiples, unweighted, "
                       "where it stands, and how far it stands over the noise round it. Hum at the other mains frequency is "
-                      "reported separately and left out of this reading."),
+                      "reported separately and left out of this result."),
     "card_noise_weighted": ("Weighted noise", "The same noise through another weighting curve, read RMS: A "
                             "follows hearing at low levels, C is nearly flat, ITU-R 468 weights the band where hiss is heard "
                             "most. It is read from the same blocks as the noise."),
@@ -2674,24 +2674,24 @@ CARD_TOPICS = {
                        "and the best of them and where. Each step is a row under All results."),
     "card_imd_at1": ("Output where IMD reaches 1 %", "The device's output level, as the sine with the same peak, at which "
                      "IMD first rises through 1 %, refined between the steps either side where the sweep did so."),
-    "card_trend_level": ("The level over time", "The level read at each reading: its change from the first to the last, "
-                         "its lowest and highest and their difference, and its largest jump between two readings in a row."),
-    "card_trend_thdn": ("THD+N over time", "THD+N read at each reading against the tone, its highest and lowest and when "
+    "card_trend_level": ("The level over time", "The level read at each sample: its change from the first to the last, "
+                         "its lowest and highest and their difference, and its largest jump between two samples in a row."),
+    "card_trend_thdn": ("THD+N over time", "THD+N read at each sample against the tone, its highest and lowest and when "
                         "each was read."),
-    "card_trend_balance": ("Balance", "The right input's level less the left's at each reading, at its largest. It is read "
+    "card_trend_balance": ("Balance", "The right input's level less the left's at each sample, at its largest. It is read "
                            "from the tone's own level where a tone plays."),
-    "card_trend_freq": ("Frequency over time", "The mean frequency of the largest tone over the readings, and how far it "
+    "card_trend_freq": ("Frequency over time", "The mean frequency of the largest tone over the samples, and how far it "
                         "wandered, in parts per million."),
-    "card_trend_dc": ("DC over time", "How far the DC at the analyzer's inputs moved over the readings. The inputs are "
+    "card_trend_dc": ("DC over time", "How far the DC at the analyzer's inputs moved over the samples. The inputs are "
                       "AC-coupled, so only a change shows."),
-    "card_trend_stats": ("A statistic over the readings", "One figure of a quantity over every reading of the run, each "
-                         "channel's own. Each reading is a row under All results."),
-    "card_trend_glitch": ("Glitches", "Clicks and dropouts counted in every block read, not only those kept as readings."),
-    "card_trend_points": ("Readings", "How many readings the run kept: over how long and how far apart, or, taken by hand, "
+    "card_trend_stats": ("A statistic over the samples", "One figure of a quantity over every sample of the run, each "
+                         "channel's own. Each sample is a row under All results."),
+    "card_trend_glitch": ("Glitches", "Clicks and dropouts counted in every block read, not only those kept as samples."),
+    "card_trend_points": ("Readings", "How many samples the run kept: over how long and how far apart, or, taken by hand, "
                           "against what was changed between them."),
     "card_dac_idle": ("Idle channel noise", "The DAC playing digital zero as dither alone, read through the CCIR-RMS "
                       "weighting in the band, and how far it stands above the analyzer's own. On codes of exactly zero, "
-                      "the same reading: a DAC that mutes reads lower there."),
+                      "the same measurement: a DAC that mutes reads lower there."),
     "card_dac_mains": ("Mains hum on a DAC's output", "The mains and its multiples on the DAC's output while it plays "
                        "digital zero, each line a row under All results."),
     "card_dac_own": ("Above the analyzer's own", "How far the idle noise stands above the analyzer's own noise, from its "
@@ -2710,7 +2710,7 @@ CARD_TOPICS = {
     "card_dac_phase": ("Phase and delay", "The phase's largest departure from a straight line over the band, and how much "
                        "the group delay varies across it."),
     "card_dac_gain": ("Gain stability", "How far the DAC's gain moved over the run, the tone read again and again. Each "
-                      "reading is a row under All results."),
+                      "sample is a row under All results."),
     "card_nmod_sig": ("Signal modulation noise", "A tone at 0.4999 of the upper band-edge (near 10 kHz for a 20 kHz band) at 5 dB under full scale; the output "
                       "rectified and read in third-octave bands from 50 to 500 Hz, each against the tone's own level. The "
                       "card is the loudest band, and where it is; each band is a row under All results."),

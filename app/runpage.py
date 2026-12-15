@@ -450,11 +450,11 @@ class Page:
             if rest is not None:
                 out.append(rest)
         if self.p.get("source") == "dac" and self.p.get("record"):
-            shared = [f"{self.w.shown(x.get('text'))} ({x.get('count')} readings)" for x in self.p.get("recordShared") or []]
+            shared = [f"{self.w.shown(x.get('text'))} ({x.get('count')} results)" for x in self.p.get("recordShared") or []]
             recs = self.record_tables(self.p.get("record") or [], self.p.get("recordShared") or [])
-            title = "The other readings, procedure by procedure" if self.tabled else "All results, procedure by procedure"
+            title = "The other results, procedure by procedure" if self.tabled else "All results, procedure by procedure"
             if recs:
-                recs[0]["before"] = (["Applies to several readings:"] + shared if shared else []) + recs[0]["before"]
+                recs[0]["before"] = (["Applies to several results:"] + shared if shared else []) + recs[0]["before"]
                 recs[0]["group"] = title
             out += [dict(t, full=True) for t in recs]
         return out

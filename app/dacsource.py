@@ -308,10 +308,10 @@ NOTHING_HEARD_WORDS = ("Nothing was heard from the DAC in {plays} plays of {part
 LEFT_OUT_WORDS = "{part} was left out: it was not heard in {plays} plays ({why})."
 PLAYER_STUCK_WORDS = ("The player of an earlier run could not be stopped and may still be playing: nothing more is "
                       "played until it has ended. Quit the app if it goes on.")
-PLAYER_FAILED_WORDS = ("This computer's player played nothing: {why}. Choose I play them under Who plays the files to "
+PLAYER_FAILED_WORDS = ("This computer's player played nothing: {why}. Choose Manual under Playback mode to "
                        "play them on another player.")
 COMPUTER_NO_DSD_WORDS = ("This computer's player plays PCM only: DSD by DoP needs a player that sends it untouched. "
-                         "Choose I play them under Who plays the files, and play the files on such a player.")
+                         "Choose Manual under Playback mode, and play the files on such a player.")
 INPUT_OVER_PLAYED_WORDS = ("{read}, more than the {limit:g} V peak this app lets the analyzer's inputs take: the "
                            "player was stopped, and nothing more plays.")
 STAB_PLAYED_TIME_WORDS = ("Its time from the first reading is from the computer's clock, as each reading was taken: no "
@@ -1200,8 +1200,8 @@ SHORT_PATH_WORDS = ('At {bits} bits, the two dithered word-length parts ask whet
                     "standard's table is for 16 bits kept).")
 CAPTURE_DEPARTS_WORDS = ('Captured at {got}, not the {asked} DAC work is captured at: the analyzer was at another '
                          'rate when the run began.')
-SWEEP_WHOLE_WORDS = ("From a digital source the sweep is AES17 {clause}'s, 20 Hz to {top} by {steps}: the page's From "
-                     "and To ({lo} to {hi}) do not narrow it.")
+SWEEP_WHOLE_WORDS = ("From a digital source the sweep is AES17 {clause}'s, 20 Hz to {top} by {steps}: the page's Start "
+                     "frequency and Stop frequency ({lo} to {hi}) do not narrow it.")
 SWEEP_ADDED_WORDS = ("{added} played beside the points chosen: AES17 {clause} sweeps from 20 Hz to the upper band-edge "
                      "in steps of an octave at most{ref}.")
 INPUT_WORD_WORDS = ("Dithered at {n} bits, the DAC's input word length ({how}), not the stream's {w}: each dithered "

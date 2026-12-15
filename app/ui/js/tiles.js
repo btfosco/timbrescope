@@ -52,7 +52,7 @@
     const out = [], S = (QA.settings() || {})[page] || {}, res = r && r.results;
     if (!r || !r.runId || !res || QA.isGeneric(res)) return out;
     const w = r.measuredWith;
-    if (r.analysis === 'as measured' && w && w.extGain === null && +S.extGain) out.push({ text: 'External gain: none kept, levels at the analyzer’s inputs', tip: 'Made before the setting existed: nothing was taken off its levels', topic: 'extgain' });
+    if (r.analysis === 'as measured' && w && w.extGain === null && +S.extGain) out.push({ text: 'DUT gain (input-referred): none kept, levels at the analyzer’s inputs', tip: 'Made before the setting existed: nothing was taken off its levels', topic: 'extgain' });
     if (S.units === 'W' && !('loadOhms' in res) && QA.loadOhms() > 0) out.push({ text: 'Watts into today’s load, ' + QA.ohms(QA.loadOhms()), tip: 'This run kept no load: its watts use today’s', topic: 'units' });
     return out;
   };
@@ -144,7 +144,7 @@
   const row = (c, value, unit, sub, fail, dim) => {
     if (!/\d/.test(String(value))) unit = '';             // a dash (or two) is not so many decibels
     // a dash never stands alone: its note says why. A tile that knows the reason gives it; without one it is at least "not run" or "no reading"
-    if (!sub && String(value).indexOf(DASH) >= 0 && !/\d/.test(String(value))) sub = notRun ? 'not run' : fetching ? 'being read…' : unread ? 'couldn’t be read' : 'no reading';
+    if (!sub && String(value).indexOf(DASH) >= 0 && !/\d/.test(String(value))) sub = notRun ? 'not run' : fetching ? 'being read…' : unread ? 'couldn’t be read' : 'no result';
     if (unit === '°' && /\d/.test(String(value))) { value = String(value) + '°'; unit = ''; }     // the degree sign beside its figure, as the tables print it
     const two = /\S \/ \S/.test(String(value));
     const inner = `<span class="tval num${fail ? ' fail' : dim ? ' dim' : ''}">${two ? QA.keepUnits(esc(value)) : esc(value)}</span>${unit ? `${two ? '\u00a0' : ''}<span class="tunit">${esc(unit)}</span>` : ''}${sub ? `<span class="tsub num">${QA.keepUnits(esc(sub))}</span>` : ''}`;
@@ -245,7 +245,7 @@
              rest: 'peak sidelobe level · main lobe ' + binsWide(w.mainLobeBins, n, rate) + ' wide · ENBW ' + binsWide(w.enbwBins, n, rate)
                + ' · worst error between bins ' + (ok(w.betweenBinsDb) ? QA.dacNum(w.betweenBinsDb, 'dB') : DASH),
              at: (n > 0 ? 'At ' + QA.kpts(n) + ' points' + (rate > 0 ? ' and ' + String(+(rate / 1000).toFixed(1)) + ' kHz' : '') : 'At the length in use')
-               + (res.window && res.window !== name ? ' · the readings were read through ' + name + ' in place of the ' + res.window + ' chosen' : ', the window the readings were read through') };
+               + (res.window && res.window !== name ? ' · the results were read through ' + name + ' in place of the ' + res.window + ' chosen' : ', the window the results were read through') };
   };
   const costTile = (res) => {
     const w = QA.windowCostsSaid(res);
@@ -698,7 +698,7 @@
         return row(c, (b ? b + ' ' : '') + f, u, b ? 'a bound' : '', false, !!b);
       }
       const v = dacNum(r.value), badge = c || 'L R';
-      if (v === null) return dacDash(badge, r.reason || 'the reading came without its reason');
+      if (v === null) return dacDash(badge, r.reason || 'the result came without its reason');
       const wd = dacWord(r.key, v);
       if (wd) return row(badge, wd, '', QA.dacStanding(r), false, false);
       const b = r.bound === '<' || r.bound === '>' ? r.bound : '';
@@ -868,10 +868,10 @@
     tileShown = list.length;
     // the rules of thumb in the Guide, an input impedance's own where the run read an input
     const scaleTopic = 'scale_' + page;
-    const hl = !live && r && r.headline && r.headline.text ? `<div class="headline"><span class="hl-text">${QA.keepUnits(esc(QA.keptWords(r.headline.text)))}</span>${r.headline.good && (QA.S.help.topics || {})[scaleTopic] ? `<span class="hl-good">Typical figures ${QA.infoBtn(scaleTopic, 'Typical figures for this reading')}</span>` : ''}</div>` : '';
+    const hl = !live && r && r.headline && r.headline.text ? `<div class="headline"><span class="hl-text">${QA.keepUnits(esc(QA.keptWords(r.headline.text)))}</span>${r.headline.good && (QA.S.help.topics || {})[scaleTopic] ? `<span class="hl-good">Typical figures ${QA.infoBtn(scaleTopic, 'Typical figures for this result')}</span>` : ''}</div>` : '';
     // while this page's measurement runs, what is here is the run before: dimmed, and said so
     const stale = !live && !!res && (!!QA.measuring(page) || QA.arriving(page));
-    const html = (stale ? '<div class="tiles-bar stale-note"><span>These readings are from the run before; the new ones ' + (QA.measuring(page) ? 'come when this measurement ends.' : 'are on their way.') + '</span></div>' : '') + hl + list.map((h, i) => (i >= TILES_FIRST && !tileEdit ? h.replace('<div class="tile', '<div class="tile extra') : h)).join('')
+    const html = (stale ? '<div class="tiles-bar stale-note"><span>These results are from the run before; the new ones ' + (QA.measuring(page) ? 'come when this measurement ends.' : 'are on their way.') + '</span></div>' : '') + hl + list.map((h, i) => (i >= TILES_FIRST && !tileEdit ? h.replace('<div class="tile', '<div class="tile extra') : h)).join('')
       + (tileShown > TILES_FIRST && !tileEdit ? `<div class="tiles-more"><button type="button" class="link" data-act="tiles-more" aria-expanded="${all}">${all ? 'Hide all results' : 'All results (' + tileShown + ')'}</button></div>` : '')
       + '';
     const tl = document.getElementById('tiles');

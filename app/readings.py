@@ -1513,8 +1513,8 @@ def every_rows(view: dict) -> List[List[str]]:
                 rows.append([name, vals[0], vals[1], how, t.get("title") or ""])
         elif t.get("kind") == "record":
             for x in t.get("before") or []:
-                if x.endswith("readings)"):
-                    rows.append([x, "", "", "", "Applies to several readings"])
+                if x.endswith("results)"):
+                    rows.append([x, "", "", "", "Applies to several results"])
             ways = len(head) > 1 and head[1].startswith("L→R")
             title = t.get("title") or ""
             for r in t["rows"]:

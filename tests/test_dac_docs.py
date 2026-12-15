@@ -112,7 +112,7 @@ def test_no_figure_outside_aes17_is_called_aes17():
     for k in ("db_sacd", "recipe_dac_dsd", "standards"):
         assert "by the method of AES17-2020" in _text(TOPICS[k]), k
     for p in ("lowlevel",):
-        assert "None of these is a reading of AES17-2020" in _guide_text(GUIDES[p])
+        assert "None of these is a measurement of AES17-2020" in _guide_text(GUIDES[p])
     # the posting set and the quick look are not the standard's set
     assert "none carries the standard’s name" in _text(TOPICS["recipe_dac_posting"])
     assert "not the standard’s set" in _text(TOPICS["recipe_dac_quick"])
@@ -243,7 +243,7 @@ def test_the_figures_the_help_quotes_are_appendix_b_s():
     # no clause number in the window's words; the direction as it is: the DAC's own harmonic about the reading
     assert f"three times better than what it verifies: {THREE_TIMES_DB:.2f} dB" in standing
     hi, lo = B["near_own_db"]
-    assert f"the DAC’s own harmonic may lie {-lo:.2f} dB under to {hi:.2f} dB over the reading" in standing
+    assert f"the DAC’s own harmonic may lie {-lo:.2f} dB under to {hi:.2f} dB over the result" in standing
     assert "dB high or" not in standing
     eq2, ver2 = B["analyzer_vs_dac"][2.0]
     eq4, ver4 = B["analyzer_vs_dac"][4.0]

@@ -398,7 +398,7 @@ def test_the_help_and_the_api_reference_say_the_range_and_its_direction():
     help_ = json.loads((ROOT / "app" / "ui" / "help.json").read_text(encoding="utf-8"))
     paras = help_["topics"]["dac_standing"]["paras"]
     para = next(p for p in paras if p.startswith("Verified"))
-    assert "3.52 dB under to 2.50 dB over the reading" in para and "high or" not in para
+    assert "3.52 dB under to 2.50 dB over the result" in para and "high or" not in para
     assert "tenth" in para and "20 dB" in para and "about 1 dB" in para and "stream’s own line" in para
     for p in paras:                                     # no clause number anywhere in the topic
         assert not re.search(r"\((?:AES17-2020\s+)?\d+(?:\.\d+)+[a-z]?(?=[);:,])", p), p

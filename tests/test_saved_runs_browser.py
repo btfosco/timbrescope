@@ -267,7 +267,7 @@ def test_a_past_run_and_its_overlay_are_drawn_with_the_external_gain_their_figur
     ctl.set_overlays("thd", [])
     ctl.open_run(main)
     got = browser.run(srv.url + "/", 1440, 900, READY, [{"eval": ORDINATE}])[0]
-    assert abs(got["main"] - lvA) < 0.5 and "External gain: none kept, levels at the analyzer’s inputs" in got["flags"], (got, lvA)
+    assert abs(got["main"] - lvA) < 0.5 and "DUT gain (input-referred): none kept, levels at the analyzer’s inputs" in got["flags"], (got, lvA)
     assert ("−" if lvA < 0 else "") + f"{abs(lvA):.3f}" in got["card"], got
 
 

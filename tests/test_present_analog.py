@@ -219,7 +219,7 @@ def test_the_right_input_as_the_reference_names_l_over_r_and_leaves_the_referenc
     assert detail(fig(p, "phase20"))["Against"].startswith("L: against R, the reference; R: against the generator")
     assert detail(fig(p, "lOverRMax"))["Read over"] == "20 Hz to 20 kHz"
     assert p["columns"] == [["L", "L over R"], ["R", "R, the reference"]] and not fig(p, "flatMin")["per"]["L"].get("where")
-    assert p["pageNote"].startswith("Read against the right input: L is L over R") and not any(f.get("note") for f in p["figures"])
+    assert p["pageNote"].startswith("Referred to the right input: L is L over R") and not any(f.get("note") for f in p["figures"])
     assert "pageNote" not in pres(rec("fr"))
     r["verdict"] = dict(r["verdict"], within={"L": {"lo": {"hz": 10.5, "beyond": True}, "hi": {"hz": 21900.0, "beyond": True}}})
     w = fig(pres(r, LIMITS_ON), "withinLo")

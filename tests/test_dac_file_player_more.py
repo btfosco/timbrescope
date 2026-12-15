@@ -306,7 +306,7 @@ def test_a_missing_player_fails_at_once_before_anything_is_recorded_or_copied(tm
     streams = fake.streams
     with pytest.raises(DS.Refusal) as e:
         DS.acquire(ctx, "thd")
-    assert e.value.code == "dac_not_built" and "is not here" in e.value.words and "I play them" in e.value.words
+    assert e.value.code == "dac_not_built" and "is not here" in e.value.words and "Manual under Playback mode" in e.value.words
     assert fake.streams == streams and not (tmp_path / "c").exists() and not (tmp_path / "files").exists()
 
 

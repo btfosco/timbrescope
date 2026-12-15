@@ -999,7 +999,7 @@
       const head = tvf ? QA.hz(r.f) : okey ? outFmt(xOf(r, c0)) + ' out · ' + sg(r.dbv, 1) + ' dBV in' : sg(r.dbv, 1) + ' dBV · ' + QA.volts(r.dbv);
       const parts = [{ t: head + (r.inputRange !== undefined && r.inputRange !== null ? ' · in ' + (r.inputRange ? '+' + r.inputRange : '0') + ' dBV' : ''), head: true }];
       chans.forEach((c) => { if (chOn(c)) parts.push({ t: one(r, c), color: chColor(c) }); });
-      if (r.tries > 1 || r.settled === false) parts.push({ t: r.tries + ' readings' + (r.settled === false ? ', never settled' : ''), color: '--warn' });
+      if (r.tries > 1 || r.settled === false) parts.push({ t: r.tries + ' acquisitions' + (r.settled === false ? ', never settled' : ''), color: '--warn' });
       return { x: okey ? xOf(r, c0) : r[xkey], parts };
     };
     const ext = tvf && res.outside;                    // the tones came from outside: no generator to measure against
@@ -1275,15 +1275,15 @@
       const tx = M.x.inv(t);
       let i = 0;
       xs.forEach((v, q) => { if (Math.abs(v - tx) < Math.abs(xs[i] - tx)) i = q; });
-      const parts = [{ t: (H ? H.labels[i] : QA.clock(g.t[i]) + ' in') + ' · reading ' + (i + 1) + ' of ' + g.t.length, head: true }];
+      const parts = [{ t: (H ? H.labels[i] : QA.clock(g.t[i]) + ' in') + ' · sample ' + (i + 1) + ' of ' + g.t.length, head: true }];
       series.forEach((s) => { if (s[0] === 'B' || chOn(s[0])) parts.push({ t: (s[0] === 'B' ? 'R−L ' : s[0] + ' ') + (ok(s[1][i]) ? (bal ? sg(s[1][i], 3) : m(s[1][i] * k, { level: 3, thdn: 1, thd: 1, hz: 3, dc: 3 }[key])) + ' ' + unit : '—'), color: s[0] === 'B' ? '--accent' : chColor(s[0]) }); });
       return { x: xs[i], parts };
     };
     M.title = (bal ? 'Balance, right less left' : { level: 'Level', thdn: 'THD+N', thd: 'THD', hz: 'Frequency of the largest tone', dc: 'DC at the input' }[key]) + ' vs ' + (H ? H.what.charAt(0).toLowerCase() + H.what.slice(1) : 'time');
-    M.hint = unit + ' · ' + (res.signal === 'Tone' ? QA.hzShort(res.freq) + ' at ' + m(res.level, 1) + ' dBV' + (H ? ', playing for each reading' : ', playing throughout') : 'listening, nothing played');
+    M.hint = unit + ' · ' + (res.signal === 'Tone' ? QA.hzShort(res.freq) + ' at ' + m(res.level, 1) + ' dBV' + (H ? ', playing for each sample' : ', playing throughout') : 'listening, nothing played');
     // (a run stopped early says so once, in its checks line: never again here)
-    M.chip = H ? res.points + (res.points === 1 ? ' reading' : ' readings') + ' by hand' + (H.numeric ? '' : ' · the entries are names: placed by reading, listed under the graph')
-      : res.points + ' readings, ' + (res.every ? 'one every ' + res.every + ' s' : 'every block') + ' of ' + QA.kpts(res.fft) + ' points';
+    M.chip = H ? res.points + (res.points === 1 ? ' sample' : ' samples') + ' by hand' + (H.numeric ? '' : ' · the entries are names: placed by sample, listed under the graph')
+      : res.points + ' samples, ' + (res.every ? 'one every ' + res.every + ' s' : 'every block') + ' of ' + QA.kpts(res.fft) + ' points';
     return M;
   }
 
@@ -1303,13 +1303,13 @@
       const tx = M.x.inv(t) * div;
       let i = 0;
       g.t.forEach((v, q) => { if (Math.abs(v - tx) < Math.abs(g.t[i] - tx)) i = q; });
-      const parts = [{ t: QA.clock(g.t[i]) + ' in · reading ' + (i + 1) + ' of ' + g.t.length, head: true }];
+      const parts = [{ t: QA.clock(g.t[i]) + ' in · sample ' + (i + 1) + ' of ' + g.t.length, head: true }];
       chans.forEach((c) => { if (chOn(c)) parts.push({ t: c + ' ' + (ok(g[c][key][i]) ? m(g[c][key][i] * k, { level: 3, thdn: 1, thd: 1, hz: 3, dc: 3 }[key]) + ' ' + unit : '—'), color: chColor(c) }); });
       return { x: g.t[i] / div, parts };
     };
     M.title = { level: 'Level', thdn: 'THD+N', thd: 'THD', hz: 'Frequency of the largest tone', dc: 'DC at the input' }[key] + ' vs time';
     M.hint = unit + ' · ' + (res.signal === 'Tone' ? QA.hzShort(res.freq) + ' at ' + m(res.level, 1) + ' dBV, playing throughout' : 'listening, nothing played');
-    M.chip = res.points + ' readings, ' + (res.every ? 'one every ' + res.every + ' s' : 'every block') + ' of ' + QA.kpts(res.fft) + ' points';
+    M.chip = res.points + ' samples, ' + (res.every ? 'one every ' + res.every + ' s' : 'every block') + ' of ' + QA.kpts(res.fft) + ' points';
     return M;
   }
 
@@ -1715,7 +1715,7 @@
     const against = hz ? 'frequency' : G.unit === 's' ? 'time' : 'level';
     M.title = info.label + ' vs ' + against + ', so far';
     M.hint = 'drawn as it is measured · ' + (hz ? 'log frequency' : G.unit === 's' ? 'seconds' : 'dBV at the generator');
-    M.chip = G.points.length + ' point' + (G.points.length === 1 ? '' : 's') + (traces.length > 1 || traces[0] ? ' · ' + traces.map((tr, k) => tr + (k % 2 ? ' (dashed)' : '')).join(' · ') : '') + ' · the finished readings come when the run ends';
+    M.chip = G.points.length + ' point' + (G.points.length === 1 ? '' : 's') + (traces.length > 1 || traces[0] ? ' · ' + traces.map((tr, k) => tr + (k % 2 ? ' (dashed)' : '')).join(' · ') : '') + ' · the finished results come when the run ends';
     return M;
   }
 
@@ -1811,7 +1811,7 @@
       const pseudo = { graph: { spectrum: disp }, channels: chans, fundamentalHz: disp.toneHz, window: disp.window, averages: disp.averages };
       const M = spectrumModel(page, pseudo, Object.assign({}, S, { peak: 'Off', units: 'V' }), []);
       // (titled as the analogue spectrum is: one zoom for the page's spectrum, kept from tone to tone)
-      M.hint = st.name + ' · dBFS per bin, the raw capture drawn for display (the readings come from the analysis) · ' + (disp.lin ? 'linear frequency · ' : 'log frequency · ') + QA.termChoice('thd', 'win', disp.window) + ' window · ' + disp.points + ' points' + (disp.averages > 1 ? ', ' + disp.averages + ' averages, power' : '');
+      M.hint = st.name + ' · dBFS per bin, the raw capture drawn for display (the results come from the analysis) · ' + (disp.lin ? 'linear frequency · ' : 'log frequency · ') + QA.termChoice('thd', 'win', disp.window) + ' window · ' + disp.points + ' points' + (disp.averages > 1 ? ', ' + disp.averages + ' averages, power' : '');
       const th = fig('thdn');
       const thText = th ? th.name + ' ' + Object.keys(th.per).map((c) => (c === 'LR' ? '' : c + ' ') + th.per[c].text).join(', ') : '';
       // each harmonic as its cell says it (a bound rounded outward, as the run gave it), never rounded again here
@@ -1955,7 +1955,7 @@
           if (!QA.isGeneric(o.res)) return { why: 'not a DAC run' };
           const V = keptView(o.res, v);
           // (a view the window draws from a run's presentation, the full-level crosstalk: an earlier run's is not to hand)
-          if (!V && v === 'crosstalk-full') return { why: 'an earlier run’s readings at full level are not laid under this one' };
+          if (!V && v === 'crosstalk-full') return { why: 'an earlier run’s results at full level are not laid under this one' };
           if (!V) return { why: 'that run has no view “' + ((D.title || v)) + '”' };
           // (its view as the run kept it: an older run's from its procedures' series, as the run on show's is drawn; the
           // level chosen for the run on show, where the other run has it, else every one it has)
@@ -2669,7 +2669,7 @@
     // (from the run's own verdict: one graded as S/N is in dB whatever the page's setting is today)
     const limUnit = page === 'noise' && v && (/^S\/N\b/.test(String(v.metric || '')) || (r && /^S\/N/.test(String(r.grade || '')))) ? 'dB' : (limField.unit || '');
     const vText = !v ? '' : (v.limit !== null && v.limit !== undefined ? ' · ' + v.metric + (v.qualifier ? ' (' + v.qualifier + ')' : '') + (v.atLeast ? ' ≥ ' : ' ≤ ') + (page === 'fr' ? String(+(+v.limit).toPrecision(3)) : m(v.limit, Math.abs(v.limit) < 1 ? 2 : 1)) + (limUnit ? '\u00a0' + limUnit : '') : '')
-      + (vMore.length ? ' · ' + vMore.filter((x) => x.state !== 'fail').length + ' of ' + vMore.length + ' limits on readings' : '') + (v.curve ? ' · curve ' + (v.curve.pass === true ? 'held' : v.curve.pass === false ? 'broken' : 'not read in full')
+      + (vMore.length ? ' · ' + vMore.filter((x) => x.state !== 'fail').length + ' of ' + vMore.length + ' limits on results' : '') + (v.curve ? ' · curve ' + (v.curve.pass === true ? 'held' : v.curve.pass === false ? 'broken' : 'not read in full')
         // a step inside the curve's span with no THD+N figure: named, as the Limits line names it
         + (v.curve.ungraded && v.curve.ungraded.length ? ', not judged at ' + v.curve.ungraded.map((h) => QA.hzShort(h)).join(', ') : '') : '');
     // a pass on some channels only (IMD, Crosstalk: a channel whose range straddles the limit isn't graded): "PASS on L",
@@ -2738,7 +2738,7 @@
       const pv = (QA.present && QA.present.of(page) && QA.present.of(page).views) || [];
       const have = dacViews(gen).map((k) => { const v = pv.find((x) => x.id === k); return v ? v.name : QA.present ? QA.present.named(page, QA.present.public(String(gen.graph.views[k].title || k))) : String(gen.graph.views[k].title || k); })
         .filter((x, i, a) => a.indexOf(x) === i);
-      return have.length ? 'Nothing to draw in this view for this run: it draws ' + have.join(', ') + ' (above, beside the title).' : 'This run has no graph: its readings are in the cards and the table.';
+      return have.length ? 'Nothing to draw in this view for this run: it draws ' + have.join(', ') + ' (above, beside the title).' : 'This run has no graph: its results are in the cards and the table.';
     }
     const frRes = page === 'fr' && QA.S.results.fr && QA.S.results.fr.results;
     if (frRes && frRes.nothingRead && FR_FREQ_VIEWS.indexOf(v) >= 0) return frRes.nothingRead + '.';
@@ -2749,7 +2749,7 @@
       // a tone played, yet no reading had what this view draws (THD with every harmonic below the noise, on a quiet
       // device): say that, not that it only listened
       const t = QA.S.results.trend && QA.S.results.trend.results;
-      if (t && t.signal === 'Tone') return (QA.settings().trend || {}).show === 'THD' ? 'THD needs a harmonic above the noise: in every reading of this run they were all below it.' : 'THD+N needs the tone heard at the inputs: no reading of this run heard it.';
+      if (t && t.signal === 'Tone') return (QA.settings().trend || {}).show === 'THD' ? 'THD needs a harmonic above the noise: in every sample of this run they were all below it.' : 'THD+N needs the tone heard at the inputs: no sample of this run heard it.';
       return 'THD and THD+N need a tone playing: this run only listened.';
     }
     if (page === 'imd' && v === 'Distortion against frequency') return 'Distortion vs frequency is worked out from a multitone run made by this version of the app: press Run.';

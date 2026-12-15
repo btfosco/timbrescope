@@ -831,7 +831,7 @@ def test_the_full_record_is_a_section_of_its_own_off_by_default(dac, monkeypatch
     assert on["pages"] > off["pages"]
     text_off, text_on = flat(got_off), flat(got_on)
     assert "is not in this report: it is in the run's CSV" in text_off and "is not in this report" not in text_on
-    assert "Applies to several readings:" in text_on and "Applies to several readings:" not in text_off
+    assert "Applies to several results:" in text_on and "Applies to several results:" not in text_off
     a, b = csv_rows(off), csv_rows(on)                                          # (the CSV holds everything, either way)
     assert len(a) == len(b) and [r[:1] for r in a] == [r[:1] for r in b] and any(r[:1] == ["readings at full precision"] for r in a)
     root = Path(__file__).resolve().parents[1]
@@ -999,7 +999,7 @@ def test_the_full_record_chosen_alone_gives_it_and_the_left_out_line_stands_only
     sections["record"] = True
     res, got, _ = made(monkeypatch, ctl, "pdf", [runs["thd"]], sections=sections)
     text = flat(got)
-    assert "Applies to several readings:" in text and "is not in this report" not in text
+    assert "Applies to several results:" in text and "is not in this report" not in text
     rid = amp.wait_job(amp.run("thd")["id"], 180)["runIds"][-1]
     _, got, _ = made(monkeypatch, amp, "pdf", [rid])
     assert "is not in this report" not in flat(got)               # (an analogue run: nothing left out, no such line)

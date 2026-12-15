@@ -829,7 +829,7 @@ def _gen(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     strongest = ([["The strongest line", " · ".join(lines) + (f", at {W.hz(res['fundamentalHz'], 6)}" if _ok(res.get("fundamentalHz")) else "")]]
                  if lines and res.get("notOneTone") else [])
     detail = {"level": [["Played", played], ["Read", "the RMS of what came back, everything in the band" + (", no tone in it" if res.get("toneless") else "")]]
-                       + strongest + [["At", ("the device's input: the analyzer's inputs less the external gain of " + _sg(eg, 1) + " dB") if eg else "the analyzer's inputs"]],
+                       + strongest + [["At", ("the DUT input: the analyzer's inputs less the DUT gain of " + _sg(eg, 1) + " dB") if eg else "the analyzer's inputs"]],
               "thd": [["Harmonics", _harmonics(res, got)], ["Weighting", "never weighted: the weighting shapes THD+N and SNR"]],
               "thdn": [["Band", _band(res)]],
               "snr": [["What", "the tone against the noise, harmonics left out"]],
@@ -1359,7 +1359,7 @@ HELP = {
     "gen:made": ("card_gen_dist", "THD+N's power by its parts: distortion, hum and noise."),
     "gen:oob": ("card_gen_level", "What lies above the audio band, as far as the rate shows."),
     "gen:truePeak": ("card_gen_level", "The wideband peak, between the samples."),
-    "gen:window": ("card_gen_level", "The window the readings were read through, and its costs."),
+    "gen:window": ("card_gen_level", "The window the results were read through, and its costs."),
     "gen:averages": ("card_gen_level", "How many averages the blocks amount to."),
 }
 
@@ -1403,7 +1403,7 @@ CARD_TOPICS = {
     "card_pop_energy": ("Energy into the load", "The pop's energy into the load the run named, over the time it lasts: what "
                         "a loudspeaker has to take. Without a load named it is not read."),
     "card_pop_quiet": ("The quiet round it", "The RMS of the quietest quarter second of the recording: what a pop has to stand "
-                       "out of. The analyzer's own resting level there is taken off every reading first."),
+                       "out of. The analyzer's own resting level there is taken off every result first."),
     "card_wf_reading": ("Wow and flutter", "The speed's swing as the standard chosen quotes it, weighted or not, read from the "
                         "test tone's frequency over the time it was there. The other statistics are given too, and wow (0.5 to "
                         "6 Hz) and flutter apart."),

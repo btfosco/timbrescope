@@ -590,7 +590,7 @@
     return sec.fold ? `<details class="rec-fold"${QA.foldAttrs('rec:' + page + ':' + sec.title)}><summary>${esc(sec.title)} <span class="muted num">(${(sec.rows || []).length} signals: description, level, range, points, digest)</span></summary>${table}</details>` : table;
   }).join('');
   // what is said of many readings, once, above them all (present.hoist_shared)
-  const sharedHtml = (page, p) => ((p.recordShared || []).length ? `<div class="rec-shared"><b>Applies to several readings</b><ul>${p.recordShared.map((x) => `<li>${esc(QA.present.named(page, P.plain(P.public(x.text))))} <span class="muted num">(${x.count} readings)</span></li>`).join('')}</ul></div>` : '');
+  const sharedHtml = (page, p) => ((p.recordShared || []).length ? `<div class="rec-shared"><b>Applies to several results</b><ul>${p.recordShared.map((x) => `<li>${esc(QA.present.named(page, P.plain(P.public(x.text))))} <span class="muted num">(${x.count} results)</span></li>`).join('')}</ul></div>` : '');
   const recordHtml = (page, p, tiles) => (p.source !== 'dac'
     ? `<div class="tiles all-tiles">${tiles.map((t) => tileWords(page, t.html)).join('')}</div>`
     : sectionsHtml(page, p.record, p.recordShared));
@@ -808,7 +808,7 @@
   };
   const everySweepHtml = (page, p) => `<div class="detail-sub">The figures</div>${scrollBox(everyFiguresHtml(page, p), 'All results', 'ev-fit')}`
     + (p.kind === 'tables' ? (p.tables || []).map((t) => `<div class="detail-sub">${esc(t.title)}</div>${rowsHtml(page, t)}`).join('') : `<div class="detail-sub">${esc(stepsTitle(p))}</div>${stepsHtml(page, p)}`)
-    + (p.source === 'dac' && (p.record || []).length ? `<div class="detail-sub">The other readings, procedure by procedure</div>${sharedHtml(page, p)}${scrollBox(sectionsHtml(page, p.record, p.recordShared), 'The other readings')}` : '');
+    + (p.source === 'dac' && (p.record || []).length ? `<div class="detail-sub">The other results, procedure by procedure</div>${sharedHtml(page, p)}${scrollBox(sectionsHtml(page, p.record, p.recordShared), 'The other results')}` : '');
   P.stepsOpen = (page) => { const o = ui('presentDetail', page); return !!(o && o.run === runOf(page) && o.fig === '#steps'); };
   const everyOpen = P.everyOpen = (page) => { const o = ui('presentDetail', page); return (o && o.run === runOf(page) && o.fig === '*') || (!o && !!(QA.S.ui.tilesAll || {})[page]); };
   const detailHtml = (page, p, tiles) => {
@@ -824,7 +824,7 @@
     if (everyOpen(page)) {
       // (a row of typed words, marked where made, is no result: not counted)
       const n = p.source === 'dac' ? (p.record || []).reduce((a, s) => a + (s.rows || []).filter((r, i) => !/^\s/.test(r[0]) && (s.typed || []).indexOf(i) < 0).length, 0) : tiles.length;
-      return `<section class="detail" aria-label="All results"><div class="card-head"><h2 class="hd"><b>All results of the run</b></h2><span class="muted" style="font-size: 12px">${n} ${p.source === 'dac' ? 'readings, procedure by procedure' : 'cards'}</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="*" aria-label="Close all results">×</button></div>${p.source === 'dac' ? sharedHtml(page, p) : ''}${scrollBox(recordHtml(page, p, tiles), 'All results')}</section>`;
+      return `<section class="detail" aria-label="All results"><div class="card-head"><h2 class="hd"><b>All results of the run</b></h2><span class="muted" style="font-size: 12px">${n} ${p.source === 'dac' ? 'results, procedure by procedure' : 'cards'}</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="*" aria-label="Close all results">×</button></div>${p.source === 'dac' ? sharedHtml(page, p) : ''}${scrollBox(recordHtml(page, p, tiles), 'All results')}</section>`;
     }
     if (!open || open.run !== runOf(page)) return '';
     const f = (p.figures || []).find((x) => x.id === open.fig);
@@ -974,7 +974,7 @@
       // its count by the window's words (the analyzer's share: its figures by how each stands), else its short reason
       const by = r.count && r.count.by ? Object.keys(r.count.by).sort((a, b) => r.count.by[b] - r.count.by[a]).map((w) => r.count.by[w] + ' ' + (COUNT_SAID[w] || w)).join(' · ') : '';
       const extra = r.label === 'confirmed' ? '' : [r.where ? r.where.trim() : '', by || (r.cell && String(r.labelWord || '').indexOf(r.cell) < 0 ? r.cell : '')].filter(Boolean).join(' · ');
-      const tip = by ? 'Of its readings, how many stand each way against the analyzer.' : r.tip;
+      const tip = by ? 'Of its results, how many stand each way against the analyzer.' : r.tip;
       const why = r.label === 'confirmed' ? '' : QA.present.named(page, r.whyWords || r.tip || '');
       // (a check named for the fault it looks for: what it found before its verdict, "none found · ✓ confirmed", dac.names.FAULT_NAMED)
       const found = r.finding ? `<span class="ck-found">${escNb(QA.present.named(page, r.finding))}</span> · ` : '';
@@ -1259,7 +1259,7 @@
     const laterNotes = later.length ? `<div class="notices" role="group" aria-label="Notices">${later.map((x) => noticeHtml(page, x)).join('')}</div>` : '';
     const ahead = !!parts && !p.summary && !stale;
     if (ahead) parts.head = notes + (parts.head || '');
-    return (stale ? '<div class="tiles-bar stale-note"><span>These readings are from the run before; the new ones ' + (QA.measuring(page) ? 'come when this measurement ends.' : 'are on their way.') + '</span></div>' : '')
+    return (stale ? '<div class="tiles-bar stale-note"><span>These results are from the run before; the new ones ' + (QA.measuring(page) ? 'come when this measurement ends.' : 'are on their way.') + '</span></div>' : '')
       + sum + (stale || p.summary || ahead ? '' : notes)
       // (what every card of the page is read against, where it is not each figure's own: said once, above them)
       + (p.pageNote ? `<div class="pc-page-note muted">${escNb(p.pageNote)}</div>` : '')
