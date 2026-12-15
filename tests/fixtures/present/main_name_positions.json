@@ -518,7 +518,6 @@
 "help topic pins: Pin by pin",
 "help topic plot_burst: Burst decay",
 "help topic plot_coherence: Coherence against frequency",
-"help topic plot_csd: The waterfall",
 "help topic plot_fr: Reading the response",
 "help topic plot_growing: A sweep while it runs",
 "help topic plot_imdsweep: IMD against level",
