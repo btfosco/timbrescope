@@ -130,7 +130,7 @@ def test_the_tag_says_whether_the_readings_on_show_use_the_change(app):
     again = window_js(tmp, body % json.dumps("as measured"), st, c.schema(), {})
     st["changes"]["thd"]["applied"] = [item("thd", "win", "Hann", inReadings=False)]
     measured = window_js(tmp, body % json.dumps("analysed again"), st, c.schema(), {})
-    tag = lambda col, k: re.search(r'data-chg="thd\.%s">.*?<span class="tag [a-z]+"(?: id="[^"]*")? tabindex="0" data-tip="([^"]*)" aria-description="[^"]*">([^<]*)</span>' % k, col).groups()  # noqa: E731
+    tag = lambda col, k: re.search(r'data-chg="thd\.%s">.*?<span class="tag [a-z]+"(?: id="[^"]*")? tabindex="0" data-tip="([^"]*)" aria-describedby="[^"]*">([^<]*)</span>' % k, col).groups()  # noqa: E731
     assert tag(again, "freq")[1] == "Next run" and tag(measured, "freq")[1] == "Next run"
     assert tag(again, "win") == ("Changed since this run: its readings already use it", "Applied")
     assert tag(measured, "win") == ("Not in this run’s readings yet: Recalculate applies it", "Not applied")
@@ -388,7 +388,7 @@ def test_a_dac_run_s_row_folded_as_not_used_stands_once_in_the_card(app):
     st["settings"]["path"]["mode"] = "Unbalanced"
     st["changes"]["thd"] = {"run": [item("path", "mode", "Balanced")], "applied": []}
     col = window_js(tmp, "return QA.panels('thd');", st, c.schema(), {})
-    fold = col.split('<details class="panel-unused">', 1)[1]                # (to the column's end: its panels hold folds of their own)
+    fold = re.split(r'<details class="panel-unused"[^>]*>', col, maxsplit=1)[1]                # (to the column's end: its panels hold folds of their own)
     assert 'data-set="path.mode"' in fold
     assert "row chg" not in fold
     assert "was-undo" not in fold
@@ -492,7 +492,7 @@ def test_a_change_under_a_row_s_own_fold_is_counted_there_and_one_folded_as_not_
     st["changes"]["dac"] = {"run": [item("dac", "level", -1.0)], "applied": []}
     col = window_js(tmp, "return QA.panels('dac');", st, c.schema(), {})
     assert "On its row: Generator level (folded)." in text(top(col))
-    summary = col.split('<details class="row-unused"><summary>', 1)[1].split("</summary>")[0]
+    summary = re.split(r'<details class="row-unused"[^>]*><summary>', col, maxsplit=1)[1].split("</summary>")[0]
     assert summary.startswith("Not read by the check") and ">1 for next run</span>" in summary
     # an analogue run's weighting changed, the source then switched to test files: its panel folds as not used by a
     # DAC run; the row stands in the card under that fold's name, never "No control showing now"

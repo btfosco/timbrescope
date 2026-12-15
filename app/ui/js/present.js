@@ -461,8 +461,9 @@
     // its own after it, never inside it; the last word and the (i) held on one line by a span of their own)
     const tip = f.hover ? ` tabindex="0" data-tip="${esc(f.hover)}" aria-describedby="${QA.tipId(f.hover)}"` : '';
     const name = words.length
-      // (the name the keyboard reaches holds the whole name, its last word too; a word joiner keeps the (i) on its line)
-      ? (f.hover ? `<span class="pc-namebox"><span class="pc-name"${tip}>${QA.keepUnits(esc(words.join(' ')))} <span class="nw pc-name-end">${QA.keepUnits(esc(last))}</span></span>${info ? '\u2060' + info : ''}</span>`
+      // (the name the keyboard reaches says the whole name: its last word, drawn with the (i) on one line beside it, kept
+      // in it for a reader and hidden from a reader where it is drawn)
+      ? (f.hover ? `<span class="pc-namebox"><span class="pc-name"${tip}>${QA.keepUnits(esc(words.join(' ')))}<span class="sr"> ${esc(last)}</span></span> <span class="nw"><span class="pc-name-end" aria-hidden="true">${QA.keepUnits(esc(last))}</span>${info}</span></span>`
         : `<span class="pc-namebox"><span class="pc-name">${QA.keepUnits(esc(words.join(' ')))}</span> <span class="nw"><span class="pc-name-end">${QA.keepUnits(esc(last))}</span>${info}</span></span>`)
       : `<span class="pc-namebox"><span class="nw"><span class="pc-name"${tip}>${QA.keepUnits(esc(last))}</span>${info}</span></span>`;
     return `<div class="pc${on ? ' on' : ''}${off ? ' off' : ''}${bad ? ' bad' : ''}" data-fig="${esc(f.id)}" data-tile="${esc(f.tile || '')}" role="group" aria-label="${esc(f.name + (sn ? ', ' + sn : ''))}"><div class="tile-head">${name}${sn ? `<span class="pc-stim">· ${esc(sn)}</span>` : ''}<span class="grow"></span>${gradeChip(p, f, r)}</div>`
@@ -1341,10 +1342,8 @@
     const all = p.views || [], more = all.filter((v) => v.more), main = all.filter((v) => !v.more);
     const open = more.length && (!!ui('presentViewsMore', page) || more.some((v) => v.id === on));
     const fold = more.length ? `<button type="button" data-act="present-views-more" aria-expanded="${!!open}" title="${open ? 'Fold the other views' : more.length + ' more views of this run'}">More ${open ? '▾' : '▸'}</button>` : '';
-    if (open) clockFirst = more;
-    let clockFirst = [];
     const clock0 = main.filter((v) => v.id === 'clock'), rest = main.filter((v) => v.id !== 'clock');
-    const clock = clockFirst.concat(clock0), n = rest.length + clock0.length + (more.length ? 1 : 0) + (open ? more.length : 0);
+    const clock = (open ? more : []).concat(clock0), n = rest.length + clock0.length + (more.length ? 1 : 0) + (open ? more.length : 0);
     // (one row that scrolls where they are few; where many, they wrap to a second line in sight)
     // (the tabs in rows of tabs of their own, "More" between them a plain button: two rows where it stands, one otherwise)
     if (!fold) return `<div class="seg${n > 6 ? '' : ' seg-row'}" role="tablist" aria-label="Graph">${rest.map(btn).join('')}${clock.map(btn).join('')}</div>`;

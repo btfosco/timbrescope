@@ -580,9 +580,9 @@ def test_a_dac_run_folds_the_panels_it_does_not_read_under_one_line(tmp_path):
     distortion plays from the DAC page's settings): kept, folded under one line that says so. Its Analysis and Display
     stay open: its spectrum for display takes their FFT size, window and markers."""
     dac = _drawn(tmp_path, _got(load("dac_thd")), " return QA.panels('thd');")
-    m = re.search(r'<details class="panel-unused"><summary>Not used by a DAC run: ([^<]*)</summary>', dac)
+    m = re.search(r'<details class="panel-unused"[^>]*><summary>Not used by a DAC run: ([^<]*)</summary>', dac)
     assert m and m.group(1) == "Generator, Analyzer input, Bandwidth &amp; weighting, LTspice", m and m.group(1)
-    head = dac.split('<details class="panel-unused">')[0]
+    head = re.split(r'<details class="panel-unused"[^>]*>', dac)[0]
     assert ">Analysis</b>" in head and ">Display</b>" in head
     assert "panel-unused" not in _drawn(tmp_path, _got(load("analogue_thd")), " return QA.panels('thd');")
 

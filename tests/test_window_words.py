@@ -80,7 +80,8 @@ COLLECT = r"""
     });
     document.querySelectorAll('.table-head > *').forEach(function (c) {
       if (!c.textContent.trim()) return;
-      got.push({ kind: 'column', text: (function () { var k = c.cloneNode(true); k.querySelectorAll('.sort-mark').forEach(function (x) { x.remove(); }); return k.textContent.trim(); })(), info: !!c.querySelector('.info'), title: hov(c) });
+      // (a sortable column's hover line is its sort button's, the button standing in the header cell)
+      got.push({ kind: 'column', text: (function () { var k = c.cloneNode(true); k.querySelectorAll('.sort-mark').forEach(function (x) { x.remove(); }); return k.textContent.trim(); })(), info: !!c.querySelector('.info'), title: hov(c) || (c.querySelector('button[data-tip], button[title]') ? hov(c.querySelector('button[data-tip], button[title]')) : '') });
     });
     return got;
   };
