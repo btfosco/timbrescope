@@ -4794,7 +4794,6 @@
    "of": [
     "analyzer.relock",
     "thd.scopeMs",
-    "fr.burstPeriods",
     "gen.down",
     "gen.scopeMs"
    ],
@@ -7501,7 +7500,6 @@
    "of": [
     "thd.scopeMs",
     "fr.fade",
-    "fr.burstPeriods",
     "tvf.pts",
     "tvl.stopAt",
     "imd.stopAt",
@@ -8304,23 +8302,6 @@
    "value": "Absolute"
   },
   {
-   "name": "Burst decay length",
-   "kind": "setting",
-   "hint": "How many periods of each burst the decay view shows.",
-   "basis": "the owner, 13 December 2026",
-   "was": [
-    "Burst decay shows"
-   ],
-   "status": "decided",
-   "built": true,
-   "keys": [
-    "fr.burstPeriods"
-   ],
-   "ids": [
-    "n-038"
-   ]
-  },
-  {
    "name": "40",
    "kind": "choice",
    "status": "not yet decided",
@@ -8330,7 +8311,6 @@
    "was": [],
    "where": [],
    "of": [
-    "fr.burstPeriods",
     "gen.down"
    ],
    "value": 40
@@ -8507,20 +8487,6 @@
    "labelOnlyWas": [
     "Impulse"
    ]
-  },
-  {
-   "name": "Burst decay",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [
-    "fr.view"
-   ],
-   "value": "Burst decay"
   },
   {
    "name": "Harmonics",
@@ -23606,6 +23572,14 @@
   {
    "text": "Waterfall slices",
    "reason": "a view taken out of the program in 0.32.0 (the owner, 15 December 2026: not a tool for acoustics), and the settings that shaped it"
+  },
+  {
+   "text": "Burst decay",
+   "reason": "a view taken out of the program in 0.32.0 with the Waterfall (the same picture counted in cycles), and its setting"
+  },
+  {
+   "text": "Burst decay length",
+   "reason": "a view taken out of the program in 0.32.0 with the Waterfall (the same picture counted in cycles), and its setting"
   }
  ],
  "qualifiers": [

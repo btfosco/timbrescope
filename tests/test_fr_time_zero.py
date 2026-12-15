@@ -1,4 +1,4 @@
-"""The log sweep's time views (impulse, step, burst decay, the harmonics' windows) and the impulse gate are
+"""The log sweep's time views (impulse, step, the harmonics' windows) and the impulse gate are
 counted from where the response arrives, the delay found, not from the analyzer's own delay; with the right input as
 the reference, L's time views are of L over R, as its readings are."""
 import numpy as np
@@ -60,7 +60,7 @@ def column(d, hz):
 
 def test_a_flat_device_2_ms_late_rises_at_the_views_floor_and_dies_away_at_once():
     """Before, the step was read 1-3 ms after the analyzer's zero, so the tile said 'no settled step', the impulse view
-    was empty and the burst decay rose instead of falling."""
+    was empty."""
     _, r = measure(Filter(None, 0.002))
     ch, ir = r["channels"]["L"], r["graph"]["ir"]["L"]
     assert ch["stepRiseUs"] is not None and abs(ch["stepRiseUs"] / r["stepRiseFloorUs"] - 1) < 0.02
@@ -69,19 +69,6 @@ def test_a_flat_device_2_ms_late_rises_at_the_views_floor_and_dies_away_at_once(
     t = ir["t0Ms"] + np.arange(len(h)) * ir["dtMs"]
     assert abs(t[int(np.argmax(np.abs(h)))]) <= 0.05
     assert abs(ch["irDeviceMs"] - 2.0) < 0.05 and ch["irZeroMs"] > ch["irDeviceMs"]
-    burst = r["graph"]["burst"]["L"]
-    j = burst["periods"].index(10.0)
-    assert burst["db"][j][column(burst, 5000.0)] < -60
-
-
-def test_a_flat_device_1_ms_late_decays_from_the_burst_onward():
-    """Before: -154, -93, -42, -11, 0, -11 dB at 0, 2.5, 5, 7.5, 10, 12.5 periods at 9.9 kHz."""
-    _, r = measure(Filter(None, 0.001))
-    burst = r["graph"]["burst"]["L"]
-    col = [row[column(burst, 9900.0)] for row in burst["db"]]
-    assert abs(col[0]) < 0.1
-    up = [v for v in col if v > -100]                   # down to the noise
-    assert len(up) >= 4 and all(b < a for a, b in zip(up, up[1:]))
 
 
 def test_the_gate_opens_where_the_response_arrives():
@@ -129,14 +116,12 @@ def test_the_harmonics_windows_follow_a_late_device():
 
 def time_views_settle(r, c):
     """Channel c's time views read as a flat device's: its rise at the views' floor, its impulse peaking at 0, its
-    burst decay gone at once."""
+    nothing after."""
     ch, ir = r["channels"][c], r["graph"]["ir"][c]
     assert ch["stepRiseUs"] is not None and abs(ch["stepRiseUs"] / r["stepRiseFloorUs"] - 1) < 0.06, ch["stepRiseUs"]
     h = np.asarray(ir["h"], dtype=float)
     t = ir["t0Ms"] + np.arange(len(h)) * ir["dtMs"]
     assert abs(t[int(np.argmax(np.abs(h)))]) <= 0.05
-    burst = r["graph"]["burst"][c]
-    assert burst["db"][burst["periods"].index(10.0)][column(burst, 5000.0)] < -60
 
 
 def test_a_channel_later_than_the_other_has_its_own_time_zero():

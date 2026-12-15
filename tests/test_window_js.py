@@ -2837,26 +2837,21 @@ def test_the_time_views_words_name_each_traces_own_time_zero(app):
         hint = words(view)["hint"]
         assert hint.startswith("from the log sweep · time 0 where each response arrives (L over R 2.00 ms after the signal reaches IN R)"), hint
         assert "L: L over R" in hint and "analyzer’s own delay" not in hint, hint
-    bd = words("Burst decay")
-    assert "L over R" in bd["hint"] and "IN R" not in bd["chip"], bd
     C["L"]["irDeviceMs"] = None                                        # L over R's own delay not found: from IN R, said
     hint = words("Impulse")["hint"]
     assert "L over R: time 0 where the signal reaches IN R" in hint and "each response" not in hint, hint
-    assert "counted from where the signal reaches IN R" in words("Burst decay")["chip"]
     # against the generator, L 2 ms after R: each from its own arrival, the difference said
     res["reference"] = "Generator"
     C["L"]["irDeviceMs"], C["L"]["irZeroMs"] = 2.0, C["R"]["irZeroMs"] + 2.0
     hint = words("Step")["hint"]
     assert hint.startswith("from the log sweep · time 0 where each response arrives (L 2.00 ms after the analyzer’s own delay)"), hint
     assert "L’s arrives 2.00 ms after R’s" in hint and "IN R" not in hint, hint
-    assert "IN R" not in words("Burst decay")["chip"]
     # a run kept before the zeros were per channel: one zero, the earlier input's, said so
     for ch in C.values():
         ch.pop("irZeroMs"), ch.pop("irDeviceMs")
     res["irZeroMs"], res["irDeviceMs"] = 0.965, 0.0
     hint = words("Impulse")["hint"]
     assert hint == "from the log sweep · time 0 where the earlier input’s response arrives", hint
-    assert "the impulse response’s time 0" in words("Burst decay")["chip"]
 
 
 def test_a_stepped_response_whose_tones_clipped_says_so_in_the_chip(app):

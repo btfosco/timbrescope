@@ -373,7 +373,7 @@ A few names need the program to work a little differently, and it does:
 | Sweeps to average | Sweep averages | `fr.sweeps` |
 | Correction curve on | Correction channels | `fr.corrOn` |
 | Gain | Gain normalisation | `fr.norm` |
-| Burst decay shows | Burst decay length | `fr.burstPeriods` |
+| Burst decay shows | Burst decay length (taken out in 0.32.0) | `fr.burstPeriods` |
 | Slice window | Waterfall window length (taken out in 0.32.0) | `fr.csdWin` |
 | Slices | Waterfall slices (taken out in 0.32.0) | `fr.csdSlices` |
 | Quasi-peak read as | Quasi-peak statistic | `noise.qpRead` |

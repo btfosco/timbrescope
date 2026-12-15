@@ -378,8 +378,8 @@ SG_ROWS = 120                      # a block's spectrogram: at most this many fr
 # A log sweep's spectrogram (Frequency response): at most this many frames, an eighth of a frame apart or further. The
 # sweep crosses the picture as a line and its harmonics as lines above it: at 1280 wide the plot is some 650 pixels
 # across, so 320 frames give each two and the lines stay lines; the result kept with each run grows by 320 x 256 bytes
-# a channel, some 220 kB as base64 for both (a default sweep's result held about 220 kB before 0.32.0: its burst
-# decay, impulse and harmonics views and the waterfall it then had, together). More frames would only repeat pixels and double what a run keeps.
+# a channel, some 220 kB as base64 for both (a default sweep's result held about 220 kB before 0.32.0: its impulse
+# and harmonics views and the waterfall and burst decay it then had, together). More frames would only repeat pixels and double what a run keeps.
 SWEEP_SG_ROWS = 320
 
 
@@ -5648,37 +5648,6 @@ def gate_length_needed(fs: int, f1: float, f2: float) -> int:
     return 0
 
 
-BURST_SLICES, BURST_COLS, BURST_SECONDS = 24, 140, 1 / 3
-
-
-def burst_decay(h: np.ndarray, fs: int, periods: int = 20) -> dict:
-    """Burst decay from an impulse response (time 0 at index 0): {periods, f, db}. Each frequency is read through a
-    Gaussian third-octave band (as if a short burst of that tone had been played), and the envelope of what comes out
-    is sampled every periods / BURST_SLICES cycles of that frequency, in dB against the largest value at time 0 (the
-    first slice is the response itself, third-octave smoothed). A
-    resonance of a given Q rings for the same number of cycles at any frequency, so they show on equal terms. The
-    lowest frequency is the one whose last period ends BURST_SECONDS in."""
-    n = 1 << int(math.ceil(math.log2(max(1024, 2 * BURST_SECONDS * fs))))
-    pre = min(n // 8, len(h) // 4)
-    x = np.zeros(n)
-    m = min(n - pre, len(h) - pre)
-    x[:m] = h[:m]
-    x[n - pre:] = h[len(h) - pre:]                 # what comes before time 0 (a band-limited click's ringing)
-    H = np.fft.fft(x)
-    f = np.fft.fftfreq(n, 1 / fs)
-    fcol = np.geomspace(periods / BURST_SECONDS, 0.4 * fs, BURST_COLS)
-    k = (2 ** (1 / 6) - 2 ** (-1 / 6)) / 2.355    # a third-octave band's width as a Gaussian's sigma, per hertz of centre
-    env = np.empty((BURST_SLICES, BURST_COLS))
-    for i, fc in enumerate(fcol):
-        band = np.exp(-0.5 * ((f - fc) / (k * fc)) ** 2)
-        z = np.fft.ifft(H * band) * (n / band.sum())       # analytic (positive frequencies only); a flat device reads 1
-        at = np.round(np.arange(BURST_SLICES) * periods / BURST_SLICES / fc * fs).astype(int)
-        env[:, i] = np.abs(z[np.minimum(at, n - pre - 1)])
-    ref = float(env[0].max()) or 1.0
-    return {"periods": [num(j * periods / BURST_SLICES, 3) for j in range(BURST_SLICES)], "f": [num(v, 2) for v in fcol],
-            "db": [[num(20 * math.log10(max(v / ref, 1e-12)), 2) for v in row] for row in env]}
-
-
 def ir_views(h: np.ndarray, fs: int) -> Tuple[dict, dict]:
     """From an impulse response (time 0 at index 0): (the impulse and step responses around time 0, their readings).
     The impulse is scaled to its peak, the step to its settled value (its median from 1 to 3 ms: the sweep's low end
@@ -5993,8 +5962,8 @@ def corners(f, gain, against: str = "Passband median", ref_hz: float = 1000.0) -
 
 
 def _analyse_fr_ir(raw: Raw, played: str, g: Optional[dict] = None, zero_frames=None,
-                   against_R: bool = False, ref_lag: Optional[float] = None) -> Tuple[dict, dict, dict]:
-    """The log sweep's impulse response, step response and burst decay, per channel that played, time 0 at
+                   against_R: bool = False, ref_lag: Optional[float] = None) -> Tuple[dict, dict]:
+    """The log sweep's impulse and step responses, per channel that played, time 0 at
     `zero_frames` (where the response arrives: the delay found, so a late device, anything digital or a loudspeaker's
     distance, isn't drawn outside the views and read as never settling; the analyzer's own delay where none is given):
     one number for both channels, or {channel: frames}, each channel's own.
@@ -6011,7 +5980,7 @@ def _analyse_fr_ir(raw: Raw, played: str, g: Optional[dict] = None, zero_frames=
     sweep = (meta["f1"], meta["f2"], len(stim) - 2 * SWEEP_MARGIN)
     own = loop_delay(raw) or 0.0
     zeros = zero_frames if isinstance(zero_frames, dict) else {"L": zero_frames, "R": zero_frames}
-    ir, reads, burst = {}, {}, {}
+    ir, reads = {}, {}
     for c in "LR":
         if c not in played:
             continue
@@ -6031,11 +6000,9 @@ def _analyse_fr_ir(raw: Raw, played: str, g: Optional[dict] = None, zero_frames=
             else:
                 against = (lambda f, HR=HR: HR)
         h = M.impulse_response(stim, y, fs, zero, sweep, gauss_f3=ir_edge_hz(fs, meta["f2"]), against=against)
-        full = M.impulse_response(stim, y, fs, zero, sweep, against=against)
         ir[c], reads[c] = ir_views(h, fs)
-        burst[c] = burst_decay(full, fs, int(g.get("burstPeriods", 20)))
         reads[c]["_ungated"] = M.impulse_response(stim, y, fs, zero, None, taper=0.0)
-    return ir, reads, burst
+    return ir, reads
 
 
 def _cal_checks(cal: dict, meta: dict, fs: int, f_run=None) -> List[dict]:
@@ -6513,14 +6480,14 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         ir_zero = {c: own + (round(found[c] - own) if c in found else 0) for c in "LR" if c in shown}
         ref_lag = (round(found["L"] - found["R"]) if rel_ref and "L" in found and "R" in found else None)
         # (its own name: `reads`, the inputs read, is what the unheard check below goes over)
-        ir, ir_reads, burst = _analyse_fr_ir(raw, shown, g, ir_zero, against_R=rel_ref, ref_lag=ref_lag)
+        ir, ir_reads = _analyse_fr_ir(raw, shown, g, ir_zero, against_R=rel_ref, ref_lag=ref_lag)
         for c in ir_zero:
             if rel_ref and c == "L":
                 # L over R: no time after the generator; how far after the signal reaches IN R the device answers
                 chans[c].update(irZeroMs=None, irDeviceMs=num(ref_lag / fs * 1000, 4) if ref_lag is not None else None)
             else:
                 chans[c].update(irZeroMs=num(ir_zero[c] / fs * 1000, 5), irDeviceMs=num((ir_zero[c] - own) / fs * 1000, 4))
-        graph["ir"], graph["burst"] = ir, burst
+        graph["ir"] = ir
         # the sweep's spectrogram, from its recording: the sweep a rising line, each harmonic a line above it
         graph["spectrogram"] = sweep_spectrogram(raw, int(g.get("sgFrame", 2048)))
         harm = {}

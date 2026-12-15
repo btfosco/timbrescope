@@ -558,40 +558,6 @@
     return M;
   }
 
-  // Burst decay: for each frequency, the envelope of a third-octave burst of it after it stops, every few periods,
-  // each slice drawn lower than the last, so a frequency that rings stands out as a ridge.
-  function burstModel(res) {
-    const g = res.graph.burst || {};
-    const c = chOn('L') && g.L ? 'L' : g.R ? 'R' : g.L ? 'L' : null;
-    if (!c) return null;
-    const d = g[c], k = d.db.length, drop = 60 / k;               // dB lower per slice: 2.5 with 24 of them
-    const times = d.periods, unit = ' periods';
-    const vals = [];
-    d.db.forEach((row, j) => row.forEach((v) => { if (ok(v)) vals.push(v - j * drop); }));
-    const top = 5, bot = Math.max(-100, Math.min.apply(null, vals));
-    const M = { kind: 'burst', x: logAxis(d.f[0], d.f[d.f.length - 1]), y: linAxis(Math.floor(bot / 10) * 10, top, 10, sgFmt), xUnit: 'Hz', yUnit: 'dB', series: [], markers: [] };
-    for (let j = k - 1; j >= 0; j--) {
-      const fade = 0.25 + 0.75 * (1 - j / k);
-      M.series.push({ type: 'line', pts: d.f.map((f, i) => [f, ok(d.db[j][i]) ? d.db[j][i] - j * drop : null]), color: chColor(c), width: j === 0 ? 1.8 : 1, alpha: fade });
-    }
-    M.cursor = (t) => {
-      const fx = M.x.inv(t);
-      let i = 0;
-      d.f.forEach((f, q) => { if (Math.abs(Math.log(f / fx)) < Math.abs(Math.log(d.f[i] / fx))) i = q; });
-      const parts = [{ t: QA.hz(d.f[i]), head: true }];
-      [0, Math.floor(k / 4), Math.floor(k / 2), k - 1].forEach((j) => parts.push({ t: m(times[j], 1) + unit + ': ' + m(d.db[j][i], 1) + ' dB', color: chColor(c) }));
-      return { x: d.f[i], parts };
-    };
-    M.title = 'Burst decay';
-    M.hint = 'dB against the first slice · each later slice ' + m(drop, drop % 1 ? 2 : 1) + ' dB lower · ' + (c === 'L' ? (res.reference === 'Right input' ? 'L over R' : 'left channel') : 'right channel');
-    // each trace counts from where its own response arrives; L over R from where the signal reaches IN R where the
-    // device's own delay wasn't found; a run kept before the zeros were per channel from the impulse response's time 0
-    const Cc = (res.channels || {})[c] || {}, kept = Cc.irDeviceMs === undefined;
-    const overR = c === 'L' && res.reference === 'Right input' && (kept || Cc.irDeviceMs === null);
-    M.chip = k + ' slices, 0 to ' + m(times[k - 1], 1) + ' periods of each frequency after a third-octave burst of it' + (overR ? ', counted from where the signal reaches IN R' : kept ? ', counted from the impulse response’s time 0' : '') + ' · a ridge still up after ten periods is a sharp resonance';
-    return M;
-  }
-
   // Harmonics against frequency, from the log sweep: per visible channel THD solid, H2 dashed, H3 dotted, H4 and H5
   // faint; the floor grey.
   function sweepHarmModel(res) {
@@ -2254,7 +2220,6 @@
     if (page === 'fr' && res.nothingRead && FR_FREQ_VIEWS.indexOf(S.view) >= 0) return null;
     if (page === 'fr' && (S.view === 'Impulse' || S.view === 'Step')) return res.graph.ir ? irModel(res, S) : null;
     if (page === 'fr' && S.view === 'Spectrogram') return res.graph.spectrogram ? spectroModel(res, S, page) : null;
-    if (page === 'fr' && S.view === 'Burst decay') return res.graph.burst ? burstModel(res) : null;
     if (page === 'fr' && S.view === 'Harmonics') return res.graph.harm ? sweepHarmModel(res) : null;
     if (page === 'fr' && S.view === 'Coherence' && !['L', 'R'].some((c) => res.graph[c] && res.graph[c].coh)) return null;
     if (page === 'fr' && (S.view === 'Nyquist' || S.view === 'Nichols')) return (res.graph.loop || res.graph.plane) ? loopPlaneModel(res, S) : null;
@@ -2708,7 +2673,7 @@
     else if (gres) { const on = dacViewOf(page, gres, S); views = dacViews(gres).length ? `<div class="seg" role="tablist" aria-label="Graph">${dacViews(gres).map((k) => `<button type="button" data-act="dac-view" data-v="${esc(k)}" id="view-${esc(String(k).replace(/[^A-Za-z0-9]+/g, '-'))}" class="${on === k ? 'on' : ''}" role="tab" aria-selected="${on === k}" aria-controls="plotBox">${esc(gres.graph.views[k].title || k)}</button>`).join('')}</div>` : ''; }
     else if (QA.isThd(page)) views = seg('view', ['Spectrum', 'Bands', 'Waveform', 'Residual', 'X–Y', 'Transfer', 'Envelope', 'Spectrogram'].concat(page === 'gen' && (res ? !!res.recovery : QA.settings().gen.signal === 'Burst' && QA.settings().gen.down !== 'Silent') ? ['Recovery'] : []));
     else if (page === 'noise') views = seg('view', ['Spectrum', 'Bands', 'Waveform', 'Hum', 'Spectrogram', 'Envelope']);
-    else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Bode', 'Group delay', 'Phase delay', 'Impulse', 'Step', 'Burst decay', 'Harmonics', 'Spectrogram', 'Nyquist', 'Nichols'].concat(frCoh(res, S) ? ['Coherence'] : []));
+    else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Bode', 'Group delay', 'Phase delay', 'Impulse', 'Step', 'Harmonics', 'Spectrogram', 'Nyquist', 'Nichols'].concat(frCoh(res, S) ? ['Coherence'] : []));
     else if (page === 'zout') {
       // (an input's impedance, on show or to come: no damping factor, nothing into a loudspeaker)
       const zr = QA.resultsOn('zout') && QA.resultsOn('zout').results, input = zr ? zr.side === 'input' : QA.settings().zout.side === 'Input';
@@ -2819,7 +2784,7 @@
       const shown = QA.S.results.fr, again = shown && (shown.analysis === 'analysed again' || !shown.runId);
       return again ? 'This run’s recording holds no inputs to work a spectrogram from.' : 'This run was made by an earlier version of the app, which worked out no spectrogram: Recalculate works it out from the run’s recording.';
     }
-    if (page === 'fr' && ['Impulse', 'Step', 'Burst decay', 'Harmonics', 'Spectrogram'].indexOf(v) >= 0) return QA.termChoice('fr', 'view', v) + ' needs the log sweep: choose Log sweep under Generator and press Run.';
+    if (page === 'fr' && ['Impulse', 'Step', 'Harmonics', 'Spectrogram'].indexOf(v) >= 0) return QA.termChoice('fr', 'view', v) + ' needs the log sweep: choose Log sweep under Generator and press Run.';
     if (page === 'trend') {
       // a tone played, yet no reading had what this view draws (THD with every harmonic below the noise, on a quiet
       // device): say that, not that it only listened

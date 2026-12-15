@@ -1,5 +1,6 @@
 """Views taken out of Frequency response in 0.32.0, the owner's decision of 15 December 2026 ("This isn't an acoustics
-tool"): the Waterfall (CSD), with its three settings. Nothing stored is rewritten: a project, preset, setup or sequence
+tool"): the Waterfall (CSD), with its three settings, and Burst decay (the same picture counted in cycles) with its
+one. Nothing stored is rewritten: a project, preset, setup or sequence
 an earlier version kept that names them opens without an error and does not read them (the view reads as the
 default); a program that sends one is refused as for any value or key the program doesn't have; a run kept with the
 graph keeps it in its record, unread."""
@@ -11,9 +12,9 @@ from app import settings as ST
 from app.controller import ApiError, Controller
 from app.store import Store
 
-GONE_VIEWS = ("Waterfall",)
-GONE_KEYS = ("csdSpan", "csdWin", "csdSlices")
-OLD_FR = {"view": "Waterfall", "csdSpan": 5, "csdWin": 16, "csdSlices": 48}
+GONE_VIEWS = ("Waterfall", "Burst decay")
+GONE_KEYS = ("csdSpan", "csdWin", "csdSlices", "burstPeriods")
+OLD_FR = {"view": "Waterfall", "csdSpan": 5, "csdWin": 16, "csdSlices": 48, "burstPeriods": 40}
 
 
 @pytest.fixture
@@ -30,13 +31,14 @@ def test_the_schema_has_neither_the_view_nor_its_settings_and_a_program_sending_
     assert not set(GONE_VIEWS) & set(fr["view"].choices) and not set(GONE_KEYS) & set(fr)
     assert all(ST.retired_choice("fr", "view", v) for v in GONE_VIEWS)
     ctl.new_project("Kept", {"dut": "none"})
-    for patch in ({"fr": {"view": "Waterfall"}}, {"fr": {"csdSpan": 5}}):
+    for patch in ({"fr": {"view": "Waterfall"}}, {"fr": {"view": "Burst decay"}}, {"fr": {"csdSpan": 5}}, {"fr": {"burstPeriods": 20}}):
         with pytest.raises(ApiError) as e:
             ctl.patch_settings(patch)
         assert e.value.status == 400 and e.value.code == "invalid_setting", patch
     assert ctl.settings["fr"]["view"] == "Gain"
     from app import plots
-    assert "waterfall" not in plots.VIEWS["fr"] and plots.default_view("fr", {"fr": {"view": "Waterfall"}}) == "gain"
+    assert not {"waterfall", "burst"} & set(plots.VIEWS["fr"])
+    assert plots.default_view("fr", {"fr": {"view": "Waterfall"}}) == plots.default_view("fr", {"fr": {"view": "Burst decay"}}) == "gain"
 
 
 def test_a_project_kept_by_an_earlier_version_naming_them_opens_on_the_default_view(ctl, tmp_path):
@@ -82,10 +84,11 @@ def test_a_run_kept_with_the_waterfall_reads_as_it_did_in_every_other_view(ctl):
     ctl.wait_job(ctl.run("fr")["id"], 120)
     got = ctl.results("fr")
     rid, res = got["runId"], got["results"]
-    assert "csd" not in res["graph"]
+    assert "csd" not in res["graph"] and "burst" not in res["graph"]
     f = ctl.session.path / "runs" / f"{rid}.json"
     rec = json.loads(f.read_text(encoding="utf-8"))
     rec["results"]["graph"]["csd"] = {"L": {"times": [0.0, 1.0], "f": [100.0, 1000.0], "db": [[0.0, 0.0], [-40.0, -40.0]], "windowMs": 8.0}}
+    rec["results"]["graph"]["burst"] = {"L": {"periods": [0.0, 10.0], "f": [100.0, 1000.0], "db": [[0.0, 0.0], [-40.0, -40.0]]}}
     rec["settings"]["fr"].update(OLD_FR)
     rec["appVersion"] = "0.31.0"
     f.write_text(json.dumps(rec), encoding="utf-8")
@@ -93,7 +96,7 @@ def test_a_run_kept_with_the_waterfall_reads_as_it_did_in_every_other_view(ctl):
     shown = ctl.results("fr")
     assert shown["results"]["summary"] == res["summary"] and shown["results"]["graph"]["csd"]
     csv = ctl.run_csv(rid, analysis="measured")
-    assert "waterfall" not in csv.lower()
+    assert "waterfall" not in csv.lower() and "burst decay" not in csv.lower()
     from app import plots
     png = plots.render_png("fr", shown["results"], dict(ctl.settings, fr=dict(ctl.settings["fr"], view="Waterfall")))
     assert png[:4] == b"\x89PNG"                      # drawn in the default view, not refused

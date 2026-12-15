@@ -66,7 +66,7 @@ def sg_cmap(name: str):
     return ListedColormap([tuple(v / 255.0 for v in sg_rgb(i / 255.0, name)) for i in range(256)], name="sg-" + name)
 
 
-FR_VIEWS = {"Gain": "gain", "Phase": "phase", "Bode": "bode", "Group delay": "gd", "Phase delay": "pd", "Impulse": "impulse", "Step": "step", "Burst decay": "burst",
+FR_VIEWS = {"Gain": "gain", "Phase": "phase", "Bode": "bode", "Group delay": "gd", "Phase delay": "pd", "Impulse": "impulse", "Step": "step",
             "Harmonics": "harmonics", "Nyquist": "nyquist", "Nichols": "nichols", "Coherence": "coherence", "Spectrogram": "spectrogram"}
 VIEWS = {"thd": ("spectrum", "bands", "waveform", "residual", "xy", "transfer", "envelope", "spectrogram"), "gen": ("spectrum", "bands", "waveform", "residual", "xy", "transfer", "envelope", "spectrogram", "recovery"), "noise": ("spectrum", "bands", "waveform", "hum", "spectrogram", "envelope"), "fr": tuple(FR_VIEWS.values()),
          "tvf": ("thdn", "level", "gain", "phase", "snr", "harmonics", "evenodd", "thdnorm", "hnorm"),
@@ -747,7 +747,7 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         if lp:
             ax.axhline(0, color=t["fail"], linewidth=0.8, linestyle="dashed")
         title += " · Bode" + (", loop gain" if lp else "")
-    elif m == "fr" and view in ("impulse", "step", "burst", "harmonics", "nyquist", "nichols", "coherence") or (
+    elif m == "fr" and view in ("impulse", "step", "harmonics", "nyquist", "nichols", "coherence") or (
             m == "fr" and view in ("gain", "phase") and results.get("loop") and g.get("loop")):
         title += _draw_fr_more(ax, t, results, g, view)
     elif m == "fr":
@@ -1472,20 +1472,6 @@ def _draw_fr_more(ax, t, results: dict, g: dict, view: str) -> str:
         ax.set_ylim(0, 1.05)
         ax.set_ylabel("coherence, γ²")
         return " · coherence: how much of the output the noise explains"
-    if view == "burst":
-        bd = g.get("burst") or {}
-        c = "L" if bd.get("L") else "R" if bd.get("R") else None
-        if not c:
-            return missing("Needs the log sweep: the stepped method has no burst decay")
-        d = bd[c]
-        k = len(d["db"])
-        drop = 60.0 / k
-        for j in range(k - 1, -1, -1):
-            ax.plot(d["f"], [np.nan if v is None else v - drop * j for v in d["db"][j]], color=t[c], linewidth=1.4 if j == 0 else 0.7,
-                    alpha=0.25 + 0.75 * (1 - j / k), label=f"IN {c}, from the impulse" if j == 0 else None)
-        _freq_axis(ax, d["f"][0], d["f"][-1])
-        ax.set_ylabel(f"dB, each slice {drop:g} dB lower")
-        return f" · burst decay, 0 to {W.sig(d['periods'][-1])} periods, {'left' if c == 'L' else 'right'} channel"
     if view == "harmonics":
         hm = g.get("harm") or {}
         if not hm:
@@ -1781,7 +1767,7 @@ def brand(fig, theme: str = "light", x: float = 0.0, y: float = 0.0, anchor: str
 
 MARK_LABEL = "the maker's mark"
 # the views whose plot is an image the name could not be read over: the mark stays in the margin there
-MARK_IN_MARGIN = ("spectrogram", "burst")
+MARK_IN_MARGIN = ("spectrogram",)
 MARK_TYPICAL = ("IN L", "IN R")
 
 

@@ -363,13 +363,12 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "gateMs": N("analysis", 10.0, "Gate length", 0.2, 1000.0, "ms", "fr_gate",
                     relevant=cond('method == "Chirp" and gate == "On"', lambda g: g["method"] == "Chirp" and g.get("gate") == "On")),
         "norm": E("analysis", "1 kHz", "Gain normalisation", ("1 kHz", "Absolute"), "fr_norm", relevant=lambda g: g["view"] == "Gain"),
-        "burstPeriods": E("analysis", 20, "Burst decay length", (10, 20, 40), "plot_burst", "periods"),
         "normHz": N("analysis", 1000.0, "Reference frequency", 5.0, 96000.0, "Hz", "fr_norm"),
         "marks": T("20, 100, 1k, 10k, 20k", "Spot frequencies", "fr_marks", "analysis"),
         "bwRef": E("analysis", "Passband median", "Bandwidth reference", ("Passband median", "1 kHz"), "fr_corners"),
         "delay": E("analysis", "Removed", "Analyzer delay", ("Removed", "Included"), "fr_delay",
                    relevant=cond('view in ("Phase", "Group delay")', lambda g: g["view"] in ("Phase", "Group delay"))),
-        "view": E("view", "Gain", "Graph", ("Gain", "Phase", "Bode", "Group delay", "Phase delay", "Impulse", "Step", "Burst decay", "Harmonics", "Nyquist",
+        "view": E("view", "Gain", "Graph", ("Gain", "Phase", "Bode", "Group delay", "Phase delay", "Impulse", "Step", "Harmonics", "Nyquist",
                                            "Nichols", "Coherence", "Spectrogram"),
                   "fr_view"),
         # a log sweep's spectrogram, worked out from its recording: the sweep a rising line, its harmonics above it
@@ -975,7 +974,9 @@ RENAMED_KEYS: Dict[Tuple[str, str], str] = {
 # one, and it reads as the setting's default (a view the program no longer draws opens on the page's first). A
 # program that sends one is refused as for any value not on the list (400).
 RETIRED_CHOICES: Dict[Tuple[str, str], Tuple[Any, ...]] = {
-    ("fr", "view"): ("Waterfall",),          # 0.32.0: the Waterfall (CSD) view, the owner's decision of 15 December 2026
+    # 0.32.0: the Waterfall (CSD) view, the owner's decision of 15 December 2026, and Burst decay with it (the same picture
+    # counted in cycles)
+    ("fr", "view"): ("Waterfall", "Burst decay"),
 }
 
 
@@ -983,6 +984,7 @@ RETIRED_CHOICES: Dict[Tuple[str, str], Tuple[Any, ...]] = {
 # setup or sequence, they are not read (a sequence's step runs without them; a preset or setup lists them as not applied).
 RETIRED_KEYS: Dict[Tuple[str, str], str] = {
     ("fr", "csdSpan"): "0.32.0", ("fr", "csdWin"): "0.32.0", ("fr", "csdSlices"): "0.32.0",     # the Waterfall's
+    ("fr", "burstPeriods"): "0.32.0",                                                           # Burst decay's
 }
 
 

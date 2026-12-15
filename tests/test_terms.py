@@ -484,8 +484,8 @@ def test_the_names_held_unlisted_and_the_qualifiers_are_each_used_where_they_say
     listed = {(e["kind"], TM.norm(e["name"])) for e in terms["terms"]}
     assert not [u["name"] for u in held if (u["kind"], TM.norm(u["name"])) in listed]
     # (and the words guard's retired phrases are the list's, each with what it says)
-    # (0.32.0: four more, the Waterfall view and its three settings, taken out)
-    assert len([x for x in terms.get("retiredPhrases") or [] if x.get("text")]) == 23
+    # (0.32.0: six more, the Waterfall and Burst decay views and their four settings, taken out)
+    assert len([x for x in terms.get("retiredPhrases") or [] if x.get("text")]) == 25
     assert all(x.get("reason") and (x.get("text") or x.get("pattern")) for x in terms["retiredPhrases"])
 
 

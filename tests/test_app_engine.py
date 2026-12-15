@@ -328,7 +328,7 @@ def test_impulse_step_and_waterfall_from_the_log_sweep():
     r = E.analyse_fr(raw, s)
     L = r["channels"]["L"]
     assert L["stepOvershootPct"] < 0.5 and L["stepRiseUs"] == pytest.approx(r["stepRiseFloorUs"], rel=0.05)
-    assert "csd" not in r["graph"]                       # (the waterfall: taken out in 0.32.0)
+    assert "csd" not in r["graph"] and "burst" not in r["graph"]       # (the waterfall and burst decay: taken out in 0.32.0)
     # a lightly damped 4 kHz resonance put into the recording rings at its damped frequency
     y = raw.arrays["L"].astype(float)
     f = np.fft.rfftfreq(len(y), 1 / 48000)
@@ -838,26 +838,6 @@ def test_the_impulse_gate_leaves_a_late_echo_out():
     assert r2["gate"] == {"ms": 5.0, "lowHz": pytest.approx(200.0, rel=0.05)}
     assert r2["graph"]["L"]["f"][0] >= 200.0 and abs(r2["channels"]["L"]["gain1k"] - r["channels"]["L"]["gain1k"]) < 0.01
     assert r2["channels"]["L"]["flatMax"] - r2["channels"]["L"]["flatMin"] < 0.02
-
-
-def test_burst_decay():
-    fs, n = 48000, 1 << 16
-    t = np.arange(n) / fs
-    # a click, and a resonance at 2 kHz, Q 30, ringing after it
-    f0, q = 2000.0, 30.0
-    h = np.zeros(n)
-    h[0] = 1.0
-    h += 0.05 * np.exp(-np.pi * f0 * t / q) * np.sin(2 * np.pi * f0 * t)
-    bd = E.burst_decay(h, fs, 20)
-    f = np.array(bd["f"]); db = np.array(bd["db"])
-    assert len(bd["periods"]) == E.BURST_SLICES and bd["periods"][-1] == pytest.approx(20 * 23 / 24, abs=0.01)
-    assert f[0] == pytest.approx(60.0, rel=0.01)                 # 20 periods in a third of a second
-    late = db[12]                                                # ten periods in
-    i0 = int(np.argmin(np.abs(f - f0)))
-    assert abs(f[int(np.argmax(late))] - f0) < 0.1 * f0          # the ridge is the resonance
-    others = late[np.abs(np.log2(f / f0)) > 1]
-    assert late[i0] > others.max() + 30                          # everything else is long gone
-    assert db[0].max() == 0.0 and np.ptp(db[0][f < 1000]) < 0.5  # at time 0 it is the response: flat under the resonance
 
 
 def test_bands_add_the_spectrum_up(qa):

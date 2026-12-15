@@ -89,7 +89,7 @@ sequence is put forward.
 - **Level & distortion**: level, THD, THD+N, SNR, SINAD and ENOB, harmonics to H20 with phase, crosstalk, 1/N-octave
   bands, the waveform with a trigger, the residual, X–Y; live, with peak hold and a recorder.
 - **Frequency response**: a log sweep (one or several, averaged, with coherence), stepped tones or noise; gain, phase,
-  Bode, group and phase delay, impulse and step (gated if wanted), burst decay, a spectrogram of the sweep, harmonics against
+  Bode, group and phase delay, impulse and step (gated if wanted), a spectrogram of the sweep, harmonics against
   frequency, Nyquist and Nichols; a stored calibration and a correction curve; readings at chosen frequencies; for a
   phono stage, the generator shaped by the inverse RIAA curve and the response read against the RIAA curve.
 - **Noise & hum**: band and weighted noise (A, C, ITU-R 468, CCIR-ARM, RIAA, a curve of your own), hum lines, density, a

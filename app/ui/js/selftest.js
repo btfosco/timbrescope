@@ -664,7 +664,7 @@
         await click(`[data-set="fr.view"][data-v="${v}"]`);
         await until(v, () => QA.graph.model() && QA.graph.model().title === v);
       }
-      for (const [v, kind] of [['Impulse', 'ir'], ['Step', 'ir'], ['Burst decay', 'burst'], ['Harmonics', 'sweepharm'], ['Spectrogram', 'spectrogram']]) {
+      for (const [v, kind] of [['Impulse', 'ir'], ['Step', 'ir'], ['Harmonics', 'sweepharm'], ['Spectrogram', 'spectrogram']]) {
         await click(`#graph [data-set="fr.view"][data-v="${v}"]`);
         await until(v, () => QA.graph.model() && QA.graph.model().kind === kind && QA.settings().fr.view === v);
       }
