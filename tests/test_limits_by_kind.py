@@ -270,3 +270,13 @@ def test_a_step_s_limit_of_true_is_refused_in_words(ctl):
     with pytest.raises(ApiError):
         ctl.save_recipe({"name": "B", "steps": [{"meas": "noise", "limit": True}]})
     assert ctl.check_recipe({"name": "B", "steps": [{"meas": "noise", "limit": False}]}, None, None, None)["ok"] is True
+
+
+def test_a_step_from_limit_checking_disabled_to_a_limit_of_nought_is_a_change(ctl):
+    """(closing G8) `limit: false` to `limit: 0` read as no change (False == 0 in Python): the sequence editor's Changes
+    said nothing. A boolean and a number are never the same there."""
+    ctl.new_project("Changes")
+    rid = ctl.save_recipe({"name": "Mine", "steps": [{"meas": "noise", "limit": False}]})["id"]
+    out = ctl.check_recipe({"name": "Mine", "steps": [{"meas": "noise", "limit": 0}]}, rid, rid, None)
+    steps = out["changes"]["fromOriginal"]["steps"]
+    assert steps and steps[0]["fields"][0]["field"] == "limit" and "now 0 dBV" in steps[0]["fields"][0]["text"], out["changes"]

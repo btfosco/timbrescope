@@ -1311,6 +1311,8 @@ def _fmt(v: Any, unit: str = "") -> str:
 
 
 def _same(a: Any, b: Any) -> bool:
+    if isinstance(a, bool) != isinstance(b, bool):
+        return False                                   # (false is no limit, 0 a limit: a boolean is never a number here)
     num = (int, float)
     if isinstance(a, num) and isinstance(b, num) and not isinstance(a, bool) and not isinstance(b, bool):
         return float(a) == float(b)
