@@ -310,9 +310,6 @@ and feedback are queued in issue #6.
     - [ ] a converter run's hints say what is true for every choice and give no count (a DAC sweep's tones, DAC data
           logging's logged samples and their spacing, a duration the plan would refuse): one function in Python
           giving the window the DAC plan, by the state the window has for the next run's line, is not built
-    - [ ] the self-test's part `start` (and `files`, `progress` since) could not run after its first run: its hidden
-          window's page never draws (no render in its first heartbeat), on 0.28.0's source as on this one; its first
-          run passed every step but the one fixed then ("limits on readings")
   - Left from 0.28.0 (the screen-reader pass), for the owner to try in the app's own window with VoiceOver:
     - [ ] how each name, description and announcement is actually spoken, and that nothing is said twice
     - [ ] that the app's web view keeps what Chrome keeps: the panels', cards' and graph's headings read as headings
