@@ -4409,7 +4409,10 @@ def test_the_limits_editor_reads_each_legacy_rule_as_the_grading_does(app):
                                 f"QA.S.readings.{page} = {json.dumps(rows)}; return QA.pages.moreLimits('{page}');")
         assert "not read" not in html and html.count("verdict pass") >= 2, html
         for g in graded:
-            assert f"<option selected>{g}</option>" in html and html.count(f"<option>{g}</option>") + html.count(f"<option selected>{g}</option>") <= 2, (g, html)
+            # (0.31.0: each option a row by its place in the table, its value that place; the kept rule's own words
+            # are an option of their own, value "", only where no row is found for it)
+            got = re.findall(r'<option value="(\d*)"( selected)?>' + re.escape(g) + "</option>", html)
+            assert any(v and sel for v, sel in got) and len(got) <= 2, (g, html)
     # a verdict kept under the earlier name: named as the grading names it today
     res = c.results("thd")
     kept = dict(res["verdict"], more=[dict(x, reading=old) for x, old in zip(res["verdict"]["more"], ("Level", "Channel match, R−L"))])

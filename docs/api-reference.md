@@ -902,6 +902,7 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `not_ltspice` | 400 | Couldn't read it as an LTspice AC analysis or transient: … |
 | `not_recording` | 409 | Nothing is recording. |
 | `not_repeatable` | 400 | … …: Repeat is for |
+| `not_saved` | 500 | The change couldn't be saved in the project (…): nothing |
 | `not_stepped` | 400 | … isn't a stepped sweep: previews are for the frequency and level sweeps. |
 | `not_supported` | 501 | Showing files works on macOS only. |
 | `not_waiting` | 409 | Job … isn't waiting for anything (it is …). |
