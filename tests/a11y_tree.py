@@ -49,9 +49,11 @@ RUNNING = """(function () { window.__kept = window.__kept || QA.S.server; var s 
     analyzer: Object.assign({}, s.analyzer, { outputOn: '997 Hz at −10.0 dBV on both channels' }) }); return true; })()"""
 BACK = "(function () { if (window.__kept) { QA.S.server = window.__kept; window.__kept = null; } return true; })()"
 MENU = "(function () { var d = document.querySelector('#graph details.menu'); if (d) d.open = true; return !!d; })()"
-RULE = """(async function () { if (!QA.settings().limits.on) await QA.set('limits', 'on', true); QA.render(); QA.renderNow && QA.renderNow();
-  await new Promise(function (r) { setTimeout(r, 600); }); var b = document.querySelector('#moreLimits [data-act="rule-add"]:not([disabled])'); if (b) b.click();
-  await new Promise(function (r) { setTimeout(r, 600); }); return !!b; })()"""
+RULE = """(async function () { var until = async function (f) { for (var i = 0; i < 100; i++) { var v = f(); if (v) return v; await new Promise(function (r) { setTimeout(r, 100); }); } return null; };
+  if (!QA.settings().limits.on) await QA.set('limits', 'on', true); QA.render();
+  var b = await until(function () { return document.querySelector('#moreLimits [data-act="rule-add"]:not([disabled])'); }); if (!b) return false;
+  var n = document.querySelectorAll('#moreLimits [data-act="rule-del"]').length; b.click();
+  return !!(await until(function () { return document.querySelectorAll('#moreLimits [data-act="rule-del"]').length > n; })); })()"""
 OVERLAY = "(function () { var b = document.querySelector('#film [data-act=film-overlay]:not(.on)'); if (b) b.click(); return !!b; })()"
 QUIT = """(function () { window.__kept = window.__kept || QA.S.server; var s = window.__kept;
   QA.S.server = Object.assign({}, s, { quitAsk: { question: 'A measurement is running. Quit anyway? It stops and nothing of it is kept.' } }); return true; })()"""
@@ -71,8 +73,10 @@ def steps(state: dict) -> List[Dict[str, Any]]:
             {"eval": "A11Y.report()"}]
 
 
-def measure(run: Callable, url: str, states: List[dict], timeout: float = 900) -> List[dict]:
-    """Each state measured in one tab: [{page, state, opened, counts, found, stops, title}]."""
+def measure(run: Callable, url: str, states: List[dict], timeout: float = 900, tries: int = 3) -> List[dict]:
+    """Each state measured in one tab: [{page, state, opened, counts, found, stops, title, walk}]. A state whose walk
+    was not finished (the focus lost, or the page drawn again under it) is taken whole again, up to `tries` times; one
+    never finished keeps walk != "done" (the test fails on it, never passes it short)."""
     plan: List[Dict[str, Any]] = []
     for s in states:
         plan += steps(s)
@@ -80,6 +84,11 @@ def measure(run: Callable, url: str, states: List[dict], timeout: float = 900) -
     got = []
     for i, s in enumerate(states):
         opened, rep = out[2 * i], out[2 * i + 1]
+        for _ in range(tries - 1):
+            if rep.get("walk") == "done":
+                break
+            again = run(url, W, H, READY, steps(s), timeout=timeout)
+            opened, rep = again[0], again[1]
         got.append(dict(page=s["page"], state=s.get("state", ""), opened=(opened or {}).get("opened"), **rep))
     return got
 

@@ -80,6 +80,8 @@ def test_the_measure_reads_the_tree_and_walks_the_keyboard(browser, served):
     assert got and all(g["stops"] for g in got), [(g["page"], g["state"]) for g in got if not g["stops"]]
     assert all(all(g.get("opened") or [True]) for g in got), [(g["page"], g["state"], g["opened"]) for g in got if not all(g.get("opened") or [True])]
     assert all(g["title"] for g in got)
+    # (every walk finished: a walk cut short by a redraw is taken again, and one never finished fails here)
+    assert all(g.get("walk") == "done" for g in got), [(g["page"], g["state"], g.get("walk")) for g in got if g.get("walk") != "done"]
 
 
 _TOTAL: dict = {}

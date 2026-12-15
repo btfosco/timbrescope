@@ -27,7 +27,7 @@ window.A11Y = (() => {
   const nav = async (page) => {
     if (QA.page() !== page) { const b = $('#nav [data-act=nav][data-page="' + page + '"]'); if (b) b.click(); else await QA.api('POST', '/api/v1/window', { command: 'page', args: { page } }).catch(() => null); }
     await until(() => QA.page() === page, 8000);
-    return until(() => !QA.isMeas(page) || !QA.S.server.current[page] || (QA.S.results[page] && $('#tiles') && $('#tiles').innerHTML.length > 40), 20000);
+    return until(() => !QA.isMeas(page) || !QA.S.server.current[page] || (QA.resultsOn(page) && !QA.fetching(page) && $('#tiles') && $('#tiles').querySelector('.pc, .tile, .pc-missing, .cs-summary')), 20000);
   };
   // what a person can press with the pointer: the window's own actions (one listener on the document reads these),
   // a fold's head, a link, a handle dragged on the graph, a note's label
@@ -72,6 +72,7 @@ window.A11Y = (() => {
     if (st.js) { await (0, eval)(st.js); QA.render(); await settle(); }
     A.focusAtGo = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
     if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+    await settle();
     A.stamp();
     return { opened };
   };
@@ -84,7 +85,7 @@ window.A11Y = (() => {
     return true;
   };
   A.start = () => {
-    window.__tabs = [];
+    window.__tabs = []; window.__walkLost = false;
     const m = document.createElement('span');
     m.tabIndex = -1; m.id = '__a11yStart'; m.style.cssText = 'position: absolute; top: 0; left: 0; width: 1px; height: 1px';
     document.body.insertBefore(m, document.body.firstChild);
@@ -95,7 +96,11 @@ window.A11Y = (() => {
     const s = $('#__a11yStart');
     if (s) s.remove();
     const a = document.activeElement, T = window.__tabs;
-    if (!a || a === document.body || !document.hasFocus() || T.length > 900) return false;
+    if (!a || a === document.body || !document.hasFocus() || T.length > 900) {
+      // (the focus gone to the page's body while the page has it, or the walk too long: not the walk's end)
+      window.__walkLost = (a === document.body && document.hasFocus()) || T.length > 900;
+      return false;
+    }
     const ax = a.getAttribute('data-ax');
     if (T.length && T[0].ax === ax && ax) return false;          // round again to the first: the walk is over
     if (T.length > 2 && T.slice(-3).every((t) => t.ax === ax)) return false;    // held on one control
@@ -372,7 +377,9 @@ window.A11Y = (() => {
     rest = new Map();
     window.__tabs = []; window.__ax = null;
     const counts = {}; Object.keys(out).forEach((k) => { counts[k] = out[k].length; });
-    return { counts, found: out, stops, title: document.title };
+    // (finished: the walk went round, or out of the page, never lost on the way; no stop of it drawn again under it)
+    const walk = window.__walkLost ? 'lost' : T.some((t) => t.el && !t.el.isConnected) ? 'drawn under it' : 'done';
+    return { counts, found: out, stops, title: document.title, walk };
   };
   return A;
 })();
