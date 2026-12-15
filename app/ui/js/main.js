@@ -1515,7 +1515,7 @@
   };
   const sendEdit = async (edit, project, done) => {
     try {
-      const r = await QA.api('PATCH', '/api/v1/limits/rules', edit);
+      const r = await QA.api('PATCH', '/api/v1/limits/rules', { index: edit.index, was: edit.was, rule: edit.rule });     // (an Add: rule alone)
       if (projectNow() !== project) return;
       if (done) done(r);
       ruleOps += 1;
