@@ -875,7 +875,8 @@
     const rd = QA.S.readings[page] || {}, names = (rd.rows || []).map((row) => row[0]);
     // where a rule finds each row (the app's places: a sub-row by the rows above it, a repeated name by which it is)
     const places = rd.places || names.map((n) => ({ reading: String(n).trim() }));
-    const grid = 'grid-template-columns: minmax(170px, 2.2fr) 84px minmax(90px, 1fr) minmax(90px, 1fr) minmax(80px, 0.8fr) minmax(150px, 1.8fr) 34px';
+    // (the Result column the widest: a row's place, "Peak, true (between samples) · sample peak", read at 1280)
+    const grid = 'grid-template-columns: minmax(230px, 3fr) 78px minmax(70px, 0.8fr) minmax(70px, 0.8fr) minmax(60px, 0.6fr) minmax(120px, 1.4fr) 34px';
     let k = -1;
     // what a crosstalk limit on L or R judges: a direction (an analyzer run's L is L→R; a DAC's, the channel that heard it)
     const gen = !!(r && r.results && r.results.generic);
@@ -907,7 +908,7 @@
       const num = (f, ph) => `<input type="text" inputmode="decimal" class="num" data-rule="${f}" data-i="${i}" value="${rule[f] === null || rule[f] === undefined || (f === 'margin' && !rule[f]) ? '' : esc(String(rule[f]))}" placeholder="${ph}" aria-label="${ph}">`;
       // (the row carries the rule it shows and the project it was drawn in, and how many of the window's own removals
       // its list had seen: an edit made on it is built against that rule, main.js, 0.31.0)
-      return `<div class="table-row" data-rule-row data-i="${i}" data-was="${esc(JSON.stringify(rule))}" data-project="${esc(st.project ? st.project.path : '')}" data-ops="${QA.ruleOps ? QA.ruleOps() : 0}" style="${grid}; align-items: center"><span><select data-rule="reading" data-i="${i}" aria-label="Reading">${opts.join('')}</select></span>`
+      return `<div class="table-row" data-rule-row data-i="${i}" data-was="${esc(JSON.stringify(rule))}" data-project="${esc(st.project ? st.project.path : '')}" data-ops="${QA.ruleOps ? QA.ruleOps() : 0}" style="${grid}; align-items: center"><span><select data-rule="reading" data-i="${i}" aria-label="Reading" title="${esc(at >= 0 ? QA.placeText(places[at]) : placed ? QA.placeText(rule) : rn)}">${opts.join('')}</select>${placed ? `<span class="muted rule-place">${esc(at >= 0 ? QA.placeText(places[at]) : QA.placeText(rule))}</span>` : ''}</span>`
         + `<span><select data-rule="channel" data-i="${i}" aria-label="Channel">${optsOf(rn).map((o) => `<option value="${o[0]}"${o[0] === rule.channel ? ' selected' : ''}>${o[1]}</option>`).join('')}</select></span>`
         + `<span>${num('min', 'at least')}</span><span>${num('max', 'at most')}</span><span>${num('margin', 'margin')}</span>`
         + `<span class="num">${badge} <span class="muted">${esc(val)}</span></span><span><button type="button" class="tool" data-act="rule-del" data-i="${i}" title="Remove this limit" aria-label="Remove this limit">×</button></span></div>`;

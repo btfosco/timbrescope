@@ -431,6 +431,8 @@ textarea { width: 100%; box-sizing: border-box; min-height: 54px; padding: 6px 1
 .table-scroll.cue-l.cue-r { -webkit-mask-image: linear-gradient(to right, rgba(0, 0, 0, 0.15), #000 40px, #000 calc(100% - 40px - var(--sbw, 0px)), rgba(0, 0, 0, 0.15) calc(100% - var(--sbw, 0px)), #000 calc(100% - var(--sbw, 0px))); }
 .verdict.marginal { background: color-mix(in srgb, var(--warn, #d9a441) 22%, transparent); color: var(--warn, #d9a441); }
 #moreLimits .table-row select, #moreLimits .table-row input { width: 100%; min-width: 0; }
+/* a rule on a sub-row, or on one of two rows of a name: its whole place under the box, which may cut it (0.31.0) */
+#moreLimits .rule-place { display: block; font-size: 11px; line-height: 1.3; margin-top: 2px; white-space: normal; overflow-wrap: anywhere; }
 .card-head { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .card-head b { font-weight: 600; }
 .small-btn { height: 28px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--panel-2); font-size: 12px; font-weight: 500; }

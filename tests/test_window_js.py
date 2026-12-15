@@ -4682,6 +4682,9 @@ def test_the_limits_editor_shows_a_rule_on_a_sub_row_by_its_place(app):
     st = ctl.state()
     st["view"]["page"] = "thd"
     html_ = window_js(tmp, "QA.S.readings.thd = " + json.dumps(rows) + "; return QA.pages.moreLimits('thd');", st, c.schema(), {})
+    # (review F11) the closed box cut the part that tells the place apart: its title and a line under it hold it whole
+    assert re.search(r'<select data-rule="reading"[^>]*title="Peak, true \(between samples\) · sample peak"', html_), html_[-3000:]
+    assert '<span class="muted rule-place">Peak, true (between samples) · sample peak</span>' in html_
     sel = re.search(r'<select data-rule="reading"[^>]*>(.*?)</select>', html_, re.S).group(1)
     assert re.search(r'<option value="' + str(i) + r'" selected>Peak, true \(between samples\) · sample peak</option>', sel), sel
     assert '<option value="" selected>' not in sel
