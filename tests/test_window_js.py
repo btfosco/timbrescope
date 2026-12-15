@@ -4355,17 +4355,20 @@ def test_the_limits_editor_writes_back_a_rule_nobody_touched_as_it_was_kept(app)
     terms = (ROOT / "app" / "ui" / "terms.json").read_text(encoding="utf-8")
     st = ctl.state()
     st["view"]["page"] = "thd"
+    # (0.31.0: one edit at a time, naming the rule it changes as kept; the rules nobody touched are never sent)
     ans = window_js_async(tmp, "QA.setTerms(" + terms + "); QA.S.readings.thd = " + json.dumps(rows) + """;
-      var sent = []; QA.api = function (verb, p, b) { sent.push(JSON.parse(JSON.stringify(b.rules))); return Promise.resolve({}); };
+      var sent = []; QA.api = function (verb, p, b) { sent.push([verb, p, JSON.parse(JSON.stringify(b))]); return Promise.resolve({ rules: [], curves: {} }); };
       await QA.actions['rule-del']({ dataset: { i: '2' } });
       done(sent);""", st, c.schema())
-    assert ans == [kept[:2]], ans                       # (the two thd rules as kept, their earlier names and all)
+    assert ans == [["PATCH", "/api/v1/limits/rules", {"index": 2, "was": kept[2], "rule": None}]], ans
+    j = next(k for k, r in enumerate(rows["rows"]) if r[0] == "Gain matching, R−L")
     ans = window_js_async(tmp, "QA.setTerms(" + terms + "); QA.S.readings.thd = " + json.dumps(rows) + """;
-      var sent = []; QA.api = function (verb, p, b) { sent.push(JSON.parse(JSON.stringify(b.rules))); return Promise.resolve({}); };
-      __ls.change.forEach(function (f) { f({ target: { dataset: { rule: 'reading', i: '1' }, value: 'Gain matching, R−L' } }); });
-      await Promise.resolve(); await Promise.resolve();
+      var sent = []; QA.api = function (verb, p, b) { sent.push(JSON.parse(JSON.stringify(b))); return Promise.resolve({ rules: [], curves: {} }); };
+      __ls.change.forEach(function (f) { f({ target: { dataset: { rule: 'reading', i: '1' }, value: '""" + str(j) + """' } }); });
+      for (var k = 0; k < 6; k++) await Promise.resolve();
       done(sent);""", st, c.schema(), pre="var __ls = {}; document.addEventListener = function (k, f) { (__ls[k] = __ls[k] || []).push(f); };")
-    assert ans and ans[-1][0] == kept[0] and ans[-1][1]["reading"] == "Gain matching, R−L" and ans[-1][2] == kept[2], ans
+    assert ans and ans[-1]["was"] == kept[1] and ans[-1]["index"] == 1 and ans[-1]["rule"]["reading"] == "Gain matching, R−L", ans
+    assert {k: v for k, v in ans[-1]["rule"].items() if k != "reading"} == {k: v for k, v in kept[1].items() if k != "reading"}
 
 
 def test_add_a_limit_never_adds_a_second_rule_on_a_row_kept_under_its_earlier_name(app):
@@ -4385,12 +4388,104 @@ def test_add_a_limit_never_adds_a_second_rule_on_a_row_kept_under_its_earlier_na
     st = ctl.state()
     st["view"]["page"] = "thd"
     ans = window_js_async(tmp, "QA.setTerms(" + terms + "); QA.S.server.view.page = 'thd'; QA.S.readings.thd = " + json.dumps(rows) + """;
-      var sent = []; QA.api = function (verb, p, b) { sent.push(JSON.parse(JSON.stringify(b.rules))); return Promise.resolve({}); };
+      var sent = []; QA.api = function (verb, p, b) { sent.push(JSON.parse(JSON.stringify(b))); return Promise.resolve({ rules: [], curves: {} }); };
       QA.page = function () { return 'thd'; };
       await QA.actions['rule-add']();
       done(sent);""", st, c.schema())
-    assert ans and ans[-1][0]["reading"] == "Level" and ans[-1][1]["reading"] not in ("RMS level", "Level"), ans
-    assert ans[-1][1]["reading"] in names
+    assert ans and "was" not in ans[-1] and ans[-1]["rule"]["reading"] not in ("RMS level", "Level"), ans
+    assert ans[-1]["rule"]["reading"] in names
+
+
+def test_two_quick_edits_of_one_limit_rule_in_the_window_keep_both(tmp_path):
+    """(0.27.0 left this) Two edits of one rule made before the first came back: each sent the whole list as it last knew
+    it, so the second wrote the rule back without the first. Now each is one edit naming the rule it changes, the second
+    made on top of the first; the app refuses only an edit made against a rule changed elsewhere meanwhile."""
+    rule = {"meas": "thd", "reading": "Gain", "channel": "LR", "min": None, "max": 1.0, "margin": 0.0}
+    st = {"project": {"path": "/p"}, "settings": {"moreLimits": {"rules": [rule]}, "limits": {"on": True}}, "view": {"page": "thd"}}
+    ans = window_js_async(tmp_path, """
+      var kept = JSON.parse(JSON.stringify(QA.S.server.settings.moreLimits.rules)), sent = [];
+      var same = function (a, b) { return JSON.stringify(a) === JSON.stringify(b); };
+      QA.render = function () {}; QA.toast = function (t) { sent.push({ toast: t }); };
+      QA.api = function (verb, p, b) { sent.push(JSON.parse(JSON.stringify(b))); return new Promise(function (ok, no) { setTimeout(function () {
+        if (!same(kept[b.index], b.was)) { no({ status: 409, code: 'limit_changed', message: 'changed meanwhile' }); return; }
+        kept[b.index] = b.rule; ok({ rules: JSON.parse(JSON.stringify(kept)), curves: {} }); }, 0); }); };
+      var setTimeout = function (f) { Promise.resolve().then(f); };
+      __ls.change.forEach(function (f) { f({ target: { dataset: { rule: 'max', i: '0' }, value: '2' } }); });
+      __ls.change.forEach(function (f) { f({ target: { dataset: { rule: 'min', i: '0' }, value: '-1' } }); });
+      for (var k = 0; k < 30; k++) await Promise.resolve();
+      done({ sent: sent, kept: kept });""", st, {}, pre="var __ls = {}; document.addEventListener = function (k, f) { (__ls[k] = __ls[k] || []).push(f); };")
+    assert not any("toast" in x for x in ans["sent"]), ans
+    assert ans["kept"] == [dict(rule, max=2, min=-1)], ans
+    assert ans["sent"][1]["was"] == dict(rule, max=2), ans          # the second made on top of the first
+
+
+def test_add_a_limit_with_every_row_used_adds_nothing_and_says_why(tmp_path):
+    """(0.27.0 left this) With every row that has a figure already limited, Add a limit added a second rule on the first
+    row. Nothing is added now, and the window says why."""
+    rows = {"rows": [["Gain", "1.00 dB", ""], ["DUT filter", "sharp", ""], ["Peak, true (between samples)", "1.2 V", "1.3 V"],
+                     ["  sample peak", "1.0 V", "1.1 V"]]}
+    rows["places"] = [{"reading": "Gain"}, None, {"reading": "Peak, true (between samples)"},
+                      {"reading": "sample peak", "under": ["Peak, true (between samples)"]}]
+    used = [{"meas": "thd", "reading": "Gain", "channel": "LR", "min": None, "max": 2.0, "margin": 0.0},
+            {"meas": "thd", "reading": "Peak, true (between samples)", "channel": "LR", "min": None, "max": 2.0, "margin": 0.0}]
+    st = {"project": {"path": "/p"}, "settings": {"moreLimits": {"rules": used}, "limits": {"on": True}}, "view": {"page": "thd"}}
+    body = "QA.S.readings.thd = " + json.dumps(rows) + """;
+      var sent = []; QA.api = function (verb, p, b) { sent.push(b); return Promise.resolve({ rules: [], curves: {} }); };
+      QA.toast = function (t) { sent.push({ toast: t }); }; QA.page = function () { return 'thd'; }; QA.render = function () {};
+      await QA.actions['rule-add']();
+      done(sent);"""
+    ans = window_js_async(tmp_path, body, st, {})
+    assert len(ans) == 1 and ans[0]["rule"]["reading"] == "sample peak" and ans[0]["rule"]["under"] == ["Peak, true (between samples)"], ans
+    st["settings"]["moreLimits"]["rules"] = used + [dict(used[0], reading="sample peak", under=["Peak, true (between samples)"])]
+    ans = window_js_async(tmp_path, body, st, {})
+    assert ans == [{"toast": "Every result with a figure here has a limit already: none added."}], ans
+
+
+def test_the_window_finds_a_limit_rule_s_row_as_the_program_does(tmp_path):
+    """One rule, two places: the limits editor's QA.ruleRowIndex and the grading (app/limits.py) fed the same rules and
+    rows find the same row for each: a rule with a place, a rule kept without one (the last of a repeated name, a
+    stripped sub-row's name reading none), a rule kept under an earlier name of its row."""
+    from app import limits as LM
+    from app import terms as TM
+    rows = [["RMS level", "1 dBV", "1 dBV"], ["Peak, true (between samples)", "1.2 V", "1.3 V"], ["  sample peak", "1.0 V", "1.1 V"],
+            ["Maximum output", "10 W", "11 W"], ["  re rated output", "-1 dB", "-2 dB"], ["Dynamic headroom", "1 dB", "1 dB"],
+            ["  re rated output", "-5 dB", "-6 dB"], ["THD+N at 1 kHz", "-80 dB", "-81 dB"], ["THD+N at 1 kHz", "-60 dB", "-61 dB"],
+            ["DUT filter", "sharp", ""]]
+    places = LM.row_addresses(rows)
+    rules = [dict(p, meas="thd") for p in places if p] + [
+        {"meas": "thd", "reading": "Level"}, {"meas": "thd", "reading": "sample peak"}, {"meas": "thd", "reading": "re rated output"},
+        {"meas": "thd", "reading": "THD+N at 1 kHz"}, {"meas": "thd", "reading": "THD+N at 1 kHz", "nth": 5},
+        {"meas": "thd", "reading": "re rated output", "under": ["Nowhere"]}, {"meas": "thd", "reading": "No such row"}]
+
+    def py(rule):
+        if LM.placed(rule):
+            return LM.rule_row("thd", rows, rule)
+        name = TM.rule_reading("thd", rule["reading"], {r[0]: r for r in rows})
+        hits = [i for i, r in enumerate(rows) if r[0] == name]
+        return hits[-1] if hits and not TM.typed_row(name) else None
+    want = [py(r) for r in rules]
+    terms = (ROOT / "app" / "ui" / "terms.json").read_text(encoding="utf-8")
+    got = window_js(tmp_path, "QA.setTerms(" + terms + "); var places = " + json.dumps(places) + "; return " + json.dumps(rules)
+                    + ".map(function (r) { var i = QA.ruleRowIndex('thd', r, places); return i < 0 ? null : i; });", {}, {}, {})
+    assert got == want, (got, want)
+    assert want[len([p for p in places if p])] == 0                 # "Level", kept before: today's "RMS level"
+    assert want[-6] is None and want[-5] is None and want[-4] == 8   # a stripped sub-row reads none; the last of two
+
+
+def test_the_limits_editor_shows_a_rule_on_a_sub_row_by_its_place(app):
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(limits={"on": True})
+    c.run("thd", wait=True, timeout=300)
+    rows = c.readings("thd")
+    i = next(k for k, r in enumerate(rows["rows"]) if r[0] == "  sample peak")
+    ctl.edit_limit_rule({"rule": dict(rows["places"][i], meas="thd", channel="LR", min=None, max=100.0, margin=0.0)})
+    st = ctl.state()
+    st["view"]["page"] = "thd"
+    html_ = window_js(tmp, "QA.S.readings.thd = " + json.dumps(rows) + "; return QA.pages.moreLimits('thd');", st, c.schema(), {})
+    sel = re.search(r'<select data-rule="reading"[^>]*>(.*?)</select>', html_, re.S).group(1)
+    assert re.search(r'<option value="' + str(i) + r'" selected>Peak, true \(between samples\) · sample peak</option>', sel), sel
+    assert '<option value="" selected>' not in sel
 
 
 def test_a_dac_sweep_s_points_hint_says_for_each_case_what_the_plan_plays(tmp_path):

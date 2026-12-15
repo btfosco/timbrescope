@@ -149,6 +149,8 @@ def test_every_route_answers_over_http(tmp_path, monkeypatch):
         c.set(limits={"thd": -60.0})
         assert c.results("thd")["verdict"]["pass"] is True
         c.set_limit_rules([{"meas": "thd", "reading": "Level", "max": -20.0}])
+        kept = c.limits()["rules"][0]
+        c.edit_limit_rule(dict(kept, max=-19.0), index=0, was=kept)
         c.set_limit_curve("fr", points=[[20, -3, 3], [20000, -3, 3]], name="three dB")
         lim = c.limits()
         assert lim["rules"] and lim["curves"]["fr"]["name"] == "three dB"

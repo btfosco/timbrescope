@@ -29,7 +29,7 @@ reading there is never marginal. The report grades a pass with more than three q
 from __future__ import annotations
 
 import math
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 
@@ -111,7 +111,134 @@ def check_rules(rules, kept=None) -> List[dict]:
         margin = _num(r.get("margin"), f"{where}, margin") or 0.0
         if margin < 0:
             raise LimitError(f"{where}: the margin can't be negative.")
-        out.append({"meas": m, "reading": reading, "channel": ch, "min": lo, "max": hi, "margin": margin})
+        rule = {"meas": m, "reading": reading, "channel": ch, "min": lo, "max": hi, "margin": margin}
+        rule.update(_place(r, where, reading))
+        out.append(rule)
+    return out
+
+
+MAX_UNDER = 4                   # rows a sub-row can sit under (the readings tables nest two deep at most)
+
+
+def _place(r: dict, where: str, reading: str) -> dict:
+    """A rule's place beyond its row's name (since 0.31.0), checked: `under`, the names of the rows a sub-row sits under,
+    outermost first; `nth`, which of the rows of its name (under the same rows) it is, counted from 0, where a result
+    shows that name more than once. Both left out: the row of that name at the top level, the last where several are
+    (as every rule kept before them reads)."""
+    out: dict = {}
+    under = r.get("under")
+    if under is not None and under != []:
+        if not isinstance(under, list) or len(under) > MAX_UNDER or not all(
+                isinstance(u, str) and u.strip() and len(u.strip()) <= 120 for u in under):
+            raise LimitError(f"{where} ({reading}): under is a list of the rows' names it sits under.")
+        out["under"] = [u.strip() for u in under]
+    nth = r.get("nth")
+    if nth is not None:
+        if isinstance(nth, bool) or not isinstance(nth, int) or not 0 <= nth < 1000:
+            raise LimitError(f"{where} ({reading}): nth is which of the rows of that name, from 0.")
+        out["nth"] = nth
+    return out
+
+
+def row_addresses(rows: List[list]) -> List[Optional[dict]]:
+    """Where a limit rule finds each row of a readings table: {reading, under?, nth?} (the members a rule holds for it,
+    _place), or None for a row no limit reads (an empty name, a person's typed words). A sub-row is named without the
+    spaces it is indented by, and `under` names the rows above it; `nth` is given only where the same name stands more
+    than once under the same rows."""
+    keys, stack = [], []
+    for row in rows:
+        label = str(row[0]) if row else ""
+        depth = len(label) - len(label.lstrip(" "))
+        while stack and stack[-1][0] >= depth:
+            stack.pop()
+        keys.append((tuple(s[1] for s in stack), label.strip()))
+        stack.append((depth, label.strip()))
+    seen: Dict[tuple, int] = {}
+    count: Dict[tuple, int] = {}
+    for k in keys:
+        count[k] = count.get(k, 0) + 1
+    out: List[Optional[dict]] = []
+    for under, name in keys:
+        k = (under, name)
+        n = seen.get(k, 0)
+        seen[k] = n + 1
+        if not name or TM.typed_row(name):
+            out.append(None)
+            continue
+        a: dict = {"reading": name}
+        if under:
+            a["under"] = list(under)
+        if count[k] > 1:
+            a["nth"] = n
+        out.append(a)
+    return out
+
+
+def placed(rule: dict) -> bool:
+    """Whether a rule names its row by more than its name (under, nth: since 0.31.0)."""
+    return bool(rule.get("under")) or rule.get("nth") is not None
+
+
+def rule_row(m: str, rows: List[list], rule: dict) -> Optional[int]:
+    """The index of the row a rule with a place (placed) reads in a readings table, or None: the row of its name (today's,
+    app.terms.rule_reading) under the rows it names, the nth of them, else the last."""
+    addrs = row_addresses(rows)
+    under = list(rule.get("under") or [])
+    names = {a["reading"] for a in addrs if a and (a.get("under") or []) == under}
+    name = TM.rule_reading(m, rule.get("reading"), names)
+    hits = [i for i, a in enumerate(addrs) if a and a["reading"] == name and (a.get("under") or []) == under]
+    if not hits:
+        return None
+    if rule.get("nth") is None:
+        return hits[-1]
+    return next((i for i in hits if (addrs[i].get("nth") or 0) == rule["nth"]), None)
+
+
+def same_rule(a: Any, b: Any) -> bool:
+    """Whether two rules are the same rule as kept: measurement, reading, place, channels, least, most and margin, the
+    numbers compared as numbers (an edit names the rule it changes by it)."""
+    if not isinstance(a, dict) or not isinstance(b, dict):
+        return False
+
+    def norm(r):
+        def f(v):
+            try:
+                return None if v is None or v == "" else float(v)
+            except (TypeError, ValueError):
+                return ("text", str(v))
+        return (r.get("meas"), str(r.get("reading") or "").strip(), {"both": "LR", "Both": "LR"}.get(r.get("channel") or "LR", r.get("channel")),
+                f(r.get("min")), f(r.get("max")), f(r.get("margin")) or 0.0, list(r.get("under") or []), r.get("nth"))
+    return norm(a) == norm(b)
+
+
+def apply_edit(rules: List[dict], edit: Any) -> List[dict]:
+    """The rules with one edit made to them, as the list stands now: {index?, was?, rule?}. `was` is the rule the edit
+    was made against, as the editor last knew it; `rule` what it becomes (none, or null: removed). With neither `index`
+    nor `was`, `rule` is added. The edit is made to the rule that matches `was`, at `index` where it still stands there,
+    else wherever it stands now alone; where no rule is `was` any more (changed or removed meanwhile), LimitError: the
+    edit is refused, never made to another rule nor lost without a word. The list given is not changed."""
+    if not isinstance(edit, dict):
+        raise LimitError("An edit is {index?, was?, rule?}.")
+    out = [dict(r) for r in rules]
+    was, new, i = edit.get("was"), edit.get("rule"), edit.get("index")
+    if was is None and i is None:
+        if not isinstance(new, dict):
+            raise LimitError("An edit with no rule to change adds one: give the rule.")
+        return out + [new]
+    if not isinstance(was, dict):
+        raise LimitError("An edit names the rule it changes as it was: give was.")
+    if not (isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(out) and same_rule(out[i], was)):
+        hits = [k for k, r in enumerate(out) if same_rule(r, was)]
+        if len(hits) != 1:
+            name = str(was.get("reading") or "").strip() or "this result"
+            raise LimitError(f"The limit on {name} was changed meanwhile: your edit was not made. It shows as it is now.")
+        i = hits[0]
+    if new is None:
+        del out[i]
+    elif isinstance(new, dict):
+        out[i] = new
+    else:
+        raise LimitError("rule is the rule as it becomes, or null to remove it.")
     return out
 
 
@@ -385,7 +512,7 @@ def grade_rules(m: str, results: dict, rules: List[dict]) -> List[dict]:
         # the input clipped: no reading of the run is the device's (as engine.verdict), so no rule is read for it
         return [dict(r, reading=TM.rule_reading(m, r["reading"]), values={}, unit="", passes={}, marginal={}, by={}, bounds={}, least={},
                      state="not read", ok=None) for r in mine]
-    rows_, raw, _, raw_least = RD.readings_rows_raw(m, results)     # this call's own values, never another request's
+    rows_, raw, raw_rows, raw_least = RD.readings_rows_raw(m, results)     # this call's own values, never another request's
     rows = {row[0]: row for row in rows_}
     graded = E.graded_channels(m, results)          # a channel that did not play has no figure to grade (as the verdict)
     out = []
@@ -393,9 +520,16 @@ def grade_rules(m: str, results: dict, rules: List[dict]) -> List[dict]:
         # a rule kept under the name an earlier version's readings table gave the row ('Channel match, R−L', 'SNR against
         # 6 dBV'): read as the row's name today, so it judges the same result; the verdict names it as the table does now
         # (and Noise & hum's bare 'SNR', kept from before that row named its reference: the row 'SNR re …', app.terms)
-        name = TM.rule_reading(m, r["reading"], rows)
-        row = None if TM.typed_row(name) else rows.get(name)          # (a person's typed words: never read as a figure)
-        item = dict(r, reading=name, values={}, unit="", passes={}, marginal={}, by={}, bounds={}, least={})
+        # a rule with a place (since 0.31.0: a sub-row, or one of rows that share a name) reads that row alone, by its
+        # place in the table (rule_row) and the raw value kept there; one without reads the row of its name, as before
+        at = rule_row(m, rows_, r) if placed(r) else None
+        name = rows_[at][0].strip() if at is not None else TM.rule_reading(m, r["reading"], rows)
+        if placed(r):
+            row = None if at is None or TM.typed_row(name) else rows_[at]
+        else:
+            row = None if TM.typed_row(name) else rows.get(name)      # (a person's typed words: never read as a figure)
+        item = dict(r, reading=name if not placed(r) or at is not None else r["reading"], values={}, unit="", passes={}, marginal={},
+                    by={}, bounds={}, least={})
         for c, k in (("L", 1), ("R", 2)):
             if c not in r["channel"] or row is None or len(row) <= k:
                 continue
@@ -406,10 +540,11 @@ def grade_rules(m: str, results: dict, rules: List[dict]) -> List[dict]:
             if c not in graded and not run:
                 continue
             v, unit, _ = _parse(row[k])
-            if (name, c) in raw:
-                v = raw[(name, c)]              # the value itself, not its printed rounding
+            rawv = raw_rows.get((at, c)) if at is not None else raw.get((name, c))
+            if rawv is not None:
+                v = rawv                        # the value itself, not its printed rounding
             cell = str(row[k]).strip()
-            least = raw_least.get((name, c))
+            least = raw_least.get((row[0], c)) if at is not None else raw_least.get((name, c))
             if cell[:1] == "—" and least is not None:
                 # a dash with a lower bound beside it ('— (not given at 8 steps: …; at least -60.4 dB)', a Multitone
                 # sweep's worst): it is at least the bound, so a rule is settled where the bound already breaks its 'at
@@ -426,8 +561,8 @@ def grade_rules(m: str, results: dict, rules: List[dict]) -> List[dict]:
                 # on its passing side, under an 'at most' or over an 'at least'; else the rule isn't read for it (graded as
                 # a figure, 'NPR > 48.9 dB' failed 'at least 80 dB' though the device may well pass it)
                 b, unit, _ = _parse(cell[1:])
-                if (name, c) in raw:
-                    b = raw[(name, c)]
+                if rawv is not None:
+                    b = rawv
                 under = cell[0] == "<"
                 if b is not None and ((under and r["max"] is not None and r["min"] is None and b <= r["max"])
                                       or (not under and r["min"] is not None and r["max"] is None and b >= r["min"])):

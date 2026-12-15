@@ -372,6 +372,11 @@ class Client:
         as the readings table names it."""
         return self.request("PUT", "/api/v1/limits/rules", {"rules": list(rules)})
 
+    def edit_limit_rule(self, rule=None, index: Optional[int] = None, was=None):
+        """One limit on a reading, as the list stands now: rule alone adds it; index and was (the rule as you last read
+        it) change it to rule, or remove it where rule is None. 409 limit_changed where it was changed meanwhile."""
+        return self.request("PATCH", "/api/v1/limits/rules", {"index": index, "was": was, "rule": rule})
+
     def set_limit_curve(self, measurement: str, points=None, name: Optional[str] = None, path: Optional[str] = None):
         """A limit curve for fr or tvf: points [[Hz, lowest, highest], ...], or path to a text file of such lines."""
         body = {k: v for k, v in {"points": points, "name": name, "path": self._whole(path)}.items() if v is not None}

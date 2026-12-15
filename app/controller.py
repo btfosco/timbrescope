@@ -12760,6 +12760,23 @@ class Controller:
             except LM.LimitError as e:
                 raise ApiError(400, "bad_limit", str(e))
 
+    def edit_limit_rule(self, edit: Any) -> dict:
+        """One limit on a reading added, changed or removed, as the list stands now (limits.apply_edit): {rule} adds it;
+        {index, was, rule} changes the rule that was `was` (rule null: removes it). An edit made against a rule changed or
+        removed meanwhile is refused (409 limit_changed) and nothing changes: two quick edits never lose the first."""
+        with self.lock:
+            self._need_project("set limits")
+            kept = (self.settings.get("moreLimits") or {}).get("rules") or []
+            try:
+                rules = LM.apply_edit(kept, edit)
+            except LM.LimitError as e:
+                code = "limit_changed" if isinstance(edit, dict) and isinstance(edit.get("was"), dict) and "meanwhile" in str(e) else "bad_limit"
+                raise ApiError(409 if code == "limit_changed" else 400, code, str(e))
+            try:
+                return self._set_more_limits(rules=LM.check_rules(rules, kept=kept))
+            except LM.LimitError as e:
+                raise ApiError(400, "bad_limit", str(e))
+
     def set_limit_curve(self, m: str, curve: Optional[dict] = None, path: Optional[str] = None) -> dict:
         """Set (or, with neither, remove) the limit curve of the frequency response or the frequency sweep. curve:
         {name?, points: [[Hz, lowest, highest], ...]}; path: a text file of such lines instead."""

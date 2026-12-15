@@ -286,6 +286,25 @@ window.QA = (() => {
     if (meas === 'noise' && text.trim() === 'SNR') return rows.find((k) => k.startsWith('SNR re ') && !k.startsWith('SNR re rated output')) || now;
     return now;
   };
+  // The row of a readings table a limit rule reads (0.31.0), by the places the app gives each row (GET .../readings
+  // `places`, app/limits.py row_addresses): a rule with a place (under, nth) the row of its name under those rows, the
+  // nth of them, else the last; a rule without one the row of its name at the top level, the last where several are.
+  // -1: none. The same rule as app/limits.py rule_row and the grading (tests/test_window_js.py feeds both the same cases)
+  QA.ruleRowIndex = (meas, rule, places) => {
+    const under = JSON.stringify((rule && rule.under) || []), same = (p) => p && JSON.stringify(p.under || []) === under;
+    const placed = !!(rule && ((rule.under && rule.under.length) || (rule.nth !== undefined && rule.nth !== null)));
+    const names = (places || []).filter(same).map((p) => p.reading);
+    const name = QA.termReading(meas, rule && rule.reading, placed ? names : (places || []).map((p) => (p && !(p.under || []).length ? p.reading : null)).filter((x) => x !== null));
+    const hits = [];
+    (places || []).forEach((p, i) => { if (same(p) && p.reading === name) hits.push(i); });
+    if (!hits.length) return -1;
+    if (!placed || rule.nth === undefined || rule.nth === null) return hits[hits.length - 1];
+    const at = hits.find((i) => (places[i].nth || 0) === rule.nth);
+    return at === undefined ? -1 : at;
+  };
+  // A row's place in words, for the limits editor's list: the rows it sits under, then its own name, and which of a
+  // repeated name it is (the table's own names joined, nothing new)
+  QA.placeText = (p) => ((p.under || []).concat([p.reading]).join(' · ') + (p.nth !== undefined && p.nth !== null ? ' · ' + (p.nth + 1) : ''));
   QA.termWords = (t, own) => {
     let text = String(t);
     const kept = [];

@@ -750,6 +750,7 @@ while one runs, and the quarter of an hour counts from when a try can first be m
     id that changes.
   - The window sends `PUT /limits/rules` with each rule as kept: one kept under an earlier name of its row stays so
     until its reading is chosen anew; Add a limit takes a row no kept rule reads, an earlier name read as today's row.
+    (Since 0.31.0 it sends one edit at a time instead, `PATCH /limits/rules`: a rule nobody touched is never sent.)
   What a new run stores is what 0.26.0 stored, but for a new converter run's line of the two-ranges check where its
   evidence reads it quiet or confirmed (above) and the flag it no longer makes.
   Since 0.29.0 a converter sweep's presentation (`tvf`, `tvl`, `xtalk` run through a DAC) has one more `record`
@@ -4867,7 +4868,21 @@ Each measurement has one limit of its own (`settings.limits`). A project can hol
   a reading's name as the readings table gives it (`GET /api/v1/results/{m}/readings`: "Gain", "Output at 1 % THD+N",
   "|Z| at 1 kHz"); a Noise & hum rule naming the bare "SNR" (kept from before that row was named with its reference,
   "SNR re 6 dBV") grades the row "SNR re …" whatever its reference, never the one re rated output (a rule kept under a row's name before 0.24.0, "SNR against 6 dBV", "Channel match, R−L", reads the same row by its name today); `channel` `LR` (default), `L` or `R`; `min` and `max` in the reading's own unit, either or both;
-  `margin`: a reading that passes by less than this is marginal. 400 `bad_limit` says what is wrong.
+  `margin`: a reading that passes by less than this is marginal. 400 `bad_limit` says what is wrong. Since 0.31.0 a
+  rule may hold two more members, to name its row more exactly than its name does: `under`, the names of the rows a
+  sub-row sits under, outermost first (the sub-row's own name without the spaces it is indented by: `{reading: "sample
+  peak", under: ["Peak, true (between samples)"]}`), and `nth`, which of the rows of its name under the same rows it is,
+  from 0, where a result shows that name more than once (Maximum output's "re rated output" under the steady and under
+  the burst result has `under` each; two rows of one name side by side have `nth`). A rule with either reads that row
+  alone. A rule without them reads as before: the row of its name at the top level, the last of them where a result
+  shows that name more than once; a rule kept naming a sub-row ("  sample peak", its spaces taken off when kept) reads
+  nothing, as it always has. `GET /api/v1/results/{m}/readings` gives `places`, one per row: the `{reading, under?,
+  nth?}` a rule holds for that row, or null for a row no limit reads (a person's typed words).
+- `PATCH /api/v1/limits/rules` `{index?, was?, rule?}` (since 0.31.0) makes one edit to the rules as they stand: `{rule}`
+  adds it; `{index, was, rule}` changes the rule that was `was` (as you last read it) into `rule`, at `index` where it
+  still stands there, else wherever it alone stands now; `rule` null removes it. Where no rule is `was` any more
+  (changed or removed meanwhile), 409 `limit_changed` and nothing changes, so two quick edits never lose the first.
+  The answer is `GET /api/v1/limits`'s. The window makes every change to a limit on a reading this way.
 - `PUT /api/v1/limits/curve/{m}` (`fr` or `tvf`) `{name?, points: [[Hz, lowest, highest], ...]}` (or `{path}` to a text file of such
   lines: Hz, lowest, highest, separated by spaces, tabs, commas or semicolons, a dash for an open side; A file written with decimal commas (`31,5;-39,4`: no decimal point in the file, the fields separated by semicolons, tabs or spaces) is read as such; cells in double quotes are read (a quoted number with a comma inside it is refused, as for the correction curve); a file with decimal points on some lines and decimal commas on others (as for the correction curve, where it shows; a decimal comma that keeps a comma-separated line's number of fields is read as a separator, as there), or a line holding more numbers than three, is refused, naming the line, rather than read as other numbers (400 `bad_limit`)) sets a curve the frequency
   response must stay between, in dB against its gain at the reference frequency, straight lines between points on a
@@ -5512,7 +5527,7 @@ Every measurement is started the same way and gives its data the same way:
 | WAV | `GET /api/v1/runs/{id}/audio.wav`, `POST /api/v1/runs/{id}/audio` |
 | Overlay, note, name, notes on the graph, delete, restore | `PUT /api/v1/overlays/{m}`, `PUT /api/v1/runs/{id}/note`, `/name`, `/annotations`, `DELETE /api/v1/runs/{id}`, `POST /api/v1/trash/{id}/restore` |
 | Limits and PASS/FAIL | `limits.*` in the settings; `verdict` beside every result |
-| More limits: a limit on any reading, a limit curve typed, imported or drawn on the graph | `PUT /api/v1/limits/rules`; `PUT`/`DELETE /api/v1/limits/curve/{fr\|tvf}` (`{points: [[Hz, lowest, highest]]}` or `{path}`); `GET /api/v1/limits` |
+| More limits: a limit on any reading, a limit curve typed, imported or drawn on the graph | `PUT /api/v1/limits/rules`; `PATCH /api/v1/limits/rules` (one edit); `PUT`/`DELETE /api/v1/limits/curve/{fr\|tvf}` (`{points: [[Hz, lowest, highest]]}` or `{path}`); `GET /api/v1/limits` |
 | Undo, redo, a panel's Defaults, the Undo on a changed setting's row and Undo all | `POST /api/v1/settings/undo`, `/redo`, `/defaults` `{keys}`, `/revert` (`{group, key}`; `{kind: "all"}`) |
 | A spectrum on a linear frequency axis | the setting `fscale` (`thd`, `noise`); the columns of `graph.spectrum` follow it (`lin`) |
 | The harmonics as bars over their table | `results.channels.{L,R}.harmonics` (`dbc`, `floorDbc`, `phase` per harmonic) |
@@ -5858,7 +5873,7 @@ prints them all). It finds the app through `~/.timbrescope/api.json`, raises `Cl
 | Live mode | `live_start`, `live_stop`, `live_latest`, `live_keep`, `live_peak_reset`, `live_record`, `live_record_stop` |
 | Results | `results`, `results_analysis`, `readings`, `spectrum`, `plot`, `compare`, `save_compare`, `step_preview`, `run_stretch`, `run_residual`, `export_run_residual` |
 | Runs on file | `runs`, `run_record`, `run_results`, `analyse_run`, `open_run`, `delete_run`, `restore_run`, `trash`, `empty_trash`, `set_run_name`, `set_note`, `set_annotations`, `overlays`, `run_csv`, `run_audio`, `export_run_audio`, `export_png`, `export_runs`, `runs_in`, `import_runs` |
-| Limits, curves and references | `limits`, `set_limit_rules`, `set_limit_curve`, `delete_limit_curve`, `fr_correction`, `store_fr_calibration`, `clear_fr_calibration`, `set_fr_curve`, `set_weighting`, `set_generator_reference`, `speaker`, `set_speaker`, `delete_speaker`, `parts`, `set_parts`, `import_ltspice`, `reference`, `show_reference`, `delete_reference`, `tvf_testfile` |
+| Limits, curves and references | `limits`, `set_limit_rules`, `edit_limit_rule`, `set_limit_curve`, `delete_limit_curve`, `fr_correction`, `store_fr_calibration`, `clear_fr_calibration`, `set_fr_curve`, `set_weighting`, `set_generator_reference`, `speaker`, `set_speaker`, `delete_speaker`, `parts`, `set_parts`, `import_ltspice`, `reference`, `show_reference`, `delete_reference`, `tvf_testfile` |
 | Projects and reports | `projects`, `project`, `new_project`, `open_project`, `close_project`, `edit_project`, `save_project_as`, `delete_project`, `export_project`, `import_project`, `forget_recent`, `log`, `report`, `download`, `reveal`, `dialog` |
 | The DAC | `audio_devices`, `dac`, `dac_check`, `dac_release`, `dac_dismiss`, `dac_testfiles`, `dac_signal`, `characterise`, `characterise_prepare`, `characterisation` |
 | The window | `view`, `window`, `window_front` |

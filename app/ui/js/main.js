@@ -1469,21 +1469,42 @@
     const r = await call(() => QA.api('PUT', '/api/v1/parts', p));
     if (r) QA.toast('Taken off your parts: ' + gone.name);
   });
-  // Limits on other readings: the whole list is sent each time one changes, each rule as it was kept (one kept under
-  // an earlier name of its row stays so, the app reading it as today's row); only a rule whose reading is chosen anew
-  // takes the name chosen, today's (0.27.0)
+  // Limits on other readings: one edit at a time (PATCH /limits/rules, 0.31.0), each naming the rule it changes as the
+  // window showed it; the app makes it to the list it has and refuses, in words, one made against a rule changed
+  // meanwhile. Rules nobody touched are never sent. An edit made while the window's own last edit of that rule was on
+  // its way is made on top of it, never against the rule as it stood before (two quick edits keep both)
   const rulesNow = () => JSON.parse(JSON.stringify((QA.S.server.settings.moreLimits || {}).rules || []));
-  const putRules = (rules) => call(() => QA.api('PUT', '/api/v1/limits/rules', { rules }));
+  const ruleKey = (r) => JSON.stringify(r ? [r.meas, String(r.reading || '').trim(), r.channel || 'LR', r.min === undefined || r.min === '' ? null : r.min, r.max === undefined || r.max === '' ? null : r.max, +r.margin || 0, r.under || [], r.nth === undefined ? null : r.nth] : null);
+  let ruleChain = Promise.resolve(), ruleLast = null;
+  const editRule = (edit, make) => {
+    ruleChain = ruleChain.then(async () => {
+      if (edit.was && ruleLast && ruleLast.now && ruleKey(edit.was) === ruleKey(ruleLast.was)) edit = { index: ruleLast.index, was: ruleLast.now, rule: make(JSON.parse(JSON.stringify(ruleLast.now))) };
+      const project = QA.S.server && QA.S.server.project ? QA.S.server.project.path : null;
+      const r = await call(() => QA.api('PATCH', '/api/v1/limits/rules', edit));
+      if (!r || !Array.isArray(r.rules)) { ruleLast = null; QA.render(); return false; }
+      if (QA.S.server && QA.S.server.settings && (QA.S.server.project ? QA.S.server.project.path : null) === project) {
+        QA.S.server.settings.moreLimits = r.rules.length || Object.keys(r.curves || {}).length ? r : undefined;
+        const k = edit.rule ? r.rules.findIndex((x) => ruleKey(x) === ruleKey(edit.rule)) : -1;
+        ruleLast = edit.was && k >= 0 ? { index: k, was: edit.was, now: r.rules[k] } : null;
+        QA.render();
+      }
+      return true;
+    });
+    return ruleChain;
+  };
   QA.on('rule-add', async () => {
-    // (a rule kept under an earlier name of its row reads today's row: compared as the grading reads it, QA.termReading)
-    const pg = QA.page(), rows = ((QA.S.readings[pg] || {}).rows || []), names = rows.map((r) => r[0]);
-    const used = rulesNow().filter((r) => r.meas === pg).map((r) => QA.termReading(pg, r.reading, names.length ? names : null));
-    const row = rows.find((r) => used.indexOf(r[0]) < 0 && /^\s*[-+−]?\d/.test(r[1] || r[2] || '')) || rows[0];
-    if (!row) return;
-    const v = QA.num(row[1]) || QA.num(row[2]) || 0;
-    await putRules(rulesNow().concat([{ meas: pg, reading: row[0], channel: 'LR', min: null, max: Math.ceil(v * 10 + 1e-9) / 10, margin: 0 }]));
+    // the first row with a figure that no rule of this page reads yet (each rule's row found as the grading finds it,
+    // QA.ruleRowIndex); with every such row taken, nothing is added and the window says so
+    const pg = QA.page(), rd = QA.S.readings[pg] || {}, rows = rd.rows || [], places = rd.places || rows.map((r) => ({ reading: String(r[0]).trim() }));
+    if (!rows.length) return;
+    const used = rulesNow().filter((r) => r.meas === pg).map((r) => QA.ruleRowIndex(pg, r, places));
+    const i = rows.findIndex((r, j) => places[j] && used.indexOf(j) < 0 && /^\s*[-+−]?\d/.test(r[1] || r[2] || ''));
+    if (i < 0) { QA.toast('Every result with a figure here has a limit already: none added.', 6000); return; }
+    const v = QA.num(rows[i][1]) || QA.num(rows[i][2]) || 0;
+    await editRule({ rule: Object.assign({ meas: pg, reading: places[i].reading, channel: 'LR', min: null, max: Math.ceil(v * 10 + 1e-9) / 10, margin: 0 },
+      places[i].under ? { under: places[i].under } : {}, places[i].nth !== undefined ? { nth: places[i].nth } : {}) });
   });
-  QA.on('rule-del', async (t) => { const rules = rulesNow(); rules.splice(+t.dataset.i, 1); await putRules(rules); });
+  QA.on('rule-del', async (t) => { const i = +t.dataset.i, was = rulesNow()[i]; if (was) await editRule({ index: i, was, rule: null }, () => null); });
   QA.on('curve-import', async () => {
     const d = await call(() => QA.post('/api/v1/dialog', { kind: 'open', types: ['Limit curves (*.txt;*.csv)'], start: QA.S.server.app.dataDir }));
     if (!d || !d.path) return;
@@ -2210,12 +2231,21 @@
       return;
     }
     if (t.dataset && t.dataset.rule) {                                // a field of a limit on a reading
-      const rules = rulesNow(), r = rules[+t.dataset.i], f = t.dataset.rule;
-      if (!r) return;
-      if (f === 'reading' || f === 'channel') r[f] = t.value;
-      else r[f] = t.value.trim() === '' ? (f === 'margin' ? 0 : null) : QA.num(t.value);
-      if (f !== 'reading' && f !== 'channel' && r[f] !== null && !isFinite(r[f])) { QA.toast('“' + t.value + '” isn’t a number.'); QA.render(); return; }
-      putRules(rules).then((ok) => { if (!ok) QA.render(); });
+      const i = +t.dataset.i, was = rulesNow()[i], f = t.dataset.rule;
+      if (!was) return;
+      let set;
+      if (f === 'reading') {
+        // a row chosen by its place: its name, and the rows it sits under or which of a repeated name it is
+        const pg = QA.page(), rd = QA.S.readings[pg] || {}, p = t.value === '' ? null : (rd.places || [])[+t.value] || (rd.rows && rd.rows[+t.value] ? { reading: String(rd.rows[+t.value][0]).trim() } : null);
+        if (!p) return;
+        set = (r) => { r.reading = p.reading; delete r.under; delete r.nth; if (p.under) r.under = p.under; if (p.nth !== undefined) r.nth = p.nth; return r; };
+      } else if (f === 'channel') set = (r) => { r.channel = t.value; return r; };
+      else {
+        const v = t.value.trim() === '' ? (f === 'margin' ? 0 : null) : QA.num(t.value);
+        if (v !== null && !isFinite(v)) { QA.toast('“' + t.value + '” isn’t a number.'); QA.render(); return; }
+        set = (r) => { r[f] = v; return r; };
+      }
+      editRule({ index: i, was, rule: set(JSON.parse(JSON.stringify(was))) }, set);
       return;
     }
     if (t.dataset && t.dataset.uiCheck) { QA.S.ui[t.dataset.uiCheck] = t.checked; QA.render(); return; }
