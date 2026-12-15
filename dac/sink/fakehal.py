@@ -9,8 +9,15 @@ runs) in a thread of its own at the device's rate, or step by step (`clock="manu
 Faults are planted with `plant(uid, ...)`: a device unplugged (`unplug`), sole use held by another program
 (`hog_pid`), the device running for another program (`running_elsewhere`), a rate refused (`refuse_rates`), a rate
 that reads back as another (`rate_reads`), settings the device will not change (`stuck`: "rate", "format", "volume",
-"mute", "sole_use"), a format that reads back as another (`format_reads`), a virtual format other than float32
-(`virtual`), a rate changed by someone else (`change`), overloads (`overload`) and a callback that stalls (`stall`)."""
+"mute", "sole_use"), a set that raises (`raises`: "rate", "format", "volume", "mute", "give", "take"), a control that
+can be read and not set (`readonly`), a format that reads back as another (`format_reads`), a callback format other
+than float32 (`virtual`), a physical format whose choice turns the callback's format to another (`virtual_for`
+{physical name: callback format name}), formats offered only at some rates (device_state's `format_rates`), a change
+that lands late (`late_s`: rate and format read as before for that long), a volume control's range (`volume_range`),
+the output's data source (`source`), the default and alert-sound outputs (`default`, `system_default`), a callback
+handed another buffer layout (`layout`), an overload listener that can't be added (`no_listener`), a callback that
+won't stop (`stop_fails`), a rate changed by someone else (`change`), overloads (`overload`) and a callback that
+stalls (`stall`)."""
 from __future__ import annotations
 
 import fcntl
@@ -50,14 +57,24 @@ def phys(name: str, channels: int = 2) -> PhysFormat:
 def device_state(uid: str, name: str, *, transport: str = "usb", channels: int = 2,
                  rates=(44100, 48000, 88200, 96000, 176400, 192000), formats=("int16", "int24", "int32"),
                  rate: int = 48000, physical: str = "int24", volume: Optional[Dict[str, float]] = None,
-                 mute: Optional[Dict[str, bool]] = None, default: bool = False) -> Dict[str, Any]:
-    """A device as the fake first finds it."""
+                 mute: Optional[Dict[str, bool]] = None, default: bool = False,
+                 format_rates: Optional[Dict[str, Any]] = None, source: str = "") -> Dict[str, Any]:
+    """A device as the fake first finds it. format_rates: {format name: [(lowest, highest), ...]} where a format is
+    offered at some rates only."""
+    fr = format_rates or {}
     return {"uid": uid, "name": name, "transport": transport, "channels": int(channels), "rates": list(rates),
-            "formats": [phys(f, channels).to_json() for f in formats], "rate": float(rate),
+            "formats": [dict(phys(f, channels).to_json(), rates=[list(x) for x in fr.get(f, [])]) for f in formats],
+            "rate": float(rate), "source": source, "systemDefault": bool(default), "raises": [], "readonly": [],
+            "virtualFor": {}, "lateS": 0.0, "pending": {}, "volumeRange": {}, "layout": None, "noListener": False,
+            "stopFails": False,
             "physical": dict(phys(physical, channels).to_json(), rate=float(rate)), "virtual": "float32",
             "volumeDb": dict(volume or {}), "muted": dict(mute or {}), "hog": -1, "runningElsewhere": False,
             "alive": True, "default": bool(default), "refuseRates": [], "rateReads": {}, "formatReads": {},
             "stuck": [], "writes": 0, "listed": True}
+
+
+def dict_rate(f: PhysFormat, rate: float) -> PhysFormat:
+    return PhysFormat(f.name, f.integer, f.width, float(rate), dict(f.asbd, rate=float(rate)), f.rates)
 
 
 def _pid_alive(pid: int) -> bool:
@@ -115,7 +132,23 @@ class FakeHal:
                 st.setdefault(d["uid"], json.loads(json.dumps(d)))
 
     # -- state
+    def _due(self) -> None:
+        """Changes that land late (late_s) land once their time has come."""
+        st = read_states(self.state_file)
+        if not any(d.get("pending") for d in st.values()):
+            return
+        now = time.time()
+        with _updating(self.state_file) as st:
+            for d in st.values():
+                for k, (v, at) in list((d.get("pending") or {}).items()):
+                    if now >= at:
+                        d[k] = v
+                        if k == "rate":
+                            d["physical"]["rate"] = v
+                        del d["pending"][k]
+
     def _state(self, uid: str) -> Dict[str, Any]:
+        self._due()
         d = read_states(self.state_file).get(uid)
         if d is None or not d.get("alive", True) or not d.get("listed", True):
             raise DeviceGone(f"no audio device with the identifier {uid!r} is attached")
@@ -130,7 +163,9 @@ class FakeHal:
         (rate, physical (a name), hog_pid, running_elsewhere, refuse_rates, rate_reads {asked: read}, format_reads
         {asked name: read name}, stuck, virtual, volume_db, muted, default, alive)."""
         keys = {"hog_pid": "hog", "running_elsewhere": "runningElsewhere", "refuse_rates": "refuseRates",
-                "rate_reads": "rateReads", "format_reads": "formatReads", "volume_db": "volumeDb"}
+                "rate_reads": "rateReads", "format_reads": "formatReads", "volume_db": "volumeDb",
+                "virtual_for": "virtualFor", "late_s": "lateS", "volume_range": "volumeRange",
+                "system_default": "systemDefault", "no_listener": "noListener", "stop_fails": "stopFails"}
         with _updating(self.state_file) as st:
             d = st[uid]
             for k, v in kw.items():
@@ -167,7 +202,9 @@ class FakeHal:
                          formats=tuple(PhysFormat.from_json(f) for f in d["formats"]),
                          running_elsewhere=bool(d.get("runningElsewhere")), hog_pid=self._hog_of(d),
                          default=bool(d.get("default")), alive=bool(d.get("alive", True)),
-                         volume=tuple(d.get("volumeDb", {})), mute=tuple(d.get("muted", {})))
+                         volume=tuple(k for k in d.get("volumeDb", {}) if k not in d.get("readonly", [])),
+                         mute=tuple(k for k in d.get("muted", {}) if k not in d.get("readonly", [])),
+                         source=str(d.get("source") or ""))
 
     def list(self) -> List[HalDevice]:
         return [self._describe(d) for d in read_states(self.state_file).values()
@@ -178,6 +215,25 @@ class FakeHal:
 
     def default_output_uid(self) -> str:
         return next((d["uid"] for d in read_states(self.state_file).values() if d.get("default")), "")
+
+    def default_outputs(self) -> Dict[str, str]:
+        st = read_states(self.state_file).values()
+        return {"default": next((d["uid"] for d in st if d.get("default")), ""),
+                "system": next((d["uid"] for d in st if d.get("systemDefault")), "")}
+
+    def data_source(self, uid: str) -> str:
+        return str(self._state(uid).get("source") or "")
+
+    def layout(self, uid: str) -> List[int]:
+        d = self._state(uid)
+        return [int(d["channels"])]
+
+    def virtuals(self, uid: str) -> List[PhysFormat]:
+        return [self.virtual(uid)]
+
+    def volume_range(self, uid: str, key: str):
+        r = (self._state(uid).get("volumeRange") or {}).get(key)
+        return (float(r[0]), float(r[1])) if r else (-96.0, 0.0)
 
     def alive(self, uid: str) -> bool:
         try:
@@ -197,7 +253,8 @@ class FakeHal:
 
     def virtual(self, uid: str) -> PhysFormat:
         d = self._state(uid)
-        return phys(d.get("virtual", "float32"), int(d["channels"]))
+        name = (d.get("virtualFor") or {}).get(d["physical"]["name"]) or d.get("virtual", "float32")
+        return dict_rate(phys(name, int(d["channels"])), float(d["rate"]))
 
     def hog_pid(self, uid: str) -> int:
         return self._hog_of(self._state(uid))
@@ -224,6 +281,8 @@ class FakeHal:
             h = self._hog_of(d)
             if h not in (-1, self.pid):
                 raise HalError(f"the device is held by process {h}: '{what}' could not be set", 0x21686F67)  # '!hog'
+            if what in d.get("raises", []):
+                raise HalError(f"the device refused to set '{what}'", 0x6E6F7065)
             d["writes"] = int(d.get("writes", 0)) + 1
             if what in d.get("stuck", []):
                 return
@@ -235,7 +294,11 @@ class FakeHal:
             raise HalError(f"the device refused the rate {hz} Hz", 0x6E6F7065)                       # 'nope'
 
         def go(d):
-            d["rate"] = float(d.get("rateReads", {}).get(str(int(hz)), hz))
+            v = float(d.get("rateReads", {}).get(str(int(hz)), hz))
+            if float(d.get("lateS") or 0) > 0:
+                d.setdefault("pending", {})["rate"] = (v, time.time() + float(d["lateS"]))
+                return
+            d["rate"] = v
             d["physical"]["rate"] = d["rate"]
         self._changing(uid, "rate", go)
 
@@ -244,15 +307,25 @@ class FakeHal:
 
         def go(d):
             name = d.get("formatReads", {}).get(fmt.name, fmt.name)
-            d["physical"] = dict(phys(name, int(d["channels"])).to_json(), rate=float(d["rate"]))
+            new = dict(phys(name, int(d["channels"])).to_json(), rate=float(d["rate"]))
+            if float(d.get("lateS") or 0) > 0:
+                d.setdefault("pending", {})["physical"] = (new, time.time() + float(d["lateS"]))
+                return
+            d["physical"] = new
         self._changing(uid, "format", go)
+
+    def _settable(self, uid: str, key: str) -> None:
+        if key in self._state(uid).get("readonly", []):
+            raise HalError(f"the control '{key}' can be read and not set", 0x21737474)
 
     def set_volume_db(self, uid: str, key: str, db: float) -> None:
         self.calls.append(("volume", uid, (key, float(db))))
+        self._settable(uid, key)
         self._changing(uid, "volume", lambda d: d["volumeDb"].__setitem__(key, float(db)))
 
     def set_mute(self, uid: str, key: str, on: bool) -> None:
         self.calls.append(("mute", uid, (key, bool(on))))
+        self._settable(uid, key)
         self._changing(uid, "mute", lambda d: d["muted"].__setitem__(key, bool(on)))
 
     def take_sole_use(self, uid: str) -> int:
@@ -261,6 +334,8 @@ class FakeHal:
             d = st.get(uid)
             if d is None or not d.get("alive", True):
                 raise DeviceGone(f"no audio device with the identifier {uid!r} is attached")
+            if "take" in d.get("raises", []):
+                raise HalError("the device refused sole use", 0x6E6F7065)
             h = self._hog_of(d)
             if h == -1 and "sole_use" not in d.get("stuck", []):
                 d["hog"] = self.pid
@@ -272,6 +347,8 @@ class FakeHal:
             d = st.get(uid)
             if d is None or not d.get("alive", True):
                 raise DeviceGone(f"no audio device with the identifier {uid!r} is attached")
+            if "give" in d.get("raises", []):
+                raise HalError("the device refused to give sole use up", 0x6E6F7065)
             if self._hog_of(d) == self.pid:
                 d["hog"] = -1
             return self._hog_of(d)
@@ -282,7 +359,9 @@ class FakeHal:
         if d.get("virtual", "float32") != "float32":
             raise HalError("the fake callback hands float32 only")
         run = {"uid": uid, "ring": ring, "stop": threading.Event(), "chans": int(d["channels"]),
-               "rate": float(d["rate"]), "stall": 0.0, "thread": None, "started": time.monotonic()}
+               "rate": float(d["rate"]), "stall": 0.0, "thread": None, "started": time.monotonic(),
+               "layout": list(d.get("layout") or [int(d["channels"])]), "stopFails": bool(d.get("stopFails"))}
+        ring.set_listening(not d.get("noListener"))
         self.played.setdefault(uid, [])
         self._runs[uid] = run
         if self.clock == "real":
@@ -306,7 +385,13 @@ class FakeHal:
             time.sleep(max(0.0, nxt - time.monotonic()))
 
     def _pull(self, run: Dict[str, Any], frames: int) -> None:
-        out = run["ring"].pull(int(frames), run["chans"])
+        # through the native callback itself, handed buffers as the device's layout has them
+        lay = run["layout"]
+        bufs = run["ring"].callback(lay, [int(frames) * c * 4 for c in lay])
+        if len(lay) == 1:
+            out = bufs[0].reshape(int(frames), lay[0])
+        else:
+            out = np.concatenate([b.reshape(int(frames), c) for b, c in zip(bufs, lay)], axis=1)
         self.played[run["uid"]].append(out)
 
     def tick(self, uid: str, frames: int = BUFFER_FRAMES, calls: int = 1) -> None:
@@ -323,16 +408,20 @@ class FakeHal:
         for _ in range(int(n)):
             self._runs[uid]["ring"].overload()
 
-    def stop(self, handle: Any) -> None:
+    def stop(self, handle: Any) -> List[str]:
         if not handle or handle.get("stopped"):
-            return
+            return list(handle.get("failed") or []) if handle else []
+        if handle.get("stopFails"):
+            return ["the device's callback did not stop (planted)"]
         handle["stop"].set()
         t = handle.get("thread")
         if t is not None:
             t.join(2.0)
         handle["stopped"] = True
+        handle["failed"] = []
         if self._runs.get(handle["uid"]) is handle:
             del self._runs[handle["uid"]]
+        return []
 
     def output(self, uid: str) -> np.ndarray:
         """Every frame the callback took, in order, as float32 [n, channels]."""

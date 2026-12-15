@@ -164,8 +164,10 @@ def test_opening_writes_down_first_then_sole_use_rate_format_and_unity(tmp_path)
     st = sink.open(OpenRequest(DAC, 96000, 24))
     try:
         rec = _records(sink)
-        assert len(rec) == 1 and rec[0][1].settings["rate"] == 48000.0
-        assert rec[0][1].settings["volumeDb"] == found["volumeDb"] and rec[0][1].settings["soleUse"] == -1
+        got = rec[0][1].settings
+        assert len(rec) == 1 and got["found"]["rate"] == 48000.0 and got["set"]["rate"] == 96000.0
+        assert got["found"]["volumeDb"] == found["volumeDb"] and got["soleUse"] == -1
+        assert got["set"]["volumeDb"] == {"master": 0.0, "1": 0.0, "2": 0.0} and got["set"]["muted"] == {"master": False}
         kinds = [c[0] for c in hal.calls]
         assert kinds[:3] == ["take", "rate", "volume"] or kinds[:2] == ["take", "rate"]
         rb = st.readback()

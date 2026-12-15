@@ -29,6 +29,10 @@ class DeviceGone(DacError):
     """The device with this identifier is not attached (unplugged, or never there)."""
 
 
+class HalUnavailable(DacError):
+    """The audio layer was asked for and could not be loaded or used: its reason in the words."""
+
+
 class HalError(DacError):
     """The audio system refused a request (its status code in `status`, its four letters in the words when it has
     them)."""
@@ -38,26 +42,66 @@ class HalError(DacError):
         self.status = int(status)
 
 
+# Core Audio's format flags (CoreAudioBaseTypes.h), read by name here and in the layers
+FLAG_FLOAT, FLAG_BIG, FLAG_SIGNED, FLAG_PACKED, FLAG_HIGH, FLAG_NONINTERLEAVED, FLAG_NONMIXABLE = 1, 2, 4, 8, 16, 32, 64
+
+
 @dataclass(frozen=True)
 class PhysFormat:
     """A physical format: `name` ("int24", "float32", ... or "other"), `integer` (its flags say signed integer),
     `width` (bits per sample), `rate` (the rate it is described at, 0 when any), `asbd` (the system's own fields, to set
-    it again exactly)."""
+    it again exactly), `rates` (the (lowest, highest) rate ranges it is offered at; empty: not said)."""
     name: str
     integer: bool
     width: int
     rate: float = 0.0
     asbd: Dict[str, Any] = field(default_factory=dict)
+    rates: Tuple[Tuple[float, float], ...] = ()
 
     def to_json(self) -> Dict[str, Any]:
         return {"name": self.name, "integer": bool(self.integer), "width": int(self.width), "rate": float(self.rate),
-                "asbd": dict(self.asbd)}
+                "asbd": dict(self.asbd), "rates": [[float(a), float(b)] for a, b in self.rates]}
 
     @staticmethod
     def from_json(d: Dict[str, Any]) -> "PhysFormat":
         return PhysFormat(name=str(d.get("name", "")), integer=bool(d.get("integer", False)),
                           width=int(d.get("width", 0) or 0), rate=float(d.get("rate", 0.0) or 0.0),
-                          asbd=dict(d.get("asbd") or {}))
+                          asbd=dict(d.get("asbd") or {}),
+                          rates=tuple((float(a), float(b)) for a, b in (d.get("rates") or [])))
+
+    @property
+    def flags(self) -> int:
+        return int(self.asbd.get("mFormatFlags", 0) or 0)
+
+    @property
+    def mixable(self) -> bool:
+        """Not marked non-mixable: a non-mixable format can turn the callback's own format to integer."""
+        return not (self.flags & FLAG_NONMIXABLE)
+
+    def offered_at(self, rate: float) -> bool:
+        """Whether this format is offered at `rate` (True when its ranges are not said)."""
+        return not self.rates or any(float(a) <= float(rate) <= float(b) for a, b in self.rates)
+
+    def callback_ok(self, rate: float) -> Optional[str]:
+        """For a callback (virtual) format: None when it is 32-bit float, native-endian (little), packed, 4 bytes a
+        channel, at `rate`; else what is wrong, in words."""
+        a = self.asbd
+        ch = int(a.get("mChannelsPerFrame", 0) or 0)
+        per = int(a.get("mBytesPerFrame", 0) or 0)
+        f = self.flags
+        if int(a.get("mFormatID", 0) or 0) != 0x6C70636D:
+            return "not linear PCM"
+        if not f & FLAG_FLOAT or int(a.get("mBitsPerChannel", 0) or 0) != 32:
+            return f"{self.name}, not 32-bit float"
+        if f & FLAG_BIG:
+            return "big-endian, not this computer's own byte order"
+        if not f & FLAG_PACKED:
+            return "not packed"
+        if per != (4 if f & FLAG_NONINTERLEAVED else 4 * ch):
+            return f"{per} bytes a frame for {ch} channels, not 4 bytes a channel"
+        if self.rate and float(rate) and float(self.rate) != float(rate):
+            return f"at {self.rate:g} Hz, not {float(rate):g} Hz"
+        return None
 
     def same(self, other: "PhysFormat") -> bool:
         """The same format, the rate it is described at aside (a device describes its formats at any rate)."""
@@ -87,6 +131,7 @@ class HalDevice:
     volume: Tuple[str, ...] = ()
     mute: Tuple[str, ...] = ()
     object_id: int = 0
+    source: str = ""                    # the output's data source: "speakers", "headphones", "line", "" not said
 
     def format_names(self) -> Tuple[str, ...]:
         return tuple(dict.fromkeys(f.name for f in self.formats))
@@ -96,7 +141,7 @@ class HalDevice:
                 "rates": [int(r) for r in self.rates], "formats": [f.to_json() for f in self.formats],
                 "runningElsewhere": bool(self.running_elsewhere), "hogPid": int(self.hog_pid),
                 "default": bool(self.default), "alive": bool(self.alive), "volume": list(self.volume),
-                "mute": list(self.mute), "objectId": int(self.object_id)}
+                "mute": list(self.mute), "objectId": int(self.object_id), "source": self.source}
 
 
 def rates_in(ranges: List[Tuple[float, float]]) -> Tuple[int, ...]:

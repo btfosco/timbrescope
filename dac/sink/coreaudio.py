@@ -45,7 +45,7 @@ SYSTEM = 1                              # kAudioObjectSystemObject
 GLOBAL, OUTPUT = fourcc("glob"), fourcc("outp")
 MAIN = 0                                # kAudioObjectPropertyElementMain
 SEL = {k: fourcc(v) for k, v in {
-    "devices": "dev#", "default_output": "dOut", "uid": "uid ", "name": "lnam", "transport": "tran",
+    "devices": "dev#", "default_output": "dOut", "system_output": "sOut", "data_source": "ssrc", "uid": "uid ", "name": "lnam", "transport": "tran",
     "rate": "nsrt", "rates": "nsr#", "streams": "stm#", "layout": "slay", "running_somewhere": "gone",
     "alive": "livn", "hog": "oink", "buffer": "fsiz", "overload": "over", "physical": "pft ",
     "physicals": "pfta", "virtual": "sfmt", "volume_db": "vold", "volume_range": "vdb#", "mute": "mute"}.items()}
@@ -53,10 +53,13 @@ LPCM = fourcc("lpcm")
 FLAG_FLOAT, FLAG_BIG, FLAG_SIGNED, FLAG_PACKED, FLAG_HIGH, FLAG_NONINTERLEAVED = 1, 2, 4, 8, 16, 32
 TRANSPORTS = {"bltn": "built-in", "usb ": "usb", "fwre": "firewire", "blue": "bluetooth", "blea": "bluetooth-le",
               "hdmi": "hdmi", "dprt": "displayport", "airp": "airplay", "grup": "aggregate", "virt": "virtual",
-              "thun": "thunderbolt", "pci ": "pci", "avb ": "network", "cntt": "virtual"}
+              "thun": "thunderbolt", "pci ": "pci", "eavb": "network", "cntt": "virtual"}
+# An output's data source (kAudioDevicePropertyDataSource's four letters, the program's grouping of them)
+SOURCES = {"ispk": "speakers", "espk": "speakers", "hdpn": "headphones"}
 UTF8 = 0x08000100                       # kCFStringEncodingUTF8
-# How long a set rate or format is waited for before its read-back is taken as it is (the program's choice).
-SETTLE_S = 2.0
+# How long a set rate or format is waited for, steady, before it counts as not taken (the program's choice: a USB DAC
+# may take a second or two to relock and re-describe its streams after a rate change; five seconds leaves room)
+SETTLE_S = 5.0
 POLL_S = 0.01
 
 
@@ -142,6 +145,8 @@ class CoreAudioHal:
             getattr(ca, fn).restype = c_int32
         cf.CFStringGetCString.argtypes = [c_void_p, ctypes.c_char_p, ctypes.c_long, c_uint32]
         cf.CFStringGetCString.restype = ctypes.c_ubyte
+        cf.CFStringGetLength.argtypes = [c_void_p]
+        cf.CFStringGetLength.restype = ctypes.c_long
         cf.CFRelease.argtypes = [c_void_p]
         cf.CFRelease.restype = None
         self.pid = os.getpid()
@@ -195,8 +200,9 @@ class CoreAudioHal:
         if not ref.value:
             return ""
         try:
-            buf = ctypes.create_string_buffer(1024)
-            ok = self._cf.CFStringGetCString(ref, buf, 1024, UTF8)
+            n = max(1, int(self._cf.CFStringGetLength(ref))) * 4 + 1      # UTF-8 takes at most 4 bytes a character
+            buf = ctypes.create_string_buffer(n)
+            ok = self._cf.CFStringGetCString(ref, buf, n, UTF8)
             return buf.value.decode("utf-8", "replace") if ok else ""
         finally:
             self._cf.CFRelease(ref)
@@ -208,23 +214,33 @@ class CoreAudioHal:
     def _out_streams(self, dev: int) -> List[int]:
         return [int(x) for x in self._get_array(dev, SEL["streams"], c_uint32, OUTPUT)]
 
-    def _out_channels(self, dev: int) -> int:
+    def _layout(self, dev: int) -> List[int]:
+        """The channels of each output buffer the device's callback is handed (its stream configuration)."""
         try:
             size = self._size(dev, SEL["layout"], OUTPUT)
         except HalError:
-            return 0
+            return []
         if size < 8:
-            return 0
+            return []
         buf = ctypes.create_string_buffer(size)
         a, n = Addr(SEL["layout"], OUTPUT, MAIN), c_uint32(size)
         if self._ca.AudioObjectGetPropertyData(dev, byref(a), 0, None, byref(n), buf) != 0:
-            return 0
+            return []
+        got = min(int(n.value), size)
         nbuf = struct.unpack_from("I", buf.raw, 0)[0]
-        total, off = 0, 8                       # the buffers start at offset 8 (natural alignment on 64-bit)
+        out, off = [], 8                        # the buffers start at offset 8 (natural alignment on 64-bit)
         for _ in range(nbuf):
-            total += struct.unpack_from("I", buf.raw, off)[0]
+            if off + sizeof(AudioBuffer) > got:   # (never read past what the system wrote)
+                break
+            out.append(int(struct.unpack_from("I", buf.raw, off)[0]))
             off += sizeof(AudioBuffer)
-        return int(total)
+        return out
+
+    def _out_channels(self, dev: int) -> int:
+        return int(sum(self._layout(dev)))
+
+    def layout(self, uid: str) -> List[int]:
+        return self._layout(self._find(uid))
 
     def _uid_of(self, dev: int) -> str:
         return self._string(dev, SEL["uid"])
@@ -259,21 +275,39 @@ class CoreAudioHal:
         fmts: List[PhysFormat] = []
         streams = self._out_streams(dev)
         if streams:
-            seen = set()
+            # each format once, with every rate range it is offered at
+            grouped: Dict[tuple, List[Tuple[float, float]]] = {}
+            first: Dict[tuple, PhysFormat] = {}
             for r in self._get_array(streams[0], SEL["physicals"], RangedASBD):
                 f = phys_of(r.mFormat)
                 key = tuple(sorted((k, v) for k, v in f.asbd.items() if k != "rate"))
-                if key not in seen:
-                    seen.add(key)
-                    fmts.append(PhysFormat(f.name, f.integer, f.width, 0.0,
-                                           {k: v for k, v in f.asbd.items() if k != "rate"}))
+                first.setdefault(key, f)
+                grouped.setdefault(key, []).append((float(r.mSampleRateRange.mMinimum),
+                                                    float(r.mSampleRateRange.mMaximum)))
+            for key, f in first.items():
+                fmts.append(PhysFormat(f.name, f.integer, f.width, 0.0,
+                                       {k: v for k, v in f.asbd.items() if k != "rate"},
+                                       tuple(dict.fromkeys(grouped[key]))))
         hog = int(self._get(dev, SEL["hog"], c_int32).value) if self._has(dev, SEL["hog"]) else -1
         return HalDevice(uid=uid, name=self._string(dev, SEL["name"]), transport=transport, channels=chans,
                          rates=rates_in(ranges), formats=tuple(fmts),
                          running_elsewhere=bool(self._u32(dev, SEL["running_somewhere"])), hog_pid=hog,
                          default=dev == default_id, alive=bool(self._u32(dev, SEL["alive"])),
                          volume=self._controls(dev, SEL["volume_db"], chans),
-                         mute=self._controls(dev, SEL["mute"], chans), object_id=dev)
+                         mute=self._controls(dev, SEL["mute"], chans), object_id=dev,
+                         source=self._source(dev))
+
+    def _source(self, dev: int) -> str:
+        if not self._has(dev, SEL["data_source"], OUTPUT):
+            return ""
+        try:
+            code = self._u32(dev, SEL["data_source"], OUTPUT)
+        except HalError:
+            return ""
+        return SOURCES.get(letters(code), "line")
+
+    def data_source(self, uid: str) -> str:
+        return self._source(self._find(uid))
 
     def list(self) -> List[HalDevice]:
         """Every output device attached, as the system lists it."""
@@ -298,6 +332,16 @@ class CoreAudioHal:
     def default_output_uid(self) -> str:
         """The computer's default output, by its identifier (read only: nothing here sets it)."""
         return self._uid_of(self._u32(SYSTEM, SEL["default_output"]))
+
+    def default_outputs(self) -> Dict[str, str]:
+        """The computer's default output and the output its alert sounds go to, by identifier (read only)."""
+        out = {}
+        for k, sel in (("default", "default_output"), ("system", "system_output")):
+            try:
+                out[k] = self._uid_of(self._u32(SYSTEM, SEL[sel]))
+            except HalError:
+                out[k] = ""
+        return out
 
     # -- reads of one device
     def alive(self, uid: str) -> bool:
@@ -325,6 +369,10 @@ class CoreAudioHal:
             raise HalError("the device has no output stream")
         return phys_of(self._get(streams[0], SEL["virtual"], ASBD))
 
+    def virtuals(self, uid: str) -> List[PhysFormat]:
+        """Every output stream's virtual format (the callback is handed all of them)."""
+        return [phys_of(self._get(st, SEL["virtual"], ASBD)) for st in self._out_streams(self._find(uid))]
+
     def hog_pid(self, uid: str) -> int:
         return int(self._get(self._find(uid), SEL["hog"], c_int32).value)
 
@@ -343,6 +391,15 @@ class CoreAudioHal:
     def unity_db(self, uid: str) -> Dict[str, Optional[float]]:
         """The setting each volume control calls unity: 0 dB in Core Audio's decibel scale."""
         return {k: 0.0 for k in self.volume_db(uid)}
+
+    def volume_range(self, uid: str, key: str) -> Optional[Tuple[float, float]]:
+        """A volume control's range in dB (kAudioDevicePropertyVolumeRangeDecibels), or None when it says none."""
+        elem = 0 if key == "master" else int(key)
+        try:
+            r = self._get(self._find(uid), SEL["volume_range"], ValueRange, OUTPUT, elem)
+        except HalError:
+            return None
+        return float(r.mMinimum), float(r.mMaximum)
 
     def muted(self, uid: str) -> Dict[str, Optional[bool]]:
         dev = self._find(uid)
@@ -411,6 +468,7 @@ class CoreAudioHal:
             raise HalError(f"the device's callback could not be made ({letters(st)})", st)
         over = Addr(SEL["overload"], GLOBAL, MAIN)
         listening = self._ca.AudioObjectAddPropertyListener(dev, byref(over), ring.listener, ring.ptr) == 0
+        ring.set_listening(listening)
         st = self._ca.AudioDeviceStart(dev, proc_id)
         if st != 0:
             if listening:
@@ -419,17 +477,27 @@ class CoreAudioHal:
             raise HalError(f"the device could not be started ({letters(st)})", st)
         return {"dev": dev, "proc": proc_id, "listening": listening, "ring": ring}
 
-    def stop(self, handle: Any) -> None:
-        """Stop the callback and let go of it (and the overload listener). Safe to call twice."""
+    def stop(self, handle: Any) -> List[str]:
+        """Stop the callback, let go of it and remove the overload listener; every step tried. What failed, in words
+        ([] when all of it was done: only then may the ring's storage be freed). Safe to call twice."""
         if not handle or handle.get("stopped"):
-            return
+            return list(handle.get("failed") or []) if handle else []
         dev, proc_id, ring = handle["dev"], handle["proc"], handle["ring"]
-        self._ca.AudioDeviceStop(dev, proc_id)
-        self._ca.AudioDeviceDestroyIOProcID(dev, proc_id)
+        failed = []
+        st = self._ca.AudioDeviceStop(dev, proc_id)
+        if st != 0:
+            failed.append(f"the device's callback did not stop ({letters(st)})")
+        st = self._ca.AudioDeviceDestroyIOProcID(dev, proc_id)
+        if st != 0:
+            failed.append(f"the device's callback could not be let go of ({letters(st)})")
         if handle.get("listening"):
             over = Addr(SEL["overload"], GLOBAL, MAIN)
-            self._ca.AudioObjectRemovePropertyListener(dev, byref(over), ring.listener, ring.ptr)
+            st = self._ca.AudioObjectRemovePropertyListener(dev, byref(over), ring.listener, ring.ptr)
+            if st != 0:
+                failed.append(f"the overload listener could not be removed ({letters(st)})")
         handle["stopped"] = True
+        handle["failed"] = failed
+        return failed
 
     def wait(self, read, want, timeout: float = SETTLE_S) -> Any:
         """Read until `want(value)` holds or `timeout` passes; the last value read."""

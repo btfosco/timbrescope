@@ -56,7 +56,7 @@ import numpy as np
 from dac.errors import DacError
 
 SOURCE = Path(__file__).with_name("dacnative.c")
-ABI = 2                                 # dacnative_abi() of the source this module binds
+ABI = 3                                 # dacnative_abi() of the source this module binds
 ENV_DIR = "TIMBRESCOPE_NATIVE_DIR"
 ENV_SWITCH = "TIMBRESCOPE_NATIVE"       # "off" forces the plain references
 ENV_CC = "TIMBRESCOPE_NATIVE_CC"
@@ -371,7 +371,14 @@ def _bind(lib: ctypes.CDLL) -> None:
     lib.dacnative_ring_pull.restype = i64
     lib.dacnative_ring_pull.argtypes = [vp, _F, i64, i64]
     lib.dacnative_ring_overload.restype = None
-    lib.dacnative_ring_overload.argtypes = [vp]
+    lib.dacnative_ring_overload.argtypes = [vp, ctypes.c_uint32]
+    u32p = ctypes.POINTER(ctypes.c_uint32)
+    lib.dacnative_ring_layout.restype = ctypes.c_int
+    lib.dacnative_ring_layout.argtypes = [vp, i64, u32p]
+    lib.dacnative_ring_set_listening.restype = None
+    lib.dacnative_ring_set_listening.argtypes = [vp, i64]
+    lib.dacnative_ioproc_test.restype = ctypes.c_int
+    lib.dacnative_ioproc_test.argtypes = [vp, i64, u32p, u32p, ctypes.POINTER(_F)]
 
 
 def _load(path: Path) -> ctypes.CDLL:
@@ -677,7 +684,9 @@ def _resample_rows(lib, xa, pos, tab, n_frac: int, reach: int, order: int) -> np
 
 # --- the audio device's ring (dacnative.c part 3) ------------------------------------------------------------------
 
-RING_COUNTS = ("written", "read", "delivered", "silent", "underruns", "overloads", "callbacks", "ended")
+RING_COUNTS = ("written", "read", "delivered", "silent", "underruns", "overloads", "callbacks", "ended", "faults",
+               "listening")
+OVERLOAD = 0x6F766572                   # 'over': the overload property the listener is added for
 
 
 class Ring:
@@ -718,9 +727,29 @@ class Ring:
         self._lib.dacnative_ring_pull(self.ptr, out.ctypes.data_as(_F), int(frames), int(channels))
         return out
 
-    def overload(self) -> None:
-        """Count one overload, as the native listener does (for the fake device)."""
-        self._lib.dacnative_ring_overload(self.ptr)
+    def overload(self, selector: int = OVERLOAD) -> None:
+        """The native listener called for property `selector` (it counts the overload property only), for the fake
+        device and the suite."""
+        self._lib.dacnative_ring_overload(self.ptr, int(selector))
+
+    def layout(self, chans) -> None:
+        """The buffer layout the callback is started for: the channels of each buffer."""
+        arr = (ctypes.c_uint32 * max(1, len(chans)))(*[int(c) for c in chans])
+        if self._lib.dacnative_ring_layout(self.ptr, len(chans), arr) != 0:
+            raise ValueError(f"a callback layout of {list(chans)} can't be used")
+
+    def set_listening(self, on: bool) -> None:
+        self._lib.dacnative_ring_set_listening(self.ptr, 1 if on else 0)
+
+    def callback(self, chans, nbytes, missing=()) -> list:
+        """The native callback handed buffers as Core Audio would (for the suite and the fake device): chans[b]
+        channels and nbytes[b] bytes each, buffer b NULL when in `missing`; the float arrays it wrote."""
+        bufs = [np.full(max(1, int(nb) // 4), 9.0, dtype=np.float32) for nb in nbytes]
+        ptrs = (_F * len(bufs))(*[None if i in missing else b.ctypes.data_as(_F) for i, b in enumerate(bufs)])
+        c = (ctypes.c_uint32 * len(chans))(*[int(x) for x in chans])
+        n = (ctypes.c_uint32 * len(nbytes))(*[int(x) for x in nbytes])
+        self._lib.dacnative_ioproc_test(self.ptr, len(bufs), c, n, ptrs)
+        return bufs
 
     def counts(self) -> Dict[str, int]:
         out = (ctypes.c_int64 * len(RING_COUNTS))()
