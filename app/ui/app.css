@@ -1050,7 +1050,7 @@ details.menu:not([open]) > .menu-items { display: none; }
 .steps-all { padding: 6px 14px 0; font-size: 12px; color: var(--text-2); }
 /* a graph's views on one row: it scrolls sideways where they don't fit, never three rows of tabs */
 .seg.seg-row { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; scrollbar-width: thin; }
-.seg.seg-row > button { flex: 0 0 auto; white-space: nowrap; }
+.seg.seg-row > button, .seg.seg-row > .seg-in, .seg.seg-row > .seg-in > button { flex: 0 0 auto; white-space: nowrap; }
 .table-scroll.ev-fit { max-height: none; }
 .dt.every.compact .ev-at-in { color: var(--text-3); font-size: 12px; }
 .dt.every.compact th.what .ev-name { all: unset; cursor: pointer; color: inherit; text-decoration: underline dotted var(--text-3); text-underline-offset: 3px; }
@@ -1240,3 +1240,5 @@ main.meas .panels { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
 .seg-in { display: inline-flex; gap: inherit; flex-wrap: inherit; align-items: inherit; }
 .film-more { display: flex; }
 .tiles-choose { z-index: 2; }
+/* (the quit question over every other sheet, the sequence editor too) */
+.overlay#sheet.over { z-index: 21; }

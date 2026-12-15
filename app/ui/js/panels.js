@@ -256,7 +256,7 @@
     },
     area(g, k, lbl, topic) {
       const st = markFor(g, k);
-      return `${rowOpen(g, k, st)}${label(lbl, topic, cr ? null : st)}<textarea data-set="${g}.${k}" aria-label="${esc(lbl)}">${esc(S[g][k] || '')}</textarea>${wasLine(g, k)}</div>`;
+      return `${rowOpen(g, k, st)}${label(lbl, topic, cr ? null : st)}<textarea data-set="${g}.${k}" aria-label="${esc(lbl)}">\n${esc(S[g][k] || '')}</textarea>${wasLine(g, k)}</div>`;
     },
     button(lbl, act, extra, cls) {
       return `<button type="button" class="small-btn ${cls || ''}" data-act="${act}" ${extra || ''}>${esc(lbl)}</button>`;

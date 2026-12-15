@@ -989,9 +989,10 @@ window.QA = (() => {
   // value of a choice (one of a group, a radio button, a tab: it is which choice it is); never a value that changes as
   // it is pressed (a toggle's data-v, a choice's data-patch). One with none of these is told by its hover line or its
   // words. QA.focusKey(el) -> {sel, nth, of, region}: the selector, which of the controls alike it is, of how many.
-  const KEY_ATTRS = ['data-act', 'data-set', 'data-topic', 'data-page', 'data-fig', 'data-id', 'data-key', 'data-i', 'data-n', 'data-row', 'data-part', 'data-kind',
-    'data-ch', 'data-k', 'data-l', 'data-j', 'data-cs', 'data-cl', 'data-cc', 'data-cr-key', 'data-job', 'data-name', 'data-menu', 'data-level', 'data-recipe-level',
-    'data-recipe-every', 'data-curve', 'data-rule', 'data-ui', 'data-ui-check', 'data-ui-select', 'data-creator', 'data-d', 'data-s', 'data-theme', 'data-col', 'data-table', 'name', 'id'];
+  // (every data- attribute names what a control is of, a new one too, but those that change as it is pressed or that the
+  // window puts on it: a toggle's or a choice's value is held apart, a patch, the hover line, marks of drawing)
+  const NOT_KEY = ['data-v', 'data-patch', 'data-tip', 'data-ax', 'data-ax-pos', 'data-tabbed', 'data-grid-role', 'data-x'];
+  const keyAttrs = (el) => Array.prototype.filter.call(el.attributes, (a) => (a.name.indexOf('data-') === 0 && NOT_KEY.indexOf(a.name) < 0) || a.name === 'name' || a.name === 'id').map((a) => a.name);
   const isChoice = (el) => el.type === 'radio' || /^(radio|tab|menuitemradio)$/.test(el.getAttribute('role') || '') || !!(el.closest && el.closest(QA.ROVE));
   const regionOf = (el) => { for (let x = el.parentElement; x; x = x.parentElement) if (x.id && QA.REGIONS.indexOf(x.id) >= 0) return x; return null; };
   QA.REGIONS = ['bar', 'nav', 'titlebar', 'banners', 'panels', 'pageExtra', 'tilesHead', 'tiles', 'graphHead', 'plotOverlay', 'plotCaption', 'noteList', 'steps', 'compare',
@@ -1001,7 +1002,7 @@ window.QA = (() => {
     let sel;
     if (el.tagName === 'SUMMARY' && el.parentElement && el.parentElement.dataset && el.parentElement.dataset.fold !== undefined) sel = 'details[data-fold="' + CSS.escape(el.parentElement.dataset.fold) + '"] > summary';
     else {
-      const parts = KEY_ATTRS.filter((a) => el.hasAttribute(a)).map((a) => '[' + a + '="' + CSS.escape(el.getAttribute(a)) + '"]');
+      const parts = keyAttrs(el).map((a) => '[' + a + '="' + CSS.escape(el.getAttribute(a)) + '"]');
       if (el.hasAttribute('data-v') && isChoice(el)) parts.push('[data-v="' + CSS.escape(el.getAttribute('data-v')) + '"]');
       if (!parts.length && el.hasAttribute('data-tip')) parts.push('[data-tip="' + CSS.escape(el.getAttribute('data-tip')) + '"]');
       const cls = typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).map((c) => CSS.escape(c)).join('.') : '';
@@ -1012,7 +1013,10 @@ window.QA = (() => {
     // (one told by its words where nothing else tells it: the same words)
     const words = !/\[/.test(sel) && el.tagName !== 'SUMMARY' ? String(el.textContent || '').trim() : null;
     const same = words !== null ? alike.filter((x) => String(x.textContent || '').trim() === words) : alike;
-    return { sel, nth: Math.max(0, same.indexOf(el)), of: same.length, words, region: region ? region.id : null, row: el.getAttribute('data-n') !== null || el.getAttribute('data-i') !== null };
+    const near = el.closest('[data-panel], [data-fig], [data-recipe], .fcard, section[aria-label]');
+    return { sel, nth: Math.max(0, same.indexOf(el)), of: same.length, words, region: region ? region.id : null, row: el.getAttribute('data-n') !== null || el.getAttribute('data-i') !== null,
+      near: near ? (near.hasAttribute('data-panel') ? '[data-panel="' + CSS.escape(near.getAttribute('data-panel')) + '"]' : near.hasAttribute('data-fig') ? '[data-fig="' + CSS.escape(near.getAttribute('data-fig')) + '"]'
+        : near.hasAttribute('data-recipe') ? '[data-recipe="' + CSS.escape(near.getAttribute('data-recipe')) + '"]' : null) : null };
   };
   // The control a key names, put back with the keyboard on it: the one of that identity in its region (where several
   // are alike, the same of as many); where none or several unlike are left, a stated successor (QA.SUCCESSOR, Run for
@@ -1043,6 +1047,8 @@ window.QA = (() => {
     }
     if (el && usable(el)) { el.focus({ preventScroll: true }); if (document.activeElement === el) return true; }
     // (none of it, or nothing to put the keyboard on: the head of what held it, said by its words)
+    const near = key.near && R.querySelector ? R.querySelector(key.near) : null;
+    if (near && headOf(near.querySelector('.panel-fold, h2, h3, h4') || near)) return true;
     return key.region ? headOf(document.getElementById(key.region)) : false;
   };
   // Replace a region's HTML only when it changed, and never while the user is typing in it.
@@ -1108,10 +1114,11 @@ window.QA = (() => {
     // (a field of words with the keyboard on it but nothing typed in it yet, a dialog's first field among them, is drawn
     // again like any control, the keyboard and its selection put back: only what is typed is never written over)
     const words = !!active && ((active.tagName === 'INPUT' && active.type !== 'checkbox' && active.type !== 'radio') || active.tagName === 'TEXTAREA');
-    const typing = !!active && el.contains(active) && ((words && QA.S.typed === active) || (active.tagName === 'SELECT' && QA.S.selectOpen === active));
+    const typing = !!active && el.contains(active) && ((words && (QA.S.typed === active || QA.composing || !QA.writesOverNothing(el, html)))
+      || (active.tagName === 'SELECT' && QA.S.selectOpen === active));
     if (typing) {
       // being typed into: left alone, except a search box whose list must follow each key (data-live): redrawn, the cursor put back
-      if (!(active.dataset && active.dataset.live !== undefined && active.id) || QA.composing) {
+      if (!(active.dataset && active.dataset.live !== undefined && active.id) || QA.composing || (QA.S.typed !== active && !QA.writesOverNothing(el, html, active))) {
         // (the region now differs from any HTML drawn whole: the next state is compared afresh, so a mark put back is repaired)
         followChanges(el, html, active); followHints(el, html, active); last[el.id] = null; return;
       }
@@ -1130,6 +1137,21 @@ window.QA = (() => {
     el.innerHTML = html;
     if (fk && !el.contains(document.activeElement) && !refocus(fk)) { QA.S.focusLater = fk; QA.render(); }
     else if (sel && document.activeElement && typeof document.activeElement.setSelectionRange === 'function') { try { document.activeElement.setSelectionRange(sel[0], sel[1], sel[2] || 'none'); } catch (e) { /* no selection */ } }
+  };
+  // Whether drawing `html` into the region writes over nothing typed: every field of words or figures in it (but `skip`)
+  // holds now what the new markup gives the same field, found by what it is of (QA.focusKey's identity); a field the
+  // new markup has no longer is nothing written over
+  QA.writesOverNothing = (el, html, skip) => {
+    if (!el.querySelectorAll || !document.createElement) return true;
+    const box = document.createElement('div');
+    box.innerHTML = html;
+    if (!box.querySelector) return true;
+    return Array.prototype.every.call(el.querySelectorAll('input, textarea'), (f) => {
+      if (f === skip || f.type === 'checkbox' || f.type === 'radio' || f.type === 'hidden') return true;
+      const k = QA.focusKey(f), n = k ? box.querySelector(k.sel) : null;
+      if (!n) return true;
+      return (f.tagName === 'TEXTAREA' ? n.value : (n.getAttribute('value') || '')) === f.value;
+    });
   };
   // (put back now where it can be taken: a key whose control is drawn but not yet able to take the keyboard waits)
   const refocus = (fk) => {

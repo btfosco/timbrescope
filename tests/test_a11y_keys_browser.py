@@ -224,3 +224,106 @@ def test_e_what_is_said_comes_in_order_and_once(served):
     assert char and not any("undefined" in x for x in char) and any("haracteris" in x for x in char), char
     assert len([x for x in clip if "clipped" in x.lower()]) == 1, clip
     assert "First of two" in two and "Second of two" in two and two.index("First of two") < two.index("Second of two"), two
+
+
+# -- the closing points --------------------------------------------------------------------------------------------------
+def test_n1_return_on_the_name_taken_question_overwrites_nothing(served):
+    """The question "Change the name, or overwrite it?" opens on Change the name: Return there overwrites nothing."""
+    out = run(served, [go("recipes", "document.querySelector('[data-act=creator-open]').click();"), SETTLE,
+                       {"eval": "(function () { var c = QA.S.ui.creator; c.draft.name = 'Kept name'; window.__n = (QA.S.server.recipes || []).length; c.ask = { kind: 'exists', name: 'Kept name', file: 'kept-name.json', by: 'name' }; QA.render(); return true; })()"},
+                       SETTLE, {"eval": WHERE}, ENTER, SETTLE,
+                       {"eval": "[(QA.S.server.recipes || []).length === window.__n, !!QA.S.ui.creator, !!(QA.S.ui.creator && QA.S.ui.creator.ask)]"}, ESC, SETTLE, ESC, SETTLE])
+    w = out[4]
+    assert w and w["act"] != "creator-overwrite", w
+    assert out[6][:2] == [True, True], out[6]
+
+
+def test_n2_a_redraw_never_writes_over_a_field_emptied_or_typed_in_another_of_its_region(served):
+    """Axes open: "Across, from" typed into (a figure added at its end), Tab to the next field, the head drawn again
+    with other figures: what was typed is still there."""
+    out = run(served, [go("thd", "var b = document.querySelector('#graphHead [data-act=axes-toggle]'); if (b && b.getAttribute('aria-pressed') !== 'true') b.click();"), SETTLE,
+                       focus('#graphHead input[data-axes="x0"]'), {"eval": "(function () { var e = document.activeElement; e.setSelectionRange(e.value.length, e.value.length); return e.value; })()"},
+                       {"key": "7", "code": "Digit7", "vk": 55, "text": "7"}, TAB, {"eval": "(function () { var h = document.getElementById('graphHead'); QA.setHTML(h, h.innerHTML.replace(/value=\"[^\"]*\"/g, 'value=\"5\"') + '<!-- -->'); return true; })()"},
+                       {"eval": "[document.querySelector('#graphHead input[data-axes=\"x0\"]').value, document.activeElement && document.activeElement.getAttribute('data-axes')]"},
+                       go("thd", "var b = document.querySelector('#graphHead [data-act=axes-toggle]'); if (b && b.getAttribute('aria-pressed') === 'true') b.click();")])
+    assert out[-2][0] == out[3] + "7" and out[-2][1] == "x1", (out[3], out[-2])
+
+
+def test_n2_the_report_s_runs_to_pick_appear_with_the_keyboard_in_its_untouched_title(served):
+    out = run(served, [go("thd", "document.querySelector('#titlebar [data-act=report-open]').click();"), SETTLE, {"eval": WHERE},
+                       {"eval": "(function () { document.querySelector('#sheet [data-act=rs-set][data-v=pick]').click(); return true; })()"}, SETTLE,
+                       {"eval": "[!!document.querySelector('#sheet .rs-pick'), document.activeElement && document.activeElement.id]"}, ESC, SETTLE])
+    assert out[2] and out[2]["id"] == "rsTitle", out[2]
+    assert out[5] == [True, "rsTitle"], out[5]
+
+
+def test_n3_an_edit_begun_in_the_project_open_now_is_sent(served):
+    """The keyboard came to the field while another project was open; the typing begins in this one: it is sent."""
+    out = run(served, [go("session"), {"eval": "window.__path = QA.S.server.project.path; QA.S.server.project.path = 'a project open before'; true"},
+                       focus('#panels input[data-set="session.model"]'), {"eval": "QA.S.server.project.path = window.__path; true"},
+                       {"key": "z", "code": "KeyZ", "vk": 90, "text": "z"}, TAB, SETTLE, {"eval": "QA.S.server.settings.session.model"},
+                       {"eval": "(async function () { await QA.set('session', 'model', ''); return true; })()"}, SETTLE])
+    assert str(out[-3]).endswith("z"), out[-3]
+
+
+def test_n4_a_panel_s_defaults_pressed_never_hands_the_keyboard_to_another_panel_s(served):
+    out = run(served, [go("thd", "await QA.setMany({ thd: { freq: 997, fft: 65536 } });"), SETTLE,
+                       {"eval": "(function () { var d = Array.prototype.filter.call(document.querySelectorAll('#panels [data-act=panel-defaults]'), function (b) { return !b.disabled; }); window.__two = d.map(function (b) { return b.dataset.title; }); if (d.length < 2) return null; d[0].focus(); return window.__two; })()"},
+                       SPACE, SETTLE, {"eval": "(function () { var a = document.activeElement; return { act: a && a.getAttribute('data-act'), title: a && a.dataset ? a.dataset.title : null, text: a ? a.textContent.trim().slice(0, 40) : null }; })()"},
+                       {"eval": "(async function () { await QA.setMany({ thd: { freq: 1000, fft: 131072 } }); return true; })()"}, SETTLE])
+    assert out[2] and len(out[2]) >= 2, out[2]
+    w = out[4]
+    assert not (w["act"] == "panel-defaults" and w["title"] != out[2][0]), (w, out[2])
+
+
+def test_n4_a_second_press_that_confirms_is_called_off_when_another_project_opens(served):
+    out = run(served, [go("thd"), {"eval": "QA.S.ui.emptyAsk = true; QA.S.ui.recipeAsk = 'x'; QA.S.ui.delArm = 'y'; true"},
+                       state("s.rev += 1; s.project = Object.assign({}, s.project, { path: s.project.path + '-other' })"),
+                       {"eval": "[QA.S.ui.emptyAsk, QA.S.ui.recipeAsk, QA.S.ui.delArm]"}, state("s.rev += 1"),
+                       {"eval": "(async function () { location.reload(); return true; })()"}])
+    assert not any(out[3]), out[3]
+
+
+QUIT = "QA.S.server = Object.assign({}, QA.S.server, { quitAsk: { question: 'A measurement is running. Quit anyway? It stops.' } }); QA.render();"
+
+
+def test_n5_the_quit_question_is_drawn_over_a_typed_report_and_over_the_sequence_editor(served):
+    out = run(served, [go("thd", "document.querySelector('#titlebar [data-act=report-open]').click();"), SETTLE, focus('#rsTitle'),
+                       {"key": "q", "code": "KeyQ", "vk": 81, "text": "q"}, {"eval": QUIT + " true"}, SETTLE, {"eval": WHERE},
+                       ENTER, SETTLE, {"eval": "[!!document.querySelector('#sheet:not(.hidden) .quit-dialog'), (document.getElementById('rsTitle') || {}).value]"}, ESC, SETTLE,
+                       go("recipes", "document.querySelector('[data-act=creator-open]').click();"), SETTLE, focus('#crName'),
+                       {"key": "w", "code": "KeyW", "vk": 87, "text": "w"}, {"eval": QUIT + " true"}, SETTLE, {"eval": WHERE},
+                       {"eval": "!!(document.querySelector('#sheet .quit-dialog') && !document.querySelector('#sheet').closest('[inert]'))"},
+                       ENTER, SETTLE, {"eval": "[!!document.querySelector('#sheet:not(.hidden) .quit-dialog'), (document.getElementById('crName') || {}).value, !!document.getElementById('creator').closest('[inert]')]"}, ESC, SETTLE, ESC, SETTLE])
+    w1, after1, w2, top2, after2 = out[5], out[7], out[14], out[15], out[17]
+    assert w1 and w1["act"] == "quit-answer" and w1["v"] == "keep", w1
+    assert after1[0] is False and str(after1[1]).endswith("q"), after1
+    assert w2 and w2["act"] == "quit-answer" and w2["v"] == "keep" and top2 is True, (w2, top2)
+    assert after2[0] is False and str(after2[1]).endswith("w") and after2[2] is False, after2
+
+
+def test_n6_an_i_in_a_dialog_after_one_on_the_page_and_cancel_with_a_topic_open(served):
+    out = run(served, [go("thd"), focus('#panels .info'), ENTER, SETTLE, ESC, SETTLE,
+                       {"eval": "document.querySelector('#titlebar [data-act=report-open]').click(); true"}, SETTLE, focus('#sheet .info'), ENTER, SETTLE,
+                       {"eval": "[document.querySelectorAll('#topicBox').length, !!(document.activeElement && document.activeElement.closest('#sheet #topicBox, #sheet [role=region]'))]"},
+                       {"eval": "document.querySelector('#sheet [data-act=rs-cancel], #sheet .dialog-buttons .plain').click(); true"}, SETTLE,
+                       {"eval": "[QA.S.ui.topic, QA.S.ui.topicIn || null]"}])
+    assert out[8] == [1, True], out[8]
+    assert out[-1] == [None, None], out[-1]
+
+
+def test_n7_clipping_in_continuous_live_readings_is_said_once_a_session(served):
+    said = "(async function () { await new Promise(function (r) { setTimeout(r, 2500); }); var l = QA.saidLog.slice(); QA.saidLog.length = 0; return l; })()"
+    out = run(served, [go("thd", "QA.saidLog.length = 0;"),
+                       state("s.rev += 1; s.job = null; s.live = { id: 'l1', measurement: 'thd' }; s.alerts = { clipped: { count: 1, where: 'Level & distortion', last: '2026-12-14T10:00:00' } }"), {"eval": said},
+                       state("s.rev += 1; s.live = null; s.alerts = {}"),
+                       state("s.rev += 1; s.live = { id: 'l2', measurement: 'thd' }; s.alerts = { clipped: { count: 2, where: 'Level & distortion', last: '2026-12-14T10:01:00' } }"), {"eval": said},
+                       state("s.rev += 1; s.live = null; s.alerts = {}"), {"eval": said}])
+    assert len([x for x in out[2] if "clipped" in x.lower()]) == 1 and len([x for x in out[5] if "clipped" in x.lower()]) == 1, (out[2], out[5])
+
+
+def test_n8_a_topic_in_a_dialog_does_not_move_the_settings_column(served):
+    out = run(served, [go("thd"), {"eval": "(function () { var p = document.getElementById('panels'), w = document.getElementById('workMain'); return !!(w.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING); })()"},
+                       {"eval": "document.querySelector('#bar [data-act=check]').click(); true"}, SETTLE, focus('#sheet .info'), ENTER, SETTLE,
+                       {"eval": "[!document.getElementById('guide').classList.contains('hidden'), getComputedStyle(document.getElementById('panels')).order]"}, ESC, SETTLE, ESC, SETTLE])
+    assert out[1] is True and out[6] == [False, "2"], out

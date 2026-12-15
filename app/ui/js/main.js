@@ -436,7 +436,7 @@
     const pid = (x) => (x && x.project ? x.project.path : null);
     const switched = prev && pid(prev) !== pid(st);
     if (prev && (prev.view.page !== page || switched)) { QA.S.ui.cur = null; QA.S.ui.mk = null; QA.S.ui.del = null; }
-    if (switched) { QA.S.log = []; QA.S.results = {}; QA.S.resultsKey = {}; QA.S.overlayData = {}; QA.S.ui.delArm = null; QA.S.ui.sName = undefined; }
+    if (switched) { QA.S.log = []; QA.S.results = {}; QA.S.resultsKey = {}; QA.S.overlayData = {}; QA.S.ui.delArm = null; QA.S.ui.sName = undefined; QA.S.ui.emptyAsk = false; QA.S.ui.recipeAsk = null; if (QA.S.ui.creator) QA.S.ui.creator.cancelArm = false; }
     levelsKept(st, switched);
     charFollows(prev, st);
     if (!prev || switched || !QA.S.projects || JSON.stringify(prev.recent) !== JSON.stringify(st.recent)) fetchProjects();
@@ -457,19 +457,19 @@
   // its first control (the one it asks about first); while it is open Tab goes round within it (QA.trapKey); as it
   // closes the keyboard goes back to what opened it, found again by what it does (QA.focusKey). After each draw.
   const MODAL = '#sheet:not(.hidden) [aria-modal="true"], #creator:not(.hidden) [aria-modal="true"], #creator:not(.hidden) [role="alertdialog"]';
-  QA.modalBox = () => { const all = document.querySelectorAll(MODAL); return all.length ? all[all.length - 1] : null; };
+  // (the quit question over all: closing the window again while it is asked quits)
+  QA.modalBox = () => { const q = document.querySelector('#sheet:not(.hidden) .quit-dialog'); if (q) return q; const all = document.querySelectorAll(MODAL); return all.length ? all[all.length - 1] : null; };
   const modalWas = { box: null, from: null };
   // (the first a dialog asks about: its first field; where it has none, its main button; never a button that quits,
   // cancels, closes, deletes or replaces, never an (i)); null where it has none of these
-  const ENDS = /(?:^|-)(?:quit|cancel|close|delete|del|discard|remove|replace|clear|forget)(?:$|-)/;
+  const ENDS = /(?:^|-)(?:quit|cancel|close|delete|del|discard|remove|replace|overwrite|clear|forget|empty)(?:$|-)/;
   const firstIn = (box) => {
     const ok = (e) => e.getClientRects().length && e.tabIndex >= 0 && !e.disabled;
     const field = Array.prototype.find.call(box.querySelectorAll('input, select, textarea'), (e) => ok(e) && e.type !== 'hidden');
     if (field) return field;
-    const main = Array.prototype.find.call(box.querySelectorAll('.primary'), ok);
-    if (main) return main;
-    return Array.prototype.find.call(box.querySelectorAll('button'), (e) => ok(e) && !e.classList.contains('info') && !e.classList.contains('danger')
-      && !ENDS.test(e.getAttribute('data-act') || '') && !(e.getAttribute('data-act') === 'quit-answer' && e.dataset.v === 'quit')) || null;
+    const safe = (e) => ok(e) && !e.classList.contains('info') && !e.classList.contains('danger')
+      && (e.getAttribute('data-act') === 'quit-answer' ? e.dataset.v !== 'quit' : !ENDS.test(e.getAttribute('data-act') || ''));
+    return Array.prototype.find.call(box.querySelectorAll('.primary'), safe) || Array.prototype.find.call(box.querySelectorAll('button'), safe) || null;
   };
   // (outside the dialog: each sibling of it and of what holds it, up to the window, made inert and hidden from a reader,
   // but the lines said aloud and the hover line's box; what this made so is put back, and only that)
@@ -502,6 +502,7 @@
     } else if (!box && modalWas.box) {
       const from = modalWas.from;
       modalWas.box = null; modalWas.from = null;
+      if (QA.S.ui.topicIn) { QA.S.ui.topic = null; QA.S.ui.topicIn = null; QA.S.ui.topicFrom = null; QA.render(); }      // (its topic gone with it)
       // (what had the keyboard in it may still be named so while its box is hidden: gone all the same)
       if (!a || a === document.body || !document.contains(a) || !a.getClientRects().length) QA.focusAgain(from);
     }
@@ -556,7 +557,9 @@
     // (an error, once: not again where the failure that brought it was said)
     if (st.error && st.error !== prev.error && !(ended && j.state === 'failed' && String(st.error).indexOf(j.error || '\u0000') >= 0)) QA.say(st.error, true);
     // (a warning that stays, once a run: its count going up within the run is not said again)
-    const al = st.alerts || {}, pal = prev.alerts || {}, run = (j && j.id) || 'none', told = QA.S.ui.alertsSaid || (QA.S.ui.alertsSaid = {});
+    // (the run a warning is said once in: the live session while one runs, else the job)
+    const run = st.live && st.live.measurement ? 'live:' + String(st.live.id || st.live.measurement) : (j && j.id) || 'none';
+    const al = st.alerts || {}, pal = prev.alerts || {}, told = QA.S.ui.alertsSaid || (QA.S.ui.alertsSaid = {});
     Object.keys(al).forEach((k) => {
       if (!al[k] || (pal[k] && pal[k].count === al[k].count) || told[k] === run) return;
       told[k] = run;
@@ -942,7 +945,7 @@
   function placePanels() {
     const p = $('panels'), w = $('workMain');
     if (!p || !w || !p.parentNode || p.parentNode !== w.parentNode || typeof getComputedStyle !== 'function') return;
-    const ui = QA.S.ui, key = [ui.arr, !!(ui.guide || ui.explain || ui.topic), window.innerWidth, $('main').classList.contains('meas')].join('|');
+    const ui = QA.S.ui, key = [ui.arr, QA.guideShown(), window.innerWidth, $('main').classList.contains('meas')].join('|');
     if (key === panelsAt) return;
     panelsAt = key;
     const after = getComputedStyle(p).order === '2';
@@ -956,9 +959,23 @@
   }
   // A sheet's markup, with the topic of an (i) pressed in it at its foot, inside the dialog (one topic box at a time)
   const sheetWithTopic = () => {
+    // (the quit question drawn whatever is typed in the dialog it replaces: the report's title taken into its state first)
+    const q = !!(QA.S.server && QA.S.server.quitAsk), sh = $('sheet');
+    if (sh) {
+      sh.classList.toggle('over', q);
+      if (q && !sh.querySelector('.quit-dialog')) {
+        const t = document.getElementById('rsTitle');
+        if (t && QA.S.ui.report) QA.S.ui.report.title = t.value;
+        if (document.activeElement && sh.contains(document.activeElement)) document.activeElement.blur();
+        QA.S.typed = null;
+      }
+    }
     const html = QA.pages.sheet();
     return QA.S.ui.topic && QA.S.ui.topicIn === 'sheet' && /<\/div>\s*$/.test(html) ? html.replace(/<\/div>\s*$/, () => QA.topicBox(QA.S.ui.topic) + '</div>') : html;
   };
+  // Whether the Guide is shown: asked for, the parts explained, or a topic open that was not opened in a dialog (one opened
+  // there is shown in it); the one expression, for the Guide and for where the settings column stands
+  QA.guideShown = () => !!(QA.S.ui.guide || QA.S.ui.explain || (QA.S.ui.topic && !QA.S.ui.topicIn));
   function renderAll() {
     const st = QA.S.server;
     const app = $('app');
@@ -985,18 +1002,20 @@
       if (show('sheet', wsheet) && wsheet) QA.setHTML($('sheet'), sheetWithTopic());
       // an (i) pressed here: its topic beside the welcome screen at once (the rest of the guide is a project's pages')
       const tp = QA.S.ui.topic && !QA.S.ui.topicIn && QA.S.help && QA.S.help.topics[QA.S.ui.topic];
-      if (show('guide', !!tp) && tp) QA.setHTML($('guide'), QA.topicBox(QA.S.ui.topic));
+      if (show('guide', !!tp) && tp) QA.setHTML($('guide'), QA.topicBox(QA.S.ui.topic)); else QA.setHTML($('guide'), '');
       QA.setHTML($('foot'), QA.pages.foot());
       const tw = QA.S.ui.toast;
       if (show('toast', !!tw) && tw) QA.setHTML($('toast'), `<span>${QA.esc(tw.text)}</span>`);
       document.title = 'QA403 · ' + (cr ? 'Sequence editor' : 'Projects');
       scrollCues();                                                // the readout's tables on the welcome screen too
       QA.modal();
+      QA.tellEnded();
       return;
     }
     // the guide first: opening or closing it changes the main column's width, which the graph is drawn to below
-    const g = QA.S.ui.guide || QA.S.ui.explain || (!!QA.S.ui.topic && !QA.S.ui.topicIn);      // (a topic opened in a dialog is shown there)
+    const g = QA.guideShown();
     if (show('guide', g) && g) QA.setHTML($('guide'), QA.guide());
+    else QA.setHTML($('guide'), '');                                // (a hidden Guide holds no topic: one topic box at a time)
     QA.setHTML($('nav'), QA.pages.nav());
     QA.setHTML($('titlebar'), QA.pages.titlebar());
     QA.setHTML($('banners'), (QA.S.offline ? '<div class="banner bad"><span class="grow">The app isn’t answering. Is it still running?</span></div>' : '') + QA.pages.banners());
@@ -2025,7 +2044,7 @@
     if (d.open) QA.S.ui.opened[d.dataset.fold] = true; else delete QA.S.ui.opened[d.dataset.fold];
   }, true);
   // (when a pointer last pressed: a click with none just before it came from the keyboard or a screen reader)
-  ['pointerdown', 'mousedown'].forEach((ev) => document.addEventListener(ev, () => { QA.lastPointer = Date.now(); }, true));
+  ['pointerdown', 'mousedown', 'pointerup', 'mouseup'].forEach((ev) => document.addEventListener(ev, () => { QA.lastPointer = Date.now(); }, true));
   document.addEventListener('click', (e) => {
     const t = e.target.closest('[data-act], [data-topic], button[data-set]');
     if (!t || t.disabled) return;
@@ -2040,7 +2059,7 @@
       // the (i) that opened the topic, found again when the topic is closed: the keyboard goes back to it
       if (!t.closest('.topic')) { const same = Array.prototype.filter.call(document.querySelectorAll('[data-topic]'), (x) => x.dataset.topic === t.dataset.topic && !x.closest('.topic')); QA.S.ui.topicFrom = { topic: t.dataset.topic, i: same.indexOf(t) }; }
       QA.openTopic(t.dataset.topic);
-      // (pressed from the keyboard, or by a screen reader: no pointer pressed it just before; its words read next, the
+      // (pressed from the keyboard, or by a screen reader: no pointer pressed or let go just before; its words read next, the
       // keyboard on them; Escape or its cross takes it back to the (i))
       if (Date.now() - (QA.lastPointer || 0) > 800 && !t.closest('.topic')) { QA.renderNow(); const box = document.getElementById('topicBox'); if (box) box.focus({ preventScroll: true }); }
       return;
@@ -2131,12 +2150,13 @@
       if (!Object.keys(mine).length) delete L[id];
     });
   };
-  // A field's project: the one open when the person first came to it (QA.S.server.project.path; the window coming back
-  // to the front keeps it), its change dropped if another is open by then; a select's list known open (pressed, or a key that opens it) until it is chosen from or left
-  document.addEventListener('focusin', (e) => {
+  // A field's project: the one open when the person began to type in it (QA.S.server.project.path), its change dropped
+  // if another is open by then (the change handler); a select's list known open (pressed, or a key that opens it) until
+  // it is chosen from or left
+  document.addEventListener('input', (e) => {
     const t = e.target;
-    if (t && t.dataset && t.dataset.set && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName) && QA.S.server && QA.S.server.project && t._qaProject === undefined) t._qaProject = QA.S.server.project.path;
-  });
+    if (t && t.dataset && (t.dataset.set || t.dataset.rule || t.dataset.part) && /^(INPUT|TEXTAREA)$/.test(t.tagName) && QA.S.server && QA.S.server.project && t._qaProject === undefined) t._qaProject = QA.S.server.project.path;
+  }, true);
   document.addEventListener('mousedown', (e) => { if (e.button === 0 && e.target && e.target.tagName === 'SELECT') QA.S.selectOpen = e.target; }, true);
   document.addEventListener('keydown', (e) => { const t = e.target; if (t && t.tagName === 'SELECT') { if ([' ', 'Enter', 'ArrowDown', 'ArrowUp'].indexOf(e.key) >= 0 && !(e.key === 'Enter' && QA.S.selectOpen === t)) QA.S.selectOpen = t; else if (e.key === 'Escape' || e.key === 'Tab') QA.S.selectOpen = null; } }, true);
   ['change', 'focusout'].forEach((ev) => document.addEventListener(ev, (e) => { if (QA.S.selectOpen && e.target === QA.S.selectOpen) QA.S.selectOpen = null; }, true));
@@ -2146,6 +2166,17 @@
   document.addEventListener('keydown', (e) => { if (e.target && e.target.tagName === 'SELECT' && [' ', 'Enter', 'ArrowDown', 'ArrowUp'].indexOf(e.key) >= 0) QA.winSelectOpened(e.target); });
   document.addEventListener('change', (e) => {
     const t = e.target;
+    // (an edit begun in a project no longer open, a script having opened another meanwhile: dropped, never sent to this
+    // one; its stamp gone either way, sent or dropped)
+    if (t._qaProject !== undefined) {
+      const was = t._qaProject;
+      t._qaProject = undefined;
+      if (QA.S.server && QA.S.server.project && was !== QA.S.server.project.path) {
+        const gk = t.dataset && t.dataset.set ? t.dataset.set.split('.') : null, sch = gk && QA.S.schema && QA.S.schema.groups[gk[0]] && QA.S.schema.groups[gk[0]][gk[1]];
+        QA.toast((sch && sch.label ? sch.label + ': ' : '') + 'another project is open now. Not changed.', 6000);
+        return;
+      }
+    }
     if (t.id === 'layoutPick') { QA.arrange(t.value); return; }
     if (t.dataset && t.dataset.recipeLevel !== undefined) {
       if (t.dataset.recipeLevelOwn !== undefined) recipeLevel(t, { own: t.value });
@@ -2192,12 +2223,6 @@
     if (t.dataset && t.dataset.uiSelect) { QA.S.ui[t.dataset.uiSelect] = t.value; QA.render(); return; }
     if (!t.dataset || !t.dataset.set) return;
     const [g, k] = t.dataset.set.split('.');
-    // (begun in a project no longer open, a script having opened another meanwhile: dropped, never sent to this one)
-    if (t._qaProject !== undefined && QA.S.server && QA.S.server.project && t._qaProject !== QA.S.server.project.path) {
-      const sch = QA.S.schema && QA.S.schema.groups[g] && QA.S.schema.groups[g][k];
-      QA.toast((sch && sch.label ? sch.label + ': ' : '') + 'another project is open now. Not changed.', 6000);
-      return;
-    }
     // a level typed against the generator reference goes to the settings in dBV
     // a field with a unit takes what one would write: 1k, 100 mV, 0 dBu (against the generator reference only a plain number)
     let typed = t.value;
