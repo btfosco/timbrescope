@@ -291,8 +291,8 @@ and feedback are queued in issue #6.
           a reading", the qualifier ", reading 1" ("THD+N, reading 1"), a check evidence column "Reading", the
           screen reader's name "Reading" of the rule editor's select under the column Result, the detail row "Read
           at"
-    - [ ] 93 names the closed holes found, held on the list's `unlisted` with where and why (46 graph titles as
-          drawn, 8 column heads, 37 rows of a converter's record, "Hann window", an earlier run's "thdn"), among
+    - [ ] 93 names the closed holes found, held on the list's `unlisted` with where and why (39 graph titles as
+          drawn, 8 column heads, 44 rows of a converter's record, "Hann window", an earlier run's "thdn"), among
           them the record row "The DAC's input word length", which still shows the retired name of DUT input word
           length
     - [ ] the report's picture titles (app/plots.py) are captions and are not held to the list; some kept runs'
