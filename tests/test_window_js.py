@@ -4108,6 +4108,29 @@ def QA_words(x):
     return re.sub(r"<[^>]+>", "", x).replace("\u00a0", " ")
 
 
+def test_the_window_and_the_program_take_the_same_stop_generator_level(app):
+    """(0.23.0 left this) the window refused a Stop generator level equal to the Start one (Maximum output) and the
+    program accepted it. One rule now, the program's, held by one test feeding both the same cases: at least the Start
+    generator level."""
+    from app import settings as ST
+    c, ctl, tmp = app
+    bench(c, ctl)
+    st = ctl.state()
+    for start, top, ok in ((-10.0, -10.0, True), (-11.0, -10.0, True), (-9.0, -10.0, False)):
+        try:
+            ST.validate_patch(ST.defaults(), {"maxout": {"startLevel": start, "top": top}})
+            py = True
+        except ST.SettingsError:
+            py = False
+        s = json.loads(json.dumps(st))
+        s["settings"]["maxout"].update(startLevel=start, top=top)
+        html_ = window_js(tmp, "return QA.panels('maxout');", s, c.schema(), {})
+        i = html_.index('data-set="maxout.top"')
+        row = html_[html_.rindex('<div class="row', 0, i):html_.index('</div></div>', i)]
+        js = not re.search(r'class="[^"]*\bbad\b', row) and "nowhere to go" not in row
+        assert py == js == ok, (start, top, py, js)
+
+
 def test_smpte_s_low_tone_is_named_as_it_plays_and_the_analyzer_page_says_where_record_is(app):
     """Off the mains on 60 Hz mains plays 50 Hz: the standard's hover and the run's line say 50 Hz, not 60. The Analyzer
     page's Glitches and Recordings name the pages that read live, where Record is (it has no Record of its own)."""
