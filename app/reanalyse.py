@@ -165,7 +165,8 @@ def own_settings(record: Optional[dict]) -> Tuple[dict, List[dict]]:
                         "words": "No record stands beside the capture: it was analysed with the program's default "
                                  "settings, not with those it was made with."})
         return ST.defaults(), assumed
-    settings = copy.deepcopy(ST.renamed_keys(record.get("settings") or {}))   # keys renamed since, before any default fills
+    # keys renamed since, before any default fills, and none this version took out (a view or a setting gone)
+    settings = copy.deepcopy(ST.without_retired(ST.renamed_keys(record.get("settings") or {})))
     made = record.get("appVersion")
     by = f"version {made}" if made else "a version that didn't name itself in its records"
     held = ST.inferred(settings, record.get("meas"))      # (what it was made with all the same: never the default)
@@ -182,6 +183,8 @@ def own_settings(record: Optional[dict]) -> Tuple[dict, List[dict]]:
                                          f"runs kept it): {v}, as it was made, was {ST.INFERRED_WORD}."})
             elif key not in have:
                 have[key] = copy.deepcopy(f.default)
+                if f.kind == "view":                  # (what is shown changes no figure: not said to be assumed)
+                    continue
                 assumed.append({"setting": _where(group, key), "value": f.default,
                                 "words": f"{f.label} ({_where(group, key)}) isn't in the record (made by {by}): the "
                                          f"program's default, {_shown(f.default)}, was assumed."})
@@ -324,12 +327,32 @@ def as_read(results: Any) -> Any:
     return out
 
 
+# A result's graph members a version added or took out, by the version: a run kept before (or after) holds them or not as
+# its version made it, and their being there or not is no figure that moved. Compared only where both sides hold one.
+VERSION_GRAPHS = {"spectrogram": "0.32.0 (a log sweep's spectrogram, added)", "csd": "0.32.0 (the Waterfall, taken out)",
+                  "burst": "0.32.0 (Burst decay, taken out)"}
+
+
+def _versions_apart(new: Any, kept: Any) -> Tuple[Any, Any]:
+    """new and kept ({"results": ...}) less the graph members of VERSION_GRAPHS that only one of them holds."""
+    gn = ((new or {}).get("results") or {}).get("graph") if isinstance(new, dict) else None
+    gk = ((kept or {}).get("results") or {}).get("graph") if isinstance(kept, dict) else None
+    if not isinstance(gn, dict) or not isinstance(gk, dict):
+        return new, kept
+    alone = {k for k in VERSION_GRAPHS if (k in gn) != (k in gk)}
+    if not alone:
+        return new, kept
+    cut = lambda side, g: dict(side, results=dict(side["results"], graph={k: v for k, v in g.items() if k not in alone}))   # noqa: E731
+    return cut(new, gn), cut(kept, gk)
+
+
 def same_figures(new: Any, kept: Any, rounding: bool = False) -> List[str]:
     """Where `new` (a result as analysis gives it) differs from `kept` (as a record holds it): the paths of every
     number, word or list that isn't equal, as stored (NaN equals NaN). Empty: the same, digit for digit. rounding:
     numbers within RESAMPLER_REL (or RESAMPLER_ABS) and words alike but for their digits count as the same (figures
     made by the other resampler). "Exactly" as [design F10 step 1, 3] means it: the stored numbers equal."""
     out: List[str] = []
+    new, kept = _versions_apart(new, kept)
     _differ(_tree(new), _tree(kept), "", out, rounding)
     return out
 

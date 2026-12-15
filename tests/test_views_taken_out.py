@@ -100,3 +100,40 @@ def test_a_run_kept_with_the_waterfall_reads_as_it_did_in_every_other_view(ctl):
     from app import plots
     png = plots.render_png("fr", shown["results"], dict(ctl.settings, fr=dict(ctl.settings["fr"], view="Waterfall")))
     assert png[:4] == b"\x89PNG"                      # drawn in the default view, not refused
+
+
+def kept_as_031(ctl, rid):
+    """The run's record rewritten as 0.31.0 kept a log sweep: no spectrogram, no look settings, its Waterfall and Burst
+    decay graphs and their settings, the Waterfall chosen."""
+    f = ctl.session.path / "runs" / f"{rid}.json"
+    rec = json.loads(f.read_text(encoding="utf-8"))
+    rec["results"]["graph"].pop("spectrogram", None)
+    rec["results"]["graph"]["csd"] = {"L": {"times": [0.0, 1.0], "f": [100.0, 1000.0], "db": [[0.0, 0.0], [-40.0, -40.0]], "windowMs": 8.0}}
+    rec["results"]["graph"]["burst"] = {"L": {"periods": [0.0, 10.0], "f": [100.0, 1000.0], "db": [[0.0, 0.0], [-40.0, -40.0]]}}
+    for g in ("thd", "gen", "noise", "fr"):
+        for k in ("sgColours", "sgRange", "sgTop", "sgTopLevel", "sgAxes"):
+            rec["settings"].get(g, {}).pop(k, None)
+    rec["settings"]["fr"].pop("sgFrame", None)
+    rec["settings"]["fr"].update(OLD_FR)
+    rec["appVersion"] = "0.31.0"
+    f.write_text(json.dumps(rec), encoding="utf-8")
+
+
+def test_a_log_sweep_kept_by_0_31_0_analysed_again_is_the_same_as_kept_and_assumes_only_what_the_analysis_reads(ctl):
+    from app import reanalyse as RA
+    ctl.new_project("Kept", {"dut": "none"})
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="test")
+    ctl.wait_job(ctl.run("fr")["id"], 120)
+    rid = ctl.results("fr")["runId"]
+    kept_as_031(ctl, rid)
+    got = RA.for_app(ctl, rid, {"settings": None, "keep": False})
+    # the look of four pages changes no analysis: none of it said to be assumed; the sweep's FFT size is, honestly
+    assumed = [a["setting"] for a in got["assumed"]]
+    assert "fr.sgFrame" in assumed and not [a for a in assumed if a.split(".")[-1] in ("sgColours", "sgRange", "sgTop", "sgTopLevel", "sgAxes")], assumed
+    assert not [a for a in assumed if a.split(".")[-1] in GONE_KEYS], assumed
+    # its graph gains the spectrogram and loses the two views taken out: still the same as kept, every figure
+    assert got["sameAsKept"] is True, got.get("differences")
+    # kept as a new run: the 0.32.0 record carries neither the removed view nor the removed settings
+    kept = RA.for_app(ctl, rid, {"settings": None, "keep": True})
+    new = ctl.run_record(kept["keptAs"])
+    assert new["settings"]["fr"]["view"] != "Waterfall" and not set(GONE_KEYS) & set(new["settings"]["fr"])
