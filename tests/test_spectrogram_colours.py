@@ -168,7 +168,7 @@ def _drawn(app, page, res, settings):
             " var px = function (im, x, y) { var o = (y * im.width + x) * 4; return [im.data[o], im.data[o + 1], im.data[o + 2]]; };"
             " return { kind: M.kind, x: [M.x.lo, M.x.hi, M.x.log], y: [M.y.lo, M.y.hi, M.y.log], xUnit: M.xUnit, yUnit: M.yUnit, bar: M.bar, chip: M.chip, hint: M.hint,"
             " w: heat.width, h: heat.height, bottomLeft: px(heat, 0, heat.height - 1), topRight: px(heat, heat.width - 1, 0),"
-            " barTop: px(bar, 0, 0), barBottom: px(bar, 0, bar.height - 1), texts: __texts.map(function (t) { return t[0]; }),"
+            " barTop: px(bar, 0, 0), barBottom: px(bar, 0, bar.height - 1), texts: __texts.map(function (t) { return t[0]; }), at: __texts,"
             " cursor: M.cursor(0.5).parts.map(function (p) { return p.t; }) };")
     return _js(app, body)
 
@@ -202,6 +202,9 @@ def test_level_and_distortion_s_spectrogram_takes_the_colour_map_range_top_and_o
     for v in range(lo, top + 1, 50):
         assert (("−" + str(-v)) if v < 0 else ("+" + str(v)) if v > 0 else "0") in figs, (v, figs)
     assert "violet" in d["chip"] and "red" in d["chip"] and "oldest at the left" in d["hint"]
+    # the frequency axis up the side is log, as the image's columns are: a decade the same height wherever it is
+    ys = {t: y for t, x, y in d["at"] if t in ("100", "1k", "10k") and x < 70}
+    assert len(ys) == 3 and ys["100"] > ys["1k"] > ys["10k"] and abs((ys["100"] - ys["1k"]) - (ys["1k"] - ys["10k"])) <= 1.5, ys
     # violet to yellow, 90 dB under a typed top, frequency across: drawn again from the same run, nothing fetched
     v = _drawn(app, "thd", first, {"sgColours": "Violet to yellow", "sgRange": 90, "sgTop": "Typed", "sgTopLevel": -20, "sgAxes": "Frequency across"})
     assert v["xUnit"] == "Hz" and v["yUnit"] == "s" and v["x"][2] is True and v["w"] == sg["cols"] and v["h"] == sg["rows"]

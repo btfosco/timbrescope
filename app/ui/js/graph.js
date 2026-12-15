@@ -2257,7 +2257,7 @@
     const PAD = padOf(M);
     const pw = w - PAD.l - PAD.r, ph = h - PAD.t - PAD.b;
     const X = (v) => PAD.l + M.x.map(v) * pw;
-    const Y = (v) => PAD.t + (M.y.hi - v) / (M.y.hi - M.y.lo) * ph;
+    const Y = (v) => PAD.t + (M.y.log ? 1 - M.y.map(v) : (M.y.hi - v) / (M.y.hi - M.y.lo)) * ph;      // (a log axis up the side: a spectrogram's frequency)
     ctx.lineWidth = 1;
     ctx.font = '11px -apple-system, BlinkMacSystemFont, sans-serif';
     // grid; the x axis's title sits at the left of the tick row, and a tick figure it would print over is left out
@@ -2520,7 +2520,7 @@
     const pw = box.w - PAD.l - PAD.r, ph = box.h - PAD.t - PAD.b;
     if (pw <= 0) return '';
     const X = (v) => PAD.l + M.x.map(v) * pw;
-    const Y = (v) => PAD.t + (M.y.hi - v) / (M.y.hi - M.y.lo) * ph;
+    const Y = (v) => PAD.t + (M.y.log ? 1 - M.y.map(v) : (M.y.hi - v) / (M.y.hi - M.y.lo)) * ph;      // (a log axis up the side: a spectrogram's frequency)
     const parts = [];
     const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
     const r = live || QA.resultsOn(page);
@@ -2992,7 +2992,7 @@
       const px = ev.clientX - rc.left, py = ev.clientY - rc.top;
       const tx = (px - PAD.l) / (rc.width - PAD.l - PAD.r), ty = (py - PAD.t) / (rc.height - PAD.t - PAD.b);
       if (tx < 0 || tx > 1 || ty < 0 || ty > 1) return null;
-      return { px, py, x: M.x.inv(tx), y: M.y.hi - ty * (M.y.hi - M.y.lo) };
+      return { px, py, x: M.x.inv(tx), y: M.y.log ? M.y.inv(1 - ty) : M.y.hi - ty * (M.y.hi - M.y.lo) };
     },
     // The value at a y position, for the limit handle.
     valueAt(clientY) {
@@ -3001,7 +3001,7 @@
       const rc = cv.getBoundingClientRect(), PAD = padOf(M);
       const ph = rc.height - PAD.t - PAD.b;
       const t = (clientY - rc.top - PAD.t) / ph;
-      return M.y.hi - t * (M.y.hi - M.y.lo);
+      return M.y.log ? M.y.inv(1 - t) : M.y.hi - t * (M.y.hi - M.y.lo);
     },
   };
 })();
