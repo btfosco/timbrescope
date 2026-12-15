@@ -435,4 +435,4 @@ def test_external_gain_s_words_say_which_views_it_is_taken_off(app):
     assert "the graph read" not in panel and "the spectrum and the Bands view read 20 dB lower" in panel and "other views stay at the analyzer’s inputs" in panel
     c.set(noise={"units": "V", "view": "Spectrum"})                    # in V the spectrum stays in dBV: nothing taken off it
     panel = html.unescape(look("Spectrum")["panel"])
-    assert "The Noise reading reads 20 dB lower" in panel and "the graph stay at the analyzer’s inputs" in panel
+    assert "The Noise result reads 20 dB lower" in panel and "the graph stay at the analyzer’s inputs" in panel
