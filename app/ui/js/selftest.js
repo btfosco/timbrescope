@@ -523,6 +523,12 @@
       // the spectrogram of the block: short frames through it
       await click('[data-set="thd.view"][data-v="Spectrogram"]');
       await until('the block’s spectrogram, its frame under Analysis', () => QA.graph.model() && QA.graph.model().kind === 'spectrogram' && $('select[data-set="thd.sgFrame"]'));
+      // its colours, with a colour bar, changed at once from the same run (a view setting): violet to yellow, then back
+      const sgRun = QA.S.results.thd.runId, sgWas = QA.settings().thd.sgColours;
+      await click('[data-set="thd.sgColours"][data-v="Violet to yellow"]');
+      await until('the spectrogram drawn again in violet to yellow, its colour bar beside it, from the same run', () => QA.graph.model() && QA.graph.model().bar && QA.graph.model().bar.name === 'Violet to yellow' && QA.S.results.thd.runId === sgRun);
+      await click('[data-set="thd.sgColours"][data-v="' + sgWas + '"]');
+      await until('its colours put back', () => QA.graph.model() && QA.graph.model().bar && QA.graph.model().bar.name === sgWas);
       // the envelope, zoomed by typing, and the spectrum of that stretch under the graph
       await click('[data-set="thd.view"][data-v="Envelope"]');
       await until('the envelope, its stretch button waiting for a zoom', () => QA.graph.model() && QA.graph.model().kind === 'envelope' && $('[data-act="stretch"][disabled]'));
