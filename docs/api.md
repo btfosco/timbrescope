@@ -760,8 +760,8 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   gives what it kept: no row of a field it never held. The report's record of the setup of a converter run gives
   Computer earthing and DUT filter, DUT mode and DUT firmware (as typed) where the run's settings hold them. What a
   new run stores is what 0.28.0 stored, but for one sentence of a converter sweep's plan notes, which names the
-  settings by today's names: "… the page's Start frequency and Stop frequency (… to …) do not narrow it." (was "the
-  page's From and To"). Every other key and id is as in 0.28.0, and some strings of prose differ (results,
+  settings by today's names: "… the page's Start frequency and Stop frequency (… to …) do not narrow it." (where it named the two settings by
+  their one-word names of before 0.23.0). Every other key and id is as in 0.28.0, and some strings of prose differ (results,
   acquisitions and samples where 0.28.0 said readings).
   Settings may be changed while a job runs: each measurement takes the settings as they stand when it starts. While a
   sequence runs, though, what its run was checked against before anything played stays as it stood: the Project page's

@@ -599,7 +599,7 @@ def test_a_digital_run_on_show_is_named_by_its_format_on_every_page_a_dac_can_pl
     ans = window_js(tmp, body, ctl.state(), c.schema())
     assert ans.pop("_errors") == []
     chain = re.sub(r"<[^>]+>", "", html.unescape(ans.pop("_chain")))       # (the box's words, as read)
-    assert "Sharp-filter DAC, fed PCM 48 kHz 24-bit" in chain and "acquisitions of 1.4 s at 192 kHz" in chain and "OUT L" not in chain
+    assert "Sharp-filter DAC, fed PCM 48 kHz 24-bit" in chain and "acquisitions of 1.4 s or longer at 192 kHz" in chain and "OUT L" not in chain
     assert "the DAC’s unbalanced outputs" in chain and "its unbalanced" not in chain
     for p, a in ans.items():
         assert "PCM 48 kHz 24-bit on Sharp-filter DAC (Audio device)" in a["line"], (p, a["line"])
