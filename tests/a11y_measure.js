@@ -13,7 +13,7 @@ window.A11Y = (() => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const $ = (s) => document.querySelector(s), $$ = (s, root) => Array.prototype.slice.call((root || document).querySelectorAll(s));
   const until = async (fn, ms) => { const end = Date.now() + (ms || 15000); for (;;) { let v = null; try { v = fn(); } catch (e) { v = null; } if (v) return v; if (Date.now() > end) return null; await sleep(80); } };
-  const settle = async () => { QA.renderNow && QA.renderNow(); if (window.__settle) await window.__settle(5000, 340); else { await sleep(340); } QA.renderNow && QA.renderNow(); };
+  const settle = async () => { QA.renderNow && QA.renderNow(); if (window.__settle) await window.__settle(0, 340); else { await sleep(340); } QA.renderNow && QA.renderNow(); };
   // (drawn: a box, and nothing hiding it: a fold shut over it, visibility, display)
   // (an element with no box of its own, display: contents, by its children's)
   const shown = (el) => {

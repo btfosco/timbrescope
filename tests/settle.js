@@ -14,6 +14,10 @@
 (function () {
   if (window.__settle) return;
   const SHORT = 1000;                      // a timer longer than this is a countdown or a poll, not something to wait for
+  // the one limit of a wait (0.29.0): long enough for a page still working on a computer busy with eight workers (a
+  // readings request answered late, a draw put off); a caller passes 0 for it. A wait that runs out is still a failure
+  const LIMIT = 30000;
+  window.__SETTLE_LIMIT = LIMIT;
   let inflight = 0, held = null, heldCount = 0, released = 0, draws = 0;
   const releases = [];
   const pending = new Set();               // the addresses in flight, for saying what a wait that ran out waited on
@@ -82,7 +86,7 @@
   window.__settleState = () => ({ inflight, requests: Array.from(pending), timers: timers.size, draws, held: heldCount, released });
   window.__settle = async function (limit, fixed) {
     if (fixed !== undefined && busy()) { await tick(fixed); return 'busy'; }
-    const lim = limit || 5000, end = Date.now() + lim, horizon = fixed === undefined ? Infinity : Date.now() + fixed;
+    const lim = limit || LIMIT, end = Date.now() + lim, horizon = fixed === undefined ? Infinity : Date.now() + fixed;
     const due = () => { for (const t of timers.values()) if (t <= horizon) return true; return false; };
     let last = null, same = 0;
     for (;;) {

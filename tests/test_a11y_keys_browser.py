@@ -34,7 +34,7 @@ DOWN = {"key": "ArrowDown", "code": "ArrowDown", "vk": 40}
 RIGHT = {"key": "ArrowRight", "code": "ArrowRight", "vk": 39}
 TAB = {"tab": 1}
 BACKTAB = {"tab": -1}
-SETTLE = {"eval": "(async function () { QA.renderNow && QA.renderNow(); if (window.__settle) await window.__settle(5000, 300); QA.renderNow && QA.renderNow(); return true; })()"}
+SETTLE = {"eval": "(async function () { QA.renderNow && QA.renderNow(); if (window.__settle) await window.__settle(0, 300); QA.renderNow && QA.renderNow(); return true; })()"}
 # where the keyboard is: its tag, action, setting, value, row, text, and whether it is in a dialog
 WHERE = """(function () { var a = document.activeElement; if (!a || a === document.body) return null;
   return { tag: a.tagName.toLowerCase(), act: a.getAttribute('data-act'), set: a.getAttribute('data-set'), v: a.getAttribute('data-v'), n: a.getAttribute('data-n'),
@@ -49,10 +49,10 @@ def go(page, extra=""):
   if (QA.S.ui.creator && QA.creator) QA.creator.close();
   if (QA.page() !== '%s') { var b = document.querySelector('#nav [data-act=nav][data-page="%s"]'); if (b) b.click(); }
   for (var i = 0; i < 100 && QA.page() !== '%s'; i++) await sl(100);
-  QA.render(); QA.renderNow && QA.renderNow(); if (window.__settle) await window.__settle(5000, 400);
+  QA.render(); QA.renderNow && QA.renderNow(); if (window.__settle) await window.__settle(0, 400);
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   %s
-  QA.renderNow && QA.renderNow(); if (window.__settle) await window.__settle(5000, 300); return QA.page(); })()""" % (page, page, page, extra)}
+  QA.renderNow && QA.renderNow(); if (window.__settle) await window.__settle(0, 300); return QA.page(); })()""" % (page, page, page, extra)}
 
 
 def focus(sel):

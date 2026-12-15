@@ -67,7 +67,7 @@ const runPlan = async (plan) => {
       if (r.exceptionDetails) throw new Error('in the page: ' + JSON.stringify(r.exceptionDetails).slice(0, 800));
       return r.result.value;
     };
-    const still = (ms) => ev(`window.__settle ? window.__settle(5000, ${ms}) : new Promise(function (r) { setTimeout(r, ${ms}); })`);
+    const still = (ms) => ev(`window.__settle ? window.__settle(0, ${ms}) : new Promise(function (r) { setTimeout(r, ${ms}); })`);
     await send('Runtime.enable');
     await send('Page.enable');
     await send('Page.addScriptToEvaluateOnNewDocument', { source: SETTLE });

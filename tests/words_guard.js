@@ -21,7 +21,7 @@ window.GUARD = async function (plan) {
   // the window still: nothing it asked for still to come, no draw on its way, the page the same two frames running
   // (tests/settle.js, put in the page by tests/browser_drive.mjs); 60 ms where it is not there
   // (ms: the fixed sleep it replaces, kept while a measurement runs and where the wait is not there)
-  const still = (ms) => (window.__settle ? window.__settle(5000, ms) : sleep(ms));
+  const still = (ms) => (window.__settle ? window.__settle(0, ms) : sleep(ms));
   const frame = async (ms) => { QA.renderNow && QA.renderNow(); await still(ms || 60); QA.renderNow && QA.renderNow(); };
   const $ = (s) => document.querySelector(s), $$ = (s) => Array.prototype.slice.call(document.querySelectorAll(s));
   const until = async (fn, ms) => { const end = Date.now() + (ms || 15000); for (;;) { let v = null; try { v = fn(); } catch (e) { v = null; } if (v) return v; if (Date.now() > end) return null; await sleep(80); } };

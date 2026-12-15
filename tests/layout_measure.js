@@ -24,11 +24,11 @@ window.LAYOUT = async function (states) {
   const name = (el) => (el.id ? '#' + el.id : el.tagName.toLowerCase() + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : ''));
   // the window still: nothing it asked for still to come, no draw on its way, the page the same two frames running
   // (tests/settle.js, put in the page by tests/browser_drive.mjs); 340 ms where it is not there
-  const settle = async () => { QA.renderNow && QA.renderNow(); if (window.__settle) await window.__settle(5000, 340); else { await sleep(120); QA.renderNow && QA.renderNow(); await sleep(220); } QA.renderNow && QA.renderNow(); };
+  const settle = async () => { QA.renderNow && QA.renderNow(); if (window.__settle) await window.__settle(0, 340); else { await sleep(120); QA.renderNow && QA.renderNow(); await sleep(220); } QA.renderNow && QA.renderNow(); };
   const nav = async (page) => {
     if (QA.page() !== page) { const b = $('#nav [data-act=nav][data-page="' + page + '"]'); if (b) b.click(); else await QA.api('POST', '/api/v1/window', { command: 'page', args: { page } }).catch(() => null); }
-    await until(() => QA.page() === page, 8000);
-    return until(() => !QA.isMeas(page) || !QA.S.server.current[page] || (QA.S.results[page] && $('#tiles') && $('#tiles').innerHTML.length > 40), 20000);
+    await until(() => QA.page() === page, window.__SETTLE_LIMIT || 30000);
+    return until(() => !QA.isMeas(page) || !QA.S.server.current[page] || (QA.S.results[page] && $('#tiles') && $('#tiles').innerHTML.length > 40), window.__SETTLE_LIMIT || 30000);
   };
   const BOX = '.ck-counts, .chip, .pill, .bar, .panel, .chg-box, .fcard, .card, .pc, .notice, .cs-summary, .checks, .detail, .banner, td, th, .guide, .topic, .seg, .field, .dialog, .recipe-card, .tile, #main, #panels, #nav, .film-row';
   const past = (scope) => {
@@ -115,7 +115,9 @@ window.LAYOUT = async function (states) {
       for (const sel of st.open || []) { const may = sel[0] === '?', b = $(may ? sel.slice(1) : sel); if (!may) rec.opened.push(!!b); if (b) { b.click(); await settle(); } }
       // (a state laid over the window: drawn before it is read)
       if (st.js) { rec.js = await (0, eval)(st.js); QA.render(); await settle(); }
-      if (st.expect) rec.expect = !!(0, eval)(st.expect);
+      // (what the state's own code laid over the window, waited for until the page shows it, by the page's state, not a
+      // fixed time: a state the program sent meanwhile drawn over it is laid on again; the one limit of tests/settle.js)
+      if (st.expect) rec.expect = !!(await until(() => { if ((0, eval)(st.expect)) return true; if (st.js) { (0, eval)(st.js); QA.render(); QA.renderNow && QA.renderNow(); } return false; }, window.__SETTLE_LIMIT || 30000));
       // (the run's notices under the cards, or over the graph where it stands first: #tilesHead)
       if (st.noNotices) { $$('#tiles .notices, #tilesHead .notices, #banners > *').forEach((n) => { n.style.display = 'none'; }); window.__painted = []; QA.graph.invalidate(); QA.render(); await settle(); }
       // what of the run's tables is open: Every reading, the steps (their rows), a check's evidence
@@ -124,7 +126,7 @@ window.LAYOUT = async function (states) {
       rec.tables = { every: $$('#tiles .detail[aria-label="All results"] tbody tr, #tiles .detail[aria-label="All results"] .table-row, #tiles .detail[aria-label="All results"] .trow').length,
                      steps: $$('#tiles .dt.steps tbody tr').length, evidence: $$('#tiles .ck-ev tr, #tiles .ck-ev .table-row, #tiles .ck-ev > td > *').filter((e) => txt(e)).length,
                      strip: $$('#film .fcard').length };
-      if (window.__settle) await window.__settle(5000, 60); else await sleep(60);
+      if (window.__settle) await window.__settle(0, 60); else await sleep(60);
       rec.sideways = sideways();
       rec.graph = graphAt();
       rec.foot = Math.round($('#foot').getBoundingClientRect().height);     // (the footer's height: one line, or two)
