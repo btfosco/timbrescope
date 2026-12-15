@@ -188,6 +188,19 @@ def own_settings(record: Optional[dict]) -> Tuple[dict, List[dict]]:
     return settings, assumed
 
 
+ANSWER_KEYS = ("shownRate", "shownFormat", "volume", "fullScaleV", "shows", "shownFilter", "shownMode", "shownFirmware")
+
+
+def _kept_answer_settings(settings: dict, assumed: List[dict]) -> None:
+    """A recalculation kept as a run: its settings without the DAC's typed answers that own settings filled with the
+    program's defaults (listed as assumed), so it holds what the first run kept, no more, and a recalculation of the
+    copy gives what the first run would (0.31.0)."""
+    filled = {a["setting"][len("dac."):] for a in assumed if str(a.get("setting") or "").startswith("dac.")}
+    d = settings.get("dac")
+    if isinstance(d, dict) and filled & set(ANSWER_KEYS):
+        settings["dac"] = {k: v for k, v in d.items() if not (k in ANSWER_KEYS and k in filled)}
+
+
 def _kept_answers(results: Any, assumed: List[dict]) -> None:
     """A converter run's record of the DAC's typed answers, analysed again, without those its record did not keep (own
     settings filled them with the program's defaults, each listed as assumed): it is given what it kept (0.31.0)."""
@@ -490,6 +503,7 @@ def analyse_again(session: "SR.Session", rid: str, *, changes: Optional[dict] = 
     out["keptAs"] = None
     if keep:
         settings = {k: v for k, v in out["settings"].items() if k != "_tsFree"}
+        _kept_answer_settings(settings, out["assumed"])   # (a DAC's answers the first run never kept: not kept now either)
         extra: Dict[str, Any] = {"reanalysedFrom": {"id": rid, "created": record.get("created"),
                                                     "appVersion": record.get("appVersion")},
                                  "versions": {"record": record.get("appVersion"), "program": APP_VERSION}}

@@ -921,3 +921,24 @@ def test_a_converter_run_analysed_again_is_given_the_answers_it_kept_and_no_othe
     res = {"dac": {"record": {"answers": {"shownRate": "", "shownFormat": "Not asked", "volume": ""}}}}
     RA._kept_answers(res, [{"setting": "dac.shownFormat", "value": "Not asked", "words": "…"}, {"setting": "thd.fft", "value": 1}])
     assert res["dac"]["record"]["answers"] == {"shownRate": "", "volume": ""}
+
+
+def test_a_kept_recalculation_holds_the_answers_the_first_run_kept_no_more(dac_raw, tmp_path):
+    """(review F9) keeping a recalculation saved its settings with the assumed answers filled in, so recalculating that
+    copy gave them back as if the run had kept them. A kept recalculation holds what the first run kept."""
+    from app import reanalyse as RA
+    from app.store import Store
+    raw, _ = dac_raw
+    s = settings()
+    for k in ("shownRate", "volume"):
+        del s["dac"][k]
+    res = DA.analyse(raw, s)
+    st = Store(tmp_path / "d")
+    sess = st.new_project("Kept again", ST.defaults())
+    rid = sess.add_run("dac", s, raw, res, None)["id"]
+    first = RA.analyse_again(sess, rid, keep=True)
+    kept = sess.run_record(first["keptAs"])
+    assert "shownRate" not in kept["settings"]["dac"] and "volume" not in kept["settings"]["dac"]
+    again = RA.analyse_again(sess, first["keptAs"])
+    ans = again["results"]["dac"]["record"]["answers"]
+    assert "shownRate" not in ans and "volume" not in ans and ans["shownFormat"] == "PCM"
