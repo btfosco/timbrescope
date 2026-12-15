@@ -391,7 +391,7 @@ class Handler(BaseHTTPRequestHandler):
 
     @route("PATCH", r"/api/v1/settings", "Change settings: {group: {key: value}}. Returns settings and changes.")
     def patch_settings(self):
-        self._json(200, self.ctl.patch_settings(self._body()))
+        self._json(200, self.ctl.patch_settings(self._body(), person=True))
 
     @route("POST", r"/api/v1/settings/revert", "Put one measurement's settings back to those of the run on show: {measurement, kind: 'run' (what waits for the next run) | 'applied' (the analysis settings) | 'all' (every change but a sequence step's)}, or {measurement, group, key}: that one setting.")
     def post_revert(self):

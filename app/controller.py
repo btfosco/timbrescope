@@ -1473,7 +1473,10 @@ class Controller:
             self._apply_unit(qa)
             self._unit_label_for(qa)                  # the unit gets its random label when the program first sees it [design F10 step 1, 5]
             self._log("analyzer", f"Connected: {'simulated QA403 (demo)' if a['demo'] else 'QA403 ' + (qa.info.serial if qa.info else '')} at {a['rate'] // 1000} kHz")
-            self._save_settings()
+            try:
+                self._save_settings()
+            except OSError as e:                       # (connected: what could not be written is said, never "not changed")
+                self.error = f"Connected, but the project file couldn't be written ({self._os_words(e)})."
             self._bump()
             return self.status()
 
@@ -1815,8 +1818,8 @@ class Controller:
             try:
                 r = self.patch_settings(entry["patch"], record=False, limit_as=entry.get("noiseLimitAs"))
             except ApiError as e:
-                if e.code == "busy":                   # passing: the step stays, to be tried again
-                    then = "The step is kept: try again when it ends."
+                if e.code in ("busy", "not_saved"):    # passing: the step stays, to be tried again
+                    then = "The step is kept: try again when it ends." if e.code == "busy" else "The step is kept: try again."
                 else:                                  # never to pass: dropped, so the older steps can still be reached
                     src.pop()
                     then = f"The step was dropped from {'Undo' if back else 'Redo'}."
@@ -1867,7 +1870,11 @@ class Controller:
             return {"settings": self.get_settings(), "changes": self.all_changes(), "changed": 0}
         return dict(self.patch_settings(patch), changed=sum(len(v) for v in patch.values()))
 
-    def patch_settings(self, patch: dict, record: bool = True, limit_as: Optional[dict] = None) -> dict:
+    def patch_settings(self, patch: dict, record: bool = True, limit_as: Optional[dict] = None, person: bool = False) -> dict:
+        """Change settings. `person`: the route that answers a person's change (PATCH /settings): a reconnect that fails
+        once the change is saved goes into the error line and the change is answered as made; every other caller (the
+        program's own: a DAC run's change of rate, Undo, a sequence's step) gets that failure raised. Every change is
+        written into the open project before any of it is made (0.31.0): one the file can't take is 500 not_saved."""
         renamed: List[str] = []
         patch = ST.renamed_keys(patch, renamed)          # a key renamed since an earlier version: taken, and said
         with self.lock:
@@ -1911,7 +1918,7 @@ class Controller:
                 self._need_idle_analyzer("change the analyzer")
             # a person's change written into the project before anything of it is made, the driver and live among it:
             # one the file can't take is no change (0.31.0); with it saved, the change is made and said as made
-            presaved = record and self._setting_for is None and self.session is not None
+            presaved = self.session is not None
             if presaved:
                 self._saved_first(old, new)
             if (self.qa is not None and not reconnect and not self._acquiring()
@@ -2015,6 +2022,8 @@ class Controller:
                 try:
                     self.connect()                     # (it says what fails in the error line; the change stands, saved)
                 except ApiError as e:
+                    if not person:                     # (the program's own change, a DAC run's rate: it stops on it)
+                        raise
                     self.error = str(e)
                 if stop_reason:                        # said once connected again (connecting clears the error line)
                     self.error = "Live stopped: " + stop_reason
