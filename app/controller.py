@@ -1933,6 +1933,8 @@ class Controller:
             if not by_recipe:                          # what the noise limit was set as, before a grade switched by hand
                 self._noise_limit_as()
                 limit_was = dict((self.session.data if self.session is not None else self._no_project)["noiseLimitAs"])
+            if record and self._setting_for is None:   # (a person's change written before anything of it is made:
+                self._saved_first(old, new)            # one that can't be saved is no change)
             self._demo_withdraw(old, new)
             self.settings = new
             if self.hookup is not None and self.hookup_key_of(new) != self.hookup["key"]:
@@ -2195,6 +2197,21 @@ class Controller:
         if self.session is not None:
             self.session.data["settings"] = self.settings
             self.session.save()
+
+    def _saved_first(self, old: dict, new: dict) -> None:
+        """(the lock held) A settings change written into the open project's file before it is made (0.31.0): one the
+        file can't take (the disk full, the folder gone or read-only) is refused, 500 not_saved, and nothing of it is
+        made, its keys all or none as they were checked; the file and the settings stay as they were. Before, the
+        change was made and the failed save left it in force, unsaved."""
+        if self.session is None:
+            return
+        try:
+            self.session.data["settings"] = new
+            self.session.save()
+        except OSError as e:
+            self.session.data["settings"] = old
+            raise ApiError(500, "not_saved", f"The change couldn't be saved in the project ({self._os_words(e)}): nothing "
+                                             "was changed.") from None
 
     ALERT_TEXT = {"clipped": "The input clipped", "dropped": "Live mode lost data", "glitch": "Live mode caught a glitch",
                   "ranged": "A transient raised the input range",
