@@ -284,11 +284,11 @@ def test_a3_the_hookup_names_the_device_by_name_and_connection_and_says_unmuted_
         assert "unmutes Bench DAC (USB) and sets its volume to full (0 dB)" in lines
         direct = " ".join(ctl._dac_hookup_lines(_settings(source="Audio device")))
         assert "sole use of Bench DAC (USB)" in direct and "unmutes" in direct
-        Controller._AUDIO_NAMES["hdmi-1"] = ("A display", "hdmi", True)
+        ctl._AUDIO_NAMES["hdmi-1"] = ("A display", "hdmi", True)
         shown = " ".join(ctl._dac_hookup_lines(_settings(device="hdmi-1")))
         assert "Anything A display (HDMI) drives" in shown and "full level" in shown
     finally:
-        Controller._AUDIO_NAMES.pop("hdmi-1", None)
+        ctl._AUDIO_NAMES.pop("hdmi-1", None)
         ctl.shutdown()
 
 
@@ -352,7 +352,7 @@ def test_n1_the_checks_are_made_from_a_fresh_listing_and_the_key_holds_the_extra
         FH.device_state("hdmi-1", "A display", transport="hdmi", rates=(44100, 48000))])
     ctl = _ctl(tmp_path, f"fake:{hal.state_file}")
     try:
-        Controller._AUDIO_NAMES.clear()                            # a cold cache
+        ctl._AUDIO_NAMES.clear()                                   # a cold cache
         ctl.patch_settings({"dac": {"source": "Test files", "player": "This computer", "device": "hdmi-1"}})
         with ctl.lock:
             ctl.settings["analyzer"]["demo"] = False
@@ -491,6 +491,11 @@ def test_two_controllers_of_different_audio_layers_in_one_process_each_keep_thei
         assert with_layer._dac_files_device(s) == DAC and without._dac_files_device(s) == ""
         assert "Audio MIDI Setup" not in " ".join(with_layer._dac_hookup_lines(s))
         assert "Audio MIDI Setup" in " ".join(without._dac_hookup_lines(s))
+        # (review F10) the devices' names a controller listed are its own too: another names none of them
+        with_layer._audio_list()
+        assert "Bench DAC (USB)" in " ".join(with_layer._dac_hookup_lines(s))
+        assert with_layer._dac_device_name(_settings(source="Audio device")) == "Bench DAC (USB)"
+        assert without._audio_words(DAC) == "the playback device chosen" and DAC not in without._AUDIO_NAMES
     finally:
         with_layer.shutdown()
         without.shutdown()

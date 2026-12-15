@@ -1190,6 +1190,7 @@ class Controller:
         # "fake:<state file>" for the fake, None for none (the tests)
         self.audio_layer = audio_layer
         self._AUDIO_ON = bool(audio_layer)             # this controller's own (0.31.0: one flag for the whole process)
+        self._AUDIO_NAMES: Dict[str, Tuple[str, str, bool]] = {}   # the devices it listed, its own too (0.31.0)
         # fake_realtime: the demo analyzer's pace (qa403.fake): True at real time, a number n that many times faster
         # (the self-test's shards that don't watch the clock: the same data, sooner), False not paced at all (the tests)
         # reconnect_demo: look for a lost analyzer again in demo mode too (the tests' simulated one comes back)
@@ -2837,8 +2838,8 @@ class Controller:
         return cls._dac_name_of({"route": str(d.get("source") or ""), "device": cls._dac_device_id(settings),
                                  "demo": bool(settings["analyzer"].get("demo"))})
 
-    @staticmethod
-    def _dac_name_of(parts: Dict[str, Any]) -> str:
+    @_either
+    def _dac_name_of(cls, parts: Dict[str, Any]) -> str:
         """The DAC's name from the parts of its hookup (_dac_hookup_parts: the route, the device's id, demo mode), so
         the checks and the drawing name it from what the key holds."""
         if parts.get("route") == "Test files":
@@ -2850,7 +2851,7 @@ class Controller:
                 if device.id == dev:
                     return device.name
         # a device of this computer's by its name and connection, never its identifier (which can carry a serial)
-        return Controller._audio_words(dev) if dev else "the DAC"
+        return cls._audio_words(dev) if dev else "the DAC"
 
     @_either
     def _dac_drives(cls, s: dict) -> bool:
@@ -8618,8 +8619,8 @@ class Controller:
             self._audio_list_why = f"its devices could not be listed ({e})"
         self._audio_list_cache = (_time.monotonic(), out)
         # (the devices' names and kinds, for the hookup's checks, which are worded from the settings alone)
-        Controller._AUDIO_NAMES.update({d["id"]: (str(d.get("name") or ""), str(d.get("transport") or ""),
-                                                   bool(d.get("drives"))) for d in out})
+        self._AUDIO_NAMES.update({d["id"]: (str(d.get("name") or ""), str(d.get("transport") or ""),
+                                             bool(d.get("drives"))) for d in out})
         return out
 
     def _audio_name(self, uid: Any) -> str:
