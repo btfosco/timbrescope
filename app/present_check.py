@@ -947,8 +947,8 @@ def as_played(res: Dict[str, Any]) -> List[Dict[str, Any]]:
         out.append(row("about", "device", "About it", dev.get("about")))
     said = lambda v, dflt, k=None: dflt if v is not None or (k in kept) else NR      # noqa: E731
     out += [row("shownRate", "said", "DUT sample rate", ans["shownRate"], said(ans["shownRate"], "not given", "shownRate")),
-            row("shownFormat", "said", "DUT audio format", None if ans["shownFormat"] == "Not asked" else ans["shownFormat"],
-                said(ans["shownFormat"], "not asked", "shownFormat")),
+            # (a format not asked in the record's own words, "Not asked": 0.31.0, it was the dash "— (not asked)")
+            row("shownFormat", "said", "DUT audio format", ans["shownFormat"], said(ans["shownFormat"], "not asked", "shownFormat")),
             row("volume", "said", "DUT volume setting", ans["volume"], said(ans["volume"], "not given", "volume")),
             row("fullScaleV", "said", "Rated full-scale output", W.volts(float(ans["fullScaleV"])) if _ok(ans["fullScaleV"]) and float(ans["fullScaleV"]) > 0 else None,
                 said(ans["fullScaleV"], "not given", "fullScaleV")),

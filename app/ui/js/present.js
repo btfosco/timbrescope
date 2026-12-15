@@ -1115,7 +1115,7 @@
       case 'l2now': if (d.format === 'DSD') return { t: null, why: 'a DSD format is set now' }; return v(sd.l2V > 0 ? QA.si(+sd.l2V, 'V') + ' · ' + QA.dacNum(QA.dbuOf(+sd.l2V), 'dBu', true) + (sd.runId ? ', from run ' + sd.runId : '') : null, sd.l2Why || (sd.checkedWords ? 'not checked as set up now' : sd.runId ? 'not found in that check' : 'no DAC check yet'));
       case 'hinow': if (d.format !== 'DSD') return { t: null, why: 'a PCM format is set now' }; return v(finite(sd.l1DbSacd) ? QA.dacNum(+sd.l1DbSacd, 'dB SA-CD', true) + (sd.l1DbSacdRunId ? ', from run ' + sd.l1DbSacdRunId : '') : null, 'not measured as set up now');
       case 'shownRate': case 'volume': case 'shows': case 'shownFilter': case 'shownMode': case 'shownFirmware': return v(d[key], 'not given');
-      case 'shownFormat': return v(d.shownFormat === 'Not asked' ? null : d.shownFormat, 'not asked');
+      case 'shownFormat': return v(d.shownFormat, 'not asked');      // ("Not asked" as the record words it)
       case 'fullScaleV': return v(+d.fullScaleV > 0 ? QA.si(+d.fullScaleV, 'V') : null, 'not given');
       case 'output': case 'control': case 'supply': return v(d[key], 'not given');
       case 'mainsV': return v(+d.mainsV > 0 ? QA.sig(+d.mainsV) + ' V' : null, 'not known');

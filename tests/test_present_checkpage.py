@@ -958,3 +958,16 @@ def test_no_check_is_named_with_a_leading_no_or_not():
     assert len(names) > 100
     bad = sorted({n for n in names if re.match(r"(?:No|Not)\b", n)})
     assert not bad, bad
+
+
+def test_a_format_not_asked_is_worded_as_the_record_words_it_in_as_played_and_the_report():
+    """(0.29.0 left this) the As played comparison and the report worded an empty format "— (not asked)" where the record
+    says "Not asked". One wording now, the record's."""
+    from app import runpage as RPG
+    r = _planted(answers={"shownRate": "48.0 kHz", "shownFormat": "Not asked", "volume": "", "fullScaleV": None, "shows": ""})
+    p = pres(r=r)
+    row = next(a for a in p["asPlayed"] if a["key"] == "shownFormat")
+    assert row["run"] == "Not asked" and row["why"] is None
+    t = RPG.Page("dac", r, p).as_played()
+    cells = [c for x in t["rows"] for c in x[1:]]
+    assert "Not asked" in cells and "— (not asked)" not in cells
