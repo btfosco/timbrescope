@@ -703,6 +703,8 @@ def check(recipe: Any) -> dict:
             if not 0.1 <= load <= 1e6:
                 raise RecipeError(f"{where}: load is between 0.1 Ω and 1 MΩ", i, "load")
         limit = st.get("limit")
+        if limit is True:                              # (a boolean is no figure: only false, "not graded", is taken)
+            raise RecipeError(f"{where}: limit is a number, false (not graded), or left out", i, "limit")
         if limit is not None and limit is not False:
             try:
                 limit = float(limit)

@@ -260,3 +260,13 @@ def test_a_new_project_of_a_sequence_with_no_snr_figure_is_judged_by_the_level_n
         s = ctl.get_settings()
         assert s["noise"]["grade"] == "Level" and s["limits"]["noise"] == want, (kind, s["noise"]["grade"], s["limits"]["noise"])
         assert ctl.limit_defaults()["differs"]["noise"] is False
+
+
+def test_a_step_s_limit_of_true_is_refused_in_words(ctl):
+    """(review F6) `limit: true` in a sequence was taken as a limit of 1.0. A boolean other than false is refused."""
+    ctl.new_project("Booleans")
+    out = ctl.check_recipe({"name": "B", "steps": [{"meas": "noise", "limit": True}]}, None, None, None)
+    assert out["ok"] is False and out["problem"]["field"] == "limit" and "number" in out["problem"]["message"]
+    with pytest.raises(ApiError):
+        ctl.save_recipe({"name": "B", "steps": [{"meas": "noise", "limit": True}]})
+    assert ctl.check_recipe({"name": "B", "steps": [{"meas": "noise", "limit": False}]}, None, None, None)["ok"] is True
