@@ -3738,15 +3738,26 @@ class Controller:
         self._seq_limits = (key, got)
         return got
 
-    def _new_project_limits(self, was: dict, now: dict) -> Dict[str, float]:
-        """The limits a new project starts with (`now`, its settings; `was`, those in force as it is made): of the same
-        Test sequence as the project it is made from, its limits, as 0.26.0 carried them (nothing to change); of another,
-        its own kind's defaults, every limit that has one (an S/N-graded noise limit with no S/N figure has none, and
-        keeps what it was). A template's or a setup's limits, applied after, win."""
+    def _new_project_limits(self, was: dict, now: dict) -> Dict[str, Any]:
+        """The change of settings a new project starts with (`now`, its settings; `was`, those in force as it is made):
+        of the same Test sequence as the project it is made from, nothing (its limits, as 0.26.0 carried them); of
+        another, its own kind's defaults, every limit ({"limits": ...}); where Noise & hum is judged by the S/N and the
+        new sequence gives no S/N figure, it is judged by the level with the level's default ({"noise": {"grade":
+        "Level"}} too). A template's or a setup's limits, applied after, win."""
         if (was.get("session") or {}).get("kind") == (now.get("session") or {}).get("kind"):
             return {}
-        d = self.limit_defaults(now)["values"]
-        return {k: v for k, v in d.items() if (now.get("limits") or {}).get(k) != v}
+        ld = self.limit_defaults(now)
+        out: Dict[str, Any] = {}
+        if (now.get("noise") or {}).get("grade") != "Level" and "noise" not in ld["values"]:
+            # graded by the S/N, and the new sequence gives no S/N figure: Noise & hum is judged by the level, with the
+            # level's default (its sequence's figure, else the program's), never the open project's S/N limit and metric
+            # kept under another sequence (0.31.0)
+            ld = self.limit_defaults(dict(now, noise=dict(now.get("noise") or {}, grade="Level")))
+            out["noise"] = {"grade": "Level"}
+        lim = {k: v for k, v in ld["values"].items() if (now.get("limits") or {}).get(k) != v}
+        if lim:
+            out["limits"] = lim
+        return out
 
     def _check_kind(self, kind: Any, holds: Optional[str]) -> None:
         if not self._kind_ok(kind, holds):
@@ -13671,7 +13682,7 @@ class Controller:
                 # with that one's (as 0.26.0 carried them); a template's, applied below, win
                 start = self._new_project_limits(self.settings, settings)
                 if start:
-                    settings = ST.validate_patch(settings, {"limits": start})
+                    settings = ST.validate_patch(settings, start)
             except ST.SettingsError as e:
                 raise ApiError(400, "invalid_setting", str(e))
             try:
@@ -13682,6 +13693,8 @@ class Controller:
                 raise ApiError(400, "bad_location", f"Couldn't make the project there: {e}")
             self._noise_limit_as()                     # the limits carried over keep what the noise limit was set as
             carried = dict((self.session.data if self.session is not None else self._no_project)["noiseLimitAs"])
+            if "noise" in start:                       # (judged by the level from here: the limit set as a level)
+                carried = {"limit": settings["limits"].get("noise"), "level": True}
             self.settings = settings
             self._switch(sess, keep_settings=True)
             sess.data["noiseLimitAs"] = carried

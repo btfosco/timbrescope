@@ -246,3 +246,17 @@ def test_a_sequence_file_replaced_by_one_of_the_same_size_and_time_gives_its_own
         h.write(text)
     os.utime(f, ns=(st.st_atime_ns, st.st_mtime_ns))
     assert ctl.limit_defaults()["values"]["thd"] == -61.0
+
+
+def test_a_new_project_of_a_sequence_with_no_snr_figure_is_judged_by_the_level_not_the_open_project_s_snr(ctl):
+    """(0.27.0 left this) a new project of another Test sequence, made while Noise & hum was judged by the SNR and the
+    new sequence gives no SNR figure, kept the open project's noise limit and metric. It is judged by the level now,
+    with the level's default: the new sequence's level figure, else the program's."""
+    for kind, want in (("analyzer", -112.0), ("quick", UNIVERSAL["noise"])):
+        ctl.new_project("Line " + kind, fields={"kind": "line-valve"})
+        ctl.patch_settings({"noise": {"grade": "S/N against the reference"}})
+        ctl.patch_settings({"limits": {"noise": 75.0}})
+        ctl.new_project("Other " + kind, fields={"kind": kind})
+        s = ctl.get_settings()
+        assert s["noise"]["grade"] == "Level" and s["limits"]["noise"] == want, (kind, s["noise"]["grade"], s["limits"]["noise"])
+        assert ctl.limit_defaults()["differs"]["noise"] is False
