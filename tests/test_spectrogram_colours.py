@@ -542,3 +542,14 @@ def test_a_note_begun_one_way_round_and_finished_the_other_keeps_its_frequency_a
                     " return sent && sent.annotations[sent.annotations.length - 1];")
     n = _js(app, body)
     assert n and n["x"] == 1000 and n["y"] == 0.2 and n["text"] == "here"           # kept as frequency and time
+
+
+def test_outside_the_recorded_time_and_the_kept_frequencies_there_is_no_reading(app):
+    body = _sg_page(_sg(), {"sgAxes": "%s"},
+                    "QA.graph.render('thd'); var M = QA.graph.model(); QA.zoom.push('thd', M, M.xUnit === 's' ? { x0: 0, x1: 0.8 } : { x0: 10, x1: 48000 });"
+                    " QA.graph.render('thd'); var Z = QA.graph.model();"
+                    " return { past: Z.cursor(0.98), inside: !!Z.cursor(0.2) };")
+    t = _js(app, body % "Time across")                  # 40 frames of 10 ms: nothing past 0.4 s
+    assert t["past"] is None and t["inside"] is True
+    f = _js(app, body % "Frequency across")              # kept to 24 kHz: nothing above it
+    assert f["past"] is None and f["inside"] is True

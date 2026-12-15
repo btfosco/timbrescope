@@ -391,12 +391,16 @@
     M.cursor = (t) => {
       if (across) {
         // a moment: the loudest resolved frequency then, and its level
-        const time = M.x.inv(t), r = Math.max(0, Math.min(H.rows - 1, Math.floor(time / H.dt)));
+        const time = M.x.inv(t);
+        if (!(time >= 0 && time < H.rows * H.dt)) return null;      // (no reading outside the recorded time)
+        const r = Math.max(0, Math.min(H.rows - 1, Math.floor(time / H.dt)));
         let best = null, at = first;
         for (let k = first; k < H.cols; k++) { const v = H.data[r * H.cols + k] - H.offset; if (best === null || v > best) { best = v; at = k; } }
         return { x: time, parts: [{ t: m(time, 2) + ' s', head: true }, { t: best === null ? 'nothing resolved' : c + ' loudest ' + m(best, 0) + ' dBV at ' + QA.hz(colF(H, at)), color: chColor(c) }] };
       }
-      const f = M.x.inv(t), k = Math.max(0, Math.min(H.cols - 1, Math.floor(Math.log(f / H.fmin) / Math.log(H.fmax / H.fmin) * H.cols)));
+      const f = M.x.inv(t);
+      if (!(f >= H.fmin && f <= H.fmax)) return null;              // (nor outside the kept frequencies)
+      const k = Math.max(0, Math.min(H.cols - 1, Math.floor(Math.log(f / H.fmin) / Math.log(H.fmax / H.fmin) * H.cols)));
       if (k < first) return { x: f, parts: [{ t: QA.hz(f), head: true }, { t: 'not resolved at this FFT size', color: chColor(c) }] };
       let best = -999, at = 0, sum = 0;
       for (let r = 0; r < H.rows; r++) { const v = H.data[r * H.cols + k] - H.offset; sum += v; if (v > best) { best = v; at = r; } }
