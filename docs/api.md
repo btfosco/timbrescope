@@ -958,7 +958,7 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   a step connects one, it is −1: no load a step connects stands in for the one the rating is into, so the rating
   can't be worked out (`rated` and `ratedDbv` in the results are null, an entry from it takes its `else`, and one
   without is refused with 409 `level_unmet`), though the step's load stays on the page after the sequence. Only naming
-  a load changes the load the rating is into: when `session.load` is changed otherwise (another load named), it goes
+  a load changes the rated load impedance: when `session.load` is changed otherwise (another load named), it goes
   back to 0, so the rating is into that load; changing the rating, its unit or what is connected leaves it as it is (a
   rating of 50 W into 8 Ω, edited to 60 W while a step's 4 Ω is on the page, is 60 W into 8 Ω, and the Project page's
   hint under the rating says so). Naming a load does that even when it is the one the page shows, the one a step
@@ -2085,7 +2085,7 @@ A digital-to-analogue converter is measured by feeding it codes and listening to
 inputs. The analyzer's own outputs play nothing then: the signal comes from the computer or from files a player at
 the bench plays.
 
-**Where the signal comes from** is `dac.source`: `"Analyzer outputs"` (as for everything else, the default),
+**Signal source** is `dac.source`: `"Analyzer outputs"` (as for everything else, the default),
 `"Audio device"` (the computer plays the codes to the DAC named by `dac.device`) or `"Test files"` (the app writes
 files and plays them itself, one by one, to this computer's sound output; or a player at the bench plays them when
 asked: `dac.player`; the app listens). The `dac` group holds the rest: `player` (`"This computer"`, the default, or
@@ -2903,7 +2903,7 @@ today's name. A run saved earlier is shown under the new names; its record is no
   Frequency response's limit grades `departure`, the largest departure from the reference frequency (the lowest or
   the highest, whichever lies further, signed; the run keeps no frequency for it): `grade.figure` is `departure`, and
   where one channel fails and the other passes, the failing channel's cell says "over the ±… dB limit" (by this page's own limit alone, `ownPerChannel`, never
-  another limit's; nothing with limits off). Read against the right input only L is graded: `departure` has L alone. Figures by id:
+  another limit's; nothing with limits off). Referred to the right input, only L is graded: `departure` has L alone. Figures by id:
   Frequency response `gain1k` or `lOverR1k` (to two places, as the run's line and its device-gain check), `departure`,
   `lo3`, `hi3`, `lo1`, `hi1` (a corner past the sweep a bound, `<` or `>`, rounded outward), `flatMin`, `flatMax`, and
   `lOverRMax`, `withinLo` and `withinHi` (only with the limit in force), `phase20`, `phase20k`, `gd20`, `match1k`,
@@ -3362,7 +3362,7 @@ limit grades it; `detector` names the meter in force, which is `RMS` when the re
 choice as `qpRead`), `rated`, `ratedDbv`, `snrRated {L, R}` (the device's rated output from `session.rated` and
 `session.ratedUnit`, in words and dBV, and the signal-to-noise ratio against it; null when none is given, or it is
 in watts and no load is named on the Project page, whatever load a sequence's step connected), `inputCondition` (what the device's input saw, from `noise.input`: `Shorted`, `Terminated` with
-`noise.inputOhms`, or `Generator, silent`; in words, and in the summary; null when `Not stated`), `band`, `weighting` (None, A, C, 468: ITU-R BS.468 0 dB at 1 kHz, or ARM: the same 0 dB at
+`noise.inputOhms`, or `Generator, silent`; in words, and in the summary; null when `Not stated`), `band`, `weighting` (None, A, C, `468`: ITU-R BS.468 0 dB at 1 kHz, or `ARM`: the same 0 dB at
 2 kHz, also offered as CCIR-RMS, AES17-2020's name for it; read as RMS), `weightingUser` (true with `weightUser` On) and `weightingUserName` (the name of the user's curve where the figure went through it, by Weighting `User` or `weightUser` On; null where it didn't: the window, the headline and the verdict's `qualifier` name it with the weighting), `window`, `averages`, `inputRange`, `overloaded`, `overloadedBlocks` (live: how many blocks of the average clipped; the flag is set while any did), `mains`, `densityOffsetDb` (add it to the
 spectrum's dBV for dBV/√Hz), `floors {"6": {L, R}, "42": {L, R}}` (or `null`; all eight ranges with `noise.floors` `Every range`), and per channel `rms` (band and
 weighting chosen), `unweighted`, `a`, `c`, `itu468` (dBV), `density {at, input}` (nV/√Hz at "100", "1000", "10000" Hz:
@@ -4437,7 +4437,7 @@ lobe (every tone, product and harmonic left out, the window widened until it hol
 harmonic of either tone (m × f1 or m × f2, m to 10) is not read, since it is the tone's own harmonic (against frequency the upper
 tone is moved a few bins off such a collision, or the point left out). With `imd.lowTone` `Off the mains`, SMPTE's low tone is 50 Hz on 60 Hz mains (60 on 50), and `offMains` gives the mains it was chosen for (60 or 50; `null` otherwise), which the summary names ("low tone 49.8 Hz, off the 60 Hz mains set under Hum"). A low tone read by sidebands (SMPTE, DIN, a Custom pair) within a lobe and a bin (2 Hz at the least) of the mains or a multiple of it up to 3 kHz is flagged in `checks`; otherwise, read by sidebands, any order whose offset
 from the high tone ((order − 1) × f1) lies within a lobe and a bin of a multiple of the mains is named there (ripple
-or hum on the high tone reads as IMD at it: on 50 Hz mains SMPTE's 6th and 11th orders, 300 and 600 Hz). Any product read that itself lies within a lobe and a bin of a multiple of the mains up to 3 kHz is named in `checks` too, line or no line (CCIF's d2, 1000.5 Hz, on the 20th multiple of 50 Hz mains: a buzz line there reads as d2). The Mains setting is checked against the recording: where two or more of the other nominal's multiples 1 to 6 (50 Hz where Mains is 60, 60 where it is 50), each two lobes or more from every tone, tone harmonic and product, stand clear of the noise beside them in a step's block (or in a generator-off block: a sweep's floor, the blocks after a multitone) and none of the set nominal's do, a check says the mains here reads the other. Results: `std`, `f1`, `f2` (bin-centred; for Multitone and NPR the lowest and highest bin played), `ratio`, `mode`, `level`,
+or hum on the high tone reads as IMD at it: on 50 Hz mains SMPTE's 6th and 11th orders, 300 and 600 Hz). Any product read that itself lies within a lobe and a bin of a multiple of the mains up to 3 kHz is named in `checks` too, line or no line (CCIF's d2, 1000.5 Hz, on the 20th multiple of 50 Hz mains: a buzz line there reads as d2). The Mains frequency setting is checked against the recording: where two or more of the other nominal's multiples 1 to 6 (50 Hz where Mains frequency is 60, 60 where it is 50), each two lobes or more from every tone, tone harmonic and product, stand clear of the noise beside them in a step's block (or in a generator-off block: a sweep's floor, the blocks after a multitone) and none of the set nominal's do, a check says the mains here reads the other. Results: `std`, `f1`, `f2` (bin-centred; for Multitone and NPR the lowest and highest bin played), `ratio`, `mode`, `level`,
 `drive`, `loadOhms`, `overloaded` (any step's input clipped), `steps` (`{dbv, target, inputRange, overloaded, L, R}`, each channel `{imd, imdMax, productsRead, productsSeen, d2, d3, floor, bound, tone1,
 tone2, level, volts, watts, seenDb, products: [{name, hz, order, dbc, dbv, floorDbc, seenDb}]}` in dB against the reference tone,
 `null` under the floor, with `floor` the noise in the products' lobes summed, read beside them with the signal on, and `bound` what a reading
@@ -4740,7 +4740,7 @@ against the generator, isn't judged. A response's limit curve (`curve` below) is
 
 ### A device's input impedance
 
-`zout.side` `Input` turns the two-pass measurement to the device's input: one pass direct, a stop (`prompt {step:
+`zout.side` `Input` turns the two-pass measurement to the DUT input: one pass direct, a stop (`prompt {step:
 "series", rs}`, the outputs off) for a resistor of `zout.rs` ohms to be put in series with each generator leg that
 plays, then the same pass again. Read at the device's output, the fall gives the input's impedance: `(Rs·r)/(1 − r)`
 less the analyzer's own 100 Ω a leg, `r` the second pass over the first, at each frequency. The result has `side`
