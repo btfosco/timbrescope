@@ -25049,6 +25049,22 @@
    "reason": "a row of a converter's record (app/dacviews.py, _record_rows), found by the record's guard (0.29.0): not on the list, shown as it is until the owner decides"
   },
   {
+   "kind": "record",
+   "name": "Played to",
+   "where": [
+    "app/dacviews.py"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows) added in 0.30.0 for test files this computer plays itself to a device: not yet decided, shown as it is until the owner decides"
+  },
+  {
+   "kind": "record",
+   "name": "Read back before the files played",
+   "where": [
+    "app/dacviews.py"
+   ],
+   "reason": "a row of a converter's record (app/dacviews.py, _record_rows) added in 0.30.0 for test files this computer plays itself to a device: not yet decided, shown as it is until the owner decides"
+  },
+  {
    "kind": "result",
    "name": "Hann window",
    "where": [

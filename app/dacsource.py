@@ -1388,16 +1388,20 @@ def relay_s(qa: Any) -> float:
     return max(0.0, float(getattr(qa, "settle_s", RELAY_S_DEFAULT) or 0.0)) + max(0.0, float(getattr(qa, "via6_s", 0.0) or 0.0))
 
 
-def sink_from_settings(s: dict, qa: Any, state_dir: Path, *, guard: bool = False) -> Any:
+def sink_from_settings(s: dict, qa: Any, state_dir: Path, *, guard: bool = False, layer: Any = None) -> Any:
     """The sink the settings name. "Audio device": in demo (qa's transport is the simulated analyzer) the demo's
     simulated DACs (dac.sim.presets.demo_sink: opening a device attaches its DAC as the analyzer's source, closing
-    the stream detaches it; guard: run the restore guard per stream, as a real device would); on a real analyzer
-    NotBuilt with NOT_BUILT_WORDS. "Test files": a FileSink writing into state_dir. "Analyzer outputs": ValueError
-    (no sink)."""
+    the stream detaches it; guard: run the restore guard per stream, as a real device would); on a real analyzer the
+    computer's audio devices through the audio layer `layer` (dac.sink.device.DeviceSink), or NotBuilt with
+    NOT_BUILT_WORDS where the program has none. "Test files": a FileSink writing into state_dir. "Analyzer outputs":
+    ValueError (no sink)."""
     d = dac_settings(s)
     src = str(d.get("source"))
     if src == "Audio device":
         if _fake_of(qa) is None:
+            if layer is not None:
+                from dac.sink.device import DeviceSink
+                return DeviceSink(layer, Path(state_dir), guard=bool(guard))
             raise NotBuilt(NOT_BUILT_WORDS)
         from dac.sim.presets import demo_sink
         return demo_sink(Path(state_dir), qa, guard=bool(guard))
@@ -1433,7 +1437,7 @@ def _refusal_of(e: Refused) -> Refusal:
     if isinstance(e, NotBuilt):
         return Refusal(CODE_NOT_BUILT, e.words or NOT_BUILT_WORDS, e)
     if isinstance(e, OpenRefused):
-        code = {"busy": CODE_BUSY, "sole_use": CODE_BUSY, "gone": CODE_GONE,
+        code = {"busy": CODE_BUSY, "sole_use": CODE_BUSY, "in_use": CODE_BUSY, "gone": CODE_GONE,
                 "not_offered": CODE_FORMAT}.get(e.code, CODE_PATH)
         return Refusal(code, e.words or str(e), e, condition=e.code)
     return Refusal(e.code, e.words or str(e), e)
@@ -1568,11 +1572,14 @@ def demo_player(folder: Path, sim_dac: Any, *, qa: Any = None, now: Optional[Cal
     return play
 
 
-def file_player(s: dict, qa: Any, folder: Optional[Path] = None, *, sim_dac: Any = None) -> Any:
+def file_player(s: dict, qa: Any, folder: Optional[Path] = None, *, sim_dac: Any = None, sink: Any = None) -> Any:
     """The player that plays the test files for the program under settings s (dac.player), or None when the person
     plays them ("I play them"). "This computer": in demo (qa's transport is the simulated analyzer) the demo's
-    simulated player, through sim_dac; else this computer's (afplay, to its current sound output). `folder` holds the
-    lead-in copies (a temporary folder of the player's own when None). Making one plays nothing."""
+    simulated player, through sim_dac; else, with the computer's audio devices (`sink`, a dac.sink.device.DeviceSink),
+    the program's own player, to the device dac.device names with sole use of it (app.dacplayer.DevicePlayer); where
+    the program has no audio layer, macOS's player (afplay, to the computer's current sound output). `folder` holds
+    the lead-in copies (a temporary folder of the player's own when None). Making one plays nothing and opens
+    nothing."""
     from . import dacplayer as _DP
     d = dac_settings(s)
     if str(d.get("player") or PLAYERS[0]) != PLAYERS[0]:
@@ -1582,6 +1589,8 @@ def file_player(s: dict, qa: Any, folder: Optional[Path] = None, *, sim_dac: Any
             from dac.sim.presets import DEMO_DACS
             sim_dac = DEMO_DACS[0][1]()
         return _DP.SimulatedPlayer(sim_dac, qa, folder=folder)
+    if sink is not None:
+        return _DP.DevicePlayer(sink, str(d.get("device") or ""), folder=folder)
     return _DP.ComputerPlayer(folder=folder)
 
 
@@ -2165,7 +2174,8 @@ def _acquire_files(ctx, meas, d, ps, meta, characterisation, mains) -> List[Tupl
         # copied or recorded
         missing = player.check() if hasattr(player, "check") else ""
         if missing:
-            raise Refusal(CODE_NOT_BUILT, missing)
+            # (the program's own player says which device is missing: dac_device_gone; macOS's, not_built)
+            raise Refusal(getattr(player, "check_code", CODE_NOT_BUILT), missing)
     folder = getattr(ctx, "dac_files_dir", None)
     lent = getattr(ctx, "sink", None)
     if folder is None and lent is not None:
@@ -2322,6 +2332,11 @@ def _acquire_files(ctx, meas, d, ps, meta, characterisation, mains) -> List[Tupl
             if fl._lead_from > 0:
                 # the lead-in this DAC needed, kept with the run's record: the next run starts with it
                 plays["leadIn"] = list(LEAD_INS[fl._lead_from])
+            # the device this computer played the files to, with each rate and format set and read back before the
+            # files at it played (app.dacplayer.DevicePlayer; a run without the key was played otherwise)
+            got = player.played_to() if player is not None and hasattr(player, "played_to") else None
+            if got:
+                meta["playedTo"] = got
             ctx.progress(len(ps), len(ps), "Captured")
         except Refused as e:
             raise _refusal_of(e) from None

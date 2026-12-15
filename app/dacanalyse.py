@@ -1393,6 +1393,20 @@ def _all_parts(parts: Dict[str, _M.Part]):
             yield n, "again", p.again
 
 
+def _played_words(x: Dict[str, Any]) -> str:
+    """One read-back of the device the files were played to, in words: "44100 Hz, 24-bit integer, sole use held,
+    volume at unity"."""
+    rb = x.get("readback") or {}
+    bits = [f"{_W.num(float(rb['rate']), 'Hz', n=6)}" if _num(rb.get("rate")) is not None else "rate not read",
+            (f"{int(rb['width'])}-bit {'integer' if rb.get('integer') else 'floating point'}"
+             if rb.get("width") else "format not read"),
+            "sole use held" if rb.get("soleUse") else "sole use not held"]
+    vols = [v for v in (rb.get("volumeDb") or {}).values() if v is not None]
+    if vols:
+        bits.append("volume at unity" if all(abs(float(v)) < 1e-3 for v in vols) else "volume not at unity")
+    return ", ".join(bits)
+
+
 def _base_record(raw: Any, s: dict, dac: Dict[str, Any], parts: Dict[str, _M.Part], fs: int,
                  clock: Dict[str, Any], sentence: str, notes: List[str]) -> Dict[str, Any]:
     """What every result carries [design 11.1]: the route and device, the format, dither and seed, each signal's
@@ -1485,6 +1499,16 @@ def _base_record(raw: Any, s: dict, dac: Dict[str, Any], parts: Dict[str, _M.Par
                        "soleUse": (rb or {}).get("soleUse") if rb else None,
                        "player": (dac.get("player") or "as the user names it: not named")
                        if route.lower().startswith("test files") else None}
+    pt = meta.get("playedTo") if isinstance(meta.get("playedTo"), dict) else None
+    if pt:
+        # [design 4.3, 4.2]: the files played by the program itself to a device of the computer's, with sole use: the
+        # device, and each rate and format set and read back before the files at it played (a run without the key
+        # was played otherwise, and its record reads as it did)
+        rbs = [x for x in (pt.get("readbacks") or []) if isinstance(x, dict)]
+        rec["playback"]["playedTo"] = str((pt.get("device") or {}).get("name") or "not named")
+        rec["playback"]["transport"] = (pt.get("device") or {}).get("transport") or rec["playback"]["transport"]
+        rec["playback"]["soleUse"] = all(bool((x.get("readback") or {}).get("soleUse")) for x in rbs) if rbs else None
+        rec["playback"]["readBack"] = "; ".join(_played_words(x) for x in rbs) or None
     rec["dacSettings"] = {"shows": dac.get("shows") or "", "output": dac.get("output"), "control": dac.get("control"),
                           "volume": dac.get("volume") or ""}
     rec["power"] = {"supply": dac.get("supply") or "", "mainsV": _num(dac.get("mainsV")) or None,

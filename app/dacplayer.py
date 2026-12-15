@@ -1,6 +1,8 @@
-"""The players that play test files for the program [design 4.3]: this computer's (macOS's afplay, to the sound
-output the computer has selected) and the demo's (the simulated DAC, on the simulated analyzer's time base), and the
-lead-in copies a play may start with.
+"""The players that play test files for the program [design 4.3]: this computer's own (DevicePlayer: the program plays
+each file itself to the audio device chosen, with sole use of it, its rate set from the file and read back before the
+file plays), macOS's player (ComputerPlayer: afplay, to the sound output the computer has selected; kept for a computer
+where the program has no audio layer of its own), the demo's (the simulated DAC, on the simulated analyzer's time
+base), and the lead-in copies a play may start with.
 
 The test-file route (app.dacsource) asks a player to play a file at the moment it is ready to listen: the analyzer's
 record has begun, so the record holds the file's whole pilot. A player plays one file at a time: a new play stops the
@@ -31,7 +33,7 @@ from typing import Any, Callable, Dict, Optional, Tuple
 
 import numpy as np
 
-__all__ = ["AFPLAY", "ComputerPlayer", "SimulatedPlayer", "with_lead", "lead_codes", "play_through", "file_frames",
+__all__ = ["AFPLAY", "ComputerPlayer", "DevicePlayer", "SimulatedPlayer", "with_lead", "lead_codes", "play_through", "file_frames",
            "LEAD_KINDS", "LEAD_NOISE_DBFS", "LEAD_TONE_HZ", "LEAD_TONE_DBFS"]
 
 AFPLAY = "/usr/bin/afplay"          # macOS's own command-line player: it plays to the computer's current sound output
@@ -471,6 +473,160 @@ class ComputerPlayer(_Player):
                                     EARLY_WORDS if early else "")
             return {"running": p is not None and code is None, "startedAt": self._started_at, "exit": code,
                     "early": bool(early), "words": words}
+
+
+NO_DEVICE_WORDS = ("No playback device is chosen: under Signal source, choose the audio device that feeds the DAC "
+                   "(the program plays each test file to it itself, with sole use of it).")
+GONE_DEVICE_WORDS = "The playback device chosen, {device}, is not attached: plug it in, or choose another."
+UNDERRUN_WORDS = ("the stream to {device} ran short {n} time{s} ({frames} frames of silence filled in): the file did "
+                  "not play exact")
+OVERLOAD_WORDS = "the audio system reported {n} overload{s} while the file played: it did not play exact"
+
+
+class DevicePlayer(_Player):
+    """This computer's own player [design 4.3, 4.2]: each file is played by the program itself to the audio device
+    chosen (`device_id`, through the device sink `sink`: dac.sink.device), with sole use of it. The device is opened
+    at the first file and held until close(); before each file plays (prepare, ahead of the analyzer's record) its rate
+    is set from the file under the sole use held and read back, so the system never converts it; a refusal says the
+    condition that failed (dac.errors.OpenRefused). A play with any underrun or overload says so in status()["words"].
+    Every read-back is kept (`readbacks`) for the run's record. `clock` and `timer` stand in for time.monotonic and
+    threading.Timer (tests)."""
+
+    plays_dsd = False
+    check_code = "dac_device_gone"          # what the test-file route answers when check() finds no device
+
+    def __init__(self, sink: Any, device_id: str, *, folder: Optional[Path] = None,
+                 timer: Optional[Callable[..., Any]] = None):
+        super().__init__(folder)
+        self.sink = sink
+        self.device_id = str(device_id or "")
+        self.stream: Any = None
+        self.readbacks: list = []
+        self._timer_of = timer or threading.Timer
+        self._timer: Any = None
+        self._started = False
+        self._fmt: Optional[Tuple[int, int]] = None
+        self._name = self.device_id
+
+    def check(self) -> str:
+        if not self.device_id:
+            return NO_DEVICE_WORDS
+        try:
+            dev = self.sink.device(self.device_id)
+        except Exception:                      # noqa: BLE001  not attached
+            return GONE_DEVICE_WORDS.format(device=f"“{self.device_id}”")
+        self._name = dev.name
+        return ""
+
+    def _hold(self, rate: int, bits: int) -> None:
+        """Hold the device at this rate and word length: opened at the first file, its rate set again under the sole
+        use held for a file at another rate; read back either way and kept."""
+        from dac.sink.base import OpenRequest
+        if self.stream is None or getattr(self.stream, "closed", False):
+            self.stream = self.sink.open(OpenRequest(self.device_id, int(rate), int(bits)))
+            rb = self.stream.readback()
+        elif self._fmt != (int(rate), int(bits)):
+            rb = self.stream.set_rate(int(rate), int(bits))
+        else:
+            rb = self.stream.readback()
+            from dac.sink.base import refuse_unless
+            refuse_unless(self.stream.device, self.stream.req, rb)
+        self._fmt = (int(rate), int(bits))
+        self._name = getattr(self.stream.device, "name", self.device_id)
+        entry = {"rate": int(rate), "bits": int(bits), "readback": rb.to_json()}
+        with self._lock:
+            if not self.readbacks or self.readbacks[-1]["readback"] != entry["readback"]:
+                self.readbacks.append(entry)
+
+    def prepare(self, path: Path, *, lead: str = "", lead_s: float = 0.0, digest: Optional[str] = None) -> Path:
+        out = super().prepare(path, lead=lead, lead_s=lead_s, digest=digest)
+        if out.suffix.lower() == ".wav":
+            import wave
+            with wave.open(str(out), "rb") as w:
+                rate, bits = int(w.getframerate()), int(w.getsampwidth()) * 8
+            self._hold(rate, bits)
+        return out
+
+    def _begin(self, src: Path, after_s: float, gen: int) -> None:
+        if after_s > 0:
+            t = self._timer_of(after_s, self._start, (src, gen))
+            try:
+                t.daemon = True
+            except Exception:                  # noqa: BLE001  a stand-in that has no such attribute
+                pass
+            self._timer = t
+            t.start()
+        else:
+            self._start(src, gen)
+
+    def _start(self, src: Path, gen: int) -> None:
+        from dac.sink.base import array_feed
+        frames, carrier, rate, bits = file_frames(src)
+        with self._lock:
+            if gen != self._gen or self._halted:
+                return
+            self._timer = None
+            try:
+                if self._fmt != (int(rate), int(bits)):
+                    self._hold(rate, bits)
+                self.stream.play(array_feed(frames, bits))
+            except Exception as e:             # noqa: BLE001  said by status(): the play is heard as not played
+                self._words = f"{self._name} could not play the file ({getattr(e, 'words', None) or e})"
+                return
+            self._started = True
+            self._started_at = self.clock()
+
+    def _end(self) -> Any:
+        t, self._timer = self._timer, None
+        if t is not None:
+            try:
+                t.cancel()
+            except Exception:                  # noqa: BLE001
+                pass
+        if self.stream is not None and self._started:
+            try:
+                self.stream.stop()             # the device stays held, at its rate, for the next file
+            except Exception:                  # noqa: BLE001  a device gone: nothing plays
+                pass
+        self._started = False
+        return None
+
+    def status(self) -> Dict[str, Any]:
+        with self._lock:
+            st = self.stream.status() if (self.stream is not None and self._started) else None
+            words = self._words
+            if st is not None and not words:
+                n = int(st.underruns)
+                if n:
+                    words = UNDERRUN_WORDS.format(device=self._name, n=n, s="" if n == 1 else "s",
+                                                  frames=int(self.stream.counts().get("silent", 0)))
+                elif int(st.overloads):
+                    k = int(st.overloads)
+                    words = OVERLOAD_WORDS.format(n=k, s="" if k == 1 else "s")
+                elif st.changes:
+                    words = " ".join(st.changes)
+            return {"running": bool(st is not None and st.playing), "startedAt": self._started_at, "exit": None,
+                    "early": False, "words": words}
+
+    def played_to(self) -> Optional[Dict[str, Any]]:
+        """What the run's record keeps of the device the files were played to: its id, name and transport, and each
+        rate and word length it was set to with the read-back taken before the files at it played."""
+        if self.stream is None and not self.readbacks:
+            return None
+        dev = getattr(self.stream, "device", None)
+        return {"device": dev.to_json() if dev is not None else {"id": self.device_id, "name": self._name},
+                "readbacks": [dict(x) for x in self.readbacks]}
+
+    def close(self) -> None:
+        """Halt, make sure the play has ended, give the device back as it was found (its rate, format, volume and
+        sole use), and remove the copies."""
+        try:
+            super().close()
+        finally:
+            st, self.stream = self.stream, None
+            if st is not None:
+                st.close()
+                self.restored_ok = getattr(st, "restored_ok", None)
 
 
 class SimulatedPlayer(_Player):

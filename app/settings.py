@@ -756,7 +756,12 @@ _dsd = cond('format == "DSD"', lambda g: g.get("format") == "DSD")
 _digital = cond('source in ("Audio device", "Test files")', lambda g: g.get("source") in DAC_DIGITAL)
 SCHEMA["dac"] = {
     "source": E("run", "Analyzer outputs", "Signal source", DAC_SOURCES, "dac_source"),
-    "device": T("", "Playback device", "dac_device", "run", cond('source == "Audio device"', lambda g: g.get("source") == "Audio device")),
+    # the device the codes are played to: on the audio-device route, and (since 0.30.0) the device this computer plays
+    # test files to itself, with sole use of it
+    "device": T("", "Playback device", "dac_device", "run",
+                cond('source == "Audio device" or (source == "Test files" and player == "This computer")',
+                     lambda g: g.get("source") == "Audio device"
+                     or (g.get("source") == "Test files" and g.get("player", DAC_PLAYERS[0]) == DAC_PLAYERS[0]))),
     # [design 4.3]: who plays the test files: this computer, to its sound output, as each part comes up (nobody asked),
     # or the person, file by file when asked (a player the computer can't drive: a streamer, a disc player)
     "player": E("run", DAC_PLAYERS[0], "Playback mode", DAC_PLAYERS, "dac_player",

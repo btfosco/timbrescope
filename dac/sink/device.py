@@ -183,6 +183,20 @@ def device_of(h: Any) -> Device:
                   mute=bool(h.mute), dop=False, about="; ".join(about))
 
 
+def describe(hal: Any) -> List[Dict[str, Any]]:
+    """Each output device the layer lists, as the window lists it: Device.to_json, and whether it is the computer's
+    default output (`default`), is running for another program (`inUse`), or is held by another (`heldElsewhere`).
+    Reads only."""
+    out = []
+    for h in hal.list():
+        j = device_of(h).to_json()
+        held = int(h.hog_pid)
+        j.update({"default": bool(h.default), "inUse": bool(h.running_elsewhere) and held != hal.pid,
+                  "heldElsewhere": held not in (-1, hal.pid)})
+        out.append(j)
+    return out
+
+
 class DeviceSink(Sink):
     """The computer's audio output devices through `hal` (the real layer or the fake). `state_dir` holds the restore
     records (and the fake's state file). `guard`: start a guard process per open stream. Records left by a session that
@@ -218,16 +232,7 @@ class DeviceSink(Sink):
         return [device_of(h) for h in self.hal.list()]
 
     def describe(self) -> List[Dict[str, Any]]:
-        """Each device as the window lists it: Device.to_json and whether it is the computer's default output, is in
-        use by another program, or is held by another program."""
-        out = []
-        for h in self.hal.list():
-            j = device_of(h).to_json()
-            held = int(h.hog_pid)
-            j.update({"default": bool(h.default), "inUse": bool(h.running_elsewhere) and held != self.hal.pid,
-                      "heldElsewhere": held not in (-1, self.hal.pid), "formatsDetail": [f.name for f in h.formats]})
-            out.append(j)
-        return out
+        return describe(self.hal)
 
     def _found(self, uid: str) -> Dict[str, Any]:
         return {"rate": float(self.hal.rate(uid)), "physical": self.hal.physical(uid).to_json(),

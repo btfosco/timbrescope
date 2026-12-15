@@ -50,6 +50,21 @@ from .server import API_FILE, DEFAULT_PORT, AppServer
 from .store import CONFIG_DIR, Store
 
 
+# The computer's audio layer the app asks for by name (app.controller.Controller._audio_hal): Core Audio on a Mac; none
+# for a self-test (it never reaches the computer's audio devices) or elsewhere. TIMBRESCOPE_AUDIO_LAYER names another:
+# "off" for none, "fake:<state file>" for the fake devices of dac.sink.fakehal.
+AUDIO_LAYER_ENV = "TIMBRESCOPE_AUDIO_LAYER"
+
+
+def _audio_layer(smoke) -> "str | None":
+    if smoke:
+        return None
+    asked = os.environ.get(AUDIO_LAYER_ENV, "").strip()
+    if asked:
+        return None if asked.lower() in ("off", "none", "0") else asked
+    return "coreaudio" if sys.platform == "darwin" else None
+
+
 def _args(argv):
     ap = argparse.ArgumentParser(prog="python -m app", description="Timbrescope: window, local API and analyzer for the QA403.",
                                  epilog=__doc__.split("\n\n", 1)[1] if __doc__ else None, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -902,7 +917,8 @@ def main(argv=None) -> int:
                   config_dir=Path(tmp) / "config" if tmp else CONFIG_DIR)
     # a shard's simulated analyzer runs as fast as its steps allow (SMOKE_SHARDS); otherwise at real time
     speed = SMOKE_SHARDS[args.smoke_shard] if args.smoke_shard else 1.0
-    ctl = Controller(store, demo=bool(args.demo or smoke == "demo"), project=args.project, fake_realtime=True if speed == 1 else speed)
+    ctl = Controller(store, demo=bool(args.demo or smoke == "demo"), project=args.project, fake_realtime=True if speed == 1 else speed,
+                     audio_layer=_audio_layer(smoke))
     if args.project and ctl.session is None:
         print(f"Couldn't open the project {args.project}.", file=sys.stderr)
         return 2

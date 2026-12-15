@@ -1155,7 +1155,11 @@ def _failed_words(e: BaseException) -> str:
 
 class Controller:
     def __init__(self, store: Store, demo: bool = False, fake_realtime=True, project: Optional[str] = None,
-                 fake_factory=None, capture_384: Optional[bool] = None, reconnect_demo: bool = False):
+                 fake_factory=None, capture_384: Optional[bool] = None, reconnect_demo: bool = False,
+                 audio_layer: Optional[str] = None):
+        # audio_layer: the computer's audio layer by name (_audio_hal): "coreaudio" on a Mac as the app starts it,
+        # "fake:<state file>" for the fake, None for none (the tests)
+        self.audio_layer = audio_layer
         # fake_realtime: the demo analyzer's pace (qa403.fake): True at real time, a number n that many times faster
         # (the self-test's shards that don't watch the clock: the same data, sooner), False not paced at all (the tests)
         # reconnect_demo: look for a lost analyzer again in demo mode too (the tests' simulated one comes back)
@@ -2654,6 +2658,8 @@ class Controller:
             return (f"dac|{d['route']}|{d['device']}|{d['family']}|{d['output']}|in {d['in']}"
                     # who plays the test files: this computer's sound output is another destination than a player's
                     + (f"|player {d['player']}" if d["player"] else "")
+                    # the device this computer plays the files to itself (since 0.30.0; none: as before)
+                    + (f"|to {d['to']}" if d.get("to") else "")
                     # a gain or divider before the inputs, as the analogue hookup's key has it
                     + (f"|ext {d['ext'][0]:g} {d['ext'][1]:g}" if d.get("ext") else "")
                     # the stated output exactly as set: two that the checks show differently never share a key
@@ -2714,7 +2720,8 @@ class Controller:
     # -- the DAC's hookup [design 12.3] --------------------------------------------------------------------------------
     _DAC_PART_WORDS = {"route": "where the signal comes from", "device": "the DAC", "family": "the format",
                        "output": "the DAC's output", "in": "the analyzer's inputs' wiring",
-                       "player": "who plays the files", "ext": "the gain before the inputs",
+                       "player": "who plays the files", "to": "the device this computer plays the files to",
+                       "ext": "the gain before the inputs",
                        "fs": "the DAC's stated full-scale output", "demo": "demo mode"}
 
     @staticmethod
@@ -2725,6 +2732,19 @@ class Controller:
         if d.get("source") != "Test files":
             return None
         return str(d.get("player") or "I play them")
+
+    @staticmethod
+    def _dac_files_device(settings: dict) -> str:
+        """The audio device this computer plays the test files to itself, with sole use of it (app.dacplayer.
+        DevicePlayer), by its identifier: dac.device where the files come from this computer (dac.player "This
+        computer") on the real analyzer; "" otherwise (the person plays them, the demo's simulated player, or none
+        chosen). One rule, from the settings alone, for the hookup's key, its checks and the run."""
+        d = settings.get("dac") or {}
+        if d.get("source") != "Test files" or str(d.get("player") or "I play them") != "This computer":
+            return ""
+        if settings["analyzer"].get("demo"):
+            return ""
+        return str(d.get("device") or "").strip()
 
     @staticmethod
     def _dac_device_id(settings: dict) -> str:
@@ -2804,6 +2824,7 @@ class Controller:
         return {"route": str(d.get("source") or "Analyzer outputs"),
                 "device": cls._dac_device_id(settings) if ST.dac_digital(settings) else "",
                 "player": cls._dac_player_of(settings),
+                "to": cls._dac_files_device(settings) or None,
                 "family": "DSD" if d.get("format") == "DSD" else "PCM",
                 "output": str(d.get("output") or "Unbalanced"), "in": ST.wiring(settings["path"])["in"],
                 # the gain or divider before the inputs: a DAC's readings are scaled for it (E.set_bench), as an
@@ -2829,6 +2850,8 @@ class Controller:
                 return "on" if v else "off"
             if k == "device":
                 return f"“{v}”" if v else "none"
+            if k == "to":                              # (never its identifier, which can carry a serial)
+                return "a device chosen" if v else "none (macOS's own player)"
             if k == "fs":
                 try:
                     return W.volts(float(v)) if v is not None else "not given"
@@ -2840,10 +2863,11 @@ class Controller:
                 if isinstance(v, (tuple, list)) and len(v) == 2:
                     return " and ".join(f"{float(g):+g} dB before IN {c}" if g else f"none before IN {c}" for c, g in zip("LR", v))
             return str(v)
-        moved = [f"{cls._DAC_PART_WORDS[k]}, from {say(k, a.get(k))} to {say(k, b.get(k))}"
+        moved = [(f"{cls._DAC_PART_WORDS[k]}, changed" if k == "to" and a.get(k) and b.get(k) else
+                  f"{cls._DAC_PART_WORDS[k]}, from {say(k, a.get(k))} to {say(k, b.get(k))}")
                  for k in cls._DAC_PART_WORDS if a.get(k) != b.get(k)
                  # who plays the files belongs to the test-file route: a change of route says it all
-                 and not (k == "player" and a.get("route") != b.get("route"))]
+                 and not (k in ("player", "to") and a.get("route") != b.get("route"))]
         return "; ".join(moved) if moved else "the hookup these settings need is another"
 
     @classmethod
@@ -2854,6 +2878,8 @@ class Controller:
         files = d.get("source") == "Test files"
         # [design 4.3]: the files played by this computer, to its sound output (dac.player), or by the person
         computer = files and cls._dac_player_of(s) == "This computer"     # one default for both (_dac_player_of)
+        # (since 0.30.0) the program plays the files itself to the device chosen, with sole use of it
+        itself = bool(cls._dac_files_device(s))
         dev = cls._dac_device_name(s)
         Dev = dev[:1].upper() + dev[1:]
         bal = str(d.get("output") or "Unbalanced") == "Balanced"
@@ -2871,7 +2897,10 @@ class Controller:
             f"Nothing else is on {dev}'s outputs: no amplifier, loudspeakers or headphones, only a load you have described "
             "with its rating. The program plays tones at full scale, signals that go past full scale between samples, and "
             "DSD streams that are a hiss near −50 dBFS where the DAC doesn't recognise them.",
-            (f"This computer's volume and {dev}'s are at full (0 dB) for the session, and you put them back as they were "
+            ("The program sets the playback device's volume to 0 dB for each run and puts it back as it was found "
+             f"afterwards; {dev}'s own volume is at 0 dB for the session, and you put it back afterwards."
+             if itself else
+             f"This computer's volume and {dev}'s are at full (0 dB) for the session, and you put them back as they were "
              "afterwards." if computer else
              f"The player's and {dev}'s volume are at 0 dB for the session, and you put them back as they were afterwards."
              if files else
@@ -2879,7 +2908,10 @@ class Controller:
              "released, when the program quits, or at its next start if it stops unexpectedly)."),
             f"{Dev}'s stated output" + (f" ({W.volts(stated)} RMS at full scale)" if stated > 0 else "")
             + " is within what the analyzer's inputs take, and nothing connected to the analyzer is above +/-50 V.",
-            (f"{Dev} is this computer's sound output, set (Audio MIDI Setup) to the rate and word length on the DAC "
+            (f"The program may take sole use of the playback device that feeds {dev} and set its sample rate to each "
+             "file's, read back before the file plays; nothing else plays to it while a run plays. (Not yet confirmed "
+             "exact on a real DAC at the bench.)" if itself else
+             f"{Dev} is this computer's sound output, set (Audio MIDI Setup) to the rate and word length on the DAC "
              "page, with no effects or other sounds between it and the DAC: the program's player plays each part to it "
              "as written." if computer
              else
@@ -3065,7 +3097,7 @@ class Controller:
 
     @staticmethod
     def _dac_key_parts(key: str) -> Optional[Dict[str, Any]]:
-        """The parts a DAC's hookup key names ("dac|route|device|family|output|in wiring[|player who][|ext dB dB][|fs volts][|demo]"), or None
+        """The parts a DAC's hookup key names ("dac|route|device|family|output|in wiring[|player who][|to device][|ext dB dB][|fs volts][|demo]"), or None
         when it isn't one."""
         bits = key.split("|")
         if len(bits) < 5 or bits[0] != "dac":
@@ -3075,6 +3107,7 @@ class Controller:
             bits = bits[:-1]
         fs = bits.pop()[3:] if len(bits) > 5 and bits[-1].startswith("fs ") else None
         ext = bits.pop()[4:] if len(bits) > 5 and bits[-1].startswith("ext ") else None
+        to = bits.pop()[3:] if len(bits) > 5 and bits[-1].startswith("to ") else None
         player = bits.pop()[7:] if len(bits) > 5 and bits[-1].startswith("player ") else None
         wiring = bits.pop()[3:] if len(bits) > 5 and bits[-1].startswith("in ") else None
         if len(bits) < 5:
@@ -3084,7 +3117,7 @@ class Controller:
         except ValueError:
             ext_t = ext
         return {"route": bits[1], "device": "|".join(bits[2:-2]), "family": bits[-2], "output": bits[-1], "in": wiring,
-                "player": player, "ext": ext_t, "fs": fs, "demo": demo}
+                "player": player, "to": to, "ext": ext_t, "fs": fs, "demo": demo}
 
     @classmethod
     def _hookup_key_change_words(cls, was: str, now: str) -> str:
@@ -8169,6 +8202,7 @@ class Controller:
         d = DS.dac_settings(s)
         demo = bool((s.get("analyzer") or {}).get("demo"))
         rig = ("demo" if demo else "bench") + "|" + str(d.get("output") or "Unbalanced")
+        to = self._dac_files_device(s)
         if d.get("source") == "Test files" and demo:
             from dac.sim.presets import DEMO_DACS
             want = str(d.get("device") or "")
@@ -8178,6 +8212,10 @@ class Controller:
             # [design 4.3]: who played the files: a check made with the other player is not this one's (another
             # destination, another chain), and one kept before it was a setting was the person's
             rig += f"|player {player}"
+        if to:
+            # (since 0.30.0) the device this computer played the files to itself, with sole use: a check made with
+            # macOS's player, or to another device, is not this one's
+            rig += f"|to {to}"
         return self._dac_ident(s) + (rig,)
 
     def _dac_not_checked(self, m: str, s: dict, checked_here: bool = False) -> Optional[str]:
@@ -8307,19 +8345,65 @@ class Controller:
         p.mkdir(parents=True, exist_ok=True)
         return p
 
-    @staticmethod
-    def _dac_attached(demo: bool) -> List[str]:
-        """The audio devices attached, by id: the simulated DACs in demo mode; none otherwise, as the computer's audio
-        output is not listed (it waits for the bench [design 15.2])."""
-        if not demo:
+    # The computer's audio layer, asked for by name when the controller is made (audio_layer): "coreaudio" (macOS's
+    # Core Audio, as the app starts it on a Mac), "fake:<state file>" (the fake, for pictures and tests), or None (no
+    # audio devices: the suite, a self-test, another system). Nothing loads the real layer unless it is named here.
+    AUDIO_LIST_S = 1.0                  # the devices' list is read from the layer at most this often (the program's choice)
+
+    def _audio_hal(self) -> Any:
+        """The audio layer the controller was made with, made on first use; None when there is none (or it could not
+        be loaded: its reason kept in _audio_why)."""
+        name = getattr(self, "audio_layer", None)
+        if not name:
+            return None
+        hal = getattr(self, "_audio_hal_obj", None)
+        if hal is None:
+            try:
+                from dac.sink.hal import layer
+                hal = (layer("fake", state_file=name[len("fake:"):]) if str(name).startswith("fake:")
+                       else layer(str(name)))
+            except Exception as e:                     # noqa: BLE001  no audio layer here: said, never fatal
+                self._audio_why = str(e)
+                self.audio_layer = None
+                return None
+            self._audio_hal_obj = hal
+        return hal
+
+    def _audio_list(self) -> List[dict]:
+        """The computer's audio output devices as the window lists them (dac.sink.device.describe), read from the layer
+        at most once every AUDIO_LIST_S; [] with no layer, or when it can't be read."""
+        hal = self._audio_hal()
+        if hal is None:
             return []
+        import time as _time
+        got = getattr(self, "_audio_list_cache", None)
+        if got is not None and _time.monotonic() - got[0] < self.AUDIO_LIST_S:
+            return got[1]
+        try:
+            from dac.sink.device import describe
+            out = describe(hal)
+        except Exception:                              # noqa: BLE001  a list that can't be read: none shown
+            out = []
+        self._audio_list_cache = (_time.monotonic(), out)
+        return out
+
+    def _audio_name(self, uid: Any) -> str:
+        """A device of the computer's by its name as the system gives it (never its identifier, which can carry a
+        serial), or "the device chosen"."""
+        return next((str(x.get("name")) for x in self._audio_list() if x.get("id") == uid and x.get("name")),
+                    "the device chosen")
+
+    def _dac_attached(self, demo: bool) -> List[str]:
+        """The audio devices attached, by id: the simulated DACs in demo mode; otherwise the computer's audio output
+        devices, where the program has its audio layer (none without one)."""
+        if not demo:
+            return [d["id"] for d in self._audio_list()]
         from dac.sim.presets import DEMO_DACS
         return [dev.id for dev, _ in DEMO_DACS]
 
-    @staticmethod
-    def _dac_devices(demo: bool) -> List[dict]:
+    def _dac_devices(self, demo: bool) -> List[dict]:
         if not demo:
-            return []
+            return list(self._audio_list())
         from dac.sim.presets import DEMO_DACS
         return [dev.to_json() for dev, _ in DEMO_DACS]
 
@@ -8427,7 +8511,8 @@ class Controller:
             self._dac_let_go("the analyzer was connected again" if held["qa"] is not qa else
                              "another device or format was chosen")
         try:
-            sink = DS.sink_from_settings(s, qa, self._dac_dir(self.DAC_DEVICES), guard=self.DAC_GUARD)
+            sink = DS.sink_from_settings(s, qa, self._dac_dir(self.DAC_DEVICES), guard=self.DAC_GUARD,
+                                         layer=self._audio_hal())
             import types
             _, stream = DS.sink_for(types.SimpleNamespace(settings=s, qa=qa, sink=sink))
         except (DS.Refusal, Refused) as e:
@@ -8540,10 +8625,16 @@ class Controller:
             said = []
             pw = next((x[7:] for x in was if x.startswith("player ")), None)
             pn = next((x[7:] for x in now if x.startswith("player ")), None)
-            was, now = [x for x in was if not x.startswith("player ")], [x for x in now if not x.startswith("player ")]
+            tw = next((x[3:] for x in was if x.startswith("to ")), None)
+            tn = next((x[3:] for x in now if x.startswith("to ")), None)
+            was = [x for x in was if not x.startswith(("player ", "to "))]
+            now = [x for x in now if not x.startswith(("player ", "to "))]
             if pw != pn and pw:
                 said.append("with the files played by you" if pw == "I play them" else
                             "with the files played by this computer")
+            elif tw != tn:
+                said.append("with the files played to another device" if tw else
+                            "with the files played by macOS's own player")
             if was[0] != now[0]:
                 said.append("in demo mode" if was[0] == "demo" else "on the analyzer, not in demo mode")
             if was[1:2] != now[1:2]:
@@ -8735,7 +8826,13 @@ class Controller:
             if stuck is not None:
                 # [design 4.3]: a player that could not be stopped may still be playing: none other starts beside it
                 raise DS.Refusal(DS.CODE_BUSY, DS.PLAYER_STUCK_WORDS)
-            player = DS.file_player(snap, qa, sim_dac=sim)
+            # on a real analyzer, with the computer's audio layer: the program's own player, to the device chosen
+            # with sole use of it (its restore record and guard as for the audio-device route)
+            dsink = None
+            if sim is None and self._audio_hal() is not None and DS.dac_settings(snap).get("player", DS.PLAYERS[0]) == DS.PLAYERS[0]:
+                from dac.sink.device import DeviceSink
+                dsink = DeviceSink(self._audio_hal(), self._dac_dir(self.DAC_DEVICES), guard=self.DAC_GUARD)
+            player = DS.file_player(snap, qa, sim_dac=sim, **({"sink": dsink} if dsink is not None else {}))
             # [design 4.3]: every failed play's timings go to the log, and its record (at most a few to a run) into
             # the project's diagnostics, so one failed play can be looked at afterwards
 
@@ -8752,6 +8849,8 @@ class Controller:
                     job.dac_player = player
                     self._log("job", ("Demo: the simulated player plays each part as it comes up."
                                       if sim is not None else
+                                      f"This computer plays each part to {self._audio_name(DS.dac_settings(snap).get('device'))} "
+                                      "itself, with sole use of it, as it comes up." if dsink is not None else
                                       "This computer plays each part to its sound output as it comes up."), job=job.id)
 
                 def let_go(p=player):
@@ -8801,9 +8900,11 @@ class Controller:
             demo = bool(self.settings["analyzer"].get("demo"))
             out = {"devices": self._dac_devices(demo), "source": (self.settings.get("dac") or {}).get("source"),
                    "demo": demo}
-            if not demo:
+            if not demo and self._audio_hal() is None:
                 from . import dacsource as DS
                 out["words"] = DS.NOT_BUILT_WORDS
+            elif not demo:
+                out["default"] = next((x["id"] for x in out["devices"] if x.get("default")), None)
             return out
 
     def dac_info(self) -> dict:
@@ -8863,6 +8964,10 @@ class Controller:
             dsd = ds.get("format") == "DSD"
             out["format"] = {"family": "DSD" if dsd else "PCM", "rate": int(ds["dsdRate"] if dsd else ds["rate"]),
                              "bits": None if dsd else int(ds["bits"]), "words": DS.format_words(ds)}
+            # (since 0.30.0) how this computer plays test files: "simulated" (demo), "device" (the program itself, to
+            # the device chosen, with sole use of it: where it has the computer's audio layer) or "system" (macOS's
+            # own player, where it has none); the window shows the device chooser for "device"
+            out["computerPlays"] = ("simulated" if demo else "device" if self._audio_hal() is not None else "system")
             out["l1DbSacdRunId"] = last[0] if last and out["l1DbSacd"] is not None else None
             if out["l1DbSacd"] is None and digital and str(d.get("format") or "").upper() == "DSD":
                 hi = self._dac_highest_sacd(s)         # [design 9.2]: the level sweep's S2, as the check plays no higher
@@ -8877,7 +8982,7 @@ class Controller:
                                        if made else
                                        f"Not checked: no DAC check in this project for “{did}” at {fmt}, so the path and the maximum "
                                        "input level are not known. Run the DAC check.")
-            if not demo and d.get("source") == "Audio device":
+            if not demo and d.get("source") == "Audio device" and self._audio_hal() is None:
                 from . import dacsource as DS
                 out["words"] = DS.NOT_BUILT_WORDS
             # the Frequency response page of a converter project names where a DAC's response is read, with the latest
