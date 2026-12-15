@@ -3,6 +3,56 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.29.0, 15 December 2026: the words around the names, and the guards that keep them
+
+**What changed.** No name changes and none is coined. Four releases brought the names to the industry's terms; this
+one brings the sentences around them along, closes the holes the guards had, and gives a converter sweep's record
+the answers typed about the DAC.
+
+- **The prose says what the names say.** The Guide, every (i), the settings' hints and the window's own sentences now
+  say **result** for a figure a measurement gives, **acquisition** for one recording analysed, **logged sample** for
+  one point of Data logging, and **measurement** where they said "page" and meant one. A live meter keeps its
+  reading. Every title, heading and label keeps its name, "reading" in it or not ("Readings by hand", "Limits on
+  other readings", the settling choices "Until two readings agree …"): those names wait for a decision.
+- **Retired names in sentences.** Sentences that still used a retired name now use today's: Mains frequency, Spot
+  frequencies, Playback mode (Manual), DUT gain (input-referred), TPDF dither, Start frequency and Stop frequency,
+  Analyzer sample rate.
+- **A converter run's hints say what a DAC run does.** A sweep's points: AES17's octave or third-octave points, or
+  your list sorted, none above the band edge, with a low and a top tone and 997 Hz added where none is near; DSD
+  plays its own points. Data logging from a DAC says it takes at most 120 logged samples and that a time too long
+  for them is refused when Run is pressed (and that it is not made from DSD); it is no longer held to the analogue
+  limits. The next run's line says "acquisitions of 1.4 s or longer", since an averaged part and the −60 dB tone
+  record longer. The planned counts are not shown before Run yet (`docs/backlog.md`, "Left from 0.29.0").
+- **A converter sweep's record.** All results gives the DAC's typed answers (what it shows, its filter, mode and
+  firmware, its volume, the rate and format it shows) in "The record", as a single-level run does; the report's
+  record of the setup gives Computer earthing and the DUT filter, mode and firmware, as typed. A run kept earlier
+  shows what it kept: an answer it never kept has no row, and a format not asked reads "Not asked" (it read
+  "— (not given)"). The row of the DAC's input word length is named DUT input word length, as the setting has been
+  since 0.24.0. A typed answer reaches the CSV as typed, a minus sign included (it could come out as a hyphen).
+- **The hint bubble** has the theme's own colours, like the window's other floating messages (it was the theme's
+  colours inverted).
+- **The guards.** The names test reads every state the window opens (not only each page as saved), holds a
+  qualified result to a listed qualifier with the names it may follow, holds a graph's title as drawn and a
+  converter record's row names to the list, and takes its retired phrases from the list; a new test holds every
+  title, heading and label to its name. The names found and not yet decided are listed, shown as they are. The
+  browser tests wait for the window's state rather than a fixed time.
+
+**How far readings move.** Not at all: no figure, bound, standing or verdict changes.
+
+**What programs read now.** A converter sweep's presentation has one more record section, "The record", with the
+answer rows and their `typed` places; its CSV has those rows. On every converter page an answer the run never kept
+has no row, "Not asked" reads so, and the record's row `DUT input word length` replaces "The DAC's input word
+length" (a limit rule kept under the earlier name judges the row under today's name, and a verdict's
+`more[].reading` names it as the table does now). The list of names (`/ui/terms.json`) has three more parts:
+`retiredPhrases`, `qualifiers` and `unlisted`. A new run stores two sentences by today's names: a converter sweep's
+plan note ("… the page's Start frequency and Stop frequency (…) do not narrow it.") and a sequence step's refusal
+("Choose Manual under Playback mode …"). Every other key, id and value is as in 0.28.0, the CSV's `table` values
+included; some strings of prose differ. `docs/api.md` has the "Since 0.29.0" notes.
+
+**Checked.** The whole suite and the window's self-test, on the simulated analyzer only. Every presentation, CSV
+and flag set of the kept runs was compared with 0.28.0's: the keys, names, figures, standings and order are equal
+but for what is listed above.
+
 ## Version 0.28.0, 14 December 2026: the window with a screen reader and the keyboard alone
 
 **What changed.** The window can be used with a screen reader and by the keyboard alone: a person who cannot see it

@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 14 December 2026, at version 0.28.0.
+Last updated: 15 December 2026, at version 0.29.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -18,8 +18,8 @@ Last updated: 14 December 2026, at version 0.28.0.
    terminology brought to the industry's (decided 12 December: `docs/terminology.md`; 0.23.0: settings, pages
    and states; 0.24.0: results, checks, graphs and views; 0.25.0: the settings, choices and panels the first
    audit missed, as the owner named them on 13 December; 0.26.0: the twelve results and four names of
-   13 December); the analysis and limits changes of 11 December (0.27.0); the screen-reader pass (0.28.0); next
-   the prose and guard pass, then the program playing to the DAC itself.
+   13 December); the analysis and limits changes of 11 December (0.27.0); the screen-reader pass (0.28.0); the
+   prose and guard pass (0.29.0); next the program playing to the DAC itself.
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. **Released in 0.22.0**, on the simulated analyzer only: its
    first bench run is the owner's. With it, the parts too weak to time themselves (Noise modulation's low levels
@@ -127,6 +127,9 @@ and feedback are queued in issue #6.
 - [x] 0.28.0 the screen-reader pass: the window usable with a screen reader and by the keyboard alone (headings,
       regions, names and states, announcements, dialogs, the keyboard's order following the page); checked in
       Chrome by its accessibility tree and real keys, VoiceOver in the app's own window still to be tried
+- [x] 0.29.0 the prose and guard pass: the Guide, the (i) texts, the hints and the window's sentences by today's
+      terms (result, acquisition, logged sample, measurement), no name changed; the names guard's holes closed; a
+      converter sweep's record with the DAC's typed answers; the hint bubble in the theme's own colours
 
 ## 1. The plan of record (issue #5), in order
 
