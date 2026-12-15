@@ -794,3 +794,23 @@ def test_a_dac_runs_export_takes_the_gain_before_the_inputs_out_of_its_scale_and
     top_l = float(P.adc_to_volts(np.array([P.FULL_SCALE]), rng, ctl.qa.calibration.adc_db[rng][0])[0])
     assert ri["voltsAtOne"] == pytest.approx(10 * top_l, rel=1e-5) and ri["voltsAtOne"] >= 10 * top_l
     assert np.abs(XP.read_wav(ranged)[1]).max() <= 1.0
+
+
+def test_a_converter_sweep_plays_one_pass_whatever_levels_the_analogue_sweep_left_listed(ctl, monkeypatch):
+    """(closing G6c) the analogue Stepped frequency sweep's extra levels (tvf.nest), kept in the settings, made a
+    converter sweep play once per level, though the window says its levels are the test's own and the plan counts one
+    pass. A converter run makes one pass."""
+    passes = []
+
+    def acquire(ctx):
+        passes.append(1)
+        return E.Raw("tvf", 192000, {}, {"source": "dac"})
+    monkeypatch.setitem(E.ACQUIRE, "tvf", acquire)
+    monkeypatch.setitem(E.ANALYSE, "tvf", lambda raw, s: {"summary": "DAC sweep", "checks": [], "channels": {"L": {}, "R": {}}, "steps": []})
+    ctl.patch_settings({"tvf": {"nest": "-20, -40"}})
+    digital(ctl, device=SLOW, acquisitionS=0.25)
+    checked(ctl)
+    confirm(ctl)
+    assert [lab for lab, _ in E.nest_plan("tvf", ctl.settings)] == [""]
+    j = wait_state(ctl, ctl.run("tvf")["id"], ("done", "failed", "cancelled"))
+    assert len(passes) == 1, (passes, j)

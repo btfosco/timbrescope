@@ -1941,9 +1941,11 @@ def level_list(g: dict, unit: str) -> List[float]:
 def nest_plan(meas: str, s: dict) -> List[Tuple[str, dict]]:
     """A family of sweeps from one run: [(label, the settings each one changes)], the listed values first and the one
     in the settings last. The frequency sweep nests levels, in the unit its level is set by; the level sweep nests
-    frequencies. One entry, changing nothing, without a list."""
+    frequencies. One entry, changing nothing, without a list or for a converter run."""
     g = s.get(meas) or {}
-    text = str(g.get("nest") or "").strip() if meas in ("tvf", "tvl") and g.get("source") != "Outside source" else ""
+    # (a converter run makes one pass, its levels the test's own: a list the analogue sweep left in the settings is not
+    # played, 0.31.0; it played the whole run once per level)
+    text = str(g.get("nest") or "").strip() if meas in ("tvf", "tvl") and g.get("source") != "Outside source" and not ST.dac_reads(meas, s) else ""
     if not text:
         return [("", {})]
     if meas == "tvl":
