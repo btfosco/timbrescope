@@ -78,7 +78,9 @@ def test_a_limit_s_channel_is_a_direction_only_on_a_crosstalk_reading():
     # (the editor shows a rule's channel by the row it reads today, a rule kept under an earlier name mapped first, so a
     # crosstalk rule kept as "At the tone (1 kHz)" or named now "Selective crosstalk (1 kHz)" offers directions alike)
     pages = (JS / "pages.js").read_text(encoding="utf-8")
-    assert "const rn = QA.termReading(page, rule.reading" in pages and "optsOf(rn)" in pages
+    # (0.31.0: a rule with a place takes its row's name, any other today's name of its reading, as before)
+    assert ": QA.termReading(page, rule.reading, names.length ? names : null);" in pages and "const rn = placed ?" in pages
+    assert "optsOf(rn)" in pages
     assert all(w in pages for w in ("At the tone", "Selective crosstalk", "In a third octave", "⅓-octave crosstalk"))
 
 
