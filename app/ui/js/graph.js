@@ -349,10 +349,18 @@
   // what a spectrogram draws (plots.sg_plan): the channel (IN L where shown and kept, else IN R; none where neither), the
   // first column resolved (those centred under the lowest frequency resolved are drawn empty and read by nothing), the
   // loudest resolved cell and the span
+  // why a kept spectrogram draws nothing with the switches on show (plots.sg_plan's words), or '' where it draws
+  const sgWhyOf = (g, shown) => {
+    if (!g.L && !g.R) return 'This spectrogram holds neither channel.';
+    if (!shown.L && !shown.R) return 'Both channels are hidden: show IN L or IN R to draw the spectrogram.';
+    if ((shown.L && g.L) || (shown.R && g.R)) return '';
+    const off = shown.L ? 'L' : 'R', kept = off === 'L' ? 'R' : 'L';
+    return 'IN ' + off + ' was not kept in this spectrogram: show IN ' + kept + ' to draw it.';
+  };
   function sgPlan(g, S, shown) {
-    if (!g.L && !g.R) return { c: null, why: 'This spectrogram holds neither channel.' };
-    const c = shown.L && g.L ? 'L' : shown.R && g.R ? 'R' : null;
-    if (!c) return { c: null, why: 'Both channels are hidden: show IN L or IN R to draw the spectrogram.' };
+    const why = sgWhyOf(g, shown);
+    if (why) return { c: null, why };
+    const c = shown.L && g.L ? 'L' : 'R';
     const data = sgCells(g, c), lowest = sgLowestHz(g);
     let first = 0;
     while (first < g.cols && colF(g, first) < lowest) first++;
@@ -371,13 +379,11 @@
   // page's colour map, range and top, time across or frequency across, a colour bar beside it
   const SG_DATA = new WeakMap();             // a run's cells decoded once: a change of colours draws them again from these
   const sgCells = (g, c) => { let d = SG_DATA.get(g); if (!d) SG_DATA.set(g, d = {}); return d[c] || (d[c] = unb64(g[c])); };
-  let sgWhy = '';                            // why the spectrogram on show draws nothing, for the graph's place (needs())
   function spectroModel(res, S, page) {
     const g = res.graph.spectrogram;
-    sgWhy = '';
     if (!g) return null;
     const P = sgPlan(g, S, { L: chOn('L'), R: chOn('R') });
-    if (!P.c) { sgWhy = P.why; return null; }
+    if (!P.c) return null;                    // (needs() says why, from the run and the switches on show)
     const c = P.c, lo = P.lo, hi = P.hi, first = P.first, name = sgName(S), across = sgAcross(S);
     const H = { rows: g.rows, cols: g.cols, fmin: g.fmin, fmax: g.fmax, dt: g.dt, offset: g.offset, data: P.data };
     const T = H.rows * H.dt;
@@ -2815,7 +2821,10 @@
   // What a view needs that the run on show doesn't have
   function needs(page) {
     const v = (QA.settings()[page] || {}).view;
-    if (v === 'Spectrogram' && sgWhy && QA.S.results[page] && QA.S.results[page].results && !QA.isGeneric(QA.S.results[page].results)) return sgWhy;     // (both channels hidden, or neither kept)
+    // (a spectrogram kept that draws nothing with the switches on show: why, worked out from this run and those switches)
+    const sgRes = v === 'Spectrogram' && QA.S.results[page] && QA.S.results[page].results;
+    const sgKept = sgRes && !QA.isGeneric(sgRes) && sgRes.graph && sgRes.graph.spectrogram;
+    if (sgKept && sgWhyOf(sgKept, { L: chOn('L'), R: chOn('R') })) return sgWhyOf(sgKept, { L: chOn('L'), R: chOn('R') });
     const gen = QA.S.results[page] && QA.S.results[page].results;
     // (a run kept with no results on the four pages only the generator plays: nothing to draw in any view, said once
     // above with its one way on; never "press Run")
@@ -2903,7 +2912,7 @@
   QA.graph = {
     get PAD() { return padOf(M); },          // the margins of the graph on show
     // a spectrogram's colours and span, as the report's (plots.sg_rgb, sg_span): for the tests that hold the two alike
-    sg: { rgb: sgRgb, span: sgSpan, plan: (g, S, shown) => { const p = sgPlan(g, S, shown); delete p.data; return p; }, colours: SG_COLOURS, grey: SG_GREY, why: () => sgWhy },
+    sg: { rgb: sgRgb, span: sgSpan, plan: (g, S, shown) => { const p = sgPlan(g, S, shown); delete p.data; return p; }, colours: SG_COLOURS, grey: SG_GREY },
     // the axes' ticks and words by kind, as every picture of a graph has them too (app/plots.py log_ticks, lin_ticks,
     // pct_ticks follow these, and tests/test_axes_alike.py holds the two alike)
     axes: { niceStep, linAxis, logAxis, pctAxis },

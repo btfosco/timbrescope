@@ -84,9 +84,12 @@ def sg_plan(sg: dict, g: dict, shown: str = "LR") -> dict:
     shown = str(shown if shown is not None else "LR")
     if not sg.get("L") and not sg.get("R"):
         return {"channel": None, "why": "This spectrogram holds neither channel"}
+    if "L" not in shown and "R" not in shown:
+        return {"channel": None, "why": "Both channels are hidden: show IN L or IN R"}
     c = "L" if "L" in shown and sg.get("L") else "R" if "R" in shown and sg.get("R") else None
     if c is None:
-        return {"channel": None, "why": "Both channels are hidden: show IN L or IN R"}
+        off = "L" if "L" in shown else "R"
+        return {"channel": None, "why": f"IN {off} was not kept in this spectrogram: show IN {'R' if off == 'L' else 'L'}"}
     rows, cols = int(sg["rows"]), int(sg["cols"])
     grid = np.frombuffer(base64.b64decode(sg[c]), dtype=np.uint8).reshape(rows, cols).astype(float) - float(sg["offset"])
     centre = float(sg["fmin"]) * (float(sg["fmax"]) / float(sg["fmin"])) ** ((np.arange(cols) + 0.5) / cols)

@@ -577,3 +577,20 @@ def test_a_sweep_s_spectrogram_with_the_right_input_as_reference_has_the_inputs_
                " return [document.getElementById('graphHead').innerHTML, QA.graph.model().hint];")
     assert "IN L over IN R" not in head[0] and 'data-act="toggle-ch" data-ch="L"' in head[0] and 'data-act="toggle-ch" data-ch="R"' in head[0]
     assert "left channel" in head[1]                                    # the words say which input is drawn
+
+
+def test_the_sentence_in_place_of_a_spectrogram_is_worked_out_from_the_run_and_the_switches_on_show(app):
+    stepped = {"runId": "r0003", "results": {"meas": "fr", "method": "Stepped", "graph": {}, "channels": {}}}
+    sweep = {"runId": "r0002", "results": {"meas": "fr", "method": "Chirp", "graph": {"spectrogram": _sg()}, "channels": {}}}
+    body = (CANVAS + "QA.S.server.view.page = 'fr'; QA.S.server.settings.fr.view = 'Spectrogram'; QA.report = function (where, e) { throw e; };"
+            " var said = function (r) { QA.S.results.fr = r; QA.graph.invalidate(); QA.graph.render('fr'); return document.getElementById('plotEmpty').innerHTML; };"
+            " QA.S.ui.showL = false; QA.S.ui.showR = false; var a = said(%s); var b = said(%s); return [a, b];" % (json.dumps(sweep), json.dumps(stepped)))
+    a, b = _js(app, body)
+    assert "Both channels are hidden" in a and "needs the log sweep" in b and "hidden" not in b
+    one = {"runId": "r0004", "results": {"meas": "fr", "method": "Chirp", "graph": {"spectrogram": dict(_sg(), L="")}, "channels": {}}}
+    c = _js(app, CANVAS + "QA.S.server.view.page = 'fr'; QA.S.server.settings.fr.view = 'Spectrogram'; QA.S.results.fr = " + json.dumps(one) + ";"
+            " QA.report = function (where, e) { throw e; }; QA.graph.render('fr'); return document.getElementById('plotEmpty').innerHTML;",
+            {"showL": True, "showR": False})
+    assert "IN L was not kept" in c and "hidden" not in c
+    p = plots.sg_plan(dict(_sg(), L=""), {}, "L")
+    assert p["channel"] is None and "IN L was not kept" in p["why"]
