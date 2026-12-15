@@ -56,7 +56,7 @@ import numpy as np
 from dac.errors import DacError
 
 SOURCE = Path(__file__).with_name("dacnative.c")
-ABI = 1                                 # dacnative_abi() of the source this module binds
+ABI = 2                                 # dacnative_abi() of the source this module binds
 ENV_DIR = "TIMBRESCOPE_NATIVE_DIR"
 ENV_SWITCH = "TIMBRESCOPE_NATIVE"       # "off" forces the plain references
 ENV_CC = "TIMBRESCOPE_NATIVE_CC"
@@ -338,6 +338,7 @@ def build(dest_dir: Optional[Path] = None, cc: Optional[str] = None) -> Path:
 _D = ctypes.POINTER(ctypes.c_double)
 _U8 = ctypes.POINTER(ctypes.c_uint8)
 _I64 = ctypes.POINTER(ctypes.c_int64)
+_F = ctypes.POINTER(ctypes.c_float)
 
 
 def _bind(lib: ctypes.CDLL) -> None:
@@ -354,6 +355,23 @@ def _bind(lib: ctypes.CDLL) -> None:
     lib.dacnative_chain.argtypes = [_D, i64, _D, _D, _D, i64, dbl, dbl, dbl, u64, _U8, _D, _D, _I64, _I64, _D, _D]
     lib.dacnative_resample_rows.restype = ctypes.c_int
     lib.dacnative_resample_rows.argtypes = [_D, i64, _D, i64, _D, i64, i64, ctypes.c_int, _D]
+    vp = ctypes.c_void_p
+    lib.dacnative_ring_new.restype = vp
+    lib.dacnative_ring_new.argtypes = [i64, i64]
+    lib.dacnative_ring_free.restype = None
+    lib.dacnative_ring_free.argtypes = [vp]
+    lib.dacnative_ring_space.restype = i64
+    lib.dacnative_ring_space.argtypes = [vp]
+    lib.dacnative_ring_write.restype = i64
+    lib.dacnative_ring_write.argtypes = [vp, _F, i64]
+    lib.dacnative_ring_end.restype = None
+    lib.dacnative_ring_end.argtypes = [vp]
+    lib.dacnative_ring_counts.restype = None
+    lib.dacnative_ring_counts.argtypes = [vp, _I64]
+    lib.dacnative_ring_pull.restype = i64
+    lib.dacnative_ring_pull.argtypes = [vp, _F, i64, i64]
+    lib.dacnative_ring_overload.restype = None
+    lib.dacnative_ring_overload.argtypes = [vp]
 
 
 def _load(path: Path) -> ctypes.CDLL:
@@ -405,6 +423,15 @@ def _known_answer(lib: ctypes.CDLL) -> None:
         want_o = float(np.sum(xs[idx[ok]] * k[ok]))
         if abs(got[o] - want_o) > 1e-12 * max(1.0, float(np.sum(np.abs(xs[idx[ok]] * k[ok])))):
             raise BuildFailed("the compiled resampler does not give the definition's sums, so it is not used")
+    ring = Ring(8, 2, lib)
+    try:
+        frames = np.arange(24, dtype=np.float32).reshape(12, 2) / 64.0
+        put = ring.write(frames)
+        back = ring.pull(5, 2)
+        if put != 8 or not np.array_equal(back, frames[:5]) or ring.counts()["delivered"] != 5:
+            raise BuildFailed("the compiled audio ring does not give back what was put in, so it is not used")
+    finally:
+        ring.close()
 
 
 def _load_checked(path: Path) -> Optional[ctypes.CDLL]:
@@ -646,3 +673,66 @@ def _resample_rows(lib, xa, pos, tab, n_frac: int, reach: int, order: int) -> np
     if rc != 0:
         raise ValueError("the compiled resampler refused its arguments")
     return out
+
+
+# --- the audio device's ring (dacnative.c part 3) ------------------------------------------------------------------
+
+RING_COUNTS = ("written", "read", "delivered", "silent", "underruns", "overloads", "callbacks", "ended")
+
+
+class Ring:
+    """The native ring an audio device's callback plays from: `capacity` frames of `channels` float32 samples,
+    written here ahead of the callback (write; end), read by the native callback (or by pull, the same code, for the
+    suite and the fake device). `ptr` is handed to the callback as its client data; `ioproc` and `listener` are the
+    addresses of the native callback and overload listener. close() frees it: only once nothing can call the callback
+    any more (the device stopped and its callback let go of)."""
+
+    def __init__(self, capacity: int, channels: int, lib: Optional[ctypes.CDLL] = None):
+        self._lib = lib if lib is not None else _require()
+        self.capacity, self.channels = int(capacity), int(channels)
+        p = self._lib.dacnative_ring_new(self.capacity, self.channels)
+        if not p:
+            raise ValueError(f"a ring of {capacity} frames of {channels} channels could not be made")
+        self.ptr = ctypes.c_void_p(p)
+        self.ioproc = ctypes.cast(self._lib.dacnative_ioproc, ctypes.c_void_p)
+        self.listener = ctypes.cast(self._lib.dacnative_overload_listener, ctypes.c_void_p)
+
+    def space(self) -> int:
+        return int(self._lib.dacnative_ring_space(self.ptr))
+
+    def write(self, frames: np.ndarray) -> int:
+        """Write interleaved float32 frames [n, channels]; how many went in (as many as there is room for)."""
+        a = np.ascontiguousarray(frames, dtype=np.float32)
+        if a.ndim != 2 or a.shape[1] != self.channels:
+            raise ValueError(f"frames are [n, {self.channels}], not of shape {a.shape}")
+        return int(self._lib.dacnative_ring_write(self.ptr, a.ctypes.data_as(_F), a.shape[0]))
+
+    def end(self) -> None:
+        """No more frames: silence after the last is not an underrun."""
+        self._lib.dacnative_ring_end(self.ptr)
+
+    def pull(self, frames: int, channels: int) -> np.ndarray:
+        """One callback's worth, as the native callback takes it, into [frames, channels] (for the suite and the
+        fake device)."""
+        out = np.zeros((int(frames), int(channels)), dtype=np.float32)
+        self._lib.dacnative_ring_pull(self.ptr, out.ctypes.data_as(_F), int(frames), int(channels))
+        return out
+
+    def overload(self) -> None:
+        """Count one overload, as the native listener does (for the fake device)."""
+        self._lib.dacnative_ring_overload(self.ptr)
+
+    def counts(self) -> Dict[str, int]:
+        out = (ctypes.c_int64 * len(RING_COUNTS))()
+        self._lib.dacnative_ring_counts(self.ptr, out)
+        return {k: int(v) for k, v in zip(RING_COUNTS, out)}
+
+    def close(self) -> None:
+        p, self.ptr = self.ptr, None
+        if p is not None and p.value:
+            self._lib.dacnative_ring_free(p)
+
+
+def ring(capacity: int, channels: int) -> Ring:
+    """A native ring (NativeUnavailable when the library is not available)."""
+    return Ring(capacity, channels)

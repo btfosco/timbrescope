@@ -576,7 +576,9 @@ def test_the_flags_are_written_in_the_source():
 def test_the_source_is_plain_c99_shipped_as_package_data():
     src = N.SOURCE.read_text()
     includes = set(re.findall(r"#include\s*<([^>]+)>", src))
-    assert includes <= {"math.h", "stddef.h", "stdint.h"}
+    # standard C headers only (the audio ring allocates its buffer and copies frames: stdlib.h, string.h); no
+    # system framework's header: the device callback mirrors the one structure it reads
+    assert includes <= {"math.h", "stddef.h", "stdint.h", "stdlib.h", "string.h"}
     assert "Python.h" not in src
     assert '"dac.native" = ["*.c"]' in (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text()
     here = N.SOURCE.parent

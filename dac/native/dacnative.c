@@ -18,12 +18,21 @@
  *    y = sum over j of x[i - R + 1 + j] K(u, j), x outside [0, len) taken as zero, K interpolated between the rows
  *    of a table of the kernel at fractions (r - 1) / n_frac: linearly (order 1) or by four-point Lagrange (order 3,
  *    the standard cubic interpolation through four equally spaced rows).
+ * 3. The audio device's callback (dac/sink/coreaudio.py; the program's own): a ring of 32-bit float frames that
+ *    Python fills ahead (one writer, one reader, no lock: positions published with __atomic release stores and read
+ *    with acquire loads), the callback that copies frames out of it into the device's buffers and fills silence
+ *    when the ring runs short, and a listener that counts the overloads the device reports. Nothing in the callback
+ *    allocates, locks or calls Python. Its signature is Core Audio's AudioDeviceIOProc, with AudioBufferList
+ *    mirrored below in standard types (CoreAudioBaseTypes.h lays it out with natural alignment). The suite drains
+ *    the same ring through dacnative_ring_pull, the very function the callback calls.
  */
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
 
-#define DACNATIVE_ABI 1
+#define DACNATIVE_ABI 2
 #define TRACE_BLOCK 4096        /* dac.dsd.reference.TRACE_BLOCK: samples per entry of state_trace_max */
 
 #define SPLITMIX_GAMMA UINT64_C(0x9E3779B97F4A7C15)
@@ -322,4 +331,208 @@ int dacnative_resample_rows(const double *x, int64_t nx, const double *pos, int6
         out[o] = acc;
     }
     return 0;
+}
+
+/*
+ * 3. The audio device's ring and callback.
+ *
+ * Positions w (frames written) and r (frames read) only ever grow; the writer publishes w after the frames are in
+ * place, the reader publishes r after it has copied them out. The counts are written by the reader alone (the
+ * overloads by the listener alone) and read by Python at any time.
+ */
+typedef struct {
+    float *buf;              /* capacity * channels floats, interleaved */
+    int64_t capacity;        /* frames */
+    int64_t channels;
+    int64_t w;               /* frames written (writer) */
+    int64_t r;               /* frames read (reader) */
+    int64_t ended;           /* the writer has no more frames (silence after them is not an underrun) */
+    int64_t delivered;       /* frames copied out of the ring */
+    int64_t silent;          /* frames filled with silence because the ring was short before the end */
+    int64_t underruns;       /* callbacks that found the ring short before the end */
+    int64_t overloads;       /* overloads the device reported */
+    int64_t callbacks;       /* callbacks made */
+} dac_ring;
+
+/* Core Audio's AudioBuffer and AudioBufferList, in standard types. */
+typedef struct { uint32_t channels; uint32_t bytes; void *data; } dac_audio_buffer;
+typedef struct { uint32_t count; dac_audio_buffer buffers[1]; } dac_audio_buffer_list;
+
+void *dacnative_ring_new(int64_t capacity, int64_t channels)
+{
+    dac_ring *g;
+    if (capacity < 1 || channels < 1 || channels > 64)
+        return NULL;
+    g = (dac_ring *)calloc(1, sizeof(dac_ring));
+    if (g == NULL)
+        return NULL;
+    g->buf = (float *)calloc((size_t)(capacity * channels), sizeof(float));
+    if (g->buf == NULL) {
+        free(g);
+        return NULL;
+    }
+    g->capacity = capacity;
+    g->channels = channels;
+    return g;
+}
+
+void dacnative_ring_free(void *ring)
+{
+    dac_ring *g = (dac_ring *)ring;
+    if (g == NULL)
+        return;
+    free(g->buf);
+    free(g);
+}
+
+/* Room for this many frames now (the writer's view). */
+int64_t dacnative_ring_space(void *ring)
+{
+    dac_ring *g = (dac_ring *)ring;
+    int64_t r = __atomic_load_n(&g->r, __ATOMIC_ACQUIRE);
+    return g->capacity - (g->w - r);
+}
+
+/* Write up to n frames of interleaved floats; returns how many went in (as many as there is room for). */
+int64_t dacnative_ring_write(void *ring, const float *frames, int64_t n)
+{
+    dac_ring *g = (dac_ring *)ring;
+    int64_t r, w, room, k, a, first;
+    if (g == NULL || n < 0)
+        return -1;
+    r = __atomic_load_n(&g->r, __ATOMIC_ACQUIRE);
+    w = g->w;
+    room = g->capacity - (w - r);
+    k = n < room ? n : room;
+    if (k <= 0)
+        return 0;
+    a = w % g->capacity;
+    first = g->capacity - a;
+    if (first > k)
+        first = k;
+    memcpy(g->buf + a * g->channels, frames, (size_t)(first * g->channels) * sizeof(float));
+    if (k > first)
+        memcpy(g->buf, frames + first * g->channels, (size_t)((k - first) * g->channels) * sizeof(float));
+    __atomic_store_n(&g->w, w + k, __ATOMIC_RELEASE);
+    return k;
+}
+
+void dacnative_ring_end(void *ring)
+{
+    dac_ring *g = (dac_ring *)ring;
+    __atomic_store_n(&g->ended, 1, __ATOMIC_RELEASE);
+}
+
+/* The counts, in order: written, read, delivered, silent, underruns, overloads, callbacks, ended. */
+void dacnative_ring_counts(void *ring, int64_t *out)
+{
+    dac_ring *g = (dac_ring *)ring;
+    out[0] = __atomic_load_n(&g->w, __ATOMIC_ACQUIRE);
+    out[1] = __atomic_load_n(&g->r, __ATOMIC_ACQUIRE);
+    out[2] = __atomic_load_n(&g->delivered, __ATOMIC_ACQUIRE);
+    out[3] = __atomic_load_n(&g->silent, __ATOMIC_ACQUIRE);
+    out[4] = __atomic_load_n(&g->underruns, __ATOMIC_ACQUIRE);
+    out[5] = __atomic_load_n(&g->overloads, __ATOMIC_ACQUIRE);
+    out[6] = __atomic_load_n(&g->callbacks, __ATOMIC_ACQUIRE);
+    out[7] = __atomic_load_n(&g->ended, __ATOMIC_ACQUIRE);
+}
+
+/*
+ * The reader: fill nbuf buffers of frames frames each, buffer b holding chans[b] interleaved channels, from the
+ * ring's channels in order (ring channel c goes to the c-th device channel counted across the buffers; device
+ * channels past the ring's get silence). Returns the frames that came from the ring.
+ */
+static int64_t ring_pull(dac_ring *g, float **bufs, const uint32_t *chans, uint32_t nbuf, int64_t frames)
+{
+    int64_t w = __atomic_load_n(&g->w, __ATOMIC_ACQUIRE);
+    int64_t ended = __atomic_load_n(&g->ended, __ATOMIC_ACQUIRE);
+    int64_t r = g->r;
+    int64_t have = w - r, k = have < frames ? have : frames, i;
+    uint32_t b;
+    if (k < 0)
+        k = 0;
+    for (i = 0; i < frames; i++) {
+        int64_t c0 = 0;
+        const float *src = (i < k) ? g->buf + ((r + i) % g->capacity) * g->channels : NULL;
+        for (b = 0; b < nbuf; b++) {
+            uint32_t c;
+            float *dst = bufs[b] + i * (int64_t)chans[b];
+            for (c = 0; c < chans[b]; c++) {
+                int64_t rc = c0 + c;
+                dst[c] = (src != NULL && rc < g->channels) ? src[rc] : 0.0f;
+            }
+            c0 += chans[b];
+        }
+    }
+    __atomic_store_n(&g->r, r + k, __ATOMIC_RELEASE);
+    __atomic_store_n(&g->delivered, g->delivered + k, __ATOMIC_RELEASE);
+    if (k < frames && !ended) {
+        __atomic_store_n(&g->silent, g->silent + (frames - k), __ATOMIC_RELEASE);
+        __atomic_store_n(&g->underruns, g->underruns + 1, __ATOMIC_RELEASE);
+    }
+    __atomic_store_n(&g->callbacks, g->callbacks + 1, __ATOMIC_RELEASE);
+    return k;
+}
+
+/* For the suite and the fake device: one callback's worth into a single interleaved buffer of `chans` channels. */
+int64_t dacnative_ring_pull(void *ring, float *out, int64_t frames, int64_t chans)
+{
+    float *bufs[1];
+    uint32_t ch[1];
+    if (ring == NULL || frames < 0 || chans < 1)
+        return -1;
+    bufs[0] = out;
+    ch[0] = (uint32_t)chans;
+    return ring_pull((dac_ring *)ring, bufs, ch, 1, frames);
+}
+
+#define DAC_MAX_BUFFERS 16
+
+/* Core Audio's AudioDeviceIOProc. Every output buffer is float32 interleaved (the device's virtual format, read back
+ * before the callback is started). */
+int32_t dacnative_ioproc(uint32_t device, const void *now, const void *input, const void *input_time,
+                         void *output, const void *output_time, void *client)
+{
+    dac_ring *g = (dac_ring *)client;
+    dac_audio_buffer_list *list = (dac_audio_buffer_list *)output;
+    float *bufs[DAC_MAX_BUFFERS];
+    uint32_t chans[DAC_MAX_BUFFERS];
+    uint32_t n, b;
+    int64_t frames = -1;
+    (void)device; (void)now; (void)input; (void)input_time; (void)output_time;
+    if (g == NULL || list == NULL)
+        return 0;
+    n = list->count < DAC_MAX_BUFFERS ? list->count : DAC_MAX_BUFFERS;
+    for (b = 0; b < n; b++) {
+        int64_t f;
+        bufs[b] = (float *)list->buffers[b].data;
+        chans[b] = list->buffers[b].channels;
+        if (bufs[b] == NULL || chans[b] == 0) {
+            chans[b] = 0;
+            continue;
+        }
+        f = (int64_t)(list->buffers[b].bytes / (chans[b] * sizeof(float)));
+        if (frames < 0 || f < frames)
+            frames = f;
+    }
+    if (frames <= 0)
+        return 0;
+    ring_pull(g, bufs, chans, n, frames);
+    return 0;
+}
+
+/* Core Audio's AudioObjectPropertyListenerProc, added for the device's overload property alone. */
+int32_t dacnative_overload_listener(uint32_t object, uint32_t count, const void *addresses, void *client)
+{
+    dac_ring *g = (dac_ring *)client;
+    (void)object; (void)count; (void)addresses;
+    if (g != NULL)
+        __atomic_add_fetch(&g->overloads, 1, __ATOMIC_ACQ_REL);
+    return 0;
+}
+
+/* For a test of the listener without a device. */
+void dacnative_ring_overload(void *ring)
+{
+    dacnative_overload_listener(0, 1, NULL, ring);
 }
