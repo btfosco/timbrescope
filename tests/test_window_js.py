@@ -4499,6 +4499,104 @@ def test_two_quick_edits_of_one_limit_rule_in_the_window_keep_both(tmp_path):
     assert ans["sent"][1]["was"] == dict(rule, max=2), ans          # the second made on top of the first
 
 
+# (review F2) the limits editor's edits, against a stand-in for the program that makes them as app/limits.py
+# apply_edit does: one edit at a time, refused where `was` is no rule any more, 400 for At least over At most
+_FAKE_LIMITS = """
+  var server = { rules: JSON.parse(JSON.stringify(QA.S.server.settings.moreLimits.rules)), sent: [], said: [], slow: 0, fail: 0 };
+  var key = function (r) { return JSON.stringify([r.meas, r.reading, r.channel || 'LR', r.min === undefined ? null : r.min, r.max === undefined ? null : r.max, +r.margin || 0, r.under || [], r.nth === undefined ? null : r.nth]); };
+  QA.render = function () {}; QA.toast = function (t) { server.said.push(t); }; QA.fail = function (e) { server.said.push((e && e.message) || String(e)); };
+  var forgot = []; QA.forget = function (id) { forgot.push(id); };
+  QA.api = function (verb, p, b) {
+    server.sent.push([verb, b === undefined ? null : JSON.parse(JSON.stringify(b))]);
+    return new Promise(function (ok, no) { var go = function () {
+      if (server.fail > 0) { server.fail -= 1; no({ status: 0, code: 'unreachable', message: 'no answer' }); return; }
+      if (verb === 'PATCH') {
+        if (b.was === undefined || b.was === null) server.rules.push(b.rule);
+        else {
+          var i = (b.index >= 0 && b.index < server.rules.length && key(server.rules[b.index]) === key(b.was)) ? b.index : -1;
+          if (i < 0) { var hits = []; server.rules.forEach(function (r, k) { if (key(r) === key(b.was)) hits.push(k); }); if (hits.length === 1) i = hits[0]; }
+          if (i < 0) { no({ status: 409, code: 'limit_changed', message: 'The limit on ' + b.was.reading + ' was changed meanwhile: your edit was not made. It shows as it is now.' }); return; }
+          if (b.rule && b.rule.min !== null && b.rule.max !== null && b.rule.min > b.rule.max) { no({ status: 400, code: 'bad_limit', message: 'at least is above at most' }); return; }
+          if (b.rule === null) server.rules.splice(i, 1); else server.rules[i] = b.rule;
+        }
+      }
+      ok({ rules: JSON.parse(JSON.stringify(server.rules)), curves: {} }); };
+      var n = server.slow; var tick = function () { if (n-- > 0) Promise.resolve().then(tick); else go(); }; tick(); });
+  };
+  var row = function (i) { var r = QA.S.server.settings.moreLimits.rules[i];
+    return { dataset: { i: String(i), was: JSON.stringify(r), project: QA.S.server.project.path, ops: String(QA.ruleOps()) } }; };
+  var edit = function (rw, f, v) { (__ls.change || []).forEach(function (h) { h({ target: { tagName: 'INPUT', value: String(v), dataset: { rule: f, i: rw.dataset.i }, closest: function () { return rw; } } }); }); };
+  var settle = async function () { for (var k = 0; k < 400; k++) await Promise.resolve(); };
+"""
+_PRE = "var __ls = {}; document.addEventListener = function (k, f) { (__ls[k] = __ls[k] || []).push(f); };"
+
+
+def _limits_state(rules):
+    return {"project": {"path": "/p"}, "settings": {"moreLimits": {"rules": rules}, "limits": {"on": True}}, "view": {"page": "thd"}}
+
+
+_R = {"meas": "thd", "reading": "Gain", "channel": "LR", "min": None, "max": 1.0, "margin": 0.0}
+
+
+def test_limits_editor_three_quick_edits_of_one_row_follow_each_other(tmp_path):
+    ans = window_js_async(tmp_path, _FAKE_LIMITS + """
+      server.slow = 5; var rw = row(0);
+      edit(rw, 'max', 2); edit(rw, 'min', -1); edit(rw, 'margin', 0.5);
+      await settle(); done(server);""", _limits_state([_R]), {}, pre=_PRE)
+    assert ans["rules"] == [dict(_R, max=2, min=-1, margin=0.5)] and not ans["said"], ans
+    assert [x[1]["was"] for x in ans["sent"]] == [_R, dict(_R, max=2), dict(_R, max=2, min=-1)]
+
+
+def test_limits_editor_edits_the_second_of_two_equal_rules_where_it_stands(tmp_path):
+    ans = window_js_async(tmp_path, _FAKE_LIMITS + """
+      var rw = row(1); edit(rw, 'max', 5); edit(rw, 'min', 0);
+      await settle(); done(server);""", _limits_state([_R, _R]), {}, pre=_PRE)
+    assert ans["rules"] == [_R, dict(_R, max=5, min=0)] and not ans["said"], ans
+
+
+def test_limits_editor_an_edit_on_a_row_whose_rule_above_went_meanwhile_lands_on_its_own_rule(tmp_path):
+    b = dict(_R, reading="THD", max=-60.0)
+    ans = window_js_async(tmp_path, _FAKE_LIMITS + """
+      var rw = row(1); server.rules.splice(0, 1);       // removed elsewhere meanwhile; the state not polled yet
+      QA.S.server.settings.moreLimits.rules.splice(0, 1);  // (or polled: the row drawn before still names THD)
+      edit(rw, 'max', -70); await settle(); done(server);""", _limits_state([_R, b]), {}, pre=_PRE)
+    assert ans["rules"] == [dict(b, max=-70)], ans
+
+
+def test_limits_editor_a_refused_edit_puts_the_program_s_list_back_in_the_editor(tmp_path):
+    ans = window_js_async(tmp_path, _FAKE_LIMITS + """
+      var rw = row(0); edit(rw, 'min', 9);                // above At most 1: refused
+      await settle(); done({ server: server, shown: QA.S.server.settings.moreLimits.rules, forgot: forgot });""", _limits_state([_R]), {}, pre=_PRE)
+    assert ans["server"]["rules"] == [_R] and ans["shown"] == [_R] and "moreLimits" in ans["forgot"], ans
+    assert any("at least is above at most" in x for x in ans["server"]["said"]) and ["GET", None] in ans["server"]["sent"], ans
+
+
+def test_limits_editor_drops_an_edit_whose_project_is_no_longer_open_and_keeps_going_after_a_failure(tmp_path):
+    ans = window_js_async(tmp_path, _FAKE_LIMITS + """
+      server.slow = 5; server.fail = 1; var rw = row(0);
+      edit(rw, 'max', 2);                                  // fails: no answer
+      edit(rw, 'max', 3);                                  // still sent: one failure never stops the queue
+      await settle();
+      var rw2 = row(0); server.slow = 20; edit(rw2, 'max', 4); edit(rw2, 'max', 5);
+      for (var k = 0; k < 4; k++) await Promise.resolve();  // (the first on its way)
+      QA.S.server.project = { path: '/q' };                // another project opened before the second's turn
+      await settle(); done(server);""", _limits_state([_R]), {}, pre=_PRE)
+    sent = [x for x in ans["sent"] if x[0] == "PATCH"]
+    assert [x[1]["rule"]["max"] for x in sent] == [2, 3, 4], ans
+    assert ans["rules"] == [dict(_R, max=4)] and any("another project is open now" in x for x in ans["said"]), ans
+
+
+def test_limits_editor_two_quick_adds_take_two_rows_and_a_zero_is_a_figure(tmp_path):
+    rows = {"rows": [["Gain", "0.00 dB", "1.50 dB"], ["Offset", "—", "2.00 mV"], ["THD", "-80 dB", "-81 dB"]],
+            "places": [{"reading": "Gain"}, {"reading": "Offset"}, {"reading": "THD"}]}
+    ans = window_js_async(tmp_path, "QA.S.readings.thd = " + json.dumps(rows) + ";" + _FAKE_LIMITS + """
+      QA.page = function () { return 'thd'; }; server.slow = 5;
+      QA.actions['rule-add'](); QA.actions['rule-add']();
+      await settle(); done(server);""", _limits_state([]), {}, pre=_PRE)
+    # (Gain from its left 0, not the right 1.5; Offset from its right behind the left dash; each rounded up a tenth)
+    assert [(r["reading"], r["max"]) for r in ans["rules"]] == [("Gain", 0.1), ("Offset", 2.1)], ans
+
+
 def test_add_a_limit_with_every_row_used_adds_nothing_and_says_why(tmp_path):
     """(0.27.0 left this) With every row that has a figure already limited, Add a limit added a second rule on the first
     row. Nothing is added now, and the window says why."""

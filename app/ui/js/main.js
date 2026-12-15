@@ -1469,42 +1469,107 @@
     const r = await call(() => QA.api('PUT', '/api/v1/parts', p));
     if (r) QA.toast('Taken off your parts: ' + gone.name);
   });
-  // Limits on other readings: one edit at a time (PATCH /limits/rules, 0.31.0), each naming the rule it changes as the
-  // window showed it; the app makes it to the list it has and refuses, in words, one made against a rule changed
-  // meanwhile. Rules nobody touched are never sent. An edit made while the window's own last edit of that rule was on
-  // its way is made on top of it, never against the rule as it stood before (two quick edits keep both)
-  const rulesNow = () => JSON.parse(JSON.stringify((QA.S.server.settings.moreLimits || {}).rules || []));
-  const ruleKey = (r) => JSON.stringify(r ? [r.meas, String(r.reading || '').trim(), r.channel || 'LR', r.min === undefined || r.min === '' ? null : r.min, r.max === undefined || r.max === '' ? null : r.max, +r.margin || 0, r.under || [], r.nth === undefined ? null : r.nth] : null);
-  let ruleChain = Promise.resolve(), ruleLast = null;
-  const editRule = (edit, make) => {
-    ruleChain = ruleChain.then(async () => {
-      if (edit.was && ruleLast && ruleLast.now && ruleKey(edit.was) === ruleKey(ruleLast.was)) edit = { index: ruleLast.index, was: ruleLast.now, rule: make(JSON.parse(JSON.stringify(ruleLast.now))) };
-      const project = QA.S.server && QA.S.server.project ? QA.S.server.project.path : null;
-      const r = await call(() => QA.api('PATCH', '/api/v1/limits/rules', edit));
-      if (!r || !Array.isArray(r.rules)) { ruleLast = null; QA.render(); return false; }
-      if (QA.S.server && QA.S.server.settings && (QA.S.server.project ? QA.S.server.project.path : null) === project) {
-        QA.S.server.settings.moreLimits = r.rules.length || Object.keys(r.curves || {}).length ? r : undefined;
-        const k = edit.rule ? r.rules.findIndex((x) => ruleKey(x) === ruleKey(edit.rule)) : -1;
-        ruleLast = edit.was && k >= 0 ? { index: k, was: edit.was, now: r.rules[k] } : null;
-        QA.render();
-      }
-      return true;
-    });
-    return ruleChain;
+  // Limits on other readings (0.31.0): each row of the editor carries the rule it shows and the project it was drawn in
+  // (pages.js: data-was, data-project, data-ops). An edit is "this row's rule, this member, this value"; edits wait in one
+  // queue; at its turn an edit is built against the row's rule as the program's last reply left it (any number of quick
+  // edits of one row follow each other, each `was` the rule the one before made; a row removed by an earlier edit, or a
+  // project opened meanwhile, drops it with a message), and sent as one edit (PATCH /limits/rules), the app refusing one
+  // made against a rule changed elsewhere meanwhile. An Add chooses its row at its turn. Every reply, made or refused,
+  // puts the program's own list into the editor and the boxes show it. One failure never stops the queue.
+  const clone = (x) => JSON.parse(JSON.stringify(x));
+  const rulesNow = () => clone((QA.S.server.settings.moreLimits || {}).rules || []);
+  const ruleKey = (r) => JSON.stringify(r ? [r.meas, String(r.reading || '').trim(), r.channel || 'LR', r.min === undefined || r.min === '' ? null : +r.min, r.max === undefined || r.max === '' ? null : +r.max, +r.margin || 0, r.under || [], r.nth === undefined ? null : r.nth] : null);
+  const projectNow = () => (QA.S.server && QA.S.server.project ? QA.S.server.project.path : '');
+  let ruleQueue = Promise.resolve(), ruleOps = 0;
+  // ruleOps counts the window's own replies (pages.js puts it on each row as it draws it); ruleDels: own removals, in
+  // order {op, index}; ruleFollow: "index|rule" a row showed -> what an own edit made of it {index, rule, op}, or gone
+  const ruleDels = [];
+  let ruleFollow = new Map();
+  QA.ruleOps = () => ruleOps;
+  const putList = (r) => {                // the program's own list into the editor, drawn whatever the boxes show
+    if (r && Array.isArray(r.rules) && QA.S.server && QA.S.server.settings) QA.S.server.settings.moreLimits = r.rules.length || Object.keys(r.curves || {}).length ? r : undefined;
+    QA.forget('moreLimits');
+    QA.render();
+    // (a box still holding what was typed, the keyboard on it, put back to the kept value)
+    document.querySelectorAll && document.querySelectorAll('#moreLimits input[data-rule]').forEach((el) => { const v = el.getAttribute('value') || ''; if (el.value !== v) el.value = v; });
   };
+  const queueRule = (job) => { ruleQueue = ruleQueue.then(job).catch((e) => { QA.fail(e); }); return ruleQueue; };
+  const rowOf = (t) => {
+    const row = t && t.closest ? t.closest('[data-rule-row]') : null;
+    if (row) { try { return { index: +row.dataset.i, was: JSON.parse(row.dataset.was), project: row.dataset.project, ops: +row.dataset.ops || 0 }; } catch (e) { return null; } }
+    const i = +((t && t.dataset) || {}).i, was = rulesNow()[i];         // (a control drawn without its row: the list now)
+    return was ? { index: i, was, project: projectNow(), ops: ruleOps } : null;
+  };
+  // the row's rule as the last reply left it: shifted past the window's own removals made since it was drawn, then each
+  // own edit of it followed in turn; null where an own edit removed it
+  const ruleNow = (row) => {
+    let cur = { index: row.index, rule: row.was };
+    ruleDels.forEach((d) => { if (d.op >= row.ops && d.index < cur.index) cur.index -= 1; });
+    for (let n = 0; n < 1000; n++) {
+      const f = ruleFollow.get(cur.index + '|' + ruleKey(cur.rule));
+      if (!f || f.op < row.ops) break;                // (an edit the row's own draw already showed: nothing to follow)
+      if (f.gone) return null;
+      cur = f;
+    }
+    return cur;
+  };
+  const sendEdit = async (edit, project, done) => {
+    try {
+      const r = await QA.api('PATCH', '/api/v1/limits/rules', edit);
+      if (projectNow() !== project) return;
+      if (done) done(r);
+      ruleOps += 1;
+      putList(r);
+    } catch (e) {
+      QA.fail(e);
+      try { const r = await QA.api('GET', '/api/v1/limits'); if (projectNow() === project) putList(r); } catch (e2) { putList(null); }
+    }
+  };
+  const editRow = (row, make) => queueRule(async () => {
+    if (!row) return;
+    if (projectNow() !== row.project) { QA.toast('Limits on other readings: another project is open now. Not changed.', 6000); return; }
+    const cur = ruleNow(row);
+    if (!cur) { QA.toast('That limit was removed meanwhile. Not changed.', 6000); return; }
+    const list = rulesNow();
+    const at = list[cur.index] && ruleKey(list[cur.index]) === ruleKey(cur.rule) ? cur.index : list.findIndex((x) => ruleKey(x) === ruleKey(cur.rule));
+    let rule;
+    try { rule = make(clone(cur.rule)); } catch (e) { QA.fail(e); putList(null); return; }
+    if (rule === undefined) return;
+    await sendEdit({ index: cur.index, was: cur.rule, rule }, row.project, (r) => {
+      const idx = at >= 0 ? at : cur.index;
+      if (rule === null) {
+        const moved = new Map();
+        ruleFollow.forEach((f, k) => { const [i0, ...rest] = k.split('|'); const i = +i0; moved.set((i > idx ? i - 1 : i) + '|' + rest.join('|'), f.gone ? f : { index: f.index > idx ? f.index - 1 : f.index, rule: f.rule, op: f.op }); });
+        ruleFollow = moved;
+        ruleDels.push({ op: ruleOps, index: idx });
+        ruleFollow.set(idx + '|' + ruleKey(cur.rule), { gone: true, op: ruleOps });
+        if (cur.index !== idx) ruleFollow.set(cur.index + '|' + ruleKey(cur.rule), { gone: true, op: ruleOps });
+      } else {
+        const k = r.rules[idx] && ruleKey(r.rules[idx]) === ruleKey(rule) ? idx : r.rules.findIndex((x) => ruleKey(x) === ruleKey(rule));
+        if (k >= 0) ruleFollow.set(cur.index + '|' + ruleKey(cur.rule), { index: k, rule: r.rules[k], op: ruleOps });
+      }
+    });
+  });
+  // a row's first figure: the left reading where it has one, else the right (a 0 is a figure)
+  const firstFigure = (row) => { for (const c of [row[1], row[2]]) { if (/^\s*[-+−]?\d/.test(c || '')) { const v = QA.num(c); if (isFinite(v)) return v; } } return null; };
   QA.on('rule-add', async () => {
     // the first row with a figure that no rule of this page reads yet (each rule's row found as the grading finds it,
-    // QA.ruleRowIndex); with every such row taken, nothing is added and the window says so
-    const pg = QA.page(), rd = QA.S.readings[pg] || {}, rows = rd.rows || [], places = rd.places || rows.map((r) => ({ reading: String(r[0]).trim() }));
-    if (!rows.length) return;
-    const used = rulesNow().filter((r) => r.meas === pg).map((r) => QA.ruleRowIndex(pg, r, places));
-    const i = rows.findIndex((r, j) => places[j] && used.indexOf(j) < 0 && /^\s*[-+−]?\d/.test(r[1] || r[2] || ''));
-    if (i < 0) { QA.toast('Every result with a figure here has a limit already: none added.', 6000); return; }
-    const v = QA.num(rows[i][1]) || QA.num(rows[i][2]) || 0;
-    await editRule({ rule: Object.assign({ meas: pg, reading: places[i].reading, channel: 'LR', min: null, max: Math.ceil(v * 10 + 1e-9) / 10, margin: 0 },
-      places[i].under ? { under: places[i].under } : {}, places[i].nth !== undefined ? { nth: places[i].nth } : {}) });
+    // QA.ruleRowIndex), chosen at its turn in the queue (two quick Adds take two rows); with every such row taken,
+    // nothing is added and the window says so
+    const pg = QA.page(), project = projectNow();
+    await queueRule(async () => {
+      if (projectNow() !== project) { QA.toast('Limits on other readings: another project is open now. Not changed.', 6000); return; }
+      const rd = QA.S.readings[pg] || {}, rows = rd.rows || [], places = rd.places || rows.map((r) => ({ reading: String(r[0]).trim() }));
+      if (!rows.length) return;
+      const used = rulesNow().filter((r) => r.meas === pg).map((r) => QA.ruleRowIndex(pg, r, places));
+      const i = rows.findIndex((r, j) => places[j] && used.indexOf(j) < 0 && firstFigure(r) !== null);
+      if (i < 0) { QA.toast('Every result with a figure here has a limit already: none added.', 6000); return; }
+      const v = firstFigure(rows[i]);
+      await sendEdit({ rule: Object.assign({ meas: pg, reading: places[i].reading, channel: 'LR', min: null, max: Math.ceil(v * 10 + 1e-9) / 10, margin: 0 },
+        places[i].under ? { under: places[i].under } : {}, places[i].nth !== undefined ? { nth: places[i].nth } : {}) }, project);
+    });
   });
-  QA.on('rule-del', async (t) => { const i = +t.dataset.i, was = rulesNow()[i]; if (was) await editRule({ index: i, was, rule: null }, () => null); });
+  QA.on('rule-del', (t) => editRow(rowOf(t), () => null));
   QA.on('curve-import', async () => {
     const d = await call(() => QA.post('/api/v1/dialog', { kind: 'open', types: ['Limit curves (*.txt;*.csv)'], start: QA.S.server.app.dataDir }));
     if (!d || !d.path) return;
@@ -2231,21 +2296,20 @@
       return;
     }
     if (t.dataset && t.dataset.rule) {                                // a field of a limit on a reading
-      const i = +t.dataset.i, was = rulesNow()[i], f = t.dataset.rule;
-      if (!was) return;
+      const f = t.dataset.rule, row = rowOf(t);
+      if (!row) return;
       let set;
       if (f === 'reading') {
         // a row chosen by its place: its name, and the rows it sits under or which of a repeated name it is
         const pg = QA.page(), rd = QA.S.readings[pg] || {}, p = t.value === '' ? null : (rd.places || [])[+t.value] || (rd.rows && rd.rows[+t.value] ? { reading: String(rd.rows[+t.value][0]).trim() } : null);
         if (!p) return;
         set = (r) => { r.reading = p.reading; delete r.under; delete r.nth; if (p.under) r.under = p.under; if (p.nth !== undefined) r.nth = p.nth; return r; };
-      } else if (f === 'channel') set = (r) => { r.channel = t.value; return r; };
-      else {
+      } else if (f === 'channel') { const v = t.value; set = (r) => { r.channel = v; return r; }; } else {
         const v = t.value.trim() === '' ? (f === 'margin' ? 0 : null) : QA.num(t.value);
-        if (v !== null && !isFinite(v)) { QA.toast('“' + t.value + '” isn’t a number.'); QA.render(); return; }
+        if (v !== null && !isFinite(v)) { QA.toast('“' + t.value + '” isn’t a number.'); putList(null); return; }
         set = (r) => { r[f] = v; return r; };
       }
-      editRule({ index: i, was, rule: set(JSON.parse(JSON.stringify(was))) }, set);
+      editRow(row, set);
       return;
     }
     if (t.dataset && t.dataset.uiCheck) { QA.S.ui[t.dataset.uiCheck] = t.checked; QA.render(); return; }

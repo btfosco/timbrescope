@@ -905,7 +905,9 @@
       // with no verdict for it (none at all when no rule's reading is in the run), a rule on a reading the run on show hasn't is not read
       const badge = other ? `<span class="muted rule-other">${esc(other)}</span>` : !g ? (r && r.results && names.length && at < 0 ? '<span class="muted">not read</span>' : '') : g.state === 'pass' ? '<span class="verdict pass">PASS</span>' : g.state === 'marginal' ? '<span class="verdict marginal">MARGINAL</span>' : g.state === 'fail' ? '<span class="verdict fail">FAIL</span>' : '<span class="muted">not read</span>';
       const num = (f, ph) => `<input type="text" inputmode="decimal" class="num" data-rule="${f}" data-i="${i}" value="${rule[f] === null || rule[f] === undefined || (f === 'margin' && !rule[f]) ? '' : esc(String(rule[f]))}" placeholder="${ph}" aria-label="${ph}">`;
-      return `<div class="table-row" style="${grid}; align-items: center"><span><select data-rule="reading" data-i="${i}" aria-label="Reading">${opts.join('')}</select></span>`
+      // (the row carries the rule it shows and the project it was drawn in, and how many of the window's own removals
+      // its list had seen: an edit made on it is built against that rule, main.js, 0.31.0)
+      return `<div class="table-row" data-rule-row data-i="${i}" data-was="${esc(JSON.stringify(rule))}" data-project="${esc(st.project ? st.project.path : '')}" data-ops="${QA.ruleOps ? QA.ruleOps() : 0}" style="${grid}; align-items: center"><span><select data-rule="reading" data-i="${i}" aria-label="Reading">${opts.join('')}</select></span>`
         + `<span><select data-rule="channel" data-i="${i}" aria-label="Channel">${optsOf(rn).map((o) => `<option value="${o[0]}"${o[0] === rule.channel ? ' selected' : ''}>${o[1]}</option>`).join('')}</select></span>`
         + `<span>${num('min', 'at least')}</span><span>${num('max', 'at most')}</span><span>${num('margin', 'margin')}</span>`
         + `<span class="num">${badge} <span class="muted">${esc(val)}</span></span><span><button type="button" class="tool" data-act="rule-del" data-i="${i}" title="Remove this limit" aria-label="Remove this limit">×</button></span></div>`;

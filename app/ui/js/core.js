@@ -1125,6 +1125,9 @@ window.QA = (() => {
     box.querySelectorAll('.panel-head').forEach((h) => { const b = h.querySelector('[data-key]'); if (b) heads[b.getAttribute('data-key')] = h; });
     el.querySelectorAll('.panel-head').forEach((h) => { const b = h.querySelector('[data-key]'), n = b && heads[b.getAttribute('data-key')]; if (n && !h.contains(active) && h.outerHTML !== n.outerHTML) h.outerHTML = n.outerHTML; });
   };
+  // A region drawn again at the next render whatever its HTML (a reply that put the program's own values back under
+  // boxes that still show what was typed: the limits editor's, 0.31.0)
+  QA.forget = (id) => { last[id] = null; };
   QA.setHTML = (el, html) => {
     if (!el) return;
     if (last[el.id] === html) return;
