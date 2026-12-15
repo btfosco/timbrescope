@@ -4391,3 +4391,46 @@ def test_add_a_limit_never_adds_a_second_rule_on_a_row_kept_under_its_earlier_na
       done(sent);""", st, c.schema())
     assert ans and ans[-1][0]["reading"] == "Level" and ans[-1][1]["reading"] not in ("RMS level", "Level"), ans
     assert ans[-1][1]["reading"] in names
+
+
+def test_a_dac_sweep_s_points_hint_says_for_each_case_what_the_plan_plays(tmp_path):
+    """(0.29.0) The hint a converter sweep's Sweep points row gives (QA.dacPointsHint), each of its cases held to the
+    DAC plan's own output (app.dacsource.plans) for one example: AES17's own sweep for the ISO choices, Start and Stop
+    frequency aside; the other choices from Start to Stop frequency, a low and a top tone and 997 Hz added; your list
+    sorted, doubles dropped, none above the band edge; DSD its own points, the list not used, and crosstalk and Data
+    logging not made from DSD; Data logging's hint says the plan's most logged samples."""
+    import copy
+    from app import dacsource as DS
+    from app import settings as ST
+    s0 = ST.defaults()
+    s0["dac"].update(source="Test files", format="PCM")
+    plan = lambda s, m="tvf": sorted({float(p.name.split(":")[1]) for p in DS.plans(m, s, l1_dbfs=0.0, input_bits=24)  # noqa: E731
+                                      if p.name.startswith(("f:", "dsd:f:"))} if not p_dsd(s) else
+                                     {float(p.name.split(":")[2]) for p in DS.plans(m, s, l1_dbfs=0.0, input_bits=24) if p.name.startswith("dsd:f:")})
+    p_dsd = lambda s: s["dac"]["format"] == "DSD"  # noqa: E731
+    cases = {"ISO": dict(pts="ISO", start=100.0, stop=5000.0), "PPO": dict(pts="3", start=100.0, stop=5000.0),
+             "Custom": dict(pts="Custom", start=100.0, stop=5000.0, list="5000, 100, 100, 30000")}
+    got = {}
+    for k, g in cases.items():
+        s = copy.deepcopy(s0)
+        s["tvf"].update(g)
+        got[k] = plan(s)
+    assert got["ISO"][0] == 20.0 and 100.0 not in got["ISO"]                          # Start and Stop aside
+    assert 100.0 in got["PPO"] and 5000.0 in got["PPO"] and 20.0 in got["PPO"] and 997.0 in got["PPO"]  # from Start to Stop, added
+    assert got["Custom"] == sorted(set(got["Custom"])) and 30000.0 not in got["Custom"] and got["Custom"].count(100.0) == 1
+    d = copy.deepcopy(s0)
+    d["dac"]["format"] = "DSD"
+    d["tvf"].update(pts="Custom", list="5000, 100")
+    assert 100.0 not in plan(d) and plan(d)[0] == 20.0                                  # the list not used
+    for m in ("xtalk", "trend"):
+        with pytest.raises(Exception):
+            DS.plans(m, d, l1_dbfs=0.0, input_bits=24)
+    js = window_js(tmp_path, "var h = QA.dacPointsHint; return [h({pts: 'ISO'}, {format: 'PCM'}, true), h({pts: '3'}, {format: 'PCM'}, true),"
+                   " h({pts: 'Custom'}, {format: 'PCM'}, true), h({pts: 'Custom'}, {format: 'DSD'}, true), h({pts: 'ISO'}, {format: 'DSD'}, false)];", {}, {}, {})
+    assert "Start and Stop frequency aside" in js[0] and "from 20 Hz" in js[0]
+    assert "from Start to Stop frequency" in js[1] and "997 Hz added where none is near" in js[1]
+    assert "your list sorted, doubles dropped, none above the band edge" in js[2]
+    assert "the points chosen aside" in js[3] and js[4] == "Not measured from a DAC playing DSD."
+    assert not any("lowest first" in x or "to the band edge" in x for x in js)
+    panels = (JS / "panels.js").read_text(encoding="utf-8")
+    assert f"at most {DS.STAB_MOST} logged samples" in panels and "not made from a DAC playing DSD" in panels

@@ -761,7 +761,8 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   rule: a row for an answer the run kept, "— (not given)" for one kept empty, the format's `Not asked` as "Not asked"
   (it read "— (not given)"), and no row for an answer the run never kept. The record's row of the DAC's input word
   length is named `DUT input word length` (it still had the setting's name of before 0.24.0); a
-  limit kept under the earlier name reads the same row. A person's typed answer reaches the CSV as typed (a minus
+  limit rule kept under the earlier name judges the row under today's name, and a verdict's `more[].reading` names it
+  as the table does now, as the rows renamed since 0.24.0 are read. A person's typed answer reaches the CSV as typed (a minus
   sign it holds is no longer written as a hyphen). The list of names a program can read (`GET /ui/terms.json`) has
   three more parts: `retiredPhrases`, `qualifiers` (each with the names it may follow and where) and `unlisted` (each
   with where it is found and why it is held). The report's record of the setup of a converter run gives
