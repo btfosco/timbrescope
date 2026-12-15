@@ -995,6 +995,11 @@ def retired_choice(group: str, key: str, value: Any) -> bool:
     return value in RETIRED_CHOICES.get((group, key), ())
 
 
+def retired_words(group: str, key: str, value: Any) -> str:
+    """How a choice taken out is listed where a kept preset or setup names it: not applied."""
+    return f"{group}.{key}: {value!r} was taken out of the program; not applied"
+
+
 def without_retired(s: Any) -> Any:
     """Settings groups as an earlier version kept them, less what this version took out: a retired key, and a key
     holding a retired choice (it then stands at its default). Anything not a dict of groups is given back as it is."""

@@ -13105,7 +13105,10 @@ class Controller:
                 raise ApiError(404, "no_preset", f"No preset {name!r} for {ST.TITLES.get(m, m)}.")
             self._need_project("apply a preset")
             ignored = [f"{m}.{k}" for k in p.get("settings", {}) if k not in ST.SCHEMA[m]]
-            grp = {k: v for k, v in (p.get("settings") or {}).items() if k in ST.SCHEMA[m]}
+            # (a choice taken out since it was kept, a removed view: left out before the group is checked, so the rest
+            # applies whole as it did, and listed)
+            ignored += [ST.retired_words(m, k, v) for k, v in (p.get("settings") or {}).items() if k in ST.SCHEMA[m] and ST.retired_choice(m, k, v)]
+            grp = {k: v for k, v in (p.get("settings") or {}).items() if k in ST.SCHEMA[m] and not ST.retired_choice(m, k, v)}
             try:
                 new = ST.validate_patch(self.settings, {m: grp})
             except ST.SettingsError:                         # something in it no longer fits: each on its own
@@ -13473,6 +13476,9 @@ class Controller:
                         continue
                     if k not in ST.SCHEMA[g]:
                         ignored.append(f"{g}.{k}")
+                        continue
+                    if ST.retired_choice(g, k, v):        # (a choice taken out since it was kept: not applied, said so)
+                        ignored.append(ST.retired_words(g, k, v))
                         continue
                     if (g, k) == ("session", "kind") and not self._kind_ok(v, self.settings["session"].get("kind")):
                         ignored.append(f"session.kind: no sequence {v!r} here")

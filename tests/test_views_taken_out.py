@@ -137,3 +137,20 @@ def test_a_log_sweep_kept_by_0_31_0_analysed_again_is_the_same_as_kept_and_assum
     kept = RA.for_app(ctl, rid, {"settings": None, "keep": True})
     new = ctl.run_record(kept["keptAs"])
     assert new["settings"]["fr"]["view"] != "Waterfall" and not set(GONE_KEYS) & set(new["settings"]["fr"])
+
+
+def test_a_0_31_0_preset_naming_the_waterfall_applies_whole_but_for_the_view(ctl):
+    """Its span fits only as a whole (2 kHz to 20 kHz over a sweep of 10 Hz to 1 kHz): the removed view taken out
+    before the group is checked, the rest applied as one, the view on show left as it is, the removed entries listed."""
+    ctl.new_project("Kept", {"dut": "none"})
+    ctl.patch_settings({"fr": {"start": 10.0, "stop": 1000.0, "view": "Phase"}})
+    saved = ctl.store.presets()
+    saved["fr"] = {"Old": {"made": "2026-12-01T10:00:00", "settings": {"view": "Waterfall", "csdSpan": 5, "start": 2000.0, "stop": 20000.0},
+                           "limit": None}}
+    ctl.store.save_presets(saved)
+    r = ctl.apply_preset("fr", "Old")
+    assert ctl.settings["fr"]["start"] == 2000.0 and ctl.settings["fr"]["stop"] == 20000.0 and ctl.settings["fr"]["view"] == "Phase"
+    assert {x.split(":")[0] for x in r["ignored"]} == {"fr.view", "fr.csdSpan"}
+    r = ctl.apply_setup({"format": "qa403-setup", "settings": {"fr": {"view": "Burst decay", "smooth": "6"}}})
+    assert ctl.settings["fr"]["view"] == "Phase" and ctl.settings["fr"]["smooth"] == "6"
+    assert [x for x in r["ignored"] if x.startswith("fr.view")] and all("taken out" in x for x in r["ignored"] if x.startswith("fr.view"))
