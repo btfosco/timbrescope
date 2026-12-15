@@ -1515,14 +1515,16 @@
   };
   const sendEdit = async (edit, project, done) => {
     try {
-      const r = await QA.api('PATCH', '/api/v1/limits/rules', { index: edit.index, was: edit.was, rule: edit.rule });     // (an Add: rule alone)
+      // (the project it was made in goes with it: the program refuses it where another is open by then)
+      const r = await QA.api('PATCH', '/api/v1/limits/rules', { index: edit.index, was: edit.was, rule: edit.rule, project });     // (an Add: rule alone)
       if (projectNow() !== project) return;
       if (done) done(r);
       ruleOps += 1;
       putList(r);
     } catch (e) {
       QA.fail(e);
-      try { const r = await QA.api('GET', '/api/v1/limits'); if (projectNow() === project) putList(r); } catch (e2) { putList(null); }
+      // (the list of the project that is open now, whichever it is, into the editor)
+      try { putList(await QA.api('GET', '/api/v1/limits')); } catch (e2) { putList(null); }
     }
   };
   const editRow = (row, make) => queueRule(async () => {

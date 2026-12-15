@@ -518,12 +518,14 @@ class Handler(BaseHTTPRequestHandler):
     def put_limit_rules(self):
         self._json(200, self.ctl.set_limit_rules(self._body().get("rules")))
 
-    @route("PATCH", r"/api/v1/limits/rules", "Add, change or remove one limit on a reading, as the list stands now: {rule} adds it; {index, was, rule} changes the rule that was `was` (rule null removes it; a rule left out is 400 bad_limit); 409 limit_changed where that rule was changed meanwhile.")
+    @route("PATCH", r"/api/v1/limits/rules", "Add, change or remove one limit on a reading, as the list stands now: {rule} adds it; {index, was, rule} changes the rule that was `was` (rule null removes it; a rule left out is 400 bad_limit); project?: the path of the project the edit was made in, 409 project_changed where another is open; 409 limit_changed where that rule was changed meanwhile.")
     def patch_limit_rules(self):
         b = self._body()
         edit = {"index": b.get("index"), "was": b.get("was")}
         if "rule" in b:                                # (a rule left out is no removal: only an explicit null removes)
             edit["rule"] = b.get("rule")
+        if "project" in b:                             # (the project it was made in: refused where another is open)
+            edit["project"] = b.get("project")
         self._json(200, self.ctl.edit_limit_rule(edit))
 
     @route("PUT", r"/api/v1/limits/curve/" + M_RE, "Set the limit curve of the frequency response (fr) or the frequency sweep (tvf): {name?, points: [[Hz, lowest, highest]]} or {path} to a text file of such lines.")
@@ -1300,7 +1302,7 @@ BODY: Dict[str, tuple] = {
     "put_speaker": ("points", "name", "path", "run"),
     "put_parts": ("loads", "dividers"),
     "put_limit_rules": ("rules",),
-    "patch_limit_rules": ("index", "was", "rule"),
+    "patch_limit_rules": ("index", "was", "rule", "project"),
     "put_limit_curve": ("name", "points", "path"),
     "post_path_measure": ("what", "by"),
     "post_relock": ("by",),

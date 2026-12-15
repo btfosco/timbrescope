@@ -372,10 +372,19 @@ class Client:
         as the readings table names it."""
         return self.request("PUT", "/api/v1/limits/rules", {"rules": list(rules)})
 
-    def edit_limit_rule(self, rule=None, index: Optional[int] = None, was=None):
+    _NO_RULE = object()
+
+    def edit_limit_rule(self, rule=_NO_RULE, index: Optional[int] = None, was=None, project: Optional[str] = None):
         """One limit on a reading, as the list stands now: rule alone adds it; index and was (the rule as you last read
-        it) change it to rule, or remove it where rule is None. 409 limit_changed where it was changed meanwhile."""
-        return self.request("PATCH", "/api/v1/limits/rules", {"index": index, "was": was, "rule": rule})
+        it) change it to rule, or remove it where rule is None given explicitly (left out, no rule is sent: a 400).
+        project: the project's path the edit is made in (refused, 409 project_changed, where another is open). 409
+        limit_changed where the rule was changed meanwhile."""
+        body = {"index": index, "was": was}
+        if rule is not Client._NO_RULE:
+            body["rule"] = rule
+        if project is not None:
+            body["project"] = project
+        return self.request("PATCH", "/api/v1/limits/rules", body)
 
     def set_limit_curve(self, measurement: str, points=None, name: Optional[str] = None, path: Optional[str] = None):
         """A limit curve for fr or tvf: points [[Hz, lowest, highest], ...], or path to a text file of such lines."""

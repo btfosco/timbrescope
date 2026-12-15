@@ -4440,7 +4440,7 @@ def test_the_limits_editor_writes_back_a_rule_nobody_touched_as_it_was_kept(app)
       var sent = []; QA.api = function (verb, p, b) { sent.push([verb, p, JSON.parse(JSON.stringify(b))]); return Promise.resolve({ rules: [], curves: {} }); };
       await QA.actions['rule-del']({ dataset: { i: '2' } });
       done(sent);""", st, c.schema())
-    assert ans == [["PATCH", "/api/v1/limits/rules", {"index": 2, "was": kept[2], "rule": None}]], ans
+    assert ans == [["PATCH", "/api/v1/limits/rules", {"index": 2, "was": kept[2], "rule": None, "project": st["project"]["path"]}]], ans
     j = next(k for k, r in enumerate(rows["rows"]) if r[0] == "Gain matching, R−L")
     ans = window_js_async(tmp, "QA.setTerms(" + terms + "); QA.S.readings.thd = " + json.dumps(rows) + """;
       var sent = []; QA.api = function (verb, p, b) { sent.push(JSON.parse(JSON.stringify(b))); return Promise.resolve({ rules: [], curves: {} }); };
@@ -4502,7 +4502,7 @@ def test_two_quick_edits_of_one_limit_rule_in_the_window_keep_both(tmp_path):
 # (review F2) the limits editor's edits, against a stand-in for the program that makes them as app/limits.py
 # apply_edit does: one edit at a time, refused where `was` is no rule any more, 400 for At least over At most
 _FAKE_LIMITS = """
-  var server = { rules: JSON.parse(JSON.stringify(QA.S.server.settings.moreLimits.rules)), sent: [], said: [], slow: 0, fail: 0 };
+  var server = { rules: JSON.parse(JSON.stringify(QA.S.server.settings.moreLimits.rules)), sent: [], said: [], slow: 0, fail: 0, project: QA.S.server.project.path };
   var key = function (r) { return JSON.stringify([r.meas, r.reading, r.channel || 'LR', r.min === undefined ? null : r.min, r.max === undefined ? null : r.max, +r.margin || 0, r.under || [], r.nth === undefined ? null : r.nth]); };
   QA.render = function () {}; QA.toast = function (t) { server.said.push(t); }; QA.fail = function (e) { server.said.push((e && e.message) || String(e)); };
   var forgot = []; QA.forget = function (id) { forgot.push(id); };
@@ -4515,6 +4515,7 @@ _FAKE_LIMITS = """
         else {
           var i = (b.index >= 0 && b.index < server.rules.length && key(server.rules[b.index]) === key(b.was)) ? b.index : -1;
           if (i < 0) { var hits = []; server.rules.forEach(function (r, k) { if (key(r) === key(b.was)) hits.push(k); }); if (hits.length === 1) i = hits[0]; }
+          if (b.project !== undefined && b.project !== server.project) { no({ status: 409, code: 'project_changed', message: 'This limit was edited in another project than the one open now: the edit was not made.' }); return; }
           if (i < 0) { no({ status: 409, code: 'limit_changed', message: 'The limit on ' + b.was.reading + ' was changed meanwhile: your edit was not made. It shows as it is now.' }); return; }
           if (b.rule && b.rule.min !== null && b.rule.max !== null && b.rule.min > b.rule.max) { no({ status: 400, code: 'bad_limit', message: 'at least is above at most' }); return; }
           if (b.rule === null) server.rules.splice(i, 1); else server.rules[i] = b.rule;
@@ -4584,6 +4585,17 @@ def test_limits_editor_drops_an_edit_whose_project_is_no_longer_open_and_keeps_g
     sent = [x for x in ans["sent"] if x[0] == "PATCH"]
     assert [x[1]["rule"]["max"] for x in sent] == [2, 3, 4], ans
     assert ans["rules"] == [dict(_R, max=4)] and any("another project is open now" in x for x in ans["said"]), ans
+
+
+def test_limits_editor_sends_the_project_it_was_made_in_and_says_a_refusal(tmp_path):
+    """(closing G3) each edit carries the project its row was drawn in; the program refusing it (another open by the
+    time it arrives), the window says so and shows the open project's list."""
+    ans = window_js_async(tmp_path, _FAKE_LIMITS + """
+      var rw = row(0); server.project = '/q';             // the program has another project open by then
+      edit(rw, 'max', 2); await settle(); done({ server: server, shown: QA.S.server.settings.moreLimits.rules });""", _limits_state([_R]), {}, pre=_PRE)
+    patch = [x for x in ans["server"]["sent"] if x[0] == "PATCH"]
+    assert patch and patch[0][1]["project"] == "/p" and ans["server"]["rules"] == [_R], ans
+    assert any("another project than the one open now" in x for x in ans["server"]["said"]) and ["GET", None] in ans["server"]["sent"]
 
 
 def test_limits_editor_two_quick_adds_take_two_rows_and_a_zero_is_a_figure(tmp_path):

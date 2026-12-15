@@ -12874,10 +12874,15 @@ class Controller:
 
     def edit_limit_rule(self, edit: Any) -> dict:
         """One limit on a reading added, changed or removed, as the list stands now (limits.apply_edit): {rule} adds it;
-        {index, was, rule} changes the rule that was `was` (rule null: removes it). An edit made against a rule changed or
+        {index, was, rule} changes the rule that was `was` (rule null: removes it); `project`, the project's path the edit
+        was made in, refused (409 project_changed) where another is open now. An edit made against a rule changed or
         removed meanwhile is refused (409 limit_changed) and nothing changes: two quick edits never lose the first."""
         with self.lock:
-            self._need_project("set limits")
+            sess = self._need_project("set limits")
+            # (an edit naming the project it was made in, refused where another is open: never made to that one)
+            if isinstance(edit, dict) and edit.get("project") is not None and str(edit["project"]) != str(sess.path):
+                raise ApiError(409, "project_changed", "This limit was edited in another project than the one open now: "
+                                                       "the edit was not made. The limits shown are this project's.")
             kept = (self.settings.get("moreLimits") or {}).get("rules") or []
             try:
                 rules = LM.apply_edit(kept, edit)

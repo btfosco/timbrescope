@@ -254,3 +254,35 @@ def test_nth_counts_the_rows_of_a_name_in_the_order_the_readings_table_gives_the
                 count[k] = a["nth"] + 1
                 seen += 1
     assert seen > 0
+
+
+def test_the_client_sends_no_rule_where_none_is_given_and_removes_only_with_an_explicit_none(served):
+    """(closing G4) the Python client sent rule null for an edit given no rule: a removal. Left out, it is not sent
+    (the program's 400 answers); an explicit None removes."""
+    from app.client import ClientError
+    c, ctl = served
+    r0 = {"meas": "thd", "reading": "Gain", "channel": "LR", "min": None, "max": 1.0, "margin": 0.0}
+    c.edit_limit_rule(r0)
+    with pytest.raises(ClientError) as e:
+        c.edit_limit_rule(index=0, was=r0)
+    assert e.value.status == 400 and c.limits()["rules"] == [r0]
+    c.edit_limit_rule(None, index=0, was=r0)
+    assert c.limits()["rules"] == []
+
+
+def test_over_http_an_edit_made_in_another_project_is_refused(served, tmp_path):
+    """(closing G3) the window compared against the project it last heard of, so an edit could reach a project opened
+    meanwhile. An edit names the project it was made in, and the program refuses it under its lock where another is
+    open; one that names none is served as before."""
+    from app.client import ClientError
+    c, ctl = served
+    first = ctl.project_info()["path"]
+    r0 = {"meas": "thd", "reading": "Gain", "channel": "LR", "min": None, "max": 1.0, "margin": 0.0}
+    c.edit_limit_rule(r0, project=first)
+    c.new_project("Another")
+    with pytest.raises(ClientError) as e:
+        c.edit_limit_rule(dict(r0, max=2.0), project=first)
+    kept = c.limits()["rules"]                         # (as the new project took them over, unchanged by the edit)
+    assert e.value.status == 409 and e.value.code == "project_changed" and all(r["max"] != 2.0 for r in kept)
+    c.edit_limit_rule(dict(r0, reading="THD"))         # (none named: made in the project open, as before)
+    assert c.limits()["rules"][-1]["reading"] == "THD"

@@ -4911,6 +4911,10 @@ Each measurement has one limit of its own (`settings.limits`). A project can hol
   (changed or removed meanwhile), 409 `limit_changed` and nothing changes, so two quick edits never lose the first.
   Only an explicit `rule: null` removes: an edit with `was` and no `rule` member is 400 `bad_limit`, as is a `was`
   whose `under` is not a list. Two exactly equal rules are the same rule: an edit of one of them may be made to either.
+  `project` (optional): the path of the project the edit was made in, as the state names it; where another project is
+  open by the time it arrives, 409 `project_changed` and nothing changes (the window sends it with every edit). An edit
+  that names none is made in the project open. The Python client's `edit_limit_rule` sends `rule` only where it is
+  given (an explicit `None` removes).
   A change of the rules or a curve is written into the project before it is made: one the file can't take is 500
   `not_saved`, nothing changed.
   The answer is `GET /api/v1/limits`'s. The window makes every change to a limit on a reading this way.
