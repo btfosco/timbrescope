@@ -15361,6 +15361,102 @@
    ]
   },
   {
+   "name": "Follow",
+   "kind": "choice",
+   "hint": "",
+   "basis": "the owner, 13 December 2026",
+   "was": [
+    "Show it here"
+   ],
+   "status": "decided",
+   "built": true,
+   "of": [],
+   "value": "Show it here",
+   "labelOnlyWas": [
+    "Show it here"
+   ],
+   "ids": [
+    "n-082"
+   ]
+  },
+  {
+   "name": "Stay",
+   "kind": "choice",
+   "hint": "",
+   "basis": "the owner, 13 December 2026",
+   "was": [
+    "Stay on this page"
+   ],
+   "status": "decided",
+   "built": true,
+   "of": [],
+   "value": "Stay on this page",
+   "labelOnlyWas": [
+    "Stay on this page"
+   ],
+   "ids": [
+    "n-082"
+   ]
+  },
+  {
+   "name": "Dark",
+   "kind": "choice",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [],
+   "of": [],
+   "value": "Dark",
+   "shownInPlace": true
+  },
+  {
+   "name": "Light",
+   "kind": "choice",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [],
+   "of": [],
+   "value": "Light",
+   "shownInPlace": true
+  },
+  {
+   "name": "System setting",
+   "kind": "choice",
+   "hint": "",
+   "basis": "the owner, 13 December 2026",
+   "was": [
+    "As the Mac has them"
+   ],
+   "status": "decided",
+   "built": true,
+   "of": [],
+   "value": "As the Mac has them",
+   "labelOnlyWas": [
+    "As the Mac has them"
+   ],
+   "ids": [
+    "n-082"
+   ]
+  },
+  {
+   "name": "Nov 11, 2026",
+   "kind": "choice",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [],
+   "of": [],
+   "value": "Nov 11, 2026",
+   "shownInPlace": true
+  },
+  {
    "name": "Saved dividers",
    "kind": "setting",
    "hint": "The bench's own dividers, kept for every project.",
@@ -23575,11 +23671,7 @@
   },
   {
    "text": "Burst decay",
-   "reason": "a view taken out of the program in 0.32.0 with the Waterfall (the same picture counted in cycles), and its setting"
-  },
-  {
-   "text": "Burst decay length",
-   "reason": "a view taken out of the program in 0.32.0 with the Waterfall (the same picture counted in cycles), and its setting"
+   "reason": "a view taken out of the program in 0.32.0 with the Waterfall (the same picture counted in cycles); the phrase finds its setting, Burst decay length, too"
   }
  ],
  "qualifiers": [
