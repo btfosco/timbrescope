@@ -350,7 +350,10 @@ window.A11Y = (() => {
       if (!e || !e.isConnected || !n || /^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName)) return;
       const heard = norm(nameOf(n) || txt(e)), box = e.closest('.pc-namebox, .tile-head, th, label, .row-label');
       if (!box || !heard) return;
-      const seen = norm(Array.prototype.filter.call(box.childNodes, () => true).map((c) => (c.nodeType === 3 ? c.nodeValue : c.matches && c.matches('button, .info, .sr') ? '' : c.textContent)).join(''));
+      // (what is drawn of the name: its words less the words kept for a reader alone and its buttons)
+      const copy = box.cloneNode(true);
+      copy.querySelectorAll('button, .info, .sr').forEach((x) => x.parentNode.removeChild(x));
+      const seen = norm(copy.textContent);
       if (seen.length > heard.length && seen.indexOf(heard) === 0 && /^\s*\p{L}/u.test(seen.slice(heard.length))) out.cut.push(regionOf(e) + ': heard “' + heard + '”, shown “' + seen.slice(0, 50) + '”');
     });
     // 9. a dialog shown over the window: the keyboard kept in it (no stop outside it); the focus moved into it
