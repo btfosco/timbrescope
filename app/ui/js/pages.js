@@ -340,7 +340,9 @@
       // a DAC fed codes [design 12.3]: the computer (or the files) plays them, the DAC's outputs go to the analyzer's
       // inputs, the analyzer's outputs stay unconnected and silent; read at the DAC capture rate
       const dev = QA.dacDevice(S), d = S.dac;
-      const from = !QA.isDigital(S) ? 'No digital source chosen (Signal source)' : d.source === 'Test files' ? (d.player === 'I play them' ? 'Test files you play, ' : 'This computer, to its sound output, ') + QA.dacFormat(d) : (dev ? dev.name : 'no audio device chosen') + ', fed ' + QA.dacFormat(d);
+      // (since 0.30.0: test files the program plays itself go to the device chosen, with sole use of it)
+      const itself = d.source === 'Test files' && d.player !== 'I play them' && ((QA.S.server || {}).dac || {}).computerPlays === 'device';
+      const from = !QA.isDigital(S) ? 'No digital source chosen (Signal source)' : d.source === 'Test files' ? (d.player === 'I play them' ? 'Test files you play, ' : itself ? 'This computer, to ' + (dev ? dev.name : 'no playback device chosen') + ' with sole use, ' : 'This computer, to its sound output, ') + QA.dacFormat(d) : (dev ? dev.name : 'no audio device chosen') + ', fed ' + QA.dacFormat(d);
       const dacIns = 'IN L, R ' + (w.in === 'balanced' ? 'balanced' : 'unbalanced') + (+S.path.extL || +S.path.extR ? ' behind ' + sg(Math.min(+S.path.extL || 0, +S.path.extR || 0), 0) + ' dB' : '');
       // (the DAC's outputs named as the DAC's: on a row of their own under the computer's, "its" would read as the computer's;
       // the wait for the input to settle said where it acts on files: those this computer plays, PCM, above nought)
@@ -375,7 +377,7 @@
     const row = (x) => (fmt && x.length > fmt.length && x.slice(-fmt.length) === fmt ? words(x.slice(0, -fmt.length)) + `<span class="nw">${words(fmt)}</span>` : words(x));
     // the names in it (a device's, a file's, a project's or anything typed) held apart first, so that a row is split only
     // at the program's own joins and a capital given only to the program's own words: "iFi: miniDSP" stays whole, as typed
-    const dev = QA.dacRun(page, S) && QA.isDigital(S) && S.dac.source !== 'Test files' && QA.dacDevice(S) ? QA.dacDevice(S).name : '';
+    const dev = QA.dacRun(page, S) && QA.isDigital(S) && (S.dac.source !== 'Test files' || ((QA.S.server || {}).dac || {}).computerPlays === 'device') && QA.dacDevice(S) ? QA.dacDevice(S).name : '';
     const file = page === 'gen' && S.gen && S.gen.signal === 'File' && S.gen.file ? String(S.gen.file).split('/').pop() : '';
     const names = [dev, file].concat(QA.fig.userWords()).filter((k, j, a) => k && a.indexOf(k) === j).sort((a, b) => b.length - a.length);
     // (each name held as a character of the private-use area, between two NULs: nothing a name holds can match it)

@@ -659,17 +659,29 @@
         : QA.needsTone && !QA.needsTone(pg) ? ['Nothing is played: this page listens to what the device puts out.', ''] : ['The analyzer’s own outputs play the signal.', ''];
     const rows = [pg === 'tvf' && !cr ? sweepSource(h) : R.seg('dac', 'source', 'Signal source', [{ v: 'Analyzer outputs', label: QA.termChoice('dac', 'source', 'Analyzer outputs'), tip: 'The analyzer’s outputs play the signal' },
       { v: 'Audio device', label: 'Audio device', tip: 'This computer plays codes to a DAC' }, { v: 'Test files', label: QA.termChoice('dac', 'source', 'Test files'), tip: 'Files played to the DAC' }], 'dac_source', h[0], h[1])];
+    // (since 0.30.0) the program plays test files itself to a device of this computer's, with sole use of it, where it
+    // has the computer's audio devices (state.dac.computerPlays "device"); macOS's own player elsewhere
+    const itself = d.source === 'Test files' && !byMe && st.computerPlays === 'device';
     if (d.source === 'Test files') {
       rows.push(R.seg('dac', 'player', 'Playback mode', choicesOf('dac', 'player'), 'dac_player',
-        byMe ? 'You play each file when asked, on any player.' : (d.format === 'DSD' ? 'This computer plays PCM only: for DSD choose Manual.' : 'This computer plays each file through its sound output when its turn comes; you do nothing.'),
+        byMe ? 'You play each file when asked, on any player.' : (d.format === 'DSD' ? 'This computer plays PCM only: for DSD choose Manual.'
+          : itself ? 'This computer plays each file itself to the playback device below, with sole use of it; you do nothing.'
+            : 'This computer plays each file through its sound output when its turn comes; you do nothing.'),
         !byMe && d.format === 'DSD' ? 'warn' : ''));
     }
-    if (d.source === 'Audio device') {
+    if (d.source === 'Audio device' || itself) {
       const list = st.devices || [], dev = list.find((x) => x.id === d.device) || null;
+      // a device another program holds, or is playing through, is said in its name: opening it is refused
+      const busy = (x) => (x.heldElsewhere ? ' (held by another program)' : x.inUse ? ' (in use by another program)' : '');
       if (list.length) {
         const opts = (dev ? [] : [{ v: d.device || '', label: d.device ? d.device + ' (not attached)' : 'Choose one…' }])
-          .concat(list.map((x) => ({ v: x.id, label: x.name + (x.transportAllowed === false ? ' (' + x.transport + ': not offered)' : '') })));
-        rows.push(R.sel('dac', 'device', 'Playback device', opts, 'dac_device', dev ? dev.about || dev.name : 'Choose the DAC this computer plays to.', dev ? '' : 'warn'));
+          .concat(list.map((x) => ({ v: x.id, label: x.name + (x.transportAllowed === false ? ' (' + x.transport + ': not offered)' : busy(x)) })));
+        const said = !dev ? 'Choose the device that feeds the DAC.'
+          : dev.heldElsewhere ? 'Another program holds sole use of ' + dev.name + ': quit it, or have it let go, before a run.'
+            : dev.inUse ? 'Another program is playing through ' + dev.name + ': stop its sound before a run.'
+              : (dev.default ? 'This computer’s default output: its other sound is silent while a run plays. ' : '')
+                + (st.computerPlays === 'device' ? 'Not yet confirmed exact on a real DAC at the bench.' : dev.about || dev.name);
+        rows.push(R.sel('dac', 'device', 'Playback device', opts, 'dac_device', said, !dev || dev.heldElsewhere || dev.inUse ? 'warn' : ''));
       } else rows.push(R.txt('Playback device', st.words || 'No audio device is listed.', 'var(--text-2)', 'dac_device'));
     }
     return rows;
