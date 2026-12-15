@@ -2704,7 +2704,8 @@
     const res = r ? r.results : null;
     const played = playedOf(res);
     const legend = [];
-    const rel = page === 'fr' && frRef(res, S);     // (the run's own reference; one that read nothing: no L over R)
+    // (the run's own reference; one that read nothing: no L over R; the Spectrogram draws one raw input: the inputs' switches)
+    const rel = page === 'fr' && S.view !== 'Spectrogram' && frRef(res, S);
     if (rel) legend.push(`<span class="legend on"><span class="swatch" style="border-color: var(--trace-l)"></span>IN L over IN R</span>`);
     else (page === 'imp' ? ['L'] : ['L', 'R']).forEach((c) => {            // (Impedance: the part on the jig, never a channel)
       const on = chOn(c);

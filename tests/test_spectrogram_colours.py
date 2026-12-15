@@ -567,3 +567,13 @@ def test_the_words_give_a_typed_top_as_typed_and_the_range_hint_is_true_when_the
     hint = re.search(r'data-set="thd\.sgRange".*?<div class="hint[^"]*"[^>]*>(.*?)</div>', r["panel"], re.S)
     words = re.sub(r"<[^>]+>", "", hint.group(1)) if hint else ""
     assert words and "150 dB below the top" not in words and len(words.split()) <= 12 and "−200 dBV" in words, words
+
+
+def test_a_sweep_s_spectrogram_with_the_right_input_as_reference_has_the_inputs_legend_and_switches(app):
+    fr = {"runId": "r0002", "results": {"meas": "fr", "method": "Chirp", "reference": "Right input", "channelsPlayed": "LR",
+                                        "graph": {"spectrogram": _sg(), "rel": {"f": [100.0, 1000.0], "gain": [0.0, 0.0], "phase": [0.0, 0.0]}}, "channels": {}}}
+    head = _js(app, CANVAS + "QA.S.results.fr = " + json.dumps(fr) + "; QA.S.server.view.page = 'fr'; QA.S.server.settings.fr.view = 'Spectrogram';"
+               " QA.S.server.settings.fr.ref = 'Right input'; QA.report = function (where, e) { throw e; }; QA.graph.render('fr');"
+               " return [document.getElementById('graphHead').innerHTML, QA.graph.model().hint];")
+    assert "IN L over IN R" not in head[0] and 'data-act="toggle-ch" data-ch="L"' in head[0] and 'data-act="toggle-ch" data-ch="R"' in head[0]
+    assert "left channel" in head[1]                                    # the words say which input is drawn
