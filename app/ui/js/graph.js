@@ -44,6 +44,10 @@
     return linAxis(Math.floor((mid - span / 2) / step + 1e-9) * step, Math.ceil((mid + span / 2) / step - 1e-9) * step, step, opts.fmt);
   };
   const logAxis = (lo, hi, fmt) => {
+    // (a low end at or under zero, or not a number, has no log: a decade under the top stands in, so the ticks below
+    // always end; a top not above it, a decade over it)
+    if (!(hi > 0) || !isFinite(hi)) hi = 1;
+    if (!(lo > 0) || !isFinite(lo) || lo >= hi) lo = Math.min(lo > 0 && isFinite(lo) ? lo : hi / 10, hi / 10);
     const L0 = Math.log(lo), L1 = Math.log(hi), ticks = [];
     for (let d = Math.pow(10, Math.floor(Math.log10(lo))); d <= hi * 1.001; d *= 10) {
       for (let k = 1; k <= 9; k++) {
@@ -1631,7 +1635,10 @@
   QA.markerAt = (page) => { QA.S.ui.mkAt = QA.present && QA.present.of(page) ? QA.present.key(page) : ''; };
   QA.markerOpen = mkOpen;
   // Pins: readings left on the graph, per page and view (the x they were put at); at most four.
-  const pinKey = (page) => page + ':' + QA.viewLabel(page) + (QA.present && QA.present.of(page) ? '|' + QA.present.key(page) : '');
+  // (a spectrogram drawn time across pins times, not frequencies: its pins kept apart, those made frequency across, as
+  // earlier versions drew it, under the key they always had)
+  const pinKey = (page) => page + ':' + QA.viewLabel(page) + (QA.present && QA.present.of(page) ? '|' + QA.present.key(page) : '')
+    + (QA.viewLabel(page) === 'Spectrogram' && sgAcross((QA.settings() || {})[page]) ? '|time' : '');
   QA.pins = {
     list: (page) => ((QA.S.ui.pins || {})[pinKey(page)] || []),
     toggle(page, x, near) {
@@ -1664,9 +1671,17 @@
   // Zoom: each page and view keeps a stack of boxes, the last on show; Back pops one, Reset empties it.
   const zoomSuffix = (page) => (QA.present && QA.present.of(page) ? '|' + QA.present.key(page) : '');
   const zoomKey = (page, M) => page + ':' + (M ? M.kind + ':' + M.title : '') + zoomSuffix(page);
+  // A spectrogram's zoom boxes and notes are kept as frequency and time (x the frequency, y the time, as earlier
+  // versions drew it, so theirs read as they were made): drawn time across, each is turned round as it is drawn and as
+  // it is made, and stays on the same frequencies and times either way round
+  const sgTurned = (M) => !!(M && M.kind === 'spectrogram' && M.sgAcross);
+  const turnBox = (b) => ({ x0: b.y0 === undefined ? null : b.y0, x1: b.y1 === undefined ? null : b.y1, y0: b.x0 === undefined ? null : b.x0, y1: b.x1 === undefined ? null : b.x1 });
+  const turnNote = (a) => Object.assign({}, a, { x: a.y, y: a.x }, a.x2 !== undefined ? { x2: a.y2, y2: a.x2 } : {});
+  QA.noteAxes = (M, a) => (sgTurned(M) ? turnNote(a) : a);           // a note as kept, in the axes drawn
+  QA.noteKept = (M, a) => (sgTurned(M) ? turnNote(a) : a);           // a note in the axes drawn, as it is kept
   QA.zoom = {
     stack: (page, M) => (QA.S.ui.zoom || (QA.S.ui.zoom = {}))[zoomKey(page, M)] || [],
-    push(page, M, box) { const z = QA.S.ui.zoom || (QA.S.ui.zoom = {}), k = zoomKey(page, M); (z[k] = z[k] || []).push(box); QA.S.ui.zoomRev = (QA.S.ui.zoomRev || 0) + 1; },
+    push(page, M, box) { const z = QA.S.ui.zoom || (QA.S.ui.zoom = {}), k = zoomKey(page, M); (z[k] = z[k] || []).push(sgTurned(M) ? turnBox(box) : box); QA.S.ui.zoomRev = (QA.S.ui.zoomRev || 0) + 1; },
     back(page, M) { const s = QA.zoom.stack(page, M); s.pop(); QA.S.ui.zoomRev = (QA.S.ui.zoomRev || 0) + 1; },
     reset(page, M) { if (QA.S.ui.zoom) delete QA.S.ui.zoom[zoomKey(page, M)]; QA.S.ui.zoomRev = (QA.S.ui.zoomRev || 0) + 1; },
   };
@@ -1700,12 +1715,14 @@
 
   function zoomed(page, M) {
     if (!M) return M;
-    const st = QA.zoom.stack(page, M), z = st[st.length - 1];
+    const st = QA.zoom.stack(page, M), z0 = st[st.length - 1];
     M.zoomDepth = st.length;
-    if (!z) return M;
+    if (!z0) return M;
+    const z = sgTurned(M) ? turnBox(z0) : z0;            // (a spectrogram's box is kept as frequency and time)
     const axis = (a, lo, hi) => (a.log ? logAxis(lo, hi, a.fmt) : a.pct ? pctAxis(lo, hi) : linAxis(lo, hi, niceStep(hi - lo, 7), a.fmt));
-    M.x = axis(M.x, z.x0, z.x1);
-    if (z.y0 !== null && z.y0 !== undefined) {
+    const fits = (a, lo, hi) => lo !== null && lo !== undefined && hi !== null && hi !== undefined && isFinite(lo) && isFinite(hi) && hi > lo && (!a.log || lo > 0);
+    if (fits(M.x, z.x0, z.x1)) M.x = axis(M.x, z.x0, z.x1);
+    if (fits(M.y, z.y0, z.y1)) {
       M.y = axis(M.y, z.y0, z.y1);
       if (M.y2) M.y2 = secondAxis(M.y2.from(z.y0), M.y2.from(z.y1), M.y2.from, M.y2.to, M.y2.unit, M.y2.fmt);
     }
@@ -2596,9 +2613,10 @@
     const notes = !live && r && r.annotations ? r.annotations : [];
     let num = 0;
     const mv = QA.S.ui.noteDrag;                           // a note being dragged: drawn where the pointer has it
-    notes.forEach((a0, n) => {
-      if (!QA.noteHere(page, a0)) return;
+    notes.forEach((a1, n) => {
+      if (!QA.noteHere(page, a1)) return;
       num += 1;
+      const a0 = QA.noteAxes(M, a1);                    // (a spectrogram's note is kept as frequency and time)
       const a = mv && mv.n === n && mv.page === page && mv.to ? Object.assign({}, a0, { x: a0.x + mv.to.dx, y: a0.y + mv.to.dy }, a0.x2 !== undefined ? { x2: a0.x2 + mv.to.dx, y2: a0.y2 + mv.to.dy } : {}) : a0;
       const boxed = a.x2 !== undefined && a.y2 !== undefined;
       if (boxed) {

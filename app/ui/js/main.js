@@ -1895,7 +1895,7 @@
       if (!M || !M.x) return false;
       if (name === 'zoom') {
         const a = args || {}, x0 = +a.x0, x1 = +a.x1, tall = a.y0 !== undefined && a.y0 !== null && a.y1 !== undefined && a.y1 !== null;
-        if (!(isFinite(x0) && isFinite(x1) && x0 < x1) || (M.x.log && x0 <= 0) || (tall && !(+a.y0 < +a.y1))) return false;
+        if (!(isFinite(x0) && isFinite(x1) && x0 < x1) || (M.x.log && x0 <= 0) || (tall && !(+a.y0 < +a.y1)) || (tall && M.y.log && !(+a.y0 > 0))) return false;
         QA.zoom.push(pg, M, { x0, x1, y0: tall ? +a.y0 : null, y1: tall ? +a.y1 : null });
       } else if (!QA.zoom.stack(pg, M).length) return false;
       else if (name === 'zoom-back') QA.zoom.back(pg, M);
@@ -2457,10 +2457,13 @@
   QA.on('axes-apply', () => {
     const ax = QA.S.ui.axes, M = QA.graph.model();
     if (!ax || !M || !M.x) return;
-    const read = (k) => { const el = document.querySelector('[data-axes="' + k + '"]'), txt = el ? el.value.trim() : ''; ax[k] = txt; return txt === '' ? null : QA.parseTyped(txt, k[0] === 'x' ? (M.xUnit === 'Hz' || M.xUnit === 's' ? M.xUnit : '') : ''); };
+    // (each axis's figures read in its own unit, "1k" or "20k" on whichever holds hertz; a log axis starts above zero)
+    const unitOf = (u) => (u === 'Hz' || u === 's' ? u : '');
+    const read = (k) => { const el = document.querySelector('[data-axes="' + k + '"]'), txt = el ? el.value.trim() : ''; ax[k] = txt; return txt === '' ? null : QA.parseTyped(txt, unitOf(k[0] === 'x' ? M.xUnit : M.yUnit)); };
     const x0 = read('x0'), x1 = read('x1'), y0 = read('y0'), y1 = read('y1'), tall = y0 !== null || y1 !== null;
     const bad = !(isFinite(x0) && isFinite(x1)) || x0 === null || x1 === null ? 'Across needs two numbers.' : !(x0 < x1) ? 'Across: from is below to.' : M.x.log && x0 <= 0 ? 'A log axis starts above zero.'
-      : tall && !(isFinite(y0) && isFinite(y1) && y0 !== null && y1 !== null && y0 < y1) ? 'Up needs two numbers, from below to; or leave both empty.' : '';
+      : tall && !(isFinite(y0) && isFinite(y1) && y0 !== null && y1 !== null && y0 < y1) ? 'Up needs two numbers, from below to; or leave both empty.'
+        : tall && M.y.log && y0 <= 0 ? 'A log axis starts above zero.' : '';
     if (bad) { ax.err = bad; QA.render(); return; }
     QA.zoom.push(ax.page, M, { x0, x1, y0: tall ? y0 : null, y1: tall ? y1 : null });
     QA.S.ui.axes = { page: ax.page };
@@ -2622,7 +2625,8 @@
     QA.S.ui.noteDrag = null;
     const r = QA.S.results[d.page];
     if (!d.moved || !d.to || !r || !r.annotations || !r.annotations[d.n]) { QA.render(); return; }
-    const list = r.annotations.map((a, i) => (i !== d.n ? a : Object.assign({}, a, { x: a.x + d.to.dx, y: a.y + d.to.dy }, a.x2 !== undefined ? { x2: a.x2 + d.to.dx, y2: a.y2 + d.to.dy } : {})));
+    // (moved in the axes drawn, and kept as it was: a spectrogram's as frequency and time)
+    const M = QA.graph.model(), list = r.annotations.map((a0, i) => { if (i !== d.n) return a0; const a = QA.noteAxes(M, a0); return QA.noteKept(M, Object.assign({}, a, { x: a.x + d.to.dx, y: a.y + d.to.dy }, a.x2 !== undefined ? { x2: a.x2 + d.to.dx, y2: a.y2 + d.to.dy } : {})); });
     saveNotes(d.page, list);
   });
   QA.on('annot-toggle', () => { QA.S.ui.annot = !QA.S.ui.annot; QA.S.ui.annotDraft = null; QA.render(); });
@@ -2633,7 +2637,7 @@
     if (e.key === 'Enter') {
       const text = e.target.value.trim(), r = QA.S.results[d.page];
       QA.S.ui.annotDraft = null;
-      if (text && r) saveNotes(d.page, (r.annotations || []).concat([Object.assign({ view: QA.noteView(d.page), x: d.x, y: d.y, text }, d.x2 !== undefined ? { x2: d.x2, y2: d.y2 } : {})]));
+      if (text && r) saveNotes(d.page, (r.annotations || []).concat([QA.noteKept(QA.graph.model(), Object.assign({ view: QA.noteView(d.page), x: d.x, y: d.y, text }, d.x2 !== undefined ? { x2: d.x2, y2: d.y2 } : {}))]));
       else QA.render();
       return true;
     }

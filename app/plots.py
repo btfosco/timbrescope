@@ -1243,7 +1243,8 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         for ln in ax.get_lines():
             if str(ln.get_color()).upper() == t["R"].upper() and ln.get_linestyle() == "-":
                 ln.set_linestyle((0, (4, 2)))
-    _annotate(ax, t, m, view, annotations)
+    # (a spectrogram's notes are kept as frequency and time, x the frequency: drawn time across, each turned round)
+    _annotate(ax, t, m, view, annotations, turned=view == "spectrogram" and (settings.get(m) or {}).get("sgAxes", "Time across") != "Frequency across")
     if ax.get_legend_handles_labels()[0]:              # a view with nothing to show says so instead of a legend
         row = m == "imd" and view == "mtdist"
         leg = ax.legend(loc="lower center" if row else "upper right" if m in ("thd", "noise") or legend_top else "best", fontsize=8, frameon=False,
@@ -1307,7 +1308,7 @@ def older_places(m: str, results, place: str) -> set:
     return out
 
 
-def _annotate(ax, t, m: str, view: str, annotations: Optional[list], places: Optional[set] = None) -> None:
+def _annotate(ax, t, m: str, view: str, annotations: Optional[list], places: Optional[set] = None, turned: bool = False) -> None:
     """The run's annotations made on this view, numbered as the window numbers them: by view, in order. places: the
     places a note of this graph is kept under (note_place's, and a spectrum's plain label before it), else the view's
     label."""
@@ -1316,6 +1317,8 @@ def _annotate(ax, t, m: str, view: str, annotations: Optional[list], places: Opt
     for a in annotations or []:
         if a.get("view", "") not in label:
             continue
+        if turned:
+            a = dict(a, x=a.get("y"), y=a.get("x"), **({"x2": a.get("y2"), "y2": a.get("x2")} if a.get("x2") is not None else {}))
         k += 1                                         # numbered as the window numbers them: by view, in order
         if a.get("x2") is not None and a.get("y2") is not None:
             from matplotlib.patches import Rectangle
@@ -2023,7 +2026,7 @@ def picture(m: str, results: dict, settings: dict, view: Optional[str] = None, w
             z = {k: zoom.get(k) for k in ("x0", "x1", "y0", "y1")}
             if z["x0"] is not None and z["x1"] is not None and z["x1"] > z["x0"] and (ax.get_xscale() != "log" or z["x0"] > 0):
                 ax.set_xlim(float(z["x0"]), float(z["x1"]))
-            if z["y0"] is not None and z["y1"] is not None and z["y1"] > z["y0"]:
+            if z["y0"] is not None and z["y1"] is not None and z["y1"] > z["y0"] and (ax.get_yscale() != "log" or z["y0"] > 0):
                 ax.set_ylim(float(z["y0"]), float(z["y1"]))
         if stimulus is not None and overlays and not stimulus.get("sweepLevel"):   # one tone of a DAC run: no other run's lines
             done = [(ov[0], False, "not drawn on one tone of a DAC run") for ov in overlays]

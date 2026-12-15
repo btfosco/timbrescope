@@ -408,3 +408,60 @@ def test_the_window_draws_the_channel_shown_greys_it_in_monochrome_and_says_what
     gap = _js(app, CANVAS + "QA.S.results.fr = " + json.dumps(fr) + "; QA.S.server.view.page = 'fr'; QA.S.server.settings.fr.view = 'Spectrogram';"
               " QA.report = function (where, e) { throw e; }; QA.graph.render('fr'); return QA.graph.model().chip;")
     assert "frames of 42.7 ms, every 68.6 ms: 25.9 ms between frames not shown; a larger Spectrogram FFT size closes it" in gap
+
+
+# -- zooms, notes and the Axes fields on a spectrogram -------------------------------------------------------------------
+def _sg_page(sg, settings, ui_js=""):
+    res = {"runId": "r0001", "results": {"meas": "thd", "graph": {"spectrogram": sg}, "channels": {}},
+           "annotations": [{"view": "Spectrogram", "x": 1000.0, "y": 0.2, "text": "kept by 0.31.0"}]}
+    return (CANVAS + "QA.S.results.thd = " + json.dumps(res) + "; QA.S.server.view.page = 'thd'; QA.S.server.settings.thd.view = 'Spectrogram';"
+            " Object.assign(QA.S.server.settings.thd, " + json.dumps(settings) + "); QA.report = function (where, e) { throw e; }; " + ui_js)
+
+
+def test_the_axes_fields_on_a_log_axis_up_the_side_refuse_zero_and_never_hang_the_window(app):
+    body = _sg_page(_sg(), {"sgAxes": "Time across"},
+                    "QA.graph.render('thd'); QA.S.ui.axes = { page: 'thd' };"
+                    " var vals = { x0: '0', x1: '0.3', y0: '0', y1: '1k' };"
+                    " document.querySelector = function (q) { var m = /data-axes=\"(\\w+)\"/.exec(q); return m ? { value: vals[m[1]] } : null; };"
+                    " QA.actions['axes-apply'](); var said = QA.S.ui.axes.err;"
+                    " vals.y0 = '100'; QA.actions['axes-apply'](); QA.graph.render('thd'); var M = QA.graph.model();"
+                    " var api = QA.command('zoom', { x0: 0, x1: 0.3, y0: 0, y1: 1000 });"
+                    " var ax = QA.graph.axes.logAxis(0, 1000);"
+                    " return { said: said, y: [M.y.lo, M.y.hi, M.y.log], x: [M.x.lo, M.x.hi], api: api, ticks: ax.ticks.length };")
+    r = _js(app, body)
+    assert r["said"] == "A log axis starts above zero."                 # Up's "0" on the frequency axis: refused, no hang
+    assert r["y"] == [100, 1000, True] and r["x"] == [0, 0.3]          # "1k" read as hertz on the axis up the side
+    assert r["api"] is False and r["ticks"] > 0                         # the API's zoom refuses it too; logAxis(0, …) ends
+
+
+def test_a_zoom_and_a_note_stay_on_the_same_frequency_and_time_whichever_way_round(app):
+    zoom = ("QA.graph.render('thd'); var M = QA.graph.model(); QA.zoom.push('thd', M, { x0: 0.1, x1: 0.3, y0: 200, y1: 2000 });"
+            " QA.graph.render('thd'); var Z = QA.graph.model(), z1 = { x: [Z.x.lo, Z.x.hi, Z.xUnit], y: [Z.y.lo, Z.y.hi, Z.yUnit] };"
+            " QA.S.server.settings.thd.sgAxes = 'Frequency across'; QA.graph.invalidate(); QA.graph.render('thd'); var F = QA.graph.model();"
+            " var note = function () { var h = document.getElementById('plotOverlay').innerHTML, m = /class=\"annot\" data-x=\"([\\d.]+)\" style=\"left: [\\d.]+px; top: ([\\d.]+)px/.exec(h); return m ? [+m[1], +m[2]] : null; };"
+            " return { z1: z1, z2: { x: [F.x.lo, F.x.hi, F.xUnit], y: [F.y.lo, F.y.hi, F.yUnit] } };")
+    r = _js(app, _sg_page(_sg(), {"sgAxes": "Time across"}, zoom))
+    assert r["z1"] == {"x": [0.1, 0.3, "s"], "y": [200, 2000, "Hz"]}
+    assert r["z2"] == {"x": [200, 2000, "Hz"], "y": [0.1, 0.3, "s"]}      # the same frequencies and times, turned round
+    # a note kept by 0.31.0 (frequency across: x 1000 Hz, y 0.2 s) lands at 1000 Hz and 0.2 s either way round
+    place = ("QA.graph.render('thd'); var M = QA.graph.model(), P = M.pad, w = 900 - P.l - P.r, h = 380 - P.t - P.b;"
+             " var hm = document.getElementById('plotOverlay').innerHTML, m = /class=\"annot\" data-x=\"([\\d.]+)\" style=\"left: [\\d.]+px; top: ([\\d.]+)px/.exec(hm);"
+             " var fx = M.xUnit === 'Hz' ? 1000 : 0.2, fy = M.yUnit === 'Hz' ? 1000 : 0.2;"
+             " return { got: m ? [+m[1], +m[2]] : null, want: [P.l + M.x.map(fx) * w, P.t + (M.y.log ? 1 - M.y.map(fy) : (M.y.hi - fy) / (M.y.hi - M.y.lo)) * h] };")
+    for axes in ("Time across", "Frequency across"):
+        n = _js(app, _sg_page(_sg(), {"sgAxes": axes}, place))
+        assert n["got"] is not None and abs(n["got"][0] - n["want"][0]) < 0.6 and abs(n["got"][1] - n["want"][1]) < 0.6, (axes, n)
+
+
+def test_the_report_draws_a_spectrogram_s_note_at_its_frequency_and_time(tmp_path):
+    notes = [{"view": "Spectrogram", "x": 1000.0, "y": 0.2, "text": "kept by 0.31.0"}]
+    for axes, want in (("Time across", (0.2, 1000.0)), ("Frequency across", (1000.0, 0.2))):
+        s = ST.defaults()
+        s["thd"]["sgAxes"] = axes
+        fig = plots.picture("thd", {"graph": {"spectrogram": _sg()}, "channels": {}}, s, view="spectrogram", annotations=notes)
+        try:
+            got = [a.xy for a in fig.axes[0].texts if "kept by 0.31.0" in a.get_text()]
+            assert got and tuple(map(float, got[0])) == want, (axes, got)
+        finally:
+            import matplotlib.pyplot as plt
+            plt.close(fig)
