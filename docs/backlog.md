@@ -277,18 +277,25 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
-  - Left from 0.28.0 (the screen-reader pass), for the owner to try in the app's own window with its screen reader:
+  - Left from 0.28.0 (the screen-reader pass), for the owner to try in the app's own window with VoiceOver:
     - [ ] how each name, description and announcement is actually spoken, and that nothing is said twice
-    - [ ] that the app's web view keeps what Chrome keeps: the headings drawn as they look (display: contents), the
-          channel chips said Left and Right, the arrows in a group of choices and the views, a dialog's keyboard
+    - [ ] that the app's web view keeps what Chrome keeps: the panels', cards' and graph's headings read as headings
+          (boxes of their own now), the channel chips said Left and Right, the arrows in a group of choices and the
+          views, a dialog's keyboard and the window behind it out of reach
     - [ ] the announcements' timing: a run's end said once its page shows it; a waiting step's words; the toast's
     - [ ] an (i) opened from the keyboard reads its words in the Guide and Esc comes back; a table's rows and columns
           read by their headers
-    - [ ] with the Mac's screen reader and its quick navigation on, whether the arrows still reach the choices and the
-          views' tabs; how a canvas graph's name and description are spoken; whether a focused field's changed
-          description is spoken again
+    - [ ] with VoiceOver's Quick Nav on, whether the arrows still reach the choices and the views' tabs; how a canvas
+          graph's name and description are spoken; whether a focused field's changed description is spoken again
     - [ ] the settings column moved at the width where the layout switches (940 points) closes a select whose list is
           open
+    - [ ] a test sequence's results (its card on the Test sequences page) are not a table to a screen reader
+    - [ ] the arrows do not cross "More" between the two rows of views (the one page that has it)
+    - [ ] a pulldown changed by the arrows with its list closed, under a slow reply: whether the value jumps back, and
+          whether an open list survives a redraw in the app's web view (the owner's to try)
+    - [ ] a preset's "this replaces …" hint cannot appear while its Name is being typed (as before)
+    - [ ] a name typed with two spaces is trimmed by the window and collapsed by the program, so it can overwrite
+          another of that name (as before)
   - Left from 0.27.0 (the analysis and limits changes of 11 December):
     - [ ] a CCIF run made before the tone reference (`imd.ccifRef`) was kept reads 3.01 dB lower when analysed again,
           and a DIN run of that time summed orders to five where today's sums to three: not reproduced (found by the
