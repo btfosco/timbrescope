@@ -179,7 +179,9 @@ custom = lambda g: g["band"] == "Custom"          # noqa: E731
 # (graph.js SG_COLOURS) and the report (plots.SG_COLOURS) each hold the colour stops and the span's rule once.
 SG_COLOURS = ("Rainbow", "Violet to yellow")
 SG_RANGES = (60, 90, 120, 150, 180, 200)
-SG_TOP_MIN, SG_TOP_MAX = -200.0, 55.0          # what a spectrogram's cells can hold (engine.SPEC_OFFSET: whole dB, one byte)
+SG_CELL_MIN, SG_CELL_MAX = -200.0, 55.0        # what a spectrogram's cells can hold (engine.SPEC_OFFSET: whole dB, one byte)
+SG_TOP_MIN = -180.0                            # the lowest top of scale: 20 dB of cells under it at the least
+SG_MIN_BINS = 2                                # a column under this many FFT bins is not resolved (engine.BAND_MIN_BINS)
 
 
 def spectrogram_fields() -> Dict[str, Field]:
@@ -187,7 +189,7 @@ def spectrogram_fields() -> Dict[str, Field]:
     return {"sgColours": E("view", "Rainbow", "Spectrogram colour map", SG_COLOURS, "sg_colours"),
             "sgRange": E("view", 150, "Spectrogram range", SG_RANGES, "sg_range", "dB"),
             "sgTop": E("view", "Peak", "Spectrogram top of scale", ("Peak", "Typed"), "sg_range"),
-            "sgTopLevel": N("view", 0.0, "Spectrogram typed top of scale", SG_TOP_MIN, SG_TOP_MAX, "dBV", "sg_range", relevant=typed),
+            "sgTopLevel": N("view", 0.0, "Spectrogram typed top of scale", SG_TOP_MIN, SG_CELL_MAX, "dBV", "sg_range", relevant=typed),
             "sgAxes": E("view", "Time across", "Spectrogram orientation", ("Time across", "Frequency across"), "sg_axes")}
 
 

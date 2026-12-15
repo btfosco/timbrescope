@@ -19,11 +19,20 @@ from app import settings as ST  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 
 # (fraction of the span, colour map): the bottom, the top, below and above the span, between two stops
-T_CASES = [(t, name) for name in ST.SG_COLOURS for t in (0.0, 1.0, -0.5, 1.7, 0.5, 0.3125, 0.9, float("nan"))]
+T_CASES = [(t, name) for name in ST.SG_COLOURS + ("grey",) for t in (0.0, 1.0, -0.5, 1.7, 0.5, 0.3125, 0.9, float("nan"))]
 # (the loudest cell, the page's settings) -> the span
 SPAN_CASES = [(-3.0, {"sgRange": 90, "sgTop": "Peak"}), (-3.0, {"sgRange": 150, "sgTop": "Peak"}), (12.4, {"sgRange": 200, "sgTop": "Peak"}),
               (-3.0, {"sgRange": 60, "sgTop": "Typed", "sgTopLevel": -20.0}), (-41.0, {"sgRange": 120, "sgTop": "Typed", "sgTopLevel": 5.5}),
-              (-120.0, {"sgRange": 180, "sgTop": "Peak"})]
+              (-120.0, {"sgRange": 180, "sgTop": "Peak"}),
+              # never under the cells' floor (one byte: -200 dBV): a quiet run at the default range, a low typed top
+              (-120.0, {"sgRange": 150, "sgTop": "Peak"}), (-3.0, {"sgRange": 200, "sgTop": "Typed", "sgTopLevel": -50.0}),
+              # a typed top that is empty or not a number reads as Peak; a range not a positive number as the default
+              (-3.0, {"sgRange": 90, "sgTop": "Typed", "sgTopLevel": ""}), (-3.0, {"sgRange": 90, "sgTop": "Typed", "sgTopLevel": "abc"}),
+              (-3.0, {"sgRange": 90, "sgTop": "Typed", "sgTopLevel": None}), (-3.0, {"sgRange": 0}), (-3.0, {"sgRange": "x"}),
+              (-3.0, {"sgRange": -40}), (-3.0, {"sgRange": None}),
+              # a top held within the typed top's limits: a peak above the cells' top, a typed top too low or too high
+              (60.0, {"sgRange": 90}), (-3.0, {"sgRange": 90, "sgTop": "Typed", "sgTopLevel": -190.0}),
+              (-3.0, {"sgRange": 90, "sgTop": "Typed", "sgTopLevel": 100.0}), (None, {"sgRange": 90})]
 
 
 def test_the_colour_of_a_cell_at_the_bottom_the_top_and_beyond_the_span_is_an_end_colour_never_blank():
@@ -44,13 +53,94 @@ def test_the_span_is_the_peak_rounded_up_or_the_level_typed_and_the_range_below_
     assert plots.sg_span(-3.0, {"sgRange": 60, "sgTop": "Typed", "sgTopLevel": -20.0}) == (-80.0, -20.0)
     assert plots.sg_span(-3.0, {}) == (-150.0, 0.0)                                       # the defaults
     assert ST.SCHEMA["thd"]["sgRange"].default == 150 and 90 in ST.SG_RANGES and max(ST.SG_RANGES) >= 150
+    # the bar never promises what a byte can't hold: its bottom is never under -200 dBV
+    assert plots.sg_span(-120.0, {"sgRange": 150}) == (-200.0, -120.0)
+    assert plots.sg_span(-3.0, {"sgRange": 200, "sgTop": "Typed", "sgTopLevel": -50.0}) == (-200.0, -50.0)
+    assert plots.sg_span(-3.0, {"sgRange": 90, "sgTop": "Typed", "sgTopLevel": ""}) == (-90.0, 0.0)          # empty: Peak
+    assert plots.sg_span(-3.0, {"sgRange": 0}) == (-150.0, 0.0) and plots.sg_span(60.0, {"sgRange": 90}) == (-35.0, 55.0)
+    f = ST.SCHEMA["thd"]["sgTopLevel"]
+    assert (f.lo, f.hi) == (-180.0, 55.0)                                                # a span of 20 dB at the least
 
 
-def _sg(rows=40, cols=64, lo=-150, hi=-3):
+def _b64(g):
+    return base64.b64encode(np.clip(np.round(g) + 200, 0, 255).astype(np.uint8).tobytes()).decode()
+
+
+def _sg(rows=40, cols=64, lo=-150, hi=-3, low_loud=None, **kw):
+    """A spectrogram as a run keeps it; low_loud: its lowest two columns that loud (the leakage of an unresolved band),
+    and R 20 dB under L."""
     g = np.linspace(lo, hi, rows * cols).reshape(rows, cols)
-    b = base64.b64encode(np.clip(np.round(g) + 200, 0, 255).astype(np.uint8).tobytes()).decode()
-    return {"rows": rows, "cols": cols, "fmin": 10.0, "fmax": 24000.0, "dt": 0.01, "offset": 200, "frame": 2048, "frameMs": 42.667,
-            "hopMs": 10.0, "blocks": 1, "merge": 1, "L": b, "R": b}
+    if low_loud is not None:
+        g[:, :2] = low_loud
+    out = {"rows": rows, "cols": cols, "fmin": 10.0, "fmax": 24000.0, "dt": 0.01, "offset": 200, "frame": 2048, "frameMs": 42.667,
+           "hopMs": 10.0, "blocks": 1, "merge": 1, "L": _b64(g), "R": _b64(g - 20)}
+    out.update(kw)
+    return out
+
+
+# (a kept spectrogram, the page's settings, the channels shown) -> what both sides draw: the channel, the first column
+# resolved, the loudest resolved cell and the span
+PLAN_CASES = [(_sg(), {}, "LR"), (_sg(low_loud=20), {}, "LR"), (_sg(low_loud=20), {}, "R"), (_sg(), {}, ""),
+              (_sg(frame=256), {"sgRange": 90}, "L"), (_sg(frame=8192), {}, "LR"),
+              (dict(_sg(), frame=None, frameMs=None, block=4096 / 48000), {}, "LR"),       # Noise & hum's whole blocks
+              (dict(_sg(), frame=None, frameMs=None, block=1.0), {}, "LR"),                # ... long ones: nothing lost
+              (dict(_sg(), R=""), {}, "R"), (dict(_sg(), L="", R=""), {}, "LR")]
+
+
+def _plan_py(sg, g, shown):
+    p = plots.sg_plan(sg, g, shown)
+    return {"c": p["channel"]} if p["channel"] is None else {"c": p["channel"], "first": p["first"], "lowest": round(p["lowestHz"], 6),
+                                                             "peak": p["peak"], "lo": p["lo"], "hi": p["hi"]}
+
+
+def test_the_lowest_bands_the_fft_does_not_resolve_are_left_out_of_the_top_and_drawn_empty():
+    sg = _sg(low_loud=20)                    # 2048 points at 48 kHz: bins 23.4 Hz apart, so under 46.9 Hz unresolved
+    p = plots.sg_plan(sg, {}, "LR")
+    centre = 10.0 * 2400 ** ((np.arange(64) + 0.5) / 64)
+    assert p["lowestHz"] == pytest.approx(2 * 48000 / 2048) and p["first"] == int(np.count_nonzero(centre < 46.875)) > 2
+    assert p["peak"] == -3.0 and p["hi"] == 0.0                      # the leakage at +20 dBV sets nothing
+    fig = plots.picture("thd", {"graph": {"spectrogram": sg}, "channels": {}}, ST.defaults(), view="spectrogram")
+    try:
+        mesh = fig.axes[0].collections[0]
+        arr = mesh.get_array()
+        assert np.ma.is_masked(arr) and arr.mask.reshape(64, 40)[: p["first"]].all() and not arr.mask.reshape(64, 40)[p["first"]:].any()
+        assert "below 47 Hz not resolved" in fig.axes[0].get_title(loc="left")
+    finally:
+        import matplotlib.pyplot as plt
+        plt.close(fig)
+    # Noise & hum's spectrogram of long blocks resolves below 10 Hz: nothing is lost
+    assert plots.sg_plan(dict(_sg(), frame=None, block=32768 / 48000), {}, "LR")["first"] == 0
+
+
+def test_the_picture_draws_the_channel_the_window_shows_and_says_which():
+    sg = _sg()
+    for shown, want in (("LR", "left"), ("L", "left"), ("R", "right")):
+        fig = plots.picture("noise", {"graph": {"spectrogram": sg}, "channels": {}}, ST.defaults(), view="spectrogram", channels=shown)
+        try:
+            assert f"{want} channel" in fig.axes[0].get_title(loc="left"), shown
+            assert fig.axes[0].collections[0].get_clim()[1] == (0.0 if want == "left" else -20.0)      # its own peak sets the top
+        finally:
+            import matplotlib.pyplot as plt
+            plt.close(fig)
+    for res, shown, said in (({"graph": {"spectrogram": sg}}, "", "Both channels are hidden"),
+                             ({"graph": {"spectrogram": dict(sg, L="", R="")}}, "LR", "neither channel")):
+        fig = plots.picture("noise", dict(res, channels={}), ST.defaults(), view="spectrogram", channels=shown)
+        try:
+            assert any(said in t.get_text() for t in fig.axes[0].texts)
+        finally:
+            import matplotlib.pyplot as plt
+            plt.close(fig)
+
+
+def test_the_black_and_white_picture_greys_the_spectrogram_and_its_bar_and_says_so():
+    fig = plots.picture("thd", {"graph": {"spectrogram": _sg()}, "channels": {}}, ST.defaults(), view="spectrogram", theme="bw")
+    try:
+        mesh = fig.axes[0].collections[0]
+        assert tuple(round(v * 255) for v in mesh.cmap(0.0)[:3]) == plots.SG_GREY[0] and tuple(round(v * 255) for v in mesh.cmap(1.0)[:3]) == plots.SG_GREY[1]
+        assert "dark grey to" in fig.axes[0].get_title(loc="left") and "light grey" in fig.axes[0].get_title(loc="left")
+    finally:
+        import matplotlib.pyplot as plt
+        plt.close(fig)
 
 
 @pytest.mark.parametrize("m", ["thd", "noise", "fr", "gen"])
@@ -120,13 +210,17 @@ def _js(app, body, ui=None):
 
 def test_the_window_and_the_report_give_every_cell_the_same_colour_and_every_spectrogram_the_same_span(app):
     cases = [[t if t == t else None, name] for t, name in T_CASES]
-    got = _js(app, "var g = QA.graph.sg; return { rgb: " + json.dumps(cases) + ".map(function (c) { return g.rgb(c[0] === null ? NaN : c[0], c[1]); }),"
+    got = _js(app, CANVAS + "var g = QA.graph.sg; return { rgb: " + json.dumps(cases) + ".map(function (c) { return g.rgb(c[0] === null ? NaN : c[0], c[1]); }),"
               " span: " + json.dumps(SPAN_CASES) + ".map(function (c) { var s = g.span(c[0], c[1]); return [s.lo, s.hi]; }),"
-              " none: [g.span(-3, {}).lo, g.span(-3, {}).hi], colours: g.colours };")
+              " none: [g.span(-3, {}).lo, g.span(-3, {}).hi], colours: g.colours, grey: g.grey,"
+              " plans: " + json.dumps(PLAN_CASES) + ".map(function (c) { var sh = { L: c[2].indexOf('L') >= 0, R: c[2].indexOf('R') >= 0 }, p = g.plan(c[0], c[1], sh);"
+              " return p.c ? { c: p.c, first: p.first, lowest: Math.round(p.lowest * 1e6) / 1e6, peak: p.peak, lo: p.lo, hi: p.hi } : { c: null }; }) };")
     assert got["colours"] == {k: [list(v) for v in st] for k, st in plots.SG_COLOURS.items()}
     assert got["rgb"] == [list(plots.sg_rgb(t, name)) for t, name in T_CASES]
     assert got["span"] == [list(plots.sg_span(p, g)) for p, g in SPAN_CASES]
     assert got["none"] == list(plots.sg_span(-3.0, {}))         # the schema's defaults, on both sides
+    assert got["grey"] == [list(v) for v in plots.SG_GREY]
+    assert got["plans"] == [_plan_py(*c) for c in PLAN_CASES]
 
 
 def _bench(c, ctl, device="Loopback"):
@@ -166,8 +260,10 @@ def _drawn(app, page, res, settings):
             " QA.report = function (where, e) { throw e; }; QA.graph.render('" + page + "'); var M = QA.graph.model();"
             " var heat = __imgs.filter(function (im) { return im.width > 1; })[0], bar = __imgs.filter(function (im) { return im.width === 1; })[0];"
             " var px = function (im, x, y) { var o = (y * im.width + x) * 4; return [im.data[o], im.data[o + 1], im.data[o + 2]]; };"
+            " var alpha = function (im, x, y) { return im.data[(y * im.width + x) * 4 + 3]; }, f = M.series[0].first, ac = M.series[0].across;"
             " return { kind: M.kind, x: [M.x.lo, M.x.hi, M.x.log], y: [M.y.lo, M.y.hi, M.y.log], xUnit: M.xUnit, yUnit: M.yUnit, bar: M.bar, chip: M.chip, hint: M.hint,"
-            " w: heat.width, h: heat.height, bottomLeft: px(heat, 0, heat.height - 1), topRight: px(heat, heat.width - 1, 0),"
+            " w: heat.width, h: heat.height, first: f, firstOldest: ac ? px(heat, 0, heat.height - 1 - f) : px(heat, f, heat.height - 1),"
+            " emptyOldest: alpha(heat, 0, heat.height - 1), shownOldest: ac ? alpha(heat, 0, heat.height - 1 - f) : alpha(heat, f, heat.height - 1), topRight: px(heat, heat.width - 1, 0),"
             " barTop: px(bar, 0, 0), barBottom: px(bar, 0, bar.height - 1), texts: __texts.map(function (t) { return t[0]; }), at: __texts,"
             " cursor: M.cursor(0.5).parts.map(function (p) { return p.t; }) };")
     return _js(app, body)
@@ -185,7 +281,10 @@ def test_level_and_distortion_s_spectrogram_takes_the_colour_map_range_top_and_o
     first = c.results("thd")
     sg = first["results"]["graph"]["spectrogram"]
     cells = _cells(sg)
-    peak = int(cells.max())
+    plan = plots.sg_plan(sg, {}, "LR")
+    k0 = plan["first"]
+    assert k0 > 0                                         # 2048 points at 48 kHz: the lowest bands are not resolved
+    peak = int(cells[:, k0:].max())                       # the top is the loudest resolved cell's
     top = int(np.ceil(peak / 10) * 10)
     # the defaults: rainbow, 150 dB below the peak rounded up, time across (time along x, log frequency up)
     d = _drawn(app, "thd", first, {})
@@ -193,7 +292,9 @@ def test_level_and_distortion_s_spectrogram_takes_the_colour_map_range_top_and_o
     assert d["w"] == sg["rows"] and d["h"] == sg["cols"]                 # one image: a pixel a cell, frames across
     assert d["bar"]["lo"] == top - 150 and d["bar"]["hi"] == top and d["bar"]["name"] == "Rainbow" and d["bar"]["unit"] == "dBV"
     lo = top - 150
-    assert d["bottomLeft"] == list(plots.sg_rgb((cells[0, 0] - lo) / 150, "Rainbow"))      # the oldest frame's lowest band
+    assert d["first"] == k0 and d["emptyOldest"] == 0 and d["shownOldest"] == 255      # the unresolved drawn empty, the rest opaque
+    assert d["firstOldest"] == list(plots.sg_rgb((cells[0, k0] - lo) / 150, "Rainbow"))      # the oldest frame's lowest resolved band
+    assert "not resolved at this FFT size; a larger Spectrogram FFT size shows lower" in d["chip"]
     assert d["topRight"] == list(plots.sg_rgb((cells[-1, -1] - lo) / 150, "Rainbow"))
     assert d["barTop"] == list(plots.sg_rgb(1 - 0.5 / 128, "Rainbow")) and d["barBottom"] == list(plots.sg_rgb(0.5 / 128, "Rainbow"))
     # the bar's figures: every 50 dB of the span, signed, beside it, and its unit
@@ -209,7 +310,7 @@ def test_level_and_distortion_s_spectrogram_takes_the_colour_map_range_top_and_o
     v = _drawn(app, "thd", first, {"sgColours": "Violet to yellow", "sgRange": 90, "sgTop": "Typed", "sgTopLevel": -20, "sgAxes": "Frequency across"})
     assert v["xUnit"] == "Hz" and v["yUnit"] == "s" and v["x"][2] is True and v["w"] == sg["cols"] and v["h"] == sg["rows"]
     assert v["bar"]["lo"] == -110 and v["bar"]["hi"] == -20 and v["bar"]["ticks"] == [-100, -80, -60, -40, -20]
-    assert v["bottomLeft"] == list(plots.sg_rgb((cells[0, 0] + 110) / 90, "Violet to yellow"))
+    assert v["firstOldest"] == list(plots.sg_rgb((cells[0, k0] + 110) / 90, "Violet to yellow")) and v["emptyOldest"] == 0
     # a cell above the typed top is the top colour, one below the span the lowest: nothing blank
     above = cells.max() > -20 and plots.sg_rgb(9, "Violet to yellow")
     assert above == plots.SG_COLOURS["Violet to yellow"][-1]
@@ -228,7 +329,8 @@ def test_noise_and_hum_s_spectrogram_has_the_colour_bar_and_the_settings_too(app
     c.run("noise", wait=True)
     res = c.results("noise")
     d = _drawn(app, "noise", res, {"sgAxes": "Frequency across", "sgRange": 120})
-    assert d["xUnit"] == "Hz" and d["bar"]["hi"] - d["bar"]["lo"] == 120 and "dBV" in d["texts"]
+    assert d["xUnit"] == "Hz" and d["bar"]["hi"] - d["bar"]["lo"] == min(120, d["bar"]["hi"] + 200) and "dBV" in d["texts"]
+    assert d["bar"]["lo"] >= -200                                      # never under what a cell can hold
     assert "each block’s spectrum in turn, oldest at the bottom" in d["hint"]
 
 
@@ -270,9 +372,9 @@ def test_a_sweep_kept_by_an_earlier_version_says_recalculate_and_one_whose_recor
             " document.getElementById('plot').clientWidth = 0; QA.graph.render('fr'); return [QA.graph.model(), document.getElementById('plotEmpty').innerHTML];")
     said = _js(app, body % json.dumps(old))
     assert said[0] is None and "made by an earlier version" in said[1] and "Recalculate" in said[1]
-    old["analysis"] = "analysed again"
+    old["results"]["graph"]["spectrogram"] = None          # a 0.32.0 run whose recording held no inputs: said so
     said = _js(app, body % json.dumps(old))
-    assert said[0] is None and "holds no inputs to work a spectrogram from" in said[1]
+    assert said[0] is None and "kept no recording of its inputs to work a spectrogram from" in said[1]
 
 
 def test_the_settings_panel_shows_the_spectrogram_s_settings_with_their_hints_where_the_view_is_on(app):
@@ -287,3 +389,22 @@ def test_the_settings_panel_shows_the_spectrogram_s_settings_with_their_hints_wh
         if page == "fr":
             assert 'data-set="fr.sgFrame"' in html
         c.set(**{page: {"view": "Spectrum" if page != "fr" else "Gain"}})
+
+
+def test_the_window_draws_the_channel_shown_greys_it_in_monochrome_and_says_what_a_long_sweep_s_frames_leave_out(app):
+    sg = _sg()
+    res = {"runId": "r0001", "results": {"meas": "thd", "graph": {"spectrogram": sg}, "channels": {}}}
+    body = (CANVAS + "QA.S.results.thd = " + json.dumps(res) + "; QA.S.server.view.page = 'thd'; QA.S.server.settings.thd.view = 'Spectrogram';"
+            " QA.report = function (where, e) { throw e; }; QA.graph.render('thd'); var M = QA.graph.model();"
+            " return M ? { c: M.hint, hi: M.bar.hi, name: M.bar.name, chip: M.chip } : { none: document.getElementById('plotEmpty').innerHTML };")
+    r = _js(app, body, {"showL": False, "showR": True})
+    assert "right channel" in r["c"] and r["hi"] == -20                 # IN L switched off: IN R, and its own peak
+    none = _js(app, body, {"showL": False, "showR": False})
+    assert "Both channels are hidden" in none["none"]
+    mono = _js(app, body, {"showL": True, "showR": True, "mono": True})
+    assert mono["name"] == "grey" and "(dark grey) to" in mono["chip"] and "(light grey)" in mono["chip"]
+    # a long sweep: the frame cap spreads its 2048-point frames 68.6 ms apart, 25.9 ms of each step not shown
+    fr = {"runId": "r0002", "results": {"meas": "fr", "method": "Chirp", "graph": {"spectrogram": dict(sg, hopMs=68.6)}, "channels": {}}}
+    gap = _js(app, CANVAS + "QA.S.results.fr = " + json.dumps(fr) + "; QA.S.server.view.page = 'fr'; QA.S.server.settings.fr.view = 'Spectrogram';"
+              " QA.report = function (where, e) { throw e; }; QA.graph.render('fr'); return QA.graph.model().chip;")
+    assert "frames of 42.7 ms, every 68.6 ms: 25.9 ms between frames not shown; a larger Spectrogram FFT size closes it" in gap

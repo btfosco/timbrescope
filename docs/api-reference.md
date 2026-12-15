@@ -274,7 +274,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `sgColours` | Spectrogram colour map | "Rainbow", "Violet to yellow" | `"Rainbow"` |  | view | always |
 | `sgRange` | Spectrogram range | 60, 90, 120, 150, 180, 200 | `150` | dB | view | always |
 | `sgTop` | Spectrogram top of scale | "Peak", "Typed" | `"Peak"` |  | view | always |
-| `sgTopLevel` | Spectrogram typed top of scale | -200 … 55 | `0.0` | dBV | view | sgTop == "Typed" |
+| `sgTopLevel` | Spectrogram typed top of scale | -180 … 55 | `0.0` | dBV | view | sgTop == "Typed" |
 | `sgAxes` | Spectrogram orientation | "Time across", "Frequency across" | `"Time across"` |  | view | always |
 | `fscale` | Frequency scale | "Log", "Linear" | `"Log"` |  | view | always |
 | `rta` | Octave resolution | "1", "3", "6", "12" | `"3"` |  | analysis | always |
@@ -327,7 +327,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `sgColours` | Spectrogram colour map | "Rainbow", "Violet to yellow" | `"Rainbow"` |  | view | always |
 | `sgRange` | Spectrogram range | 60, 90, 120, 150, 180, 200 | `150` | dB | view | always |
 | `sgTop` | Spectrogram top of scale | "Peak", "Typed" | `"Peak"` |  | view | always |
-| `sgTopLevel` | Spectrogram typed top of scale | -200 … 55 | `0.0` | dBV | view | sgTop == "Typed" |
+| `sgTopLevel` | Spectrogram typed top of scale | -180 … 55 | `0.0` | dBV | view | sgTop == "Typed" |
 | `sgAxes` | Spectrogram orientation | "Time across", "Frequency across" | `"Time across"` |  | view | always |
 
 ### `noise`
@@ -367,7 +367,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `sgColours` | Spectrogram colour map | "Rainbow", "Violet to yellow" | `"Rainbow"` |  | view | always |
 | `sgRange` | Spectrogram range | 60, 90, 120, 150, 180, 200 | `150` | dB | view | always |
 | `sgTop` | Spectrogram top of scale | "Peak", "Typed" | `"Peak"` |  | view | always |
-| `sgTopLevel` | Spectrogram typed top of scale | -200 … 55 | `0.0` | dBV | view | sgTop == "Typed" |
+| `sgTopLevel` | Spectrogram typed top of scale | -180 … 55 | `0.0` | dBV | view | sgTop == "Typed" |
 | `sgAxes` | Spectrogram orientation | "Time across", "Frequency across" | `"Time across"` |  | view | always |
 
 ### `tvf`
@@ -722,7 +722,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `sgColours` | Spectrogram colour map | "Rainbow", "Violet to yellow" | `"Rainbow"` |  | view | always |
 | `sgRange` | Spectrogram range | 60, 90, 120, 150, 180, 200 | `150` | dB | view | always |
 | `sgTop` | Spectrogram top of scale | "Peak", "Typed" | `"Peak"` |  | view | always |
-| `sgTopLevel` | Spectrogram typed top of scale | -200 … 55 | `0.0` | dBV | view | sgTop == "Typed" |
+| `sgTopLevel` | Spectrogram typed top of scale | -180 … 55 | `0.0` | dBV | view | sgTop == "Typed" |
 | `sgAxes` | Spectrogram orientation | "Time across", "Frequency across" | `"Time across"` |  | view | always |
 
 ### `dac`

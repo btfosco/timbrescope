@@ -302,38 +302,64 @@
     return M;
   }
 
-  // A spectrogram's colours, low to high, for each choice of its colour map, and the span of levels they cover: held here
-  // once for the window (plots.SG_COLOURS, sg_rgb and sg_span hold the same for the report, and
-  // tests/test_spectrogram_colours.py feeds both the same cases). Rainbow: many clearly different colours, violet through
-  // blue, green and yellow to red; violet to yellow: even steps of lightness, readable without telling red from green.
-  // The same in both themes.
+  // A spectrogram's colours, low to high, for each choice of its colour map, and grey for a picture without colour
+  // (Monochrome), and the rules for the channel drawn, the columns resolved and the span of levels: held here once for
+  // the window (plots.SG_COLOURS, sg_rgb, sg_span and sg_plan hold the same for the report and the PNG, and
+  // tests/test_spectrogram_colours.py feeds both the same cases). Rainbow: many clearly different colours, violet
+  // through blue, green and yellow to red; violet to yellow: even steps of lightness, readable without telling red from
+  // green. The same in both themes.
   const SG_COLOURS = {
     Rainbow: [[48, 18, 110], [36, 60, 215], [0, 140, 240], [0, 190, 170], [60, 200, 60], [190, 220, 20], [255, 200, 0], [255, 120, 0], [215, 25, 28]],
     'Violet to yellow': [[68, 1, 84], [59, 82, 139], [33, 145, 140], [94, 201, 98], [253, 231, 37]],
   };
-  const SG_ENDS = { Rainbow: ['violet', 'red'], 'Violet to yellow': ['dark violet', 'yellow'] };     // the ends in words
-  const sgName = (S) => (S && SG_COLOURS[S.sgColours] ? S.sgColours : 'Rainbow');
+  const SG_GREY = [[24, 24, 24], [236, 236, 236]];
+  const SG_ENDS = { Rainbow: ['violet', 'red'], 'Violet to yellow': ['dark violet', 'yellow'], grey: ['dark grey', 'light grey'] };     // the ends in words
+  const SG_CELL_MIN = -200, SG_MIN_BINS = 2;            // the cells' floor (one byte, whole dB); a column resolved holds two bins
+  const sgName = (S) => (QA.S.ui.mono ? 'grey' : S && SG_COLOURS[S.sgColours] ? S.sgColours : 'Rainbow');
   // the colour of a level a fraction t of the way up the span: below it the lowest colour, above it the highest, never blank
   function sgRgb(t, name) {
-    const st = SG_COLOURS[name] || SG_COLOURS.Rainbow;
+    const st = name === 'grey' ? SG_GREY : SG_COLOURS[name] || SG_COLOURS.Rainbow;
     t = Math.max(0, Math.min(1, isFinite(t) ? t : 0)) * (st.length - 1);
     const i = Math.min(st.length - 2, Math.floor(t)), f = t - i;
     return [0, 1, 2].map((j) => Math.floor(st[i][j] + f * (st[i + 1][j] - st[i][j]) + 0.5));
   }
-  // a setting of the spectrogram's look as the page holds it, else the schema's default
-  const sgSet = (S, k) => (S && S[k] !== undefined && S[k] !== null && S[k] !== '' ? S[k]
-    : ((QA.S.schema && QA.S.schema.groups && QA.S.schema.groups.thd && QA.S.schema.groups.thd[k]) || {}).default);
-  // the levels the colours span: the top the loudest cell rounded up to 10 dB (Peak) or the level typed (Typed), the
-  // bottom the range below it
+  // a field of the spectrogram's look as the schema has it (its default, its limits)
+  const sgField = (k) => (QA.S.schema && QA.S.schema.groups && QA.S.schema.groups.thd && QA.S.schema.groups.thd[k]) || {};
+  const sgNum = (v) => (v === null || v === undefined || v === '' || typeof v === 'boolean' || !isFinite(+v) ? null : +v);
+  // the levels the colours span: the top the loudest resolved cell rounded up to 10 dB (Peak, and a typed top that is
+  // empty or not a number) or the level typed (Typed), held within the typed top's limits; the bottom the range below it
+  // (one not a positive number: the schema's default), never under the cells' floor
   function sgSpan(peak, S) {
-    const rng = +sgSet(S, 'sgRange');
-    const typed = sgSet(S, 'sgTop') === 'Typed' ? +sgSet(S, 'sgTopLevel') : NaN;
-    const hi = isFinite(typed) ? typed : Math.ceil(peak / 10) * 10;
-    return { lo: hi - rng, hi };
+    S = S || {};
+    let rng = sgNum(S.sgRange);
+    if (rng === null || !(rng > 0)) rng = +sgField('sgRange').default;
+    let hi = S.sgTop === 'Typed' ? sgNum(S.sgTopLevel) : null;
+    const top = sgField('sgTopLevel');
+    if (hi === null) hi = peak !== null && isFinite(peak) ? Math.ceil(peak / 10) * 10 : +top.min;
+    hi = Math.min(Math.max(hi, +top.min), +top.max);
+    return { lo: Math.max(hi - rng, SG_CELL_MIN), hi };
+  }
+  // the lowest frequency a spectrogram resolves: two of its FFT's bins (frames of `frame` points, or Noise & hum's whole
+  // blocks of `block` seconds); 0 where neither is kept
+  const sgLowestHz = (g) => SG_MIN_BINS * (sgNum(g.frame) ? 2 * g.fmax / g.frame : sgNum(g.block) ? 1 / g.block : 0);
+  // what a spectrogram draws (plots.sg_plan): the channel (IN L where shown and kept, else IN R; none where neither), the
+  // first column resolved (those centred under the lowest frequency resolved are drawn empty and read by nothing), the
+  // loudest resolved cell and the span
+  function sgPlan(g, S, shown) {
+    if (!g.L && !g.R) return { c: null, why: 'This spectrogram holds neither channel.' };
+    const c = shown.L && g.L ? 'L' : shown.R && g.R ? 'R' : null;
+    if (!c) return { c: null, why: 'Both channels are hidden: show IN L or IN R to draw the spectrogram.' };
+    const data = sgCells(g, c), lowest = sgLowestHz(g);
+    let first = 0;
+    while (first < g.cols && colF(g, first) < lowest) first++;
+    let peak = null;
+    for (let r = 0; r < g.rows; r++) for (let k = first; k < g.cols; k++) { const v = data[r * g.cols + k] - g.offset; if (peak === null || v > peak) peak = v; }
+    const sp = sgSpan(peak, S);
+    return { c, data, first, lowest, peak, lo: sp.lo, hi: sp.hi };
   }
   // the colour of each byte a cell can hold (whole dB plus the offset), for one drawing: recoloured, never recomputed
   const sgLut = (name, lo, hi, offset) => { const out = []; for (let b = 0; b < 256; b++) out.push(sgRgb((b - offset - lo) / (hi - lo), name)); return out; };
-  const sgAcross = (S) => sgSet(S, 'sgAxes') !== 'Frequency across';
+  const sgAcross = (S) => (S && S.sgAxes ? S.sgAxes : sgField('sgAxes').default) !== 'Frequency across';
   const unb64 = (s) => { const b = atob(s || ''), out = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) out[i] = b.charCodeAt(i); return out; };
 
   // The spectrogram: each block's spectrum in turn (Noise & hum), short frames through a block (Level & distortion, the
@@ -341,31 +367,33 @@
   // page's colour map, range and top, time across or frequency across, a colour bar beside it
   const SG_DATA = new WeakMap();             // a run's cells decoded once: a change of colours draws them again from these
   const sgCells = (g, c) => { let d = SG_DATA.get(g); if (!d) SG_DATA.set(g, d = {}); return d[c] || (d[c] = unb64(g[c])); };
+  let sgWhy = '';                            // why the spectrogram on show draws nothing, for the graph's place (needs())
   function spectroModel(res, S, page) {
     const g = res.graph.spectrogram;
+    sgWhy = '';
     if (!g) return null;
-    const c = chOn('L') && g.L ? 'L' : g.R ? 'R' : g.L ? 'L' : null;
-    if (!c) return null;
-    const H = { rows: g.rows, cols: g.cols, fmin: g.fmin, fmax: g.fmax, dt: g.dt, offset: g.offset, data: sgCells(g, c) };
-    let peak = -999;
-    for (let i = 0; i < H.data.length; i++) peak = Math.max(peak, H.data[i] - H.offset);
-    const sp = sgSpan(peak, S), lo = sp.lo, hi = sp.hi, name = sgName(S), across = sgAcross(S);
+    const P = sgPlan(g, S, { L: chOn('L'), R: chOn('R') });
+    if (!P.c) { sgWhy = P.why; return null; }
+    const c = P.c, lo = P.lo, hi = P.hi, first = P.first, name = sgName(S), across = sgAcross(S);
+    const H = { rows: g.rows, cols: g.cols, fmin: g.fmin, fmax: g.fmax, dt: g.dt, offset: g.offset, data: P.data };
     const T = H.rows * H.dt;
     const tAx = linAxis(0, T, niceStep(T, 6)), fAx = logAxis(H.fmin, H.fmax);
     const step = niceStep(hi - lo, 5), ticks = [];
     for (let k = Math.ceil(lo / step - 1e-9); k * step <= hi + 1e-9; k++) ticks.push(k * step);
-    const M = { kind: 'spectrogram', x: across ? tAx : fAx, y: across ? fAx : tAx, xUnit: across ? 's' : 'Hz', yUnit: across ? 'Hz' : 's',
-      series: [{ type: 'heat', h: H, lo, hi, name, across }], markers: [], pad: { l: PAD0.l, r: 74, t: PAD0.t, b: PAD0.b },
+    const M = { kind: 'spectrogram', sgAcross: across, x: across ? tAx : fAx, y: across ? fAx : tAx, xUnit: across ? 's' : 'Hz', yUnit: across ? 'Hz' : 's',
+      series: [{ type: 'heat', h: H, lo, hi, name, across, first }], markers: [], pad: { l: PAD0.l, r: 74, t: PAD0.t, b: PAD0.b },
       bar: { name, lo, hi, unit: 'dBV', ticks } };
+    const below = first ? 'below ' + m(P.lowest, 0) + ' Hz: not resolved at this FFT size' : '';      // (whole hertz, as the report's words)
     M.cursor = (t) => {
       if (across) {
-        // a moment: the loudest frequency then, and its level
+        // a moment: the loudest resolved frequency then, and its level
         const time = M.x.inv(t), r = Math.max(0, Math.min(H.rows - 1, Math.floor(time / H.dt)));
-        let best = -999, at = 0;
-        for (let k = 0; k < H.cols; k++) { const v = H.data[r * H.cols + k] - H.offset; if (v > best) { best = v; at = k; } }
-        return { x: time, parts: [{ t: m(time, 2) + ' s', head: true }, { t: c + ' loudest ' + m(best, 0) + ' dBV at ' + QA.hz(colF(H, at)), color: chColor(c) }] };
+        let best = null, at = first;
+        for (let k = first; k < H.cols; k++) { const v = H.data[r * H.cols + k] - H.offset; if (best === null || v > best) { best = v; at = k; } }
+        return { x: time, parts: [{ t: m(time, 2) + ' s', head: true }, { t: best === null ? 'nothing resolved' : c + ' loudest ' + m(best, 0) + ' dBV at ' + QA.hz(colF(H, at)), color: chColor(c) }] };
       }
       const f = M.x.inv(t), k = Math.max(0, Math.min(H.cols - 1, Math.floor(Math.log(f / H.fmin) / Math.log(H.fmax / H.fmin) * H.cols)));
+      if (k < first) return { x: f, parts: [{ t: QA.hz(f), head: true }, { t: 'not resolved at this FFT size', color: chColor(c) }] };
       let best = -999, at = 0, sum = 0;
       for (let r = 0; r < H.rows; r++) { const v = H.data[r * H.cols + k] - H.offset; sum += v; if (v > best) { best = v; at = r; } }
       return { x: f, parts: [{ t: QA.hz(f), head: true }, { t: c + ' loudest ' + m(best, 0) + ' dBV at ' + m(at * H.dt, 1) + ' s · mean ' + m(sum / H.rows, 0) + ' dBV', color: chColor(c) }] };
@@ -375,9 +403,14 @@
     M.hint = (sweep ? 'short FFTs through the sweep’s recording' : one ? 'short FFTs through the first block' : 'each block’s spectrum in turn') + ', oldest at the ' + (across ? 'left' : 'bottom') + ' · ' + (c === 'L' ? 'left' : 'right') + ' channel · log frequency';
     const overlapping = !one && !sweep && g.block && g.hop && g.hop < g.block * 0.999;       // live blocks at the Faster hop share frames
     const ends = SG_ENDS[name];
-    M.chip = 'Colour: ' + QA.fig.level(lo, 0) + ' dBV (' + ends[0] + ') to ' + QA.fig.level(hi, 0) + ' dBV (' + ends[1] + '), quieter or louder in the end colours; each cell the power mean of the bins in its band (a floor reads its density × bin; a tone reads under its level by the bins it shares the band with) · '
-      + (sweep ? m(T, 1) + ' s in ' + H.rows + ' frames of ' + m(g.frameMs, 1) + ' ms, every ' + m(g.hopMs, 1) + ' ms · the sweep rises as a line, each harmonic a line above it (the second an octave up)'
-        : (one ? m(T * 1000, 0) + ' ms in ' + H.rows + ' frames of ' + m(g.frameMs, 1) + ' ms, every ' + m(g.hopMs, 1) + ' ms' : m(T, 1) + ' s in ' + H.rows + ' rows every ' + m(H.dt * 1000, 0) + ' ms' + (overlapping ? ' (blocks of ' + m(g.block * 1000, 0) + ' ms, overlapping)' : g.merge > 1 ? ' (' + g.merge + ' blocks each)' : '') + (g.records > 1 ? ' · ' + g.records + ' records, a gap between each' : ''))
+    // frames further apart than their length: what lies between them is not shown (a long sweep at the frame cap)
+    const gapMs = (one || sweep) && g.hopMs > g.frameMs * 1.0001 ? g.hopMs - g.frameMs : 0;
+    const frames = m(T * (sweep ? 1 : 1000), sweep ? 1 : 0) + (sweep ? ' s' : ' ms') + ' in ' + H.rows + ' frames of ' + m(g.frameMs, 1) + ' ms, every ' + m(g.hopMs, 1) + ' ms'
+      + (gapMs ? ': ' + m(gapMs, 1) + ' ms between frames not shown; a larger Spectrogram FFT size closes it' : '');
+    M.chip = 'Colour: ' + QA.fig.level(lo, 0) + ' dBV (' + ends[0] + ') to ' + QA.fig.level(hi, 0) + ' dBV (' + ends[1] + '), quieter or louder in the end colours; each cell the power mean of the bins in its band (a floor reads its density × bin; a tone reads under its level by the bins it shares the band with)'
+      + (below ? ' · ' + below + '; a larger ' + (page === 'noise' ? 'FFT size' : 'Spectrogram FFT size') + ' shows lower' : '') + ' · '
+      + (sweep ? frames + ' · the sweep rises as a line, each harmonic a line above it (the second an octave up)'
+        : (one ? frames : m(T, 1) + ' s in ' + H.rows + ' rows every ' + m(H.dt * 1000, 0) + ' ms' + (overlapping ? ' (blocks of ' + m(g.block * 1000, 0) + ' ms, overlapping)' : g.merge > 1 ? ' (' + g.merge + ' blocks each)' : '') + (g.records > 1 ? ' · ' + g.records + ' records, a gap between each' : ''))
           + (across ? ' · a streak up the graph is a burst; a line that wanders is drift' : ' · a streak across is a burst; a line that wanders is drift'));
     return M;
   }
@@ -2306,14 +2339,15 @@
       if (s.type === 'heat') {
         // a grid of bytes (whole dB + offset), frames along time and columns log-spaced along frequency, drawn as one
         // image: time across or up, as the page has it, each byte's colour looked up once
-        const H = s.h, cv = document.createElement('canvas'), lut = sgLut(s.name, s.lo, s.hi, H.offset);
+        const H = s.h, cv = document.createElement('canvas'), lut = sgLut(s.name, s.lo, s.hi, H.offset), first = s.first || 0;
         const iw = s.across ? H.rows : H.cols, ih = s.across ? H.cols : H.rows;
         cv.width = iw; cv.height = ih;
         const c2 = cv.getContext('2d'), img = c2.createImageData(iw, ih);
         for (let r = 0; r < H.rows; r++) {
           for (let k = 0; k < H.cols; k++) {
-            const rgb = lut[H.data[r * H.cols + k]];
             const o = (s.across ? (H.cols - 1 - k) * iw + r : (H.rows - 1 - r) * iw + k) * 4;      // the oldest at the left, or at the bottom
+            if (k < first) { img.data[o] = img.data[o + 1] = img.data[o + 2] = img.data[o + 3] = 0; continue; }     // not resolved: empty
+            const rgb = lut[H.data[r * H.cols + k]];
             img.data[o] = rgb[0]; img.data[o + 1] = rgb[1]; img.data[o + 2] = rgb[2]; img.data[o + 3] = 255;
           }
         }
@@ -2754,6 +2788,7 @@
   // What a view needs that the run on show doesn't have
   function needs(page) {
     const v = (QA.settings()[page] || {}).view;
+    if (v === 'Spectrogram' && sgWhy && QA.S.results[page] && QA.S.results[page].results && !QA.isGeneric(QA.S.results[page].results)) return sgWhy;     // (both channels hidden, or neither kept)
     const gen = QA.S.results[page] && QA.S.results[page].results;
     // (a run kept with no results on the four pages only the generator plays: nothing to draw in any view, said once
     // above with its one way on; never "press Run")
@@ -2779,10 +2814,10 @@
     if (page === 'fr' && v === 'Coherence') return 'Coherence needs the noise method, or two or more log sweeps to compare: set either under Generator and press Run.';
     if (page === 'noise' && v === 'Spectrogram') return 'The spectrogram needs 4 averages or more: each block is one row. Set Averages under Analysis and press Run.';
     if (page === 'fr' && v === 'Spectrogram' && frRes && frRes.method === 'Chirp') {
-      // a log sweep with none: kept by an earlier version (its recording gives one when recalculated), or its recording
-      // read and holding no inputs to work one from
-      const shown = QA.S.results.fr, again = shown && (shown.analysis === 'analysed again' || !shown.runId);
-      return again ? 'This run’s recording holds no inputs to work a spectrogram from.' : 'This run was made by an earlier version of the app, which worked out no spectrogram: Recalculate works it out from the run’s recording.';
+      // a log sweep with none: its recording held no inputs (the result says so, a null member: plots._draw_spectrogram's
+      // rule too), or it was made by an earlier version, which worked none out (no member: its recording gives one)
+      return frRes.graph && 'spectrogram' in frRes.graph ? 'This run kept no recording of its inputs to work a spectrogram from.'
+        : 'This run was made by an earlier version of the app, which worked out no spectrogram: Recalculate works it out from the run’s recording.';
     }
     if (page === 'fr' && ['Impulse', 'Step', 'Harmonics', 'Spectrogram'].indexOf(v) >= 0) return QA.termChoice('fr', 'view', v) + ' needs the log sweep: choose Log sweep under Generator and press Run.';
     if (page === 'trend') {
@@ -2841,7 +2876,7 @@
   QA.graph = {
     get PAD() { return padOf(M); },          // the margins of the graph on show
     // a spectrogram's colours and span, as the report's (plots.sg_rgb, sg_span): for the tests that hold the two alike
-    sg: { rgb: sgRgb, span: sgSpan, colours: SG_COLOURS },
+    sg: { rgb: sgRgb, span: sgSpan, plan: (g, S, shown) => { const p = sgPlan(g, S, shown); delete p.data; return p; }, colours: SG_COLOURS, grey: SG_GREY, why: () => sgWhy },
     // the axes' ticks and words by kind, as every picture of a graph has them too (app/plots.py log_ticks, lin_ticks,
     // pct_ticks follow these, and tests/test_axes_alike.py holds the two alike)
     axes: { niceStep, linAxis, logAxis, pctAxis },

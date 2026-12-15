@@ -21,43 +21,80 @@ THEMES = {
     # for a photocopier: everything black or grey; the right channel's lines are dashed instead of coloured
     "bw": {"bg": "#FFFFFF", "grid": "#E6E6E6", "major": "#BDBDBD", "text": "#000000", "muted": "#444444", "L": "#000000", "R": "#4D4D4D", "limit": "#000000", "fail": "#000000"},
 }
-# A spectrogram's colours, low to high, for each choice of its colour map (settings.SG_COLOURS); the window holds the same
-# stops and the same rule for the span of levels (graph.js SG_COLOURS, sgRgb, sgSpan), and tests/test_spectrogram_colours.py
-# feeds both the same cases. Rainbow: many clearly different colours, violet through blue, green and yellow to red;
-# violet to yellow: even steps of lightness, readable without telling red from green.
+# A spectrogram's colours, low to high, for each choice of its colour map (settings.SG_COLOURS), and grey for a picture
+# without colour (the window's Monochrome, the black-and-white export); the window holds the same stops and the same
+# rules for the channel drawn, the columns resolved and the span of levels (graph.js SG_COLOURS, sgRgb, sgSpan, sgPlan),
+# and tests/test_spectrogram_colours.py feeds both the same cases. Rainbow: many clearly different colours, violet
+# through blue, green and yellow to red; violet to yellow: even steps of lightness, readable without telling red from green.
 SG_COLOURS = {"Rainbow": ((48, 18, 110), (36, 60, 215), (0, 140, 240), (0, 190, 170), (60, 200, 60), (190, 220, 20), (255, 200, 0),
                           (255, 120, 0), (215, 25, 28)),
               "Violet to yellow": ((68, 1, 84), (59, 82, 139), (33, 145, 140), (94, 201, 98), (253, 231, 37))}
+SG_GREY = ((24, 24, 24), (236, 236, 236))
+SG_ENDS = {"Rainbow": ("violet", "red"), "Violet to yellow": ("dark violet", "yellow"), "grey": ("dark grey", "light grey")}
 
 
 def sg_rgb(t: float, name: str) -> Tuple[int, int, int]:
     """The colour of a level a fraction t of the way up the span (0 the bottom, 1 the top): below the span the lowest
-    colour, above it the highest, nothing left blank; a colour map not known is the rainbow."""
-    stops = SG_COLOURS.get(name) or SG_COLOURS["Rainbow"]
+    colour, above it the highest, nothing left blank; "grey" the picture without colour; a colour map not known is the
+    rainbow."""
+    stops = SG_GREY if name == "grey" else SG_COLOURS.get(name) or SG_COLOURS["Rainbow"]
     t = min(1.0, max(0.0, t if t is not None and math.isfinite(t) else 0.0)) * (len(stops) - 1)
     i = min(len(stops) - 2, int(math.floor(t)))
     f = t - i
     return tuple(int(math.floor(stops[i][j] + f * (stops[i + 1][j] - stops[i][j]) + 0.5)) for j in range(3))
 
 
-def sg_span(peak: float, g: dict) -> Tuple[float, float]:
-    """The levels a spectrogram's colours span (lo, hi), from the page's settings g: the top the loudest cell rounded up
-    to 10 dB (Peak) or the level typed (Typed), the bottom the range below it."""
+def _sg_num(v) -> Optional[float]:
     try:
-        rng = float(g.get("sgRange"))
+        x = float(v)
     except (TypeError, ValueError):
+        return None
+    return x if math.isfinite(x) else None
+
+
+def sg_span(peak: Optional[float], g: dict) -> Tuple[float, float]:
+    """The levels a spectrogram's colours span (lo, hi), from the page's settings g: the top the loudest resolved cell
+    rounded up to 10 dB (Peak, and a typed top that is empty or not a number), or the level typed (Typed), held within
+    SG_TOP_MIN to the cells' top; the bottom the range below it (one that is not a positive number: the schema's
+    default), never under the cells' floor: the colours never stand for levels no cell can hold."""
+    rng = _sg_num(g.get("sgRange"))
+    if rng is None or not rng > 0:
         rng = float(ST.SCHEMA["thd"]["sgRange"].default)
-    if not (rng > 0):
-        rng = float(ST.SCHEMA["thd"]["sgRange"].default)
-    hi = None
-    if g.get("sgTop") == "Typed":
-        try:
-            hi = float(g.get("sgTopLevel"))
-        except (TypeError, ValueError):
-            hi = None
-    if hi is None or not math.isfinite(hi):
-        hi = float(math.ceil(peak / 10.0) * 10)
-    return hi - rng, hi
+    hi = _sg_num(g.get("sgTopLevel")) if g.get("sgTop") == "Typed" else None
+    if hi is None:
+        hi = float(math.ceil(peak / 10.0) * 10) if peak is not None and math.isfinite(peak) else ST.SG_TOP_MIN
+    hi = min(max(hi, ST.SG_TOP_MIN), ST.SG_CELL_MAX)
+    return max(hi - rng, ST.SG_CELL_MIN), hi
+
+
+def sg_lowest_hz(sg: dict) -> float:
+    """The lowest frequency a spectrogram resolves: SG_MIN_BINS of its FFT's bins (frames of `frame` points; Noise &
+    hum's whole blocks of `block` seconds); 0 where neither is kept."""
+    frame, block = _sg_num(sg.get("frame")), _sg_num(sg.get("block"))
+    bin_hz = 2.0 * float(sg["fmax"]) / frame if frame else 1.0 / block if block else 0.0
+    return ST.SG_MIN_BINS * bin_hz
+
+
+def sg_plan(sg: dict, g: dict, shown: str = "LR") -> dict:
+    """What a spectrogram draws, one rule with the window's (graph.js sgPlan): the channel (IN L where shown and kept,
+    else IN R; none where neither), the first column resolved (the columns centred under sg_lowest_hz are drawn empty and
+    read by nothing), the loudest resolved cell and the span of levels. {"channel": None, "why": ...} where nothing is
+    drawn."""
+    import base64
+    shown = str(shown if shown is not None else "LR")
+    if not sg.get("L") and not sg.get("R"):
+        return {"channel": None, "why": "This spectrogram holds neither channel"}
+    c = "L" if "L" in shown and sg.get("L") else "R" if "R" in shown and sg.get("R") else None
+    if c is None:
+        return {"channel": None, "why": "Both channels are hidden: show IN L or IN R"}
+    rows, cols = int(sg["rows"]), int(sg["cols"])
+    grid = np.frombuffer(base64.b64decode(sg[c]), dtype=np.uint8).reshape(rows, cols).astype(float) - float(sg["offset"])
+    centre = float(sg["fmin"]) * (float(sg["fmax"]) / float(sg["fmin"])) ** ((np.arange(cols) + 0.5) / cols)
+    lowest = sg_lowest_hz(sg)
+    first = int(np.count_nonzero(centre < lowest))
+    peak = float(grid[:, first:].max()) if first < cols else None
+    lo, hi = sg_span(peak, g)
+    return {"channel": c, "grid": grid, "first": first, "lowestHz": lowest, "peak": peak, "lo": lo, "hi": hi}
 
 
 def sg_cmap(name: str):
@@ -515,31 +552,36 @@ def _volts_scale(peak: float):
     return (1.0, "V") if peak >= 0.5 else (1e3, "mV") if peak >= 5e-4 else (1e6, "µV")
 
 
-def _draw_spectrogram(ax, t, m: str, results: dict, settings: dict, theme: str) -> str:
-    """A spectrogram as the window draws it under the page's settings: its colour map (grey for the photocopier), the
-    span of levels it covers, which way round its axes are, and a colour bar with its dBV figures. Returns the title's
-    words for it."""
+def _draw_spectrogram(ax, t, m: str, results: dict, settings: dict, theme: str, channels: Optional[str] = None) -> str:
+    """A spectrogram as the window draws it under the page's settings (sg_plan, the window's rule): the channel shown,
+    its colour map (grey for the photocopier), the span of levels, which way round its axes are, the columns the FFT
+    size doesn't resolve left empty, and a colour bar with its dBV figures. Returns the title's words for it."""
     g = settings.get(m) or {}
-    sg = (results.get("graph") or {}).get("spectrogram")
-    if not sg:
-        if m == "fr":
+    graph = results.get("graph") or {}
+    sg = graph.get("spectrogram")
+    plan = sg_plan(sg, g, "LR" if channels is None else channels) if sg else None
+    if not sg or plan["channel"] is None:
+        if sg:
+            why = plan["why"]
+        elif m == "fr":
             why = ("Needs the log sweep" if results.get("method") != "Chirp" else
+                   "This run kept no recording of its inputs to work a spectrogram from" if "spectrogram" in graph else
                    "This run was made by a version that worked out no spectrogram: recalculate it")
         else:
             why = "Needs 4 averages or more" if m == "noise" else "Needs a run (not a live block) of two frames or more"
+        ax.set_xticks([])
+        ax.set_yticks([])
         ax.text(0.5, 0.5, why, transform=ax.transAxes, ha="center", va="center", color=t["muted"])
         return " · spectrogram"
-    import base64
-    c = "L" if sg.get("L") else "R"
-    grid = np.frombuffer(base64.b64decode(sg[c]), dtype=np.uint8).reshape(sg["rows"], sg["cols"]).astype(float) - sg["offset"]
+    c, grid, first, lo, hi = plan["channel"], plan["grid"], plan["first"], plan["lo"], plan["hi"]
+    cells = np.ma.masked_where(np.broadcast_to(np.arange(sg["cols"]) < first, grid.shape), grid)     # not resolved: empty
     fe = sg["fmin"] * (sg["fmax"] / sg["fmin"]) ** (np.arange(sg["cols"] + 1) / sg["cols"])
     te = np.arange(sg["rows"] + 1) * sg["dt"]
-    lo, hi = sg_span(float(grid.max()), g)
-    name = g.get("sgColours") if g.get("sgColours") in SG_COLOURS else "Rainbow"
-    cmap = "Greys_r" if theme == "bw" else sg_cmap(name)
+    name = "grey" if theme == "bw" else g.get("sgColours") if g.get("sgColours") in SG_COLOURS else "Rainbow"
+    cmap = sg_cmap(name)
     across = g.get("sgAxes", "Time across") != "Frequency across"
     if across:
-        mesh = ax.pcolormesh(te, fe, grid.T, cmap=cmap, vmin=lo, vmax=hi, shading="flat")
+        mesh = ax.pcolormesh(te, fe, cells.T, cmap=cmap, vmin=lo, vmax=hi, shading="flat")
         ax.set_yscale("log")
         ax.set_ylim(sg["fmin"], sg["fmax"])
         declare(ax.yaxis, "logfreq")
@@ -547,26 +589,29 @@ def _draw_spectrogram(ax, t, m: str, results: dict, settings: dict, theme: str) 
         ax.set_ylabel("Hz")
         ax.set_xlabel("seconds")
     else:
-        mesh = ax.pcolormesh(fe, te, grid, cmap=cmap, vmin=lo, vmax=hi, shading="flat")
+        mesh = ax.pcolormesh(fe, te, cells, cmap=cmap, vmin=lo, vmax=hi, shading="flat")
         _freq_axis(ax, sg["fmin"], sg["fmax"])
         ax.set_ylabel("seconds")
     bar = ax.figure.colorbar(mesh, ax=ax, pad=0.015, fraction=0.04)
     bar.set_label("dBV", color=t["muted"])
     bar.ax.tick_params(colors=t["muted"], labelsize=8)
     bar.outline.set_edgecolor(t["major"])
-    ends = ("light", "dark") if theme == "bw" else ("red", "violet") if name == "Rainbow" else ("yellow", "dark violet")
-    words = (f" · spectrogram, {'left' if c == 'L' else 'right'} channel (dBV per bin, {W.minus(f'{lo:g}')} dBV {ends[1]} to "
-             f"{W.minus(f'{hi:g}')} dBV {ends[0]})")
+    ends = SG_ENDS[name]
+    words = (f" · spectrogram, {'left' if c == 'L' else 'right'} channel (dBV per bin, {W.minus(f'{lo:g}')} dBV {ends[0]} to "
+             f"{W.minus(f'{hi:g}')} dBV {ends[1]})")
+    if first:
+        words += f", below {round(plan['lowestHz']):g} Hz not resolved"
     if sg.get("frameMs"):
         words += f", frames of {W.sig(sg['frameMs'])} ms every {W.sig(sg['hopMs'])} ms"
     return words
 
 
 def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, theme: str = "light",
-         annotations: Optional[list] = None, stimulus: Optional[dict] = None) -> str:
+         annotations: Optional[list] = None, stimulus: Optional[dict] = None, channels: Optional[str] = None) -> str:
     """Draw one measurement's graph on `ax`, with the run's annotations made on this view; returns the view drawn.
     stimulus: for a digital run that played several tones, the one drawn ({id, name, spectrum?, fitted?}: see
-    _draw_generic)."""
+    _draw_generic). channels: the inputs the window shows ("LR", "L", "R", ""), for a view that draws one of them (the
+    spectrogram); None: both."""
     if is_generic(results):                        # a digital run: the generic result's own views [design 12.4]
         return _draw_generic(ax, m, results, settings, view, theme, annotations, stimulus)
     if m == "gen":                                 # the generator's page shows what came back as Level & distortion does
@@ -577,7 +622,7 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             _style(ax, t)
             ax.set_title(_draw_recovery(ax, t, results), color=t["text"], fontsize=10, loc="left")
             return view
-        return draw(ax, "thd", results, _gen.as_thd(settings), view, theme, annotations)
+        return draw(ax, "thd", results, _gen.as_thd(settings), view, theme, annotations, channels=channels)
     t = THEMES.get(theme, THEMES["light"])
     view = view or default_view(m, settings)
     if view not in VIEWS[m]:
@@ -634,7 +679,7 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         ax.set_ylabel("dB against " + W.hz((results.get("speaker") or {}).get("refHz") or 1000.0))
         title = "Output impedance · the response into " + ((results.get("speaker") or {}).get("name") or "a loudspeaker") + " (worked out, nothing connected)"
     elif m in ("noise", "thd", "fr") and view == "spectrogram":
-        title += _draw_spectrogram(ax, t, m, results, settings, theme)
+        title += _draw_spectrogram(ax, t, m, results, settings, theme, channels)
     elif m in ("thd", "noise") and view == "bands":
         b = g.get("bands") or {"f": []}
         off, unit = unit_off(m, results, settings)    # in the page's units, less the external gain, as the window's trace
@@ -1967,7 +2012,7 @@ def picture(m: str, results: dict, settings: dict, view: Optional[str] = None, w
     fig = plt.figure(figsize=(width / 150, height / 150), dpi=150, facecolor=t["bg"])
     try:
         ax = fig.add_subplot(111)
-        drawn = draw(ax, m, results, settings, view, theme, annotations, stimulus)
+        drawn = draw(ax, m, results, settings, view, theme, annotations, stimulus, channels if stimulus is None else None)
         if channels is not None and stimulus is None:  # the channels the window shows (a tone of a DAC run draws its own)
             _hide_channels(ax, str(channels))
         own = (ax.get_xlim(), ax.get_ylim())           # the main run's own scales, before any zoom
