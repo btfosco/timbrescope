@@ -1,0 +1,99 @@
+"""Views taken out of Frequency response in 0.32.0, the owner's decision of 15 December 2026 ("This isn't an acoustics
+tool"): the Waterfall (CSD), with its three settings. Nothing stored is rewritten: a project, preset, setup or sequence
+an earlier version kept that names them opens without an error and does not read them (the view reads as the
+default); a program that sends one is refused as for any value or key the program doesn't have; a run kept with the
+graph keeps it in its record, unread."""
+import json
+
+import pytest
+
+from app import settings as ST
+from app.controller import ApiError, Controller
+from app.store import Store
+
+GONE_VIEWS = ("Waterfall",)
+GONE_KEYS = ("csdSpan", "csdWin", "csdSlices")
+OLD_FR = {"view": "Waterfall", "csdSpan": 5, "csdWin": 16, "csdSlices": 48}
+
+
+@pytest.fixture
+def ctl(tmp_path):
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    c.patch_settings({"analyzer": {"settle": 0.1}})
+    c.connect()
+    yield c
+    c.shutdown()
+
+
+def test_the_schema_has_neither_the_view_nor_its_settings_and_a_program_sending_them_is_refused(ctl):
+    fr = ST.SCHEMA["fr"]
+    assert not set(GONE_VIEWS) & set(fr["view"].choices) and not set(GONE_KEYS) & set(fr)
+    assert all(ST.retired_choice("fr", "view", v) for v in GONE_VIEWS)
+    ctl.new_project("Kept", {"dut": "none"})
+    for patch in ({"fr": {"view": "Waterfall"}}, {"fr": {"csdSpan": 5}}):
+        with pytest.raises(ApiError) as e:
+            ctl.patch_settings(patch)
+        assert e.value.status == 400 and e.value.code == "invalid_setting", patch
+    assert ctl.settings["fr"]["view"] == "Gain"
+    from app import plots
+    assert "waterfall" not in plots.VIEWS["fr"] and plots.default_view("fr", {"fr": {"view": "Waterfall"}}) == "gain"
+
+
+def test_a_project_kept_by_an_earlier_version_naming_them_opens_on_the_default_view(ctl, tmp_path):
+    info = ctl.new_project("Kept", {"dut": "none"})
+    path = info.get("path") or ctl.project_info()["path"]
+    ctl.close_project()
+    f = next((tmp_path / "data").rglob("project.json"))
+    data = json.loads(f.read_text(encoding="utf-8"))
+    data["settings"].setdefault("fr", {}).update(OLD_FR)
+    f.write_text(json.dumps(data), encoding="utf-8")
+    ctl.open_project(path)
+    assert ctl.settings["fr"]["view"] == "Gain" and not set(GONE_KEYS) & set(ctl.settings["fr"])
+    assert ctl.state()["settings"]["fr"]["view"] == "Gain"
+
+
+def test_a_preset_and_a_setup_kept_with_them_apply_without_them_and_say_so(ctl):
+    ctl.new_project("Kept", {"dut": "none"})
+    saved = ctl.store.presets()
+    saved["fr"] = {"Old": {"made": "2026-12-01T10:00:00", "settings": dict(OLD_FR, smooth="12"), "limit": None}}
+    ctl.store.save_presets(saved)
+    r = ctl.apply_preset("fr", "Old")
+    assert ctl.settings["fr"]["smooth"] == "12" and ctl.settings["fr"]["view"] == "Gain"
+    assert {x.split(":")[0] for x in r["ignored"]} == {"fr." + k for k in ("view",) + GONE_KEYS}
+    r = ctl.apply_setup({"format": "qa403-setup", "settings": {"fr": dict(OLD_FR, smooth="6")}})
+    assert ctl.settings["fr"]["smooth"] == "6" and ctl.settings["fr"]["view"] == "Gain"
+    assert {x.split(":")[0] for x in r["ignored"]} == {"fr." + k for k in ("view",) + GONE_KEYS}
+
+
+def test_a_sequence_kept_with_them_still_runs_its_response_step(ctl, tmp_path):
+    ctl.new_project("Kept", {"dut": "none"})
+    rec = {"format": "timbrescope-recipe", "version": 1, "name": "An old response", "device": "",
+           "steps": [{"name": "Response", "meas": "fr", "settings": {"fr": dict(OLD_FR, method="Chirp", len=65536)}}]}
+    f = tmp_path / "old.json"
+    f.write_text(json.dumps(rec), encoding="utf-8")
+    got = ctl.import_recipe(str(f))
+    assert got["steps"][0]["settings"]["fr"] == {"method": "Chirp", "len": 65536}       # imported, the taken-out ones not read
+    assert ctl.check_recipe(rec) is not None
+
+
+def test_a_run_kept_with_the_waterfall_reads_as_it_did_in_every_other_view(ctl):
+    ctl.new_project("Kept", {"dut": "none"})
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="test")
+    ctl.wait_job(ctl.run("fr")["id"], 120)
+    got = ctl.results("fr")
+    rid, res = got["runId"], got["results"]
+    assert "csd" not in res["graph"]
+    f = ctl.session.path / "runs" / f"{rid}.json"
+    rec = json.loads(f.read_text(encoding="utf-8"))
+    rec["results"]["graph"]["csd"] = {"L": {"times": [0.0, 1.0], "f": [100.0, 1000.0], "db": [[0.0, 0.0], [-40.0, -40.0]], "windowMs": 8.0}}
+    rec["settings"]["fr"].update(OLD_FR)
+    rec["appVersion"] = "0.31.0"
+    f.write_text(json.dumps(rec), encoding="utf-8")
+    ctl.open_run(rid)
+    shown = ctl.results("fr")
+    assert shown["results"]["summary"] == res["summary"] and shown["results"]["graph"]["csd"]
+    csv = ctl.run_csv(rid, analysis="measured")
+    assert "waterfall" not in csv.lower()
+    from app import plots
+    png = plots.render_png("fr", shown["results"], dict(ctl.settings, fr=dict(ctl.settings["fr"], view="Waterfall")))
+    assert png[:4] == b"\x89PNG"                      # drawn in the default view, not refused

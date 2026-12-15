@@ -1,4 +1,4 @@
-"""The log sweep's impulse and step responses and waterfall on the QA403 through the running app's API, on a loopback,
+"""The log sweep's impulse and step responses on the QA403 through the running app's API, on a loopback,
 at 48 and 192 kHz: the analyzer's own step (against what a perfectly flat device reads through the same roll-off) and
 how cleanly its response dies away.
 
@@ -44,10 +44,7 @@ def main() -> int:
         for row in c.readings("fr")["rows"]:
             if any(k in row[0] for k in ("Step", "flat device", "Ringing", "−3 dB, high")):
                 say(f"    {row[0]:<34} {row[1]:>14} {row[2]:>14}")
-        csd = r["graph"]["csd"]["L"]
-        tail = [max(v for v in s if v is not None) for s in csd["db"]]
-        say("    waterfall, the loudest point of each slice (dB): " + ", ".join(f"{v:.0f}" for v in tail[::4]))
-        data.append({"rate": rate, "channels": r["channels"], "stepRiseFloorUs": r["stepRiseFloorUs"], "csdPeaks": tail})
+        data.append({"rate": rate, "channels": r["channels"], "stepRiseFloorUs": r["stepRiseFloorUs"]})
     c.set(analyzer={"rate": 48000}, fr={"stop": 23000.0, "len": 131072})
     (out / "summary.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     (out / "results.json").write_text(json.dumps(data, indent=1), encoding="utf-8")

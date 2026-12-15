@@ -328,7 +328,7 @@ def test_impulse_step_and_waterfall_from_the_log_sweep():
     r = E.analyse_fr(raw, s)
     L = r["channels"]["L"]
     assert L["stepOvershootPct"] < 0.5 and L["stepRiseUs"] == pytest.approx(r["stepRiseFloorUs"], rel=0.05)
-    assert len(r["graph"]["csd"]["L"]["db"]) == E.CSD_SLICES
+    assert "csd" not in r["graph"]                       # (the waterfall: taken out in 0.32.0)
     # a lightly damped 4 kHz resonance put into the recording rings at its damped frequency
     y = raw.arrays["L"].astype(float)
     f = np.fft.rfftfreq(len(y), 1 / 48000)
@@ -840,7 +840,7 @@ def test_the_impulse_gate_leaves_a_late_echo_out():
     assert r2["channels"]["L"]["flatMax"] - r2["channels"]["L"]["flatMin"] < 0.02
 
 
-def test_waterfall_settings_and_burst_decay():
+def test_burst_decay():
     fs, n = 48000, 1 << 16
     t = np.arange(n) / fs
     # a click, and a resonance at 2 kHz, Q 30, ringing after it
@@ -858,13 +858,6 @@ def test_waterfall_settings_and_burst_decay():
     others = late[np.abs(np.log2(f / f0)) > 1]
     assert late[i0] > others.max() + 30                          # everything else is long gone
     assert db[0].max() == 0.0 and np.ptp(db[0][f < 1000]) < 0.5  # at time 0 it is the response: flat under the resonance
-    # the waterfall follows its settings: a longer window reaches lower, the span sets the last slice
-    views, read, csd = E.ir_views(h, fs, None, 10.0, 64.0, 12)
-    assert len(csd["db"]) == 12 and csd["times"][-1] == pytest.approx(10 * 11 / 12, abs=0.01) and csd["f"][0] == pytest.approx(31.25, rel=0.01)
-    views, read, csd8 = E.ir_views(h, fs)
-    assert len(csd8["db"]) == 24 and csd8["f"][0] == pytest.approx(250.0, rel=0.01) and csd8["windowMs"] == 8.0
-    last = np.array(csd["db"][-1]); fc = np.array(csd["f"])
-    assert abs(fc[int(np.argmax(last))] - f0) < 0.1 * f0
 
 
 def test_bands_add_the_spectrum_up(qa):
@@ -1443,13 +1436,7 @@ def test_low_fixes_a75_to_a85():
     k = E.corners(f, g, "Passband median", ref_hz=50.0)
     assert k["hi3"]["hz"] == pytest.approx(80.0, rel=0.03) and k["refHz"] == 50.0
     assert E.corners(f, g, "1 kHz", ref_hz=50.0)["hi3"]["hz"] == pytest.approx(80.0 * (1 + 10 ** 0.3 * (50 / 80) ** 8) ** 0.125 / (1 + (50 / 80) ** 8) ** 0.125, rel=0.1)
-    # A82: a flat device's waterfall reads 0 dB mid-band in its first slice at 192 kHz (-3.3 dB before)
-    from qa403 import signals
-    _, stim = signals.log_sweep(10.0, 23000.0, 0.0, 192000, 262144)
-    h = M.impulse_response(stim, stim, 192000, 0, gauss_f3=0.35 * 23000.0)
-    csd = E.ir_views(h, 192000)[2]
-    mid = [v for v, x in zip(csd["db"][0], csd["f"]) if 1000 <= x <= 4000]       # under the Gaussian's own roll-off (8 kHz)
-    assert min(mid) > -1.0 and max(mid) > -0.1                                   # -3.3 dB mid-band before
+    # (A82, the waterfall's first slice at 192 kHz: the view was taken out in 0.32.0)
     # A83: a second-order high-pass whose phase sits at +180 at the bottom: the phase delay anchored at 1 kHz, not at the lowest band
     fq = np.geomspace(20.0, 20000.0, 61)
     hp = (1j * fq / 100.0) ** 2 / (1 + 1j * fq / 100.0) ** 2

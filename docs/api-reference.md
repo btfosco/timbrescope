@@ -318,15 +318,12 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `gate` | Impulse gate | "Off", "On" | `"Off"` |  | analysis | method == "Chirp" |
 | `gateMs` | Gate length | 0.2 … 1000 | `10.0` | ms | analysis | method == "Chirp" and gate == "On" |
 | `norm` | Gain normalisation | "1 kHz", "Absolute" | `"1 kHz"` |  | analysis | view == "Gain" |
-| `csdSpan` | Waterfall span | 1, 2, 5, 10, 20, 50, 100 | `2` | ms | analysis | always |
-| `csdWin` | Waterfall window length | 4, 8, 16, 32, 64, 128, 256 | `8` | ms | analysis | always |
-| `csdSlices` | Waterfall slices | 12, 24, 48 | `24` |  | analysis | always |
 | `burstPeriods` | Burst decay length | 10, 20, 40 | `20` | periods | analysis | always |
 | `normHz` | Reference frequency | 5 … 96000 | `1000.0` | Hz | analysis | always |
 | `marks` | Spot frequencies | text, up to 500 characters | `"20, 100, 1k, 10k, 20k"` |  | analysis | always |
 | `bwRef` | Bandwidth reference | "Passband median", "1 kHz" | `"Passband median"` |  | analysis | always |
 | `delay` | Analyzer delay | "Removed", "Included" | `"Removed"` |  | analysis | view in ("Phase", "Group delay") |
-| `view` | Graph | "Gain", "Phase", "Bode", "Group delay", "Phase delay", "Impulse", "Step", "Waterfall", "Burst decay", "Harmonics", "Nyquist", "Nichols", "Coherence", "Spectrogram" | `"Gain"` |  | view | always |
+| `view` | Graph | "Gain", "Phase", "Bode", "Group delay", "Phase delay", "Impulse", "Step", "Burst decay", "Harmonics", "Nyquist", "Nichols", "Coherence", "Spectrogram" | `"Gain"` |  | view | always |
 | `sgFrame` | Spectrogram FFT size | 256, 512, 1024, 2048, 4096, 8192 | `2048` | points | analysis | method == "Chirp" |
 | `sgColours` | Spectrogram colour map | "Rainbow", "Violet to yellow" | `"Rainbow"` |  | view | always |
 | `sgRange` | Spectrogram range | 60, 90, 120, 150, 180, 200 | `150` | dB | view | always |

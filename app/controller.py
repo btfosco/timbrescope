@@ -1335,7 +1335,7 @@ class Controller:
         for g, kv in saved.items():
             if g in s and isinstance(kv, dict):
                 for k, v in kv.items():
-                    if k in s[g]:
+                    if k in s[g] and not ST.retired_choice(g, k, v):     # (a choice no longer offered: its default)
                         s[g][k] = v
         kind = s["session"].get("kind")
         if not isinstance(kind, str) or (kind and not RC.ID_RE.match(kind)) or kind in RETIRED_KINDS:

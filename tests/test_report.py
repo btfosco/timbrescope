@@ -318,7 +318,7 @@ def test_graph_titles_are_wrapped_inside_the_frame_in_round_figures(ctl, monkeyp
     th = through(ctl, ctl.run("thd"))["runIds"][-1]
     res, got = pages(monkeypatch, ctl, "pdf", [fr, th], views="all")
     titles = [ln for _, ts in got for t in ts for ln in t.split("\n")]
-    assert any("spectrogram" in t for t in titles) and any("waterfall" in t for t in titles)
+    assert any("spectrogram" in t for t in titles) and any("burst decay" in t for t in titles)
     for t in titles:
         if t.startswith(("Level & distortion", "Frequency response")) or "·" in t:
             assert RP._width(t, RP.TITLE_SIZE) <= 0.85 - RP.BRAND_W + 1e-6, t      # clear of the mark above the right corner

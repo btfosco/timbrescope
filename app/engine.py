@@ -378,8 +378,8 @@ SG_ROWS = 120                      # a block's spectrogram: at most this many fr
 # A log sweep's spectrogram (Frequency response): at most this many frames, an eighth of a frame apart or further. The
 # sweep crosses the picture as a line and its harmonics as lines above it: at 1280 wide the plot is some 650 pixels
 # across, so 320 frames give each two and the lines stay lines; the result kept with each run grows by 320 x 256 bytes
-# a channel, some 220 kB as base64 for both (a default sweep's result held about 220 kB before: its waterfall, burst
-# decay, impulse and harmonics views together). More frames would only repeat pixels and double what a run keeps.
+# a channel, some 220 kB as base64 for both (a default sweep's result held about 220 kB before 0.32.0: its burst
+# decay, impulse and harmonics views and the waterfall it then had, together). More frames would only repeat pixels and double what a run keeps.
 SWEEP_SG_ROWS = 320
 
 
@@ -5620,9 +5620,6 @@ PASSBAND = (100.0, 10000.0)        # the band whose median gain the corners are 
 INVERSION_UNCLEAR_DEG = 20.0       # a loop's in-band phase this near +/-90 degrees leaves its inversion in doubt
 IR_PRE_MS, IR_POST_MS = 0.5, 10.0  # the impulse and step responses shown: from just before time 0 to 10 ms after
 IR_POINTS = 2000
-CSD_MS, CSD_SLICES, CSD_END_MS = 2.0, 24, 8.0   # the waterfall: 24 slices starting 0 to 2 ms in, each to 8 ms
-CSD_COLS, CSD_FMIN = 160, 10.0
-CSD_PRE_MS = 0.3                   # each waterfall slice opens this long before its time, with a short rise
 IR_EDGE = 0.15                     # the impulse and step views roll off as a Gaussian, -3 dB at 0.15 x the rate (as the
                                    # square wave's stimulus does): a flat device's step doesn't overshoot
 IR_TOP = 0.35                      # ... and no higher than this fraction of the sweep's top: past the sweep there is nothing,
@@ -5682,12 +5679,10 @@ def burst_decay(h: np.ndarray, fs: int, periods: int = 20) -> dict:
             "db": [[num(20 * math.log10(max(v / ref, 1e-12)), 2) for v in row] for row in env]}
 
 
-def ir_views(h: np.ndarray, fs: int, h_full: Optional[np.ndarray] = None, csd_span_ms: float = CSD_MS,
-             csd_win_ms: float = CSD_END_MS, csd_slices: int = CSD_SLICES) -> Tuple[dict, dict, dict]:
-    """From an impulse response (time 0 at index 0): (the impulse and step responses around time 0, their readings,
-    the cumulative spectral decay, from h_full if given: the whole band). The impulse is scaled to its peak, the step
-    to its settled value (its median from 1 to 3 ms: the sweep's low end makes it sag slowly after that). The decay's
-    slices start 0 to csd_span_ms in, each taking the impulse response up to csd_win_ms after the last one starts."""
+def ir_views(h: np.ndarray, fs: int) -> Tuple[dict, dict]:
+    """From an impulse response (time 0 at index 0): (the impulse and step responses around time 0, their readings).
+    The impulse is scaled to its peak, the step to its settled value (its median from 1 to 3 ms: the sweep's low end
+    makes it sag slowly after that)."""
     pre, post = int(IR_PRE_MS / 1000 * fs), int(IR_POST_MS / 1000 * fs)
     seg = np.concatenate([h[-pre:], h[:post]])
     t0 = -pre / fs
@@ -5750,31 +5745,7 @@ def ir_views(h: np.ndarray, fs: int, h_full: Optional[np.ndarray] = None, csd_sp
     every = max(1, len(seg) // IR_POINTS)
     views = {"t0Ms": t0 * 1000, "dtMs": every / fs * 1000, "h": [num(v, 5) for v in (seg / peak)[::every]],
              "step": [num(v, 5) for v in (step / (settled or 1.0))[::every]]}
-    h = h if h_full is None else h_full
-    win = int(csd_win_ms / 1000 * fs)
-    end = min(int(csd_span_ms / 1000 * fs) + win, len(h) // 2)      # every slice holds a whole window at least
-    nfft = 1 << int(math.ceil(math.log2(4 * end)))
-    fcol = np.geomspace(max(CSD_FMIN, 2 * fs / win), 0.45 * fs, CSD_COLS)
-    freqs = np.fft.rfftfreq(nfft, 1 / fs)
-    idx = np.clip(np.searchsorted(freqs, fcol), 0, len(freqs) - 1)
-    slices, ref = [], None
-    # each slice opens a little before its time (CSD_PRE_MS) with a short rise, as the gate and the burst decay do: begun
-    # at exactly its time, slice 0 dropped the band-limited impulse's leading half (-3.3 dB mid-band at 192 kHz)
-    pre = int(CSD_PRE_MS / 1000 * fs)
-    rise = 0.5 - 0.5 * np.cos(np.pi * (np.arange(pre) + 1) / (pre + 1)) if pre else np.zeros(0)
-    for k in range(csd_slices):
-        start = int(round(k * csd_span_ms / csd_slices / 1000 * fs))
-        lead = h[start - pre:start] if start - pre >= 0 else np.concatenate([h[len(h) + start - pre:], h[:start]])
-        x = np.concatenate([lead * rise, h[start:end]])
-        tail = max(1, len(x) // 5)
-        x[-tail:] *= 0.5 + 0.5 * np.cos(np.pi * np.arange(tail) / tail)
-        mag = np.abs(np.fft.rfft(x, nfft))[idx]
-        if ref is None:
-            ref = float(mag.max()) or 1.0
-        slices.append([num(20 * math.log10(max(v / ref, 1e-12)), 2) for v in mag])
-    csd = {"times": [num(k * csd_span_ms / csd_slices, 4) for k in range(csd_slices)], "f": [num(v, 2) for v in fcol], "db": slices,
-           "windowMs": csd_win_ms}
-    return views, read, csd
+    return views, read
 
 
 SWEEP_HARMONICS = (2, 3, 4, 5)
@@ -6022,8 +5993,8 @@ def corners(f, gain, against: str = "Passband median", ref_hz: float = 1000.0) -
 
 
 def _analyse_fr_ir(raw: Raw, played: str, g: Optional[dict] = None, zero_frames=None,
-                   against_R: bool = False, ref_lag: Optional[float] = None) -> Tuple[dict, dict, dict, dict]:
-    """The log sweep's impulse response, step response, waterfall and burst decay, per channel that played, time 0 at
+                   against_R: bool = False, ref_lag: Optional[float] = None) -> Tuple[dict, dict, dict]:
+    """The log sweep's impulse response, step response and burst decay, per channel that played, time 0 at
     `zero_frames` (where the response arrives: the delay found, so a late device, anything digital or a loudspeaker's
     distance, isn't drawn outside the views and read as never settling; the analyzer's own delay where none is given):
     one number for both channels, or {channel: frames}, each channel's own.
@@ -6040,7 +6011,7 @@ def _analyse_fr_ir(raw: Raw, played: str, g: Optional[dict] = None, zero_frames=
     sweep = (meta["f1"], meta["f2"], len(stim) - 2 * SWEEP_MARGIN)
     own = loop_delay(raw) or 0.0
     zeros = zero_frames if isinstance(zero_frames, dict) else {"L": zero_frames, "R": zero_frames}
-    ir, reads, csd, burst = {}, {}, {}, {}
+    ir, reads, burst = {}, {}, {}
     for c in "LR":
         if c not in played:
             continue
@@ -6061,11 +6032,10 @@ def _analyse_fr_ir(raw: Raw, played: str, g: Optional[dict] = None, zero_frames=
                 against = (lambda f, HR=HR: HR)
         h = M.impulse_response(stim, y, fs, zero, sweep, gauss_f3=ir_edge_hz(fs, meta["f2"]), against=against)
         full = M.impulse_response(stim, y, fs, zero, sweep, against=against)
-        ir[c], reads[c], csd[c] = ir_views(h, fs, full, float(g.get("csdSpan", CSD_MS)), float(g.get("csdWin", CSD_END_MS)),
-                                           int(g.get("csdSlices", CSD_SLICES)))
+        ir[c], reads[c] = ir_views(h, fs)
         burst[c] = burst_decay(full, fs, int(g.get("burstPeriods", 20)))
         reads[c]["_ungated"] = M.impulse_response(stim, y, fs, zero, None, taper=0.0)
-    return ir, reads, csd, burst
+    return ir, reads, burst
 
 
 def _cal_checks(cal: dict, meta: dict, fs: int, f_run=None) -> List[dict]:
@@ -6543,14 +6513,14 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         ir_zero = {c: own + (round(found[c] - own) if c in found else 0) for c in "LR" if c in shown}
         ref_lag = (round(found["L"] - found["R"]) if rel_ref and "L" in found and "R" in found else None)
         # (its own name: `reads`, the inputs read, is what the unheard check below goes over)
-        ir, ir_reads, csd, burst = _analyse_fr_ir(raw, shown, g, ir_zero, against_R=rel_ref, ref_lag=ref_lag)
+        ir, ir_reads, burst = _analyse_fr_ir(raw, shown, g, ir_zero, against_R=rel_ref, ref_lag=ref_lag)
         for c in ir_zero:
             if rel_ref and c == "L":
                 # L over R: no time after the generator; how far after the signal reaches IN R the device answers
                 chans[c].update(irZeroMs=None, irDeviceMs=num(ref_lag / fs * 1000, 4) if ref_lag is not None else None)
             else:
                 chans[c].update(irZeroMs=num(ir_zero[c] / fs * 1000, 5), irDeviceMs=num((ir_zero[c] - own) / fs * 1000, 4))
-        graph["ir"], graph["csd"], graph["burst"] = ir, csd, burst
+        graph["ir"], graph["burst"] = ir, burst
         # the sweep's spectrogram, from its recording: the sweep a rising line, each harmonic a line above it
         graph["spectrogram"] = sweep_spectrogram(raw, int(g.get("sgFrame", 2048)))
         harm = {}

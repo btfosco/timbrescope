@@ -62,7 +62,7 @@ def main() -> int:
     ap.add_argument("--driver", action="store_true", help="the Loudspeaker driver demo device on the impedance jig: a free-air "
                     "Impedance run, then one with 10 g on the cone (the Driver tiles); only Impedance runs (--pages imp)")
     ap.add_argument("--topic", default="", help="open this help topic in the guide (for example hb_trouble)")
-    ap.add_argument("--set", default="", help="settings to patch first, as JSON: '{\"fr\": {\"view\": \"Waterfall\"}}'")
+    ap.add_argument("--set", default="", help="settings to patch first, as JSON: '{\"fr\": {\"view\": \"Impulse\"}}'")
     ap.add_argument("--js", default="", help="JavaScript to run on each page before its pictures (e.g. click a step)")
     ap.add_argument("--before", default="", help="settings to patch before the runs, as JSON: '{\"fr\": {\"method\": \"Noise\"}}'")
     a = ap.parse_args()

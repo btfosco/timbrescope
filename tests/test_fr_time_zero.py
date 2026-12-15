@@ -1,4 +1,4 @@
-"""The log sweep's time views (impulse, step, waterfall, burst decay, the harmonics' windows) and the impulse gate are
+"""The log sweep's time views (impulse, step, burst decay, the harmonics' windows) and the impulse gate are
 counted from where the response arrives, the delay found, not from the analyzer's own delay; with the right input as
 the reference, L's time views are of L over R, as its readings are."""
 import numpy as np
@@ -60,7 +60,7 @@ def column(d, hz):
 
 def test_a_flat_device_2_ms_late_rises_at_the_views_floor_and_dies_away_at_once():
     """Before, the step was read 1-3 ms after the analyzer's zero, so the tile said 'no settled step', the impulse view
-    was empty, the waterfall flat and the burst decay rose instead of falling."""
+    was empty and the burst decay rose instead of falling."""
     _, r = measure(Filter(None, 0.002))
     ch, ir = r["channels"]["L"], r["graph"]["ir"]["L"]
     assert ch["stepRiseUs"] is not None and abs(ch["stepRiseUs"] / r["stepRiseFloorUs"] - 1) < 0.02
@@ -69,8 +69,7 @@ def test_a_flat_device_2_ms_late_rises_at_the_views_floor_and_dies_away_at_once(
     t = ir["t0Ms"] + np.arange(len(h)) * ir["dtMs"]
     assert abs(t[int(np.argmax(np.abs(h)))]) <= 0.05
     assert abs(ch["irDeviceMs"] - 2.0) < 0.05 and ch["irZeroMs"] > ch["irDeviceMs"]
-    csd, burst = r["graph"]["csd"]["L"], r["graph"]["burst"]["L"]
-    assert abs(csd["times"][12] - 1.0) < 1e-6 and csd["db"][12][column(csd, 5000.0)] < -60
+    burst = r["graph"]["burst"]["L"]
     j = burst["periods"].index(10.0)
     assert burst["db"][j][column(burst, 5000.0)] < -60
 
@@ -130,20 +129,19 @@ def test_the_harmonics_windows_follow_a_late_device():
 
 def time_views_settle(r, c):
     """Channel c's time views read as a flat device's: its rise at the views' floor, its impulse peaking at 0, its
-    waterfall and burst decay gone at once."""
+    burst decay gone at once."""
     ch, ir = r["channels"][c], r["graph"]["ir"][c]
     assert ch["stepRiseUs"] is not None and abs(ch["stepRiseUs"] / r["stepRiseFloorUs"] - 1) < 0.06, ch["stepRiseUs"]
     h = np.asarray(ir["h"], dtype=float)
     t = ir["t0Ms"] + np.arange(len(h)) * ir["dtMs"]
     assert abs(t[int(np.argmax(np.abs(h)))]) <= 0.05
-    csd, burst = r["graph"]["csd"][c], r["graph"]["burst"][c]
-    assert csd["db"][12][column(csd, 5000.0)] < -60
+    burst = r["graph"]["burst"][c]
     assert burst["db"][burst["periods"].index(10.0)][column(burst, 5000.0)] < -60
 
 
 def test_a_channel_later_than_the_other_has_its_own_time_zero():
     """Against the generator, L through a flat device 2 ms late and R a straight wire: time 0 was the earlier
-    channel's, so L's step read 'no settled step' and its waterfall stood still. Each now counts from its own, and
+    channel's, so L's step read 'no settled step' and its time views stood still. Each now counts from its own, and
     their timing against each other is the difference of their zeros."""
     _, r = measure(Filter(None, 0.002), Filter(None), noise=False)
     for c in "LR":

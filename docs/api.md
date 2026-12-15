@@ -873,7 +873,13 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   `Frequency across`, as earlier versions drew it); nothing is measured or analysed again for them. Frequency response
   gains the view `Spectrogram` (`fr.view`, and `spectrogram` for `?view=`) and the analysis setting `fr.sgFrame`; a run
   made with the log sweep has `graph.spectrogram` (see [Frequency response](#frequency-response-fr)), one kept by an
-  earlier version has it once recalculated, from the recording it kept. Nothing stored by 0.31.0 is rewritten.
+  earlier version has it once recalculated, from the recording it kept. Taken out of Frequency response: the view
+  `Waterfall` (`fr.view`; `waterfall` for `?view=`), its settings `fr.csdSpan`, `fr.csdWin` and `fr.csdSlices`, and
+  a result's `graph.csd`. A `PATCH /settings` naming one is refused as any value not on the list or any key the group
+  doesn't have (400 `invalid_setting`, the setting named), and `?view=waterfall` as any view the page doesn't have (400
+  `bad_view`); a project, preset, setup or sequence kept by an earlier version that holds them opens without them:
+  the view reads as the default (Gain) and the settings are not read. A run kept with `graph.csd` keeps it in its
+  record, unread. Nothing stored by 0.31.0 is rewritten.
 
 `kind` decides what a change does:
 
@@ -3618,15 +3624,14 @@ what is removed from the phase, so a device's own lag shows), from a log sweep `
 `stepSagPct`, `ringKhz` (the step response through a Gaussian roll-off at 0.15 x the rate; overshoot and ringing are
 read against the step's own top state level, its trend over 1-3 ms extrapolated back to the edge, so a response that
 falls at low frequencies, whose step sags there, reads its sag as `stepSagPct` (by 1-3 ms, percent of the top), not as
-overshoot (IEEE 181); `stepRiseFloorUs` and `stepOvershootFloorPct` at the top level are a flat device's; with `fr.target` `RIAA` the impulse, the step and the waterfall are of the response against the curve, as
-the gain is; with `reference` `Right input` L's step, impulse, waterfall and burst decay are of L over R, R's of the reference against the generator, for each channel in `channelsRead` whether or not its output played; each channel's `irZeroMs` and `irDeviceMs` (log sweep only, else null) give its views' time 0, which is also the time 0 of its harmonics' windows: each channel's own, where its response arrives (its `fittedDelayFrames` where it carries the signal, the analyzer's own delay where it doesn't, moved from the analyzer's own delay by whole frames), `irZeroMs` in ms after the generator and `irDeviceMs` how much of it is past the analyzer's own delay, so a channel later than the other is drawn and read from where it answers and their timing against each other is the difference of their `irZeroMs`; for L over R, `irZeroMs` is null and its views start where the device answers, `irDeviceMs` after the signal reaches IN R (L's arrival over R's, in whole frames; null where it wasn't found, and then they count from where the signal reaches IN R). Runs kept before these were per channel carry one `irZeroMs` and `irDeviceMs` at the top level, the earlier channel's; all three `null` where the step has no settled value to rise to, a response far from flat) and `sweepThd1k`, `sweepH2_1k`, `sweepH3_1k`, `sweepThdMax {hz, db}` (harmonics from the sweep itself,
+overshoot (IEEE 181); `stepRiseFloorUs` and `stepOvershootFloorPct` at the top level are a flat device's; with `fr.target` `RIAA` the impulse and the step are of the response against the curve, as
+the gain is; with `reference` `Right input` L's step, impulse and burst decay are of L over R, R's of the reference against the generator, for each channel in `channelsRead` whether or not its output played; each channel's `irZeroMs` and `irDeviceMs` (log sweep only, else null) give its views' time 0, which is also the time 0 of its harmonics' windows: each channel's own, where its response arrives (its `fittedDelayFrames` where it carries the signal, the analyzer's own delay where it doesn't, moved from the analyzer's own delay by whole frames), `irZeroMs` in ms after the generator and `irDeviceMs` how much of it is past the analyzer's own delay, so a channel later than the other is drawn and read from where it answers and their timing against each other is the difference of their `irZeroMs`; for L over R, `irZeroMs` is null and its views start where the device answers, `irDeviceMs` after the signal reaches IN R (L's arrival over R's, in whole frames; null where it wasn't found, and then they count from where the signal reaches IN R). Runs kept before these were per channel carry one `irZeroMs` and `irDeviceMs` at the top level, the earlier channel's; all three `null` where the step has no settled value to rise to, a response far from flat) and `sweepThd1k`, `sweepH2_1k`, `sweepH3_1k`, `sweepThdMax {hz, db}` (harmonics from the sweep itself,
 Farina: each harmonic's impulse response lands ahead of the main one; `graph.harm.{L,R} {f, h2..h5, thd, floor}` in
 dB against what the device put out at the frequency driven, whatever target the response is read against and
 however the sweep was shaped; `null` where a harmonic doesn't stand clear of the noise beside it, by 3 dB in a wide
 band and up to 10 dB in a narrow one, or is a steady line such as hum; `sweepThdMax` comes only from bands 6 dB over
 the floor, `null` when there are none, and `sweepFloor1k` (also `sweepThdBound1k`) is the bound THD at 1 kHz is under: the harmonics found plus what each unseen one of H2–H5 could hide under its gate (the window shows `<` it when none was found; `graph.harm.bound` holds it per band, `graph.harm.floor` H2's window noise alone); `graph.ir` and `graph.csd` hold
-the impulse and step responses and the waterfall (`{times, f, db, windowMs}` per channel: `fr.csdSlices` slices starting
-0 to `fr.csdSpan` ms after the impulse, each taking in `fr.csdWin` ms, drawn from two cycles of the window up) and
+the impulse and step responses and
 `graph.burst` the burst decay (`{periods, f, db}`: each frequency through a third-octave Gaussian band, its envelope
 every `fr.burstPeriods` / 24 cycles, dB against the largest at time 0); `graph.spectrogram` (since 0.32.0; the view
 `Spectrogram`) short FFTs through the whole recording of each input, Hann, `fr.sgFrame` points each (256 to 8192,
@@ -5346,7 +5351,7 @@ form, `U-` and eight characters, or one that is another unit's serial) is never 
 - `GET /api/v1/results/{m}/plot.png` and `GET /api/v1/runs/{id}/plot.png`: a PNG (matplotlib) with the app's mark, the
   logo and its name, inside the plot directly under the legend, as wide as the legend's entries (no smaller than the
   tick labels, no taller than one and a half legend rows; with no legend, in its upper left corner; in the bottom
-  margin where the plot is an image: the spectrogram, the waterfall and the burst decay), as `POST /export/png` draws it
+  margin where the plot is an image: the spectrogram and the burst decay), as `POST /export/png` draws it
   (a report's graphs carry it above their top right corner; a view that writes words in its plot, such as a DAC's
   checks drawn as text, keeps it in the margin too). An axis whose kind its painter declares is ticked as the window
   ticks that kind, here, in a saved picture and in a report: a log frequency axis at 1, 2 and 5 of each decade (20, 50,
@@ -5358,7 +5363,7 @@ form, `U-` and eight characters, or one that is another unit's serial) is never 
   `spectrum`, `bands`, `waveform`, `residual`, `xy`, `transfer`, `envelope`, `spectrogram`; gen: `spectrum`, `bands`,
   `waveform`, `residual`, `xy`, `transfer`, `envelope`, `spectrogram`, `recovery`; noise: `spectrum`, `bands`,
   `waveform`, `hum`, `spectrogram`, `envelope`; fr: `gain`, `phase`, `bode`, `gd`, `pd`, `impulse`, `step`,
-  `waterfall`, `burst`, `harmonics`, `nyquist`, `nichols`, `coherence`, `spectrogram`; tvf: `thdn`, `level`, `gain`, `phase`, `snr`,
+  `burst`, `harmonics`, `nyquist`, `nichols`, `coherence`, `spectrogram`; tvf: `thdn`, `level`, `gain`, `phase`, `snr`,
   `harmonics`, `evenodd`, `thdnorm`, `hnorm`; tvl: `thdn`, `output`, `gain`, `harmonics`, `evenodd`, `noisemod`, `linearity`, `noise` (`thdn` with `tvl.dist` `dBV` draws
   THD+N and THD as levels in dBV with the generator-off floor, as the window does; `output` is the tone alone with a dashed
   slope-1 line through each channel's `gainRef`); zout:

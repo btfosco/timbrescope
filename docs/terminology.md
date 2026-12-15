@@ -237,7 +237,7 @@ Out-of-band energy and De-emphasis are named for the fault they look for: each s
 | Phase less a straight line | Deviation from linear phase | plain engineering wording |
 | Bands | RTA (octave spectrum) | confirmed: REW "RTA Window" (REWR) |
 | Density | Spectral density | close to the industry's wording: APx "Amplitude Spectral Density" |
-| Waterfall | Waterfall (CSD) | confirmed: REW help: the graph is “Waterfall”, CSD one of its modes |
+| Waterfall | Waterfall (CSD) (the view taken out in 0.32.0) | confirmed: REW help: the graph is “Waterfall”, CSD one of its modes |
 | Impulse | Impulse response | confirmed: APx "Impulse Response" result |
 | THD+N against level | THD+N vs input level | close to the industry's wording: dScope "THD+N vs level"; APx "THD+N Ratio vs. Measured Level" |
 | THD+N against output | THD+N vs output level | close to the industry's wording: as row 154 |
@@ -374,8 +374,8 @@ A few names need the program to work a little differently, and it does:
 | Correction curve on | Correction channels | `fr.corrOn` |
 | Gain | Gain normalisation | `fr.norm` |
 | Burst decay shows | Burst decay length | `fr.burstPeriods` |
-| Slice window | Waterfall window length | `fr.csdWin` |
-| Slices | Waterfall slices | `fr.csdSlices` |
+| Slice window | Waterfall window length (taken out in 0.32.0) | `fr.csdWin` |
+| Slices | Waterfall slices (taken out in 0.32.0) | `fr.csdSlices` |
 | Quasi-peak read as | Quasi-peak statistic | `noise.qpRead` |
 | The limit grades | Noise limit metric | `noise.grade` |
 | The source holds a tone | External source type | `tvf.steadiness` |

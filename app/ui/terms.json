@@ -4710,7 +4710,6 @@
     "thd.avg",
     "fr.sweeps",
     "fr.navg",
-    "fr.csdWin",
     "noise.avg",
     "tvf.avg",
     "tvl.avg",
@@ -4795,7 +4794,6 @@
    "of": [
     "analyzer.relock",
     "thd.scopeMs",
-    "fr.csdSpan",
     "fr.burstPeriods",
     "gen.down",
     "gen.scopeMs"
@@ -5159,7 +5157,6 @@
     "fr.range",
     "fr.ppo",
     "fr.smooth",
-    "fr.csdSlices",
     "noise.range",
     "noise.rta",
     "tvf.pts",
@@ -5195,7 +5192,6 @@
     "thd.range",
     "fr.range",
     "fr.smooth",
-    "fr.csdSlices",
     "noise.range",
     "tvf.fileBits",
     "tvf.range",
@@ -5575,7 +5571,6 @@
     "fr.fade",
     "fr.sweeps",
     "fr.ppo",
-    "fr.csdSpan",
     "noise.avg",
     "noise.rta",
     "tvf.pts",
@@ -5612,7 +5607,6 @@
     "thd.liveSettle",
     "thd.scopeMs",
     "fr.sweeps",
-    "fr.csdSpan",
     "noise.avg",
     "tvf.avg",
     "tvl.avg",
@@ -5639,7 +5633,6 @@
     "thd.avg",
     "fr.sweeps",
     "fr.navg",
-    "fr.csdWin",
     "noise.avg",
     "tvf.avg",
     "tvl.avg",
@@ -5661,7 +5654,6 @@
     "thd.avg",
     "fr.sweeps",
     "fr.navg",
-    "fr.csdWin",
     "noise.avg",
     "tvf.fileBits",
     "tvf.avg",
@@ -5685,7 +5677,6 @@
    "of": [
     "thd.avg",
     "fr.navg",
-    "fr.csdWin",
     "noise.avg",
     "gen.avg"
    ],
@@ -5703,7 +5694,6 @@
    "of": [
     "thd.avg",
     "fr.navg",
-    "fr.csdWin",
     "noise.avg",
     "gen.avg"
    ],
@@ -5721,7 +5711,6 @@
    "of": [
     "thd.avg",
     "thd.scopeMs",
-    "fr.csdSpan",
     "noise.avg",
     "gen.avg",
     "gen.scopeMs"
@@ -5838,7 +5827,6 @@
     "thd.liveSettle",
     "thd.scopeMs",
     "fr.fade",
-    "fr.csdSpan",
     "imd.maxOrder",
     "maxout.target",
     "maxout.hold",
@@ -7360,7 +7348,6 @@
    "where": [],
    "of": [
     "thd.sgFrame",
-    "fr.csdWin",
     "gen.sgFrame",
     "fr.sgFrame"
    ],
@@ -7514,7 +7501,6 @@
    "of": [
     "thd.scopeMs",
     "fr.fade",
-    "fr.csdSpan",
     "fr.burstPeriods",
     "tvf.pts",
     "tvl.stopAt",
@@ -7538,7 +7524,6 @@
    "where": [],
    "of": [
     "thd.scopeMs",
-    "fr.csdSpan",
     "noise.mains",
     "gen.scopeMs"
    ],
@@ -8001,8 +7986,7 @@
    "was": [],
    "where": [],
    "of": [
-    "fr.navg",
-    "fr.csdWin"
+    "fr.navg"
    ],
    "value": 128
   },
@@ -8131,7 +8115,6 @@
    "where": [],
    "of": [
     "fr.smooth",
-    "fr.csdSlices",
     "imp.smooth"
    ],
    "value": "48"
@@ -8319,59 +8302,6 @@
     "fr.norm"
    ],
    "value": "Absolute"
-  },
-  {
-   "name": "Waterfall span",
-   "kind": "setting",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "app/settings.py fr.csdSpan",
-    "app/ui/js/panels.js:902 fr.csdSpan"
-   ],
-   "keys": [
-    "fr.csdSpan"
-   ]
-  },
-  {
-   "name": "Waterfall window length",
-   "kind": "setting",
-   "hint": "The window length of each waterfall slice.",
-   "basis": "the owner, 13 December 2026",
-   "was": [
-    "Slice window"
-   ],
-   "status": "decided",
-   "built": true,
-   "keys": [
-    "fr.csdWin"
-   ],
-   "ids": [
-    "n-039"
-   ]
-  },
-  {
-   "name": "Waterfall slices",
-   "kind": "setting",
-   "hint": "How many slices the waterfall draws.",
-   "basis": "the owner, 13 December 2026",
-   "was": [
-    "Slices"
-   ],
-   "status": "decided",
-   "built": true,
-   "keys": [
-    "fr.csdSlices"
-   ],
-   "labelOnlyWas": [
-    "Slices"
-   ],
-   "ids": [
-    "n-039"
-   ]
   },
   {
    "name": "Burst decay length",
@@ -8576,28 +8506,6 @@
    ],
    "labelOnlyWas": [
     "Impulse"
-   ]
-  },
-  {
-   "name": "Waterfall (CSD)",
-   "kind": "choice",
-   "status": "decided",
-   "built": true,
-   "hint": "How each frequency of the impulse response dies away.",
-   "basis": "confirmed: REW help: the graph is “Waterfall”, CSD one of its modes",
-   "was": [
-    "Waterfall"
-   ],
-   "where": [],
-   "of": [
-    "fr.view"
-   ],
-   "value": "Waterfall",
-   "ids": [
-    "r161"
-   ],
-   "labelOnlyWas": [
-    "Waterfall"
    ]
   },
   {
@@ -15485,102 +15393,6 @@
    "ids": [
     "n-082"
    ]
-  },
-  {
-   "name": "Follow",
-   "kind": "choice",
-   "hint": "",
-   "basis": "the owner, 13 December 2026",
-   "was": [
-    "Show it here"
-   ],
-   "status": "decided",
-   "built": true,
-   "of": [],
-   "value": "Show it here",
-   "labelOnlyWas": [
-    "Show it here"
-   ],
-   "ids": [
-    "n-082"
-   ]
-  },
-  {
-   "name": "Stay",
-   "kind": "choice",
-   "hint": "",
-   "basis": "the owner, 13 December 2026",
-   "was": [
-    "Stay on this page"
-   ],
-   "status": "decided",
-   "built": true,
-   "of": [],
-   "value": "Stay on this page",
-   "labelOnlyWas": [
-    "Stay on this page"
-   ],
-   "ids": [
-    "n-082"
-   ]
-  },
-  {
-   "name": "Dark",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [],
-   "value": "Dark",
-   "shownInPlace": true
-  },
-  {
-   "name": "Light",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [],
-   "value": "Light",
-   "shownInPlace": true
-  },
-  {
-   "name": "System setting",
-   "kind": "choice",
-   "hint": "",
-   "basis": "the owner, 13 December 2026",
-   "was": [
-    "As the Mac has them"
-   ],
-   "status": "decided",
-   "built": true,
-   "of": [],
-   "value": "As the Mac has them",
-   "labelOnlyWas": [
-    "As the Mac has them"
-   ],
-   "ids": [
-    "n-082"
-   ]
-  },
-  {
-   "name": "Nov 11, 2026",
-   "kind": "choice",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [],
-   "of": [],
-   "value": "Nov 11, 2026",
-   "shownInPlace": true
   },
   {
    "name": "Saved dividers",
@@ -22776,19 +22588,6 @@
    ]
   },
   {
-   "name": "Waterfall",
-   "kind": "view",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "the window, project e, page fr",
-    "the window, project x, page fr"
-   ]
-  },
-  {
    "name": "Even, odd and group",
    "kind": "result",
    "status": "not yet decided",
@@ -23791,6 +23590,22 @@
    "pattern": "\\b[Tt]iles?\\b",
    "now": "card, cards",
    "reason": "a word of an earlier version's window (a result's \"tile\"), no longer used"
+  },
+  {
+   "text": "Waterfall (CSD)",
+   "reason": "a view taken out of the program in 0.32.0 (the owner, 15 December 2026: not a tool for acoustics), and the settings that shaped it"
+  },
+  {
+   "text": "Waterfall span",
+   "reason": "a view taken out of the program in 0.32.0 (the owner, 15 December 2026: not a tool for acoustics), and the settings that shaped it"
+  },
+  {
+   "text": "Waterfall window length",
+   "reason": "a view taken out of the program in 0.32.0 (the owner, 15 December 2026: not a tool for acoustics), and the settings that shaped it"
+  },
+  {
+   "text": "Waterfall slices",
+   "reason": "a view taken out of the program in 0.32.0 (the owner, 15 December 2026: not a tool for acoustics), and the settings that shaped it"
   }
  ],
  "qualifiers": [

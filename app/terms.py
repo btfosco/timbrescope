@@ -19,7 +19,7 @@ FILE = Path(__file__).resolve().parent / "ui" / "terms.json"
 # words a label may hold capitalised in sentence case: proper names, units, standards
 PROPER = {"aes17", "dac", "dut", "fft", "rms", "thd", "imd", "snr", "cmrr", "riaa", "iec", "din", "nab", "jis", "ccir", "itu",
           "dsd", "dop", "pcm", "dsf", "dsdiff", "tpdf", "enbw", "rta", "eq", "lsb", "qa403", "ltspice", "in", "l", "r", "h",
-          "db", "dbv", "dbu", "dbr", "dbrg", "dbfs", "dbc", "hz", "khz", "csd", "isp", "mls", "smpte", "ccif", "ieee", "ap",
+          "db", "dbv", "dbu", "dbr", "dbrg", "dbfs", "dbc", "hz", "khz", "isp", "mls", "smpte", "ccif", "ieee", "ap",
           "td", "n", "j", "api", "csv", "pdf", "ac", "dc", "ms", "v", "w", "a", "c", "s", "x", "y", "lf", "hf", "uk", "us"}
 SMALL = {"a", "an", "and", "as", "at", "by", "for", "from", "in", "of", "on", "or", "the", "to", "vs", "with"}
 # what says whose input or output it is (rule 3 of docs/terminology.md)
