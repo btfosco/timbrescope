@@ -2478,6 +2478,29 @@ def _table_layout(head: List[str], rows: list, numeric: set, width: float) -> di
     return {"size": size, "widths": widths, "numeric": numeric}
 
 
+# the label settings of a converter run the record of the setup gives (since 0.29.0): how the computer is earthed, and
+# the filter, mode and firmware the DAC shows, typed (a person's words, never worded or split)
+DAC_LABELS_SAID = ("computer", "shownFilter", "shownMode", "shownFirmware")
+DAC_LABELS_TYPED = ("shownFilter", "shownMode", "shownFirmware")
+
+
+def _dac_label_parts(rec: dict) -> List[List[str]]:
+    """[label, value] of each of DAC_LABELS_SAID the run's own settings hold, a typed one as typed ("— (not given)"
+    where empty)."""
+    from dac import text as _T
+    g = (rec.get("settings") or {}).get("dac") or {}
+    out = []
+    for k in DAC_LABELS_SAID:
+        if k not in g:
+            continue
+        v = g.get(k)
+        if k in DAC_LABELS_TYPED:
+            out.append([_label("dac", k), TM.Typed(str(v)) if str(v or "").strip() else _T.dash("not given")])
+        else:
+            out.append([_label("dac", k), _value("dac", k, v)])
+    return out
+
+
 def _settings_rows(rec: dict, m: str) -> List[List[str]]:
     """The run's wiring and settings, a row each, as _settings_text says them."""
     text = _settings_text(rec, m)
@@ -2593,7 +2616,7 @@ def _setting_parts(rec: dict, m: str) -> List[List[str]]:
                     pass
                 if k in g and (grp, k) not in unused:
                     out.append([_label(grp, k), _value(grp, k, g.get(k))])
-        return out
+        return out + _dac_label_parts(rec)
     s = rec["settings"]
     g = s.get(m, {})
     seen = dict({k: f.default for k, f in ST.SCHEMA[m].items()}, **g)      # (which apply: a group not kept, its defaults)
@@ -2631,7 +2654,7 @@ def _setup_table(rec: dict, m: str, pg) -> dict:
         from .readings import _describe_analyzer
         rows.append(["Analyzer", _describe_analyzer(a)])
     rows += _settings_rows(rec, m)
-    rows = [[k, W.minus(v)] for k, v in rows if v]
+    rows = [[k, v if TM.is_typed(v) else W.minus(v)] for k, v in rows if v]      # (typed words as typed)
     return RPG.table("The record of the setup", ["Setting", "As the run was made"], rows, numeric=[], kind="setup")
 
 

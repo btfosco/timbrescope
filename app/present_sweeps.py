@@ -1424,6 +1424,14 @@ def _dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             ways = [[PR._by_name(str(row[0]), named)] + ([row[2], row[1]] if len(row) == 3 and row[2] != "" else list(row[1:]))
                     for k in xt for row in DV._rows_of([r for r in rs if str(r.get("key")) == k], levels, True)]
             rec.append({"title": PR._section_title(DV._procedure_title(proc)) + ", by direction", "rows": ways, "notes": [], "ways": True})
+    # (the DAC's answers, as a single-level run's record gives them: the rows of a person's typed words marked, never
+    # split, worded or counted; since 0.29.0)
+    from . import terms as TM
+    answers = DV.answer_rows(res)
+    if answers:
+        rec.append({"title": "The record", "rows": [[TM.Typed(x) if TM.is_typed(x) else str(x) for x in row] for row in answers],
+                    "notes": [], **({"typed": [i for i, row in enumerate(answers) if any(TM.is_typed(x) for x in row[1:])]}
+                                    if any(TM.is_typed(x) for row in answers for x in row[1:]) else {})})
     rec, shared = PR.hoist_shared(rec)
     stimuli = _dac_levels(m, res, by, l1)
     parts = [{"id": x, "name": named[x], "kind": ((record.get("signals") or {}).get(x) or {}).get("spec", {}).get("kind")}

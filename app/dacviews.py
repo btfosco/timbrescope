@@ -712,6 +712,22 @@ def _averaging_words(e: dict) -> str:
     return head + (avg if rb == 1 else f"overlap {T.num(ov, '%')}, {avg}")
 
 
+# the rows of the record that give the DAC's answers (the user's answers of [design 6.3]: what the DAC shows and how it
+# is set, its volume, the rate and format it shows, its rated output; the filter, mode and firmware since 0.25.0), as
+# _record_rows names them below
+ANSWER_ROWS = ("Rate the DAC shows", "Format the DAC shows", "Volume as set", "Rated full-scale output",
+               "What the DAC shows and how it is set", "DUT filter", "DUT mode", "DUT firmware", "Answers")
+
+
+def answer_rows(res: Optional[dict]) -> List[List[str]]:
+    """The record's rows of the DAC's answers (ANSWER_ROWS), as _record_rows makes them, a person's words marked typed:
+    for a page whose record gives no section of the whole record (a converter sweep's), so that it gives the DAC's
+    answers as a single-level run's does. A record that kept fewer answers (an earlier version's) gives what it kept."""
+    if not _record(res):
+        return []
+    return [row for row in _record_rows(res, _Levels(res)) if str(row[0]).strip() in ANSWER_ROWS]
+
+
 def _record_rows(res: Optional[dict], levels: _Levels) -> List[List[str]]:
     """The record of [design 11.1], in the order it gives it, read from the keys app.dacanalyse writes (the procedures'
     own records where the result's has nothing); every other entry of the record follows under its own name."""

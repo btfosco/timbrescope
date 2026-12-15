@@ -1523,7 +1523,10 @@ def every_rows(view: dict) -> List[List[str]]:
                     cells = [cells[0], cells[2], cells[1]]              # (by the channel that heard it, as before)
                 rows.append([cells[0], cells[1], cells[2], "", title])
     pg = view.get("page")
-    if dac and pg is not None and not any(str(sec.get("title")) == "The record" for sec in pg.p.get("record") or []):
+    # (a section "The record" of the DAC's answers alone, a converter sweep's since 0.29.0, is no whole record)
+    from . import dacviews as _DV
+    if dac and pg is not None and not any(str(sec.get("title")) == "The record" and any(
+            str(r[0]).strip() not in _DV.ANSWER_ROWS for r in sec.get("rows") or []) for sec in pg.p.get("record") or []):
         # (a converter's page whose record gives no section "The record", a sweep's: the run's own lines its readings
         # always gave, the mains, the clock, the word length the system reports, each with a figure, kept in the CSV)
         from . import dacviews as DV

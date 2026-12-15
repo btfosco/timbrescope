@@ -8,8 +8,9 @@ Routes: a converter's check page (its presentation and its All results count, in
 converter's Level & distortion (its presentation, its page as the report draws it, its CSV), two runs side by side
 (the table, the window's words of it and its CSV), and, in a rendering browser, the window's own drawing of the record
 (the row, its cell marked typed, All results' count the same with the answer as without it) and Run history's line
-of the run (since 0.29.0). Left out on purpose, as 0.24.0 left the one field out there too (docs/backlog.md, "Left
-from 0.25.0"): a converter sweep's procedure record and the report's settings table."""
+of the run (since 0.29.0); a converter sweep's record (its section "The record", the DAC's answers as a single-level
+run's record gives them) and its CSV, and the report's record of the setup (Computer earthing and the three DUT
+display fields, as typed), both since 0.29.0. An earlier run keeps what it kept: no row of a field it never held."""
 from __future__ import annotations
 
 import copy
@@ -170,3 +171,42 @@ def test_in_a_browser_the_window_draws_the_answer_once_as_typed_and_run_history_
         assert film.count(answer) <= 1, film
         for part in answer.split("; ") if ";" in answer else []:
             assert film.count(part) == film.count(answer), (part, film)
+
+
+@pytest.mark.parametrize("answer", ANSWERS)
+def test_a_converter_sweep_s_record_and_csv_and_the_report_s_setup_give_the_answer_once_as_typed(tmp_path, answer):
+    """A converter sweep's presentation gives the DAC's answers in its section "The record", the answer once as typed in
+    the row DUT mode, marked typed, no sub-row made of it and not counted; its CSV has it once in the row DUT mode; the
+    report's record of the setup gives Computer earthing and the three DUT display fields, the answer as typed; a run
+    of an earlier version, whose record holds no such field, gives no row of it."""
+    from app import report as RPT
+    want = _want(answer)
+    m, res, r, got = _run("sweep_dc_tvf.json.gz", answer)
+    pres = PR.present(m, got)
+    sec = [x for x in pres.get("record") or [] if x.get("title") == "The record"]
+    assert len(sec) == 1, [x.get("title") for x in pres.get("record") or []]
+    rows = sec[0]["rows"]
+    i = [k for k, row in enumerate(rows) if str(row[0]) == "DUT mode"]
+    assert len(i) == 1 and rows[i[0]][1] == want and i[0] in sec[0].get("typed", []), (answer, rows)
+    assert not any(str(row[0]).strip() in ("Mode", "DSP", "key") for row in rows)
+    # (the CSV: the row once, the answer as typed)
+    f = tmp_path / "sweep.csv"
+    RD.write_csv(f, m, dict(r, results=res))
+    hit = [row for row in csv.reader(io.StringIO(f.read_text(encoding="utf-8"))) if row and row[0] == "DUT mode"]
+    assert len(hit) == 1 and want in hit[0][1:], (answer, hit)
+    # (an earlier record, without the three fields: no row of them, the answers it kept shown as kept)
+    m0, res0, r0, got0 = _run("sweep_dc_tvf.json.gz", answer)
+    for k in ("shownFilter", "shownMode", "shownFirmware"):
+        res0["dac"]["record"]["answers"].pop(k)
+    sec0 = [x for x in PR.present(m0, got0).get("record") or [] if x.get("title") == "The record"]
+    assert sec0 and not any(str(row[0]) in ("DUT filter", "DUT mode", "DUT firmware") for row in sec0[0]["rows"]), sec0
+    # (the report's record of the setup: the label settings, a typed one as typed)
+    s = copy.deepcopy(r.get("settings") or {})
+    s.setdefault("dac", {}).update(computer="On battery", shownFilter="", shownMode=answer, shownFirmware="fw (5.1.3)")
+    parts = dict((k, v) for k, v in RPT._setting_parts(dict(r, results=res, settings=s), m))
+    assert parts.get("DUT mode") == want and parts.get("DUT firmware") == "fw (5.1.3)" and parts.get("DUT filter") == NOT_GIVEN, parts
+    assert parts.get("Computer earthing"), parts
+    s0 = copy.deepcopy(s)
+    for k in ("computer", "shownFilter", "shownMode", "shownFirmware"):
+        s0["dac"].pop(k)
+    assert not {"Computer earthing", "DUT filter", "DUT mode", "DUT firmware"} & {k for k, _ in RPT._setting_parts(dict(r, results=res, settings=s0), m)}

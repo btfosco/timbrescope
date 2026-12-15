@@ -752,6 +752,17 @@ while one runs, and the quarter of an hour counts from when a try can first be m
     until its reading is chosen anew; Add a limit takes a row no kept rule reads, an earlier name read as today's row.
   What a new run stores is what 0.26.0 stored, but for a new converter run's line of the two-ranges check where its
   evidence reads it quiet or confirmed (above) and the flag it no longer makes.
+  Since 0.29.0 a converter sweep's presentation (`tvf`, `tvl`, `xtalk` run through a DAC) has one more `record`
+  section, `{title: "The record", rows, notes: [], typed}`: the rows of the DAC's answers its run's record holds, as a
+  single-level run's section "The record" gives them (Rate the DAC shows, Format the DAC shows, Volume as set, Rated
+  full-scale output, What the DAC shows and how it is set, and DUT filter, DUT mode and DUT firmware where the record
+  holds them), `typed` the places of the rows of a person's words; its CSV has those rows. An earlier run's record
+  gives what it kept: no row of a field it never held. The report's record of the setup of a converter run gives
+  Computer earthing and DUT filter, DUT mode and DUT firmware (as typed) where the run's settings hold them. What a
+  new run stores is what 0.28.0 stored, but for one sentence of a converter sweep's plan notes, which names the
+  settings by today's names: "… the page's Start frequency and Stop frequency (… to …) do not narrow it." (was "the
+  page's From and To"). Every other key and id is as in 0.28.0, and some strings of prose differ (results,
+  acquisitions and samples where 0.28.0 said readings).
   Settings may be changed while a job runs: each measurement takes the settings as they stand when it starts. While a
   sequence runs, though, what its run was checked against before anything played stays as it stood: the Project page's
   rated output, its unit, the load the rating is into, the load on the device's output and what's connected
