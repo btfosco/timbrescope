@@ -3,6 +3,73 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.31.0, 15 December 2026: carried items: limits, a converter run's plan before Run, settings edges
+
+**What changed.** Small faults written down by earlier versions, each one that made the program do or show something
+wrong, are put right. No reading of a kept run moves: kept runs and kept limits read and judge as they did. Nothing
+was renamed.
+
+- **Limits on other readings.** Quick edits of one limit no longer lose one another: edits wait their turn, each is
+  made on top of the one before, and an edit made against a limit changed elsewhere meanwhile is refused with a
+  message and the editor shows the limit as it is (two exactly equal limits are the same limit: an edit of one may
+  be made to either); an edit made in a project that is no longer open is refused, and what is being typed in another
+  box is kept. A limit can now be put on a sub-row ("sample peak" under "Peak, true (between samples)") where
+  the program keeps the exact figure behind it, and judges that figure alone; the editor shows such a row's whole
+  name. A limit kept by an earlier version judges what it judged. "Add a limit" with every result that has a figure
+  already limited adds nothing and says so. A change of the limits that can't be saved in the project is not made.
+- **A step's limit of 0** is a limit: a sequence's step with `limit: 0` was run with no limit at all. A limit of
+  `true` in a sequence file is refused (it was taken as 1).
+- **Test sequences.** A sequence file replaced by another of the same size and time is read again (it served the old
+  defaults until restart). A new project of another Test sequence, made while Noise & hum is judged by SNR, is
+  judged by the noise level with its sequence's default where that sequence gives no SNR figure (it kept the open
+  project's SNR limit). A sequence step's warnings follow its run to the Trash and back, and a step of several runs
+  reads every one of them, not only the last.
+- **A run's flags.** A new run keeps the flags past the first six, so when one of the six is later read as nothing to
+  worry about, the next takes its place. A run kept before shows as it did.
+- **A converter run before Run.** A DAC sweep's Sweep points hint gives the number of tones that will play, and Data
+  logging from a DAC the logged samples and their spacing, both worked out by the program's own planner. A plan Run
+  would refuse says so before Run, in the same words, and only that marks the row red: a valid narrow span is no
+  longer marked, and the sweep's line in the page list no longer says "0 frequencies" for it. The time beside a
+  converter sweep comes from the same plan (none is shown where there is no plan), and the Crosstalk sweep's line
+  counts what it plays. A converter sweep now makes one pass: extra levels the analogue sweep left listed in the
+  settings made it play the whole run once per level.
+- **A converter run's record.** Analysed again, it is given only the DAC answers it kept (it showed "Not asked" or
+  "not given" for answers it never had), and a recalculation kept as a run keeps no more of them. A format not asked
+  reads "Not asked" in the As played comparison and the report, as the record says it.
+- **Settings.** Maximum output's Stop generator level may equal the Start one in the window, as the program always
+  allowed. A preset name typed with two spaces is taken as the program keeps it, so the window says when saving
+  replaces a preset of that name. A settings change, Undo and Redo among them, that can't be saved in the project is
+  refused before any of it is made (the analyzer and live mode untouched; an Undo step stays to be tried again).
+  A field typed in and put back unchanged no longer refuses a later edit after another project is opened.
+  An analogue Intermodulation page's Next run names its tones with their ratio and level.
+
+**How far readings move.** No figure moves: every presentation, CSV and flag set of the kept runs in the test set
+reads as in 0.30.0. Two wordings differ where a kept run has them: a converter check whose format was not asked shows
+"Not asked" in its As played comparison and report (was "— (not asked)"), and a converter run recalculated shows
+fewer DAC answers where its own settings never held them.
+
+**What programs read now.** A limit rule may hold `under` (the rows its row sits under) and `nth` (which of several
+rows of one name) beside `reading`. `PATCH /limits/rules` makes one edit: `{rule}` adds one, `{index, was, rule}`
+changes the rule that was `was`, an explicit `rule: null` removes it and a `rule` left out is 400; `project` names
+the project the edit was made in (409 `project_changed` where another is open); 409 `limit_changed` where the rule
+was changed meanwhile; 500 `not_saved` where the project can't take it. `PUT /limits/rules` still replaces the whole
+list. `client.edit_limit_rule` makes the one edit. `GET /results/{m}/readings` has `places`: where a rule finds each
+row, null for a row no rule can judge. `GET /dac` and the state's `dac` have `plan` (`{points, parts}` for a sweep,
+`{samples, spacingS, parts}` for Data logging, or `{refused}`), and `PATCH /settings`' answer has `dacPlan`. A new
+run's record keeps its flags past the first six as `flagsMore`. `PATCH /settings` is 500 `not_saved`, nothing of it
+made, where the project can't be written. A sequence step's `limit: 0` is a limit and `limit: true` is 400
+`bad_recipe`. A converter check's `present.asPlayed` row for a format not asked has `run` "Not asked" and `why`
+null. A recalculated converter run's `answers`, and its CSV's record rows, hold only what it kept. `docs/api.md` has
+the "Since 0.31.0" note.
+
+**Checked.** The whole suite and the window's self-test, on the simulated analyzer: 9,199 tests passed and 8 failed;
+the self-test passed (13 parts of 13). Of the 8, five watched the planner to prove that nothing plays before a
+hookup is confirmed and saw the new plan before Run (it builds specifications only: it now goes by an entry of its
+own, and a test proves it opens and plays nothing); one looked for a line of source that had changed; two fail now
+and then and passed when run again (on the backlog). The cured files and their neighbours were then run again
+(785 tests, and 138 on the release's own head: all passed). Every presentation, CSV and flag set of the kept runs
+equals 0.30.0's. No analyzer and no DAC was used.
+
 ## Version 0.30.0, 15 December 2026: the program plays to the DAC itself, with sole use of it
 
 **What changed.** With test files played by this computer, the program no longer hands each file to the Mac's own

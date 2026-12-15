@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 15 December 2026, at version 0.30.0.
+Last updated: 15 December 2026, at version 0.31.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -20,7 +20,8 @@ Last updated: 15 December 2026, at version 0.30.0.
    audit missed, as the owner named them on 13 December; 0.26.0: the twelve results and four names of
    13 December); the analysis and limits changes of 11 December (0.27.0); the screen-reader pass (0.28.0); the
    prose and guard pass (0.29.0); the program playing to the DAC itself (0.30.0; its first bench trial is the
-   owner's, "Left from 0.30.0").
+   owner's, "Left from 0.30.0"); what was carried about limits, a converter run's plan before Run and the edges
+   of saving settings (0.31.0).
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. **Released in 0.22.0**, on the simulated analyzer only: its
    first bench run is the owner's. With it, the parts too weak to time themselves (Noise modulation's low levels
@@ -46,6 +47,22 @@ Last updated: 15 December 2026, at version 0.30.0.
    the program, sole use, rate and integer format set and read back before every file, samples as 32-bit float,
    everything put back however a run ends; the Mac's default output is read and never changed (the window says when
    it is the device chosen). Its first trial with a real DAC is the owner's: "Left from 0.30.0" below.
+4. **Then, asked for on 15 December, one build at a time, in this order:**
+   - [ ] **The spectrogram in colour** ("let's add a colorful spectrogram feature"): a colour bar with its dB
+         figures beside every spectrogram; a choice of colour scale, a rainbow by default and today's violet to
+         yellow kept; a range that can be set, wide enough for a sweep's harmonics; time across or frequency
+         across; a Spectrogram view of a Frequency response run made with Log sweep (an earlier run kept no
+         recording for it and says so). The defaults are taken until the owner says otherwise (issue #6).
+   - [ ] **384 kHz capture, behind a characterisation of its own** ("gray it out if either: (a) char fails on it;
+         (b) no char has ever been run"): offered only where the analyzer does not play, and only for an analyzer
+         whose characterisation at 384 kHz passed in both its parts: with nothing playing (the noise of each range
+         against 192 kHz, stray lines, lost blocks, the true rate) and with a DAC attached that this computer
+         plays to (a tone read at 192 and at 384 kHz, for the level to agree). The analyzer never plays at
+         384 kHz. Built on the simulated analyzer: the owner's bench run makes it available. Its results say what
+         was not measured (the response from 86 to 173 kHz, rejection above 192 kHz).
+   - [ ] **Cross-correlation averaging** (the two inputs fed the same signal, to lower the analyzer's own noise,
+         not its distortion), **three-tone intermodulation**, and **a number of multitone tones set freely**
+         beside Tones per octave, which stays as it is.
 
 The owner's word to work down this list in order, at a measured pace, was given on 5 December. On 9 December he
 confirmed the order ("Chip rework (0.17.0), then step 10 and the carried items, then settle time, then exclusive
@@ -139,6 +156,9 @@ and feedback are queued in issue #6.
 - [x] 0.30.0 the program plays to the DAC itself, with sole use of it: test files played by this computer to the
       device chosen, and the audio-device route on a real analyzer; what it set is put back however a run ends; its
       first trial with a real DAC is the owner's ("Left from 0.30.0")
+- [x] 0.31.0 carried items: one limit edited at a time, never onto another; a limit on a sub-row; a step's limit
+      of 0; a run's flags past the first six; what a converter run will play, said before Run by the program's
+      own planner; a settings change that can't be saved is not made
 
 ## 1. The plan of record (issue #5), in order
 
@@ -293,6 +313,25 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.31.0 (carried items: limits, a converter run's plan before Run, settings edges):
+    - [ ] a limit cannot be put on Maximum output's burst "re rated output" row nor on one of two converter (DSD)
+          rows of one name: the program keeps no exact figure behind those rows, and adding one would change a
+          kept run's CSV. A rule on the name alone judges what it judged
+    - [ ] another program that sends the whole list of limits (`PUT /limits/rules`) from an old copy, or a setup
+          applied meanwhile, replaces an edit made in the window: only the one-edit route checks what it changes
+    - [ ] a request of the limits editor that is never answered holds the edits waiting behind it
+    - [ ] a noise run shown as measured keeps its first verdict where the limit's metric or reference was changed
+          since, while the report grades it again with today's limit
+    - [ ] the names of the computer's audio devices are still shared by the process in places beyond the two
+          carried into the controller in 0.31.0
+    - [ ] what a settings change does after it is saved (a job stopped, the analysis started again, the analyzer
+          connected again) is not undone if a later step of it fails: the window then says which step failed
+    - [ ] a refused edit of a limit can show its message twice, and the editor's count of its own replies can
+          shift a row twice where the list shows a removal before its reply (the rule that an edit must match
+          exactly one limit keeps it from landing elsewhere)
+    - [ ] two tests fail now and then in the whole check and pass alone (seen in earlier checks too): the layout
+          test's state "the analyzer not connected" on the DAC page, and "a setting put back during an analysis
+          still moves the page" (its page reads stale): a race in the tests or the analysis path, cause not found
   - Left from 0.30.0 (the program plays to the DAC itself; needs the bench):
     What only a real DAC at the bench can show, and the owner's first trial, step by step:
     1. Plug in the DAC by USB, nothing on its outputs but the analyzer's inputs (the DAC hookup as the window
@@ -337,7 +376,8 @@ and feedback are queued in issue #6.
       program's own sink; a holder killed, the guard putting the device back in 0.33 s. No real DAC was tried.
     - Whether the program has the computer's audio devices is kept in one flag for the whole process
       (`Controller._AUDIO_ON`), since the hookup's checks are made from the settings alone: right with one
-      controller in a process, as the app has; to be carried in the controller itself.
+      controller in a process, as the app has; to be carried in the controller itself. Carried there in 0.31.0,
+      with the names of the devices a controller listed.
     - The order in which the callback reads the feed's end and its write position is cured in the native code, but
       no test can drive the two threads into the faulty order: the test checks the result only.
   - Left from 0.29.0 (the prose and guard pass):
@@ -366,16 +406,16 @@ and feedback are queued in issue #6.
           recognises by those words
     - [ ] "reading" in docs/api.md's prose (about 490 places, many the key `readings` or the API's readings
           command): not gone through; nor the Python messages a run stores
-    - [ ] a converter run's hints say what is true for every choice and give no count (a DAC sweep's tones, DAC data
+    - [x] a converter run's hints say what is true for every choice and give no count (a DAC sweep's tones, DAC data
           logging's logged samples and their spacing, a duration the plan would refuse): one function in Python
-          giving the window the DAC plan, by the state the window has for the next run's line, is not built
-    - [ ] a converter run analysed again is given the five answer keys whether or not it kept them
+          giving the window the DAC plan, by the state the window has for the next run's line, is not built (0.31.0)
+    - [x] a converter run analysed again is given the five answer keys whether or not it kept them
           (app/dacanalyse.py, the record's answers), so its record shows "Not asked" or "— (not given)" for answers
-          it never had
-    - [ ] the As played comparison and the report word an empty format "— (not asked)" (app/present_check.py,
-          app/runpage.py), where the record says "Not asked"
-    - [ ] a DAC sweep's Sweep points row still takes the analogue plan's count to mark an entry red: a valid narrow
-          span can be marked for a DAC sweep
+          it never had (0.31.0)
+    - [x] the As played comparison and the report word an empty format "— (not asked)" (app/present_check.py,
+          app/runpage.py), where the record says "Not asked" (0.31.0)
+    - [x] a DAC sweep's Sweep points row still takes the analogue plan's count to mark an entry red: a valid narrow
+          span can be marked for a DAC sweep (0.31.0)
     - [ ] a result named with a figure and a unit on a listed name's shape passes whatever the figure ("CMRR at
           99999 Ω")
     - [ ] the layout measure looks for a newer state from the program only once the window is still: a state
@@ -397,34 +437,36 @@ and feedback are queued in issue #6.
     - [ ] a pulldown changed by the arrows with its list closed, under a slow reply: whether the value jumps back, and
           whether an open list survives a redraw in the app's web view (the owner's to try)
     - [ ] a preset's "this replaces …" hint cannot appear while its Name is being typed (as before)
-    - [ ] a name typed with two spaces is trimmed by the window and collapsed by the program, so it can overwrite
-          another of that name (as before)
-    - [ ] a field typed in and put back to its value without a change keeps the project it was begun in: one later
-          edit there, after another project is opened, can be refused once
+    - [x] a name typed with two spaces is trimmed by the window and collapsed by the program, so it can overwrite
+          another of that name (as before) (0.31.0)
+    - [x] a field typed in and put back to its value without a change keeps the project it was begun in: one later
+          edit there, after another project is opened, can be refused once (0.31.0)
     - [ ] the test of typed text kept across a redraw types a figure and does not empty the field; the guard of a
           limit rule's field against another project has no test of its own
   - Left from 0.27.0 (the analysis and limits changes of 11 December):
     - [ ] a CCIF run made before the tone reference (`imd.ccifRef`) was kept reads 3.01 dB lower when analysed again,
           and a DIN run of that time summed orders to five where today's sums to three: not reproduced (found by the
           review)
-    - [ ] two quick edits of one limit rule can lose the first (each sends the whole list as it last knew it)
-    - [ ] a kept run's six stored flags are filtered after the cut, so a seventh that was dropped when it was saved
+    - [x] two quick edits of one limit rule can lose the first (each sends the whole list as it last knew it) (0.31.0)
+    - [x] a kept run's six stored flags are filtered after the cut, so a seventh that was dropped when it was saved
           does not come back when one of the six becomes quiet
+          (0.31.0, for a new run: one kept before shows one fewer, as it did)
     - [ ] the Project page does not list which limits differ from the new kind's defaults after a change of Test
           sequence (each limit's row says it)
     - [x] a sequence run leaves its steps' limits in the project and turns limits on, as before 0.27.0 (a limit set by
           hand before the run is replaced): the owner's decision of 14 December, it stays as it is
-    - [ ] a new project of another Test sequence, made while Noise & hum is judged by SNR and the new sequence gives
-          no SNR figure, keeps the open project's noise limit and metric
+    - [x] a new project of another Test sequence, made while Noise & hum is judged by SNR and the new sequence gives
+          no SNR figure, keeps the open project's noise limit and metric (0.31.0)
     - [ ] the two-ranges check's quiet outcome is tested against the noise kept for the pair of ranges (the record
           keeps no noise per range): a harmonic 10 to 13 dB over the upper range's own noise can read as nothing above
           the noise
-    - [ ] a kept sequence step's warnings are read from its linked run and kept between polls: a run moved to the Trash
+    - [x] a kept sequence step's warnings are read from its linked run and kept between polls: a run moved to the Trash
           or restored meanwhile shows the earlier reading until the project is opened again; a step of several runs
-          reads only the last
-    - [ ] "Add a limit" with every numeric row already used adds a second rule on the first row
-    - [ ] a sequence file replaced by one of the same size and modified time serves the earlier defaults until restart
-    - [ ] a noise step with `limit: 0` is run with no limit (the editor offers it as a Level limit)
+          reads only the last (0.31.0)
+    - [x] "Add a limit" with every numeric row already used adds a second rule on the first row (0.31.0)
+    - [x] a sequence file replaced by one of the same size and modified time serves the earlier defaults until restart
+          (0.31.0)
+    - [x] a noise step with `limit: 0` is run with no limit (the editor offers it as a Level limit) (0.31.0)
   - Left from 0.26.0 (the names, part 4: results and words found in part 2, four names left from part 1):
     - [x] the class test of typed answers (tests/test_typed_answers.py) still lacks two routes: Run history's line,
           and the window's own drawing and count of the record in a real browser (step 4 of the brief, not built)
@@ -441,8 +483,9 @@ and feedback are queued in issue #6.
     - [ ] words a run kept before 0.26.0 keep "not graded" (a sweep's summary, a verdict's reasons), shown as kept
     - [x] the limits editor writes every stored rule back under today's row name when any one rule is changed
           (main.js 1269, 1973): an untouched rule's stored name is rewritten (0.27.0)
-    - [ ] a sub-row cannot be addressed by a limit rule (its leading spaces are stripped when kept), and Maximum
+    - [x] a sub-row cannot be addressed by a limit rule (its leading spaces are stripped when kept), and Maximum
           output gives the row "re rated output" twice, for the steady and the burst result
+          (0.31.0 for a sub-row; the burst row is under "Left from 0.31.0")
     - [x] an IMD sweep's sentence "… and R is not judged." is not recognised as the not-judged check in either
           spelling (dac/names.py expects "so R"): it shows as a note kept with the run (0.27.0)
     - [ ] a converter's stored "Power-line products" stands beside the card Mains hum re maximum output level: one
@@ -485,9 +528,9 @@ and feedback are queued in issue #6.
           the graph's head: 22 points of plot fewer in the graph-first arrangement
     - [ ] a converter's stored procedure labels keep the earlier names ("Phase between channels", "THD+N against
           level"): shown under the new names, kept as they are where the analysis reads them
-    - [ ] a limit rule cannot address a sub-row (its name begins with spaces, "  sample peak": the name is stripped
+    - [x] a limit rule cannot address a sub-row (its name begins with spaces, "  sample peak": the name is stripped
           when kept); two DSD steps share one row name and the last wins, so a rule can pass on the last step what the first
-          step fails (both older than 0.24.0)
+          step fails (both older than 0.24.0) (0.31.0 for a sub-row; the DSD steps are under "Left from 0.31.0")
     - [ ] Frequency response flatness drops the frequency it is read from in its name ("Largest departure from 1 kHz"
           named it; the reference is the response's, set by the person, not always 1 kHz): on the card it stands under
           "Against", but a readings row, the CSV's readable block and a comparison say only "Frequency response
@@ -521,9 +564,10 @@ and feedback are queued in issue #6.
           where a DAC run spreads at most 120 over the time asked; "acquisitions of … s" where an averaged part
           or the −60 dB test records longer (0.29.0: each said truly, saying less where the window
           would need a second copy of the program's rule)
-    - [ ] the window refuses a Stop generator level equal to the Start one and the program accepts it
+    - [x] the window refuses a Stop generator level equal to the Start one and the program accepts it (0.31.0)
     - [ ] a row with a live line under it never shows the list's short hint
-    - [ ] a settings change of several keys is checked all or none, but a failed save afterwards is not undone
+    - [x] a settings change of several keys is checked all or none, but a failed save afterwards is not undone
+          (0.31.0: saved before it is made)
     - [x] the window's words for the script-only job of several measurements ("Sequence started", "one of a
           sequence") read like a saved test sequence's; the documents tell the two apart
   - Left from 0.22.0 (the wait for the input to settle, on test files):
@@ -553,7 +597,7 @@ and feedback are queued in issue #6.
     - [ ] "Graph first" does nothing on the DAC check page, and on a run with no graph (DAC Out of band, a Wow &
           flutter run that heard no tone) the page stands as with the settings on the right: said in the Guide
           only
-    - [ ] an analogue Intermodulation page's "Next run" names "60 Hz and 7 kHz" without its level (as before)
+    - [x] an analogue Intermodulation page's "Next run" names "60 Hz and 7 kHz" without its level (as before) (0.31.0)
     - [ ] a height of exactly 380 chosen in an older version is taken for "none chosen" and fitted
     - [x] the keyboard meets the settings before the results where they stand under them (0.28.0)
   - Left from 0.20.0 (the report and the CSV):
