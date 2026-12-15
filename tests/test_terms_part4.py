@@ -130,7 +130,8 @@ def test_the_words_guard_finds_a_one_word_setting_after_and_or_the_in_a_message(
     bad = TC.findings_retired([], [("app/x.py:1", "Harmonics outside the band: THD+N reads low. Raise Analyzer sample rate (Analyzer page) and Band."),
                                    ("app/x.py:2", "Widen the Band, at an Analyzer sample rate that offers it."),
                                    ("app/x.py:5", "no frequencies between From and To"),
-                                   ("app/x.py:6", "Waterfall span, Waterfall window length and Slices."),
+                                   # (the Guide's "and Slices", of the Waterfall's settings: taken out in 0.32.0; another one-word former label)
+                                   ("app/x.py:6", "dBr reference, Spot frequencies and Reference."),
                                    ("app/x.py:3", "Band the tones by octave."), ("app/x.py:4", "the band and the weighting"),
                                    ("app/x.py:7", "The search covers and reaches."), ("app/x.py:8", "Weightings 467 and 468.")], terms=terms)
     for k in ("app/x.py:1", "app/x.py:2", "app/x.py:5", "app/x.py:6"):

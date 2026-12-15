@@ -615,7 +615,7 @@
       return [R.seg(meas, 'sgColours', 'Spectrogram colour map', ['Rainbow', 'Violet to yellow'], 'sg_colours', G.sgColours === 'Violet to yellow' ? 'Even steps of lightness; suits colour-blind readers.' : 'Violet, blue, green, yellow, red: levels far apart told apart.'),
         R.sel(meas, 'sgRange', 'Spectrogram range', [60, 90, 120, 150, 180, 200].map((v) => ({ v, label: v + ' dB' })), 'sg_range', 'The colours span ' + G.sgRange + ' dB below the top.'),
         R.seg(meas, 'sgTop', 'Spectrogram top of scale', ['Peak', 'Typed'], 'sg_range', G.sgTop === 'Typed' ? 'The top colour stands for the level typed below.' : 'The top colour is the loudest cell, rounded up to 10 dB.')]
-        .concat(G.sgTop === 'Typed' ? [R.inp(meas, 'sgTopLevel', 'Spectrogram typed top of scale', 'dBV', 'sg_range', 'One scale for every run compared.', '', false, (v) => m(v, 1))] : [],
+        .concat(G.sgTop === 'Typed' ? [R.inp(meas, 'sgTopLevel', 'Spectrogram typed top of scale', 'dBV', 'sg_range', 'One scale for every run compared: −180 to +55 dBV.', '', false, (v) => m(v, 1))] : [],
           [R.seg(meas, 'sgAxes', 'Spectrogram orientation', ['Time across', 'Frequency across'], 'sg_axes', G.sgAxes === 'Frequency across' ? 'Frequency along the bottom, time up the side.' : 'Time along the bottom, frequency up the side.')]);
     };
     const sgFrameRow = (meas) => R.sel(meas, 'sgFrame', 'Spectrogram FFT size', [256, 512, 1024, 2048, 4096, 8192].map((v) => ({ v, label: v + ' points · ' + m(v / rate * 1000, 1) + ' ms' })), 'plot_spectrogram', 'Shorter: quicker changes, coarser frequencies (bins ' + m(rate / S[meas].sgFrame, 0) + ' Hz apart).');

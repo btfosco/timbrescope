@@ -869,17 +869,27 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   the generator, Noise & hum and Frequency response (`thd`, `gen`, `noise`, `fr`): `sgColours` (`Rainbow`, the
   default, or `Violet to yellow`, the colours earlier versions drew), `sgRange` (the dB the colours span below the top:
   60, 90, 120, 150, 180 or 200, 150 by default; earlier versions drew 90), `sgTop` (`Peak`: the loudest cell rounded up
-  to 10 dB, as before; `Typed`: `sgTopLevel`, dBV, −200 to +55) and `sgAxes` (`Time across`, the default, or
-  `Frequency across`, as earlier versions drew it); nothing is measured or analysed again for them. Frequency response
+  to 10 dB, as before; `Typed`: `sgTopLevel`, dBV, −180 to +55, an empty or unreadable one read as `Peak`) and `sgAxes`
+  (`Time across`, the default, or `Frequency across`, as earlier versions drew it); nothing is measured or analysed
+  again for them, live mode's blocks included. The default look of the spectrograms `/plot.png`, `POST /export/png` and
+  the report draw changed with them (the report draws a run with today's look, also one shown as measured); bands
+  under two FFT bins are drawn empty. Frequency response
   gains the view `Spectrogram` (`fr.view`, and `spectrogram` for `?view=`) and the analysis setting `fr.sgFrame`; a run
   made with the log sweep has `graph.spectrogram` (see [Frequency response](#frequency-response-fr)), one kept by an
   earlier version has it once recalculated, from the recording it kept. Taken out of Frequency response: the views
   `Waterfall` and `Burst decay` (`fr.view`; `waterfall` and `burst` for `?view=`), their settings `fr.csdSpan`,
-  `fr.csdWin`, `fr.csdSlices` and `fr.burstPeriods`, and a result's `graph.csd` and `graph.burst`. A `PATCH /settings` naming one is refused as any value not on the list or any key the group
-  doesn't have (400 `invalid_setting`, the setting named), and `?view=waterfall` or `burst` as any view the page doesn't have (400
-  `bad_view`); a project, preset, setup or sequence kept by an earlier version that holds them opens without them:
-  the view reads as the default (Gain) and the settings are not read. A run kept with `graph.csd` or `graph.burst`
-  keeps them in its record, unread. Nothing stored by 0.31.0 is rewritten.
+  `fr.csdWin`, `fr.csdSlices` and `fr.burstPeriods`, and a result's `graph.csd` and `graph.burst`. Naming one is
+  refused as any value not on the list or any key the group doesn't have: `PATCH /settings` 400 `invalid_setting`,
+  `PUT /presets/fr` 400 `bad_settings`, `POST /runs/{id}/analyse` 400 `invalid_setting` (a view) or `no_such_setting`
+  (a key), `?view=waterfall` or `burst` on `/plot.png` and `POST /export/png` 400 `bad_view`, as `POST /report` with
+  `views` by measurement (a plain list of views leaves out the ones a page doesn't have, as before). A sequence sent
+  with `POST`/`PUT` that holds them is taken without them and without an error, as a sequence file of an earlier
+  version is read. A project, preset or setup kept by an earlier version that holds them opens without them: the view
+  reads as the default (Gain), the settings are not read, and a preset or a setup lists them as not applied; a project
+  is saved without them the next time it is saved or closed, as any setting the program no longer has. A run kept
+  with `graph.csd` or `graph.burst` keeps them in its record, unread; analysed again, it is the same as kept
+  (`sameAsKept`) though its graph gains or loses them, its record read without the removed settings, and a view
+  setting is no longer listed among what was assumed. Nothing else stored by 0.31.0 is rewritten.
 
 `kind` decides what a change does:
 
@@ -3530,7 +3540,7 @@ unweighted, dBV) and the outputs alone with the inputs' floor taken off as power
 to 20 kHz (hum left out) and 10 Hz to `bandsWide[1]` (80 kHz, or as far as the rate allows), dBV. `graph.mains` `{ms, dt, L, R, hz, locked, pp}` is the hum by itself over two cycles of the
 mains: every sample laid at its place in the mains cycle and averaged (the view `Hum`). With 4 averages or more, `graph.spectrogram` `{rows, cols, fmin, fmax, dt, offset, blocks, merge, L, R}` holds
 each block's spectrum (oldest first; `merge` blocks power-averaged per row to fit 160 rows; `cols` log-spaced columns,
-each its loudest bin): `L` and `R` are base64 bytes, row by row, each whole dBV plus `offset`. `noise.avg` also takes
+each the power mean of its bins): `L` and `R` are base64 bytes, row by row, each whole dBV plus `offset`. `noise.avg` also takes
 200, 500 and 1000 for long recordings (8M frames at most). With more than one block, `graph.spectrum` also has `Lpk`, `Rpk`: peak hold, each
 column's loudest in any one block (tenths of a dB, as `Lmx`); in live mode it runs since live started or since
 `POST /api/v1/live/peak/reset`, and starts again when the tone or the input range changes or live restarts (a new FFT
@@ -3630,7 +3640,7 @@ Farina: each harmonic's impulse response lands ahead of the main one; `graph.har
 dB against what the device put out at the frequency driven, whatever target the response is read against and
 however the sweep was shaped; `null` where a harmonic doesn't stand clear of the noise beside it, by 3 dB in a wide
 band and up to 10 dB in a narrow one, or is a steady line such as hum; `sweepThdMax` comes only from bands 6 dB over
-the floor, `null` when there are none, and `sweepFloor1k` (also `sweepThdBound1k`) is the bound THD at 1 kHz is under: the harmonics found plus what each unseen one of H2–H5 could hide under its gate (the window shows `<` it when none was found; `graph.harm.bound` holds it per band, `graph.harm.floor` H2's window noise alone); `graph.ir` and `graph.csd` hold
+the floor, `null` when there are none, and `sweepFloor1k` (also `sweepThdBound1k`) is the bound THD at 1 kHz is under: the harmonics found plus what each unseen one of H2–H5 could hide under its gate (the window shows `<` it when none was found; `graph.harm.bound` holds it per band, `graph.harm.floor` H2's window noise alone); `graph.ir` holds
 the impulse and step responses; `graph.spectrogram` (since 0.32.0; the view
 `Spectrogram`) short FFTs through the whole recording of each input, Hann, `fr.sgFrame` points each (256 to 8192,
 2048 by default), an eighth of a frame apart or further, 320 frames at most, in the form Level & distortion's has it
@@ -4383,11 +4393,14 @@ setting, also on Noise & hum) adds a second view of the same run under the windo
 `graph.spectrogram` (Level & distortion and the generator; the view `Spectrogram`): short FFTs through the first block,
 `thd.sgFrame` points each (256 to 8192, 2048 by default), a quarter of a frame apart or further, 120 frames at most:
 `{rows, cols, fmin, fmax, dt (the frames' spacing, s), offset, frame, frameMs, hopMs, L, R}`, the cells as Noise &
-hum's spectrogram keeps them (whole dB plus `offset`, a byte each, base64, each column its loudest bin). Null for
+hum's spectrogram keeps them (whole dB plus `offset`, a byte each, base64, each column the power mean of its bins). Null for
 live mode's own results (`/live/latest`), or a block under two frames; a run kept from live (`/live/keep`) has it.
 Every spectrogram is drawn (the window, the PNG, the report) under its page's view settings `sgColours`, `sgRange`,
 `sgTop`, `sgTopLevel` and `sgAxes`, with a colour bar in dBV beside it; a cell below the range is drawn in the lowest
-colour, one above its top in the highest.
+colour, one above its top in the highest, and the span never reaches under −200 dBV, the lowest a cell holds. It draws IN L
+where it is shown, else IN R (the PNG's `channels`), that channel's loudest cell setting the top, and leaves empty the
+columns centred under two of the FFT's bins (`2 × 2 × fmax / frame`, or `2 / block` for Noise & hum's whole blocks): the
+FFT does not resolve them, so no reading or top is taken from them, and the words beside the graph say from where.
 
 `GET /api/v1/runs/{id}/residual.wav` is what's left of a run, to be heard (Cabot: listening to the distortion products
 tells what kind they are): for Level & distortion and the generator, each block less its own least-squares fundamental
