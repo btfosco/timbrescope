@@ -2092,7 +2092,7 @@ def test_with_one_channel_playing_the_polarity_and_match_tiles_say_not_playing(a
     pol = text[text.find("Polarity"):text.find("Gain and phase")]
     assert "R — not playing" in pol and "differ" not in pol and "Inverted" not in pol
     mt = text[text.find("Gain matching"):text.find("Crosstalk", text.find("Gain matching"))]
-    assert "R−L — no result Needs both channels playing" in mt and "dB +" not in mt
+    assert "R−L — no reading Needs both channels playing" in mt and "dB +" not in mt
 
 
 def test_the_polarity_tile_gives_the_delay_caveat_for_an_inverted_channel(app):

@@ -5,6 +5,12 @@
   const RANGES = [0, 6, 12, 18, 24, 30, 36, 42];
   const ISO3 = [20, 25, 31.5, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630, 800, 1000, 1250, 1600, 2000, 2500, 3150, 4000, 5000, 6300, 8000, 10000, 12500, 16000, 20000];
 
+  // What a DAC plays of a sweep's points, said for every choice of them (app/dacsource.py _sweep and the DSD plan say
+  // it in the run; no count here, which would need the program's plan twice)
+  QA.dacPointsHint = (g, d, ref) => (d && d.format === 'DSD' ? 'From a DAC playing DSD: octaves from 20 Hz to the band edge.'
+    : g.pts === 'ISO3' || g.pts === 'ISO' ? 'From a DAC: AES17’s ' + (g.pts === 'ISO3' ? 'third-octave' : 'octave') + ' points, 20 Hz to the band edge.'
+    : 'From a DAC: these points up to the band edge, lowest first; 20 Hz, the band edge' + (ref ? ' and 997 Hz' : '') + ' added where missing.');
+
   // The set points a stepped sweep will play (the same rule as app/engine.py step_points).
   // A typed list of numbers ("20, 50, 1k"): the numbers, or null when something in it isn't one.
   QA.parseList = (text) => {
@@ -520,7 +526,7 @@
     const fftOpts = (list, noTime) => list.map((n) => ({ v: n, label: QA.kpts(n) + (noTime ? '' : ' · ' + QA.secs(n / rate)) + ' · ' + (rate / n < 1 ? (rate / n).toFixed(3) : (rate / n).toFixed(1)) + ' Hz bins' }));
     const fftHint = (n) => QA.kpts(n) + ' points: ' + QA.secs(n / rate) + ' per acquisition, bins ' + (rate / n).toFixed(rate / n < 1 ? 3 : 2) + ' Hz apart. Doubling halves the bins and doubles the time; THD+N stays the same.';
     // (a DAC run: its readings are the DAC page's, each of a set length; this size is the spectrum drawn of each tone)
-    const dacFftHint = (n) => QA.kpts(n) + ' points: the spectrum drawn of each tone, bins ' + (rate / n).toFixed(rate / n < 1 ? 3 : 2) + ' Hz apart. The acquisitions are the DAC page’s, ' + QA.sig(+S.dac.acquisitionS) + ' s each.';
+    const dacFftHint = (n) => QA.kpts(n) + ' points: the spectrum drawn of each tone, bins ' + (rate / n).toFixed(rate / n < 1 ? 3 : 2) + ' Hz apart. The acquisitions are the DAC page’s, ' + QA.sig(+S.dac.acquisitionS) + ' s or longer each.';
     const winOpts = ['Rectangle', 'Bartlett', 'Hamming', 'Hann', 'Blackman-Harris', 'Flat top', 'Kaiser 5', 'Kaiser 7', 'Kaiser 14', 'Equiripple'];
     // A page's window select [design F4/F5 2, 3]: each window by its name, the four the app recommends (the
     // schema's `recommended`, app/settings.py WINDOWS_RECOMMENDED) with the word beside it, and once its costs at this
@@ -549,10 +555,10 @@
     const avgOpts = [{ v: 1, label: 'None' }].concat([2, 4, 8, 16, 32, 64, 100].map((v) => ({ v, label: String(v) })));
     const avgHint = (meas) => {
       const n = S[meas].avg, t = S[meas].fft / rate;
-      if (n <= 1) return 'One acquisition per result: a new result every ' + QA.secs(t) + '. Averaging steadies the results; the (i) explains the two kinds.';
+      if (n <= 1) return 'One acquisition per reading: a new reading every ' + QA.secs(t) + '. Averaging steadies the readings; the (i) explains the two kinds.';
       const sync = meas === 'thd' && S.thd.avgType === 'Synchronous';
-      return sync ? n + ' blocks averaged in time: random noise falls ' + (10 * Math.log10(n)).toFixed(1) + ' dB and harmonics under it appear; THD+N reads lower than the device is. ' + QA.secs(n * t) + ' per result.'
-        : n + ' acquisitions averaged by power: the grass is about ' + Math.sqrt(n).toFixed(1) + '× steadier; the floor and THD+N stay where they are. ' + QA.secs(n * t) + ' per result.';
+      return sync ? n + ' blocks averaged in time: random noise falls ' + (10 * Math.log10(n)).toFixed(1) + ' dB and harmonics under it appear; THD+N reads lower than the device is. ' + QA.secs(n * t) + ' per reading.'
+        : n + ' readings averaged by power: the grass is about ' + Math.sqrt(n).toFixed(1) + '× steadier; the floor and THD+N stay where they are. ' + QA.secs(n * t) + ' per reading.';
     };
     const dwellOpts = [{ v: 0, label: 'None' }, { v: 0.1, label: '0.1 s' }, { v: 0.5, label: '0.5 s' }, { v: 1, label: '1 s' }, { v: 2, label: '2 s' }];
     const dwellRow = (meas) => R.sel(meas, 'dwell', 'Dwell time', dwellOpts, 'dwell', S[meas].dwell ? 'Plays each tone ' + S[meas].dwell + ' s before measuring it.' : 'Measures as soon as the tone starts, 43 ms in.');
@@ -1110,7 +1116,7 @@
       // the peak as Peak detector reads it (IEC/DIN and Unweighted quote it); NAB and JIS quote the average
       const pk = { '2σ (95th percentile)': 'the two-sigma peak', '2 × standard deviation': 'twice the standard deviation', 'Highest peak': 'the highest peak', 'Quasi-peak meter (IEC 60386 Method 2)': 'the quasi-peak meter’s maximum' }[X.peak] || 'the peak, as Peak detector reads it';
       return [
-        panel('Test signal', 'wf', [R.seg('wf', 'source', 'Signal source', QA.isDigital(S) ? ['Outside source'] : ['Outside source', 'The analyzer'], 'wf_source', own ? 'The analyzer plays it, with a flutter of its own added if asked: a check of the result through cables, or of the bench.' : QA.isDigital(S) ? 'A steady tone you play to the converter, into the inputs. Nothing plays from the analyzer.' : 'A test record’s or tape’s wow-and-flutter band, played into the inputs. Nothing plays from the analyzer.'),
+        panel('Test signal', 'wf', [R.seg('wf', 'source', 'Signal source', QA.isDigital(S) ? ['Outside source'] : ['Outside source', 'The analyzer'], 'wf_source', own ? 'The analyzer plays it, with a flutter of its own added if asked: a check of the measurement through cables, or of the bench.' : QA.isDigital(S) ? 'A steady tone you play to the converter, into the inputs. Nothing plays from the analyzer.' : 'A test record’s or tape’s wow-and-flutter band, played into the inputs. Nothing plays from the analyzer.'),
           R.seg('wf', 'carrier', 'Carrier frequency', [{ v: 3150, label: '3150 Hz' }, { v: 3000, label: '3000 Hz' }], 'wf', X.carrier === 3150 ? 'IEC 386 and DIN 45507.' : 'NAB and JIS.'),
           R.inp('wf', 'duration', 'Acquisition length', 's', 'wf', QA.isDigital(S) ? 'Ten seconds or more is best; 7 s at the least.' : 'Ten seconds or more is best (7 s at the least): a platter at 33⅓ turns once in 1.8 s.')]
           .concat(own ? [R.inp('wf', 'level', 'Generator level', 'dBV', 'gen_level'), R.inp('wf', 'depth', 'Test flutter depth (peak)', '%', 'wf_source', +X.depth > 0 ? 'The tone’s frequency swings ±' + X.depth + ' %: what a check should read back.' : '0: a steady tone, to see the bench’s own.'),
@@ -1152,17 +1158,17 @@
       // (a DAC run reads by the clock whatever "A reading" was left at: its Run for and Logging interval always offered)
       const byHand = X.by === 'By hand' && !QA.isDigital(S);
       return [
-        panel('Generator', 'trend', [R.seg('trend', 'signal', 'Generator signal', [{ v: 'Tone', label: 'Tone' }, { v: 'Listen', label: 'Off (listen only)' }], 'trend', tone ? 'A tone plays the whole time, between samples too.' : 'The outputs stay off: for a device making its own signal, or for noise and DC alone.')]
+        panel('Generator', 'trend', [R.seg('trend', 'signal', 'Generator signal', [{ v: 'Tone', label: 'Tone' }, { v: 'Listen', label: 'Off (listen only)' }], 'trend', tone ? 'A tone plays the whole time, between logged samples too.' : 'The outputs stay off: for a device making its own signal, or for noise and DC alone.')]
           .concat(tone ? [R.inp('trend', 'freq', 'Generator frequency', 'Hz', 'st_freq'), R.inp('trend', 'level', 'Generator level', 'dBV', 'gen_level', lh[0], lh[1], X.level > 0, (v) => m(v, 1))] : [], tone ? c.outRows(X.level) : c.wiringRows())),
-        panel('Sampling', 'trend_time', digKeep('trend', ['duration', 'every'], [R.seg('trend', 'by', 'Trigger mode', ['Time', 'By hand'], 'trend_hand', byHand ? 'You set something, type what it is, and Take the reading takes it. Finish, from the third sample on, ends the run.' : 'Samples at steady intervals, for as long as set.')]
-          .concat(byHand ? [R.inp('trend', 'what', 'Sweep variable', '', 'trend_hand', X.what ? 'Asked for at each sample. Numbers place the samples on the graph; names list them.' : 'For example: Volume, o’clock · Bias, mA · Valve')] : [R.inp('trend', 'duration', 'Measurement duration', 's', 'trend_time', QA.clock(X.duration) + (n > 20000 ? ': more than 20 000 samples, too many.' : QA.isDigital(S) ? ' · from a DAC, samples spread to fit the time; the run says how.' : ' · about ' + n + ' samples.'), n > 20000 ? 'bad' : '', n > 20000),
-          R.sel('trend', 'every', 'Logging interval', [{ v: 0, label: QA.isDigital(S) ? 'As often as a reading allows' : 'Every block (' + QA.secs(X.fft / c.rate) + ')' }, { v: 1, label: '1 s' }, { v: 2, label: '2 s' }, { v: 5, label: '5 s' }, { v: 10, label: '10 s' }, { v: 30, label: '30 s' }, { v: 60, label: '1 minute' }], 'trend_time', X.every && X.every < X.fft / c.rate ? 'A block takes longer than that: every block, then.' : ''),
-          ], [R.sel('trend', 'fft', 'FFT size', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft', 'One sample is one block: ' + QA.secs(X.fft / c.rate) + '.'),
+        panel('Sampling', 'trend_time', digKeep('trend', ['duration', 'every'], [R.seg('trend', 'by', 'Trigger mode', ['Time', 'By hand'], 'trend_hand', byHand ? 'You set something, type what it is, and Take the reading takes it. Finish, from the third logged sample on, ends the run.' : 'Logged samples at steady intervals, for as long as set.')]
+          .concat(byHand ? [R.inp('trend', 'what', 'Sweep variable', '', 'trend_hand', X.what ? 'Asked for at each logged sample. Numbers place them on the graph; names list them.' : 'For example: Volume, o’clock · Bias, mA · Valve')] : [R.inp('trend', 'duration', 'Measurement duration', 's', 'trend_time', QA.clock(X.duration) + (QA.isDigital(S) ? ' · from a DAC, logged samples spread to fit the time; the run says how.' : n > 20000 ? ': more than 20 000 logged samples, too many.' : ' · about ' + n + ' logged samples.'), n > 20000 && !QA.isDigital(S) ? 'bad' : '', n > 20000 && !QA.isDigital(S)),
+          R.sel('trend', 'every', 'Logging interval', [{ v: 0, label: QA.isDigital(S) ? 'As often as a reading allows' : 'Every block (' + QA.secs(X.fft / c.rate) + ')' }, { v: 1, label: '1 s' }, { v: 2, label: '2 s' }, { v: 5, label: '5 s' }, { v: 10, label: '10 s' }, { v: 30, label: '30 s' }, { v: 60, label: '1 minute' }], 'trend_time', !QA.isDigital(S) && X.every && X.every < X.fft / c.rate ? 'A block takes longer than that: every block, then.' : ''),
+          ], [R.sel('trend', 'fft', 'FFT size', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft', 'Each logged sample is taken from one block: ' + QA.secs(X.fft / c.rate) + '.'),
           c.rangeRow('trend', tone ? X.level : NaN),
           c.winRow('trend', c.winHint(X.win))]))),
         c.bandPanel('trend'),
         panel('Graph', 'trend_show', [R.sel('trend', 'show', 'Graph', tone ? ['Level', 'Balance', 'THD+N', 'THD', 'Frequency', 'DC'] : ['Level', 'Balance', 'Frequency', 'DC'], 'trend_show', { Balance: 'The right input’s level less the left’s.', Level: 'The RMS in the band.', 'THD+N': 'Distortion and noise against the tone.', THD: 'The harmonics alone.', Frequency: 'Of the largest tone, to a fraction of a bin.', DC: 'The average voltage at the input.' }[X.show]),
-          R.txt('Stored', 'The samples, not the audio: the band, weighting and window belong to the run', 'var(--text-2)', 'trend')]),
+          R.txt('Stored', 'The logged samples, not the audio: the band, weighting and window belong to the run', 'var(--text-2)', 'trend')]),
       ];
     },
     maxout(c) {
@@ -1199,7 +1205,7 @@
       if (QA.isDigital(S)) {
         // a DAC plays it: of these it reads From, To and Points (app.settings.dac_own_reads); its levels are the test's
         return [panel('Sweep', 'xtalk', [R.inp('xtalk', 'start', 'Start frequency', 'Hz', 'fr_range'), R.inp('xtalk', 'stop', 'Stop frequency', 'Hz', 'fr_range'),
-          R.sel('xtalk', 'pts', 'Sweep points', [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }], 'points'),
+          R.sel('xtalk', 'pts', 'Sweep points', [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }], 'points', QA.dacPointsHint(S.xtalk, S.dac, false)),
           R.txt('Levels', 'Set by this test, from the maximum input level', 'var(--text-2)', 'stepped'),
           R.txt('Driven channel', 'Each channel alone, the other carrying dither', 'var(--text-2)', 'xtalk')], ['≈ ' + QA.secs(QA.estimate('xtalk'))]),
         panel('Each step', 'stepped', [c.rangeRow('xtalk', sig), c.dwellRow('xtalk')]),
@@ -1477,18 +1483,18 @@
     const srcRow = cr ? [R.seg('tvf', 'source', 'Signal source', ['The analyzer', 'Outside source'], 'st_outside', outside ? 'A test record, CD, tape or DAC plays them; the analyzer only listens, and records each new tone once it holds steady.' : 'The analyzer plays each tone and measures it.')] : [];
     // (a DAC run takes AES17's grid from 20 Hz to the band edge, adding to a list of your own (app.dacsource,
     // SWEEP_WHOLE_WORDS and SWEEP_ADDED_WORDS say it in the run): no count of the analogue plan's tones for it)
-    const ptsHint = tvf && QA.isDigital(S) ? 'From a DAC: 20 Hz to the band edge, an octave apart at most; the run lists any added.'
+    const ptsHint = tvf && QA.isDigital(S) ? QA.dacPointsHint(F, S.dac, true)
       : n ? n + ' tones: ' + plan.slice(0, 4).map((x) => QA.hzShort(x)).join(', ') + (n > 4 ? ' …' : '') : ownPts ? 'Check the list.' : 'Check Start frequency and Stop frequency' + (F.pts === 'PPO' || F.pts === 'N' ? ', and the number: 400 steps at most.' : '.');
     const planRows = tvf ? (ownPts ? [] : [R.inp('tvf', 'start', 'Start frequency', 'Hz', 'fr_range'), R.inp('tvf', 'stop', 'Stop frequency', 'Hz', 'fr_range')]).concat([
-      R.sel('tvf', 'pts', 'Sweep points', ptsOpts, 'points', ptsHint, n || QA.isDigital(S) ? '' : 'bad', countIn)],
+      R.sel('tvf', 'pts', 'Sweep points', ptsOpts, 'points', ptsHint, n ? '' : 'bad', countIn)],
       F.pts === 'PPO' ? [R.inp('tvf', 'perOct', 'Points per octave', '', 'points', 'From 1 to 96.')] : [],
-      ownPts ? [R.inp('tvf', 'list', 'Frequencies', 'Hz', 'points', QA.parseList(F.list) ? 'Played in this order. Commas or spaces between them; k for thousands.' : 'Something in the list isn’t a number.', QA.parseList(F.list) ? '' : 'bad', !QA.parseList(F.list))] : [
+      ownPts ? [R.inp('tvf', 'list', 'Frequencies', 'Hz', 'points', QA.parseList(F.list) ? (QA.isDigital(S) ? 'From a DAC, played lowest first. Commas or spaces between them; k for thousands.' : 'Played in this order. Commas or spaces between them; k for thousands.') : 'Something in the list isn’t a number.', QA.parseList(F.list) ? '' : 'bad', !QA.parseList(F.list))] : [
         R.seg('tvf', 'spacing', 'Spacing', ['Log', 'Linear'], 'spacing', F.pts === 'ISO' || F.pts === 'ISO3' ? 'The ISO frequencies are log-spaced already.' : F.spacing === 'Log' ? 'Equal steps per octave.' : 'Equal steps in hertz.')]) : [];
     const sweepRows = tvf ? srcRow.concat(ownPts ? [] : [R.inp('tvf', 'start', 'Start frequency', 'Hz', 'fr_range'), R.inp('tvf', 'stop', 'Stop frequency', 'Hz', 'fr_range')]).concat([
-      R.sel('tvf', 'pts', 'Sweep points', ptsOpts, 'points', ptsHint, n || QA.isDigital(S) ? '' : 'bad', countIn),
+      R.sel('tvf', 'pts', 'Sweep points', ptsOpts, 'points', ptsHint, n ? '' : 'bad', countIn),
       R.seg('tvf', 'emph', 'Generator EQ', [{ v: 'None', label: 'Flat' }, { v: 'RIAA inv', label: 'Inverse RIAA' }], 'fr_emph', F.emph === 'RIAA inv' ? 'As a cartridge sends it, for a phono stage: the level set is the level at 1 kHz.' : 'The same level at every frequency.')],
       F.pts === 'PPO' ? [R.inp('tvf', 'perOct', 'Points per octave', '', 'points', 'From 1 to 96.')] : [],
-      ownPts ? [R.inp('tvf', 'list', 'Frequencies', 'Hz', 'points', QA.parseList(F.list) ? 'Played in this order. Commas or spaces between them; k for thousands.' : 'Something in the list isn’t a number.', QA.parseList(F.list) ? '' : 'bad', !QA.parseList(F.list))] : [
+      ownPts ? [R.inp('tvf', 'list', 'Frequencies', 'Hz', 'points', QA.parseList(F.list) ? (QA.isDigital(S) ? 'From a DAC, played lowest first. Commas or spaces between them; k for thousands.' : 'Played in this order. Commas or spaces between them; k for thousands.') : 'Something in the list isn’t a number.', QA.parseList(F.list) ? '' : 'bad', !QA.parseList(F.list))] : [
       R.seg('tvf', 'spacing', 'Spacing', ['Log', 'Linear'], 'spacing', F.pts === 'ISO' || F.pts === 'ISO3' ? 'The ISO frequencies are log-spaced already.' : F.spacing === 'Log' ? 'Equal steps per octave.' : 'Equal steps in hertz.')], [
       ...c.driveRows('tvf')]).concat(dr && F.emph !== 'RIAA inv' ? [R.seg('tvf', 'regulate', 'Output regulation', ['Off', 'On'], 'st_regulate', F.regulate === 'On' ? 'At each step the generator is moved until the output is back within 0.1 dB of the target, up to the ceiling: for a device whose gain changes across the band.' : 'The generator stays where the probe at 1 kHz set it: the output follows the device’s response.')] : []).concat(dr ? [R.seg('tvf', 'approach', 'Generator level increments', ['Normal', 'Careful'], 'st_approach', F.approach === 'Careful' ? 'Every move up from the probe’s acquisition at 1 kHz on, 1 dB at most an acquisition, and a step near the limit far from every frequency read played under its level first: for an expander, a gate or a limiter. Many more acquisitions.' : 'Each move up sized by the acquisitions so far: for a device whose gain doesn’t change with the level.')] : []).concat(dr ? [] : [R.inp('tvf', 'level', 'Generator level', 'dBV', 'gen_level', lh[0], lh[1], top > 0, (v) => m(v, 1))])
       : [R.inp('tvl', 'freq', 'Generator frequency', 'Hz', 'st_freq', 'Every step at ' + QA.hzShort(F.freq) + '.'),

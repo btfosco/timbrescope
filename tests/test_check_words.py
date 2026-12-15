@@ -335,7 +335,7 @@ def test_every_reading_says_a_shared_caveat_once_and_no_clause_or_page_numbers_a
     assert not re.search(r"\[[A-Z][^\]]*p\.\s?\d|\(\d+\.\d+ (?:reads|item)|AES17 \d+\.\d", words)
     assert not re.search(r"\b2, 3, 4, 5\b", " ".join(x["text"] for x in shared))
     js = JS["present.js"]
-    assert "Applies to several results" in js and "Said once for many readings" not in js
+    assert "Applies to several readings" in js and "Said once for many readings" not in js
 
 
 # -- H. the other words of the page ---------------------------------------------------------------------------------------------

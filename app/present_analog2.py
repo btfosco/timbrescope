@@ -1359,7 +1359,7 @@ HELP = {
     "gen:made": ("card_gen_dist", "THD+N's power by its parts: distortion, hum and noise."),
     "gen:oob": ("card_gen_level", "What lies above the audio band, as far as the rate shows."),
     "gen:truePeak": ("card_gen_level", "The wideband peak, between the samples."),
-    "gen:window": ("card_gen_level", "The window the results were read through, and its costs."),
+    "gen:window": ("card_gen_level", "The window the acquisitions were read through, and its costs."),
     "gen:averages": ("card_gen_level", "How many averages the blocks amount to."),
 }
 
@@ -1403,7 +1403,7 @@ CARD_TOPICS = {
     "card_pop_energy": ("Energy into the load", "The pop's energy into the load the run named, over the time it lasts: what "
                         "a loudspeaker has to take. Without a load named it is not read."),
     "card_pop_quiet": ("The quiet round it", "The RMS of the quietest quarter second of the recording: what a pop has to stand "
-                       "out of. The analyzer's own resting level there is taken off every result first."),
+                       "out of. The analyzer's own resting level there is taken off the recording first."),
     "card_wf_reading": ("Wow and flutter", "The speed's swing as the standard chosen quotes it, weighted or not, read from the "
                         "test tone's frequency over the time it was there. The other statistics are given too, and wow (0.5 to "
                         "6 Hz) and flutter apart."),

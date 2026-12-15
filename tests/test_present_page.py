@@ -363,8 +363,7 @@ def _same(mine, main):
                           .replace("highest side lobe", "peak sidelobe level").replace(" noise bandwidth ", " ENBW ")
                           .replace("below what this reading can show", "below noise floor")
                           # (0.29.0: the prose says results where it said readings)
-                          .replace("the window the readings were read through", "the window the results were read through")
-                          .replace("no reading", "no result"))
+                          .replace("the window the readings were read through", "the window the acquisitions were read through"))
     said = lambda t: re.sub(r"(?<![\w+])\+(?=\d)", "", re.sub(r"limited by the analyzer's own (?:THD\+N|noise)", "limited by the analyzer",  # noqa: E731
                             str(t).replace("\u00a0", " ")).replace(" in part", "").replace(
         "at the maximum input level", "at 0 dB re L1").replace("the maximum input level", "0 dB re L1"))

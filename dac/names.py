@@ -358,7 +358,7 @@ FORMERLY = {
 # (app.engine, the function that writes each id)
 _CLIPPED = ("clipped", "Input clipped", "The analyzer's input clipped during the acquisition.")
 _THDTHDN = ("thdthdn", "THD read above THD+N", "THD counts harmonics past the band THD+N stops at.")
-_WINDOW = ("window", "Window changed for distortion", "The distortion results were taken through another window.")
+_WINDOW = ("window", "Window changed for distortion", "Distortion was read through another window.")
 _SETTLED = ("settled", "Frequency stability", "Whether the tone's frequency holds within the analysis block.")
 _NOTCH = ("notch", "THD+N's notch differs", "THD+N's notch was widened, or departs from AES17's.")
 _LEAK = ("leakage", "Spectral leakage below noise", "Whether the tone's window leakage stays below what is read.")
@@ -628,7 +628,7 @@ INFO.update({
               "expect, is read again after a longer dwell. Noted: the second acquisition is kept. Not checked: even the second "
               "missed it, so the step is left out of the curve, the figures and the grade; give the device a longer Dwell "
               "time.",
-    "settle": "With Settling tolerance set, each step is read again until two acquisitions agree within it, up to a number of tries. "
+    "settle": "With Settling tolerance set, each step is read again until the levels of two acquisitions in a row agree within it, up to a number of tries. "
               "A step that never agreed keeps its last try, or the try nearest the tries' median where that is chosen; a "
               "tone near a mains multiple can beat with hum and never settle.",
     "reach": "THD counts harmonics up to 0.45 of the sample rate, THD+N only up to the top of its band. A step whose "
@@ -1467,8 +1467,8 @@ REASONS = {
     "short-sweep": _r("inconclusive", "sweep too short", "Too short to gate the harmonics out of the response.",
                       "The sweep is too short to gate its harmonics out: they may ripple the low end.",
                       "Choose a longer Sweep length, then measure again."),
-    "cal-missing": _r("inconclusive", "no calibration stored", "Calibration is on, but none is stored.",
-                      "Calibration is on, but none is stored: nothing was taken out.",
+    "cal-missing": _r("inconclusive", "no calibration stored", "Path calibration is on, but none is stored.",
+                      "Path calibration is on, but none is stored: nothing was taken out.",
                       "Measure the path without the device, then store that run as the calibration."),
     "cal-other": _r("inconclusive", "calibration differs", "The calibration was made otherwise than this run.",
                     "The calibration was made at another rate, wiring or span than this run, or looks like a curve.",
@@ -1548,8 +1548,8 @@ REASONS = {
     "points-left-out": _r("missing", "steps left out", "Steps that missed the tone even when read again.",
                           "These steps missed the tone even when read again, and are left out.",
                           "Give the device a longer Dwell time, then measure again."),
-    "never-settled": _r("inconclusive", "never settled", "Its acquisitions never agreed within the Settling tolerance.",
-                        "The step's acquisitions never agreed within the Settling tolerance."),
+    "never-settled": _r("inconclusive", "never settled", "Its acquisitions' levels never agreed within the Settling tolerance.",
+                        "The levels of the step's acquisitions never agreed within the Settling tolerance."),
     "beyond-reach": _r("inconclusive", "harmonic out of reach", "A harmonic lies above what this sample rate reads.",
                        "A harmonic lies above 0.45 of the sample rate: THD and THD+N leave it out.",
                        "A higher Analyzer sample rate, on the Analyzer page, reads it."),

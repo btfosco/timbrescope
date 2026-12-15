@@ -2684,7 +2684,7 @@ CARD_TOPICS = {
                         "wandered, in parts per million."),
     "card_trend_dc": ("DC over time", "How far the DC at the analyzer's inputs moved over the samples. The inputs are "
                       "AC-coupled, so only a change shows."),
-    "card_trend_stats": ("A statistic over the samples", "One figure of a quantity over every sample of the run, each "
+    "card_trend_stats": ("A statistic over the readings", "One figure of a quantity over every sample of the run, each "
                          "channel's own. Each sample is a row under All results."),
     "card_trend_glitch": ("Glitches", "Clicks and dropouts counted in every block read, not only those kept as samples."),
     "card_trend_points": ("Readings", "How many samples the run kept: over how long and how far apart, or, taken by hand, "

@@ -1,0 +1,40 @@
+"""No name changes at a name position (since 0.29.0): every title of the Guide and every literal heading, group head,
+`aria-label`, `data-name` and (i) label the window's code held in 0.28.0 (tests/fixtures/present/main_name_positions.json,
+made from 0.28.0's source by tests/name_positions.py) stands as it was; one that is gone or reworded fails, named. A
+name the owner renames leaves the table in the commit that says who decided. What it does not reach is said in
+tests/name_positions.py."""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import name_positions as NP  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+MAIN = json.loads((ROOT / "tests" / "fixtures" / "present" / "main_name_positions.json").read_text(encoding="utf-8"))
+
+
+def test_every_name_position_0_28_0_held_stands_as_it_was():
+    now = set(NP.collect(ROOT))
+    assert len(MAIN) > 700
+    gone = sorted(set(MAIN) - now)
+    assert not gone, f"{len(gone)} names at a name position changed or gone:\n" + "\n".join(gone)
+
+
+def test_the_collector_finds_a_heading_a_label_and_a_title_reworded(tmp_path):
+    """The control: a heading, an aria-label and a Guide title reworded in a copy are each found gone."""
+    import shutil
+    for sub in ("app/ui/js",):
+        shutil.copytree(ROOT / sub, tmp_path / sub)
+    shutil.copy(ROOT / "app" / "ui" / "help.json", tmp_path / "app" / "ui" / "help.json")
+    js = tmp_path / "app" / "ui" / "js" / "pages.js"
+    s = js.read_text(encoding="utf-8").replace("<h3 class=\"char-h\">For this reading</h3>", "<h3 class=\"char-h\">For this measurement</h3>")
+    js.write_text(s, encoding="utf-8")
+    h = json.loads((tmp_path / "app" / "ui" / "help.json").read_text(encoding="utf-8"))
+    h["topics"]["readings"]["title"] = "Results"
+    (tmp_path / "app" / "ui" / "help.json").write_text(json.dumps(h, ensure_ascii=False), encoding="utf-8")
+    gone = set(MAIN) - set(NP.collect(tmp_path))
+    assert {"pages.js: For this reading", "help topic readings: Readings"} <= gone, sorted(gone)

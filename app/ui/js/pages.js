@@ -473,7 +473,7 @@
     if (page === 'wf') parts.push((res.plays ? 'its own ' : 'listened to ') + m(res.carrier, 0) + ' Hz');
     if (page === 'cmrr') parts.push(res.graph.f.length + ' tones at ' + m(res.level, 1) + ' dBV, differential then common mode');
     // (readings taken by hand keep no time between them: their count and what they were read against)
-    if (page === 'trend') parts.push((res.hand ? res.points + ' samples by hand' + (res.hand.what ? ' against ' + QA.lowerFirst(String(res.hand.what)) : '') : res.points + ' samples over ' + QA.clock(res.duration)) + ' · ' + (res.signal === 'Tone' ? QA.hzShort(res.freq) + ' at ' + m(res.level, 1) + ' dBV' : 'listening'));
+    if (page === 'trend') parts.push((res.hand ? res.points + (res.points === 1 ? ' logged sample by hand' : ' logged samples by hand') + (res.hand.what ? ' against ' + QA.lowerFirst(String(res.hand.what)) : '') : res.points + (res.points === 1 ? ' logged sample over ' : ' logged samples over ') + QA.clock(res.duration)) + ' · ' + (res.signal === 'Tone' ? QA.hzShort(res.freq) + ' at ' + m(res.level, 1) + ' dBV' : 'listening'));
     if (page === 'maxout') parts.push(res.target + ' % ' + res.metric + ' · ' + (res.mode === 'Across frequency' ? res.points.length + ' frequencies' : QA.hzShort(res.freq)) + ' · ' + res.steps.length + ' levels tried');
     // a sweep plays one log sweep each way and is read at so many frequencies; the stepped method plays that many tones
     // set at the output, each direction plays its own generator level: where they differ, both are named (channels-02-b2-1)
@@ -851,7 +851,7 @@
     const grid = 'grid-template-columns: minmax(120px, 1.6fr) repeat(' + (tone ? 5 : 3) + ', minmax(90px, 1fr))';
     const body = H.rows.map((x, i) => `<div class="table-row num" style="${grid}"><span>${esc(x.label)}<span class="muted"> · ${i + 1}</span></span><span style="color: var(--trace-l)">${QA.fig.level(x.L.level, 3)}</span><span style="color: var(--trace-r-text)">${QA.fig.level(x.R.level, 3)}</span><span style="font-weight: 600">${x.balance === null ? '—' : sg(x.balance, 3)}</span>`
       + (tone ? `<span style="color: var(--trace-l)">${m(x.L.thdn, 1)}</span><span style="color: var(--trace-r-text)">${m(x.R.thdn, 1)}</span>` : '') + '</div>').join('');
-    return `<div class="card-head"><h2 class="hd"><b>All results</b></h2>${QA.infoBtn('trend_hand', 'About readings by hand')}<span class="muted num" style="font-size: 12px">${H.rows.length} samples against ${esc(H.what.charAt(0).toLowerCase() + H.what.slice(1))}, in the order taken</span></div>`
+    return `<div class="card-head"><h2 class="hd"><b>All results</b></h2>${QA.infoBtn('trend_hand', 'About readings by hand')}<span class="muted num" style="font-size: 12px">${H.rows.length} ${H.rows.length === 1 ? 'logged sample' : 'logged samples'} against ${esc(H.what.charAt(0).toLowerCase() + H.what.slice(1))}, in the order taken</span></div>`
       + `<div class="table-scroll hand-table" data-name="All results"><div class="table-head num" style="${grid}"><span>${esc(H.what)}</span><span style="color: var(--trace-l)">L · dBV</span><span style="color: var(--trace-r-text)">R · dBV</span><span>R−L · dB</span>${tone ? '<span style="color: var(--trace-l)">L · THD+N dB</span><span style="color: var(--trace-r-text)">R · THD+N dB</span>' : ''}</div>${body}</div>`;
   }
 
@@ -1573,12 +1573,12 @@
     // the wiring of this reading under it, each said for what it is
     const own = sh.meas === 'noise' && !dacHk && hk.drawings && hk.drawings.noise ? hk.drawings.noise : null;
     const listens = sh.action === 'check' && !tone && !dacRun;
-    const said = listens ? QA.titles[sh.meas] + (own ? ' plays nothing: it listens. Confirm the hookup as it stands, drawn first; for this measurement the device’s input is as drawn under it.'
+    const said = listens ? QA.titles[sh.meas] + (own ? ' plays nothing: it listens. Confirm the hookup as it stands, drawn first; for this reading the device’s input is as drawn under it.'
       : ' plays nothing: it listens. The hookup still has to be as drawn for what it reads to mean anything.') : what;
     return `<div class="dialog hookup-dialog" role="dialog" aria-modal="true" aria-label="Check the hookup"><h2>Check the hookup${QA.infoBtn('check', 'About Check')}</h2><p>${esc(said)} ${esc(hk.lead)}</p>`
       + (tone && !dacHk && sh.action !== 'recipe' ? `<p class="muted" style="margin-top: -4px">${esc(playLine(sh.meas))}</p>` : '')
       + before + (own ? `<h3 class="char-h">The hookup to confirm</h3>` : '') + QA.hookupDraw(hk.drawing)
-      + (own ? `<h3 class="char-h">For this measurement</h3>${QA.hookupDraw(own)}` : '')
+      + (own ? `<h3 class="char-h">For this reading</h3>${QA.hookupDraw(own)}` : '')
       + `<p class="muted hookup-change">Wired differently? <button type="button" class="linkish" data-act="hookup-wiring" title="Close this and open Signal path, where the outputs and inputs are set balanced or unbalanced">Change the wiring…</button></p>`
       + hk.checks.map((c, i) => `<label class="check"><input type="checkbox" data-act="hookup-check" data-i="${i}" ${sh.checks[i] ? 'checked' : ''}><span>${esc(c)}</span></label>`).join('')
       + `<button type="button" class="linkish" data-act="hookup-why">${sh.why ? 'Hide why' : 'Why this check?'}</button>`
@@ -2235,8 +2235,8 @@
     const b = C.baseline || {};
     const body = QA.charRunning() + QA.charEnding()
       + `<div class="char-unit">QA403 <b>${esc((C.unit || {}).label || 'this unit')}</b><span class="muted"> · the label its exports carry</span></div>`
-      + `<div class="char-group"><div class="char-what">For DAC measurements: the characterisation</div>${(C.wirings || []).map((w) => charLine(w)).join('')}</div>`
-      + `<div class="char-group"><div class="char-what">For analogue measurements: the baseline${where === 'welcome' ? ' (what Check the analyzer keeps)' : ''}</div>${(C.baselines || [b]).map((x, k) => `<div class="char-line"><div class="grow">${esc(x.words || 'Not kept.')}</div>${k === 0 ? `<button type="button" class="tool" data-act="char-open" data-only="baseline"${QA.jobActive(QA.S.server.job) ? ' disabled' : ''}>${(C.baselines || [b]).every((y) => y.state === 'none') ? 'Keep one' : 'Check again'}</button>` : ''}</div>`).join('')}</div>`
+      + `<div class="char-group"><div class="char-what">For DAC readings: the characterisation</div>${(C.wirings || []).map((w) => charLine(w)).join('')}</div>`
+      + `<div class="char-group"><div class="char-what">For analogue readings: the baseline${where === 'welcome' ? ' (what Check the analyzer keeps)' : ''}</div>${(C.baselines || [b]).map((x, k) => `<div class="char-line"><div class="grow">${esc(x.words || 'Not kept.')}</div>${k === 0 ? `<button type="button" class="tool" data-act="char-open" data-only="baseline"${QA.jobActive(QA.S.server.job) ? ' disabled' : ''}>${(C.baselines || [b]).every((y) => y.state === 'none') ? 'Keep one' : 'Check again'}</button>` : ''}</div>`).join('')}</div>`
       + `<div class="wbuttons"><button type="button" class="run" data-act="char-open"${QA.jobActive(QA.S.server.job) ? ' disabled title="Wait for the job running now"' : ''}>Characterise…</button></div>` + others;
     return `<section class="card char-card">${head}<div class="char-pad">${body}</div></section>`;
   };
@@ -2250,8 +2250,8 @@
     const base = (C.baselines || []).map((b) => `<div class="char-line"><div class="grow">${esc(b.words)}</div></div>`).join('');
     const ch = (C.wirings || []).map((w) => charLine(w)).join('');
     const b = C.baseline || {};
-    return `<div class="row char-wrap"><div class="char-two"><div class="char-col"><div class="char-what">Baseline: for analogue measurements</div><div class="muted char-sub">What Check the analyzer keeps: its noise per range, distortion, response, low corner and crosstalk. Results say how far above it they stand.</div>${base}<div class="wbuttons"><button type="button" class="tool" data-act="char-open" data-only="baseline"${busy}>${(C.baselines || [b]).every((y) => y.state === 'none') ? 'Keep one' : 'Check again'}</button></div></div>`
-      + `<div class="char-col"><div class="char-what">Characterisation: for DAC measurements</div><div class="muted char-sub">QA403 ${esc((C.unit || {}).label || '')}: its own noise, harmonics, clip points, range steps and channels, which DAC results are judged against.</div>${ch}<div class="wbuttons"><button type="button" class="run" data-act="char-open"${busy}>${C.readout ? 'Make it again…' : 'Characterise…'}</button></div></div></div></div>`;
+    return `<div class="row char-wrap"><div class="char-two"><div class="char-col"><div class="char-what">Baseline: for analogue readings</div><div class="muted char-sub">What Check the analyzer keeps: its noise per range, distortion, response, low corner and crosstalk. Results say how far above it they stand.</div>${base}<div class="wbuttons"><button type="button" class="tool" data-act="char-open" data-only="baseline"${busy}>${(C.baselines || [b]).every((y) => y.state === 'none') ? 'Keep one' : 'Check again'}</button></div></div>`
+      + `<div class="char-col"><div class="char-what">Characterisation: for DAC readings</div><div class="muted char-sub">QA403 ${esc((C.unit || {}).label || '')}: its own noise, harmonics, clip points, range steps and channels, which DAC results are judged against.</div>${ch}<div class="wbuttons"><button type="button" class="run" data-act="char-open"${busy}>${C.readout ? 'Make it again…' : 'Characterise…'}</button></div></div></div></div>`;
   };
   // The sheet: what to measure, ticked where missing or out of date; the cabling the ticked parts need, in the order the
   // run asks for it (shorted, the unbalanced loopback, the swap, the balanced loopback, the cell: to rewire least); its

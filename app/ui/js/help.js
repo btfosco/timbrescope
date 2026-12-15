@@ -18,10 +18,10 @@
   // across a balanced input's two legs, the generator left on and silent, or the input not stated
   function noiseNote(S) {
     const N = S.noise || {}, bal = QA.wiring(S.path).bal;
-    if (N.input === 'Shorted') return 'For this measurement the device’s inputs are shorted: ' + (bal ? 'one short across each input’s + and − legs' : 'each input’s centre to its shell') + ', with the analyzer’s outputs off them.';
-    if (N.input === 'Terminated') return 'For this measurement the device’s inputs are terminated: one ' + QA.ohms(+N.inputOhms || 600) + ' resistor ' + (bal ? 'across each input’s + and − legs' : 'from each input’s centre to its shell') + ', with the analyzer’s outputs off them.';
-    if (N.input === 'Generator, silent') return 'For this measurement the analyzer’s outputs stay on the device’s inputs, playing nothing (100 Ω a leg).';
-    return 'How the device’s inputs are closed for this measurement is not stated (Input termination, under Noise & hum): the analyzer’s outputs stay silent, the inputs are left as you leave them, and the result says it was not stated.';
+    if (N.input === 'Shorted') return 'For this reading the device’s inputs are shorted: ' + (bal ? 'one short across each input’s + and − legs' : 'each input’s centre to its shell') + ', with the analyzer’s outputs off them.';
+    if (N.input === 'Terminated') return 'For this reading the device’s inputs are terminated: one ' + QA.ohms(+N.inputOhms || 600) + ' resistor ' + (bal ? 'across each input’s + and − legs' : 'from each input’s centre to its shell') + ', with the analyzer’s outputs off them.';
+    if (N.input === 'Generator, silent') return 'For this reading the analyzer’s outputs stay on the device’s inputs, playing nothing (100 Ω a leg).';
+    return 'How the device’s inputs are closed for this reading is not stated (Input termination, under Noise & hum): the analyzer’s outputs stay silent, the inputs are left as you leave them, and the result says it was not stated.';
   }
 
   function hookupBoxes(page) {

@@ -299,7 +299,7 @@ def test_the_four_costs_of_the_window_the_readings_were_read_through_stand_besid
         assert said in row["sub"], (said, row["sub"])
     assert w["foot"].startswith(f"At {n // 1024}k points and 48 kHz")
     if title == win:
-        assert "the window the results were read through" in w["foot"]
+        assert "the window the acquisitions were read through" in w["foot"]
     else:
         assert f"read through {title} in place of the {win} chosen" in w["foot"]
     # the selector's words and units (panels.js winCostsHtml), the same four
