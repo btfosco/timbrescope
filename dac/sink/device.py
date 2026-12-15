@@ -72,7 +72,7 @@ IN_USE_WORDS = ("The device is in use by another program (it is playing through 
                 "sounds can hold a device for a moment: run again.)")
 HELD_WORDS = "Sole use of the device is held by another program: other sounds could be mixed in."
 HELD_HERE_WORDS = "The device is already held by this program for another stream: release it first."
-SPEAKERS_WORDS = ("{device} plays through this computer's own loudspeakers, which are not a DAC to measure: the "
+SPEAKERS_WORDS = ("This computer reports {device} as its own loudspeakers, which are not a DAC to measure: the "
                   "program plays tones at full scale. Choose the output the DAC is on.")
 NOT_OFFERED_WORDS = "The device does not offer {rate}: it offers {rates}."
 NO_INTEGER_WORDS = ("The device offers no integer physical format at {rate} (it offers {formats}): the system would "

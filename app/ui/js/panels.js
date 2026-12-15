@@ -680,7 +680,7 @@
         const opts = (dev ? [] : [{ v: d.device || '', label: d.device ? 'Not attached' : 'Choose one…' }])
           .concat(list.map((x) => ({ v: x.id, label: x.name + (x.transportAllowed === false ? ' (' + x.transport + ': not offered)' : busy(x)), disabled: !!x.speakers && x.id !== d.device })));
         const said = !dev ? (d.device ? 'The device chosen is not attached: plug it in, or choose the output the DAC is on.' : 'Choose the output the DAC is on.')
-          : dev.speakers ? 'This computer’s own loudspeakers are not a DAC to measure: choose the output the DAC is on.'
+          : dev.speakers ? 'This computer reports this output as its own loudspeakers, which are not a DAC to measure: choose the output the DAC is on.'
             : dev.heldElsewhere ? 'Another program holds sole use of ' + dev.name + ': quit it, or have it let go, before a run.'
               : dev.inUse ? 'Another program is playing through ' + dev.name + ': stop its sound before a run.'
                 : (dev.default ? 'This computer’s default output: its other sound is silent while a run plays. ' : '')

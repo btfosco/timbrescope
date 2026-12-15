@@ -830,7 +830,13 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   refusal's `condition` may be `in_use` (with `dac_device_busy`) or `speakers`; two alerts, `dacNotPutBack` and
   `dacOutputMoved`; confirming a DAC hookup on a real route with no playback device chosen is refused 409
   `dac_device_gone`; a test-file run's record fills `playback.transport` and `playback.soleUse` for files this
-  computer played itself; a test-file run so played keeps `playedTo` `{device, readbacks: [{rate, bits, readback}]}` in its
+  computer played itself; each device also has `source` and `sourceCode` (its output's data source in a word, and
+  the system's own code); the hookup holds the run to the source read when it was confirmed (condition `source`
+  otherwise); its key ends `|drives` where the extra check is shown, and is made from a fresh listing; a device with
+  more than one output stream is refused (`dac_path_not_exact`, condition `format`); a device stream's status (a
+  direct run's `status` in each capture, `progress.playback`) has `faults`, `error` and `overloadsCounted: false`
+  where they apply, and a fault after any reading refuses the run (`dac_path_not_exact`); `playedTo` has
+  `overloadsCounted: false` where the system did not let the program count them; a test-file run so played keeps `playedTo` `{device, readbacks: [{rate, bits, readback}]}` in its
   raw recording's meta, and its record's `playback` has `playedTo` (the device's name) and `readBack` (each read-back
   in words), the rows "Played to" and "Read back before the files played". `TIMBRESCOPE_AUDIO_LAYER=off` starts the
   app without the computer's audio devices. Nothing stored by 0.29.0 is rewritten: an earlier run reads as it did.
@@ -2170,7 +2176,9 @@ plays to one itself, with sole use of it. Every write to a device is preceded by
 program's, and followed by a read-back that is acted on. Before anything changes it refuses a device another program
 holds (`dac_device_busy`, condition `sole_use`) or is playing through (`dac_device_busy`, condition `in_use`; the
 computer's own alert sounds can hold a device for a moment), one this program already holds (`dac_device_busy`), this
-computer's own loudspeakers (`dac_path_not_exact`, condition `speakers`: they are not a DAC to measure), a rate the
+output the computer reports as its own loudspeakers (`dac_path_not_exact`, condition `speakers`: not a DAC to
+measure), a device with more than one output stream (`dac_path_not_exact`, condition `format`), an output whose
+source reads otherwise than when the hookup was confirmed (headphones pulled: condition `source`), a rate the
 device does not offer (`dac_format_not_offered`, the words naming the rates it offers), a device with no integer,
 mixable physical format offered at that rate (`dac_path_not_exact`, condition `format`), and one not attached
 (`dac_device_gone`); a device is never chosen for the person: none chosen is `dac_device_gone` too. Then it reads the

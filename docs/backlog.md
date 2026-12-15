@@ -318,8 +318,15 @@ and feedback are queued in issue #6.
       so DSD on this route is refused; the float path carries DoP's 24-bit words exactly in principle, untried.
     - Setting volume and mute on a real device is built and tested on the fake only (the build's trials never
       changed a real device's volume or mute).
-    - This computer's own loudspeakers are refused (the owner may overrule); a display or receiver on HDMI or
-      DisplayPort and a built-in headphone or line output are offered with one more hookup check.
+    - An output the Mac reports as its own loudspeakers is refused (the owner may overrule); a display or receiver
+      on HDMI or DisplayPort and a built-in headphone or line output are offered with one more hookup check.
+    - What the trials on one HDMI output could not show, and the owner's DAC will meet first, with what the program
+      does if the device behaves otherwise: volume and mute set and put back (a control that can't be set is not
+      written and judged as it reads; one that won't go back is listed with what to do in Audio MIDI Setup and the
+      record kept); a device that re-attaches on a rate change (the open waits up to 5 s for rate, format and
+      callback format to hold together, then refuses and puts back; a device that goes away while held stops the
+      run and is put back when next seen); several output streams (refused in plain words); a slower settle than
+      5 s (refused, said, put back).
     - Tried on the build machine with digital silence only (15 December, on its HDMI display's output, which has no
       volume or mute control; the built-in output was in use by another program all night): sole use taken and
       given up, a second process refused; 44.1 kHz and another integer format set, steady in 0.71 s, put back in
