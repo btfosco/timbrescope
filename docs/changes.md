@@ -3,6 +3,55 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.28.0, 14 December 2026: the window with a screen reader and the keyboard alone
+
+**What changed.** The window can be used with a screen reader and by the keyboard alone: a person who cannot see it
+can find a page, set a measurement up, run it, and hear its results, its checks and its notices. A sighted person sees
+no change but a focus ring where one was missing and, on a measurement's page, a "Skip to the results" link shown only
+while the keyboard is on it.
+
+- **Where things are.** The page's title is the one top heading; each settings panel, the next run, the graph, the
+  checks, the cards' tables and Run history are headings under it, so a screen reader can jump between them. The top
+  bar, the list of pages (the page on show marked), the results, the settings and the status line are each a region
+  of their own.
+- **Order.** Tab goes through the page in the order it shows things in every arrangement: with the settings on the
+  right, with the graph first, and with the settings under the results (the Guide open at 1280 wide), the results come
+  before the settings; on the left and above, the settings first. A graph's markers come from the start of its axis.
+- **Settings.** Each field says its name, its unit, its hint, how it changed since the run on show and why a value
+  was refused. A group of choices is a set of radio buttons and one stop: the arrows move within it, Return or Space
+  chooses, and Tab comes back to the choice made. A radio button or a pulldown changed from the keyboard shows what it
+  changes at once and keeps the keyboard. A panel's Defaults, a notice's Evidence and a run card's buttons say what
+  they are of. A field typed into while a script opened another project changes nothing in that project, and a
+  redraw never writes over what is typed in a field.
+- **Results.** A card is read as one thing: its name and place, each channel's figure (L and R said as Left and
+  Right), its standing, then its Detail. Every table has a name and header cells; a word that has a hover line says
+  the line when the keyboard is on it. Each graph is one picture named by its title and described by the lines under
+  it; its views are tabs; its readings are in the tables beside it.
+- **While you are not looking.** A screen reader is told when a run starts, ends (with its title line), stops, fails
+  or waits for you (its whole question), when live readings start and stop, when an error or a warning that stays
+  comes up (once a run), what the line at the foot says (Saved, Undone, Done again), and when the analyzer connects or
+  is lost: one at a time, in order, never each step of a run's progress.
+- **Dialogs and menus.** A dialog (the report, the hookup check, the quit question, the sequence editor, the runs'
+  export, the characterisation's) takes the keyboard as it opens, on its first field or its main button, never on one
+  that quits, overwrites or deletes (Keep running, Change the name), keeps it while it is open, with the window behind
+  it out of reach, closes with Esc and gives the keyboard back to what opened it. The quit question is always drawn
+  over the rest, the sequence editor and a dialog typed into among them, and what was typed is there after it. An
+  (i) in a dialog opens its words in the dialog; Esc closes the innermost first.
+  The graph's menus are menus of items and stay open while the graph is drawn again. After the window is drawn again
+  the keyboard stays on the control it was on, or, where that control is gone (a deleted note), on the next one or the
+  heading of what held it, never on another control.
+- **Guide.** A new topic, "Keyboard and screen readers", in the Guide's Handbook.
+
+**How far readings move.** Not at all. Nothing is measured, judged, stored or written differently.
+
+**What programs read now.** Nothing changes: no key, id, path, setting, stored value, presentation field, CSV or
+report changes, and `docs/api.md` has no "Since 0.28.0".
+
+**Checked.** The whole suite and the window's self-test, on the simulated analyzer only. The window was checked in
+Chrome, by its accessibility tree and by real key presses. It was not tried with VoiceOver running, nor in the app's
+own window (`docs/backlog.md`, "Left from 0.28.0"): how each name, description and announcement is spoken, and
+whether the app's web view keeps the headings, the arrows and the dialogs' keyboard as Chrome does.
+
 ## Version 0.27.0, 14 December 2026: an old IMD run read as it was made, a quiet range check, limits by kind of device
 
 **What changed.** Three things you decided on 11 December, and two repairs left from 0.26.0.

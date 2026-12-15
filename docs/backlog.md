@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 14 December 2026, at version 0.27.0.
+Last updated: 14 December 2026, at version 0.28.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -18,7 +18,8 @@ Last updated: 14 December 2026, at version 0.27.0.
    terminology brought to the industry's (decided 12 December: `docs/terminology.md`; 0.23.0: settings, pages
    and states; 0.24.0: results, checks, graphs and views; 0.25.0: the settings, choices and panels the first
    audit missed, as the owner named them on 13 December; 0.26.0: the twelve results and four names of
-   13 December); the analysis and limits changes of 11 December (0.27.0); next a screen-reader pass.
+   13 December); the analysis and limits changes of 11 December (0.27.0); the screen-reader pass (0.28.0); next
+   the prose and guard pass, then the program playing to the DAC itself.
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. **Released in 0.22.0**, on the simulated analyzer only: its
    first bench run is the owner's. With it, the parts too weak to time themselves (Noise modulation's low levels
@@ -123,6 +124,9 @@ and feedback are queued in issue #6.
 - [x] 0.27.0 the analysis and limits changes of 11 December: an IMD run kept without its summation method worked
       out as it was made, saying the setting is inferred; the two-ranges check with nothing over the noise a quiet
       outcome; limits' defaults from the project's Test sequence, no limit moved by a change of sequence
+- [x] 0.28.0 the screen-reader pass: the window usable with a screen reader and by the keyboard alone (headings,
+      regions, names and states, announcements, dialogs, the keyboard's order following the page); checked in
+      Chrome by its accessibility tree and real keys, VoiceOver in the app's own window still to be tried
 
 ## 1. The plan of record (issue #5), in order
 
@@ -296,6 +300,10 @@ and feedback are queued in issue #6.
     - [ ] a preset's "this replaces …" hint cannot appear while its Name is being typed (as before)
     - [ ] a name typed with two spaces is trimmed by the window and collapsed by the program, so it can overwrite
           another of that name (as before)
+    - [ ] a field typed in and put back to its value without a change keeps the project it was begun in: one later
+          edit there, after another project is opened, can be refused once
+    - [ ] the test of typed text kept across a redraw types a figure and does not empty the field; the guard of a
+          limit rule's field against another project has no test of its own
   - Left from 0.27.0 (the analysis and limits changes of 11 December):
     - [ ] a CCIF run made before the tone reference (`imd.ccifRef`) was kept reads 3.01 dB lower when analysed again,
           and a DIN run of that time summed orders to five where today's sums to three: not reproduced (found by the
