@@ -1079,8 +1079,10 @@ def _named(label: str, what: str) -> str:
 
 def takes_limit(step: Any) -> bool:
     """Whether a run of the sequence takes this step's limit as its own (Controller._recipe_main, step_patch): any
-    value but none, false and, since false equals it, nought (a limit of 0 is run as no limit, as it always was)."""
-    return isinstance(step, dict) and step.get("limit") not in (None, False)
+    value but none and false. Nought is a limit (0.31.0: before, since false equals it in Python, a limit of 0 was run as
+    none, while the sequence editor offered it as the step's own limit)."""
+    lim = step.get("limit") if isinstance(step, dict) else None
+    return lim is not None and lim is not False
 
 
 def limit_defaults(recipe: Optional[dict], presets: Optional[dict] = None) -> Dict[str, dict]:

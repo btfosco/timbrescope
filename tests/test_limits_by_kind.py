@@ -199,11 +199,26 @@ def test_a_project_kept_by_0_26_0_opens_with_the_limits_0_26_0_gave_it(ctl, tmp_
     assert {k: v for k, v in json.loads(before)["settings"]["limits"].items()} == {k: want[k] for k in json.loads(before)["settings"]["limits"]}
 
 
-def test_a_noise_step_whose_limit_the_run_does_not_take_gives_no_default():
-    """(closing 3) a step's limit of 0 is taken as none by a run of the sequence (as before 0.27.0, unchanged here): no
-    default comes from it; the next step of that measurement with a number gives it. One function decides both."""
+def test_a_step_s_limit_of_nought_is_a_limit_the_run_takes_and_its_default():
+    """(0.27.0 left this) a step's limit of 0 was taken as none by a run of the sequence (0 equals false in Python),
+    while the sequence editor offered it as a Level limit. Nought is a limit now: the run takes it, and it gives the
+    default; one function decides both. False and none are still none."""
     r = {"steps": [{"meas": "noise", "limit": 0}, {"meas": "noise", "limit": -105.0}, {"meas": "thd", "limit": 0.0}]}
     got = RC.limit_defaults(r)
-    assert got == {"noise": {"value": -105.0, "step": 1, "grade": "Level"}}, got
-    assert [RC.takes_limit(s) for s in r["steps"]] == [False, True, False]
-    assert RC.takes_limit({"limit": False}) is False and RC.takes_limit({}) is False
+    assert got["noise"] == {"value": 0.0, "step": 0, "grade": "Level"}, got
+    assert [RC.takes_limit(s) for s in r["steps"]] == [True, True, True]
+    assert RC.takes_limit({"limit": False}) is False and RC.takes_limit({}) is False and RC.takes_limit({"limit": None}) is False
+    assert RC.step_patch({"meas": "noise", "limit": 0}, ST.defaults(), {})["noise"]["grade"] == "Level"
+
+
+def test_a_noise_step_with_a_limit_of_nought_is_run_with_that_limit(ctl):
+    """(0.27.0 left this) the run took a noise step's limit of 0 as none: the step was graded by whatever the project
+    held. It is run with 0 dBV as its limit now, the noise graded as a level."""
+    ctl.new_project("Nought")
+    ctl.patch_settings({"analyzer": {"settle": 0.1}, "session": {"dut": "none"}, "limits": {"noise": -150.0}})
+    ctl.connect()
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the test")
+    rid = ctl.save_recipe({"name": "Nought", "session": {"dut": "none"}, "steps": [{"meas": "noise", "limit": 0}]})["id"]
+    j = ctl.wait_job(ctl.run_recipe(rid, show=False)["id"], 120)
+    v = ctl.run_record(j["runIds"][-1])["verdict"]
+    assert v["limit"] == 0.0 and v["pass"] is True, v
