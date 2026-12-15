@@ -995,6 +995,14 @@ def retired_choice(group: str, key: str, value: Any) -> bool:
     return value in RETIRED_CHOICES.get((group, key), ())
 
 
+def shown_only(group: str, key: str) -> bool:
+    """Whether group.key changes only what is shown: a view setting that no analysis, check or verdict reads (not a
+    limit, nor the frequency scale, whose spectrum columns the analysis makes). The one rule for what live mode need not
+    analyse again and what an older record's analysis need not say it assumed."""
+    f = (SCHEMA.get(group) or {}).get(key)
+    return f is not None and f.kind == "view" and group != "limits" and key != "fscale"
+
+
 def retired_words(group: str, key: str, value: Any) -> str:
     """How a choice taken out is listed where a kept preset or setup names it: not applied."""
     return f"{group}.{key}: {value!r} was taken out of the program; not applied"

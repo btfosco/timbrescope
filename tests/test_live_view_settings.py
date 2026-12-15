@@ -33,6 +33,8 @@ def test_a_change_of_the_spectrogram_s_look_while_live_runs_analyses_nothing(tmp
                       {"noise": {"sgTop": "Typed", "sgTopLevel": -20.0}}, {"noise": {"view": "Spectrogram"}}):
             c.patch_settings(patch)
         assert calls == [] and getattr(c.live, "_other_mains", None) == mains
+        c.patch_settings({"noise": {"sgColours": c.settings["noise"]["sgColours"], "weight": c.settings["noise"]["weight"]}})
+        assert calls == []                            # a change that changes nothing analyses nothing
         c.patch_settings({"noise": {"weight": "A"}})  # one the analysis reads: analysed again, as before
         assert calls == [1]
         c.live_stop()

@@ -1072,8 +1072,7 @@ class LiveBench:
                    | set((new.get(g) or {}) if isinstance(new.get(g), dict) else ())
                    if ((old.get(g) or {}).get(k) if isinstance(old.get(g), dict) else None) != ((new.get(g) or {}).get(k) if isinstance(new.get(g), dict) else None)]
         changed += [(g, None) for g in set(old) | set(new) if not isinstance(old.get(g), dict) and not isinstance(new.get(g), dict) and old.get(g) != new.get(g)]
-        return bool(changed) and all(k is not None and g != "limits" and k != "fscale" and (ST.SCHEMA.get(g) or {}).get(k) is not None
-                                     and ST.SCHEMA[g][k].kind == "view" for g, k in changed)
+        return all(k is not None and ST.shown_only(g, k) for g, k in changed)       # (nothing changed: nothing to analyse)
 
     def apply(self, old: dict, new: dict) -> Optional[str]:
         """Apply a settings change while live. Returns why live had to stop, if it did."""
