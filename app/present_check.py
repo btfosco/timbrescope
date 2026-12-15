@@ -895,11 +895,15 @@ def as_played(res: Dict[str, Any]) -> List[Dict[str, Any]]:
     route = d.get("route") or rec.get("route")
     rb = rec.get("readback") if isinstance(rec.get("readback"), dict) else None
     files = bool(re.match(r"test files", str(route or ""), re.I))
+    play = rec.get("playback") if isinstance(rec.get("playback"), dict) else {}
+    # (since 0.30.0: test files this computer played itself to a device, with sole use: the device and its read-backs)
+    played = str(play.get("playedTo") or "") if files else ""
     held = (("Open while it played" + (", for this program alone" if rb.get("soleUse") is True else
                                        ", not exclusively" if rb.get("soleUse") is False else "")) if rb else
+            (played + (", for this program alone" if play.get("soleUse") is True else "")) if played else
             "No readback on this route" if files else None)
-    reported = readback_words(rb) if rb and _ok(rb.get("rate")) else None
-    play = rec.get("playback") if isinstance(rec.get("playback"), dict) else {}
+    reported = (readback_words(rb) if rb and _ok(rb.get("rate")) else
+                str(play.get("readBack")) if played and play.get("readBack") else None)
 
     kept = set()                                       # (what the run recorded, even as not known: never "not recorded")
 

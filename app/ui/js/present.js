@@ -1099,7 +1099,13 @@
       // (none chosen is said so, never the device the program last held: the next-run line says the same)
       case 'device': return v(d.device && sd.device ? sd.device.name : null, digital ? (d.source === 'Audio device' ? 'none chosen: choose one under Signal source' : 'none') : 'the analyzer plays');
       case 'format': return v(digital ? QA.dacFormat(d) : null, 'no digital source');
-      case 'held': return v(d.source === 'Test files' ? 'No readback on this route' : QA.dacHeldWords ? QA.dacHeldWords(sd) : null, '');
+      // (since 0.30.0: test files this computer plays itself go to the device chosen, with sole use)
+      case 'held': {
+        const itself = d.source === 'Test files' && d.player !== 'I play them' && sd.computerPlays === 'device';
+        const dev = itself ? (sd.devices || []).find((x) => x.id === d.device) : null;
+        if (itself) return v(dev ? dev.name + ', for this program alone, at each file’s rate' : null, 'none chosen: choose one under Signal source');
+        return v(d.source === 'Test files' ? 'No readback on this route' : QA.dacHeldWords ? QA.dacHeldWords(sd) : null, '');
+      }
       case 'reported': { const rb = sd.readback; return v(rb ? P.readbackWords(rb) : null, sd.open ? 'the device answered nothing' : 'no device opened'); }
       case 'player': return v(d.source === 'Test files' ? QA.termChoice('dac', 'player', d.player) : null, 'not on this route');
       case 'about': return v(sd.device && sd.device.about, '');

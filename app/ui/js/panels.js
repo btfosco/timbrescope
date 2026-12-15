@@ -653,7 +653,8 @@
     const byMe = d.player === 'I play them';
     const h = d.source === 'Audio device' ? ['This computer plays the codes to the DAC; the analyzer’s outputs stay silent.', '']
       : d.source === 'Test files' ? [byMe ? 'The program writes the signals as files, and you play them on the DAC when asked; the analyzer’s outputs stay silent.'
-        : 'The program writes the signals as files and plays them itself, through this computer’s sound output; the analyzer’s outputs stay silent.', '']
+        : st.computerPlays === 'device' ? 'The program writes the signals as files and plays them itself, to the playback device below; the analyzer’s outputs stay silent.'
+          : 'The program writes the signals as files and plays them itself, through this computer’s sound output; the analyzer’s outputs stay silent.', '']
         : only ? ['This page measures a DAC from digital signals: choose an audio device or test files.', 'warn']
         // (a page that plays nothing from them, Noise & hum: its outputs stay silent, as its Generator panel says)
         : QA.needsTone && !QA.needsTone(pg) ? ['Nothing is played: this page listens to what the device puts out.', ''] : ['The analyzer’s own outputs play the signal.', ''];
