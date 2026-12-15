@@ -518,10 +518,13 @@ class Handler(BaseHTTPRequestHandler):
     def put_limit_rules(self):
         self._json(200, self.ctl.set_limit_rules(self._body().get("rules")))
 
-    @route("PATCH", r"/api/v1/limits/rules", "Add, change or remove one limit on a reading, as the list stands now: {rule} adds it; {index, was, rule} changes the rule that was `was` (rule null removes it); 409 limit_changed where that rule was changed meanwhile.")
+    @route("PATCH", r"/api/v1/limits/rules", "Add, change or remove one limit on a reading, as the list stands now: {rule} adds it; {index, was, rule} changes the rule that was `was` (rule null removes it; a rule left out is 400 bad_limit); 409 limit_changed where that rule was changed meanwhile.")
     def patch_limit_rules(self):
         b = self._body()
-        self._json(200, self.ctl.edit_limit_rule({"index": b.get("index"), "was": b.get("was"), "rule": b.get("rule")}))
+        edit = {"index": b.get("index"), "was": b.get("was")}
+        if "rule" in b:                                # (a rule left out is no removal: only an explicit null removes)
+            edit["rule"] = b.get("rule")
+        self._json(200, self.ctl.edit_limit_rule(edit))
 
     @route("PUT", r"/api/v1/limits/curve/" + M_RE, "Set the limit curve of the frequency response (fr) or the frequency sweep (tvf): {name?, points: [[Hz, lowest, highest]]} or {path} to a text file of such lines.")
     def put_limit_curve(self, m):

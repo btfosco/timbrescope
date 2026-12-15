@@ -128,3 +128,54 @@ def test_a_real_run_s_sample_peak_takes_a_limit_of_its_own(tmp_path):
     c.edit_limit_rule({"rule": dict(place, meas="thd", channel="LR", min=None, max=100.0, margin=0.0)})
     v = c.results("thd")["verdict"]
     assert v["more"][0]["state"] == "pass" and v["more"][0]["reading"] == "sample peak" and v["more"][0]["under"] == place["under"]
+
+
+@pytest.fixture
+def served(tmp_path):
+    from app.client import Client
+    from app.server import AppServer
+    ctl = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    srv = AppServer(ctl, port=0, api_file=tmp_path / "api.json").start()
+    c = Client(api_file=tmp_path / "api.json")
+    c.new_project("Edits over HTTP")
+    yield c, ctl
+    ctl.shutdown()
+    srv.stop()
+
+
+def test_over_http_an_edit_without_a_rule_removes_nothing_and_a_bad_was_is_a_400(served):
+    """(review F3) an edit with `was` and no `rule` member deleted the rule, as an explicit null does; a `was` whose
+    `under` isn't a list was a 500. A missing rule is a 400 and only an explicit null removes; a bad `was` is a 400."""
+    from app.client import ClientError
+    c, ctl = served
+    r0 = {"meas": "thd", "reading": "Gain", "channel": "LR", "min": None, "max": 1.0, "margin": 0.0}
+    c.edit_limit_rule(r0)
+    with pytest.raises(ClientError) as e:
+        c.request("PATCH", "/api/v1/limits/rules", {"index": 0, "was": r0})
+    assert e.value.status == 400 and c.limits()["rules"] == [r0]
+    with pytest.raises(ClientError) as e:
+        c.request("PATCH", "/api/v1/limits/rules", {"index": 0, "was": dict(r0, under=5), "rule": None})
+    assert e.value.status == 400 and c.limits()["rules"] == [r0]
+    c.request("PATCH", "/api/v1/limits/rules", {"index": 0, "was": r0, "rule": None})
+    assert c.limits()["rules"] == []
+
+
+def test_over_http_an_edit_that_can_t_be_saved_is_not_made(served, monkeypatch):
+    """(review F3) the rules were changed in memory, and the stamps raised, before the save: a PATCH whose save failed
+    stayed in force unsaved. Saved first now: 500 not_saved, the rules as they were."""
+    from app.client import ClientError
+    c, ctl = served
+    r0 = {"meas": "thd", "reading": "Gain", "channel": "LR", "min": None, "max": 1.0, "margin": 0.0}
+    c.edit_limit_rule(r0)
+    stamps = dict(ctl._stamps)
+
+    def full(self):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(type(ctl.session), "save", full)
+    for call in (lambda: c.edit_limit_rule(dict(r0, max=2.0), index=0, was=r0), lambda: c.set_limit_rules([]),
+                 lambda: c.set_limit_curve("fr", points=[[20, -1, 1], [20000, -1, 1]])):
+        with pytest.raises(ClientError) as e:
+            call()
+        assert e.value.status == 500 and e.value.code == "not_saved"
+    assert ctl.more_limits() == {"rules": [r0], "curves": {}} and ctl.session.data["settings"].get("moreLimits") == {"rules": [r0], "curves": {}}
+    assert dict(ctl._stamps) == stamps

@@ -12822,12 +12822,15 @@ class Controller:
             ml["rules"] = rules
         if curves is not None:
             ml["curves"] = curves
+        new = dict(self.settings)
         if ml["rules"] or ml["curves"]:
-            self.settings["moreLimits"] = ml
+            new["moreLimits"] = ml
         else:
-            self.settings.pop("moreLimits", None)
+            new.pop("moreLimits", None)
+        # saved first (0.31.0): a change the project file can't take is no change, the stamps not raised (_saved_first)
+        self._saved_first(self.settings, new)
+        self.settings = new
         self._restamp_limits(was, self.settings.get("moreLimits"))
-        self._save_settings()
         self._bump()
         return self.more_limits()
 

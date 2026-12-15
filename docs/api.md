@@ -4892,6 +4892,10 @@ Each measurement has one limit of its own (`settings.limits`). A project can hol
   adds it; `{index, was, rule}` changes the rule that was `was` (as you last read it) into `rule`, at `index` where it
   still stands there, else wherever it alone stands now; `rule` null removes it. Where no rule is `was` any more
   (changed or removed meanwhile), 409 `limit_changed` and nothing changes, so two quick edits never lose the first.
+  Only an explicit `rule: null` removes: an edit with `was` and no `rule` member is 400 `bad_limit`, as is a `was`
+  whose `under` is not a list. Two exactly equal rules are the same rule: an edit of one of them may be made to either.
+  A change of the rules or a curve is written into the project before it is made: one the file can't take is 500
+  `not_saved`, nothing changed.
   The answer is `GET /api/v1/limits`'s. The window makes every change to a limit on a reading this way.
 - `PUT /api/v1/limits/curve/{m}` (`fr` or `tvf`) `{name?, points: [[Hz, lowest, highest], ...]}` (or `{path}` to a text file of such
   lines: Hz, lowest, highest, separated by spaces, tabs, commas or semicolons, a dash for an open side; A file written with decimal commas (`31,5;-39,4`: no decimal point in the file, the fields separated by semicolons, tabs or spaces) is read as such; cells in double quotes are read (a quoted number with a comma inside it is refused, as for the correction curve); a file with decimal points on some lines and decimal commas on others (as for the correction curve, where it shows; a decimal comma that keeps a comma-separated line's number of fields is read as a separator, as there), or a line holding more numbers than three, is refused, naming the line, rather than read as other numbers (400 `bad_limit`)) sets a curve the frequency

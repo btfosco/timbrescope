@@ -213,7 +213,8 @@ def same_rule(a: Any, b: Any) -> bool:
 
 def apply_edit(rules: List[dict], edit: Any) -> List[dict]:
     """The rules with one edit made to them, as the list stands now: {index?, was?, rule?}. `was` is the rule the edit
-    was made against, as the editor last knew it; `rule` what it becomes (none, or null: removed). With neither `index`
+    was made against, as the editor last knew it; `rule` what it becomes (an explicit null: removed; left out with a
+    `was`: LimitError). Two exactly equal rules are the same rule: an edit of one may be made to either. With neither `index`
     nor `was`, `rule` is added. The edit is made to the rule that matches `was`, at `index` where it still stands there,
     else wherever it stands now alone; where no rule is `was` any more (changed or removed meanwhile), LimitError: the
     edit is refused, never made to another rule nor lost without a word. The list given is not changed."""
@@ -227,6 +228,10 @@ def apply_edit(rules: List[dict], edit: Any) -> List[dict]:
         return out + [new]
     if not isinstance(was, dict):
         raise LimitError("An edit names the rule it changes as it was: give was.")
+    if "rule" not in edit:                             # (only an explicit null removes: a rule left out is no removal)
+        raise LimitError("An edit gives the rule as it becomes, or rule null to remove it.")
+    if not isinstance(was.get("under", []), list) or (was.get("nth") is not None and (isinstance(was["nth"], bool) or not isinstance(was["nth"], int))):
+        raise LimitError("was is the rule as you last read it: under a list of names, nth a whole number.")
     if not (isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(out) and same_rule(out[i], was)):
         hits = [k for k, r in enumerate(out) if same_rule(r, was)]
         if len(hits) != 1:

@@ -47,7 +47,7 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | PUT | `/api/v1/parts` | `loads`, `dividers` | Replace the parts list: {loads: [{name?, ohms, watts}], dividers: [{name?, db, maxV}]}. |
 | GET | `/api/v1/limits` |  | The project's limits beyond each measurement's own: rules on any reading, and limit curves. |
 | PUT | `/api/v1/limits/rules` | `rules` | Replace the limits on readings: {rules: [{meas, reading, channel?, min?, max?, margin?}]}. |
-| PATCH | `/api/v1/limits/rules` | `index`, `was`, `rule` | Add, change or remove one limit on a reading, as the list stands now: {rule} adds it; {index, was, rule} changes the rule that was `was` (rule null removes it); 409 limit_changed where that rule was changed meanwhile. |
+| PATCH | `/api/v1/limits/rules` | `index`, `was`, `rule` | Add, change or remove one limit on a reading, as the list stands now: {rule} adds it; {index, was, rule} changes the rule that was `was` (rule null removes it; a rule left out is 400 bad_limit); 409 limit_changed where that rule was changed meanwhile. |
 | PUT | `/api/v1/limits/curve/{measurement}` | `name`, `points`, `path` | Set the limit curve of the frequency response (fr) or the frequency sweep (tvf): {name?, points: [[Hz, lowest, highest]]} or {path} to a text file of such lines. |
 | DELETE | `/api/v1/limits/curve/{measurement}` | none | Remove a measurement's limit curve (fr or tvf). |
 | GET | `/api/v1/baseline` |  | The connected analyzer's own readings as "Check the analyzer" last kept them, for the sample rate and wiring in use. |
