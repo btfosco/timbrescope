@@ -646,10 +646,15 @@ def test_a_dac_run_waiting_at_a_prompt_stops_when_its_dac_hookup_changes(ctl, mo
     assert j["state"] == "waiting", j
     ctl.patch_settings({"dac": {"output": "Balanced"}})              # the DAC's hookup key changes while it waits
     assert not ctl.hookup_info()["confirmed"]
-    ctl.continue_job(jid, by="test", prompt=j["prompt"]["n"])
+    # (since 0.30.0 a DAC run is stopped at once when its hookup lapses, waiting or not: a Continue after it finds the
+    # job already ended)
+    try:
+        ctl.continue_job(jid, by="test", prompt=j["prompt"]["n"])
+    except ApiError as e:
+        assert "isn't waiting" in e.message
     j = wait_state(ctl, jid, ("done", "failed", "cancelled"))
     assert j["state"] != "done" and played == []
-    assert "hookup" in (j.get("error") or "") + json.dumps(j.get("results"))
+    assert "hookup" in (j.get("error") or "") + (j.get("cancelReason") or "") + json.dumps(j.get("results"))
 
 
 def test_a_dac_measurement_needs_the_dac_checked_for_the_device_and_format_in_force(ctl, monkeypatch):
