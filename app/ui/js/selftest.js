@@ -1412,7 +1412,7 @@
       await until('the readout put away', () => !QA.S.ui.charView);
       await openRecent(back.path);
       await nav('analyzer');
-      await until('the Analyzer page: the baseline beside the characterisation', () => $('#panels .char-two') && /Baseline: for analogue readings/.test($('#panels').textContent) && /Characterisation: for DAC readings/.test($('#panels').textContent));
+      await until('the Analyzer page: the baseline beside the characterisation', () => $('#panels .char-two') && /Baseline: for analogue measurements/.test($('#panels').textContent) && /Characterisation: for DAC measurements/.test($('#panels').textContent));
       return end;
     });
     def('a template: save it, apply it, delete it', async () => {
