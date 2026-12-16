@@ -3,6 +3,62 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.36.0, 16 December 2026: cross-correlation averaging on Noise & hum
+
+**What changed.** Averaging type on Noise & hum gains a third choice, Cross-correlation, offered when Averages is
+above 1 and the analyzer's own inputs read (with a DAC as the signal source it is refused, with the reason; Level &
+distortion does not offer it). One device output is fed to both inputs by a splitter: each run with the choice stops
+once at the bench to have that done (two steps, Continue or Cancel) and is marked as made with the splitter only when
+continued. In a Test sequence the steps with the choice that follow one another stop once, and the sequence stops
+again before its next step without it, for the splitter to be taken out. The project's hookup and every other page are
+as before. The run is an ordinary run of both inputs: every figure, card, row, CSV column, report line, limit, overlay
+and live update is what Power gives. Added beside three of them: the noise (as the page reads it with the RMS
+detector, its band and weighting), SNR against the page's reference, and the noise density at 1 kHz, each read again
+from the cross-spectrum of the two inputs (the mean of L·conj(R) over the blocks) as the sum of its real part over
+exactly the bins, weighting and referral of the ordinary figure. That sum is unbiased for what the two inputs share,
+with its stated spread, √(κ_w Σ g²(Paa·Pbb + Re C²)/(2·N_eff)), κ_w the window's own factor for a band sum. Where it
+stands five standard deviations clear it is shown as a measurement with "±" the larger side of its one-sigma in dB;
+else as an upper bound "<" (for SNR a lower bound, ">"), from three standard deviations over it. A figure is not made
+where its sum holds fewer than 100 bins times averages (a narrow band, the density with few averages), and is withheld
+where an input overloaded or the ordinary figure was not made. Each is named after its ordinary figure with
+"(cross-correlated)", under the mark L×R; beside an SNR read with the quasi-peak or average meter the added one says
+its noise is the RMS one. The spectrum adds the cross-spectrum's magnitude as one more trace, with the residual the
+inputs' own noise alone would leave dashed beside it; no figure is read from it. The check "One signal on both inputs"
+says whether the signal agrees with the splitter (a shared part standing clear, in phase), contradicts it (levels
+apart, a shared part reversed, out of phase or a quarter turn apart: the added figures withheld, the ordinary ones
+standing), or has nothing to go by (nothing shared stands clear of the inputs' own noise, as with a quiet device: the
+figures shown, resting on the splitter acknowledged). Live mode shows the ordinary average and says the added figures
+are read when the run is made. A saved run recalculated with the choice has the added figures only where it was made
+with the splitter acknowledged.
+
+**Why.** The owner, 15 December 2026, from another program's feature list: "Then, yes, add X-Corr …". The noise the
+analyzer's two inputs do not share limits the noise figures of the quietest devices; cross-correlation takes it down
+without touching what they share. Two earlier builds of it were not released: one that put the cross-spectrum's
+magnitude in the place of the power average (its band figures carry a bias that grows with every bin), and one that
+added figures on Level & distortion too (THD, THD+N and SNR there are not plain sums over the spectrum, so the added
+figures were not the counterparts of the ones beside them) and carried the splitter in the project's hookup (which
+reached other pages and sequences).
+
+**How far readings move.** No reading moves, with the choice or without it: every saved fixture's presentation, CSV
+and flags read as 0.35.0 read them, and a run made with the choice has ordinary figures equal to the same blocks
+analysed with Power. The added figures read under the ordinary ones by up to the noise the two inputs do not share,
+never by what they share (a common reference or supply, crosstalk between the inputs, the splitter's and the cables'
+own noise, hum both pick up, the analyzer's distortion). Over seeded trials at the edge of what is allowed (100 bins
+times averages) under one bound in a hundred falls short of the truth; how much of a real analyzer's noise its two
+inputs share has not been measured: everything here ran on the simulated analyzer.
+
+**What programs read now.** `noise.avgType` takes "Cross-correlation" (`thd.avgType` and `gen.avgType` do not; nor
+does it with a DAC as the signal source). A run with it waits once with a job prompt of `step` "splitter", answered by
+`POST /api/v1/jobs/{id}/continue`; a Test sequence then waits before its next step without it with `step` "restore",
+`restore` "splitter". The result gains `xcorr` (`splitter`, `shown`, `restsOnHookup`, `withheld`, `check`, and
+`figures` `noise`, `snr`, `density`, each with `value`, `sigma`, `bound`, `dof`, `withheld`), the check `xcorr.same`
+first in `checks`, and the spectrum graph `Xmx`, `Xmn`, `Xav`, `Xres`; the readings, the CSV and the report gain the
+row "Cross-correlation" and one row per added figure (docs/api.md, "Since 0.36.0").
+
+**Checked.** The whole check ran on the release's code: 9376 tests passed and 13 of 13 self-test shards; 1 failed, a
+timing test that passes when run again alone. Built and tested on the simulated analyzer: no analyzer and no DAC was
+used.
+
 ## Version 0.35.0, 16 December 2026: the Analyzer characterisation card made plain
 
 **What changed.** The card "Analyzer characterisation" (the Analyzer page, and its form on the Welcome page) shows
