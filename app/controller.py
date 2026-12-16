@@ -12913,7 +12913,7 @@ class Controller:
 
     def set_fr_calibration(self, rid: Optional[str] = None) -> dict:
         """Store a Frequency response run (the one on show unless named) as the loopback calibration: its response
-        against the generator, both channels, with no calibration, correction, gate or reference applied."""
+        against the generator, both channels, with no calibration, correction or reference applied."""
         with self.lock:
             self._need_project("store a calibration")
             rid = rid or self.current["fr"]

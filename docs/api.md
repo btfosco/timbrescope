@@ -896,18 +896,38 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   Since 0.33.0, what a program meets: what served acoustics only is taken out (the owner's decision of 15 December
   2026). Of the Impedance page, a loudspeaker driver's parameters: the settings `imp.re`, `imp.sd` and `imp.mass`, a
   result's `ts`, the figures `fs`, `f1`, `f2`, `qms`, `qes`, `qts`, `re`, `r0`, `zmax`, `departure`, `sd`, `vas`, `mms`
-  and `cms` of its `present`, the readings' `Driver: …` rows, a recalculation's `pairedWith` and a kept
-  recalculation's `freeAir`; the demo device `Loudspeaker driver` stays, as the page's part and a curve `PUT
-  /api/v1/speaker` can take. Of Frequency response, the Impulse gate: the settings `fr.gate` and `fr.gateMs` and a
-  result's `gate`; every log sweep is read from its whole impulse response. Naming one of the settings is refused as
-  any key the group doesn't have: `PATCH /settings` 400 `invalid_setting`, `PUT /presets/{m}` 400 `bad_settings`,
-  `POST /runs/{id}/analyse` 400 `no_such_setting`. A sequence sent with them is taken without them; a project, preset
-  or setup kept by an earlier version that holds them opens without them (a preset or setup lists them under `ignored`
-  as not applied). A run kept with `ts` or `gate` keeps them in its record and in `GET /results/{m}`'s `results`,
-  unread by its `present`, its readings and its CSV (a gated run's graph chip says it was gated when measured);
-  analysed again it is read without them, the same as kept where they said nothing (`null`), and otherwise not (its
-  summary without the driver's words, its curve from the whole impulse response), `differences` naming `results.ts`
-  or `results.gate`. A limit rule kept on a `Driver: …` row finds no row and judges nothing, as a rule on any row a run lacks. Nothing stored by 0.32.0 is rewritten.
+  and `cms` of its `present`, the readings' `Driver: …` rows, the checks `ts.resolution`, `ts.inductance` and
+  `ts.re_low` with their reasons (`peak-narrow`, `coil-inductance`, `re-low`), a recalculation's `pairedWith` and a
+  kept recalculation's `freeAir`. The Impedance `present` now leads with `z1k`, `r1k`, `x1k` and `zMin` as its cards,
+  their `order` counted from 1 (it was from 10 where a driver was read), and its `headline` is made from them; a new
+  Impedance run's `summary` has no driver's words and its `checks` no driver's lines; `changes.imp.extras` no longer
+  counts an added-mass run's pairing. The demo device `Loudspeaker driver` stays, as the page's part and a curve `PUT
+  /api/v1/speaker` can take; it no longer takes a mass. Of Frequency response, the Impulse gate: the settings
+  `fr.gate` and `fr.gateMs` and a result's `gate`; every log sweep is read from its whole impulse response. The help
+  topics `ts`, `card_ts`, `card_ts_mass`, `fr_gate`, `check_tsres`, `check_tsind` and `check_tsre` are gone. Naming one
+  of the five settings is refused as any key the group doesn't have: `PATCH /settings` 400 `invalid_setting`, `PUT
+  /presets/{m}` 400 `bad_settings`, `POST /runs/{id}/analyse` 400 `no_such_setting`, `POST /settings/defaults` 400
+  `invalid_setting`, `POST /settings/revert` naming one 400 `bad_request`. A sequence sent with the gate's two settings
+  is taken without them (an Impedance run is never a sequence's step); a preset or setup that holds any of the five
+  applies the rest and lists them under `ignored` as not applied, and `GET /presets` names them in a preset's
+  `retired`. A project file that holds them opens without them and is saved without them the next time it is saved or
+  closed; run records are never rewritten. A run kept with `ts` or `gate` keeps them in its record and in `GET
+  /results/{m}`'s `results`, as it keeps its `summary` (with a driver's words where it had them: the run's `results`
+  and the history entry of a run not on show give it; the page's head and the history entry of the run on show give
+  the `headline` in its place), and a kept run's lines of the three driver checks stay in its record, read by no
+  check, notice, flag, report or CSV. New members say what such a run was measured under and what a recalculation left
+  out: `measuredUnder` (`GET /results/{m}`, `GET /runs/{id}/results`: words such as `gated 5 ms when measured` or `10 g
+  on the cone when measured`, for a run shown as measured with the gate on, or made with a mass on the cone; absent
+  otherwise), also in the run line, the graph's words, `/plot.png` and `POST /export/png`'s title and the report's
+  settings; `takenOut` (`[{member, version, words, why}]`: on `POST /runs/{id}/analyse`, always, empty where the
+  record held nothing taken out, and on `GET /results/{m}` of a run shown analysed again that held one), its `member`
+  never left to the first twenty `differences`; and a comparison (`GET /compare/{m}`) whose runs differ in such a
+  condition names it in `differs` and `analysisWords`, its CSV too. Analysed again, such a run is read without them:
+  the same as kept where they said nothing (`null`), otherwise not (its summary without the driver's words, its curve
+  from the whole impulse response), `differences` naming `results.ts` or `results.gate` where they fall among the first
+  twenty. A limit rule kept on a `Driver: …` row finds no row and judges nothing, as a rule on any row a run lacks: it
+  is listed in `GET /limits` and can be removed; alone it gives no verdict, beside others it is `not read` and the
+  verdict counts the rules it read.
 
 `kind` decides what a change does:
 
@@ -3323,7 +3343,7 @@ today's name. A run saved earlier is shown under the new names; its record is no
   change of figures printed with a prefix is printed to 3 significant figures in the prefix its size takes (1.2 kHz and
   1.26 kHz: "+60.2 Hz"). A change is worked out from the values themselves where each is the figure printed, in its
   unit, to within the printing (1203.8 Hz printed as 1200 Hz), else from the printed figures; a reading's cell is in
-  the row's one unit whatever its size (a driver's fs 1200 Hz, not 1.2 kHz). Of the words after a figure only the place it is read
+  the row's one unit whatever its size (a tone heard at 3150 Hz, not 3.15 kHz). Of the words after a figure only the place it is read
   at ("62.3 dB at 1 kHz": the change is "+1.0 dB at 1 kHz") is kept on the change; any others (an explanation of the
   reading) are not. A run's `label` is its name, else its load where the loads differ, else its id and time.
   `?format=csv` gives the table as CSV, its first line `analysis,<analysisWords>` (then each run given as measured, with

@@ -307,7 +307,7 @@ SCHEMA_ALLOWED = {
     ("session", "ratedUnit"): ({"choices": ["W", "V", "mW"]}, set(),
                                "mW added after W and V: a headphone amplifier's rating, the unit following the kind of device (decision W-36)"),
     ("analyzer", "demoDevice"): ({"choices": ["Loopback", "Line stage", "Push-pull amp", "Single-ended amp", "Feedback loop", "Loudspeaker driver"]}, set(),
-                                 "Loudspeaker driver added last: a woofer on the impedance jig, for the driver readout on the demo (17 Nov 2026)"),
+                                 "Loudspeaker driver added last: a woofer on the impedance jig, the Impedance page's part on the demo (17 Nov 2026)"),
     ("imd", "maxOrder"): ({"choices": ["Standard", "RP 120 (to 400 Hz)", "4 pairs (orders 2–5)", 2, 3, 5, 7, 9]}, set(),
                           "RP 120 (to 400 Hz) added: SMPTE's pairs to 400 Hz as RP 120-2005 gives its meter, beside Standard's 750 Hz, Audio Precision's"),
     ("thd", "notch"): ({"choices": ["±10 Hz (QA40x)", "One octave (AES17-2015)", "AES17-2020, second-order"]}, set(),
