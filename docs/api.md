@@ -970,16 +970,23 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   DAC measurements."; `words` with no analyzer "… its own figures are saved for the unit …"; the sheet's labels say
   "measurements" for "readings", its balanced part's `beside` "Not supported in this version: …". An out-of-date
   standing's `words` are unchanged, because a DAC run's note quotes them: their reasons may still say "kept" ("no
-  harmonics kept"); `why` gives the same reasons apart, in "saved" words. New: `cardRate` (the rate everything else
-  is given for: the rate in use, or 192 kHz while the analyzer captures at 384 kHz, where the procedure plays and
-  saves); `dacCapture` `{rate}` (the rate DAC measurements capture at, `dac.capture`, whose record a DAC run is judged
-  against); in each of `wirings`, `why` and `savedRates` `[{rate, state, made}]` (its record at each rate that plays:
-  the loopback's parts stay with the rate they were read at, only the noise and the waits cover the others); in each
-  baseline, `savedRates` `[{rate, at}]`; in each of `others`, `baselines`. A characterisation job's result `kept`
-  now says what the run itself wrote: `stepsRun` (the parts written, confirmed), `rates` (the rate it ran at, and the
-  rates its noise and waits were written at; never figures it inherited), `unitLabel`, and `notSaved` `{part, rates}`
-  (a part whose write failed, with the rates it reached) or null; where every part was saved as it finished, a failed
-  last rewrite of the whole record no longer stops the job, and its `ending` says so. Programs read `state`, which is
+  harmonics kept"); `why` gives the same reasons apart, in "saved" words. A current or skipped standing's `words`
+  say the rate its loopback's figures are held at, and its noise at the others: "Unbalanced: characterised 1 Nov 2026,
+  at 48 kHz (its noise at 48, 96 and 192 kHz). …" (was "at 48, 96 and 192 kHz"). New: `cardRate`, in every answer,
+  with or without an analyzer (the rate everything else is given for: the rate in use, or 192 kHz while the analyzer
+  captures at 384 kHz, where the procedure plays and saves); `dacCapture` `{rate}` (the rate DAC measurements capture
+  at, `dac.capture`, whose record a DAC run is judged against; at 384 kHz that is a record the procedure never makes,
+  so none); in each of `wirings`, `why`, `steps` (what its record at `cardRate` was read with) and `savedRates` `[{rate,
+  state, made, steps}]` (its record at each rate that plays: the loopback's parts stay with the rate they were read
+  at, only the noise and the waits are copied to the others, so a record whose `steps` lack `loopback` holds copies or
+  a run stopped before the loopback); in each baseline, `savedRates` `[{rate, at}]`; in each of `others`,
+  `baselines`. A characterisation job's result `kept` now says what the run itself wrote: `stepsRun` (the parts
+  written, confirmed), `partRates` `{part: [rate, …]}` (the noise and the waits at the rates this run read them at;
+  the loopback, the swap and the polarity at the rate it ran at), `rates` (all of those together; never figures it
+  inherited), `unitLabel`, and `notSaved` `{part, rates}` (a part whose write failed, with the rates its record
+  reached) or null; the `ending` then says that part was kept at those rates only. Where every part was saved as it
+  finished, a failed last rewrite of the whole record no longer stops the job, and its `ending` says the parts saved
+  stand. Programs read `state`, which is
   unchanged, as is everything measured and judged; the `ending` words stay as they were ("… kept for this analyzer
   …"). One thing stored changes: a baseline saved at a rate and wiring keeps the sample-rate settling wait timed there
   (`relock`, `relockReadings`, `relockAt`, from `POST /api/v1/analyzer/relock`), which was lost when the entry was
