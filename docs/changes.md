@@ -3,6 +3,68 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.33.0, 16 December 2026: what served acoustics only is taken out
+
+**What changed.** Timbrescope measures electronics: amplifiers, line stages, phono stages and DACs. What only says
+something about a loudspeaker, a microphone or a room is taken out, as the Waterfall and Burst decay views were in
+0.32.0. Every figure that remains is worked out as before.
+
+- **A loudspeaker driver's parameters are taken out of the Impedance page.** The Driver cards (fs, Qts, Re, Zmax, Vas
+  and the rest), the Driver panel's three settings (Added mass, Effective cone area (Sd), DC resistance (Re)), their
+  rows in All results, the report and the CSV, their three checks, and the pairing of a run with an added mass with
+  the run before it are gone. The Re typed bore only on the driver's figures and checks. The Impedance page itself
+  stays whole: a part's impedance against frequency, a loudspeaker among the parts, as the load an amplifier sees. Its
+  demo device, the Loudspeaker driver on the jig, stays and no longer takes a mass; an Impedance run of it can still
+  be Output impedance's imported loudspeaker load. A run of a loudspeaker now leads with |Z| at 1 kHz, and an
+  Impedance run's summary no longer has the driver's words.
+- **The Impulse gate of Frequency response is taken out**, with its Gate length: it left a room's reflections out of
+  a loudspeaker's response. A log sweep that would have been gated is now read from its whole impulse response: the
+  bass below 1/gate and the later arrivals are in.
+- **Examples from electronics.** Where the Guide gave a measurement microphone, a room or a house curve as the example
+  of a correction curve, a user weighting or a smoothing, it now gives a probe, an attenuator or an anti-RIAA network.
+  The features are as they were; `.frd` and `.cal` files are still read.
+- **What was kept with them.** A project that holds the five settings taken out opens without them and is saved
+  without them the next time it is saved or closed; run records are never rewritten. A preset or setup that holds
+  them applies the rest and lists them as not applied; a preset's row says In use where the rest matches. A sequence
+  with the gate's two settings in a step runs without them (Impedance is never a step of a sequence). A card hidden
+  once and since taken out no longer counts as hidden. A limit kept on a Driver row judges nothing, as a limit on any
+  row a run lacks; it is listed and can be removed. A grade a run kept with such a limit is read the same way: the
+  limit "not read", the pass worked out from the limits that remain (none left: no verdict); the record is unchanged.
+- **A kept run says what it was measured under.** A run measured with the gate on, or with a mass on the cone, says
+  so ("gated 5 ms when measured", "10 g on the cone when measured") where it is shown as measured: its run line, the
+  graph's words, its entry in the legend where it is laid under another run (in the window, the PNG and the report),
+  the report's settings and its list of runs drawn together, and the PNG's title. Runs side by side that differ in
+  such a condition (held to the gate's length and the mass, not their rounded words) say so in their CSV and in a
+  new line under the table's head, which names whatever differs between the runs, analysis settings too. A
+  recalculation kept as a run of a run with a mass keeps that mass and says it.
+- **A kept run of a driver, and one that was gated.** The record keeps the driver's parameters, its checks and the
+  summary. The summary as kept, the driver's words in it, is what a run not on show says in the history and what a
+  program reads in its results; the run on show says its first card's headline in its place. The driver's checks
+  are read nowhere: not among its checks, notices, report or CSV, nor in the history's caveat or the suspect filter.
+  Recalculated, such a run is read without what was taken out, and beside "Recalculated under today's settings" the
+  page says so ("Its 5 ms impulse gate was taken out: read whole now"), the reason in its hint; while the new
+  figures are on their way the navigator shows no verdict rather than the one kept.
+
+**How far readings move.** Every figure that remains is computed as before: a log sweep with the gate off and every
+part's impedance read as in 0.32.0. A kept run analysed again with its own settings is the same as kept, but for a run
+that read a driver (its summary loses the driver's words; one that said why it read none differs by that alone) or was
+measured with the gate on (its curve is now read from the whole impulse response). A kept run of a driver shows no
+Driver cards, rows or checks; its other cards come first.
+
+**What programs read now.** Taken out: the settings `imp.re`, `imp.sd`, `imp.mass`, `fr.gate` and `fr.gateMs`, the
+results' `ts` (Impedance) and `gate` (Frequency response), the checks `ts.resolution`, `ts.inductance`, `ts.re_low`,
+seven help topics, and the recalculation's `pairedWith` and a kept recalculation's `freeAir`. Naming one of the
+settings is refused as anything unknown is: `PATCH /settings` 400 `invalid_setting`, `PUT /presets/{m}` 400
+`bad_settings`, `POST /runs/{id}/analyse` 400 `no_such_setting`, `POST /settings/defaults` 400 `invalid_setting`.
+New: `measuredUnder` on a run's results, `takenOut` on a recalculation (and a page shown recalculated), a preset's
+`retired`, and a comparison's `differs` naming a condition its runs differ in. The Impedance `present` leads with
+`z1k`, `r1k`, `x1k`, `zMin`. `docs/api.md` has the "Since 0.33.0" note.
+
+**Checked.** The whole suite and the window's self-test, on the simulated analyzer, on the release's own head: 9,252
+tests passed and none failed; the self-test passed (13 parts of 13). Every presentation and flag set of the kept
+runs in the test set equals 0.32.0's; their CSVs differ only by the driver's rows taken out (69 lines of two kept
+Impedance runs). No analyzer and no DAC was used.
+
 ## Version 0.32.0, 15 December 2026: the spectrogram in colour; the waterfall and burst decay taken out
 
 **What changed.** The spectrogram is drawn in colour with a colour bar, on every page that has one, and Frequency

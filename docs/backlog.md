@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 15 December 2026, at version 0.32.0.
+Last updated: 16 December 2026, at version 0.33.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -22,7 +22,7 @@ Last updated: 15 December 2026, at version 0.32.0.
    prose and guard pass (0.29.0); the program playing to the DAC itself (0.30.0; its first bench trial is the
    owner's, "Left from 0.30.0"); what was carried about limits, a converter run's plan before Run and the edges
    of saving settings (0.31.0); the spectrogram in colour, with the Waterfall (CSD) and Burst decay views taken
-   out (0.32.0).
+   out (0.32.0); what served acoustics only taken out (0.33.0).
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. **Released in 0.22.0**, on the simulated analyzer only: its
    first bench run is the owner's. With it, the parts too weak to time themselves (Noise modulation's low levels
@@ -56,13 +56,15 @@ Last updated: 15 December 2026, at version 0.32.0.
          recording for it and says so). The defaults are taken until the owner says otherwise (issue #6).
          (0.32.0, with the Waterfall (CSD) and Burst decay views of Frequency response taken out: "It doesn't
          belong. This isn't an acoustics tool.")
-   - [ ] **What serves acoustics only is taken out** ("We're focused on electronics measurements. Not acoustics.
+   - [x] **What serves acoustics only is taken out** ("We're focused on electronics measurements. Not acoustics.
          So we shouldn't have extraneous things like these (and any others) in the tool."): a loudspeaker
          driver's parameters (Thiele-Small) on the Impedance page; the Impulse gate of Frequency response; help
          examples that name a measurement microphone, a room or a house curve. Kept, as agreed: the Impedance
          page, Output impedance's Loudspeaker load model with "Into a loudspeaker" and Damping factor, the
          headphone-amplifier sequences, Wow & flutter, the weighting curves, Smoothing, and Impulse, Step and
-         Harmonics of Frequency response.
+         Harmonics of Frequency response. (0.33.0; a kept run says "gated … when measured" or its mass on the
+         cone wherever it is shown; help sentences that still take a loudspeaker or a room as their example are
+         listed on issue #6 for the owner.)
    - [ ] **384 kHz capture, behind a characterisation of its own** ("gray it out if either: (a) char fails on it;
          (b) no char has ever been run"): offered only where the analyzer does not play, and only for an analyzer
          whose characterisation at 384 kHz passed in both its parts: with nothing playing (the noise of each range
@@ -173,6 +175,9 @@ and feedback are queued in issue #6.
       top of scale that can be set, time across or frequency across, the bands its FFT size does not resolve left
       empty; a Spectrogram view of a Frequency response log sweep; the Waterfall (CSD) and Burst decay views
       taken out
+- [x] 0.33.0 what served acoustics only taken out: a loudspeaker driver's parameters on the Impedance page (its
+      cards, settings, rows, checks and the pairing of an added-mass run), the Impulse gate of Frequency response,
+      and the Guide's microphone, room and house-curve examples; a kept run says what it was measured under
 
 ## 1. The plan of record (issue #5), in order
 
@@ -327,6 +332,14 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.33.0 (what served acoustics only taken out):
+    - [ ] help sentences that still take a loudspeaker, a crossover, a room or a hearing aid as their example
+          (11 places, listed on issue #6): the owner's to decide, one by one
+    - [ ] the history entry of a kept run that is not on show gives its stored summary alone: no "gated when
+          measured" or mass on the cone there, and a driver's words where the summary kept them
+    - [ ] the whole check cannot catch a leftover import of a module that was removed: the test environment's
+          installed copy of the program finds it in the main checkout until the release is merged (searched by
+          hand for 0.33.0: none)
   - Left from 0.32.0 (the spectrogram in colour; the Waterfall and Burst decay views taken out):
     - [ ] a converter (DAC) run of Level & distortion or of Noise & hum has no Spectrogram view: its result
           carries no spectrogram
@@ -430,7 +443,7 @@ and feedback are queued in issue #6.
           and a section number ("t1 L: resampling (8.2)")
     - [ ] retired names left in 10 files the guard holds exactly (`knownRetired`, 17 places): the warnings a run
           stores ("Set Mains to", engine and IMD; "an outside source"; "Signal to noise: the generator off"; a
-          converter's "capture rate" in two notes; Thiele-Small's "No Length is long enough"): changing them changes
+          converter's "capture rate" in two notes): changing them changes
           what a new run stores; and false finds, the analyzer named where the guard reads the retired label "The
           analyzer" (three in the window, the API's route list and its reference). Not found by the guard at all: a
           run's stored warning "Calibration is on but none is stored …" (Path calibration), which dac/names.py
@@ -641,7 +654,7 @@ and feedback are queued in issue #6.
           in the verdict; one record's line given twice in a crosstalk run's evidence
     - [ ] one kept analogue frequency sweep reads "Best THD+N" −23.2 dB at 6.3 kHz in the window's card (its
           best within the band) beside −105.2 dB over every step: look at what the card picks
-    - [ ] not in the report: a card's Detail (Impedance's "Paired with …, free air"); the line that counts and
+    - [ ] not in the report: a card's Detail; the line that counts and
           explains a graph's traces; "131072 points" of a DAC spectrum's caption
     - [ ] a picture of a run that has no stored results is still analysed with the window waiting (as before);
           while a long report is drawn the window's own requests can take about half a second
@@ -688,8 +701,8 @@ and feedback are queued in issue #6.
           unbalanced"; two steps of a maximum search both "−0.8 dBV"; "0.000 dB" beside "the left channel the
           louder"; "1.5 Hz bins" beside "1.46 Hz apart"; "3149.99 Hz against 3150"; "879.357 mV"
   - Left from 0.18.0 (the window never waits on a recording):
-    - [ ] still read while the window waits: the free-air recording of an added-mass impedance run when its
-          analysis changes; the picture (PNG) of a run that is not on show, or of a zoomed stretch
+    - [ ] still read while the window waits: the picture (PNG) of a run that is not on show, or of a zoomed
+          stretch (the free-air recording of an added-mass impedance run went with 0.33.0)
     - [x] a picture (PNG) of Spectrum or Bands is not moved by the external gain as the window's trace is (as
           before 0.18.0); in a picture or the report an overlay is drawn with the gain of the run under it, and
           a DAC sweep's overlays are left out (0.20.0)
