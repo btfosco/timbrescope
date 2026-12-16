@@ -1,4 +1,7 @@
 """Runs side by side: a measurement's readings with a column per run and what changed; noise in three bands."""
+import json
+from pathlib import Path
+
 import pytest
 
 from app import compare as CP
@@ -187,8 +190,31 @@ def test_runs_side_by_side_carry_the_page_s_input_referred_row_as_the_tile_does(
 
 
 def test_a_raw_value_stands_behind_a_cell_only_in_the_cell_s_own_unit():
-    """Cells of 1200 Hz and 1250 Hz over raw values of 1203.8 and 1254.1 Hz: the change is +50 Hz (it read "+50.32 kHz"
-    when a cell printed 1.2 kHz over a raw value in hertz). A raw value is used only where it is the figure printed."""
+    """A row in hertz prints in hertz and changes in hertz (Wow & flutter's tone heard at 3150 Hz and 3200 Hz: it read
+    "+50.32 kHz" when a cell printed kHz over a raw value in hertz); a row in ohms prints in ohms whatever the size (an
+    output impedance of 2400 Ω, not 2.4 kΩ); cells of 1200 Hz and 1250 Hz over raw values of 1203.8 and 1254.1 Hz change
+    by +50 Hz. A raw value is used only where it is the figure printed."""
+    import copy
+    import gzip
+    from app import engine as _E  # noqa: F401  (imported first, as the program imports it)
+    fx = Path(__file__).resolve().parent / "fixtures" / "present"
+    w = json.load(gzip.open(fx / "analog2_an_wf_clean.json.gz", "rt", encoding="utf-8"))
+    a, b = copy.deepcopy(w), copy.deepcopy(w)
+    a.update(id="r0001", created="2026-11-18T10:00:00")
+    b.update(id="r0002", created="2026-11-18T10:01:00")
+    for ch in b["results"]["channels"].values():
+        if isinstance(ch, dict) and "carrierHz" in ch:
+            ch["carrierHz"] = 3200.4
+    rows = {r["reading"]: r for r in CP.table("wf", [a, b])["rows"]}
+    assert [c.split(",")[0] for c in rows["Tone heard at"]["L"]] == ["3150 Hz", "3200 Hz"]
+    assert rows["Tone heard at"]["deltaL"] == "+50 Hz (+1.6 % relative)" and "kHz" not in rows["Tone heard at"]["deltaL"]
+    z = json.load(gzip.open(fx / "analog" / "zout.json.gz", "rt", encoding="utf-8"))
+    z1, z2 = copy.deepcopy(z), copy.deepcopy(z)
+    z1.update(id="r0003", created="2026-11-18T10:02:00")
+    z2.update(id="r0004", created="2026-11-18T10:03:00")
+    z2["results"]["channels"]["L"]["worst"] = 2400.0
+    rows = {r["reading"]: r for r in CP.table("zout", [z1, z2])["rows"]}
+    assert all(c.split(",")[0].endswith(" Ω") and " k" not in c.split(",")[0] for c in rows["Largest |Z|"]["L"]), rows["Largest |Z|"]["L"]
     assert "kHz" not in CP._delta(["1.20 kHz", "1.25 kHz"], raw=[1203.8, 1254.1])
     assert CP._delta(["1200 Hz", "1250 Hz"], raw=[1203.8, 1254.1]) == "+50 Hz (+4.2 % relative)"   # 3 significant figures: agrees
     assert CP._delta(["1200 Hz", "1250 Hz"], raw=[1.2038, 1.2541]) == "+50 Hz (+4.2 % relative)"   # raw in kHz: the printed figures

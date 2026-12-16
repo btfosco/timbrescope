@@ -291,6 +291,10 @@ def test_a_name_a_run_kept_and_a_limit_rule_kept_under_an_earlier_name_are_read_
     assert TM.reading_now("thd", "THD+N") == "THD+N"
 
 
+DRIVER_ROWS = ("Driver: Re", "Driver: fs", "Driver: Zmax", "Driver: r0", "Driver: f1", "Driver: f2", "Driver: Qms",
+               "Driver: Qes", "Driver: Qts", "Driver: Mms", "Driver: Cms", "Driver: Vas", "Driver: Mms, Cms and Vas")
+
+
 def test_a_rule_kept_under_any_row_name_main_gave_reads_the_same_row_today():
     """Every readings-table row name main (dca59a12) gave each kept run (tests/fixtures/present/main_rows.json.gz, made
     from main's source by make_main_rows.py), analogue and converter alike: a rule kept under it reads a row today's
@@ -309,9 +313,11 @@ def test_a_rule_kept_under_any_row_name_main_gave_reads_the_same_row_today():
         if not m or not isinstance(old, list):
             continue
         now = [row[0] for row in RD.readings_rows(m, r["results"], (r.get("settings") or {}).get(m))]
-        # (0.33.0: a loudspeaker driver's rows taken out, the owner's decision of 15 December 2026; a kept run's record
-        # still holds the figures, and a rule kept under one of these names finds no row, as for any row a run lacks)
-        old = [name for name in old if not name.startswith("Driver:")]
+        # (0.33.0: a loudspeaker driver's rows taken out of the two kept Impedance runs that hold them, the owner's
+        # decision of 15 December 2026; a kept run's record still holds the figures, and a rule kept under one of these
+        # names finds no row, as for any row a run lacks)
+        if n in ("analog/imp.json.gz", "analog/imp_mass.json.gz"):
+            old = [name for name in old if name not in DRIVER_ROWS]
         assert len(now) == len(old), (n, len(old), len(now))
         for i, name in enumerate(old):
             if name.startswith(" ") or not name.strip():

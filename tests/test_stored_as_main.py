@@ -102,6 +102,11 @@ def test_the_test_sees_a_csv_change(tmp_path, monkeypatch):
 RENAMED = {("present/sweep_aw_tvf.json.gz", "reading|Best THD+N"), ("present/words_wa_tvf.json.gz", "reading|Best THD+N")}
 
 
+# the numbers main's table keyed under a loudspeaker driver's rows, taken out in 0.33.0 (the owner's decision of 15 December
+# 2026): the two kept Impedance runs that hold the driver's parameters, these rows and no other
+DRIVER_ROWS_TAKEN_OUT = {("analog/imp.json.gz", "reading|Driver: Qes|L")}
+
+
 def test_each_number_of_the_csv_stands_where_main_s_did(tmp_path):
     """Each number of every kept run's CSV with its block, its row's name (a reading at full precision by its procedure,
     key and channel) and its column's head, against main's (main_keyed.json.gz, made from main's source): the same value
@@ -119,7 +124,7 @@ def test_each_number_of_the_csv_stands_where_main_s_did(tmp_path):
         for k, va in a.items():
             if "|".join(k.split("|")[:2]) in {x[1] for x in RENAMED if x[0] == n}:
                 continue
-            if k.split("|")[1].startswith("Driver: "):     # (0.33.0: a loudspeaker driver's rows taken out, the owner's decision)
+            if (n, k) in DRIVER_ROWS_TAKEN_OUT:            # (0.33.0: a loudspeaker driver's rows taken out, the owner's decision)
                 continue
             if k not in b:
                 # (a row the page now names otherwise: main's number has its place all the same, the same value in the
