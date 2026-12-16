@@ -6136,7 +6136,6 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     fs, meta = raw.fs, raw.meta
     stepped = meta["method"] == "Stepped"
     per = {}
-    gate = None
     played = meta.get("channels") or "LR"
     # the right input as the reference listens at the device's input, and the left at its output, whether or not their
     # own outputs played: both are read (a Right-only stepped run left IN L unread, and its L over R was said unformable)
@@ -6178,7 +6177,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                                       sweep=sweep)
             per[c] = {"f": fr.f.tolist(), "gain": fr.gain_db.tolist(), "phase": fr.phase_deg.tolist(), "delay": fr.delay_frames,
                       "fitted": fr.fitted_delay_frames, "gated": fr.gated}
-            if c + "s" in raw.arrays and not g.get("gate") == "On":      # several sweeps: how alike they were, per band
+            if c + "s" in raw.arrays:      # several sweeps: how alike they were, per band
                 cf, coh = M.repeat_coherence(stim, raw.arrays[c + "s"], fs, lo, hi, n_oct)
                 # the repeatability of M sweeps expects gamma^2 + (1 - gamma^2) / M: turned into the coherence it estimates,
                 # so the noise method's guidance holds for it (2 sweeps reading 0.95 meant gamma^2 0.90)
@@ -6186,19 +6185,6 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                 if m_sw > 1:
                     coh = np.clip((m_sw * np.asarray(coh) - 1.0) / (m_sw - 1), 0.0, 1.0)
                 per[c]["coh"] = coh.tolist() if len(cf) == len(fr.f) else np.interp(np.log(fr.f), np.log(cf), coh).tolist()
-            if g.get("gate") == "On":             # the response from the first gateMs of the impulse response alone
-                # the gate is counted from where the response arrives (the delay found), so a device's own delay, a
-                # loudspeaker's distance, doesn't eat into it: from the analyzer's zero, a flat device 4 ms late kept
-                # only 1 ms of a 5 ms gate (-1 dB everywhere) while lowHz still said 1/gate
-                d0 = fr.delay_frames or 0.0
-                z = fr.fitted_delay_frames if np.isfinite(fr.fitted_delay_frames) else d0
-                h = M.impulse_response(stim, raw.arrays[c].astype(float), fs, z, sweep, taper=0.0)
-                gf, gg, gp, gown = M.gated_response(h, fs, float(g["gateMs"]) / 1000.0, lo, hi, n_oct)
-                if len(gf) >= 3:
-                    # the device's own delay put back into the phase, as without the gate: only the analyzer's is out
-                    gp = (np.asarray(gp) - 360.0 * np.asarray(gf) * (z - d0) / fs + 180.0) % 360.0 - 180.0
-                    per[c].update(f=gf.tolist(), gain=gg.tolist(), phase=gp.tolist(), fitted=z + gown)
-                    gate = {"ms": float(g["gateMs"]), "lowHz": num(float(gf[0]), 3)}
         # the sweep's tail holds SWEEP_MARGIN silent frames: a device later than that (the analyzer's own delay counted
         # in) answered the top of the sweep after the recording stopped, and what the curve shows there is the cut, not
         # the device (a flat device 200 ms late read -3 dB at 14.3 kHz). The bands from a little below where the sweep
@@ -6659,7 +6645,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
             "inputRange": meta.get("input_range"), "overloaded": bool(meta.get("overloaded") or over), "channels": chans,
             # a stepped sweep's tones played, and of them those that clipped the input (no point of the curve)
             "tonesPlayed": len(steps) if stepped else None, "tonesClipped": len(over) if stepped else None,
-            "match": match, "loop": loop, "graph": graph, "smoothing": g["smooth"] if not stepped else None, "gate": gate, "corrected": corrected,
+            "match": match, "loop": loop, "graph": graph, "smoothing": g["smooth"] if not stepped else None, "corrected": corrected,
             "noise": meta.get("noise"), "nfft": meta.get("nfft"), "periodic": bool(meta.get("periodic")), "sweeps": meta.get("sweeps", 1),
             "stimulusRmsDbv": meta.get("stim_rms_dbv"),      # the level sets the stimulus's peak (as a sine's); this is its RMS
             "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None,

@@ -12968,9 +12968,8 @@ class Controller:
             snap = copy.deepcopy(rec["settings"])
             # the path as it is, flat: a run read against RIAA would otherwise store the inverse curve as the path's
             snap["fr"].update(norm="Absolute", ref="Generator", loop="Off", delay="Removed", smooth="24", target="Flat")
-            for k in ("cal", "corr", "gate"):
-                if k in ST.SCHEMA["fr"]:
-                    snap["fr"][k] = "Off"
+            for k in ("cal", "corr"):
+                snap["fr"][k] = "Off"
             snap.pop("frCorrection", None)
             try:
                 raw = self.session.raw(rid)

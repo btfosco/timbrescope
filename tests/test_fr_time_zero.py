@@ -1,4 +1,4 @@
-"""The log sweep's time views (impulse, step, the harmonics' windows) and the impulse gate are
+"""The log sweep's time views (impulse, step, the harmonics' windows) are
 counted from where the response arrives, the delay found, not from the analyzer's own delay; with the right input as
 the reference, L's time views are of L over R, as its readings are."""
 import numpy as np
@@ -69,28 +69,6 @@ def test_a_flat_device_2_ms_late_rises_at_the_views_floor_and_dies_away_at_once(
     t = ir["t0Ms"] + np.arange(len(h)) * ir["dtMs"]
     assert abs(t[int(np.argmax(np.abs(h)))]) <= 0.05
     assert abs(ch["irDeviceMs"] - 2.0) < 0.05 and ch["irZeroMs"] > ch["irDeviceMs"]
-
-
-def test_the_gate_opens_where_the_response_arrives():
-    """Gate 5 ms, a flat device 4 ms late: before, only 1 ms of the gate held the response and every point read
-    -1 dB while lowHz said 1/gate. The device's own delay stays in the phase."""
-    qa, r = measure(Filter(None, 0.004), gate="On", gateMs=5.0)
-    p = r["graph"]["L"]
-    assert r["gate"]["ms"] == 5.0 and abs(r["gate"]["lowHz"] - 203) < 2
-    assert abs(r["channels"]["L"]["gain1k"]) < 0.01 and max(abs(v) for v in p["gain"]) < 0.01
-    lag = 0.004 + sim_offset_s(qa, r["fs"])
-    want = (-360.0 * 1000.0 * lag + 180.0) % 360.0 - 180.0
-    got = float(np.interp(1000.0, p["f"], p["phase"]))
-    assert abs((got - want + 180.0) % 360.0 - 180.0) < 0.5
-    assert abs(r["channels"]["L"]["extraDelayUs"] - lag * 1e6) < 1.0
-    # a second-order high-pass at 300 Hz, 3 ms late (a small loudspeaker a metre away): within 0.1 dB of the truth
-    hp = lambda f: (1j * np.asarray(f, float) / 300.0) ** 2 / (1 + 1j * np.asarray(f, float) / 300.0 / 0.707 + (1j * np.asarray(f, float) / 300.0) ** 2)
-    _, r2 = measure(Filter(hp, 0.003), gate="On", gateMs=5.0)
-    f = np.asarray(r2["graph"]["L"]["f"])
-    truth = 20 * np.log10(np.abs(hp(f))) - 20 * np.log10(np.abs(hp(np.array([1000.0]))))[0]     # the graph: against 1 kHz
-    assert abs(r2["channels"]["L"]["gain1k"] - 20 * np.log10(np.abs(hp(np.array([1000.0]))))[0]) < 0.1
-    band = (f >= 20) & (f <= 20000)
-    assert np.max(np.abs(np.asarray(r2["graph"]["L"]["gain"])[band] - truth[band])) < 0.1
 
 
 def test_with_the_right_input_as_reference_ls_step_is_of_l_over_r():

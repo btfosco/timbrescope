@@ -333,10 +333,24 @@ VERSION_GRAPHS = {"spectrogram": "0.32.0 (a log sweep's spectrogram, added)", "c
                   "burst": "0.32.0 (Burst decay, taken out)"}
 
 
+# A result's own members a version took out, by the version: a run kept before holds them; one analysed now doesn't.
+# Where the kept one said nothing (null: no gate, no driver's resonance) its being there is no figure that moved, and
+# it is not compared; where it said something it is, and what it changed elsewhere (the curve, the summary) counts too.
+VERSION_RESULTS = {"gate": "0.33.0 (the Impulse gate of Frequency response, taken out)"}
+
+
 def _versions_apart(new: Any, kept: Any) -> Tuple[Any, Any]:
-    """new and kept ({"results": ...}) less the graph members of VERSION_GRAPHS that only one of them holds."""
-    gn = ((new or {}).get("results") or {}).get("graph") if isinstance(new, dict) else None
-    gk = ((kept or {}).get("results") or {}).get("graph") if isinstance(kept, dict) else None
+    """new and kept ({"results": ...}) less the graph members of VERSION_GRAPHS that only one of them holds, and the
+    members of VERSION_RESULTS that the kept one holds as null and the new one lacks."""
+    rn = (new or {}).get("results") if isinstance(new, dict) else None
+    rk = (kept or {}).get("results") if isinstance(kept, dict) else None
+    if not isinstance(rn, dict) or not isinstance(rk, dict):
+        return new, kept
+    said_nothing = {k for k in VERSION_RESULTS if k not in rn and k in rk and rk[k] is None}
+    if said_nothing:
+        rk = {k: v for k, v in rk.items() if k not in said_nothing}
+        kept = dict(kept, results=rk)
+    gn, gk = rn.get("graph"), rk.get("graph")
     if not isinstance(gn, dict) or not isinstance(gk, dict):
         return new, kept
     alone = {k for k in VERSION_GRAPHS if (k in gn) != (k in gk)}

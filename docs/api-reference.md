@@ -315,8 +315,6 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `cal` | Path calibration | "Off", "On" | `"Off"` |  | analysis | always |
 | `corr` | Correction curve | "Off", "On" | `"Off"` |  | analysis | always |
 | `corrOn` | Correction channels | "Both inputs", "IN L", "IN R" | `"Both inputs"` |  | analysis | corr == "On" |
-| `gate` | Impulse gate | "Off", "On" | `"Off"` |  | analysis | method == "Chirp" |
-| `gateMs` | Gate length | 0.2 … 1000 | `10.0` | ms | analysis | method == "Chirp" and gate == "On" |
 | `norm` | Gain normalisation | "1 kHz", "Absolute" | `"1 kHz"` |  | analysis | view == "Gain" |
 | `normHz` | Reference frequency | 5 … 96000 | `1000.0` | Hz | analysis | always |
 | `marks` | Spot frequencies | text, up to 500 characters | `"20, 100, 1k, 10k, 20k"` |  | analysis | always |

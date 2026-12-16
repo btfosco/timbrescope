@@ -818,26 +818,18 @@ def test_bode_nyquist_and_nichols_of_a_plain_response(qa):
         plt.close(fig)
 
 
-def test_the_impulse_gate_leaves_a_late_echo_out():
-    fs, n = 48000, 1 << 16
-    h = np.zeros(n)
-    h[0] = 1.0
-    h[int(0.020 * fs)] = 0.5                               # an echo 20 ms late, 6 dB down: a comb 9.5 dB peak to peak
-    f, g, p, own = M.gated_response(h, fs, 0.010, 20.0, 20000.0, 24)
-    assert f[0] >= 100.0 and np.max(np.abs(g)) < 0.02 and np.max(np.abs(p)) < 0.2 and own == 0.0   # gated at 10 ms: flat, from 100 Hz
-    f, g, p, _ = M.gated_response(h, fs, 0.100, 20.0, 20000.0, 96)
-    assert f[0] < 25 and np.ptp(g[f < 2000]) > 6                                         # a gate that lets it in: the comb
-    # through the app: a loopback reads the same gated or not, where the gate reaches
+def test_a_response_analysed_with_the_settings_of_a_gated_run_is_not_gated():
+    """The Impulse gate was taken out in 0.33.0 (the owner, 15 December 2026: not a tool for acoustics): settings kept
+    by an earlier version with the gate on are read as any others, the whole impulse response counts, and the result
+    has no gate."""
     fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"})
     qa = QA403(fake, relock_s=0)
     qa.connect(); qa.arm(0.0, output="balanced")
     s = cfg(fr={"level": -10.0})
     raw, r = run(qa, "fr", s)
-    assert r["gate"] is None
-    r2 = E.analyse_fr(raw, ST.validate_patch(s, {"fr": {"gate": "On", "gateMs": 5.0}}))
-    assert r2["gate"] == {"ms": 5.0, "lowHz": pytest.approx(200.0, rel=0.05)}
-    assert r2["graph"]["L"]["f"][0] >= 200.0 and abs(r2["channels"]["L"]["gain1k"] - r["channels"]["L"]["gain1k"]) < 0.01
-    assert r2["channels"]["L"]["flatMax"] - r2["channels"]["L"]["flatMin"] < 0.02
+    old = dict(s, fr=dict(s["fr"], gate="On", gateMs=5.0))
+    r2 = E.analyse_fr(raw, old)
+    assert "gate" not in r and "gate" not in r2 and r2["graph"]["L"] == r["graph"]["L"] and r2["channels"] == r["channels"]
 
 
 def test_bands_add_the_spectrum_up(qa):
@@ -1180,19 +1172,6 @@ def test_group_and_phase_delay_do_not_alias_with_a_delay_left_in_the_phase():
     # a bare loop, the delay Included: 965 us of phase delay at 20 kHz (read 765 before)
     p0 = {"f": f.tolist(), "phase": [0.0] * len(f), "delay": 46.3036, "fitted": 46.3036}
     assert E._delays_of(p0, fs, True)[1][-1] == pytest.approx(46.3036 / fs * 1e6, abs=0.5)
-
-
-def test_the_gated_response_takes_the_devices_delay_out_before_averaging_and_stops_at_the_sweeps_top():
-    """A23: with 1 ms of latency in the gate, the band means read -5 dB at 20 kHz at 1/24 octave before."""
-    fs, n = 48000, 1 << 16
-    h = np.zeros(n)
-    h[48] = 1.0                                                          # a flat device 1 ms late
-    f, g, p, own = M.gated_response(h, fs, 0.010, 20.0, 20000.0, 24)
-    assert own == pytest.approx(48.0, abs=0.01) and np.max(np.abs(g)) < 0.02 and f[-1] <= 20000.0
-    want = ((-360.0 * f * 48.0 / fs) + 180.0) % 360.0 - 180.0           # the phase holds the device's delay, as frequency_response leaves it
-    assert np.allclose(((p - want) + 180.0) % 360.0 - 180.0, 0.0, atol=0.5)
-    f3, g3, _, _ = M.gated_response(h, fs, 0.010, 20.0, 20000.0, 3)      # coarse bands: -18 to -27 dB across 9-22 kHz before
-    assert np.max(np.abs(g3)) < 0.05
 
 
 def test_the_delay_fit_has_an_intercept_so_an_inverting_device_reads_flat():

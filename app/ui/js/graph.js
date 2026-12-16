@@ -765,7 +765,8 @@
     M.chip = (stepped ? 'Stepped: ' + stepWords : res.method === 'Noise' ? (res.noise || '') + ' noise ' + QA.hzShort(flo) + ' – ' + QA.hzShort(fhi) + ', ' + QA.kpts(res.nfft || 0) + ' blocks' + frAveraging(res) + ' · ' + (res.smoothing === 'None' ? 'no smoothing' : '1/' + res.smoothing + '-octave smoothing') : 'Log sweep ' + QA.hzShort(flo) + ' – ' + QA.hzShort(fhi) + (res.sweeps > 1 ? ', ' + res.sweeps + ' averaged' : '') + ' · ' + (res.smoothing === 'None' ? 'no smoothing' : '1/' + res.smoothing + '-octave smoothing'))
       + ' at ' + m(res.level, 1) + ' dBV' + (rel ? ' · right input as reference' : '')
       + (res.corrected && res.corrected.cal ? ' · less the calibration from ' + res.corrected.cal.runId : '') + (res.corrected && res.corrected.curve ? ' · less the curve ' + res.corrected.curve + (res.corrected.curveOn === 'IN L' || res.corrected.curveOn === 'IN R' ? ' on ' + res.corrected.curveOn : '') : '')
-      + (res.gate ? ' · gated: the first ' + m(res.gate.ms, res.gate.ms < 10 ? 1 : 0) + ' ms of the impulse response, nothing below ' + QA.hzShort(res.gate.lowHz) : '');
+      // (a run kept by a version before 0.33.0 with the Impulse gate on: its curve is the gated one it kept, said so)
+      + (res.gate ? ' · gated when measured, by an earlier version: the first ' + m(res.gate.ms, res.gate.ms < 10 ? 1 : 0) + ' ms of the impulse response, nothing below ' + QA.hzShort(res.gate.lowHz) : '');
     return M;
   }
 

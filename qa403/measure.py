@@ -3152,55 +3152,6 @@ def impulse_response(stimulus: np.ndarray, response: np.ndarray, fs: int, delay_
     return np.fft.irfft(H, n)
 
 
-def gated_response(h: np.ndarray, fs: int, gate_s: float, f_lo: float = 20.0, f_hi: float = 20000.0,
-                   per_octave: int = 24) -> Tuple[np.ndarray, np.ndarray, np.ndarray, float]:
-    """(f, gain dB, phase degrees, the device's own delay in frames) from the first gate_s of an impulse response (time 0
-    at index 0, the analyzer's own delay already out, negative times wrapped to the end), averaged over
-    1/per_octave-octave bands: what arrives later (a reflection, an echo, a room) is left out. The gate opens a tenth
-    of its length (48 frames at least) before time 0 with a raised-cosine rise, and closes over its last quarter.
-    Nothing is read below 1/gate_s: a gate that long can't tell lower frequencies apart, and nothing above f_hi (the
-    sweep's top: the band past it is empty). The device's own delay (the peak inside the gate, then the phase slope)
-    is taken out before the bands are averaged, as frequency_response does (left in, 1 ms read -5.4 dB at 20 kHz at
-    1/24 octave), and put back into the phase at each band's frequency."""
-    n = len(h)
-    post = max(8, min(int(round(gate_s * fs)), n // 2))
-    pre = min(max(48, post // 10), n // 4)        # room for a band-limited click's ringing before time 0
-    w = np.zeros(n)
-    w[:post] = 1.0
-    fall = max(2, post // 4)
-    w[post - fall:post] = 0.5 + 0.5 * np.cos(np.pi * (np.arange(fall) + 1) / (fall + 1))
-    w[n - pre:] = 0.5 - 0.5 * np.cos(np.pi * (np.arange(pre) + 1) / (pre + 1))
-    hw = h * w
-    H = np.fft.rfft(hw)
-    f = np.fft.rfftfreq(n, 1 / fs)
-    whole = int(np.argmax(np.abs(hw[:post])))
-    Hw = H * np.exp(2j * np.pi * f * whole / fs)
-    fit = (f >= 100) & (f <= min(10000, 0.4 * fs, f_hi))
-    own = float(whole)
-    if fit.sum() > 10:
-        frac = _slope_frames(f[fit], np.unwrap(np.angle(Hw[fit])), fs)
-        if abs(frac) < 1:
-            own = whole + frac
-    H = H * np.exp(2j * np.pi * f * own / fs)
-    f_lo = max(f_lo, 1.0 / (post / fs))
-    edges = f_lo * 2 ** (np.arange(int(np.log2(max(f_hi / f_lo, 1.0001)) * per_octave) + 2) / per_octave)
-    centres, gain, phase = [], [], []
-    for a, b in zip(edges[:-1], edges[1:]):
-        m = (f >= a) & (f < b) & (f <= f_hi)
-        if m.sum() == 0:
-            continue
-        hm = H[m]
-        mag = float(np.sqrt(np.mean(np.abs(hm) ** 2)))        # magnitude and phase apart, as frequency_response
-        if mag <= 0:
-            continue
-        ang = float(np.angle(np.mean(hm / np.maximum(np.abs(hm), 1e-30))))
-        fc = float(f[m].mean())
-        centres.append(fc)
-        gain.append(20 * np.log10(mag))
-        phase.append(_wrap_deg(np.degrees(ang) - 360.0 * fc * own / fs))
-    return np.array(centres), np.array(gain), np.array(phase), own
-
-
 def _gate_harmonics(H: np.ndarray, n: int, fs: int, f1: float, f2: float, length: float) -> Optional[np.ndarray]:
     """Gate the impulse response around its peak to drop an exponential sweep's harmonic echoes, which land before it
     (order k at length*ln(k)/ln(f2/f1) frames earlier, wrapped round to the end): keep from half-way to the H2 echo

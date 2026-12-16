@@ -4105,7 +4105,6 @@
     "fr.loop",
     "fr.cal",
     "fr.corr",
-    "fr.gate",
     "noise.floors",
     "noise.settleTime",
     "noise.outputs",
@@ -4214,7 +4213,6 @@
     "fr.loop",
     "fr.cal",
     "fr.corr",
-    "fr.gate",
     "noise.floors",
     "noise.weightUser",
     "noise.density",
@@ -8218,38 +8216,6 @@
     "fr.corrOn"
    ],
    "value": "IN R"
-  },
-  {
-   "name": "Impulse gate",
-   "kind": "setting",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "app/settings.py fr.gate",
-    "app/ui/js/panels.js:884 fr.gate"
-   ],
-   "keys": [
-    "fr.gate"
-   ]
-  },
-  {
-   "name": "Gate length",
-   "kind": "setting",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "app/settings.py fr.gateMs",
-    "app/ui/js/panels.js:885 fr.gateMs"
-   ],
-   "keys": [
-    "fr.gateMs"
-   ]
   },
   {
    "name": "Gain normalisation",
@@ -23672,6 +23638,14 @@
   {
    "text": "Burst decay",
    "reason": "a view taken out of the program in 0.32.0 with the Waterfall (the same picture counted in cycles); the phrase finds its setting, Burst decay length, too"
+  },
+  {
+   "text": "Impulse gate",
+   "reason": "a setting taken out of the program in 0.33.0 (the owner, 15 December 2026: not a tool for acoustics), with its Gate length"
+  },
+  {
+   "text": "Gate length",
+   "reason": "a setting taken out of the program in 0.33.0 with the Impulse gate"
   }
  ],
  "qualifiers": [

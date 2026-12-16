@@ -361,9 +361,6 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         # which input's path the curve belongs to: on both it cancels in L over R (the right input as the reference)
         "corrOn": E("analysis", "Both inputs", "Correction channels", ("Both inputs", "IN L", "IN R"), "fr_curve",
                     relevant=cond('corr == "On"', lambda g: g.get("corr") == "On")),
-        "gate": E("analysis", "Off", "Impulse gate", ("Off", "On"), "fr_gate", relevant=cond('method == "Chirp"', lambda g: g["method"] == "Chirp")),
-        "gateMs": N("analysis", 10.0, "Gate length", 0.2, 1000.0, "ms", "fr_gate",
-                    relevant=cond('method == "Chirp" and gate == "On"', lambda g: g["method"] == "Chirp" and g.get("gate") == "On")),
         "norm": E("analysis", "1 kHz", "Gain normalisation", ("1 kHz", "Absolute"), "fr_norm", relevant=lambda g: g["view"] == "Gain"),
         "normHz": N("analysis", 1000.0, "Reference frequency", 5.0, 96000.0, "Hz", "fr_norm"),
         "marks": T("20, 100, 1k, 10k, 20k", "Spot frequencies", "fr_marks", "analysis"),
@@ -987,6 +984,8 @@ RETIRED_CHOICES: Dict[Tuple[str, str], Tuple[Any, ...]] = {
 RETIRED_KEYS: Dict[Tuple[str, str], str] = {
     ("fr", "csdSpan"): "0.32.0", ("fr", "csdWin"): "0.32.0", ("fr", "csdSlices"): "0.32.0",     # the Waterfall's
     ("fr", "burstPeriods"): "0.32.0",                                                           # Burst decay's
+    # 0.33.0: the Impulse gate of Frequency response, the owner's decision of 15 December 2026 (not a tool for acoustics)
+    ("fr", "gate"): "0.33.0", ("fr", "gateMs"): "0.33.0",
 }
 
 
