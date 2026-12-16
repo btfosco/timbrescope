@@ -12568,7 +12568,7 @@ class Controller:
     @staticmethod
     def _curve_file_points(text: str, counts: tuple, what: str) -> list:
         """The points of a curve file of `counts` columns (Hz first): double quotes round cells are taken out, then lines
-        starting #, ;, * and headings (a quoted note such as a microphone file's first line among them) are skipped; a
+        starting #, ;, * and headings (a quoted note such as a calibration file's first line among them) are skipped; a
         file written with decimal commas is read as such (textnums); a line written with the other decimal mark where
         textnums.mixed can tell, or with another count of numbers, is 400 bad_curve. A decimal comma that keeps a
         comma-separated line's count of fields can't be told from a separator and is read as one. A line led by a number
