@@ -946,8 +946,11 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   prompt then `POST /jobs/{id}/continue`); `capture384` in `GET /state` beside `capture384Available`, which is now
   true for an analyzer whose check passed; and `analyzer.check384` `{checkedAt, case}` in the record of a run made at
   384 kHz (the date of the check it rested on). The refusals of 384 kHz (`409 not_available` for
-  `analyzer.capture384` or `analyzer.rate`, the 400 for `dac.capture`, an `ignored` entry of a setup or a preset) now
-  name the case, and `not_available` carries `case`. The capture-only refusals (`409 capture_only`) are word for word
+  `analyzer.capture384` or `analyzer.rate`, the 400 for `dac.capture`, an `ignored` entry of a setup or a preset, a
+  sequence's preset) now name the case and carry `case`, judged on the value as taken (`"on"`, `384000.0`); `POST
+  /connect` with `rate` 384000 where it is not offered is `409 not_available`. Every connection opens at 192 kHz or below
+  first, a project's 384 kHz kept aside until the analyzer is identified (see "The 384 kHz sample rate: the analyzer's
+  own check"); `POST /api/v1/analyzer/check384/export` writes the check's CSV. The capture-only refusals (`409 capture_only`) are word for word
   as they were. Nothing stored is rewritten: a run at 48, 96 or 192 kHz keeps the record it had, and the check is kept
   in the analyzer's own file beside its characterisation (under the unit's entry), read by no earlier version.
 
@@ -2863,32 +2866,55 @@ tolerances, notMeasured, figureHints, running}`: `case` is `noAnalyzer`, `notChe
 `partMissing` (one part not run), `failed` (a part kept failed: `words` "Its 384 kHz check failed on 14 Dec 2026"),
 `otherFirmware` (a part kept with other firmware, or a firmware that can't be read: counts as not made) or `passed`;
 `words` is the case in twelve words at most (what the greyed control says), `why` two or three sentences, and
-`checkedAt` the date of the check availability rests on. Each of `parts` (`quiet`, then `dac`) gives `{key, name, hint,
-state (none, failed, otherFirmware, passed), made, firmware, rows, notes, head, steps, reads}`, each row `{id, figure,
+`checkedAt` the date of the check availability rests on (`GET /state`'s `capture384` begins the same, its `parts` a dict
+`{quiet, dac}` of each part's state; here `parts` is a list). Each of `parts` (`quiet`, then `dac`) gives `{key, name,
+hint, state, made, madeWords, firmware, rows, notes, head, steps, reads}`: `state` is `none` (not kept, or kept in a
+shape this version can't read), `failed` (kept, but not whole: a figure this version reads missing, or not passed),
+`otherFirmware` or `passed`; each row `{id, figure,
 where, input, at384, at192, readUnit, value, unit, limit, verdict}`: the figure read at 384 and at 192 kHz (in
 `readUnit`), the figure judged (`value`, in `unit`: their difference, or the reading itself where only 384 kHz reads it),
 its limit in words and its verdict (`pass`, `fail` or `not read`; a row not read is no pass). A part that failed keeps
 its rows. `tolerances` lists each limit `{name, figure, value, unit, from}`, `notMeasured` what the check does not
-measure (the response from 86 to 173 kHz, the level calibration beyond its two tones, the rejection above 192 kHz).
-`GET /api/v1/analyzer/check384.csv`: the same as CSV, a row per figure, then a row for each thing not measured. The
-check is kept for the unit (beside its characterisation, under its serial, which is never in any answer), not for a
-project: it reads the same in any project or none.
+measure (the response from 86 to 173 kHz, the level calibration beyond its two tones, the rejection above 192 kHz, the
+inputs' absolute polarity at 384 kHz), `figureHints` each figure's hint. `GET /api/v1/analyzer/check384.csv`: the same as
+CSV, a row per figure (`part, figure, where, input, at_384_khz, at_192_khz, read_unit, figure_judged, unit, limit,
+verdict`), then a row for each thing not measured; `POST /api/v1/analyzer/check384/export` `{path}` writes it to a file
+(`{path, bytes}`). The
+check is kept for the unit (beside its characterisation, under its serial, the simulated analyzer's marked apart so
+that it never stands for a real unit whose serial reads the same; the serial is never in any answer), not for a
+project: it reads the same in any project or none. Every connection opens the analyzer at 192 kHz or below; settings
+that ask for 384 kHz (a project opened, a launch, a reconnection) are kept aside meanwhile, nothing lost, and honoured
+once the analyzer is identified and its check found passed with the firmware it runs, else put at 192 kHz with a line
+in the log naming the case. Nothing takes the analyzer at 384 kHz where it is not offered: a job, live mode or a
+characterisation started there is `409 not_available` and the analyzer is put back at 192 kHz.
 
 `POST /api/v1/analyzer/check384` `{part, by?}` → `202` with the job (kind `check384`); its first prompt says what to
 connect (`POST /jobs/{id}/continue` once done). `quiet`, nothing playing: the inputs shorted (the page's hookup
 withdrawn as it starts); for every input range the noise at 384 kHz against the noise at 192 kHz, to 20 kHz and to
-80 kHz, within 1 dB; the largest line from 20 to 192 kHz at 384 kHz, at most 10 dB over the floor round it; 20 s
-captured at 384 kHz with no block lost or short; the true rate from when the blocks arrived (on the simulated analyzer,
-its own time base), within 100 ppm of 384 kHz. `dac`, with a DAC this computer plays to: as for any DAC test, a project,
+80 kHz, within 1 dB; the largest line from 20 to 192 kHz at 384 kHz, its level at most −100 dB re the full scale of
+the range it was read on; 20 s captured at 384 kHz with no block lost or short (gaps, restarts, stalls, late and short
+blocks, each counted once); the true rate from when the blocks arrived (on the simulated analyzer, its own time base),
+within 1000 ppm of 384 kHz, a coarse guard. `dac`, with a DAC this computer plays to: as for any DAC test, a project,
 a digital `dac.source`, the DAC hookup confirmed and the DAC checked (PCM only); a 997 Hz tone at −1 dB re L1 and a
-19.1 kHz tone at −20 dB re L1 played by the route in force (the test files, played by this computer or a person, or the
-audio device; in demo mode the simulated player), read at 192 kHz and then at 384 kHz: the 997 Hz tone's level within
-0.3 dB, its frequency within 100 ppm and its THD+N to 20 kHz within 1 dB, the 19.1 kHz tone's level within 0.3 dB. The
+19.1 kHz tone at −20 dB re L1, and the 997 Hz tone on the left channel alone, played by the route in force (the test
+files, played by this computer or a person, or the audio device, held as the part is asked for; in demo mode the
+simulated player), from the settings as they stood when it was asked (one snapshot for both rates), read at 192 kHz and
+then at 384 kHz. Before anything is compared: neither reading overloaded, and at 192 kHz each input's 997 Hz tone found
+within 1000 ppm of 997 Hz, within 6 dB of the level the DAC's check gives and 40 dB over the rest, the left channel
+alone at least 40 dB under on IN R; else the part could not be read. Then: the 997 Hz tone's level within 0.3 dB, its
+frequency within 100 ppm and its THD+N to 20 kHz (±12 Hz round the tone left out) within 1 dB, the 19.1 kHz tone's
+level within 0.3 dB, the left channel alone at least 40 dB under on IN R at 384 kHz. The
 analyzer's outputs never play in either part (at 384 kHz the driver sends zeros). The rate changes inside the job and is
-put back after it, whatever the ending. Refusals, in order: another part `400 bad_request`; no analyzer `409
+put back after it, whatever the ending, with the input range: as it was where that is offered now, else 192 kHz and the
+switch Off; a setting changed meanwhile never blocks the way back (the settings are clamped and the analyzer opened at
+192 kHz, said in the log). Refusals, in order: another part `400 bad_request`; no analyzer `409
 not_connected`; `409 rate_mismatch`; a job running `409 busy`; a serial that can't be read `409 unit_unknown`; then for
 `dac`: `400 dac_source_needed`, `409 no_project`, `409 dac_hookup_not_confirmed`, `409 dac_not_checked`, a DSD format
-`400 bad_request`. Each part is kept, passed or failed, when it ends; one cancelled keeps nothing.
+`400 bad_request`. A part that is read is kept, passed or failed, with the firmware read as it started; one that could
+not be read (cancelled at any moment before its record is written, the analyzer unplugged or another unit or firmware
+at its end, an overload, no usable tone from the DAC, an error) keeps nothing, the record there before stands, and the
+job's `error` says why. A kept part counts as passed only when whole: every figure this version reads for it there,
+each finite and passed.
 
 ## Results
 
@@ -5999,7 +6025,7 @@ prints them all). It finds the app through `~/.timbrescope/api.json`, raises `Cl
 | Runs on file | `runs`, `run_record`, `run_results`, `analyse_run`, `open_run`, `delete_run`, `restore_run`, `trash`, `empty_trash`, `set_run_name`, `set_note`, `set_annotations`, `overlays`, `run_csv`, `run_audio`, `export_run_audio`, `export_png`, `export_runs`, `runs_in`, `import_runs` |
 | Limits, curves and references | `limits`, `set_limit_rules`, `edit_limit_rule`, `set_limit_curve`, `delete_limit_curve`, `fr_correction`, `store_fr_calibration`, `clear_fr_calibration`, `set_fr_curve`, `set_weighting`, `set_generator_reference`, `speaker`, `set_speaker`, `delete_speaker`, `parts`, `set_parts`, `import_ltspice`, `reference`, `show_reference`, `delete_reference`, `tvf_testfile` |
 | Projects and reports | `projects`, `project`, `new_project`, `open_project`, `close_project`, `edit_project`, `save_project_as`, `delete_project`, `export_project`, `import_project`, `forget_recent`, `log`, `report`, `download`, `reveal`, `dialog` |
-| The DAC | `audio_devices`, `dac`, `dac_check`, `dac_release`, `dac_dismiss`, `dac_testfiles`, `dac_signal`, `characterise`, `characterise_prepare`, `characterisation`, `check384`, `check384_csv`, `run_check384` |
+| The DAC | `audio_devices`, `dac`, `dac_check`, `dac_release`, `dac_dismiss`, `dac_testfiles`, `dac_signal`, `characterise`, `characterise_prepare`, `characterisation`, `check384`, `check384_csv`, `check384_export`, `run_check384` |
 | The window | `view`, `window`, `window_front` |
 
 From the shell, `python -m app.client --help` lists the commands with what each does, and `python -m app.client

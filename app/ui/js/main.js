@@ -1359,6 +1359,10 @@
     const op = String((((QA.S.server.settings || {}).session) || {}).operator || '').trim();
     await call(() => QA.post('/api/v1/analyzer/check384', op ? { part: t.dataset.part, by: op } : { part: t.dataset.part }));
   });
+  QA.on('c384-csv', async () => {
+    const d = await call(() => QA.post('/api/v1/dialog', { kind: 'save', types: ['CSV (*.csv)'], name: '384 kHz check.csv', start: QA.S.server.app.dataDir }));
+    if (d && d.path) { const r = await call(() => QA.post('/api/v1/analyzer/check384/export', { path: d.path })); if (r) QA.toast('Saved ' + r.path); }
+  });
   QA.on('c384-view', async () => { if (!QA.S.ui.c384Open) await fetchC384(); QA.S.ui.c384Open = !QA.S.ui.c384Open; QA.render(); });
   QA.on('c384-go', async () => {
     await fetchC384();

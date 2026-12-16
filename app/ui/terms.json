@@ -23311,7 +23311,7 @@
    "kind": "result",
    "status": "not yet decided",
    "built": true,
-   "hint": "How far the largest line stands over the floor round it.",
+   "hint": "The largest line’s level, in dB re the range’s full scale.",
    "basis": "",
    "was": [],
    "where": [
@@ -23372,6 +23372,18 @@
    "status": "not yet decided",
    "built": true,
    "hint": "The 997 Hz tone’s THD+N at 384 kHz less at 192 kHz.",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the 384 kHz check's results (app/check384.py)"
+   ]
+  },
+  {
+   "name": "Left channel alone",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "IN R with the left channel played alone, re IN L.",
    "basis": "",
    "was": [],
    "where": [

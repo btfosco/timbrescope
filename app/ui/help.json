@@ -5332,9 +5332,9 @@
    "paras": [
     "The analyzer’s own check of capture at 384 kHz, kept for the unit, not for a project. Two parts, each run on its own: with nothing playing, and with a DAC this computer plays to. Once both have passed with the firmware it runs, the 384 kHz sample rate is offered for it.",
     "What the 384 kHz sample rate is for: a DAC’s output above 96 kHz, which 192 kHz cannot reach. There sit its reconstruction filter’s images round twice its rate and the noise its modulator shapes out of the audio band, up to 192 kHz; a capture at 192 kHz is read to 86.4 kHz, one at 384 kHz to 172.8 kHz.",
-    "The analyzer never plays at 384 kHz: on the bench its outputs gave garbage there that tripped their protection relay. So the check’s tones come from a DAC, by the DAC’s own route (the test files, played by this computer or by you, or the audio device), each read first at 192 kHz and then at 384 kHz, and the two readings must agree.",
-    "Nothing playing, the inputs shorted: each input range’s noise at 384 kHz against its noise at 192 kHz, to 20 kHz and to 80 kHz, within 1 dB; the largest line from 20 to 192 kHz at most 10 dB over the floor round it; 20 s captured with no block lost or short; and the true rate, from when the blocks arrived, within 100 ppm of 384 kHz. With a DAC: a 997 Hz tone’s level within 0.3 dB, its frequency within 100 ppm and its THD+N to 20 kHz within 1 dB, and a 19.1 kHz tone’s level within 0.3 dB. Each limit is a starting value, which the owner may change.",
-    "Not measured: the response from 86 to 173 kHz (no source here plays a known level there), the level calibration at 384 kHz beyond the check’s own two tones, and how well anything above 192 kHz is kept out. A figure read above 86 kHz at 384 kHz rests on these unmeasured. A part that fails keeps its figures, so the results show which failed and by how much."
+    "The analyzer never plays at 384 kHz: on the bench its outputs gave garbage there that tripped their protection relay. So the check’s tones come from a DAC, by the DAC’s own route (the test files, played by this computer or by you, or the audio device), each read first at 192 kHz and then at 384 kHz, and the two readings must agree. Agreement shows that 384 kHz capture reads as 192 kHz capture does; an error common to both rates (a gain, the analyzer’s clock) cancels in it and is not seen: the true rate and the tone’s expected level catch only a gross one.",
+    "Nothing playing, the inputs shorted: each input range’s noise at 384 kHz against its noise at 192 kHz, to 20 kHz and to 80 kHz, within 1 dB; the largest line from 20 to 192 kHz at most −100 dB re the full scale of the range it was read on; 20 s captured with no block lost or short; and the true rate, from when the blocks arrived, within 1000 ppm of 384 kHz (a coarse guard: a wrong rate is out by thousands). With a DAC, once each input’s 997 Hz tone is found where it was asked, at about the level the DAC’s check gives, clear of the rest: its level within 0.3 dB, its frequency within 100 ppm (the precise proof of the rate) and its THD+N to 20 kHz within 1 dB, the 19.1 kHz tone’s level within 0.3 dB, and the left channel played alone at least 40 dB under on IN R, so channels swapped at 384 kHz fail. Each limit is a starting value, which the owner may change.",
+    "Not measured: the response from 86 to 173 kHz (no source here plays a known level there), the level calibration at 384 kHz beyond the check’s own two tones, how well anything above 192 kHz is kept out, and the inputs’ absolute polarity at 384 kHz. A figure read above 86 kHz at 384 kHz rests on these unmeasured. A part that is read and fails keeps its figures, so the results show which failed and by how much; a part that could not be read (stopped, unplugged, no tone from the DAC, an overload) keeps nothing, and what was kept before stands."
    ]
   },
   "check384_quiet": {
@@ -5360,23 +5360,23 @@
   },
   "c384_line": {
    "title": "Largest line, 20 to 192 kHz",
-   "hover": "How far the largest line stands over the floor round it.",
+   "hover": "The largest line’s level, in dB re the range’s full scale.",
    "paras": [
-    "The largest line from 20 to 192 kHz at 384 kHz with nothing playing, as how far it stands over the noise floor round it, with its frequency and range. A line there is the analyzer’s own, a clock or a supply, and would be read as the device’s. The bench found none more than 5 dB over the floor."
+    "The largest line from 20 to 192 kHz at 384 kHz with nothing playing: its level, its power summed over its own few bins, in dB re the full scale of the range it was read on, with its frequency. A line there is the analyzer’s own, a clock or a supply, and would be read as the device’s. The limit, −100 dB, is far under what a DAC’s out-of-band products read at."
    ]
   },
   "c384_blocks": {
    "title": "Blocks lost or short",
    "hover": "Gaps in 20 s captured at 384 kHz without a break.",
    "paras": [
-    "Blocks lost or short in 20 s captured at 384 kHz without a break. A lost block is a gap in what is read, which no reading can show afterwards. None may be lost."
+    "Blocks lost or short in 20 s captured at 384 kHz without a break: a gap in the blocks’ count, a restart of the stream, the output queue running dry (the inputs pause with it), a block that came too late, a block short of its length, each counted once. A lost block is a gap in what is read, which no reading can show afterwards. None may be lost."
    ]
   },
   "c384_rate": {
    "title": "True rate",
    "hover": "The rate the blocks arrived at, from 384 kHz, in ppm.",
    "paras": [
-    "The rate the samples really came at, from when each block arrived against the frames it held, in parts per million from 384 kHz. The computer’s clock it is timed against may itself be some tens of ppm out. A wrong rate would be thousands out."
+    "The rate the samples really came at, from when each block arrived against the frames it held, in parts per million from 384 kHz. A coarse guard, judged within 1000 ppm where it is known that well: a wrong rate is out by thousands or by half. The precise proof of the rate is the DAC tone’s frequency."
    ]
   },
   "c384_level": {
@@ -5397,7 +5397,14 @@
    "title": "THD+N to 20 kHz at 384 and 192 kHz",
    "hover": "THD+N at 384 kHz less at 192 kHz, to 20 kHz.",
    "paras": [
-    "THD+N to 20 kHz of the 997 Hz tone read at 384 kHz less the same read at 192 kHz. A converter noisier or less linear at 384 kHz shows here. The limit is the characterisation’s own tolerance of a loopback figure."
+    "THD+N to 20 kHz of the 997 Hz tone read at 384 kHz less the same read at 192 kHz: what is left once the tone is taken away, ±12 Hz round it left out as the DAC tests leave it. A converter noisier or less linear at 384 kHz shows here. The limit is the characterisation’s own tolerance of a loopback figure."
+   ]
+  },
+  "c384_apart": {
+   "title": "Left channel alone",
+   "hover": "IN R with the left channel played alone, re IN L.",
+   "paras": [
+    "The DAC plays the 997 Hz tone on its left channel alone; IN R’s level at that tone against IN L’s, at 384 kHz. It tells the two channels apart: channels swapped at 384 kHz would put the tone on IN R. It must be at least 40 dB under."
    ]
   }
  },

@@ -247,9 +247,8 @@
     if (!V.connected) return [`<div class="row"><span class="muted">${esc(V.words)}</span></div>`];
     const rows = [`<div class="row c384-head"><div class="text"><b>${esc(V.available ? 'The 384 kHz sample rate is offered' : 'The 384 kHz sample rate is greyed out')}</b> <span class="muted">· ${esc(V.words)}</span></div></div>`];
     (V.parts || []).forEach((p) => {
-      const when = p.made ? ', ' + QA.fmtDay(p.made, true) : '';
       const col = p.state === 'passed' ? 'var(--ok)' : p.state === 'failed' ? 'var(--danger)' : 'var(--text-2)';
-      rows.push(`<div class="row c384-part c384-${esc(p.state)}">${label(p.name, 'check384_' + p.key, null)}<div class="text" style="color: ${col}">${esc((C384_STATE[p.state] || p.state) + (p.state === 'passed' || p.state === 'failed' ? when : ''))}</div>${R.button(p.state === 'none' ? 'Run' : 'Run again', 'c384-run', 'data-part="' + esc(p.key) + '" aria-label="' + esc((p.state === 'none' ? 'Run' : 'Run again') + ' the 384 kHz check, ' + QA.lowerFirst(p.name)) + '"' + busy)}${hint(p.hint)}</div>`);
+      rows.push(`<div class="row c384-part c384-${esc(p.state)}">${label(p.name, 'check384_' + p.key, null)}<div class="text" style="color: ${col}">${esc((C384_STATE[p.state] || p.state) + (p.state === 'passed' || p.state === 'failed' ? (p.madeWords ? ', ' + p.madeWords : '') : ''))}</div>${R.button(p.state === 'none' ? 'Run' : 'Run again', 'c384-run', 'data-part="' + esc(p.key) + '" aria-label="' + esc((p.state === 'none' ? 'Run' : 'Run again') + ' the 384 kHz check, ' + QA.lowerFirst(p.name)) + '"' + busy)}${hint(p.hint)}</div>`);
     });
     const open = !!QA.S.ui.c384Open, any = (V.parts || []).some((p) => (p.rows || []).length);
     if (any) rows.push(`<div class="row">${R.button('Show the figures', 'c384-view', 'aria-haspopup="dialog" aria-expanded="' + open + '"')}</div>`);
@@ -260,7 +259,7 @@
     const V = QA.S.c384 || {}, parts = (V.parts || []).filter((p) => (p.rows || []).length);
     return `<div class="dialog char-dialog c384-dialog" role="dialog" aria-modal="true" aria-label="The 384 kHz check"><h2>384 kHz check${QA.infoBtn('check384', QA.topicHover('check384') || 'About the 384 kHz check')}</h2><p><b>${esc(V.available ? 'The 384 kHz sample rate is offered' : 'The 384 kHz sample rate is greyed out')}</b> <span class="muted">· ${esc(V.words || '')}</span></p>`
       + `<div class="c384-figs">${parts.length ? parts.map(c384Part).join('') : '<p class="muted">No part has been run on this analyzer.</p>'}<div class="c384-not"><b>Not measured</b><ul>${(V.notMeasured || []).map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div></div>`
-      + `<div class="dialog-buttons"><button type="button" class="primary" data-act="c384-view">Close</button></div></div>`;
+      + `<div class="dialog-buttons"><button type="button" class="plain" data-act="c384-csv" title="The figures as a CSV file, with what was not measured">Export CSV…</button><button type="button" class="primary" data-act="c384-view">Close</button></div></div>`;
   };
   function c384Part(p) {
     const groups = [];
@@ -277,9 +276,9 @@
       return `<div class="c384-fig"><div class="c384-fig-head"><b>${esc(g.figure)}</b> <span class="muted">· limit ${esc(g.limit)}</span>${QA.infoBtn('c384_' + c384Topic(g.figure), QA.topicHover('c384_' + c384Topic(g.figure)) || QA.about(g.figure))}</div>${gh ? `<div class="hint">${esc(gh)}</div>` : ''}<div class="table-scroll" data-name="${esc(p.name + ': ' + g.figure)}">${head}${body}</div></div>`;
     }).join('');
     const notes = (p.notes || []).length ? `<ul class="c384-notes">${p.notes.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
-    return `<div class="c384-partfigs"><div class="c384-part-name"><b>${esc(p.name)}</b> <span class="muted">· ${esc(C384_STATE[p.state] || p.state)}${p.made ? ', ' + esc(QA.fmtDay(p.made, true)) : ''}${p.firmware !== null && p.firmware !== undefined ? ', firmware ' + esc(String(p.firmware)) : ''}</span></div>${tables}${notes}</div>`;
+    return `<div class="c384-partfigs"><div class="c384-part-name"><b>${esc(p.name)}</b> <span class="muted">· ${esc(C384_STATE[p.state] || p.state)}${p.madeWords ? ', ' + esc(p.madeWords) : ''}${p.firmware !== null && p.firmware !== undefined ? ', firmware ' + esc(String(p.firmware)) : ''}</span></div>${tables}${notes}</div>`;
   }
-  const c384Topic = (f) => (/^Noise/.test(f) ? 'noise' : /^Largest line/.test(f) ? 'line' : /^Blocks/.test(f) ? 'blocks' : /^True rate/.test(f) ? 'rate' : /^Tone level/.test(f) ? 'level' : /^Tone frequency/.test(f) ? 'hz' : 'thdn');
+  const c384Topic = (f) => (/^Noise/.test(f) ? 'noise' : /^Largest line/.test(f) ? 'line' : /^Blocks/.test(f) ? 'blocks' : /^True rate/.test(f) ? 'rate' : /^Tone level/.test(f) ? 'level' : /^Tone frequency/.test(f) ? 'hz' : /^Left channel/.test(f) ? 'apart' : 'thdn');
   const R = {
     sel(g, k, lbl, options, topic, h, hc, extra) {
       if (!h) h = QA.termHint(g, k);                  // (the setting's hint as the list of names holds it, where the row has none)
