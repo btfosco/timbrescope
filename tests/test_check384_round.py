@@ -318,7 +318,9 @@ def test_part_b_plays_what_was_checked_whatever_changes_during_its_prompt(tmp_pa
         _dac_ready(c)
         job = c.check_384("dac", by="test")
         j = _wait(c, job["id"], ("waiting",))
-        c.patch_settings({"dac": {"rate": 96000}})                         # the format changed during the prompt
+        with pytest.raises(ApiError) as e:                                 # the format can't change during the prompt
+            c.patch_settings({"dac": {"rate": 96000}})
+        assert e.value.code == "busy" and "384 kHz check" in str(e.value)
         c.continue_job(job["id"], by="test", prompt=j["prompt"]["n"])
         j = _wait(c, job["id"], ("done", "failed", "cancelled"))
         assert j["state"] == "done" and j["results"][0]["passed"] is True, j

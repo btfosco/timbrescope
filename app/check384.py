@@ -94,6 +94,9 @@ TONE_SEARCH_PPM = 2000.0               # the tone is looked for this far either 
 TONE_EXPECT_DB = 6.0                   # its level within this of the level expected from the DAC's checked maximum
 TONE_CLEAR_DB = 40.0                   # standing this far over the rest to 20 kHz
 CHANNEL_APART_DB = 40.0                # the left channel played alone: IN R at least this far under IN L
+# the 19.1 kHz tone's level against the 997 Hz tone's, on each input at 192 kHz, within this of what was asked (19 dB
+# lower): a DAC's own response at 19.1 kHz moves it by a fraction of a dB; more than this, what was read is not the tone
+HIGH_LEVEL_MARGIN_DB = 6.0
 FIT_MOST = 1 << 20                     # a tone is fitted over this many frames at most (2.7 s at 384 kHz): bounded work
 
 TOLERANCES: List[Dict[str, Any]] = [
@@ -325,14 +328,15 @@ def _rng(r: int) -> str:
 def _row(rid: str, figure: str, where: str, inp: str, at384, at192, value, unit: str, limit: str,
          ok: Optional[bool], read_unit: Optional[str] = None) -> Dict[str, Any]:
     """One figure: what it is (figure), where it was read (a range, a tone), on which input, as read at 384 and at
-    192 kHz (in readUnit), the figure judged (value, in unit: their difference, or the reading itself where only 384
+    192 kHz (in readUnit), the figure judged (value, in unit; valueIs says what it is: "difference", "reading",
+    "reFullScale" or "at384"): their difference, or the reading itself where only 384
     kHz reads it), its limit in words and its verdict."""
     return {"id": rid, "figure": figure, "where": where, "input": inp,
             "at384": None if at384 is None else round(float(at384), 4),
             "at192": None if at192 is None else round(float(at192), 4),
             "readUnit": unit if read_unit is None else read_unit,
             "value": None if value is None else round(float(value), 4), "unit": unit, "limit": limit,
-            "verdict": _verdict(ok)}
+            "verdict": _verdict(ok), "valueIs": "difference" if at192 is not None else "reading"}
 
 
 def quiet_rows(noise: Dict[str, Dict[str, Optional[float]]], lines: Dict[str, Tuple], blocks: Dict[str, Any],
@@ -357,6 +361,7 @@ def quiet_rows(noise: Dict[str, Dict[str, Optional[float]]], lines: Dict[str, Tu
                          (_W.num(hz / 1000, "kHz") + " on the " + _rng(r)) if hz is not None else "", "IN " + ch,
                          dbv, None, re_fs, "dB", "at most " + _W.num(LINE_LIMIT_DB, "dB", signed=True) + " re full scale",
                          None if re_fs is None else re_fs <= LINE_LIMIT_DB, "dBV"))
+        rows[-1]["valueIs"] = "reFullScale"
     n_bad = blocks.get("lost")
     secs = blocks.get("seconds")
     rows.append(_row("blocks", "Blocks lost or short",
@@ -372,41 +377,47 @@ def quiet_rows(noise: Dict[str, Dict[str, Optional[float]]], lines: Dict[str, Tu
     return rows
 
 
+NOT_FOUND_384 = "not found at 384 kHz"
+
+
 def dac_rows(at: Dict[int, Dict[str, Dict[str, Optional[float]]]]) -> List[Dict[str, Any]]:
-    """Part B's rows. at: {rate: {"<tone>|<ch>": tone_figures}} with tones "t1k" and "t20k"."""
+    """Part B's rows. at: {rate: {"<tone>|<ch>": tone_figures, "t1kL|apart": {db, levelDbv}}}. A tone found at 192 kHz
+    (dac_unread has made sure) and not at 384 kHz: its rows say so and fail (the analyzer at 384 kHz did not read what it
+    read at 192 kHz), and the part is kept."""
     rows: List[Dict[str, Any]] = []
     a, b = at.get(RATE) or {}, at.get(BESIDE) or {}
+    hz_of = {"t1k": TONE_HZ, "t20k": HIGH_HZ}
 
-    def pair(tone, ch, key):
-        x, y = (a.get(f"{tone}|{ch}") or {}).get(key), (b.get(f"{tone}|{ch}") or {}).get(key)
-        return x, y
+    def one(rid, figure, where, tone, ch, key, unit, limit, judge, read_unit, ratio=False):
+        ga, gb = a.get(f"{tone}|{ch}") or {}, b.get(f"{tone}|{ch}") or {}
+        x, y = ga.get(key), gb.get(key)
+        if not _found(ga, hz_of[tone]):
+            rows.append(_row(rid, figure, where + ", " + NOT_FOUND_384, "IN " + ch, None, y, None, unit, limit, False, read_unit))
+            return
+        d = None if x is None or y is None else ((x / y - 1.0) * 1e6 if ratio else x - y)
+        rows.append(_row(rid, figure, where, "IN " + ch, x, y, d, unit, limit, None if d is None else judge(d), read_unit))
 
     for ch in ("L", "R"):
-        x, y = pair("t1k", ch, "levelDbv")
-        d = None if x is None or y is None else x - y
-        rows.append(_row(f"level1k|{ch}", "Tone level", "997 Hz", "IN " + ch, x, y, d, "dB",
-                         "±" + _W.num(LEVEL_TOL_DB, "dB"), None if d is None else abs(d) <= LEVEL_TOL_DB + 1e-9, "dBV"))
+        one(f"level1k|{ch}", "Tone level", "997 Hz", "t1k", ch, "levelDbv", "dB", "±" + _W.num(LEVEL_TOL_DB, "dB"),
+            lambda d: abs(d) <= LEVEL_TOL_DB + 1e-9, "dBV")
     for ch in ("L", "R"):
-        x, y = pair("t1k", ch, "hz")
-        d = None if x is None or y is None or not y else (x / y - 1.0) * 1e6
-        rows.append(_row(f"hz|{ch}", "Tone frequency", "997 Hz", "IN " + ch, x, y, d, "ppm",
-                         "±" + _W.num(HZ_TOL_PPM, "ppm"), None if d is None else abs(d) <= HZ_TOL_PPM, "Hz"))
+        one(f"hz|{ch}", "Tone frequency", "997 Hz", "t1k", ch, "hz", "ppm", "±" + _W.num(HZ_TOL_PPM, "ppm"),
+            lambda d: abs(d) <= HZ_TOL_PPM, "Hz", ratio=True)
     for ch in ("L", "R"):
-        x, y = pair("t1k", ch, "thdnDb")
-        d = None if x is None or y is None else x - y
-        rows.append(_row(f"thdn|{ch}", "THD+N to 20 kHz", "997 Hz", "IN " + ch, x, y, d, "dB",
-                         "±" + _W.num(THDN_TOL_DB, "dB"), None if d is None else abs(d) <= THDN_TOL_DB + 1e-9))
+        one(f"thdn|{ch}", "THD+N to 20 kHz", "997 Hz", "t1k", ch, "thdnDb", "dB", "±" + _W.num(THDN_TOL_DB, "dB"),
+            lambda d: abs(d) <= THDN_TOL_DB + 1e-9, "dB")
     # the channels told apart: the left channel played alone, IN R read at its tone's frequency, against IN L
     xa = (a.get("t1kL|apart") or {}).get("db")
     ya = (b.get("t1kL|apart") or {}).get("db")
-    rows.append(_row("apart", "Left channel alone", "997 Hz, played on the left only", "IN R", xa, ya, xa, "dB",
-                     "at most " + _W.num(-CHANNEL_APART_DB, "dB", signed=True) + " re IN L",
-                     None if xa is None else xa <= -CHANNEL_APART_DB))
+    found = (a.get("t1kL|apart") or {}).get("levelDbv") is not None
+    r = _row("apart", "Left channel alone", "997 Hz, played on the left only" + ("" if found else ", " + NOT_FOUND_384),
+             "IN R", xa, ya, xa, "dB", "at most " + _W.num(-CHANNEL_APART_DB, "dB", signed=True) + " re IN L",
+             False if not found else (None if xa is None else xa <= -CHANNEL_APART_DB))
+    r["valueIs"] = "at384"
+    rows.append(r)
     for ch in ("L", "R"):
-        x, y = pair("t20k", ch, "levelDbv")
-        d = None if x is None or y is None else x - y
-        rows.append(_row(f"level20k|{ch}", "Tone level", "19.1 kHz", "IN " + ch, x, y, d, "dB",
-                         "±" + _W.num(LEVEL_TOL_DB, "dB"), None if d is None else abs(d) <= LEVEL_TOL_DB + 1e-9, "dBV"))
+        one(f"level20k|{ch}", "Tone level", "19.1 kHz", "t20k", ch, "levelDbv", "dB", "±" + _W.num(LEVEL_TOL_DB, "dB"),
+            lambda d: abs(d) <= LEVEL_TOL_DB + 1e-9, "dBV")
     return rows
 
 
@@ -420,7 +431,9 @@ def expected_ids(part: str) -> List[str]:
 
 def _well_formed(part: Any) -> bool:
     return (isinstance(part, dict) and isinstance(part.get("rows"), list) and isinstance(part.get("made"), str)
-            and all(isinstance(r, dict) for r in part["rows"]))
+            and all(isinstance(r, dict) and (r.get("id") is None or isinstance(r.get("id"), str)) for r in part["rows"])
+            and (part.get("notes") is None or (isinstance(part.get("notes"), list)
+                                                and all(isinstance(x, str) for x in part["notes"]))))
 
 
 def passed(part: Optional[Dict[str, Any]], key: Optional[str] = None) -> bool:
@@ -479,7 +492,8 @@ def kept_in(allb: Dict[str, Any], unit: str) -> Optional[Dict[str, Any]]:
     if not unit:
         return None
     top = allb.get(BL.CHARACTERISATIONS) if isinstance(allb, dict) else None
-    got = ((top if isinstance(top, dict) else {}).get(unit) or {}).get(KEY)
+    mine = (top if isinstance(top, dict) else {}).get(unit)
+    got = mine.get(KEY) if isinstance(mine, dict) else None
     if not isinstance(got, dict):
         return None
     got = {k: v for k, v in got.items() if k in PARTS and isinstance(v, dict)}
@@ -679,13 +693,20 @@ def _stream(ctx) -> Tuple[Dict[str, Any], Dict[str, Optional[float]]]:
             _stop(ctx)
             try:
                 b = lv.next_block(timeout=5.0)
-            except TransferError:               # no block in time: the rest of what was wanted is lost
-                late = want - got
+            except TransferError:
+                if getattr(lv, "error", None) is not None:
+                    raise lv.error              # the stream's own error, not a late block: could not be read
+                late = want - got               # no block in time, the stream alive: the rest of what was wanted is lost
                 break
             if b is None:
                 late = want - got
                 break
-            if last_index is not None and b.index != last_index + 1:
+            if getattr(b, "overloaded", False):
+                raise ValueError("A block overloaded with the inputs shorted at 384 kHz: check the shorting caps. "
+                                 "Nothing was kept.")
+            if last_index is None and b.index != 0:
+                gaps += b.index                 # blocks dropped before the first read are gaps too
+            elif last_index is not None and b.index != last_index + 1:
                 gaps += max(1, b.index - last_index - 1)      # (a block the reader dropped shows here, and only here)
             if last_seg is not None and b.segment != last_seg:
                 restarts += 1
@@ -696,10 +717,11 @@ def _stream(ctx) -> Tuple[Dict[str, Any], Dict[str, Optional[float]]]:
             end = int(b.frame_start + len(b.left))
             frames.append(end)
             arrivals.append(float(clock(b)) if clock is not None else float(b.at))
+            if got == want:                     # (the stalls as the last block wanted came, not later)
+                stalls = int(getattr(lv.stats, "underruns", 0) or 0) - stalls0
         # An output queue that ran dry (qa403.transport's underruns): the analyzer streams only while output keeps
         # coming, so its inputs pause with it, and the record has a gap in time though its frames run on. Counted as a
         # loss, each once, as far as the last block wanted.
-        stalls = int(getattr(lv.stats, "underruns", 0) or 0) - stalls0
     secs = got * STREAM_BLOCK / fs
     rate = true_rate(arrivals, frames, fs) if len(frames) >= 2 else {"ppm": None, "uncertaintyPpm": None, "rateHz": None}
     return {"lost": gaps + restarts + stalls + late + short, "gaps": gaps, "restarts": restarts, "stalls": stalls,
@@ -724,18 +746,27 @@ def read_dac(raws: Dict[int, Any]) -> Dict[int, Dict[str, Dict[str, Optional[flo
         if xl is not None and xr is not None and len(xl) >= 4096:
             fl = tone_figures(np.asarray(xl, dtype=float), int(raw.fs), TONE_HZ, level_only=True)
             lr = level_at(np.asarray(xr, dtype=float), int(raw.fs), fl["hz"]) if fl.get("hz") else None
-            got["t1kL|apart"] = {"db": None if lr is None or fl.get("levelDbv") is None else lr - fl["levelDbv"],
-                                 "levelDbv": fl.get("levelDbv")}
+            ok = _found(fl, TONE_HZ)
+            got["t1kL|apart"] = {"db": None if lr is None or not ok else lr - fl["levelDbv"],
+                                 "levelDbv": fl.get("levelDbv") if ok else None}
         out[int(fs)] = got
     return out
 
 
+def _found(g: Optional[Dict[str, Optional[float]]], hz: float) -> bool:
+    """A tone's figures say it was found: a level, and a frequency within TONE_FIND_PPM of where it was asked."""
+    return bool(g) and g.get("levelDbv") is not None and g.get("hz") is not None and abs(g["hz"] / hz - 1.0) * 1e6 <= TONE_FIND_PPM
+
+
 def dac_unread(raws: Dict[int, Any], at: Dict[int, Dict[str, Dict[str, Optional[float]]]],
                expected: Dict[str, Optional[float]]) -> List[str]:
-    """Why part B's readings can't be compared, in words, each naming the input (none: they can): a reading that
-    overloaded; the 997 Hz tone not found on an input at 192 kHz within TONE_FIND_PPM of 997 Hz, not TONE_CLEAR_DB over
-    the rest, or not within TONE_EXPECT_DB of the level expected from the DAC's checked maximum (`expected`: dBV per
-    input, None where not known); the left channel alone heard on IN R as well at 192 kHz."""
+    """Why part B can't be compared, in words, each naming the input (none: it can). 192 kHz is the reference: every
+    tone must be found there (the owner's decision of 16 December 2026): a reading that overloaded at either rate; a
+    part missing or with no tone seen at 192 kHz (the acquisition's own word); the 997 Hz tone not found on an input
+    within TONE_FIND_PPM, not TONE_CLEAR_DB over the rest, or not within TONE_EXPECT_DB of the level expected from the
+    DAC's checked maximum (`expected`: dBV per input; none known: can't be read); the 19.1 kHz tone not found on an
+    input, or not HIGH_LEVEL_MARGIN_DB within its place under the 997 Hz tone; the left channel alone not found on
+    IN L, or heard on IN R as well."""
     why: List[str] = []
     for fs, raw in raws.items():
         for row in ((getattr(raw, "meta", None) or {}).get("parts") or []):
@@ -743,22 +774,41 @@ def dac_unread(raws: Dict[int, Any], at: Dict[int, Dict[str, Dict[str, Optional[
                 why.append(f"A tone overloaded the analyzer's inputs at {_W.num(fs / 1000, 'kHz')}: choose a lower level "
                            "on the DAC's page or a higher input range")
                 break
+    ref = raws.get(BESIDE)
+    rows = {r.get("name"): r for r in ((getattr(ref, "meta", None) or {}).get("parts") or []) if isinstance(r, dict)}
+    for tone, pid in PART_ID.items():
+        r = rows.get(pid)
+        if ref is None or r is None or ref.arrays.get(f"{pid}:L") is None:
+            why.append(f"The part “{pid}” was not read at {_W.num(BESIDE / 1000, 'kHz')}")
+        elif (r.get("meta") or {}).get("toneSeen") is False:
+            why.append(f"No tone was seen in the part “{pid}” at {_W.num(BESIDE / 1000, 'kHz')}")
     b = at.get(BESIDE) or {}
     for ch in ("L", "R"):
-        g = b.get(f"t1k|{ch}") or {}
-        hz, lv, tn = g.get("hz"), g.get("levelDbv"), g.get("thdnDb")
-        if hz is None or lv is None or abs(hz / TONE_HZ - 1.0) * 1e6 > TONE_FIND_PPM:
-            why.append(f"No 997 Hz tone on IN {ch}")
-            continue
-        if tn is None or tn > -TONE_CLEAR_DB:
-            why.append(f"The 997 Hz tone on IN {ch} does not stand {_W.num(TONE_CLEAR_DB, 'dB')} over the rest")
         e = expected.get(ch)
-        if e is not None and abs(lv - e) > TONE_EXPECT_DB:
-            why.append(f"The 997 Hz tone on IN {ch} reads {_W.num(lv, 'dBV')}, not the {_W.num(e, 'dBV')} the DAC's "
-                       f"checked maximum gives (within {_W.num(TONE_EXPECT_DB, 'dB')})")
-    ap = (b.get("t1kL|apart") or {}).get("db")
-    if ap is None or ap > -CHANNEL_APART_DB:
-        why.append("The left channel played alone was heard on IN R as well, or not on IN L: check the DAC's hookup")
+        if e is None:
+            why.append(f"The level the DAC's check gives on IN {ch} is not known: run the DAC check")
+        g = b.get(f"t1k|{ch}") or {}
+        if not _found(g, TONE_HZ):
+            why.append(f"No 997 Hz tone on IN {ch}")
+        else:
+            if g.get("thdnDb") is None or g["thdnDb"] > -TONE_CLEAR_DB:
+                why.append(f"The 997 Hz tone on IN {ch} does not stand {_W.num(TONE_CLEAR_DB, 'dB')} over the rest")
+            if e is not None and abs(g["levelDbv"] - e) > TONE_EXPECT_DB:
+                why.append(f"The 997 Hz tone on IN {ch} reads {_W.num(g['levelDbv'], 'dBV')}, not the {_W.num(e, 'dBV')} "
+                           f"the DAC's checked maximum gives (within {_W.num(TONE_EXPECT_DB, 'dB')})")
+        h = b.get(f"t20k|{ch}") or {}
+        if not _found(h, HIGH_HZ):
+            why.append(f"No 19.1 kHz tone on IN {ch}")
+        elif _found(g, TONE_HZ):
+            step = h["levelDbv"] - g["levelDbv"] - (HIGH_DB_RE_L1 - TONE_DB_RE_L1)
+            if abs(step) > HIGH_LEVEL_MARGIN_DB:
+                why.append(f"The 19.1 kHz tone on IN {ch} is {_W.num(step, 'dB', signed=True)} off its place under the "
+                           f"997 Hz tone (within {_W.num(HIGH_LEVEL_MARGIN_DB, 'dB')})")
+    al = b.get("t1kL|apart") or {}
+    if al.get("levelDbv") is None:
+        why.append("No 997 Hz tone on IN L with the left channel played alone")
+    elif al.get("db") is None or al["db"] > -CHANNEL_APART_DB:
+        why.append("The left channel played alone was heard on IN R as well: check the DAC's hookup")
     return why
 
 

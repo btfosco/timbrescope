@@ -50,7 +50,13 @@ class Faulty(FakeAnalyzer):
         if fault == "rate":
             self.block_time = lambda frames, fs: frames / (fs * (1 - 3000e-6))
 
+    fail_opens = 0                                       # the next this many opens fail (the analyzer lost), for a test
+
     def open(self):
+        if self.fail_opens > 0:
+            self.fail_opens -= 1
+            from qa403 import AnalyzerNotFound
+            raise AnalyzerNotFound("No QA403 on USB (simulated, for a test).")
         info = super().open()
         return type(info)(info.manufacturer, info.product, self.serial, info.configuration_before)
 
@@ -82,11 +88,13 @@ class Faulty(FakeAnalyzer):
                 v = v * 10 ** (0.5 / 20)                        # a tone high in frequency (many crossings): 0.5 dB high
             elif self.fault == "silent" and connected:
                 v = v * 0.0
+        if self.fault == "silentHigh" and connected and len(v) > 64 and np.mean(np.abs(np.diff(np.sign(v)))) > 0.08:
+            v = v * 0.0                                         # the 19.1 kHz tone never arrives, at either rate
         return super()._at_input(v, name, fs, in_range, adc_db, started, frames_before, rng, connected)
 
     def _from_source(self, out, started, frames_before, rng, source_t0):
         fs = P.RATE_CODES[self.registers.get(P.REG_SAMPLE_RATE, 0)]
-        if self.fault in ("swap", "silentDac") and self.source is not None and (fs == P.CAPTURE_RATE or self.fault == "silentDac"):
+        if self.fault in ("swap", "silentDac", "muted384") and self.source is not None and (fs == P.CAPTURE_RATE or self.fault == "silentDac"):
             real, swap = self.source, self.fault == "swap"
 
             class Other:                                 # the channels swapped at 384 kHz, or a DAC that plays nothing

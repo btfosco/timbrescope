@@ -218,3 +218,39 @@ def test_each_lost_block_is_counted_once_up_to_the_last_block_wanted(monkeypatch
     assert blocks["late"] == 2 and blocks["lost"] == 2
     with pytest.raises(Unplugged):
         CK._stream(ctx(Live([0], after=Unplugged("gone"))))
+
+
+def test_the_stream_s_own_error_a_first_block_late_and_an_overload_are_told_apart(monkeypatch):
+    from types import SimpleNamespace
+    from qa403.errors import TransferError
+    monkeypatch.setattr(CK, "STREAM_S", 3 * CK.STREAM_BLOCK / 384000)
+
+    class Live:
+        def __init__(self, seq, error=None, over=()):
+            self.seq, self.error, self.over = list(seq), None, set(over)
+            self._err = error
+            self.stats = SimpleNamespace(dropped=0, underruns=0)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            pass
+
+        def next_block(self, timeout=None):
+            if not self.seq:
+                self.error = self._err
+                raise TransferError("no live block within 5 s")
+            i = self.seq.pop(0)
+            return SimpleNamespace(index=i, segment=1, frame_start=i * CK.STREAM_BLOCK, left=np.zeros(CK.STREAM_BLOCK),
+                                   at=0.0, overloaded=i in self.over)
+
+    def ctx(live):
+        return SimpleNamespace(qa=SimpleNamespace(sample_rate=384000, live=lambda **kw: live), should_stop=None,
+                               block_clock=lambda b: (b.frame_start + len(b.left)) / 384000.0)
+    with pytest.raises(OSError):                                    # the stream's own error: not a late block
+        CK._stream(ctx(Live([0, 1], error=OSError("USB transfer failed"))))
+    blocks, _ = CK._stream(ctx(Live([2, 3, 4])))                     # two dropped before the first block read
+    assert blocks["gaps"] == 2 and blocks["lost"] == 2
+    with pytest.raises(ValueError, match="overloaded"):
+        CK._stream(ctx(Live([0, 1, 2], over={1})))

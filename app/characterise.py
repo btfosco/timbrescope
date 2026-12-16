@@ -1181,9 +1181,11 @@ def run(ctx, steps=None) -> Dict[str, Any]:
     if rate0 not in CHAR_RATES:
         # started at 384 kHz: the characterisation reads the three rates that play and nothing else, and plays at
         # 192 kHz, which the page's rate then is, as after any change of rate inside the job
-        if job.to_rate(192000):
-            rate0 = 192000
-            qa = job.qa
+        if not job.to_rate(192000):
+            raise RuntimeError("The characterisation was started at 384 kHz and the analyzer could not be put at 192 kHz: "
+                               "nothing was read. Choose 192 kHz or lower on the Analyzer page, then characterise it.")
+        rate0 = 192000
+        qa = job.qa
     job.n = _count(keys, len(_rates()) if job.set_rate is not None else 1)
     out_pin = qa.output_pin
     straight: Dict[str, Dict[str, float]] = {}

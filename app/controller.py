@@ -1352,6 +1352,18 @@ class Controller:
             self._384_last = (serial, firmware, bool(st["available"]))
         return st
 
+    def _c384_job(self) -> Optional[Job]:
+        """The 384 kHz check's job while it is running or waiting, else None."""
+        j = self.job
+        return j if j is not None and j.kind == "check384" and j.state in ("running", "waiting") else None
+
+    def _need_no_check384(self, what: str) -> None:
+        """(the lock held) While the 384 kHz check runs or waits, no settings change (the owner's decision of 16 December
+        2026): 409 busy, the words naming the check."""
+        j = self._c384_job()
+        if j is not None:
+            raise ApiError(409, "busy", f"The 384 kHz check is running (job {j.id}): wait for it or cancel it before you {what}.")
+
     def _vp(self, s: dict, patch: dict, **kw) -> dict:
         """ST.validate_patch with 384 kHz as offered for the analyzer connected now, and the words of its case."""
         st = self.capture_384_state()
@@ -1366,54 +1378,87 @@ class Controller:
         return ST.refused_384_words(self.capture_384_state()["words"])
 
     _384_KEYS = (("analyzer", "rate"), ("analyzer", "capture384"), ("dac", "capture"), ("dac", "bandEdge"))
+    _384_GROUPS = {"analyzer": ("rate", "capture384"), "dac": ("capture", "bandEdge")}    # each pair goes together
 
     def _stash_384(self, s: dict) -> dict:
         """(the lock held) Settings that ask for 384 kHz, before an analyzer is identified (at launch, a project opened,
-        every connection): what they ask kept aside (_384_wanted, and in the project's file: _kept_settings), and the
-        settings shown at 192 kHz meanwhile. Nothing is opened at 384 kHz on them until _honour_384."""
-        if self._held_384(s):
-            self._384_wanted = {f"{g}.{k}": copy.deepcopy((s.get(g) or {}).get(k)) for g, k in self._384_KEYS}
+        every connection): what they ask kept aside, key group by key group (_384_wanted: the analyzer's rate and switch;
+        a DAC's capture and band edge), for the open project (in its file meanwhile: _kept_settings), and the settings
+        shown at 192 kHz. Nothing is opened at 384 kHz on them until _honour_384."""
+        a, d = s.get("analyzer") or {}, s.get("dac") or {}
+        asks = {"analyzer": a.get("capture384") == "On" or int(a.get("rate") or 0) == P.CAPTURE_RATE,
+                "dac": str(d.get("capture")) == str(P.CAPTURE_RATE)}
+        if any(asks.values()):
+            w = dict(getattr(self, "_384_wanted", None) or {})
+            for g, ks in self._384_GROUPS.items():
+                if asks[g]:
+                    for k in ks:
+                        w[f"{g}.{k}"] = copy.deepcopy((s.get(g) or {}).get(k))
+            self._384_wanted = w
             s = self._no_384(s, allowed=False)
         return s
 
-    def _kept_settings(self, s: dict) -> dict:
-        """The settings as the project's file keeps them: with what asked for 384 kHz, while it waits to be honoured."""
+    def _drop_wanted(self, groups: Any) -> None:
+        """What was kept aside for these key groups goes (a change the person made to them, saved)."""
+        w = getattr(self, "_384_wanted", None)
+        if not w or not groups:
+            return
+        w = {gk: v for gk, v in w.items() if gk.partition(".")[0] not in groups}
+        self._384_wanted = w or None
+
+    def _kept_settings(self, s: dict, without: Any = ()) -> dict:
+        """The settings as the project's file keeps them: with what asked for 384 kHz, while it waits to be honoured (but
+        the key groups `without`, which a change being saved names)."""
         w = getattr(self, "_384_wanted", None)
         if not w:
             return s
         out = copy.deepcopy(s)
         for gk, v in w.items():
             g, _, k = gk.partition(".")
-            if isinstance(out.get(g), dict):
+            if g not in (without or ()) and isinstance(out.get(g), dict):
                 out[g][k] = copy.deepcopy(v)
         return out
 
     def _honour_384(self) -> None:
-        """(the lock held) The analyzer just opened (at 192 kHz or below) and identified: settings kept aside that ask for
-        384 kHz are put back where its own check has passed with the firmware it runs, the analyzer opened again at
-        384 kHz where they ask for that rate (the same unit, by its serial and firmware); else they stay at 192 kHz and
-        the log says which case."""
-        w, self._384_wanted = getattr(self, "_384_wanted", None), None
+        """(the lock held) The analyzer just opened (at 192 kHz or below, or already running) and identified: settings
+        kept aside that ask for 384 kHz are put back where its own check has passed with the firmware it runs, the
+        analyzer opened again at 384 kHz where they ask for that rate and it isn't there already (the same unit, by its
+        serial and firmware); else they stay at 192 kHz and the log says which case. A unit lost on the way does not use
+        the request up: it waits for the next analyzer identified."""
+        w = getattr(self, "_384_wanted", None)
         if not w:
             return
+        if self.qa is None or not self.qa.connected:
+            return
+        self._384_wanted = None
         st = self.capture_384_state()
         if not st["available"]:
             self._log("analyzer", f"The settings asked for the 384 kHz sample rate, greyed out for this analyzer "
                                   f"({st['words']}): at 192 kHz.")
             return
         a, d = self.settings["analyzer"], self.settings.get("dac")
-        a["capture384"] = "On" if w.get("analyzer.capture384") == "On" or int(w.get("analyzer.rate") or 0) == P.CAPTURE_RATE else "Off"
+        if "analyzer.capture384" in w or "analyzer.rate" in w:
+            a["capture384"] = "On" if (w.get("analyzer.capture384") == "On"
+                                       or int(w.get("analyzer.rate") or 0) == P.CAPTURE_RATE) else a.get("capture384", "Off")
         if isinstance(d, dict) and w.get("dac.capture") is not None:
             d["capture"], d["bandEdge"] = w["dac.capture"], w.get("dac.bandEdge", d.get("bandEdge"))
         if int(w.get("analyzer.rate") or 0) == P.CAPTURE_RATE:
-            try:
-                self._rate_in_job(types.SimpleNamespace(qa=self.qa), P.CAPTURE_RATE)
-            except Exception as e:                     # noqa: BLE001  (another unit answered, or it failed): at 192 kHz
-                self.settings = self._no_384(self.settings, allowed=False)
-                self._log("analyzer", f"The 384 kHz sample rate the settings asked for could not be opened ({e or type(e).__name__}): at 192 kHz.")
-                if self.qa is None or not self.qa.connected:
-                    self.connect()
-                return
+            if int(self.qa.sample_rate) == P.CAPTURE_RATE:
+                a["rate"] = P.CAPTURE_RATE             # already there (and found passed): the settings follow
+            else:
+                try:
+                    self._rate_in_job(types.SimpleNamespace(qa=self.qa), P.CAPTURE_RATE)
+                except Exception as e:                 # noqa: BLE001  another unit answered, or it was lost on the way
+                    self.settings = self._no_384(self.settings, allowed=False)
+                    self._log("analyzer", f"The 384 kHz sample rate the settings asked for could not be opened "
+                                          f"({e or type(e).__name__}): at 192 kHz.")
+                    if self.qa is None or not self.qa.connected:
+                        self._384_wanted = w           # not used up: the next analyzer identified judges it
+                        try:
+                            self.connect()
+                        except ApiError:
+                            pass
+                    return
         self._log("analyzer", f"The 384 kHz sample rate as the settings asked: {st['words'].rstrip('.')}.")
 
     @staticmethod
@@ -1539,6 +1584,8 @@ class Controller:
                     raise ApiError(400, "invalid_setting", str(e), group=e.group, key=e.key) from None
                 if patch.get("rate") is not None and int(new["analyzer"]["rate"]) == P.CAPTURE_RATE:
                     new["analyzer"]["capture384"] = "On"   # (asked by its rate: the switch that offers it, with it)
+                if patch.get("rate") is not None:
+                    self._drop_wanted({"analyzer"})        # a rate asked now wins over what was kept aside
             # the owner's decision (16 December 2026): every connection opens at 192 kHz or below; settings that ask
             # for 384 kHz are kept aside meanwhile (nothing lost), and honoured once the analyzer that opened has been
             # identified and its own check found passed (_honour_384, below)
@@ -1934,6 +1981,7 @@ class Controller:
 
     def _step(self, back: bool) -> dict:
         with self.lock:
+            self._need_no_check384("undo or redo a change")
             self._no_undo_in_recipe("undone or made again")
             src, dst = (self._undo, self._redo) if back else (self._redo, self._undo)
             if not src:
@@ -2007,6 +2055,7 @@ class Controller:
         renamed: List[str] = []
         patch = ST.renamed_keys(patch, renamed)          # a key renamed since an earlier version: taken, and said
         with self.lock:
+            self._need_no_check384("change a setting")
             rate = self.qa.sample_rate if self.qa is not None else None
             asked = patch.get("analyzer") if isinstance(patch, dict) and isinstance(patch.get("analyzer"), dict) else {}
             if isinstance(patch, dict) and isinstance(patch.get("session"), dict) and "kind" in patch["session"]:
@@ -2027,8 +2076,8 @@ class Controller:
                 raise ApiError(400, "invalid_setting", str(e), group=e.group, key=e.key, case=st384["case"]) from None
             except ST.SettingsError as e:
                 raise ApiError(400, "invalid_setting", str(e), group=e.group, key=e.key)
-            if any(isinstance(patch.get(g), dict) and k in patch[g] for g, k in self._384_KEYS[:3]):
-                self._384_wanted = None                # a rate chosen now: what was kept aside from before goes
+            # a rate chosen now wins over what was kept aside, key group by key group, once the change is saved
+            named384 = {g for g, ks in self._384_GROUPS.items() if isinstance(patch.get(g), dict) and any(k in patch[g] for k in ks)}
             old = self.settings
             a0, a1 = old["analyzer"], new["analyzer"]
             device_changed = a0.get("demoDevice") != a1.get("demoDevice")
@@ -2056,7 +2105,8 @@ class Controller:
             # one the file can't take is no change (0.31.0); with it saved, the change is made and said as made
             presaved = self.session is not None
             if presaved:
-                self._saved_first(old, new)
+                self._saved_first(old, new, without=named384)
+            self._drop_wanted(named384)
             if (self.qa is not None and not reconnect and not self._acquiring()
                     and (a0["settle"] != a1["settle"] or a0["relock"] != a1["relock"] or a0.get("outRange") != a1.get("outRange"))):
                 # the output range pinned or Auto, and the waits (by hand, or "Measured" from the unit's own figures): onto
@@ -2362,7 +2412,7 @@ class Controller:
             self.session.data["settings"] = self._kept_settings(self.settings)
             self.session.save()
 
-    def _saved_first(self, old: dict, new: dict) -> None:
+    def _saved_first(self, old: dict, new: dict, without: Any = ()) -> None:
         """(the lock held) A settings change written into the open project's file before it is made (0.31.0): one the
         file can't take (the disk full, the folder gone or read-only) is refused, 500 not_saved, and nothing of it is
         made, its keys all or none as they were checked; the file and the settings stay as they were. Before, the
@@ -2370,7 +2420,7 @@ class Controller:
         if self.session is None:
             return
         try:
-            self.session.data["settings"] = self._kept_settings(new)
+            self.session.data["settings"] = self._kept_settings(new, without)
             self.session.save()
         except OSError as e:
             self.session.data["settings"] = old
@@ -2718,6 +2768,7 @@ class Controller:
             if v is not None and not isinstance(v, str):
                 raise ApiError(400, "bad_request", f"{name} is text: a measurement's id, a kind, a group or a key")
         with self.lock:
+            self._need_no_check384("put a setting back")
             self._no_undo_in_recipe("put back")
             one = bool(group or key)
             key = ST.renamed_key(group, key) if one else key  # (a key renamed since an earlier version: its new name)
@@ -6693,7 +6744,7 @@ class Controller:
                             try:
                                 s = self._vp(s, {m: {k: v}})
                             except ST.Refused384 as e:  # 384 kHz where it is not offered: refused, saying which case
-                                return unfit(e)
+                                return s, str(e)
                             except ST.SettingsError:
                                 pass
                 patch = _held_to_ceiling(RC.step_patch(st, s, prior, keep))
@@ -7606,7 +7657,8 @@ class Controller:
                                                  f"{want / 1000:g} kHz: connect again before anything plays or records.")
         # the net under every other rule: nothing takes the analyzer at 384 kHz where that rate is not offered for this
         # unit (the 384 kHz check's own job is started at the rate in force, which this also covers): put back to 192 kHz
-        if qa is not None and qa.connected and int(qa.sample_rate) == P.CAPTURE_RATE and not self._capture_384():
+        if (qa is not None and qa.connected and int(qa.sample_rate) == P.CAPTURE_RATE and self._c384_job() is None
+                and not self._capture_384()):
             st = self.capture_384_state()
             self.settings = self._no_384(self.settings, allowed=False)
             try:
@@ -9854,7 +9906,8 @@ class Controller:
             old = self.qa
             if old is None or not old.connected:
                 raise ValueError("the analyzer isn't connected")
-            own = self.job is not None and self.job.kind == "check384" and not self.job.cancel.is_set()
+            live_job = self.job is not None and self.job.state in ("running", "waiting") and not self.job.cancel.is_set()
+            own = live_job and self.job.kind == "check384"
             allow = own or self._capture_384()
             if int(rate) == int(old.sample_rate) and capture384 in (None, self.settings["analyzer"].get("capture384")):
                 return
@@ -9876,6 +9929,7 @@ class Controller:
             # kept on the new one, so the change of rate neither loses it nor lets the outputs play again
             over = getattr(old, "input_over", None)
             check = own                                # (the words: the 384 kHz check's, else the characterisation's)
+            job = self.job
             self._input_limit_hit(old, "The 384 kHz check" if check else "Characterising the analyzer", self.job)
             fake = old.transport if isinstance(getattr(old, "transport", None), FakeAnalyzer) else None
             settle, relock, wiring, pin = old.settle_s, old.relock_s, getattr(old, "input_wiring", None), old.output_pin
@@ -9892,7 +9946,8 @@ class Controller:
             qa.output_pin = pin
             qa.on_lost = self._keepalive_lost(qa)
             job = self.job
-            owned = job is not None and job.kind in ("characterise", "check384") and not job.cancel.is_set()
+            owned = (job is not None and job.kind in ("characterise", "check384") and job.state in ("running", "waiting")
+                     and not job.cancel.is_set())
             to384 = int(rate) == P.CAPTURE_RATE
             try:
                 # the unit that owns the job, checked before anything is written to the one opened; at 384 kHz always
@@ -10204,18 +10259,29 @@ class Controller:
             cap = "Off"
         try:
             self._rate_in_job(ctx, back, capture384=cap)
-        except Exception as e:                         # noqa: BLE001  the way back, whatever was changed meanwhile
-            self.settings = self._no_384(self.settings, allowed=False)
-            self._log("analyzer", f"The capture rate was put back at 192 kHz after the 384 kHz check, the settings as "
-                                  f"they stood refusing the way back ({e or type(e).__name__}).", job=job.id)
+        except Exception as e:                         # noqa: BLE001  the reopen failed: the settings as they are to stand
+            a = self.settings["analyzer"]
+            a["rate"], a["capture384"] = int(back), ("On" if int(back) == P.CAPTURE_RATE else cap)
+            if not offered:
+                self.settings = self._no_384(self.settings, allowed=False)
+            self._log("analyzer", f"The analyzer couldn't be opened again at {int(back) / 1000:g} kHz after the 384 kHz "
+                                  f"check ({e or type(e).__name__}): the settings put back at {int(back) / 1000:g} kHz.",
+                      job=job.id)
             if self.qa is not None and self.qa.connected:
-                self._rate_in_job(ctx, min(int(back), 192000), capture384="Off", force=True)
+                try:
+                    self._rate_in_job(ctx, int(back), capture384=a["capture384"], force=True)
+                except Exception as e2:                # noqa: BLE001  let go of, said
+                    self._log("analyzer", f"... nor opened at all: {e2 or type(e2).__name__}. Connect again.", job=job.id)
         if not self._capture_384():
             self.settings = self._no_384(self.settings, allowed=False)
         if self.qa is not None and self.qa.connected:
-            E.set_bench(self.qa, self.settings)        # the page's bench again
-            if range0 is not None and self.qa.input_range != range0:
-                self.qa.set_input_range(range0)
+            try:
+                E.set_bench(self.qa, self.settings)    # the page's bench again
+                if range0 is not None and self.qa.input_range != range0:
+                    self.qa.set_input_range(range0)
+            except Exception as e:                     # noqa: BLE001  said; the settings are still saved below
+                self._log("analyzer", f"The input range couldn't be put back after the 384 kHz check: {e or type(e).__name__}.",
+                          job=job.id)
         try:
             self._save_settings()
         except OSError:
@@ -10229,6 +10295,7 @@ class Controller:
         from . import dacsource as DS
         raws: Dict[int, Any] = {}
         levels: Dict[str, Any] = {}
+        unheard384: Optional[str] = None
         for k, fs in enumerate((CK.BESIDE, CK.RATE)):
             progress(k, 2, f"The DAC's tones, read at {fs // 1000} kHz")
             self._rate_in_job(ctx, fs)
@@ -10240,9 +10307,23 @@ class Controller:
             dctx = E.Ctx(ctx.qa, snap, should_stop=job.cancel.is_set,
                          progress=lambda a, b, msg, fs=fs: progress(k, 2, f"At {fs // 1000} kHz: {msg}"), pause=ctx.pause)
             done = self._dac_ctx(job, DS.CHECK384, snap, ctx.qa, dctx)
-            levels = getattr(dctx, "dac_levels", None) or levels
+            levels = getattr(dctx, "dac_levels", None) or {}
             try:
-                raws[fs] = DS.acquire(dctx, DS.CHECK384)
+                if not (isinstance(levels, dict) and levels.get("l1Dbfs") is not None and levels.get("l2V")):
+                    # never a default level: without the DAC's checked maximum nothing plays
+                    raise ValueError("The DAC's check, its maximum level, is no longer there for the DAC as set up: nothing "
+                                     "was played at " + f"{fs // 1000} kHz and nothing was kept. Run the DAC check, then this part again.")
+                try:
+                    raws[fs] = DS.acquire(dctx, DS.CHECK384)
+                except E.Cancelled:
+                    raise
+                except E.MeasureError as e:
+                    if fs != CK.RATE:              # at 192 kHz, the reference: could not be read
+                        raise
+                    # heard at 192 kHz and not at 384 kHz (a DAC muted meanwhile, a capture that read nothing): the
+                    # analyzer at 384 kHz did not read what it read at 192 kHz, a failure kept (the owner's decision)
+                    raws[fs] = None
+                    unheard384 = str(e) or type(e).__name__
             finally:
                 done()
                 if ctx.qa is not None:
@@ -10259,6 +10340,7 @@ class Controller:
             raise ValueError("; ".join(why) + ". Nothing was kept.")
         rows = CK.dac_rows(at)
         return CK.record(rows, getattr(ctx.qa, "firmware", None),
+                         notes=[f"At 384 kHz the DAC's tones were not read: {unheard384}"] if unheard384 else (),
                          extra={"route": (job.c384_settings.get("dac") or {}).get("source")})
 
     def _characterise_main(self, job: Job, keys: List[str]) -> None:
@@ -13565,6 +13647,7 @@ class Controller:
     def apply_preset(self, m: str, name: str) -> dict:
         """Put a saved setup's settings (and its limit) in force. What no longer fits this app is listed, not applied."""
         with self.lock:
+            self._need_no_check384("apply a preset")
             p = (self.store.presets().get(m) or {}).get(str(name)) if m in ST.MEASUREMENTS else None
             if p is None:
                 raise ApiError(404, "no_preset", f"No preset {name!r} for {ST.TITLES.get(m, m)}.")
@@ -13833,9 +13916,9 @@ class Controller:
         if sess is not None:
             sess.log_later = self._save_log_soon
             self.job_count = max(self.job_count, self._jobs_used(sess))      # a job's id goes on from the highest the project has used
+        self._384_wanted = None                        # what was kept aside was the project's that is let go of
         if sess is not None and not keep_settings:
             demo = self.settings["analyzer"]["demo"]
-            self._384_wanted = None
             self.settings = self._stash_384(self._merge_defaults(sess.data.get("settings") or {}))
             self.settings["analyzer"]["demo"] = demo
             if self.qa is not None and self.qa.connected:
@@ -13943,6 +14026,7 @@ class Controller:
         if not isinstance(setup, dict) or setup.get("format") != "qa403-setup":
             raise ApiError(400, "not_a_setup", "That isn't a QA403 setup (format qa403-setup).")
         with self.lock:
+            self._need_no_check384("apply a setup")
             new, applied, ignored = copy.deepcopy(self.settings), 0, []
             st384 = self.capture_384_state()           # whether this analyzer's 384 kHz check lets a setup ask for it
             cap384, why384 = bool(st384["available"]), st384["words"]

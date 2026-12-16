@@ -269,9 +269,12 @@
     const gc = 'grid-template-columns: minmax(96px, 1.3fr) minmax(44px, 0.5fr) minmax(84px, 1fr) minmax(84px, 1fr) minmax(84px, 1fr) minmax(64px, 0.7fr)';
     const tables = groups.map((g) => {
       const two = g.rows.some((r) => r.at192 !== null && r.at192 !== undefined);
-      const ru = (g.rows[0] || {}).readUnit;
-      const head = `<div class="table-head num" style="${gc}"><span>Where</span><span>Input</span><span>${two ? 'At 384 kHz' : 'Read'}</span><span>${two ? 'At 192 kHz' : ''}</span><span>${two ? 'Difference' : ''}</span><span>Verdict</span></div>`;
-      const body = g.rows.slice().sort((a, b) => bad(a) - bad(b)).map((r) => `<div class="table-row num c384-${esc(r.verdict.replace(' ', '-'))}" style="${gc}"><span>${esc(r.where || '—')}</span><span>${esc(r.input)}</span><span>${esc(c384Num(r.at384, r.readUnit || ru, r.readUnit === 'dB' || r.readUnit === 'ppm'))}</span><span>${two ? esc(c384Num(r.at192, r.readUnit || ru, false)) : ''}</span><span>${two ? esc(c384Num(r.value, r.unit, true)) : ''}</span><span class="${r.verdict === 'pass' ? 'ok' : 'bad'}">${esc(r.verdict === 'pass' ? '✓ Pass' : r.verdict === 'fail' ? '✗ Fail' : '— Not read')}</span></div>`).join('');
+      const ru = (g.rows[0] || {}).readUnit, vis = (g.rows[0] || {}).valueIs || (two ? 'difference' : 'reading');
+      // the figure judged under a head that says what it is: the difference, the line's level re full scale, or the
+      // reading at 384 kHz itself (the left channel alone); none where it is the reading already shown
+      const judgedHead = { difference: 'Difference', reFullScale: 'Re full scale', at384: 'Judged' }[vis] || '';
+      const head = `<div class="table-head num" style="${gc}"><span>Where</span><span>Input</span><span>${two ? 'At 384 kHz' : 'Read'}</span><span>${two ? 'At 192 kHz' : ''}</span><span>${esc(judgedHead)}</span><span>Verdict</span></div>`;
+      const body = g.rows.slice().sort((a, b) => bad(a) - bad(b)).map((r) => `<div class="table-row num c384-${esc(String(r.verdict).replace(' ', '-'))}" style="${gc}"><span>${esc(r.where || '—')}</span><span>${esc(r.input)}</span><span>${esc(c384Num(r.at384, r.readUnit || ru, r.readUnit === 'dB' || r.readUnit === 'ppm'))}</span><span>${two ? esc(c384Num(r.at192, r.readUnit || ru, false)) : ''}</span><span>${judgedHead ? esc(c384Num(r.value, r.unit, true)) : ''}</span><span class="${r.verdict === 'pass' ? 'ok' : 'bad'}">${esc(r.verdict === 'pass' ? '✓ Pass' : r.verdict === 'fail' ? '✗ Fail' : '— Not read')}</span></div>`).join('');
       const gh = ((QA.S.c384 || {}).figureHints || {})[g.figure];
       return `<div class="c384-fig"><div class="c384-fig-head"><b>${esc(g.figure)}</b> <span class="muted">· limit ${esc(g.limit)}</span>${QA.infoBtn('c384_' + c384Topic(g.figure), QA.topicHover('c384_' + c384Topic(g.figure)) || QA.about(g.figure))}</div>${gh ? `<div class="hint">${esc(gh)}</div>` : ''}<div class="table-scroll" data-name="${esc(p.name + ': ' + g.figure)}">${head}${body}</div></div>`;
     }).join('');

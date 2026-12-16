@@ -947,10 +947,13 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   true for an analyzer whose check passed; and `analyzer.check384` `{checkedAt, case}` in the record of a run made at
   384 kHz (the date of the check it rested on). The refusals of 384 kHz (`409 not_available` for
   `analyzer.capture384` or `analyzer.rate`, the 400 for `dac.capture`, an `ignored` entry of a setup or a preset, a
-  sequence's preset) now name the case and carry `case`, judged on the value as taken (`"on"`, `384000.0`); `POST
+  sequence's preset) now name the case (`case` carried by `not_available` and by the 400 for `dac.capture`; a setup's,
+  a preset's or a sequence's refusal says it in its words), judged on the value as taken (`"on"`, `384000.0`); `POST
   /connect` with `rate` 384000 where it is not offered is `409 not_available`. Every connection opens at 192 kHz or below
   first, a project's 384 kHz kept aside until the analyzer is identified (see "The 384 kHz sample rate: the analyzer's
-  own check"); `POST /api/v1/analyzer/check384/export` writes the check's CSV. The capture-only refusals (`409 capture_only`) are word for word
+  own check"), kept for its own project, key group by key group, a change of those keys made since winning; while
+  the check runs or waits the settings can't be changed (`409 busy`); `POST /api/v1/analyzer/check384/export` writes
+  the check's CSV. The capture-only refusals (`409 capture_only`) are word for word
   as they were. Nothing stored is rewritten: a run at 48, 96 or 192 kHz keeps the record it had, and the check is kept
   in the analyzer's own file beside its characterisation (under the unit's entry), read by no earlier version.
 
@@ -2899,9 +2902,14 @@ a digital `dac.source`, the DAC hookup confirmed and the DAC checked (PCM only);
 19.1 kHz tone at −20 dB re L1, and the 997 Hz tone on the left channel alone, played by the route in force (the test
 files, played by this computer or a person, or the audio device, held as the part is asked for; in demo mode the
 simulated player), from the settings as they stood when it was asked (one snapshot for both rates), read at 192 kHz and
-then at 384 kHz. Before anything is compared: neither reading overloaded, and at 192 kHz each input's 997 Hz tone found
-within 1000 ppm of 997 Hz, within 6 dB of the level the DAC's check gives and 40 dB over the rest, the left channel
-alone at least 40 dB under on IN R; else the part could not be read. Once valid, the 997 Hz tone's level within 0.3 dB, its
+then at 384 kHz; both of the DAC's channels connected, in a PCM format. 192 kHz is the reference: before anything is
+compared, neither reading overloaded, every part read at 192 kHz with a tone seen, each input's 997 Hz tone found
+within 1000 ppm, within 6 dB of the level the DAC's check gives (which must be known) and 40 dB over the rest, each
+input's 19.1 kHz tone found within 1000 ppm and within 6 dB of its place 19 dB under the 997 Hz tone, the left channel
+alone found on IN L and at least 40 dB under on IN R; else the part could not be read. A tone found at 192 kHz and not
+at 384 kHz (a DAC muted during the 384 kHz reading, a capture there that heard nothing) is a failure, kept, its rows
+saying "not found at 384 kHz": run it again. Without the DAC's checked maximum when a rate's tones are about to play,
+nothing plays (never a default level) and nothing is kept. Once valid, the 997 Hz tone's level within 0.3 dB, its
 frequency within 100 ppm and its THD+N to 20 kHz (±12 Hz round the tone left out) within 1 dB, the 19.1 kHz tone's
 level within 0.3 dB, the left channel alone at least 40 dB under on IN R at 384 kHz. The
 analyzer's outputs never play in either part (at 384 kHz the driver sends zeros). The rate changes inside the job and is
@@ -2910,10 +2918,13 @@ switch Off; a setting changed meanwhile never blocks the way back (the settings 
 192 kHz, said in the log). Refusals, in order: another part `400 bad_request`; no analyzer `409
 not_connected`; `409 rate_mismatch`; a job running `409 busy`; a serial that can't be read `409 unit_unknown`; then for
 `dac`: `400 dac_source_needed`, `409 no_project`, `409 dac_hookup_not_confirmed`, `409 dac_not_checked`, a DSD format
-`400 bad_request`. A part that is read is kept, passed or failed, with the firmware read as it started; one that could
-not be read (cancelled at any moment before its record is written, the analyzer unplugged or another unit or firmware
-at its end, an overload, no usable tone from the DAC, an error) keeps nothing, the record there before stands, and the
-job's `error` says why. A kept part counts as passed only when whole: every figure this version reads for it there,
+`400 bad_request`. While a part runs or waits, the settings can't be changed: `PATCH /settings`, a setup or preset,
+Undo, Redo and revert, a project opened, closed or made, and `POST /connect` are `409 busy`, the words naming the
+check (as is any measurement, sequence, live mode or characterisation started meanwhile). A part that is read is kept,
+passed or failed, with the firmware read as it started; one that could not be read (cancelled at any moment before its
+record is written, the analyzer unplugged, the stream's own transfer error, another unit or firmware at its end, an
+overload, a tone missing at 192 kHz, the DAC's checked maximum gone, an error) keeps nothing, the record there before
+stands, and the job's `error` says why. A kept part counts as passed only when whole: every figure this version reads for it there,
 each finite and passed.
 
 ## Results
