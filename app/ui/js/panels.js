@@ -240,7 +240,7 @@
   // a table per figure with its limit, the failed rows first; what the check does not measure, at the end
   const C384_STATE = { passed: 'Passed', failed: 'Failed', otherFirmware: 'Made with other firmware: not counted', none: 'Not run' };
   const c384Unit = (u) => (u === 'ppm' ? 0 : u === 'Hz' ? 3 : u ? 2 : 0);
-  const c384Num = (v, u, signed) => (v === null || v === undefined || !isFinite(+v) ? '—' : (signed && +v > 0 ? '+' : '') + m(+v, c384Unit(u)) + (u ? ' ' + u : ''));
+  const c384Num = (v, u, signed) => (v === null || v === undefined || !isFinite(+v) ? '—' : (signed && Math.round(+v * Math.pow(10, c384Unit(u))) > 0 ? '+' : '') + m(Math.round(+v * Math.pow(10, c384Unit(u))) === 0 ? 0 : +v, c384Unit(u)) + (u ? ' ' + u : ''));
   function c384Rows() {
     const V = QA.S.c384, busy = QA.jobActive(QA.S.server.job) ? ' disabled title="Wait for the job running now"' : '';
     if (!V) return ['<div class="row"><span class="muted">Reading what is kept…</span></div>'];
