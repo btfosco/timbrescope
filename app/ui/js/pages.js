@@ -591,6 +591,7 @@
     const p = job.progress || {}, t = QA.titles[p.measurement] || 'Starting', pr = p.recipe;
     if (job.kind === 'sequence') return 'Batch ' + (p.index + 1) + ' of ' + p.of + ': ' + t;     // (a script's job of several measurements: a batch, never a test sequence)
     if (job.kind === 'characterise') return 'Characterising the analyzer';
+    if (job.kind === 'check384') return 'The 384 kHz check';
     if (pr && pr.name) {                     // the app's own words for a recipe's step: its name, its round and level, the step
       const rd = pr.round !== null && pr.round !== undefined && pr.rounds ? 'round ' + (pr.round + 1) + ' of ' + pr.rounds + (pr.level ? ' at ' + pr.level : '') : '';
       return pr.name + (rd ? ', ' + rd : '') + ' · step ' + (p.index + 1) + ' of ' + p.of + ' · ' + t;
@@ -611,7 +612,7 @@
     const pk = job.id + ' ' + p.n;
     if (ui.jobAnswerKey !== pk) { ui.jobAnswerKey = pk; ui.jobAnswer = ''; }
     const at = ` data-job="${esc(job.id)}" data-n="${esc(String(p.n))}"`;     // each button answers the prompt it was drawn for
-    const head = job.kind === 'characterise' ? 'The characterisation' : job.recipe ? job.recipe.name + (QA.roundText(job) ? ', ' + QA.roundText(job) : '') + ', step ' + (job.progress.index + 1) + ' of ' + job.progress.of : QA.titles[job.progress.measurement] || 'The measurement';
+    const head = job.kind === 'characterise' ? 'The characterisation' : job.kind === 'check384' ? 'The 384 kHz check' : job.recipe ? job.recipe.name + (QA.roundText(job) ? ', ' + QA.roundText(job) : '') + ', step ' + (job.progress.index + 1) + ' of ' + job.progress.of : QA.titles[job.progress.measurement] || 'The measurement';
     const typed = String(ui.jobAnswer || '').trim();
     const wantsTyping = needs === 'answer' || needs === 'choice or answer';
     // the field as wide as what it asks for (to 40 letters), the rest of a longer one ending in an ellipsis, all of it on hover

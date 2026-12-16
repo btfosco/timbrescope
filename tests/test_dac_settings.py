@@ -163,7 +163,7 @@ def test_384_khz_capture_is_refused_unless_the_analyzer_s_own_check_lets_it_in()
     with pytest.raises(ST.SettingsError) as e:
         ST.validate_patch(s, {"dac": {"capture": 384000}})
     assert (e.value.group, e.value.key) == ("dac", "capture")
-    assert "384 kHz capture is greyed out: not checked on this analyzer" in e.value.message and "192 kHz" in e.value.message
+    assert "384 kHz sample rate is greyed out: not checked on this analyzer" in e.value.message and "192 kHz" in e.value.message
     with pytest.raises(ST.SettingsError) as e:                         # the case the controller says, said
         ST.validate_patch(s, {"dac": {"capture": 384000}}, capture_384=False, why_384="Checked with other firmware")
     assert "greyed out: checked with other firmware" in e.value.message

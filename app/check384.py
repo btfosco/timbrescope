@@ -45,7 +45,7 @@ KEY = "check384"                       # its place under the unit's entry in the
 PARTS = ("quiet", "dac")
 PART_NAMES = {"quiet": "Nothing playing", "dac": "With a DAC"}
 PART_HINTS = {"quiet": "Inputs shorted: noise, stray lines, lost blocks and the true rate.",
-              "dac": "A DAC's tone read at 192 and 384 kHz: they must agree."}
+              "dac": "A DAC’s tone read at 192 and 384 kHz: they must agree."}
 RATE = _P.CAPTURE_RATE                 # 384 kHz
 BESIDE = 192000                        # the rate each figure is read against
 RANGES = _P.INPUT_RANGES_DBV
@@ -93,7 +93,7 @@ TOLERANCES: List[Dict[str, Any]] = [
      "from": "the bench lost no block in 22 s at 384 kHz"},
     {"name": "LOST_BLOCKS_MOST", "figure": "Blocks lost or short", "value": LOST_BLOCKS_MOST, "unit": "",
      "from": "none may be lost: a lost block is a gap in what is read"},
-    {"name": "RATE_TOL_PPM", "figure": "True rate against 384 kHz", "value": RATE_TOL_PPM, "unit": "ppm",
+    {"name": "RATE_TOL_PPM", "figure": "True rate", "value": RATE_TOL_PPM, "unit": "ppm",
      "from": "the bench read every rate within 9 ppm of the computer's clock, itself some tens of ppm out"},
     {"name": "LEVEL_TOL_DB", "figure": "Tone level, 384 against 192 kHz", "value": LEVEL_TOL_DB, "unit": "dB",
      "from": "three times a level's repeatability over minutes (0.1 dB at 192 kHz)"},
@@ -102,6 +102,18 @@ TOLERANCES: List[Dict[str, Any]] = [
     {"name": "THDN_TOL_DB", "figure": "THD+N to 20 kHz, 384 against 192 kHz", "value": THDN_TOL_DB, "unit": "dB",
      "from": "the characterisation's own tolerance of a loopback figure"},
 ]
+
+# Each figure's hint, twelve words at most, shown under its name in the window
+FIGURE_HINTS = {
+    "Noise, 20 Hz to 20 kHz": "Each range’s noise at 384 kHz less at 192 kHz, inputs shorted.",
+    "Noise, 20 Hz to 80 kHz": "The same, to 80 kHz: above the audio band.",
+    "Largest line, 20 to 192 kHz": "How far the largest line stands over the floor round it.",
+    "Blocks lost or short": "Gaps in 20 s captured at 384 kHz without a break.",
+    "True rate": "The rate the blocks arrived at, from 384 kHz.",
+    "Tone level": "The DAC’s tone read at 384 kHz less at 192 kHz.",
+    "Tone frequency": "The tone’s frequency at 384 kHz against 192 kHz.",
+    "THD+N to 20 kHz": "The 997 Hz tone’s THD+N at 384 kHz less at 192 kHz.",
+}
 
 # What the check does not measure (the bench's open questions, docs/bench-log.md 22 November): said at the end of its
 # results, in its report and in its CSV.
@@ -253,11 +265,15 @@ def _rng(r: int) -> str:
 
 
 def _row(rid: str, figure: str, where: str, inp: str, at384, at192, value, unit: str, limit: str,
-         ok: Optional[bool]) -> Dict[str, Any]:
+         ok: Optional[bool], read_unit: Optional[str] = None) -> Dict[str, Any]:
+    """One figure: what it is (figure), where it was read (a range, a tone), on which input, as read at 384 and at
+    192 kHz (in readUnit), the figure judged (value, in unit: their difference, or the reading itself where only 384
+    kHz reads it), its limit in words and its verdict."""
     return {"id": rid, "figure": figure, "where": where, "input": inp,
-            "at384": None if at384 is None else round(float(at384), 3),
-            "at192": None if at192 is None else round(float(at192), 3),
-            "value": None if value is None else round(float(value), 3), "unit": unit, "limit": limit,
+            "at384": None if at384 is None else round(float(at384), 4),
+            "at192": None if at192 is None else round(float(at192), 4),
+            "readUnit": unit if read_unit is None else read_unit,
+            "value": None if value is None else round(float(value), 4), "unit": unit, "limit": limit,
             "verdict": _verdict(ok)}
 
 
@@ -275,7 +291,7 @@ def quiet_rows(noise: Dict[str, Dict[str, Optional[float]]], lines: Dict[str, Tu
                 b = noise.get(f"{BESIDE}|{r}|{int(hi)}|{ch}")
                 d = None if a is None or b is None else a - b
                 rows.append(_row(f"noise|{int(hi)}|{r}|{ch}", band, _rng(r), "IN " + ch, a, b, d, "dB", "±" + tol,
-                                 None if d is None else abs(d) <= NOISE_TOL_DB + 1e-9))
+                                 None if d is None else abs(d) <= NOISE_TOL_DB + 1e-9, "dBV"))
     for ch in ("L", "R"):
         hz, db, r = lines.get(ch) or (None, None, None)
         rows.append(_row(f"line|{ch}", "Largest line, 20 to 192 kHz",
@@ -290,7 +306,7 @@ def quiet_rows(noise: Dict[str, Dict[str, Optional[float]]], lines: Dict[str, Tu
     ppm = rate.get("ppm")
     unc = rate.get("uncertaintyPpm")
     known = ppm is not None and unc is not None and unc <= RATE_TOL_PPM
-    rows.append(_row("rate", "True rate against 384 kHz",
+    rows.append(_row("rate", "True rate",
                      ("to within " + _W.num(unc, "ppm")) if unc is not None else "", "Both", ppm, None, ppm, "ppm",
                      "±" + _W.num(RATE_TOL_PPM, "ppm"), (abs(ppm) <= RATE_TOL_PPM) if known else None))
     return rows
@@ -309,12 +325,12 @@ def dac_rows(at: Dict[int, Dict[str, Dict[str, Optional[float]]]]) -> List[Dict[
         x, y = pair("t1k", ch, "levelDbv")
         d = None if x is None or y is None else x - y
         rows.append(_row(f"level1k|{ch}", "Tone level", "997 Hz", "IN " + ch, x, y, d, "dB",
-                         "±" + _W.num(LEVEL_TOL_DB, "dB"), None if d is None else abs(d) <= LEVEL_TOL_DB + 1e-9))
+                         "±" + _W.num(LEVEL_TOL_DB, "dB"), None if d is None else abs(d) <= LEVEL_TOL_DB + 1e-9, "dBV"))
     for ch in ("L", "R"):
         x, y = pair("t1k", ch, "hz")
         d = None if x is None or y is None or not y else (x / y - 1.0) * 1e6
         rows.append(_row(f"hz|{ch}", "Tone frequency", "997 Hz", "IN " + ch, x, y, d, "ppm",
-                         "±" + _W.num(HZ_TOL_PPM, "ppm"), None if d is None else abs(d) <= HZ_TOL_PPM))
+                         "±" + _W.num(HZ_TOL_PPM, "ppm"), None if d is None else abs(d) <= HZ_TOL_PPM, "Hz"))
     for ch in ("L", "R"):
         x, y = pair("t1k", ch, "thdnDb")
         d = None if x is None or y is None else x - y
@@ -324,7 +340,7 @@ def dac_rows(at: Dict[int, Dict[str, Dict[str, Optional[float]]]]) -> List[Dict[
         x, y = pair("t20k", ch, "levelDbv")
         d = None if x is None or y is None else x - y
         rows.append(_row(f"level20k|{ch}", "Tone level", "19.1 kHz", "IN " + ch, x, y, d, "dB",
-                         "±" + _W.num(LEVEL_TOL_DB, "dB"), None if d is None else abs(d) <= LEVEL_TOL_DB + 1e-9))
+                         "±" + _W.num(LEVEL_TOL_DB, "dB"), None if d is None else abs(d) <= LEVEL_TOL_DB + 1e-9, "dBV"))
     return rows
 
 
@@ -406,17 +422,17 @@ def part_state(part: Optional[Dict[str, Any]], firmware: Any) -> str:
 
 
 WHY = {
-    "noAnalyzer": "384 kHz capture is offered for an analyzer whose own 384 kHz check has passed. Connect one first.",
-    "notChecked": "384 kHz capture is offered once this analyzer's own 384 kHz check has passed in both its parts: "
+    "noAnalyzer": "The 384 kHz sample rate is offered for an analyzer whose own 384 kHz check has passed. Connect one first.",
+    "notChecked": "The 384 kHz sample rate is offered once this analyzer's own 384 kHz check has passed in both its parts: "
                   "with nothing playing, and with a DAC this computer plays to. It has not been run on this analyzer.",
     "partMissing": "Both parts of this analyzer's 384 kHz check must pass: one of them has not been run yet.",
     "failed": "This analyzer's 384 kHz check failed: the figures that failed are in its results. Run that part "
               "again once the cause is found.",
     "otherFirmware": "This analyzer's 384 kHz check was made with other firmware than it runs now (or its firmware "
                      "can't be read), so it counts as not made. Run the check again.",
-    "passed": "This analyzer's 384 kHz check passed in both parts with the firmware it runs now: 384 kHz capture can "
+    "passed": "This analyzer's 384 kHz check passed in both parts with the firmware it runs now: the 384 kHz sample rate can "
               "be turned on. It captures only; nothing plays at that rate.",
-    "forced": "384 kHz capture is on offer for this run of the program without a check (for tests only).",
+    "forced": "The 384 kHz sample rate is on offer for this run of the program without a check (for tests only).",
 }
 
 
@@ -462,10 +478,12 @@ def view(parts: Optional[Dict[str, Any]], st: Dict[str, Any], firmware: Any) -> 
                           "made": (p or {}).get("made"), "firmware": (p or {}).get("firmware"),
                           "rows": copy.deepcopy((p or {}).get("rows") or []), "notes": list((p or {}).get("notes") or []),
                           "head": STEPS[k]["head"], "steps": list(STEPS[k]["do"]), "reads": STEPS[k]["reads"]})
-    return dict(copy.deepcopy(st), parts=out_parts, tolerances=copy.deepcopy(TOLERANCES), notMeasured=list(NOT_MEASURED))
+    return dict(copy.deepcopy(st), parts=out_parts, tolerances=copy.deepcopy(TOLERANCES), notMeasured=list(NOT_MEASURED),
+                figureHints=dict(FIGURE_HINTS))
 
 
-CSV_HEAD = ("part", "figure", "where", "input", "at_384_khz", "at_192_khz", "difference", "unit", "limit", "verdict")
+CSV_HEAD = ("part", "figure", "where", "input", "at_384_khz", "at_192_khz", "read_unit", "figure_judged", "unit", "limit",
+            "verdict")
 
 
 def csv_text(v: Dict[str, Any]) -> str:
@@ -477,9 +495,10 @@ def csv_text(v: Dict[str, Any]) -> str:
         for r in p.get("rows") or []:
             w.writerow([p["name"], r.get("figure"), r.get("where"), r.get("input"),
                         "" if r.get("at384") is None else r["at384"], "" if r.get("at192") is None else r["at192"],
-                        "" if r.get("value") is None else r["value"], r.get("unit"), r.get("limit"), r.get("verdict")])
+                        r.get("readUnit") or "", "" if r.get("value") is None else r["value"], r.get("unit"),
+                        r.get("limit"), r.get("verdict")])
     for m in v.get("notMeasured") or []:
-        w.writerow(["Not measured", m, "", "", "", "", "", "", "", ""])
+        w.writerow(["Not measured", m] + [""] * (len(CSV_HEAD) - 2))
     return buf.getvalue()
 
 

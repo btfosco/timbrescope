@@ -245,6 +245,16 @@ def test_every_route_answers_over_http(tmp_path, monkeypatch):
         c.continue_job(ch["id"], by=BY)
         assert c.wait(ch["id"], 120)["state"] == "done"
         assert "shorted" in c.characterisation()["figures"]["stepsRun"]
+        from app import check384 as CK                                               # the 384 kHz check, short records
+        monkeypatch.setattr(CK, "QUIET_RECORD_S", 0.35)
+        monkeypatch.setattr(CK, "STREAM_S", 1.0)
+        monkeypatch.setattr(CK, "RANGES", (0, 42))
+        assert c.check384()["case"] == "notChecked"
+        ck = c.run_check384("quiet", by=BY)
+        assert ck["kind"] == "check384" and c.wait(ck["id"], 60)["state"] == "waiting"
+        c.continue_job(ck["id"], by=BY)
+        assert c.wait(ck["id"], 120)["state"] == "done" and c.check384()["case"] == "partMissing"
+        assert c.check384_csv().startswith("part,figure")
         c.set(path={"mode": mode}, dac={"source": "Audio device", "device": "sim-slow-filter",
                                         "checks": "Rate, level and continuity", "acquisitionS": 0.25})
         assert c.hookup()["key"].startswith("dac|Audio device|sim-slow-filter|")

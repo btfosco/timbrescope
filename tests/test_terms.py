@@ -202,6 +202,8 @@ def test_a_decided_setting_has_one_name_in_the_schema_and_on_every_row_that_show
 # not yet decided as new names must be, for the owner)
 # (0.32.0: the spectrogram's five settings, Spectrogram colour map, range, top of scale, top of scale level and
 # orientation, and their nine new choices, put on the list as not yet decided as new names must be, for the owner)
+# (0.34.0: the 384 kHz check's two parts, Nothing playing and With a DAC, put on the list as not yet decided as new names
+# must be, for the owner, with the check's panel and its eight figures: within the counts that stand)
 UNDECIDED_MOST = {'check': 43, 'choice': 368, 'column': 13, 'graph': 7, 'menu': 1, 'name': 2, 'page': 9, 'panel': 21, 'result': 301, 'setting': 65, 'view': 44}
 
 

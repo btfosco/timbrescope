@@ -4071,7 +4071,7 @@
   {
    "name": "384 kHz sample rate",
    "kind": "setting",
-   "hint": "Offers the 384 kHz rate, not yet confirmed for the QA403.",
+   "hint": "Offers 384 kHz capture once this analyzer’s own check has passed.",
    "basis": "the owner, 13 December 2026",
    "was": [
     "384 kHz capture"
@@ -23245,6 +23245,138 @@
     "fr.sgAxes"
    ],
    "value": "Frequency across"
+  },
+  {
+   "name": "384 kHz check",
+   "kind": "panel",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [
+    "app/ui/js/panels.js panel (the Analyzer page)"
+   ]
+  },
+  {
+   "name": "Nothing playing",
+   "kind": "setting",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "Inputs shorted: noise, stray lines, lost blocks and the true rate.",
+   "basis": "",
+   "was": [],
+   "where": [
+    "app/ui/js/panels.js, the 384 kHz check's first part"
+   ]
+  },
+  {
+   "name": "With a DAC",
+   "kind": "setting",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "A DAC's tone read at 192 and 384 kHz: they must agree.",
+   "basis": "",
+   "was": [],
+   "where": [
+    "app/ui/js/panels.js, the 384 kHz check's second part"
+   ]
+  },
+  {
+   "name": "Noise, 20 Hz to 20 kHz",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "Each range’s noise at 384 kHz less at 192 kHz, inputs shorted.",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the 384 kHz check's results (app/check384.py)"
+   ]
+  },
+  {
+   "name": "Noise, 20 Hz to 80 kHz",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "The same, to 80 kHz: above the audio band.",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the 384 kHz check's results (app/check384.py)"
+   ]
+  },
+  {
+   "name": "Largest line, 20 to 192 kHz",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "How far the largest line stands over the floor round it.",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the 384 kHz check's results (app/check384.py)"
+   ]
+  },
+  {
+   "name": "Blocks lost or short",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "Gaps in 20 s captured at 384 kHz without a break.",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the 384 kHz check's results (app/check384.py)"
+   ]
+  },
+  {
+   "name": "True rate",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "The rate the blocks arrived at, from 384 kHz.",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the 384 kHz check's results (app/check384.py)"
+   ]
+  },
+  {
+   "name": "Tone level",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "The DAC’s tone read at 384 kHz less at 192 kHz.",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the 384 kHz check's results (app/check384.py)"
+   ]
+  },
+  {
+   "name": "Tone frequency",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "The tone’s frequency at 384 kHz against 192 kHz.",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the 384 kHz check's results (app/check384.py)"
+   ]
+  },
+  {
+   "name": "THD+N to 20 kHz",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "The 997 Hz tone’s THD+N at 384 kHz less at 192 kHz.",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the 384 kHz check's results (app/check384.py)"
+   ]
   }
  ],
  "knownRetired": {

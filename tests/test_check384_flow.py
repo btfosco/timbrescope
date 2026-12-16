@@ -186,6 +186,8 @@ def test_both_parts_passed_offer_it_nothing_plays_at_384_and_a_run_names_the_che
         assert r["state"] == "done"
         rec = c.run_record(r["runIds"][0])
         assert rec["analyzer"]["rate"] == 384000 and rec["analyzer"]["check384"]["checkedAt"] == st["checkedAt"]
+        from app import readings as RD                                       # and a report can say it
+        assert ", 384 kHz check passed " + st["checkedAt"][:10] in RD.analyzer_line([rec], c)
         with pytest.raises(ApiError) as e:                                   # the capture-only refusals, as they were
             c.run("thd")
         assert e.value.code == "capture_only"
@@ -290,7 +292,7 @@ def test_a_unit_swapped_while_at_384_goes_back_to_192(tmp_path):
         a = c.get_settings()["analyzer"]
         assert c.qa.info.serial == "FAKE_0003" and a["rate"] == 192000 and a["capture384"] == "Off"
         assert c.qa.sample_rate == 192000
-        assert any("384 kHz capture turned off" in e["text"] for e in c.log())
+        assert any("384 kHz sample rate turned off" in e["text"] for e in c.log())
     finally:
         c.shutdown()
 
@@ -301,12 +303,12 @@ def test_a_setup_and_a_preset_that_ask_for_it_are_applied_without_it_and_say_why
         c.new_project("P")
         out = c.apply_setup({"format": "qa403-setup", "settings": {"analyzer": {"capture384": "On", "rate": 384000},
                                                                    "noise": {"fft": 16384}}})
-        assert any("384 kHz capture is greyed out (Not checked on this analyzer)" in x for x in out["ignored"])
+        assert any("384 kHz sample rate is greyed out (Not checked on this analyzer)" in x for x in out["ignored"])
         assert c.get_settings()["analyzer"]["rate"] != 384000 and c.get_settings()["noise"]["fft"] == 16384
         s = c.get_settings()["dac"]
         c.store.save_presets({"dac": {"Wide": {"settings": dict(s, capture=384000)}}})
         got = c.apply_preset("dac", "Wide")
-        assert any("dac.capture: 384 kHz capture is greyed out: not checked on this analyzer" in x for x in got["ignored"])
+        assert any("dac.capture: The 384 kHz sample rate is greyed out: not checked on this analyzer" in x for x in got["ignored"])
         assert c.get_settings()["dac"]["capture"] == 192000
     finally:
         c.shutdown()
@@ -339,7 +341,7 @@ def test_a_program_reads_it_runs_each_part_and_reads_the_results_over_http(tmp_p
         got = cl.check384()
         assert got["case"] == "partMissing" and got["parts"][0]["state"] == "passed"
         text = cl.check384_csv()
-        assert text.splitlines()[0].startswith("part,figure,where,input,at_384_khz")
+        assert text.splitlines()[0].startswith("part,figure,where,input,at_384_khz,at_192_khz,read_unit,figure_judged")
         assert "Not measured" in text and "173 kHz" in text
     finally:
         ctl.shutdown()

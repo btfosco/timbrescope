@@ -291,11 +291,11 @@ These need a device, loads or a jig on the bench, which a loopback is not:
 
 ### Left out, and why
 
-- **384 kHz sample rate** is built (capture only) and tested on the simulated analyzer, but greyed out: QuantAsylum's own
-  application shows that rate greyed out and, by a reply on its forum, offers it for the ADC alone behind a start-up
-  flag. Capture at that rate worked in a loopback here (22 November 2026, `docs/bench-log.md`), but its response above
-  86 kHz, its level calibration and its rejection above 192 kHz need an outside source to measure, so the app still
-  refuses it and never writes the register that selects it.
+- **384 kHz sample rate** is offered for an analyzer only once that analyzer's own 384 kHz check (Analyzer page)
+  has passed in both parts: with nothing playing, and with a DAC this computer plays to (the analyzer never plays at
+  that rate). Built and tested on the simulated analyzer; until the check is run on a real unit, it stays greyed out
+  there. The check does not measure the response from 86 to 173 kHz, the level calibration beyond its two tones, or
+  the rejection above 192 kHz.
 - **Playing to an audio device** for DAC measurements (the computer's audio output, through Core Audio) waits for its
   trial on the bench with a real DAC; the test-file route works now. Native DSD, the search-based DSD modulator and
   a notch fixture ahead of the analyzer are left for later too.

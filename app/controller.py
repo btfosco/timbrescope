@@ -1543,7 +1543,7 @@ class Controller:
                 # decides, so the settings go back to 192 kHz, said, and it is opened again there
                 words = self.capture_384_state()["words"]
                 self.settings = self._no_384(self.settings)
-                self._log("analyzer", f"384 kHz capture turned off, back to 192 kHz: {words.rstrip('.')}.")
+                self._log("analyzer", f"384 kHz sample rate turned off, back to 192 kHz: {words.rstrip('.')}.")
                 if int(qa.sample_rate) == P.CAPTURE_RATE:
                     return self.connect()
             try:
@@ -1961,8 +1961,8 @@ class Controller:
             wants_384 = asked.get("capture384") == "On" or str(asked.get("rate")) == str(P.CAPTURE_RATE)
             if wants_384 and not self._capture_384():
                 st = self.capture_384_state()
-                raise ApiError(409, "not_available", ST.refused_384_words(st["words"]), group="analyzer",
-                               key="capture384", case=st["case"])
+                raise ApiError(409, "not_available", "The 384 kHz sample rate is greyed out: " + ST.refused_384_rest(st["words"]),
+                               group="analyzer", key="capture384", case=st["case"])
             if isinstance(patch, dict) and isinstance(patch.get("session"), dict) and "kind" in patch["session"]:
                 self._check_kind(patch["session"]["kind"], self.settings["session"].get("kind"))
             try:
@@ -13770,7 +13770,7 @@ class Controller:
                         ignored.append(f"session.kind: no sequence {v!r} here")
                         continue
                     if not cap384 and g == "analyzer" and ((k == "capture384" and v == "On") or (k == "rate" and str(v) == str(P.CAPTURE_RATE))):
-                        ignored.append(f"{g}.{k}: 384 kHz capture is greyed out ({why384})")
+                        ignored.append(f"{g}.{k}: 384 kHz sample rate is greyed out ({why384})")
                         continue
                     try:
                         new = ST.validate_patch(new, {g: {k: v}}, capture_384=cap384, why_384=why384)

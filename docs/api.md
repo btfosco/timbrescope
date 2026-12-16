@@ -396,7 +396,8 @@ The app enforces these; a script must also respect them in what it asks for.
 | `presets`, `templates` | The presets by measurement, and the templates new projects can start from |
 | `references` | The project's LTspice imports: `[{id, name, kind, shown}]` |
 | `trash` | The project's deleted runs |
-| `capture384Available` | Whether the 384 kHz sample rate is on offer in this build (false) |
+| `capture384Available` | Whether the 384 kHz sample rate is offered for the analyzer connected: its own 384 kHz check passed in both parts with the firmware it runs now (since 0.34.0; before, always false) |
+| `capture384` | Since 0.34.0: whether it is offered and why, `{available, case, words, why, checkedAt, parts}`, as `GET /api/v1/analyzer/check384` begins |
 
 `live` also carries `recording` (`{path, seconds, of, done}` while the recorder runs or after) and `glitches` (the
 last five caught: `{at, peakV, times, clusters, snippet, snippetMs, channel, block, when}`). `alerts.glitch` counts
@@ -437,11 +438,14 @@ soon as something changes, or after `timeout` seconds (at most 60) with the same
     within a second or two, even when nothing is measuring;
   - `unitLabel`: the random label the app gave this unit when it first saw it (at its first connect), the one its
     recordings' exports carry in place of the serial (see `POST /api/v1/runs/{id}/audio`); `null` without a serial.
-- 384 kHz sample rate is greyed out for now: it isn't confirmed for the QA403 (QuantAsylum's own application
-  shows that rate greyed out). `analyzer.capture384` `"On"` and `analyzer.rate` `384000` are refused with
-  409 `not_available`, the state says `capture384Available: false`, and a project saved with either comes up with
-  the capture off and at 192 kHz. What follows is how it works once `CAPTURE_384_AVAILABLE` (`app/settings.py`) is
-  true; it is built and tested against the simulated analyzer only.
+- The 384 kHz sample rate is offered for the analyzer connected once its own 384 kHz check has passed in both parts
+  with the firmware it runs now ("The 384 kHz sample rate: the analyzer's own check", below). Until then `analyzer.capture384`
+  `"On"` and `analyzer.rate` `384000` are refused with 409 `not_available`, its words naming the case ("The 384 kHz
+  sample rate is greyed out: not checked on this analyzer. …") and `case` carrying it; the state says
+  `capture384Available: false` and, in `capture384`, why; a project saved with either comes up with the capture off
+  and at 192 kHz (with no analyzer connected yet, always); a setup or a preset that asks for it lists it under
+  `ignored` with the case. An analyzer that opens while the settings hold 384 kHz and whose own check has not passed
+  (another unit, other firmware) puts it back to 192 kHz, said in the log. Where it is offered:
   `analyzer.capture384` `"On"` allows `analyzer.rate` `384000`, which captures to 192 kHz and only captures. The driver
   writes register 9 = 3, sends the outputs nothing but zeros, keeps more output chunks in flight (a chunk lasts 5 ms
   there) and refuses anything that would play (`CaptureOnly`); the app refuses a measurement that plays a signal with
@@ -488,7 +492,8 @@ soon as something changes, or after `timeout` seconds (at most 60) with the same
   largest departure, from the run's stored result: nothing of its recording read), null where there is none or the
   source is the analyzer's outputs; the Frequency response page of such a project names it.
 - The `dac` settings group (and `nmod`, `oob`, `lowlevel`, `jtest`) holds what a DAC measurement plays, captures and records;
-  `GET /api/v1/schema` lists them. `dac.capture` `384000` is refused with a 400 while the 384 kHz sample rate is greyed out, and
+  `GET /api/v1/schema` lists them. `dac.capture` `384000` is refused with a 400 while the 384 kHz sample rate is not offered for the analyzer connected
+  (its words naming the case), and
   `dac.formats` is checked as it is set: each entry a rate and word length (`48k/24`) or a DSD rate (`DSD64`), a 400 naming
   the first that isn't one. `dac.device` belongs to this computer and is not meant to travel in an exported setup or
   a template. Nor is the Generator's file, `gen.file`, where it is a path on this computer (from `/`, `~` or `~name`, a
@@ -935,6 +940,16 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   as kept (the limits unchanged since): the rule `not read`, its figures dropped, `pass` and `perChannel` worked out
   from what remains, no verdict where nothing remains; the record is not changed. A preset whose `retired` keys are
   left out matches the page as Apply would leave it ("In use").
+  Since 0.34.0, what a program meets: the 384 kHz sample rate follows the analyzer's own 384 kHz check, no longer one
+  switch of the program's (the owner's decision of 15 December 2026). New: `GET /api/v1/analyzer/check384`, `GET
+  /api/v1/analyzer/check384.csv` and `POST /api/v1/analyzer/check384` `{part, by?}` (a job of kind `check384`, its
+  prompt then `POST /jobs/{id}/continue`); `capture384` in `GET /state` beside `capture384Available`, which is now
+  true for an analyzer whose check passed; and `analyzer.check384` `{checkedAt, case}` in the record of a run made at
+  384 kHz (the date of the check it rested on). The refusals of 384 kHz (`409 not_available` for
+  `analyzer.capture384` or `analyzer.rate`, the 400 for `dac.capture`, an `ignored` entry of a setup or a preset) now
+  name the case, and `not_available` carries `case`. The capture-only refusals (`409 capture_only`) are word for word
+  as they were. Nothing stored is rewritten: a run at 48, 96 or 192 kHz keeps the record it had, and the check is kept
+  in the analyzer's own file beside its characterisation (under the unit's entry), read by no earlier version.
 
 `kind` decides what a change does:
 
@@ -2235,7 +2250,7 @@ asked: `dac.player`; the app listens). The `dac` group holds the rest: `player` 
 default, or `DSDIFF`: the file DSD test files are written as, shown with the DSD rows), `dither` (`Triangular` or
 `Off`), `zero` (what digital silence is: dither alone, all-zero codes, or both), `profile`, `modDither` and `seed` (the
 DSD modulator and the dither's seed), `level` (dBFS), `bandEdge` (20 kHz), `capture` (the analyzer's capture rate for
-DAC work, 192 kHz; 384 kHz is refused while it is greyed out), `acquisitionS` (seconds a reading lasts), `settleS` (the least time, in
+DAC work, 192 kHz; 384 kHz is refused unless the analyzer's own 384 kHz check has passed), `acquisitionS` (seconds a reading lasts), `settleS` (the least time, in
 seconds, from a signal starting or the input range changing to a reading, 2 by default, 0 to 30, 0 for no wait; on the
 audio-device route the level last seen moving counts too, time already spent counting, and the record starts at least
 that long after, later by one acquisition's own overhead; on the test-file route with PCM played by `This computer`
@@ -2838,6 +2853,42 @@ balanced has none to be judged against, and a DAC run read with balanced inputs 
 The generator is held at least 8 dB under its output range's full scale, so the analyzer's own harmonics are read up
 to about +10 dBV (3.2 V), and only at a level of +10 dBV or more chosen on the sheet: a DAC output louder than that is not
 judged at full level (its THD+N, harmonics, SINAD and ENOB there read `not judged`).
+
+### The 384 kHz sample rate: the analyzer's own check
+
+The 384 kHz sample rate (`analyzer.capture384`, `analyzer.rate` 384000, `dac.capture` 384000) is offered for the analyzer
+connected once its own 384 kHz check has passed in both parts with the firmware it runs now (the owner's decision of
+15 December 2026). `GET /api/v1/analyzer/check384` → `{available, case, words, why, checkedAt, connected, parts,
+tolerances, notMeasured, figureHints, running}`: `case` is `noAnalyzer`, `notChecked` (never run on this unit),
+`partMissing` (one part not run), `failed` (a part kept failed: `words` "Its 384 kHz check failed on 14 Dec 2026"),
+`otherFirmware` (a part kept with other firmware, or a firmware that can't be read: counts as not made) or `passed`;
+`words` is the case in twelve words at most (what the greyed control says), `why` two or three sentences, and
+`checkedAt` the date of the check availability rests on. Each of `parts` (`quiet`, then `dac`) gives `{key, name, hint,
+state (none, failed, otherFirmware, passed), made, firmware, rows, notes, head, steps, reads}`, each row `{id, figure,
+where, input, at384, at192, readUnit, value, unit, limit, verdict}`: the figure read at 384 and at 192 kHz (in
+`readUnit`), the figure judged (`value`, in `unit`: their difference, or the reading itself where only 384 kHz reads it),
+its limit in words and its verdict (`pass`, `fail` or `not read`; a row not read is no pass). A part that failed keeps
+its rows. `tolerances` lists each limit `{name, figure, value, unit, from}`, `notMeasured` what the check does not
+measure (the response from 86 to 173 kHz, the level calibration beyond its two tones, the rejection above 192 kHz).
+`GET /api/v1/analyzer/check384.csv`: the same as CSV, a row per figure, then a row for each thing not measured. The
+check is kept for the unit (beside its characterisation, under its serial, which is never in any answer), not for a
+project: it reads the same in any project or none.
+
+`POST /api/v1/analyzer/check384` `{part, by?}` → `202` with the job (kind `check384`); its first prompt says what to
+connect (`POST /jobs/{id}/continue` once done). `quiet`, nothing playing: the inputs shorted (the page's hookup
+withdrawn as it starts); for every input range the noise at 384 kHz against the noise at 192 kHz, to 20 kHz and to
+80 kHz, within 1 dB; the largest line from 20 to 192 kHz at 384 kHz, at most 10 dB over the floor round it; 20 s
+captured at 384 kHz with no block lost or short; the true rate from when the blocks arrived (on the simulated analyzer,
+its own time base), within 100 ppm of 384 kHz. `dac`, with a DAC this computer plays to: as for any DAC test, a project,
+a digital `dac.source`, the DAC hookup confirmed and the DAC checked (PCM only); a 997 Hz tone at −1 dB re L1 and a
+19.1 kHz tone at −20 dB re L1 played by the route in force (the test files, played by this computer or a person, or the
+audio device; in demo mode the simulated player), read at 192 kHz and then at 384 kHz: the 997 Hz tone's level within
+0.3 dB, its frequency within 100 ppm and its THD+N to 20 kHz within 1 dB, the 19.1 kHz tone's level within 0.3 dB. The
+analyzer's outputs never play in either part (at 384 kHz the driver sends zeros). The rate changes inside the job and is
+put back after it, whatever the ending. Refusals, in order: another part `400 bad_request`; no analyzer `409
+not_connected`; `409 rate_mismatch`; a job running `409 busy`; a serial that can't be read `409 unit_unknown`; then for
+`dac`: `400 dac_source_needed`, `409 no_project`, `409 dac_hookup_not_confirmed`, `409 dac_not_checked`, a DSD format
+`400 bad_request`. Each part is kept, passed or failed, when it ends; one cancelled keeps nothing.
 
 ## Results
 
@@ -5948,7 +5999,7 @@ prints them all). It finds the app through `~/.timbrescope/api.json`, raises `Cl
 | Runs on file | `runs`, `run_record`, `run_results`, `analyse_run`, `open_run`, `delete_run`, `restore_run`, `trash`, `empty_trash`, `set_run_name`, `set_note`, `set_annotations`, `overlays`, `run_csv`, `run_audio`, `export_run_audio`, `export_png`, `export_runs`, `runs_in`, `import_runs` |
 | Limits, curves and references | `limits`, `set_limit_rules`, `edit_limit_rule`, `set_limit_curve`, `delete_limit_curve`, `fr_correction`, `store_fr_calibration`, `clear_fr_calibration`, `set_fr_curve`, `set_weighting`, `set_generator_reference`, `speaker`, `set_speaker`, `delete_speaker`, `parts`, `set_parts`, `import_ltspice`, `reference`, `show_reference`, `delete_reference`, `tvf_testfile` |
 | Projects and reports | `projects`, `project`, `new_project`, `open_project`, `close_project`, `edit_project`, `save_project_as`, `delete_project`, `export_project`, `import_project`, `forget_recent`, `log`, `report`, `download`, `reveal`, `dialog` |
-| The DAC | `audio_devices`, `dac`, `dac_check`, `dac_release`, `dac_dismiss`, `dac_testfiles`, `dac_signal`, `characterise`, `characterise_prepare`, `characterisation` |
+| The DAC | `audio_devices`, `dac`, `dac_check`, `dac_release`, `dac_dismiss`, `dac_testfiles`, `dac_signal`, `characterise`, `characterise_prepare`, `characterisation`, `check384`, `check384_csv`, `run_check384` |
 | The window | `view`, `window`, `window_front` |
 
 From the shell, `python -m app.client --help` lists the commands with what each does, and `python -m app.client

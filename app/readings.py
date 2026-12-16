@@ -1984,6 +1984,12 @@ def _describe_analyzer(a: dict) -> str:
         text += f", {int(a['rate']) // 1000} kHz"
     if a.get("calibrated"):
         text += ", calibration loaded"
+    c = a.get("check384")
+    if isinstance(c, dict):                            # a run at 384 kHz: the analyzer's own check it rested on
+        if c.get("checkedAt"):
+            text += ", 384 kHz check passed " + str(c["checkedAt"])[:10]
+        elif c.get("case") == "forced":
+            text += ", 384 kHz offered without a check"
     return text
 
 

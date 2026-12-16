@@ -867,7 +867,20 @@
     QA.render();
   }
   QA.fetchChar = fetchChar;
+  // The analyzer's own 384 kHz check (QA.S.c384): read again when the analyzer, its firmware or the check's job changes
+  const c384Key = (st) => JSON.stringify([st.analyzer.connected, st.analyzer.unitLabel || '', st.analyzer.firmware || '',
+    (st.capture384 || {}).case || '', (st.capture384 || {}).checkedAt || '', st.job && st.job.kind === 'check384' ? st.job.id + st.job.state : '']);
+  async function fetchC384() {
+    try { QA.S.c384 = await QA.get('/api/v1/analyzer/check384'); } catch (e) { QA.report('384 kHz check', e); }
+    QA.render();
+  }
+  QA.fetchC384 = fetchC384;
+  function c384Follows(st) {
+    const k = c384Key(st);
+    if (k !== QA.S.c384Key) { QA.S.c384Key = k; fetchC384(); }
+  }
   function charFollows(prev, st) {
+    c384Follows(st);
     const j = st.job, pj = prev && prev.job;
     if (j && j.kind === 'characterise' && !QA.jobActive(j) && pj && pj.id === j.id && QA.jobActive(pj)) {
       // it ended: never in silence (its ending stays up until put away; seen ending here, the readout opens too)
@@ -1340,6 +1353,20 @@
   });
   QA.on('char-view', async (t) => { if (!t.dataset.job) await fetchChar(); QA.S.ui.charView = { job: t.dataset.job || null }; QA.render(); });
   QA.on('char-view-close', () => { QA.S.ui.charView = null; QA.render(); });
+  // the 384 kHz check: a part run (its prompt then says what to connect), its figures shown, the way to it from the
+  // greyed control
+  QA.on('c384-run', async (t) => {
+    const op = String((((QA.S.server.settings || {}).session) || {}).operator || '').trim();
+    await call(() => QA.post('/api/v1/analyzer/check384', op ? { part: t.dataset.part, by: op } : { part: t.dataset.part }));
+  });
+  QA.on('c384-view', async () => { if (!QA.S.ui.c384Open) await fetchC384(); QA.S.ui.c384Open = !QA.S.ui.c384Open; QA.render(); });
+  QA.on('c384-go', async () => {
+    await fetchC384();
+    delete QA.S.ui.folded[QA.page() + ':384 kHz check'];
+    QA.render();
+    const el = document.querySelector('.c384-head');
+    if (el) { el.scrollIntoView({ block: 'center' }); const b = document.querySelector('[data-act="c384-run"]'); if (b) b.focus(); }
+  });
   QA.on('char-end-close', () => { const j = QA.charJob(); if (j) QA.charEndPut(j); QA.render(); });
   // A choice a prompt offers (Check polarity now, Skip it, Finish): the Continue that carries it
   QA.on('job-choose', (t) => QA.actions['job-continue']({ dataset: { choice: t.dataset.id, job: t.dataset.job, n: t.dataset.n } }));

@@ -1162,13 +1162,20 @@ def check_value(group: str, key: str, value):
     return _coerce(group, key, SCHEMA[group][key], value)
 
 
-def refused_384_words(why: Optional[str] = None) -> str:
-    """Why 384 kHz capture is refused, with the case it is in (twelve words at most, as the greyed control says it) and
-    the way to make it available."""
+REFUSED_384_HEAD = "The 384 kHz sample rate is greyed out: "
+
+
+def refused_384_rest(why: Optional[str] = None) -> str:
+    """The rest of refused_384_words, after REFUSED_384_HEAD: the case and the way to make it available."""
     case = (why or CAPTURE_384_WHY).rstrip(".")
-    return (f"384 kHz capture is greyed out: {case[:1].lower() + case[1:]}. It is offered once this analyzer's own "
-            "384 kHz check has passed in both parts (Analyzer page, 384 kHz check). The highest rate meanwhile is "
-            "192 kHz.")
+    return (f"{case[:1].lower() + case[1:]}. It is offered once this analyzer's own 384 kHz check has passed in both "
+            "parts (Analyzer page, 384 kHz check). The highest rate meanwhile is 192 kHz.")
+
+
+def refused_384_words(why: Optional[str] = None) -> str:
+    """Why 384 kHz is refused, with the case it is in (twelve words at most, as the greyed control says it) and the
+    way to make it available."""
+    return REFUSED_384_HEAD + refused_384_rest(why)
 
 
 def validate_patch(settings: dict, patch: dict, rate: Optional[int] = None, capture_384: Optional[bool] = None,

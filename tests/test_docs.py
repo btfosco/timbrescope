@@ -54,7 +54,7 @@ def test_every_client_method_says_what_it_does_and_is_listed_in_the_guide():
     assert [f.name for f in methods if not ast.get_docstring(f)] == []
     guide = (ROOT / "docs" / "api.md").read_text(encoding="utf-8")
     table = guide[guide.index("| For | Methods |"):guide.index("From the shell, `python -m app.client --help`")]
-    listed = set(re.findall(r"`([a-z_]+)`", table))
+    listed = set(re.findall(r"`([a-z_][a-z_0-9]*)`", table))         # (a name may hold a figure: check384)
     assert listed == {f.name for f in methods}
 
 

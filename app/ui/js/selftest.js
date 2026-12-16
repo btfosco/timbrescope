@@ -1518,25 +1518,36 @@
       await until('following again', () => QA.S.server.prefs.followRuns === true);
       return 'went to Noise & hum, stayed on Analyzer when told to, went when the call asked';
     });
-    def('384 kHz capture: greyed out, and refused if asked for all the same', async () => {
-      if (QA.S.server.capture384Available) return 'available in this build: see the next step';
+    def('384 kHz capture: greyed out until this analyzer’s own check has passed, saying why, and refused if asked for', async () => {
+      if (QA.c384State().available) return 'offered: the check passed on this analyzer (see the next step)';
       await nav('analyzer');
-      const rate0 = QA.settings().analyzer.rate;
+      const rate0 = QA.settings().analyzer.rate, words = QA.c384State().words;
       const grey = await until('384 kHz shown, greyed out', () => $('button.off[data-off="384000"]'));
       if (!grey.disabled || $('[data-set="analyzer.rate"][data-v="384000"]') || $('[data-set="analyzer.capture384"]')) throw new Error('384 kHz can be chosen');
-      if (!/not confirmed for the QA403/i.test(grey.title) || !/Not offered/.test($('#panels').textContent)) throw new Error('the greyed-out rate doesn’t say why');
+      if (grey.title !== words || words.split(/\s+/).length > 12 || $('#panels').textContent.indexOf(words) < 0) throw new Error('the greyed-out rate doesn’t say why: ' + grey.title);
+      if (!$('[data-act="c384-go"]') || !$('[data-act="c384-run"][data-part="quiet"]') || !$('[data-act="c384-run"][data-part="dac"]')) throw new Error('no way to the 384 kHz check beside it');
       QA.S.ui.toast = null;
       await QA.set('analyzer', 'capture384', 'On');
-      await until('the refusal', () => QA.S.ui.toast && /greyed out/.test(QA.S.ui.toast.text));
+      await until('the refusal', () => QA.S.ui.toast && /greyed out/.test(QA.S.ui.toast.text) && QA.S.ui.toast.text.toLowerCase().indexOf(words.toLowerCase()) >= 0);
       QA.S.ui.toast = null;
       await QA.set('analyzer', 'rate', 384000);
       await until('the refusal of the rate', () => QA.S.ui.toast && /384|greyed out/.test(QA.S.ui.toast.text));
       if (QA.settings().analyzer.rate !== rate0 || QA.settings().analyzer.capture384 !== 'Off' || QA.S.server.analyzer.rate !== rate0) throw new Error('the rate or the capture changed');
-      return 'greyed out · refused: ' + QA.S.ui.toast.text.slice(0, 50);
+      return 'greyed out (' + words + ') · refused: ' + QA.S.ui.toast.text.slice(0, 50);
     });
-    def('384 kHz capture: off until asked for, listens to 192 kHz, refuses to play, and back', async () => {
-      if (!QA.S.server.capture384Available) return 'greyed out in this build: not run';
+    def('384 kHz capture: its check with nothing playing runs from the Analyzer page; once offered it listens to 192 kHz, refuses to play, and goes back', async () => {
       await nav('analyzer');
+      if (!QA.c384State().available) {
+        // the first part, as a person runs it: its prompt says what to connect; the analyzer plays nothing in it
+        await click('[data-act="c384-run"][data-part="quiet"]');
+        await until('its prompt: short the inputs', () => QA.S.server.job && QA.S.server.job.kind === 'check384' && QA.S.server.job.state === 'waiting' && $('.banner.wait [data-act="job-continue"]'), 20000);
+        await click('.banner.wait [data-act="job-continue"]');
+        await until('the part kept', () => QA.S.server.job && QA.S.server.job.state === 'done' && QA.S.c384 && QA.S.c384.parts[0].state !== 'none', 240000);
+        if (QA.S.c384.parts[0].state !== 'passed') throw new Error('the simulated analyzer’s check with nothing playing did not pass');
+        await until('still greyed out, saying which part is missing', () => /With a DAC/.test(QA.c384State().words) && $('button.off[data-off="384000"]'));
+        return 'Nothing playing: passed; still greyed out until the part with a DAC passes (' + QA.c384State().words + ')';
+      }
+      if (!QA.S.server.capture384Available) return 'greyed out: not run';
       const rate0 = QA.settings().analyzer.rate;
       if ($('[data-set="analyzer.rate"][data-v="384000"]')) throw new Error('384 kHz is offered before it is turned on');
       await click('[data-set="analyzer.capture384"][data-v="On"]');
@@ -2842,8 +2853,8 @@
         'runs out to a file and back in as copies',
         'a run’s recording as a WAV file; a run with nothing to spare is marked suspect',
         'a run started from outside: the window goes to it, or stays when told to',
-        '384 kHz capture: greyed out, and refused if asked for all the same',
-        '384 kHz capture: off until asked for, listens to 192 kHz, refuses to play, and back',
+        '384 kHz capture: greyed out until this analyzer’s own check has passed, saying why, and refused if asked for',
+        '384 kHz capture: its check with nothing playing runs from the Analyzer page; once offered it listens to 192 kHz, refuses to play, and goes back',
         'a raised ceiling: on the Project page, asked about in the hookup check, where the search for maximum output stops',
         'the tone kept between runs: the output light stops it, and so does its setting',
       ] },
