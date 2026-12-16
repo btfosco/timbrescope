@@ -2901,7 +2901,7 @@ files, played by this computer or a person, or the audio device, held as the par
 simulated player), from the settings as they stood when it was asked (one snapshot for both rates), read at 192 kHz and
 then at 384 kHz. Before anything is compared: neither reading overloaded, and at 192 kHz each input's 997 Hz tone found
 within 1000 ppm of 997 Hz, within 6 dB of the level the DAC's check gives and 40 dB over the rest, the left channel
-alone at least 40 dB under on IN R; else the part could not be read. Then: the 997 Hz tone's level within 0.3 dB, its
+alone at least 40 dB under on IN R; else the part could not be read. Once valid, the 997 Hz tone's level within 0.3 dB, its
 frequency within 100 ppm and its THD+N to 20 kHz (±12 Hz round the tone left out) within 1 dB, the 19.1 kHz tone's
 level within 0.3 dB, the left channel alone at least 40 dB under on IN R at 384 kHz. The
 analyzer's outputs never play in either part (at 384 kHz the driver sends zeros). The rate changes inside the job and is
