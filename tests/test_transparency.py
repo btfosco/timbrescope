@@ -314,6 +314,12 @@ SCHEMA_ALLOWED = {
                        "AES17-2020, second-order added: the standard's notch as a second-order response of Q 3 applied to the "
                        "spectrum, its Q and shape printed (Decision 8)"),
 }
+# Cross-correlation appended to Level & distortion's and Noise & hum's averaging types (0.36.0): every earlier choice
+# as it was, in its place, Power the default still
+SCHEMA_ALLOWED[("thd", "avgType")] = ({"choices": ["Power", "Synchronous", "Exponential", "Cross-correlation"]}, set(),
+                                      "Cross-correlation added last: the cross-spectrum of the two inputs averaged (0.36.0)")
+SCHEMA_ALLOWED[("noise", "avgType")] = ({"choices": ["Power", "Exponential", "Cross-correlation"]}, set(),
+                                        "Cross-correlation added last: the cross-spectrum of the two inputs averaged (0.36.0)")
 # Frequency response's views: Waterfall and Burst decay taken out (GONE above, the owner's decision of 15 December 2026),
 # Spectrogram added last (the log sweep's spectrogram, 0.32.0); every other view as it was, in its place
 SCHEMA_ALLOWED[("fr", "view")] = ({"choices": [c for c in SCHEMA["fr"]["view"]["choices"] if c not in ("Waterfall", "Burst decay")] + ["Spectrogram"]},
