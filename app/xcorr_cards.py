@@ -41,7 +41,8 @@ def figures(m: str, res: Dict[str, Any], names: Dict[str, str]) -> List[Dict[str
     if not isinstance(x, dict) or x.get("live"):
         return []
     n = x.get("averages")
-    note = f"Cross-correlated, {n} averages" if isinstance(n, int) else "Cross-correlated"
+    note = (f"Cross-correlated, {n} averages" if isinstance(n, int) else "Cross-correlated") + (
+        " · rests on the splitter hookup" if x.get("shown") and x.get("restsOnHookup") else "")
     out = []
     for key, fid, card, order in (THD if m == "thd" else NOISE):
         base = {"xthd": "thd", "xthdn": "thdn", "xsnr": "snr", "xnoise": "noiseLevel" if m == "thd" else "noise",

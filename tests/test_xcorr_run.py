@@ -122,6 +122,10 @@ def test_a_quiet_device_gives_bounds_that_hold_resting_on_the_hookup(tmp_path):
             assert x["check"]["outcome"] == "nothing to go by" and x["restsOnHookup"] and x["shown"]
             fg = x["figures"]["noise"]
             assert fg["bound"] == "<"
+            if sd == 0:                                  # the card's short mark; the sentence in the readings row
+                card = next(f for f in c.results("noise")["present"]["figures"] if f["id"] == "xnoise")
+                assert "rests on the splitter hookup" in card["note"]
+                assert "rest on the splitter hookup confirmed" in c.run_csv(c.results("noise")["runId"], analysis="measured")
             truth = 20 * math.log10(3e-8 * math.sqrt(19980 / 24000))      # the device's noise in 20 Hz to 20 kHz
             held += fg["value"] >= truth
         finally:
