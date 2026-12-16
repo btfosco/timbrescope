@@ -273,7 +273,7 @@ def test_an_impedance_run_laid_on_another(tmp, monkeypatch):
     c = make(tmp, None, {"dut": "jig", "device": "A woofer", "rs": 100.0}, {"imp": {"len": 65536}}, demo_device="Loudspeaker driver")
     try:
         a = run(c, "imp")
-        c.patch_settings({"imp": {"mass": 10.0}})
+        c.patch_settings({"imp": {"smooth": "6"}})
         b = run(c, "imp")
         pg = together(monkeypatch, c, [a, b])
         assert len(overlay_lines(pg, a)) == 1 and a in pg["legend"]

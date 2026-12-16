@@ -38,7 +38,7 @@ from qa403.errors import NotArmed, OtherUnit
 from qa403 import protocol as P
 from qa403.dut import DEMO_DEVICES as DEMO_DEVICE_PRESETS, demo_fake_kwargs
 from qa403 import measure as M
-from qa403.fake import FakeAnalyzer
+from qa403.fake import FakeAnalyzer, LoudspeakerDriver
 from qa403.sweep import LOOPBACK_DELAY_FRAMES
 
 from . import APP_VERSION, CONFIG_DIR, app_build
@@ -2544,44 +2544,14 @@ class Controller:
             return True
         return (self.settings.get("noise") or {}).get("mains") != (snap.get("noise") or {}).get("mains")
 
-    def _pairing_moved(self, m: str, snap: Optional[dict]) -> bool:
-        """Whether an added-mass Impedance run on show (`snap`, its settings) would now pair with another free-air run, or
-        that run with another fs, than its kept figures were worked out with (_paired: the free-air run before it, which
-        can be deleted or restored since). Any other run: False."""
-        if m != "imp" or not snap or not float((snap.get("imp") or {}).get("mass") or 0.0) > 0:
-            return False
-        rid = self.current[m]
-        try:
-            kept = (self.session.run_record(rid).get("results") or {}).get("ts")
-        except (KeyError, AttributeError):
-            return False
-        if not isinstance(kept, dict) or "massG" not in kept:
-            return False                               # no driver's resonance found: the pairing played no part
-        free = self._free_air(rid, read=False)          # (never its recording: asked on every page's results)
-        now_id, now_fs = (free or {}).get("id"), (free or {}).get("fs")
-        if free is not None and free.get("unread"):
-            # a free-air run kept before its readout: its fs is not known without reading it, but whether it is the run
-            # paired with is
-            hit = re.search(r"\b[Rr]un (\S+?)[,)]", str(kept.get("unpaired") or ""))
-            return now_id != (kept.get("pairedWith") or (hit.group(1) if hit else None))
-        if kept.get("pairedWith"):
-            return now_id != kept["pairedWith"] or now_fs is None or round(float(now_fs), 3) != kept.get("freeFs")
-        why = str(kept.get("unpaired") or "")
-        hit = re.search(r"\b[Rr]un (\S+?)[,)]", why)
-        if (hit.group(1) if hit else None) != now_id:
-            return True
-        if "too little" in why:                        # it had an fs, too close to this run's to pair with
-            return now_fs is None
-        return now_fs is not None                      # it had none, or there was no free-air run
-
     def all_changes(self) -> dict:
         """Each measurement's settings changed since its run on show ({run, applied}); an item a recipe's step set says
         so in `recipe` ("Set by the sequence “Line stage”, step 2"), and offers no Undo in the window; an applied item says
         in `inReadings` whether the readings on show use it (false on a run shown as measured, but for what every page
         draws its run in with today's settings: DRAWN_IN, as patch_settings has it). `limits`: true when the limits it is graded against have moved since
         that run was kept (_limits_moved), so the runs list's verdict for it is not the page's. `extras`: true when what
-        analysis takes beside the page's settings has (_extras_moved, for any measurement whatever it makes of them;
-        _pairing_moved), so its figure and verdict there may not be."""
+        analysis takes beside the page's settings has (_extras_moved, for any measurement whatever it makes of them), so
+        its figure and verdict there may not be."""
         return {m: self._changes_of(m) for m in ST.MEASUREMENTS}
 
     def _changes_of(self, m: str) -> dict:
@@ -2598,7 +2568,7 @@ class Controller:
         snap = rec.get("settings") if rec is not None else None
         out = ST.changes(m, self.settings, snap, ST.not_used_by(m, snap, rec.get("results")) if rec is not None else ())
         out["limits"] = self._limits_moved(m, snap)
-        out["extras"] = self._extras_moved(snap) or self._pairing_moved(m, snap)
+        out["extras"] = self._extras_moved(snap)
         rid = self.current.get(m)
         measured = m in PR.PAGES and bool(rid) and self._mode_of(m, rid) == "as measured"
         for item in out["applied"]:
@@ -3546,7 +3516,7 @@ class Controller:
                 _reach_keep(qa, raw)
                 if job.dac_switched is not None and dac_done is not None:
                     raw.meta["captureSwitched"] = dict(job.dac_switched)   # [design 7.1]: switched for the Repeat, said with its run
-                results = E.ANALYSE[m](raw, self._paired(m, snap))
+                results = E.ANALYSE[m](raw, snap)
                 with self.lock:
                     job.cycle += 1
                     last = (snap, raw, results)
@@ -6457,7 +6427,7 @@ class Controller:
                     self._save_settings()
             ref = {"round": r0, "run": rec["run"]}
             twin = E.Raw(raw.meas, raw.fs, raw.arrays, dict(raw.meta, referred=dict(ref, meas=m)))
-            results = E.ANALYSE[m](twin, self._paired(m, snap))
+            results = E.ANALYSE[m](twin, snap)
             # a step marked marginal false is graded pass or fail only, in the rounds it is referred to too
             verdict = LM.grade(m, results, snap["limits"], snap.get("moreLimits"), marginal=rstep.get("marginal") is not False)
             if verdict is not None and (worst is None or worst["pass"] or not verdict["pass"]):
@@ -7818,7 +7788,7 @@ class Controller:
                             # what the step's setup did that the run says (a level held to the ceiling, a top the inputs
                             # set): kept with the recording, so the run says it however often it is analysed again
                             raw.meta.update(copy.deepcopy(job.step_meta))
-                        results = E.ANALYSE[m](raw, self._paired(m, snap))
+                        results = E.ANALYSE[m](raw, snap)
                         cut = bool(raw.meta.get("cancelled"))
                         # a sweep cancelled part-way is kept as it got, with no verdict: it never counts as passed
                         # a step marked marginal false is graded pass or fail only
@@ -11455,62 +11425,14 @@ class Controller:
             snap.pop(k, None)
             if self.settings.get(k) is not None:
                 snap[k] = copy.deepcopy(self.settings[k])
-        return self._paired(m, snap, rid)
-
-    def _paired(self, m: str, snap: dict, rid: Optional[str] = None) -> dict:
-        """The settings an Impedance run with an added mass is analysed with: a copy carrying the free-air run it pairs
-        with (`_tsFree`, app/ts.py), the most recent Impedance run of the project before it (`rid`; None: a run not yet
-        kept, so before any) made with no mass. Any other run's settings are given back as they are."""
-        if m != "imp" or not float((snap.get("imp") or {}).get("mass") or 0.0) > 0:
-            return snap
-        out = dict(snap)
-        out["_tsFree"] = self._free_air(rid)
-        return out
-
-    def _free_air(self, before: Optional[str], read: bool = True) -> Optional[dict]:
-        """{"id", "fs", "why"} of the free-air run an added-mass run pairs with, or None when the project has no
-        Impedance run before `before` made without a mass. fs None where that run gave none: `why` its readout's reason
-        where it gave one (a typed Re over the curve's lowest |Z| refuses a run whose resonance is plain), else None (it
-        shows no driver's resonance). A run kept before the readout was there is read again from its recording, unless
-        `read` is False: then {"id", "unread": True}, nothing loaded."""
-        with self.lock:
-            if self.session is None:
-                return None
-            runs = list(self.session.runs)
-            if before is not None:
-                runs = runs[:next((i for i, r in enumerate(runs) if r["id"] == before), len(runs))]
-            for info in reversed(runs):
-                if info.get("meas") != "imp":
-                    continue
-                try:
-                    rec = self.session.run_record(info["id"])
-                except KeyError:
-                    continue
-                if float(((rec.get("settings") or {}).get("imp") or {}).get("mass") or 0.0) > 0:
-                    continue
-                res = rec.get("results") or {}
-                ts, why = res.get("ts"), None
-                if "ts" not in res and not read:
-                    return {"id": info["id"], "fs": None, "why": None, "unread": True}
-                if "ts" not in res:
-                    try:
-                        from . import imp as IMP
-                        ts = IMP.driver(self.session.raw(info["id"]), self._analysis_settings("imp", info["id"]))
-                    except Exception:
-                        ts, why = None, "Its recording couldn't be read again."
-                if ts and not ts.get("found"):
-                    why = ts.get("why") or None                 # refused, and why: not always for want of a resonance
-                return {"id": info["id"], "fs": ts.get("fs") if ts and ts.get("found") else None, "why": why}
-            return None
+        return snap
 
     @staticmethod
     def _demo_jig(qa, snap: dict) -> None:
-        """Demo mode, the simulated loudspeaker driver: its jig has the resistor the Project page names, and the mass the
-        Impedance page names goes on its cone for the run (nobody can put one on a simulated cone)."""
+        """Demo mode, the simulated loudspeaker on the impedance jig: its jig has the resistor the Project page names."""
         jig = getattr(getattr(qa, "transport", None), "jig", None)
-        if (snap.get("analyzer") or {}).get("demo") and hasattr(jig, "added_g"):
+        if (snap.get("analyzer") or {}).get("demo") and isinstance(jig, LoudspeakerDriver):
             jig.rs = float((snap.get("session") or {}).get("rs") or jig.rs)
-            jig.added_g = float((snap.get("imp") or {}).get("mass") or 0.0)
 
     def _marginal_on(self, rid: Optional[str]) -> bool:
         """False for a run whose recipe step grades pass or fail only (marginal false), from the project's list of runs

@@ -465,9 +465,6 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `smooth` | Smoothing | "None", "48", "24", "12", "6", "3" | `"24"` |  | analysis | always |
 | `rin` | Analyzer input impedance | 100000, 200000 | `100000` | Ω | analysis | always |
 | `cin` | Shunt capacitance | 0 … 100000 | `0.0` | pF | analysis | always |
-| `re` | DC resistance (Re) | 0 … 100000 | `0.0` | Ω | analysis | always |
-| `sd` | Effective cone area (Sd) | 0 … 100000 | `0.0` | cm² | analysis | always |
-| `mass` | Added mass | 0 … 10000 | `0.0` | g | run | always |
 | `view` | Graph | "Impedance", "Phase", "R and X" | `"Impedance"` |  | view | always |
 
 ### `xtalk`

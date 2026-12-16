@@ -876,9 +876,7 @@ def _played(m: str, res: Dict[str, Any]) -> List[str]:
         if m == "tvl":
             return [f"{len(res['steps'])} levels at {_hz(res.get('freq'))}" + (", set at the output" if rd else "")]
         if m == "imp":
-            ts = res.get("ts") or {}
-            return [f"{res.get('part') or 'the part'} through {_js(res.get('rs'))} Ω at {_m(res.get('level'), 1)} dBV"
-                    + (f", with {_js(ts['massG'])} g on the cone" if ts.get("massG") else "")]
+            return [f"{res.get('part') or 'the part'} through {_js(res.get('rs'))} Ω at {_m(res.get('level'), 1)} dBV"]
         if m == "gen":
             sg = res.get("signal") or {}
             return [f"played {sg.get('text')} at {_m(sg.get('dbv'), 1)} dBV for {_clock(sg.get('playedS') or 0)}"]

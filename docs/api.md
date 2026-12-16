@@ -364,7 +364,7 @@ The app enforces these; a script must also respect them in what it asks for.
 | `project` (also as `session`) | `{id, name, path, created, fields, runs}`, or `null` on the welcome screen |
 | `recent` | The recent projects, as in `GET /projects` |
 | `settings` | Every setting, by group |
-| `changes` | Per measurement, the settings changed since the run on show: `{run: [...], applied: [...], limits, extras}`, each item `{group, key, label}`; `limits` is true when the limits that run is graded against have moved since it was kept (Limits on or off, the measurement's own limit, its limits on readings or its limit curve), so its `verdict` in `GET /runs` is no longer the page's; `extras` is true when what analysis takes beside the page's settings differs from what was kept with that run (`userWeighting`, `frCorrection`, `speaker` or `noise.mains`, whatever the measurement makes of them; for an Impedance run with an added mass, the free-air run it pairs with, which a deleted or restored run can change), so its `summary` and `verdict` there, worked out with the kept ones, may not be the page's. On a DAC-capable page (`thd`, `noise`, `tvf`, `tvl`, `xtalk`, `imd`, `trend`) the changes follow the route of the run on show and of the next run: a digital run reads only the `dac` group, the inputs' wiring and gain (`path.mode`, `path.in`, `path.extL`, `path.extR`), `analyzer.settle` and, of its own page, the sweep's tones and timings (and Noise & hum's mains); a setting neither reads is not listed, one only an analogue next run reads is under `run`, and the digital run on show is recalculated only for what it reads |
+| `changes` | Per measurement, the settings changed since the run on show: `{run: [...], applied: [...], limits, extras}`, each item `{group, key, label}`; `limits` is true when the limits that run is graded against have moved since it was kept (Limits on or off, the measurement's own limit, its limits on readings or its limit curve), so its `verdict` in `GET /runs` is no longer the page's; `extras` is true when what analysis takes beside the page's settings differs from what was kept with that run (`userWeighting`, `frCorrection`, `speaker` or `noise.mains`, whatever the measurement makes of them), so its `summary` and `verdict` there, worked out with the kept ones, may not be the page's. On a DAC-capable page (`thd`, `noise`, `tvf`, `tvl`, `xtalk`, `imd`, `trend`) the changes follow the route of the run on show and of the next run: a digital run reads only the `dac` group, the inputs' wiring and gain (`path.mode`, `path.in`, `path.extL`, `path.extR`), `analyzer.settle` and, of its own page, the sweep's tones and timings (and Noise & hum's mains); a setting neither reads is not listed, one only an analogue next run reads is under `run`, and the digital run on show is recalculated only for what it reads |
 | `current` | Per measurement, the run on show (`null` before the first) |
 | `overlays` | Per measurement, the runs drawn on its graph |
 | `view` | `{page}`: the page the window shows |
@@ -511,9 +511,9 @@ wired, says nothing of the analyzer's own outputs). `analyzer.demoDevice` (`Loop
 it fills the Project page's fields that are empty (or still hold what the demo device before put there) with its own
 device, model, valves, load and jig resistor, and what's connected follows while no device of one's own is named; it never overwrites
 a device, load, resistor or rating typed in (nor one sent in the same change). The wiring a device needs (the feedback loop's
-and the driver's unbalanced) is set too. `Loudspeaker driver` is a 6.5-inch woofer in free air on the impedance jig (fs 42 Hz,
-Qts about 0.38, Re 5.6 Ω, Vas about 19.7 litres for an Sd of 132 cm²): its jig has the resistor `session.rs` names, and the
-mass `imp.mass` names goes on its cone for the run. So a script can try a device sequence with nothing connected. A rate change clicks the outputs and the inputs' DC settles for
+and the driver's unbalanced) is set too. `Loudspeaker driver` is a 6.5-inch woofer in free air on the impedance jig, for the
+Impedance page (its |Z| peaks at its resonance, 42 Hz, over a voice coil of 5.6 Ω): its jig has the resistor
+`session.rs` names. So a script can try a device sequence with nothing connected. A rate change clicks the outputs and the inputs' DC settles for
 a few seconds.
 
 ### A lost analyzer
@@ -3022,8 +3022,7 @@ today's name. A run saved earlier is shown under the new names; its record is no
   Since 0.15.0 the four pages only the analyzer's generator plays, Frequency response, Output & input impedance,
   Impedance and CMRR (`fr`, `zout`, `imp`, `cmrr`), are drawn from their run's presentation (app/present_analog.py):
   `GET /api/v1/results/{fr|zout|imp|cmrr}` carries `analysis`, `gradedNow`, `drawnAgain` and `present`, a run is shown as
-  measured when put on show (its recording read only by `POST /api/v1/results/{page}/analysis`; an added-mass Impedance
-  run so keeps the free-air run it was paired with, `changes.imp.extras` saying when that pairing has moved), and a run
+  measured when put on show (its recording read only by `POST /api/v1/results/{page}/analysis`), and a run
   whose stored result is empty answers `noResults`, the overlay route `?analysis=measured` alike. Frequency response and
   Impedance are pages of tables (`kind: "tables"`): Frequency response's one table, `marks`, the response at the
   frequencies `fr.marks` names (a row a frequency: against the reference frequency, the gain, the phase, L and R, a note
@@ -3054,8 +3053,7 @@ today's name. A run saved earlier is shown under the new names; its record is no
   Output impedance `z1k`, `df1k`, `dfMin`, `worst`, `zLo`, `zHi` (named for the tones the sweep played first and last,
   26.4 Hz for the series' 25 Hz, the series' own name in the Detail; with no loudspeaker set `change1k` is the fourth card),
   `speaker`, `speakerMax`, `speakerMin`, `seriesR`, `seriesL`, `change1k`, `steps`, and of an input `z1k`, `rp`, `cp`,
-  `zLo`, `zHi`, `change1k`; Impedance `fs`, `f1`, `f2`, `qts`, `qms`, `qes`, `re`, `zmax`, `r0`, `departure`, with an
-  added mass `vas`, `mms`, `cms`, `sd`, and `z1k`, `phase1k`, `r1k`, `x1k`, `zMin`, `zMax`, `z20`, `z20k`; CMRR `worst`,
+  `zLo`, `zHi`, `change1k`; Impedance `z1k`, `phase1k`, `r1k`, `x1k`, `zMin`, `zMax`, `z20`, `z20k`; CMRR `worst`,
   `atMains` (the mains the run was made on, its own Noise & hum setting), `at1k`, `at10k`, `at20k`, `atOther`,
   `counted` (named with the number of tones), `cmDrive`. A CMRR mark inside the sweep that a left-out tone kept from
   being read says so ("not read: a tone beside it was left out"); one a tone lies on is read at that tone. Every tone's
@@ -3066,8 +3064,7 @@ today's name. A run saved earlier is shown under the new names; its record is no
   `reference-missing`, `stopped-early`, `nothing-through`), and each that is not confirmed says what to do where there
   is something to do. `PUT /api/v1/speaker` with a curve also chooses it (`zout.spk` `Imported`). A loudspeaker curve
   imported or cleared, like a setup's response correction, leaves an Output &
-  input impedance run shown as measured so, nothing of its recording read, until recalculated; whether an added-mass
-  Impedance run's pairing has moved is answered without loading any recording. On a converter project these four
+  input impedance run shown as measured so, nothing of its recording read, until recalculated. On a converter project these four
   pages offer no Run, Continuous or Check hookup (each disabled, its hover the page's line), draw no graph and no
   Limits, and a run of one of them asked for there, by the API or a sequence, answers 409 `dac_source_set` with the
   page's own line ("Not read on a DAC project. …"). A saved Frequency response run's graph draws its own reference and
@@ -3941,7 +3938,7 @@ through a jig (`session.dut = "jig"`, its series resistor `session.rs`; unbalanc
 log sweep on OUT L alone, IN L before the resistor and IN R after it, `Z = rs x V(R) / (V(L) - V(R))`, the analyzer's
 input (`imp.rin`, 100 kΩ) taken off. Refused before anything plays without the jig (`400 imp_setup`); with the jig
 named, every other tone is refused (`409 jig_connected`). Results: `rs`, `part`, `inputOhms`, `channels.Z {z20, z1k,
-phase1k, z20k, min {hz, ohm}, max {hz, ohm}, at1k {r, rFigures, x, lH, cF, xBoundOhm, xWhy?}}`, `graph {f, mag, phase, r, x}` and `ts`. Not in `/sequence` jobs.
+phase1k, z20k, min {hz, ohm}, max {hz, ohm}, at1k {r, rFigures, x, lH, cF, xBoundOhm, xWhy?}}`, `graph {f, mag, phase, r, x}`. Not in `/sequence` jobs.
 `z20`, `z1k` and `z20k` are read at their frequency, or at the curve's end where it stops up to 5 % short of it, and are
 `null` further out: a sweep that doesn't reach 1 kHz has `z1k`, `phase1k` and `at1k` `null` (its summary says "1 kHz
 not in it"), never the end's value. `at1k` is the part there as a resistance `r` in series with a reactance `x` (ohms),
@@ -3966,41 +3963,6 @@ sweep reads it)"); `xWhy` is absent otherwise. `lH` and `cF` carry three signifi
 fewer where the fit's 95 % half-width is wider than ten times the last one's step. `r` is rounded to the step it holds (none finer than a tenth of
 its 95 % half-width, from the same local fit of the resistance) and `rFigures` is how many significant figures that
 leaves, four at most (the rows and tiles print that many: a capacitor's R is its noise, `-0.0008` ohm, one figure).
-
-`ts` is a loudspeaker driver's Thiele–Small parameters (`app/ts.py`), read on the curve at its finest (1/96-octave bands,
-whatever `imp.smooth` draws), where it shows a driver's resonance: a |Z| peak, climbed to from where the phase crosses
-zero from positive to negative, at least 1.5 times Re, with that crossing inside the peak's own width (between f1 and f2),
-whose sides fall to √r0 × Re inside the sweep. A curve with more than one such resonance (a loudspeaker in a box, a
-vented box's two peaks, a crossover's) is a system, not a driver in free air: not read, `why` naming the resonances. A
-typed `imp.re` more than 2 % above the curve's lowest |Z| is contradicted by it (a driver's |Z| never falls below its Re:
-the nominal impedance typed, say): not read, `why` naming the lowest |Z|. A resonance no driver could have is not read: one
-that would give a Qes under 0.05 (a transformer's or a choke's winding with its own capacitance, a large inductor with the
-cable's), or, with `imp.re` not typed, one on a curve whose lowest |Z| has a phase more than 30° from 0 (it never comes
-down to a resistance, as a driver's does at Re). It is `null` for a part with no driver's resonance (a resistor, a
-capacitor, a transformer's winding) when nothing about a driver is typed; `{found: false, why}` when something is
-(`imp.re`, `imp.sd` or `imp.mass` above 0), and with nothing typed when a driver's resonance runs off the end of the sweep
-(`why` says to sweep from lower or higher). Found, `{found: true, re, reTyped,
-fs, zmax, r0, f1, f2, qms, qes, qts, how}`: `re` (Ω) the DC resistance, `imp.re` where typed (`reTyped`), else the lowest
-|Z| on the curve; `fs` (Hz) the |Z| peak by a parabola through its three highest points, refined to where the phase
-crosses zero; `zmax` (Ω) |Z| at fs; `r0` = zmax / re; `f1`, `f2` (Hz) where |Z| = √r0 × re below and above fs;
-`qms` = fs √r0 / (f2 − f1), `qes` = qms / (r0 − 1), `qts` = qms qes / (qms + qes); `how {re, fs, zmax, r0, f1f2, qms, qes,
-qts, mms?, cms?, vas?}` says in words how each was found; `departure` = f1 f2 / fs², 1 for a driver with no voice-coil
-inductance. `checks` [{level, text}], also among the run's `checks`, says where the figures depart from what they
-measure: a resonance whose peak (fs / qms wide) spans under 3 of the sweep's frequency steps (sample rate ÷ `imp.len`)
-reads low in qms and zmax, and under 1.5 of them `zmax`, `r0`, `qms`, `qes` and `qts` are `null` (`how` says why), the
-check naming a Length (or 48 kHz) that reads it; `departure` under 0.98 (a large voice-coil inductance) moves qes and qts
-up by a few %; a typed `imp.re` under 0.8 times the lowest |Z| makes them read low. A run made with `imp.mass` (grams on the cone, a run setting:
-it stays with the run) adds `massG` and `pairedWith`: the id of the free-air run it is paired with, the most recent
-Impedance run of the project before it made without a mass (worked out again whenever the run is analysed). Paired,
-`freeFs` (that run's fs, Hz), `mms` (g) = M / ((freeFs / fs)² − 1), `cms` (mm/N) = 1 / ((2π freeFs)² mms), and `vas`
-(litres) = ρ c² Sd² cms with `sdCm2` (`imp.sd`, cm²) and the air at 20 °C, 1013 hPa (ρ 1.204 kg/m³, c 343 m/s), `null`
-until `imp.sd` is typed. Not paired (`pairedWith` null), `unpaired` says why: no free-air run before it, one that shows
-no resonance, one whose readout was refused for another reason (a typed `imp.re` over its lowest |Z|: `unpaired` then
-gives the first sentence of that run's reason), or a mass that moved fs by under 1 %. The summary adds `fs …, Qts … as a driver in free air` (Qts left out where it is `null`; on an added-mass run
-`fs … and Qts … with 10 g, Vas …`, both with the mass on); the readings add a
-`Driver: …` row for each figure, its method beside it. The settings, each 0 until typed: `imp.re` (Ω, the DC resistance
-as measured) and `imp.sd` (cm², the cone's effective area) are analysis settings, so the run on show is read again with
-them; `imp.mass` (g) is a run setting.
 
 ### Crosstalk sweep (`xtalk`)
 
@@ -5096,16 +5058,12 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   program doesn't analyse is 409 `no_such_measurement`. It returns `{runId, measurement, title,
   created, settings (those used), changed [{setting, from, to}], results, verdict, versions {record, program, same},
   assumed [{setting, value, words}], exact, sameAsKept, compared, differences, differenceCount, keptAs, kept?,
-  pairedWith?, resampler?}`. With its own settings and the same version, `sameAsKept` is true and the stored numbers are equal,
+  resampler?}`. With its own settings and the same version, `sameAsKept` is true and the stored numbers are equal,
   digit for digit; `differences` lists where they are not (the first 20 paths) and `differenceCount` how many. Across
   versions the figures may differ because the analysis changed: `versions` names the record's and the program's. An
   older record lacking a setting newer code reads is analysed with its default, listed in `assumed`; so is a value the
   recording's notes lack (`meta.reach`, `meta.system`...), which the analysis then takes as its default. Exact is the kept
-  record (the run's `.json` with its `.npz`), not a WAV export, which is 32-bit float and rounds (`exact` says so). An
-  Impedance run with an added mass pairs again with the free-air run its record names (`results.ts.pairedWith` and
-  `freeFs`, or `freeAir` in a run kept from a re-analysis), whatever the project holds now (`pairedWith`); only a
-  record that names none is paired by the rule (the latest Impedance run before it with no mass), said in `assumed`,
-  in the project the run was read from, even where another project has been opened meanwhile.
+  record (the run's `.json` with its `.npz`), not a WAV export, which is 32-bit float and rounds (`exact` says so).
   A DAC run is analysed with the system it was played on as its capture keeps it, and says which `resampler` read it
   (`compiled` or `NumPy reference`); its record keeps which made its figures (`resampler`), and when this machine has
   the other one, the two agreeing to rounding and not bit for bit, `assumed` says so and the figures are compared to

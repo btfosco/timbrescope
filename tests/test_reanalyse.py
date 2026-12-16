@@ -2,7 +2,7 @@
 simulated analyzer, run, kept, the project closed and opened again, analysed again from its recording with its own
 settings, gives the stored figures exactly (the JSON trees compared, not the printed words); a changed analysis setting
 gives what the app's own analysis with that setting gives from the same capture; a capture setting is refused; nothing
-opens an analyzer; an added-mass Impedance run pairs again with its free-air run.
+opens an analyzer.
 
 Everything runs in demo mode in the test's own temporary folders: a Controller over the simulated analyzer (unpaced)
 with a Store and a config folder there.
@@ -77,8 +77,8 @@ def live_keep(c, m):
 def kept(tmp_path_factory):
     """A project holding a run of every analogue measurement; runs carrying what rides beside the settings (a Frequency
     response run with its calibration applied, a Noise run weighted with the user curve) and a Level & distortion run
-    kept from live; then an Impedance run of the demo's loudspeaker driver in free air and one with 10 g on its cone;
-    the project closed and the controller gone. {path, runs {m: id}, extras {what: id}, free, mass, tmp}."""
+    kept from live; then an Impedance run of the demo's loudspeaker on the jig; the project closed and the controller
+    gone. {path, runs {m: id}, extras {what: id}, speaker, tmp}."""
     tmp = tmp_path_factory.mktemp("reanalyse")
     mp = pytest.MonkeyPatch()
     from app import pop as POP                         # the inputs' settling before Switching transients listens: short here
@@ -111,18 +111,16 @@ def kept(tmp_path_factory):
         confirm(c)
         extras["noiseUserCurve"] = through(c, "noise")
         extras["thdLive"] = live_keep(c, "thd")
-        c.patch_settings({"analyzer": {"demoDevice": "Loudspeaker driver"}, "imp": {"mass": 0.0},
+        c.patch_settings({"analyzer": {"demoDevice": "Loudspeaker driver"},
                           "session": {"dut": "jig", "rs": 100}, "path": {"mode": "Unbalanced"}})
         confirm(c)
-        free = through(c, "imp")
-        c.patch_settings({"imp": {"mass": 10.0, "sd": 214.0}})
-        mass = through(c, "imp")
+        speaker = through(c, "imp")
         path = c.session.path
         c.close_project()
     finally:
         c.shutdown()
         mp.undo()
-    return {"path": path, "runs": runs, "extras": extras, "free": free, "mass": mass, "tmp": tmp}
+    return {"path": path, "runs": runs, "extras": extras, "speaker": speaker, "tmp": tmp}
 
 
 @pytest.fixture
@@ -167,9 +165,9 @@ def opens(monkeypatch):
 def test_every_analogue_measurement_kept_and_analysed_again_gives_its_stored_figures_exactly(kept, opens, opened):
     c = opened
     assert set(kept["runs"]) == set(ANALOGUE) and len(ANALOGUE) == 16
-    for m, rid in list(kept["runs"].items()) + [("imp", kept["free"]), ("imp", kept["mass"])]:
+    for m, rid in list(kept["runs"].items()) + [("imp", kept["speaker"])]:
         rec = c.session.run_record(rid)
-        res = RA.analyse_again(c.session, rid, paired=c._paired, lock=c.lock)
+        res = RA.analyse_again(c.session, rid, lock=c.lock)
         assert res["measurement"] == m and res["runId"] == rid and res["changed"] == [] and res["assumed"] == []
         # every stored number equal: the trees as kept, not their print
         assert stored(res["results"]) == stored(rec["results"]), m
@@ -208,66 +206,6 @@ def test_the_runs_carrying_a_correction_a_user_curve_or_kept_from_live_are_exact
     assert opens == {"made": 0, "opened": 0, "usb": 0}
 
 
-def test_an_added_mass_impedance_run_pairs_again_with_the_free_air_run_its_record_names(kept):
-    """The pairing is a value taken from the project at the time: read from the record (results.ts names the free-air
-    run and its fs), so the same in a project read here, with the project's runs changed since, and read on its own."""
-    sess = SR.read_project(kept["path"])
-    rec = sess.run_record(kept["mass"])
-    ts = rec["results"]["ts"]
-    assert ts["pairedWith"] == kept["free"] and ts["mms"] is not None          # it was paired when made
-    res = RA.analyse_again(sess, kept["mass"])
-    assert res["pairedWith"]["id"] == kept["free"] and res["sameAsKept"] is True and res["assumed"] == []
-    assert stored(res["results"]) == stored(rec["results"])
-    # read on its own, with no project to look in: the record says what it was paired with
-    alone = RA.analyse_file(sess.path / "runs" / f"{kept['mass']}.npz")
-    assert alone["pairedWith"]["id"] == kept["free"] and alone["sameAsKept"] is True and alone["assumed"] == []
-
-
-def _later_free_air(sess, free, fs):
-    """A free-air Impedance run kept after the others, its driver's fs `fs` (planted in a copy of `free`)."""
-    rec = sess.run_record(free)
-    res = copy.deepcopy(rec["results"])
-    res["ts"]["fs"] = fs
-    return sess.add_run("imp", rec["settings"], sess.raw(free), res, rec["verdict"])["id"]
-
-
-def test_a_kept_copy_of_an_added_mass_run_stays_exact_after_a_later_free_air_run(kept, tmp_path):
-    folder = tmp_path / "Copy.qa403"
-    shutil.copytree(kept["path"], folder)
-    sess = SR.read_project(folder)
-    later = _later_free_air(sess, kept["free"], 55.0)     # a free-air run made after the mass run, before the copy
-    first = RA.analyse_again(sess, kept["mass"], keep=True)
-    assert first["sameAsKept"] is True                 # the original pairs as its record says, not with the later one
-    copy_id = first["keptAs"]
-    assert sess.run_record(copy_id)["freeAir"]["id"] == kept["free"]          # the pairing kept with it
-    again = RA.analyse_again(sess, copy_id)
-    assert again["pairedWith"]["id"] == kept["free"] and again["sameAsKept"] is True, again["differences"]
-    # the project's rule alone would pair it with the later run, which gives other figures
-    rule = RA.project_paired(sess)("imp", RA.own_settings(sess.run_record(copy_id))[0], copy_id)
-    assert rule["_tsFree"]["id"] == later
-
-
-def test_an_added_mass_run_stays_exact_with_its_free_air_run_in_the_trash(kept, tmp_path):
-    folder = tmp_path / "Copy.qa403"
-    shutil.copytree(kept["path"], folder)
-    sess = SR.read_project(folder)
-    sess.delete_run(kept["free"])                      # the partner moved to the trash: the rule finds none before it
-    res = RA.analyse_again(sess, kept["mass"])
-    assert res["pairedWith"]["id"] == kept["free"] and res["sameAsKept"] is True, res["differences"]
-
-
-def test_an_added_mass_run_whose_record_names_no_pairing_is_paired_by_the_rule_and_says_so(kept, tmp_path):
-    sess = SR.read_project(kept["path"])
-    raw, rec = SR.read_kept(sess.path / "runs" / f"{kept['mass']}.npz")
-    old = copy.deepcopy(rec)
-    old["results"]["ts"]["pairedWith"] = None          # as an unpaired run's record has it
-    res = RA.analyse_capture(raw, old, paired=RA.project_paired(sess), rid=kept["mass"])
-    said = {a["setting"]: a for a in res["assumed"]}
-    assert said["pairedWith"]["value"] == kept["free"] and "found it again" in said["pairedWith"]["words"]
-    alone = RA.analyse_capture(raw, old, rid=kept["mass"])
-    assert "no project to look in" in {a["setting"]: a for a in alone["assumed"]}["pairedWith"]["words"]
-
-
 def test_a_recording_without_a_value_newer_code_reads_is_analysed_and_says_what_was_assumed(kept):
     """A recording kept before its notes (meta) carried 'reach' (what each block reached) or, for Noise, how its blocks
     were read together: analysed with the default, each named in `assumed` with words."""
@@ -298,7 +236,7 @@ def test_a_changed_analysis_setting_gives_what_the_app_gives_from_the_same_captu
     rid = kept["runs"]["thd"]
     rec = c.session.run_record(rid)
     other = next(w for w in ST.SCHEMA["thd"]["win"].choices if w != rec["settings"]["thd"]["win"])
-    res = RA.analyse_again(c.session, rid, changes={"thd": {"win": other, "hTo": 7}}, paired=c._paired, lock=c.lock)
+    res = RA.analyse_again(c.session, rid, changes={"thd": {"win": other, "hTo": 7}}, lock=c.lock)
     assert res["changed"] == [{"setting": "thd.win", "from": rec["settings"]["thd"]["win"], "to": other},
                               {"setting": "thd.hTo", "from": rec["settings"]["thd"]["hTo"], "to": 7.0}]
     assert res["settings"]["thd"]["win"] == other and res["sameAsKept"] is None
@@ -549,13 +487,13 @@ def test_kept_captures_from_the_bench_analyse_again_to_their_kept_figures():
         pytest.skip(f"{where} holds no kept capture (an rNNNN.npz with its rNNNN.json beside it)")
 
 
-def test_the_bench_captures_check_passes_a_correct_project_with_an_added_mass_run(kept, tmp_path):
-    """The check above, run on this file's own project (an added-mass Impedance run in it) and on captures standing
-    alone: nothing wrong, so it passes."""
+def test_the_bench_captures_check_passes_a_correct_project_with_an_impedance_run(kept, tmp_path):
+    """The check above, run on this file's own project (an Impedance run in it) and on captures standing alone: nothing
+    wrong, so it passes."""
     shutil.copytree(kept["path"], tmp_path / "bench" / "Kept runs.qa403")
     lone = tmp_path / "bench" / "loose"
     lone.mkdir()
-    for rid in (kept["mass"], kept["runs"]["thd"]):
+    for rid in (kept["speaker"], kept["runs"]["thd"]):
         for ext in ("npz", "json"):
             shutil.copyfile(kept["path"] / "runs" / f"{rid}.{ext}", lone / f"{rid}.{ext}")
     assert bench_check(tmp_path / "bench") == len(list((kept["path"] / "runs").glob("*.npz"))) + 2

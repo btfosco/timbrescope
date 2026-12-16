@@ -145,7 +145,7 @@ def again(kept, tmp_path_factory):
         out = {}
         for m, rid in kept["runs"].items():
             DA.clear_cache()                           # from the capture, not from the analysis kept in this process
-            out[m] = (c.session.run_record(rid), RA.analyse_again(c.session, rid, paired=c._paired, lock=c.lock))
+            out[m] = (c.session.run_record(rid), RA.analyse_again(c.session, rid, lock=c.lock))
         n["qa"] = c.qa
     finally:
         c.shutdown()

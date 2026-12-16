@@ -508,12 +508,6 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "smooth": E("analysis", "24", "Smoothing", ("None", "48", "24", "12", "6", "3"), "smooth"),
         "rin": E("analysis", 100000, "Analyzer input impedance", (100000, 200000), "zout_rin", "Ω"),
         "cin": N("analysis", 0.0, "Shunt capacitance", 0.0, 100000.0, "pF", "zout_rin"),
-        # a loudspeaker driver's parameters (app/ts.py), each 0 until typed: the DC resistance as measured (0: the lowest
-        # |Z| on the curve), the cone's effective area, and a mass put on the cone for this run (the added-mass method's
-        # second run; it is the run's own, so it stays with the run whatever is typed later)
-        "re": N("analysis", 0.0, "DC resistance (Re)", 0.0, 100000.0, "Ω", "ts"),
-        "sd": N("analysis", 0.0, "Effective cone area (Sd)", 0.0, 100000.0, "cm²", "ts"),
-        "mass": N("run", 0.0, "Added mass", 0.0, 10000.0, "g", "ts"),
         "view": E("view", "Impedance", "Graph", ("Impedance", "Phase", "R and X"), "imp_view"),
     },
     "xtalk": {
@@ -986,6 +980,8 @@ RETIRED_KEYS: Dict[Tuple[str, str], str] = {
     ("fr", "burstPeriods"): "0.32.0",                                                           # Burst decay's
     # 0.33.0: the Impulse gate of Frequency response, the owner's decision of 15 December 2026 (not a tool for acoustics)
     ("fr", "gate"): "0.33.0", ("fr", "gateMs"): "0.33.0",
+    # 0.33.0: a loudspeaker driver's parameters (Thiele-Small) on the Impedance page, typed in these three, the same decision
+    ("imp", "re"): "0.33.0", ("imp", "sd"): "0.33.0", ("imp", "mass"): "0.33.0",
 }
 
 

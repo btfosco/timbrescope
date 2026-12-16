@@ -266,6 +266,11 @@ def test_the_headphone_default_is_1_mw_into_the_load_named_on_the_project_page()
 # preset, setup or sequence that holds one reads without it: settings.RETIRED_KEYS), and the test holds that it does.
 GONE = {("fr", k): "taken out in 0.32.0 with the Waterfall (CSD) and Burst decay views of Frequency response, the owner's "
                    "decision of 15 December 2026 (not a tool for acoustics)" for k in ("csdSpan", "csdWin", "csdSlices", "burstPeriods")}
+GONE.update({("fr", k): "taken out in 0.33.0 with the Impulse gate of Frequency response, the owner's decision of 15 December "
+                        "2026 (\"We're focused on electronics measurements. Not acoustics.\")" for k in ("gate", "gateMs")})
+GONE.update({("imp", k): "taken out in 0.33.0 with a loudspeaker driver's parameters (Thiele-Small) on the Impedance page, the "
+                         "owner's decision of 15 December 2026 (\"We're focused on electronics measurements. Not acoustics.\")"
+             for k in ("re", "sd", "mass")})
 
 
 def test_what_is_gone_on_purpose_is_retired_by_the_program():

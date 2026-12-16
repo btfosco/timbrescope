@@ -478,7 +478,7 @@
     if (page === 'fr') parts.push((res.method === 'Stepped' ? 'stepped' : res.method === 'Noise' ? (res.noise || '').toLowerCase() + ' noise' : 'log sweep') + ' at ' + lvText(res.level));
     if (page === 'tvf') parts.push(res.outside ? res.steps.length + ' tones heard from an outside source' : res.steps.length + ' tones at ' + lvText(res.level));
     if (page === 'tvl') parts.push(res.steps.length + ' levels at ' + QA.hzShort(res.freq) + (rd ? ', set at the output' : ''));
-    if (page === 'imp') parts.push((res.part || 'the part') + ' through ' + res.rs + ' Ω at ' + m(res.level, 1) + ' dBV' + (res.ts && res.ts.massG ? ', with ' + res.ts.massG + ' g on the cone' : ''));
+    if (page === 'imp') parts.push((res.part || 'the part') + ' through ' + res.rs + ' Ω at ' + m(res.level, 1) + ' dBV');
     if (page === 'gen') parts.push('played ' + res.signal.text + ' at ' + m(res.signal.dbv, 1) + ' dBV for ' + QA.clock(res.signal.playedS));
     if (page === 'pop') parts.push('listened for ' + m(res.duration, 1) + ' s');
     if (page === 'wf') parts.push((res.plays ? 'its own ' : 'listened to ') + m(res.carrier, 0) + ' Hz');

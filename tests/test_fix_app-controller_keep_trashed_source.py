@@ -17,7 +17,7 @@ def _session(tmp_path):
     return s
 
 
-def _analysed(raw, record, changes=None, paired=None, rid=None):
+def _analysed(raw, record, changes=None, rid=None):
     return {"settings": ST.defaults(), "results": {"summary": "again"}, "verdict": None, "changed": [],
             "assumed": [], "same": True}
 

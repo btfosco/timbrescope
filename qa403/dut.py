@@ -232,9 +232,8 @@ DEMO_DEVICES = {
                       "session": {"dut": "device", "device": "Simulated feedback loop", "model": "injection", "tubes": "", "load": 0.0},
                       "path": {"mode": "Unbalanced"},
                       "fake": {"loop": True}},
-    "Loudspeaker driver": {"about": "A 6.5-inch woofer in free air on the impedance jig, through 100 ohms: a resonance at "
-                                    "42 Hz, Qts about 0.38, for the Impedance page's driver readout. An added mass typed "
-                                    "there goes on its cone.",
+    "Loudspeaker driver": {"about": "A 6.5-inch woofer in free air on the impedance jig, through 100 ohms, for the "
+                                    "Impedance page: its |Z| peaks at its resonance, 42 Hz.",
                            "session": {"dut": "jig", "device": "Simulated loudspeaker driver", "model": "6.5-inch woofer",
                                        "tubes": "", "load": 0.0, "rs": 100.0},
                            "path": {"mode": "Unbalanced"},

@@ -189,7 +189,7 @@ engineer reads correctly.
 | Spectrum floor as a density | Noise spectral density | close to the industry's wording: APx "Noise Density Spectrum"; UPV "Noise Density" |
 | Other peaks | Spurs | plain engineering wording |
 | Closest to −1 | Modulus margin | plain engineering wording |
-| A driver's parameters | Thiele–Small parameters | confirmed: APx "Thiele-Small Parameters" (APX ch. 59) |
+| A driver's parameters | Thiele–Small parameters (taken out in 0.33.0) | confirmed: APx "Thiele-Small Parameters" (APX ch. 59) |
 | Peaks between samples | Intersample peaks (ISP) | plain engineering wording |
 | largest sample | Sample peak | plain engineering wording |
 | Where harmonics fold / Harmonics that may fold | Aliased harmonics | plain engineering wording |
@@ -413,8 +413,8 @@ A few names need the program to work a little differently, and it does:
 | Name | Project name | `session.name` |
 | Serial | Serial number | `session.serial` |
 | Valves or op-amps fitted | Valve or op-amp types | `session.tubes` |
-| DC resistance, measured | DC resistance (Re) | `imp.re` |
-| Cone area, Sd | Effective cone area (Sd) | `imp.sd` |
+| DC resistance, measured | DC resistance (Re) (taken out in 0.33.0) | `imp.re` |
+| Cone area, Sd | Effective cone area (Sd) (taken out in 0.33.0) | `imp.sd` |
 | Damping factor from | Damping factor method | `zout.dfForm` |
 | The impedance of | Impedance measured | `zout.side` |
 | Response into a loudspeaker | Loudspeaker load model | `zout.spk` |

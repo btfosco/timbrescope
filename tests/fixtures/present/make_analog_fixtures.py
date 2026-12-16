@@ -10,12 +10,12 @@ The runs, on the demo's simulated devices: a push-pull amplifier into 8 ohms (Fr
 0.1 dB on, one channel; output impedance 8 then 4 ohms, one channel, into a simulated loudspeaker; CMRR from a balanced
 source and by IEC's 10-ohm imbalance, one channel), a line stage (output impedance with no load named first, then 600
 ohms; its input's impedance through 10 kohms), a loopback (CMRR at -10, -50 and -70 dBV: the lower two near the floor),
-the feedback loop (loop gain, the right input as the reference) and the loudspeaker driver on the jig (free air, then
-10 g on the cone with Sd typed). And for each page a record of the clean run with an empty result ({}), as a record can
+the feedback loop (loop gain, the right input as the reference) and the loudspeaker driver on the jig. And for each page a record of the clean run with an empty result ({}), as a record can
 be kept (<page>_empty).
 
 The fixtures beside this file were made by version 0.14.0, from its tag, before 0.15.0 drew these pages from their
-run's presentation."""
+run's presentation. analog/imp.json.gz and analog/imp_mass.json.gz (the second with 10 g on the cone and Sd typed) hold
+a loudspeaker driver's parameters as that version kept them: since 0.33.0 they are kept runs that read without them."""
 import gzip
 import json
 import sys
@@ -140,9 +140,6 @@ def analogue(out: Path, name: str) -> dict:
         D = "Woofer"
         device(c, "Loudspeaker driver", D)
         run(c, "imp", made, "imp", D)
-        c.patch_settings({"imp": {"mass": 10.0, "sd": 132.0}})
-        run(c, "imp", made, "imp_mass", D)
-        c.patch_settings({"imp": {"mass": 0.0, "sd": 0.0}})
         return made
     finally:
         c.shutdown()

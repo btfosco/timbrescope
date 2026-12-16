@@ -212,41 +212,6 @@ def pair(rows: list, label: str, v, dp, unit: str) -> None:
     rows.append([label, _fmt(v, dp, unit), ""])
 
 
-def _driver_rows(rows: list, ts: dict) -> None:
-    """A loudspeaker driver's parameters (an Impedance result's `ts`, app/ts.py): each figure with how it was found."""
-    if not ts.get("found"):
-        why = str(ts.get("why") or "")
-        # "not read", not "no resonance": a run is also refused where it has one (a typed Re the curve contradicts, a
-        # box's or a system's several). The reason keeps a capital that starts an abbreviation ("DC resistance").
-        lead = why[:1] if why[1:2].isupper() else why[:1].lower()
-        rows.append(["Driver", "not read" + (": " + lead + why[1:] if why else ""), ""])
-        return
-    how = ts.get("how") or {}
-    # each figure in its row's one unit (hertz, ohms) whatever its size, the unit of the raw value kept behind it (_cell):
-    # runs side by side difference the raw values in the printed unit (a cell of 1.2 kHz over 1203.8 Hz read "+50.32
-    # kHz" for +50 Hz); the window's tiles keep kHz
-
-    def one(label, v, text, words):
-        _keep(rows, label, "L", v)
-        rows.append([label, text + (", " + words if words else ""), ""])
-    one("Driver: Re", ts["re"], _sig3(ts["re"], "Ω"), how.get("re"))
-    one("Driver: fs", ts["fs"], _cell(ts["fs"], "sig", "Hz"), how.get("fs"))
-    one("Driver: Zmax", ts["zmax"], _sig3(ts["zmax"], "Ω"), how.get("zmax"))
-    one("Driver: r0", ts["r0"], W.sig(ts["r0"]) if ts["r0"] is not None else "—", how.get("r0"))
-    one("Driver: f1", ts["f1"], _cell(ts["f1"], "sig", "Hz"), (how.get("f1f2") or "").replace("either side of", "below"))
-    one("Driver: f2", ts["f2"], _cell(ts["f2"], "sig", "Hz"), (how.get("f1f2") or "").replace("either side of", "above"))
-    for k in ("qms", "qes", "qts"):
-        one("Driver: Q" + k[1:], ts[k], W.sig(ts[k]) if ts[k] is not None else "—", how.get(k))
-    if ts.get("massG"):
-        if not ts.get("pairedWith"):
-            why = str(ts.get("unpaired") or "")
-            rows.append(["Driver: Mms, Cms and Vas", "not paired" + (": " + why[:1].lower() + why[1:] if why else ""), ""])
-            return
-        one("Driver: Mms", ts["mms"], W.sig(ts["mms"]) + " g", how.get("mms"))
-        one("Driver: Cms", ts["cms"], W.sig(ts["cms"]) + " mm/N", how.get("cms"))
-        one("Driver: Vas", ts.get("vas"), W.sig(ts["vas"]) + " litres" if ts.get("vas") is not None else "—", how.get("vas"))
-
-
 DBU = 2.2185                           # 0 dBu is 0.775 V: +2.2185 dB on dBV
 
 
@@ -715,8 +680,6 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
         one("Highest |Z|", _sig((Z.get("max") or {}).get("ohm"), "Ω") + " at " + _hz((Z.get("max") or {}).get("hz")))
         one("|Z| at 20 Hz", _sig(Z.get("z20"), "Ω")); one("|Z| at 20 kHz", _sig(Z.get("z20k"), "Ω"))
         one("Series resistor", _fmt(r.get("rs"), 1, "Ω"))
-        if r.get("ts"):
-            _driver_rows(rows, r["ts"])
     elif m == "pop":
         def pk(c, key, unit="V", dp=4, scale=1.0):
             x = (ch.get(c) or {})

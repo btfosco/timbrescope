@@ -34,7 +34,11 @@ sweep's rows of the DAC's answers in its section The record, the record's row "D
 input word length") and a format not asked said "Not asked" (was "— (not given)"); the `table` values as in 0.28.0. A new converter sweep
 stores one sentence by today's names in its plan notes: "… the page's Start frequency and Stop frequency (… to …) do
 not narrow it.", and a sequence's step this computer's player could not play keeps its refusal by today's names,
-"Choose Manual under Playback mode …"; no kept run holds either.)"""
+"Choose Manual under Playback mode …"; no kept run holds either.)
+(Changed on purpose in 0.33.0, by the owner's decision of 15 December 2026 that this is not a tool for acoustics: a
+loudspeaker driver's parameters were taken out of the Impedance page, so the two kept Impedance runs that hold them,
+analog/imp.json.gz and analog/imp_mass.json.gz, write their CSV without the "Driver: ..." rows of the readings: two CSV
+hashes move, no flag and no number of any block that holds numbers.)"""
 from __future__ import annotations
 
 import json
@@ -114,6 +118,8 @@ def test_each_number_of_the_csv_stands_where_main_s_did(tmp_path):
         b = now.get(n) or {}
         for k, va in a.items():
             if "|".join(k.split("|")[:2]) in {x[1] for x in RENAMED if x[0] == n}:
+                continue
+            if k.split("|")[1].startswith("Driver: "):     # (0.33.0: a loudspeaker driver's rows taken out, the owner's decision)
                 continue
             if k not in b:
                 # (a row the page now names otherwise: main's number has its place all the same, the same value in the

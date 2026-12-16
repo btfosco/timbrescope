@@ -9689,56 +9689,6 @@
    "value": 200000
   },
   {
-   "name": "DC resistance (Re)",
-   "kind": "setting",
-   "hint": "The driver's voice-coil DC resistance, as measured.",
-   "basis": "the owner, 13 December 2026",
-   "was": [
-    "DC resistance, measured"
-   ],
-   "status": "decided",
-   "built": true,
-   "keys": [
-    "imp.re"
-   ],
-   "ids": [
-    "n-071"
-   ]
-  },
-  {
-   "name": "Effective cone area (Sd)",
-   "kind": "setting",
-   "hint": "The driver's effective cone area, for the Thiele–Small parameters.",
-   "basis": "the owner, 13 December 2026",
-   "was": [
-    "Cone area, Sd"
-   ],
-   "status": "decided",
-   "built": true,
-   "keys": [
-    "imp.sd"
-   ],
-   "ids": [
-    "n-071"
-   ]
-  },
-  {
-   "name": "Added mass",
-   "kind": "setting",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "app/settings.py imp.mass",
-    "app/ui/js/panels.js:1007 imp.mass"
-   ],
-   "keys": [
-    "imp.mass"
-   ]
-  },
-  {
    "name": "Impedance",
    "kind": "choice",
    "status": "not yet decided",
@@ -14356,18 +14306,6 @@
    ]
   },
   {
-   "name": "Driver",
-   "kind": "panel",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "app/ui/js/panels.js:1007 panel"
-   ]
-  },
-  {
    "name": "Generator outputs",
    "kind": "panel",
    "hint": "",
@@ -17016,23 +16954,6 @@
    }
   },
   {
-   "name": "Thiele–Small parameters",
-   "kind": "result",
-   "hint": "A driver's resonance, Q and the figures read with them.",
-   "basis": "confirmed: APx \"Thiele-Small Parameters\" (APX ch. 59)",
-   "was": [
-    "A driver's parameters"
-   ],
-   "status": "decided",
-   "built": true,
-   "ids": [
-    "r131"
-   ],
-   "codes": [
-    "imp card (i): card_ts"
-   ]
-  },
-  {
    "name": "Intersample peaks (ISP)",
    "kind": "result",
    "hint": "Peaks of the reconstructed signal above the sampled values.",
@@ -19620,18 +19541,6 @@
    ]
   },
   {
-   "name": "f1 × f2 ÷ fs²",
-   "kind": "result",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "the presentation of imp, result departure"
-   ]
-  },
-  {
    "name": "Autocorrelation",
    "kind": "view",
    "status": "not yet decided",
@@ -20369,18 +20278,6 @@
    ]
   },
   {
-   "name": "Compliance, Cms",
-   "kind": "result",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "the presentation of imp, result cms"
-   ]
-  },
-  {
    "name": "Compression at full scale",
    "kind": "result",
    "status": "not yet decided",
@@ -20405,18 +20302,6 @@
    ]
   },
   {
-   "name": "Cone area, Sd",
-   "kind": "result",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "the presentation of imp, result sd"
-   ]
-  },
-  {
    "name": "DC at the analyzer's inputs",
    "kind": "result",
    "status": "not yet decided",
@@ -20426,18 +20311,6 @@
    "was": [],
    "where": [
     "the presentation of noise, result offset"
-   ]
-  },
-  {
-   "name": "DC resistance, Re",
-   "kind": "result",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "the presentation of imp, result re"
    ]
   },
   {
@@ -20570,30 +20443,6 @@
    "was": [],
    "where": [
     "the presentation of wf, result w:driftRms"
-   ]
-  },
-  {
-   "name": "Electrical Q, Qes",
-   "kind": "result",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "the presentation of imp, result qes"
-   ]
-  },
-  {
-   "name": "Equivalent volume, Vas",
-   "kind": "result",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "the presentation of imp, result vas"
    ]
   },
   {
@@ -21213,18 +21062,6 @@
    ]
   },
   {
-   "name": "Mechanical Q, Qms",
-   "kind": "result",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "the presentation of imp, result qms"
-   ]
-  },
-  {
    "name": "Modulation distortion, 41 Hz and 7.993 kHz",
    "kind": "result",
    "status": "not yet decided",
@@ -21246,18 +21083,6 @@
    "was": [],
    "where": [
     "the presentation of imd, result modDistAnalyzer"
-   ]
-  },
-  {
-   "name": "Moving mass, Mms",
-   "kind": "result",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "the presentation of imp, result mms"
    ]
   },
   {
@@ -21691,18 +21516,6 @@
    ]
   },
   {
-   "name": "Resonance, fs",
-   "kind": "result",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "the presentation of imp, result fs"
-   ]
-  },
-  {
    "name": "Response across the tones, highest",
    "kind": "result",
    "status": "not yet decided",
@@ -22119,18 +21932,6 @@
    ]
   },
   {
-   "name": "Total Q, Qts",
-   "kind": "result",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "the presentation of imp, result qts"
-   ]
-  },
-  {
    "name": "True peak, between the samples",
    "kind": "result",
    "status": "not yet decided",
@@ -22276,42 +22077,6 @@
    ]
   },
   {
-   "name": "Zmax over Re, r0",
-   "kind": "result",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "the presentation of imp, result r0"
-   ]
-  },
-  {
-   "name": "f1, below fs",
-   "kind": "result",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "the presentation of imp, result f1"
-   ]
-  },
-  {
-   "name": "f2, above fs",
-   "kind": "result",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "the presentation of imp, result f2"
-   ]
-  },
-  {
    "name": "|Z| at 1 kHz",
    "kind": "result",
    "status": "not yet decided",
@@ -22323,18 +22088,6 @@
     "the presentation of imp, result z1k",
     "the presentation of imp, result z20",
     "the presentation of imp, result z20k"
-   ]
-  },
-  {
-   "name": "|Z| at resonance, Zmax",
-   "kind": "result",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "the presentation of imp, result zmax"
    ]
   },
   {
@@ -23500,7 +23253,6 @@
   "app/engine.py|Signal to noise": 1,
   "app/imd.py|Mains": 2,
   "app/server.py|The analyzer": 1,
-  "app/ts.py|Length": 1,
   "app/ui/js/pages.js|The analyzer": 3,
   "dac/meas/aes17more.py|Capture rate": 1,
   "dac/meas/spectra.py|Capture rate": 1,
@@ -23646,6 +23398,22 @@
   {
    "text": "Gate length",
    "reason": "a setting taken out of the program in 0.33.0 with the Impulse gate"
+  },
+  {
+   "text": "Thiele–Small",
+   "reason": "a loudspeaker driver's parameters on the Impedance page, taken out of the program in 0.33.0 (the owner, 15 December 2026: not a tool for acoustics), with the settings they were typed in"
+  },
+  {
+   "text": "Added mass",
+   "reason": "a loudspeaker driver's parameters on the Impedance page, taken out of the program in 0.33.0 (the owner, 15 December 2026: not a tool for acoustics), with the settings they were typed in"
+  },
+  {
+   "text": "Effective cone area (Sd)",
+   "reason": "a loudspeaker driver's parameters on the Impedance page, taken out of the program in 0.33.0 (the owner, 15 December 2026: not a tool for acoustics), with the settings they were typed in"
+  },
+  {
+   "text": "DC resistance (Re)",
+   "reason": "a loudspeaker driver's parameters on the Impedance page, taken out of the program in 0.33.0 (the owner, 15 December 2026: not a tool for acoustics), with the settings they were typed in"
   }
  ],
  "qualifiers": [

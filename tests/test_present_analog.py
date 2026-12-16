@@ -396,35 +396,21 @@ def test_a_run_with_no_load_first_says_so():
     assert detail(fig(p, "z1k"))["From"] == "no load then 600 Ω"
 
 
-def test_impedance_gives_the_driver_s_parameters_and_the_part_s_readings():
+def test_impedance_gives_the_part_s_readings_and_a_kept_driver_s_parameters_are_not_read():
+    """The fixtures were kept by a version that read a loudspeaker driver's parameters (Thiele-Small, taken out in
+    0.33.0): their records hold them, and the page reads the part's figures alone, the |Z| at 1 kHz first."""
+    for name in ("imp", "imp_mass"):
+        r = rec(name)
+        assert r["results"]["ts"]["found"] is True
+        p = pres(r)
+        assert [f["id"] for f in p["figures"] if f["card"]] == ["z1k", "r1k", "x1k", "zMin"], name
+        assert not {"fs", "f1", "f2", "qms", "qes", "qts", "re", "r0", "zmax", "sd", "vas", "mms", "cms", "departure"} & {f["id"] for f in p["figures"]}
     p = pres(rec("imp"))
-    assert [f["id"] for f in p["figures"] if f["card"]] == ["fs", "qts", "re", "zmax"]          # (free air: its |Z| at resonance)
-    assert rows(fig(p, "fs")) == ["Part 42 Hz"] and rows(fig(p, "f1")) == ["Part 28.6 Hz"] and rows(fig(p, "f2")) == ["Part 61.5 Hz"]
-    assert rows(fig(p, "re")) == ["Part 5.63 Ω the lowest |Z|"] and rows(fig(p, "r0")) == ["Part 10.9"]
-    assert rows(fig(p, "qts")) == ["Part 0.386"] and rows(fig(p, "qms")) == ["Part 4.22"] and rows(fig(p, "qes")) == ["Part 0.425"]
     assert p["columns"] == [["Part", "The part"]] and rows(fig(p, "phase1k")) == ["Part +22.0°"]
     assert rows(fig(p, "zMin"))[0].startswith("Part 5.6") and rows(fig(p, "x1k")) == ["Part 361 µH"]
-    m = pres(rec("imp_mass"))
-    assert [f["id"] for f in m["figures"] if f["card"]] == ["fs", "qts", "re", "vas"]
-    vas = fig(m, "vas")
-    assert rows(vas) == ["Part 19.7 litres"] and rows(fig(m, "sd")) == ["Part 132 cm² as typed"] and detail(vas)["Paired with"] == "r0001, free air: fs 42 Hz"
-    assert fig(m, "sd")["per"]["Part"]["standing"] is None                   # (a typed value is never "measured")
-    assert detail(fig(m, "fs"))["On the cone"] == "10 g: the added-mass run"
-    assert detail(fig(m, "qts"))["On the cone"] == "10 g; the free-air run gives the driver's own"
-    assert rows(fig(m, "cms")) == ["Part 0.798 mm/N"] and not re.search(r"\d[eE][+-]?\d", json.dumps(m["figures"]))
-
-
-def test_a_driver_with_no_resonance_says_why_and_a_part_with_none_shows_no_driver():
     r = rec("imp")
-    r["results"]["ts"] = {"found": False, "why": "No |Z| peak with the phase crossing zero beside it between 10.5 Hz and 21.9 kHz."}
-    assert rows(fig(pres(r), "fs")) == ["Part — No |Z| peak with the phase crossing zero beside it between 10.5 Hz and 21.9 kHz."]
     r["results"]["ts"] = None
-    p = pres(r)
-    assert not has(p, "fs") and [f["id"] for f in p["figures"] if f["card"]] == ["z1k", "r1k", "x1k", "zMin"]
-    r = rec("imp")
-    r["results"]["ts"] = dict(r["results"]["ts"], re=600.4, zmax=2403.0, r0=4.0, massG=None, pairedWith=None)
-    p = pres(r)
-    assert rows(fig(p, "re"))[0].startswith("Part 600 Ω") and rows(fig(p, "zmax"))[0].startswith("Part 2.4 kΩ")
+    assert [f["id"] for f in pres(r)["figures"] if f["card"]] == ["z1k", "r1k", "x1k", "zMin"]
 
 
 def test_impedance_prints_a_negative_r_in_ohms_and_l_or_c_without_exponents():
@@ -567,17 +553,13 @@ def test_an_older_record_s_channels_and_corners_reference_are_honoured():
     assert detail(fig(pres(r, settings=s), "lo3"))["Against"] == "the passband's median"
 
 
-def test_a_part_s_impedance_keeps_its_megohms_and_a_typed_re_is_never_measured():
+def test_a_part_s_impedance_keeps_its_megohms():
     r = rec("imp")
     r["results"]["channels"]["Z"].update(z1k=2.2e6)
     r["results"]["channels"]["Z"]["min"] = dict(r["results"]["channels"]["Z"]["min"], ohm=1.5e6)
     r["results"]["ts"] = None
     p = pres(r)
     assert rows(fig(p, "z1k")) == ["Part 2.200 MΩ"] and rows(fig(p, "zMin"))[0].startswith("Part 1.500 MΩ")
-    r = rec("imp")
-    r["results"]["ts"] = dict(r["results"]["ts"], reTyped=True, re=5.2)
-    c = fig(pres(r), "re")["per"]["Part"]
-    assert c["standing"] is None and c["why"] == "as typed"
 
 
 def test_a_cmrr_mark_inside_the_sweep_whose_tone_was_left_out_is_not_outside_the_sweep():
@@ -818,60 +800,6 @@ def test_opening_a_saved_run_of_these_pages_reads_nothing_of_its_recording(saved
         assert got.get("noResults") and got["results"] is None and got["runId"] == ids[name] and "present" not in got, name
         assert c.run_results(ids[name], "measured").get("noResults"), name
     assert calls == {"analyse": 0, "raw": 0}, calls
-
-
-def test_an_added_mass_run_s_pairing_reads_no_recording_on_opening_any_page(tmp_path, monkeypatch):
-    """The free-air run an added-mass run pairs with, kept before its driver's readout was stored: whether the pairing
-    has moved is asked on every page's results (all_changes), and it must not load that run's recording to answer."""
-    from app import engine as E
-    from app.controller import Controller
-    from app.store import Store
-    c = Controller(Store(tmp_path / "d", config_dir=tmp_path / "c"), demo=True, fake_realtime=False)
-    try:
-        c.new_project("Pairing", {"dut": "device"})
-        free, mass = rec("imp"), rec("imp_mass")
-        free["results"].pop("ts", None)                # (a free-air run from before the readout was kept)
-        a = c.session.add_run("imp", free["settings"], E.Raw("imp", 48000, {}), free["results"], free.get("verdict"))
-        mass["results"]["ts"]["pairedWith"] = a["id"]
-        b = c.session.add_run("imp", mass["settings"], E.Raw("imp", 48000, {}), mass["results"], mass.get("verdict"))
-        f = c.session.add_run("fr", rec("fr")["settings"], E.Raw("fr", 48000, {}), rec("fr")["results"], rec("fr").get("verdict"))
-        calls = _counting(monkeypatch, c)
-        c.open_run(b["id"])
-        c.all_changes()
-        c.results("imp")
-        c.open_run(f["id"])
-        c.results("fr")
-        c.state()
-        assert calls == {"analyse": 0, "raw": 0}, calls
-    finally:
-        c.shutdown()
-
-
-def test_a_pairing_that_moved_to_an_older_free_air_run_kept_before_its_readout_is_seen_reading_nothing(tmp_path, monkeypatch):
-    """The free-air run an added-mass run was paired with removed: the candidate is now an older free-air run kept before
-    its resonance figures were stored. That the pairing moved is known from its id alone, nothing loaded."""
-    from app import engine as E
-    from app.controller import Controller
-    from app.store import Store
-    c = Controller(Store(tmp_path / "d", config_dir=tmp_path / "c"), demo=True, fake_realtime=False)
-    try:
-        c.new_project("Pairing moved", {"dut": "device"})
-        free, mass = rec("imp"), rec("imp_mass")
-        old = copy.deepcopy(free)
-        old["results"].pop("ts", None)
-        o = c.session.add_run("imp", old["settings"], E.Raw("imp", 48000, {}), old["results"], old.get("verdict"))
-        f = c.session.add_run("imp", free["settings"], E.Raw("imp", 48000, {}), free["results"], free.get("verdict"))
-        mass["results"]["ts"]["pairedWith"] = f["id"]
-        b = c.session.add_run("imp", mass["settings"], E.Raw("imp", 48000, {}), mass["results"], mass.get("verdict"))
-        c.open_run(b["id"])
-        calls = _counting(monkeypatch, c)
-        assert c.all_changes()["imp"]["extras"] is False
-        c.delete_run(f["id"])
-        c.open_run(b["id"])
-        assert c.all_changes()["imp"]["extras"] is True and o["id"] != f["id"]
-        assert calls == {"analyse": 0, "raw": 0}, calls
-    finally:
-        c.shutdown()
 
 
 def test_a_loudspeaker_curve_imported_or_cleared_leaves_a_run_as_measured_unread(tmp_path, monkeypatch):

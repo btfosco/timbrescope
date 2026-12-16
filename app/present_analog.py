@@ -947,7 +947,6 @@ def _zout_table(res: Dict[str, Any], pl: str) -> Dict[str, Any]:
 
 def _imp(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     Z = ((res.get("channels") or {}).get("Z")) or None
-    ts = res.get("ts") if isinstance(res.get("ts"), dict) else None
     figs: List[Dict[str, Any]] = []
     part = str(res.get("part") or "The part")
     rs = res.get("rs")
@@ -956,60 +955,7 @@ def _imp(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     def one(c: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
         return {PART: c}
     off1k = Z is not None and not _ok(Z.get("z1k"))
-    order = 10.0
-    if ts is not None:
-        how = ts.get("how") or {}
-        if not ts.get("found"):
-            figs.append(_fig("fs", "Resonance, fs", one(dash(str(ts.get("why") or "no resonance read"))), True, 1))
-        else:
-            mass = ts.get("massG")
-            kHz = _ok(ts.get("fs")) and float(ts["fs"]) >= 1000
-            s3 = lambda v: T.sig(v, 3) if _ok(v) else DASH          # noqa: E731
-            figs.append(_fig("fs", "Resonance, fs", one(PR.cell(ts["fs"], s3(float(ts["fs"]) / 1000 if kHz else ts["fs"]), "kHz" if kHz else "Hz", "hz",
-                                                               standing="measured")),
-                             True, 1, detail=[["Read as", str(how.get("fs") or "")], ["f1 and f2", str(how.get("f1f2") or "")]]
-                             + ([["On the cone", f"{T.sig(mass)} g: the added-mass run"]] if _ok(mass) and mass else [["Read", "as a driver in free air"]])))
-            for k, nm, o in (("f1", "f1, below fs", 1.1), ("f2", "f2, above fs", 1.2)):
-                figs.append(_fig(k, nm, one(PR.cell(ts[k], _hz(ts[k]).split(" ")[0], _hz(ts[k]).split(" ")[1], "hz", standing="measured")
-                                            if _ok(ts.get(k)) else dash("no reading")), False, 8 + o, detail=[["Read as", str(how.get("f1f2") or "")]]))
-            for k, nm, o in (("qms", "Mechanical Q, Qms", 1.3), ("qes", "Electrical Q, Qes", 1.4)):
-                figs.append(_fig(k, nm, one(PR.cell(ts[k], s3(ts[k]), "", "ratio", standing="measured")
-                                            if _ok(ts.get(k)) else dash("not given: the peak spans too few of the sweep's steps")),
-                                 False, 8 + o, detail=[["Read as", str(how.get(k) or "")]]))
-            figs.append(_fig("qts", "Total Q, Qts", one(PR.cell(ts["qts"], s3(ts["qts"]), "", "ratio", standing="measured")
-                                                          if _ok(ts.get("qts")) else dash("not given: the peak spans too few of the sweep's steps")),
-                             True, 2, detail=[["Read as", str(how.get("qts") or "")], ["Qms", str(how.get("qms") or "")], ["Qes", str(how.get("qes") or "")]]
-                             + ([["On the cone", f"{T.sig(mass)} g; the free-air run gives the driver's own"]] if _ok(mass) and mass else [])))
-            t, u = _ohm3(ts.get("re"))
-            figs.append(_fig("re", "DC resistance, Re", one(PR.cell(ts["re"], t, u, "ohm", standing=None if ts.get("reTyped") else "measured",
-                                                                       why="as typed" if ts.get("reTyped") else "the lowest |Z|")
-                                                               if _ok(ts.get("re")) else dash("no reading")),
-                             True, 3, detail=[["Read as", str(how.get("re") or "")]]))
-            t, u = _ohm3(ts.get("zmax"))
-            figs.append(_fig("r0", "Zmax over Re, r0", one(PR.cell(ts["r0"], s3(ts["r0"]), "", "ratio", standing="measured") if _ok(ts.get("r0")) else dash("no reading")),
-                             False, 9.5, detail=[["Read as", str(how.get("r0") or "")]]))
-            free = not (_ok(mass) and mass)
-            figs.append(_fig("zmax", "|Z| at resonance, Zmax", one(PR.cell(ts["zmax"], t, u, "ohm", standing="measured")
-                                                                    if _ok(ts.get("zmax")) else dash("not given: the peak spans too few of the sweep's steps")),
-                             free, 4 if free else 5, detail=[["Read as", str(how.get("zmax") or "")], ["r0", str(how.get("r0") or "")]]))
-            if _ok(mass) and mass:
-                if ts.get("pairedWith"):
-                    if _ok(ts.get("sdCm2")):
-                        figs.append(_fig("sd", "Cone area, Sd", one(PR.cell(ts["sdCm2"], s3(ts["sdCm2"]), "cm²", "cm2", standing=None, why="as typed")),
-                                         False, 7.5))
-                    figs.append(_fig("vas", "Equivalent volume, Vas", one(PR.cell(ts["vas"], s3(ts["vas"]), "litres", "litres", standing="measured")
-                                                                           if _ok(ts.get("vas")) else dash("type the cone's area, Sd")),
-                                     True, 4, detail=[["Paired with", f"{ts['pairedWith']}, free air: fs {_hz(ts.get('freeFs'))}"]]))
-                    figs.append(_fig("mms", "Moving mass, Mms", one(PR.cell(ts["mms"], s3(ts["mms"]), "g", "g", standing="measured") if _ok(ts.get("mms")) else dash("no reading")),
-                                     False, 6, detail=[["Paired with", f"{ts['pairedWith']}, free air"]]))
-                    figs.append(_fig("cms", "Compliance, Cms", one(PR.cell(ts["cms"], s3(ts["cms"]), "mm/N", "mmn", standing="measured") if _ok(ts.get("cms")) else dash("no reading")),
-                                     False, 7, detail=[["Paired with", f"{ts['pairedWith']}, free air"]]))
-                else:
-                    figs.append(_fig("vas", "Equivalent volume, Vas", one(dash(str(ts.get("unpaired") or "not paired with a free-air run"))), True, 4))
-            if _ok(ts.get("departure")):
-                figs.append(_fig("departure", "f1 × f2 ÷ fs²", one(PR.cell(ts["departure"], _m(ts["departure"], 3), "", "ratio", standing="measured")),
-                                 False, 8, detail=[["An inductance-free driver", "gives 1"]]))
-    order = 10.0 if ts is not None and ts.get("found") else 1.0
+    order = 1.0
     figs.append(_fig("z1k", "|Z| at 1 kHz", one(dash("1 kHz not in the sweep") if off1k or Z is None else
                                                 _ohm_cell(Z.get("z1k"), 4, True)),
                      True, order, detail=[["Through", through]]))
@@ -1042,15 +988,6 @@ def _imp(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         figs.append(_fig("z20", "|Z| at 20 Hz", one(_ohm_cell(Z.get("z20"), 4, True)), False, order + 5))
         figs.append(_fig("z20k", "|Z| at 20 kHz", one(_ohm_cell(Z.get("z20k"), 4, True)), False, order + 6))
     return {"figures": figs, "kind": "tables", "tables": [], "columns": [[PART, "The part"]]}
-
-
-def _ohm3(z: Any) -> Tuple[str, str]:
-    """Ohms with a prefix to three significant figures, as the driver's tiles gave them (2400 as 2.4 kΩ)."""
-    if not _ok(z):
-        return DASH, ""
-    r = float(f"{float(z):.3g}")
-    k, u = (1e6, "MΩ") if r >= 1e6 else (1e3, "kΩ") if r >= 1000 else (1.0, "Ω") if r >= 1 else (1e-3, "mΩ")
-    return T.sig(r / k, 3), u
 
 
 def _si(v: float, unit: str) -> Tuple[str, str]:
@@ -1297,12 +1234,6 @@ HELP_INPUT = {
     "change1k": ("How much the level fell with the resistor in, at 1 kHz.", "card_zin_change"),
 }
 HELP.update({
-    "f1": ("Where |Z| has fallen to √r0 × Re below the resonance.", "card_ts"),
-    "f2": ("Where |Z| has fallen to √r0 × Re above the resonance.", "card_ts"),
-    "qms": ("The driver's mechanical damping, Qms.", "card_ts"),
-    "qes": ("The driver's electrical damping, Qes.", "card_ts"),
-    "r0": ("Zmax over Re, from which the Qs are read.", "card_ts"),
-    "sd": ("The cone's area, as typed, for Vas.", "card_ts_mass"),
     "phase1k": ("The part's phase at 1 kHz.", "card_imp_z"),
     "dfMin": ("The damping factor's lowest across the sweep.", "card_zout_df"),
     "speakerMax": ("The response into the loudspeaker at its highest, and where.", "card_zout_speaker"),
@@ -1315,14 +1246,6 @@ HELP.update({
     "stepOvershoot": ("How far the step response overshoots.", "card_fr_step"),
     "stepRing": ("The frequency the step response rings at.", "card_fr_step"),
     "stepSag": ("How far the step response's top sags.", "card_fr_step"),
-    "fs": ("The driver's resonance: the |Z| peak, where the phase crosses zero.", "card_ts"),
-    "qts": ("The driver's total damping, mechanical and electrical together.", "card_ts"),
-    "re": ("The driver's DC resistance: typed, or the curve's lowest |Z|.", "card_ts"),
-    "zmax": ("|Z| at the resonance, and its ratio to Re.", "card_ts"),
-    "vas": ("The air volume as stiff as the suspension, from the added mass.", "card_ts_mass"),
-    "mms": ("The cone's moving mass, from the added mass.", "card_ts_mass"),
-    "cms": ("The suspension's compliance, from the added mass.", "card_ts_mass"),
-    "departure": ("How far the curve's sides depart from an inductance-free driver's.", "card_ts"),
     "r1k": ("The part at 1 kHz: its series resistance.", "card_imp_series"),
     "x1k": ("The part at 1 kHz: its series reactance, as L or C.", "card_imp_series"),
     "zMin": ("The lowest |Z| across the sweep, and where.", "card_imp_z"),
@@ -1416,11 +1339,6 @@ CARD_TOPICS = {
                    "comes from the low frequencies, the capacitance from how the impedance falls."),
     "card_zin_change": ("Level change", "How much the level fell with the series resistor in, at 1 kHz. About −6 dB is ideal; a few "
                        "hundredths, or tens of dB, want a resistor nearer the input's impedance."),
-    "card_ts": ("Thiele–Small parameters", "The Thiele–Small parameters, read from the impedance curve where it shows a resonance. The resonance fs is the |Z| peak, "
-               "where the phase crosses zero; Re is typed or the curve's lowest |Z|; Zmax, r0 = Zmax ÷ Re, f1 and f2 "
-               "either side of fs give Qms, Qes and Qts."),
-    "card_ts_mass": ("From the added mass", "A run with a mass on the cone, paired with the project's last free-air run before it. Together they "
-                    "give the moving mass, the compliance and, with the cone's area typed, the equivalent volume Vas."),
     "card_imp_z": ("Impedance", "The part's |Z| through the series resistor, the analyzer's input across it taken off. It is given at "
                   "1 kHz with its phase, at 20 Hz and 20 kHz, and at its lowest and highest across the sweep, with "
                   "where."),
@@ -1438,7 +1356,7 @@ CARD_TOPICS = {
 def card_topics() -> Dict[str, Dict[str, Any]]:
     """Every card topic of these pages as app/ui/help.json holds it (a test holds the two the same), titled by its page."""
     page = lambda k: ("Frequency response" if k.startswith("card_fr") else "Output impedance" if k.startswith("card_zout")
-                      else "Input impedance" if k.startswith("card_zin") else "Impedance" if k.startswith(("card_imp", "card_ts"))
+                      else "Input impedance" if k.startswith("card_zin") else "Impedance" if k.startswith("card_imp")
                       else "CMRR" if k.startswith("card_cmrr") else "Stepped runs")      # noqa: E731
     return {k: {"title": f"{page(k)}: {t}", "paras": [p]} for k, (t, p) in CARD_TOPICS.items()}
 

@@ -20,10 +20,8 @@ Keeping it (keep=True) stores the result as a new run of the same project, its r
 record names the run it came from (reanalysedFrom) and both versions. The original's two files are never written.
 
 Anything the first analysis used beside the recording's settings is read from the record or the recording, never from
-this machine or the project of the moment: the free-air run an Impedance run with an added mass paired with (its
-record's results name it, and a run kept from a re-analysis carries it as freeAir), the system a DAC run was played on
-(the recording's meta "system") and which resampler made a digital run's figures (the record's "resampler"). Only where
-an older record lacks one is it found again (the pairing by the controller's own rule, Controller._paired) or taken
+this machine or the project of the moment: the system a DAC run was played on (the recording's meta "system") and which
+resampler made a digital run's figures (the record's "resampler"). Only where an older record lacks one is it taken
 from here, and the result says so in `assumed`; likewise a value the recording's notes (its meta) lack, which the
 analysis then takes as its default (META_ASSUMED) [design F10 step 1, 3].
 """
@@ -34,8 +32,6 @@ import copy
 import json
 import math
 import sys
-import threading
-import types
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -45,7 +41,7 @@ from . import settings as ST
 from . import store as SR
 
 __all__ = ["analyse_again", "analyse_capture", "analyse_file", "for_app", "Refused", "parse_sets", "check_changes",
-           "own_settings", "project_paired", "recorded_free_air", "same_figures", "EXACT_WORDS", "META_ASSUMED", "main"]
+           "own_settings", "same_figures", "EXACT_WORDS", "META_ASSUMED", "main"]
 
 # Which kept form is exact [design F10 step 1, 3]: said by the help and the API documents in these words.
 EXACT_WORDS = ("Exact: the kept record (the run's .json with its .npz): recalculated with its own settings by the same "
@@ -336,7 +332,8 @@ VERSION_GRAPHS = {"spectrogram": "0.32.0 (a log sweep's spectrogram, added)", "c
 # A result's own members a version took out, by the version: a run kept before holds them; one analysed now doesn't.
 # Where the kept one said nothing (null: no gate, no driver's resonance) its being there is no figure that moved, and
 # it is not compared; where it said something it is, and what it changed elsewhere (the curve, the summary) counts too.
-VERSION_RESULTS = {"gate": "0.33.0 (the Impulse gate of Frequency response, taken out)"}
+VERSION_RESULTS = {"gate": "0.33.0 (the Impulse gate of Frequency response, taken out)",
+                   "ts": "0.33.0 (a loudspeaker driver's parameters on the Impedance page, taken out)"}
 
 
 def _versions_apart(new: Any, kept: Any) -> Tuple[Any, Any]:
@@ -371,41 +368,6 @@ def same_figures(new: Any, kept: Any, rounding: bool = False) -> List[str]:
     return out
 
 
-# -- the pairing of an Impedance run with an added mass ------------------------------------------------------------------
-
-def _with_mass(m: str, settings: dict) -> bool:
-    return m == "imp" and float((settings.get("imp") or {}).get("mass") or 0.0) > 0       # as Controller._paired asks
-
-
-def recorded_free_air(record: Optional[dict]) -> Tuple[bool, Optional[dict]]:
-    """(known, {"id", "fs", "why"} or None): the free-air run an added-mass Impedance run was paired with, as its record
-    holds it: a run kept from a re-analysis carries it whole (freeAir); a paired run's results name the run and its fs
-    (results.ts.pairedWith and freeFs, which is all the pairing reads when it pairs). (False, None) where the record
-    doesn't say (a run made unpaired): then the rule finds it again."""
-    rec = record or {}
-    if "freeAir" in rec:
-        return True, copy.deepcopy(rec["freeAir"])
-    ts = (rec.get("results") or {}).get("ts")
-    if isinstance(ts, dict) and ts.get("pairedWith"):
-        return True, {"id": ts["pairedWith"], "fs": ts.get("freeFs"), "why": None}
-    return False, None
-
-
-def project_paired(session: "SR.Session") -> Callable[..., dict]:
-    """The controller's own pairing rule (Controller._paired and _free_air, the code the app runs) bound to a project
-    read here, without the app: an Impedance run with an added mass pairs with the most recent Impedance run before it
-    made with none. A free-air run whose record predates its readout is read again with its own settings (the app
-    reads it with the page's)."""
-    from .controller import Controller
-    shim = types.SimpleNamespace(session=session, lock=threading.RLock())
-
-    def analysis_settings(m: str, rid: str) -> dict:
-        return own_settings(session.run_record(rid))[0]
-    shim._analysis_settings = analysis_settings
-    shim._free_air = lambda before: Controller._free_air(shim, before)
-    return lambda m, snap, rid=None: Controller._paired(shim, m, snap, rid)
-
-
 # -- the analysis -------------------------------------------------------------------------------------------------------
 
 def _verdict(m: str, raw: E.Raw, results: dict, s: dict, record: Optional[dict]) -> Optional[dict]:
@@ -425,11 +387,9 @@ def _resampler() -> Optional[str]:
     return SR.resampler_in_use()
 
 
-def analyse_capture(raw: E.Raw, record: Optional[dict], *, changes: Optional[dict] = None,
-                    paired: Optional[Callable[..., dict]] = None, rid: Optional[str] = None) -> dict:
+def analyse_capture(raw: E.Raw, record: Optional[dict], *, changes: Optional[dict] = None, rid: Optional[str] = None) -> dict:
     """A capture (`raw`) analysed again with its record's settings (`record`, None for one standing alone), `changes`
-    applied. paired(m, settings, rid): the pairing rule for an Impedance run with an added mass (None: no project to
-    pair in, and such a run says it is unpaired). Nothing here opens a device: the Raw holds everything
+    applied. Nothing here opens a device: the Raw holds everything
     [design F10 step 1, 2]."""
     m = str((record or {}).get("meas") or raw.meas)
     if m not in E.ANALYSE:
@@ -445,19 +405,6 @@ def analyse_capture(raw: E.Raw, record: Optional[dict], *, changes: Optional[dic
                         "words": "The record doesn't name the program version that made it (it was kept before "
                                  "records did): its figures may differ from these because the analysis changed since."})
     s = settings
-    if _with_mass(m, settings):
-        known, free = recorded_free_air(record)
-        if known:                                      # as the record holds it: not the project of the moment
-            s = dict(settings, _tsFree=free)
-        elif paired is not None:
-            s = paired(m, settings, rid)
-            assumed.append({"setting": "pairedWith", "value": (s.get("_tsFree") or {}).get("id"),
-                            "words": "The record doesn't name a free-air run this added-mass run was paired with: the "
-                                     "project's rule found it again (the latest Impedance run before it with no mass)."})
-        else:
-            assumed.append({"setting": "pairedWith", "value": None,
-                            "words": "The record doesn't name a free-air run this added-mass run was paired with, and "
-                                     "there is no project to look in: it was analysed unpaired."})
     digital = E.is_digital_raw(raw)
     here = _resampler() if digital else None
     rounding = False
@@ -492,8 +439,6 @@ def analyse_capture(raw: E.Raw, record: Optional[dict], *, changes: Optional[dic
                            "results": results, "verdict": verdict,
                            "versions": {"record": made, "program": APP_VERSION, "same": made == APP_VERSION},
                            "assumed": assumed, "exact": EXACT_WORDS}
-    if "_tsFree" in s:                                 # what an added-mass Impedance run paired with
-        out["pairedWith"] = copy.deepcopy(s["_tsFree"])
     if digital:
         out["resampler"] = here
     if record is not None and not changed:
@@ -509,13 +454,11 @@ def analyse_capture(raw: E.Raw, record: Optional[dict], *, changes: Optional[dic
 
 
 def analyse_again(session: "SR.Session", rid: str, *, changes: Optional[dict] = None, keep: bool = False,
-                  paired: Optional[Callable[..., dict]] = None, lock: Any = None,
-                  current: Optional[Callable[[], bool]] = None) -> dict:
+                  lock: Any = None, current: Optional[Callable[[], bool]] = None) -> dict:
     """Run `rid` of an open project analysed again with its own settings (and `changes`, analysis and view settings
     only): its result with the settings used, the versions (the record's and the program's), what was assumed for an
     older record, and whether the figures are those kept. keep: the result stored as a new run naming the run it came
-    from (`keptAs` its id); the original's files are never written. paired: the app's pairing rule
-    (Controller._paired); None: the same rule bound to this project (project_paired). lock: what the project's
+    from (`keptAs` its id); the original's files are never written. lock: what the project's
     reads and the keeping are done under (the controller's lock, from the app); the analysis itself runs outside it.
     current: asked under the lock before keeping whether `session` is still the project open (from the app); when it
     is not, nothing is kept (Refused project_changed): a session read before the project was opened again holds an
@@ -534,12 +477,10 @@ def analyse_again(session: "SR.Session", rid: str, *, changes: Optional[dict] = 
         except Exception as e:                         # noqa: BLE001
             raise Refused("no_recording", f"Couldn't read {rid}'s recording: {e}", status=500) from e
     m = str(record.get("meas") or raw.meas)
-    if paired is None and m == "imp":
-        paired = project_paired(session)
-    out = analyse_capture(raw, record, changes=changes, paired=paired, rid=rid)
+    out = analyse_capture(raw, record, changes=changes, rid=rid)
     out["keptAs"] = None
     if keep:
-        settings = {k: v for k, v in out["settings"].items() if k != "_tsFree"}
+        settings = dict(out["settings"])
         _kept_answer_settings(settings, out["assumed"])   # (a DAC's answers the first run never kept: not kept now either)
         extra: Dict[str, Any] = {"reanalysedFrom": {"id": rid, "created": record.get("created"),
                                                     "appVersion": record.get("appVersion")},
@@ -549,8 +490,6 @@ def analyse_again(session: "SR.Session", rid: str, *, changes: Optional[dict] = 
                 extra[k] = copy.deepcopy(record[k])
         if (record.get("recipe") or {}).get("marginal") is False or record.get("marginal") is False:
             extra["marginal"] = False                  # graded pass or fail only, as the recipe's step was: so again
-        if "pairedWith" in out:                        # the pairing it was analysed with, so it is exact in its turn
-            extra["freeAir"] = copy.deepcopy(out["pairedWith"])
         if out.get("resampler"):
             extra["resampler"] = out["resampler"]
         if out["changed"]:
@@ -582,7 +521,7 @@ class _NoLock:
 
 def for_app(ctl: Any, rid: str, body: Optional[dict]) -> dict:
     """POST /api/v1/runs/{id}/analyse {settings?, keep?} on the app's open project: analyse_again with the controller's
-    own pairing rule and lock, a refusal as the controller's ApiError; a kept run wakes the window (its runs list).
+    own lock, a refusal as the controller's ApiError; a kept run wakes the window (its runs list).
     The command in the programming interface of [design F10 step 1, 2]."""
     from .controller import ApiError
     body = body if isinstance(body, dict) else {}
@@ -592,16 +531,8 @@ def for_app(ctl: Any, rid: str, body: Optional[dict]) -> dict:
     with ctl.lock:
         sess = ctl._need_project("analyse a run again")
 
-    def paired(m: str, snap: dict, run: Optional[str] = None) -> dict:
-        # the pairing in the project the run was read from: the app's rule while that project is still the one open
-        # (asked under the lock, as the rule reads it), else the same rule bound to that project, never another
-        # project's free-air run [design F10 step 1, 3]
-        with ctl.lock:
-            if ctl.session is sess:
-                return ctl._paired(m, snap, run)
-        return project_paired(sess)(m, snap, run)
     try:
-        out = analyse_again(sess, rid, changes=body.get("settings"), keep=keep, paired=paired, lock=ctl.lock,
+        out = analyse_again(sess, rid, changes=body.get("settings"), keep=keep, lock=ctl.lock,
                             current=lambda: ctl.session is sess)
     except Refused as e:
         raise ApiError(e.status, e.code, e.message) from None
@@ -613,8 +544,7 @@ def for_app(ctl: Any, rid: str, body: Optional[dict]) -> dict:
 
 def analyse_file(path, *, changes: Optional[dict] = None) -> dict:
     """A kept capture file (rNNNN.npz) analysed on its own, with no project open: with the record beside it when there
-    is one (its settings), else the program's defaults, said in `assumed`. An Impedance run with an added mass has no
-    project to pair in here: it says it is unpaired. [design F10 step 1, 4]"""
+    is one (its settings), else the program's defaults, said in `assumed`. [design F10 step 1, 4]"""
     try:
         raw, record = SR.read_kept(path)
     except KeyError:

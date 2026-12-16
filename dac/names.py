@@ -730,11 +730,17 @@ INFO.update({
     "ifar": "The part is read against the series resistor. Shown when its impedance runs far from the resistor's value: "
             "there the result is less precise, and a resistor nearer the impedances of interest reads them better.",
     "tsres": "Shown when the resonance's peak spans few of the sweep's frequency steps: Qms and Zmax read low, and Qes and "
-             "Qts may too; where it spans very few, they are not given. A longer Sweep length reads it.",
+             "Qts may too; where it spans very few, they are not given. A longer Sweep length reads it."
+             " Only a run kept by a version before 0.33.0 shows it: a loudspeaker driver's parameters were taken"
+             " out of the Impedance page.",
     "tsind": "An inductance-free driver's f1 × f2 equals fs². Shown when it falls short: the voice coil's inductance then "
-             "makes Qes and Qts read a few per cent high, and Qms a little.",
-    "tsre": "A driver's lowest |Z| is seldom more than a few per cent above its DC resistance. Shown when the Re typed is "
-            "well under it: a low Re makes Qes and Qts read low. Check the ohmmeter's reading, its leads taken off.",
+             "makes Qes and Qts read a few per cent high, and Qms a little."
+             " Only a run kept by a version before 0.33.0 shows it: a loudspeaker driver's parameters were taken"
+             " out of the Impedance page.",
+    "tsre": "A driver's lowest |Z| is seldom more than a few per cent above its DC resistance: shown when the Re typed was "
+            "well under it, which makes Qes and Qts read low."
+             " Only a run kept by a version before 0.33.0 shows it: a loudspeaker driver's parameters were taken"
+             " out of the Impedance page.",
     "cmfloor": "Each common-mode tone counts only where it stands clear of the floor beside it. Noted when none did: the "
                "rejection is better than this level and FFT size can read, and every figure is a bound.",
     "cmhum": "A common-mode tone that does not stand clear of the hum beside it is given as a "

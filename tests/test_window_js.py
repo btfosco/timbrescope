@@ -1709,34 +1709,20 @@ def test_an_input_level_in_the_creator_sets_aside_the_entries_it_can_t_take_and_
     assert "the sequence runs once at each entry above, from the lowest level to the highest, as one job" in hint and ", in order, as one job" not in hint
 
 
-# -- the Impedance page's Driver tiles (a loudspeaker driver's parameters, app/ts.py) --------------------------------------------
-def test_the_driver_tiles_show_for_a_resonance_name_the_paired_run_and_stay_away_from_a_part_with_none(app):
+# -- the Impedance page of a loudspeaker on the jig (its driver's parameters taken out in 0.33.0) ---------------------------
+def test_a_loudspeaker_on_the_jig_shows_the_part_s_tiles_and_no_driver_panel(app):
     c, ctl, tmp = app
     c.new_project("Woofer")
     c.connect(demo=True)
     c.set(analyzer={"demoDevice": "Loudspeaker driver", "settle": 0.1})
     ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
-    c.set(imp={"sd": 132})
-    free = c.run("imp", wait=True)["runIds"][-1]
-    c.set(imp={"mass": 10})
     c.run("imp", wait=True)
     res = c.results("imp")
-    ts = res["results"]["ts"]
-    # (the driver's figures from the run's presentation since 0.15.0: tests/test_present_analog.py holds the rest)
-    from app import present as PR
-    P = res["present"]
-    names = [f["name"] for f in P["figures"]]
-    for label in ("Resonance, fs", "Total Q, Qts", "DC resistance, Re", "|Z| at resonance, Zmax", "Equivalent volume, Vas", "|Z| at 1 kHz"):
-        assert label in names, label
-    fig = lambda i: next(f for f in P["figures"] if f["id"] == i)          # noqa: E731
-    assert dict(fig("vas")["detail"])["Paired with"] == free + ", free air: fs 42 Hz" and dict(fig("fs")["detail"])["On the cone"] == "10 g: the added-mass run"
-    assert fig("vas")["per"]["Part"]["text"] == str(float(f"{ts['vas']:.3g}")).rstrip("0").rstrip(".") and fig("vas")["per"]["Part"]["unit"] == "litres"
-    assert fig("cms")["per"]["Part"]["unit"] == "mm/N" and not re.search(r"\d[eE][+-]?\d", json.dumps(P["figures"]))
-    res["results"]["ts"] = None
-    assert not any(f["id"] == "fs" for f in PR.present("imp", {"results": res["results"]})["figures"])
-    # the page's Driver panel: the added mass, the cone's area and the DC resistance
+    names = [f["name"] for f in res["present"]["figures"]]
+    assert "|Z| at 1 kHz" in names and "|Z|, lowest" in names and not [n for n in names if "fs" in n or "Qts" in n or "Vas" in n]
     panel = run(tmp, c, ctl, "QA.S.server.view.page = 'imp'; return QA.panels('imp');")
-    assert all(f'data-set="imp.{k}"' in panel for k in ("mass", "sd", "re")) and "This is the added-mass run" in panel
+    assert not [k for k in ("mass", "sd", "re") if f'data-set="imp.{k}"' in panel] and "Driver" not in panel
+    assert 'data-set="imp.smooth"' in panel
 
 
 def test_a_sweep_s_retaken_and_left_out_points_are_said_in_its_tiles_and_once_in_the_job_s_log(app):

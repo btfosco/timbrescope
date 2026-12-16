@@ -309,6 +309,9 @@ def test_a_rule_kept_under_any_row_name_main_gave_reads_the_same_row_today():
         if not m or not isinstance(old, list):
             continue
         now = [row[0] for row in RD.readings_rows(m, r["results"], (r.get("settings") or {}).get(m))]
+        # (0.33.0: a loudspeaker driver's rows taken out, the owner's decision of 15 December 2026; a kept run's record
+        # still holds the figures, and a rule kept under one of these names finds no row, as for any row a run lacks)
+        old = [name for name in old if not name.startswith("Driver:")]
         assert len(now) == len(old), (n, len(old), len(now))
         for i, name in enumerate(old):
             if name.startswith(" ") or not name.strip():
@@ -486,7 +489,9 @@ def test_the_names_held_unlisted_and_the_qualifiers_are_each_used_where_they_say
     # (and the words guard's retired phrases are the list's, each with what it says)
     # (0.32.0: five more, the Waterfall and Burst decay views and their four settings, taken out: "Burst decay" finds
     # "Burst decay length" too)
-    assert len([x for x in terms.get("retiredPhrases") or [] if x.get("text")]) == 24
+    # (0.33.0: six more, the Impulse gate and Gate length, and a loudspeaker driver's parameters with the three settings
+    # they were typed in: "Thiele–Small", "Added mass", "Effective cone area (Sd)", "DC resistance (Re)")
+    assert len([x for x in terms.get("retiredPhrases") or [] if x.get("text")]) == 30
     assert all(x.get("reason") and (x.get("text") or x.get("pattern")) for x in terms["retiredPhrases"])
 
 

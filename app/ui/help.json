@@ -1415,18 +1415,6 @@
     "Impedance: |Z| on a log scale. Phase: positive where the part is inductive, negative where capacitive, 0 where purely resistive (a loudspeaker crosses 0 at its resonance). R and X: the resistance and the reactance, as a series circuit at each frequency."
    ]
   },
-  "ts": {
-   "hover": "What is needed to work out a driver's parameters.",
-   "title": "A loudspeaker driver’s parameters",
-   "paras": [
-    "When the impedance curve shows a resonance (a |Z| peak with the phase crossing zero beside it, inside the sweep), the Driver cards give the driver’s Thiele–Small parameters, the figures a loudspeaker and its box are designed from. Measure the driver alone, in free air: out of any box, held or hung clear of the bench and the walls, its cone free to move. A loudspeaker in a box, or a whole loudspeaker with its crossover, shows two resonances or more and no Driver cards: the parameters are a driver’s alone. A part with no resonance (a resistor, a capacitor) shows no Driver cards, nor does one with a resonance no driver could have: a transformer’s or a choke’s winding with its own capacitance, whose Qes would be far under 0.05 and whose |Z| never comes down to a resistance as a driver’s does at Re. Where something about a driver is typed on the Impedance page, the Driver card shows a dash and says why none were read: no resonance in the sweep, a typed DC resistance the curve contradicts, or the resonances of a box or a system. A driver’s resonance that runs off the end of the sweep is said either way: sweep from lower or higher to read it.",
-    "Re: the voice coil’s DC resistance. Taken as the lowest |Z| on the curve, which is a little above it; type an ohmmeter’s reading of the driver as DC resistance (Re), and that is used instead. One above the curve’s lowest |Z| can’t be the driver’s (its |Z| never falls below Re: the nominal impedance typed, say) and isn’t used: the cards say why. fs: the resonance, where the moving mass and the suspension’s springiness balance: the |Z| peak, found by a parabola through its three highest points and refined to where the phase crosses zero. Zmax: |Z| at fs. r0 = Zmax ÷ Re.",
-    "f1 and f2: where |Z| falls to √r0 × Re, below and above fs. Qms = fs × √r0 ÷ (f2 − f1): the damping by the suspension’s own losses. Qes = Qms ÷ (r0 − 1): the damping by the motor, the magnet and the coil, through the amplifier. Qts = Qms × Qes ÷ (Qms + Qes): the two together, the figure a box is chosen by. The checks say where these depart from the driver’s own: a large voice-coil inductance (f1 × f2 ÷ fs² under 0.98, where a driver with none gives 1) moves Qes and Qts up by a few %; a narrow peak spanning few of the sweep’s frequency steps reads low in Qms and Zmax, and is not given at all where it spans under one and a half of them. A lower sample rate or a longer Sweep length makes the steps finer: the check names one.",
-    "Vas, the volume of air as springy as the suspension, by the added-mass method. Take a run in free air (Added mass 0); then fix a known mass to the cone, evenly round the dust cap (modelling clay, or coins), type its weight in grams as Added mass and run again. That run is paired with the most recent Impedance run of the project before it made without a mass, and its Vas card names it. Type the cone’s area, Sd (π r², r to the middle of the surround), for Vas. A mass that lowers fs by a quarter or so reads well; one that moves it by less than 1 % isn’t read.",
-    "Mms = M ÷ ((fs ÷ fs′)² − 1): the moving mass, M the mass added, fs′ the resonance with it on. Cms = 1 ÷ ((2π fs)² × Mms): the suspension’s compliance, in millimetres per newton. Vas = ρ c² × Sd² × Cms, in litres, with the air at 20 °C and 1013 hPa: ρ 1.204 kg/m³, c 343 m/s.",
-    "A small signal, as the parameters are specified: at the jig’s level the cone hardly moves. A series resistor near the driver’s impedances reads them best (100 Ω for 5 to 80 Ω); take both runs with the same resistor and level. Each figure’s method is in the results, the report and the CSV."
-   ]
-  },
   "plot_imp": {
    "title": "The impedance graph",
    "paras": [
@@ -1637,7 +1625,7 @@
    "title": "What demo mode simulates",
    "paras": [
     "In demo mode the simulated analyzer’s outputs feed a simulated device, and its inputs read what comes out, with the analyzer’s own noise and calibration. Choose one to try the measurements on something that behaves like what you’ll test; it fills the Project page’s empty fields (its device, model, valves, load and the jig’s resistor) and never overwrites what you typed there, and the wiring follows where the device needs it.",
-    "Loopback: cables only. Line stage: a valve stage at unity gain, a little second harmonic, a low hum and noise. Push-pull amp: an EL84 pair into 8 Ω, 20 dB of gain, third harmonic first, about 0.1 % at 1 W and 1 % near 8 W, then clipping, an output impedance near 1.1 Ω (Output impedance swaps the simulated load when you press Continue), and ripple hum at twice the mains. Single-ended amp: a 300B into 8 Ω, second harmonic first, about 1 % at 1 W, softer clipping from about 3 W, about 3 Ω out and more hum. Feedback loop: an amplifier’s loop gain by injection, for the stability views. Loudspeaker driver: a 6.5-inch woofer in free air on the impedance jig through 100 Ω, a resonance at 42 Hz and Qts about 0.38, for the Impedance page’s Driver cards; an added mass typed there goes on its cone.",
+    "Loopback: cables only. Line stage: a valve stage at unity gain, a little second harmonic, a low hum and noise. Push-pull amp: an EL84 pair into 8 Ω, 20 dB of gain, third harmonic first, about 0.1 % at 1 W and 1 % near 8 W, then clipping, an output impedance near 1.1 Ω (Output impedance swaps the simulated load when you press Continue), and ripple hum at twice the mains. Single-ended amp: a 300B into 8 Ω, second harmonic first, about 1 % at 1 W, softer clipping from about 3 W, about 3 Ω out and more hum. Feedback loop: an amplifier’s loop gain by injection, for the stability views. Loudspeaker driver: a 6.5-inch woofer in free air on the impedance jig through 100 Ω, for the Impedance page: its |Z| peaks at its resonance, 42 Hz, and rises with its voice coil’s inductance above.",
     "The figures are typical of such designs, from published measurements of them, not of any one unit."
    ]
   },
@@ -2076,7 +2064,7 @@
    "paras": [
     "Every run keeps its recording and its record: the settings it was made and analysed with, its results and its verdict. A kept run can be recalculated from them with no analyzer connected and nothing played: through the API, or from the command line with python -m app.reanalyse, naming the project folder and the run (r0007), or a run’s .npz file on its own. The settings used are the run’s own, as its record keeps them, not the page’s of the moment.",
     "Analysis and view settings (the weighting, the band, the window, the notch, the limits; for a DAC run the band edge, the notch’s Q and the clock gate) can be given other values for it: the result is what that setting gives from the same capture. A setting that says what was captured (the rate, the level, the signal, the range, the channel) can’t: the capture can’t be changed after the fact, and asking is refused, saying so.",
-    "Which is exact: the kept record, the run’s .json with its .npz. Recalculated with its own settings by the same version of the program, it gives the stored figures digit for digit, and says so. A WAV export of the recording is not exact: it is 32-bit float, which rounds. Every record names the version of the program that made it, and a re-analysis names both, since a later version may read the same capture otherwise. An older record that lacks a setting newer code reads (or a recording without a value it reads) is still analysed, with the program’s default for it, and the result says what was assumed. What the first analysis took beside the settings is read from the record too: the free-air run an added-mass Impedance run was paired with, the system a DAC run was played on. A DAC run’s figures made where the compiled resampler wasn’t available (or the other way round) agree to rounding, not digit for digit, and the result says so.",
+    "Which is exact: the kept record, the run’s .json with its .npz. Recalculated with its own settings by the same version of the program, it gives the stored figures digit for digit, and says so. A WAV export of the recording is not exact: it is 32-bit float, which rounds. Every record names the version of the program that made it, and a re-analysis names both, since a later version may read the same capture otherwise. An older record that lacks a setting newer code reads (or a recording without a value it reads) is still analysed, with the program’s default for it, and the result says what was assumed. What the first analysis took beside the settings is read from the record too: the system a DAC run was played on. A DAC run’s figures made where the compiled resampler wasn’t available (or the other way round) agree to rounding, not digit for digit, and the result says so.",
     "Kept, the result becomes a new run of the project that names the run it came from and both versions; its recording is a copy, and the original’s two files are never touched. From the command line, keeping is refused while the project is open in a running Timbrescope."
    ]
   },
@@ -4713,21 +4701,21 @@
    "hover": "Whether the resonance's peak spans enough of the sweep's frequency steps.",
    "title": "Resonance spans enough steps",
    "paras": [
-    "Shown when the resonance's peak spans few of the sweep's frequency steps: Qms and Zmax read low, and Qes and Qts may too; where it spans very few, they are not given. A longer Sweep length reads it."
+    "Shown when the resonance's peak spans few of the sweep's frequency steps: Qms and Zmax read low, and Qes and Qts may too; where it spans very few, they are not given. A longer Sweep length reads it. Only a run kept by a version before 0.33.0 shows it: a loudspeaker driver's parameters were taken out of the Impedance page."
    ]
   },
   "check_tsind": {
    "hover": "Whether the voice coil's inductance skews the Q results.",
    "title": "Voice coil's inductance",
    "paras": [
-    "An inductance-free driver's f1 × f2 equals fs². Shown when it falls short: the voice coil's inductance then makes Qes and Qts read a few per cent high, and Qms a little."
+    "An inductance-free driver's f1 × f2 equals fs². Shown when it falls short: the voice coil's inductance then makes Qes and Qts read a few per cent high, and Qms a little. Only a run kept by a version before 0.33.0 shows it: a loudspeaker driver's parameters were taken out of the Impedance page."
    ]
   },
   "check_tsre": {
    "hover": "Whether the typed DC resistance fits the curve's lowest |Z|.",
    "title": "DC resistance typed",
    "paras": [
-    "A driver's lowest |Z| is seldom more than a few per cent above its DC resistance. Shown when the Re typed is well under it: a low Re makes Qes and Qts read low. Check the ohmmeter's reading, its leads taken off."
+    "A driver's lowest |Z| is seldom more than a few per cent above its DC resistance: shown when the Re typed was well under it, which makes Qes and Qts read low. Only a run kept by a version before 0.33.0 shows it: a loudspeaker driver's parameters were taken out of the Impedance page."
    ]
   },
   "check_cmfloor": {
@@ -4888,18 +4876,6 @@
    "title": "Input impedance: Level change",
    "paras": [
     "How much the level fell with the series resistor in, at 1 kHz. About −6 dB is ideal; a few hundredths, or tens of dB, want a resistor nearer the input's impedance."
-   ]
-  },
-  "card_ts": {
-   "title": "Impedance: Thiele–Small parameters",
-   "paras": [
-    "The Thiele–Small parameters, read from the impedance curve where it shows a resonance. The resonance fs is the |Z| peak, where the phase crosses zero; Re is typed or the curve's lowest |Z|; Zmax, r0 = Zmax ÷ Re, f1 and f2 either side of fs give Qms, Qes and Qts."
-   ]
-  },
-  "card_ts_mass": {
-   "title": "Impedance: From the added mass",
-   "paras": [
-    "A run with a mass on the cone, paired with the project's last free-air run before it. Together they give the moving mass, the compliance and, with the cone's area typed, the equivalent volume Vas."
    ]
   },
   "card_imp_z": {
@@ -5537,8 +5513,7 @@
    ],
    "reading": [
     "The cards give |Z| at 1 kHz, the part as R plus L or C there, and the lowest and highest impedance with their frequencies. A reactance within its own noise is named neither L nor C: the card gives the bound it lies below. A sweep that doesn’t reach 1 kHz reads nothing there.",
-    "A loudspeaker’s rated impedance is about its lowest above resonance.",
-    "A loudspeaker driver’s resonance gives the Driver cards: fs, Qts, Re and Zmax, and Vas, Mms and Cms from a second run with a mass on the cone."
+    "A loudspeaker’s rated impedance is about its lowest above resonance."
    ]
   },
   "recipes": {

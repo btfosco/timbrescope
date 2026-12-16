@@ -299,8 +299,8 @@ These need a device, loads or a jig on the bench, which a loopback is not:
 - **Playing to an audio device** for DAC measurements (the computer's audio output, through Core Audio) waits for its
   trial on the bench with a real DAC; the test-file route works now. Native DSD, the search-based DSD modulator and
   a notch fixture ahead of the analyzer are left for later too.
-- **Microphones and acoustics** (calibration files, SPL, RT60, loudspeaker parameters) and **the QA451** load: no
-  such hardware has been on the bench to build against.
+- **Microphones and acoustics** (SPL, RT60, a room, a loudspeaker driver's parameters): not what this tool is for; it
+  measures the electronics. **The QA451** load: no such hardware has been on the bench to build against.
 - **A signed installer**: the app runs from this checkout.
 
 ## How it fits together

@@ -1635,7 +1635,9 @@ def test_the_words_guard_takes_its_retired_phrases_from_the_list_and_finds_each(
     xs = TM.load()["retiredPhrases"]
     # (0.32.0: five more, the Waterfall and Burst decay views and their four settings, taken out: "Burst decay" finds
     # "Burst decay length" too)
-    assert RETIRED == tuple(x["text"] for x in xs if x.get("text")) and len(RETIRED) == 24
+    # (0.33.0: six more, the Impulse gate and Gate length, and a loudspeaker driver's parameters with the three settings
+    # they were typed in)
+    assert RETIRED == tuple(x["text"] for x in xs if x.get("text")) and len(RETIRED) == 30
     for r in RETIRED:
         assert ("retired", r) in offences("Press " + r + " now"), r
         assert not offences("Earlier versions said " + r.rstrip("<'") + ".") or r in ("Withdraw<", "on the jig'"), r

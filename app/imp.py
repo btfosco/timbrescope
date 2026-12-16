@@ -23,7 +23,6 @@ from qa403 import signals
 from qa403 import sweep as SW
 
 from . import engine as E
-from . import ts as TS
 from . import words as W
 from .settings import wiring
 
@@ -192,21 +191,6 @@ def _curve(raw: E.Raw, g: dict, n_oct: int, reach: Optional[float] = None):
     return f, 1 / (1 / zm - (1 / rin + 2j * np.pi * f * cin))
 
 
-def driver(raw: E.Raw, s: dict, f=None, z=None) -> Optional[dict]:
-    """A loudspeaker driver's parameters from the run (app/ts.py): read on the curve at its finest (the bands of
-    "None"), whatever smoothing the graph is drawn with, so the peak and its sides keep their shape. f, z: that curve,
-    where the caller has it already. None for a part with no resonance, when nothing about a driver is typed. The
-    sweep's frequency step (its sample rate over the frames recorded) goes with it: a narrow peak spanning few of them
-    reads low in Qms and Zmax, and the readout says so."""
-    g = s["imp"]
-    if f is None:
-        f, z = _curve(raw, g, E.SMOOTH_PER_OCTAVE["None"])
-    n = len(raw.arrays["stim"])
-    return TS.readout(f, np.abs(z), np.degrees(np.angle(z)), re=float(g.get("re") or 0.0), sd_cm2=float(g.get("sd") or 0.0),
-                      mass_g=float(g.get("mass") or 0.0), free=s.get("_tsFree"),
-                      resolution_hz=float(raw.fs) / n if n else None, rate_hz=float(raw.fs))
-
-
 def analyse(raw: E.Raw, s: dict) -> dict:
     g, meta, fs = s["imp"], raw.meta, raw.fs
     f, z = _curve(raw, g, E.SMOOTH_PER_OCTAVE[g["smooth"]])
@@ -250,9 +234,6 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                                                 "the impedances of interest reads them better."})
     part = meta.get("part") or "the part"
     a1 = chans["Z"]["at1k"]
-    ts = driver(raw, s, ff, zf)
-    if ts and ts.get("found"):
-        checks.extend(ts.get("checks") or [])
     if a1 is None:
         head = f"{part}: swept {W.hz_span([f[0], f[-1]])}, 1 kHz not in it"
     else:
@@ -261,8 +242,6 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                 f", no reactance read ({a1['xWhy']}: a wider sweep reads it)" if a1.get("xWhy") else "")
         head = f"{part}: {W.ohms(abs(z1k), 4)} at 1 kHz{what}"
     summary = f"{head} · min {W.ohms(mag[imin])} at {W.hz(f[imin])} · max {W.ohms(mag[imax])} at {W.hz(f[imax])}"
-    if TS.summary(ts):
-        summary += " · " + TS.summary(ts)
     return {"meas": "imp", "fs": fs, "level": meta["dbv"], "rs": rs, "inputOhms": rin, "part": meta.get("part"),
             "inputRange": meta.get("input_range"), "overloaded": meta.get("overloaded"), "channelsPlayed": "L",
-            "smoothing": g["smooth"], "channels": chans, "graph": graph, "ts": ts, "summary": summary, "checks": checks}
+            "smoothing": g["smooth"], "channels": chans, "graph": graph, "summary": summary, "checks": checks}
