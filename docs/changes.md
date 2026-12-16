@@ -3,6 +3,56 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.34.0, 16 December 2026: the 384 kHz sample rate, offered once the analyzer's own check has passed
+
+**What changed.** The 384 kHz sample rate (capture only) was built and greyed out for every analyzer. It is now
+offered for the analyzer connected once that analyzer's own 384 kHz check has passed in both its parts, with the
+firmware it runs now, and is greyed out, saying why, while the check was never run on it, failed, or was made with
+other firmware.
+
+- **The 384 kHz check**, on the Analyzer page, kept for the unit beside its characterisation, not for a project. Two
+  parts, each run on its own, each with its prompt. **Nothing playing**, the inputs shorted: each input range's noise
+  at 384 kHz against 192 kHz (to 20 kHz and to 80 kHz, within 1 dB), the largest line from 20 to 192 kHz (at most
+  −100 dB re the range's full scale), 20 s captured with no block lost or short, and the true rate from when the
+  blocks arrived (within 1000 ppm, a coarse guard). **With a DAC** this computer plays to, by the DAC routes there
+  are: a 997 Hz tone read at 192 and then at 384 kHz (level within 0.3 dB, frequency within 100 ppm, THD+N to 20 kHz
+  within 1 dB), a 19.1 kHz tone for the level alone, and the left channel played alone, so that channels swapped at
+  384 kHz fail; both of the DAC's channels connected, in a PCM format. Before they are compared, every tone must be
+  found at 192 kHz, at about the level the DAC's check gives, clear of the rest; a tone heard at 192 kHz and not at
+  384 kHz (a DAC muted meanwhile) is a failure, kept: run it again. The analyzer never plays at 384 kHz; the tones
+  come from the DAC, never at a default level. While a part runs, the settings can't be changed.
+- **Its results**: each figure with its limit and verdict, a table per figure, failed rows first; a part that is read
+  and fails keeps its figures; a part that could not be read (stopped, unplugged, no tone from the DAC, an overload)
+  keeps nothing, and what was kept before stands. The results, their CSV (Export CSV…) and the Guide end with what
+  was not measured: the response from 86 to 173 kHz, the level calibration beyond the two tones, the rejection above
+  192 kHz, the inputs' polarity at 384 kHz.
+- **Greyed out, the control says which case**: "Not checked on this analyzer", "Its 384 kHz check failed on <date>",
+  "Checked with other firmware", or which part is not run yet, with the way to the check beside it and the reason in
+  its (i). With no analyzer connected it says so. Another analyzer has its own check; the simulated analyzer's never
+  stands for a real one.
+- **What was kept with it.** An analyzer is always opened at 192 kHz or below first; 384 kHz follows only for a unit
+  identified as one whose check passed. A project left at 384 kHz on such a unit is at 384 kHz again after a relaunch
+  or a reconnection; on any other it opens at 192 kHz and the log says why. An analyzer lost each time it is opened
+  at 384 kHz is tried twice, then connected at 192 kHz, and the log says so. A setup, preset or sequence that asks for
+  384 kHz where it is not offered lists it as not applied or is refused, in the new words. Nothing measures at 384 kHz
+  where it is not offered. A run made at 384 kHz keeps the date of the check it rested on.
+
+**How far readings move.** No reading of any run at 48, 96 or 192 kHz moves, and nothing stored is rewritten. The
+characterisation measures what it did, at the three rates that play, even when started at 384 kHz.
+
+**What programs read now.** New: `GET /api/v1/analyzer/check384` (availability, its case and words, each part's
+figures, the tolerances and what is not measured), `GET /api/v1/analyzer/check384.csv`,
+`POST /api/v1/analyzer/check384/export`, `POST /api/v1/analyzer/check384` `{part: quiet | dac}` (a job of kind
+`check384`), `capture384` in `GET /state` beside `capture384Available`, and `analyzer.check384` `{checkedAt, case}` in
+the record of a run made at 384 kHz. The refusal `409 not_available` (and a 400 for `dac.capture` 384000) says which
+case, carries `case`, and is judged on the value as taken; `POST /connect` with `rate` 384000 where it is not offered
+is `409 not_available`. `docs/api.md` has the "Since 0.34.0" note.
+
+**Checked.** The whole check ran on the release's code: 9309 tests passed and 13 of 13 self-test shards; 3 failed. One
+was a wording guard (two help sentences of DAC work said the check "has passed"; reworded), two were timing tests that
+pass when run again. The guards and those tests then passed (258). Built and tested on the simulated analyzer: no
+analyzer and no DAC was used.
+
 ## Version 0.33.0, 16 December 2026: what served acoustics only is taken out
 
 **What changed.** Timbrescope measures electronics: amplifiers, line stages, phono stages and DACs. What only says

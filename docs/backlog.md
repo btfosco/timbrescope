@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 16 December 2026, at version 0.33.0.
+Last updated: 16 December 2026, at version 0.34.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -22,7 +22,8 @@ Last updated: 16 December 2026, at version 0.33.0.
    prose and guard pass (0.29.0); the program playing to the DAC itself (0.30.0; its first bench trial is the
    owner's, "Left from 0.30.0"); what was carried about limits, a converter run's plan before Run and the edges
    of saving settings (0.31.0); the spectrogram in colour, with the Waterfall (CSD) and Burst decay views taken
-   out (0.32.0); what served acoustics only taken out (0.33.0).
+   out (0.32.0); what served acoustics only taken out (0.33.0); 384 kHz capture behind the analyzer's own
+   check of it (0.34.0).
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. **Released in 0.22.0**, on the simulated analyzer only: its
    first bench run is the owner's. With it, the parts too weak to time themselves (Noise modulation's low levels
@@ -65,13 +66,14 @@ Last updated: 16 December 2026, at version 0.33.0.
          Harmonics of Frequency response. (0.33.0; a kept run says "gated … when measured" or its mass on the
          cone wherever it is shown; help sentences that still take a loudspeaker or a room as their example are
          listed on issue #6 for the owner.)
-   - [ ] **384 kHz capture, behind a characterisation of its own** ("gray it out if either: (a) char fails on it;
+   - [x] **384 kHz capture, behind a characterisation of its own** ("gray it out if either: (a) char fails on it;
          (b) no char has ever been run"): offered only where the analyzer does not play, and only for an analyzer
          whose characterisation at 384 kHz passed in both its parts: with nothing playing (the noise of each range
          against 192 kHz, stray lines, lost blocks, the true rate) and with a DAC attached that this computer
          plays to (a tone read at 192 and at 384 kHz, for the level to agree). The analyzer never plays at
          384 kHz. Built on the simulated analyzer: the owner's bench run makes it available. Its results say what
-         was not measured (the response from 86 to 173 kHz, rejection above 192 kHz).
+         was not measured (the response from 86 to 173 kHz, rejection above 192 kHz). (0.34.0: the "384 kHz
+         check" on the Analyzer page; its limits are starting values, listed on issue #6 for the owner.)
    - [ ] **Cross-correlation averaging** (the two inputs fed the same signal, to lower the analyzer's own noise,
          not its distortion), **three-tone intermodulation**, and **a number of multitone tones set freely**
          beside Tones per octave, which stays as it is.
@@ -178,6 +180,9 @@ and feedback are queued in issue #6.
 - [x] 0.33.0 what served acoustics only taken out: a loudspeaker driver's parameters on the Impedance page (its
       cards, settings, rows, checks and the pairing of an added-mass run), the Impulse gate of Frequency response,
       and the Guide's microphone, room and house-curve examples; a kept run says what it was measured under
+- [x] 0.34.0 the 384 kHz sample rate offered for the analyzer connected once its own 384 kHz check has passed in
+      both parts (nothing playing; with a DAC) with the firmware it runs, greyed out with the reason otherwise;
+      the analyzer never plays at 384 kHz; every figure at 48, 96 and 192 kHz is worked out as before
 
 ## 1. The plan of record (issue #5), in order
 
@@ -332,6 +337,20 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.34.0 (384 kHz capture behind the analyzer's own check):
+    - [ ] nothing ran on a real analyzer: the owner's bench run of both parts (the second with a DAC attached)
+          makes the rate available on his unit; the check's limits are starting values, listed on issue #6; how
+          the tone's fit converges and how THD+N repeats on a real DAC with two free clocks is seen there first
+    - [ ] not measured by the check, and said in its results: the response from 86 to 173 kHz and the rejection
+          above 192 kHz (no source here), the noise from 86 to 173 kHz as a figure, polarity at 384 kHz; a line
+          within two bins of half the rate is not looked at
+    - [ ] the part with a DAC needs both channels connected and a PCM format (DSD is refused)
+    - [ ] no printable report page of the check: the window's figures and its CSV
+    - [ ] with no analyzer connected and a project that asks for 384 kHz, a preset, a setup or Undo that changes
+          the rate is overridden by the project's request when a passed analyzer connects (a change typed on the
+          page is not)
+    - [ ] on the reopen at 384 kHz the firmware is compared after the rate is written (the serial before it)
+    - [ ] the check's twelve new names are not decided (issue #6)
   - Left from 0.33.0 (what served acoustics only taken out):
     - [ ] help sentences that still take a loudspeaker, a crossover, a room or a hearing aid as their example
           (11 places, listed on issue #6): the owner's to decide, one by one
