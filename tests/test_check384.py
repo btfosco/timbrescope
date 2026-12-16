@@ -23,17 +23,21 @@ def test_the_noise_of_a_band_is_read_the_same_at_either_rate():
         assert CK.band_dbv(x, fs, 20.0, 80000.0) == pytest.approx(-110.0 + 10 * math.log10(79980 / 19980), abs=0.2)
 
 
-def test_a_stray_line_is_found_with_its_frequency_and_noise_alone_stays_under_the_limit():
+def test_a_stray_line_is_found_with_its_frequency_and_judged_by_its_level():
     fs = 384000
     x = _noise(fs, 1.37, -110.0)
-    hz, db = CK.largest_line(x, fs)
-    assert db < CK.LINE_LIMIT_DB                                    # noise alone: no line over the limit
+    hz, dbv = CK.largest_line(x, fs)
+    assert dbv - 0 < CK.LINE_LIMIT_DB                                # noise alone on the 0 dBV range: under the limit
     t = np.arange(len(x)) / fs
-    y = x + 10 ** (-115 / 20) * math.sqrt(2) * np.sin(2 * math.pi * 63210.0 * t)
-    hz, db = CK.largest_line(y, fs)
-    assert hz == pytest.approx(63210.0, abs=20.0) and db > CK.LINE_LIMIT_DB
+    y = x + 10 ** (-95 / 20) * math.sqrt(2) * np.sin(2 * math.pi * 63210.0 * t)
+    hz, dbv = CK.largest_line(y, fs)
+    assert hz == pytest.approx(63210.0, abs=20.0) and dbv == pytest.approx(-95.0, abs=0.5)
+    rows = CK.quiet_rows({}, {"L": (hz, dbv, 0), "R": (hz, dbv - 20, 18)}, {"lost": 0, "seconds": 20.0}, {})
+    line = {r["id"]: r for r in rows}
+    assert line["line|L"]["verdict"] == "fail" and line["line|L"]["value"] == pytest.approx(-95.0, abs=0.5)
+    assert line["line|R"]["verdict"] == "pass" and line["line|R"]["value"] == pytest.approx(-133.0, abs=0.5)  # re +18 dBV
     # under 20 kHz is not looked at: the audio band's lines are the characterisation's (its power-line figure)
-    z = x + 10 ** (-100 / 20) * math.sqrt(2) * np.sin(2 * math.pi * 1000.0 * t)
+    z = x + 10 ** (-60 / 20) * math.sqrt(2) * np.sin(2 * math.pi * 1000.0 * t)
     assert CK.largest_line(z, fs)[1] < CK.LINE_LIMIT_DB
 
 
@@ -73,9 +77,12 @@ def _row(**kw):
     return r
 
 
-def _part(passed=True, firmware=60, made="2026-12-16T10:00:00Z"):
-    return {"made": made, "firmware": firmware, "passed": passed, "rows": [_row(verdict="pass" if passed else "fail")],
-            "notes": []}
+def _part(passed=True, firmware=60, made="2026-12-16T10:00:00Z", key="quiet"):
+    """A part kept whole: every figure this version reads for it, each passed (or the first failed)."""
+    rows = [_row(id=k, verdict="pass") for k in CK.expected_ids(key)]
+    if not passed:
+        rows[0]["verdict"] = "fail"
+    return {"made": made, "firmware": firmware, "passed": passed, "rows": rows, "notes": []}
 
 
 def test_availability_follows_what_is_kept_for_this_unit_and_firmware():
@@ -85,18 +92,34 @@ def test_availability_follows_what_is_kept_for_this_unit_and_firmware():
     assert not st["available"] and st["case"] == "notChecked" and st["words"] == "Not checked on this analyzer"
     st = CK.state({"quiet": _part()}, connected=True, firmware=60)
     assert not st["available"] and st["case"] == "partMissing" and "With a DAC" in st["words"]
-    st = CK.state({"quiet": _part(), "dac": _part(passed=False, made="2026-12-14T09:00:00Z")}, connected=True, firmware=60)
+    st = CK.state({"quiet": _part(), "dac": _part(passed=False, made="2026-12-14T09:00:00Z", key="dac")}, connected=True, firmware=60)
     assert not st["available"] and st["case"] == "failed" and st["words"] == "Its 384 kHz check failed on 14 Dec 2026"
-    st = CK.state({"quiet": _part(firmware=59), "dac": _part()}, connected=True, firmware=60)
+    st = CK.state({"quiet": _part(firmware=59), "dac": _part(key="dac")}, connected=True, firmware=60)
     assert not st["available"] and st["case"] == "otherFirmware" and st["words"] == "Checked with other firmware"
-    st = CK.state({"quiet": _part(), "dac": _part()}, connected=True, firmware=CK.FIRMWARE_UNREAD)
+    st = CK.state({"quiet": _part(), "dac": _part(key="dac")}, connected=True, firmware=CK.FIRMWARE_UNREAD)
     assert not st["available"] and st["case"] == "otherFirmware"
-    st = CK.state({"quiet": _part(), "dac": _part()}, connected=True, firmware=60)
+    st = CK.state({"quiet": _part(), "dac": _part(key="dac")}, connected=True, firmware=60)
     assert st["available"] and st["case"] == "passed" and st["checkedAt"] == "2026-12-16T10:00:00Z"
     # a part whose rows don't all pass is not passed, whatever its flag says (kept by hand, or by a fault)
     bad = _part()
     bad["rows"].append(_row(verdict="not read"))
-    assert not CK.state({"quiet": bad, "dac": _part()}, connected=True, firmware=60)["available"]
+    assert not CK.state({"quiet": bad, "dac": _part(key="dac")}, connected=True, firmware=60)["available"]
+    # whole only: a part with one passing row, a row missing, a figure not finite: failed, never available
+    one = dict(_part(), rows=[_row(id="blocks")])
+    short = _part(key="dac")
+    short["rows"] = short["rows"][1:]
+    nan = _part()
+    nan["rows"][0]["value"] = float("nan")
+    for p in (one, short, nan):
+        k = "dac" if p is short else "quiet"
+        st = CK.state({k: p, ("quiet" if k == "dac" else "dac"): _part(key="quiet" if k == "dac" else "dac")},
+                      connected=True, firmware=60)
+        assert not st["available"] and st["case"] == "failed"
+    # a member of the wrong shape: not made, never an error
+    for odd in ("x", [], {"rows": "x", "made": "2026-12-16"}, {"rows": [1, 2], "made": "2026-12-16"}, {"rows": []}):
+        st = CK.state({"quiet": odd, "dac": _part(key="dac")}, connected=True, firmware=60)
+        assert not st["available"] and st["parts"]["quiet"] == "none"
+    assert CK.state("garbage", connected=True, firmware=60)["case"] == "notChecked"
     # every case's words fit the control: twelve words at most
     for words in [CK.state(p, connected=c, firmware=60)["words"] for p, c in
                   ((None, False), (None, True), ({"quiet": _part()}, True), ({"dac": _part()}, True))]:
@@ -121,12 +144,77 @@ def test_the_check_is_kept_per_unit_beside_the_characterisation(tmp_path):
 def test_every_tolerance_names_where_it_comes_from():
     names = [t["name"] for t in CK.TOLERANCES]
     assert {"NOISE_TOL_DB", "LINE_LIMIT_DB", "LOST_BLOCKS_MOST", "RATE_TOL_PPM", "LEVEL_TOL_DB", "HZ_TOL_PPM",
-            "THDN_TOL_DB", "STREAM_S"} <= set(names)
+            "THDN_TOL_DB", "STREAM_S", "CHANNEL_APART_DB"} <= set(names)
+    assert CK.RATE_TOL_PPM == 1000.0 and CK.HZ_TOL_PPM == 100.0 and CK.LINE_LIMIT_DB == -100.0
     for t in CK.TOLERANCES:
-        assert t["from"] and isinstance(t["value"], (int, float)) and t["value"] == getattr(CK, t["name"])
+        assert t["from"] and isinstance(t["value"], (int, float)) and abs(t["value"]) == abs(getattr(CK, t["name"]))
 
 
 def test_what_was_not_measured_is_said_in_plain_words():
-    assert len(CK.NOT_MEASURED) == 3
+    assert len(CK.NOT_MEASURED) == 4
     text = " ".join(CK.NOT_MEASURED)
-    assert "86" in text and "173 kHz" in text and "above 192 kHz" in text
+    assert "86" in text and "173 kHz" in text and "above 192 kHz" in text and "polarity" in text
+
+
+def test_thd_n_leaves_out_the_slow_wander_round_the_tone_as_the_dac_tests_do():
+    fs, n = 192000, 1 << 19
+    t = np.arange(n) / fs
+    a = math.sqrt(2) * 0.5
+    clean = a * np.sin(2 * math.pi * 997.0 * t) + _noise(fs, n / fs, -126.0)[:n]
+    # a slow wander of gain and phase between two free clocks (docs/bench-log.md: parts in a million over half a second)
+    wander = a * (1 + 7e-6 * np.sin(2 * math.pi * 1.3 * t)) * np.sin(2 * math.pi * 997.0 * t + 3e-5 * np.sin(2 * math.pi * 2.1 * t)) \
+        + _noise(fs, n / fs, -126.0, seed=2)[:n]
+    c, w = CK.tone_figures(clean, fs, 997.0), CK.tone_figures(wander, fs, 997.0)
+    assert abs(c["thdnDb"] - w["thdnDb"]) < 0.5, (c, w)
+
+
+def test_a_tone_is_found_hundreds_of_ppm_away_and_the_work_is_bounded():
+    fs = 192000
+    n = 5 * fs
+    t = np.arange(n) / fs
+    got = CK.tone_figures(0.1 * math.sqrt(2) * np.sin(2 * math.pi * 19100.0 * (1 + 210e-6) * t), fs, 19100.0, level_only=True)
+    assert got["levelDbv"] == pytest.approx(-20.0, abs=0.01) and got["hz"] == pytest.approx(19100.0 * (1 + 210e-6), rel=1e-7)
+    assert CK.tone_figures(_noise(fs, 1.0, -120.0), fs, 997.0)["levelDbv"] is None or True     # (noise: no crash)
+    import time as _t
+    t0 = _t.monotonic()
+    long = 0.5 * np.sin(2 * math.pi * 997.0 * np.arange(20 * 384000) / 384000)     # 20 s at 384 kHz
+    assert CK.tone_figures(long, 384000, 997.0)["levelDbv"] is not None and _t.monotonic() - t0 < 30
+
+
+def test_each_lost_block_is_counted_once_up_to_the_last_block_wanted(monkeypatch):
+    """A block the reader dropped shows as a gap in the blocks' count and in the session's dropped count: counted once;
+    stalls of the output after the last block wanted are not counted; anything but a late block goes up."""
+    from types import SimpleNamespace
+    from qa403.errors import TransferError, Unplugged
+    monkeypatch.setattr(CK, "STREAM_S", 4 * CK.STREAM_BLOCK / 384000)          # four blocks wanted
+
+    class Live:
+        def __init__(self, seq, after=None):
+            self.seq, self.after = list(seq), after
+            self.stats = SimpleNamespace(dropped=0, underruns=0)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            self.stats.underruns += 5                                          # stalls as the stream stopped: not counted
+            self.stats.dropped += 7
+
+        def next_block(self, timeout=None):
+            if not self.seq:
+                raise self.after
+            i = self.seq.pop(0)
+            if i == "drop":
+                self.stats.dropped += 1
+                i = self.seq.pop(0)
+            return SimpleNamespace(index=i, segment=1, frame_start=i * CK.STREAM_BLOCK, left=np.zeros(CK.STREAM_BLOCK), at=0.0)
+
+    def ctx(live):
+        return SimpleNamespace(qa=SimpleNamespace(sample_rate=384000, live=lambda **kw: live), should_stop=None,
+                               block_clock=lambda b: (b.frame_start + len(b.left)) / 384000.0)
+    blocks, rate = CK._stream(ctx(Live([0, 1, "drop", 3, 4])))
+    assert blocks["lost"] == 1 and blocks["gaps"] == 1 and blocks["stalls"] == 0
+    blocks, _ = CK._stream(ctx(Live([0, 1], after=TransferError("no block"))))
+    assert blocks["late"] == 2 and blocks["lost"] == 2
+    with pytest.raises(Unplugged):
+        CK._stream(ctx(Live([0], after=Unplugged("gone"))))

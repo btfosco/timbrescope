@@ -97,6 +97,15 @@ class SettingsError(ValueError):
         self.group, self.key, self.message = group, key, message
 
 
+class Refused384(SettingsError):
+    """The 384 kHz sample rate asked for (analyzer.capture384 On, analyzer.rate or dac.capture 384000, as the values are
+    taken, whatever their spelling) where the analyzer connected does not offer it: `case` the words of the case."""
+
+    def __init__(self, group: str, key: str, message: str, case: str = ""):
+        super().__init__(group, key, message)
+        self.case = case
+
+
 @dataclass(frozen=True)
 class Field:
     kind: str
@@ -1203,9 +1212,15 @@ def validate_patch(settings: dict, patch: dict, rate: Optional[int] = None, capt
     # names it: a value already held (a project saved while it was offered) is put back to 192 kHz when it is loaded
     # (Controller._no_384), and refusing it here would refuse every later change in any group
     asked_dac = patch.get("dac") if isinstance(patch.get("dac"), dict) else {}
+    asked_an = patch.get("analyzer") if isinstance(patch.get("analyzer"), dict) else {}
     allowed = bool(capture_384)
-    if "capture" in asked_dac and int(out["dac"]["capture"]) == 384000 and not allowed:
-        raise SettingsError("dac", "capture", refused_384_words(why_384))
+    if not allowed:
+        # the values as taken (coerced: "on", 384000.0), never the text as typed: the three keys that ask for 384 kHz
+        for g, k, asks in (("analyzer", "capture384", out["analyzer"].get("capture384") == "On"),
+                           ("analyzer", "rate", int(out["analyzer"].get("rate") or 0) == 384000),
+                           ("dac", "capture", int((out.get("dac") or {}).get("capture") or 0) == 384000)):
+            if k in (asked_an if g == "analyzer" else asked_dac) and asks:
+                raise Refused384(g, k, refused_384_words(why_384), why_384 or CAPTURE_384_WHY)
     turned_off = isinstance(patch.get("analyzer"), dict) and "capture384" in patch["analyzer"] and "rate" not in patch["analyzer"]
     if turned_off and out["analyzer"]["capture384"] != "On" and out["analyzer"]["rate"] == 384000:
         out["analyzer"]["rate"] = 192000               # 384 kHz capture turned off while in use: back to the top rate that plays

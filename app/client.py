@@ -510,6 +510,10 @@ class Client:
         """The analyzer's own 384 kHz check as CSV text."""
         return self.request("GET", "/api/v1/analyzer/check384.csv", raw=True).decode("utf-8")
 
+    def check384_export(self, path: str):
+        """Write the analyzer's 384 kHz check out as a CSV file at path: {path, bytes}."""
+        return self.request("POST", "/api/v1/analyzer/check384/export", {"path": path})
+
     def run_check384(self, part: str, by: Optional[str] = None):
         """Run one part of the analyzer's 384 kHz check as a job: "quiet" (nothing playing, the inputs shorted) or
         "dac" (with a DAC this computer plays to); continue_job at its prompt once the bench is as it asks."""

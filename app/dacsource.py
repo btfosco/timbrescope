@@ -442,6 +442,8 @@ def part_words(name: str) -> str:
             return f"Stability, reading {int(bits[0]) + 1}"
         if head == "c384" and len(bits) == 1:
             return f"384 kHz check, tone {_hz_words(bits[0])}"
+        if head == "c384" and len(bits) == 2 and bits[1] == "L":
+            return f"384 kHz check, tone {_hz_words(bits[0])} on the left only"
     except ValueError:
         pass
     return nm.replace(":", " ")
@@ -1135,6 +1137,7 @@ def _parts_of(meas: str, s: dict, *, l1_dbfs: Optional[float] = None, input_bits
         # read at 192 kHz and then at 384 kHz by the same plans played again
         from . import check384 as _CK
         return [P.sine(_CK.PART_ID["t1k"], l1 + _CK.TONE_DB_RE_L1, _CK.TONE_HZ),
+                P.sine(_CK.PART_ID["t1kL"], l1 + _CK.TONE_DB_RE_L1, _CK.TONE_HZ, channels="L"),
                 P.sine(_CK.PART_ID["t20k"], l1 + _CK.HIGH_DB_RE_L1, _CK.HIGH_HZ)]
     if meas == "dac":
         return _dac_plans(P, d, s)

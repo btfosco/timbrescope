@@ -570,14 +570,18 @@ class Handler(BaseHTTPRequestHandler):
     def get_characterisation(self):
         self._json(200, self.ctl.characterisation())
 
-    @route("GET", r"/api/v1/analyzer/check384", "Whether the 384 kHz sample rate is offered for the analyzer connected, and the analyzer's own 384 kHz check that decides it: {available, case (noAnalyzer, notChecked, partMissing, failed, otherFirmware, passed), words (the case in twelve words at most, as the greyed control says it), why (two or three sentences), checkedAt (the date of the check it rests on, when available), connected, parts: [{key (quiet or dac), name, hint, state (none, failed, otherFirmware, passed), made, firmware, rows: [{id, figure, where, input, at384, at192, value, unit, limit, verdict (pass, fail or not read)}], notes, head, steps, reads}], tolerances: [{name, figure, value, unit, from}], notMeasured (what the check does not measure, in words), running (the check's job while it runs)}. Kept for the unit (its serial, never in it), not for a project.")
+    @route("GET", r"/api/v1/analyzer/check384", "Whether the 384 kHz sample rate is offered for the analyzer connected, and the analyzer's own 384 kHz check that decides it: {available, case (noAnalyzer, notChecked, partMissing, failed, otherFirmware, passed), words (the case in twelve words at most, as the greyed control says it), why (two or three sentences), checkedAt (the date of the check it rests on, when available), connected, parts: [{key (quiet or dac), name, hint, state (none: not kept, or kept in a shape this version can't read; failed: kept but not whole or not passed; otherFirmware; passed), made, madeWords (its day, in words), firmware, rows: [{id, figure, where, input, at384, at192, readUnit (the unit of at384 and at192), value (the figure judged), unit (its unit), limit, verdict (pass, fail or not read)}], notes, head, steps, reads}], tolerances: [{name, figure, value, unit, from}], notMeasured (what the check does not measure, in words), figureHints ({figure: its hint}), running (the check's job while it runs)}. GET /state's capture384 begins as this does, its parts a dict {quiet, dac} of each part's state. Kept for the unit (its serial, never in it), not for a project.")
     def get_check384(self):
         self._json(200, self.ctl.check_384_info())
 
-    @route("GET", r"/api/v1/analyzer/check384\.csv", "The analyzer's own 384 kHz check as CSV: one row per figure (part, figure, where, input, at_384_khz, at_192_khz, difference, unit, limit, verdict), then a row for each thing it does not measure.")
+    @route("GET", r"/api/v1/analyzer/check384\.csv", "The analyzer's own 384 kHz check as CSV: one row per figure (part, figure, where, input, at_384_khz, at_192_khz, read_unit, figure_judged, unit, limit, verdict: the figure as read at each rate in read_unit, the figure judged in unit, its limit in words, pass, fail or not read), then a row for each thing it does not measure.")
     def get_check384_csv(self):
         self._send(200, self.ctl.check_384_csv().encode("utf-8"), "text/csv; charset=utf-8",
                    {"Content-Disposition": 'attachment; filename="384 kHz check.csv"'})
+
+    @route("POST", r"/api/v1/analyzer/check384/export", "Write the analyzer's own 384 kHz check out as a CSV file (as GET /analyzer/check384.csv gives it): {path} -> {path, bytes}; a path that is a folder, or can't be written, 400 bad_path.")
+    def post_check384_export(self):
+        self._json(200, self.ctl.check_384_export(self._body().get("path")))
 
     @route("POST", r"/api/v1/analyzer/check384", "Run one part of the analyzer's own 384 kHz check, as a job (202) whose first prompt says what to connect (POST /jobs/{id}/continue): {part: quiet (nothing playing: the inputs shorted; no project needed) or dac (with a DAC this computer plays to, by the DAC routes in force: a project, a digital Signal source, the DAC hookup confirmed and the DAC checked, as for any DAC test), by?: who started it}. The analyzer's outputs never play in it. Each part is kept for the unit, passed or failed, with the firmware it runs; the 384 kHz sample rate is offered once both have passed with that firmware. In order: another part 400 bad_request; no analyzer 409 not_connected; 409 rate_mismatch; a job running 409 busy; a serial that can't be read 409 unit_unknown; then for dac: 400 dac_source_needed, 409 no_project, 409 dac_hookup_not_confirmed, 409 dac_not_checked, a DSD format 400 bad_request. Starting quiet withdraws the page's hookup.")
     def post_check384(self):
@@ -1322,6 +1326,7 @@ BODY: Dict[str, tuple] = {
     "post_relock": ("by",),
     "post_characterise": ("by", "steps", "baseline", "confirm", "level"),
     "post_check384": ("part", "by"),
+    "post_check384_export": ("path",),
     "post_dac_check": ("show",),
     "post_dac_dismiss": ("device",),
     "post_dac_testfiles": ("path", "measurements"),

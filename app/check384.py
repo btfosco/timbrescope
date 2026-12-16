@@ -61,16 +61,18 @@ BANDS_HZ = ((20.0, 20000.0), (20.0, 80000.0))
 NOISE_TOL_DB = _T.LOOPBACK_TOL_DB
 LINE_BAND_HZ = (20000.0, 192000.0)     # where a stray line is looked for: above the audio band, to half of 384 kHz
 LINE_SEGMENT_HZ = 1000.0               # the floor round a line: the median of the bins within this stretch
-# the largest line may stand this far over the floor round it: the bench run of 22 November found none more than
-# 5 dB over it; noise alone, read as here, stays under about 5 dB over it
-LINE_LIMIT_DB = 10.0
+# the largest line's level (its power summed over its lobe) in dB re the full scale of the range it was read on: at
+# most this. The owner's decision of 16 December 2026: far under what a DAC's out-of-band products read at
+LINE_LIMIT_DB = -100.0
+LINE_LOBE_BINS = 2                     # a line's lobe: the bins this far either side of its peak (Hann's main lobe)
 # a continuous capture this long at 384 kHz loses no block: the bench run of 22 November lost none in 22 s
 STREAM_S = 20.0
 STREAM_BLOCK = 32768
 LOST_BLOCKS_MOST = 0
-# the true rate within this of 384 kHz: the bench read every rate within 9 ppm of the computer's clock, which may
-# itself be some tens of ppm out; a wrong rate is out by thousands
-RATE_TOL_PPM = 100.0
+# the true rate from the blocks' arrivals within this of 384 kHz, judged where its uncertainty is within it: a coarse
+# guard (the owner's decision of 16 December 2026), a wrong rate being out by thousands of ppm or by half; the precise
+# proof of the rate is part B's tone frequency
+RATE_TOL_PPM = 1000.0
 # --- What part B reads, and its limits ---------------------------------------------------------------------------
 TONE_HZ = 997.0                        # [AES17 3.12.1]: the DAC tests' own tone
 TONE_DB_RE_L1 = -1.0                   # dB re the DAC's maximum level, as Level & distortion's -1 dB tone
@@ -80,39 +82,52 @@ THDN_BAND_HZ = (20.0, 20000.0)
 # the level read at 384 kHz within this of the level read at 192 kHz: two readings may differ by three times their
 # repeatability, 0.1 dB over minutes (dac.thresholds.LEVEL_EARLIER_DOUBT_TIMES, LEVEL_REPEAT_MINUTES_DB)
 LEVEL_TOL_DB = _T.LEVEL_EARLIER_DOUBT_TIMES * _T.LEVEL_REPEAT_MINUTES_DB
-HZ_TOL_PPM = RATE_TOL_PPM              # the tone's frequency read at both rates: the same reasoning as the true rate's
+# the tone's frequency read at 384 kHz against 192 kHz: the bench read every rate within 9 ppm of the computer's
+# clock; the DAC's clock is the same for both readings, so they differ only by the analyzer's rate
+HZ_TOL_PPM = 100.0
 # THD+N to 20 kHz read at both rates: the characterisation's own tolerance of a loopback figure
 THDN_TOL_DB = _T.LOOPBACK_TOL_DB
+GUARD_HZ = _T.GUARD_HZ                 # THD+N leaves out this much round the tone, as the DAC tests do (a slow wander)
+# before anything is compared, part B's readings are held to what the DAC was asked to play (could not be read else):
+TONE_FIND_PPM = 1000.0                 # the 997 Hz tone found at 192 kHz within this of 997 Hz
+TONE_SEARCH_PPM = 2000.0               # the tone is looked for this far either side of where it is asked
+TONE_EXPECT_DB = 6.0                   # its level within this of the level expected from the DAC's checked maximum
+TONE_CLEAR_DB = 40.0                   # standing this far over the rest to 20 kHz
+CHANNEL_APART_DB = 40.0                # the left channel played alone: IN R at least this far under IN L
+FIT_MOST = 1 << 20                     # a tone is fitted over this many frames at most (2.7 s at 384 kHz): bounded work
 
 TOLERANCES: List[Dict[str, Any]] = [
     {"name": "NOISE_TOL_DB", "figure": "Noise at 384 kHz against 192 kHz", "value": NOISE_TOL_DB, "unit": "dB",
      "from": "the characterisation's own tolerance of a loopback figure; the bench found the noise the same at every rate"},
-    {"name": "LINE_LIMIT_DB", "figure": "Largest line, 20 to 192 kHz", "value": LINE_LIMIT_DB, "unit": "dB",
-     "from": "the bench found no line more than 5 dB over the floor; noise alone stays under about 5 dB"},
+    {"name": "LINE_LIMIT_DB", "figure": "Largest line, 20 to 192 kHz", "value": LINE_LIMIT_DB, "unit": "dB re full scale",
+     "from": "the owner's starting value: far under what a DAC's out-of-band products read at"},
     {"name": "STREAM_S", "figure": "Time captured without a break", "value": STREAM_S, "unit": "s",
      "from": "the bench lost no block in 22 s at 384 kHz"},
     {"name": "LOST_BLOCKS_MOST", "figure": "Blocks lost or short", "value": LOST_BLOCKS_MOST, "unit": "",
      "from": "none may be lost: a lost block is a gap in what is read"},
     {"name": "RATE_TOL_PPM", "figure": "True rate", "value": RATE_TOL_PPM, "unit": "ppm",
-     "from": "the bench read every rate within 9 ppm of the computer's clock, itself some tens of ppm out"},
+     "from": "a coarse guard: a wrong rate is out by thousands or by half; the tone frequency is the precise proof"},
     {"name": "LEVEL_TOL_DB", "figure": "Tone level, 384 against 192 kHz", "value": LEVEL_TOL_DB, "unit": "dB",
      "from": "three times a level's repeatability over minutes (0.1 dB at 192 kHz)"},
     {"name": "HZ_TOL_PPM", "figure": "Tone frequency, 384 against 192 kHz", "value": HZ_TOL_PPM, "unit": "ppm",
-     "from": "as the true rate's"},
+     "from": "the bench read every rate within 9 ppm of the computer's clock; the DAC's clock is common to both"},
     {"name": "THDN_TOL_DB", "figure": "THD+N to 20 kHz, 384 against 192 kHz", "value": THDN_TOL_DB, "unit": "dB",
      "from": "the characterisation's own tolerance of a loopback figure"},
+    {"name": "CHANNEL_APART_DB", "figure": "Left channel alone", "value": -CHANNEL_APART_DB, "unit": "dB",
+     "from": "a channel swapped shows at once: the right input reads the tone at full level"},
 ]
 
 # Each figure's hint, twelve words at most, shown under its name in the window
 FIGURE_HINTS = {
     "Noise, 20 Hz to 20 kHz": "Each range’s noise at 384 kHz less at 192 kHz, inputs shorted.",
     "Noise, 20 Hz to 80 kHz": "The same, to 80 kHz: above the audio band.",
-    "Largest line, 20 to 192 kHz": "How far the largest line stands over the floor round it.",
+    "Largest line, 20 to 192 kHz": "The largest line’s level, in dB re the range’s full scale.",
     "Blocks lost or short": "Gaps in 20 s captured at 384 kHz without a break.",
     "True rate": "The rate the blocks arrived at, from 384 kHz.",
     "Tone level": "The DAC’s tone read at 384 kHz less at 192 kHz.",
     "Tone frequency": "The tone’s frequency at 384 kHz against 192 kHz.",
     "THD+N to 20 kHz": "The 997 Hz tone’s THD+N at 384 kHz less at 192 kHz.",
+    "Left channel alone": "IN R with the left channel played alone, re IN L.",
 }
 
 # What the check does not measure (the bench's open questions, docs/bench-log.md 22 November): said at the end of its
@@ -121,6 +136,7 @@ NOT_MEASURED = (
     "The response from 86 to 173 kHz: no source here plays a known level there.",
     "The level calibration at 384 kHz beyond the check's own two tones.",
     "How well anything above 192 kHz is kept out (the rejection above half the rate).",
+    "The inputs' absolute polarity at 384 kHz.",
 )
 
 # The prompts: what to connect, each thing on its own line, and what is read next (as the characterisation's steps).
@@ -177,27 +193,15 @@ def band_dbv(x: np.ndarray, fs: int, lo: float, hi: float) -> Optional[float]:
 
 
 def largest_line(x: np.ndarray, fs: int) -> Tuple[Optional[float], Optional[float]]:
-    """The largest line from LINE_BAND_HZ's start to half the rate: (its frequency, Hz; how far it stands over the
-    floor round it, dB: the median of the bins within LINE_SEGMENT_HZ)."""
+    """The largest line from LINE_BAND_HZ's start to half the rate: (its frequency, Hz; its level, dBV: its power summed
+    over its lobe, LINE_LOBE_BINS either side of its peak)."""
     f, pw = _welch(x, fs)
-    lo, hi = LINE_BAND_HZ[0], min(LINE_BAND_HZ[1], fs / 2.0)
-    best = (None, None)
-    step = LINE_SEGMENT_HZ
-    a = lo
-    while a < hi - 1e-9:
-        sel = (f >= a) & (f < min(a + step, hi))
-        a += step
-        if np.count_nonzero(sel) < 8:
-            continue
-        seg = pw[sel]
-        floor = float(np.median(seg))
-        if not floor > 0:
-            continue
-        k = int(np.argmax(seg))
-        db = 10.0 * math.log10(float(seg[k]) / floor)
-        if best[1] is None or db > best[1]:
-            best = (float(f[sel][k]), db)
-    return best
+    sel = np.nonzero((f >= LINE_BAND_HZ[0]) & (f < min(LINE_BAND_HZ[1], fs / 2.0) - LINE_LOBE_BINS * (f[1] - f[0])))[0]
+    if not len(sel):
+        return None, None
+    k = int(sel[np.argmax(pw[sel])])
+    p = float(np.sum(pw[max(0, k - LINE_LOBE_BINS):k + LINE_LOBE_BINS + 1]))
+    return float(f[k]), (10.0 * math.log10(p) if p > 0 else None)
 
 
 def _bh4(n: int) -> np.ndarray:
@@ -206,52 +210,88 @@ def _bh4(n: int) -> np.ndarray:
             - 0.01168 * np.cos(6 * np.pi * k))
 
 
-def tone_figures(x: np.ndarray, fs: int, hz: float) -> Dict[str, Optional[float]]:
-    """A tone near hz in x: its level (dBV), its frequency as read (Hz: so the rate's error shows in it whole) and THD+N
-    to 20 kHz (dB against the tone), every figure by the same method at either rate. The frequency is found from the
-    spectrum's peak and the phase the tone gains between the record's halves, then refined with the level by a
-    four-parameter sine fit."""
-    x = np.asarray(x, dtype=float)
-    x = x - x.mean()
+def _sine_fit(x: np.ndarray, fs: int, hz: float, refine: bool = True):
+    """The sine nearest hz in x by a least-squares fit (IEEE Std 1057's three- or, refining the frequency, four-parameter
+    fit): (a, b, dc, Hz) with x ~ a cos + b sin + dc, or None where the four-parameter fit does not converge."""
     n = len(x)
-    w = _bh4(n)
-    X = np.fft.rfft(x * w)
-    p = np.abs(X) ** 2 * 2.0 / (n * float(np.sum(w ** 2)))
-    df = fs / n
-    k0 = int(round(hz / df))
-    lo_k, hi_k = max(1, k0 - 20), min(len(p) - 2, k0 + 20)
-    k = lo_k + int(np.argmax(p[lo_k:hi_k + 1]))
-    a, b, c = (math.log(max(p[k - 1], 1e-300)), math.log(max(p[k], 1e-300)), math.log(max(p[k + 1], 1e-300)))
-    d = 0.5 * (a - c) / (a - 2 * b + c) if (a - 2 * b + c) != 0 else 0.0
-    f0 = (k + d) * df
-    # the phase each half gains at f0: the frequency's own correction (exact to well under a ppm on a clean tone)
-    h = n // 2
-    t = np.arange(h) / fs
-    wh = _bh4(h)
-    z1 = np.sum(x[:h] * wh * np.exp(-2j * np.pi * f0 * t))
-    z2 = np.sum(x[h:2 * h] * wh * np.exp(-2j * np.pi * f0 * (t + h / fs)))
-    f = f0 + float(np.angle(z2 / z1)) / (2 * np.pi * (h / fs)) if abs(z1) > 0 and abs(z2) > 0 else f0
-    # the four-parameter sine fit (IEEE Std 1057's): amplitude, phase, offset and frequency refined together, so that
-    # the tone taken away leaves the rest whole; THD+N is the rest in the band against the tone, read through Hann
-    # blocks (a window's skirts round a full-level tone would otherwise be read as the rest)
     t = np.arange(n) / fs
-    w0 = 2 * np.pi * f
-    for _ in range(6):
+    w0 = 2 * np.pi * hz
+    ok = not refine
+    for _ in range(8 if refine else 0):
         c, s_ = np.cos(w0 * t), np.sin(w0 * t)
         a, b, dc = np.linalg.lstsq(np.column_stack([c, s_, np.ones(n)]), x, rcond=None)[0]
         J = np.column_stack([c, s_, np.ones(n), t * (-a * s_ + b * c)])
-        sol = np.linalg.lstsq(J, x - (a * c + b * s_ + dc), rcond=None)[0]
-        w0 += sol[3]
-        if abs(sol[3]) < 1e-9 * w0:
+        step = float(np.linalg.lstsq(J, x - (a * c + b * s_ + dc), rcond=None)[0][3])
+        if not math.isfinite(step) or abs(step) > 2 * np.pi * hz * TONE_SEARCH_PPM * 1e-6:
+            return None
+        w0 += step
+        if abs(step) < 1e-10 * w0:
+            ok = True
             break
+    if not ok:
+        return None
     c, s_ = np.cos(w0 * t), np.sin(w0 * t)
     a, b, dc = np.linalg.lstsq(np.column_stack([c, s_, np.ones(n)]), x, rcond=None)[0]
-    f = float(w0 / (2 * np.pi))
-    tone = float(a * a + b * b) / 2.0
-    rest_x = x - (a * c + b * s_ + dc)
-    rest = band_power(rest_x, fs, THDN_BAND_HZ[0], THDN_BAND_HZ[1])
-    return {"levelDbv": 10.0 * math.log10(tone) if tone > 0 else None, "hz": f,
-            "thdnDb": 10.0 * math.log10(rest / tone) if tone > 0 and rest > 0 else None}
+    return float(a), float(b), float(dc), float(w0 / (2 * np.pi))
+
+
+def _bounded(x: np.ndarray) -> np.ndarray:
+    """The middle FIT_MOST frames of x at most: the work of a fit bounded whatever the record's length."""
+    x = np.asarray(x, dtype=float)
+    if len(x) <= FIT_MOST:
+        return x
+    k = (len(x) - FIT_MOST) // 2
+    return x[k:k + FIT_MOST]
+
+
+def tone_figures(x: np.ndarray, fs: int, hz: float, level_only: bool = False) -> Dict[str, Optional[float]]:
+    """A tone near hz in x: its level (dBV), its frequency as read (Hz: so the rate's error shows in it whole) and THD+N
+    to 20 kHz (dB against the tone), by the same method at either rate. The tone is looked for TONE_SEARCH_PPM either
+    side of hz (the spectrum's peak there), then fitted with four parameters; THD+N is what is left once the fitted
+    tone is taken away, in the band, with GUARD_HZ round the tone left out as the DAC tests leave it (a slow wander
+    of two free clocks is not distortion). A fit that does not converge gives no figure."""
+    x = _bounded(x)
+    x = x - x.mean()
+    n = len(x)
+    none = {"levelDbv": None, "hz": None, "thdnDb": None}
+    if n < 4096:
+        return none
+    w = _bh4(n)
+    p = np.abs(np.fft.rfft(x * w)) ** 2
+    df = fs / n
+    lo_k = max(1, int(math.floor(hz * (1 - TONE_SEARCH_PPM * 1e-6) / df)) - 2)
+    hi_k = min(len(p) - 2, int(math.ceil(hz * (1 + TONE_SEARCH_PPM * 1e-6) / df)) + 2)
+    k = lo_k + int(np.argmax(p[lo_k:hi_k + 1]))
+    a, b, c = (math.log(max(p[k - 1], 1e-300)), math.log(max(p[k], 1e-300)), math.log(max(p[k + 1], 1e-300)))
+    d = 0.5 * (a - c) / (a - 2 * b + c) if (a - 2 * b + c) != 0 else 0.0
+    fit = _sine_fit(x, fs, (k + d) * df)
+    if fit is None:
+        return none
+    a, b, dc, f = fit
+    tone = (a * a + b * b) / 2.0
+    out = {"levelDbv": 10.0 * math.log10(tone) if tone > 0 else None, "hz": f, "thdnDb": None}
+    if level_only or not tone > 0:
+        return out
+    t = np.arange(n) / fs
+    rest_x = x - (a * np.cos(2 * np.pi * f * t) + b * np.sin(2 * np.pi * f * t) + dc)
+    # (Hann blocks long enough that the guard is many bins wide: what wanders within it leaks no further)
+    fr, pw = _welch(rest_x, fs, block_s=min(1.0, n / fs / 2.0))
+    sel = (fr >= THDN_BAND_HZ[0]) & (fr <= THDN_BAND_HZ[1]) & (np.abs(fr - f) > GUARD_HZ)
+    rest = float(np.sum(pw[sel]))
+    out["thdnDb"] = 10.0 * math.log10(rest / tone) if rest > 0 else None
+    return out
+
+
+def level_at(x: np.ndarray, fs: int, hz: float) -> Optional[float]:
+    """The level (dBV) of whatever is at exactly hz in x (a three-parameter fit: no search, no refinement)."""
+    x = _bounded(x)
+    if len(x) < 4096:
+        return None
+    fit = _sine_fit(x - x.mean(), fs, hz, refine=False)
+    if fit is None:
+        return None
+    p = (fit[0] ** 2 + fit[1] ** 2) / 2.0
+    return 10.0 * math.log10(p) if p > 0 else None
 
 
 def band_power(x: np.ndarray, fs: int, lo: float, hi: float) -> float:
@@ -311,14 +351,16 @@ def quiet_rows(noise: Dict[str, Dict[str, Optional[float]]], lines: Dict[str, Tu
                 rows.append(_row(f"noise|{int(hi)}|{r}|{ch}", band, _rng(r), "IN " + ch, a, b, d, "dB", "±" + tol,
                                  None if d is None else abs(d) <= NOISE_TOL_DB + 1e-9, "dBV"))
     for ch in ("L", "R"):
-        hz, db, r = lines.get(ch) or (None, None, None)
+        hz, dbv, r = lines.get(ch) or (None, None, None)
+        re_fs = None if dbv is None or r is None else dbv - r
         rows.append(_row(f"line|{ch}", "Largest line, 20 to 192 kHz",
                          (_W.num(hz / 1000, "kHz") + " on the " + _rng(r)) if hz is not None else "", "IN " + ch,
-                         db, None, db, "dB", "at most " + _W.num(LINE_LIMIT_DB, "dB", signed=True),
-                         None if db is None else db <= LINE_LIMIT_DB))
+                         dbv, None, re_fs, "dB", "at most " + _W.num(LINE_LIMIT_DB, "dB", signed=True) + " re full scale",
+                         None if re_fs is None else re_fs <= LINE_LIMIT_DB, "dBV"))
     n_bad = blocks.get("lost")
     secs = blocks.get("seconds")
-    rows.append(_row("blocks", "Blocks lost or short", (_W.num(secs, "s") + " captured") if secs else "", "Both",
+    rows.append(_row("blocks", "Blocks lost or short",
+                     (_W.num(secs, "s") + " captured: gaps, restarts, stalls and short blocks") if secs else "", "Both",
                      n_bad, None, n_bad, "", f"at most {LOST_BLOCKS_MOST}",
                      None if n_bad is None or not secs or secs < STREAM_S - 1e-6 else n_bad <= LOST_BLOCKS_MOST))
     ppm = rate.get("ppm")
@@ -354,6 +396,12 @@ def dac_rows(at: Dict[int, Dict[str, Dict[str, Optional[float]]]]) -> List[Dict[
         d = None if x is None or y is None else x - y
         rows.append(_row(f"thdn|{ch}", "THD+N to 20 kHz", "997 Hz", "IN " + ch, x, y, d, "dB",
                          "±" + _W.num(THDN_TOL_DB, "dB"), None if d is None else abs(d) <= THDN_TOL_DB + 1e-9))
+    # the channels told apart: the left channel played alone, IN R read at its tone's frequency, against IN L
+    xa = (a.get("t1kL|apart") or {}).get("db")
+    ya = (b.get("t1kL|apart") or {}).get("db")
+    rows.append(_row("apart", "Left channel alone", "997 Hz, played on the left only", "IN R", xa, ya, xa, "dB",
+                     "at most " + _W.num(-CHANNEL_APART_DB, "dB", signed=True) + " re IN L",
+                     None if xa is None else xa <= -CHANNEL_APART_DB))
     for ch in ("L", "R"):
         x, y = pair("t20k", ch, "levelDbv")
         d = None if x is None or y is None else x - y
@@ -362,10 +410,32 @@ def dac_rows(at: Dict[int, Dict[str, Dict[str, Optional[float]]]]) -> List[Dict[
     return rows
 
 
-def passed(part: Optional[Dict[str, Any]]) -> bool:
-    """A part passed: kept, with rows, every one of them passed (a row not read is not a pass)."""
-    rows = (part or {}).get("rows") or []
-    return bool(part) and bool(rows) and all(r.get("verdict") == "pass" for r in rows) and part.get("passed") is True
+def expected_ids(part: str) -> List[str]:
+    """Every figure this version reads for a part, by its row's id: a kept part is whole only with each of them."""
+    if part == "quiet":
+        return ([f"noise|{int(hi)}|{r}|{ch}" for _lo, hi in BANDS_HZ for r in RANGES for ch in ("L", "R")]
+                + ["line|L", "line|R", "blocks", "rate"])
+    return ["level1k|L", "level1k|R", "hz|L", "hz|R", "thdn|L", "thdn|R", "apart", "level20k|L", "level20k|R"]
+
+
+def _well_formed(part: Any) -> bool:
+    return (isinstance(part, dict) and isinstance(part.get("rows"), list) and isinstance(part.get("made"), str)
+            and all(isinstance(r, dict) for r in part["rows"]))
+
+
+def passed(part: Optional[Dict[str, Any]], key: Optional[str] = None) -> bool:
+    """A part passed: kept whole (every figure this version reads for it there by its id: expected_ids, when `key`
+    names the part), each such row a finite figure that passed, and the part's own verdict a pass."""
+    if not _well_formed(part) or part.get("passed") is not True or not part["rows"]:
+        return False
+    rows = {r.get("id"): r for r in part["rows"]}
+    want = expected_ids(key) if key in PARTS else list(rows)
+
+    def fine(r):
+        v = r.get("value")
+        return (r.get("verdict") == "pass" and isinstance(v, (int, float)) and not isinstance(v, bool)
+                and math.isfinite(float(v)))
+    return all(k in rows and fine(rows[k]) for k in want) and all(r.get("verdict") == "pass" for r in part["rows"])
 
 
 def record(rows: List[Dict[str, Any]], firmware: Any, notes: Sequence[str] = (), seconds: Optional[float] = None,
@@ -429,14 +499,15 @@ def _day(at: Optional[str]) -> str:
     return f"{t.day} {t.strftime('%b %Y')}"
 
 
-def part_state(part: Optional[Dict[str, Any]], firmware: Any) -> str:
-    """One part: "none", "otherFirmware", "failed" or "passed"."""
-    if not part:
+def part_state(part: Optional[Dict[str, Any]], firmware: Any, key: Optional[str] = None) -> str:
+    """One part: "none" (not kept, or kept in a shape this version can't read: not made), "otherFirmware", "failed"
+    (kept, but not whole or not passed) or "passed"."""
+    if not _well_formed(part):
         return "none"
     fw = part.get("firmware")
     if firmware is None or firmware == FIRMWARE_UNREAD or fw is None or str(fw) != str(firmware):
         return "otherFirmware"
-    return "passed" if passed(part) else "failed"
+    return "passed" if passed(part, key) else "failed"
 
 
 WHY = {
@@ -460,7 +531,8 @@ def state(parts: Optional[Dict[str, Any]], *, connected: bool, firmware: Any) ->
     on, when available), parts {quiet, dac}: each part's own state}. case: noAnalyzer, notChecked, partMissing, failed,
     otherFirmware, passed."""
     parts = parts or {}
-    ps = {k: part_state(parts.get(k), firmware) for k in PARTS}
+    parts = parts if isinstance(parts, dict) else {}
+    ps = {k: part_state(parts.get(k), firmware, k) for k in PARTS}
     out: Dict[str, Any] = {"available": False, "checkedAt": None, "parts": ps}
     if not connected:
         case, words = "noAnalyzer", "No analyzer connected"
@@ -492,9 +564,12 @@ def view(parts: Optional[Dict[str, Any]], st: Dict[str, Any], firmware: Any) -> 
     out_parts = []
     for k in PARTS:
         p = parts.get(k)
-        out_parts.append({"key": k, "name": PART_NAMES[k], "hint": PART_HINTS[k], "state": part_state(p, firmware),
-                          "made": (p or {}).get("made"), "firmware": (p or {}).get("firmware"),
-                          "rows": copy.deepcopy((p or {}).get("rows") or []), "notes": list((p or {}).get("notes") or []),
+        p = p if _well_formed(p) else None
+        out_parts.append({"key": k, "name": PART_NAMES[k], "hint": PART_HINTS[k], "state": part_state(p, firmware, k),
+                          "made": (p or {}).get("made"), "madeWords": _day((p or {}).get("made")) if p else None,
+                          "firmware": (p or {}).get("firmware"),
+                          "rows": copy.deepcopy((p or {}).get("rows") or []),
+                          "notes": [str(x) for x in ((p or {}).get("notes") or []) if isinstance(x, str)],
                           "head": STEPS[k]["head"], "steps": list(STEPS[k]["do"]), "reads": STEPS[k]["reads"]})
     return dict(copy.deepcopy(st), parts=out_parts, tolerances=copy.deepcopy(TOLERANCES), notMeasured=list(NOT_MEASURED),
                 figureHints=dict(FIGURE_HINTS))
@@ -561,17 +636,16 @@ def run_quiet(ctx) -> Dict[str, Any]:
             _stop(ctx)
             qa.set_input_range(r)
             rec = qa.record(n)
-            if rec.overloaded:
-                notes.append(f"The {_rng(r)} overloaded with the inputs shorted at {_W.num(fs / 1000, 'kHz')}: "
-                             "its noise was not read. Check the shorting caps.")
-                continue
+            if rec.overloaded:                  # could not be read: the part keeps nothing (the owner, 16 December)
+                raise ValueError(f"The {_rng(r)} overloaded with the inputs shorted at {_W.num(fs / 1000, 'kHz')}: "
+                                 "check the shorting caps. Nothing was kept.")
             for ch, x in (("L", rec.left), ("R", rec.right)):
                 for lo, hi in BANDS_HZ:
                     noise[f"{fs}|{r}|{int(hi)}|{ch}"] = band_dbv(x, fs, lo, hi)
                 if fs == RATE:
-                    hz, db = largest_line(x, fs)
-                    if db is not None and (ch not in lines or db > lines[ch][1]):
-                        lines[ch] = (hz, db, r)
+                    hz, dbv = largest_line(x, fs)
+                    if dbv is not None and (ch not in lines or dbv - r > lines[ch][1] - lines[ch][2]):
+                        lines[ch] = (hz, dbv, r)
     k += 1
     ctx.progress(k, total, f"{_W.num(STREAM_S, 's')} captured at 384 kHz without a break")
     _stop(ctx)
@@ -582,34 +656,39 @@ def run_quiet(ctx) -> Dict[str, Any]:
 
 
 def _stream(ctx) -> Tuple[Dict[str, Any], Dict[str, Optional[float]]]:
-    """STREAM_S captured at 384 kHz without a break (nothing plays: qa403 sends zeros at this rate): the blocks lost
-    (a gap in their count, a restart of the stream, an output queue that ran dry, a block the reader dropped) or short,
-    and the true rate from when each block arrived."""
+    """STREAM_S captured at 384 kHz without a break (nothing plays: qa403 sends zeros at this rate): the losses, each
+    counted once up to the last block wanted (a gap in the blocks' count, which a block the reader dropped also makes;
+    a restart of the stream; an output queue that ran dry; a block that did not come in time), the short blocks, and
+    the true rate from when each block arrived. Anything else that stops the stream (the analyzer unplugged, an error)
+    is not a lost block: it goes up, and the part keeps nothing."""
+    from qa403.errors import TransferError
     qa = ctx.qa
     fs = int(qa.sample_rate)
     want = int(math.ceil(STREAM_S * fs / STREAM_BLOCK))
     clock = getattr(ctx, "block_clock", None)
     arrivals: List[float] = []
     frames: List[int] = []
-    lost = short = 0
+    gaps = restarts = short = late = 0
+    stalls = 0
     got = 0
     last_index = last_seg = None
     with qa.live(block=STREAM_BLOCK, tone_hz=None, queue_blocks=64,
                  wait_when_full=bool(getattr(ctx, "wait_when_full", False))) as lv:
+        stalls0 = int(getattr(lv.stats, "underruns", 0) or 0)
         while got < want:
             _stop(ctx)
             try:
                 b = lv.next_block(timeout=5.0)
-            except Exception:                   # noqa: BLE001  no block in time: lost, and the stream is over
-                lost += want - got
+            except TransferError:               # no block in time: the rest of what was wanted is lost
+                late = want - got
                 break
             if b is None:
-                lost += want - got
+                late = want - got
                 break
             if last_index is not None and b.index != last_index + 1:
-                lost += max(1, b.index - last_index - 1)
+                gaps += max(1, b.index - last_index - 1)      # (a block the reader dropped shows here, and only here)
             if last_seg is not None and b.segment != last_seg:
-                lost += 1
+                restarts += 1
             if len(b.left) < STREAM_BLOCK:
                 short += 1
             last_index, last_seg = b.index, b.segment
@@ -617,28 +696,71 @@ def _stream(ctx) -> Tuple[Dict[str, Any], Dict[str, Optional[float]]]:
             end = int(b.frame_start + len(b.left))
             frames.append(end)
             arrivals.append(float(clock(b)) if clock is not None else float(b.at))
-        stats = lv.stats
-    lost += int(getattr(stats, "dropped", 0) or 0) + int(getattr(stats, "underruns", 0) or 0)
+        # An output queue that ran dry (qa403.transport's underruns): the analyzer streams only while output keeps
+        # coming, so its inputs pause with it, and the record has a gap in time though its frames run on. Counted as a
+        # loss, each once, as far as the last block wanted.
+        stalls = int(getattr(lv.stats, "underruns", 0) or 0) - stalls0
     secs = got * STREAM_BLOCK / fs
     rate = true_rate(arrivals, frames, fs) if len(frames) >= 2 else {"ppm": None, "uncertaintyPpm": None, "rateHz": None}
-    return {"lost": lost + short, "short": short, "blocks": got, "seconds": round(secs, 2)}, rate
+    return {"lost": gaps + restarts + stalls + late + short, "gaps": gaps, "restarts": restarts, "stalls": stalls,
+            "late": late, "short": short, "blocks": got, "seconds": round(secs, 2)}, rate
 
 
 def read_dac(raws: Dict[int, Any]) -> Dict[int, Dict[str, Dict[str, Optional[float]]]]:
     """Part B's readings from the two runs' Raws ({rate: Raw, as app.dacsource.acquire returns it}): each tone on each
-    input, by tone_figures."""
+    input (tone_figures; the 19.1 kHz tone's level alone), and with the left channel played alone, IN R's level at
+    IN L's tone frequency against IN L's ("t1kL|apart": {"db"})."""
     out: Dict[int, Dict[str, Dict[str, Optional[float]]]] = {}
     for fs, raw in raws.items():
         got: Dict[str, Dict[str, Optional[float]]] = {}
+        arr = (lambda tone, ch: raw.arrays.get(f"{PART_ID[tone]}:{ch}") if raw is not None else None)
         for tone, hz in (("t1k", TONE_HZ), ("t20k", HIGH_HZ)):
             for ch in ("L", "R"):
-                x = raw.arrays.get(f"{PART_ID[tone]}:{ch}") if raw is not None else None
+                x = arr(tone, ch)
                 if x is None or len(x) < 4096:
                     continue
-                got[f"{tone}|{ch}"] = tone_figures(np.asarray(x, dtype=float), int(raw.fs), hz)
+                got[f"{tone}|{ch}"] = tone_figures(np.asarray(x, dtype=float), int(raw.fs), hz, level_only=tone == "t20k")
+        xl, xr = arr("t1kL", "L"), arr("t1kL", "R")
+        if xl is not None and xr is not None and len(xl) >= 4096:
+            fl = tone_figures(np.asarray(xl, dtype=float), int(raw.fs), TONE_HZ, level_only=True)
+            lr = level_at(np.asarray(xr, dtype=float), int(raw.fs), fl["hz"]) if fl.get("hz") else None
+            got["t1kL|apart"] = {"db": None if lr is None or fl.get("levelDbv") is None else lr - fl["levelDbv"],
+                                 "levelDbv": fl.get("levelDbv")}
         out[int(fs)] = got
     return out
 
 
+def dac_unread(raws: Dict[int, Any], at: Dict[int, Dict[str, Dict[str, Optional[float]]]],
+               expected: Dict[str, Optional[float]]) -> List[str]:
+    """Why part B's readings can't be compared, in words, each naming the input (none: they can): a reading that
+    overloaded; the 997 Hz tone not found on an input at 192 kHz within TONE_FIND_PPM of 997 Hz, not TONE_CLEAR_DB over
+    the rest, or not within TONE_EXPECT_DB of the level expected from the DAC's checked maximum (`expected`: dBV per
+    input, None where not known); the left channel alone heard on IN R as well at 192 kHz."""
+    why: List[str] = []
+    for fs, raw in raws.items():
+        for row in ((getattr(raw, "meta", None) or {}).get("parts") or []):
+            if row.get("overloaded"):
+                why.append(f"A tone overloaded the analyzer's inputs at {_W.num(fs / 1000, 'kHz')}: choose a lower level "
+                           "on the DAC's page or a higher input range")
+                break
+    b = at.get(BESIDE) or {}
+    for ch in ("L", "R"):
+        g = b.get(f"t1k|{ch}") or {}
+        hz, lv, tn = g.get("hz"), g.get("levelDbv"), g.get("thdnDb")
+        if hz is None or lv is None or abs(hz / TONE_HZ - 1.0) * 1e6 > TONE_FIND_PPM:
+            why.append(f"No 997 Hz tone on IN {ch}")
+            continue
+        if tn is None or tn > -TONE_CLEAR_DB:
+            why.append(f"The 997 Hz tone on IN {ch} does not stand {_W.num(TONE_CLEAR_DB, 'dB')} over the rest")
+        e = expected.get(ch)
+        if e is not None and abs(lv - e) > TONE_EXPECT_DB:
+            why.append(f"The 997 Hz tone on IN {ch} reads {_W.num(lv, 'dBV')}, not the {_W.num(e, 'dBV')} the DAC's "
+                       f"checked maximum gives (within {_W.num(TONE_EXPECT_DB, 'dB')})")
+    ap = (b.get("t1kL|apart") or {}).get("db")
+    if ap is None or ap > -CHANNEL_APART_DB:
+        why.append("The left channel played alone was heard on IN R as well, or not on IN L: check the DAC's hookup")
+    return why
+
+
 # the parts the DAC plays for part B (their names in app.dacsource's plans and in the test files)
-PART_ID = {"t1k": "c384:997", "t20k": "c384:19100"}
+PART_ID = {"t1k": "c384:997", "t20k": "c384:19100", "t1kL": "c384:997:L"}

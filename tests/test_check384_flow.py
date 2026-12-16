@@ -48,11 +48,16 @@ class Faulty(FakeAnalyzer):
         self.fault, self.serial = fault, serial
         self.status[P.REG_FIRMWARE] = firmware
         if fault == "rate":
-            self.block_time = lambda frames, fs: frames / (fs * (1 - 500e-6))
+            self.block_time = lambda frames, fs: frames / (fs * (1 - 3000e-6))
 
     def open(self):
         info = super().open()
         return type(info)(info.manufacturer, info.product, self.serial, info.configuration_before)
+
+    def stream(self, *a, **kw):
+        if self.fault == "slow" and P.RATE_CODES[self.registers.get(P.REG_SAMPLE_RATE, 0)] == P.CAPTURE_RATE:
+            time.sleep(0.15)                             # (the 384 kHz stretch long enough to act in, for a test)
+        return super().stream(*a, **kw)
 
     def open_stream(self, depth):
         st = super().open_stream(depth)
@@ -66,15 +71,37 @@ class Faulty(FakeAnalyzer):
             if self.fault == "noise":
                 v = v + rng.normal(0.0, 10 ** (-100 / 20) * math.sqrt((fs / 2) / 19980.0), len(v))
             elif self.fault == "line":
-                v = v + 10 ** (-110 / 20) * math.sqrt(2) * np.sin(2 * math.pi * 63210.0 * t)
+                v = v + 10 ** (-90 / 20) * math.sqrt(2) * np.sin(2 * math.pi * 63210.0 * t)
             elif self.fault == "level":
                 v = v * 10 ** (0.5 / 20)
             elif self.fault == "thdn":
                 v = v + 0.05 * np.sign(v) * v ** 2
+            elif self.fault == "noise80" and not connected:     # a line at 50 kHz: in the 80 kHz band, under the line limit
+                v = v + 10 ** (-110 / 20) * math.sqrt(2) * np.sin(2 * math.pi * 50000.0 * t)
+            elif self.fault == "level20k" and connected and len(v) > 64 and np.mean(np.abs(np.diff(np.sign(v)))) > 0.08:
+                v = v * 10 ** (0.5 / 20)                        # a tone high in frequency (many crossings): 0.5 dB high
+            elif self.fault == "silent" and connected:
+                v = v * 0.0
         return super()._at_input(v, name, fs, in_range, adc_db, started, frames_before, rng, connected)
 
     def _from_source(self, out, started, frames_before, rng, source_t0):
         fs = P.RATE_CODES[self.registers.get(P.REG_SAMPLE_RATE, 0)]
+        if self.fault in ("swap", "silentDac") and self.source is not None and (fs == P.CAPTURE_RATE or self.fault == "silentDac"):
+            real, swap = self.source, self.fault == "swap"
+
+            class Other:                                 # the channels swapped at 384 kHz, or a DAC that plays nothing
+                def __getattr__(self, k):
+                    return getattr(real, k)
+
+                def volts(self, ch, f, t0, n):
+                    if not swap:
+                        return np.zeros(n)
+                    return real.volts("R" if ch == "L" else "L", f, t0, n)
+            self.source = Other()
+            try:
+                return super()._from_source(out, started, frames_before, rng, source_t0)
+            finally:
+                self.source = real
         if self.fault == "hz" and fs == P.CAPTURE_RATE and self.source is not None:
             real = self.source
 
@@ -174,7 +201,7 @@ def test_both_parts_passed_offer_it_nothing_plays_at_384_and_a_run_names_the_che
         st = c.capture_384_state()
         assert st["available"] and st["case"] == "passed" and st["checkedAt"]
         info = c.check_384_info()
-        assert [p["state"] for p in info["parts"]] == ["passed", "passed"] and len(info["notMeasured"]) == 3
+        assert [p["state"] for p in info["parts"]] == ["passed", "passed"] and len(info["notMeasured"]) == 4
         assert "FAKE_0001" not in str(info)                                 # the serial never in it
         # now offered: turned on, a run that listens at 384 kHz, its record naming the check it rested on
         c.patch_settings({"analyzer": {"capture384": "On"}})
@@ -293,7 +320,8 @@ def test_a_unit_swapped_while_at_384_goes_back_to_192(tmp_path):
         a = c.get_settings()["analyzer"]
         assert c.qa.info.serial == "FAKE_0003" and a["rate"] == 192000 and a["capture384"] == "Off"
         assert c.qa.sample_rate == 192000
-        assert any("384 kHz sample rate turned off" in e["text"] for e in c.log())
+        assert any("The settings asked for the 384 kHz sample rate, greyed out for this analyzer (Not checked on this analyzer)"
+                   in e["text"] for e in c.log())
     finally:
         c.shutdown()
 

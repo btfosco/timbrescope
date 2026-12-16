@@ -255,6 +255,7 @@ def test_every_route_answers_over_http(tmp_path, monkeypatch):
         c.continue_job(ck["id"], by=BY)
         assert c.wait(ck["id"], 120)["state"] == "done" and c.check384()["case"] == "partMissing"
         assert c.check384_csv().startswith("part,figure")
+        assert c.check384_export(str(tmp_path / "check"))["bytes"] > 0 and (tmp_path / "check.csv").exists()
         c.set(path={"mode": mode}, dac={"source": "Audio device", "device": "sim-slow-filter",
                                         "checks": "Rate, level and continuity", "acquisitionS": 0.25})
         assert c.hookup()["key"].startswith("dac|Audio device|sim-slow-filter|")

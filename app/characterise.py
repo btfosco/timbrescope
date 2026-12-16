@@ -557,7 +557,7 @@ def mains_bands_dbv(x: np.ndarray, fs: int, mains_hz: float) -> Optional[List[fl
 def _noise(job: _Job) -> None:
     """[design 7.6]: the noise of each range at each capture rate, inputs shorted, outputs silent."""
     qa0 = job.qa
-    rate0 = qa0.sample_rate
+    rate0 = qa0.sample_rate if qa0.sample_rate in _rates() else 192000     # (never 384 kHz: its own check reads it)
     rates = [rate0] + [r for r in _rates() if r != rate0]
     read: List[int] = []
     for rate in rates:
@@ -1178,6 +1178,12 @@ def run(ctx, steps=None) -> Dict[str, Any]:
     job = _Job(ctx, keys)
     qa = job.qa
     rate0, wiring = int(qa.sample_rate), getattr(qa, "input_wiring", "unbalanced")
+    if rate0 not in CHAR_RATES:
+        # started at 384 kHz: the characterisation reads the three rates that play and nothing else, and plays at
+        # 192 kHz, which the page's rate then is, as after any change of rate inside the job
+        if job.to_rate(192000):
+            rate0 = 192000
+            qa = job.qa
     job.n = _count(keys, len(_rates()) if job.set_rate is not None else 1)
     out_pin = qa.output_pin
     straight: Dict[str, Dict[str, float]] = {}
