@@ -998,7 +998,10 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   files; a setup lists it as not applied). The project's hookup, its key and its checks are unchanged. A run with it
   stops once before it reads, a job prompt of `step` "splitter" in the ordinary form (`head`, `steps`: "Connect one
   output of the device to IN L and to IN R, with a splitter." and "Leave nothing else on the inputs."), answered by
-  `POST /api/v1/jobs/{id}/continue` (a Test sequence step stops the same way); cancelled, nothing is read. Continued,
+  `POST /api/v1/jobs/{id}/continue`; cancelled, nothing is read. A Test sequence step stops the same way, once for
+  the steps with it that follow one another, and the sequence stops again before its next step without it, for the
+  splitter to be taken out (`prompt.step` `restore`, `prompt.restore` `splitter`: "Take the splitter out." and "Put
+  the inputs back as the hookup has them."); a single run asks for nothing afterwards (the page says so). Continued,
   the run is an ordinary run of both inputs, every member of its result what "Power" gives for the same blocks, with
   `xcorr` added: `{inputs, averages, effectiveAverages, window, kSigma (3), measuredAt (5), minDof (100), splitter
   {at, by} (the stamp the continued prompt gave), shown, restsOnHookup, withheld (why, where not shown), check
@@ -1566,7 +1569,8 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
 - A step's stop that leaves the bench changed when the step ends (Output impedance's second load, the series resistors
   of the input's impedance, the inputs rewired for common-mode rejection) is put back before the next step that runs,
   wherever it runs: in the same run, the same round, the steps after the last round, or the next round. The job waits
-  first (`prompt.step` `restore`, `prompt.restore` `load`, `series` or `cmrr`, and for a load `prompt.load`, the one put
+  first (`prompt.step` `restore`, `prompt.restore` `load`, `series`, `cmrr` or, after a cross-correlated Noise & hum
+  step, `splitter`; for a load `prompt.load`, the one put
   back), naming the loads: "Put the 8 Ω load back on each measured output in place of the 2 Ω load, as the hookup has
   it, then Continue." (with no first load, "Take the 2 Ω load off each measured output, as the hookup has it, then
   Continue."). So a level worked out for the first load never plays into the second (1 W into 8 Ω is 2.83 V: 4 W into

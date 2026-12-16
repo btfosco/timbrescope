@@ -59,7 +59,10 @@ def figures(res: Dict[str, Any], got: Dict[str, Any], names: Dict[str, str]) -> 
     out = []
     for key, fid, base, card, order in ADDED:
         fg = (x.get("figures") or {}).get(key) or {}
-        name = (f"Noise, {PP.weight_words(res)}, RMS" if key == "noise" else names.get(base) or key) + " (cross-correlated)"
+        name = (f"Noise, {PP.weight_words(res)}, RMS" if key == "noise" else names.get(base) or key)
+        if key == "snr" and "RMS noise" in str(fg.get("name") or ""):
+            name += ", RMS noise"                      # (beside an SNR read with the quasi-peak or average meter)
+        name += " (cross-correlated)"
         why = (None if x.get("shown") else str(x.get("withheld") or "the signal contradicts the splitter")) or fg.get("withheld")
         if why or fg.get("value") is None:
             if not why and not fg:

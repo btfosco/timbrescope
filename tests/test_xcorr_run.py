@@ -244,6 +244,55 @@ def test_a_saved_run_without_the_stamp_withholds_them_when_recalculated(tmp_path
         c.shutdown()
 
 
+def test_a_sequence_asks_for_the_splitter_out_before_its_next_ordinary_step(tmp_path):
+    """Two cross-correlated steps stop once for the splitter; the ordinary step after them stops for it to be taken
+    out; a cross-correlated step after that stops for it again."""
+    c = _ctl(tmp_path, source=Noise(1e-6))
+    try:
+        cross = {"noise": {"avg": 4, "avgType": X.NAME}}
+        rid = c.save_recipe({"name": "Cross-correlated, then ordinary", "steps": [
+            {"meas": "noise", "name": "Noise, cross-correlated", "settings": cross},
+            {"meas": "noise", "name": "Noise, cross-correlated again", "settings": cross},
+            {"meas": "noise", "name": "Noise, ordinary", "settings": {"noise": {"avg": 4, "avgType": "Power"}}},
+            {"meas": "noise", "name": "Noise, cross-correlated once more", "settings": cross}]}, None, "replace")["id"]
+        if not c.hookup_info()["confirmed"]:
+            c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="test bench")
+        job = c.run_recipe(rid, show=False, every=False)
+        asked = []
+        for _ in range(12):
+            j = c.wait_job(job["id"], 120)
+            if j["state"] != "waiting":
+                break
+            p = j.get("prompt") or {}
+            asked.append((p.get("step"), p.get("restore"), p.get("recipeStep")))
+            if p.get("step") == "restore":
+                assert p["steps"] == E.XCORR_BACK["steps"] and "splitter" in p["text"], p
+            c.continue_job(job["id"], by="test bench")
+        assert j["state"] == "done", (asked, j.get("error"))
+        assert [a[:2] for a in asked] == [("splitter", None), ("restore", "splitter"), ("splitter", None)], asked
+        assert asked[1][2] == 2                                     # asked before the third step, the ordinary one
+        assert c.results("noise")["results"]["xcorr"]["splitter"]   # the last step's run, stamped by its own stop
+    finally:
+        c.shutdown()
+
+
+def test_the_snr_beside_another_meter_says_its_noise_is_the_rms_one(tmp_path):
+    c = _ctl(tmp_path, source=Noise(3e-6))
+    try:
+        got, _ = _results(c, 8, detector="Average")
+        assert got["results"]["detector"] == "Average"
+        assert got["results"]["xcorr"]["figures"]["snr"]["name"] == "SNR, RMS noise (cross-correlated)"
+        card = next(f for f in got["present"]["figures"] if f["id"] == "xsnr")
+        assert card["name"].endswith(", RMS noise (cross-correlated)"), card["name"]
+        c.patch_settings({"noise": {"detector": "RMS"}})
+        got, _ = _results(c, 8)
+        assert got["results"]["xcorr"]["figures"]["snr"]["name"] == "SNR (cross-correlated)"
+        name = next(f for f in got["present"]["figures"] if f["id"] == "xsnr")["name"]
+        assert name.startswith("SNR") and name.endswith(" (cross-correlated)") and "RMS noise" not in name, name
+    finally:
+        c.shutdown()
+
+
 def test_a_sequence_step_stops_for_the_splitter(tmp_path):
     c = _ctl(tmp_path, source=Noise(1e-6))
     try:

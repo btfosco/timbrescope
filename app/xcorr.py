@@ -121,9 +121,13 @@ class Cross:
         g = np.ones(len(idx)) if gain is None else np.asarray(gain, dtype=float)
         re = np.real(self.c[idx])
         p = float((g * re).sum())
+        im = np.imag(self.c[idx])
         var = self.kappa * float((g ** 2 * (self.paa[idx] * self.pbb[idx] + re ** 2)).sum()) / (2.0 * self.effective)
+        # the imaginary sum's own spread, Var(Im C) = (Paa Pbb - Re(C)^2 + Im(C)^2) / (2N): for the check alone
+        vim = self.kappa * float((g ** 2 * (self.paa[idx] * self.pbb[idx] - re ** 2 + im ** 2)).sum()) / (2.0 * self.effective)
         return {"p": p, "sd": math.sqrt(max(var, 0.0)), "pa": float((g * self.paa[idx]).sum()),
-                "pb": float((g * self.pbb[idx]).sum()), "im": float((g * np.imag(self.c[idx])).sum()), "bins": int(len(idx))}
+                "pb": float((g * self.pbb[idx]).sum()), "im": float((g * im).sum()), "sdIm": math.sqrt(max(vim, 0.0)),
+                "bins": int(len(idx))}
 
     def magnitude_db(self) -> np.ndarray:
         """|C| in dBV a bin (the trace), as measure.Spectrum.amp would draw a power (amp of a bin-centred tone)."""
@@ -161,7 +165,8 @@ def check_band(x: Cross, lo: float, hi: float) -> dict:
     """Whether the signal agrees with one output split to both inputs, over the band: the inputs' power within
     SAME_BAND_DB (one input open or shorted where the device stands over the inputs' own noise reads far less:
     contradicts); a shared part standing COMMON_Z of its own standard deviations under nought (one input reversed):
-    contradicts; standing that far over it and in phase within SAME_PHASE_DEG plus SAME_SPREAD of its own spread
+    contradicts, and so does one standing that far clear a quarter turn apart (the imaginary sum, by its own spread);
+    standing that far over nought and in phase within SAME_PHASE_DEG plus SAME_SPREAD of its own spread
     (sd / P, radians): agrees, out of phase: contradicts; where that tolerance would pass SAME_PHASE_MAX_DEG the shared
     part is too little to compare, and nothing shared standing clear: nothing to go by (a device under the inputs' own
     noise, and two signals that share nothing, read alike)."""
@@ -178,6 +183,9 @@ def check_band(x: Cross, lo: float, hi: float) -> dict:
     if z <= -COMMON_Z:
         return dict(out, outcome="contradicts", reason="reversed")
     if z < COMMON_Z:
+        if b["sdIm"] > 0 and abs(b["im"]) >= COMMON_Z * b["sdIm"]:
+            # something shared stands clear, a quarter turn apart: one output split to both inputs never reads so
+            return dict(out, outcome="contradicts", reason="phases differ")
         return dict(out, outcome="nothing to go by", reason="nothing shared stands clear")
     ph = math.degrees(math.atan2(b["im"], b["p"])) + 0.0
     tol = SAME_PHASE_DEG + SAME_SPREAD * math.degrees(b["sd"] / b["p"])

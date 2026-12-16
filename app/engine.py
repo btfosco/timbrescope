@@ -5113,6 +5113,10 @@ XCORR_REASONS = {"levels differ": "levels-differ", "phases differ": "phases-diff
                  "too poor to compare": "nothing-shared", "no splitter": "no-splitter"}
 XCORR_LIVE_WORDS = "Cross-correlation is read when the run is made: live mode shows the ordinary average of each input."
 XCORR_STEPS = ("Connect one output of the device to IN L and to IN R, with a splitter.", "Leave nothing else on the inputs.")
+# what the splitter's stop leaves changed on the bench: a Test sequence asks for it back before its next ordinary step
+XCORR_BACK = {"kind": "splitter", "text": "Take the splitter out and put the inputs back as the hookup has them, then Continue.",
+              "done": "Done: inputs put back", "head": "put the inputs back as the hookup has them",
+              "steps": ["Take the splitter out.", "Put the inputs back as the hookup has them."]}
 
 
 def xcorr_chosen(meas: str, s: dict) -> bool:
@@ -5224,7 +5228,9 @@ def xcorr_noise(res: dict, raw: Raw, s: dict, win: str, lo: float, hi: float, wt
     sn = dict(nf, value=round(ref - nf["value"], 3) if nf["value"] is not None else None)
     if sn["bound"] == "<":
         sn["bound"] = ">"
-    sn["name"], sn["unit"] = "SNR (cross-correlated)", "dB"
+    # (the page's own SNR is taken from the chosen meter's reading: beside a quasi-peak or average one this says RMS)
+    sn["name"] = "SNR (cross-correlated)" if res.get("detector", "RMS") == "RMS" else "SNR, RMS noise (cross-correlated)"
+    sn["unit"] = "dB"
     member["figures"]["snr"] = sn
     dm = (leak_in.get("L", (None, {}))[1] or {}).get("1000")
     if dm is not None:

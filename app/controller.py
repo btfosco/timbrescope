@@ -5930,7 +5930,9 @@ class Controller:
             # put back for a step that connects its own, or measures into none, would come straight off again: its own
             # stop, below, names the load actually on as the one it replaces
             back, job.restore_due = job.restore_due, None
-            if back["kind"] == "load" and (swap or off):
+            if back["kind"] == "splitter" and E.xcorr_chosen(m, page):
+                job.bench_off = back                   # this step reads through the splitter too: it stays, for the step after
+            elif back["kind"] == "load" and (swap or off):
                 with self.lock:
                     self._log("job", f"“{back['text']}” wasn't asked: {where}, " + (f"connects the {W.ohms(st['load'])} load in its place"
                                      if swap else "measures into none, and its stop takes it off") + ".", job=job.id)
@@ -5944,6 +5946,8 @@ class Controller:
                             {"measurement": m, "step": "restore", "restore": back["kind"], "recipeStep": i,
                              **({"load": back.get("load")} if back["kind"] == "load" else {}), **said},
                             rearm=False)
+                if back["kind"] == "splitter":
+                    job.xcorr_split = None             # the splitter is out: a later cross-correlated step stops for it again
                 if back["kind"] == "load":
                     job.bench_load, job.bench_by = float(back.get("load") or 0.0), None
                     on = job.bench_load
@@ -8248,16 +8252,19 @@ class Controller:
         never from the choice); cancelled, nothing is read. None where the run is not cross-correlated."""
         if not E.xcorr_chosen(m, snap):
             return None
-        if getattr(job, "xcorr_split", None):
-            return job.xcorr_split                     # (a Repeat's later passes: the bench as continued)
-        said = self._bench_prompt("Cross-correlation: both inputs on one output of the device", list(E.XCORR_STEPS),
-                                  meas=m, settings=snap, done="Done: splitter connected")
-        self._pause(job, qa, out_wiring, self._spoken(said), {"measurement": m, "step": "splitter", **said}, rearm=False)
-        if job.cancel.is_set():
-            raise E.Cancelled("cancelled")
-        job.xcorr_split = {"at": _now(), "by": str(getattr(job, "continued_by", None) or "the window")}
-        self._log("hookup", f"{ST.TITLES.get(m, m)}: both inputs on one output, by a splitter: continued by "
-                              f"{job.xcorr_split['by']}", job=job.id)
+        if not getattr(job, "xcorr_split", None):      # (else a Repeat's later passes, a sequence's next such step: the bench as continued)
+            said = self._bench_prompt("Cross-correlation: both inputs on one output of the device", list(E.XCORR_STEPS),
+                                      meas=m, settings=snap, done="Done: splitter connected")
+            self._pause(job, qa, out_wiring, self._spoken(said), {"measurement": m, "step": "splitter", **said}, rearm=False)
+            if job.cancel.is_set():
+                raise E.Cancelled("cancelled")
+            job.xcorr_split = {"at": _now(), "by": str(getattr(job, "continued_by", None) or "the window")}
+            self._log("hookup", f"{ST.TITLES.get(m, m)}: both inputs on one output, by a splitter: continued by "
+                                  f"{job.xcorr_split['by']}", job=job.id)
+        if job.kind == "recipe":
+            # a Test sequence: the splitter is put back out before the next step that is not cross-correlated (the steps
+            # after it would read one device channel on both inputs, unsaid), as any stop that leaves the bench changed
+            job.bench_off = dict(E.XCORR_BACK, steps=list(E.XCORR_BACK["steps"]))
         return job.xcorr_split
 
     def _pause(self, job: Job, qa, out_wiring: str, text: str, info: dict, rearm: bool = True) -> None:

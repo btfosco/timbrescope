@@ -2726,7 +2726,7 @@
       const note = res && page !== 'noise' && page !== 'imp' && played.indexOf(c) < 0 ? ' (not playing)' : '';
       legend.push(`<button type="button" class="legend${on ? ' on' : ''}" data-act="toggle-ch" data-ch="${c}" aria-pressed="${on}" title="Show or hide the ${c === 'L' ? 'left' : 'right'} channel"><span class="swatch" style="border-color: var(${QA.S.ui.mono ? '--text' : chColor(c)})${QA.S.ui.mono && c === 'R' ? '; border-top-style: dashed' : ''}${on ? '' : '; opacity: .35'}"></span>${page === 'xtalk' ? (c === 'L' ? 'L→R' : 'R→L') : page === 'imp' ? 'The part' : 'IN ' + c}${note}</button>`);
     });
-    // cross-correlation's one more trace and its dashed residual (Level & distortion, Noise & hum)
+    // cross-correlation's one more trace and its dashed residual (Noise & hum)
     if (res && res.graph && res.graph.spectrum && res.graph.spectrum.Xmx && (S.view === 'Spectrum' || !S.view)) legend.push(`<span class="legend on" title="The cross-spectrum’s magnitude of IN L and IN R; dashed, what the inputs’ own noise alone would leave: no figure is read from it"><span class="swatch" style="border-color: var(--text)"></span>IN L × IN R, magnitude · dashed: its residual</span>`);
     if (page === 'fr' || page === 'thd') (QA.S.server.references || []).filter((r) => (r.kind === 'tran') === (page === 'thd')).forEach((r) => legend.push(`<button type="button" class="legend${r.shown ? ' on' : ''}" data-act="lt-toggle" data-id="${esc(r.id)}" aria-pressed="${!!r.shown}" title="${r.shown ? 'Hide' : 'Show'} the simulation ${esc(r.name)}"><span class="swatch" style="border-color: var(--text-2); border-style: dashed${r.shown ? '' : '; opacity: .35'}"></span>LTspice: ${esc(r.name)}</button>`));
     (QA.S.server.overlays[page] || []).forEach((id, k) => {

@@ -118,6 +118,22 @@ def test_the_band_check_three_outcomes():
     assert X.check_band(X.Cross(a, [-y for y in b], FS, "hann"), 100, 20000)["reason"] == "reversed"
 
 
+def test_a_shared_part_a_quarter_turn_apart_contradicts():
+    """Something both inputs carry, 90 degrees apart (its real part near nought): never one output split to both."""
+    rng = np.random.default_rng(11)
+    nb, length = 16, 16 * N
+    s = rng.normal(0, 1e-3, length)
+    q = np.fft.irfft(np.fft.rfft(s) * -1j, length)                 # the same signal, every frequency a quarter turn late
+    a, b = s + rng.normal(0, 1e-3, length), q + rng.normal(0, 1e-3, length)
+    x = X.Cross([a[i * N:(i + 1) * N] for i in range(nb)], [b[i * N:(i + 1) * N] for i in range(nb)], FS, "hann")
+    ck = X.check_band(x, 100, 20000)
+    assert ck["outcome"] == "contradicts" and ck["reason"] == "phases differ", ck
+    # and noise the inputs do not share never reads so by chance
+    for seed in range(40):
+        a, b = trial(np.random.default_rng(100 + seed), 16, 0.0, 1e-3)
+        assert X.check_band(X.Cross(a, b, FS, "hann"), 100, 20000)["outcome"] == "nothing to go by"
+
+
 def test_the_trace_sits_on_its_residual_where_nothing_is_shared():
     a, b = trial(np.random.default_rng(6), 64, 0.0, 1e-3)
     x = X.Cross(a, b, FS, "hann")
