@@ -206,7 +206,8 @@ def test_each_figure_that_fails_keeps_the_rate_greyed_out_and_keeps_its_figures(
         other = "dac" if part == "quiet" else "quiet"
         if other == "dac":
             _dac_ready(c)
-        assert _run(c, other)["results"][0]["passed"] is True                 # the other part passes
+        # the other part passes (but more noise at 384 kHz shows in the DAC's THD+N too, rightly)
+        assert _run(c, other)["results"][0]["passed"] is (fault != "noise")
         if part == "dac":                                                    # (the shorted inputs withdrew the hookup)
             _dac_ready(c)
         j = _run(c, part)

@@ -1573,6 +1573,7 @@
     if (QA.S.ui.report && QA.S.ui.report.open) return reportSheet();
     if (QA.S.ui.xfer) return xferSheet();
     if (QA.S.ui.charView) return charReadoutSheet();
+    if (QA.S.ui.c384Open && QA.c384Sheet) return QA.c384Sheet();
     if (QA.S.ui.charSheet) return charSheet();
     const sh = QA.S.ui.sheet;
     if (!sh) return '';

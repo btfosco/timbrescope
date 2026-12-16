@@ -207,9 +207,10 @@ def _bh4(n: int) -> np.ndarray:
 
 
 def tone_figures(x: np.ndarray, fs: int, hz: float) -> Dict[str, Optional[float]]:
-    """A tone near hz in x: its level (dBV), its frequency as read (Hz: from the phase it gains between the record's
-    two halves, so the rate's error shows in it whole) and THD+N to 20 kHz (dB against the tone), every figure by the
-    same method at either rate."""
+    """A tone near hz in x: its level (dBV), its frequency as read (Hz: so the rate's error shows in it whole) and THD+N
+    to 20 kHz (dB against the tone), every figure by the same method at either rate. The frequency is found from the
+    spectrum's peak and the phase the tone gains between the record's halves, then refined with the level by a
+    four-parameter sine fit."""
     x = np.asarray(x, dtype=float)
     x = x - x.mean()
     n = len(x)
@@ -230,16 +231,33 @@ def tone_figures(x: np.ndarray, fs: int, hz: float) -> Dict[str, Optional[float]
     z1 = np.sum(x[:h] * wh * np.exp(-2j * np.pi * f0 * t))
     z2 = np.sum(x[h:2 * h] * wh * np.exp(-2j * np.pi * f0 * (t + h / fs)))
     f = f0 + float(np.angle(z2 / z1)) / (2 * np.pi * (h / fs)) if abs(z1) > 0 and abs(z2) > 0 else f0
-    # the level: the tone's own bins (BH4's main lobe is 4 bins either side), summed
-    kk = int(round(f / df))
-    lobe = slice(max(1, kk - 6), kk + 7)
-    tone = float(np.sum(p[lobe]))
-    sel = np.zeros(len(p), dtype=bool)
-    fr = np.arange(len(p)) * df
-    sel[(fr >= THDN_BAND_HZ[0]) & (fr <= THDN_BAND_HZ[1])] = True
-    rest = float(np.sum(p[sel])) - tone
-    return {"levelDbv": 10.0 * math.log10(tone) if tone > 0 else None, "hz": float(f),
+    # the four-parameter sine fit (IEEE Std 1057's): amplitude, phase, offset and frequency refined together, so that
+    # the tone taken away leaves the rest whole; THD+N is the rest in the band against the tone, read through Hann
+    # blocks (a window's skirts round a full-level tone would otherwise be read as the rest)
+    t = np.arange(n) / fs
+    w0 = 2 * np.pi * f
+    for _ in range(6):
+        c, s_ = np.cos(w0 * t), np.sin(w0 * t)
+        a, b, dc = np.linalg.lstsq(np.column_stack([c, s_, np.ones(n)]), x, rcond=None)[0]
+        J = np.column_stack([c, s_, np.ones(n), t * (-a * s_ + b * c)])
+        sol = np.linalg.lstsq(J, x - (a * c + b * s_ + dc), rcond=None)[0]
+        w0 += sol[3]
+        if abs(sol[3]) < 1e-9 * w0:
+            break
+    c, s_ = np.cos(w0 * t), np.sin(w0 * t)
+    a, b, dc = np.linalg.lstsq(np.column_stack([c, s_, np.ones(n)]), x, rcond=None)[0]
+    f = float(w0 / (2 * np.pi))
+    tone = float(a * a + b * b) / 2.0
+    rest_x = x - (a * c + b * s_ + dc)
+    rest = band_power(rest_x, fs, THDN_BAND_HZ[0], THDN_BAND_HZ[1])
+    return {"levelDbv": 10.0 * math.log10(tone) if tone > 0 else None, "hz": f,
             "thdnDb": 10.0 * math.log10(rest / tone) if tone > 0 and rest > 0 else None}
+
+
+def band_power(x: np.ndarray, fs: int, lo: float, hi: float) -> float:
+    """The power of x in lo to hi, volts squared, from Hann blocks power averaged."""
+    f, pw = _welch(x, fs)
+    return float(np.sum(pw[(f >= lo) & (f <= hi)]))
 
 
 def true_rate(arrival_s: Sequence[float], frames: Sequence[int], nominal: int) -> Dict[str, Optional[float]]:

@@ -420,7 +420,7 @@ textarea { width: 100%; box-sizing: border-box; min-height: 54px; padding: 6px 1
 .table-head { font-size: 11px; font-weight: 600; letter-spacing: .02em; text-transform: none; color: var(--text-3); border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); z-index: 1; }
 .table-row:nth-child(odd) { background: var(--panel-2); }
 /* the 384 kHz check on the Analyzer page: a table per figure, its limit in its head; failed rows first */
-.c384-figs { display: block; } .c384-part-name { margin-top: 12px; font-size: 13px; } .c384-fig { margin-top: 10px; }
+.c384-figs { display: block; } .c384-dialog .table-scroll { max-height: none; } .c384-part-name { margin-top: 12px; font-size: 13px; } .c384-fig { margin-top: 10px; }
 .c384-fig-head { display: flex; align-items: center; gap: 6px; font-size: 12px; } .c384-fig .hint { margin-top: 2px; }
 .c384-figs .table-row .ok { color: var(--ok); } .c384-figs .table-row .bad { color: var(--danger); font-weight: 600; }
 .c384-not, .c384-notes { margin-top: 12px; font-size: 12px; } .c384-not ul, ul.c384-notes { margin: 4px 0 0 18px; padding: 0; }

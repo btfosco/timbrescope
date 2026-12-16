@@ -456,7 +456,7 @@ def test_the_dac_panel_shows_dsd_rows_only_for_dsd_and_greys_384_khz_until_the_a
       var S = QA.S.server.settings, out = {};
       out.pcm = QA.panels('dac');
       S.dac.format = 'DSD'; out.dsd = QA.panels('dac');
-      S.dac.format = 'PCM'; QA.S.server.capture384Available = true; out.can384 = QA.panels('dac');
+      S.dac.format = 'PCM'; QA.S.server.capture384Available = true; QA.S.server.capture384 = { available: true, case: 'passed', words: 'Checked on 16 Dec 2026' }; out.can384 = QA.panels('dac');
       S.dac.device = 'sim-slow-filter'; out.slow = QA.panels('dac');
       return out;"""
     ans = window_js(tmp, body, st, c.schema())
@@ -471,9 +471,9 @@ def test_the_dac_panel_shows_dsd_rows_only_for_dsd_and_greys_384_khz_until_the_a
     for k in ST.SCHEMA["dac"]:
         if "dac." + k not in dsd_rows + pcm_rows + ("dac.view", "dac.player", "dac.shows"):   # (dac.shows: an earlier version's one field, a line under DUT firmware)
             assert f'data-set="dac.{k}"' in ans["pcm"], k
-    # 384 kHz: there, greyed out with why, not to be had; offered once the app allows it
+    # 384 kHz: there, greyed out with why, not to be had; offered once the analyzer's own check has passed
     assert 'data-off="384000"' in ans["pcm"] and 'data-set="dac.capture" data-v="384000"' not in ans["pcm"]
-    assert "isn’t yet confirmed" in html.unescape(ans["pcm"])
+    assert "Not checked on this analyzer: see the Analyzer page’s 384 kHz check." in html.unescape(ans["pcm"])
     assert 'data-set="dac.capture" data-v="384000"' in ans["can384"] and 'data-off="384000"' not in ans["can384"]
     # the device's own rates: one it doesn't list is there greyed out (the slow-filter DAC tops out at 192 kHz)
     assert re.search(r'<option value="384000" disabled>384 kHz \(not offered by Slow-filter DAC with volume control\)', ans["slow"])
