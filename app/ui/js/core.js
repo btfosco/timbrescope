@@ -729,6 +729,10 @@ window.QA = (() => {
     if (f === 'Month first') return MONTHS[d.getMonth()] + ' ' + d.getDate() + (year ? ', ' + d.getFullYear() : '');
     return d.toLocaleDateString(undefined, year ? { day: 'numeric', month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' });
   };
+  // a day the server wrote into its words ("12 Dec 2026") in the window's own date style: the API's words stay as they
+  // are for programs, the window shows each day as the Dates setting has it (the owner, 16 December 2026)
+  QA.reDay = (words) => String(words === null || words === undefined ? '' : words).replace(/\b(\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{4})\b/g,
+    (x, d, mon, y) => QA.fmtDay(`${y}-${String(MONTHS.indexOf(mon) + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}T12:00:00`, true));
   // The graph's height: as dragged, or, filling, what the window leaves under the header and the graph's own head.
   // a window 1240 to 1439 wide (a laptop's 1280): where the graph's head and the cards' buttons are laid out for it
   QA.band1280 = () => !!(window.matchMedia && window.matchMedia('(min-width: 1240px) and (max-width: 1439px)').matches);

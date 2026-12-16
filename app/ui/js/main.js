@@ -860,10 +860,15 @@
   const charKey = (st) => JSON.stringify([st.analyzer.connected, st.analyzer.unitLabel || '', st.analyzer.rate || 0, st.project ? st.project.path : '',
     ((st.settings || {}).path || {}).mode || '', ((st.settings || {}).path || {}).in || '', ((st.settings || {}).session || {}).ceiling || 0,
     st.baseline ? st.baseline.at : '', st.job && st.job.kind === 'characterise' ? st.job.id + st.job.state : '',
-    ((st.settings || {}).dac || {}).source || '', ((st.settings || {}).session || {}).dut || '']);
+    ((st.settings || {}).dac || {}).source || '', ((st.settings || {}).session || {}).dut || '', ((st.settings || {}).dac || {}).capture || '']);
   QA.charKey = charKey;
+  // each answer taken only if no later one was asked for meanwhile: a late one never puts back a state that has passed
+  let charSeq = 0;
+  QA.charAsk = () => ++charSeq;
+  QA.charTake = (n, C) => { if (n === charSeq && C) QA.S.char = C; return n === charSeq; };
   async function fetchChar() {
-    try { QA.S.char = await QA.get('/api/v1/analyzer/characterisation'); } catch (e) { QA.report('characterisation', e); }
+    const n = QA.charAsk();
+    try { QA.charTake(n, await QA.get('/api/v1/analyzer/characterisation')); } catch (e) { if (n === charSeq) QA.report('characterisation', e); }
     QA.render();
   }
   QA.fetchChar = fetchChar;
@@ -1319,23 +1324,25 @@
   // hookup, before the person is asked to disconnect anything
   // The card's one button: the wiring chosen on it (data-wiring), the steps that apply to it ticked (QA.charStartTicks)
   QA.on('char-open', async (t) => {
+    const n = QA.charAsk();
     const C = await call(() => QA.post('/api/v1/analyzer/characterise/prepare', {}));
     if (!C) return;                                                 // refused (a job running, still playing): said by call
-    QA.S.char = C;
+    QA.charTake(n, C);
     if (!C.sheet) { QA.toast(C.words || 'Connect the analyzer first.'); return; }
     const w = ['unbalanced', 'balanced'].indexOf(t.dataset.wiring) >= 0 ? t.dataset.wiring : QA.charPick(C);
     const lv = C.sheet.levels.find((x) => x.dbv === C.sheet.level && x.enabled !== false) || C.sheet.levels.find((x) => x.enabled !== false) || C.sheet.levels[0];
     QA.S.ui.charSheet = { ticks: QA.charStartTicks(C, w), baselineWiring: w, level: lv.dbv, checks: lv.hookup.checks.map(() => false), key: lv.hookup.key };
     QA.render();
   });
-  QA.on('char-pick', (t) => { QA.S.ui.charPick = t.dataset.v; QA.render(); });
+  // the choice is the person's for this unit: another analyzer connected starts again from what it lacks
+  QA.on('char-pick', (t) => { QA.S.ui.charPick = { unit: ((QA.S.char || {}).unit || {}).label || '', v: t.dataset.v }; QA.render(); });
   QA.on('char-level', (t) => {
     const sh = QA.S.ui.charSheet, C = QA.S.char;
     const x = C && C.sheet && C.sheet.levels.find((y) => y.dbv === +t.dataset.v);
     if (!sh || !x || x.enabled === false) return;                   // above the open project's ceiling: greyed, said why
     sh.level = x.dbv; QA.render();
   });
-  QA.on('char-analyzer-source', async () => { if (await QA.set('dac', 'source', 'Analyzer outputs')) { const C = await call(() => QA.post('/api/v1/analyzer/characterise/prepare', {})); if (C) QA.S.char = C; QA.render(); } });
+  QA.on('char-analyzer-source', async () => { if (await QA.set('dac', 'source', 'Analyzer outputs')) { const n = QA.charAsk(); const C = await call(() => QA.post('/api/v1/analyzer/characterise/prepare', {})); QA.charTake(n, C); QA.render(); } });
   QA.on('char-tick', (t) => { const sh = QA.S.ui.charSheet; if (!sh) return; sh.ticks[t.dataset.key] = !sh.ticks[t.dataset.key]; QA.render(); });
   QA.on('char-wiring', (t) => { const sh = QA.S.ui.charSheet; if (!sh) return; sh.baselineWiring = t.dataset.v; QA.render(); });
   QA.on('char-check', (t) => { const sh = QA.S.ui.charSheet; if (!sh) return; sh.checks[+t.dataset.i] = !sh.checks[+t.dataset.i]; QA.render(); });

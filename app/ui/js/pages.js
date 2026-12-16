@@ -2245,15 +2245,19 @@
   // Shown for the last characterisation whatever the connection, and after the window is opened again, until it is put
   // away (by its job and when it was made: kept with the window's own memory) or another run starts
   QA.charEndKey = (j) => j.id + ' ' + (j.created || '');
-  // what the run saved, from its result's own record of it (kept: {wiring, stepsRun, rates, baseline}): said first at
-  // its ending and at the top of its readout, so it is plain that nothing is left to save by hand (the owner, 16
-  // December 2026). Every part read through is saved by the procedure itself, however it ended
+  // what the run itself wrote, from its result's own record (kept: {wiring, stepsRun, rates, baseline, unitLabel,
+  // notSaved}): said first at its ending and at the top of its readout, so it is plain that nothing is left to save by
+  // hand (the owner, 16 December 2026), and still true with another analyzer connected (the unit named by its label)
   const CH_PART = { shorted: 'the shorted inputs’ noise', loopback: 'the loopback', swap: 'the swap', 'rate-wait': 'the sample-rate settling time', polarity: 'the polarity' };
+  const chList = (xs) => (xs.length > 1 ? xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1] : xs[0] || '');
   QA.charSavedWords = (r) => {
-    const k = (r && r.kept) || {}, parts = k.stepsRun || [], b = k.baseline, out = [];
-    if (parts.length) out.push(`the DAC characterisation for ${k.wiring || 'unbalanced'} inputs (${parts.map((x) => CH_PART[x] || x).join(', ')})${(k.rates || []).length ? ' at ' + chRates(k.rates) : ''}`);
+    const k = (r && r.kept) || {}, parts = k.stepsRun || [], b = k.baseline, out = [], ns = k.notSaved;
+    const who = k.unitLabel ? 'QA403 ' + k.unitLabel : 'this analyzer';
+    if (parts.length) out.push(`${chList(parts.map((x) => CH_PART[x] || x))} of the DAC characterisation for ${k.wiring || 'unbalanced'} inputs${(k.rates || []).length ? ' at ' + chRates(k.rates) : ''}`);
     if (b) out.push(`the ${b.wiring} baseline at ${chKhz(b.rate)}${(b.flags || []).length ? ', flagged' : ''}`);
-    return out.length ? 'Saved for this analyzer: ' + out.join(' and ') + '.' : 'Nothing was saved for this analyzer.';
+    const failed = ns && ns.part ? ` ${chCap(CH_PART[ns.part] || ns.part)} could not be saved${(ns.rates || []).length ? ' beyond ' + chRates(ns.rates) : ''}; what was saved before it stands.` : '';
+    if (!out.length) return ns && (ns.rates || []).length ? `Saved for ${who}: ${CH_PART[ns.part] || ns.part} at ${chRates(ns.rates)} only, not at its other rates; what was saved before it stands.` : `Nothing was saved for ${who}.` + failed;
+    return `Saved for ${who}: ` + chList(out) + '.' + failed;
   };
   QA.charEnding = () => {
     const j = QA.charJob(), ui = QA.S.ui;
@@ -2263,69 +2267,90 @@
     const ok = j.state === 'done' && /^Characterisation finished|^Baseline kept/.test(words);
     return `<div class="banner ${ok ? 'ok' : 'warn'} char-ending"><span class="grow"><b>${esc(QA.charSavedWords(r))}</b> ${esc(words)}</span>${r.readout ? '<button type="button" data-act="char-view" data-job="' + esc(j.id) + '">View the readout</button>' : ''}<button type="button" data-act="char-end-close">Close</button></div>`;
   };
-  // The card says what is saved and when, a row per input wiring and a column per purpose; one choice of wiring, a line
-  // saying what would be replaced, one Characterise… button (the owner, 16 December 2026: "Maybe just show what is
-  // characterized and when ... warn if they will be overwriting an older saved characterization. Then simply press a
-  // characterize button")
+  // The card says what is characterised and when, one item per row, grouped by input wiring, each for one sample rate
+  // and saying which; one choice of wiring, a line saying what would be replaced, one Characterise… button (the owner,
+  // 16 December 2026: "Maybe just show what is characterized and when ... warn if they will be overwriting an older
+  // saved characterization. Then simply press a characterize button")
   const CH_WIRINGS = ['unbalanced', 'balanced'];
   const chW = (w) => w[0].toUpperCase() + w.slice(1);
   const chKhz = (r) => (r / 1000) + ' kHz';
-  const chRates = (rs) => { const k = (rs || []).map((r) => String(r / 1000)); return k.length > 1 ? k.slice(0, -1).join(', ') + ' and ' + k[k.length - 1] + ' kHz' : k.length ? k[0] + ' kHz' : ''; };
+  const chRates = (rs) => (rs || []).length ? chList(rs.map((r) => String(r / 1000))) + ' kHz' : '';
   const chCap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
   const CH_FLAG = { noise: 'noise', thd: 'distortion' };
-  const CH_NO_BASE = 'Analogue results are not set against the analyzer’s own.';
-  const CH_NO_DAC = 'DAC results read “not judged”.';
   const CH_NOT_SUPPORTED = 'This version cannot characterise balanced inputs for DAC measurements; they run, and read “not judged”.';
-  // the baseline (for analogue measurements) of one wiring at the rate in use: {cls, head, lines}
-  QA.charBaseCell = (b) => {
+  const chRate = (C) => C.cardRate || C.rate || 48000;
+  // the baseline (for analogue measurements) of one wiring at the card's rate: {cls, state, lines}
+  QA.charBaseItem = (b, rate) => {
     if (!b || b.state === 'none' || !b.state) {
-      const other = ((b && b.savedRates) || []).filter((x) => x.rate !== b.rate).map((x) => x.rate);
-      return other.length ? { cls: 'none', head: `Not characterised at ${chKhz(b.rate)} (characterised at ${chRates(other)})`, lines: [`Analogue results at ${chKhz(b.rate)} are not set against the analyzer’s own.`] }
-        : { cls: 'none', head: 'Not characterised', lines: [CH_NO_BASE] };
+      const other = ((b && b.savedRates) || []).filter((x) => x.rate !== rate).map((x) => x.rate);
+      return { cls: 'none', state: 'Not characterised', lines: (other.length ? [`Characterised at ${chRates(other)}, not at ${chKhz(rate)}.`] : []).concat(['Analogue results at this rate are not set against the analyzer’s own.']) };
     }
-    const day = QA.fmtDay(b.at, true), at = b.rate ? 'At ' + chKhz(b.rate) : '';
+    const day = QA.fmtDay(b.at, true);
     if (b.state === 'flagged') {
       const f = (b.flags || []).map((x) => CH_FLAG[x] || x);
-      return { cls: 'flagged', head: `Characterised ${day}, flagged`, lines: [(at ? at + '. ' : '') + `Its ${f.join(' and ')} failed ${f.length > 1 ? 'their limits' : 'its limit'}: results set against it say so.`] };
+      return { cls: 'flagged', state: `Characterised ${day}, flagged`, lines: [`Its ${chList(f)} read worse than a healthy analyzer’s figures.`] };
     }
-    return { cls: 'current', head: `Characterised ${day}`, lines: at ? [at] : [] };
+    return { cls: 'current', state: `Characterised ${day}`, lines: [] };
   };
-  // the characterisation (for DAC measurements) of one wiring, from its standing: {cls, head, lines, view, why}
-  QA.charDacCell = (w) => {
-    // what this version can't make at all: greyed and set apart, so it is never taken for something to do
-    if (!w || w.state === 'notBuilt') return { cls: 'notBuilt', head: 'Not supported in this version', lines: [CH_NOT_SUPPORTED], info: true };
-    if (w.state === 'none') return { cls: 'none', head: 'Not characterised', lines: [CH_NO_DAC] };
-    const day = QA.fmtDay(w.made, true), at = (w.rates || []).length ? 'At ' + chRates(w.rates) : '';
-    if (w.state === 'outOfDate') {
-      const why = (w.why || []).length ? chCap(w.why.join('; ')) + '.' : '';
-      return { cls: 'outOfDate', head: `Characterised ${day}, out of date`, lines: [[at ? at + '.' : '', why].filter(Boolean).join(' '), 'DAC results read “not judged” until it is made again.'].filter(Boolean), view: true };
+  const chGood = (x) => x && (x.state === 'current' || x.state === 'skipped');
+  // the characterisation (for DAC measurements) of one wiring at the card's rate, from its standing at each rate, and
+  // the rate DAC measurements capture at (dac.capture: its record is the one a DAC run is judged against)
+  QA.charDacItem = (w, rate, cap) => {
+    if (!w || w.state === 'notBuilt') return { cls: 'notBuilt', state: 'Not supported in this version', lines: [CH_NOT_SUPPORTED], info: true };
+    const at = (rr) => (w.savedRates || []).find((x) => x.rate === rr);
+    const elsewhere = (w.savedRates || []).filter((x) => x.rate !== rate && chGood(x)).map((x) => x.rate);
+    const lines = [];
+    let out;
+    // a record here holding only what another rate's run carried over (its noise): not characterised at this rate
+    const onlyCarried = w.state === 'outOfDate' && elsewhere.length && (w.why || []).some((x) => /^not run: /.test(x));
+    if (w.state === 'none' || onlyCarried) {
+      out = { cls: 'none', state: 'Not characterised' };
+      if (elsewhere.length) lines.push(`Characterised at ${chRates(elsewhere)}, not at ${chKhz(rate)}.`);
+    } else if (w.state === 'outOfDate') {
+      out = { cls: 'outOfDate', state: `Characterised ${QA.fmtDay(w.made, true)}, out of date`, view: true };
+      if ((w.why || []).length) lines.push(chCap(w.why.join('; ')) + '.');
+    } else {
+      out = { cls: w.state, state: `Characterised ${QA.fmtDay(w.made, true)}`, view: true };
+      if (w.short) lines.push(w.short);
     }
-    return { cls: w.state, head: `Characterised ${day}`, lines: (at ? [at] : []).concat(w.short ? [w.short] : []), view: true };
+    if (cap && cap !== rate) {
+      const c = at(cap);
+      lines.push(chGood(c) ? `DAC measurements capture at ${chKhz(cap)}: characterised there too, ${QA.fmtDay(c.made, true)}.`
+        : `DAC measurements capture at ${chKhz(cap)}: ${c ? 'only partly characterised' : 'not characterised'} at that rate, so their results read “not judged”. Choose ${chKhz(cap)} as the analyzer sample rate, then characterise.`);
+    } else if (out.cls === 'none' || out.cls === 'outOfDate') {
+      lines.push(out.cls === 'none' ? 'DAC results read “not judged”.' : 'DAC results read “not judged” until it is made again.');
+    }
+    return Object.assign(out, { lines });
   };
-  const chCell = (x, key, readOnly) => `<td class="char-cell char-${esc(x.cls)}" data-cell="${esc(key)}"><div class="char-cell-head">${esc(x.head)}${x.info && !readOnly ? QA.infoBtn('char_balanced', 'Why not supported') : ''}</div>`
-    + x.lines.map((l) => `<div class="char-cell-sub">${esc(l)}</div>`).join('')
-    + (x.view && !readOnly ? '<button type="button" class="tool char-view-btn" data-act="char-view">View it</button>' : '') + '</td>';
-  const chHead = (name, hintText, topic, about, readOnly) => `<th scope="col"><span class="char-th">${esc(name)}${readOnly ? '' : QA.infoBtn(topic, about)}</span>${readOnly ? '' : `<span class="hint char-th-hint">${esc(hintText)}</span>`}</th>`;
-  // the table of what is saved: a row per wiring, a column per purpose (the baseline; the DAC characterisation)
+  // one item: its name (with its (i)) and the rate on the left, its state on the right or, where the column is too
+  // narrow for both, on the line under it; what it costs and its reasons muted under the state
+  const chItem = (x, key, name, topic, about, rate, readOnly) => `<li class="char-item char-${esc(x.cls)}" data-item="${esc(key)}"><div class="char-item-row"><span class="char-item-name"><span data-term="name">${name}</span>${rate ? ' · ' + chKhz(rate) : ''}${readOnly ? '' : QA.infoBtn(topic, about)}</span>`
+    + `<span class="char-item-state">${esc(x.state)}${x.info && !readOnly ? QA.infoBtn('char_balanced', 'Why not supported') : ''}</span></div>`
+    + x.lines.map((l) => `<div class="char-item-sub">${esc(l)}</div>`).join('')
+    + (x.view && !readOnly ? '<button type="button" class="tool char-view-btn" data-act="char-view">View it</button>' : '') + '</li>';
+  // what is saved: grouped by wiring, one item per row (the baseline; the DAC characterisation), for the card's rate
   // readOnly: another analyzer's (no buttons, no (i): nothing acts on it from here)
-  const chTable = (C, label, readOnly) => {
-    const bs = C.baselines || [], ws = C.wirings || [];
+  const chItems = (C, label, readOnly) => {
+    const bs = C.baselines || [], ws = C.wirings || [], rate = chRate(C), cap = ((C.dacCapture || {}).rate) || null;
     const base = (w) => bs.find((x) => x.wiring === w) || (C.baseline && C.baseline.wiring === w ? C.baseline : null);
-    return `<table class="char-table" aria-label="${esc(label)}"><thead><tr>`
-      + chHead('Input wiring', 'As cabled to the analyzer’s inputs.', 'char_wiring', 'About the input wiring', readOnly)
-      + chHead('For analogue measurements', 'The baseline, from Check the analyzer.', 'char_analogue', 'About the baseline', readOnly)
-      + chHead('For DAC measurements', 'What DAC results are judged against.', 'char_dac', 'About the characterisation for DAC measurements', readOnly)
-      + `</tr></thead><tbody>${CH_WIRINGS.map((w) => `<tr><th scope="row">${chW(w)} inputs</th>${chCell(QA.charBaseCell(base(w)), w + '|analogue', readOnly)}${chCell(QA.charDacCell(ws.find((x) => x.wiring === w)), w + '|dac', readOnly)}</tr>`).join('')}</tbody></table>`;
+    return `<ul class="char-list" aria-label="${esc(label)}">${CH_WIRINGS.map((w) => {
+      const d = ws.find((x) => x.wiring === w), dx = QA.charDacItem(d, rate, readOnly ? null : cap);
+      return `<li class="char-wiring"><h3 class="char-wiring-head"><span data-term="name">${chW(w)} inputs</span>${readOnly ? '' : QA.infoBtn('char_wiring', 'About the input wiring')}</h3><ul class="char-items">`
+        + chItem(QA.charBaseItem(base(w), rate), w + '|analogue', 'For analogue measurements', 'char_analogue', 'About the baseline', rate, readOnly)
+        + chItem(dx, w + '|dac', 'For DAC measurements', 'char_dac', 'About the characterisation for DAC measurements', dx.cls === 'notBuilt' ? null : rate, readOnly)
+        + '</ul></li>';
+    }).join('')}</ul>`;
   };
-  // what a wiring lacks: its baseline at this rate, or (where built) its DAC characterisation, missing or out of date
+  // what a wiring lacks at the card's rate: its baseline, or (where built) its DAC characterisation, missing or out of date
   const chMissing = (C, w) => {
     const b = (C.baselines || []).find((x) => x.wiring === w), d = (C.wirings || []).find((x) => x.wiring === w);
     return !b || b.state === 'none' || !!(d && (d.state === 'none' || d.state === 'outOfDate'));
   };
-  // the wiring chosen: the person's choice, else the first with something missing, else the first
+  // the wiring chosen: the person's choice for this unit (dropped when another is connected), else the first with
+  // something missing, else the first
   QA.charPick = (C) => {
-    const p = QA.S.ui.charPick;
-    if (CH_WIRINGS.indexOf(p) >= 0) return p;
+    const p = QA.S.ui.charPick, unit = ((C || {}).unit || {}).label || '';
+    if (p && typeof p === 'object' && p.unit === unit && CH_WIRINGS.indexOf(p.v) >= 0) return p.v;
     return CH_WIRINGS.find((w) => chMissing(C, w)) || CH_WIRINGS[0];
   };
   // the sheet's ticks for a wiring, from the app's own (a part greyed only for a DAC source keeps its tick, for when the
@@ -2338,57 +2363,68 @@
     Object.keys(ticks).forEach((k) => { ticks[k] = w === 'balanced' ? k === 'baseline' : (k === 'baseline' || k === 'unbalanced' || k === 'shorted' ? true : ticks[k]); });
     return ticks;
   };
-  // what the parts about to run would replace, in one line ('' for nothing): the baseline of the wiring chosen at the
-  // rate in use, and the DAC characterisation (whole, or the parts of it run alone); never the other wiring's
-  QA.charReplaces = (C, t, bw) => {
-    const out = [];
+  // what the parts about to run would write over, exactly, at the card's rate ('' for nothing): the baseline of the
+  // wiring chosen; of the DAC characterisation, each part the ticks run that has something saved (a part run again
+  // replaces the whole of it, its noise or waits at the other rates with it); an unticked part is carried over, never named
+  QA.charReplaces = (C, sh) => {
+    const out = [], t = QA.charTicks(sh), rate = chRate(C), bw = sh.baselineWiring;
     const b = t.baseline && (C.baselines || []).find((x) => x.wiring === bw);
-    if (b && b.state !== 'none') out.push(`the ${bw} baseline characterised ${QA.fmtDay(b.at, true)} at ${chKhz(b.rate)}`);
-    const d = (C.wirings || []).find((x) => x.wiring === 'unbalanced');
-    if (d && d.state !== 'none' && d.state !== 'notBuilt') {
-      const day = QA.fmtDay(d.made, true), ro = C.readout || {};
-      const had = {}; (ro.stepsRun || []).concat((ro.parts || []).map((x) => x.step)).forEach((k) => { had[k] = 1; });
-      if (t.unbalanced) out.push(`the DAC characterisation of ${day}`);
-      else {
-        const some = [];
-        if (t.shorted && had.shorted) some.push('the shorted inputs’ noise');
-        if (t['rate-wait'] && (had['rate-wait'] || Object.keys(ro.waits || {}).length)) some.push('the sample-rate settling time');
-        if (t.polarity && (ro.polarityKnown || ro.polarity)) some.push('the polarity');
-        if (some.length) out.push(some.join(', ') + ` in the DAC characterisation of ${day}`);
+    if (b && b.state !== 'none') out.push(`the ${bw} baseline characterised ${QA.fmtDay(b.at, true)} at ${chKhz(rate)}`);
+    const d = (C.wirings || []).find((x) => x.wiring === 'unbalanced'), ro = C.readout;
+    if (d && ro && d.state !== 'none' && d.state !== 'notBuilt') {
+      const made = {};
+      (ro.parts || []).forEach((x) => { made[x.step] = x.made; });
+      const had = (k) => k in made || (ro.stepsRun || []).indexOf(k) >= 0 || (k === 'polarity' && (ro.polarityKnown || ro.polarity)) || (k === 'rate-wait' && Object.keys(ro.waits || {}).length);
+      const steps = QA.charBody(sh).steps.filter(had);
+      if (steps.length) {
+        const days = Array.from(new Set(steps.map((k) => QA.fmtDay(made[k] || d.made, true))));
+        const others = (d.savedRates || []).map((x) => x.rate).filter((r) => r !== rate);
+        const carried = [steps.indexOf('shorted') >= 0 ? 'noise' : '', steps.indexOf('rate-wait') >= 0 ? 'settling times' : ''].filter(Boolean);
+        out.push(`${chList(steps.map((k) => CH_PART[k]))} of the DAC characterisation of ${chList(days)} at ${chKhz(rate)}`
+          + (carried.length && others.length ? `, and its ${chList(carried)} at ${chRates(others)}` : ''));
       }
     }
-    return out.length ? 'Replaces ' + out.join(' and ') + '.' : '';
+    return out.length ? 'Replaces ' + out.join('; ') + '.' : '';
   };
   // announced politely when it appears; empty (and not shown) when nothing would be replaced
   QA.charReplaceLine = (words) => `<p class="char-replaces${words ? ' warn' : ''}" role="status" aria-live="polite">${esc(words || '')}</p>`;
-  // under the table: Characterise: Unbalanced inputs | Balanced inputs, the line, the button
+  // under the list: Characterise: Unbalanced inputs | Balanced inputs, what a DAC as the source leaves, the line, the button
   const chChoose = (C) => {
     const pick = QA.charPick(C), busy = QA.jobActive(QA.S.server.job);
-    const words = C.sheet ? QA.charReplaces(C, QA.charTicks({ ticks: QA.charStartTicks(C, pick) }), pick) : '';
+    const sh = C.sheet ? { ticks: QA.charStartTicks(C, pick), baselineWiring: pick } : null;
+    const eff = sh ? QA.charTicks(sh) : {}, any = Object.keys(eff).some((k) => eff[k]);
+    const blocked = C.sheet && C.sheet.playsBlocked;
+    // with a DAC as the signal source only what plays nothing can be read: said before the button is pressed, and
+    // where nothing could be ticked the button waits, saying why
+    const dacSays = blocked ? (pick === 'balanced' ? `${blocked} The balanced baseline plays from them, so nothing can be characterised for balanced inputs now.` : blocked) : '';
+    const why = busy ? 'Wait for the job running now' : !any && blocked ? dacSays : '';
     return `<div class="char-choose"><div class="char-pick-row"><span class="char-pick-label">Characterise:</span>`
       + `<div class="seg char-pick" role="radiogroup" aria-label="Characterise">${CH_WIRINGS.map((w) => `<button type="button" data-act="char-pick" data-v="${w}" class="${pick === w ? 'on' : ''}" role="radio" aria-checked="${pick === w}">${chW(w)} inputs</button>`).join('')}</div>`
       + `${QA.infoBtn('char_pick', 'About what is characterised')}</div><div class="hint">Which wiring the procedure measures and saves.</div>`
-      + (pick === 'balanced' ? '<div class="hint">The baseline only: the DAC characterisation is not supported in this version for balanced inputs.</div>' : '')
-      + QA.charReplaceLine(words)
+      + (pick === 'balanced' && !blocked ? '<div class="hint">The baseline only: the DAC characterisation is not supported in this version for balanced inputs.</div>' : '')
+      + (dacSays ? `<div class="hint warn char-dac-source">${esc(dacSays)}</div>` : '')
+      + QA.charReplaceLine(sh ? QA.charReplaces(C, sh) : '')
       // nothing is saved by hand (the owner, 16 December 2026): each part is saved by the procedure as it finishes
-      + `<div class="wbuttons char-go"><button type="button" class="run" data-act="char-open" data-wiring="${pick}"${busy ? ' disabled title="Wait for the job running now"' : ''}>Characterise…</button><span class="hint">Saved for this analyzer by itself as each part finishes.</span></div></div>`;
+      + `<div class="wbuttons char-go"><button type="button" class="run" data-act="char-open" data-wiring="${pick}"${why ? ' disabled title="' + esc(why) + '"' : ''}>Characterise…</button><span class="hint">Saves each completed part automatically.</span></div></div>`;
   };
-  const chUnit = (C) => `<div class="char-unit">QA403 <b>${esc((C.unit || {}).label || 'this unit')}</b><span class="muted"> · the label its exports carry</span></div>`;
-  const chOthers = (C) => ((C.others || []).length ? `<details class="char-others"${QA.foldAttrs('char-others')}><summary>${C.others.length} other analyzer${C.others.length === 1 ? '' : 's'} with figures saved</summary>${C.others.map((o) => `<div class="char-other"><b>${esc(o.label)}</b>${chTable(o, 'What is saved for ' + o.label, true)}</div>`).join('')}</details>` : '');
+  const chUnit = (C) => `<div class="char-unit">QA403 <b>${esc((C.unit || {}).label || 'this unit')}</b><span class="muted"> · the label its exports carry</span></div>`
+    + (C.rate === 384000 ? '<div class="hint char-384">The analyzer captures at 384 kHz: the procedure plays at 192 kHz, so this card speaks for 192 kHz.</div>' : '');
+  const CH_PURPOSES = '<div class="hint char-purposes">Analogue results are set against the baseline; DAC results against the characterisation.</div>';
+  const chOthers = (C) => ((C.others || []).length ? `<details class="char-others"${QA.foldAttrs('char-others')}><summary>${C.others.length} other analyzer${C.others.length === 1 ? '' : 's'} with figures saved</summary>${C.others.map((o) => `<div class="char-other"><b>${esc(o.label)}</b>${chItems(Object.assign({ cardRate: chRate(C) }, o), 'What is saved for ' + o.label, true)}</div>`).join('')}</details>` : '');
   QA.charCard = (where) => {
     const C = QA.S.char;
     const head = `<div class="card-head"><h2 class="hd"><b>Analyzer characterisation</b></h2>${QA.infoBtn('characterise', 'About the analyzer’s own figures')}<span class="muted" style="font-size: 12px">Saved for this analyzer, not a project: what results are judged against</span></div>`;
     if (!C) return `<section class="card char-card">${head}<p class="muted char-pad">Reading what is saved…</p></section>`;
     if (!C.connected) return `<section class="card char-card">${head}<div class="char-pad">${QA.charEnding()}<p class="muted">${esc(C.words || 'No analyzer is connected.')}</p>${chOthers(C)}</div></section>`;
-    const body = QA.charRunning() + QA.charEnding() + chUnit(C) + chTable(C, 'What is saved for this analyzer') + chChoose(C) + chOthers(C);
+    const body = QA.charRunning() + QA.charEnding() + chUnit(C) + CH_PURPOSES + chItems(C, 'What is saved for this analyzer') + chChoose(C) + chOthers(C);
     return `<section class="card char-card">${head}<div class="char-pad">${body}</div></section>`;
   };
-  // The Analyzer page's section: the same table, choice and button
+  // The Analyzer page's section: the same list, choice and button
   QA.charRows = () => {
     const C = QA.S.char;
     if (!C) return '<div class="row"><span class="muted">Reading what is saved…</span></div>';
     if (!C.connected) return `<div class="row"><span class="muted">${esc(C.words || 'No analyzer is connected.')}</span></div>`;
-    return `<div class="row char-wrap"><div class="char-pad char-pad-page">${chUnit(C)}${chTable(C, 'What is saved for this analyzer')}${chChoose(C)}</div></div>`;
+    return `<div class="row char-wrap"><div class="char-pad char-pad-page">${chUnit(C)}${CH_PURPOSES}${chItems(C, 'What is saved for this analyzer')}${chChoose(C)}</div></div>`;
   };
   // The sheet: what to measure, ticked for the wiring chosen on the card; the cabling the ticked parts need, in the order the
   // run asks for it (shorted, the unbalanced loopback, the swap, the balanced loopback, the cell: to rewire least); its
@@ -2425,7 +2461,7 @@
     if (sh.ticks.shorted === undefined) { const p = C.sheet.parts.find((x) => x.key === 'shorted'); if (p) sh.ticks.shorted = !!p.ticked; }
     const on = (p) => p.enabled && !(blocked && CH_PLAYS[p.key]);
     const bw = (C.baselines || []).find((x) => x.wiring === sh.baselineWiring);
-    const beside = (p) => (p.key === 'baseline' && bw ? bw.words : p.beside);
+    const beside = (p) => QA.reDay(p.key === 'baseline' && bw ? bw.words : p.beside);
     // the wiring switch sits beside the label, not inside it: a click on it never ticks the box
     const tick = (p) => `<div class="char-tick"><label class="check${on(p) ? '' : ' off'}"><input type="checkbox" data-act="char-tick" data-key="${esc(p.key)}"${eff[p.key] ? ' checked' : ''}${on(p) ? '' : ' disabled'}><span><b>${esc(p.label)}</b><br><span class="muted">${esc(beside(p))}</span></span></label>`
       + (p.key === 'baseline' ? `<div class="seg char-wiring" role="radiogroup" aria-label="The baseline’s wiring">${p.wirings.map((w) => `<button type="button" data-act="char-wiring" data-v="${esc(w)}" class="${sh.baselineWiring === w ? 'on' : ''}" role="radio" aria-checked="${sh.baselineWiring === w}">${esc(w[0].toUpperCase() + w.slice(1))}</button>`).join('')}</div>` : '') + `</div>`;
@@ -2441,7 +2477,7 @@
     const levels = `<div class="seg char-levels" role="radiogroup" aria-label="How loud it may play">${C.sheet.levels.map((x) => `<button type="button" data-act="char-level" data-v="${x.dbv}" class="${x.dbv === lv.dbv ? 'on' : ''}" role="radio" aria-checked="${x.dbv === lv.dbv}"${x.enabled === false ? ' disabled title="' + esc(x.why || '') + '"' : ''}>${esc(x.label)}</button>`).join('')}</div><p class="muted">${esc(lv.adds)}</p>`
       + (greyed ? `<p class="muted char-level-why">${esc(greyed.why)}</p>` : '');
     return `<div class="dialog char-dialog" role="dialog" aria-modal="true" aria-label="Characterise this analyzer"><h2>Characterise this analyzer${QA.infoBtn('characterise', 'About the analyzer’s own figures')}</h2>`
-      + `<p>QA403 <b>${esc((C.unit || {}).label || '')}</b>. Ticked: what the wiring chosen on the card needs; untick what is not wanted.</p><p class="char-saved-note">Nothing needs saving by hand: each part is saved for this analyzer by itself as soon as it is finished, and stopping part way loses only the part in progress.</p>`
+      + `<p>QA403 <b>${esc((C.unit || {}).label || '')}</b>. Ticked: what the wiring chosen on the card needs; untick what is not wanted.</p><p class="char-saved-note">There is nothing to save by hand: each part is saved for this analyzer automatically the moment it is completed, and stopping part way loses only the part in progress.</p>`
       + (blocked ? `<div class="banner warn"><span class="grow">${esc(blocked)}</span><button type="button" data-act="char-analyzer-source">Use the analyzer’s outputs</button></div>` : '')
       + `<div class="char-ticks">${C.sheet.parts.map(tick).join('')}</div>`
       + `<h3 class="char-h">Options</h3><div class="char-ticks">${C.sheet.options.map(tick).join('')}</div>`
@@ -2452,7 +2488,7 @@
       + `<h3 class="char-h">Before Start</h3><p>${esc(hk.lead)}</p>`
       + hk.checks.map((c, i) => `<label class="check"><input type="checkbox" data-act="char-check" data-i="${i}"${sh.checks[i] ? ' checked' : ''}><span>${esc(c)}</span></label>`).join('')
       // what the ticked parts would replace, as the card says it, before Start
-      + QA.charReplaceLine(QA.charReplaces(C, eff, sh.baselineWiring))
+      + QA.charReplaceLine(QA.charReplaces(C, sh))
       + `<div class="dialog-buttons"><button type="button" class="plain" data-act="char-cancel">Cancel</button><button type="button" class="primary" data-act="char-start"${any && all ? '' : ' disabled'}>Start</button></div></div>`;
   }
   // The readout: figures in tables, L and R side by side; what was not read and why; what a higher ceiling adds.

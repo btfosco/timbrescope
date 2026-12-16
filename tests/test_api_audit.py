@@ -235,7 +235,7 @@ ACTIONS = {
     "fr-curve-import": "POST /dialog; PUT /fr/curve", "gen-file": "POST /dialog; PATCH /settings", "genref-from-run": "POST /generator-reference",
     "guide": LOOKS, "guide-all": LOOKS, "hookup-cancel": LOOKS, "hookup-check": "draft: POST /hookup/confirm",
     "char-open": "POST /analyzer/characterise/prepare", "char-level": "draft: POST /analyzer/characterise", "char-analyzer-source": "PATCH /settings", "char-tick": "draft: POST /analyzer/characterise",
-    "char-wiring": "draft: POST /analyzer/characterise", "char-pick": "draft: POST /analyzer/characterise/prepare", "char-check": "draft: POST /analyzer/characterise",
+    "char-wiring": "draft: POST /analyzer/characterise", "char-pick": "draft: POST /analyzer/characterise", "char-check": "draft: POST /analyzer/characterise",
     "char-cancel": LOOKS, "char-start": "POST /analyzer/characterise", "char-view": "GET /analyzer/characterisation",
     "char-view-close": LOOKS, "char-end-close": LOOKS,
     "c384-run": "POST /analyzer/check384", "c384-csv": "POST /dialog; POST /analyzer/check384/export", "c384-view": "GET /analyzer/check384", "c384-go": "GET /analyzer/check384", "before-check": "draft: POST /hookup/confirm", "hookup-why": LOOKS,

@@ -1370,7 +1370,7 @@
       if (!label) throw new Error('the unit has no label to be named by');
       const card = await until('the card on the welcome screen, naming the unit by its label', () => { const c = $('#welcome .char-card'); return c && c.textContent.indexOf(label) >= 0 && $('#welcome .char-card [data-act="char-open"]') ? c : null; });
       if (QA.S.server.analyzer.serial && card.textContent.indexOf(QA.S.server.analyzer.serial) >= 0) throw new Error('the welcome card shows the serial');
-      const balDac = $('#welcome .char-card [data-cell="balanced|dac"]');
+      const balDac = $('#welcome .char-card [data-item="balanced|dac"] .char-item-state');
       if (!balDac || !/^Not supported in this version/.test(balDac.textContent.trim())) throw new Error('balanced not said: ' + card.textContent.slice(0, 200));
       // the one choice of wiring, then the one button
       await click('#welcome [data-act="char-pick"][data-v="unbalanced"]');
@@ -1422,7 +1422,7 @@
       await until('the readout put away', () => !QA.S.ui.charView);
       await openRecent(back.path);
       await nav('analyzer');
-      await until('the Analyzer page: what is saved, a row per wiring, the DAC characterisation there', () => $('#panels .char-table') && /For analogue measurements/.test($('#panels .char-table').textContent) && /For DAC measurements/.test($('#panels .char-table').textContent) && /^Characterised /.test(($('#panels [data-cell="unbalanced|dac"]') || { textContent: '' }).textContent.trim()));
+      await until('the Analyzer page: what is saved, one item per row, the DAC characterisation there', () => $('#panels .char-list') && /For analogue measurements/.test($('#panels .char-list').textContent) && /For DAC measurements/.test($('#panels .char-list').textContent) && /^Characterised /.test(($('#panels [data-item="unbalanced|dac"] .char-item-state') || { textContent: '' }).textContent.trim()));
       return end;
     });
     def('a template: save it, apply it, delete it', async () => {
