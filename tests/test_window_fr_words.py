@@ -75,7 +75,12 @@ def test_every_response_view_of_a_run_that_read_nothing_says_why(app):  # noqa: 
     _, res = _path_then_device(48000, {"start": 20.0, "stop": 200.0}, {"start": 1000.0, "stop": 20000.0}, path, path)
     assert res["nothingRead"] and not res["graph"]["L"]["f"]
     views = list(plots.FR_VIEWS)
-    js = ("QA.S.results.fr = { runId: 'r0002', results: " + json.dumps(res) + " }; QA.S.server.view.page = 'fr';"
+    # (the run holds a spectrogram of its recording, as every log sweep does since 0.32.0: the page's host is given the
+    # browser's atob to decode it, as the spectrogram tests give theirs)
+    atob = ("window.atob = function (s) { var A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/', o = '', b = 0, n = 0;"
+            " for (var i = 0; i < s.length; i++) { var v = A.indexOf(s.charAt(i)); if (v < 0) continue; b = (b << 6) | v; n += 6;"
+            " if (n >= 8) { n -= 8; o += String.fromCharCode((b >> n) & 255); } } return o; };")
+    js = (atob + "QA.S.results.fr = { runId: 'r0002', results: " + json.dumps(res) + " }; QA.S.server.view.page = 'fr';"
           " QA.report = function (where, e) { throw e; }; document.getElementById('plot').clientWidth = 0;"
           " return " + json.dumps(views) + ".map(function (v) { QA.S.server.settings.fr.view = v; QA.graph.render('fr');"
           " var M = QA.graph.model(); return [v, M ? M.kind : null, M && M.x ? [M.x.lo, M.x.hi] : null, document.getElementById('plotEmpty').innerHTML]; });")
@@ -83,6 +88,6 @@ def test_every_response_view_of_a_run_that_read_nothing_says_why(app):  # noqa: 
     for v, kind, x, said in got:
         if plots.FR_VIEWS[v] in ("gain", "phase", "bode", "gd", "pd", "harmonics", "nyquist", "nichols", "coherence"):
             assert kind is None and "Nothing read: the calibration covers 21.4 Hz" in said, (v, kind, said)
-        else:
+        else:                                         # the time views and the spectrogram keep the recording's
             assert kind is not None, v
         assert x is None or all(isinstance(e, (int, float)) for e in x), (v, x)
