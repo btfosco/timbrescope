@@ -516,7 +516,9 @@
     const offs = ui('cardsOff', page) || [];
     const none = P.missing(p, tiles).map((x) => x.id);
     const all = (p.figures || []).filter((f) => f.card && none.indexOf(f.id) < 0).sort((a, b) => a.order - b.order);
-    return { all, shown: all.filter((f) => offs.indexOf(f.id) < 0).slice(0, CARDS), offs };
+    // (a card hidden once and since taken out of the page, or one this run has not: not counted as hidden)
+    const have = (p.figures || []).map((f) => f.id);
+    return { all, shown: all.filter((f) => offs.indexOf(f.id) < 0).slice(0, CARDS), offs: offs.filter((id) => have.indexOf(id) >= 0) };
   };
 
   // -- the detail of one figure, and every reading (the record) ----------------------------------------------------------------

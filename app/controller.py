@@ -13013,12 +13013,22 @@ class Controller:
 
     # -- presets: a measurement's settings under a name, kept with the app (not with a project) ------------------------
     def presets(self, m: Optional[str] = None):
-        """Every measurement's saved setups, {measurement: [{name, made, settings, limit}]}, or one measurement's list."""
+        """Every measurement's saved setups, {measurement: [{name, made, settings, limit, retired?}]}, or one measurement's
+        list. `retired`: the keys of its settings the program took out since, or holding a choice it took out (applying it
+        leaves them out, and says so)."""
         if m is not None and m not in ST.MEASUREMENTS:
             raise ApiError(404, "bad_measurement", f"No measurement {m!r}.")
+
+        def one(x, n, p):
+            q = dict(p, name=n)
+            st = p.get("settings") if isinstance(p, dict) else None
+            gone = sorted(k for k, v in st.items() if (x, k) in ST.RETIRED_KEYS or ST.retired_choice(x, k, v)) if isinstance(st, dict) else []
+            if gone:
+                q["retired"] = gone
+            return q
         with self.lock:
             saved = self.store.presets()
-            out = {x: [dict(p, name=n) for n, p in sorted((saved.get(x) or {}).items(), key=lambda kv: kv[0].lower())]
+            out = {x: [one(x, n, p) for n, p in sorted((saved.get(x) or {}).items(), key=lambda kv: kv[0].lower())]
                    for x in ST.MEASUREMENTS}
             return out[m] if m is not None else out
 

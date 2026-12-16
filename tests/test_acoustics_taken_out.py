@@ -426,3 +426,34 @@ def test_a_kept_run_s_driver_checks_are_kept_unread_everywhere(woofer):
     # a new run of the demo loudspeaker carries none
     c.wait_job(c.run("imp")["id"], 120)
     assert not [x for x in c.results("imp")["results"]["checks"] if NM.retired_check("imp", x)]
+
+
+def test_a_card_hidden_and_since_taken_out_is_not_counted_as_hidden(tmp_path):
+    from present_claims import load
+    from test_present_page import _drawn, _got
+    got = _got(load("analogue_thd"))
+    first = next(f["id"] for f in got["present"]["figures"] if f["card"])
+    a = _drawn(tmp_path, got, " QA.S.ui.cardsOff = { thd: ['fs', 'qts'] }; return QA.tiles('thd');")
+    assert "muted\">2 hidden" not in a and "muted\">1 hidden" not in a   # (the driver's cards, hidden once: no longer there)
+    b = _drawn(tmp_path, got, " QA.S.ui.cardsOff = { thd: ['fs', " + json.dumps(first) + "] }; return QA.tiles('thd');")
+    assert "muted\">1 hidden" in b
+
+
+def test_a_preset_holding_a_retired_key_or_choice_says_in_use_where_the_rest_matches(ctl, tmp_path):
+    """Apply leaves a retired key or choice out; the panel's comparison does too (the server names them: `retired`)."""
+    ctl.new_project("Kept", {"dut": "none"})
+    saved = ctl.store.presets()
+    now = ctl.settings["fr"]
+    saved["fr"] = {"Old": {"made": "2026-12-01T10:00:00", "settings": {"smooth": now["smooth"], "gate": "On", "gateMs": 5.0,
+                                                                      "view": "Waterfall", "csdSpan": 5}, "limit": None}}
+    ctl.store.save_presets(saved)
+    p = ctl.presets("fr")[0]
+    assert sorted(p["retired"]) == ["csdSpan", "gate", "gateMs", "view"] and p["settings"]["gate"] == "On"   # (as kept)
+    from test_present_page import _drawn, _got
+    from present_claims import load
+    got = _got(load("analogue_thd"))
+    html = _drawn(tmp_path, got, " QA.S.server.presets = { fr: " + json.dumps([p]) + " }; return QA.panels('fr');")
+    assert "In use" in html
+    p2 = dict(p, retired=[])
+    html2 = _drawn(tmp_path, got, " QA.S.server.presets = { fr: " + json.dumps([p2]) + " }; return QA.panels('fr');")
+    assert "In use" not in html2
