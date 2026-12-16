@@ -346,26 +346,40 @@ def _n(x: Any) -> str:
     return W.sig(float(x))
 
 
+def condition_values(m: str, settings: Optional[dict], results: Any) -> Dict[str, float]:
+    """The values of the conditions a kept run was measured under that this version no longer has, as numbers: the
+    gate's length in ms (its result's gate), the mass on the cone in g (its settings' imp.mass, or its result's
+    ts.massG). Nothing for a run without, or for a value that is not a number. measured_under says them; a comparison
+    holds runs to them."""
+    r = results if isinstance(results, dict) else {}
+    out: Dict[str, float] = {}
+
+    def num(v: Any) -> Optional[float]:
+        try:
+            x = float(v)
+        except (TypeError, ValueError):
+            return None
+        return x if math.isfinite(x) and x > 0 else None
+    gate = r.get("gate")
+    if m == "fr" and isinstance(gate, dict) and num(gate.get("ms")) is not None:
+        out["gateMs"] = num(gate.get("ms"))
+    if m == "imp":
+        g = num(((settings or {}).get("imp") or {}).get("mass")) if isinstance(settings, dict) else None
+        ts = r.get("ts")
+        if g is None and isinstance(ts, dict):
+            g = num(ts.get("massG"))
+        if g is not None:
+            out["massG"] = g
+    return out
+
+
 def measured_under(m: str, settings: Optional[dict], results: Any) -> List[str]:
     """A kept run's words for a condition it was measured under that this version no longer has, wherever it is shown
-    as measured: a log sweep gated when measured (its result's gate), an Impedance run with a mass on the cone (its
-    settings' imp.mass, or its result's ts.massG). Nothing for a run without."""
-    r = results if isinstance(results, dict) else {}
-    out: List[str] = []
-    gate = r.get("gate")
-    if m == "fr" and isinstance(gate, dict) and gate.get("ms"):
-        out.append(f"gated {_n(gate['ms'])} ms when measured")
-    if m == "imp":
-        g = ((settings or {}).get("imp") or {}).get("mass") if isinstance(settings, dict) else None
-        ts = r.get("ts")
-        if not g and isinstance(ts, dict):
-            g = ts.get("massG")
-        try:
-            if g and float(g) > 0:
-                out.append(f"{_n(g)} g on the cone when measured")
-        except (TypeError, ValueError):
-            pass
-    return out
+    as measured: a log sweep gated when measured, an Impedance run with a mass on the cone (condition_values). Nothing
+    for a run without."""
+    v = condition_values(m, settings, results)
+    return ([f"gated {_n(v['gateMs'])} ms when measured"] if "gateMs" in v else []) + \
+        ([f"{_n(v['massG'])} g on the cone when measured"] if "massG" in v else [])
 
 
 def taken_out(m: str, kept: Any) -> List[dict]:
@@ -535,6 +549,11 @@ def analyse_again(session: "SR.Session", rid: str, *, changes: Optional[dict] = 
     if keep:
         settings = dict(out["settings"])
         _kept_answer_settings(settings, out["assumed"])   # (a DAC's answers the first run never kept: not kept now either)
+        # the mass on the cone the recording was made with, a setting this version took out: how it was made, not how it
+        # is read, so kept with the copy's own settings as the original kept it (measured_under says it; nothing reads it)
+        made = condition_values(m, record.get("settings"), record.get("results")).get("massG")
+        if made is not None:
+            settings["imp"] = dict(settings.get("imp") or {}, mass=made)
         extra: Dict[str, Any] = {"reanalysedFrom": {"id": rid, "created": record.get("created"),
                                                     "appVersion": record.get("appVersion")},
                                  "versions": {"record": record.get("appVersion"), "program": APP_VERSION}}

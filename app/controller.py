@@ -13194,7 +13194,8 @@ class Controller:
         # runs differ in it, said beside the settings that differ (reanalyse.measured_under, as each is given here)
         from . import reanalyse as RA
         under = {rec["id"]: RA.measured_under(m, rec.get("settings"), rec.get("results")) for rec in recs}
-        if len({tuple(v) for v in under.values()}) > 1:
+        values = [RA.condition_values(m, rec.get("settings"), rec.get("results")) for rec in recs]      # (held to the values)
+        if any(v != values[0] for v in values[1:]):
             said = [f"{rid} {', '.join(v)}" for rid, v in under.items() if v]
             differs += list(dict.fromkeys(w for v in under.values() for w in v))
             words += "; " + "; ".join(said) + ": a reading it bears on differs partly by that"

@@ -570,3 +570,51 @@ def test_the_report_of_a_kept_gated_run_and_of_a_kept_driver_run_makes_its_pages
     csvs = [Path(x) for x in out2["files"] if str(x).endswith(".csv")]
     text = "".join(p.read_text(encoding="utf-8") for p in csvs)
     assert "Driver" not in text and "resonance's peak" not in text
+
+
+# -- the closing round -----------------------------------------------------------------------------------------------
+
+def _kept_mass_run(c):
+    c.wait_job(c.run("imp")["id"], 120)
+    rid = c.results("imp")["runId"]
+    rec = _keep_as_032(c, rid, kept_fixture("imp_mass")["results"]["ts"], "fs 33.7 Hz and Qts 0.479 with 10 g, Vas 19.7 litres")
+    rec["settings"]["imp"].update(mass=10.0, sd=132.0)
+    _record(c, rid).write_text(json.dumps(rec), encoding="utf-8")
+    return rid, rec
+
+
+def test_a_kept_recalculation_of_an_added_mass_run_still_says_its_mass(woofer):
+    from app import reanalyse as RA
+    c = woofer
+    rid, _ = _kept_mass_run(c)
+    kept = RA.for_app(c, rid, {"settings": None, "keep": True})["keptAs"]
+    new = c.run_record(kept)
+    assert "ts" not in new["results"]
+    assert c.run_results(kept, analysis="measured")["measuredUnder"] == ["10 g on the cone when measured"]
+    c.open_run(kept)
+    assert c.results("imp")["measuredUnder"] == ["10 g on the cone when measured"]
+    again = RA.for_app(c, kept, {"settings": None, "keep": False})       # (read again it is the same: the mass reads nothing)
+    assert again["sameAsKept"] is True and not [a for a in again["assumed"] if a["setting"].startswith("imp.")]
+    # a kept recalculation of a gated run says nothing of a gate: it was read whole
+
+
+def test_conditions_compare_by_their_values_not_their_words(ctl):
+    from app import reanalyse as RA
+    a = {"id": "r0001", "settings": {"fr": {}}, "results": {"gate": {"ms": 10.01, "lowHz": 100.0}}}
+    b = {"id": "r0002", "settings": {"fr": {}}, "results": {"gate": {"ms": 10.04, "lowHz": 99.6}}}
+    assert RA.measured_under("fr", a["settings"], a["results"]) == RA.measured_under("fr", b["settings"], b["results"])
+    assert RA.condition_values("fr", a["settings"], a["results"]) != RA.condition_values("fr", b["settings"], b["results"])
+    assert RA.measured_under("fr", {}, {"gate": {"ms": "ten"}}) == [] and RA.measured_under("imp", {"imp": {"mass": "x"}}, {}) == []
+
+
+def test_two_runs_gated_alike_in_words_but_not_in_length_are_said_to_differ(ctl):
+    a = _kept_gated(ctl)
+    ctl.wait_job(ctl.run("fr")["id"], 120)
+    b = ctl.results("fr")["runId"]
+    for rid, ms in ((a, 10.01), (b, 10.04)):
+        f = _record(ctl, rid)
+        rec = json.loads(f.read_text(encoding="utf-8"))
+        rec["results"]["gate"] = {"ms": ms, "lowHz": 100.0}
+        f.write_text(json.dumps(rec), encoding="utf-8")
+    t = ctl.compare("fr", [a, b], analysis="measured")
+    assert "gated 10 ms when measured" in t["differs"] and f"{a} gated 10 ms when measured" in t["analysisWords"]
