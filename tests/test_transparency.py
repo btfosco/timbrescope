@@ -262,8 +262,22 @@ def test_the_headphone_default_is_1_mw_into_the_load_named_on_the_project_page()
         assert [s["limit"] for s in st] == [s["limit"] for s in next(r for r in BEFORE if r["id"] == rid)["steps"]]    # the limits stand
 
 
+# Settings of before that are gone on purpose, each with the decision: the program keeps them as retired (a project,
+# preset, setup or sequence that holds one reads without it: settings.RETIRED_KEYS), and the test holds that it does.
+GONE = {("fr", k): "taken out in 0.32.0 with the Waterfall (CSD) and Burst decay views of Frequency response, the owner's "
+                   "decision of 15 December 2026 (not a tool for acoustics)" for k in ("csdSpan", "csdWin", "csdSlices", "burstPeriods")}
+
+
+def test_what_is_gone_on_purpose_is_retired_by_the_program():
+    assert all(gk in ST.RETIRED_KEYS for gk in GONE), sorted(set(GONE) - set(ST.RETIRED_KEYS))
+    old = SCHEMA["fr"]["view"]["choices"]
+    lost = [c for c in old if c not in ST.SCHEMA["fr"]["view"].choices]
+    assert lost == ["Waterfall", "Burst decay"] and all(ST.retired_choice("fr", "view", c) for c in lost)
+
+
 def test_the_defaults_are_what_they_were():
-    """Every setting's default of before, unchanged (settings may have been added; none changed or gone)."""
+    """Every setting's default of before, unchanged (settings may have been added; none changed or gone but those
+    GONE names)."""
     now = json.loads(json.dumps(ST.defaults()))
     bad = []
     for g, kv in DEFAULTS.items():
@@ -271,6 +285,8 @@ def test_the_defaults_are_what_they_were():
             bad.append(f"{g}: gone")
             continue
         for k, v in kv.items():
+            if (g, k) in GONE and k not in now[g]:
+                continue
             if k not in now[g]:
                 bad.append(f"{g}.{k}: gone")
             else:
@@ -293,6 +309,10 @@ SCHEMA_ALLOWED = {
                        "AES17-2020, second-order added: the standard's notch as a second-order response of Q 3 applied to the "
                        "spectrum, its Q and shape printed (Decision 8)"),
 }
+# Frequency response's views: Waterfall and Burst decay taken out (GONE above, the owner's decision of 15 December 2026),
+# Spectrogram added last (the log sweep's spectrogram, 0.32.0); every other view as it was, in its place
+SCHEMA_ALLOWED[("fr", "view")] = ({"choices": [c for c in SCHEMA["fr"]["view"]["choices"] if c not in ("Waterfall", "Burst decay")] + ["Spectrogram"]},
+                                  set(), "Waterfall and Burst decay taken out, Spectrogram added (0.32.0, the owner's decision of 15 December 2026)")
 # CCIR-RMS appended to every weighting list (the fields whose choices were the old WEIGHTS)
 _OLD_WEIGHTS = ["None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User"]
 for _g, _fields in SCHEMA.items():
@@ -311,6 +331,8 @@ def test_the_schema_s_fields_are_what_they_were():
     for g, fields in SCHEMA.items():
         for k, old in fields.items():
             new = (now.get(g) or {}).get(k)
+            if new is None and (g, k) in GONE:
+                continue
             if new is None:
                 bad.append(f"{g}.{k}: gone")
                 continue
