@@ -501,6 +501,8 @@
     (r.measuredUnder || []).forEach((w) => parts.push(w));
     if (res.inputRange !== undefined && res.inputRange !== null) parts.push('input ' + (res.inputRange ? '+' + res.inputRange : '0') + ' dBV');
     if (res.averages > 1) parts.push(res.averages + ' averages');
+    // (a run stamped as made with the splitter, as the report's line says it: app.runpage)
+    if (res.xcorr && res.xcorr.splitter) parts.push('both inputs on one output, by a splitter');
     if (run.live) parts.push('kept from live');
     if (run.sequence) parts.push('one of a batch, ' + run.sequence);
     return parts.join(' · ');

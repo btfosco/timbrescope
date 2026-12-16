@@ -15,6 +15,12 @@ ADDED = (("noise", "xnoise", "noise", True, 1.1), ("snr", "xsnr", "snr", True, 5
          ("density", "xdensity", "density:1000", True, 7.05))
 BOUND_WHY = "under what these averages can resolve"
 REST_WHY = "rests on the splitter acknowledged at the run's start: the signal could not show it"
+# a withheld card's reason in the card's few words (the whole reason is in its cell and its Detail), by what the
+# reason says (app.engine XCORR_WHY)
+SHORT = (("levels differ", "the inputs' levels differ"), ("not in phase", "the inputs are not in phase"),
+         ("reversed", "one input is reversed"), ("carries nothing", "one input carries nothing"),
+         ("splitter acknowledged", "no splitter at its start"), ("overloaded", "an input overloaded"),
+         ("too few", "too few bins and averages"), ("ordinary figure", "the ordinary figure was not made"))
 _NUM = re.compile(r"([−-]?)(\d+(?:\.(\d+))?)")
 
 
@@ -64,10 +70,12 @@ def figures(res: Dict[str, Any], got: Dict[str, Any], names: Dict[str, str]) -> 
             name += ", RMS noise"                      # (beside an SNR read with the quasi-peak or average meter)
         name += " (cross-correlated)"
         why = (None if x.get("shown") else str(x.get("withheld") or "the signal contradicts the splitter")) or fg.get("withheld")
+        short = None
         if why or fg.get("value") is None:
             if not why and not fg:
                 continue
             cell = PR.cell(None, "—", why="withheld: " + str(why or "no reading"), standing="withheld")
+            short = next((s for k, s in SHORT if k in str(why or "")), "no reading" if not why else "the signal contradicts the splitter")
         elif key == "noise":
             cell = _mark(PP.noise_level(float(fg["value"]) - eg, units, res, got), fg, rests)
         elif key == "snr":
@@ -77,6 +85,8 @@ def figures(res: Dict[str, Any], got: Dict[str, Any], names: Dict[str, str]) -> 
             cell = _mark(PR.cell(float(v), PR._m(float(v), 2), "nV/√Hz", "density", standing="measured"), fg, rests)
         f = PR._figure(fid, name, {KEY: cell}, card, order, None)
         f["note"], f["_after"] = note, base
+        if short:
+            f["short"] = short                         # (else a withheld card says a broken stream, a converter run's reason)
         f["detail"] = [["Read from", "the cross-spectrum of IN L and IN R: the sum of its real part over the bins the ordinary "
                                      "figure sums, with its standard deviation"]]
         out.append(f)

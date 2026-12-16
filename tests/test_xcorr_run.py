@@ -170,6 +170,9 @@ def test_the_signal_contradicts_an_open_or_reversed_input(tmp_path, case, reason
         assert x["check"]["outcome"] == "contradicts" and x["check"]["reason"] == reason and not x["shown"]
         card = next(f for f in got["present"]["figures"] if f["id"] == "xnoise")
         assert card["per"]["L×R"]["standing"] == "withheld"
+        # the card's own few words are this reason, never another kind of run's
+        assert card["said"]["reason"] == {"levels differ": "the inputs' levels differ", "reversed": "one input is reversed"}[reason]
+        assert all("stream" not in str((f.get("said") or {}).get("reason")) for f in got["present"]["figures"])
         assert "withheld" in c.run_csv(got["runId"], analysis="measured")
     finally:
         c.shutdown()
@@ -190,6 +193,8 @@ def test_withheld_where_an_input_overloaded_or_too_few_bins_and_averages(tmp_pat
         got, _ = _results(c, 2, fft=1024, band="Custom", lo=960.0, hi=1000.0)     # one bin, two averages
         f = got["results"]["xcorr"]["figures"]
         assert f["noise"]["value"] is None and "too few" in f["noise"]["withheld"]
+        card = next(g for g in got["present"]["figures"] if g["id"] == "xnoise")
+        assert card["said"]["reason"] == "too few bins and averages", card["said"]
     finally:
         c.shutdown()
     c = _ctl(tmp_path / "b", source=Noise(3.0))                                 # clips the 0 dBV range
@@ -198,6 +203,7 @@ def test_withheld_where_an_input_overloaded_or_too_few_bins_and_averages(tmp_pat
         assert got["results"]["overloaded"]
         f = got["results"]["xcorr"]["figures"]
         assert f["noise"]["value"] is None and "overloaded" in f["noise"]["withheld"]
+        assert next(g for g in got["present"]["figures"] if g["id"] == "xnoise")["said"]["reason"] == "an input overloaded"
     finally:
         c.shutdown()
 
@@ -240,6 +246,9 @@ def test_a_saved_run_without_the_stamp_withholds_them_when_recalculated(tmp_path
         c.patch_settings({"noise": {"avgType": X.NAME}})
         x = c.run_results(rid, "now")["results"]["xcorr"]
         assert not x["shown"] and "splitter" in x["withheld"]
+        from app import xcorr_cards as XK
+        cards = XK.figures(c.run_results(rid, "now")["results"], {}, {})
+        assert cards and all(f["short"] == "no splitter at its start" for f in cards), cards
     finally:
         c.shutdown()
 
