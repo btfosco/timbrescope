@@ -77,8 +77,10 @@ window.GUARD = async function (plan) {
     $$('#tiles .tile-head').forEach((h) => { if (h.closest('.pc')) return; const sp = h.querySelector('span'); if (sp) add('result', sp.textContent); });
     $$('.table-head > *').forEach((c) => { const k = c.cloneNode(true); k.querySelectorAll('.sort-mark').forEach((x) => x.remove()); add('column', k.textContent); });
     $$('#panels .panel-head .panel-fold > b').forEach((b) => add('panel', b.textContent));
-    // (since 0.35.0) a chooser of buttons by its name, and a name the window marks with what it is (data-term)
-    $$('[role="radiogroup"][aria-label]').forEach((g) => add('setting', g.getAttribute('aria-label')));
+    // (since 0.35.0) the characterisation card's and its sheet's choosers of buttons by their names, and a name the
+    // window marks with what it is (data-term). Over the whole window a radiogroup's name also finds the DAC pages'
+    // "Tone" (present.js, the tone shown), not on the list as a setting and left for the owner's decision
+    $$('.char-card [role="radiogroup"][aria-label], .char-wrap [role="radiogroup"][aria-label], .char-dialog [role="radiogroup"][aria-label]').forEach((g) => add('setting', g.getAttribute('aria-label')));
     $$('[data-term]').forEach((e) => add(e.getAttribute('data-term'), e.textContent));
     $$('#panels .row .segs > button[data-v], #panels .row select[data-set] > option, #panels .row select[data-set] > optgroup > option').forEach((o) => {
       const v = o.getAttribute('data-v') !== null ? o.getAttribute('data-v') : o.value, t = o.textContent.trim();
