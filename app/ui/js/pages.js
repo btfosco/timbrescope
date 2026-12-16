@@ -2335,7 +2335,7 @@
     const base = (w) => bs.find((x) => x.wiring === w) || (C.baseline && C.baseline.wiring === w ? C.baseline : null);
     return `<ul class="char-list" aria-label="${esc(label)}">${CH_WIRINGS.map((w) => {
       const d = ws.find((x) => x.wiring === w), dx = QA.charDacItem(d, rate, readOnly ? null : cap);
-      return `<li class="char-wiring"><h3 class="char-wiring-head"><span data-term="name">${chW(w)} inputs</span>${readOnly ? '' : QA.infoBtn('char_wiring', 'About the input wiring')}</h3><ul class="char-items">`
+      return `<li class="char-wgroup"><h3 class="char-wgroup-head"><span data-term="name">${chW(w)} inputs</span>${readOnly ? '' : QA.infoBtn('char_wiring', 'About the input wiring')}</h3><ul class="char-items">`
         + chItem(QA.charBaseItem(base(w), rate), w + '|analogue', 'For analogue measurements', 'char_analogue', 'About the baseline', rate, readOnly)
         + chItem(dx, w + '|dac', 'For DAC measurements', 'char_dac', 'About the characterisation for DAC measurements', dx.cls === 'notBuilt' ? null : rate, readOnly)
         + '</ul></li>';

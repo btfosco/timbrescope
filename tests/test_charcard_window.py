@@ -77,7 +77,7 @@ def test_with_nothing_saved_every_item_says_not_characterised_at_its_rate_with_w
         }, (where, _items(h))
         # one item per row, grouped by wiring under real heads; no table, nothing hyphenated
         assert "<table" not in h and "hyphens" not in h
-        assert [_text(x) for x in re.findall(r'<h3 class="char-wiring-head">(.*?)</h3>', h, re.S)] == ["Unbalanced inputs", "Balanced inputs"]
+        assert [_text(x) for x in re.findall(r'<h3 class="char-wgroup-head">(.*?)</h3>', h, re.S)] == ["Unbalanced inputs", "Balanced inputs"]
         assert re.search(r'<ul class="char-list" aria-label="What is saved for this analyzer">', h)
         assert re.search(r'data-item="balanced\|dac">.*data-topic="char_balanced"', h, re.S)
         assert "data-act" not in re.search(r'data-item="balanced\|dac">(.*?)</li>', h, re.S).group(1)
