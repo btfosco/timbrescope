@@ -2992,14 +2992,11 @@ def xcorr_asked(g: dict, blocks: int) -> bool:
 
 def xcorr_refusal(meas: str, s: dict) -> Optional[str]:
     """Why a run of Level & distortion or Noise & hum can't be made with Cross-correlation as set (None: it can), said
-    before anything plays: the device channel fed to both inputs must be named, and a converter project's runs do not
-    read the averaging type."""
+    before anything plays: the device channel fed to both inputs must be named. A converter project's runs (a digital
+    source) never read the averaging type, which its panels do not show: they are made as they always were."""
     g = s.get(meas) or {}
-    if g.get("avgType") != XC.NAME or int(g.get("avg") or 1) < 2:
+    if g.get("avgType") != XC.NAME or int(g.get("avg") or 1) < 2 or ST.dac_digital(s):
         return None
-    if ST.dac_digital(s):
-        return ("Cross-correlation is not made on a converter project's runs in this version: set Averaging type to "
-                "Power to measure the converter.")
     if (s.get("path") or {}).get("chan") not in XCORR_CHANNELS:
         return ("Cross-correlation reads one device channel, fed to both inputs: set Generator channels to Left or "
                 "Right, the channel connected to both.")

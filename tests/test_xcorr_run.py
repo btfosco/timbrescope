@@ -192,8 +192,11 @@ def test_a_run_that_can_t_be_cross_correlated_is_refused_before_anything_plays(t
     s = ST.defaults()
     s = ST.validate_patch(s, {"noise": {"avg": 4, "avgType": X.NAME}, "path": {"chan": "Left"}})
     assert E.xcorr_refusal("noise", s) is None
+    # a converter project's runs never read the averaging type (its panels do not show it): made as always
+    s = ST.validate_patch(s, {"path": {"chan": "Both"}})
+    assert "Left or Right" in E.xcorr_refusal("noise", s)
     s["dac"] = dict(s.get("dac") or {}, source=next(iter(ST.DAC_DIGITAL)))
-    assert "converter project" in E.xcorr_refusal("noise", s)
+    assert E.xcorr_refusal("noise", s) is None
 
 
 def test_the_choice_is_offered_on_the_two_pages_only_and_power_stays_the_default():

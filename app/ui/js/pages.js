@@ -818,7 +818,9 @@
     // a transient from LTspice, ticked: its harmonics in a column of their own
     const sim = page === 'thd' ? QA.simHarmonics()[0] : null;
     const simOf = (n) => { const h = sim && sim.t.harmonics.find((x) => x.n === n); return h && h.dbc > -160 ? m(h.dbc, 1) + ' dBc · ' + sg(h.phase, 0) + '°' : '—'; };      // under −160 dBc: the arithmetic's own floor
-    const grid = 'grid-template-columns: 44px minmax(76px, 1fr) minmax(72px, 1.5fr) minmax(76px, 0.9fr) minmax(52px, 0.6fr) minmax(72px, 1.5fr) minmax(76px, 0.9fr) minmax(52px, 0.6fr)' + (sim ? ' minmax(72px, 1.3fr)' : '');
+    // a cross-correlated result: one device channel, both inputs' alike, in the left's columns under its own name
+    const one = !!(res.xcorr && res.xcorr.applied), chL = one ? (res.xcorr.channel === 'R' ? 'Right' : 'Left') : 'L';
+    const grid = 'grid-template-columns: 44px minmax(76px, 1fr) minmax(72px, 1.5fr) minmax(76px, 0.9fr) minmax(52px, 0.6fr)' + (one ? '' : ' minmax(72px, 1.5fr) minmax(76px, 0.9fr) minmax(52px, 0.6fr)') + (sim ? ' minmax(72px, 1.3fr)' : '');
     const lvl = (h) => (h.dbc === null || h.dbc === undefined ? '—' : m(h.dbc, 1) + ' dBc · ' + QA.pct(h.dbc));
     // a harmonic under the noise: its floor as a level, in the column's dBV (the floor is kept against the tone, dBc). The tone's
     // level is the one the harmonics' dBV were worked from (a harmonic seen: its dBV less its dBc), else the channel's fundamental
@@ -832,21 +834,21 @@
     // unit, and never runs past its column
     const two = (t) => t.split(/ · |(?<=^floor) /).map((x) => `<span class="nw">${esc(x)}</span>`).join(/ · /.test(t) ? ' · ' : ' ');
     const hzCol = QA.hzColumn(rows.map((x) => x.hz));
-    const body = sorted.map((x) => `<div class="table-row num" style="${grid}"><span>H${x.n}</span><span class="nw hz">${esc(hzCol(x.hz))}</span><span style="${cl}">${two(lvl(x.L))}</span><span style="${cl}">${two(dbv(x.L, 'L'))}</span><span style="${cl}">${esc(ph(x.L))}</span><span style="${cr}">${two(lvl(x.R))}</span><span style="${cr}">${two(dbv(x.R, 'R'))}</span><span style="${cr}">${esc(ph(x.R))}</span>${sim ? `<span class="sim-col">${esc(simOf(x.n))}</span>` : ''}</div>`).join('');
+    const body = sorted.map((x) => `<div class="table-row num" style="${grid}"><span>H${x.n}</span><span class="nw hz">${esc(hzCol(x.hz))}</span><span style="${cl}">${two(lvl(x.L))}</span><span style="${cl}">${two(dbv(x.L, 'L'))}</span><span style="${cl}">${esc(ph(x.L))}</span>${one ? '' : `<span style="${cr}">${two(lvl(x.R))}</span><span style="${cr}">${two(dbv(x.R, 'R'))}</span><span style="${cr}">${esc(ph(x.R))}</span>`}${sim ? `<span class="sim-col">${esc(simOf(x.n))}</span>` : ''}</div>`).join('');
     const seen = rows.filter((x) => (x.L.dbc !== null && x.L.dbc !== undefined) || (x.R.dbc !== null && x.R.dbc !== undefined)).length;
     // the same as bars: each harmonic's level against the tone, left and right, on a scale of dB; the noise there as a tick
     const okv = (v) => v !== null && v !== undefined && isFinite(v);
     const shownBars = rows.filter((x) => x.n <= 12);
     const levels = [];
-    shownBars.forEach((x) => ['L', 'R'].forEach((c) => { if (okv(x[c].dbc)) levels.push(x[c].dbc); if (okv(x[c].floorDbc)) levels.push(x[c].floorDbc); }));
+    shownBars.forEach((x) => (one ? ['L'] : ['L', 'R']).forEach((c) => { if (okv(x[c].dbc)) levels.push(x[c].dbc); if (okv(x[c].floorDbc)) levels.push(x[c].floorDbc); }));
     let bars = '';
     if (levels.length) {                 // the floors' ticks are worth showing even when no harmonic stands clear (a clean device reads all '<')
       const top = Math.min(0, Math.ceil((Math.max.apply(null, levels) + 2) / 10) * 10), bottom = Math.min(top - 40, Math.floor(Math.min.apply(null, levels) / 10) * 10);
       const hOf = (v) => Math.max(0, Math.min(100, 100 * (v - bottom) / (top - bottom)));
       const grid2 = [];
       for (let g = top; g >= bottom; g -= (top - bottom > 80 ? 20 : 10)) grid2.push(`<span class="hb-grid" style="bottom: ${hOf(g)}%"><i>${m(g, 0)}</i></span>`);
-      const col = (x) => `<div class="hb-col" title="H${x.n} · ${esc(QA.hz(x.hz))} · L ${esc(lvl(x.L))} · R ${esc(lvl(x.R))}">`
-        + ['L', 'R'].map((c) => `<span class="hb-slot">${okv(x[c].floorDbc) ? `<i class="hb-floor" style="bottom: ${hOf(x[c].floorDbc)}%"></i>` : ''}${okv(x[c].dbc) ? `<b class="hb-bar ${c === 'L' ? 'l' : 'r'}${QA.S.ui.mono && c === 'R' ? ' hatch' : ''}" style="height: ${hOf(x[c].dbc)}%"></b>` : ''}</span>`).join('')
+      const col = (x) => `<div class="hb-col" title="H${x.n} · ${esc(QA.hz(x.hz))} · ${one ? chL + ' ' + esc(lvl(x.L)) : 'L ' + esc(lvl(x.L)) + ' · R ' + esc(lvl(x.R))}">`
+        + (one ? ['L'] : ['L', 'R']).map((c) => `<span class="hb-slot">${okv(x[c].floorDbc) ? `<i class="hb-floor" style="bottom: ${hOf(x[c].floorDbc)}%"></i>` : ''}${okv(x[c].dbc) ? `<b class="hb-bar ${c === 'L' ? 'l' : 'r'}${QA.S.ui.mono && c === 'R' ? ' hatch' : ''}" style="height: ${hOf(x[c].dbc)}%"></b>` : ''}</span>`).join('')
         + `<em>H${x.n}</em></div>`;
       bars = `<div class="harm-bars"><div class="hb-plot" role="img" aria-label="Harmonics as bars, dB against the tone">${grid2.join('')}<div class="hb-cols">${shownBars.map(col).join('')}</div></div><div class="hb-unit muted">dBc ${QA.infoBtn('harm_bars', 'About the bars')}</div></div>`;
     }
@@ -857,7 +859,7 @@
     const pastTable = thdTop > lastN ? ' · THD counts to H' + thdTop + ', H' + (lastN + 1) + ' and up' + (['L', 'R'].some((c) => res.channels[c] && okv(res.channels[c].thdAboveListed)) ? ': L ' + aboveOf('L') + ', R ' + aboveOf('R') : ' below the noise') : '';
     return `<div class="card-head"><h2 class="hd"><b>Harmonics</b></h2>${QA.infoBtn('harm_table', 'About the harmonics table')}<span class="muted num" style="font-size: 12px">H2 to H${lastN} · ${seen} above the noise${esc(pastTable)} · level against the tone, and phase against it${QA.atInputsOf(page)}</span></div>`
       + bars
-      + `<div class="table-scroll" data-name="Harmonics"><div class="table-head num" style="${grid}">${QA.sortHead('harm', [['n', 'Order', '', 'The harmonic’s number: 2 is twice the tone’s frequency'], ['', 'Frequency', '', 'Where the harmonic falls'], ['dbcL', 'L dBc', cl, 'Left: the harmonic against the tone'], ['', 'L dBV', cl, 'Left: the harmonic’s own level'], ['phL', 'L phase (°)', cl, 'Left: its phase against the tone’s'], ['dbcR', 'R dBc', cr, 'Right: the harmonic against the tone'], ['', 'R dBV', cr, 'Right: the harmonic’s own level'], ['phR', 'R phase (°)', cr, 'Right: its phase against the tone’s']].concat(sim ? [['sim', 'Simulated', 'color: var(--ov3)', 'What the simulation gave for it']] : []), 'n', 1)}</div>${body}</div>`;
+      + `<div class="table-scroll" data-name="Harmonics"><div class="table-head num" style="${grid}">${QA.sortHead('harm', [['n', 'Order', '', 'The harmonic’s number: 2 is twice the tone’s frequency'], ['', 'Frequency', '', 'Where the harmonic falls'], ['dbcL', chL + ' dBc', cl, (one ? chL + ', cross-correlated' : 'Left') + ': the harmonic against the tone'], ['', chL + ' dBV', cl, (one ? chL + ', cross-correlated' : 'Left') + ': the harmonic’s own level'], ['phL', chL + ' phase (°)', cl, (one ? chL + ', IN L' : 'Left') + ': its phase against the tone’s']].concat(one ? [] : [['dbcR', 'R dBc', cr, 'Right: the harmonic against the tone'], ['', 'R dBV', cr, 'Right: the harmonic’s own level'], ['phR', 'R phase (°)', cr, 'Right: its phase against the tone’s']]).concat(sim ? [['sim', 'Simulated', 'color: var(--ov3)', 'What the simulation gave for it']] : []), 'n', 1)}</div>${body}</div>`;
   }
 
   // -- spurs: the largest peaks that are neither the tone nor its harmonics ------------------------------------------------

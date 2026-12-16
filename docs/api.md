@@ -994,8 +994,9 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   Since 0.36.0, what a program meets: cross-correlation averaging. `thd.avgType` and `noise.avgType` take
   "Cross-correlation" (relevant, as every averaging type, when `avg` is above 1; `gen.avgType` does not). Set by
   `PATCH /api/v1/settings`, a preset, a setup or a Test sequence step like any analysis setting, and applied to a saved
-  run by recalculating it. A run of either page with it set and `path.chan` "Both", or in a converter project whose
-  `dac.source` is an audio device or test files, is refused before anything plays (the job fails with the reason). A
+  run by recalculating it. A run of either page with it set and `path.chan` "Both" is refused before anything plays
+  (the job fails with the reason). A converter project's runs (`dac.source` an audio device or test files) do not read
+  the averaging type, as before, and are not cross-correlated: its panels do not offer the setting. A
   result of either page made or recalculated with it has `xcorr`: `{applied, channel ("L" or "R": the device channel
   fed to both inputs, from path.chan), inputs (["IN L", "IN R"]), averages, effectiveAverages, suppressionDb (how far
   the residual of the inputs' own noise lies under their power average, 10 log10(sqrt(N) / c_N)), residualFactor

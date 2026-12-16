@@ -97,7 +97,10 @@
     rows.forEach((r) => { const d = log ? Math.abs(Math.log(r[key]) - Math.log(x)) : Math.abs(r[key] - x); if (d < bd) { bd = d; best = r; } });
     return best;
   };
-  const chOn = (c) => (c === 'L' ? QA.S.ui.showL : c === 'R' ? QA.S.ui.showR : true);
+  // a cross-correlated result (Level & distortion, Noise & hum): one device channel, its trace the left input's place
+  // (both inputs carry it); the right's trace is the same one, never drawn again
+  const xcOne = () => { const p = QA.page ? QA.page() : null, r = (QA.S.results || {})[p]; return (p === 'thd' || p === 'noise') && !!(r && r.results && r.results.xcorr && r.results.xcorr.applied); };
+  const chOn = (c) => (c === 'L' ? QA.S.ui.showL : c === 'R' ? QA.S.ui.showR && !xcOne() : true);
   const chColor = (c) => (c === 'L' ? '--trace-l' : '--trace-r');
   // A limit curve's levels inside a span of frequency, for the axis to take in. While one of its corners is being dragged
   // the axis stays as it was when the drag began (it would otherwise run away from the pointer).
@@ -297,7 +300,7 @@
     const peakNote = M.peak ? ' · thin line: peak hold, the loudest any block reached' + (live0 ? ' since live started' + (live0.live && live0.live.peakBlocks ? ' (' + live0.live.peakBlocks + ' blocks)' : '') : '') : '';
     // (the generator's signal that is not one tone has no harmonics to name: no empty "L · R" for it)
     M.chip = (QA.isThd(page) && page === 'gen' && res && (res.toneless || res.notOneTone) ? (S.markers === 'On' ? 'Click a marker for its details' : '')
-      : QA.isThd(page) ? 'Harmonics H2 to H5, dBc' + ['L', 'R'].map((c) => (harm(c) ? ' · ' + c + ' ' + harm(c) : '')).join('') + (S.markers === 'On' ? ' · click a marker for its details' : '')
+      : QA.isThd(page) ? 'Harmonics H2 to H5, dBc' + (res && res.xcorr && res.xcorr.applied ? (harm('L') ? ' · ' + harm('L') + ', cross-correlated' : '') : ['L', 'R'].map((c) => (harm(c) ? ' · ' + c + ' ' + harm(c) : '')).join('')) + (S.markers === 'On' ? ' · click a marker for its details' : '')
       : imd && res.std === 'Multitone' ? res.tonesN + ' tones, ' + (res.mtDensity || 3) + ' to an octave, on bins twice an odd number: the gaps between them hold the distortion and noise'
       : imd && res.std === 'NPR' ? 'Pink noise with notches at ' + (((C.L || C.R || {}).notches) || []).map((x) => QA.hzShort(x.hz)).join(', ') + ': what fills them is distortion · click a notch for its details'
       : imd ? res.std + ': ' + QA.hzShort(res.f1) + ' and ' + QA.hzShort(res.f2) + ', ' + res.ratio + ':1 · each product clear of the floor is marked dN (its order) · click one for its details'
@@ -2715,7 +2718,10 @@
     // (the run's own reference; one that read nothing: no L over R; the Spectrogram draws one raw input: the inputs' switches)
     const rel = page === 'fr' && S.view !== 'Spectrogram' && frRef(res, S);
     if (rel) legend.push(`<span class="legend on"><span class="swatch" style="border-color: var(--trace-l)"></span>IN L over IN R</span>`);
-    else (page === 'imp' ? ['L'] : ['L', 'R']).forEach((c) => {            // (Impedance: the part on the jig, never a channel)
+    else if (res && res.xcorr && res.xcorr.applied && (page === 'thd' || page === 'noise')) {
+      const on = chOn('L'), side = res.xcorr.channel === 'R' ? 'right' : 'left';
+      legend.push(`<button type="button" class="legend${on ? ' on' : ''}" data-act="toggle-ch" data-ch="L" aria-pressed="${on}" title="Show or hide the ${side} channel, cross-correlated"><span class="swatch" style="border-color: var(${QA.S.ui.mono ? '--text' : chColor('L')})${on ? '' : '; opacity: .35'}"></span>The ${side} channel, IN L × IN R</button>`);
+    } else (page === 'imp' ? ['L'] : ['L', 'R']).forEach((c) => {            // (Impedance: the part on the jig, never a channel)
       const on = chOn(c);
       const note = res && page !== 'noise' && page !== 'imp' && played.indexOf(c) < 0 ? ' (not playing)' : '';
       legend.push(`<button type="button" class="legend${on ? ' on' : ''}" data-act="toggle-ch" data-ch="${c}" aria-pressed="${on}" title="Show or hide the ${c === 'L' ? 'left' : 'right'} channel"><span class="swatch" style="border-color: var(${QA.S.ui.mono ? '--text' : chColor(c)})${QA.S.ui.mono && c === 'R' ? '; border-top-style: dashed' : ''}${on ? '' : '; opacity: .35'}"></span>${page === 'xtalk' ? (c === 'L' ? 'L→R' : 'R→L') : page === 'imp' ? 'The part' : 'IN ' + c}${note}</button>`);

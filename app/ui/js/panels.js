@@ -540,7 +540,10 @@
     const listenOpts = [{ v: 'Unbalanced', label: 'Unbalanced', tip: 'The device’s output to IN+, terminators on IN−' },
       { v: 'Balanced', label: 'Balanced', tip: 'The device’s + and − to IN+ and IN−' }, modeOpts[2]];
     const wiringRows = (listen) => [R.seg('path', 'mode', 'Signal path configuration', listen ? listenOpts : modeOpts, 'wiring', listen ? listenHint : wiringHint)];
-    const chanHint = w.outs.length === 2 ? 'Both outputs play; both inputs are measured.' : 'Only the ' + (w.outs[0] === 'L' ? 'left' : 'right') + ' output plays; the other input shows crosstalk.';
+    // (cross-correlation on either page: one output, split to both inputs)
+    const xcSplit = ['thd', 'noise'].some((g) => S[g] && S[g].avgType === 'Cross-correlation' && S[g].avg > 1);
+    const chanHint = w.outs.length === 2 ? (xcSplit ? 'Cross-correlation needs one channel: choose Left or Right.' : 'Both outputs play; both inputs are measured.')
+      : 'Only the ' + (w.outs[0] === 'L' ? 'left' : 'right') + ' output plays; ' + (xcSplit ? 'a splitter takes it to both inputs, for cross-correlation.' : 'the other input shows crosstalk.');
     const outRows = (lv, text) => wiringRows().concat([R.seg('path', 'chan', 'Generator channels', ['Left', 'Right', 'Both'], 'channels', chanHint), R.txt('Generator output', text || legText(lv), 'var(--text-2)', 'legs')]);
     const rangeOpts = (auto) => (auto ? [{ v: 'Auto', label: 'Auto', tip: 'Measure first, then pick the range' }] : []).concat(RANGES.map((r) => ({ v: r, label: r === 0 ? '0' : '+' + r, tip: (r === 0 ? '0' : '+' + r) + ' dBV' + (r >= 24 ? ', attenuator in' : '') })));
     const rangeHint = (meas, sig) => {

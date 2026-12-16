@@ -121,6 +121,7 @@ def apply(m: str, out: Dict[str, Any], res: Dict[str, Any]) -> None:
             f["note"] = "; ".join(w for w in (f.get("note"), said[0].upper() + said[1:]) if w)
         shown.append(f)
     out["figures"] = shown
+    out["missing"] = [x for x in out.get("missing") or [] if x.get("id") not in DROPPED]
     sup = x.get("suppressionDb")
     out["pageNote"] = "; ".join(w for w in (out.get("pageNote"), (
         f"Cross-correlated: the device's {CHANNEL.get(dev, dev)} channel, fed to both inputs; {int(n) if PR._ok(n) else ''} "
