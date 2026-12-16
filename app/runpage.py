@@ -211,6 +211,8 @@ class Page:
                 parts.append("input " + (f"+{res['inputRange']:g}" if res["inputRange"] else "0") + " dBV")
             if (res.get("averages") or 0) > 1:
                 parts.append(f"{res['averages']} averages")
+            if ((res.get("xcorr") or {}).get("splitter")):   # (a run stamped as made with the splitter: app.xcorr)
+                parts.append("both inputs on one output, by a splitter")
         if rec.get("live"):
             parts.append("kept from live")
         if rec.get("sequence"):

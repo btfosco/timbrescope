@@ -39,7 +39,8 @@ def _mark(c: Dict[str, Any], fg: Dict[str, Any], rests: bool) -> Dict[str, Any]:
         c["text"] = _bounded(c.get("text") or "", fg["bound"], c.get("value"))
         c.update(bound=fg["bound"], standing="a bound", why=REST_WHY if rests else BOUND_WHY, alt="")
     else:
-        c.update(alt=f"± {PR._m(float(fg['sigma']), 1)} dB", why=REST_WHY if rests else c.get("why", ""))
+        sg = float(fg["sigma"])
+        c.update(alt=f"± {PR._m(sg, 2 if sg < 0.1 else 1)} dB", why=REST_WHY if rests else c.get("why", ""))
     return c
 
 

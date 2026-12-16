@@ -132,7 +132,10 @@ def test_each_figure_is_the_ordinary_ones_counterpart_when_everything_is_shared(
         ordinary = next(iter(cards["noise"]["per"].values()))
         crossed = cards["xnoise"]["per"]["L×R"]
         assert abs(crossed["value"] - ordinary["value"]) <= f["noise"]["sigma"] + 0.15        # both referred by the gain
-        assert crossed["alt"].startswith("± ")
+        assert crossed["alt"].startswith("± ") and crossed["alt"] != "± 0.0 dB"            # a small sigma to two places
+        from app import runpage as RP
+        rec = c.run_record(got["runId"])
+        assert "both inputs on one output, by a splitter" in RP.Page("noise", dict(rec, results=got["results"]), got["present"]).run_line()
     finally:
         c.shutdown()
 

@@ -1206,7 +1206,8 @@ def xcorr_cell(fg: dict) -> str:
         k = 10 ** dp
         b = (math.ceil(v * k - 1e-9) if up else math.floor(v * k + 1e-9)) / k
         return f"{fg['bound']} {W.fixed(b, dp)} {unit}"
-    return f"{W.fixed(v, dp)} {unit} ± {W.fixed(fg.get('sigma'), 1)} dB"
+    sg = float(fg.get("sigma") or 0.0)
+    return f"{W.fixed(v, dp)} {unit} ± {W.fixed(sg, 2 if sg < 0.1 else 1)} dB"
 
 
 def xcorr_text(x: dict) -> str:
