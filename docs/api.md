@@ -915,19 +915,26 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   /results/{m}`'s `results`, as it keeps its `summary` (with a driver's words where it had them: the run's `results`
   and the history entry of a run not on show give it; the page's head and the history entry of the run on show give
   the `headline` in its place), and a kept run's lines of the three driver checks stay in its record, read by no
-  check, notice, flag, report or CSV. New members say what such a run was measured under and what a recalculation left
+  check, notice, flag, report, CSV or list of runs (`GET /runs` and `?suspect=1` list it without them; the project's
+  list is unchanged). New members say what such a run was measured under and what a recalculation left
   out: `measuredUnder` (`GET /results/{m}`, `GET /runs/{id}/results`: words such as `gated 5 ms when measured` or `10 g
   on the cone when measured`, for a run shown as measured with the gate on, or made with a mass on the cone; absent
-  otherwise), also in the run line, the graph's words, `/plot.png` and `POST /export/png`'s title and the report's
-  settings; `takenOut` (`[{member, version, words, why}]`: on `POST /runs/{id}/analyse`, always, empty where the
+  otherwise), also in the run line, the graph's words, `/plot.png` and `POST /export/png`'s title, an overlay's legend
+  entry there and in the report, the report's settings and its list of runs drawn together; a recalculation kept as a
+  run (`keep`) of a run made with a mass keeps that mass in its own settings (`imp.mass`, how its recording was made;
+  no analysis reads it) and says it so; `takenOut` (`[{member, version, words, why}]`: on `POST /runs/{id}/analyse`, always, empty where the
   record held nothing taken out, and on `GET /results/{m}` of a run shown analysed again that held one), its `member`
   never left to the first twenty `differences`; and a comparison (`GET /compare/{m}`) whose runs differ in such a
-  condition names it in `differs` and `analysisWords`, its CSV too. Analysed again, such a run is read without them:
+  condition, held to the gate's length and the mass as numbers, names it in `differs` and `analysisWords`, its CSV
+  too (the window's table says `differs` in a line under its head). Analysed again, such a run is read without them:
   the same as kept where they said nothing (`null`), otherwise not (its summary without the driver's words, its curve
   from the whole impulse response), `differences` naming `results.ts` or `results.gate` where they fall among the first
   twenty. A limit rule kept on a `Driver: …` row finds no row and judges nothing, as a rule on any row a run lacks: it
   is listed in `GET /limits` and can be removed; alone it gives no verdict, beside others it is `not read` and the
-  verdict counts the rules it read.
+  verdict counts the rules it read. A verdict a run kept with such a rule graded is read so too wherever it is shown
+  as kept (the limits unchanged since): the rule `not read`, its figures dropped, `pass` and `perChannel` worked out
+  from what remains, no verdict where nothing remains; the record is not changed. A preset whose `retired` keys are
+  left out matches the page as Apply would leave it ("In use").
 
 `kind` decides what a change does:
 
