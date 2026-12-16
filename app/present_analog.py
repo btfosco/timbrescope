@@ -181,6 +181,7 @@ def _points_figure(res: Dict[str, Any], n: int, order: float, what: str = "tones
 # == the analogue source =====================================================================================================
 
 def analogue(m: str, res: Dict[str, Any], got: Dict[str, Any], limits: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    res = NM.without_retired_checks(m, res)          # (a check line this version took out: kept in the record, unread)
     out = {"fr": _fr, "zout": _zout, "imp": _imp, "cmrr": _cmrr}[m](res, dict(got, _limits=limits))
     for f in out["figures"]:
         hover, topic = help_of(m, f["id"], res.get("side") == "input")
@@ -1370,7 +1371,6 @@ AFFECTS = {"fr.clipped": ["*"], "zout.clipped": ["*"], "imp.clipped": ["*"], "cm
            "fr.stopped": ["*"], "zin.small_drop": ["*"], "zin.large_drop": ["*"], "zout.no_speaker": ["speaker"],
            "zout.speaker_cover": ["speaker"], "zout.speaker_ref": ["speaker"], "zout.capacitance": ["zHi", "worst"],
            "zout.load_unchanged": ["*"], "zout.loads_reversed": ["*"], "imp.capacitance": ["z20k", "zMax"], "imp.far": [],
-           "ts.resolution": ["qts", "zmax"], "ts.inductance": ["qts"], "ts.re_low": ["qts", "re"],
            "cmrr.hum": ["worst", "atMains", "at1k", "at10k", "at20k", "atOther"], "cmrr.not_rewired": ["*"],
            "cmrr.nothing_through": [], "cmrr.iec": []}
 
@@ -1390,7 +1390,7 @@ NOTICE_HEAD = {
     "fr.phase_unfollowed": "The phase turns too far between two tones", "fr.short_sweep": "The sweep is too short to gate its harmonics out",
     "zin.large_drop": "The level fell a great deal with the resistor in", "zout.load_unchanged": "The level barely moved between the loads",
     "zout.capacitance": "No capacitance typed for a high output impedance", "imp.capacitance": "No capacitance typed for the jig's node",
-    "ts.resolution": "The resonance's peak spans few of the sweep's steps", "cmrr.not_rewired": "The second pass read about what the first did",
+    "cmrr.not_rewired": "The second pass read about what the first did",
     "mains.other": "Hum at another mains frequency than the one set", "sweep.points_left_out": "Tones left out of the curve",
 }
 

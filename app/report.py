@@ -2051,7 +2051,8 @@ def _check_lines(r: dict, above: bool = True, version: Any = None) -> List[str]:
     procedure's check with its own result and reason, one this version does not know as an older run kept it, its
     reason not recorded). An analogue run's checks as they were."""
     if not plots.is_generic(r):
-        return [("✓ " if c["level"] == "ok" else "! ") + c["text"] for c in r.get("checks", [])]
+        from dac import names as NM                    # (a line taken out with what made it: kept in the record, unread)
+        return [("✓ " if c["level"] == "ok" else "! ") + c["text"] for c in NM.without_retired_checks(r.get("meas"), r).get("checks", [])]
     from dac import names as NM
     from dac import text as _T
     copies = NM.procedure_copies(r)

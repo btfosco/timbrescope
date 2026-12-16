@@ -380,3 +380,49 @@ def test_the_window_shows_the_server_s_words_in_the_run_line_and_beside_recalcul
     b = _drawn(tmp_path, got, " return QA.tiles('thd');")
     assert "Recalculated under today’s settings" in b and "Its 5 ms impulse gate was taken out: read whole now" in b
     assert "The Impulse gate was taken out of the program in 0.33.0." in b
+
+
+DRIVER_CHECKS = [
+    {"level": "warn", "text": "The resonance's peak (fs ÷ Qms, 10.0 Hz wide) spans only 2.7 of the sweep's 0.366 Hz frequency "
+                              "steps: Qms and Zmax read low here, and Qes and Qts may too. A Length of 262144 or more reads it."},
+    {"level": "warn", "text": "f1 × f2 ÷ fs² is 0.950, under the 1 an inductance-free driver gives: the voice coil's inductance "
+                              "makes Qes and Qts read high here (by a few %, more as it falls), and Qms a little."},
+    {"level": "warn", "text": "The DC resistance typed, 4 Ω, is well under the curve's lowest |Z|, 5.63 Ω: a driver's lowest |Z| "
+                              "is seldom more than a few % above its Re. Check the ohmmeter's reading, its leads' own resistance "
+                              "taken off: a low Re makes Qes and Qts read low."},
+]
+
+
+def test_a_kept_run_s_driver_checks_are_kept_unread_everywhere(woofer):
+    """The driver readout's three check families are taken out with it: a kept run carrying their lines shows none of
+    them, in its checks, its notices, its flags, its CSV or its report, and the Guide has no topic for them."""
+    from app import engine as E
+    from app import present as PR
+    from app import report as RP
+    from dac import names as NM
+    c = woofer
+    c.wait_job(c.run("imp")["id"], 120)
+    rid = c.results("imp")["runId"]
+    rec = _keep_as_032(c, rid, kept_fixture("imp")["results"]["ts"], "fs 42 Hz, Qts 0.386 as a driver in free air")
+    rec["results"]["checks"] = list(rec["results"].get("checks") or []) + DRIVER_CHECKS
+    _record(c, rid).write_text(json.dumps(rec), encoding="utf-8")
+    c.open_run(rid)
+    got = c.results("imp")
+    assert len(got["results"]["checks"]) >= 3                         # kept in its record as kept
+    p = got["present"]
+    said = json.dumps([p.get("checks"), p.get("notices"), p.get("checkTable")], ensure_ascii=False)
+    for gone in ("resonance's peak", "f1 × f2", "DC resistance typed", "Qes", "Qms"):
+        assert gone not in said, gone
+    assert not [k for k in p.get("checks") or [] if str(k.get("id", "")).startswith("ts.")]
+    assert not [f for f in E.run_flags("imp", got["results"]) if "Qes" in f["text"] or "Qms" in f["text"]]
+    csv = c.run_csv(rid, analysis="measured")
+    assert "resonance's peak" not in csv and "f1 × f2" not in csv and "DC resistance typed" not in csv
+    assert not [x for x in RP._check_lines(dict(got["results"], meas="imp")) if "Qes" in x or "Qms" in x]
+    assert not {"ts.resolution", "ts.inductance", "ts.re_low"} & set(NM.ANALOGUE) and not {"tsres", "tsind", "tsre"} & set(NM.INFO)
+    root = Path(__file__).resolve().parents[1]
+    topics = json.loads((root / "app" / "ui" / "help.json").read_text(encoding="utf-8"))["topics"]
+    assert not {"check_tsres", "check_tsind", "check_tsre"} & set(topics)
+    assert all(NM.retired_check("imp", x) for x in DRIVER_CHECKS) and not NM.retired_check("fr", DRIVER_CHECKS[0])
+    # a new run of the demo loudspeaker carries none
+    c.wait_job(c.run("imp")["id"], 120)
+    assert not [x for x in c.results("imp")["results"]["checks"] if NM.retired_check("imp", x)]

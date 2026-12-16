@@ -618,7 +618,7 @@ def test_a_mains_of_50_hz_names_its_own_mark():
     assert fig(p, "atMains")["name"] == "CMRR at 50 Hz" and fig(p, "atOther")["name"] == "CMRR at 60 Hz"
 
 
-# Each check these pages keep without an id, as its producer words it (app.engine, app.zout, app.imp, app.ts, app.cmrr), the
+# Each check these pages keep without an id, as its producer words it (app.engine, app.zout, app.imp, app.cmrr), the
 # level it is stored with, and the reason it must be given: every one of the pages' own reasons is reached by one.
 CHECK_CASES = {
     "fr": [("bad", "L over R can't be formed: Reference is Right input, but IN R heard nothing, so the readings are of L against the generator.", "right-ref-missing"),
@@ -646,10 +646,7 @@ CHECK_CASES = {
              ("bad", "The left output got louder with the smaller load: x.", "loads-reversed")],
     "imp": [("warn", "The part reads over 5 kΩ at the top of the band and no capacitance is typed for the node x.", "cap-untyped-node"),
             ("bad", "The input clipped: choose a higher input range.", "clipped"),
-            ("warn", "The part reads 5 Ω to 60 kΩ, far from the 100 Ω resistor x.", "far-from-rs"),
-            ("warn", "The resonance's peak (fs ÷ Qms, 5 Hz wide) spans only 2 of x.", "peak-narrow"),
-            ("warn", "f1 × f2 ÷ fs² is 0.900, under x.", "coil-inductance"),
-            ("warn", "The DC resistance typed, 4 Ω, is well under x.", "re-low")],
+            ("warn", "The part reads 5 Ω to 60 kΩ, far from the 100 Ω resistor x.", "far-from-rs")],
     "cmrr": [("bad", "The input clipped: choose a higher input range.", "clipped"),
              ("ok", "Nothing came through in the common-mode pass clear of the floor: x.", "cm-nothing-through"),
              ("warn", "The listening input hums at multiples of 50 Hz, but Mains is set to 60 Hz. x.", "mains-other"),
@@ -660,10 +657,10 @@ CHECK_CASES = {
 OWN_REASONS = ("right-ref-missing", "tones-clipped", "late-top", "late-averages", "phase-unfollowed", "short-sweep", "cal-missing",
                "cal-other", "cal-range", "corr-missing", "corr-cancels", "ref-outside", "fr-stopped-early", "drop-small", "drop-large",
                "speaker-missing", "speaker-cover", "speaker-ref", "cap-untyped", "load-unchanged", "loads-reversed",
-               "cap-untyped-node", "far-from-rs", "peak-narrow", "coil-inductance", "re-low", "cm-nothing-through", "cm-hum",
+               "cap-untyped-node", "far-from-rs", "cm-nothing-through", "cm-hum",
                "not-rewired", "iec-method")
-# nothing to do: a note, or a reading the part itself makes (the voice coil's inductance)
-NOTHING_TO_DO = ("cal-range", "coil-inductance", "cm-nothing-through", "iec-method")
+# nothing to do: a note
+NOTHING_TO_DO = ("cal-range", "cm-nothing-through", "iec-method")
 
 
 def test_the_reasons_dictionary_writes_no_key_twice():

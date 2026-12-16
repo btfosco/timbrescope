@@ -8270,7 +8270,7 @@ def run_flags_all(meas: str, results: dict) -> List[dict]:
     from dac import names as _NM
     from dac import text as _T
     read = _NM.quiet_lines(results)                    # (the two-ranges check as its evidence reads: an earlier run's too)
-    for chk in results.get("checks") or []:
+    for chk in _NM.without_retired_checks(meas, results).get("checks") or []:      # (a line taken out with what made it: unread)
         text = str(chk.get("text", ""))
         if _T.minus(text) in read:
             continue

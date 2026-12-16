@@ -4697,27 +4697,6 @@
     "The part is read against the series resistor. Shown when its impedance runs far from the resistor's value: there the result is less precise, and a resistor nearer the impedances of interest reads them better."
    ]
   },
-  "check_tsres": {
-   "hover": "Whether the resonance's peak spans enough of the sweep's frequency steps.",
-   "title": "Resonance spans enough steps",
-   "paras": [
-    "Shown when the resonance's peak spans few of the sweep's frequency steps: Qms and Zmax read low, and Qes and Qts may too; where it spans very few, they are not given. A longer Sweep length reads it. Only a run kept by a version before 0.33.0 shows it: a loudspeaker driver's parameters were taken out of the Impedance page."
-   ]
-  },
-  "check_tsind": {
-   "hover": "Whether the voice coil's inductance skews the Q results.",
-   "title": "Voice coil's inductance",
-   "paras": [
-    "An inductance-free driver's f1 × f2 equals fs². Shown when it falls short: the voice coil's inductance then makes Qes and Qts read a few per cent high, and Qms a little. Only a run kept by a version before 0.33.0 shows it: a loudspeaker driver's parameters were taken out of the Impedance page."
-   ]
-  },
-  "check_tsre": {
-   "hover": "Whether the typed DC resistance fits the curve's lowest |Z|.",
-   "title": "DC resistance typed",
-   "paras": [
-    "A driver's lowest |Z| is seldom more than a few per cent above its DC resistance: shown when the Re typed was well under it, which makes Qes and Qts read low. Only a run kept by a version before 0.33.0 shows it: a loudspeaker driver's parameters were taken out of the Impedance page."
-   ]
-  },
   "check_cmfloor": {
    "hover": "Whether anything came through clear of the floor.",
    "title": "Common-mode tone above the floor",

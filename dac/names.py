@@ -407,7 +407,7 @@ _IMDGRADED = ("imdgraded", "Graded against the IMD limit", "Whether each channel
 _IMDSTOP = ("imdstop", "IMD sweep ran to its end", "Whether the IMD sweep stopped before its last step.")
 _TRENDSTOP = ("trendstop", "Ran to its end", "Whether the run was stopped before its end.")
 # Frequency response, Output & input impedance, Impedance and CMRR (app.engine.analyse_fr and its calibration checks,
-# app.zout, app.imp, app.ts, app.cmrr): their checks are kept without an id, each read by its opening words
+# app.zout, app.imp, app.cmrr): their checks are kept without an id, each read by its opening words
 _ACLIP = ("aclip", "Input clipped during the run", "The analyzer's input clipped while the run played.")
 _FRREF = ("frref", "Right input as the reference", "Whether L over R could be formed from the right input.")
 _FRLATE = ("frlate", "Response inside the recording", "Whether the device's response arrived before the recording stopped.")
@@ -422,9 +422,6 @@ _ZCAP = ("zcap", "Capacitance across the load counted", "Whether a shunt both lo
 _ZSWAP = ("zswap", "Load swapped between the passes", "Whether the level moved the way the second load should move it.")
 _ICAP = ("icap", "Capacitance at the node counted", "Whether a shunt at the jig's node could read as the part.")
 _IFAR = ("ifar", "Part near the resistor's value", "Whether the part's impedance stays near the series resistor's value.")
-_TSRES = ("tsres", "Resonance spans enough steps", "Whether the resonance's peak spans enough of the sweep's frequency steps.")
-_TSIND = ("tsind", "Voice coil's inductance", "Whether the voice coil's inductance skews the Q results.")
-_TSRE = ("tsre", "DC resistance typed", "Whether the typed DC resistance fits the curve's lowest |Z|.")
 _CMFLOOR = ("cmfloor", "Common-mode tone above the floor", "Whether anything came through clear of the floor.")
 _CMHUM = ("cmhum", "Common-mode tones clear of hum", "Whether hum beside a tone was in its result.")
 _CMWIRED = ("cmwired", "Input rewired for common mode", "Whether the second pass reads well under the first.")
@@ -483,7 +480,7 @@ ANALOGUE = {
     "fr.corr_missing": _FRCORR, "fr.corr_cancels": _FRCORR, "fr.ref_outside": _FRREFHZ, "fr.stopped": _STOPPED,
     "zin.small_drop": _ZRES, "zin.large_drop": _ZRES, "zout.no_speaker": _ZSPK, "zout.speaker_cover": _ZSPK,
     "zout.speaker_ref": _ZSPK, "zout.capacitance": _ZCAP, "zout.load_unchanged": _ZSWAP, "zout.loads_reversed": _ZSWAP,
-    "imp.capacitance": _ICAP, "imp.far": _IFAR, "ts.resolution": _TSRES, "ts.inductance": _TSIND, "ts.re_low": _TSRE,
+    "imp.capacitance": _ICAP, "imp.far": _IFAR,
     "cmrr.nothing_through": _CMFLOOR, "cmrr.hum": _CMHUM, "cmrr.not_rewired": _CMWIRED, "cmrr.iec": _CMIEC,
 }
 # an analogue check made before checks carried an id (an older run): one row of its own, its words kept
@@ -545,13 +542,10 @@ UNNAMED_CHECKS = {
              (re.compile(r"^IN [LR]: the output impedance reads over"), "zout.capacitance", "cap-untyped"),
              (re.compile(r"^The (?:left|right) output's level changed by at most"), "zout.load_unchanged", "load-unchanged"),
              (re.compile(r"^The (?:left|right) output got (?:louder|quieter) with the"), "zout.loads_reversed", "loads-reversed")),
-    # Impedance (app.imp, the driver's readout app.ts)
+    # Impedance (app.imp)
     "imp": ((re.compile(r"^The part reads over 5 kΩ at the top of the band"), "imp.capacitance", "cap-untyped-node"),
             (re.compile(r"^The input clipped"), "imp.clipped", "clipped"),
-            (re.compile(r"^The part reads .+, far from the "), "imp.far", "far-from-rs"),
-            (re.compile(r"^The resonance's peak \(fs ÷ Qms"), "ts.resolution", "peak-narrow"),
-            (re.compile(r"^f1 × f2 ÷ fs² is"), "ts.inductance", "coil-inductance"),
-            (re.compile(r"^The DC resistance typed"), "ts.re_low", "re-low")),
+            (re.compile(r"^The part reads .+, far from the "), "imp.far", "far-from-rs")),
     # Common-mode rejection (app.cmrr; engine.mains_move_checks keep ids of their own)
     "cmrr": ((re.compile(r"^The input clipped"), "cmrr.clipped", "clipped"),
              (re.compile(r"^Nothing came through in the common-mode pass"), "cmrr.nothing_through", "cm-nothing-through"),
@@ -563,6 +557,32 @@ UNNAMED_CHECKS = {
               (re.compile(r"^Stopped (?:early, .+ into .+|while it waited for the next reading): the readings so far are kept"),
                "trend.stopped", "trend-stopped")),
 }
+
+
+# Check lines a kept run may hold that this version took out with what made them, by measurement and version: kept in
+# the run's record, read nowhere (not its checks, notices, flags, report, CSV or count). 0.33.0: a loudspeaker driver's
+# parameters on the Impedance page (app.imp's readout), the owner's decision of 15 December 2026, and its three checks.
+RETIRED_CHECKS: Dict[str, tuple] = {
+    "imp": ("0.33.0", (re.compile(r"^The resonance's peak \(fs ÷ Qms"), re.compile(r"^f1 × f2 ÷ fs² is"),
+                       re.compile(r"^The DC resistance typed"))),
+}
+
+
+def retired_check(meas: Optional[str], c: Any) -> bool:
+    """Whether check `c` of a run of `meas` is a line this version took out with what made it (RETIRED_CHECKS)."""
+    if meas not in RETIRED_CHECKS or not isinstance(c, dict):
+        return False
+    text = str(c.get("text") or "")
+    return any(rx.search(text) for rx in RETIRED_CHECKS[meas][1])
+
+
+def without_retired_checks(meas: Optional[str], res: Any) -> Any:
+    """`res` with no check RETIRED_CHECKS names (a shallow copy where it held one; itself otherwise): what every place
+    that reads a run's checks reads."""
+    if not isinstance(res, dict) or meas not in RETIRED_CHECKS or not isinstance(res.get("checks"), list):
+        return res
+    kept = [c for c in res["checks"] if not retired_check(meas, c)]
+    return res if len(kept) == len(res["checks"]) else dict(res, checks=kept)
 
 
 def unnamed_check(meas: Optional[str], c: Dict[str, Any]) -> tuple:
@@ -729,18 +749,6 @@ INFO.update({
             "kilohms at the top of the band. Shown when none is typed under Analysis; typing it takes it out.",
     "ifar": "The part is read against the series resistor. Shown when its impedance runs far from the resistor's value: "
             "there the result is less precise, and a resistor nearer the impedances of interest reads them better.",
-    "tsres": "Shown when the resonance's peak spans few of the sweep's frequency steps: Qms and Zmax read low, and Qes and "
-             "Qts may too; where it spans very few, they are not given. A longer Sweep length reads it."
-             " Only a run kept by a version before 0.33.0 shows it: a loudspeaker driver's parameters were taken"
-             " out of the Impedance page.",
-    "tsind": "An inductance-free driver's f1 × f2 equals fs². Shown when it falls short: the voice coil's inductance then "
-             "makes Qes and Qts read a few per cent high, and Qms a little."
-             " Only a run kept by a version before 0.33.0 shows it: a loudspeaker driver's parameters were taken"
-             " out of the Impedance page.",
-    "tsre": "A driver's lowest |Z| is seldom more than a few per cent above its DC resistance: shown when the Re typed was "
-            "well under it, which makes Qes and Qts read low."
-             " Only a run kept by a version before 0.33.0 shows it: a loudspeaker driver's parameters were taken"
-             " out of the Impedance page.",
     "cmfloor": "Each common-mode tone counts only where it stands clear of the floor beside it. Noted when none did: the "
                "rejection is better than this level and FFT size can read, and every figure is a bound.",
     "cmhum": "A common-mode tone that does not stand clear of the hum beside it is given as a "
@@ -1521,14 +1529,6 @@ REASONS = {
     "far-from-rs": _r("inconclusive", "far from the resistor", "The part runs far from the series resistor's value.",
                       "The part runs far from the resistor's value in places: less precise there.",
                       "Choose a series resistor nearer the part's impedance, then measure again."),
-    "peak-narrow": _r("inconclusive", "peak spans few steps", "The resonance's peak spans few of the sweep's steps.",
-                      "The resonance's peak spans few of the sweep's steps: Qms and Zmax read low.",
-                      "Choose a longer Sweep length, then measure again."),
-    "coil-inductance": _r("inconclusive", "coil's inductance", "The voice coil's inductance makes Qes and Qts read high.",
-                          "The voice coil's inductance makes Qes and Qts read a little high."),
-    "re-low": _r("inconclusive", "Re typed low", "The DC resistance typed is well under the lowest |Z|.",
-                 "The DC resistance typed is well under the curve's lowest |Z|: Qes and Qts read low.",
-                 "Check the DC resistance typed, then analyse again."),
     "cm-nothing-through": _r("noted", "nothing came through", "Nothing came through clear of the floor: every figure a bound."),
     "cm-hum": _r("inconclusive", "hum in tones", "Hum beside some tones was in their result.",
                  "Hum beside some common-mode tones was in their result: those are bounds.",
