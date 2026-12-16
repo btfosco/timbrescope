@@ -1,7 +1,8 @@
-"""Cross-correlation averaging (app.xcorr): the derivation held to seeded simulations. Uncorrelated noise on each input
-falls to c_N / sqrt(N) of its power average, 5 dB a tenfold of averages; noise common to both does not fall; a tone and
-its harmonics read as the power average reads them; the same-signal check passes one signal split to both inputs and
-fails two signals, or one input left open."""
+"""Cross-correlation averaging (app.xcorr), held to seeded simulations: the real-part band sum is unbiased for what the
+two inputs share and its stated standard deviation is the spread it has, with and without a shared part and with
+overlapping blocks; a bound holds as often as K promises and a measurement covers the truth; the magnitude trace's
+residual is the exact c_N; the check by paired products agrees with one signal however the tone sits, and contradicts
+a tone on one input, two levels, or an input open where the device stands over the inputs' noise."""
 import math
 
 import numpy as np
@@ -10,139 +11,116 @@ import pytest
 from app import xcorr as X
 from qa403 import measure as M
 
-FS, NFFT = 48000, 4096
+FS, N = 48000, 1024
 
 
-def blocks(rng, n, common=0.0, own=(1e-3, 1e-3), tone=None, tone_r=None, harm=None):
-    """n blocks of each input: a common white noise of RMS `common`, each input's own of RMS own[0], own[1], a tone
-    (volts RMS, Hz) common to both (tone_r: IN R's tone instead, (volts, Hz, degrees))."""
-    t = np.arange(NFFT) / FS
-    a, b = [], []
-    for _ in range(n):
-        s = rng.normal(0.0, common, NFFT) if common else np.zeros(NFFT)
-        if tone:
-            s = s + tone[0] * math.sqrt(2) * np.sin(2 * np.pi * tone[1] * t)
-            if harm:
-                s = s + harm * tone[0] * math.sqrt(2) * np.sin(2 * np.pi * 2 * tone[1] * t)
-        x = s + rng.normal(0.0, own[0], NFFT)
-        y = s + rng.normal(0.0, own[1], NFFT)
-        if tone_r is not None:
-            y = y - (tone[0] * math.sqrt(2) * np.sin(2 * np.pi * tone[1] * t) if tone else 0.0) \
-                + tone_r[0] * math.sqrt(2) * np.sin(2 * np.pi * tone_r[1] * t + math.radians(tone_r[2]))
-        a.append(x)
-        b.append(y)
-    return a, b
+def trial(rng, nb, shared, own, hop=N):
+    """nb blocks of each input from one record (hop < N: overlapping), white noise: shared RMS `shared`, each input's
+    own RMS `own`."""
+    length = hop * (nb - 1) + N
+    s = rng.normal(0, shared, length) if shared else np.zeros(length)
+    a = s + rng.normal(0, own, length)
+    b = s + rng.normal(0, own, length)
+    return [a[i * hop:i * hop + N] for i in range(nb)], [b[i * hop:i * hop + N] for i in range(nb)]
 
 
-def band_mask(sp, lo=20.0, hi=20000.0):
-    return (sp.f >= lo) & (sp.f <= hi)
+def band(x):
+    return (x.f >= 100) & (x.f <= 20000)
+
+
+def truth_power(shared):
+    """The shared noise's power in the band, as measure.spectrum scales a bin (V^2 a bin summed)."""
+    nb = int(np.count_nonzero((np.fft.rfftfreq(N, 1 / FS) >= 100) & (np.fft.rfftfreq(N, 1 / FS) <= 20000)))
+    return shared ** 2 * 2.0 / N * nb
 
 
 def test_the_residual_factor_is_the_exact_mean_of_the_magnitude():
     assert X.residual_factor(1) == pytest.approx(math.pi / 4, rel=1e-12)
     assert X.residual_factor(1e6) == pytest.approx(math.sqrt(math.pi) / 2, rel=1e-5)
-    # 5 dB a tenfold of averages once c_N has settled; 10 log10(sqrt(N) / c_N) in all
     assert X.suppression_db(640) - X.suppression_db(64) == pytest.approx(5.0, abs=0.01)
-    assert X.suppression_db(64) == pytest.approx(10 * math.log10(8 / X.residual_factor(64)), abs=1e-9)
-    assert X.suppression_db(64) == pytest.approx(9.56, abs=0.01)
-    assert X.suppression_db(4) == pytest.approx(3.67, abs=0.01)
+    assert X.kappa("hann", 4096) == pytest.approx(35 / 18, rel=1e-3)          # Hann: 35/18
 
 
-@pytest.mark.parametrize("n", [4, 16, 64])
-def test_uncorrelated_noise_falls_as_derived(n):
-    # tolerance: the band holds about 2700 independent bins, its sum scatters by 0.6 / sqrt(2700), 1.2 %: 0.15 dB is
-    # more than six standard deviations, for every seed
-    rng = np.random.default_rng(100 + n)
-    a, b = blocks(rng, n)
-    xs = X.cross_spectrum(a, b, FS, "hann")
-    m = band_mask(xs.sp)
-    power = float(xs.paa[m].sum())
-    read = float(xs.sp.pwr[m].sum())
-    assert 10 * math.log10(read / power) == pytest.approx(-X.suppression_db(n), abs=0.15)
-    bd = X.cross_spectrum(a, b, FS, "hann").band(m)
-    # the floor stated is what the band reads (noise alone: the reading is all residual), within its stated reach
-    assert bd["read"] == pytest.approx(bd["floor"], rel=0.04)
-    assert bd["read"] <= bd["limit"]
-    assert X.standing_of(bd["read"], bd["floor"], bd["limit"]) == "under"
+@pytest.mark.parametrize("nb,shared,hop", [(4, 0.0, N), (16, 0.0, N), (64, 0.0, N), (16, 1e-3, N), (16, 0.0, N // 2), (16, 1e-3, N // 2)])
+def test_the_real_part_sum_is_unbiased_and_its_sd_is_its_spread(nb, shared, hop):
+    rng = np.random.default_rng(1000 + nb + int(shared * 1e4) + hop)
+    w = M.window("hann", N)
+    eff = M.effective_averages_of(w, hop, nb)
+    ps, sds = [], []
+    for _ in range(400):
+        a, b = trial(rng, nb, shared, 1e-3, hop)
+        x = X.Cross(a, b, FS, "hann", eff)
+        r = x.band(band(x))
+        ps.append(r["p"])
+        sds.append(r["sd"])
+    ps, sds = np.array(ps), np.array(sds)
+    true = truth_power(shared)
+    # unbiased: the mean of 400 trials within four of its standard errors of the truth
+    assert abs(ps.mean() - true) < 4 * ps.std() / math.sqrt(len(ps))
+    # the stated sd is the spread over the trials, within 15 % (400 trials know a spread to about 4 %)
+    assert np.mean(sds) == pytest.approx(ps.std(), rel=0.15)
 
 
-def test_the_residual_falls_five_db_for_every_tenfold():
-    reads = {}
-    for n in (4, 40):
-        a, b = blocks(np.random.default_rng(5), n)
-        xs = X.cross_spectrum(a, b, FS, "hann")
-        m = band_mask(xs.sp)
-        reads[n] = 10 * math.log10(float(xs.sp.pwr[m].sum()) / float(xs.paa[m].sum()))
-    assert reads[4] - reads[40] == pytest.approx(X.suppression_db(40) - X.suppression_db(4), abs=0.2)
-    assert X.suppression_db(40) - X.suppression_db(4) == pytest.approx(5.0 + 10 * math.log10(X.residual_factor(4) / X.residual_factor(40)), abs=1e-9)
+def test_a_bound_holds_and_a_measurement_covers_the_truth_as_often_as_k_promises():
+    rng = np.random.default_rng(7)
+    held, covered, measured = 0, 0, 0
+    trials = 400
+    for i in range(trials):
+        shared = 1e-4 if i % 2 else 3e-3           # under the inputs' own noise (1e-3), and well over it
+        a, b = trial(rng, 16, shared, 1e-3)
+        x = X.Cross(a, b, FS, "hann", 16)
+        r = x.band(band(x))
+        fg = X.figure(r["p"], r["sd"])
+        true_db = 10 * math.log10(truth_power(shared))
+        if fg["bound"]:
+            held += fg["value"] >= true_db
+        else:
+            measured += 1
+            covered += abs(r["p"] - truth_power(shared)) <= X.K_SIGMA * r["sd"]
+    assert measured >= trials // 2 - 5               # the device over the inputs' noise: measured
+    assert held >= 0.99 * (trials - measured)        # K = 3 promises one in 740 short; 1 % allowed
+    assert covered >= 0.99 * measured
 
 
-@pytest.mark.parametrize("n", [4, 16, 64])
-def test_noise_common_to_both_does_not_fall(n):
-    rng = np.random.default_rng(200 + n)
-    a, b = blocks(rng, n, common=1e-3, own=(1e-4, 1e-4))     # the common part 20 dB over each input's own
-    xs = X.cross_spectrum(a, b, FS, "hann")
-    m = band_mask(xs.sp)
-    common = float(np.mean([M.band_power(M.spectrum(x, FS, "hann"), 20, 20000) for x in a]))
-    assert 10 * math.log10(float(xs.sp.pwr[m].sum()) / common) == pytest.approx(0.0, abs=0.15)
-    bd = xs.band(m)
-    assert X.standing_of(bd["read"], bd["floor"], bd["limit"]) == "clear"
+def tone_blocks(rng, f, nb=16, level=0.5, own=1e-4, r_level=None, r_phase=0.0, hop=4096, n=4096):
+    t = np.arange(hop * (nb - 1) + n) / FS
+    s = level * math.sqrt(2) * np.sin(2 * np.pi * f * t)
+    rl = level if r_level is None else r_level
+    sr = rl * math.sqrt(2) * np.sin(2 * np.pi * f * t + math.radians(r_phase))
+    a = s + rng.normal(0, own, len(t))
+    b = sr + rng.normal(0, own, len(t))
+    return np.array([a[i * hop:i * hop + n] for i in range(nb)]), np.array([b[i * hop:i * hop + n] for i in range(nb)])
 
 
-@pytest.mark.parametrize("n", [4, 16, 64])
-def test_a_tone_and_its_harmonic_read_as_the_power_average(n):
-    rng = np.random.default_rng(300 + n)
-    f0 = 64 * FS / NFFT                                       # on a bin, as the analyzer's own tone is
-    a, b = blocks(rng, n, tone=(0.5, f0), harm=1e-4, own=(1e-4, 1e-4))
-    xs = X.cross_spectrum(a, b, FS, "hann")
-    pa = M.average_spectra(a, FS, "hann", "power")
-    k1, k2 = 64, 128
-    assert 20 * math.log10(xs.sp.amp[k1] / pa.amp[k1]) == pytest.approx(0.0, abs=0.01)
-    assert 20 * math.log10(xs.sp.amp[k2] / pa.amp[k2]) == pytest.approx(0.0, abs=0.3)
-    r = M.analyse_tone_spectrum(xs.sp, f0, 20.0, 20000.0, "none", 5, None)
-    rp = M.analyse_tone_spectrum(pa, f0, 20.0, 20000.0, "none", 5, None)
-    assert r.fundamental_dbv == pytest.approx(rp.fundamental_dbv, abs=0.01)
-    assert dict(r.harmonics_dbc)[2] == pytest.approx(dict(rp.harmonics_dbc)[2], abs=0.3)
-    # the noise in the residual falls; the harmonic does not: THD+N comes down towards THD
-    assert r.thdn_db < rp.thdn_db - 1.5
+@pytest.mark.parametrize("f,hop", [(64 * FS / 4096, 4096), (1003.7, 4096), (1000.0, 512)], ids=["on a bin", "off a bin", "live hop"])
+def test_the_tone_check_agrees_with_one_signal_however_the_tone_sits(f, hop):
+    a, b = tone_blocks(np.random.default_rng(3), f, hop=hop)
+    assert X.check_tone(a, b, FS, f, True, True)["outcome"] == "agrees"
 
 
-def test_one_signal_split_to_both_inputs_passes():
-    f0 = 64 * FS / NFFT
-    a, b = blocks(np.random.default_rng(1), 16, tone=(0.5, f0), own=(1e-4, 1e-4))
-    xs = X.cross_spectrum(a, b, FS, "hann")
-    v = X.same_signal(a, b, FS, f0, True, xs, 20, 20000)
-    assert v["outcome"] == "passed" and v["how"] == "tone" and abs(v["levelDb"]) < 0.01 and abs(v["phaseDeg"]) < 0.1
-    # no tone: noise common to both, standing over the inputs' own
-    a, b = blocks(np.random.default_rng(2), 16, common=1e-4, own=(1e-4, 1e-4))
-    xs = X.cross_spectrum(a, b, FS, "hann")
-    assert X.same_signal(a, b, FS, None, False, xs, 20, 20000)["outcome"] == "passed"
+def test_the_tone_check_contradicts_a_tone_on_one_input_two_levels_or_two_phases():
+    a, b = tone_blocks(np.random.default_rng(4), 1000.0, r_level=0.4)
+    assert X.check_tone(a, b, FS, 1000.0, True, True)["reason"] == "levels differ"
+    a, b = tone_blocks(np.random.default_rng(4), 1000.0, r_phase=20.0)
+    assert X.check_tone(a, b, FS, 1000.0, True, True)["reason"] == "phases differ"
+    assert X.check_tone(a, b, FS, 1000.0, True, False)["outcome"] == "contradicts"
 
 
-def test_two_different_signals_and_an_open_input_fail():
-    f0 = 64 * FS / NFFT
-    # the device's two channels, one on each input: another level, or another phase
-    a, b = blocks(np.random.default_rng(3), 16, tone=(0.5, f0), tone_r=(0.4, f0, 0.0), own=(1e-4, 1e-4))
-    xs = X.cross_spectrum(a, b, FS, "hann")
-    assert X.same_signal(a, b, FS, f0, True, xs, 20, 20000)["outcome"] == "failed"
-    a, b = blocks(np.random.default_rng(3), 16, tone=(0.5, f0), tone_r=(0.5, f0, 30.0), own=(1e-4, 1e-4))
-    xs = X.cross_spectrum(a, b, FS, "hann")
-    assert X.same_signal(a, b, FS, f0, True, xs, 20, 20000)["reason"] == "phases differ"
-    # IN R open: nothing of the tone on it
-    a, b = blocks(np.random.default_rng(4), 16, tone=(0.5, f0), tone_r=(0.0, f0, 0.0), own=(1e-4, 1e-4))
-    xs = X.cross_spectrum(a, b, FS, "hann")
-    assert X.same_signal(a, b, FS, f0, True, xs, 20, 20000)["outcome"] == "failed"
-    # no tone: IN R open while IN L carries noise well over the inputs' own
-    rng = np.random.default_rng(6)
-    a = [rng.normal(0, 1e-3, NFFT) for _ in range(16)]
-    b = [rng.normal(0, 1e-5, NFFT) for _ in range(16)]
-    xs = X.cross_spectrum(a, b, FS, "hann")
-    assert X.same_signal(a, b, FS, None, False, xs, 20, 20000)["reason"] == "levels differ"
-    # no tone: two channels' own noise, alike in level, well over the analyzer's own floor known: little in common
-    a, b = blocks(np.random.default_rng(7), 16, own=(1e-3, 1e-3))
-    xs = X.cross_spectrum(a, b, FS, "hann")
-    own = float(xs.paa[band_mask(xs.sp)].sum()) / 100.0
-    v = X.same_signal(a, b, FS, None, False, xs, 20, 20000, own=own)
-    assert v["outcome"] == "failed" and v["reason"] == "little in common"
-    # ... and with no own floor known, nothing common is seen: unconfirmed, never passed
-    assert X.same_signal(a, b, FS, None, False, xs, 20, 20000)["outcome"] == "unconfirmed"
+def test_the_band_check_three_outcomes():
+    rng = np.random.default_rng(5)
+    a, b = trial(rng, 16, 1e-3, 1e-3)                # shared noise standing clear
+    assert X.check_band(X.Cross(a, b, FS, "hann"), 100, 20000)["outcome"] == "agrees"
+    a, b = trial(rng, 16, 1e-6, 1e-3)                # a device far under the inputs' own noise
+    assert X.check_band(X.Cross(a, b, FS, "hann"), 100, 20000)["outcome"] == "nothing to go by"
+    a, _ = trial(rng, 16, 1e-2, 1e-3)                # IN R open while the device stands over the inputs' noise
+    _, b = trial(rng, 16, 0.0, 1e-3)
+    assert X.check_band(X.Cross(a, b, FS, "hann"), 100, 20000)["reason"] == "levels differ"
+
+
+def test_the_trace_sits_on_its_residual_where_nothing_is_shared():
+    a, b = trial(np.random.default_rng(6), 64, 0.0, 1e-3)
+    x = X.Cross(a, b, FS, "hann")
+    m = band(x)
+    mag = 10 ** (x.magnitude_db()[m] / 10)
+    res = 10 ** (x.residual_db(1)[m] / 10)
+    assert 10 * math.log10(mag.mean() / res.mean()) == pytest.approx(0.0, abs=0.3)

@@ -1305,6 +1305,12 @@ def check_consistency(s: dict, rate: Optional[int] = None, patch: Optional[dict]
     for g in ("thd", "noise", "tvf", "tvl"):
         if s[g]["band"] == "Custom" and not s[g]["lo"] < s[g]["hi"]:
             raise SettingsError(g, "hi", "the band's upper edge must be above its lower edge")
+    for g in ("thd", "noise"):
+        if s[g]["avgType"] == "Cross-correlation" and dac_digital(s):
+            # (never taken and left dormant: a converter project's runs read no averaging type)
+            raise SettingsError(g, "avgType", "Cross-correlation is not offered with a DAC as the signal source: its runs read "
+                                              "the converter measurements' own averaging. Choose Power, or the analyzer's generator "
+                                              "under Signal source")
     if s["thd"]["avgType"] == "Synchronous" and s["thd"]["round"] == "Off" and s["thd"]["wave"] == "Sine":
         raise SettingsError("thd", "avgType", "Synchronous averaging needs Round to FFT bin On: a tone between bins has a different "
                                               "phase in every block, and averaging the blocks in time would cancel it")

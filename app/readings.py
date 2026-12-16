@@ -1188,21 +1188,36 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
 
 AVERAGING_LABEL = "Blocks' overlap, and the averages in effect"
 XCORR_LABEL = "Cross-correlation"
+XCORR_ROWS = {"thd": ("thd", "thdn", "noise", "snr"), "noise": ("noise", "hiss", "snr", "density")}
+
+
+def xcorr_cell(fg: dict) -> str:
+    """A cross-correlated figure as the readings, the CSV and the report write it: measured, with its one-sigma
+    ("-121.4 dBV ± 0.3 dB"), or a bound ("< -118.2 dBV"; "> 112.0 dB" for a ratio over the noise)."""
+    if not isinstance(fg, dict) or fg.get("value") is None:
+        return "—"
+    unit = fg.get("unit") or ""
+    dp = 2 if unit == "nV/√Hz" else 1
+    v = float(fg["value"])
+    if fg.get("bound"):
+        up = fg["bound"] == "<"
+        k = 10 ** dp
+        b = (math.ceil(v * k - 1e-9) if up else math.floor(v * k + 1e-9)) / k
+        return f"{fg['bound']} {W.fixed(b, dp)} {unit}"
+    return f"{W.fixed(v, dp)} {unit} ± {W.fixed(fg.get('sigma'), 1)} dB"
 
 
 def xcorr_text(x: dict) -> str:
-    """A cross-correlated result's row (app.xcorr): which device channel on both inputs, over how many averages, how far
-    the analyzer's own noise falls, and the same-signal check; or, not made, why and what is shown instead."""
-    ck = x.get("check") or {}
-    side = {"L": "left", "R": "right"}.get(x.get("channel"), "unnamed")
-    n = x.get("averages")
-    if x.get("applied"):
-        sup = x.get("suppressionDb")
-        return (f"the {side} channel on IN L and IN R, {n} averages: the analyzer's own noise "
-                f"{W.fixed(sup, 1) if isinstance(sup, (int, float)) else '—'} dB down; one signal on both inputs confirmed")
-    from .engine import XCORR_SAID
-    why = XCORR_SAID.get(ck.get("reason"), ck.get("reason") or "the check failed")
-    return f"asked, not made ({why}): each input's power average is shown"
+    """The row on how a run's cross-correlated figures stand: the channel on both inputs and the averages; what the
+    signal said of the splitter hookup; or why they are withheld; or, live, that they are read when the run is made."""
+    if x.get("live"):
+        return str(x.get("words") or "")
+    side = {"L": "left", "R": "right"}.get(x.get("channel"), "left")
+    if not x.get("shown"):
+        return f"withheld: {x.get('withheld') or 'the signal contradicts the splitter hookup'}; the ordinary figures of each input stand"
+    rest = ("; the signal could not show the splitter: the figures rest on the splitter hookup confirmed for this run"
+            if x.get("restsOnHookup") else "; the signal agrees with the splitter hookup")
+    return f"the {side} channel on IN L and IN R, {x.get('averages')} averages{rest}"
 LEAK_LABEL = "Limited by the window's leakage"
 
 
@@ -1244,8 +1259,14 @@ def _window_figure_rows(rows: list, r: dict, ch: dict) -> None:
     if r.get("effectiveAverages") is not None:
         rows.append([AVERAGING_LABEL, averaging_text(r.get("overlapPct"), r.get("effectiveAverages"),
                                                      r.get("blocksAveraged", r.get("averages")), r.get("overlapRangePct")), ""])
-    if isinstance(r.get("xcorr"), dict):
-        rows.append([XCORR_LABEL, xcorr_text(r["xcorr"]), ""])
+    x = r.get("xcorr")
+    if isinstance(x, dict):
+        rows.append([XCORR_LABEL, xcorr_text(x), ""])
+        for k in XCORR_ROWS.get(r.get("meas"), ()):
+            fg = (x.get("figures") or {}).get(k)
+            if fg:
+                # one figure of both inputs together: the same in both columns, so a rule on either reads it
+                rows.append([fg["name"], xcorr_cell(fg), xcorr_cell(fg)])
     if any((ch.get(c) or {}).get("leakLimited") for c in "LR"):
         rows.append([LEAK_LABEL] + [leak_text((ch.get(c) or {}).get("leakLimited")) for c in "LR"])
 

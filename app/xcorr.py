@@ -1,31 +1,35 @@
-"""Cross-correlation averaging: one device channel fed to both of the analyzer's inputs, and the cross-spectrum of the
-two inputs averaged over the blocks, mean of L(f) conj(R(f)), in place of each input's power average.
+"""Cross-correlation averaging: one device channel fed to both of the analyzer's inputs by a splitter, and, beside the
+run's ordinary power average of each input, the cross-spectrum of the two inputs averaged over the blocks, the mean of
+L(f) conj(R(f)), from which a few figures are read again (app.engine xcorr_*).
 
-What both inputs carry alike (the device's signal, its distortion, its noise, and anything common to both inputs: hum
-both pick up, the analyzer's reference) keeps its expectation. What each input adds on its own (the analyzer's input
-noise, its two converters' noise independent) has mean nought in the cross-spectrum, and its magnitude falls with the
-number of blocks N.
+What the two inputs share keeps its expectation in the cross-spectrum: the device's signal, its distortion and noise,
+and anything else common to both (a common reference, supply or clock, crosstalk between the inputs, the splitter's
+and the cables' own noise, hum both pick up, the analyzer's distortion of the one signal). What each input adds on its
+own (the noise its two converters do not share) has mean nought there. Only that unshared noise falls.
 
-The derivation, per bin (complex Gaussian bins, a and b each input's own noise of powers Pa, Pb, s the common part of
-power Ps; N independent blocks):
+Per bin (complex Gaussian bins; a, b each input's unshared noise of powers Pa, Pb; s the shared part, power Ps; N
+independent blocks), C = (1/N) sum_k (s_k + a_k) conj(s_k + b_k):
 
-    C = (1/N) sum_k (s_k + a_k) conj(s_k + b_k),   E[C] = Ps,   E|C - Ps|^2 = (Ps + Pa)(Ps + Pb) / N
+    E[C] = Ps                                       (real: the two inputs read the shared part alike)
+    Var(Re C) = (Paa Pbb + Re(C)^2 - Im(C)^2) / (2N),   Paa = Ps + Pa, Pbb = Ps + Pb
 
-With nothing common (Ps = 0), conditionally on the b's, C is complex Gaussian of power Pa sum|b_k|^2 / N^2, and
-sum|b_k|^2 / Pb is Gamma(N, 1), so exactly
+the second from Isserlis' theorem for one block's L conj(R) (E[X^2] = 2 C^2 for circular L and R), divided by N. A
+band figure is therefore read as P = sum_k g_k Re(C_k) over exactly the bins, and through exactly the gains (weighting,
+notch), the ordinary figure is read over: unbiased for what the inputs share. Neighbouring bins of one windowed block
+are correlated, so the band sum's variance is the bins' own times the window's factor for a band sum,
+kappa_w = n sum(w^4) / (sum w^2)^2 (1.94 for Hann; not the noise bandwidth), and the blocks count as the Welch
+effective number N_eff of the window used:
 
-    E|C| = c_N sqrt(Pa Pb / N),   c_N = (sqrt(pi) / 2) Gamma(N + 1/2) / (Gamma(N) sqrt(N))
+    Var(P) = kappa_w sum_k g_k^2 (Paa_k Pbb_k + Re(C_k)^2) / (2 N_eff)        (Im C ~ 0 for one signal)
 
-c_1 = pi/4 (0.785), c_N rises to sqrt(pi)/2 (0.886) as N grows. The magnitude drawn is in power units (V^2 a bin), so
-the residual of the analyzer's own noise, against its power average sqrt(Pa Pb), lies 10 log10(sqrt(N) / c_N) dB down:
-5 dB for every tenfold of averages, plus 10 log10(1 / c_N) (1.05 dB at N = 1, 0.53 dB from about N = 16 on). It
-never falls to nought: that residual is the BIAS of the magnitude, and this module states it (floor_*), it never takes
-it off. A figure within the residual's reach is printed as a bound, "<" the figure read (the magnitude summed over a
-band is at least the common power summed, short of the band's own scatter, so the bound holds).
+taken with the measured Paa, Pbb and Re C (tests/test_xcorr.py holds the spread of P over seeded trials to it, with
+and without a shared part, overlapping blocks too). P stands K standard deviations clear: a measurement, with its
+one-sigma beside it; else an upper bound, max(P, 0) + K sigma, never a bare number.
 
-The two inputs must carry ONE signal for this to mean anything: two different signals (the device's two channels, one
-on each input) have little in common and their cross-spectrum reads far under either; one input disconnected the
-same. same_signal() tests it from the run's own blocks before the result is believed."""
+The magnitude |C| is drawn as a trace only. With nothing shared it does not fall to nought: exactly
+E|C| = c_N sqrt(Pa Pb / N), c_N = (sqrt(pi)/2) Gamma(N + 1/2) / (Gamma(N) sqrt(N)) (pi/4 at N = 1, sqrt(pi)/2 as N grows),
+so the trace sits on that residual where nothing is shared: 10 log10(sqrt(N) / c_N) dB under the power average, which
+is drawn beside it as a dashed line. No figure is read from |C|."""
 from __future__ import annotations
 
 import math
@@ -36,21 +40,18 @@ import numpy as np
 from qa403 import measure as M
 
 NAME = "Cross-correlation"          # the Averaging type's choice (thd.avgType, noise.avgType)
-
-# the same-signal check's tolerances (xcorr.same): one output split to both inputs reads alike on both to the inputs'
-# own match (hundredths of a dB on the analyzer), while a level apart by this much means the inputs do not carry one
-# signal, and the cross magnitude, the geometric mean of the two, would be half of it off
-SAME_LEVEL_DB = 0.5                 # the tone's level, IN R against IN L
-SAME_PHASE_DEG = 5.0                # the tone's phase, IN R against IN L (both inputs sampled together)
-SAME_BAND_DB = 1.0                  # with no tone: the inputs' power over the band
-SAME_BAND_PHASE_DEG = 10.0          # with no tone: the phase of what the band holds in common
-COMMON_Z = 5.0                      # with no tone: what the band holds in common stands this many of its own standard
-                                    # deviations over nought, or nothing common is seen
-OWN_CLEAR = 2.0                     # with no tone and the analyzer's own floor known: the inputs read this many times it
-OWN_ACCOUNTED = 0.5                 # ... and what they hold in common is at least this share of what they read over it
-FLOOR_MARGIN_MIN = 0.05             # a band reading within its floor's reach: at most this share over it, or the scatter's
-FLOOR_SCATTER_SD = 4.0              # ... that many standard deviations of the band's sum, whichever is more
-CLOSE_DB = 9.54                     # a reading under three times its floor (as the baseline's comparison says it) is close
+K_SIGMA = 3.0                       # a cross-correlated figure is measured where it stands this many standard deviations
+                                    # clear of nought; else an upper bound this many over it
+# the check of what both inputs carry ("One signal on both inputs"), against the confirmed splitter hookup
+SAME_LEVEL_DB = 0.5                 # a tone clear on both: IN R against IN L, beyond the estimate's own spread
+SAME_PHASE_DEG = 2.0                # ... and its phase (both inputs sampled together), beyond the same
+SAME_SPREAD = 5.0                   # the estimate's own standard deviations allowed besides (a right hookup never fails
+                                    # by chance: one in about 1.7 million at 5 sigma)
+SAME_BAND_DB = 1.0                  # no tone: the inputs' power over the band (each reads its own noise and the shared)
+COMMON_Z = 5.0                      # no tone: something shared stands clear where the band's real-part sum stands this
+                                    # many of its standard deviations over nought
+TONE_BIN_DB = 20.0                  # a tone stands clear on an input where its lobe's top bin stands this far over the
+                                    # median bin of the noise beside it, in that input's own power average
 
 
 def residual_factor(n: float) -> float:
@@ -60,26 +61,22 @@ def residual_factor(n: float) -> float:
 
 
 def suppression_db(n: float) -> float:
-    """How far the residual of the inputs' own noise lies under their power average, in dB of the magnitude drawn
-    (power units): 10 log10(sqrt(N) / c_N). 5 dB a tenfold of averages, and 0.53 dB more from about 16 on."""
+    """How far the magnitude trace's residual of unshared noise lies under the inputs' power average, dB in power units:
+    10 log10(sqrt(N) / c_N)."""
     n = max(1.0, float(n))
     return 10.0 * math.log10(math.sqrt(n) / residual_factor(n))
 
 
-def stats_averages(n: float) -> int:
-    """The number of power averages whose noise statistics the cross magnitude is read with (the median floors' factor,
-    the harmonic gates): the magnitude of a cross-average is not a power average's chi-squared. Its median over its mean
-    (seeded simulation, noise alone to a common part ten times the inputs' own) is at least 0.83 at N = 2, 0.88 at 4,
-    0.91 at 8, 0.93 from 16 up, and its scatter about half its mean however many blocks: taken as fewer averages than
-    that, its floors read high (0.2 to 0.8 dB) and its gates strict, never the other way."""
-    n = float(n)
-    return 1 if n <= 2.5 else 2 if n <= 6 else 3
+def kappa(window_name: str, n: int) -> float:
+    """The window's factor for the variance of a band sum of its bins, n sum(w^4) / (sum w^2)^2."""
+    w = M.window(window_name, int(n))
+    return float(len(w) * np.sum(w ** 4) / np.sum(w ** 2) ** 2)
 
 
-def cross_average(blocks_a: Sequence[np.ndarray], blocks_b: Sequence[np.ndarray], fs: int, window_name: str):
-    """(C, Paa, Pbb, w): the mean cross-spectrum of the blocks of the two inputs, each block's mean taken off and the
+def cross_average(blocks_a: Sequence[np.ndarray], blocks_b: Sequence[np.ndarray], window_name: str):
+    """(C, Paa, Pbb, n): the mean cross-spectrum of the blocks of the two inputs, each block's mean taken off and the
     window applied as qa403.measure.spectrum does, and each input's power average, all scaled as measure.Spectrum.pwr
-    (V^2 a bin: a bin's power of noise; C complex)."""
+    (V^2 a bin; C complex), and the blocks' length."""
     a = [np.asarray(x, dtype=float) for x in blocks_a]
     b = [np.asarray(x, dtype=float) for x in blocks_b]
     if not a or len(a) != len(b) or any(len(x) != len(a[0]) for x in a + b):
@@ -97,133 +94,141 @@ def cross_average(blocks_a: Sequence[np.ndarray], blocks_b: Sequence[np.ndarray]
         pa += np.abs(fx) ** 2
         pb += np.abs(fy) ** 2
     k = len(a)
-    return cs * scale / k, pa * scale / k, pb * scale / k, w
+    return cs * scale / k, pa * scale / k, pb * scale / k, n
 
 
-def cross_spectrum(blocks_a, blocks_b, fs: int, window_name: str, effective: Optional[float] = None) -> "CrossSpectrum":
-    """The magnitude of the averaged cross-spectrum as a measure.Spectrum (pwr |C|, V^2 a bin; amp the RMS of a
-    bin-centred tone common to both inputs, the geometric mean of the two), with the complex average, each input's power
-    average and the residual of the inputs' own noise held beside it (CrossSpectrum)."""
-    c, pa, pb, w = cross_average(blocks_a, blocks_b, fs, window_name)
-    n = len(np.asarray(blocks_a[0]))
-    mag = np.abs(c)
-    amp = np.sqrt(mag * float(np.mean(w ** 2))) / float(np.mean(w))
-    blocks = len(blocks_a)
-    eff = float(effective) if effective is not None else float(blocks)
-    sp = M.Spectrum(np.fft.rfftfreq(n, 1 / fs), amp, mag, fs, window_name, stats_averages(eff),
-                    np.max([M.spectrum(np.asarray(x, dtype=float), fs, window_name).amp for x in blocks_a], axis=0) if blocks > 1 else None)
-    sp.effective = eff
-    return CrossSpectrum(sp, c, pa, pb, blocks, eff)
+class Cross:
+    """A cross-average and what its figures are read with: c (complex), paa, pbb (V^2 a bin), f (Hz), the window and
+    its length, the effective number of averages."""
 
+    def __init__(self, blocks_a, blocks_b, fs: float, window_name: str, effective: Optional[float] = None):
+        self.c, self.paa, self.pbb, self.n = cross_average(blocks_a, blocks_b, window_name)
+        self.fs, self.window = float(fs), window_name
+        self.blocks = len(blocks_a)
+        self.effective = float(effective) if effective else float(self.blocks)
+        self.f = np.fft.rfftfreq(self.n, 1.0 / self.fs)
+        self.kappa = kappa(window_name, self.n)
 
-class CrossSpectrum:
-    """A cross-average and what it is read against. sp: the magnitude as a measure.Spectrum; c the complex average;
-    paa, pbb each input's power average (V^2 a bin); blocks averaged, and the effective number (overlapping blocks)."""
-
-    def __init__(self, sp: M.Spectrum, c: np.ndarray, paa: np.ndarray, pbb: np.ndarray, blocks: int, effective: float):
-        self.sp, self.c, self.paa, self.pbb, self.blocks, self.effective = sp, c, paa, pbb, int(blocks), float(effective)
-
-    def own_parts(self):
-        """Each input's own part, V^2 a bin: its power average less what it holds in common with the other (the real
-        part of the cross-average, its expectation the common power), never under nought."""
-        common = np.real(self.c)
-        return np.maximum(self.paa - common, 0.0), np.maximum(self.pbb - common, 0.0)
-
-    def floor_bins(self, smooth: int = 33) -> np.ndarray:
-        """Per bin, the magnitude the inputs' own noise leaves after this many averages, c_N sqrt(Ua Ub / N) (V^2 a
-        bin), each input's own part smoothed over `smooth` bins (alone it scatters as much as itself). For the graph's
-        floor line and the floors of narrow readings."""
-        ua, ub = self.own_parts()
-        if smooth > 1 and len(ua) > smooth:
-            k = np.ones(smooth) / smooth
-            ua, ub = np.convolve(ua, k, "same"), np.convolve(ub, k, "same")
-        return residual_factor(self.effective) * np.sqrt(ua * ub / self.effective)
-
-    def band(self, mask: np.ndarray, gain: Optional[np.ndarray] = None) -> Dict[str, float]:
-        """A band's reading and its floor, both as powers (V^2), through `gain` (the weighting and any notch, one per
-        bin of the mask): read, the magnitude summed as drawn; floor, what the inputs' own noise alone would read there
-        after these averages (c_N / sqrt(N) of the geometric mean of the inputs' own parts summed: by Cauchy-Schwarz at
-        least the sum of each bin's own, so never under it); limit, the reading's reach, the floor widened for the sum's
-        own scatter; common, the real part summed (the common power, unbiased) and its standard deviation sd."""
-        idx = np.flatnonzero(mask) if mask.dtype == bool else np.asarray(mask)
+    def band(self, bins, gain=None) -> Dict[str, float]:
+        """The real-part sum P over the bins through the gains, and its standard deviation sd (V^2); also each input's
+        power over them."""
+        idx = np.asarray(bins)
+        if idx.dtype == bool:
+            idx = np.flatnonzero(idx)
         g = np.ones(len(idx)) if gain is None else np.asarray(gain, dtype=float)
-        ua, ub = self.own_parts()
-        read = float((g * np.abs(self.c[idx])).sum())
-        floor = residual_factor(self.effective) / math.sqrt(self.effective) * math.sqrt(
-            float((g * ua[idx]).sum()) * float((g * ub[idx]).sum()))
-        # the band's sum scatters by about half a bin's mean over the root of the bins that count apart (the window's
-        # equivalent noise bandwidth binds neighbours together)
-        enbw = M.enbw(self.sp.window) if self.sp.window else 1.5
-        indep = max(1.0, len(idx) / max(enbw, 1.0))
-        margin = max(FLOOR_MARGIN_MIN, FLOOR_SCATTER_SD * 0.7 / math.sqrt(indep))
-        common = float((g * np.real(self.c[idx])).sum())
-        sd = math.sqrt(float((g ** 2 * self.paa[idx] * self.pbb[idx]).sum()) * max(enbw, 1.0) / (2.0 * self.effective))
-        return {"read": read, "floor": floor, "limit": floor * (1.0 + margin), "common": common, "sd": sd}
+        re = np.real(self.c[idx])
+        p = float((g * re).sum())
+        var = self.kappa * float((g ** 2 * (self.paa[idx] * self.pbb[idx] + re ** 2)).sum()) / (2.0 * self.effective)
+        return {"p": p, "sd": math.sqrt(max(var, 0.0)), "pa": float((g * self.paa[idx]).sum()),
+                "pb": float((g * self.pbb[idx]).sum()), "im": float((g * np.imag(self.c[idx])).sum()), "bins": int(len(idx))}
+
+    def magnitude_db(self) -> np.ndarray:
+        """|C| in dBV a bin (the trace), as measure.Spectrum.amp would draw a power (amp of a bin-centred tone)."""
+        w = M.window(self.window, self.n)
+        amp = np.sqrt(np.abs(self.c) * float(np.mean(w ** 2))) / float(np.mean(w))
+        return 20.0 * np.log10(np.maximum(amp, 1e-12))
+
+    def residual_db(self, smooth: int = 33) -> np.ndarray:
+        """Per bin, the magnitude unshared noise alone would leave, c_N sqrt(Paa Pbb / N) (a picture's dashed line:
+        Paa and Pbb hold the shared part too, so it is never under the true residual), in dBV as magnitude_db."""
+        pa, pb = self.paa, self.pbb
+        if smooth > 1 and len(pa) > smooth:
+            k = np.ones(smooth) / smooth
+            pa, pb = np.convolve(pa, k, "same"), np.convolve(pb, k, "same")
+        r = residual_factor(self.effective) * np.sqrt(pa * pb / self.effective)
+        w = M.window(self.window, self.n)
+        amp = np.sqrt(r * float(np.mean(w ** 2))) / float(np.mean(w))
+        return 20.0 * np.log10(np.maximum(amp, 1e-12))
 
 
-def standing_of(read: float, floor: float, limit: float) -> str:
-    """'under' (the reading is within what these averages leave of the inputs' own noise: a bound, '<' it), 'close'
-    (above that but short of three times it: part of it is that residual), or 'clear'."""
-    if not (read > 0) or read <= limit:
-        return "under"
-    if floor > 0 and 10.0 * math.log10(read / floor) < CLOSE_DB:
-        return "close"
-    return "clear"
+def figure(p: float, sd: float, scale=None) -> dict:
+    """A cross-correlated power P with its standard deviation as the figure shows it: measured (P >= K sd) with its
+    one-sigma in dB of the figure, or an upper bound max(P, 0) + K sd. `scale` maps a power (V^2) to the figure's own
+    number (dBV, dB against a reference); default 10 log10. {"value", "sigma" (dB), "bound" ("<" or None), "power",
+    "sd"}."""
+    to = scale or (lambda x: 10.0 * math.log10(x))
+    if p > 0 and p >= K_SIGMA * sd:
+        return {"value": round(to(p), 3), "sigma": round(10.0 * math.log10((p + sd) / p), 2), "bound": None,
+                "power": p, "sd": sd}
+    top = max(p, 0.0) + K_SIGMA * sd
+    return {"value": round(to(top), 3) if top > 0 else None, "sigma": None, "bound": "<", "power": p, "sd": sd}
 
 
-def _bin_of(x: np.ndarray, f: float, fs: int) -> complex:
-    n = len(x)
+def _dft(blocks: np.ndarray, f: float, fs: float) -> np.ndarray:
+    """Each block's Hann-windowed DFT at f (any frequency, on a bin or not)."""
+    n = blocks.shape[1]
     t = np.arange(n)
     w = M.window("hann", n)
-    return complex(np.sum((x - x.mean()) * w * np.exp(-2j * np.pi * f * t / fs)))
+    e = np.exp(-2j * np.pi * float(f) * t / float(fs)) * w
+    return (blocks - blocks.mean(axis=1, keepdims=True)) @ e
 
 
-def same_signal(blocks_a, blocks_b, fs: int, f0: Optional[float], tone_clear: bool, xs: CrossSpectrum,
-                lo: float, hi: float, own: Optional[float] = None) -> dict:
-    """Whether both inputs carry one signal, from the run's own blocks: {outcome: passed | failed | unconfirmed, how:
-    tone | band, the figures, reason}.
+def tone_clear(p: np.ndarray, f: np.ndarray, f0: float, window_name: str) -> bool:
+    """Whether a tone at f0 stands clear in one input's power average p (bins at f): its lobe's top bin TONE_BIN_DB
+    over the median of 32 bins either side past the lobe."""
+    df = float(f[1])
+    k0 = int(round(float(f0) / df))
+    lobe = M._LOBE.get(window_name, 2) + 1
+    if k0 <= lobe or k0 + lobe >= len(p):
+        return False
+    top = float(np.max(p[k0 - lobe:k0 + lobe + 1]))
+    ring = np.concatenate([p[max(1, k0 - lobe - 33):k0 - lobe - 1], p[k0 + lobe + 2:k0 + lobe + 34]])
+    med = float(np.median(ring)) if len(ring) else 0.0
+    return med > 0 and top > med * 10 ** (TONE_BIN_DB / 10)
 
-    With a tone standing clear (tone_clear, at f0): its level and phase on IN R against IN L, from the blocks summed in
-    time at the tone (the analyzer's own tone sits on a bin), within SAME_LEVEL_DB and SAME_PHASE_DEG.
-    With none: the inputs' power over the band within SAME_BAND_DB; what the band holds in common standing COMMON_Z of
-    its own standard deviations over nought (its coherence, as a share of the inputs' power), its phase within
-    SAME_BAND_PHASE_DEG; and, where the analyzer's own floor for this range is known (`own`, V^2 over the band, each
-    input), the inputs reading OWN_CLEAR times it must hold at least OWN_ACCOUNTED of their excess in common. Nothing
-    common seen with the levels alike: unconfirmed (a device quieter than the analyzer looks so, and so do two signals
-    each under it)."""
-    a = np.asarray(blocks_a, dtype=float)
-    b = np.asarray(blocks_b, dtype=float)
-    if tone_clear and f0:
-        za = sum(_bin_of(x, f0, fs) for x in a)
-        zb = sum(_bin_of(x, f0, fs) for x in b)
-        if abs(za) <= 0 or abs(zb) <= 0:
-            return {"outcome": "failed", "how": "tone", "levelDb": None, "phaseDeg": None, "reason": "no tone on one input"}
-        ldb = 20.0 * math.log10(abs(zb) / abs(za)) + 0.0
-        ph = math.degrees(np.angle(zb / za))
-        ok = abs(ldb) <= SAME_LEVEL_DB and abs(ph) <= SAME_PHASE_DEG
-        why = "" if ok else ("levels differ" if abs(ldb) > SAME_LEVEL_DB else "phases differ")
-        return {"outcome": "passed" if ok else "failed", "how": "tone", "levelDb": round(ldb, 3), "phaseDeg": round(ph, 2),
-                "reason": why}
-    f = xs.sp.f
-    m = (f >= lo) & (f <= hi) & (f > 0)
-    pa, pb = float(xs.paa[m].sum()), float(xs.pbb[m].sum())
-    if pa <= 0 or pb <= 0:
-        return {"outcome": "failed", "how": "band", "levelDb": None, "phaseDeg": None, "coherence": None,
-                "reason": "nothing on one input"}
-    ldb = 10.0 * math.log10(pb / pa)
-    cs = complex(xs.c[m].sum())
-    bd = xs.band(m)
-    share = bd["common"] / math.sqrt(pa * pb)
-    z = bd["common"] / bd["sd"] if bd["sd"] > 0 else 0.0
-    ph = math.degrees(np.angle(cs)) if abs(cs) > 0 else None
-    out = {"how": "band", "levelDb": round(ldb, 3), "phaseDeg": round(ph, 2) if ph is not None else None,
-           "coherence": round(share, 4), "commonZ": round(z, 1)}
+
+def check_tone(blocks_a, blocks_b, fs: float, f0: float, clear_a: bool, clear_b: bool) -> dict:
+    """With a tone at f0: the two inputs compared by paired products over the blocks, sum z_b conj(z_a), sum |z_a|^2,
+    sum |z_b|^2 (never each input's amplitudes summed over blocks: a tone off a bin, an outside one or the live hop
+    turns from block to block and would cancel). Clear on one input and not the other: contradicts. Clear on both:
+    agrees where IN R reads IN L's level and phase within SAME_LEVEL_DB and SAME_PHASE_DEG plus SAME_SPREAD of the
+    estimate's own standard deviation (from the coherence of the blocks at the tone: sd(phase) = sqrt((1 - g2) /
+    (2 N g2)) rad, the level's the same in nepers)."""
+    if clear_a != clear_b:
+        return {"outcome": "contradicts", "how": "tone", "reason": "tone on one input"}
+    za = _dft(np.asarray(blocks_a, dtype=float), f0, fs)
+    zb = _dft(np.asarray(blocks_b, dtype=float), f0, fs)
+    cab = complex(np.sum(zb * np.conj(za)))
+    pa, pb = float(np.sum(np.abs(za) ** 2)), float(np.sum(np.abs(zb) ** 2))
+    if pa <= 0 or pb <= 0 or abs(cab) <= 0:
+        return {"outcome": "contradicts", "how": "tone", "reason": "tone on one input"}
+    n = len(za)
+    g2 = min(1.0, abs(cab) ** 2 / (pa * pb))
+    sd = math.sqrt(max(1.0 - g2, 0.0) / (2.0 * n * max(g2, 1e-12)))
+    ldb = 10.0 * math.log10(pb / pa) + 0.0
+    ph = math.degrees(math.atan2(cab.imag, cab.real)) + 0.0
+    tol_db = SAME_LEVEL_DB + SAME_SPREAD * 8.686 * sd
+    tol_deg = SAME_PHASE_DEG + SAME_SPREAD * math.degrees(sd)
+    out = {"how": "tone", "levelDb": round(ldb, 3), "phaseDeg": round(ph, 2), "coherence": round(g2, 4),
+           "levelTolDb": round(tol_db, 3), "phaseTolDeg": round(tol_deg, 2)}
+    if abs(ldb) > tol_db:
+        return dict(out, outcome="contradicts", reason="levels differ")
+    if abs(ph) > tol_deg:
+        return dict(out, outcome="contradicts", reason="phases differ")
+    return dict(out, outcome="agrees", reason="")
+
+
+def check_band(x: Cross, lo: float, hi: float) -> dict:
+    """With no tone clear: over the band, the inputs' power within SAME_BAND_DB (one input open or shorted where the
+    device stands over the inputs' own noise reads far less: contradicts); where the shared part stands COMMON_Z of its
+    own standard deviations clear, its phase within SAME_PHASE_DEG plus SAME_SPREAD of its own spread (sd(Im) / P,
+    radians) agrees, else contradicts; nothing shared standing clear: nothing to go by (a device under the inputs' own
+    noise, and two signals that share nothing, read alike)."""
+    m = (x.f >= lo) & (x.f <= hi) & (x.f > 0)
+    b = x.band(m)
+    if b["pa"] <= 0 or b["pb"] <= 0:
+        return {"outcome": "contradicts", "how": "band", "reason": "nothing on one input"}
+    ldb = 10.0 * math.log10(b["pb"] / b["pa"]) + 0.0
+    z = b["p"] / b["sd"] if b["sd"] > 0 else 0.0
+    out = {"how": "band", "levelDb": round(ldb, 3), "commonZ": round(z, 1),
+           "coherence": round(b["p"] / math.sqrt(b["pa"] * b["pb"]), 4)}
     if abs(ldb) > SAME_BAND_DB:
-        return dict(out, outcome="failed", reason="levels differ")
-    if own and own > 0 and min(pa, pb) >= OWN_CLEAR * own and bd["common"] < OWN_ACCOUNTED * (min(pa, pb) - own):
-        return dict(out, outcome="failed", reason="little in common")
+        return dict(out, outcome="contradicts", reason="levels differ")
     if z < COMMON_Z:
-        return dict(out, outcome="unconfirmed", reason="nothing common seen")
-    if ph is None or abs(ph) > SAME_BAND_PHASE_DEG:
-        return dict(out, outcome="failed", reason="phases differ")
-    return dict(out, outcome="passed", reason="")
+        return dict(out, outcome="nothing to go by", reason="nothing shared stands clear")
+    ph = math.degrees(math.atan2(b["im"], b["p"])) + 0.0
+    tol = SAME_PHASE_DEG + SAME_SPREAD * math.degrees(b["sd"] / b["p"])
+    out.update(phaseDeg=round(ph, 2), phaseTolDeg=round(tol, 2))
+    if abs(ph) > tol:
+        return dict(out, outcome="contradicts", reason="phases differ")
+    return dict(out, outcome="agrees", reason="")

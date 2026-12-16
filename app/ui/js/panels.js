@@ -542,7 +542,7 @@
     const wiringRows = (listen) => [R.seg('path', 'mode', 'Signal path configuration', listen ? listenOpts : modeOpts, 'wiring', listen ? listenHint : wiringHint)];
     // (cross-correlation on either page: one output, split to both inputs)
     const xcSplit = ['thd', 'noise'].some((g) => S[g] && S[g].avgType === 'Cross-correlation' && S[g].avg > 1);
-    const chanHint = w.outs.length === 2 ? (xcSplit ? 'Cross-correlation needs one channel: choose Left or Right.' : 'Both outputs play; both inputs are measured.')
+    const chanHint = w.outs.length === 2 ? (xcSplit ? 'Both outputs play; a splitter takes the left one to both inputs, for cross-correlation.' : 'Both outputs play; both inputs are measured.')
       : 'Only the ' + (w.outs[0] === 'L' ? 'left' : 'right') + ' output plays; ' + (xcSplit ? 'a splitter takes it to both inputs, for cross-correlation.' : 'the other input shows crosstalk.');
     const outRows = (lv, text) => wiringRows().concat([R.seg('path', 'chan', 'Generator channels', ['Left', 'Right', 'Both'], 'channels', chanHint), R.txt('Generator output', text || legText(lv), 'var(--text-2)', 'legs')]);
     const rangeOpts = (auto) => (auto ? [{ v: 'Auto', label: 'Auto', tip: 'Measure first, then pick the range' }] : []).concat(RANGES.map((r) => ({ v: r, label: r === 0 ? '0' : '+' + r, tip: (r === 0 ? '0' : '+' + r) + ' dBV' + (r >= 24 ? ', attenuator in' : '') })));
@@ -619,17 +619,14 @@
         ? 'A new result every ' + QA.secs(hop / rate) + ', each over the last ' + QA.secs(fft / rate) + ' (overlapping blocks).'
         : 'A new result every ' + QA.secs(fft / rate) + ', when each block is full.');
     };
-    // cross-correlation: how far the residual of the inputs' own noise lies under their power average, 10 log10(sqrt(N) / c_N)
-    // dB (app.xcorr.suppression_db, for the Averages offered; tests/test_xcorr_window.py holds the two the same)
-    const XCORR_DB = { 2: 2.3, 4: 3.7, 8: 5.1, 16: 6.6, 32: 8.1, 64: 9.6, 100: 10.5, 200: 12.0, 500: 14.0, 1000: 15.5 };
-    const xcorrDb = (n) => (XCORR_DB[n] !== undefined ? XCORR_DB[n] : 5 * Math.log10(n) + 0.5).toFixed(1);
-    const xcorrHint = (n) => 'One device channel on both inputs: the analyzer’s noise ' + xcorrDb(n) + ' dB down.';
+    // cross-correlation: the choice's hint (app.xcorr): what it needs, and that its figures are added
+    const xcorrHint = () => 'Both inputs on one device channel by a splitter: shared figures added.';
     const avgOpts = [{ v: 1, label: 'None' }].concat([2, 4, 8, 16, 32, 64, 100].map((v) => ({ v, label: String(v) })));
     const avgHint = (meas) => {
       const n = S[meas].avg, t = S[meas].fft / rate;
       if (n <= 1) return 'One acquisition per reading: a new reading every ' + QA.secs(t) + '. Averaging steadies the readings; the (i) explains the two kinds.';
       const sync = meas === 'thd' && S.thd.avgType === 'Synchronous';
-      if (S[meas].avgType === 'Cross-correlation') return n + ' blocks cross-correlated: the analyzer’s own noise falls ' + xcorrDb(n) + ' dB; the device’s stays. ' + QA.secs(n * t) + ' per reading.';
+      if (S[meas].avgType === 'Cross-correlation') return n + ' blocks of each input, power-averaged, with figures added from what the two share: only the noise they don’t share falls. ' + QA.secs(n * t) + ' per reading.';
       return sync ? n + ' blocks averaged in time: random noise falls ' + (10 * Math.log10(n)).toFixed(1) + ' dB and harmonics under it appear; THD+N reads lower than the device is. ' + QA.secs(n * t) + ' per reading.'
         : n + ' readings averaged by power: the grass is about ' + Math.sqrt(n).toFixed(1) + '× steadier; the floor and THD+N stay where they are. ' + QA.secs(n * t) + ' per reading.';
     };

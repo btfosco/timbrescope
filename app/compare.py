@@ -22,6 +22,8 @@ _NUM = re.compile(r"^\s*([+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\s*(.*?)\s*$")
 # unit alone says how a difference is put, and the words must be the same in every run
 # a verified harmonic's range beside its word, "(verified; between −104 and −97.5 dBc)": each cell keeps its own, and
 # the figures are compared as two verified figures
+# a cross-correlated figure's one-sigma beside it, "± 0.3 dB": each cell keeps its own, the figures compared
+_SIGMA = re.compile(r"^± \S+ dB$")
 _RANGE = re.compile(r"^\(verified; (?:between \S+ and \S+|at most \S+)(?: [^\s,;()]+)?(?:, perhaps nothing)?\)$")
 _UNIT = re.compile(r"^([^\s,;:(]*)\s*(.*?)$")      # (a colon ends a unit: "0 %: 1 average" is 0 %)
 DIFF_UNIT = {"dBV": "dB", "dBu": "dB", "dBr": "dB", "dBc": "dB"}
@@ -93,7 +95,7 @@ def _part(cells: List[str], raw=None):
     parsed = [_parse_unit(c) for c in cells]
     if any(p[0] is None for p in parsed):
         return None
-    units, words = [p[1] for p in parsed], [_RANGE.sub("(verified)", p[2]) for p in parsed]
+    units, words = [p[1] for p in parsed], [_SIGMA.sub("±", _RANGE.sub("(verified)", p[2])) for p in parsed]
     if len(set(words)) != 1:
         return None                                                # a figure at another place, or another kind of reading
     scales = [_scale(u) for u in units]

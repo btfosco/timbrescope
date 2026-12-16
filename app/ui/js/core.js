@@ -647,7 +647,7 @@ window.QA = (() => {
   };
   // A channel's chip as the page writes it ("L", "R"), said by the channels' names the settings give them (Left, Right,
   // Both): the letters seen, the names heard; what the chip holds
-  QA.CH_SAID = { L: 'Left', R: 'Right', LR: 'Both' };
+  QA.CH_SAID = { L: 'Left', R: 'Right', LR: 'Both', 'L×R': 'Both inputs, cross-correlated' };
   QA.chSaid = (ch) => (QA.CH_SAID[ch] ? `<span aria-hidden="true">${QA.esc(ch)}</span><span class="sr">${QA.CH_SAID[ch]}</span>` : QA.esc(ch));
   // A line a screen reader reads as a thing's description (aria-describedby): kept once, in a hidden list of its own
   // (index.html #saidTips), by an id made of its words; the words are the hover line's, never other words

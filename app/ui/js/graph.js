@@ -97,10 +97,7 @@
     rows.forEach((r) => { const d = log ? Math.abs(Math.log(r[key]) - Math.log(x)) : Math.abs(r[key] - x); if (d < bd) { bd = d; best = r; } });
     return best;
   };
-  // a cross-correlated result (Level & distortion, Noise & hum): one device channel, its trace the left input's place
-  // (both inputs carry it); the right's trace is the same one, never drawn again
-  const xcOne = () => { const p = QA.page ? QA.page() : null, r = (QA.S.results || {})[p]; return (p === 'thd' || p === 'noise') && !!(r && r.results && r.results.xcorr && r.results.xcorr.applied); };
-  const chOn = (c) => (c === 'L' ? QA.S.ui.showL : c === 'R' ? QA.S.ui.showR && !xcOne() : true);
+  const chOn = (c) => (c === 'L' ? QA.S.ui.showL : c === 'R' ? QA.S.ui.showR : true);
   const chColor = (c) => (c === 'L' ? '--trace-l' : '--trace-r');
   // A limit curve's levels inside a span of frequency, for the axis to take in. While one of its corners is being dragged
   // the axis stays as it was when the drag began (it would otherwise run away from the pointer).
@@ -213,6 +210,12 @@
     if (left.length) M.ovLeftOut = left;
     // density mode draws each column's power mean (a floor's density; the loudest bin rises with the bins a column holds)
     ['R', 'L'].forEach((c) => { if (chOn(c)) M.series.push(dens && sp[c + 'av'] ? { type: 'line', pts: sp[c + 'av'].map((v, i) => [fAt(i, sp), v / 10 + off]), color: chColor(c), width: 1 } : { type: 'cols', g: sp, c, color: chColor(c), width: 1, off }); });
+    // cross-correlation: the cross-spectrum's magnitude, one more trace (a picture: no figure is read from it), and the
+    // residual the inputs' own noise alone would leave, dashed, which the trace sits on where nothing is shared
+    if (sp.Xmx && !dens) {
+      M.series.push({ type: 'cols', g: sp, c: 'X', maxOnly: true, color: '--text', width: 1, off });
+      if (sp.Xres) M.series.push({ type: 'line', pts: sp.Xres.map((v, i) => [fAt(i, sp), v / 10 + off]), color: '--text', width: 1, dash: [4, 3], alpha: 0.6 });
+    }
     if (S.peak === 'On' && (QA.isThd(page) || page === 'noise')) {
       // peak hold: the loudest each column reached in any one block, a thin line over the average
       ['R', 'L'].forEach((c) => { if (chOn(c) && sp[c + 'pk']) M.series.push({ type: 'line', pts: sp[c + 'pk'].map((v, i) => [fAt(i, sp), v / 10 + off]), color: chColor(c), width: 0.8, alpha: 0.55 }); });
@@ -300,7 +303,7 @@
     const peakNote = M.peak ? ' · thin line: peak hold, the loudest any block reached' + (live0 ? ' since live started' + (live0.live && live0.live.peakBlocks ? ' (' + live0.live.peakBlocks + ' blocks)' : '') : '') : '';
     // (the generator's signal that is not one tone has no harmonics to name: no empty "L · R" for it)
     M.chip = (QA.isThd(page) && page === 'gen' && res && (res.toneless || res.notOneTone) ? (S.markers === 'On' ? 'Click a marker for its details' : '')
-      : QA.isThd(page) ? 'Harmonics H2 to H5, dBc' + (res && res.xcorr && res.xcorr.applied ? (harm('L') ? ' · ' + harm('L') + ', cross-correlated' : '') : ['L', 'R'].map((c) => (harm(c) ? ' · ' + c + ' ' + harm(c) : '')).join('')) + (S.markers === 'On' ? ' · click a marker for its details' : '')
+      : QA.isThd(page) ? 'Harmonics H2 to H5, dBc' + ['L', 'R'].map((c) => (harm(c) ? ' · ' + c + ' ' + harm(c) : '')).join('') + (S.markers === 'On' ? ' · click a marker for its details' : '')
       : imd && res.std === 'Multitone' ? res.tonesN + ' tones, ' + (res.mtDensity || 3) + ' to an octave, on bins twice an odd number: the gaps between them hold the distortion and noise'
       : imd && res.std === 'NPR' ? 'Pink noise with notches at ' + (((C.L || C.R || {}).notches) || []).map((x) => QA.hzShort(x.hz)).join(', ') + ': what fills them is distortion · click a notch for its details'
       : imd ? res.std + ': ' + QA.hzShort(res.f1) + ' and ' + QA.hzShort(res.f2) + ', ' + res.ratio + ':1 · each product clear of the floor is marked dN (its order) · click one for its details'
@@ -2718,14 +2721,13 @@
     // (the run's own reference; one that read nothing: no L over R; the Spectrogram draws one raw input: the inputs' switches)
     const rel = page === 'fr' && S.view !== 'Spectrogram' && frRef(res, S);
     if (rel) legend.push(`<span class="legend on"><span class="swatch" style="border-color: var(--trace-l)"></span>IN L over IN R</span>`);
-    else if (res && res.xcorr && res.xcorr.applied && (page === 'thd' || page === 'noise')) {
-      const on = chOn('L'), side = res.xcorr.channel === 'R' ? 'right' : 'left';
-      legend.push(`<button type="button" class="legend${on ? ' on' : ''}" data-act="toggle-ch" data-ch="L" aria-pressed="${on}" title="Show or hide the ${side} channel, cross-correlated"><span class="swatch" style="border-color: var(${QA.S.ui.mono ? '--text' : chColor('L')})${on ? '' : '; opacity: .35'}"></span>The ${side} channel, IN L × IN R</button>`);
-    } else (page === 'imp' ? ['L'] : ['L', 'R']).forEach((c) => {            // (Impedance: the part on the jig, never a channel)
+    else (page === 'imp' ? ['L'] : ['L', 'R']).forEach((c) => {            // (Impedance: the part on the jig, never a channel)
       const on = chOn(c);
       const note = res && page !== 'noise' && page !== 'imp' && played.indexOf(c) < 0 ? ' (not playing)' : '';
       legend.push(`<button type="button" class="legend${on ? ' on' : ''}" data-act="toggle-ch" data-ch="${c}" aria-pressed="${on}" title="Show or hide the ${c === 'L' ? 'left' : 'right'} channel"><span class="swatch" style="border-color: var(${QA.S.ui.mono ? '--text' : chColor(c)})${QA.S.ui.mono && c === 'R' ? '; border-top-style: dashed' : ''}${on ? '' : '; opacity: .35'}"></span>${page === 'xtalk' ? (c === 'L' ? 'L→R' : 'R→L') : page === 'imp' ? 'The part' : 'IN ' + c}${note}</button>`);
     });
+    // cross-correlation's one more trace and its dashed residual (Level & distortion, Noise & hum)
+    if (res && res.graph && res.graph.spectrum && res.graph.spectrum.Xmx && (S.view === 'Spectrum' || !S.view)) legend.push(`<span class="legend on" title="The cross-spectrum’s magnitude of IN L and IN R; dashed, what the inputs’ own noise alone would leave: no figure is read from it"><span class="swatch" style="border-color: var(--text)"></span>IN L × IN R, magnitude · dashed: its residual</span>`);
     if (page === 'fr' || page === 'thd') (QA.S.server.references || []).filter((r) => (r.kind === 'tran') === (page === 'thd')).forEach((r) => legend.push(`<button type="button" class="legend${r.shown ? ' on' : ''}" data-act="lt-toggle" data-id="${esc(r.id)}" aria-pressed="${!!r.shown}" title="${r.shown ? 'Hide' : 'Show'} the simulation ${esc(r.name)}"><span class="swatch" style="border-color: var(--text-2); border-style: dashed${r.shown ? '' : '; opacity: .35'}"></span>LTspice: ${esc(r.name)}</button>`));
     (QA.S.server.overlays[page] || []).forEach((id, k) => {
       const run = QA.runs().find((x) => x.id === id) || { id };

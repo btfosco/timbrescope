@@ -2900,13 +2900,13 @@ class Controller:
     @staticmethod
     def _split_of(settings: dict) -> Optional[str]:
         """The channel fed to both inputs by a splitter: where Level & distortion or Noise & hum averages by
-        Cross-correlation, the one Generator channels names (none where it names both, which such a run refuses, or with
-        the impedance jig, which wires IN R itself)."""
+        Cross-correlation, the one Generator channels names (the left where both play); none with the impedance jig,
+        which wires IN R itself."""
         if (settings.get("session") or {}).get("dut") == "jig":
             return None
-        if not any(E.xcorr_asked(settings.get(m) or {}, int((settings.get(m) or {}).get("avg") or 1)) for m in ("thd", "noise")):
+        if not any(E.xcorr_chosen(m, settings) for m in ("thd", "noise")):
             return None
-        return E.XCORR_CHANNELS.get((settings.get("path") or {}).get("chan"))
+        return E.xcorr_split(settings)
 
     @_either
     def hookup_key_of(cls, settings: dict) -> str:
@@ -3585,6 +3585,11 @@ class Controller:
         if E.needs_tone(meas, self.settings) and int(self.settings["analyzer"]["rate"]) == P.CAPTURE_RATE:
             raise ApiError(409, "capture_only", f"384 kHz is capture only: {ST.TITLES[meas]} plays a signal, so it can't run at this "
                                                 "sample rate. Choose 192 kHz or lower, or turn its signal off if it has that choice.")
+        if E.xcorr_chosen(meas, self.settings) and not E.needs_tone(meas, self.settings) and (
+                self.hookup is None or self.hookup["key"] != self._hookup_key()):
+            # cross-correlation rests on the splitter hookup: confirmed even where nothing plays (Noise & hum, listening)
+            raise ApiError(409, "hookup_not_confirmed", "Cross-correlation reads one device channel split to both inputs: confirm "
+                                                        "the hookup with its splitter first (GET /api/v1/hookup, then POST /api/v1/hookup/confirm).")
         if E.needs_tone(meas, self.settings):
             if self.hookup is None or self.hookup["key"] != self._hookup_key():
                 raise ApiError(409, "hookup_not_confirmed", "Confirm the hookup before anything plays: GET /api/v1/hookup, then POST /api/v1/hookup/confirm.")
@@ -6011,13 +6016,13 @@ class Controller:
             # Continue is the person's word that it is wired so (as for a load swap), and the wiring is set only then
             with self.lock:
                 was_s = copy.deepcopy(self.settings)
-                now_s = ST.validate_patch(was_s, {"path": rewire})
+                now_s = ST.validate_patch(was_s, rewire)
             # one stop, as ever: the step's own instruction first, then the wiring it changes. The drawing is the bench
             # as this Continue leaves it: the step's own settings on the new wiring (a Noise & hum step whose input is
             # shorted or terminated: that input, the outputs off it)
             step_s = self._step_page(job, st)[0]
             try:
-                step_s = ST.validate_patch(step_s, {"path": rewire})
+                step_s = ST.validate_patch(step_s, rewire)
             except ST.SettingsError:
                 step_s = now_s
             g = step_s.get("noise") or {}
@@ -6058,7 +6063,7 @@ class Controller:
                 held = self.hookup is not None and self.hookup["key"] == self._hookup_key()
                 try:
                     with self._set_by(job, i, st):
-                        self.patch_settings({"path": rewire})
+                        self.patch_settings(rewire)
                 except ApiError as e:
                     raise E.MeasureError(f"{where}: {e}") from None
                 out = ST.wiring(self.settings["path"])["out"]
@@ -6300,15 +6305,20 @@ class Controller:
         hookup it needs is another than the one the page needs now, or None: none set, the same hookup, or a path that
         doesn't fit (the step's own setup says why)."""
         own = (st.get("settings") or {}).get("path")
-        if not isinstance(own, dict) or not own:
+        # a step that turns cross-correlation on or off sets the wiring it needs too: the splitter in or out
+        mg = (st.get("settings") or {}).get(st.get("meas")) if st.get("meas") in ("thd", "noise") else None
+        xc = {k: mg[k] for k in ("avg", "avgType") if isinstance(mg, dict) and k in mg}
+        if (not isinstance(own, dict) or not own) and not xc:
             return None
         with self.lock:
             try:
-                pp = RC.step_patch({"meas": st["meas"], "settings": {"path": own}}, self.settings, self._recipe_prior(job)).get("path")
-                now = ST.validate_patch(self.settings, {"path": pp}) if pp else None
+                pp = (RC.step_patch({"meas": st["meas"], "settings": {"path": own}}, self.settings, self._recipe_prior(job)).get("path")
+                      if isinstance(own, dict) and own else None)
+                patch = dict({"path": pp} if pp else {}, **({st["meas"]: xc} if xc else {}))
+                now = ST.validate_patch(self.settings, patch) if patch else None
             except (RC.RecipeError, ST.SettingsError):
                 return None
-            return pp if now is not None and self.hookup_key_of(now) != self._hookup_key() else None
+            return patch if now is not None and self.hookup_key_of(now) != self._hookup_key() else None
 
     @_either
     def _rewire_words(cls, was: dict, now: dict) -> str:
@@ -7761,11 +7771,6 @@ class Controller:
     def _own(self, m: str, rid: Optional[str], res: dict) -> Optional[dict]:
         """How the result on show stands against the baseline of the analyzer that measured it (the lock held)."""
         if m not in ("thd", "noise", "xtalk") or not rid:
-            return None
-        if ((res or {}).get("xcorr") or {}).get("applied"):
-            # cross-correlated: the saved floor is a power average, and lowering it by what the cross-correlation removes
-            # would assume what the run can't know (both inputs' noise uncorrelated and alike); each figure is set
-            # against the floor of its own run's inputs instead (app.xcorr_view), and the comparison here is withheld
             return None
         # run numbers start again at r0001 in each project: who measured a run is kept by the project and the run
         where = str(self.session.path) if self.session else ""
@@ -13925,11 +13930,11 @@ class Controller:
             words += "; " + "; ".join(said) + ": a reading it bears on differs partly by that"
         if m in ("thd", "noise"):
             # one run cross-correlated and another not: their noise readings stand on different floors, said so
-            crossed = [rec["id"] for rec in recs if ((rec.get("results") or {}).get("xcorr") or {}).get("applied")]
+            crossed = [rec["id"] for rec in recs if ((rec.get("results") or {}).get("xcorr") or {}).get("shown")]
             plain = [rec["id"] for rec in recs if rec["id"] not in crossed]
             if crossed and plain:
-                words += (f"; {', '.join(crossed)} cross-correlated, {', '.join(plain)} not: a noise reading of a cross-correlated "
-                          "run is lower by up to what it takes off the analyzer's own noise")
+                words += (f"; {', '.join(crossed)} {'has' if len(crossed) == 1 else 'have'} cross-correlated figures, {', '.join(plain)} "
+                          "not: those rows are compared only where every run has them")
                 differs.append("Cross-correlation")
         t = CP.table(m, recs, page)
         for r in t["runs"]:

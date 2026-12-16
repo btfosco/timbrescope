@@ -467,6 +467,9 @@ def _noise(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                 f["detail"] = list(f.get("detail") or []) + [["Read at", "the analyzer's inputs: the external gain is taken off the noise alone"]]
             if f["card"] and any((c or {}).get("unit") == "dBV" for c in f["per"].values()) or f["id"] == "noise":
                 f["note"] = "Referred to the device's input" if f["id"] == "noise" else "At the analyzer's inputs"
+    if isinstance(res.get("xcorr"), dict):             # cross-correlation: its figures beside the ordinary ones
+        from . import xcorr_cards as XK
+        figs = XK.place(figs, XK.figures("noise", res, {f["id"]: f["name"] for f in figs}))
     tables = [lines]
     fl = _floors_table(res)
     if fl:
