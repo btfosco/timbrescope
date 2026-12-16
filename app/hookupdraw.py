@@ -176,23 +176,6 @@ def mixed_loop_words(out_bal: bool, plays: str, pad: float = 0.0, ext: Optional[
             "balanced inputs") + " is cabled: " + " ".join(mixed_loop_lines(out_bal, plays, pad, ext, swap)).rstrip("."))
 
 
-def _splitter(c: str, legs: Sequence[str]) -> Dict[str, Any]:
-    """The splitter of a cross-correlated hookup: one output, channel c, in on its left; out on its right to each input,
-    each pin drawn on the row of the input it reaches."""
-    pins = [_pin(f"split:i{leg}", f"splitter in{leg}", "l", c, ROWS[(c, leg or "+")]) for leg in legs]
-    pins += [_pin(f"split:{d}{leg}", f"splitter out {d}{leg}", "r", d, ROWS[(d, leg or "+")]) for d in "LR" for leg in legs]
-    side = "left" if c == "L" else "right"
-    return {"id": "split", "title": "Splitter", "sub": f"the {side} channel to both inputs, for cross-correlation",
-            "pins": pins, "changed": False}
-
-
-def _split_leads(src: str, c: str, legs: Sequence[str], in_bal: bool, mark=None) -> List[Dict[str, Any]]:
-    """The leads of a splitter: from the source's pins (src + leg) into it, and from it to each input."""
-    out = [_lead(f"{src}{leg if in_bal else ''}", f"split:i{leg}", c, mark=mark(leg) if mark else None) for leg in legs]
-    out += [_lead(f"split:{d}{leg}", f"IN {d}{leg}", d) for d in "LR" for leg in legs]
-    return out
-
-
 def analogue(p: Dict[str, Any], bench: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """The hookup of the analyzer's outputs, what they feed and its inputs, from Controller._hookup_parts: the outputs'
     and inputs' wiring, the channels that play, what is connected (nothing, a device, the impedance jig), the device's
@@ -254,11 +237,6 @@ def analogue(p: Dict[str, Any], bench: Optional[Dict[str, Any]] = None) -> Dict[
             return _finish({"blocks": [_outputs(out_bal), ins], "links": [], "leads": leads, "apart": []}, ext, loop=True)
         if out_bal != in_bal:
             return _not_drawn(mixed_loop_words(out_bal, plays, pad, ext, sw))
-        split = p.get("split")
-        if split and not sw:                       # cross-correlation: one output to both inputs by a splitter
-            leads = _split_leads(f"OUT {split}", split, out_legs, True, out_mark)
-            return _finish({"blocks": [_outputs(out_bal), _splitter(split, out_legs), ins], "links": [], "leads": leads,
-                            "apart": []}, ext, loop=True)
         leads = [_lead(f"OUT {c}{leg}", f"IN {dest(c)}{leg}", c, mark=out_mark(leg), changed=sw)
                  for c in plays for leg in out_legs]
         return _finish({"blocks": [_outputs(out_bal), ins], "links": [], "leads": leads, "apart": []}, ext, loop=True)
@@ -277,7 +255,6 @@ def analogue(p: Dict[str, Any], bench: Optional[Dict[str, Any]] = None) -> Dict[
         return _not_drawn(NOISE_UNSTATED_WORDS)
     quiet = noise.get("input") in ("Shorted", "Terminated")
     dev_in_legs = ("+", MINUS) if (out_bal or tee) else ("",)
-    split = p.get("split") if not sw else None
     dpins = []
     for c in "LR":
         for leg in dev_in_legs:
@@ -316,16 +293,11 @@ def analogue(p: Dict[str, Any], bench: Optional[Dict[str, Any]] = None) -> Dict[
                 for leg in out_legs:
                     leads.append(_lead(f"OUT {c}{leg}", f"dev:i{c}{leg if out_bal else ''}", c, mark=out_mark(leg),
                                        changed=bool(bench.get("series"))))
-        if split:
-            continue                               # (the splitter's leads, below)
         for leg in in_legs:
             src = f"dev:o{c}{leg if in_bal else ''}"
             kind = "signal" if (c in plays or quiet) else "idle"
             leads.append(_lead(src, f"IN {dest(c)}{leg}", c, kind=kind, changed=sw))
     blocks = [dev, ins]
-    if split:                                      # cross-correlation: the device's one output to both inputs
-        leads += _split_leads(f"dev:o{split}", split, in_legs, in_bal)
-        blocks = [dev, _splitter(split, in_legs), ins]
     apart = []
     if quiet:
         apart = [{"title": "QA403 outputs", "sub": "nothing on them for this reading"}]

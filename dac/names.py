@@ -376,7 +376,7 @@ _BAND = ("band", "Band cut short", "The band asked for reaches past what this ra
 _OOB = ("oob", "Out-of-band energy", "A tone or noise far above the audio band at the input.")
 _INPEAK = ("inpeak", "Input peak too high", "An input read more than the peak this program allows.")
 # cross-correlation averaging (app.engine xcorr_*): one device channel fed to both inputs
-_XCORR = ("xcorr", "One signal on both inputs", "Whether the signal agrees with the splitter hookup cross-correlation rests on.")
+_XCORR = ("xcorr", "One signal on both inputs", "Whether the signal agrees with the splitter cross-correlation rests on.")
 # the stepped sweeps' own (engine._sweep_checks and the checks beside it, app.xtalk, app.outside): each a step or a
 # list of steps where it was found (the check's `at`)
 _RETAKE = ("retake", "Points retaken or left out", "Steps whose first acquisition missed the tone, read again or left out.")
@@ -470,7 +470,7 @@ ANALOGUE = {
     "sweep.left_off_mains": _MAINS, "sweep.louder_other_mains": _MAINS, "xtalk.hum_bounds": _MAINS,
     "outside.rectangle": _LEAK, "outside.window_leaks": _LEAK, "xtalk.unheard": _HEARD, "xtalk.unheard_some": _HEARD,
     "band.reach": _BAND, "input.out_of_band": _OOB, "input.peak": _INPEAK,       # engine.band_check, input checks
-    "xcorr.same": _XCORR, "xcorr.live": _XCORR,                                   # engine._xcorr_check_entry, xcorr_thd/noise
+    "xcorr.same": _XCORR, "xcorr.live": _XCORR,                                   # engine._xcorr_check_entry, xcorr_noise
     # (kept without an id by their producers: UNNAMED_CHECKS reads each by its opening words)
     "run.clipped": _RUNCLIP, "imd.low_on_mains": _IMDMAINS, "imd.product_on_mains": _IMDMAINS,
     "imd.sidebands_on_mains": _IMDMAINS, "imd.bins_coarse": _IMDBINS, "imd.hum_unread": _IMDHUM, "imd.hum_left": _IMDHUM,
@@ -644,11 +644,11 @@ INFO.update({
            "signal. The device may be oscillating, or a switching supply or a transmitter is getting in.",
     "inpeak": "Shown when an input read more than the peak this program allows, below the analyzer's rating. Lower the "
               "level, or put a divider before the input.",
-    "xcorr": "Cross-correlation rests on the splitter hookup confirmed for the run: one device channel on both inputs. "
-             "The signal is held against it: a tone on both inputs at one level and phase, or something shared standing "
-             "clear, agrees; a tone or level on one input only contradicts it, and the cross-correlated figures are "
-             "withheld; nothing shared standing clear of the inputs' own noise (a quiet device) can show nothing, and "
-             "the figures are shown, resting on the hookup.",
+    "xcorr": "Cross-correlation on Noise & hum rests on the splitter acknowledged at the run's start: one device output "
+             "on both inputs. The signal is held against it over the band: a shared part standing clear and in phase "
+             "agrees; levels apart, a reversed or out-of-phase shared part contradicts, and the cross-correlated figures "
+             "are withheld; nothing shared standing clear enough (a quiet device) shows nothing, and the figures rest on "
+             "the splitter acknowledged.",
     "note": "An older run kept its after-run notes without saying which check made them. Its words are shown as they "
             "were kept.",
     # the stepped sweeps' own, each from the code that makes it (app.engine, app.xtalk, app.outside)
@@ -2267,13 +2267,13 @@ REASONS.update({
                         "The two inputs do not read the same level.", "Feed one device output to both inputs."),
     "phases-differ": _r("failed", "the phases differ", "The two inputs' signals are not in phase.",
                         "The two inputs' signals are not in phase.", "Feed one device output to both inputs."),
-    "agrees": _r("noted", "agrees with the hookup", "The signal agrees with the splitter hookup."),
-    "nothing-shared": _r("inconclusive", "rests on the hookup", "Nothing shared stood clear: the figures rest on the hookup.",
+    "agrees": _r("noted", "agrees with the splitter", "The signal agrees with the splitter acknowledged at the start."),
+    "nothing-shared": _r("inconclusive", "rests on the splitter", "Nothing shared stood clear: the figures rest on the splitter.",
                          "Nothing the inputs share stood clear of their own noise, so the signal could not show the splitter.",
-                         "Nothing needed if the splitter is fitted: the figures rest on that hookup."),
-    "no-splitter": _r("missing", "no splitter hookup", "This run was not made with the splitter hookup.",
-                      "This run was not made with the splitter hookup Cross-correlation needs.",
-                      "Measure again with the splitter hookup confirmed."),
+                         "Nothing needed if the splitter is fitted: the figures rest on it."),
+    "no-splitter": _r("missing", "no splitter at its start", "This run was not made with the splitter acknowledged.",
+                      "This run was not made with the splitter acknowledged at its start.",
+                      "Measure again with Cross-correlation chosen, and continue at the splitter's stop."),
     "live": _r("noted", "read once the run ends", "Live mode shows the ordinary average alone."),
     "wave-inverted": _r("noted", "inverted, or late", "The output falls where the stimulus rises."),
     "square-on-mains": _r("inconclusive", "harmonics on the mains", "Low harmonics of the square sit on mains multiples.",

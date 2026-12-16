@@ -991,32 +991,33 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   …"). One thing stored changes: a baseline saved at a rate and wiring keeps the sample-rate settling wait timed there
   (`relock`, `relockReadings`, `relockAt`, from `POST /api/v1/analyzer/relock`), which was lost when the entry was
   written anew.
-  Since 0.36.0, what a program meets: cross-correlation averaging. `thd.avgType` and `noise.avgType` take
-  "Cross-correlation" (relevant, as every averaging type, when `avg` is above 1; `gen.avgType` does not), set by
-  `PATCH /api/v1/settings`, a preset, a setup or a Test sequence step like any analysis setting; with a DAC as the
-  signal source (`dac.source` an audio device or test files) it is refused with words (400 `invalid_setting`; a setup
-  lists it as not applied). A run made with it is an ordinary run of both inputs: every member of the result is what
-  "Power" gives for the same blocks. Added: `xcorr` `{channel ("L" or "R": the device channel split to both inputs,
-  from path.chan, the left where it is "Both"), inputs, averages, effectiveAverages, window (the one the figures were
-  read through: the ordinary reader's, Hann where the window chosen leaks), kSigma, shown, restsOnHookup, withheld
-  (why, where not shown), check {outcome ("agrees", "contradicts", "nothing to go by"; "withheld" for a run made without
-  the splitter), how ("tone" or "band"), levelDb, phaseDeg (IN R against IN L), coherence, commonZ, levelTolDb,
-  phaseTolDeg, reason}, figures}`; `figures` `{thdn, noise, snr, thd}` (Level & distortion) or `{noise, hiss, snr,
-  density}` (Noise & hum), each `{name, unit, value, sigma, bound, power, sd}`: `bound` null and `sigma` the one-sigma
-  in dB where the real-part sum stands `kSigma` standard deviations clear, else `bound` "<" (">" for SNR) and `value`
-  the upper bound. The checks begin with `xcorr.same` (reasons `agrees`, `nothing-shared`, `levels-differ`,
-  `phases-differ`, `no-splitter`). Live mode gives `xcorr` `{live: true, words}` and the check `xcorr.live` alone: the
-  figures are read when the run is made. The spectrum graph gains `Xmx`, `Xmn`, `Xav` (the cross-spectrum's magnitude,
-  a picture: no figure is read from it) and `Xres` (what unshared noise alone would leave, dashed). The readings, the
-  CSV and the report gain the row "Cross-correlation" and one row per figure, named "… (cross-correlated)", the same
-  figure in both columns ("−121.4 dBV ± 0.3 dB", "< −118.2 dBV"); a limit rule on such a row is read as on any bound;
-  a comparison (`GET /compare/{m}`) of a run with these figures and one without names it in `differs`
-  ("Cross-correlation") and `analysisWords`. The hookup's key gains `|split L` (or `R`) while either page has the
-  choice, so the hookup is confirmed again, its checks and drawing showing the splitter, and a run of Noise & hum or a
-  listening Level & distortion with the choice needs it confirmed (409 `hookup_not_confirmed`); a Test sequence step
-  that turns the choice on stops for the rewiring. A saved run recalculated with the choice and made without the
-  splitter has its figures withheld (`check.outcome` "withheld"). The saved baseline is read against the ordinary
-  figures alone, as with "Power".
+  Since 0.36.0, what a program meets: cross-correlation averaging on Noise & hum. `noise.avgType` takes
+  "Cross-correlation" (relevant, as every averaging type, when `avg` is above 1), set by `PATCH /api/v1/settings`, a
+  preset, a setup or a Test sequence step like any analysis setting; `thd.avgType` and `gen.avgType` do not take it
+  (400 `invalid_setting`), nor does `noise.avgType` with a DAC as the signal source (`dac.source` an audio device or test
+  files; a setup lists it as not applied). The project's hookup, its key and its checks are unchanged. A run with it
+  stops once before it reads, a job prompt of `step` "splitter" in the ordinary form (`head`, `steps`: "Connect one
+  output of the device to IN L and to IN R, with a splitter." and "Leave nothing else on the inputs."), answered by
+  `POST /api/v1/jobs/{id}/continue` (a Test sequence step stops the same way); cancelled, nothing is read. Continued,
+  the run is an ordinary run of both inputs, every member of its result what "Power" gives for the same blocks, with
+  `xcorr` added: `{inputs, averages, effectiveAverages, window, kSigma (3), measuredAt (5), minDof (100), splitter
+  {at, by} (the stamp the continued prompt gave), shown, restsOnHookup, withheld (why, where not shown), check
+  {outcome ("agrees", "contradicts", "nothing to go by"; "withheld" for a run without the stamp), how ("band"),
+  levelDb, phaseDeg (IN R against IN L), coherence, commonZ, phaseTolDeg, reason}, figures {noise, snr, density}}`,
+  each figure `{name, unit, value, sigma, bound, power, sd, dof, withheld}` (the density also `input`, referred to the
+  device's input as the ordinary one is): measured where the real-part sum stands `measuredAt` standard deviations
+  clear (`bound` null, `sigma` the larger side of its one-sigma in dB), else `bound` "<" (">" for SNR) and `value` the
+  bound, from max(P, 0) + `kSigma` sigma; `value` null with `withheld` where an input overloaded, the ordinary figure
+  was not made, or `dof` (bins times effective averages) is under `minDof`. The checks begin with `xcorr.same`
+  (reasons `agrees`, `nothing-shared`, `levels-differ`, `phases-differ`, `no-splitter`). Live mode gives `xcorr`
+  `{live: true, words}` and the check `xcorr.live` alone. The spectrum graph gains `Xmx`, `Xmn`, `Xav` (the
+  cross-spectrum's magnitude: a picture, no figure is read from it) and `Xres` (what unshared noise alone would leave,
+  dashed). The readings, the CSV and the report gain the row "Cross-correlation" and one row per figure, named "…
+  (cross-correlated)", the same figure in both columns ("−121.4 dBV ± 0.3 dB", "< −118.2 dBV", "— (withheld: …)"); a
+  limit rule on such a row reads a bound as on any bound; the summary line adds "· cross-correlated <… dBV". A
+  comparison (`GET /compare/noise`) of a run with these figures and one without names it in `differs`
+  ("Cross-correlation") and `analysisWords`, and makes no change of a bound. A saved run recalculated with the choice
+  has its figures only where it carries the stamp. The saved baseline is read against the ordinary figures alone.
 
 `kind` decides what a change does:
 

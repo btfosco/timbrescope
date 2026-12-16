@@ -1014,10 +1014,6 @@ def _analogue(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                 per[c] = dash("no reading")
         figures.insert(1, _figure("output", "Output power" if res.get("loadOhms") else "Output level", per, True, 1.5, stim_id))
 
-    if isinstance(res.get("xcorr"), dict):             # cross-correlation: its figures beside the ordinary ones
-        from . import xcorr_cards as XK
-        XK.paired(figures, res)
-        figures = XK.place(figures, XK.figures("thd", res, {f["id"]: f["name"] for f in figures}))
     checks = [_analogue_check(i, c) for i, c in enumerate(res.get("checks") or [])]
     for k in checks:                                   # the figures it bears on, as its producer named them
         k["bears"] = [f["id"] for f in figures if f["id"] in k["affects"]]

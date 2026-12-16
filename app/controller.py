@@ -2891,22 +2891,8 @@ class Controller:
                 "rs": float(s.get("rs") or 0) if s["dut"] == "jig" else None,
                 "ext": ext if any(ext) else None, "ceiling": top if top > ST.CEILING_DBV else None,
                 "pad": pad if pad else None,           # fitted or taken out, the device gets that much less or more: confirm again
-                # one device output to both inputs by a splitter, for cross-correlation (Level & distortion's or Noise &
-                # hum's Averaging type): the channel split ("L" or "R"), None for none
-                "split": Controller._split_of(settings),
                 # given to the simulation, where nothing is wired, it says nothing of the analyzer's own outputs (nor the other way)
                 "demo": bool(settings["analyzer"].get("demo"))}
-
-    @staticmethod
-    def _split_of(settings: dict) -> Optional[str]:
-        """The channel fed to both inputs by a splitter: where Level & distortion or Noise & hum averages by
-        Cross-correlation, the one Generator channels names (the left where both play); none with the impedance jig,
-        which wires IN R itself."""
-        if (settings.get("session") or {}).get("dut") == "jig":
-            return None
-        if not any(E.xcorr_chosen(m, settings) for m in ("thd", "noise")):
-            return None
-        return E.xcorr_split(settings)
 
     @_either
     def hookup_key_of(cls, settings: dict) -> str:
@@ -2939,16 +2925,15 @@ class Controller:
         before = f"|ext {p['ext'][0]:g} {p['ext'][1]:g}" if p["ext"] is not None else ""
         raised = f"|ceiling {p['ceiling']:g}" if p["ceiling"] is not None else ""
         padded = f"|pad {p['pad']:g}" if p["pad"] is not None else ""
-        split = f"|split {p['split']}" if p.get("split") else ""
         demo = "|demo" if p["demo"] else ""
-        return f"{p['out']}|{p['in']}|{p['channels']}|{p['dut']}|{p['device']}|{p['load']:g}{rated}{jig}{before}{raised}{padded}{split}{demo}"
+        return f"{p['out']}|{p['in']}|{p['channels']}|{p['dut']}|{p['device']}|{p['load']:g}{rated}{jig}{before}{raised}{padded}{demo}"
 
     _HOOKUP_PART_WORDS = {"out": "the outputs' wiring", "in": "the inputs' wiring", "channels": "the channels",
                           "dut": "what's connected", "device": "the device's name", "load": "the load",
                           "watts": "the load's rating",
                           "rs": "the jig's series resistor", "ext": "the gain before the inputs",
                           "ceiling": "the raised ceiling", "pad": "the attenuator after the outputs",
-                          "split": "the splitter to both inputs", "demo": "demo mode"}
+                          "demo": "demo mode"}
 
     @_either
     def _hookup_changed_words(cls, was: dict, now: dict) -> str:
@@ -2976,8 +2961,6 @@ class Controller:
                 return W.ohms(v) if v else "none"
             if k == "watts":
                 return f"{v:g} W" if v is not None else "not given"
-            if k == "split":
-                return {"L": "the left output", "R": "the right output"}.get(v, "none")
             if v is None:
                 return "none"
             if k == "ext":
@@ -3286,22 +3269,6 @@ class Controller:
         if dut == "none" and bal_out != bal_in:
             # a loopback between balanced and unbalanced: pin by pin, as its drawing's words say it (one description)
             checks[1:3] = HD.mixed_loop_lines(bal_out, w["channels"], E.pad_db(s), E.ext_db(s))
-        split = Controller._split_of(s)
-        if split:
-            # cross-correlation: one output to both inputs by a splitter, the other output connected to nothing
-            side, other = ("left", "right") if split == "L" else ("right", "left")
-            what = f"The device's {side} output" if dut != "none" else f"OUT {split}"
-            said = (f"{what} goes to both inputs through a splitter (a Y lead or a splitter box): its hot (+) side to IN L+ and "
-                         f"IN R+, its common (-) side to IN L- and IN R-" if bal_in else
-                         f"{what} goes to both IN L+ and IN R+ through a splitter (a Y lead): its hot side to both centre pins, "
-                         "its common side to both shells") + (
-                f"; the device's {other} output is connected to nothing. Cross-correlation (Averaging type) reads the "
-                f"{side} channel on both inputs." if dut != "none" else
-                f". Cross-correlation (Averaging type) reads OUT {split} on both inputs.")
-            if dut == "none" and bal_out != bal_in:
-                checks.insert(3, said)                 # (the mixed loopback's pin-by-pin lines stand: the splitter added)
-            else:
-                checks[2] = said
         if not bal_in:                                # the unused half of each input pair: its own box to tick, and drawn
             checks.insert(3, "A 50 ohm terminator is on IN L- and another on IN R-: unbalanced, those two inputs have nothing else on "
                              "them, and left open they pick up hum and noise that is read as the device's.")
@@ -3419,11 +3386,10 @@ class Controller:
             return None
         parts: Dict[str, Any] = dict(zip(("out", "in", "channels", "dut"), bits[:4]))
         rest = bits[4:]
-        tail: Dict[str, Any] = {"watts": None, "rs": None, "ext": None, "ceiling": None, "pad": None, "split": None,
-                                "demo": rest[-1] == "demo"}
+        tail: Dict[str, Any] = {"watts": None, "rs": None, "ext": None, "ceiling": None, "pad": None, "demo": rest[-1] == "demo"}
         if tail["demo"]:
             rest = rest[:-1]
-        for tag, part in (("split", "split"), ("pad", "pad"), ("ceiling", "ceiling"), ("ext", "ext"), ("rs", "rs"), ("rated", "watts")):
+        for tag, part in (("pad", "pad"), ("ceiling", "ceiling"), ("ext", "ext"), ("rs", "rs"), ("rated", "watts")):
             if len(rest) > 2 and rest[-1].startswith(tag + " "):   # written in the other order: taken off the end
                 tail[part] = rest.pop()[len(tag) + 1:]
         if len(rest) < 2:
@@ -3501,8 +3467,6 @@ class Controller:
                 return str(v)
             if k == "ceiling":
                 return f"{num(v):+g} dBV" if num(v) is not None else str(v)
-            if k == "split":
-                return {"L": "the left output", "R": "the right output"}.get(str(v), str(v))
             return f"{num(v):g} dB" if num(v) is not None else str(v)
 
         moved = [f"{cls._HOOKUP_PART_WORDS[k]}, from {say(k, a[k])} to {say(k, b[k])}" for k in a if a[k] != b[k]]
@@ -3617,14 +3581,8 @@ class Controller:
             elif self.settings["session"]["dut"] == "jig":
                 raise ApiError(409, "jig_connected", "The Project page says the impedance jig is connected: only Impedance "
                                                      "plays into it. Change Test configuration first.")
-        if E.xcorr_chosen(meas, self.settings) and not E.needs_tone(meas, self.settings) and (
-                self.hookup is None or self.hookup["key"] != self._hookup_key()):
-            # cross-correlation rests on the splitter hookup: confirmed even where nothing plays (Noise & hum, listening)
-            raise ApiError(409, "hookup_not_confirmed", "Cross-correlation reads one device channel split to both inputs: confirm "
-                                                        "the hookup with its splitter first (GET /api/v1/hookup, then POST /api/v1/hookup/confirm).")
 
     # -- runs and jobs ----------------------------------------------------------------------------------------------------
-
     def _shows(self, show: Optional[bool]) -> bool:
         """Whether the window is to go to what starts running: as asked with the call, else as the preference has it
         (followRuns, on unless turned off). A window open on the app then shows whatever a script measures."""
@@ -3728,7 +3686,10 @@ class Controller:
                             if why:
                                 raise E.MeasureError("The DAC has not been checked: " + why)
                         dac_done = self._dac_ctx(job, m, snap, qa, ctx)
+                    split = self._splitter_stop(job, qa, w["out"], m, snap)
                     raw = E.ACQUIRE[m](ctx)
+                    if split:
+                        raw.meta["xcorrSplit"] = split
                 except E.Cancelled:
                     break
                 except NotArmed:
@@ -6021,13 +5982,13 @@ class Controller:
             # Continue is the person's word that it is wired so (as for a load swap), and the wiring is set only then
             with self.lock:
                 was_s = copy.deepcopy(self.settings)
-                now_s = ST.validate_patch(was_s, rewire)
+                now_s = ST.validate_patch(was_s, {"path": rewire})
             # one stop, as ever: the step's own instruction first, then the wiring it changes. The drawing is the bench
             # as this Continue leaves it: the step's own settings on the new wiring (a Noise & hum step whose input is
             # shorted or terminated: that input, the outputs off it)
             step_s = self._step_page(job, st)[0]
             try:
-                step_s = ST.validate_patch(step_s, rewire)
+                step_s = ST.validate_patch(step_s, {"path": rewire})
             except ST.SettingsError:
                 step_s = now_s
             g = step_s.get("noise") or {}
@@ -6068,7 +6029,7 @@ class Controller:
                 held = self.hookup is not None and self.hookup["key"] == self._hookup_key()
                 try:
                     with self._set_by(job, i, st):
-                        self.patch_settings(rewire)
+                        self.patch_settings({"path": rewire})
                 except ApiError as e:
                     raise E.MeasureError(f"{where}: {e}") from None
                 out = ST.wiring(self.settings["path"])["out"]
@@ -6310,20 +6271,15 @@ class Controller:
         hookup it needs is another than the one the page needs now, or None: none set, the same hookup, or a path that
         doesn't fit (the step's own setup says why)."""
         own = (st.get("settings") or {}).get("path")
-        # a step that turns cross-correlation on or off sets the wiring it needs too: the splitter in or out
-        mg = (st.get("settings") or {}).get(st.get("meas")) if st.get("meas") in ("thd", "noise") else None
-        xc = {k: mg[k] for k in ("avg", "avgType") if isinstance(mg, dict) and k in mg}
-        if (not isinstance(own, dict) or not own) and not xc:
+        if not isinstance(own, dict) or not own:
             return None
         with self.lock:
             try:
-                pp = (RC.step_patch({"meas": st["meas"], "settings": {"path": own}}, self.settings, self._recipe_prior(job)).get("path")
-                      if isinstance(own, dict) and own else None)
-                patch = dict({"path": pp} if pp else {}, **({st["meas"]: xc} if xc else {}))
-                now = ST.validate_patch(self.settings, patch) if patch else None
+                pp = RC.step_patch({"meas": st["meas"], "settings": {"path": own}}, self.settings, self._recipe_prior(job)).get("path")
+                now = ST.validate_patch(self.settings, {"path": pp}) if pp else None
             except (RC.RecipeError, ST.SettingsError):
                 return None
-            return patch if now is not None and self.hookup_key_of(now) != self._hookup_key() else None
+            return pp if now is not None and self.hookup_key_of(now) != self._hookup_key() else None
 
     @_either
     def _rewire_words(cls, was: dict, now: dict) -> str:
@@ -8017,8 +7973,11 @@ class Controller:
                                     point=lambda p: self._point(job, p),
                                     ready=ready if job.note_due is not None else None)
                         dac_done = self._dac_ctx(job, m, snap, qa, ctx) if self._dac_run(m, snap) else None
+                        split = self._splitter_stop(job, qa, w["out"], m, snap)
                         try:
                             raw = E.ACQUIRE[m](ctx)
+                            if split:
+                                raw.meta["xcorrSplit"] = split
                         except Exception as e:
                             if m == "dac":
                                 # [design 12.6]: a fresh DAC check that could not be made stands against its key: the
@@ -8281,6 +8240,25 @@ class Controller:
         if t.tzinfo is not None:
             t = t.astimezone().replace(tzinfo=None)
         return f"{t.day} {t.strftime('%b %Y, %H:%M')}"
+
+    def _splitter_stop(self, job: Job, qa, out_wiring: str, m: str, snap: dict) -> Optional[dict]:
+        """Before a Noise & hum run with Cross-correlation reads (a single run, a Repeat's first pass, a Test sequence's
+        step): one stop at the bench in the ordinary form, the device's one output to both inputs by a splitter.
+        Continued, the run is stamped as made with the splitter, with when and by whom (the stamp comes from this alone,
+        never from the choice); cancelled, nothing is read. None where the run is not cross-correlated."""
+        if not E.xcorr_chosen(m, snap):
+            return None
+        if getattr(job, "xcorr_split", None):
+            return job.xcorr_split                     # (a Repeat's later passes: the bench as continued)
+        said = self._bench_prompt("Cross-correlation: both inputs on one output of the device", list(E.XCORR_STEPS),
+                                  meas=m, settings=snap, done="Done: splitter connected")
+        self._pause(job, qa, out_wiring, self._spoken(said), {"measurement": m, "step": "splitter", **said}, rearm=False)
+        if job.cancel.is_set():
+            raise E.Cancelled("cancelled")
+        job.xcorr_split = {"at": _now(), "by": str(getattr(job, "continued_by", None) or "the window")}
+        self._log("hookup", f"{ST.TITLES.get(m, m)}: both inputs on one output, by a splitter: continued by "
+                              f"{job.xcorr_split['by']}", job=job.id)
+        return job.xcorr_split
 
     def _pause(self, job: Job, qa, out_wiring: str, text: str, info: dict, rearm: bool = True) -> None:
         """Silence the outputs and wait for the person at the bench (POST /jobs/{id}/continue), or a cancel. `rearm`:
@@ -13933,8 +13911,8 @@ class Controller:
             said = [f"{rid} {', '.join(v)}" for rid, v in under.items() if v]
             differs += list(dict.fromkeys(w for v in under.values() for w in v))
             words += "; " + "; ".join(said) + ": a reading it bears on differs partly by that"
-        if m in ("thd", "noise"):
-            # one run cross-correlated and another not: their noise readings stand on different floors, said so
+        if m == "noise":
+            # runs with cross-correlated figures beside runs without: those rows are compared only where every run has them
             crossed = [rec["id"] for rec in recs if ((rec.get("results") or {}).get("xcorr") or {}).get("shown")]
             plain = [rec["id"] for rec in recs if rec["id"] not in crossed]
             if crossed and plain:

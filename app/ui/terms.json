@@ -5911,7 +5911,6 @@
    "was": [],
    "where": [],
    "of": [
-    "thd.avgType",
     "noise.avgType"
    ],
    "value": "Cross-correlation"
@@ -17951,11 +17950,10 @@
    "kind": "check",
    "status": "not yet decided",
    "built": true,
-   "hint": "Whether the signal agrees with the splitter hookup cross-correlation rests on.",
+   "hint": "Whether the signal agrees with the splitter cross-correlation rests on.",
    "basis": "plain wording: no industry name found for the check",
    "was": [],
    "where": [
-    "the presentation of thd, check xcorr",
     "the presentation of noise, check xcorr"
    ],
    "codes": [

@@ -1,8 +1,8 @@
 """Cross-correlation averaging (app.xcorr), held to seeded simulations: the real-part band sum is unbiased for what the
 two inputs share and its stated standard deviation is the spread it has, with and without a shared part and with
 overlapping blocks; a bound holds as often as K promises and a measurement covers the truth; the magnitude trace's
-residual is the exact c_N; the check by paired products agrees with one signal however the tone sits, and contradicts
-a tone on one input, two levels, or an input open where the device stands over the inputs' noise."""
+residual is the exact c_N; the check agrees with one signal split to both inputs, has nothing to go by under the inputs'
+noise, and contradicts an input open where the device stands over the inputs' noise or one input reversed."""
 import math
 
 import numpy as np
@@ -61,7 +61,7 @@ def test_the_real_part_sum_is_unbiased_and_its_sd_is_its_spread(nb, shared, hop)
     assert np.mean(sds) == pytest.approx(ps.std(), rel=0.15)
 
 
-def test_a_bound_holds_and_a_measurement_covers_the_truth_as_often_as_k_promises():
+def test_a_bound_holds_and_a_measurement_covers_the_truth_as_often_as_promised():
     rng = np.random.default_rng(7)
     held, covered, measured = 0, 0, 0
     trials = 400
@@ -77,33 +77,32 @@ def test_a_bound_holds_and_a_measurement_covers_the_truth_as_often_as_k_promises
         else:
             measured += 1
             covered += abs(r["p"] - truth_power(shared)) <= X.K_SIGMA * r["sd"]
-    assert measured >= trials // 2 - 5               # the device over the inputs' noise: measured
-    assert held >= 0.99 * (trials - measured)        # K = 3 promises one in 740 short; 1 % allowed
+    assert measured >= trials // 2 - 5               # the device over the inputs' noise: measured (at 5 sigma)
+    assert held >= 0.99 * (trials - measured)
     assert covered >= 0.99 * measured
 
 
-def tone_blocks(rng, f, nb=16, level=0.5, own=1e-4, r_level=None, r_phase=0.0, hop=4096, n=4096):
-    t = np.arange(hop * (nb - 1) + n) / FS
-    s = level * math.sqrt(2) * np.sin(2 * np.pi * f * t)
-    rl = level if r_level is None else r_level
-    sr = rl * math.sqrt(2) * np.sin(2 * np.pi * f * t + math.radians(r_phase))
-    a = s + rng.normal(0, own, len(t))
-    b = sr + rng.normal(0, own, len(t))
-    return np.array([a[i * hop:i * hop + n] for i in range(nb)]), np.array([b[i * hop:i * hop + n] for i in range(nb)])
-
-
-@pytest.mark.parametrize("f,hop", [(64 * FS / 4096, 4096), (1003.7, 4096), (1000.0, 512)], ids=["on a bin", "off a bin", "live hop"])
-def test_the_tone_check_agrees_with_one_signal_however_the_tone_sits(f, hop):
-    a, b = tone_blocks(np.random.default_rng(3), f, hop=hop)
-    assert X.check_tone(a, b, FS, f, True, True)["outcome"] == "agrees"
-
-
-def test_the_tone_check_contradicts_a_tone_on_one_input_two_levels_or_two_phases():
-    a, b = tone_blocks(np.random.default_rng(4), 1000.0, r_level=0.4)
-    assert X.check_tone(a, b, FS, 1000.0, True, True)["reason"] == "levels differ"
-    a, b = tone_blocks(np.random.default_rng(4), 1000.0, r_phase=20.0)
-    assert X.check_tone(a, b, FS, 1000.0, True, True)["reason"] == "phases differ"
-    assert X.check_tone(a, b, FS, 1000.0, True, False)["outcome"] == "contradicts"
+@pytest.mark.parametrize("nb,lo,hi,shared", [(4, 1000, 1000 + 25 * FS / N, 1.5e-3), (25, 1000, 1000 + 4 * FS / N, 3e-3)],
+                         ids=["25 bins x 4", "4 bins x 25"])
+def test_bounds_hold_at_the_edge_of_the_dof_floor(nb, lo, hi, shared):
+    """At bins x averages = MIN_DOF (100), the smallest sum a figure is made from, and at the shared level where the
+    figure goes short most often (a sweep of levels, scratch: 0.73 % and 0.60 %; at one bin x two averages, 10.9 %):
+    over 2000 seeded trials, a bound under the truth or a measurement more than K sigma off it no more often than 1 %."""
+    rng = np.random.default_rng(int(lo) + nb)
+    short, n = 0, 2000
+    for _ in range(n):
+        a, b = trial(rng, nb, shared, 1e-3)
+        x = X.Cross(a, b, FS, "hann", nb)
+        m = (x.f >= lo) & (x.f < hi)
+        r = x.band(m)
+        assert int(np.count_nonzero(m)) * nb == pytest.approx(X.MIN_DOF, rel=0.05)
+        fg = X.figure(r["p"], r["sd"])
+        truth = shared ** 2 * 2.0 / N * int(np.count_nonzero(m))
+        if fg["bound"]:
+            short += 10 ** (fg["value"] / 10) < truth
+        else:
+            short += abs(r["p"] - truth) > X.K_SIGMA * r["sd"]
+    assert short <= 0.01 * n, short
 
 
 def test_the_band_check_three_outcomes():
@@ -115,6 +114,8 @@ def test_the_band_check_three_outcomes():
     a, _ = trial(rng, 16, 1e-2, 1e-3)                # IN R open while the device stands over the inputs' noise
     _, b = trial(rng, 16, 0.0, 1e-3)
     assert X.check_band(X.Cross(a, b, FS, "hann"), 100, 20000)["reason"] == "levels differ"
+    a, b = trial(rng, 16, 1e-3, 1e-3)                # one input reversed: a shared part far under nought
+    assert X.check_band(X.Cross(a, [-y for y in b], FS, "hann"), 100, 20000)["reason"] == "reversed"
 
 
 def test_the_trace_sits_on_its_residual_where_nothing_is_shared():

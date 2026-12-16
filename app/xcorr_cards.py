@@ -1,83 +1,86 @@
-"""Cross-correlation's added cards and rows (app.present for Level & distortion, app.present_pages for Noise & hum):
-each cross-correlated figure beside the ordinary one it is read like, under the name of that one with
-"(cross-correlated)", under the mark of both inputs together (L×R); measured with its one-sigma beside it, or an
-upper bound; withheld with why; marked where it rests on the splitter hookup alone. The figures that compare the two
-inputs as two device channels say once why they are not made."""
+"""Cross-correlation's added cards on Noise & hum (app.present_pages): each figure beside the ordinary one it is the
+counterpart of, under that one's name with "(cross-correlated)" and the mark of both inputs together (L×R), referred
+exactly as that one is (the page's noise_level: its units and its DUT gain; the density input-referred where the
+ordinary one is); measured with the larger side of its one-sigma beside it, or an upper bound; withheld with why;
+marked where it rests on the splitter acknowledged at the run's start alone."""
 from __future__ import annotations
 
+import re
 from typing import Any, Dict, List
 
 from . import present as PR
 
 KEY = "L×R"                       # both inputs together: the figure's one cell
-# result key -> (figure id, the ordinary figure's id it stands beside, on a card, order offset)
-THD = (("thd", "xthd", True, 2.1), ("thdn", "xthdn", True, 3.1), ("snr", "xsnr", True, 4.1), ("noise", "xnoise", False, 21.5))
-NOISE = (("noise", "xnoise", True, 1.1), ("snr", "xsnr", True, 5.1), ("hiss", "xhiss", True, 6.1), ("density", "xdensity", True, 7.05))
-PAIRED = ("match", "xtalk")       # comparing the inputs as two device channels: both inputs carry one channel
-PAIRED_WHY = "not made: both inputs carry one channel"
+ADDED = (("noise", "xnoise", "noise", True, 1.1), ("snr", "xsnr", "snr", True, 5.1),
+         ("density", "xdensity", "density:1000", True, 7.05))
 BOUND_WHY = "under what these averages can resolve"
-REST_WHY = "rests on the splitter hookup: the signal could not show it"
+REST_WHY = "rests on the splitter acknowledged at the run's start: the signal could not show it"
+_NUM = re.compile(r"([−-]?)(\d+(?:\.(\d+))?)")
 
 
-def _cell(fg: Dict[str, Any], rests: bool) -> Dict[str, Any]:
-    unit = fg.get("unit") or ""
-    dp = 2 if unit == "nV/√Hz" else 1
-    v = fg.get("value")
-    if v is None:
-        return PR.cell(None, "—", why="no reading", standing="not measured")
-    kind = "density" if unit == "nV/√Hz" else "dbv" if unit == "dBV" else "db"
+def _bounded(text: str, sign: str, value=None) -> str:
+    """A figure's text as a bound: its number rounded outward at its own places, from the value where the text is the
+    value at those places, else one place further out (another unit's figure)."""
+    m = _NUM.search(str(text))
+    if not m:
+        return sign + str(text)
+    shown = float(m.group(2)) * (-1 if m.group(1) else 1)
+    dp = len(m.group(3) or "")
+    step, up = 10.0 ** -dp, sign == "<"
+    if value is not None and PR._ok(value) and abs(float(value) - shown) <= step / 2 + 1e-9:
+        b = PR._outward(float(value), dp, up)
+    else:
+        b = shown + (step if up else -step)
+    return sign + str(text)[:m.start()] + PR._m(b, dp) + str(text)[m.end():]
+
+
+def _mark(c: Dict[str, Any], fg: Dict[str, Any], rests: bool) -> Dict[str, Any]:
     if fg.get("bound"):
-        up = fg["bound"] == "<"
-        b = PR._outward(float(v), dp, up)
-        return PR.cell(b, fg["bound"] + PR._m(b, dp), unit, kind, bound=fg["bound"], standing="a bound",
-                       why=REST_WHY if rests else BOUND_WHY)
-    return PR.cell(float(v), PR._m(float(v), dp), unit, kind, standing="measured", alt=f"± {PR._m(float(fg['sigma']), 1)} dB",
-                   why=REST_WHY if rests else "")
+        c["text"] = _bounded(c.get("text") or "", fg["bound"], c.get("value"))
+        c.update(bound=fg["bound"], standing="a bound", why=REST_WHY if rests else BOUND_WHY, alt="")
+    else:
+        c.update(alt=f"± {PR._m(float(fg['sigma']), 1)} dB", why=REST_WHY if rests else c.get("why", ""))
+    return c
 
 
-def figures(m: str, res: Dict[str, Any], names: Dict[str, str]) -> List[Dict[str, Any]]:
-    """The added figures of a result, each named after its ordinary figure (names: the ordinary figure's id -> its name)."""
+def figures(res: Dict[str, Any], got: Dict[str, Any], names: Dict[str, str]) -> List[Dict[str, Any]]:
+    """The added figures of a Noise & hum result, each named after its ordinary figure."""
+    from . import present_pages as PP
     x = res.get("xcorr")
     if not isinstance(x, dict) or x.get("live"):
         return []
+    eg = float(got.get("extGain") or 0.0) if PR._ok(got.get("extGain")) else 0.0
+    units = str(got.get("units") or "dBV")
+    rests = bool(x.get("shown") and x.get("restsOnHookup"))
     n = x.get("averages")
     note = (f"Cross-correlated, {n} averages" if isinstance(n, int) else "Cross-correlated") + (
-        " · rests on the splitter hookup" if x.get("shown") and x.get("restsOnHookup") else "")
+        " · rests on the splitter acknowledged at the start" if rests else "")
     out = []
-    for key, fid, card, order in (THD if m == "thd" else NOISE):
-        base = {"xthd": "thd", "xthdn": "thdn", "xsnr": "snr", "xnoise": "noiseLevel" if m == "thd" else "noise",
-                "xhiss": "hiss", "xdensity": "density:1000"}[fid]
-        name = (names.get(base) or (x.get("figures") or {}).get(key, {}).get("name") or key) .replace(" (cross-correlated)", "") + " (cross-correlated)"
-        fg = (x.get("figures") or {}).get(key)
-        if not x.get("shown"):
-            cell = PR.cell(None, "—", why="withheld: " + str(x.get("withheld") or "the signal contradicts the splitter hookup"),
-                           standing="withheld")
-        elif not fg:
-            continue
+    for key, fid, base, card, order in ADDED:
+        fg = (x.get("figures") or {}).get(key) or {}
+        name = (f"Noise, {PP.weight_words(res)}, RMS" if key == "noise" else names.get(base) or key) + " (cross-correlated)"
+        why = (None if x.get("shown") else str(x.get("withheld") or "the signal contradicts the splitter")) or fg.get("withheld")
+        if why or fg.get("value") is None:
+            if not why and not fg:
+                continue
+            cell = PR.cell(None, "—", why="withheld: " + str(why or "no reading"), standing="withheld")
+        elif key == "noise":
+            cell = _mark(PP.noise_level(float(fg["value"]) - eg, units, res, got), fg, rests)
+        elif key == "snr":
+            cell = _mark(PR.cell(float(fg["value"]), PR._m(float(fg["value"]), 1), "dB", "db", standing="measured"), fg, rests)
         else:
-            cell = _cell(fg, bool(x.get("restsOnHookup")))
-        f = PR._figure(fid, name, {KEY: cell}, card, order, "tone" if m == "thd" else None)
+            v = fg.get("input") if PR._ok(fg.get("input")) else fg["value"]
+            cell = _mark(PR.cell(float(v), PR._m(float(v), 2), "nV/√Hz", "density", standing="measured"), fg, rests)
+        f = PR._figure(fid, name, {KEY: cell}, card, order, None)
         f["note"], f["_after"] = note, base
-        if fg and fg.get("note"):
-            f["note"] += "; " + fg["note"]
+        f["detail"] = [["Read from", "the cross-spectrum of IN L and IN R: the sum of its real part over the bins the ordinary "
+                                     "figure sums, with its standard deviation"]]
         out.append(f)
     return out
 
 
-def paired(figs: List[Dict[str, Any]], res: Dict[str, Any]) -> None:
-    """Gain matching and crosstalk, where both inputs carry one channel: a dash and why, in their one place."""
-    x = res.get("xcorr")
-    if not isinstance(x, dict) or x.get("live"):
-        return
-    for f in figs:
-        if f.get("id") in PAIRED:
-            f["per"] = {k: PR.cell(None, "—", why=PAIRED_WHY, standing="not measured") for k in (f.get("per") or {"LR": None})}
-            f["standing"], f["why"] = "not measured", PAIRED_WHY
-
-
 def place(figs: List[Dict[str, Any]], added: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """The ordinary figures in their order, each added one right after the figure it is read like (at the end where
-    that one is not shown)."""
+    """The ordinary figures in their order, each added one right after the figure it is the counterpart of."""
     out = list(figs)
     for f in added:
         base = f.pop("_after", None)

@@ -328,12 +328,12 @@
    "hover": "How many acquisitions are combined into one result, and how.",
    "title": "Averages",
    "paras": [
-    "Several acquisitions combined into one result, in one of four ways: power, synchronous, exponential or cross-correlation. Noise & hum has no synchronous averaging: with no generator there is nothing to lock to. On Square & triangle response the periods are averaged in time, as synchronous averaging does.",
+    "Several acquisitions combined into one result, in one of four ways: power, synchronous, exponential or (Noise & hum) cross-correlation. Noise & hum has no synchronous averaging: with no generator there is nothing to lock to. On Square & triangle response the periods are averaged in time, as synchronous averaging does.",
     "Power averaging, the usual: the spectra are averaged bin by bin. Random noise doesn’t shrink, it stops jumping about: N averages make the grass about √N times steadier, so small lines are easier to see and results hold still. THD+N and the noise floor stay where they are. It works on any signal.",
     "Synchronous averaging: the acquisitions are averaged in time, before the FFT. Whatever is locked to the generator (the tone and its harmonics) adds up; random noise partly cancels, falling by 10·log10(N) dB. 16 averages lower the floor 12 dB, and harmonics that were under the noise appear. It only works with the analyzer’s own generator and a tone on an FFT bin (Round to FFT bin On): each block is shifted into line with the first from where it started, so that in live mode, where the blocks overlap, the tone adds up instead of cancelling. Because the noise it removes is real, only the tone and its harmonics (level, THD, each harmonic and its phase, the spectrum shown) come from the time-averaged blocks: THD+N, SNR, the noise level and density, the spurs and what THD+N is made of are read from a power average of the same blocks, as they would be with Power.",
     "Either way a measurement takes N times as long: 16 averages of 128k take 44 s. In live mode the readings update as each acquisition arrives, the count shown as n/N; a range change starts the count again.",
     "Exponential: a running average in which each new block counts for 1/N and older ones fade, as an analogue meter’s needle does. In live mode the readings then follow a change smoothly instead of holding the last N blocks equally; it works on any signal, like power averaging.",
-    "Cross-correlation, on Level & distortion and Noise & hum: one device channel is fed to both inputs by a splitter, the hookup confirmed with it, and the run is an ordinary one of both inputs with a few figures added, read again from what the two inputs share (THD, THD+N, the noise and SNR; on Noise & hum also the noise less the hum and the density at 1 kHz), each with its own ± or as an upper bound “<”. Only the noise the two inputs do not share falls with the averages; what they share stays, the analyzer’s distortion, a common reference or supply, crosstalk between the inputs, the splitter’s and the cables’ own noise and hum both pick up among it. The spectrum adds the cross-spectrum’s magnitude as one more trace, with the residual of the inputs’ own noise as a dashed line it sits on where nothing is shared: no figure is read from that trace."
+    "Cross-correlation, on Noise & hum: one device output is fed to both inputs by a splitter, which each run stops to have acknowledged, and the run is an ordinary one of both inputs with three figures added from what the two inputs share (the noise, read RMS, SNR and the density at 1 kHz), each with the larger side of its one-sigma as “±” or as an upper bound “<” (SNR “>”). Only the noise the two inputs do not share falls with the averages; what they share stays, the analyzer’s distortion, a common reference or supply, crosstalk between the inputs, the splitter’s and the cables’ own noise and hum both pick up among it. The spectrum adds the cross-spectrum’s magnitude as one more trace, with the residual of the inputs’ own noise as a dashed line it sits on where nothing is shared: no figure is read from that trace."
    ]
   },
   "fund": {
@@ -4036,10 +4036,10 @@
    ]
   },
   "check_xcorr": {
-   "hover": "Whether the signal agrees with the splitter hookup cross-correlation rests on.",
+   "hover": "Whether the signal agrees with the splitter cross-correlation rests on.",
    "title": "One signal on both inputs",
    "paras": [
-    "Cross-correlation rests on the splitter hookup confirmed for the run: one device channel on both inputs. The signal is held against it: a tone on both inputs at one level and phase, or something shared standing clear, agrees; a tone or level on one input only contradicts it, and the cross-correlated figures are withheld; nothing shared standing clear of the inputs' own noise (a quiet device) can show nothing, and the figures are shown, resting on the hookup."
+    "Cross-correlation on Noise & hum rests on the splitter acknowledged at the run's start: one device output on both inputs. The signal is held against it over the band: a shared part standing clear and in phase agrees; levels apart, a reversed or out-of-phase shared part contradicts, and the cross-correlated figures are withheld; nothing shared standing clear enough (a quiet device) shows nothing, and the figures rest on the splitter acknowledged."
    ]
   },
   "check_note": {

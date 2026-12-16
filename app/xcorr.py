@@ -23,8 +23,10 @@ effective number N_eff of the window used:
     Var(P) = kappa_w sum_k g_k^2 (Paa_k Pbb_k + Re(C_k)^2) / (2 N_eff)        (Im C ~ 0 for one signal)
 
 taken with the measured Paa, Pbb and Re C (tests/test_xcorr.py holds the spread of P over seeded trials to it, with
-and without a shared part, overlapping blocks too). P stands K standard deviations clear: a measurement, with its
-one-sigma beside it; else an upper bound, max(P, 0) + K sigma, never a bare number.
+and without a shared part, overlapping blocks too). The variance is taken from the sample spectra, so it is itself
+uncertain where few bins and few blocks are summed: a figure is made only where bins x N_eff is at least MIN_DOF. P
+standing MEASURED_SIGMA standard deviations clear is a measurement, with the larger side of its one-sigma in dB beside
+it; else an upper bound, max(P, 0) + K_SIGMA sigma, never a bare number.
 
 The magnitude |C| is drawn as a trace only. With nothing shared it does not fall to nought: exactly
 E|C| = c_N sqrt(Pa Pb / N), c_N = (sqrt(pi)/2) Gamma(N + 1/2) / (Gamma(N) sqrt(N)) (pi/4 at N = 1, sqrt(pi)/2 as N grows),
@@ -39,19 +41,20 @@ import numpy as np
 
 from qa403 import measure as M
 
-NAME = "Cross-correlation"          # the Averaging type's choice (thd.avgType, noise.avgType)
-K_SIGMA = 3.0                       # a cross-correlated figure is measured where it stands this many standard deviations
-                                    # clear of nought; else an upper bound this many over it
-# the check of what both inputs carry ("One signal on both inputs"), against the confirmed splitter hookup
-SAME_LEVEL_DB = 0.5                 # a tone clear on both: IN R against IN L, beyond the estimate's own spread
-SAME_PHASE_DEG = 2.0                # ... and its phase (both inputs sampled together), beyond the same
+NAME = "Cross-correlation"          # the Averaging type's choice on Noise & hum (noise.avgType)
+K_SIGMA = 3.0                       # an upper bound lies this many standard deviations over the sum (or over nought)
+MEASURED_SIGMA = 5.0                # a cross-correlated figure is measured where it stands this many clear of nought
+MIN_DOF = 100.0                     # bins x effective averages a figure sums at least, or it is not made: under it the
+                                    # sample variance is too uncertain for the bound to hold as promised
+# the check of what both inputs carry ("One signal on both inputs"), against the splitter acknowledged at the run
+SAME_PHASE_DEG = 2.0                # the shared part's phase, IN R against IN L, beyond the estimate's own spread
 SAME_SPREAD = 5.0                   # the estimate's own standard deviations allowed besides (a right hookup never fails
                                     # by chance: one in about 1.7 million at 5 sigma)
-SAME_BAND_DB = 1.0                  # no tone: the inputs' power over the band (each reads its own noise and the shared)
-COMMON_Z = 5.0                      # no tone: something shared stands clear where the band's real-part sum stands this
-                                    # many of its standard deviations over nought
-TONE_BIN_DB = 20.0                  # a tone stands clear on an input where its lobe's top bin stands this far over the
-                                    # median bin of the noise beside it, in that input's own power average
+SAME_PHASE_MAX_DEG = 30.0           # the phase tolerance never wider: where it would be, the shared part is too little to
+                                    # compare, and the check has nothing to go by
+SAME_BAND_DB = 1.0                  # the inputs' power over the band (each reads its own noise and the shared)
+COMMON_Z = 5.0                      # something shared stands clear (or reversed) where the band's real-part sum stands
+                                    # this many of its standard deviations over (or under) nought
 
 
 def residual_factor(n: float) -> float:
@@ -142,77 +145,25 @@ class Cross:
 
 
 def figure(p: float, sd: float, scale=None) -> dict:
-    """A cross-correlated power P with its standard deviation as the figure shows it: measured (P >= K sd) with its
-    one-sigma in dB of the figure, or an upper bound max(P, 0) + K sd. `scale` maps a power (V^2) to the figure's own
-    number (dBV, dB against a reference); default 10 log10. {"value", "sigma" (dB), "bound" ("<" or None), "power",
-    "sd"}."""
+    """A cross-correlated power P with its standard deviation as the figure shows it: measured (P >= MEASURED_SIGMA
+    sd) with the larger side of its one-sigma in dB of the figure, or an upper bound max(P, 0) + K_SIGMA sd. `scale`
+    maps a power (V^2) to the figure's own number in dB (dBV, dB against a reference); default 10 log10. {"value",
+    "sigma" (dB), "bound" ("<" or None), "power", "sd"}."""
     to = scale or (lambda x: 10.0 * math.log10(x))
-    if p > 0 and p >= K_SIGMA * sd:
-        return {"value": round(to(p), 3), "sigma": round(10.0 * math.log10((p + sd) / p), 2), "bound": None,
+    if p > 0 and p >= MEASURED_SIGMA * sd:
+        return {"value": round(to(p), 3), "sigma": round(-10.0 * math.log10(1.0 - sd / p), 2), "bound": None,
                 "power": p, "sd": sd}
     top = max(p, 0.0) + K_SIGMA * sd
     return {"value": round(to(top), 3) if top > 0 else None, "sigma": None, "bound": "<", "power": p, "sd": sd}
 
 
-def _dft(blocks: np.ndarray, f: float, fs: float) -> np.ndarray:
-    """Each block's Hann-windowed DFT at f (any frequency, on a bin or not)."""
-    n = blocks.shape[1]
-    t = np.arange(n)
-    w = M.window("hann", n)
-    e = np.exp(-2j * np.pi * float(f) * t / float(fs)) * w
-    return (blocks - blocks.mean(axis=1, keepdims=True)) @ e
-
-
-def tone_clear(p: np.ndarray, f: np.ndarray, f0: float, window_name: str) -> bool:
-    """Whether a tone at f0 stands clear in one input's power average p (bins at f): its lobe's top bin TONE_BIN_DB
-    over the median of 32 bins either side past the lobe."""
-    df = float(f[1])
-    k0 = int(round(float(f0) / df))
-    lobe = M._LOBE.get(window_name, 2) + 1
-    if k0 <= lobe or k0 + lobe >= len(p):
-        return False
-    top = float(np.max(p[k0 - lobe:k0 + lobe + 1]))
-    ring = np.concatenate([p[max(1, k0 - lobe - 33):k0 - lobe - 1], p[k0 + lobe + 2:k0 + lobe + 34]])
-    med = float(np.median(ring)) if len(ring) else 0.0
-    return med > 0 and top > med * 10 ** (TONE_BIN_DB / 10)
-
-
-def check_tone(blocks_a, blocks_b, fs: float, f0: float, clear_a: bool, clear_b: bool) -> dict:
-    """With a tone at f0: the two inputs compared by paired products over the blocks, sum z_b conj(z_a), sum |z_a|^2,
-    sum |z_b|^2 (never each input's amplitudes summed over blocks: a tone off a bin, an outside one or the live hop
-    turns from block to block and would cancel). Clear on one input and not the other: contradicts. Clear on both:
-    agrees where IN R reads IN L's level and phase within SAME_LEVEL_DB and SAME_PHASE_DEG plus SAME_SPREAD of the
-    estimate's own standard deviation (from the coherence of the blocks at the tone: sd(phase) = sqrt((1 - g2) /
-    (2 N g2)) rad, the level's the same in nepers)."""
-    if clear_a != clear_b:
-        return {"outcome": "contradicts", "how": "tone", "reason": "tone on one input"}
-    za = _dft(np.asarray(blocks_a, dtype=float), f0, fs)
-    zb = _dft(np.asarray(blocks_b, dtype=float), f0, fs)
-    cab = complex(np.sum(zb * np.conj(za)))
-    pa, pb = float(np.sum(np.abs(za) ** 2)), float(np.sum(np.abs(zb) ** 2))
-    if pa <= 0 or pb <= 0 or abs(cab) <= 0:
-        return {"outcome": "contradicts", "how": "tone", "reason": "tone on one input"}
-    n = len(za)
-    g2 = min(1.0, abs(cab) ** 2 / (pa * pb))
-    sd = math.sqrt(max(1.0 - g2, 0.0) / (2.0 * n * max(g2, 1e-12)))
-    ldb = 10.0 * math.log10(pb / pa) + 0.0
-    ph = math.degrees(math.atan2(cab.imag, cab.real)) + 0.0
-    tol_db = SAME_LEVEL_DB + SAME_SPREAD * 8.686 * sd
-    tol_deg = SAME_PHASE_DEG + SAME_SPREAD * math.degrees(sd)
-    out = {"how": "tone", "levelDb": round(ldb, 3), "phaseDeg": round(ph, 2), "coherence": round(g2, 4),
-           "levelTolDb": round(tol_db, 3), "phaseTolDeg": round(tol_deg, 2)}
-    if abs(ldb) > tol_db:
-        return dict(out, outcome="contradicts", reason="levels differ")
-    if abs(ph) > tol_deg:
-        return dict(out, outcome="contradicts", reason="phases differ")
-    return dict(out, outcome="agrees", reason="")
-
-
 def check_band(x: Cross, lo: float, hi: float) -> dict:
-    """With no tone clear: over the band, the inputs' power within SAME_BAND_DB (one input open or shorted where the
-    device stands over the inputs' own noise reads far less: contradicts); where the shared part stands COMMON_Z of its
-    own standard deviations clear, its phase within SAME_PHASE_DEG plus SAME_SPREAD of its own spread (sd(Im) / P,
-    radians) agrees, else contradicts; nothing shared standing clear: nothing to go by (a device under the inputs' own
+    """Whether the signal agrees with one output split to both inputs, over the band: the inputs' power within
+    SAME_BAND_DB (one input open or shorted where the device stands over the inputs' own noise reads far less:
+    contradicts); a shared part standing COMMON_Z of its own standard deviations under nought (one input reversed):
+    contradicts; standing that far over it and in phase within SAME_PHASE_DEG plus SAME_SPREAD of its own spread
+    (sd / P, radians): agrees, out of phase: contradicts; where that tolerance would pass SAME_PHASE_MAX_DEG the shared
+    part is too little to compare, and nothing shared standing clear: nothing to go by (a device under the inputs' own
     noise, and two signals that share nothing, read alike)."""
     m = (x.f >= lo) & (x.f <= hi) & (x.f > 0)
     b = x.band(m)
@@ -224,11 +175,15 @@ def check_band(x: Cross, lo: float, hi: float) -> dict:
            "coherence": round(b["p"] / math.sqrt(b["pa"] * b["pb"]), 4)}
     if abs(ldb) > SAME_BAND_DB:
         return dict(out, outcome="contradicts", reason="levels differ")
+    if z <= -COMMON_Z:
+        return dict(out, outcome="contradicts", reason="reversed")
     if z < COMMON_Z:
         return dict(out, outcome="nothing to go by", reason="nothing shared stands clear")
     ph = math.degrees(math.atan2(b["im"], b["p"])) + 0.0
     tol = SAME_PHASE_DEG + SAME_SPREAD * math.degrees(b["sd"] / b["p"])
-    out.update(phaseDeg=round(ph, 2), phaseTolDeg=round(tol, 2))
-    if abs(ph) > tol:
+    out.update(phaseDeg=round(ph, 2), phaseTolDeg=round(min(tol, SAME_PHASE_MAX_DEG), 2))
+    if abs(ph) > min(tol, SAME_PHASE_MAX_DEG):
         return dict(out, outcome="contradicts", reason="phases differ")
+    if tol > SAME_PHASE_MAX_DEG:
+        return dict(out, outcome="nothing to go by", reason="too poor to compare")
     return dict(out, outcome="agrees", reason="")

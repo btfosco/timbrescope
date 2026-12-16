@@ -114,8 +114,6 @@
   QA.asksHookup = (meas, S) => {
     S = S || QA.settings();
     if (QA.dacRun(meas, S)) return true;
-    // (cross-correlation rests on the splitter hookup: confirmed for it even where nothing plays)
-    if ((meas === 'noise' || meas === 'thd') && S[meas].avgType === 'Cross-correlation' && S[meas].avg > 1) return true;
     return meas === 'noise' ? false : meas === 'thd' ? S.thd.wave === 'Sine' : true;
   };
   // The wait for the input to settle where it acts on a digital run (app.settings dac.settleS's rule: an audio device,

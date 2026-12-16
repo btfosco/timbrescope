@@ -1188,12 +1188,14 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
 
 AVERAGING_LABEL = "Blocks' overlap, and the averages in effect"
 XCORR_LABEL = "Cross-correlation"
-XCORR_ROWS = {"thd": ("thd", "thdn", "noise", "snr"), "noise": ("noise", "hiss", "snr", "density")}
+XCORR_ROWS = {"noise": ("noise", "snr", "density")}
 
 
 def xcorr_cell(fg: dict) -> str:
     """A cross-correlated figure as the readings, the CSV and the report write it: measured, with its one-sigma
     ("-121.4 dBV ± 0.3 dB"), or a bound ("< -118.2 dBV"; "> 112.0 dB" for a ratio over the noise)."""
+    if isinstance(fg, dict) and fg.get("withheld"):
+        return f"— (withheld: {fg['withheld']})"
     if not isinstance(fg, dict) or fg.get("value") is None:
         return "—"
     unit = fg.get("unit") or ""
@@ -1212,12 +1214,11 @@ def xcorr_text(x: dict) -> str:
     signal said of the splitter hookup; or why they are withheld; or, live, that they are read when the run is made."""
     if x.get("live"):
         return str(x.get("words") or "")
-    side = {"L": "left", "R": "right"}.get(x.get("channel"), "left")
     if not x.get("shown"):
-        return f"withheld: {x.get('withheld') or 'the signal contradicts the splitter hookup'}; the ordinary figures of each input stand"
-    rest = ("; the signal could not show the splitter: the figures rest on the splitter hookup confirmed for this run"
-            if x.get("restsOnHookup") else "; the signal agrees with the splitter hookup")
-    return f"the {side} channel on IN L and IN R, {x.get('averages')} averages{rest}"
+        return f"withheld: {x.get('withheld') or 'the signal contradicts the splitter'}; the ordinary figures of each input stand"
+    rest = ("; the signal could not show the splitter: the figures rest on the splitter acknowledged at the run's start"
+            if x.get("restsOnHookup") else "; the signal agrees with the splitter acknowledged at the run's start")
+    return f"both inputs on one output, by a splitter, {x.get('averages')} averages{rest}"
 LEAK_LABEL = "Limited by the window's leakage"
 
 

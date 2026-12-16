@@ -2995,7 +2995,6 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     sps, chans = {}, {}
     misfit = {}                                   # per channel: the leakage model missed the bins it was fitted to
     noise_sps = {}                                # per channel: the power average the noise readings were read from
-    xbins = {}                                    # per channel: the bins THD+N, the noise and THD were read over (xcorr_thd)
     mains_seen = {}                               # per channel: (the mains as read, the noise spectrum, its reading)
     notch_cq = {}                                 # per channel: the AES17-2020 notch's combined Q (None for the others)
     f0, strongest = None, 0.0
@@ -3227,7 +3226,6 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
             if ((chans[c].get("density") or {}).get("at") or {}).get(key) is not None:
                 b_ = np.flatnonzero(m)
                 reads["density:" + key] = (b_, floor_per_bin(spn, b_))
-        xbins[c] = (reads.get("thdn"), list(r.harmonic_reads), list(rh.harmonic_reads))
         flags = leak_limited(spn, f_lt, p_lt, reads, ph_lt)
         # each harmonic: the bins it was summed over (its lobe, or wider for a spread tone) and the clean floor read
         # beside it, a bin (not floorDbc over the lobe: that holds the leakage model's error, a share of the very leak
@@ -3506,7 +3504,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         checks.append({"level": "warn", "id": "thd.sync_off_bin", "outcome": "cannot tell", "reason": "off-bin", "affects": ["thdn"], "text": "Synchronous averaging needs the tone on an FFT bin (Round to FFT bin On): with it Off "
                                                 "the blocks' phases differ and the tone would partly cancel, so the spectra were power-averaged instead."})
     first = {c: (M.aligned_mean(raw.arrays[c].astype(float), starts) if sync else raw.arrays[c][newest].astype(float)) for c in "LR"}
-    res = {"meas": "thd", "fs": fs, "tone": {"hz": num(meta["f"], 4), "dbv": meta["dbv"], "channels": meta["channels"]} if tone else None,
+    return {"meas": "thd", "fs": fs, "tone": {"hz": num(meta["f"], 4), "dbv": meta["dbv"], "channels": meta["channels"]} if tone else None,
             "fundamentalHz": None if no_signal else num(f0, 4), "noSignal": no_signal, "band": [lo, hi], "weighting": g["weight"], "weightingUser": g.get("weightUser") == "On", "weightingUserName": user_curve_name(g, s), "window": g["win"],
             "harmonicGroup": [int(g.get("hFrom", 2)), int(g.get("hTo", 5))],
             "averages": int(raw.arrays["L"].shape[0]),
@@ -3545,228 +3543,6 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                                + (" · gain " + " / ".join(W.fixed(chans[c].get("gain"), 1, signed=True) for c in "LR" if c in shown) + " dB"
                                   if (s.get("session") or {}).get("dut") == "device" and any(chans[c].get("gain") is not None for c in "LR") else "")),
             "checks": checks}
-    if xcorr_chosen("thd", s) and raw.arrays["L"].shape[0] > 1:
-        xcorr_thd(res, raw, s, f0 if not no_signal else None, resampled, xbins, noise_sps, lo, hi)
-    return res
-
-
-# -- Cross-correlation averaging (app.xcorr): figures added beside an ordinary run of two inputs ----------------------------
-XCORR_CHANNELS = {"Left": "L", "Right": "R"}       # path.chan: the device channel split to both inputs (Both: the left)
-XCORR_WHY = {"tone on one input": "a tone stands clear on one input and not the other",
-             "levels differ": "the two inputs' levels differ", "phases differ": "the two inputs' phases differ",
-             "nothing on one input": "one input carries nothing", "no splitter": "this run was not made with the splitter hookup"}
-XCORR_REASONS = {"tone on one input": "levels-differ", "levels differ": "levels-differ", "phases differ": "phases-differ",
-                 "nothing on one input": "levels-differ", "nothing shared stands clear": "nothing-shared", "no splitter": "no-splitter"}
-XCORR_LIVE_WORDS = "Cross-correlation is read when the run is made: live mode shows the ordinary average of each input."
-
-
-def xcorr_chosen(meas: str, s: dict) -> bool:
-    """Whether a run of `meas` is made with Cross-correlation: Level & distortion or Noise & hum, the choice taken, more
-    than one average, and the analyzer's own inputs reading (not a converter project's digital source)."""
-    g = (s or {}).get(meas) or {}
-    return (meas in ("thd", "noise") and g.get("avgType") == XC.NAME and int(g.get("avg") or 1) > 1
-            and not ST.dac_digital(s))
-
-
-def xcorr_split(s: dict) -> str:
-    """The device channel the splitter takes to both inputs: Generator channels' one, the left where both play."""
-    return XCORR_CHANNELS.get(((s or {}).get("path") or {}).get("chan"), "L")
-
-
-def xcorr_cross(raw: Raw, window: str, eff: float, f_resample: Optional[float] = None) -> XC.Cross:
-    """The cross-average of a run's blocks, IN L against IN R, through `window`; f_resample: each block first put on a
-    bin at that frequency, as the readers of a tone between bins put it (resampled_reading)."""
-    a, b = raw.arrays["L"].astype(float), raw.arrays["R"].astype(float)
-    fs = float(raw.fs)
-    if f_resample:
-        ya, yb = [], []
-        for x, y in zip(a, b):
-            ra, fs_r, _ = _resampled_block(x, raw.fs, float(f_resample))
-            rb, _, _ = _resampled_block(y, raw.fs, float(f_resample))
-            ya.append(ra)
-            yb.append(rb)
-        n = min(len(y) for y in ya + yb)
-        a, b, fs = [y[:n] - y[:n].mean() for y in ya], [y[:n] - y[:n].mean() for y in yb], float(fs_r)
-    return XC.Cross(list(a), list(b), fs, window, eff)
-
-
-def _xcorr_check_entry(member: dict, figures: Sequence[str]) -> dict:
-    """The check "One signal on both inputs" as the result's checks list holds it (id xcorr.same): the signal agrees
-    with the splitter hookup, contradicts it (the cross-correlated figures withheld), or has nothing to go by (shown,
-    resting on the hookup); or the run had no splitter in its hookup."""
-    ck = member.get("check") or {}
-    oc, why = ck.get("outcome"), ck.get("reason") or ""
-    if ck.get("how") == "tone" and ck.get("levelDb") is not None:
-        fig = f" (IN R against IN L at the tone: {W.fixed(ck['levelDb'], 2, signed=True)} dB, {W.fixed(ck['phaseDeg'], 1, signed=True)}°)"
-    elif ck.get("how") == "band" and ck.get("levelDb") is not None:
-        fig = f" (IN R against IN L over the band: {W.fixed(ck['levelDb'], 2, signed=True)} dB)"
-    else:
-        fig = ""
-    if oc == "agrees":
-        return {"level": "ok", "id": "xcorr.same", "outcome": "noted", "reason": "agrees", "affects": [],
-                "text": f"The signal agrees with the splitter hookup: both inputs carry one signal{fig}."}
-    if oc == "nothing to go by":
-        return {"level": "warn", "id": "xcorr.same", "outcome": "cannot tell", "reason": "nothing-shared", "affects": list(figures),
-                "text": f"Nothing the two inputs share stands clear of their own noise{fig}, so the signal can't show the "
-                        "splitter: the cross-correlated figures rest on the splitter hookup confirmed for this run."}
-    return {"level": "bad", "id": "xcorr.same", "outcome": "failed", "reason": XCORR_REASONS.get(why, "levels-differ"),
-            "affects": list(figures),
-            "text": f"The signal contradicts the splitter hookup: {XCORR_WHY.get(why, why)}{fig}. The cross-correlated "
-                    "figures are withheld; the ordinary figures of each input stand."}
-
-
-def _xcorr_member(raw: Raw, s: dict, x: Optional[XC.Cross], check: dict) -> dict:
-    blocks = int(raw.arrays["L"].shape[0])
-    shown = check.get("outcome") in ("agrees", "nothing to go by")
-    return {"channel": raw.meta.get("xcorrSplit") or xcorr_split(s), "inputs": ["IN L", "IN R"], "averages": blocks,
-            "effectiveAverages": num(x.effective, 3) if x else None, "window": x.window if x else None,
-            "kSigma": XC.K_SIGMA, "shown": bool(shown), "restsOnHookup": check.get("outcome") == "nothing to go by",
-            "check": {k: check.get(k) for k in ("outcome", "how", "levelDb", "phaseDeg", "coherence", "commonZ", "reason",
-                                                 "levelTolDb", "phaseTolDeg") if k in check},
-            "withheld": None if shown else XCORR_WHY.get(check.get("reason"), check.get("reason")), "figures": {}}
-
-
-def _xcorr_fig(name: str, unit: str, fg: dict, greater: bool = False, ref: Optional[float] = None) -> dict:
-    """A figure of the member: {name, unit, value, sigma, bound} (">" where a bound of the noise is a ratio over it)."""
-    out = {"name": name, "unit": unit, "value": fg["value"], "sigma": fg["sigma"], "bound": fg["bound"],
-           "power": fg["power"], "sd": fg["sd"]}
-    if greater and fg["bound"] == "<":
-        out["bound"] = ">"
-    return out
-
-
-def _xcorr_trace(res: dict, x: XC.Cross) -> None:
-    """The cross-spectrum's magnitude and the residual unshared noise alone would leave, as the spectrum's columns
-    (Xmx, Xmn, Xav; Xres): one more trace and its dashed line."""
-    sp = (res.get("graph") or {}).get("spectrum")
-    if not isinstance(sp, dict) or "fmin" not in sp:
-        return
-    fmax = float(sp.get("fmax") or x.fs / 2)
-    sp["Xmx"], sp["Xmn"], sp["Xav"] = columns(x.f, x.magnitude_db(), fmax, int(sp.get("cols") or COLS),
-                                              float(sp.get("fmin") or FMIN), bool(sp.get("lin")))
-    sp["Xres"] = columns(x.f, x.residual_db(), fmax, int(sp.get("cols") or COLS), float(sp.get("fmin") or FMIN),
-                         bool(sp.get("lin")))[2]
-
-
-def xcorr_thd(res: dict, raw: Raw, s: dict, f0: Optional[float], resampled: bool, xbins: dict, noise_sps: dict,
-              lo: float, hi: float) -> None:
-    """Level & distortion's cross-correlated figures, added to its ordinary result `res` in place: THD+N, the noise and
-    SNR, and THD, each the real-part sum over the very bins (and gains) the ordinary figure of IN L was read over, through
-    the window and the resampling that reader used, with its standard deviation (app.xcorr). Live: a note alone."""
-    figs = ("thdn", "snr", "thd", "noiseLevel", "xthdn", "xsnr", "xthd", "xnoise")
-    if raw.meta.get("live"):
-        res["xcorr"] = {"live": True, "words": XCORR_LIVE_WORDS}
-        res["checks"].append({"level": "ok", "id": "xcorr.live", "outcome": "noted", "reason": "live", "affects": [], "text": XCORR_LIVE_WORDS})
-        return
-    if not raw.meta.get("xcorrSplit"):
-        ck = {"outcome": "withheld", "reason": "no splitter"}
-        res["xcorr"] = _xcorr_member(raw, s, None, ck)
-        res["checks"].insert(0, {"level": "warn", "id": "xcorr.same", "outcome": "cannot tell", "reason": "no-splitter", "affects": list(figs),
-                                 "text": "This run was not made with the splitter hookup Cross-correlation needs: the cross-correlated "
-                                         "figures are withheld; the ordinary figures of each input stand."})
-        return
-    spn = noise_sps.get("L")
-    eff = float(getattr(spn, "effective", None) or raw.arrays["L"].shape[0])
-    x = xcorr_cross(raw, spn.window, eff, f0 if resampled else None)
-    ch = res["channels"]
-    # (each input's own power average through the same window: the ordinary result blanks an input the generator
-    # does not play into, which with a splitter carries the tone all the same)
-    clear = {"L": bool(f0) and XC.tone_clear(x.paa, x.f, f0, x.window), "R": bool(f0) and XC.tone_clear(x.pbb, x.f, f0, x.window)}
-    if f0 and (clear["L"] or clear["R"]):
-        ck = XC.check_tone(raw.arrays["L"], raw.arrays["R"], raw.fs, f0, clear["L"], clear["R"])
-    else:
-        ck = XC.check_band(x, lo, hi)
-    m = _xcorr_member(raw, s, x, ck)
-    res["xcorr"] = m
-    res["checks"].insert(0, _xcorr_check_entry(m, figs))
-    _xcorr_trace(res, x)
-    thdn_read, harm_thd, harm_all = xbins.get("L") or (None, [], [])
-    L = ch["L"]
-    if not m["shown"] or thdn_read is None or len(x.f) != len(spn.f):
-        return
-    b, _, gb = thdn_read
-    b, gb = np.asarray(b), np.asarray(gb, dtype=float)
-    # the reference THD+N is read against (the fundamental, or the whole signal): the ordinary figure's own
-    ref = (10 ** ((L["thdnLevel"] - L["thdn"]) / 10) if isinstance(L.get("thdnLevel"), (int, float)) and isinstance(L.get("thdn"), (int, float))
-           else 10 ** (L["fundamental"] / 10) if isinstance(L.get("fundamental"), (int, float)) else None)
-    if ref is None:
-        return
-    db_ref = lambda p: 10 * math.log10(p / ref)                                     # noqa: E731
-    r = x.band(b, gb)
-    m["figures"]["thdn"] = _xcorr_fig("THD+N (cross-correlated)", "dB", XC.figure(r["p"], r["sd"], db_ref))
-    keep = np.ones(len(b), dtype=bool)
-    for _h, kh, hw, _fl in harm_all:
-        keep &= ~((b >= kh - hw) & (b <= kh + hw))
-    r = x.band(b[keep], gb[keep])
-    nf = XC.figure(r["p"], r["sd"])
-    m["figures"]["noise"] = _xcorr_fig("Noise, at the analyzer's inputs (cross-correlated)", "dBV", nf)
-    if isinstance(L.get("fundamental"), (int, float)) and nf["value"] is not None:
-        sn = dict(nf, value=round(float(L["fundamental"]) - nf["value"], 3))
-        m["figures"]["snr"] = _xcorr_fig("SNR (cross-correlated)", "dB", sn, greater=True)
-    lobes = np.unique(np.concatenate([np.arange(max(kh - hw, 1), min(kh + hw + 1, len(x.f))) for _h, kh, hw, _fl in harm_thd]
-                                     or [np.zeros(0, dtype=int)])).astype(int)
-    if len(lobes):
-        r = x.band(lobes)
-        m["figures"]["thd"] = _xcorr_fig("THD (cross-correlated)", "dB", XC.figure(r["p"], r["sd"], db_ref))
-    t = m["figures"].get("thdn")
-    if t and t["value"] is not None and not res.get("overloaded") and not res.get("noSignal"):
-        res["summary"] = W.minus(res["summary"] + f" · THD+N cross-correlated {'<' if t['bound'] else ''}{t['value']:.1f} dB")
-
-
-def xcorr_noise(res: dict, raw: Raw, s: dict, win: str, lo: float, hi: float, wt: str, sps: dict, leak_in: dict) -> None:
-    """Noise & hum's cross-correlated figures, added to its ordinary result in place: the noise over the band and
-    weighting the page reads (RMS: a quasi-peak or average meter is not cross-correlated), the noise less the hum over the
-    hiss's bins, SNR against the reference, and the density at 1 kHz as the mean over the density's own bins."""
-    figs = ("noise", "hiss", "snr", "density:1000", "xnoise", "xhiss", "xsnr", "xdensity")
-    g = s["noise"]
-    if raw.meta.get("live"):
-        res["xcorr"] = {"live": True, "words": XCORR_LIVE_WORDS}
-        res["checks"].append({"level": "ok", "id": "xcorr.live", "outcome": "noted", "reason": "live", "affects": [], "text": XCORR_LIVE_WORDS})
-        return
-    if not raw.meta.get("xcorrSplit"):
-        res["xcorr"] = _xcorr_member(raw, s, None, {"outcome": "withheld", "reason": "no splitter"})
-        res["checks"].insert(0, {"level": "warn", "id": "xcorr.same", "outcome": "cannot tell", "reason": "no-splitter", "affects": list(figs),
-                                 "text": "This run was not made with the splitter hookup Cross-correlation needs: the cross-correlated "
-                                         "figures are withheld; the ordinary figures of each input stand."})
-        return
-    sp = sps["L"]
-    eff = float(getattr(sp, "effective", None) or raw.arrays["L"].shape[0])
-    x = xcorr_cross(raw, win, eff)
-    ck = XC.check_band(x, lo, hi)
-    m = _xcorr_member(raw, s, x, ck)
-    res["xcorr"] = m
-    res["checks"].insert(0, _xcorr_check_entry(m, figs))
-    _xcorr_trace(res, x)
-    if not m["shown"] or len(x.f) != len(sp.f):
-        return
-    f = x.f
-    band = (f >= lo) & (f <= hi)
-    r = x.band(band, M.weighting_gain(wt, f[band]))
-    nf = XC.figure(r["p"], r["sd"])
-    m["figures"]["noise"] = _xcorr_fig("Noise, RMS (cross-correlated)", "dBV", nf)
-    if g.get("detector", "RMS") != "RMS":
-        m["figures"]["noise"]["note"] = "RMS: the quasi-peak and average meters read one input's waveform, not cross-correlated"
-    if nf["value"] is not None:
-        m["figures"]["snr"] = _xcorr_fig("SNR (cross-correlated)", "dB", dict(nf, value=round(float(g.get("snrRef") or 0.0) - nf["value"], 3)),
-                                         greater=True)
-    hm, d_bins = leak_in.get("L", (None, {}))
-    if res["channels"]["L"].get("hiss") is not None and hm is not None:
-        hb = band & ~hm & (f > 0)
-        r = x.band(hb, M.weighting_gain(wt, f[hb]))
-        m["figures"]["hiss"] = _xcorr_fig("Noise less the hum (cross-correlated)", "dBV", XC.figure(r["p"], r["sd"]))
-    dm = (d_bins or {}).get("1000")
-    if dm is not None and int(np.count_nonzero(dm)) >= DENSITY_CLEAN_BINS:
-        k = int(np.count_nonzero(dm))
-        r = x.band(dm)
-        binhz = float(f[1])
-        dens = lambda p: 20 * math.log10(math.sqrt(p / k / binhz) * 1e9)                 # noqa: E731  dB re 1 nV/sqrt(Hz)
-        fg = XC.figure(r["p"], r["sd"], dens)
-        if fg["value"] is not None:
-            fg["value"] = round(10 ** (fg["value"] / 20), 3)                                # nV/sqrt(Hz)
-        m["figures"]["density"] = _xcorr_fig("Noise spectral density at 1 kHz (cross-correlated)", "nV/√Hz", fg)
-    t = m["figures"].get("noise")
-    if t and t["value"] is not None:
-        res["summary"] = W.minus(res["summary"] + f" · cross-correlated {'<' if t['bound'] else ''}{t['value']:.1f} dBV")
 
 
 # -- Noise & hum -----------------------------------------------------------------------------------------------------------
@@ -4614,10 +4390,16 @@ def _tone_power(x: np.ndarray, f: float, fs: int) -> Tuple[float, float]:
     return max(raw - noise, 0.0), noise
 
 
+def band_bins(f: np.ndarray, lo: float, hi: float, wt: str) -> Tuple[np.ndarray, np.ndarray]:
+    """The bins a band reading sums and their gains through the weighting: (the band's mask, the gain of each bin in
+    it). The one definition, for the power average's reading (_band_rms) and the cross-correlated one (xcorr_noise)."""
+    band = (f >= lo) & (f <= hi)
+    return band, M.weighting_gain(wt, f)[band]
+
+
 def _band_rms(sp: M.Spectrum, lo: float, hi: float, wt: str) -> float:
-    g = M.weighting_gain(wt, sp.f)
-    band = (sp.f >= lo) & (sp.f <= hi)
-    return M.db_power(float((sp.pwr * g)[band].sum()))
+    band, g = band_bins(sp.f, lo, hi, wt)
+    return M.db_power(float((sp.pwr[band] * g).sum()))
 
 
 DENSITY_AT = (100.0, 1000.0, 10000.0)
@@ -4848,15 +4630,26 @@ def noise_density(sp: M.Spectrum, ext_gain_db: float = 0.0, mains: Optional[floa
             out["atHw"][key] = None
             out["inputHw"][key] = None
             continue
-        d = math.sqrt(float(np.median(sp.pwr[m])) / M._median_factor(sp.averages) / sp.bin_hz) * 1e9   # median -> mean
+        d = density_nv(float(np.median(sp.pwr[m])) / M._median_factor(sp.averages), sp.bin_hz)        # median -> mean
         # the estimate's 95 % half-width, nV/sqrt(Hz): the median of k bins scatters by noise_rel_sd in power, half
         # that in amplitude (a handful of bins at one average reads anywhere from 0.7 to 2 times the truth)
         hw = 1.96 * M.noise_rel_sd(sp.window, k, sp.averages) / 2 * d
         out["at"][key] = num(d, 3)
         out["atHw"][key] = num(hw, 2)
-        out["input"][key] = num(d / 10 ** (ext_gain_db / 20), 3) if ext_gain_db and f == 1000 else None
+        out["input"][key] = num(density_input(d, ext_gain_db, f), 3)
         out["inputHw"][key] = num(hw / 10 ** (ext_gain_db / 20), 2) if ext_gain_db and f == 1000 else None
     return out
+
+
+def density_nv(power_per_bin: float, bin_hz: float) -> float:
+    """A noise density, nV/sqrt(Hz), from a bin's mean power (V^2): the one scaling, for the power average's density
+    (noise_density) and the cross-correlated one (xcorr_noise)."""
+    return math.sqrt(max(power_per_bin, 0.0) / bin_hz) * 1e9
+
+
+def density_input(d: Optional[float], ext_gain_db: float, f: float) -> Optional[float]:
+    """The density referred to the device's input, at 1 kHz only, where an external gain is typed (else None)."""
+    return d / 10 ** (ext_gain_db / 20) if d is not None and ext_gain_db and f == 1000 else None
 
 
 # ---- The leakage message [design F4/F5 4]: a flag on a reading, never a change to it -----------------------------------
@@ -5306,6 +5099,147 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
     if xcorr_chosen("noise", s) and raw.arrays["L"].shape[0] > 1:
         xcorr_noise(res, raw, s, win, lo, hi, wt, sps, leak_in)
     return res
+
+
+# -- Cross-correlation averaging (app.xcorr), Noise & hum: figures added beside an ordinary run of both inputs ----------
+XCORR_WHY = {"levels differ": "the two inputs' levels differ", "phases differ": "the two inputs' shared part is not in phase",
+             "reversed": "the two inputs' shared part is reversed (one input upside down)",
+             "nothing on one input": "one input carries nothing",
+             "no splitter": "this run was not made with the splitter acknowledged at its start",
+             "overloaded": "an input overloaded", "too few": "too few bins and averages for a figure that holds",
+             "not made": "the ordinary figure was not made"}
+XCORR_REASONS = {"levels differ": "levels-differ", "phases differ": "phases-differ", "reversed": "phases-differ",
+                 "nothing on one input": "levels-differ", "nothing shared stands clear": "nothing-shared",
+                 "too poor to compare": "nothing-shared", "no splitter": "no-splitter"}
+XCORR_LIVE_WORDS = "Cross-correlation is read when the run is made: live mode shows the ordinary average of each input."
+XCORR_STEPS = ("Connect one output of the device to IN L and to IN R, with a splitter.", "Leave nothing else on the inputs.")
+
+
+def xcorr_chosen(meas: str, s: dict) -> bool:
+    """Whether a run of `meas` is made with Cross-correlation: Noise & hum, the choice taken, more than one average, the
+    analyzer's own inputs reading (not a converter project's digital source)."""
+    g = (s or {}).get(meas) or {}
+    return meas == "noise" and g.get("avgType") == XC.NAME and int(g.get("avg") or 1) > 1 and not ST.dac_digital(s)
+
+
+def _xcorr_check_entry(member: dict) -> dict:
+    """The check "One signal on both inputs" as the result's checks list holds it (id xcorr.same)."""
+    ck = member.get("check") or {}
+    oc, why = ck.get("outcome"), ck.get("reason") or ""
+    fig = (f" (IN R against IN L over the band: {W.fixed(ck['levelDb'], 2, signed=True)} dB)"
+           if ck.get("levelDb") is not None else "")
+    figs = ["noise", "snr", "density:1000", "xnoise", "xsnr", "xdensity"]
+    if oc == "agrees":
+        return {"level": "ok", "id": "xcorr.same", "outcome": "noted", "reason": "agrees", "affects": [],
+                "text": f"The signal agrees with the splitter acknowledged at the run's start: both inputs carry one signal{fig}."}
+    if oc == "nothing to go by":
+        more = (" (it stands clear, but too little to compare its phase)" if why == "too poor to compare" else "")
+        return {"level": "warn", "id": "xcorr.same", "outcome": "cannot tell", "reason": "nothing-shared", "affects": figs,
+                "text": f"Nothing the two inputs share stands clear enough of their own noise{more}{fig}, so the signal can't "
+                        "show the splitter: the cross-correlated figures rest on the splitter acknowledged at the run's start."}
+    if oc == "withheld":
+        return {"level": "warn", "id": "xcorr.same", "outcome": "cannot tell", "reason": "no-splitter", "affects": figs,
+                "text": "This run was not made with the splitter acknowledged at its start: the cross-correlated figures are "
+                        "withheld; the ordinary figures of each input stand."}
+    return {"level": "bad", "id": "xcorr.same", "outcome": "failed", "reason": XCORR_REASONS.get(why, "levels-differ"),
+            "affects": figs, "text": f"The signal contradicts the splitter: {XCORR_WHY.get(why, why)}{fig}. The cross-correlated "
+                                     "figures are withheld; the ordinary figures of each input stand."}
+
+
+def _xcorr_fig(name: str, unit: str, fg: dict, greater: bool = False) -> dict:
+    out = {"name": name, "unit": unit, "value": fg["value"], "sigma": fg["sigma"], "bound": fg["bound"],
+           "power": fg["power"], "sd": fg["sd"], "dof": fg.get("dof"), "withheld": fg.get("withheld")}
+    if greater and fg["bound"] == "<":
+        out["bound"] = ">"
+    return out
+
+
+def _xcorr_trace(res: dict, x: XC.Cross) -> None:
+    """The cross-spectrum's magnitude and the residual unshared noise alone would leave, as the spectrum's columns
+    (Xmx, Xmn, Xav; Xres): one more trace and its dashed line."""
+    sp = (res.get("graph") or {}).get("spectrum")
+    if not isinstance(sp, dict) or "fmin" not in sp:
+        return
+    fmax = float(sp.get("fmax") or x.fs / 2)
+    sp["Xmx"], sp["Xmn"], sp["Xav"] = columns(x.f, x.magnitude_db(), fmax, int(sp.get("cols") or COLS),
+                                              float(sp.get("fmin") or FMIN), bool(sp.get("lin")))
+    sp["Xres"] = columns(x.f, x.residual_db(), fmax, int(sp.get("cols") or COLS), float(sp.get("fmin") or FMIN),
+                         bool(sp.get("lin")))[2]
+
+
+def xcorr_noise(res: dict, raw: Raw, s: dict, win: str, lo: float, hi: float, wt: str, sps: dict, leak_in: dict) -> None:
+    """Noise & hum's cross-correlated figures, added to its ordinary result in place: the noise over the band and
+    through the weighting the page's RMS reading sums (band_bins), SNR against the page's reference from it, and the
+    density at 1 kHz over the density's own bins with its scaling and referral (density_nv, density_input); each the
+    real-part sum of the cross-spectrum with its standard deviation (app.xcorr). Made only from a run stamped as made
+    with the splitter (the prompt at its start: meta xcorrSplit); withheld where an input overloaded, where the
+    ordinary figure was not made, or where too few bins and averages are summed for a figure that holds. Live: a note."""
+    g = s["noise"]
+    if raw.meta.get("live"):
+        res["xcorr"] = {"live": True, "words": XCORR_LIVE_WORDS}
+        res["checks"].append({"level": "ok", "id": "xcorr.live", "outcome": "noted", "reason": "live", "affects": [], "text": XCORR_LIVE_WORDS})
+        return
+    stamp = raw.meta.get("xcorrSplit")
+    blocks = int(raw.arrays["L"].shape[0])
+    member = {"inputs": ["IN L", "IN R"], "averages": blocks, "kSigma": XC.K_SIGMA, "measuredAt": XC.MEASURED_SIGMA,
+              "minDof": XC.MIN_DOF, "splitter": stamp if isinstance(stamp, dict) else None, "figures": {}}
+    res["xcorr"] = member
+    if not stamp:
+        member.update(shown=False, restsOnHookup=False, withheld=XCORR_WHY["no splitter"], check={"outcome": "withheld", "reason": "no splitter"})
+        res["checks"].insert(0, _xcorr_check_entry(member))
+        return
+    sp = sps["L"]
+    eff = float(getattr(sp, "effective", None) or blocks)
+    x = XC.Cross(list(raw.arrays["L"].astype(float)), list(raw.arrays["R"].astype(float)), float(raw.fs), win, eff)
+    ck = XC.check_band(x, lo, hi)
+    shown = ck["outcome"] in ("agrees", "nothing to go by")
+    member.update(effectiveAverages=num(eff, 3), window=win, shown=shown, restsOnHookup=ck["outcome"] == "nothing to go by",
+                  withheld=None if shown else XCORR_WHY.get(ck.get("reason"), ck.get("reason")),
+                  check={k: ck.get(k) for k in ("outcome", "how", "levelDb", "phaseDeg", "coherence", "commonZ", "reason", "phaseTolDeg") if k in ck})
+    res["checks"].insert(0, _xcorr_check_entry(member))
+    _xcorr_trace(res, x)
+    if not shown or len(x.f) != len(sp.f):
+        return
+    over = bool(res.get("overloaded") or res.get("overloadedBlocks"))
+    L = res["channels"]["L"]
+
+    def made(key: str, bins, gain, scale, unit: str, name: str, ordinary, greater: bool = False) -> dict:
+        r = x.band(bins, gain)
+        dof = r["bins"] * eff
+        if over:
+            fg = {"value": None, "sigma": None, "bound": None, "power": r["p"], "sd": r["sd"], "withheld": XCORR_WHY["overloaded"]}
+        elif ordinary is None:
+            fg = {"value": None, "sigma": None, "bound": None, "power": r["p"], "sd": r["sd"], "withheld": XCORR_WHY["not made"]}
+        elif dof < XC.MIN_DOF:
+            fg = {"value": None, "sigma": None, "bound": None, "power": r["p"], "sd": r["sd"], "withheld": XCORR_WHY["too few"]}
+        else:
+            fg = XC.figure(r["p"], r["sd"], scale)
+        fg["dof"] = round(dof, 1)
+        return _xcorr_fig(name, unit, fg, greater)
+
+    band, gain = band_bins(x.f, lo, hi, wt)
+    nf = made("noise", band, gain, None, "dBV", "Noise (band, weighting), RMS (cross-correlated)", L.get("rms"))
+    member["figures"]["noise"] = nf
+    ref = float(g.get("snrRef") or 0.0)
+    sn = dict(nf, value=round(ref - nf["value"], 3) if nf["value"] is not None else None)
+    if sn["bound"] == "<":
+        sn["bound"] = ">"
+    sn["name"], sn["unit"] = "SNR (cross-correlated)", "dB"
+    member["figures"]["snr"] = sn
+    dm = (leak_in.get("L", (None, {}))[1] or {}).get("1000")
+    if dm is not None:
+        k = int(np.count_nonzero(dm))
+        binhz = float(x.f[1])
+        ordinary = ((L.get("density") or {}).get("at") or {}).get("1000")
+        fg = made("density", dm, None, lambda p: 20 * math.log10(density_nv(p / max(k, 1), binhz)), "nV/√Hz",
+                  "Noise spectral density at 1 kHz (cross-correlated)", ordinary)
+        if fg["value"] is not None:
+            fg["value"] = round(10 ** (fg["value"] / 20), 3)                       # nV/sqrt(Hz), as the ordinary one
+            fg["input"] = num(density_input(fg["value"], float(g.get("extGain") or 0.0), 1000.0), 3)
+        member["figures"]["density"] = fg
+    t = member["figures"].get("noise")
+    if t and t["value"] is not None:
+        res["summary"] = W.minus(res["summary"] + f" · cross-correlated {'<' if t['bound'] else ''}{t['value']:.1f} dBV")
 
 
 # -- Frequency response ----------------------------------------------------------------------------------------------------
@@ -8349,14 +8283,7 @@ def _or_digital_acquire(meas: str, fn):
     digital = _dac_acquire(meas)
 
     def acquire(ctx: Ctx) -> Raw:
-        if ST.dac_digital(ctx.settings):
-            return digital(ctx)
-        raw = fn(ctx)
-        if xcorr_chosen(meas, ctx.settings):
-            # made with Cross-correlation, so with the splitter hookup confirmed for it (Controller._need_tone_ok): its
-            # record says which channel was split, and a recalculation reads cross-correlated figures only from such
-            raw.meta["xcorrSplit"] = xcorr_split(ctx.settings)
-        return raw
+        return digital(ctx) if ST.dac_digital(ctx.settings) else fn(ctx)
     acquire.__name__, acquire.__doc__ = getattr(fn, "__name__", "acquire"), getattr(fn, "__doc__", None)
     return acquire
 
