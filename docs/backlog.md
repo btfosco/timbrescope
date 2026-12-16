@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 16 December 2026, at version 0.34.0.
+Last updated: 16 December 2026, at version 0.35.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -23,7 +23,7 @@ Last updated: 16 December 2026, at version 0.34.0.
    owner's, "Left from 0.30.0"); what was carried about limits, a converter run's plan before Run and the edges
    of saving settings (0.31.0); the spectrogram in colour, with the Waterfall (CSD) and Burst decay views taken
    out (0.32.0); what served acoustics only taken out (0.33.0); 384 kHz capture behind the analyzer's own
-   check of it (0.34.0).
+   check of it (0.34.0); the Analyzer characterisation card made plain (0.35.0, asked on 16 December).
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. **Released in 0.22.0**, on the simulated analyzer only: its
    first bench run is the owner's. With it, the parts too weak to time themselves (Noise modulation's low levels
@@ -77,6 +77,10 @@ Last updated: 16 December 2026, at version 0.34.0.
    - [ ] **Cross-correlation averaging** (the two inputs fed the same signal, to lower the analyzer's own noise,
          not its distortion), **three-tone intermodulation**, and **a number of multitone tones set freely**
          beside Tones per octave, which stays as it is.
+   - [ ] **Then the characterisation for DAC measurements with balanced inputs** (item 9 of the plan of record).
+         The owner, 16 December, shown the next five items: "Put balanced DAC char between 4 and 5", that is
+         after the three above and before the Test sequence table's Status and Enable columns (item 5 of the
+         plan of record). He has balanced XLR-to-BNC cables since that day.
 
 The owner's word to work down this list in order, at a measured pace, was given on 5 December. On 9 December he
 confirmed the order ("Chip rework (0.17.0), then step 10 and the carried items, then settle time, then exclusive
@@ -183,6 +187,9 @@ and feedback are queued in issue #6.
 - [x] 0.34.0 the 384 kHz sample rate offered for the analyzer connected once its own 384 kHz check has passed in
       both parts (nothing playing; with a DAC) with the firmware it runs, greyed out with the reason otherwise;
       the analyzer never plays at 384 kHz; every figure at 48, 96 and 192 kHz is worked out as before
+- [x] 0.35.0 the Analyzer characterisation card made plain: what is characterised and when, one item per row and
+      for one sample rate; one choice of wiring, a line naming what would be replaced, one button; a baseline
+      saved keeps the timed sample-rate settling wait; the Analyzer page's dates follow the date setting
 
 ## 1. The plan of record (issue #5), in order
 
@@ -337,6 +344,21 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.35.0 (the Analyzer characterisation card made plain):
+    - [ ] the procedure reads the DAC characterisation's loopback parts at the sample rate in use only (its noise
+          and waits at every rate): whether it should read them at all three rates in one go is asked on issue #6
+    - [ ] a DAC run captured at 384 kHz has no characterisation to be judged against (none is ever made at that
+          rate: the procedure plays), so what needs one reads "not judged"; the card says so
+    - [ ] the Analyzer page's banner and a DAC result's notice judge "not characterised" by the sample rate in
+          use, not the DAC capture rate, as before: they warn where they need not
+    - [ ] "kept" still stands beside the card for the same stored things (the ending's sentence, an out-of-date
+          standing's reasons, the results' baseline line, the 384 kHz check, help topics, log lines: about 50
+          places): the owner's to decide
+    - [ ] the replace line after a part was written in part at one rate and tried again at another; dates in the
+          ISO setting cut from UTC beside local ones; a stored entry of the wrong shape is not guarded
+    - [ ] the DAC pages' "Tone" chooser is not on the list of names (the guard reads choosers by name on the
+          characterisation card and its sheet only)
+    - [ ] the card and its replace line were not heard through VoiceOver
   - Left from 0.34.0 (384 kHz capture behind the analyzer's own check):
     - [ ] nothing ran on a real analyzer: the owner's bench run of both parts (the second with a DAC attached)
           makes the rate available on his unit; the check's limits are starting values, listed on issue #6; how
@@ -821,7 +843,8 @@ and feedback are queued in issue #6.
       analogue user meets, written into `docs/changes.md`; corrections to `docs/api.md`
 - [ ] **8. The review points left unfixed** (145; full text in issue #5, "Document 3 of 4"), the six marked
       "worth doing first" first
-- [ ] **9. Balanced characterisation**, when balanced inputs are to be judged
+- [ ] **9. Balanced characterisation**, when balanced inputs are to be judged (placed by the owner on
+      16 December: see "Next", after the free number of multitone tones)
 
 ## 2. Open questions (issue #6)
 

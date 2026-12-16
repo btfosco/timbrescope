@@ -3,6 +3,56 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.35.0, 16 December 2026: the Analyzer characterisation card made plain
+
+**What changed.** The card "Analyzer characterisation" (the Analyzer page, and its form on the Welcome page) shows
+what is characterised and when, one item per row, grouped by input wiring: for analogue measurements (the baseline)
+and for DAC measurements (the characterisation), each for the analyzer sample rate in use and saying which, in the
+owner's words: "Characterised 12 Dec 2026", "Not characterised" (it can be made now), or "Not supported in this
+version" (the DAC characterisation for balanced inputs, which this version cannot make), greyed and set apart. A rate
+counts as characterised for DAC measurements only where its own record holds the loopback's figures; a record of the
+noise alone (copied from another rate's run) is "Not characterised", and says so. The DAC row also answers for the
+rate DAC measurements capture at (192 kHz unless changed), whose record a DAC run is judged against, and says what to
+do where it is missing there; at a capture rate of 384 kHz it says that no record is ever made there, so those results
+read "not judged". While the analyzer captures at 384 kHz the card speaks for 192 kHz, where the procedure plays. One
+choice, Characterise: Unbalanced inputs | Balanced inputs (the first with something missing, to start; kept for its
+unit), a line naming the saved parts the default ticks would write over at that rate (and in the sheet, the ticks as
+they are), and one button, Characterise…, which opens the existing procedure with that wiring's parts ticked; beside
+it, on the sheet and at the ending, that each part is saved by itself as it is completed. With a DAC as the signal
+source the card says what can still be read before the button is pressed, and waits where nothing can. The banner at
+the ending says first what the run itself wrote, part by part at its own rates, for which unit, and where a write
+failed part way, the rates it reached and that what was saved before stands. The buttons "Keep one", "Check again",
+"Characterise now" and "Make it again" are gone; the card, its sheet, its (i)s and the API's words for these states
+say "characterised" or "saved" where they said "kept", except the reasons an out-of-date standing gives (a DAC run's
+note quotes them) and the ending's own sentence, which keep their words. Every day the Analyzer page shows (this card,
+its sheet, the 384 kHz check's card and figures) follows the window's date setting. A baseline saved now keeps the
+sample-rate settling wait timed at that rate and wiring.
+
+**Why.** The owner, on 16 December 2026: "This wording is awkward to me. What does it mean kept vs not kept. … I
+should be able to have a balanced and unbalanced char saved, shouldn't I?" and "Maybe just show what is characterized
+and when. … warn if they will be overwriting an older saved characterization. Then simply press a characterize
+button"; "Not saved" beside "Not available yet" read alike. The first build claimed three rates for figures held at
+one, and a timed settling wait was lost without a word whenever a baseline was saved over it.
+
+**How far readings move.** No reading moves, and nothing measured or judged changes. One thing stored changes: a
+baseline written at a rate and wiring keeps the `relock`, `relockReadings` and `relockAt` that timing the settling
+wait had put in that entry, so the wait after a rate change ("Measured") stays this unit's own instead of falling back
+to 45 s. A characterisation and both baselines made on the simulated analyzer by 0.34.0 and by this version, with a
+wait timed first, are equal in every stored figure but those three, their dates, the clock-timed settling of the
+inputs and the unit's drawn label (the last three differ between two runs of 0.34.0 too).
+
+**What programs read now.** `GET /api/v1/analyzer/characterisation`: new `cardRate` (in every answer) and
+`dacCapture`; in each of `wirings` `why`, `steps` and `savedRates`; in each baseline `savedRates`; in each of `others`
+`baselines`; the words of these states reworded, a current standing's words naming the rate its loopback is held at
+(docs/api.md, "Since 0.35.0"); `state` unchanged. A characterisation job's result `kept`: `partRates`, `rates` (what
+the run wrote), `unitLabel` and `notSaved`; where every part was saved as it finished, a failed last rewrite no longer
+stops the job. The `ending` words are unchanged but where a part was written at some rates only, or that last rewrite
+failed.
+
+**Checked.** The whole check ran on the release's code: 9347 tests passed and 13 of 13 self-test shards; 1 failed, a
+timing test that passes when run again alone. Built and tested on the simulated analyzer: no analyzer and no DAC was
+used.
+
 ## Version 0.34.0, 16 December 2026: the 384 kHz sample rate, offered once the analyzer's own check has passed
 
 **What changed.** The 384 kHz sample rate (capture only) was built and greyed out for every analyzer. It is now
