@@ -457,3 +457,116 @@ def test_a_preset_holding_a_retired_key_or_choice_says_in_use_where_the_rest_mat
     p2 = dict(p, retired=[])
     html2 = _drawn(tmp_path, got, " QA.S.server.presets = { fr: " + json.dumps([p2]) + " }; return QA.panels('fr');")
     assert "In use" not in html2
+
+
+def test_a_limit_kept_on_a_driver_row_judges_nothing_and_can_be_seen_and_removed(woofer, tmp_path):
+    """A project of 0.32.0 with a limit on "Driver: fs" and a kept run: nothing raises; the limits list holds the rule
+    and it can be removed; graded alone it gives no verdict (no PASS), beside another rule it is "not read" and the
+    verdict counts the rules it read, as for any rule on a row a run lacks."""
+    from app import limits as LM
+    c = woofer
+    c.patch_settings({"limits": {"on": True}})
+    c.wait_job(c.run("imp")["id"], 120)
+    rid = c.results("imp")["runId"]
+    rec = _keep_as_032(c, rid, kept_fixture("imp")["results"]["ts"], "fs 42 Hz, Qts 0.386 as a driver in free air")
+    path = c.project_info()["path"]
+    c.close_project()
+    f = next((tmp_path / "data").rglob("project.json"))
+    data = json.loads(f.read_text(encoding="utf-8"))
+    rule = {"meas": "imp", "reading": "Driver: fs", "channel": "LR", "min": 50.0, "max": None, "margin": 0.0}
+    data["settings"]["moreLimits"] = {"rules": [rule]}
+    f.write_text(json.dumps(data), encoding="utf-8")
+    c.open_project(path)
+    assert c.more_limits()["rules"] == [rule]
+    c.open_run(rid)
+    got = c.results("imp")
+    assert got["verdict"] is None and not (got.get("present") or {}).get("verdict")
+    lim = dict(c.settings["limits"], on=True)
+    assert LM.grade("imp", rec["results"], lim, {"rules": [rule]}) is None
+    other = {"meas": "imp", "reading": "|Z| at 1 kHz", "channel": "LR", "min": 1.0, "max": None, "margin": 0.0}
+    v = LM.grade("imp", rec["results"], lim, {"rules": [rule, other]})
+    assert v["pass"] is True and [x["state"] for x in v["more"]] == ["not read", "pass"]
+    assert c.edit_limit_rule({"index": 0, "was": c.more_limits()["rules"][0], "rule": None})["rules"] == []
+
+
+def test_a_project_of_0_32_0_opened_on_another_demo_device_and_closed_loses_the_five_and_rewrites_no_run(tmp_path):
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    try:
+        c.patch_settings({"analyzer": {"settle": 0.1}})
+        c.connect()
+        c.new_project("Kept", {"dut": "none"})
+        c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="test")
+        c.wait_job(c.run("fr")["id"], 120)
+        path = c.project_info()["path"]
+        rid = c.results("fr")["runId"]
+        rf = _record(c, rid)
+        r = json.loads(rf.read_text(encoding="utf-8"))
+        r["settings"]["fr"].update(OLD_FR)
+        r["settings"]["imp"].update(OLD_IMP)
+        rf.write_text(json.dumps(r), encoding="utf-8")
+        before = {p.name: p.read_bytes() for p in (rf.parent).glob("*")}
+        c.close_project()
+        f = next((tmp_path / "data").rglob("project.json"))
+        data = json.loads(f.read_text(encoding="utf-8"))
+        data["settings"]["fr"].update(OLD_FR)
+        data["settings"]["imp"].update(OLD_IMP)
+        f.write_text(json.dumps(data), encoding="utf-8")
+        c.patch_settings({"analyzer": {"demoDevice": "Line stage"}})     # (the analyzer made again, as on a reconnect)
+        c.open_project(path)
+        c.connect()
+        c.close_project()
+        saved = json.loads(f.read_text(encoding="utf-8"))["settings"]
+        assert not set(GONE["fr"]) & set(saved["fr"]) and not set(GONE["imp"]) & set(saved.get("imp") or {})
+        assert {p.name: p.read_bytes() for p in (rf.parent).glob("*")} == before       # every run record byte for byte
+    finally:
+        c.shutdown()
+
+
+def test_a_sequence_already_imported_with_the_gate_in_a_response_step_runs(ctl):
+    ctl.new_project("Kept", {"dut": "none"})
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="test")
+    rec = {"format": "timbrescope-recipe", "version": 1, "id": "old-response", "name": "An old response", "device": "",
+           "steps": [{"name": "Response", "meas": "fr", "settings": {"fr": dict(OLD_FR, method="Chirp", len=65536)}}]}
+    d = ctl.store.recipe_dir
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "old-response.json").write_text(json.dumps(rec), encoding="utf-8")     # (kept in the folder by 0.32.0)
+    job = ctl.wait_job(ctl.run_recipe("old-response", show=False)["id"], 300)
+    assert job["state"] == "done", job
+    made = ctl.run_record(job["runIds"][-1])
+    assert made["meas"] == "fr" and "gate" not in made["results"] and not set(GONE["fr"]) & set(made["settings"]["fr"])
+
+
+def test_undo_and_the_run_s_settings_on_a_kept_run_that_holds_them(ctl):
+    rid = _kept_gated(ctl)
+    ctl.open_run(rid)
+    ctl.patch_settings({"fr": {"smooth": "6"}})
+    ctl.undo()
+    assert not set(GONE["fr"]) & set(ctl.settings["fr"])
+    ctl.patch_settings({"fr": {"smooth": "6", "len": 262144}})
+    ctl.revert("fr", "all")                               # (the run on show's settings back: the gate's not among them)
+    assert not set(GONE["fr"]) & set(ctl.settings["fr"]) and ctl.settings["fr"]["smooth"] == ctl.run_record(rid)["settings"]["fr"]["smooth"]
+    for keys in (["fr.gate"], ["fr.gateMs"], ["imp.mass"]):
+        with pytest.raises(ApiError) as e:
+            ctl.set_defaults(keys)
+        assert e.value.status == 400, keys
+    with pytest.raises(ApiError):
+        ctl.revert("fr", group="fr", key="gate")
+
+
+def test_the_report_of_a_kept_gated_run_and_of_a_kept_driver_run_makes_its_pages(ctl, woofer):
+    from app.report import make_report
+    rid = _kept_gated(ctl)
+    out = make_report(ctl, "both", [rid], analysis="measured")
+    assert out["pages"] >= 1 and out["files"]
+    c = woofer
+    c.wait_job(c.run("imp")["id"], 120)
+    r2 = c.results("imp")["runId"]
+    rec = _keep_as_032(c, r2, kept_fixture("imp_mass")["results"]["ts"], "fs 33.7 Hz and Qts 0.479 with 10 g, Vas 19.7 litres")
+    rec["settings"]["imp"].update(mass=10.0, sd=132.0)
+    rec["results"]["checks"] = list(rec["results"].get("checks") or []) + DRIVER_CHECKS
+    _record(c, r2).write_text(json.dumps(rec), encoding="utf-8")
+    out2 = make_report(c, "both", [r2], analysis="measured")
+    assert out2["pages"] >= 1
+    csvs = [Path(x) for x in out2["files"] if str(x).endswith(".csv")]
+    text = "".join(p.read_text(encoding="utf-8") for p in csvs)
+    assert "Driver" not in text and "resonance's peak" not in text
