@@ -721,3 +721,19 @@ def test_the_png_s_and_the_report_s_overlay_name_a_gated_run_as_the_window_s_leg
     RP.make_report(ctl, "pdf", [rid, other], sections={"combined": True}, analysis="measured")
     assert any("gated 5 ms when measured" in lab for labs in seen for lab in labs), seen
     assert any("gated 5 ms when measured" in str(x) for x in said)
+
+
+def test_the_navigator_shows_no_stored_verdict_for_a_run_shown_recalculated_while_its_results_are_fetched(tmp_path):
+    """A gated run that passed when kept and fails read whole, shown recalculated; a limit of another page edited: the
+    page's results are fetched again, and meanwhile the navigator says no verdict, never the stored Pass."""
+    from present_claims import load
+    from test_present_page import _drawn, _got
+    got = _got(load("analogue_thd"))
+    setup = (" var st = QA.S.server; st.settings.limits.on = true; st.current = Object.assign({}, st.current, { fr: 'r0009' });"
+             " st.runs = [{ id: 'r0009', meas: 'fr', verdict: true, limitsOn: true }];"
+             " st.changes = Object.assign({}, st.changes, { fr: { run: [], applied: [], limits: false, extras: false } });"
+             " QA.S.results.fr = { runId: 'r0009', verdict: { pass: false, limitsOn: true } }; QA.S.resultsKey.fr = 'stale';")
+    a = _drawn(tmp_path, got, setup + " st.analysisMode = Object.assign({}, st.analysisMode, { fr: 'as measured' }); return String(QA.shownVerdict('fr'));")
+    assert a == "true"                                               # (as measured, nothing moved: the stored verdict is the page's)
+    b = _drawn(tmp_path, got, setup + " st.analysisMode = Object.assign({}, st.analysisMode, { fr: 'analysed again' }); return String(QA.shownVerdict('fr'));")
+    assert b == "null"

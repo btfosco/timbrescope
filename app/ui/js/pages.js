@@ -1061,6 +1061,7 @@
     }
     const ch = (st.changes || {})[m];
     if (!ch || (ch.applied || []).length || ch.limits || ch.extras) return null;
+    if ((st.analysisMode || {})[m] === 'analysed again') return null;      // (recalculated: the stored verdict need not be the page's)
     const r = (st.runs || []).find((x) => x.id === rid);
     return r && typeof r.verdict === 'boolean' && (r.limitsOn === undefined ? S.limits.on : r.limitsOn) ? r.verdict : null;
   };
