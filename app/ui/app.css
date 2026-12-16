@@ -726,12 +726,12 @@ button.cr-chg-line:hover { background: var(--panel-2); color: var(--text); }
 .char-pad-page { padding: 0; }
 /* what is saved: a row per input wiring, a column per purpose (the owner, 16 December 2026) */
 .char-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12.5px; line-height: 1.45; }
-.char-table th, .char-table td { text-align: left; vertical-align: top; padding: 7px 8px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.char-table th, .char-table td { text-align: left; vertical-align: top; padding: 7px 6px; border-bottom: 1px solid var(--line); overflow-wrap: break-word; hyphens: auto; }
 .char-table thead th { font-weight: 600; color: var(--text-2); font-size: 12px; }
-.char-table thead th:first-child { width: 24%; }
+.char-table thead th:first-child { width: 28%; }
 .char-table tbody tr:last-child th, .char-table tbody tr:last-child td { border-bottom: 0; }
-.char-table th[scope="row"] { font-weight: 600; color: var(--text); }
-.char-th { display: inline-flex; align-items: center; gap: 4px; }
+.char-table th[scope="row"] { font-weight: 600; color: var(--text); font-size: 12px; overflow-wrap: normal; }
+.char-th .info { vertical-align: -3px; margin-left: 3px; }
 .char-th-hint { display: block; font-weight: 400; margin-top: 2px; }
 .char-cell-head { color: var(--text); font-weight: 600; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .char-cell-sub { color: var(--text-2); }
