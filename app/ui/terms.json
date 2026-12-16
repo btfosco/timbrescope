@@ -23389,6 +23389,108 @@
    "where": [
     "the 384 kHz check's results (app/check384.py)"
    ]
+  },
+  {
+   "name": "Characterised",
+   "kind": "state",
+   "hint": "What is saved for this analyzer at that rate, and when.",
+   "basis": "the owner, 16 December 2026: the characterisation card",
+   "was": [],
+   "status": "decided",
+   "built": true
+  },
+  {
+   "name": "Not characterised",
+   "kind": "state",
+   "hint": "Can be made now, and has not been.",
+   "basis": "the owner, 16 December 2026: the characterisation card",
+   "was": [],
+   "status": "decided",
+   "built": true
+  },
+  {
+   "name": "Not supported in this version",
+   "kind": "state",
+   "hint": "This version cannot make it at all.",
+   "basis": "the owner, 16 December 2026: the characterisation card",
+   "was": [],
+   "status": "decided",
+   "built": true
+  },
+  {
+   "name": "Characterise",
+   "kind": "setting",
+   "hint": "Which wiring the procedure measures and saves.",
+   "basis": "the owner, 16 December 2026: the characterisation card",
+   "was": [],
+   "status": "decided",
+   "built": true
+  },
+  {
+   "name": "Unbalanced inputs",
+   "kind": "name",
+   "hint": "",
+   "basis": "the owner, 16 December 2026: the characterisation card",
+   "was": [],
+   "status": "decided",
+   "built": true
+  },
+  {
+   "name": "Balanced inputs",
+   "kind": "name",
+   "hint": "",
+   "basis": "the owner, 16 December 2026: the characterisation card",
+   "was": [],
+   "status": "decided",
+   "built": true
+  },
+  {
+   "name": "For analogue measurements",
+   "kind": "name",
+   "hint": "The baseline, from Check the analyzer.",
+   "basis": "",
+   "was": [],
+   "status": "not yet decided",
+   "built": true,
+   "where": [
+    "app/ui/js/pages.js the characterisation card"
+   ]
+  },
+  {
+   "name": "For DAC measurements",
+   "kind": "name",
+   "hint": "What DAC results are judged against.",
+   "basis": "",
+   "was": [],
+   "status": "not yet decided",
+   "built": true,
+   "where": [
+    "app/ui/js/pages.js the characterisation card"
+   ]
+  },
+  {
+   "name": "How loud it may play",
+   "kind": "setting",
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "status": "not yet decided",
+   "built": true,
+   "where": [
+    "app/ui/js/pages.js the characterisation's sheet (found by the radiogroup collector, 0.35.0)"
+   ]
+  },
+  {
+   "name": "The baseline’s wiring",
+   "kind": "setting",
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "status": "not yet decided",
+   "built": true,
+   "where": [
+    "app/ui/js/pages.js the characterisation's sheet (found by the radiogroup collector, 0.35.0)"
+   ]
   }
  ],
  "knownRetired": {
@@ -23413,7 +23515,7 @@
   "column": 13,
   "graph": 7,
   "menu": 1,
-  "name": 2,
+  "name": 4,
   "page": 9,
   "panel": 21,
   "result": 301,

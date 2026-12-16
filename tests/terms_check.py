@@ -28,6 +28,10 @@ _TXT = re.compile(r"R\.txt\(\s*'((?:[^'\\]|\\.)*)'")
 _COND = re.compile(r"R\.(inp|sel|seg|area)\(\s*('\w+'|\w+),\s*('\w+'|[^,]+),\s*((?:[^,()'`]|'(?:[^'\\]|\\.)*'|\([^()]*\))*\?(?:[^,()'`]|'(?:[^'\\]|\\.)*'|\([^()]*\))*),")
 _TH = re.compile(r"<th[^>]*>([A-Z][^<${}]*)</th>")
 _PANEL = re.compile(r"(?<![\w.])panel\(\s*'((?:[^'\\]|\\.)*)'")
+# a chooser of buttons the window writes itself, named by its literal aria-label (since 0.35.0), and a name marked with
+# what it is (data-term="name") where the window writes it in a template of its own (the characterisation card)
+_RADIOGROUP = re.compile(r'role="radiogroup" aria-label="([^"$]+)"')
+_TERM = re.compile(r'data-term="(\w+)">([A-Z][^<${}]*)<')
 _TAIL = re.compile(r"\s*\((?:0|blank|empty|0 or less)\b[^)]*\)$")
 
 
@@ -74,6 +78,12 @@ def collect_static(js: Optional[Dict[str, str]] = None, schema=None, titles=None
         for m in _PANEL.finditer(text):
             line = text.count("\n", 0, m.start()) + 1
             out.append(("panel", _unq(m.group(1)), f"app/ui/js/{name}:{line} panel"))
+        for m in _RADIOGROUP.finditer(text):
+            line = text.count("\n", 0, m.start()) + 1
+            out.append(("setting", m.group(1).strip(), f"app/ui/js/{name}:{line} radiogroup"))
+        for m in _TERM.finditer(text):
+            line = text.count("\n", 0, m.start()) + 1
+            out.append((m.group(1), m.group(2).strip(), f"app/ui/js/{name}:{line} data-term"))
     for m, t in titles.items():
         out.append(("page", t, f"app/settings.py TITLES[{m!r}]"))
     return [x for x in out if x[1].strip()]

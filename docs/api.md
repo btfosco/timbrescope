@@ -956,17 +956,34 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   the check's CSV. The capture-only refusals (`409 capture_only`) are word for word
   as they were. Nothing stored is rewritten: a run at 48, 96 or 192 kHz keeps the record it had, and the check is kept
   in the analyzer's own file beside its characterisation (under the unit's entry), read by no earlier version.
-  Since 0.35.0, what a program meets: the Analyzer characterisation card is made plain (the owner, 16 December 2026),
-  and the words `GET /api/v1/analyzer/characterisation` (and `POST /api/v1/analyzer/characterise/prepare`, which
-  answers the same) gives people say "characterised", "not characterised", "saved" and "not supported in this
-  version", never "kept": a baseline's `words` read "Unbalanced, 48 kHz: characterised 12 Dec 2026." (was "kept"), "…:
-  not characterised." (was "not kept"), a flagged one "…, flagged: its noise and distortion failed their limits." (was
+  Since 0.35.0, what a program meets: the Analyzer characterisation card is made plain (the owner, 16 December 2026).
+  The words `GET /api/v1/analyzer/characterisation` (and `POST /api/v1/analyzer/characterise/prepare`, which answers
+  the same) gives people say "characterised", "not characterised", "saved" and "not supported in this version" where
+  they said "kept": a baseline's `words` read "Unbalanced, 48 kHz: characterised 12 Dec 2026." (was "kept"), "…: not
+  characterised." (was "not kept"), "…: not characterised (characterised at 96 kHz)." where it is saved at another
+  rate only, a flagged one "…, flagged: its noise and distortion read worse than a healthy analyzer's figures." (was
   "its noise and thd failed a mark"); the balanced standing's `words` "Balanced: not supported in this version, which
-  cannot characterise balanced inputs for DAC measurements. …" (was "not available in this version"); `words` with no
-  analyzer "… its own figures are saved for the unit …"; the sheet's labels say "measurements" for "readings" and
-  the balanced part's `beside` "Not supported in this version: …". New fields: `why` in each of `wirings`,
-  `savedRates` in each baseline, `baselines` in each of `others`. Programs read `state`, which is unchanged, as is
-  everything measured, judged and stored, and a characterisation job's `ending` (still "… kept for this analyzer …").
+  cannot characterise balanced inputs for DAC measurements. …" (was "not available in this version"); `words` when
+  no DAC characterisation is saved at the rate and wiring in use "No DAC characterisation is saved for this analyzer
+  at 48 kHz with unbalanced inputs: …" (was "Nothing is kept …", which stood beside a saved baseline), and for
+  balanced inputs "No DAC characterisation for balanced inputs: this version cannot characterise balanced inputs for
+  DAC measurements."; `words` with no analyzer "… its own figures are saved for the unit …"; the sheet's labels say
+  "measurements" for "readings", its balanced part's `beside` "Not supported in this version: …". An out-of-date
+  standing's `words` are unchanged, because a DAC run's note quotes them: their reasons may still say "kept" ("no
+  harmonics kept"); `why` gives the same reasons apart, in "saved" words. New: `cardRate` (the rate everything else
+  is given for: the rate in use, or 192 kHz while the analyzer captures at 384 kHz, where the procedure plays and
+  saves); `dacCapture` `{rate}` (the rate DAC measurements capture at, `dac.capture`, whose record a DAC run is judged
+  against); in each of `wirings`, `why` and `savedRates` `[{rate, state, made}]` (its record at each rate that plays:
+  the loopback's parts stay with the rate they were read at, only the noise and the waits cover the others); in each
+  baseline, `savedRates` `[{rate, at}]`; in each of `others`, `baselines`. A characterisation job's result `kept`
+  now says what the run itself wrote: `stepsRun` (the parts written, confirmed), `rates` (the rate it ran at, and the
+  rates its noise and waits were written at; never figures it inherited), `unitLabel`, and `notSaved` `{part, rates}`
+  (a part whose write failed, with the rates it reached) or null; where every part was saved as it finished, a failed
+  last rewrite of the whole record no longer stops the job, and its `ending` says so. Programs read `state`, which is
+  unchanged, as is everything measured and judged; the `ending` words stay as they were ("… kept for this analyzer
+  …"). One thing stored changes: a baseline saved at a rate and wiring keeps the sample-rate settling wait timed there
+  (`relock`, `relockReadings`, `relockAt`, from `POST /api/v1/analyzer/relock`), which was lost when the entry was
+  written anew.
 
 `kind` decides what a change does:
 
@@ -2857,7 +2874,7 @@ characterised", or "Not supported in this version") and the sheet show:
 |---|---|
 | `connected` | false: no analyzer connected (`words` says so); `others` is still listed |
 | `unit` | `{label}`: the unit's label (the one its exports carry), never the serial |
-| `wirings` | per wiring, unbalanced then balanced: `{wiring, state, made, rates, words, short, why, action}`. `state`: `current`; `outOfDate` (made by an earlier version that read less, a capture rate's noise missing, or a part not run: `words` says which, and what is not judged until it is made again); `skipped` (made, with points left out: `short` is one line, "Points above 0 dBV not read (the level played to); polarity not checked.", the level that of the parts that left them out); `none`; `notBuilt` (balanced inputs, not supported in this version: their DAC readings run, and read `not judged`). `why`: since 0.35.0, each reason an `outOfDate` one is out of date, apart (`[]` otherwise), as the card's cell says them; `words` stays the whole line, as a DAC run's note quotes it. `action`: `view`, `again`, `characterise` or null |
+| `wirings` | per wiring, unbalanced then balanced, at `cardRate`: `{wiring, state, made, rates, words, short, why, savedRates, action}`. `state`: `current`; `outOfDate` (made by an earlier version that read less, a capture rate's noise missing, or a part not run: `words` says which, and what is not judged until it is made again); `skipped` (made, with points left out: `short` is one line, "Points above 0 dBV not read (the level played to); polarity not checked.", the level that of the parts that left them out); `none`; `notBuilt` (balanced inputs, not supported in this version: their DAC readings run, and read `not judged`). `why`: since 0.35.0, each reason an `outOfDate` one is out of date, apart (`[]` otherwise), as the card's cell says them; `words` stays the whole line, as a DAC run's note quotes it. `action`: `view`, `again`, `characterise` or null |
 | `readout` | what is kept for unbalanced inputs, as tables: `{made, wiring, rates, noise: [{range, byRate {rate: {L, R}}}] (dBV, 20 Hz to 20 kHz), ranges: [{range, thd {L, R} (dB: H2 to H20 read nearest the range's top, power summed), thdUnderDb, clip {L, R} (dBV), clipShared (true: a record kept before each input's own clip point was read, one bound for both), stepDb, stepTo}], channelDiff {levelDb, phaseDeg, sense: "L less R"}, polarity, polarityKnown, stepsRun, notRead (the notes, each thing not read and why), notReadRows [{cause, what, fix}] (the same grouped by cause: the level each part played to, the generator's own limit, a real failure each its own row (an input overloaded, the polarity's cell not seen, a rate this run couldn't change to, a wait that couldn't be timed), and only then what was not asked for), higherCeiling {points, needsDbv, inForceDbv, what} (what a higher level would add), parts [{step, made, firmware, levelDbv}], waits, missingRates}`; null with none kept. A figure not read is null (a dash in the window) |
 | `baseline`, `baselines` | the baseline at this rate for the page's input wiring, and for each wiring: `{state (current, flagged, none), at, rate, wiring, flags, savedRates, words}`; `savedRates` (since 0.35.0): `[{rate, at}]`, every sample rate a baseline for that wiring is saved at, so one saved at another rate only is said ("Balanced, 48 kHz: not characterised (characterised at 96 kHz).") |
 | `others` | the other units with figures saved, by label: `{label, wirings, baseline, baselines}` (`baselines` since 0.35.0, one per wiring) |
