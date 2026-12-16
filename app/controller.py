@@ -1453,11 +1453,21 @@ class Controller:
                     self._log("analyzer", f"The 384 kHz sample rate the settings asked for could not be opened "
                                           f"({e or type(e).__name__}): at 192 kHz.")
                     if self.qa is None or not self.qa.connected:
-                        self._384_wanted = w           # not used up: the next analyzer identified judges it
+                        # not used up: the next analyzer identified judges it. But an analyzer that opens at 192 kHz
+                        # and is lost each time it is opened again at 384 kHz is tried twice, no more: the request is
+                        # then given up, said, and it is connected at 192 kHz (never a connection that cannot end)
+                        tries = getattr(self, "_384_tries", 0)
+                        self._384_wanted = w if tries == 0 else None
+                        if tries:
+                            self._log("analyzer", "The analyzer was lost twice as it was opened at 384 kHz: the settings' "
+                                                  "request for that rate is given up, at 192 kHz.")
+                        self._384_tries = tries + 1
                         try:
                             self.connect()
                         except ApiError:
                             pass
+                        finally:
+                            self._384_tries = tries
                     return
         self._log("analyzer", f"The 384 kHz sample rate as the settings asked: {st['words'].rstrip('.')}.")
 

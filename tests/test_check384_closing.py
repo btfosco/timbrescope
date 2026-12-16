@@ -295,3 +295,42 @@ def test_the_characterisation_that_cannot_leave_384_stops(tmp_path):
         assert CH.kept(c.store, 384000, "unbalanced", unit="FAKE_0001") is None
     finally:
         c.shutdown()
+
+
+def test_an_analyzer_lost_each_time_it_is_opened_at_384_is_connected_at_192_and_the_connection_ends(tmp_path):
+    which = {}
+    c = _ctl(tmp_path, which)
+    try:
+        c.new_project("Wide")
+        c.connect()
+        _pass_both(c)
+        _at_384(c)
+        path = c.session.path
+    finally:
+        c.shutdown()
+
+    class Once(Faulty):
+        """Opens once (at 192 kHz or below), and is lost every time it is opened again."""
+        opened = 0
+
+        def open(self):
+            self.opened += 1
+            if self.opened > 1:
+                from qa403 import AnalyzerNotFound
+                raise AnalyzerNotFound("No QA403 on USB (simulated, for a test).")
+            return super().open()
+
+    made = []
+
+    def make():
+        made.append(Once())
+        return made[-1]
+    d = Controller(_store(tmp_path), demo=True, fake_realtime=False, project=str(path), fake_factory=make)
+    try:
+        d.connect()                                                       # tried twice, then given up: it ends
+        assert d.qa is not None and d.qa.connected and d.qa.sample_rate == 192000
+        assert d.settings["analyzer"]["rate"] == 192000 and d.settings["analyzer"]["capture384"] == "Off"
+        assert len(made) == 3 and not any(_wrote_384(f) for f in made)
+        assert any("given up" in (e.get("text") or "") for e in d.log(everything=True))
+    finally:
+        d.shutdown()
