@@ -291,8 +291,10 @@ def test_a_name_a_run_kept_and_a_limit_rule_kept_under_an_earlier_name_are_read_
     assert TM.reading_now("thd", "THD+N") == "THD+N"
 
 
-DRIVER_ROWS = ("Driver: Re", "Driver: fs", "Driver: Zmax", "Driver: r0", "Driver: f1", "Driver: f2", "Driver: Qms",
-               "Driver: Qes", "Driver: Qts", "Driver: Mms", "Driver: Cms", "Driver: Vas", "Driver: Mms, Cms and Vas")
+def _driver_rows():
+    """The rows taken out in 0.33.0, as the program lists them (settings.RETIRED_ROWS)."""
+    from app import settings as ST
+    return ST.RETIRED_ROWS["imp"][1]
 
 
 def test_a_rule_kept_under_any_row_name_main_gave_reads_the_same_row_today():
@@ -317,7 +319,7 @@ def test_a_rule_kept_under_any_row_name_main_gave_reads_the_same_row_today():
         # decision of 15 December 2026; a kept run's record still holds the figures, and a rule kept under one of these
         # names finds no row, as for any row a run lacks)
         if n in ("analog/imp.json.gz", "analog/imp_mass.json.gz"):
-            old = [name for name in old if name not in DRIVER_ROWS]
+            old = [name for name in old if name not in _driver_rows()]
         assert len(now) == len(old), (n, len(old), len(now))
         for i, name in enumerate(old):
             if name.startswith(" ") or not name.strip():

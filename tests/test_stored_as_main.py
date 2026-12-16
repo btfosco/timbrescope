@@ -107,6 +107,11 @@ RENAMED = {("present/sweep_aw_tvf.json.gz", "reading|Best THD+N"), ("present/wor
 DRIVER_ROWS_TAKEN_OUT = {("analog/imp.json.gz", "reading|Driver: Qes|L")}
 
 
+def test_the_rows_forgiven_are_the_program_s_rows_taken_out():
+    from app import settings as ST
+    assert all(k.split("|")[1] in ST.RETIRED_ROWS["imp"][1] for _, k in DRIVER_ROWS_TAKEN_OUT)
+
+
 def test_each_number_of_the_csv_stands_where_main_s_did(tmp_path):
     """Each number of every kept run's CSV with its block, its row's name (a reading at full precision by its procedure,
     key and channel) and its column's head, against main's (main_keyed.json.gz, made from main's source): the same value
@@ -124,7 +129,7 @@ def test_each_number_of_the_csv_stands_where_main_s_did(tmp_path):
         for k, va in a.items():
             if "|".join(k.split("|")[:2]) in {x[1] for x in RENAMED if x[0] == n}:
                 continue
-            if (n, k) in DRIVER_ROWS_TAKEN_OUT:            # (0.33.0: a loudspeaker driver's rows taken out, the owner's decision)
+            if (n, k) in DRIVER_ROWS_TAKEN_OUT and k not in b:     # (0.33.0: a driver's row taken out, forgiven as missing only)
                 continue
             if k not in b:
                 # (a row the page now names otherwise: main's number has its place all the same, the same value in the

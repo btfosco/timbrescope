@@ -215,6 +215,10 @@ def test_a_raw_value_stands_behind_a_cell_only_in_the_cell_s_own_unit():
     z2["results"]["channels"]["L"]["worst"] = 2400.0
     rows = {r["reading"]: r for r in CP.table("zout", [z1, z2])["rows"]}
     assert all(c.split(",")[0].endswith(" Ω") and " k" not in c.split(",")[0] for c in rows["Largest |Z|"]["L"]), rows["Largest |Z|"]["L"]
+    assert CP._delta(["880 Hz", "1.02 kHz"]) == "+140 Hz (+15.9 % relative)"          # prefixes apart: one unit
+    assert CP._delta(["1.2 kHz", "1.26 kHz"], raw=[1202.2, 1262.4]) == "+60.2 Hz (+5.0 % relative)"
+    assert CP._delta(["1.2 kHz", "1.26 kHz"], raw=[1.2022, 1.2624]).startswith("+60 Hz")   # raw not in hertz: the printed figures
+    assert CP._delta(["1 kHz", "1 V"]) is None
     assert "kHz" not in CP._delta(["1.20 kHz", "1.25 kHz"], raw=[1203.8, 1254.1])
     assert CP._delta(["1200 Hz", "1250 Hz"], raw=[1203.8, 1254.1]) == "+50 Hz (+4.2 % relative)"   # 3 significant figures: agrees
     assert CP._delta(["1200 Hz", "1250 Hz"], raw=[1.2038, 1.2541]) == "+50 Hz (+4.2 % relative)"   # raw in kHz: the printed figures

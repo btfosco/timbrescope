@@ -985,6 +985,15 @@ RETIRED_KEYS: Dict[Tuple[str, str], str] = {
 }
 
 
+# Readings-table rows a version took out, by measurement, with the version: a run's readings no longer have them, a rule
+# kept on one finds no row, and a kept grade's rule on one is read "not read" (limits.verdict_now).
+RETIRED_ROWS: Dict[str, Tuple[str, Tuple[str, ...]]] = {
+    # 0.33.0: a loudspeaker driver's parameters on the Impedance page, the owner's decision of 15 December 2026
+    "imp": ("0.33.0", ("Driver: Re", "Driver: fs", "Driver: Zmax", "Driver: r0", "Driver: f1", "Driver: f2", "Driver: Qms",
+                       "Driver: Qes", "Driver: Qts", "Driver: Mms", "Driver: Cms", "Driver: Vas", "Driver: Mms, Cms and Vas")),
+}
+
+
 def retired_choice(group: str, key: str, value: Any) -> bool:
     """Whether value is a choice group.key had in an earlier version and no longer has (RETIRED_CHOICES)."""
     return value in RETIRED_CHOICES.get((group, key), ())

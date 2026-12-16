@@ -528,8 +528,35 @@ def verdict_now(m: str, v: Optional[dict], results: Optional[dict] = None) -> Op
             rows = {row[0] for row in RD.readings_rows(m, results)}
         except Exception:                              # (a run its table cannot be made for: today's names alone)
             rows = None
-    return dict(v, more=[dict(x, reading=TM.rule_reading(m, x.get("reading"), rows)) if isinstance(x, dict) and x.get("reading") else x
-                         for x in more])
+    v = dict(v, more=[dict(x, reading=TM.rule_reading(m, x.get("reading"), rows)) if isinstance(x, dict) and x.get("reading") else x
+                      for x in more])
+    return _without_retired_rows(m, v)
+
+
+def _without_retired_rows(m: str, v: dict) -> Optional[dict]:
+    """A kept verdict read without its rules on rows this version took out (settings.RETIRED_ROWS): each such rule
+    "not read", and the pass worked out from what remains (the own limit, the other rules, the curve), as grading does;
+    nothing graded then: no verdict."""
+    gone = set((ST.RETIRED_ROWS.get(m) or ("", ()))[1])
+    more = v.get("more") or []
+    if not gone or not any(isinstance(x, dict) and x.get("reading") in gone and x.get("ok") is not None for x in more):
+        return v
+    more = [dict(x, values={}, passes={}, marginal={}, by={}, bounds={}, least={}, unit="", state="not read", ok=None)
+            if isinstance(x, dict) and x.get("reading") in gone else x for x in more]
+    graded = [x for x in more if isinstance(x, dict) and x.get("ok") is not None]
+    own, curve = v.get("own"), v.get("curve")
+    if own is None and not graded and curve is None:
+        return None
+    ok = (own is None or bool(own)) and all(x["ok"] for x in graded) and (curve is None or curve.get("pass") is True)
+    per = dict(v.get("ownPerChannel") or {})
+    for x in graded:
+        for c, p in (x.get("passes") or {}).items():
+            per[c] = per.get(c, True) and p
+    for c, ch in ((curve or {}).get("channels") or {}).items():
+        per[c] = per.get(c, True) and ch.get("pass") is True
+    out = dict(v, more=more, perChannel=per, marginal=bool(ok and any(isinstance(x, dict) and x.get("state") == "marginal" for x in more)))
+    out["pass"] = ok
+    return out
 
 
 def grade_rules(m: str, results: dict, rules: List[dict]) -> List[dict]:

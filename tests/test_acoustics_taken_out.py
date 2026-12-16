@@ -618,3 +618,50 @@ def test_two_runs_gated_alike_in_words_but_not_in_length_are_said_to_differ(ctl)
         f.write_text(json.dumps(rec), encoding="utf-8")
     t = ctl.compare("fr", [a, b], analysis="measured")
     assert "gated 10 ms when measured" in t["differs"] and f"{a} gated 10 ms when measured" in t["analysisWords"]
+
+
+def test_a_kept_grade_s_rule_on_a_driver_row_is_not_read_and_does_not_count(woofer, tmp_path):
+    """A project as 0.32.0 left it: a rule on "Driver: fs" in force, and a run that failed it, its failing verdict kept in
+    its record. With the limits unchanged the kept verdict is shown: the rule there reads "not read" and the pass is
+    worked out from what remains (here the rule on |Z| at 1 kHz: a pass); alone, no verdict. The record is not changed."""
+    from app import settings as ST
+    c = woofer
+    c.patch_settings({"limits": {"on": True}})
+    c.wait_job(c.run("imp")["id"], 120)
+    rid = c.results("imp")["runId"]
+    rec = _keep_as_032(c, rid, kept_fixture("imp")["results"]["ts"], "fs 42 Hz, Qts 0.386 as a driver in free air")
+    driver = {"meas": "imp", "reading": "Driver: fs", "channel": "LR", "min": 50.0, "max": None, "margin": 0.0}
+    other = {"meas": "imp", "reading": "|Z| at 1 kHz", "channel": "LR", "min": 1.0, "max": None, "margin": 0.0}
+    z1k = rec["results"]["channels"]["Z"]["z1k"]
+    base = {"meas": "imp", "channel": "LR", "max": None, "margin": 0.0, "unit": "", "bounds": {}, "least": {}, "marginal": {"L": False}}
+    rec["verdict"] = {"metric": "Limits on readings", "limit": None, "values": {}, "perChannel": {"L": False}, "own": None,
+                      "ownPerChannel": {}, "pass": False, "marginal": False, "curve": None, "limitsOn": True,
+                      "more": [dict(base, reading="Driver: fs", min=50.0, values={"L": 42.011}, unit="Hz", passes={"L": False},
+                                    by={"L": -7.989}, ok=False, state="fail"),
+                               dict(base, reading="|Z| at 1 kHz", min=1.0, values={"L": z1k}, unit="Ω", passes={"L": True},
+                                    by={"L": z1k - 1.0}, ok=True, state="pass")]}
+    rec["settings"]["limits"]["on"] = True
+    rec["settings"]["moreLimits"] = {"rules": [driver, other], "curves": {}}     # (graded with these when made: unchanged)
+    _record(c, rid).write_text(json.dumps(rec), encoding="utf-8")
+    kept = _record(c, rid).read_bytes()
+    path = c.project_info()["path"]
+    c.close_project()
+    f = next((tmp_path / "data").rglob("project.json"))
+    data = json.loads(f.read_text(encoding="utf-8"))
+    data["settings"]["limits"]["on"] = True
+    data["settings"]["moreLimits"] = {"rules": [driver, other]}
+    f.write_text(json.dumps(data), encoding="utf-8")
+    c.open_project(path)
+    c.open_run(rid)
+    v = c.results("imp")["verdict"]
+    assert v["pass"] is True and [x["state"] for x in v["more"]] == ["not read", "pass"] and v["perChannel"] == {"L": True}
+    assert not v["more"][0]["values"]
+    assert _record(c, rid).read_bytes() == kept
+    assert "Driver: fs" in ST.RETIRED_ROWS["imp"][1]
+    # with the driver's rule alone, no verdict
+    rec["verdict"]["more"] = rec["verdict"]["more"][:1]
+    rec["settings"]["moreLimits"] = {"rules": [driver], "curves": {}}
+    _record(c, rid).write_text(json.dumps(rec), encoding="utf-8")
+    c.set_limit_rules([driver])
+    c.open_run(rid)
+    assert c.results("imp")["verdict"] is None
