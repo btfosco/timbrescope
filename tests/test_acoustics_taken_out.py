@@ -665,3 +665,18 @@ def test_a_kept_grade_s_rule_on_a_driver_row_is_not_read_and_does_not_count(woof
     c.set_limit_rules([driver])
     c.open_run(rid)
     assert c.results("imp")["verdict"] is None
+
+
+def test_the_runs_list_is_read_without_a_kept_run_s_driver_warnings(woofer):
+    """A kept run's stored flags with the driver's three lines: the runs as listed (the history entry's caveat, the
+    "suspect" filter) are read without them; the project's list of runs is unchanged."""
+    c = woofer
+    c.wait_job(c.run("imp")["id"], 120)
+    rid = c.results("imp")["runId"]
+    info = next(r for r in c.session.runs if r["id"] == rid)
+    info["flags"] = [{"level": x["level"], "code": "check", "text": x["text"]} for x in DRIVER_CHECKS]
+    listed = next(r for r in c.runs() if r["id"] == rid)
+    assert not listed.get("flags")
+    assert rid not in [r["id"] for r in c.runs(suspect=True)]
+    assert rid not in [r["id"] for r in c.state()["runs"] if r.get("flags")]
+    assert len(info["flags"]) == 3                                 # (the project's own list as it was)

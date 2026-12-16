@@ -12092,13 +12092,18 @@ class Controller:
 
     def _runs_listed(self, runs: List[dict]) -> List[dict]:
         """(the lock held) The project's runs as the window and the API list them: a run whose kept flags include a
-        two-ranges check's that its evidence now reads as quiet or confirmed (engine.shown_flags) is listed without it,
-        its record and the project's list unchanged. Such a run's record is read once and remembered."""
+        two-ranges check's that its evidence now reads as quiet or confirmed (engine.shown_flags), or a check line this
+        version took out (dac.names.RETIRED_CHECKS), is listed without it, its record and the project's list unchanged. Such a run's record is read once and remembered."""
         if self.session is None:
             return list(runs)
+        from dac import names as NM
         out = []
         for r in runs:
             fl = r.get("flags")
+            if fl and any(NM.retired_check(r.get("meas"), x) for x in fl):
+                # (a check line this version took out with what made it: kept in the project's list, read nowhere)
+                fl = [x for x in fl if not NM.retired_check(r.get("meas"), x)]
+                r = dict(r, flags=fl) if fl else {k: v for k, v in r.items() if k != "flags"}
             if fl and E.quiet_flagged(fl):
                 kept = self._kept_flags_shown(r.get("id"), fl)
                 if kept != fl:                         # (the lists, not their lengths: one quiet, the next in its place)
