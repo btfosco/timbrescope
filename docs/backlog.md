@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 15 December 2026, at version 0.31.0.
+Last updated: 15 December 2026, at version 0.32.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -21,7 +21,8 @@ Last updated: 15 December 2026, at version 0.31.0.
    13 December); the analysis and limits changes of 11 December (0.27.0); the screen-reader pass (0.28.0); the
    prose and guard pass (0.29.0); the program playing to the DAC itself (0.30.0; its first bench trial is the
    owner's, "Left from 0.30.0"); what was carried about limits, a converter run's plan before Run and the edges
-   of saving settings (0.31.0).
+   of saving settings (0.31.0); the spectrogram in colour, with the Waterfall (CSD) and Burst decay views taken
+   out (0.32.0).
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. **Released in 0.22.0**, on the simulated analyzer only: its
    first bench run is the owner's. With it, the parts too weak to time themselves (Noise modulation's low levels
@@ -48,11 +49,20 @@ Last updated: 15 December 2026, at version 0.31.0.
    everything put back however a run ends; the Mac's default output is read and never changed (the window says when
    it is the device chosen). Its first trial with a real DAC is the owner's: "Left from 0.30.0" below.
 4. **Then, asked for on 15 December, one build at a time, in this order:**
-   - [ ] **The spectrogram in colour** ("let's add a colorful spectrogram feature"): a colour bar with its dB
+   - [x] **The spectrogram in colour** ("let's add a colorful spectrogram feature"): a colour bar with its dB
          figures beside every spectrogram; a choice of colour scale, a rainbow by default and today's violet to
          yellow kept; a range that can be set, wide enough for a sweep's harmonics; time across or frequency
          across; a Spectrogram view of a Frequency response run made with Log sweep (an earlier run kept no
          recording for it and says so). The defaults are taken until the owner says otherwise (issue #6).
+         (0.32.0, with the Waterfall (CSD) and Burst decay views of Frequency response taken out: "It doesn't
+         belong. This isn't an acoustics tool.")
+   - [ ] **What serves acoustics only is taken out** ("We're focused on electronics measurements. Not acoustics.
+         So we shouldn't have extraneous things like these (and any others) in the tool."): a loudspeaker
+         driver's parameters (Thiele-Small) on the Impedance page; the Impulse gate of Frequency response; help
+         examples that name a measurement microphone, a room or a house curve. Kept, as agreed: the Impedance
+         page, Output impedance's Loudspeaker load model with "Into a loudspeaker" and Damping factor, the
+         headphone-amplifier sequences, Wow & flutter, the weighting curves, Smoothing, and Impulse, Step and
+         Harmonics of Frequency response.
    - [ ] **384 kHz capture, behind a characterisation of its own** ("gray it out if either: (a) char fails on it;
          (b) no char has ever been run"): offered only where the analyzer does not play, and only for an analyzer
          whose characterisation at 384 kHz passed in both its parts: with nothing playing (the noise of each range
@@ -159,6 +169,10 @@ and feedback are queued in issue #6.
 - [x] 0.31.0 carried items: one limit edited at a time, never onto another; a limit on a sub-row; a step's limit
       of 0; a run's flags past the first six; what a converter run will play, said before Run by the program's
       own planner; a settings change that can't be saved is not made
+- [x] 0.32.0 the spectrogram in colour: a colour bar, a colour map (Rainbow or Violet to yellow), a range and a
+      top of scale that can be set, time across or frequency across, the bands its FFT size does not resolve left
+      empty; a Spectrogram view of a Frequency response log sweep; the Waterfall (CSD) and Burst decay views
+      taken out
 
 ## 1. The plan of record (issue #5), in order
 
@@ -313,6 +327,23 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.32.0 (the spectrogram in colour; the Waterfall and Burst decay views taken out):
+    - [ ] a converter (DAC) run of Level & distortion or of Noise & hum has no Spectrogram view: its result
+          carries no spectrogram
+    - [ ] a long sweep's frames are skipped, not merged, where the cap of 320 frames puts them further apart than
+          their length: a short event between two frames is not drawn (the gap is said beside the graph)
+    - [ ] a spectrogram's time axis ends at the last frame's start, not at its end
+    - [ ] Frequency response's Spectrogram FFT size is not shown in the sequence creator while the step's view is
+          Gain, and its rows there are untested
+    - [ ] a removed view or setting spelled in another case or with other spaces is not recognised as removed
+    - [ ] the report's colour bar has tick steps of its own, and a colour there can differ from the window's by
+          one count
+    - [ ] a zoom and the pins of a run show again on a run of the same number in another project (the keys do
+          not name the project; as in 0.31.0)
+    - [ ] a sequence step's preset is applied key by key, so a span that fits only as a whole can lose a
+          frequency there (as before)
+    - [ ] a third test fails now and then in the whole check and passes alone: "a failed analysis again keeps the
+          last good one" finds no analysis job to wait for (the same family as the two under "Left from 0.31.0")
   - Left from 0.31.0 (carried items: limits, a converter run's plan before Run, settings edges):
     - [ ] a limit cannot be put on Maximum output's burst "re rated output" row nor on one of two converter (DSD)
           rows of one name: the program keeps no exact figure behind those rows, and adding one would change a

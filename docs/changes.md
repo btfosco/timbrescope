@@ -3,6 +3,71 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.32.0, 15 December 2026: the spectrogram in colour; the waterfall and burst decay taken out
+
+**What changed.** The spectrogram is drawn in colour with a colour bar, on every page that has one, and Frequency
+response gains one of its log sweep. Two views of Frequency response are taken out. No reading of any run moves: the
+spectrogram's look is a view setting, nothing is measured or analysed again for it, and a kept run reads and judges as
+it did.
+
+- **The spectrogram in colour.** Every spectrogram (Level & distortion, the Signal generator, Noise & hum, and now
+  Frequency response) has a colour bar beside it with its levels in dBV. Its look has four settings, five when a top
+  is typed, under Display (under Analysis on the Signal generator page): Spectrogram colour map (Rainbow, the default:
+  violet through blue, green and yellow to red; or Violet to yellow, the colours earlier versions drew, even in
+  lightness and suited to colour-blind readers), Spectrogram range (how many dB the colours span below the top: 60 to
+  200 dB, 150 dB by default; earlier versions drew 90 dB), Spectrogram top of scale (the loudest cell rounded up to
+  10 dB, as before, or a level typed, −180 to +55 dBV, to compare runs on one scale), and Spectrogram orientation
+  (time across and frequency up, the default, or frequency across and time up, as earlier versions drew it). A cell
+  quieter than the range is drawn in the lowest colour and a louder one in the highest; the colours never reach under
+  −200 dBV, the lowest a cell holds. Monochrome draws it in greys, bar and all.
+- **The lowest bands are left empty.** Bands under two bins of the spectrogram's FFT are not resolved by it: they were
+  filled from the nearest bin and showed bright stripes of leakage. They are now drawn empty, set no colour, give no
+  reading, and the words under the graph say from which frequency ("below 47 Hz: not resolved at this FFT size"); a
+  larger FFT size shows lower. Runs kept earlier are drawn so too.
+- **The window, the PNG and the report draw alike.** The same channel (IN L, or IN R with IN L switched off; a
+  report made from the window takes the channels it shows), the same colours, span and orientation: every report draws
+  each run's spectrogram with the look the window shows today, however it is asked for. A zoom or a note on a
+  spectrogram stays on the same frequency and time whichever way round it is drawn, a note made by an earlier version
+  too. Changing only what is shown while live runs (the look, the view) analyses nothing again.
+- **A log sweep's spectrogram.** Frequency response, with the log sweep, has a Spectrogram view worked out from the
+  sweep's recording: the sweep is a line rising across the picture and each harmonic the device adds is a fainter
+  line above it. Its Spectrogram FFT size is under Analysis. A run kept by an earlier version gets it when
+  recalculated, from its recording, and is still the same as kept; a stepped or noise response says it needs the log
+  sweep. Each new log sweep run keeps about 220 kB more for it. Where a long sweep's frames lie further apart than
+  their length, the words under the graph say how much between them is not shown.
+- **The waterfall and burst decay are taken out.** The Waterfall (CSD) and Burst decay views of Frequency response,
+  and their four settings, are gone: they are views for loudspeakers and headphones, and this is not a tool for
+  acoustics; Impulse and Step show ringing in electronics. A project kept with them opens on the Gain view, saved
+  without them the next time it is saved or closed, as any setting the program no longer has; a preset or setup that
+  holds them applies the rest as it did, leaves the view on show as it is and lists them as not applied; a sequence
+  runs without them. A kept run keeps them in its record, unread.
+
+**How far readings move.** No figure moves: every presentation, CSV and flag set of the kept runs in the test set
+reads as in 0.31.0, and a run of 0.31.0 analysed again is the same as kept. What looks different on a kept run: its
+spectrogram is drawn with the new look (Rainbow, 150 dB, time across, a colour bar, the bands under two FFT bins
+empty) until the settings say otherwise, and where it is analysed again the settings of a spectrogram's look are no
+longer listed among what was assumed. A new log sweep's result has `graph.spectrogram` and no `graph.csd` or
+`graph.burst`.
+
+**What programs read now.** Five view settings on `thd`, `gen`, `noise` and `fr`: `sgColours` (`Rainbow` or
+`Violet to yellow`), `sgRange` (60, 90, 120, 150, 180 or 200), `sgTop` (`Peak` or `Typed`), `sgTopLevel` (dBV, −180
+to +55) and `sgAxes` (`Time across` or `Frequency across`). `fr.view` has `Spectrogram` (`spectrogram` for
+`?view=`), `fr.sgFrame` is its FFT size, and a log sweep's result has `graph.spectrogram`. `/plot.png`,
+`POST /export/png` and the report draw spectrograms with the new default look. Taken out: the views `Waterfall` and
+`Burst decay`, the settings `fr.csdSpan`, `fr.csdWin`, `fr.csdSlices` and `fr.burstPeriods`, and a result's
+`graph.csd` and `graph.burst`. Naming one is refused as anything unknown is: `PATCH /settings` 400
+`invalid_setting`, `PUT /presets/fr` 400 `bad_settings`, `POST /runs/{id}/analyse` 400 `invalid_setting` or
+`no_such_setting`, `?view=waterfall` or `burst` 400 `bad_view`; a sequence sent with them is taken without them.
+`docs/api.md` has the "Since 0.32.0" note.
+
+**Checked.** The whole suite and the window's self-test, on the simulated analyzer: 9,244 tests passed and 4 failed;
+the self-test passed (13 parts of 13). Of the 4, two held a list of what the settings were and had not been told of
+the four settings and two views taken out, one ran the window's code in a host that could not decode a spectrogram (a
+log sweep's result now holds one); these were cured in the tests alone, the program's code unchanged, and run again
+with their neighbours (194 tests, and 40 on the release's own head: all passed). The fourth fails now and then and
+passed three times alone (on the backlog). Every presentation, CSV and flag set of the kept runs equals 0.31.0's. No
+analyzer and no DAC was used.
+
 ## Version 0.31.0, 15 December 2026: carried items: limits, a converter run's plan before Run, settings edges
 
 **What changed.** Small faults written down by earlier versions, each one that made the program do or show something
