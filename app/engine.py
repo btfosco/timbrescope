@@ -3023,6 +3023,13 @@ def xcorr_spectra(raw: Raw, win: str, eff: float, f_resample: Optional[float] = 
     return XC.cross_spectrum(list(a), list(b), fs, win, eff)
 
 
+def xcorr_overlap(xs: XC.CrossSpectrum, sp: M.Spectrum) -> None:
+    """The blocks' overlap, as the power average of the same blocks has it (effective_averages), on the cross-average,
+    for the result to print (averaging_figures): live blocks overlap."""
+    xs.sp.overlap = sp.overlap
+    xs.sp.overlap_range = getattr(sp, "overlap_range", None)
+
+
 def xcorr_check(raw: Raw, s: dict, meas: str, xs: XC.CrossSpectrum, f0: Optional[float], tone_clear: bool,
                 lo: float, hi: float, own: Optional[float] = None) -> dict:
     """The same-signal check (app.xcorr.same_signal) on a run's blocks, the device channel named or the run refused."""
@@ -3170,6 +3177,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     if xcorr_asked(g, raw.arrays["L"].shape[0]):
         eff = float(sps["L"].effective or raw.arrays["L"].shape[0])
         xs = xcorr_spectra(raw, win, eff, f0 if resampled else None)
+        xcorr_overlap(xs, sps["L"])
         typed_none = g["fund"] == "Typed" and not any(typed_fundamental(float(g["fundHz"]), sps[c])[1] for c in "LR")
         ck = xcorr_check(raw, s, "thd", xs, f0, bool(f0) and not no_signal and not typed_none, lo, hi)
         applied = ck["outcome"] == "passed"
@@ -3190,6 +3198,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     leaky = win in LEAKY_FOR_NOISE or (window_between and win in LEAKY_BETWEEN)
     if xc is not None and xc["member"]["applied"] and leaky:
         xc["xsn"] = xcorr_spectra(raw, "hann", xc["eff"], f0 if resampled else None)
+        xcorr_overlap(xc["xsn"], xc["xs"].sp)
     # the costs the result prints (the noise spectrum's window at its length: the blocks', or a resampled tone's),
     # worked out now, before the leakage tables and the noise spectra are made: the first analysis at a length then
     # holds the costs' working arrays and those at different times, not together (kept after, so the result's call
@@ -5291,6 +5300,7 @@ def xcorr_noise(raw: Raw, s: dict, g: dict, win: str, lo: float, hi: float, star
     effective_averages(sp0, starts, segments)
     eff = float(sp0.effective or len(blocks))
     xs = xcorr_spectra(raw, win, eff)
+    xcorr_overlap(xs, sp0)
     # (the run's own floors by range are read with the device still connected: never the analyzer's own here)
     ck = xcorr_check(raw, s, "noise", xs, None, False, lo, hi)
     applied = ck["outcome"] == "passed"

@@ -247,3 +247,35 @@ def test_the_csv_the_readings_and_the_comparison_say_it(tmp_path):
         assert "Averaging type" in t["differs"]
     finally:
         c.shutdown()
+
+
+def test_every_route_a_person_or_a_program_has_sets_it(tmp_path):
+    c = _ctl(tmp_path)
+    try:
+        # a preset of the page, saved with it and applied after the page was set back to Power
+        c.patch_settings({"noise": {"avg": 4, "avgType": X.NAME}})
+        c.save_preset("noise", "Cross-correlated noise")
+        c.patch_settings({"noise": {"avgType": "Power"}})
+        c.apply_preset("noise", "Cross-correlated noise")
+        assert c.get_settings()["noise"]["avgType"] == X.NAME
+        # a setup carrying it
+        c.patch_settings({"thd": {"avgType": "Power"}})
+        c.apply_setup({"format": "qa403-setup", "settings": {"thd": {"avg": 4, "avgType": X.NAME}}})
+        assert c.get_settings()["thd"]["avgType"] == X.NAME
+        # a Test sequence step that sets it: the step's run is cross-correlated
+        c.patch_settings({"thd": {"avgType": "Power"}, "noise": {"avgType": "Power"}})
+        rid = c.save_recipe({"name": "Cross-correlated noise", "steps": [
+            {"meas": "noise", "name": "Noise, cross-correlated", "settings": {"noise": {"avg": 4, "avgType": X.NAME}}}]},
+            None, "replace")["id"]
+        _confirm(c)
+        job = c.run_recipe(rid, show=False, every=False)
+        for _ in range(10):
+            j = c.wait_job(job["id"], 120)
+            if j["state"] != "waiting":
+                break
+            c.continue_job(job["id"], by="test bench")
+        assert j["state"] == "done", j.get("error")
+        r = c.results("noise")["results"]
+        assert "xcorr" in r and r["xcorr"]["averages"] == 4
+    finally:
+        c.shutdown()
