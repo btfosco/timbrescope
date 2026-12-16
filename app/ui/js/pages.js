@@ -1006,6 +1006,8 @@
       // (each run's own stored words through the page's rules, as every page says them: no clause numbers, no codes)
       + r.L.map((x) => `<span>${cellT(x, r.typed)}</span>`).join('') + cellD(r.deltaL) + r.R.map((x) => `<span>${cellT(x, r.typed)}</span>`).join('') + cellD(r.deltaR) + '</div>').join('');
     return `<div class="card-head"><h2 class="hd"><b>Runs side by side</b></h2>${QA.infoBtn('compare', 'About runs side by side')}<span class="muted num" style="font-size: 12px">${n} runs: the ${n > 2 ? n - 1 + ' laid over the graph' : 'one laid over the graph'}, then this run, ${t && t.analysis === 'measured' ? 'each as it was measured' : 'each analysed as the page is set now'} · ${two ? 'change: the second less the first' : 'spread: the most less the least'}</span><span class="grow"></span><button type="button" class="tool" data-act="compare-save" title="Write this table as a CSV into the project’s reports folder">Save as CSV</button></div>`
+      // (what differs between the runs, the server's names: one line under the head, the server's whole words in its hint)
+      + ((t.differs || []).length ? `<p class="muted compare-differs" tabindex="0" data-tip="${esc(t.analysisWords || '')}" aria-describedby="${QA.tipId(t.analysisWords || '')}">Differs between the runs: ${esc(t.differs.join(', '))}.</p>` : '')
       + `<div class="table-scroll compare-table" data-name="Runs side by side">${head}${body}</div>`;
   }
 

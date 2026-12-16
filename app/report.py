@@ -2981,14 +2981,22 @@ def _together_page(book, m: str, recs: List[dict], theme: str, pages_of: Optiona
     fig = plt.figure(figsize=(PAGE_W, PAGE_H))
     fig.text(0.08, 0.95, f"{ST.TITLES[m]}: {len(recs)} runs together", fontsize=14, weight="bold")
 
+    from . import reanalyse as RA
+
+    def under(r) -> str:                               # (a condition a run was measured under that this version no longer has)
+        return "".join(" · " + w for w in RA.measured_under(m, r.get("settings"), r.get("results")))
+
+    def lab(r) -> str:
+        return _run_label(r) + under(r)
+
     def say(drawn, left):
         """The sentence over the graph: only the runs drawn are said to be laid on it, each cut at the graph's edges
         said to be (the dry pass draws nothing, and names them all, the room the sentence takes)."""
-        line = f"Drawn as itself: {_run_label(main)}." + (" Laid on it: " + ", ".join(drawn) + "." if drawn else "")
+        line = f"Drawn as itself: {lab(main)}." + (" Laid on it: " + ", ".join(drawn) + "." if drawn else "")
         line += (" Not laid on it: " + "; ".join(f"{lab} ({why})" for lab, why in left) + "." if left else "")
         return _wrap(line + (f" The newest five of {len(recs)}." if len(recs) > 5 else ""), RIGHT - LEFT, 8.5)
     if book.dry:
-        _put(fig, 0.08, 0.925, say([_run_label(r) for r in earlier], []), 8.5)
+        _put(fig, 0.08, 0.925, say([lab(r) for r in earlier], []), 8.5)
     else:
         ax = fig.add_axes([0.1, 0.47, 0.85, 0.40])
         drawn, left = [], []
@@ -2996,11 +3004,11 @@ def _together_page(book, m: str, recs: List[dict], theme: str, pages_of: Optiona
             view = plots.default_view(m, main["settings"])
             plots.draw(ax, m, main["results"], plots.with_look(m, main["settings"], main.get("_look")), view, theme, channels=main.get("_channels"))
             # (each drawn with the external gain of its own run, never the newest's: its levels were read through its own)
-            done = plots.draw_overlays(ax, m, [(_run_name(r), r["results"], ((r.get("settings") or {}).get(m) or {}).get("extGain"))
+            done = plots.draw_overlays(ax, m, [(_run_name(r) + under(r), r["results"], ((r.get("settings") or {}).get(m) or {}).get("extGain"))
                                                for r in earlier], main["settings"], view, theme, main=main["results"])
             plots.window_axes([ax])                    # each declared axis ticked as the window ticks its kind
             for r, (_, ok, why) in zip(earlier, done):
-                (drawn.append(_run_label(r) + (f" ({why})" if why else "")) if ok else left.append((_run_label(r), why)))
+                (drawn.append(lab(r) + (f" ({why})" if why else "")) if ok else left.append((lab(r), why)))
             if ax.get_legend_handles_labels()[1]:
                 ax.legend(loc="best", fontsize=7, frameon=False)
             title = ax.get_title(loc="left")
@@ -3026,7 +3034,7 @@ def _together_page(book, m: str, recs: List[dict], theme: str, pages_of: Optiona
     pitch, extra = 0.02, _line_h(8.5)
     for rec in recs[::-1]:                             # every one the heading counts: the list goes on over the page
         v = rec.get("verdict")
-        a = _wrap(_run_label(rec), cols[1] - cols[0] - 0.01, 8.5)
+        a = _wrap(lab(rec), cols[1] - cols[0] - 0.01, 8.5)
         said = ((pages_of or {}).get(rec["id"]) or {}).get("headline") or W.minus(str(rec["results"].get("summary", "")))
         c = _wrap(said + ("" if v is None else (" · PASS" if v["pass"] else " · FAIL") + _part_words(v)), RIGHT - cols[2], 8.5)
         lines_n = max(len(a), len(c))

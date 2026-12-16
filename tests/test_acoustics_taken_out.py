@@ -680,3 +680,44 @@ def test_the_runs_list_is_read_without_a_kept_run_s_driver_warnings(woofer):
     assert rid not in [r["id"] for r in c.runs(suspect=True)]
     assert rid not in [r["id"] for r in c.state()["runs"] if r.get("flags")]
     assert len(info["flags"]) == 3                                 # (the project's own list as it was)
+
+
+def test_the_window_s_runs_side_by_side_names_what_differs_between_the_runs(tmp_path):
+    from present_claims import load
+    from test_present_page import _drawn, _got
+    got = _got(load("analogue_thd"))
+    t = {"runs": [{"id": "r0001", "label": "r0001", "summary": ""}, {"id": "r0002", "label": "r0002", "summary": ""}],
+         "rows": [{"reading": "THD", "L": ["-90.0 dB", "-80.0 dB"], "R": ["—", "—"], "deltaL": "+10.0 dB", "deltaR": None}],
+         "delta": "difference", "analysis": "measured", "differs": ["Weighting", "gated 5 ms when measured"],
+         "analysisWords": "As measured: …; r0002 gated 5 ms when measured: a reading it bears on differs partly by that"}
+    js = (" QA.S.server.overlays = { thd: ['r0002'] }; QA.S.server.current = Object.assign({}, QA.S.server.current, { thd: 'r0001' });"
+          " QA.S.compare = { thd: { t: " + json.dumps(t) + " } }; return QA.pages.compare('thd');")
+    html = _drawn(tmp_path, got, js)
+    assert "Differs between the runs: Weighting, gated 5 ms when measured." in html, html[:400]
+    assert "a reading it bears on differs partly by that" in html                   # (the rest in its hint)
+    t["differs"] = []
+    assert "Differs between the runs" not in _drawn(tmp_path, got, " QA.S.server.overlays = { thd: ['r0002'] }; QA.S.server.current = Object.assign({}, QA.S.server.current, { thd: 'r0001' }); QA.S.compare = { thd: { t: " + json.dumps(t) + " } }; return QA.pages.compare('thd');")
+
+
+def test_the_png_s_and_the_report_s_overlay_name_a_gated_run_as_the_window_s_legend_does(ctl, monkeypatch):
+    from app import plots
+    from app import report as RP
+    rid = _kept_gated(ctl)
+    ctl.wait_job(ctl.run("fr")["id"], 120)
+    other = ctl.results("fr")["runId"]
+    seen = []
+    real = plots.draw_overlays
+
+    def spy(ax, m, ovs, *a, **kw):
+        seen.append([x[0] for x in ovs])
+        return real(ax, m, ovs, *a, **kw)
+    monkeypatch.setattr(plots, "draw_overlays", spy)
+    ctl.export_png(other, "fr", "gain", overlays=[rid], analysis="as measured")
+    assert any(f"{rid} · gated 5 ms when measured" in lab for labs in seen for lab in labs), seen
+    seen.clear()
+    said = []
+    real_put = RP._put
+    monkeypatch.setattr(RP, "_put", lambda fig, x, y, lines, *a, **kw: (said.extend(lines if isinstance(lines, list) else [lines]), real_put(fig, x, y, lines, *a, **kw))[1])
+    RP.make_report(ctl, "pdf", [rid, other], sections={"combined": True}, analysis="measured")
+    assert any("gated 5 ms when measured" in lab for labs in seen for lab in labs), seen
+    assert any("gated 5 ms when measured" in str(x) for x in said)

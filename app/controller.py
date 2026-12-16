@@ -10856,7 +10856,8 @@ class Controller:
                 got = self.run_results(oid, "measured" if meas in PR.PAGES and mode == "as measured" else "now")
                 if got.get("noResults"):               # (a picture asked for: a run that kept none is analysed for it)
                     got = self.run_results(oid, "now")
-                ovs.append((oid + (" · " + orec["name"] if orec.get("name") else "") + (" · " + orec["nest"]["label"] if orec.get("nest") else ""),
+                ovs.append((oid + (" · " + orec["name"] if orec.get("name") else "") + (" · " + orec["nest"]["label"] if orec.get("nest") else "")
+                            + "".join(" · " + w for w in got.get("measuredUnder") or []),     # (as the window's legend says it)
                             got["results"], got.get("extGainShown")))     # (drawn with its own run's external gain)
             if stamp is True:
                 # the overlays named are the ones drawn: render_png hands the stamp their labels
