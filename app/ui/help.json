@@ -3345,7 +3345,7 @@
    "title": "Analyzer sample rate",
    "paras": [
     "The rate the analyzer records at while a DAC plays. 192 kHz for all DAC work: at 48 kHz the 22 kHz band of AES17-2020 is out of reach and a 44.1 kHz DAC’s first images land in the analyzer’s own filter. A capture reaches 0.45 of its rate: 86.4 kHz at 192 kHz.",
-    "384 kHz would reach 172.8 kHz: the images round twice the DAC’s rate, and the noise of DSD above the audio band. It is greyed out until this analyzer’s own 384 kHz check has passed in both parts (the Analyzer page): with nothing playing, and with a DAC this computer plays to. The check does not measure the response from 86 to 173 kHz, the level calibration beyond its own two tones, or how well signals above 192 kHz are kept out."
+    "384 kHz would reach 172.8 kHz: the images round twice the DAC’s rate, and the noise of DSD above the audio band. It is greyed out until this analyzer’s own 384 kHz check (the Analyzer page) has every figure within its limit in both parts: with nothing playing, and with a DAC this computer plays to. The check does not measure the response from 86 to 173 kHz, the level calibration beyond its own two tones, or how well signals above 192 kHz are kept out."
    ]
   },
   "dac_read": {
@@ -5701,7 +5701,7 @@
     "Read each figure with its reach: the band the capture covered is printed beside it"
    ],
    "reading": [
-    "The capture reaches 86.4 kHz at 192 kHz; AES17-2020’s high-pass runs to 200 kHz, so the out-of-band and image figures are in part and say so. Images round twice the DAC’s rate need 384 kHz sample rate, offered once this analyzer’s own 384 kHz check has passed.",
+    "The capture reaches 86.4 kHz at 192 kHz; AES17-2020’s high-pass runs to 200 kHz, so the out-of-band and image figures are in part and say so. Images round twice the DAC’s rate need 384 kHz sample rate, offered once this analyzer’s own 384 kHz check has every figure within its limit.",
     "There is no filter ahead of the analyzer’s input: a DAC’s ultrasonic noise reaches it at full strength and can raise figures in the audio band. A result that rests on that says so.",
     "Intersample peaks can go past full scale while every sample is inside it; a filter whose ringing clips or wraps there shows in the peaks and headroom figures."
    ]
