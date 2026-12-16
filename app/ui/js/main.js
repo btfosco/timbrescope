@@ -1317,21 +1317,18 @@
   // The analyzer's own figures: the sheet (Characterise this analyzer), its ticks and its own hookup, Start; the readout
   // Opening the sheet silences the outputs, stops live mode and the tone kept between runs, and withdraws the page's
   // hookup, before the person is asked to disconnect anything
+  // The card's one button: the wiring chosen on it (data-wiring), the steps that apply to it ticked (QA.charStartTicks)
   QA.on('char-open', async (t) => {
     const C = await call(() => QA.post('/api/v1/analyzer/characterise/prepare', {}));
     if (!C) return;                                                 // refused (a job running, still playing): said by call
     QA.S.char = C;
     if (!C.sheet) { QA.toast(C.words || 'Connect the analyzer first.'); return; }
-    const ticks = {};
-    // a part greyed only for a DAC source keeps its tick, for when the analyzer's outputs are chosen
-    const playsOnly = { baseline: 1, unbalanced: 1, 'rate-wait': 1 };
-    C.sheet.parts.concat(C.sheet.options).forEach((p) => { if (p.enabled || (C.sheet.playsBlocked && playsOnly[p.key])) ticks[p.key] = !!p.ticked; });
-    if (t.dataset.only) Object.keys(ticks).forEach((k) => { ticks[k] = k === t.dataset.only; });
-    const b = C.sheet.parts.find((p) => p.key === 'baseline');
+    const w = ['unbalanced', 'balanced'].indexOf(t.dataset.wiring) >= 0 ? t.dataset.wiring : QA.charPick(C);
     const lv = C.sheet.levels.find((x) => x.dbv === C.sheet.level && x.enabled !== false) || C.sheet.levels.find((x) => x.enabled !== false) || C.sheet.levels[0];
-    QA.S.ui.charSheet = { ticks, baselineWiring: b ? b.wiring : 'unbalanced', level: lv.dbv, checks: lv.hookup.checks.map(() => false), key: lv.hookup.key };
+    QA.S.ui.charSheet = { ticks: QA.charStartTicks(C, w), baselineWiring: w, level: lv.dbv, checks: lv.hookup.checks.map(() => false), key: lv.hookup.key };
     QA.render();
   });
+  QA.on('char-pick', (t) => { QA.S.ui.charPick = t.dataset.v; QA.render(); });
   QA.on('char-level', (t) => {
     const sh = QA.S.ui.charSheet, C = QA.S.char;
     const x = C && C.sheet && C.sheet.levels.find((y) => y.dbv === +t.dataset.v);

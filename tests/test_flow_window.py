@@ -100,13 +100,13 @@ def test_a_dac_project_whose_wiring_has_no_characterisation_says_so_and_links_to
     c.set(dac={"source": "Test files"}, path={"mode": "Balanced"})
     st = ctl.state()
     char = {"connected": True, "wirings": [{"wiring": "unbalanced", "state": "current", "words": "Unbalanced: ok"},
-                                           {"wiring": "balanced", "state": "notBuilt", "words": "Balanced: not available in this version"}]}
+                                           {"wiring": "balanced", "state": "notBuilt", "words": "Balanced: not supported in this version"}]}
     ans = window_js(tmp, """
       QA.S.char = %s; QA.S.server.view.page = 'dac';
       var b = QA.pages.banners();
       QA.S.server.settings.path.mode = 'Unbalanced';
       var ok = QA.pages.banners();
-      return { says: /Balanced: not available in this version/.test(b) && /data-act="nav" data-page="analyzer"/.test(b),
+      return { says: /Balanced: not supported in this version/.test(b) && /data-act="nav" data-page="analyzer"/.test(b),
                none: ok.indexOf('data-page="analyzer"') < 0 };""" % __import__("json").dumps(char), st, c.schema())
     assert ans == {"says": True, "none": True}, ans
 
