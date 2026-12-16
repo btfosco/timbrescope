@@ -1323,9 +1323,11 @@
   // Opening the sheet silences the outputs, stops live mode and the tone kept between runs, and withdraws the page's
   // hookup, before the person is asked to disconnect anything
   // The card's one button: the wiring chosen on it (data-wiring), the steps that apply to it ticked (QA.charStartTicks)
+  let charOpenSeq = 0;
   QA.on('char-open', async (t) => {
-    const n = QA.charAsk();
+    const k = ++charOpenSeq, n = QA.charAsk();
     const C = await call(() => QA.post('/api/v1/analyzer/characterise/prepare', {}));
+    if (k !== charOpenSeq) return;                                  // pressed again meanwhile: the later press decides
     if (!C) return;                                                 // refused (a job running, still playing): said by call
     QA.charTake(n, C);
     if (!C.sheet) { QA.toast(C.words || 'Connect the analyzer first.'); return; }

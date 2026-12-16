@@ -119,8 +119,8 @@ def test_a_baseline_or_characterisation_at_another_rate_only_and_a_record_with_o
     assert it["unbalanced|analogue"] == (f"For analogue measurements · 48 kHz Not characterised Characterised at 96 kHz, "
                                          f"not at 48 kHz. {NO_BASE}")
     assert it["balanced|analogue"] == f"For analogue measurements · 48 kHz Not characterised {NO_BASE}"
-    assert it["unbalanced|dac"] == (f"For DAC measurements · 48 kHz Not characterised Characterised at 192 kHz, not at "
-                                    f"48 kHz. DAC measurements capture at 192 kHz: characterised there too, {MADE}.")
+    assert it["unbalanced|dac"] == ("For DAC measurements · 48 kHz Not characterised Only the shorted inputs’ noise is "
+                                    f"read at this rate. DAC measurements capture at 192 kHz: characterised there, {MADE}.")
 
 
 def test_firmware_changed_and_parts_skipped_keep_their_meaning(app):
@@ -345,16 +345,16 @@ def test_the_real_endings_say_what_the_run_wrote_for_which_unit(app, monkeypatch
     # cancelled during a part: those before it saved, at their rates
     j = _through(ctl, ctl.characterise(by="test", steps=keys, confirm=_confirm(ctl)), stop_at="swap")
     b = _banner(tmp, ctl, j)
-    assert b["banner"].startswith(f"Saved for {who}: the shorted inputs’ noise and the loopback of the DAC "
-                                  "characterisation for unbalanced inputs at 48, 96 and 192 kHz. The characterisation stopped")
+    assert b["banner"].startswith(f"Saved for {who}: the shorted inputs’ noise at 48, 96 and 192 kHz, and the loopback "
+                                  "at 48 kHz, of the DAC characterisation for unbalanced inputs. The characterisation stopped")
     assert b["readout"].startswith(f"The analyzer’s characterisation Saved for {who}: the shorted inputs’ noise")
     # a step failed after the first part was saved
     real = CH._harmonics
     monkeypatch.setattr(CH, "_harmonics", lambda job: (_ for _ in ()).throw(RuntimeError("the analyzer stopped answering")))
     j = _through(ctl, ctl.characterise(by="test", steps=keys, confirm=_confirm(ctl)))
     assert j["state"] == "failed"
-    assert _banner(tmp, ctl, j)["banner"].startswith(f"Saved for {who}: the shorted inputs’ noise of the DAC "
-                                                     "characterisation for unbalanced inputs at 48, 96 and 192 kHz.")
+    assert _banner(tmp, ctl, j)["banner"].startswith(f"Saved for {who}: the shorted inputs’ noise at 48, 96 and 192 kHz "
+                                                     "of the DAC characterisation for unbalanced inputs.")
     monkeypatch.setattr(CH, "_harmonics", real)
     # a write that fails after reaching its first rate: never "nothing was saved"
     calls = {"n": 0}
@@ -367,5 +367,90 @@ def test_the_real_endings_say_what_the_run_wrote_for_which_unit(app, monkeypatch
         return keep(*a, **kw)
     monkeypatch.setattr(BL, "keep_characterisation", flaky)
     j = _through(ctl, ctl.characterise(by="test", steps=keys, confirm=_confirm(ctl)))
-    assert _banner(tmp, ctl, j)["banner"].startswith(
-        f"Saved for {who}: the shorted inputs’ noise at 48 kHz only, not at its other rates; what was saved before it stands.")
+    b = _banner(tmp, ctl, j)["banner"]
+    assert b.startswith(f"Saved for {who}: the shorted inputs’ noise at 48 kHz only, not at its other rates; what was "
+                        "saved before it stands.")
+    assert "nothing of it was kept" not in b and "couldn't be kept" not in b
+
+
+# ---- the second round ------------------------------------------------------------------------------------------------
+
+def _noise_only(fig_rate=48000):
+    part = CH._rate_part(_full(), "unbalanced")
+    part["rate"] = fig_rate
+    return part
+
+
+def test_a_rates_dac_item_is_decided_from_that_rates_own_record(app):
+    c, ctl, tmp = app
+    c.connect(demo=True)
+    serial = ctl.qa.info.serial
+    # the noise only here, nothing elsewhere
+    BL.keep_characterisation(ctl.store, 48000, "unbalanced", _noise_only(), unit=serial)
+    it = _items(_draw(tmp, ctl, _char(ctl))["page"])
+    assert it["unbalanced|dac"] == ("For DAC measurements · 48 kHz Not characterised Only the shorted inputs’ noise is read at "
+                                    f"this rate. {CAP_NONE}")
+    # the noise only here, complete elsewhere: never "Characterised" here for it
+    BL.keep_characterisation(ctl.store, 192000, "unbalanced", _full(rate=192000), unit=serial)
+    it = _items(_draw(tmp, ctl, _char(ctl))["page"])
+    assert it["unbalanced|dac"] == ("For DAC measurements · 48 kHz Not characterised Only the shorted inputs’ noise is read at "
+                                    f"this rate. DAC measurements capture at 192 kHz: characterised there, {MADE}.")
+    # a loopback here without its swap, complete elsewhere: what standing says it is, never hidden
+    half = _full(stepsRun=["shorted", "loopback"])
+    half["parts"].pop("swap")
+    half["parts"].pop("polarity")
+    BL.keep_characterisation(ctl.store, 48000, "unbalanced", half, unit=serial)
+    it = _items(_draw(tmp, ctl, _char(ctl))["page"])
+    assert it["unbalanced|dac"].startswith(f"For DAC measurements · 48 kHz Characterised {MADE}, out of date Not run: swap")
+    assert it["unbalanced|dac"].endswith(f"DAC measurements capture at 192 kHz: characterised there, {MADE}. View it")
+
+
+SHEET = """
+  var C = %s; QA.S.char = C; QA.S.ui.dates = 'Day first'; var lv = C.sheet.levels[0];
+  QA.S.ui.charSheet = { ticks: QA.charStartTicks(C, 'unbalanced'), baselineWiring: 'unbalanced', level: lv.dbv, checks: lv.hookup.checks.map(function () { return false; }), key: lv.hookup.key };
+  return { sheet: QA.pages.sheet(), card: QA.charRows() };"""
+
+
+def test_the_sheets_line_beside_the_dac_part_is_the_cards_row_and_the_capture_line_in_each_case(app):
+    c, ctl, tmp = app
+    char = _connected(c, ctl, fig=_full())                       # complete here (48 kHz) only
+    got = window_js(tmp, SHEET % json.dumps(char), ctl.state(), {})
+    beside = _text(re.search(r'data-key="unbalanced".*?<span class="muted">(.*?)</span>', got["sheet"], re.S).group(1))
+    assert beside == f"At 48 kHz: Characterised {MADE}. {CAP_PART}"
+    row = _items(got["card"])["unbalanced|dac"]
+    assert row == f"For DAC measurements · 48 kHz Characterised {MADE} {CAP_PART} View it"
+    # complete there too
+    CH.keep(ctl.store, 192000, "unbalanced", _full(rate=192000), unit=ctl.qa.info.serial)
+    assert _items(_draw(tmp, ctl, _char(ctl))["page"])["unbalanced|dac"].endswith(f"characterised there too, {MADE}. View it")
+    # DAC measurements capturing at 384 kHz: judged against no record (none is ever made at 384 kHz), said, no advice
+    at384 = _char(ctl)
+    at384["dacCapture"] = {"rate": 384000}
+    row = _items(_draw(tmp, ctl, at384)["page"])["unbalanced|dac"]
+    assert row == (f"For DAC measurements · 48 kHz Characterised {MADE} DAC measurements capture at 384 kHz: the analyzer is "
+                   "never characterised at that rate, so their results that need it read “not judged”. View it")
+
+
+def test_with_no_analyzer_the_other_analyzers_are_labelled_at_the_rate_the_card_speaks_for(app):
+    c, ctl, tmp = app
+    _put(ctl, "OTHER_8", [_base(192000, "unbalanced")])
+    ctl.settings["analyzer"]["rate"] = 384000
+    char = _char(ctl)
+    assert char["connected"] is False and char["cardRate"] == 192000
+    others = _draw(tmp, ctl, char)["welcome"].split('<details class="char-others"')[1]
+    assert _items(others)["unbalanced|analogue"] == f"For analogue measurements · 192 kHz Characterised {DAY}"
+
+
+OPEN_LATE = """
+  var C = %s; QA.S.char = C; var gates = [];
+  QA.post = function (p) { return p === '/api/v1/analyzer/characterise/prepare' ? new Promise(function (res) { gates.push(res); }) : new Promise(function () {}); };
+  var settle = async function () { for (var k = 0; k < 50; k++) await Promise.resolve(); };
+  var first = QA.actions['char-open']({ dataset: { wiring: 'unbalanced' } });
+  var second = QA.actions['char-open']({ dataset: { wiring: 'balanced' } });
+  gates[1](JSON.parse(JSON.stringify(C))); await second; await settle();
+  gates[0](JSON.parse(JSON.stringify(C))); await first; await settle();
+  done(QA.S.ui.charSheet && QA.S.ui.charSheet.baselineWiring);"""
+
+
+def test_a_late_answer_to_the_button_never_opens_the_other_wiring(app):
+    c, ctl, tmp = app
+    assert window_js_async(tmp, OPEN_LATE % json.dumps(_connected(c, ctl)), ctl.state(), {}) == "balanced"

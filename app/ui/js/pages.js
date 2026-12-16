@@ -2253,7 +2253,13 @@
   QA.charSavedWords = (r) => {
     const k = (r && r.kept) || {}, parts = k.stepsRun || [], b = k.baseline, out = [], ns = k.notSaved;
     const who = k.unitLabel ? 'QA403 ' + k.unitLabel : 'this analyzer';
-    if (parts.length) out.push(`${chList(parts.map((x) => CH_PART[x] || x))} of the DAC characterisation for ${k.wiring || 'unbalanced'} inputs${(k.rates || []).length ? ' at ' + chRates(k.rates) : ''}`);
+    if (parts.length) {
+      // each part at the rates this run wrote it at: the noise and the waits at those read, the rest at the rate it ran at
+      const pr = k.partRates, groups = [];
+      parts.forEach((x) => { const rs = pr ? pr[x] || [] : k.rates || [], key = rs.join(','); let g = groups.find((y) => y.key === key); if (!g) groups.push(g = { key, rs, parts: [] }); g.parts.push(x); });
+      const said = groups.map((g) => chList(g.parts.map((x) => CH_PART[x] || x)) + (g.rs.length ? ' at ' + chRates(g.rs) : ''));
+      out.push((said.length > 1 ? said.join(', and ') + ',' : said[0]) + ` of the DAC characterisation for ${k.wiring || 'unbalanced'} inputs`);
+    }
     if (b) out.push(`the ${b.wiring} baseline at ${chKhz(b.rate)}${(b.flags || []).length ? ', flagged' : ''}`);
     const failed = ns && ns.part ? ` ${chCap(CH_PART[ns.part] || ns.part)} could not be saved${(ns.rates || []).length ? ' beyond ' + chRates(ns.rates) : ''}; what was saved before it stands.` : '';
     if (!out.length) return ns && (ns.rates || []).length ? `Saved for ${who}: ${CH_PART[ns.part] || ns.part} at ${chRates(ns.rates)} only, not at its other rates; what was saved before it stands.` : `Nothing was saved for ${who}.` + failed;
@@ -2293,19 +2299,24 @@
     return { cls: 'current', state: `Characterised ${day}`, lines: [] };
   };
   const chGood = (x) => x && (x.state === 'current' || x.state === 'skipped');
+  const CH_ONLY = { shorted: 'the shorted inputs’ noise', 'rate-wait': 'the sample-rate settling times', polarity: 'the polarity', swap: 'the swap' };
   // the characterisation (for DAC measurements) of one wiring at the card's rate, from its standing at each rate, and
   // the rate DAC measurements capture at (dac.capture: its record is the one a DAC run is judged against)
   QA.charDacItem = (w, rate, cap) => {
     if (!w || w.state === 'notBuilt') return { cls: 'notBuilt', state: 'Not supported in this version', lines: [CH_NOT_SUPPORTED], info: true };
     const at = (rr) => (w.savedRates || []).find((x) => x.rate === rr);
-    const elsewhere = (w.savedRates || []).filter((x) => x.rate !== rate && chGood(x)).map((x) => x.rate);
-    const lines = [];
+    // characterised at a rate: that rate's own record holds the loopback's figures (never decided from another rate's)
+    const full = (x) => !!x && chGood(x) && (x.steps || []).indexOf('loopback') >= 0;
+    const steps = w.steps || [], lines = [];
     let out;
-    // a record here holding only what another rate's run carried over (its noise): not characterised at this rate
-    const onlyCarried = w.state === 'outOfDate' && elsewhere.length && (w.why || []).some((x) => /^not run: /.test(x));
-    if (w.state === 'none' || onlyCarried) {
+    if (w.state === 'none') {
       out = { cls: 'none', state: 'Not characterised' };
+      const elsewhere = (w.savedRates || []).filter((x) => x.rate !== rate && full(x)).map((x) => x.rate);
       if (elsewhere.length) lines.push(`Characterised at ${chRates(elsewhere)}, not at ${chKhz(rate)}.`);
+    } else if (steps.length && steps.indexOf('loopback') < 0) {
+      // a record of the noise or the waits alone (copied from another rate's run, or a run stopped before the loopback)
+      out = { cls: 'none', state: 'Not characterised' };
+      lines.push('Only ' + chList(steps.map((k) => CH_ONLY[k] || k)) + (steps.length > 1 ? ' are' : ' is') + ' read at this rate.');
     } else if (w.state === 'outOfDate') {
       out = { cls: 'outOfDate', state: `Characterised ${QA.fmtDay(w.made, true)}, out of date`, view: true };
       if ((w.why || []).length) lines.push(chCap(w.why.join('; ')) + '.');
@@ -2313,9 +2324,12 @@
       out = { cls: w.state, state: `Characterised ${QA.fmtDay(w.made, true)}`, view: true };
       if (w.short) lines.push(w.short);
     }
-    if (cap && cap !== rate) {
-      const c = at(cap);
-      lines.push(chGood(c) ? `DAC measurements capture at ${chKhz(cap)}: characterised there too, ${QA.fmtDay(c.made, true)}.`
+    if (cap === 384000) {
+      // a DAC run at 384 kHz looks for a record at 384 kHz, which the procedure never makes (it plays): none
+      lines.push('DAC measurements capture at 384 kHz: the analyzer is never characterised at that rate, so their results that need it read “not judged”.');
+    } else if (cap && cap !== rate) {
+      const c = at(cap), mine = out.cls === 'current' || out.cls === 'skipped';
+      lines.push(full(c) ? `DAC measurements capture at ${chKhz(cap)}: characterised there${mine ? ' too' : ''}, ${QA.fmtDay(c.made, true)}.`
         : `DAC measurements capture at ${chKhz(cap)}: ${c ? 'only partly characterised' : 'not characterised'} at that rate, so their results read “not judged”. Choose ${chKhz(cap)} as the analyzer sample rate, then characterise.`);
     } else if (out.cls === 'none' || out.cls === 'outOfDate') {
       lines.push(out.cls === 'none' ? 'DAC results read “not judged”.' : 'DAC results read “not judged” until it is made again.');
@@ -2461,7 +2475,8 @@
     if (sh.ticks.shorted === undefined) { const p = C.sheet.parts.find((x) => x.key === 'shorted'); if (p) sh.ticks.shorted = !!p.ticked; }
     const on = (p) => p.enabled && !(blocked && CH_PLAYS[p.key]);
     const bw = (C.baselines || []).find((x) => x.wiring === sh.baselineWiring);
-    const beside = (p) => QA.reDay(p.key === 'baseline' && bw ? bw.words : p.beside);
+    const dacRow = () => { const x = QA.charDacItem((C.wirings || []).find((y) => y.wiring === 'unbalanced'), chRate(C), (C.dacCapture || {}).rate || null); return `At ${chKhz(chRate(C))}: ${x.state}.` + (x.lines.length ? ' ' + x.lines.join(' ') : ''); };
+    const beside = (p) => (p.key === 'unbalanced' ? dacRow() : QA.reDay(p.key === 'baseline' && bw ? bw.words : p.beside));
     // the wiring switch sits beside the label, not inside it: a click on it never ticks the box
     const tick = (p) => `<div class="char-tick"><label class="check${on(p) ? '' : ' off'}"><input type="checkbox" data-act="char-tick" data-key="${esc(p.key)}"${eff[p.key] ? ' checked' : ''}${on(p) ? '' : ' disabled'}><span><b>${esc(p.label)}</b><br><span class="muted">${esc(beside(p))}</span></span></label>`
       + (p.key === 'baseline' ? `<div class="seg char-wiring" role="radiogroup" aria-label="The baseline’s wiring">${p.wirings.map((w) => `<button type="button" data-act="char-wiring" data-v="${esc(w)}" class="${sh.baselineWiring === w ? 'on' : ''}" role="radio" aria-checked="${sh.baselineWiring === w}">${esc(w[0].toUpperCase() + w.slice(1))}</button>`).join('')}</div>` : '') + `</div>`;
