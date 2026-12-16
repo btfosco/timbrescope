@@ -1698,15 +1698,18 @@ def standing(fig: Optional[Dict[str, Any]], wiring: str, firmware: Any = None) -
     firmware, covering every range, rate and channel), "outOfDate" (made by a version that read less, a part not run, a
     range, rate or channel missing, or made with another firmware than `firmware`, the unit's now), "skipped" (made,
     with points left out: above the level played to, the polarity), "none" or "notBuilt" (balanced inputs, in this
-    version). words: the card's line; short: the one line of what was skipped; action: what the card offers ("view",
+    version). words: the whole standing in one line (a DAC run's note quotes it); short: the one line of what was
+    skipped; why: each reason it is out of date, apart (the card's cell; [] otherwise); action: what it offers ("view",
     "again", "characterise" or None)."""
     W = wiring[0].upper() + wiring[1:]
     if wiring not in BUILT_WIRINGS:
         return {"wiring": wiring, "state": "notBuilt", "made": None, "rates": [], "short": None, "action": None,
-                "words": f"{W}: not available in this version, which makes no characterisation for {wiring} inputs "
-                         f"yet. DAC readings with {wiring} inputs run, but read 'not judged'."}
+                "why": [],
+                "words": f"{W}: not supported in this version, which cannot characterise {wiring} inputs for DAC "
+                         f"measurements. DAC readings with {wiring} inputs run, but read 'not judged'."}
     if not fig:
         return {"wiring": wiring, "state": "none", "made": None, "rates": [], "short": None, "action": "characterise",
+                "why": [],
                 "words": f"{W}: not characterised. DAC readings with {wiring} inputs will read 'not judged' until it is."}
     rates = sorted({int(str(k).split("|")[1]) for k in (fig.get("noiseDbv") or {})})
     made = fig.get("made")
@@ -1739,7 +1742,10 @@ def standing(fig: Optional[Dict[str, Any]], wiring: str, firmware: Any = None) -
     elif fw_unknown:
         why.append("the firmware it was made with is not known")
     if why:
+        # words: as a DAC run's note quotes them (unchanged); why: each reason apart, for the card's cell, which says
+        # "saved" (the owner, 16 December 2026)
         return {"wiring": wiring, "state": "outOfDate", "made": made, "rates": rates, "short": None, "action": "again",
+                "why": [x.replace("no harmonics kept", "no harmonics saved") for x in why],
                 "words": f"{W}: {when}{at}, " + "; ".join(why) + "."}
     skipped = []
     levels = _above_levels(fig)
@@ -1753,7 +1759,7 @@ def standing(fig: Optional[Dict[str, Any]], wiring: str, firmware: Any = None) -
     base = f"{W}: {when}{at}. DAC readings with {wiring} inputs are judged against it."
     short = (skipped[0][0].upper() + "; ".join(skipped)[1:] + ".") if skipped else None
     return {"wiring": wiring, "state": "skipped" if skipped else "current", "made": made, "rates": rates,
-            "short": short, "action": "view", "words": base}
+            "short": short, "action": "view", "why": [], "words": base}
 
 
 # Plain estimates of how long each part of the sheet takes with its rewiring, minutes (the program's own figures, said

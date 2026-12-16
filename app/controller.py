@@ -10644,8 +10644,8 @@ class Controller:
         kept at the capture rate and input wiring in use (`figures`, or null with `words` saying why), the guided
         `steps`; and, for the welcome card, the Analyzer page and the sheet (the owner, 25 November): `connected`,
         `unit` {label} (never the serial), `wirings` (CH.standing for each wiring), `readout` (CH.readout of what is
-        kept for unbalanced inputs), `baseline` {state, at, rate, wiring, words, flags}, `others` (the other units
-        with figures kept, by label: {label, wirings, baseline}), `hookup` (the characterisation's own, _char_hookup)
+        saved for unbalanced inputs), `baseline` {state, at, rate, wiring, words, flags, savedRates}, `others` (the
+        other units with figures saved, by label: {label, wirings, baseline, baselines}), `hookup` (the characterisation's own, _char_hookup)
         and `sheet` {parts, options, stages}: what the sheet offers, pre-ticked where missing or out of date."""
         from . import characterise as CH
         from . import export as XP
@@ -10674,30 +10674,42 @@ class Controller:
                                     firmware=firmware) for w in CH.WIRINGS]
 
             def base_of(serial, r, w):
-                b = (allb.get(serial) or {}).get(BL.key(r, w)) if serial or serial == "" else None
+                # the words say "characterised" or "not characterised", never "kept" (the owner, 16 December 2026); savedRates: every sample rate a baseline for this
+                # wiring is saved at, so one saved at another rate only is said ("not saved (saved at 96 kHz)")
+                mine_b = (allb.get(serial) or {}) if (serial or serial == "") else {}
+                saved = sorted(({"rate": int(x["rate"]), "at": x.get("at")} for x in mine_b.values()
+                                if isinstance(x, dict) and x.get("wiring") == w and not x.get("relockOnly")
+                                and isinstance(x.get("rate"), (int, float))), key=lambda x: x["rate"])
+                b = mine_b.get(BL.key(r, w))
                 if b and b.get("relockOnly"):          # only its relock timed: no baseline yet
                     b = None
+                W = w[0].upper() + w[1:]
                 if not b:
-                    return {"state": "none", "at": None, "rate": r, "wiring": w, "flags": [],
-                            "words": f"{w[0].upper() + w[1:]}, {r / 1000:g} kHz: not kept."}
+                    other = [x["rate"] for x in saved if x["rate"] != r]
+                    return {"state": "none", "at": None, "rate": r, "wiring": w, "flags": [], "savedRates": saved,
+                            "words": f"{W}, {r / 1000:g} kHz: not characterised"
+                                     + (f" (characterised at {CH._rates_words(other)})" if other else "") + "."}
                 flags = list(b.get("flags") or [])
+                what = [{"noise": "noise", "thd": "distortion"}.get(f, f) for f in flags]
                 return {"state": "flagged" if flags else "current", "at": b.get("at"), "rate": r, "wiring": w,
-                        "flags": flags, "words": f"{w[0].upper() + w[1:]}, {r / 1000:g} kHz: kept "
-                        f"{CH._day(b.get('at'))}" + (", flagged: its " + " and ".join(flags) + " failed a mark" if flags
-                                                       else "") + "."}
+                        "flags": flags, "savedRates": saved, "words": f"{W}, {r / 1000:g} kHz: characterised "
+                        f"{CH._day(b.get('at'))}" + (", flagged: its " + " and ".join(what)
+                                                     + (" failed their limits" if len(what) > 1 else " failed its limit")
+                                                     if flags else "") + "."}
             others = [{"label": label(x), "wirings": standing_of(x, rate),
-                       "baseline": base_of(x, rate, wiring)} for x in serials if x and x != mine]
+                       "baseline": base_of(x, rate, wiring),
+                       "baselines": [base_of(x, rate, w) for w in self.BASELINE_WIRINGS]} for x in serials if x and x != mine]
             others = [o for o in others if o["label"]]
             if not connected:
                 return {"rate": rate, "wiring": wiring, "figures": None, "steps": steps, "connected": False,
-                        "words": "No analyzer is connected: its own figures are kept for the unit. Connect it to see "
+                        "words": "No analyzer is connected: its own figures are saved for the unit. Connect it to see "
                                  "them, or to make them.",
                         "unit": None, "wirings": [], "readout": None, "baseline": None, "baselines": [], "others": others,
                         "hookup": None, "sheet": None}
             figures = CH.kept(self.store, rate, wiring, unit=mine)
             out = {"rate": rate, "wiring": wiring, "figures": figures, "steps": steps, "connected": True}
             if figures is None:
-                out["words"] = (f"Nothing is kept for this analyzer at {rate / 1000:g} kHz with {wiring} inputs: "
+                out["words"] = (f"Nothing is saved for this analyzer at {rate / 1000:g} kHz with {wiring} inputs: "
                                 "characterise it (POST /api/v1/analyzer/characterise).")
             unb = CH.kept(self.store, rate, "unbalanced", unit=mine)
             wirings = standing_of(mine, rate, self._unit_firmware(qa) if connected else None)
@@ -10720,18 +10732,18 @@ class Controller:
                 "others": others, "hookup": self._char_hookup(self.CHAR_LEVELS[0][0]),
                 "sheet": {
                     "parts": [
-                        {"key": "baseline", "label": "For analogue readings (the baseline)", "enabled": not blocked,
+                        {"key": "baseline", "label": "For analogue measurements (the baseline)", "enabled": not blocked,
                          "ticked": base["state"] == "none", "wiring": wiring, "wirings": list(self.BASELINE_WIRINGS),
-                         "beside": base["words"] if base["state"] != "none" else "Not kept for this wiring and rate."},
-                        {"key": "unbalanced", "label": "For DAC readings, unbalanced inputs", "enabled": not blocked,
+                         "beside": base["words"] if base["state"] != "none" else "Not characterised for this wiring and rate."},
+                        {"key": "unbalanced", "label": "For DAC measurements, unbalanced inputs", "enabled": not blocked,
                          "ticked": unb_st["state"] in ("none", "outOfDate"),
                          "beside": unb_st["words"] + (" " + unb_st["short"] if unb_st.get("short") else "")},
-                        {"key": "balanced", "label": "For DAC readings, balanced inputs", "enabled": False,
-                         "ticked": False, "beside": "Not built yet: DAC readings with balanced inputs run, but read "
-                                                    "'not judged'."}]
+                        {"key": "balanced", "label": "For DAC measurements, balanced inputs", "enabled": False,
+                         "ticked": False, "beside": "Not supported in this version: DAC readings with balanced inputs run, "
+                                                    "but read 'not judged'."}]
                     # with a DAC as the source the shorted inputs' noise is a part of its own (it plays nothing): the
                     # parts that play are greyed
-                    + ([{"key": "shorted", "label": "For DAC readings: the shorted inputs' noise only", "enabled": True,
+                    + ([{"key": "shorted", "label": "For DAC measurements: the shorted inputs' noise only", "enabled": True,
                          "ticked": unb_st["state"] in ("none", "outOfDate"),
                          "beside": "Every input range's own noise at each analyzer sample rate: it plays nothing, so it can be "
                                    "read while the signal comes from a DAC. The rest of the characterisation waits for "
