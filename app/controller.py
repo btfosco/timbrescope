@@ -3283,21 +3283,25 @@ class Controller:
             "An input pair with nothing on it is terminated; nothing but the device is connected to an output.",
             "Nothing connected to the analyzer is above +/-50 V.",
         ]
+        if dut == "none" and bal_out != bal_in:
+            # a loopback between balanced and unbalanced: pin by pin, as its drawing's words say it (one description)
+            checks[1:3] = HD.mixed_loop_lines(bal_out, w["channels"], E.pad_db(s), E.ext_db(s))
         split = Controller._split_of(s)
         if split:
             # cross-correlation: one output to both inputs by a splitter, the other output connected to nothing
             side, other = ("left", "right") if split == "L" else ("right", "left")
             what = f"The device's {side} output" if dut != "none" else f"OUT {split}"
-            checks[2] = (f"{what} goes to both inputs through a splitter (a Y lead or a splitter box): its hot (+) side to IN L+ and "
+            said = (f"{what} goes to both inputs through a splitter (a Y lead or a splitter box): its hot (+) side to IN L+ and "
                          f"IN R+, its common (-) side to IN L- and IN R-" if bal_in else
                          f"{what} goes to both IN L+ and IN R+ through a splitter (a Y lead): its hot side to both centre pins, "
                          "its common side to both shells") + (
                 f"; the device's {other} output is connected to nothing. Cross-correlation (Averaging type) reads the "
                 f"{side} channel on both inputs." if dut != "none" else
                 f". Cross-correlation (Averaging type) reads OUT {split} on both inputs.")
-        if dut == "none" and bal_out != bal_in:
-            # a loopback between balanced and unbalanced: pin by pin, as its drawing's words say it (one description)
-            checks[1:3] = HD.mixed_loop_lines(bal_out, w["channels"], E.pad_db(s), E.ext_db(s))
+            if dut == "none" and bal_out != bal_in:
+                checks.insert(3, said)                 # (the mixed loopback's pin-by-pin lines stand: the splitter added)
+            else:
+                checks[2] = said
         if not bal_in:                                # the unused half of each input pair: its own box to tick, and drawn
             checks.insert(3, "A 50 ohm terminator is on IN L- and another on IN R-: unbalanced, those two inputs have nothing else on "
                              "them, and left open they pick up hum and noise that is read as the device's.")
@@ -3585,11 +3589,6 @@ class Controller:
         if E.needs_tone(meas, self.settings) and int(self.settings["analyzer"]["rate"]) == P.CAPTURE_RATE:
             raise ApiError(409, "capture_only", f"384 kHz is capture only: {ST.TITLES[meas]} plays a signal, so it can't run at this "
                                                 "sample rate. Choose 192 kHz or lower, or turn its signal off if it has that choice.")
-        if E.xcorr_chosen(meas, self.settings) and not E.needs_tone(meas, self.settings) and (
-                self.hookup is None or self.hookup["key"] != self._hookup_key()):
-            # cross-correlation rests on the splitter hookup: confirmed even where nothing plays (Noise & hum, listening)
-            raise ApiError(409, "hookup_not_confirmed", "Cross-correlation reads one device channel split to both inputs: confirm "
-                                                        "the hookup with its splitter first (GET /api/v1/hookup, then POST /api/v1/hookup/confirm).")
         if E.needs_tone(meas, self.settings):
             if self.hookup is None or self.hookup["key"] != self._hookup_key():
                 raise ApiError(409, "hookup_not_confirmed", "Confirm the hookup before anything plays: GET /api/v1/hookup, then POST /api/v1/hookup/confirm.")
@@ -3618,8 +3617,14 @@ class Controller:
             elif self.settings["session"]["dut"] == "jig":
                 raise ApiError(409, "jig_connected", "The Project page says the impedance jig is connected: only Impedance "
                                                      "plays into it. Change Test configuration first.")
+        if E.xcorr_chosen(meas, self.settings) and not E.needs_tone(meas, self.settings) and (
+                self.hookup is None or self.hookup["key"] != self._hookup_key()):
+            # cross-correlation rests on the splitter hookup: confirmed even where nothing plays (Noise & hum, listening)
+            raise ApiError(409, "hookup_not_confirmed", "Cross-correlation reads one device channel split to both inputs: confirm "
+                                                        "the hookup with its splitter first (GET /api/v1/hookup, then POST /api/v1/hookup/confirm).")
 
     # -- runs and jobs ----------------------------------------------------------------------------------------------------
+
     def _shows(self, show: Optional[bool]) -> bool:
         """Whether the window is to go to what starts running: as asked with the call, else as the preference has it
         (followRuns, on unless turned off). A window open on the app then shows whatever a script measures."""

@@ -17951,7 +17951,7 @@
    "kind": "check",
    "status": "not yet decided",
    "built": true,
-   "hint": "Whether both inputs carry the one device channel cross-correlated.",
+   "hint": "Whether the signal agrees with the splitter hookup cross-correlation rests on.",
    "basis": "plain wording: no industry name found for the check",
    "was": [],
    "where": [
@@ -17960,21 +17960,6 @@
    ],
    "codes": [
     "check.xcorr"
-   ]
-  },
-  {
-   "name": "Meter read as RMS",
-   "kind": "check",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "A quasi-peak or average meter can't read a cross-correlation.",
-   "basis": "plain wording",
-   "was": [],
-   "where": [
-    "the presentation of noise, check xmeter"
-   ],
-   "codes": [
-    "check.xmeter"
    ]
   },
   {
@@ -23556,7 +23541,7 @@
   "setting|Trigger level|says level without whose"
  ],
  "undecidedMost": {
-  "check": 45,
+  "check": 44,
   "choice": 368,
   "column": 13,
   "graph": 7,
