@@ -1763,6 +1763,12 @@ def standing(fig: Optional[Dict[str, Any]], wiring: str, firmware: Any = None) -
     names = {"rate-wait": "the wait after a rate change", "polarity": "the polarity"}
     for k, fw in opt_fw.items():
         skipped.append(f"{names[k]} left out: made with firmware {fw}, and this unit now runs {firmware}")
+    # the loopback's figures are held at the rate the record was made at; only its noise covers the others
+    own = fig.get("rate")
+    if own and rates and [int(r) for r in rates] != [int(own)]:
+        at = f", at {_rates_words([int(own)])} (its noise at {_rates_words(rates)})"
+    elif own:
+        at = f", at {_rates_words([int(own)])}"
     base = f"{W}: {when}{at}. DAC readings with {wiring} inputs are judged against it."
     short = (skipped[0][0].upper() + "; ".join(skipped)[1:] + ".") if skipped else None
     return {"wiring": wiring, "state": "skipped" if skipped else "current", "made": made, "rates": rates,

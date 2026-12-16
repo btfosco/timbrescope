@@ -10516,6 +10516,10 @@ class Controller:
         names = CH.PART_NAMES
         last = [k for k in (fig.get("stepsRun") or [])][-1:] or ["a part"]
         why = (e.strerror if isinstance(e, OSError) and e.strerror else type(e).__name__)
+        got = list(getattr(e, "written", []) or [])        # the rates its record reached before the write failed
+        if got:
+            return (f"{names.get(last[0], last[0])} was read and kept at {CH._rates_words(got)} only, not at its other "
+                    f"rates: the program's settings folder couldn't be written ({why}). Nothing more was read.")
         return (f"{names.get(last[0], last[0])} was read but couldn't be kept: the program's settings folder couldn't be "
                 f"written ({why}). Nothing more was read.")
 
@@ -10578,24 +10582,36 @@ class Controller:
                 why = (getattr(job, "cancel_why", None) or ("cancelled" if isinstance(stopped, E.Cancelled) else
                        str(stopped) or type(stopped).__name__))
                 not_run = [k for k in keys if k not in ran]
-                unsaved = [k for k in ran if k not in stored]
+                part_w = getattr(job, "char_write_failed", None) or {}
+                partly = part_w.get("part") if part_w.get("rates") else None     # written at some rates, not all
+                unsaved = [k for k in ran if k not in stored and k != partly]
                 ending = (f"The characterisation stopped before it finished ({why.rstrip('.')}): "
                           + (f"kept {', '.join(names.get(k, k) for k in stored)} for this analyzer ({out['wiring']})"
-                             if stored else "nothing of it was kept")
+                             if stored else "" if partly else "nothing of it was kept")
+                          + (("; " if stored else "") + f"{names.get(partly, partly)} kept at "
+                             f"{CH._rates_words(part_w['rates'])} only, not at its other rates" if partly else "")
                           + (f"; read but couldn't be kept: {', '.join(names.get(k, k) for k in unsaved)}" if unsaved else "")
                           + (f"; not read: {', '.join(names.get(k, k) for k in not_run)}" if not_run else "")
                           + "." + base_words + (nodac if keys and base else ""))
             if final_failed:
-                ending += (f" Every part was saved as it finished; the last rewrite of the whole record couldn't be "
-                           f"written ({final_failed}), which loses nothing.")
+                ending += (f" Every part was saved as it finished, and stands; the last rewrite of the whole record "
+                           f"couldn't be written ({final_failed}).")
             readout = CH.readout(kept_fig) if kept_fig else None
             summary = (f"Characterised: {', '.join(stored) or 'no step'}" + (f" (noise at {rates})" if stored else "")
                        + (", and the baseline" if base else ""))
             # what this run itself wrote (never figures it inherited): the parts saved, at the rate it ran at, and the
             # noise and waits at every rate it read them at; a part whose write failed, with the rates it reached
-            own_rates = sorted({int(out["rate"])} | ({int(r) for r in (out.get("ratesRead") or [])}
-                                                     if any(k in stored for k in ("shorted", "rate-wait")) else set())) \
-                if stored and out else []
+            # per part: the noise and the settling waits at the rates this run read them at, the loopback, the swap and
+            # the polarity at the rate it ran at
+            part_rates = {}
+            for k in stored if out else []:
+                if k == "shorted":
+                    part_rates[k] = sorted({int(str(x).split("|")[1]) for x in (out.get("noiseDbv") or {})})
+                elif k == "rate-wait":
+                    part_rates[k] = sorted({int(float(x)) for x in (out.get("waitsS") or {})})
+                else:
+                    part_rates[k] = [int(out["rate"])]
+            own_rates = sorted({r for v in part_rates.values() for r in v})
             try:
                 unit_label = XP_unit_label(self.store, unit) if unit else None
             except (OSError, ValueError, TypeError):
@@ -10605,7 +10621,7 @@ class Controller:
                                 # date style
                                 "ending": ending, "endedAt": ended_at, "endedWords": when, "readout": readout,
                                 "kept": {"wiring": (out or {}).get("wiring"), "stepsRun": stored,
-                                         "rates": own_rates,
+                                         "rates": own_rates, "partRates": part_rates,
                                          "baseline": dict(base) if base else None, "unitLabel": unit_label,
                                          "notSaved": getattr(job, "char_write_failed", None)},
                                 "checks": [{"level": "warn", "text": n} for n in (out or {}).get("notes") or []]})
@@ -10717,7 +10733,12 @@ class Controller:
                         f = CH.kept(self.store, rr, w, unit=serial)
                         if f:
                             sr = CH.standing(f, w, firmware=firmware)
-                            st["savedRates"].append({"rate": int(rr), "state": sr["state"], "made": sr["made"]})
+                            # steps: what that rate's own record was read with ("loopback" in it: its loopback's
+                            # figures are there; the noise or the waits alone may be copies from another rate's run)
+                            st["savedRates"].append({"rate": int(rr), "state": sr["state"], "made": sr["made"],
+                                                     "steps": [k for k in CH.STEP_KEYS if k in (f.get("stepsRun") or [])]})
+                    here = next((x for x in st["savedRates"] if x["rate"] == int(r)), None)
+                    st["steps"] = here["steps"] if here else []
                     out_w.append(st)
                 return out_w
 
@@ -10751,7 +10772,7 @@ class Controller:
                        "baselines": [base_of(x, crate, w) for w in self.BASELINE_WIRINGS]} for x in serials if x and x != mine]
             others = [o for o in others if o["label"]]
             if not connected:
-                return {"rate": rate, "wiring": wiring, "figures": None, "steps": steps, "connected": False,
+                return {"rate": rate, "cardRate": crate, "wiring": wiring, "figures": None, "steps": steps, "connected": False,
                         "words": "No analyzer is connected: its own figures are saved for the unit. Connect it to see "
                                  "them, or to make them.",
                         "unit": None, "wirings": [], "readout": None, "baseline": None, "baselines": [], "others": others,

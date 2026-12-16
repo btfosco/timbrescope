@@ -254,4 +254,58 @@ def test_a_failed_last_rewrite_says_every_part_was_saved_and_stops_nothing(ctl, 
     end = j["results"][0]["ending"]
     assert j["state"] == "done", j
     assert j["results"][0]["kept"]["stepsRun"] == ["shorted", "loopback"]
-    assert "couldn't be kept" not in end and "Every part was saved as it finished" in end
+    assert "couldn't be kept" not in end and "Every part was saved as it finished, and stands" in end
+    assert "loses nothing" not in end
+
+
+# ---- the second round: what each rate's own record holds, the rate in every answer, the ending per part ----------
+
+
+def test_the_standing_words_say_the_rate_its_loopback_is_held_at():
+    st = CH.standing(_full(), "unbalanced", firmware=60)
+    assert st["words"] == (f"Unbalanced: characterised {CH._day('2026-11-01T10:00:00Z')}, at 48 kHz (its noise at 48, 96 "
+                           "and 192 kHz). DAC readings with unbalanced inputs are judged against it.")
+
+
+def test_each_rates_record_says_what_it_was_read_with(ctl):
+    serial = ctl.qa.info.serial
+    CH.keep(ctl.store, 48000, "unbalanced", _full(), unit=serial)
+    w = {x["wiring"]: x for x in ctl.characterisation()["wirings"]}["unbalanced"]
+    sr = {x["rate"]: x for x in w["savedRates"]}
+    assert "loopback" in sr[48000]["steps"] and sr[96000]["steps"] == ["shorted"] and "loopback" in w["steps"]
+
+
+def test_with_no_analyzer_the_answer_still_names_the_rate_the_card_speaks_for(tmp_path):
+    c = Controller(Store(tmp_path / "projects", config_dir=tmp_path / "config"), demo=True, fake_realtime=False)
+    try:
+        c.settings["analyzer"]["rate"] = 384000
+        got = c.characterisation()
+        assert got["connected"] is False and got["rate"] == 384000 and got["cardRate"] == 192000
+    finally:
+        c.shutdown()
+
+
+def test_the_ending_names_the_rates_of_each_part(ctl):
+    j = _through(ctl, ctl.characterise(by="test", steps=["shorted", "loopback"], confirm=_confirm(ctl)))
+    k = j["results"][0]["kept"]
+    assert k["partRates"] == {"shorted": [48000, 96000, 192000], "loopback": [48000]}
+    j = _through(ctl, ctl.characterise(by="test", steps=["rate-wait"], confirm=_confirm(ctl)))
+    k = j["results"][0]["kept"]
+    assert j["state"] == "done" and k["stepsRun"] == ["rate-wait"]
+    assert k["partRates"]["rate-wait"] == [48000, 96000, 192000]
+
+
+def test_a_part_written_in_part_is_said_so_in_the_ending_too(ctl, monkeypatch):
+    calls = {"n": 0}
+    real = BL.keep_characterisation
+
+    def flaky(*a, **kw):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise OSError(28, "No space left on device")
+        return real(*a, **kw)
+    monkeypatch.setattr(BL, "keep_characterisation", flaky)
+    j = _through(ctl, ctl.characterise(by="test", steps=["shorted", "loopback"], confirm=_confirm(ctl)))
+    end = j["results"][0]["ending"]
+    assert "nothing of it was kept" not in end and "couldn't be kept" not in end
+    assert "the shorted inputs' noise kept at 48 kHz only, not at its other rates" in end.replace("’", "'"), end
