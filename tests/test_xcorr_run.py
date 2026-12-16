@@ -259,6 +259,9 @@ def test_a_sequence_step_stops_for_the_splitter(tmp_path):
             c.continue_job(job["id"], by="test bench")
         assert "splitter" in steps and j["state"] == "done", (steps, j.get("error"))
         assert c.results("noise")["results"]["xcorr"]["splitter"]
+        # the sequence's summary carries the run's summary line, the added figure in it
+        import json
+        assert "cross-correlated" in json.dumps(c.recipe_runs()[-1], ensure_ascii=False)
     finally:
         c.shutdown()
 
