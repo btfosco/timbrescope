@@ -40,10 +40,15 @@
       : (w.bal ? 'OUT+ and OUT− carry the signal 180° apart; XLR: + to pin 2, − to pin 3, shells to pin 1. ' : 'OUT− stays open. ')
         + (w.balIn ? 'Each input pair goes across one of the device’s outputs: its hot (+) side to IN+, its common (−) side to IN−, no terminators. ' : 'Each input takes the device’s output on IN+ (hot to the centre pin, common to the shell), with a 50 Ω terminator on IN−. ')
         + 'Both inputs are measured; terminate a pair with nothing on it.';
+    // cross-correlation (Averaging type): one output to both inputs by a splitter, said in place of the inputs' sentence
+    const sp = (/\|split ([LR])(\||$)/.exec(hk.key || '') || [])[1];
+    const said = !sp ? note : (page === 'noise' && !none ? noiseNote(S) + ' ' : '') + 'For cross-correlation one '
+      + (none ? 'output, OUT ' + sp + ',' : 'device output, the ' + (sp === 'L' ? 'left' : 'right') + ',') + ' feeds both inputs through a splitter'
+      + (none ? '' : '; the other output is connected to nothing') + '.';
     // a page the analyzer plays, with a DAC as the source: the hookup confirmed now is the DAC's, which this page
     // doesn't use, so nothing is drawn, and that is said
     const why = hk.dac ? `<p class="hint">${esc('No drawing here: the hookup in force is the DAC’s, and this page plays from the analyzer’s outputs. Choose Generator under Signal source to have its hookup drawn.')}</p>` : '';
-    return (hk.dac ? why : QA.hookupDraw(drawn)) + `<p>${esc(note)}</p>`;
+    return (hk.dac ? why : QA.hookupDraw(drawn)) + `<p>${esc(said)}</p>`;
   }
 
   // A topic of the guide, as the guide shows it (and the recipe creator, which covers the window, beside its fields)

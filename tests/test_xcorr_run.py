@@ -205,3 +205,45 @@ def test_the_choice_is_offered_on_the_two_pages_only_and_power_stays_the_default
     assert s["thd"]["avgType"] == X.NAME and ST.SCHEMA["thd"]["avgType"].relevant(s["thd"])
     assert not ST.SCHEMA["thd"]["avgType"].relevant(dict(s["thd"], avg=1))
     assert math.isfinite(X.suppression_db(4))
+
+
+def test_choosing_it_asks_for_the_splitter_and_the_confirmation_again(tmp_path):
+    c = _ctl(tmp_path)
+    try:
+        c.patch_settings({"session": {"dut": "device"}})
+        _confirm(c)
+        was = c.hookup_info()
+        assert was["confirmed"] and "|split" not in was["key"]
+        c.patch_settings({"noise": {"avg": 4, "avgType": X.NAME}})
+        now = c.hookup_info()
+        assert not now["confirmed"] and now["key"].endswith("|split L|demo")
+        assert any("splitter" in line and "IN L+ and IN R+" in line and "right output is connected to nothing" in line
+                   for line in now["checks"])
+        d = now["drawing"]
+        assert [b["id"] for b in d["blocks"]] == ["out", "dev", "split", "in"]
+        pins = {p["id"]: p for b in d["blocks"] for p in b["pins"]}
+        for x in d["leads"]:
+            assert pins[x["from"]]["ch"] == pins[x["to"]]["ch"] == x["ch"], x
+        assert {x["to"] for x in d["leads"] if x["from"].startswith("split:")} == {"IN L+", "IN L−", "IN R+", "IN R−"}
+        assert "splitter to both inputs, from none to the left output" in c._hookup_key_change_words(was["key"], now["key"])
+        # back to Power: the hookup of before, confirmed again as any change is
+        c.patch_settings({"noise": {"avgType": "Power"}})
+        assert c.hookup_info()["key"] == was["key"]
+    finally:
+        c.shutdown()
+
+
+def test_the_csv_the_readings_and_the_comparison_say_it(tmp_path):
+    c = _ctl(tmp_path)
+    try:
+        c.patch_settings({"thd": {"avg": 4}})
+        plain = _run(c, "thd")["runId"]
+        c.patch_settings({"thd": {"avgType": X.NAME}})
+        crossed = _run(c, "thd")["runId"]
+        csv = c.run_csv(crossed, analysis="measured")
+        assert "Cross-correlation" in csv and "the left channel on IN L and IN R, 4 averages" in csv
+        t = c.compare("thd", [plain, crossed], analysis="measured")
+        assert f"{crossed} cross-correlated, {plain} not" in t["analysisWords"] and "Cross-correlation" in t["differs"]
+        assert "Averaging type" in t["differs"]
+    finally:
+        c.shutdown()

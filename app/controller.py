@@ -2891,8 +2891,22 @@ class Controller:
                 "rs": float(s.get("rs") or 0) if s["dut"] == "jig" else None,
                 "ext": ext if any(ext) else None, "ceiling": top if top > ST.CEILING_DBV else None,
                 "pad": pad if pad else None,           # fitted or taken out, the device gets that much less or more: confirm again
+                # one device output to both inputs by a splitter, for cross-correlation (Level & distortion's or Noise &
+                # hum's Averaging type): the channel split ("L" or "R"), None for none
+                "split": Controller._split_of(settings),
                 # given to the simulation, where nothing is wired, it says nothing of the analyzer's own outputs (nor the other way)
                 "demo": bool(settings["analyzer"].get("demo"))}
+
+    @staticmethod
+    def _split_of(settings: dict) -> Optional[str]:
+        """The channel fed to both inputs by a splitter: where Level & distortion or Noise & hum averages by
+        Cross-correlation, the one Generator channels names (none where it names both, which such a run refuses, or with
+        the impedance jig, which wires IN R itself)."""
+        if (settings.get("session") or {}).get("dut") == "jig":
+            return None
+        if not any(E.xcorr_asked(settings.get(m) or {}, int((settings.get(m) or {}).get("avg") or 1)) for m in ("thd", "noise")):
+            return None
+        return E.XCORR_CHANNELS.get((settings.get("path") or {}).get("chan"))
 
     @_either
     def hookup_key_of(cls, settings: dict) -> str:
@@ -2925,15 +2939,16 @@ class Controller:
         before = f"|ext {p['ext'][0]:g} {p['ext'][1]:g}" if p["ext"] is not None else ""
         raised = f"|ceiling {p['ceiling']:g}" if p["ceiling"] is not None else ""
         padded = f"|pad {p['pad']:g}" if p["pad"] is not None else ""
+        split = f"|split {p['split']}" if p.get("split") else ""
         demo = "|demo" if p["demo"] else ""
-        return f"{p['out']}|{p['in']}|{p['channels']}|{p['dut']}|{p['device']}|{p['load']:g}{rated}{jig}{before}{raised}{padded}{demo}"
+        return f"{p['out']}|{p['in']}|{p['channels']}|{p['dut']}|{p['device']}|{p['load']:g}{rated}{jig}{before}{raised}{padded}{split}{demo}"
 
     _HOOKUP_PART_WORDS = {"out": "the outputs' wiring", "in": "the inputs' wiring", "channels": "the channels",
                           "dut": "what's connected", "device": "the device's name", "load": "the load",
                           "watts": "the load's rating",
                           "rs": "the jig's series resistor", "ext": "the gain before the inputs",
                           "ceiling": "the raised ceiling", "pad": "the attenuator after the outputs",
-                          "demo": "demo mode"}
+                          "split": "the splitter to both inputs", "demo": "demo mode"}
 
     @_either
     def _hookup_changed_words(cls, was: dict, now: dict) -> str:
@@ -2961,6 +2976,8 @@ class Controller:
                 return W.ohms(v) if v else "none"
             if k == "watts":
                 return f"{v:g} W" if v is not None else "not given"
+            if k == "split":
+                return {"L": "the left output", "R": "the right output"}.get(v, "none")
             if v is None:
                 return "none"
             if k == "ext":
@@ -3266,6 +3283,18 @@ class Controller:
             "An input pair with nothing on it is terminated; nothing but the device is connected to an output.",
             "Nothing connected to the analyzer is above +/-50 V.",
         ]
+        split = Controller._split_of(s)
+        if split:
+            # cross-correlation: one output to both inputs by a splitter, the other output connected to nothing
+            side, other = ("left", "right") if split == "L" else ("right", "left")
+            what = f"The device's {side} output" if dut != "none" else f"OUT {split}"
+            checks[2] = (f"{what} goes to both inputs through a splitter (a Y lead or a splitter box): its hot (+) side to IN L+ and "
+                         f"IN R+, its common (-) side to IN L- and IN R-" if bal_in else
+                         f"{what} goes to both IN L+ and IN R+ through a splitter (a Y lead): its hot side to both centre pins, "
+                         "its common side to both shells") + (
+                f"; the device's {other} output is connected to nothing. Cross-correlation (Averaging type) reads the "
+                f"{side} channel on both inputs." if dut != "none" else
+                f". Cross-correlation (Averaging type) reads OUT {split} on both inputs.")
         if dut == "none" and bal_out != bal_in:
             # a loopback between balanced and unbalanced: pin by pin, as its drawing's words say it (one description)
             checks[1:3] = HD.mixed_loop_lines(bal_out, w["channels"], E.pad_db(s), E.ext_db(s))
@@ -3386,10 +3415,11 @@ class Controller:
             return None
         parts: Dict[str, Any] = dict(zip(("out", "in", "channels", "dut"), bits[:4]))
         rest = bits[4:]
-        tail: Dict[str, Any] = {"watts": None, "rs": None, "ext": None, "ceiling": None, "pad": None, "demo": rest[-1] == "demo"}
+        tail: Dict[str, Any] = {"watts": None, "rs": None, "ext": None, "ceiling": None, "pad": None, "split": None,
+                                "demo": rest[-1] == "demo"}
         if tail["demo"]:
             rest = rest[:-1]
-        for tag, part in (("pad", "pad"), ("ceiling", "ceiling"), ("ext", "ext"), ("rs", "rs"), ("rated", "watts")):
+        for tag, part in (("split", "split"), ("pad", "pad"), ("ceiling", "ceiling"), ("ext", "ext"), ("rs", "rs"), ("rated", "watts")):
             if len(rest) > 2 and rest[-1].startswith(tag + " "):   # written in the other order: taken off the end
                 tail[part] = rest.pop()[len(tag) + 1:]
         if len(rest) < 2:
@@ -3467,6 +3497,8 @@ class Controller:
                 return str(v)
             if k == "ceiling":
                 return f"{num(v):+g} dBV" if num(v) is not None else str(v)
+            if k == "split":
+                return {"L": "the left output", "R": "the right output"}.get(str(v), str(v))
             return f"{num(v):g} dB" if num(v) is not None else str(v)
 
         moved = [f"{cls._HOOKUP_PART_WORDS[k]}, from {say(k, a[k])} to {say(k, b[k])}" for k in a if a[k] != b[k]]
@@ -13891,6 +13923,14 @@ class Controller:
             said = [f"{rid} {', '.join(v)}" for rid, v in under.items() if v]
             differs += list(dict.fromkeys(w for v in under.values() for w in v))
             words += "; " + "; ".join(said) + ": a reading it bears on differs partly by that"
+        if m in ("thd", "noise"):
+            # one run cross-correlated and another not: their noise readings stand on different floors, said so
+            crossed = [rec["id"] for rec in recs if ((rec.get("results") or {}).get("xcorr") or {}).get("applied")]
+            plain = [rec["id"] for rec in recs if rec["id"] not in crossed]
+            if crossed and plain:
+                words += (f"; {', '.join(crossed)} cross-correlated, {', '.join(plain)} not: a noise reading of a cross-correlated "
+                          "run is lower by up to what it takes off the analyzer's own noise")
+                differs.append("Cross-correlation")
         t = CP.table(m, recs, page)
         for r in t["runs"]:
             r["note"] = notes.get(r["id"])

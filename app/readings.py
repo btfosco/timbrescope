@@ -1187,6 +1187,22 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
 
 
 AVERAGING_LABEL = "Blocks' overlap, and the averages in effect"
+XCORR_LABEL = "Cross-correlation"
+
+
+def xcorr_text(x: dict) -> str:
+    """A cross-correlated result's row (app.xcorr): which device channel on both inputs, over how many averages, how far
+    the analyzer's own noise falls, and the same-signal check; or, not made, why and what is shown instead."""
+    ck = x.get("check") or {}
+    side = {"L": "left", "R": "right"}.get(x.get("channel"), "unnamed")
+    n = x.get("averages")
+    if x.get("applied"):
+        sup = x.get("suppressionDb")
+        return (f"the {side} channel on IN L and IN R, {n} averages: the analyzer's own noise "
+                f"{W.fixed(sup, 1) if isinstance(sup, (int, float)) else '—'} dB down; one signal on both inputs confirmed")
+    from .engine import XCORR_SAID
+    why = XCORR_SAID.get(ck.get("reason"), ck.get("reason") or "the check failed")
+    return f"asked, not made ({why}): each input's power average is shown"
 LEAK_LABEL = "Limited by the window's leakage"
 
 
@@ -1228,6 +1244,8 @@ def _window_figure_rows(rows: list, r: dict, ch: dict) -> None:
     if r.get("effectiveAverages") is not None:
         rows.append([AVERAGING_LABEL, averaging_text(r.get("overlapPct"), r.get("effectiveAverages"),
                                                      r.get("blocksAveraged", r.get("averages")), r.get("overlapRangePct")), ""])
+    if isinstance(r.get("xcorr"), dict):
+        rows.append([XCORR_LABEL, xcorr_text(r["xcorr"]), ""])
     if any((ch.get(c) or {}).get("leakLimited") for c in "LR"):
         rows.append([LEAK_LABEL] + [leak_text((ch.get(c) or {}).get("leakLimited")) for c in "LR"])
 

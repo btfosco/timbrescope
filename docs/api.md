@@ -991,6 +991,32 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   …"). One thing stored changes: a baseline saved at a rate and wiring keeps the sample-rate settling wait timed there
   (`relock`, `relockReadings`, `relockAt`, from `POST /api/v1/analyzer/relock`), which was lost when the entry was
   written anew.
+  Since 0.36.0, what a program meets: cross-correlation averaging. `thd.avgType` and `noise.avgType` take
+  "Cross-correlation" (relevant, as every averaging type, when `avg` is above 1; `gen.avgType` does not). Set by
+  `PATCH /api/v1/settings`, a preset, a setup or a Test sequence step like any analysis setting, and applied to a saved
+  run by recalculating it. A run of either page with it set and `path.chan` "Both", or in a converter project whose
+  `dac.source` is an audio device or test files, is refused before anything plays (the job fails with the reason). A
+  result of either page made or recalculated with it has `xcorr`: `{applied, channel ("L" or "R": the device channel
+  fed to both inputs, from path.chan), inputs (["IN L", "IN R"]), averages, effectiveAverages, suppressionDb (how far
+  the residual of the inputs' own noise lies under their power average, 10 log10(sqrt(N) / c_N)), residualFactor
+  (c_N), crossDbv (the band's cross-correlated level, unweighted, dBV), band, check {outcome ("passed", "failed",
+  "unconfirmed"), how ("tone", "band" or "setting"), levelDb, phaseDeg (IN R against IN L), coherence, commonZ,
+  reason}}`, and its `checks` begin with `xcorr.same` (confirmed, failed or cannot tell; reasons `levels-differ`,
+  `phases-differ`, `little-in-common`, `nothing-common`, `channel-unnamed`). Where `applied` is true: the result's
+  `averaging` is "Cross-correlation" (Level & distortion's `noiseAveraging` too), every spectral reading of both
+  channels is the one cross-correlated figure (`channels.L` and `channels.R` alike but for the waveform readings,
+  each input's own), each channel has `xcorr` `{thdn, noise, density: {"1000"}}` (Level & distortion) or `{rms,
+  unweighted, a, c, itu468, hiss, band:audio, band:noHum, band:wide, density: {"1000"}}` (Noise & hum), each
+  `{standing ("under", "close", "clear"), marginDb}` against what the averages leave of the analyzer's own noise;
+  `match` and `crosstalk` are null; Noise & hum reads `detector` "RMS" whatever was asked (check `xcorr.meter`). Where
+  it is false the result is the power average as before. The presentation gives the one device channel under its
+  letter, bounds where a figure is within that floor, a `note` "Cross-correlated, N averages" on each such figure and
+  a `pageNote`; `own` (the baseline's comparison) is null for an applied result. The run's readings (the page's
+  Detail, its CSV, the report) gain the row "Cross-correlation" (the channel, the averages and how far the analyzer's
+  own noise falls, or why it was not made); a comparison (`GET /compare/{m}`) of a cross-correlated run with one that
+  is not names it in `differs` ("Cross-correlation") and in `analysisWords`. The hookup's key gains `|split L` (or
+  `R`) while either page averages by cross-correlation, so the hookup is confirmed again, its checks and drawing
+  showing the splitter.
 
 `kind` decides what a change does:
 
