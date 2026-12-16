@@ -300,7 +300,9 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "avg": E("run", 1, "Averages", AVERAGES, "avg"),
         "liveHop": E("view", "Faster", "FFT overlap", ("Faster", "Every block"), "live_hop"),
         "liveSettle": E("view", 0, "Live settling time", (0, 0.1, 0.25, 0.5, 1, 2, 5), "live_hop", "s"),
-        "avgType": E("analysis", "Power", "Averaging type", ("Power", "Synchronous", "Exponential"), "avg", relevant=lambda g: g["avg"] > 1),
+        # Cross-correlation: one device channel on both inputs, the cross-spectrum of the two averaged (app.xcorr)
+        "avgType": E("analysis", "Power", "Averaging type", ("Power", "Synchronous", "Exponential", "Cross-correlation"), "avg",
+                     relevant=lambda g: g["avg"] > 1),
         "xtalk": E("run", "On", "Crosstalk", ("On", "Off"), "xtalk"),
         "release": E("run", "Off", "Analyzer attenuator release measurement", ("Off", "Measure"), "range", relevant=lambda g: g["wave"] == "Sine"),
         "snr": E("run", "Spectrum", "SNR method", ("Spectrum", "Measured"), "snr_measured", relevant=lambda g: g["wave"] == "Sine"),
@@ -390,7 +392,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "fft": E("run", 32768, "FFT size", FFT_ALL, "fft"),
         "avg": E("run", 1, "Averages", NOISE_AVERAGES, "avg"),
         "liveHop": E("view", "Faster", "FFT overlap", ("Faster", "Every block"), "live_hop"),
-        "avgType": E("analysis", "Power", "Averaging type", ("Power", "Exponential"), "avg", relevant=lambda g: g["avg"] > 1),
+        "avgType": E("analysis", "Power", "Averaging type", ("Power", "Exponential", "Cross-correlation"), "avg", relevant=lambda g: g["avg"] > 1),
         "floors": E("run", "Off", "Analyzer noise floor by range", ("On", "Off", "Every range"), "floors"),      # On: +6 and +42 dBV
         "settleTime": E("run", "Off", "Analyzer input settling measurement", ("Off", "Measure"), "floors", relevant=lambda g: g["floors"] == "Every range"),
         "outputs": E("run", "Off", "Generator noise floor", ("Off", "Every range"), "floors"),
@@ -731,6 +733,8 @@ SCHEMA["gen"] = {
 SCHEMA["gen"]["fft"] = dataclasses.replace(SCHEMA["thd"]["fft"], default=131072)      # two 1000-cycle burst periods at 1 kHz, 48 kHz
 SCHEMA["gen"]["range"] = dataclasses.replace(SCHEMA["thd"]["range"], default="Auto")
 SCHEMA["gen"]["fund"] = dataclasses.replace(SCHEMA["thd"]["fund"], default="Strongest peak")
+# (cross-correlation is Level & distortion's and Noise & hum's alone: the generator page plays both outputs)
+SCHEMA["gen"]["avgType"] = dataclasses.replace(SCHEMA["thd"]["avgType"], choices=("Power", "Synchronous", "Exponential"))
 SCHEMA["gen"]["view"] = dataclasses.replace(SCHEMA["thd"]["view"], choices=SCHEMA["thd"]["view"].choices + ("Recovery",))   # a burst's aftermath
 
 # With an outside source playing the tones, what sets the analyzer's own tones doesn't matter to the run.

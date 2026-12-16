@@ -103,7 +103,7 @@ def cross_average(blocks_a: Sequence[np.ndarray], blocks_b: Sequence[np.ndarray]
 def cross_spectrum(blocks_a, blocks_b, fs: int, window_name: str, effective: Optional[float] = None) -> "CrossSpectrum":
     """The magnitude of the averaged cross-spectrum as a measure.Spectrum (pwr |C|, V^2 a bin; amp the RMS of a
     bin-centred tone common to both inputs, the geometric mean of the two), with the complex average, each input's power
-    average and the residual of the inputs' own noise kept beside it (CrossSpectrum)."""
+    average and the residual of the inputs' own noise held beside it (CrossSpectrum)."""
     c, pa, pb, w = cross_average(blocks_a, blocks_b, fs, window_name)
     n = len(np.asarray(blocks_a[0]))
     mag = np.abs(c)
@@ -198,7 +198,7 @@ def same_signal(blocks_a, blocks_b, fs: int, f0: Optional[float], tone_clear: bo
         zb = sum(_bin_of(x, f0, fs) for x in b)
         if abs(za) <= 0 or abs(zb) <= 0:
             return {"outcome": "failed", "how": "tone", "levelDb": None, "phaseDeg": None, "reason": "no tone on one input"}
-        ldb = 20.0 * math.log10(abs(zb) / abs(za))
+        ldb = 20.0 * math.log10(abs(zb) / abs(za)) + 0.0
         ph = math.degrees(np.angle(zb / za))
         ok = abs(ldb) <= SAME_LEVEL_DB and abs(ph) <= SAME_PHASE_DEG
         why = "" if ok else ("levels differ" if abs(ldb) > SAME_LEVEL_DB else "phases differ")

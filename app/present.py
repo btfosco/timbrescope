@@ -115,6 +115,9 @@ def _present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Opt
             out["checks"] = dac_checks_named(res, got, out.get("stimuli") or [], out["figures"])
     else:
         out = _dac(res, got) if dac else _analogue(res, got)
+    if m in ("thd", "noise") and not dac and isinstance(res.get("xcorr"), dict):
+        from . import xcorr_view as XV                 # (cross-correlation asked: one device channel, or why not)
+        XV.apply(m, out, res)
     out["appVersion"] = (got or {}).get("appVersion")         # (the version the run was made by, as the store keeps it)
     for f in out.get("figures") or []:                 # the tile the page has always drawn this figure in
         f["tile"] = (f.get("tile") if m in ANALOGUE_ONLY else (None if dac else SW.SWEEP_TILE.get(f["id"])) if m in SWEEPS else

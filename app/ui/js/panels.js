@@ -616,11 +616,17 @@
         ? 'A new result every ' + QA.secs(hop / rate) + ', each over the last ' + QA.secs(fft / rate) + ' (overlapping blocks).'
         : 'A new result every ' + QA.secs(fft / rate) + ', when each block is full.');
     };
+    // cross-correlation: how far the residual of the inputs' own noise lies under their power average, 10 log10(sqrt(N) / c_N)
+    // dB (app.xcorr.suppression_db, for the Averages offered; tests/test_xcorr_window.py holds the two the same)
+    const XCORR_DB = { 2: 2.3, 4: 3.7, 8: 5.1, 16: 6.6, 32: 8.1, 64: 9.6, 100: 10.5, 200: 12.0, 500: 14.0, 1000: 15.5 };
+    const xcorrDb = (n) => (XCORR_DB[n] !== undefined ? XCORR_DB[n] : 5 * Math.log10(n) + 0.5).toFixed(1);
+    const xcorrHint = (n) => 'One device channel on both inputs: the analyzer’s noise ' + xcorrDb(n) + ' dB down.';
     const avgOpts = [{ v: 1, label: 'None' }].concat([2, 4, 8, 16, 32, 64, 100].map((v) => ({ v, label: String(v) })));
     const avgHint = (meas) => {
       const n = S[meas].avg, t = S[meas].fft / rate;
       if (n <= 1) return 'One acquisition per reading: a new reading every ' + QA.secs(t) + '. Averaging steadies the readings; the (i) explains the two kinds.';
       const sync = meas === 'thd' && S.thd.avgType === 'Synchronous';
+      if (S[meas].avgType === 'Cross-correlation') return n + ' blocks cross-correlated: the analyzer’s own noise falls ' + xcorrDb(n) + ' dB; the device’s stays. ' + QA.secs(n * t) + ' per reading.';
       return sync ? n + ' blocks averaged in time: random noise falls ' + (10 * Math.log10(n)).toFixed(1) + ' dB and harmonics under it appear; THD+N reads lower than the device is. ' + QA.secs(n * t) + ' per reading.'
         : n + ' readings averaged by power: the grass is about ' + Math.sqrt(n).toFixed(1) + '× steadier; the floor and THD+N stay where they are. ' + QA.secs(n * t) + ' per reading.';
     };
@@ -670,7 +676,7 @@
     const sgFrameRow = (meas) => R.sel(meas, 'sgFrame', 'Spectrogram FFT size', [256, 512, 1024, 2048, 4096, 8192].map((v) => ({ v, label: v + ' points · ' + m(v / rate * 1000, 1) + ' ms' })), 'plot_spectrogram', 'Shorter: quicker changes, coarser frequencies (bins ' + m(rate / S[meas].sgFrame, 0) + ' Hz apart).');
     const outPin = S.analyzer.outRange === undefined || S.analyzer.outRange === 'Auto' ? 18 : +S.analyzer.outRange;
     const outLimit = outPin - 0.5 + (w.bal ? 6.0206 : 0) - pad;      // the most the analyzer can give the device (engine.output_limit_dbv)
-    return { w, digiHint, rate, pad, outLimit, inText, legText, levelHint, wiringRows, outRows, rangeRow, inputPanel, bandPanel, fftOpts, fftHint, winOpts, winHint, winRow, avgOpts, avgHint, dwellRow, settleRow, modeOpts, driveRows, driveSig, liveRow, scopeRows, sgRows, sgFrameRow, dacFftHint };
+    return { w, digiHint, rate, pad, outLimit, inText, legText, levelHint, wiringRows, outRows, rangeRow, inputPanel, bandPanel, fftOpts, fftHint, winOpts, winHint, winRow, avgOpts, avgHint, xcorrHint, dwellRow, settleRow, modeOpts, driveRows, driveSig, liveRow, scopeRows, sgRows, sgFrameRow, dacFftHint };
   }
 
   // -- a DAC fed codes [design 12.2, 12.7]: the dac group's panels -------------------------------------------------------------
@@ -989,7 +995,7 @@
           c.winRow('thd', listen && T.fit !== 'Window' && T.win === 'Rectangle' ? 'No window at all: the inputs’ drift and hum then spread over the band. Hann leaks nothing of a tone on a bin.' : c.winHint(T.win), listen && T.fit !== 'Window' && T.win === 'Rectangle' ? 'warn' : ''),
           R.sel('thd', 'avg', 'Averages', c.avgOpts, 'avg', c.avgHint('thd')), c.liveRow('thd')]
           .concat(T.view === 'Spectrogram' ? [c.sgFrameRow('thd')] : [])
-          .concat(T.avg > 1 ? [R.seg('thd', 'avgType', 'Averaging type', ['Power', 'Synchronous', 'Exponential'], 'avg', T.avgType === 'Power' ? 'Spectra averaged: works on any signal.' : T.avgType === 'Exponential' ? 'A running average: each new block counts 1/' + T.avg + ', older ones fade. Smooth in live mode.' : 'Blocks averaged in time, each shifted into line with the first: needs the analyzer’s own generator with Round to FFT bin On.')] : [],
+          .concat(T.avg > 1 ? [R.seg('thd', 'avgType', 'Averaging type', ['Power', 'Synchronous', 'Exponential', 'Cross-correlation'], 'avg', T.avgType === 'Power' ? 'Spectra averaged: works on any signal.' : T.avgType === 'Cross-correlation' ? c.xcorrHint(T.avg) : T.avgType === 'Exponential' ? 'A running average: each new block counts 1/' + T.avg + ', older ones fade. Smooth in live mode.' : 'Blocks averaged in time, each shifted into line with the first: needs the analyzer’s own generator with Round to FFT bin On.')] : [],
             [R.sel('thd', 'fund', 'Fundamental', ['Generator', 'Strongest peak', 'Typed'], 'fund', fundHint)],
             fund === 'Typed' ? [R.inp('thd', 'fundHz', 'Fundamental frequency', 'Hz', 'fund')] : [],
             [R.inp('thd', 'hFrom', 'Harmonic group minimum order', '', 'harm_groups'), R.inp('thd', 'hTo', 'Harmonic group maximum order', '', 'harm_groups', 'The Even, odd and group card sums H' + T.hFrom + ' to H' + T.hTo + ' as its group.'),
@@ -1078,7 +1084,7 @@
         panel('Analysis', 'analysis', digKeep('noise', ['mains'], [R.sel('noise', 'fft', 'FFT size', c.fftOpts([1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576]), 'fft', c.fftHint(N.fft)),
           c.winRow('noise', 'For noise the window hardly matters; hum lines read best with Hann or flat top.'),
           R.sel('noise', 'avg', 'Averages', c.avgOpts.concat([200, 500, 1000].map((v) => ({ v, label: v + ' (spectrogram)', disabled: v * N.fft > 8388608 }))), 'avg', c.avgHint('noise') + (N.avg >= 4 ? ' The spectrogram shows each block: ' + QA.secs(N.avg * N.fft / c.rate) + ' in all.' : '')),
-          ...(N.avg > 1 ? [R.seg('noise', 'avgType', 'Averaging type', ['Power', 'Exponential'], 'avg', N.avgType === 'Exponential' ? 'A running average: each new block counts 1/' + N.avg + ', older ones fade.' : 'Every block counts the same.')] : []), c.liveRow('noise'),
+          ...(N.avg > 1 ? [R.seg('noise', 'avgType', 'Averaging type', ['Power', 'Exponential', 'Cross-correlation'], 'avg', N.avgType === 'Cross-correlation' ? c.xcorrHint(N.avg) : N.avgType === 'Exponential' ? 'A running average: each new block counts 1/' + N.avg + ', older ones fade.' : 'Every block counts the same.')] : []), c.liveRow('noise'),
           R.seg('noise', 'detector', 'Detector', ['RMS', 'Quasi-peak', 'Average'], 'detector', { RMS: 'The power in the band: what every other result here is.', 'Quasi-peak': 'As ITU-R 468 reads noise: its peaks count, as the ear finds clicks and crackle. Use it with the 468 weighting; it needs a record of 2 s or more.', Average: 'The rectified mean, as CCIR-ARM (Dolby) asks for: about 1 dB under the RMS on hiss.' }[N.detector]),
           ...(N.detector === 'Quasi-peak' ? [R.seg('noise', 'qpRead', 'Quasi-peak statistic', ['Mean', 'Highest'], 'detector', N.qpRead === 'Highest' ? 'The most the meter reached over the record, as some instruments report it: higher, the longer the record.' : 'The meter’s average reading, where a needle settles on steady noise.')] : []),
           R.seg('noise', 'mains', 'Mains frequency', [{ v: 50, label: '50 Hz' }, { v: 60, label: '60 Hz' }], 'mains', QA.isDigital(S) ? 'A DAC run reads the first five multiples: ' + [1, 2, 3, 4, 5].map((k) => k * N.mains).join(', ') + ' Hz.' : 'Hum lines looked for at ' + N.mains + ', ' + 2 * N.mains + ' and ' + 3 * N.mains + ' Hz.'),

@@ -7730,6 +7730,11 @@ class Controller:
         """How the result on show stands against the baseline of the analyzer that measured it (the lock held)."""
         if m not in ("thd", "noise", "xtalk") or not rid:
             return None
+        if ((res or {}).get("xcorr") or {}).get("applied"):
+            # cross-correlated: the saved floor is a power average, and lowering it by what the cross-correlation removes
+            # would assume what the run can't know (both inputs' noise uncorrelated and alike); each figure is set
+            # against the floor of its own run's inputs instead (app.xcorr_view), and the comparison here is withheld
+            return None
         # run numbers start again at r0001 in each project: who measured a run is kept by the project and the run
         where = str(self.session.path) if self.session else ""
         who = self._own_who.get((where, rid)) if hasattr(self, "_own_who") else None

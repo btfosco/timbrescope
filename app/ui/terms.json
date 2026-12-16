@@ -5902,6 +5902,21 @@
    "value": "Exponential"
   },
   {
+   "name": "Cross-correlation",
+   "kind": "choice",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "the industry's name: audio and phase-noise analyzers average the cross-spectrum of two inputs under this name (another audio program shortens it to X-Corr)",
+   "was": [],
+   "where": [],
+   "of": [
+    "thd.avgType",
+    "noise.avgType"
+   ],
+   "value": "Cross-correlation"
+  },
+  {
    "name": "Crosstalk",
    "kind": "setting",
    "status": "not yet decided",
@@ -17932,6 +17947,37 @@
    ]
   },
   {
+   "name": "One signal on both inputs",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "Whether both inputs carry the one device channel cross-correlated.",
+   "basis": "plain wording: no industry name found for the check",
+   "was": [],
+   "where": [
+    "the presentation of thd, check xcorr",
+    "the presentation of noise, check xcorr"
+   ],
+   "codes": [
+    "check.xcorr"
+   ]
+  },
+  {
+   "name": "Meter read as RMS",
+   "kind": "check",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "A quasi-peak or average meter can't read a cross-correlation.",
+   "basis": "plain wording",
+   "was": [],
+   "where": [
+    "the presentation of noise, check xmeter"
+   ],
+   "codes": [
+    "check.xmeter"
+   ]
+  },
+  {
    "name": "Input clipped during the run",
    "kind": "check",
    "status": "not yet decided",
@@ -23510,7 +23556,7 @@
   "setting|Trigger level|says level without whose"
  ],
  "undecidedMost": {
-  "check": 43,
+  "check": 45,
   "choice": 368,
   "column": 13,
   "graph": 7,

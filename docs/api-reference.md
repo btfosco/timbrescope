@@ -247,7 +247,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `avg` | Averages | 1, 2, 4, 8, 16, 32, 64, 100 | `1` |  | run | always |
 | `liveHop` | FFT overlap | "Faster", "Every block" | `"Faster"` |  | view | always |
 | `liveSettle` | Live settling time | 0, 0.1, 0.25, 0.5, 1, 2, 5 | `0` | s | view | always |
-| `avgType` | Averaging type | "Power", "Synchronous", "Exponential" | `"Power"` |  | analysis | avg > 1 |
+| `avgType` | Averaging type | "Power", "Synchronous", "Exponential", "Cross-correlation" | `"Power"` |  | analysis | avg > 1 |
 | `xtalk` | Crosstalk | "On", "Off" | `"On"` |  | run | always |
 | `release` | Analyzer attenuator release measurement | "Off", "Measure" | `"Off"` |  | run | wave == "Sine" |
 | `snr` | SNR method | "Spectrum", "Measured" | `"Spectrum"` |  | run | wave == "Sine" |
@@ -340,7 +340,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `fft` | FFT size | 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576 | `32768` |  | run | always |
 | `avg` | Averages | 1, 2, 4, 8, 16, 32, 64, 100, 200, 500, 1000 | `1` |  | run | always |
 | `liveHop` | FFT overlap | "Faster", "Every block" | `"Faster"` |  | view | always |
-| `avgType` | Averaging type | "Power", "Exponential" | `"Power"` |  | analysis | avg > 1 |
+| `avgType` | Averaging type | "Power", "Exponential", "Cross-correlation" | `"Power"` |  | analysis | avg > 1 |
 | `floors` | Analyzer noise floor by range | "On", "Off", "Every range" | `"Off"` |  | run | always |
 | `settleTime` | Analyzer input settling measurement | "Off", "Measure" | `"Off"` |  | run | floors == "Every range" |
 | `outputs` | Generator noise floor | "Off", "Every range" | `"Off"` |  | run | always |

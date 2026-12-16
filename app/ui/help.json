@@ -328,11 +328,12 @@
    "hover": "How many acquisitions are combined into one result, and how.",
    "title": "Averages",
    "paras": [
-    "Several acquisitions combined into one result, in one of three ways: power, synchronous or exponential. Noise & hum has no synchronous averaging: with no generator there is nothing to lock to. On Square & triangle response the periods are averaged in time, as synchronous averaging does.",
+    "Several acquisitions combined into one result, in one of four ways: power, synchronous, exponential or cross-correlation. Noise & hum has no synchronous averaging: with no generator there is nothing to lock to. On Square & triangle response the periods are averaged in time, as synchronous averaging does.",
     "Power averaging, the usual: the spectra are averaged bin by bin. Random noise doesn’t shrink, it stops jumping about: N averages make the grass about √N times steadier, so small lines are easier to see and results hold still. THD+N and the noise floor stay where they are. It works on any signal.",
     "Synchronous averaging: the acquisitions are averaged in time, before the FFT. Whatever is locked to the generator (the tone and its harmonics) adds up; random noise partly cancels, falling by 10·log10(N) dB. 16 averages lower the floor 12 dB, and harmonics that were under the noise appear. It only works with the analyzer’s own generator and a tone on an FFT bin (Round to FFT bin On): each block is shifted into line with the first from where it started, so that in live mode, where the blocks overlap, the tone adds up instead of cancelling. Because the noise it removes is real, only the tone and its harmonics (level, THD, each harmonic and its phase, the spectrum shown) come from the time-averaged blocks: THD+N, SNR, the noise level and density, the spurs and what THD+N is made of are read from a power average of the same blocks, as they would be with Power.",
     "Either way a measurement takes N times as long: 16 averages of 128k take 44 s. In live mode the readings update as each acquisition arrives, the count shown as n/N; a range change starts the count again.",
-    "Exponential: a running average in which each new block counts for 1/N and older ones fade, as an analogue meter’s needle does. In live mode the readings then follow a change smoothly instead of holding the last N blocks equally; it works on any signal, like power averaging."
+    "Exponential: a running average in which each new block counts for 1/N and older ones fade, as an analogue meter’s needle does. In live mode the readings then follow a change smoothly instead of holding the last N blocks equally; it works on any signal, like power averaging.",
+    "Cross-correlation, on Level & distortion and Noise & hum: one device channel is fed to both inputs by a splitter, Generator channels naming it, and what the two inputs hold in common is averaged. The analyzer’s own noise, each input’s apart, falls 5 dB for every tenfold of averages (6.6 dB at 16, 9.6 dB at 64); the device’s signal, distortion and noise stay, and so does the analyzer’s own distortion. Each run checks that both inputs carry one signal, and a figure within what the averages leave of the analyzer’s noise is given as a bound."
    ]
   },
   "fund": {
@@ -4032,6 +4033,20 @@
    "paras": [
     "Shown when an input read more than the peak this program allows, below the analyzer's rating. Lower the level, or put a divider before the input.",
     "Earlier versions called this check “Input peak”."
+   ]
+  },
+  "check_xcorr": {
+   "hover": "Whether both inputs carry the one device channel cross-correlated.",
+   "title": "One signal on both inputs",
+   "paras": [
+    "Cross-correlation averages what both inputs hold in common, so both must carry one device channel, fed to them by a splitter. Each run checks it: with a tone, the inputs' level within 0.5 dB and phase within 5 degrees there; with none, their power over the band within 1 dB and a common part standing clear, in phase. Failed or not confirmed, each input's power average is shown instead and the cards say so."
+   ]
+  },
+  "check_xmeter": {
+   "hover": "A quasi-peak or average meter can't read a cross-correlation.",
+   "title": "Meter read as RMS",
+   "paras": [
+    "The quasi-peak and average meters read one input's waveform, and cross-correlation exists only in the spectrum. With Cross-correlation chosen, Noise & hum reads the RMS of the cross-correlated spectrum instead, and says so."
    ]
   },
   "check_note": {

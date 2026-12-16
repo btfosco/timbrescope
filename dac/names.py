@@ -375,6 +375,9 @@ _MAINS = ("mains", "Mains hum", "The tone near the mains, or hum at another main
 _BAND = ("band", "Band cut short", "The band asked for reaches past what this rate reads.")
 _OOB = ("oob", "Out-of-band energy", "A tone or noise far above the audio band at the input.")
 _INPEAK = ("inpeak", "Input peak too high", "An input read more than the peak this program allows.")
+# cross-correlation averaging (app.engine xcorr_*): one device channel fed to both inputs
+_XCORR = ("xcorr", "One signal on both inputs", "Whether both inputs carry the one device channel cross-correlated.")
+_XMETER = ("xmeter", "Meter read as RMS", "A quasi-peak or average meter can't read a cross-correlation.")
 # the stepped sweeps' own (engine._sweep_checks and the checks beside it, app.xtalk, app.outside): each a step or a
 # list of steps where it was found (the check's `at`)
 _RETAKE = ("retake", "Points retaken or left out", "Steps whose first acquisition missed the tone, read again or left out.")
@@ -468,6 +471,7 @@ ANALOGUE = {
     "sweep.left_off_mains": _MAINS, "sweep.louder_other_mains": _MAINS, "xtalk.hum_bounds": _MAINS,
     "outside.rectangle": _LEAK, "outside.window_leaks": _LEAK, "xtalk.unheard": _HEARD, "xtalk.unheard_some": _HEARD,
     "band.reach": _BAND, "input.out_of_band": _OOB, "input.peak": _INPEAK,       # engine.band_check, input checks
+    "xcorr.same": _XCORR, "xcorr.meter": _XMETER,                                 # engine.xcorr_check_entry, analyse_noise
     # (kept without an id by their producers: UNNAMED_CHECKS reads each by its opening words)
     "run.clipped": _RUNCLIP, "imd.low_on_mains": _IMDMAINS, "imd.product_on_mains": _IMDMAINS,
     "imd.sidebands_on_mains": _IMDMAINS, "imd.bins_coarse": _IMDBINS, "imd.hum_unread": _IMDHUM, "imd.hum_left": _IMDHUM,
@@ -641,6 +645,13 @@ INFO.update({
            "signal. The device may be oscillating, or a switching supply or a transmitter is getting in.",
     "inpeak": "Shown when an input read more than the peak this program allows, below the analyzer's rating. Lower the "
               "level, or put a divider before the input.",
+    "xcorr": "Cross-correlation averages what both inputs hold in common, so both must carry one device channel, fed to "
+             "them by a splitter. Each run checks it: with a tone, the inputs' level within 0.5 dB and phase within 5 "
+             "degrees there; with none, their power over the band within 1 dB and a common part standing clear, in phase. "
+             "Failed or not confirmed, each input's power average is shown instead and the cards say so.",
+    "xmeter": "The quasi-peak and average meters read one input's waveform, and cross-correlation exists only in the "
+              "spectrum. With Cross-correlation chosen, Noise & hum reads the RMS of the cross-correlated spectrum "
+              "instead, and says so.",
     "note": "An older run kept its after-run notes without saying which check made them. Its words are shown as they "
             "were kept.",
     # the stepped sweeps' own, each from the code that makes it (app.engine, app.xtalk, app.outside)
@@ -2254,6 +2265,20 @@ def check_said(c: Dict[str, Any]) -> tuple:
 # the reasons the checks of Square & triangle, Maximum output, Switching transients, the Signal generator and Wow &
 # flutter record beside their word (UNNAMED_CHECKS above names each)
 REASONS.update({
+    # cross-correlation's same-signal check (app.engine xcorr_check_entry)
+    "levels-differ": _r("failed", "the inputs differ", "The two inputs do not read the same level.",
+                        "The two inputs do not read the same level.", "Feed one device output to both inputs."),
+    "phases-differ": _r("failed", "the phases differ", "The two inputs' signals are not in phase.",
+                        "The two inputs' signals are not in phase.", "Feed one device output to both inputs."),
+    "little-in-common": _r("failed", "little in common", "The inputs hold little of their signal in common.",
+                           "The inputs hold little of their signal in common.", "Feed one device output to both inputs."),
+    "nothing-common": _r("inconclusive", "nothing common seen", "Nothing common to both inputs stood clear.",
+                         "Nothing common to both inputs stood clear of what the averages leave.",
+                         "Check the splitter, or use more averages."),
+    "channel-unnamed": _r("missing", "no channel named", "Generator channels names no one device channel.",
+                          "Generator channels is Both, so no one device channel is named.",
+                          "Set Generator channels to Left or Right."),
+    "meter-rms": _r("noted", "read as RMS", "The meter's reading was taken as RMS instead."),
     "wave-inverted": _r("noted", "inverted, or late", "The output falls where the stimulus rises."),
     "square-on-mains": _r("inconclusive", "harmonics on the mains", "Low harmonics of the square sit on mains multiples.",
                           "Hum on those harmonics is reduced by the averaging, not removed, and reads into the tilt.",
