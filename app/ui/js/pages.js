@@ -497,6 +497,8 @@
     if (page === 'imd') parts.push(res.std + ' · ' + (res.mode === 'Sweep' ? res.steps.length + ' levels' : res.mode === 'Frequency' ? res.steps.length + ' frequencies at ' + lvText(res.level) : 'at ' + lvText(res.level)));
     if (page === 'wave') parts.push(res.shape.toLowerCase() + ' ' + QA.hzShort(res.freq) + ', ' + (rd ? rd.text + ' out (' + m(res.vpp, 3) + ' Vpp in)' : m(res.vpp, 3) + ' Vpp'));
     if (page === 'zout') parts.push(res.graph.f.length + ' tones at ' + lvText(res.level) + ' · ' + (res.side === 'input' ? 'its input: direct, then through ' + QA.ohms(res.rs) + ' in series' : res.loads.map((x) => (x > 0 ? x + ' Ω' : 'no load')).join(' then ')));
+    // (a condition it was measured under that this version no longer has: the server's words, reanalyse.measured_under)
+    (r.measuredUnder || []).forEach((w) => parts.push(w));
     if (res.inputRange !== undefined && res.inputRange !== null) parts.push('input ' + (res.inputRange ? '+' + res.inputRange : '0') + ' dBV');
     if (res.averages > 1) parts.push(res.averages + ' averages');
     if (run.live) parts.push('kept from live');

@@ -11542,6 +11542,9 @@ class Controller:
                "changes": self._changes_of(m), "annotations": self.annotations(rid), "own": own, "headline": HL.headline(m, res, own, ext_db=eg or 0.0)}
         if eg is not None:                             # (the page's own measurement's changes alone: all_changes()[m])
             out["extGainShown"] = eg
+        # a condition the run was measured under that this version no longer has (a gate, a mass on the cone), and, analysed
+        # again, what this version took out that its record held: said by the server, one rule (reanalyse)
+        self._taken_out_words(m, rid, res, mode, out)
         # a limit set (limits on) that no channel could be graded against: which, and why, where the verdict would stand
         lim = self.settings["limits"] if limits is None else limits
         ug = None if v is not None or _cut_short(res) or not (lim or {}).get("on") else E.ungraded(m, res, lim)
@@ -11561,6 +11564,25 @@ class Controller:
                 if disp:
                     out["display"] = disp
         return out
+
+    def _taken_out_words(self, m: str, rid: Optional[str], res: Any, mode: Optional[str], out: dict) -> None:
+        """(the lock held) A kept run's words for what this version took out: `measuredUnder` (reanalyse.measured_under,
+        the result shown and the run's own settings) and, shown analysed again, `takenOut` (what its record held,
+        reanalyse.taken_out). Neither where there is nothing to say."""
+        from . import reanalyse as RA
+        if not rid or self.session is None:
+            return
+        try:
+            rec = self.session.run_record(rid)
+        except (KeyError, AttributeError, OSError, ValueError):
+            return
+        said = RA.measured_under(m, rec.get("settings"), res)
+        if said:
+            out["measuredUnder"] = said
+        if mode == "analysed again":
+            gone = RA.taken_out(m, rec.get("results"))
+            if gone:
+                out["takenOut"] = gone
 
     def _present_got(self, m: str, rid: Optional[str], out: dict, measured: bool) -> dict:
         """(the lock held) What a run's presentation is made from beside its result (out: results, verdict, analysis,
@@ -12146,6 +12168,19 @@ class Controller:
             return p.read_text(encoding="utf-8")
 
     def run_results(self, rid: str, analysis: str = "now", own_settings: bool = False) -> dict:
+        """_run_results, with `measuredUnder` where the run was measured under a condition this version no longer has
+        (reanalyse.measured_under: an overlay's legend says it, as the run on show's line does)."""
+        from . import reanalyse as RA
+        out = self._run_results(rid, analysis, own_settings)
+        try:
+            said = RA.measured_under(out.get("measurement"), self.run_record(rid).get("settings"), out.get("results"))
+        except (KeyError, ApiError):
+            said = []
+        if said:
+            out["measuredUnder"] = said
+        return out
+
+    def _run_results(self, rid: str, analysis: str = "now", own_settings: bool = False) -> dict:
         """One run analysed with the current analysis settings: what an overlay of it shows. analysis "measured": as it
         was measured (its stored results; its stored grade unless the limits changed since), as an overlay on a page
         that shows its own run so (a page built on `present`). Its recording is read off the window's path, the lock
@@ -13145,6 +13180,14 @@ class Controller:
                     differs.append(f.label)
             if differs:
                 words += f"; {', '.join(differs)} differ{'s' if len(differs) == 1 else ''} between the runs: a change in a reading {'it bears' if len(differs) == 1 else 'they bear'} on is partly the setting"
+        # a condition a run was measured under that this version no longer has (a gate, a mass on the cone): where the
+        # runs differ in it, said beside the settings that differ (reanalyse.measured_under, as each is given here)
+        from . import reanalyse as RA
+        under = {rec["id"]: RA.measured_under(m, rec.get("settings"), rec.get("results")) for rec in recs}
+        if len({tuple(v) for v in under.values()}) > 1:
+            said = [f"{rid} {', '.join(v)}" for rid, v in under.items() if v]
+            differs += list(dict.fromkeys(w for v in under.values() for w in v))
+            words += "; " + "; ".join(said) + ": a reading it bears on differs partly by that"
         t = CP.table(m, recs, page)
         for r in t["runs"]:
             r["note"] = notes.get(r["id"])

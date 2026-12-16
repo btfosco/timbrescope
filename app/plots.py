@@ -1273,6 +1273,10 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
                         ncol=5 if row else len(ax.get_legend_handles_labels()[0]) if legend_top else 1)
         for txt in leg.get_texts():
             txt.set_color(t["muted"])
+    # a condition the run was measured under that this version no longer has (a gate, a mass on the cone), as the window
+    # says it (reanalyse.measured_under): the PNG's title, and the report's graph head made from it
+    from . import reanalyse as RA
+    title += "".join(" · " + w for w in RA.measured_under(m, settings, results))
     ax.set_title(title, color=t["text"], fontsize=10, loc="left")
     return view
 

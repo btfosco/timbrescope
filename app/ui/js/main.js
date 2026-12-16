@@ -810,7 +810,7 @@
       QA.get('/api/v1/runs/' + id + '/results', Object.assign({ wait: 0 }, mode === 'as measured' ? { analysis: 'measured' } : {})).then((r) => {
         // a reply for a key since left (another mode, a setting changed, or changed back meanwhile) is dropped
         if (!QA.S.overlayData[id] || QA.S.overlayData[id].loading !== key || overlayKey(QA.S.server, page) !== key) return;
-        QA.S.overlayData[id] = { key, page: r.measurement, id, created: r.created, res: r.results, eg: typeof r.extGainShown === 'number' ? r.extGainShown : null,
+        QA.S.overlayData[id] = { key, page: r.measurement, id, created: r.created, res: r.results, eg: typeof r.extGainShown === 'number' ? r.extGainShown : null, under: r.measuredUnder || [],
           why: r.results ? null : r.noResults ? 'its record keeps only its summary figures, no curves' : 'nothing in it to draw' };
         QA.graph.invalidate();
         QA.render();

@@ -205,6 +205,8 @@ class Page:
                          + (f" ({d['route']})" if d.get("route") and d.get("route") != dev else ""))
         else:
             parts += _played(m, res)
+            from . import reanalyse as RA            # (a condition it was measured under that this version no longer has)
+            parts += RA.measured_under(m, st, res)
             if res.get("inputRange") is not None:
                 parts.append("input " + (f"+{res['inputRange']:g}" if res["inputRange"] else "0") + " dBV")
             if (res.get("averages") or 0) > 1:

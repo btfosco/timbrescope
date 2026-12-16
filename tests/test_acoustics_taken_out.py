@@ -262,3 +262,121 @@ def test_a_program_naming_them_meets_what_it_meets_for_any_key_the_program_doesn
     finally:
         ctl.shutdown()
         srv.stop()
+
+
+# -- the fix round: what a kept run was measured under, and what a recalculation leaves out, said ----------------------
+
+def _kept_gated(ctl):
+    """A log sweep, its record rewritten as 0.32.0 kept one with the gate on (5 ms) and figures it read from that alone."""
+    ctl.new_project("Kept", {"dut": "none"})
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="test")
+    ctl.patch_settings({"fr": {"method": "Chirp"}})
+    ctl.wait_job(ctl.run("fr")["id"], 120)
+    rid = ctl.results("fr")["runId"]
+    f = _record(ctl, rid)
+    rec = json.loads(f.read_text(encoding="utf-8"))
+    rec["settings"]["fr"].update(OLD_FR)
+    rec["results"]["gate"] = {"ms": 5.0, "lowHz": 200.0}
+    rec["results"]["channels"]["L"]["gain1k"] = rec["results"]["channels"]["L"]["gain1k"] + 0.5      # (read from 5 ms alone)
+    rec["appVersion"] = "0.32.0"
+    f.write_text(json.dumps(rec), encoding="utf-8")
+    return rid
+
+
+def test_one_rule_gives_a_kept_run_s_words_for_what_it_was_measured_under():
+    from app import reanalyse as RA
+    assert RA.measured_under("fr", {}, {"gate": {"ms": 5.0, "lowHz": 200.0}}) == ["gated 5 ms when measured"]
+    assert RA.measured_under("fr", {}, {"gate": None}) == [] and RA.measured_under("fr", {}, {}) == []
+    assert RA.measured_under("imp", {"imp": {"mass": 10.0}}, {}) == ["10 g on the cone when measured"]
+    assert RA.measured_under("imp", {"imp": {}}, {"ts": {"massG": 12.5}}) == ["12.5 g on the cone when measured"]
+    assert RA.measured_under("imp", {"imp": {"mass": 0.0}}, {"ts": None}) == []
+    assert RA.measured_under("thd", {"imp": {"mass": 10.0}}, {"gate": {"ms": 5.0}}) == []      # (another page: nothing)
+
+
+def test_version_results_are_by_measurement_and_forgive_nothing_on_another_page():
+    from app import reanalyse as RA
+    assert set(RA.VERSION_RESULTS) == {"fr", "imp"} and set(RA.VERSION_RESULTS["fr"]) == {"gate"} and set(RA.VERSION_RESULTS["imp"]) == {"ts"}
+    assert RA.same_figures({"results": {"meas": "fr", "x": 1}}, {"results": {"meas": "fr", "x": 1, "gate": None}}) == []
+    assert RA.same_figures({"results": {"meas": "imp", "x": 1}}, {"results": {"meas": "imp", "x": 1, "ts": None}}) == []
+    assert RA.same_figures({"results": {"meas": "thd", "x": 1}}, {"results": {"meas": "thd", "x": 1, "gate": None}}) == ["results.gate"]
+    assert RA.same_figures({"results": {"meas": "fr", "x": 1}}, {"results": {"meas": "fr", "x": 1, "ts": None}}) == ["results.ts"]
+
+
+def test_a_kept_gated_run_says_so_where_it_is_shown_as_measured_and_a_recalculation_names_what_it_left_out(ctl):
+    from app import plots
+    from app import reanalyse as RA
+    rid = _kept_gated(ctl)
+    ctl.open_run(rid)
+    got = ctl.results("fr")
+    assert got["analysis"] == "as measured" and got["measuredUnder"] == ["gated 5 ms when measured"] and "takenOut" not in got
+    from app.runpage import Page as RunPage
+    page = RunPage("fr", ctl.run_record(rid), got.get("present"))
+    assert "gated 5 ms when measured" in page.run_line()
+    png_title = []
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    fig, ax = plt.subplots()
+    plots.draw(ax, "fr", got["results"], ctl.run_record(rid)["settings"], "gain")
+    png_title.append(ax.get_title(loc="left"))
+    plt.close(fig)
+    assert "gated 5 ms when measured" in png_title[0]
+    # recalculated: its answer names what this version took out, apart from the twenty differences listed
+    again = RA.for_app(ctl, rid, {"settings": None, "keep": False})
+    assert [x["member"] for x in again["takenOut"]] == ["gate"] and len(again["takenOut"][0]["words"].split()) <= 12
+    assert "0.33.0" in again["takenOut"][0]["why"]
+    ctl.set_analysis("fr", "analysed again")
+    now = ctl.results("fr")
+    assert now["analysis"] == "analysed again" and [x["member"] for x in now["takenOut"]] == ["gate"] and "measuredUnder" not in now
+    # a run with the gate off says nothing of it
+    ctl.wait_job(ctl.run("fr")["id"], 120)
+    fresh = ctl.results("fr")
+    assert "measuredUnder" not in fresh and RA.for_app(ctl, fresh["runId"], {"settings": None, "keep": False})["takenOut"] == []
+
+
+def test_a_comparison_and_an_overlay_say_a_gated_run_s_condition(ctl):
+    rid = _kept_gated(ctl)
+    ctl.wait_job(ctl.run("fr")["id"], 120)
+    other = ctl.results("fr")["runId"]
+    t = ctl.compare("fr", [rid, other], analysis="measured")
+    assert "gated 5 ms when measured" in t["differs"] and f"{rid} gated 5 ms when measured" in t["analysisWords"]
+    ov = ctl.run_results(rid, analysis="measured")
+    assert ov["measuredUnder"] == ["gated 5 ms when measured"] and "measuredUnder" not in ctl.run_results(other, analysis="measured")
+    path = ctl.save_compare("fr", [rid, other], analysis="measured")["path"]
+    assert "gated 5 ms when measured" in Path(path).read_text(encoding="utf-8")
+
+
+def test_a_kept_added_mass_run_says_its_mass_and_a_recalculation_names_the_driver_s_parameters(woofer):
+    from app import reanalyse as RA
+    c = woofer
+    c.wait_job(c.run("imp")["id"], 120)
+    rid = c.results("imp")["runId"]
+    old = kept_fixture("imp_mass")["results"]
+    rec = _keep_as_032(c, rid, old["ts"], "fs 33.7 Hz and Qts 0.479 with 10 g, Vas 19.7 litres")
+    rec["settings"]["imp"].update(mass=10.0, sd=132.0)
+    _record(c, rid).write_text(json.dumps(rec), encoding="utf-8")
+    c.open_run(rid)
+    got = c.results("imp")
+    assert got["measuredUnder"] == ["10 g on the cone when measured"]
+    from app.runpage import Page as RunPage
+    assert "10 g on the cone when measured" in RunPage("imp", c.run_record(rid), got.get("present")).run_line()
+    again = RA.for_app(c, rid, {"settings": None, "keep": False})
+    assert [x["member"] for x in again["takenOut"]] == ["ts"]
+    c.set_analysis("imp", "analysed again")
+    now = c.results("imp")
+    assert now["measuredUnder"] == ["10 g on the cone when measured"] and [x["member"] for x in now["takenOut"]] == ["ts"]
+
+
+def test_the_window_shows_the_server_s_words_in_the_run_line_and_beside_recalculated(tmp_path):
+    from present_claims import load
+    from test_present_page import _drawn, _got
+    got = _got(load("analogue_thd"))
+    got["measuredUnder"] = ["gated 5 ms when measured"]
+    a = _drawn(tmp_path, got, " return QA.pages.runLine('thd');")
+    assert "gated 5 ms when measured" in a
+    got["present"]["mode"]["analysis"] = "analysed again"
+    got["takenOut"] = [{"member": "gate", "version": "0.33.0", "words": "Its 5 ms impulse gate was taken out: read whole now",
+                        "why": "The Impulse gate was taken out of the program in 0.33.0."}]
+    b = _drawn(tmp_path, got, " return QA.tiles('thd');")
+    assert "Recalculated under today’s settings" in b and "Its 5 ms impulse gate was taken out: read whole now" in b
+    assert "The Impulse gate was taken out of the program in 0.33.0." in b

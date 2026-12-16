@@ -765,8 +765,8 @@
     M.chip = (stepped ? 'Stepped: ' + stepWords : res.method === 'Noise' ? (res.noise || '') + ' noise ' + QA.hzShort(flo) + ' – ' + QA.hzShort(fhi) + ', ' + QA.kpts(res.nfft || 0) + ' blocks' + frAveraging(res) + ' · ' + (res.smoothing === 'None' ? 'no smoothing' : '1/' + res.smoothing + '-octave smoothing') : 'Log sweep ' + QA.hzShort(flo) + ' – ' + QA.hzShort(fhi) + (res.sweeps > 1 ? ', ' + res.sweeps + ' averaged' : '') + ' · ' + (res.smoothing === 'None' ? 'no smoothing' : '1/' + res.smoothing + '-octave smoothing'))
       + ' at ' + m(res.level, 1) + ' dBV' + (rel ? ' · right input as reference' : '')
       + (res.corrected && res.corrected.cal ? ' · less the calibration from ' + res.corrected.cal.runId : '') + (res.corrected && res.corrected.curve ? ' · less the curve ' + res.corrected.curve + (res.corrected.curveOn === 'IN L' || res.corrected.curveOn === 'IN R' ? ' on ' + res.corrected.curveOn : '') : '')
-      // (a run kept by a version before 0.33.0 with the Impulse gate on: its curve is the gated one it kept, said so)
-      + (res.gate ? ' · gated when measured, by an earlier version: the first ' + m(res.gate.ms, res.gate.ms < 10 ? 1 : 0) + ' ms of the impulse response, nothing below ' + QA.hzShort(res.gate.lowHz) : '');
+      // (a condition the run on show was measured under that this version no longer has: the server's words)
+      + ((QA.S.results[page] && QA.S.results[page].results === res && QA.S.results[page].measuredUnder) || []).map((w) => ' · ' + w).join('');
     return M;
   }
 
@@ -1146,7 +1146,8 @@
     };
     M.title = view === 'Impedance' ? 'Impedance' : view === 'Phase' ? 'Impedance, phase' : 'Resistance and reactance';
     M.hint = (logy ? 'log ohms' : view === 'Phase' ? 'degrees: positive inductive, negative capacitive' : 'ohms: R solid, X dashed') + ' · log frequency';
-    M.chip = (res.part || 'The part') + ' through ' + res.rs + ' Ω · the analyzer’s ' + (res.inputOhms / 1000) + ' kΩ input taken off';
+    M.chip = (res.part || 'The part') + ' through ' + res.rs + ' Ω · the analyzer’s ' + (res.inputOhms / 1000) + ' kΩ input taken off'
+      + ((QA.S.results.imp && QA.S.results.imp.results === res && QA.S.results.imp.measuredUnder) || []).map((w) => ' · ' + w).join('');
     return M;
   }
 
@@ -2727,7 +2728,7 @@
       const words = st.state === 'drawn' ? '' : st.state === 'held' ? ' · waits for the measurement to finish' : st.state === 'reading' ? ' · reading its recording…' : st.state === 'fetching' ? ' · on its way…'
         : st.state === 'failed' ? ' · couldn’t be read: ' + st.why : ' · nothing to draw in this view: ' + st.why;
       const tip = st.state === 'reading' ? 'Analysed from its recording as the page is set; drawn when in' : st.state === 'drawn' ? 'Remove this overlay' : 'Not drawn; click to remove this overlay';
-      legend.push(`<button type="button" class="legend on${st.state === 'drawn' ? '' : ' ov-' + st.state}" data-act="overlay-remove" data-id="${esc(id)}" data-ov="${esc(st.state)}" title="${esc(tip)}"><span class="swatch" style="border-color: var(${OVC[k % 4]})${st.state === 'drawn' ? '' : '; opacity: .35'}"></span>${esc(ovLabel(run))}${esc(words)} ✕</button>`);
+      legend.push(`<button type="button" class="legend on${st.state === 'drawn' ? '' : ' ov-' + st.state}" data-act="overlay-remove" data-id="${esc(id)}" data-ov="${esc(st.state)}" title="${esc(tip)}"><span class="swatch" style="border-color: var(${OVC[k % 4]})${st.state === 'drawn' ? '' : '; opacity: .35'}"></span>${esc(ovLabel(run))}${esc(((QA.S.overlayData[id] || {}).under || []).map((w) => ' · ' + w).join(''))}${esc(words)} ✕</button>`);
     });
     // what the graph waits for from the run's recording, said in place (read off the window's path)
     const rdNote = !live && r && r.runId ? QA.graphReading(page, M) : '';

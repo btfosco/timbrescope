@@ -329,21 +329,72 @@ VERSION_GRAPHS = {"spectrogram": "0.32.0 (a log sweep's spectrogram, added)", "c
                   "burst": "0.32.0 (Burst decay, taken out)"}
 
 
-# A result's own members a version took out, by the version: a run kept before holds them; one analysed now doesn't.
-# Where the kept one said nothing (null: no gate, no driver's resonance) its being there is no figure that moved, and
-# it is not compared; where it said something it is, and what it changed elsewhere (the curve, the summary) counts too.
-VERSION_RESULTS = {"gate": "0.33.0 (the Impulse gate of Frequency response, taken out)",
-                   "ts": "0.33.0 (a loudspeaker driver's parameters on the Impedance page, taken out)"}
+# A result's own members a version took out, by measurement, with the version and why: a run kept before holds them;
+# one analysed now doesn't. Where the kept one said nothing (null: no gate, no driver's resonance) its being there is no
+# figure that moved, and it is not compared; where it said something it is, and what it changed elsewhere (the curve,
+# the summary) counts too, and the answer names it (taken_out).
+VERSION_RESULTS = {
+    "fr": {"gate": ("0.33.0", "The Impulse gate was taken out of the program in 0.33.0: the response is now read from the "
+                              "whole impulse response, its low end and later arrivals in, so its figures move.")},
+    "imp": {"ts": ("0.33.0", "A loudspeaker driver's parameters were taken out of the Impedance page in 0.33.0: the "
+                             "summary no longer has their words; every figure of the part is read as before.")},
+}
+
+
+def _n(x: Any) -> str:
+    from . import words as W
+    return W.sig(float(x))
+
+
+def measured_under(m: str, settings: Optional[dict], results: Any) -> List[str]:
+    """A kept run's words for a condition it was measured under that this version no longer has, wherever it is shown
+    as measured: a log sweep gated when measured (its result's gate), an Impedance run with a mass on the cone (its
+    settings' imp.mass, or its result's ts.massG). Nothing for a run without."""
+    r = results if isinstance(results, dict) else {}
+    out: List[str] = []
+    gate = r.get("gate")
+    if m == "fr" and isinstance(gate, dict) and gate.get("ms"):
+        out.append(f"gated {_n(gate['ms'])} ms when measured")
+    if m == "imp":
+        g = ((settings or {}).get("imp") or {}).get("mass") if isinstance(settings, dict) else None
+        ts = r.get("ts")
+        if not g and isinstance(ts, dict):
+            g = ts.get("massG")
+        try:
+            if g and float(g) > 0:
+                out.append(f"{_n(g)} g on the cone when measured")
+        except (TypeError, ValueError):
+            pass
+    return out
+
+
+def taken_out(m: str, kept: Any) -> List[dict]:
+    """What this version took out that a run's kept result held and said something in (VERSION_RESULTS): [{member,
+    version, words (twelve at most), why}]; none where it held null or nothing."""
+    k = kept if isinstance(kept, dict) else {}
+    out = []
+    for member, (version, why) in (VERSION_RESULTS.get(m) or {}).items():
+        v = k.get(member)
+        if v is None:
+            continue
+        if member == "gate":
+            words = (f"Its {_n(v['ms'])} ms impulse gate was taken out: read whole now"
+                     if isinstance(v, dict) and v.get("ms") else "Its impulse gate was taken out: read whole now")
+        else:
+            words = "Its driver's parameters were taken out: not read now"
+        out.append({"member": member, "version": version, "words": words, "why": why})
+    return out
 
 
 def _versions_apart(new: Any, kept: Any) -> Tuple[Any, Any]:
     """new and kept ({"results": ...}) less the graph members of VERSION_GRAPHS that only one of them holds, and the
-    members of VERSION_RESULTS that the kept one holds as null and the new one lacks."""
+    members of VERSION_RESULTS of their measurement that the kept one holds as null and the new one lacks."""
     rn = (new or {}).get("results") if isinstance(new, dict) else None
     rk = (kept or {}).get("results") if isinstance(kept, dict) else None
     if not isinstance(rn, dict) or not isinstance(rk, dict):
         return new, kept
-    said_nothing = {k for k in VERSION_RESULTS if k not in rn and k in rk and rk[k] is None}
+    m = rn.get("meas") or rk.get("meas")
+    said_nothing = {k for k in VERSION_RESULTS.get(m) or {} if k not in rn and k in rk and rk[k] is None}
     if said_nothing:
         rk = {k: v for k, v in rk.items() if k not in said_nothing}
         kept = dict(kept, results=rk)
@@ -441,6 +492,8 @@ def analyse_capture(raw: E.Raw, record: Optional[dict], *, changes: Optional[dic
                            "assumed": assumed, "exact": EXACT_WORDS}
     if digital:
         out["resampler"] = here
+    if record is not None:                             # what this version took out that the record held, said apart
+        out["takenOut"] = taken_out(m, record.get("results"))
     if record is not None and not changed:
         diff = same_figures({"results": as_read(results), "verdict": verdict},
                             {"results": as_read(record.get("results")), "verdict": record.get("verdict")}, rounding=rounding)

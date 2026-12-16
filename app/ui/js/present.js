@@ -70,6 +70,9 @@
   // over time (their lines, products and readings); its cards' detail and every reading are its own, never a tile's
   const tabled = P.tabled = (p) => !!p && (p.kind === 'sweep' || p.kind === 'tables');
   const liveOf = (page) => (QA.S.live && QA.S.live.measurement === page ? QA.S.live : null);
+  // what this version took out that the run's record held (the server's words, reanalyse.taken_out), beside the
+  // Recalculated line: twelve words at most, the reason in the hint
+  const takenOut = (r) => ((r && r.takenOut) || []).map((x) => `<span class="muted" tabindex="0" data-tip="${esc(x.why)}" aria-describedby="${QA.tipId(x.why)}">${esc(x.words)}</span>`).join('');
   const runOf = (page) => { if (QA.S.live && QA.S.live.measurement === page) return 'live'; const r = QA.S.results[page]; return r ? r.runId || '' : ''; };
 
   // -- the selection, per page and run: a stimulus, a view, the open figure, the open check -----------------------------
@@ -1250,7 +1253,7 @@
       : coming ? `<span class="mode-busy" role="status" aria-busy="true">The new analysis is on its way…</span><span class="muted">${before} is shown meanwhile</span>`
       : p.mode.analysis === 'analysed again'
       // (after a failure the figures are an earlier analysis: never said to be today's)
-      ? `${failed ? '' : '<span class="mode-on">Recalculated under today’s settings</span>'}${failed}<button type="button" class="small-btn" data-act="present-mode" data-v="as measured">Show as measured</button>`
+      ? `${failed ? '' : '<span class="mode-on">Recalculated under today’s settings</span>' + takenOut(r)}${failed}<button type="button" class="small-btn" data-act="present-mode" data-v="as measured">Show as measured</button>`
       : (QA.S.ui.analysing || {})[page] === runOf(page) ? `<button type="button" class="small-btn" disabled aria-busy="true">Analysing its recording…</button>`
       : `${failed}<button type="button" class="small-btn" data-act="present-mode" data-v="analysed again" title="Analyse the run again from its recording under the page’s analysis settings of today">Recalculate</button>`;
     const stepsOn = p.kind === 'sweep' && P.stepsOpen(page);

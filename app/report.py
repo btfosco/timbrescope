@@ -2008,7 +2008,10 @@ def _settings_text(rec: dict, m: str) -> str:
     setting = ", ".join(f"{ST.SCHEMA[m][k].label} {_setting_words(ST.SCHEMA[m][k], value(k))}"
                         f"{' (' + ST.INFERRED_WORD + ')' if k in inf else ''}{said(k)}" for k in keys)
     w = ST.wiring(s["path"])
-    return f"Wiring: outputs {w['out']}, inputs {w['in']}, channels {w['channels']}.  Settings: " + setting + "."
+    from . import reanalyse as RA                      # (a condition it was measured under this version no longer has)
+    under = RA.measured_under(m, s, rec.get("results"))
+    return f"Wiring: outputs {w['out']}, inputs {w['in']}, channels {w['channels']}.  Settings: " + setting \
+        + "".join(", " + x for x in under) + "."
 
 
 def _dac_settings_text(rec: dict, m: str) -> str:
@@ -2520,6 +2523,10 @@ def _settings_rows(rec: dict, m: str) -> List[List[str]]:
     rows = [["Wiring", wiring.replace("Wiring: ", "", 1).rstrip(".")]]
     for part in _setting_parts(rec, m):
         rows.append(part)
+    from . import reanalyse as RA                      # (a condition it was measured under this version no longer has)
+    under = [] if plots.is_generic(rec.get("results")) else RA.measured_under(m, rec.get("settings"), rec.get("results"))
+    if under:
+        rows.append(["When measured", ", ".join(x.replace(" when measured", "") for x in under)])
     return rows
 
 
