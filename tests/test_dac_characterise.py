@@ -398,7 +398,7 @@ def test_with_a_way_to_change_rate_every_rate_is_read_and_the_wait_after_each_ch
     for rate, w in out["rateWaits"].items():
         assert w["lastStepS"] is None and w["settled"] is True and out["waitsS"][rate] == w["rightFromS"]
     assert out["stepsRun"] == ["shorted", "rate-wait"] and ctx.qa.sample_rate == 48000
-    assert 384000 not in CH._rates()             # 384 kHz stays behind CAPTURE_384_AVAILABLE [design 12.8]
+    assert 384000 not in CH._rates()             # 384 kHz has a check of its own (app.check384) [design 12.8]
     ctx.qa.close()
 
 

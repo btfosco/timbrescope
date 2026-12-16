@@ -440,6 +440,8 @@ def part_words(name: str) -> str:
             return f"Two tones, {_pair_hz_words(a)} and {_pair_hz_words(b)}"
         if head == "stab" and len(bits) == 1:
             return f"Stability, reading {int(bits[0]) + 1}"
+        if head == "c384" and len(bits) == 1:
+            return f"384 kHz check, tone {_hz_words(bits[0])}"
     except ValueError:
         pass
     return nm.replace(":", " ")
@@ -487,7 +489,15 @@ def _group(s: dict, name: str) -> Dict[str, Any]:
     return g
 
 
+CHECK384 = "check384"                  # the 384 kHz check's part with a DAC: not a measurement, played by these routes
+CHECK384_TITLE = "The 384 kHz check with a DAC"
+CHECK384_PCM_WORDS = ("The 384 kHz check plays two PCM tones to the DAC: choose PCM under the DAC's format for it, "
+                      "then run it again.")
+
+
 def _title(meas: str) -> str:
+    if meas == CHECK384:
+        return CHECK384_TITLE
     return str(getattr(ST, "TITLES", {}).get(meas) or meas)
 
 
@@ -1112,12 +1122,20 @@ def _parts_of(meas: str, s: dict, *, l1_dbfs: Optional[float] = None, input_bits
     None: dac.inputBits as stated, if it is): where it is under the stream's, every dithered tonal part made at the
     stream's length is made at it instead [AES17 5.1.3, 3.7; design errata E8]."""
     d = dac_settings(s)
+    if meas == CHECK384 and d.get("format") == "DSD":
+        raise E.MeasureError(CHECK384_PCM_WORDS)
     if d.get("format") == "DSD":
         return _dsd_plans(meas, d, s)
     l1 = float(l1_dbfs) if l1_dbfs is not None else 0.0
     P = _Pcm(rate=int(d["rate"]), bits=int(d["bits"]), dither="tpdf" if d.get("dither") == "Triangular" else "off",
              seed=int(d.get("seed", 1)), acquisition_s=float(d.get("acquisitionS", _T.ACQUISITION_S_DEFAULT)), l1=l1,
              edge=float(d.get("bandEdge", _T.UPPER_BAND_EDGE_HZ)), word=_word(d, input_bits))
+    if meas == CHECK384:
+        # the analyzer's own 384 kHz check, its part with a DAC (app.check384): a 997 Hz tone and a 19.1 kHz tone, each
+        # read at 192 kHz and then at 384 kHz by the same plans played again
+        from . import check384 as _CK
+        return [P.sine(_CK.PART_ID["t1k"], l1 + _CK.TONE_DB_RE_L1, _CK.TONE_HZ),
+                P.sine(_CK.PART_ID["t20k"], l1 + _CK.HIGH_DB_RE_L1, _CK.HIGH_HZ)]
     if meas == "dac":
         return _dac_plans(P, d, s)
     if meas == "thd":

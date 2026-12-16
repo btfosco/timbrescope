@@ -19,9 +19,10 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from dac import thresholds as _DT        # pure (math only): the client imports this module and stays free of numpy
 
-CAPTURE_384_AVAILABLE = False     # 384 kHz capture: built, but greyed out until it is confirmed for the QA403 (QuantAsylum's
-                                   # application shows that rate greyed out; the question is with them). False: the
-                                   # app refuses analyzer.capture384 "On", so register 9 = 3 is never written. True brings the switch back.
+# 384 kHz capture (analyzer.capture384, dac.capture 384000) is offered for the analyzer connected once its own 384 kHz
+# check has passed in both parts (app.check384; the owner, 15 December 2026): the controller says whether it is, and
+# validate_patch is told (its capture_384), never this module on its own.
+CAPTURE_384_WHY = "Not checked on this analyzer"     # the case said where no controller says another
 CEILING_DBV = 0.0          # 1 V RMS at the device: the ceiling unless a project raises its own, and the most a level typed at the generator may be
 PAD_MAX_DB = 60.0          # the most an attenuator after the outputs may be said to take
 CEILING_MAX_DBV = 17.5     # the most a project's ceiling may be: half a dB under the analyzer's largest output (+18 dBV a leg)
@@ -744,7 +745,7 @@ DAC_PLAYERS = ("This computer", "I play them")         # who plays the test file
 # step)
 DAC_RATES = (44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000, 705600, 768000)
 DAC_BITS = (16, 24)                                    # [design 4.2]: 24 bits at most on this route (32 a departure, printed)
-DAC_CAPTURE = (_DT.CAPTURE_RATE_DEFAULT, 384000)       # [design 7.1]; 384 kHz refused unless CAPTURE_384_AVAILABLE [design 12.8]
+DAC_CAPTURE = (_DT.CAPTURE_RATE_DEFAULT, 384000)       # [design 7.1]; 384 kHz refused unless the analyzer's 384 kHz check passed
 DAC_NOTCH_Q = (1.2, 1.41, _DT.AES17_NOTCH_Q)           # [AES17 5.2.8]: Q 1.2 to 3; [design Decision 8] shows Q 3 first; 1.41 as [design 10.1]
 SEED_MOST = 2147483647                                 # a seed fits a signed 32-bit word
 # Three starting values the dac package holds in modules that need numpy, which this module (imported by the client)
@@ -1161,10 +1162,21 @@ def check_value(group: str, key: str, value):
     return _coerce(group, key, SCHEMA[group][key], value)
 
 
-def validate_patch(settings: dict, patch: dict, rate: Optional[int] = None, capture_384: Optional[bool] = None) -> dict:
+def refused_384_words(why: Optional[str] = None) -> str:
+    """Why 384 kHz capture is refused, with the case it is in (twelve words at most, as the greyed control says it) and
+    the way to make it available."""
+    case = (why or CAPTURE_384_WHY).rstrip(".")
+    return (f"384 kHz capture is greyed out: {case[:1].lower() + case[1:]}. It is offered once this analyzer's own "
+            "384 kHz check has passed in both parts (Analyzer page, 384 kHz check). The highest rate meanwhile is "
+            "192 kHz.")
+
+
+def validate_patch(settings: dict, patch: dict, rate: Optional[int] = None, capture_384: Optional[bool] = None,
+                   why_384: Optional[str] = None) -> dict:
     """A copy of `settings` with `patch` ({group: {key: value}}) applied, every value checked; raises SettingsError.
-    `capture_384`: whether 384 kHz capture may be chosen (None: CAPTURE_384_AVAILABLE; the controller passes its own,
-    so one switch governs analyzer.capture384 and dac.capture alike)."""
+    `capture_384`: whether 384 kHz capture may be chosen (None: not; the controller passes whether the analyzer
+    connected passed its own 384 kHz check, so one rule governs analyzer.capture384 and dac.capture alike), and
+    `why_384` the case it is in when not, in a few words (CAPTURE_384_WHY unless given)."""
     if not isinstance(patch, dict):
         raise SettingsError("settings", "*", "expected {group: {key: value}}")
     patch = renamed_keys(patch)                 # a key renamed since an earlier version, taken as its new name
@@ -1178,17 +1190,15 @@ def validate_patch(settings: dict, patch: dict, rate: Optional[int] = None, capt
             if key not in SCHEMA[group]:
                 raise SettingsError(group, key, "no such setting in " + group)
             out[group][key] = _coerce(group, key, SCHEMA[group][key], value)
-    # [design 12.8, Decision 11]: a DAC's capture may run at 384 kHz once that rate is confirmed for the QA403 (its
-    # maker lists 384 kHz for the inputs alone, schedule to be decided [QA403 sheet, Sample Rates]); until then it is
-    # refused where it is asked for, as analyzer.capture384 is. Only a patch that names it: a value already held (a
-    # project saved while the switch was on) is put back to 192 kHz when it is loaded (Controller._no_384), and
-    # refusing it here would refuse every later change in any group
+    # [design 12.8, Decision 11]: a DAC's capture may run at 384 kHz once that rate is confirmed for the analyzer
+    # connected (its maker lists 384 kHz for the inputs alone [QA403 sheet, Sample Rates]): by its own 384 kHz check
+    # (app.check384); until then it is refused where it is asked for, as analyzer.capture384 is. Only a patch that
+    # names it: a value already held (a project saved while it was offered) is put back to 192 kHz when it is loaded
+    # (Controller._no_384), and refusing it here would refuse every later change in any group
     asked_dac = patch.get("dac") if isinstance(patch.get("dac"), dict) else {}
-    allowed = CAPTURE_384_AVAILABLE if capture_384 is None else bool(capture_384)
+    allowed = bool(capture_384)
     if "capture" in asked_dac and int(out["dac"]["capture"]) == 384000 and not allowed:
-        raise SettingsError("dac", "capture", "384 kHz sample rate is greyed out for now: it isn't confirmed for the QA403 "
-                                              "(QuantAsylum's own application shows that rate greyed out). The highest "
-                                              "capture rate is 192 kHz.")
+        raise SettingsError("dac", "capture", refused_384_words(why_384))
     turned_off = isinstance(patch.get("analyzer"), dict) and "capture384" in patch["analyzer"] and "rate" not in patch["analyzer"]
     if turned_off and out["analyzer"]["capture384"] != "On" and out["analyzer"]["rate"] == 384000:
         out["analyzer"]["rate"] = 192000               # 384 kHz capture turned off while in use: back to the top rate that plays

@@ -1209,9 +1209,11 @@ class Controller:
         self.reconnect_demo = bool(reconnect_demo)
         self._reconnect: Optional[threading.Thread] = None
         self._reconnect_stop = threading.Event()
-        # capture_384: whether 384 kHz capture may be turned on at all (None: ST.CAPTURE_384_AVAILABLE; the tests of the
-        # capture itself pass True, with the simulated analyzer)
-        self.capture_384 = ST.CAPTURE_384_AVAILABLE if capture_384 is None else bool(capture_384)
+        # capture_384: for tests alone, 384 kHz capture offered (True) or not (False) whatever the analyzer's own 384 kHz
+        # check says; None (the program, always): offered for the analyzer connected once its check has passed in both
+        # parts with the firmware it runs now (capture_384_state, app.check384; the owner, 15 December 2026)
+        self._384_forced: Optional[bool] = None if capture_384 is None else bool(capture_384)
+        self._384_last: Optional[Tuple[str, Any, bool]] = None    # the last unit seen: (serial, firmware, available)
         self.lock = threading.RLock()
         self.cond = threading.Condition(self.lock)
         # archives being written (export_project, export_runs): the project's files taken with the lock held, the
@@ -1324,10 +1326,50 @@ class Controller:
         self._dac_last_cache: Optional[tuple] = None
         self._dac_restore_at_start(bool(demo))
 
-    def _no_384(self, s: dict) -> dict:
-        """Settings as they may stand while 384 kHz capture is greyed out: off, and no rate above 192 kHz (the analyzer's
-        and a DAC's capture alike), whatever a project, a setup or a template saved earlier says."""
-        if not self.capture_384:
+    def capture_384_state(self) -> dict:
+        """Whether 384 kHz capture is offered for the analyzer connected, and why (app.check384.state): offered once
+        its own 384 kHz check has passed in both parts with the firmware it runs now (the owner, 15 December 2026).
+        {available, case, words, why, checkedAt, parts}. A test may force it (the constructor's capture_384)."""
+        from . import check384 as CK
+        qa = getattr(self, "qa", None)
+        connected = bool(qa is not None and qa.connected)
+        serial = ((qa.info.serial if qa.info else "") or "") if connected else ""
+        firmware = self._unit_firmware(qa) if connected else None
+        parts = None
+        if connected and serial:
+            if getattr(self, "_baselines", None) is None:
+                self._baselines = self.store.baselines()
+            parts = CK.kept_in(self._baselines, serial)
+        st = CK.state(parts, connected=connected, firmware=firmware)
+        forced = getattr(self, "_384_forced", None)
+        if forced is True:
+            st.update(available=True, case="forced", words="Offered without a check, for tests only", why=CK.WHY["forced"])
+        elif forced is False and st["available"]:
+            st.update(available=False, case="notChecked", words="Not checked on this analyzer", why=CK.WHY["notChecked"])
+        if connected:
+            self._384_last = (serial, firmware, bool(st["available"]))
+        return st
+
+    def _capture_384(self) -> bool:
+        """384 kHz capture may be turned on now (capture_384_state)."""
+        return bool(self.capture_384_state()["available"])
+
+    def _refused_384(self) -> str:
+        """Why 384 kHz capture is refused now, in words that say which case (ST.refused_384_words)."""
+        return ST.refused_384_words(self.capture_384_state()["words"])
+
+    @staticmethod
+    def _held_384(s: dict) -> bool:
+        """Settings that hold 384 kHz capture: turned on, at that rate, or a DAC's capture there."""
+        a, d = s.get("analyzer") or {}, s.get("dac") or {}
+        return (a.get("capture384") == "On" or int(a.get("rate") or 0) == P.CAPTURE_RATE
+                or str(d.get("capture")) == str(P.CAPTURE_RATE))
+
+    def _no_384(self, s: dict, allowed: Optional[bool] = None) -> dict:
+        """Settings as they may stand while 384 kHz capture is greyed out (capture_384_state, unless `allowed` says):
+        off, and no rate above 192 kHz (the analyzer's and a DAC's capture alike), whatever a project, a setup or a
+        template saved earlier says."""
+        if not (self._capture_384() if allowed is None else allowed):
             a = s["analyzer"]
             a["capture384"] = "Off"
             if int(a.get("rate") or 0) == P.CAPTURE_RATE:
@@ -1432,6 +1474,16 @@ class Controller:
                     new = ST.validate_patch(self.settings, {"analyzer": patch})
                 except ST.SettingsError as e:              # a rate that isn't one: the caller's mistake, and nothing is let go of
                     raise ApiError(400, "invalid_setting", str(e), group=e.group, key=e.key) from None
+            # 384 kHz capture as offered for the analyzer before this connection (the one connected, else the last one
+            # seen): the driver is made at 384 kHz only then, and the analyzer that opens is held to its own check below
+            qa0 = self.qa
+            if qa0 is not None and qa0.connected:
+                cap_ok = self._capture_384()
+            else:
+                forced = getattr(self, "_384_forced", None)
+                cap_ok = forced if forced is not None else bool(self._384_last and self._384_last[2])
+            if not cap_ok:
+                new = self._no_384(copy.deepcopy(new), allowed=False)
             self._stop_live_and_idle("the analyzer was connected again")
             self._close_qa()
             switched = bool(self.settings["analyzer"].get("demo")) != bool(new["analyzer"].get("demo"))
@@ -1451,10 +1503,10 @@ class Controller:
                         kw, self._demo_stage = demo_fake_kwargs(a.get("demoDevice", "Loopback"))
                         fake = FakeAnalyzer(realtime=self.fake_realtime, **kw)
                     qa = QA403(fake, sample_rate=int(a["rate"]), settle_s=BL.settle_wait(a["settle"], None), relock_s=0.0,
-                               keepalive_s=P.KEEPALIVE_S, capture_384=self.capture_384 and a.get("capture384") == "On")
+                               keepalive_s=P.KEEPALIVE_S, capture_384=cap_ok and a.get("capture384") == "On")
                 else:
                     qa = QA403(sample_rate=int(a["rate"]), settle_s=BL.settle_wait(a["settle"], None), relock_s=BL.relock_wait(a["relock"], None),
-                               keepalive_s=P.KEEPALIVE_S, capture_384=self.capture_384 and a.get("capture384") == "On")
+                               keepalive_s=P.KEEPALIVE_S, capture_384=cap_ok and a.get("capture384") == "On")
                 qa.output_pin = None if a.get("outRange", "Auto") == "Auto" else int(a["outRange"])
                 qa.on_lost = self._keepalive_lost(qa)
                 qa.connect()
@@ -1485,6 +1537,15 @@ class Controller:
             self._apply_unit(qa)
             self._unit_label_for(qa)                  # the unit gets its random label when the program first sees it [design F10 step 1, 5]
             self._log("analyzer", f"Connected: {'simulated QA403 (demo)' if a['demo'] else 'QA403 ' + (qa.info.serial if qa.info else '')} at {a['rate'] // 1000} kHz")
+            held = self._held_384(self.settings)
+            if held and not self._capture_384():
+                # another analyzer than the one 384 kHz capture was offered for (or its firmware changed): its own check
+                # decides, so the settings go back to 192 kHz, said, and it is opened again there
+                words = self.capture_384_state()["words"]
+                self.settings = self._no_384(self.settings)
+                self._log("analyzer", f"384 kHz capture turned off, back to 192 kHz: {words.rstrip('.')}.")
+                if int(qa.sample_rate) == P.CAPTURE_RATE:
+                    return self.connect()
             try:
                 self._save_settings()
             except OSError as e:                       # (connected: what could not be written is said, never "not changed")
@@ -1536,6 +1597,11 @@ class Controller:
                # the unit's own loopback delay where Check the analyzer fitted one at this rate (D4), else the constant
                "loopbackDelayFrames": (getattr(qa, "unit", None) or {}).get("loopbackDelayFrames") or LOOPBACK_DELAY_FRAMES.get(qa.sample_rate),
                "loopbackDelayOwn": (getattr(qa, "unit", None) or {}).get("loopbackDelayFrames") is not None}
+        if int(qa.sample_rate) == P.CAPTURE_RATE:
+            # a run at 384 kHz says which of the analyzer's own 384 kHz checks it rested on (its date), so that a report
+            # can say it; a run at another rate keeps what it kept before
+            st = self.capture_384_state()
+            out["check384"] = {"checkedAt": st.get("checkedAt"), "case": st.get("case")}
         if qa.calibration is not None:
             # each range's most it records, volts at the input (the ADC's full count by this unit's calibration): the
             # range form of the export puts 1.0 there, whenever it is exported and whatever is connected then
@@ -1892,14 +1958,16 @@ class Controller:
         with self.lock:
             rate = self.qa.sample_rate if self.qa is not None else None
             asked = patch.get("analyzer") if isinstance(patch, dict) and isinstance(patch.get("analyzer"), dict) else {}
-            if not self.capture_384 and (asked.get("capture384") == "On" or str(asked.get("rate")) == str(P.CAPTURE_RATE)):
-                raise ApiError(409, "not_available", "384 kHz sample rate is greyed out for now: it isn't confirmed for the QA403 "
-                                                     "(QuantAsylum's own application shows that rate greyed out). "
-                                                     "The highest rate is 192 kHz.", group="analyzer", key="capture384")
+            wants_384 = asked.get("capture384") == "On" or str(asked.get("rate")) == str(P.CAPTURE_RATE)
+            if wants_384 and not self._capture_384():
+                st = self.capture_384_state()
+                raise ApiError(409, "not_available", ST.refused_384_words(st["words"]), group="analyzer",
+                               key="capture384", case=st["case"])
             if isinstance(patch, dict) and isinstance(patch.get("session"), dict) and "kind" in patch["session"]:
                 self._check_kind(patch["session"]["kind"], self.settings["session"].get("kind"))
             try:
-                new = ST.validate_patch(self.settings, patch, rate=None, capture_384=self.capture_384)
+                new = ST.validate_patch(self.settings, patch, rate=None, capture_384=self._capture_384(),
+                                        why_384=self.capture_384_state()["words"])
                 unit = self._unit_for_kind(new["session"], self.settings["session"], patch.get("session") if isinstance(patch, dict) else None)
                 if unit:
                     new = ST.validate_patch(new, {"session": {"ratedUnit": unit}})
@@ -2629,7 +2697,7 @@ class Controller:
                         "history": self.undo_info()}
             asked = {(g, k) for g, kv in patch.items() for k in kv}
             try:
-                trial = ST.validate_patch(self.settings, patch, rate=None, capture_384=self.capture_384)
+                trial = ST.validate_patch(self.settings, patch, rate=None, capture_384=self._capture_384())
                 # by kind (Undo all, and the older kinds): nothing left behind. A setting `changes` skips today (not
                 # relevant to what is chosen now) can be listed once the rest is back: it goes back with them, worked
                 # out to a fixed point on the trial settings before anything is applied
@@ -2644,7 +2712,7 @@ class Controller:
                         for c in more:
                             patch.setdefault(c["group"], {})[c["key"]] = c["was"]
                             asked.add((c["group"], c["key"]))
-                        trial = ST.validate_patch(self.settings, patch, rate=None, capture_384=self.capture_384)
+                        trial = ST.validate_patch(self.settings, patch, rate=None, capture_384=self._capture_384())
             except ST.SettingsError as e:
                 raise ApiError(400, "invalid_setting", str(e), group=e.group, key=e.key)
             # the load and the rating's load: a change of the load said alone puts the rating into none (patch_settings).
@@ -2655,7 +2723,7 @@ class Controller:
                 if not one and snap and "ratedLoad" in (snap.get("session") or {}):
                     rl = snap["session"]["ratedLoad"]
                 patch["session"]["ratedLoad"] = rl
-                trial = ST.validate_patch(self.settings, patch, rate=None, capture_384=self.capture_384)
+                trial = ST.validate_patch(self.settings, patch, rate=None, capture_384=self._capture_384())
             # what else putting these back moves (the rules that tie settings together), before anything changes: a
             # recipe's step's setting never moves
             moved = [(g, k) for g in trial for k in trial[g] if (g, k) not in asked and trial[g][k] != self.settings.get(g, {}).get(k)]
@@ -9699,27 +9767,35 @@ class Controller:
                          "polarity": {"IN L": None, "IN R": None}, "baseline": {"IN L": "OUT L", "IN R": "OUT R"},
                          "baseline-balanced": {"IN L": "OUT L±", "IN R": "OUT R±"}}
 
-    def _rate_in_job(self, ctx, rate: int) -> None:
-        """ctx.set_rate for the characterisation [design 7.6]: the analyzer at another capture rate inside the job, the
-        driver made again at that rate (the simulated analyzer kept, wiring and all, in demo mode), armed as it was."""
+    def _rate_in_job(self, ctx, rate: int, capture384: Optional[str] = None) -> None:
+        """ctx.set_rate for the characterisation [design 7.6] and the 384 kHz check: the analyzer at another capture
+        rate inside the job, the driver made again at that rate (the simulated analyzer kept, wiring, source and all, in
+        demo mode), armed as it was. 384 kHz only where it is offered, or inside the 384 kHz check's own job, which reads
+        it (capture only: nothing plays there). `capture384`: the setting as it is to stand after (the check puts back
+        what it found)."""
         from . import characterise as CH
         with self.lock:
             old = self.qa
             if old is None or not old.connected:
                 raise ValueError("the analyzer isn't connected")
-            if int(rate) == int(old.sample_rate):
+            own = self.job is not None and self.job.kind == "check384" and not self.job.cancel.is_set()
+            allow = own or self._capture_384()
+            if int(rate) == int(old.sample_rate) and capture384 in (None, self.settings["analyzer"].get("capture384")):
                 return
-            if int(rate) == P.CAPTURE_RATE and not self.capture_384:
-                raise ValueError("384 kHz sample rate is greyed out")
+            if int(rate) == P.CAPTURE_RATE and not allow:
+                raise ValueError(self._refused_384())
             patch: Dict[str, Any] = {"rate": int(rate)}
             if int(rate) == CH.CAPTURE_384_RATE:
                 patch["capture384"] = "On"
-            new_s = ST.validate_patch(self.settings, {"analyzer": patch}, capture_384=self.capture_384)
+            elif capture384 is not None:
+                patch["capture384"] = capture384
+            new_s = ST.validate_patch(self.settings, {"analyzer": patch}, capture_384=allow)
             armed = (old.ceiling_dbv, old.output_wiring, getattr(old, "armed_channels", "LR")) if old.armed else None
             # a block past the inputs' limit on the driver let go: said now (alert, log, hookup withdrawn), and its stop
             # kept on the new one, so the change of rate neither loses it nor lets the outputs play again
             over = getattr(old, "input_over", None)
-            self._input_limit_hit(old, "Characterising the analyzer", self.job)
+            check = own                                # (the words: the 384 kHz check's, else the characterisation's)
+            self._input_limit_hit(old, "The 384 kHz check" if check else "Characterising the analyzer", self.job)
             fake = old.transport if isinstance(getattr(old, "transport", None), FakeAnalyzer) else None
             settle, relock, wiring, pin = old.settle_s, old.relock_s, getattr(old, "input_wiring", None), old.output_pin
             a = new_s["analyzer"]
@@ -9727,7 +9803,7 @@ class Controller:
                 old.close()
             except Exception:                          # noqa: BLE001
                 pass
-            cap = self.capture_384 and a.get("capture384") == "On"
+            cap = allow and a.get("capture384") == "On"
             if fake is not None:
                 qa = QA403(fake, sample_rate=int(rate), settle_s=settle, relock_s=relock, keepalive_s=P.KEEPALIVE_S, capture_384=cap)
             else:
@@ -9735,13 +9811,14 @@ class Controller:
             qa.output_pin = pin
             qa.on_lost = self._keepalive_lost(qa)
             job = self.job
-            owned = job is not None and job.kind == "characterise" and not job.cancel.is_set()
+            owned = job is not None and job.kind in ("characterise", "check384") and not job.cancel.is_set()
             try:
                 # the unit that owns the characterisation, checked before anything is written to the one opened
                 qa.connect(expect_serial=job.char_unit[1] if owned else None)
             except OtherUnit:
                 why = ("The analyzer opened again after the change of rate is another analyzer, or one whose "
-                       "identity can't be read: the characterisation stopped, nothing more played or was read.")
+                       "identity can't be read: " + ("the 384 kHz check" if check else "the characterisation")
+                       + " stopped, nothing more played or was read.")
                 self._log("analyzer", why, job=job.id)
                 job.cancel_why = job.cancel_why or why
                 job.cancel.set()
@@ -9758,7 +9835,7 @@ class Controller:
             self._apply_unit(qa)
             qa.settle_s = settle                       # the run keeps the waits it started with
             ctx.qa = qa
-            self._log("analyzer", f"Characterisation: capture rate {int(rate) / 1000:g} kHz")
+            self._log("analyzer", ("The 384 kHz check" if check else "Characterisation") + f": capture rate {int(rate) / 1000:g} kHz")
             self._bump()
             if armed is not None:
                 # armed again only on a confirmation that still stands, at the level the job was started with
@@ -9774,6 +9851,231 @@ class Controller:
                     job.cancel_why = job.cancel_why or str(e)
                     job.cancel.set()
                     raise E.Cancelled(str(e)) from None
+
+    # -- 384 kHz capture's own check (app.check384; the owner, 15 December 2026) -----------------------------------------
+    def check_384_info(self) -> dict:
+        """GET /analyzer/check384: whether 384 kHz capture is offered for the analyzer connected and why (the case, its
+        few words, its (i)), and each part of the analyzer's own check as kept (its state, when, with which firmware,
+        one row per figure with its limit and verdict), the tolerances and what the check does not measure. The serial
+        is never in it."""
+        from . import check384 as CK
+        with self.lock:
+            st = self.capture_384_state()
+            qa = self.qa
+            connected = bool(qa is not None and qa.connected)
+            serial = ((qa.info.serial if qa.info else "") or "") if connected else ""
+            parts = CK.kept_in(self._baselines or {}, serial) if connected and serial else None
+            fw = self._unit_firmware(qa) if connected else None
+            out = CK.view(parts, st, fw)
+            out["connected"] = connected
+            out["running"] = (self.job.public() if self.job is not None and self.job.kind == "check384" else None)
+            return out
+
+    def check_384_csv(self) -> str:
+        """The check's results as CSV (GET /analyzer/check384.csv): one row per figure, then what was not measured."""
+        from . import check384 as CK
+        return CK.csv_text(self.check_384_info())
+
+    def check_384(self, part: Any, by: Optional[str] = None) -> dict:
+        """Run one part of the analyzer's own 384 kHz check as a job (202), its prompt first (what to connect):
+        "quiet", nothing playing (the inputs shorted; no project needed), or "dac", with a DAC this computer plays to
+        (the DAC's own routes; a project, a digital source, the DAC hookup confirmed and the DAC checked, as for any DAC
+        test). The analyzer never plays: at 192 kHz nothing is armed, at 384 kHz the driver sends zeros. Each part kept,
+        passed or failed, beside the unit's characterisation, with the firmware it runs. In order: a part that isn't
+        one 400 bad_request; no analyzer 409 not_connected; a rate not in force 409 rate_mismatch; a job running 409
+        busy; a serial that can't be read 409 unit_unknown; then for "dac": 400 dac_source_needed, 409 no_project,
+        409 dac_hookup_not_confirmed, 409 dac_not_checked."""
+        from . import check384 as CK
+        from . import dacsource as DS
+        with self.lock:
+            who = self._continued_by(by)[0] if by is not None else None
+            if part not in CK.PARTS:
+                raise ApiError(400, "bad_request", "part: quiet (nothing playing, the inputs shorted) or dac (with a DAC "
+                                                   "this computer plays to).")
+            self._need_qa()
+            self._need_rate_in_force()
+            self._need_idle_analyzer("run the 384 kHz check")
+            if not self._char_unit()[1]:
+                raise ApiError(409, "unit_unknown", "The analyzer's serial can't be read, so its 384 kHz check can't be "
+                                                    "kept as its own: connect it again, then run the check.")
+            if part == "dac":
+                if not ST.dac_digital(self.settings):
+                    raise ApiError(400, "dac_source_needed", DS.SOURCE_NEEDED_WORDS.format(title=DS.CHECK384_TITLE))
+                self._need_project("run the 384 kHz check with a DAC")
+                self._audio_refresh()
+                if not self.hookup_holds():
+                    raise ApiError(409, "dac_hookup_not_confirmed", "Confirm the DAC hookup before anything plays to the "
+                                                                    "DAC: GET /api/v1/hookup, then POST /api/v1/hookup/confirm.")
+                # as for any DAC test other than the DAC check itself: the DAC checked first, for its maximum level
+                why = self._dac_not_checked("nmod", self.settings)
+                if why:
+                    raise ApiError(409, "dac_not_checked", "The DAC has not been checked: " + why)
+                if (self.settings.get("dac") or {}).get("format") == "DSD":
+                    raise ApiError(400, "bad_request", DS.CHECK384_PCM_WORDS)
+                self._dac_settle_hold()
+            self._stop_live_and_idle(None)
+            if part == "quiet" and self.hookup is not None:      # the inputs are about to be shorted
+                self.hookup = None
+                self._log("hookup", "Hookup withdrawn: the 384 kHz check has the inputs shorted.")
+            if part == "quiet" and self._dac_held is not None:
+                self._dac_let_go("the analyzer's 384 kHz check has the inputs shorted")
+            job = Job(self._next_job_id(), "check384", [])
+            job.session = self.session
+            job.c384_part = part
+            job.char_unit = self._char_unit()
+            job.hookup_key = self._hookup_key() if part == "dac" and self.hookup is not None else None
+            job.step = {"measurement": "check384", "index": 0, "of": 1, "k": 0, "n": 1,
+                        "message": "The 384 kHz check: " + CK.PART_NAMES[part]}
+            self.job, self.jobs[job.id] = job, job
+            self._clear_for_new_run(job.id)
+            self._log("job", f"The 384 kHz check started: {CK.PART_NAMES[part]}" + (f" (by {who})" if who else "")
+                      + ". The analyzer's outputs stay silent throughout.", job=job.id)
+            job.thread = threading.Thread(target=self._check_384_main, args=(job,), name="qa403-app-job", daemon=True)
+            job.thread.start()
+            self._bump()
+            return job.public()
+
+    def _c384_clock(self, qa) -> Optional[Callable[[Any], float]]:
+        """When a live block arrived, for the true rate: None (the computer's clock as each block arrived) for the
+        real analyzer; for the simulated one its own time base (a fake that keeps one gives block_time(frames, rate);
+        else the frames over the rate: it is a simulation, its blocks come on time)."""
+        fake = getattr(qa, "transport", None)
+        if not isinstance(fake, FakeAnalyzer):
+            return None
+        own = getattr(fake, "block_time", None)
+        fs = int(qa.sample_rate)
+        if callable(own):
+            return lambda b: float(own(int(b.frame_start + len(b.left)), fs))
+        return lambda b: (b.frame_start + len(b.left)) / float(fs)
+
+    def _check_384_main(self, job: Job) -> None:
+        from . import check384 as CK
+        part = job.c384_part
+        qa = self.qa
+        fake = qa.transport if isinstance(getattr(qa, "transport", None), FakeAnalyzer) else None
+        wiring0 = dict(fake.wiring) if fake is not None and part == "quiet" else None
+        rate0 = int(qa.sample_rate)
+        cap0 = self.settings["analyzer"].get("capture384", "Off")
+        end: Optional[str] = None
+        ctx = None
+        try:
+            def progress(k, n, msg):
+                with self.lock:
+                    job.step = {"measurement": "check384", "index": 0, "of": 1, "k": int(k), "n": int(n), "message": msg}
+                    self._bump()
+
+            ctx = E.Ctx(qa, copy.deepcopy(self.settings), should_stop=job.cancel.is_set, progress=progress)
+
+            def pause(text, info):
+                job.answer = None
+                self._pause(job, ctx.qa, "unbalanced", text, info, rearm=False)
+                if fake is not None and part == "quiet" and info.get("step") == "quiet":
+                    fake.wiring = {"IN L": None, "IN R": None}       # demo: the bench as the person leaves it
+                return E.Choice(job.choice) if job.choice is not None else job.answer
+            ctx.pause = pause
+            ctx.set_rate = lambda rate: self._rate_in_job(ctx, rate)
+            ctx.wait_when_full = fake is not None
+            with self.lock:
+                if self.qa is not None:
+                    self.qa.disarm()                   # nothing is armed in either part: nothing plays from the analyzer
+                    self._bench_bare(self.qa)
+            CK.ask(ctx, part)
+            if part == "quiet":
+                ctx.block_clock = None
+
+                def to_rate(rate, _set=ctx.set_rate):
+                    _set(rate)
+                    ctx.block_clock = self._c384_clock(ctx.qa)
+                ctx.set_rate = to_rate
+                rec = CK.run_quiet(ctx)
+            else:
+                rec = self._check_384_dac(job, ctx, progress)
+            with self.lock:
+                CK.keep(self.store, job.char_unit[1], part, rec)
+                self._baselines = None
+                verdict = "passed" if rec.get("passed") else "failed"
+                bad = [r for r in rec.get("rows") or [] if r.get("verdict") != "pass"]
+                words = (f"The 384 kHz check, {CK.PART_NAMES[part]}: {verdict}"
+                         + (f", {len(bad)} of {len(rec['rows'])} figures not within their limits" if bad else "")
+                         + ". Kept for this analyzer.")
+                job.results.append({"measurement": "check384", "part": part, "passed": bool(rec.get("passed")),
+                                    "ending": words, "rows": copy.deepcopy(rec.get("rows") or [])})
+                self._log("job", words, job=job.id)
+            end = "done"
+        except E.Cancelled:
+            with self.lock:
+                end = "cancelled"
+                why = getattr(job, "cancel_why", None)
+                self._log("job", f"Cancelled: {why}" if why else "Cancelled", job=job.id)
+        except Exception as e:                         # noqa: BLE001  anything: said, and nothing kept
+            with self.lock:
+                if job.cancel.is_set():
+                    end = "cancelled"
+                    self._log("job", f"Cancelled: {job.cancel_why}" if job.cancel_why else "Cancelled", job=job.id)
+                else:
+                    end, job.error = "failed", str(e) or type(e).__name__
+                    self.error = f"The 384 kHz check could not be made: {job.error}"
+                    if isinstance(e, Unplugged):
+                        self._lost(self.qa)
+                    self._log("error", self.error, job=job.id, trace=traceback.format_exc(limit=6))
+        finally:
+            with self.lock:
+                try:
+                    try:                               # the rate and the switch as they were before the check
+                        if ctx is not None and self.qa is not None and self.qa.connected and not getattr(self, "_closing", False):
+                            back = rate0 if (rate0 != P.CAPTURE_RATE or self._capture_384()) else 192000
+                            self._rate_in_job(ctx, back, capture384=cap0 if back == rate0 else "Off")
+                    except Exception as e:             # noqa: BLE001  said; the job still ends
+                        self._log("error", f"The capture rate couldn't be put back after the 384 kHz check: "
+                                           f"{e or type(e).__name__}", job=job.id)
+                    try:
+                        if self.qa is not None:
+                            self.qa.disarm()
+                    except Exception:                  # noqa: BLE001
+                        pass
+                    if fake is not None and wiring0 is not None:
+                        fake.wiring = wiring0
+                    job.finished = _now()
+                    job.prompt = None
+                    if part == "quiet" and job.asked and self.hookup is not None:
+                        self.hookup = None
+                        self._log("hookup", "Hookup withdrawn: the 384 kHz check had the inputs shorted.", job=job.id)
+                    try:
+                        if self.qa is not None and self.qa.connected:
+                            self._driver_from(self.qa)
+                    except Exception as e:             # noqa: BLE001
+                        self._log("error", f"The page's run settings couldn't be put back on the analyzer after the "
+                                           f"384 kHz check: {e or type(e).__name__}", job=job.id)
+                finally:
+                    job.state = end or "failed"
+                    job.done.set()
+                    self._bump()
+
+    def _check_384_dac(self, job: Job, ctx, progress) -> dict:
+        """Part B: the DAC's two tones played by the routes DAC work has (app.dacsource.acquire, as for any DAC test),
+        read at 192 kHz and then at 384 kHz, the analyzer's rate changed between them inside the job (its outputs
+        silent at both)."""
+        from . import check384 as CK
+        from . import dacsource as DS
+        raws: Dict[int, Any] = {}
+        for k, fs in enumerate((CK.BESIDE, CK.RATE)):
+            progress(k, 2, f"The DAC's tones, read at {fs // 1000} kHz")
+            self._rate_in_job(ctx, fs)
+            with self.lock:
+                snap = copy.deepcopy(self.settings)
+                snap.setdefault("dac", {})["capture"] = fs
+            dctx = E.Ctx(ctx.qa, snap, should_stop=job.cancel.is_set,
+                         progress=lambda a, b, msg, fs=fs: progress(k, 2, f"At {fs // 1000} kHz: {msg}"), pause=ctx.pause)
+            done = self._dac_ctx(job, DS.CHECK384, snap, ctx.qa, dctx)
+            try:
+                raws[fs] = DS.acquire(dctx, DS.CHECK384)
+            finally:
+                done()
+                if ctx.qa is not None:
+                    ctx.qa.disarm()
+        rows = CK.dac_rows(CK.read_dac(raws))
+        return CK.record(rows, getattr(ctx.qa, "firmware", None),
+                         extra={"route": (self.settings.get("dac") or {}).get("source")})
 
     def _characterise_main(self, job: Job, keys: List[str]) -> None:
         from . import characterise as CH
@@ -13080,13 +13382,15 @@ class Controller:
             # applies whole as it did, and listed)
             ignored += [ST.retired_words(m, k, v) for k, v in (p.get("settings") or {}).items() if k in ST.SCHEMA[m] and ST.retired_choice(m, k, v)]
             grp = {k: v for k, v in (p.get("settings") or {}).items() if k in ST.SCHEMA[m] and not ST.retired_choice(m, k, v)}
+            st384 = self.capture_384_state()           # (a DAC page's preset may hold its capture rate: 384 kHz only where offered)
+            cap = {"capture_384": bool(st384["available"]), "why_384": st384["words"]}
             try:
-                new = ST.validate_patch(self.settings, {m: grp})
+                new = ST.validate_patch(self.settings, {m: grp}, **cap)
             except ST.SettingsError:                         # something in it no longer fits: each on its own
                 new = copy.deepcopy(self.settings)
                 for k, v in grp.items():
                     try:
-                        new = ST.validate_patch(new, {m: {k: v}})
+                        new = ST.validate_patch(new, {m: {k: v}}, **cap)
                     except ST.SettingsError as e:
                         ignored.append(f"{m}.{k}: {e}")
             patch = {m: {k: new[m][k] for k in new[m] if new[m][k] != self.settings[m].get(k)}}
@@ -13445,6 +13749,8 @@ class Controller:
             raise ApiError(400, "not_a_setup", "That isn't a QA403 setup (format qa403-setup).")
         with self.lock:
             new, applied, ignored = copy.deepcopy(self.settings), 0, []
+            st384 = self.capture_384_state()           # whether this analyzer's 384 kHz check lets a setup ask for it
+            cap384, why384 = bool(st384["available"]), st384["words"]
             for g, grp in ST.renamed_keys(setup.get("settings") or {}).items():     # (keys renamed since: their new names)
                 if g in ("sequence", "prompts"):        # groups of an earlier version (ticked measurements): gone, and no loss
                     continue
@@ -13463,11 +13769,11 @@ class Controller:
                     if (g, k) == ("session", "kind") and not self._kind_ok(v, self.settings["session"].get("kind")):
                         ignored.append(f"session.kind: no sequence {v!r} here")
                         continue
-                    if not self.capture_384 and g == "analyzer" and ((k == "capture384" and v == "On") or (k == "rate" and str(v) == str(P.CAPTURE_RATE))):
-                        ignored.append(f"{g}.{k}: 384 kHz sample rate is greyed out for now")
+                    if not cap384 and g == "analyzer" and ((k == "capture384" and v == "On") or (k == "rate" and str(v) == str(P.CAPTURE_RATE))):
+                        ignored.append(f"{g}.{k}: 384 kHz capture is greyed out ({why384})")
                         continue
                     try:
-                        new = ST.validate_patch(new, {g: {k: v}}, capture_384=self.capture_384)
+                        new = ST.validate_patch(new, {g: {k: v}}, capture_384=cap384, why_384=why384)
                         applied += 1
                     except ST.SettingsError as e:
                         ignored.append(f"{g}.{k}: {e}")
@@ -13914,7 +14220,8 @@ class Controller:
                     "charJob": self.char_job.public() if self.char_job is not None else None,
                     "live": self.live.public() if self.live else None, "liveFrozen": self.frozen_info(), "hookup": self.hookup_info(),
                     "runs": self._runs_listed(self.session.runs[-60:]) if self.session else [], "recent": self.store.recent(),
-                    "templates": self.templates(), "presets": self.presets(), "capture384Available": self.capture_384,
+                    "templates": self.templates(), "presets": self.presets(), "capture384Available": self._capture_384(),
+                    "capture384": self.capture_384_state(),
                     "recipes": recipes, "recipeFolder": self.recipe_folder(), "recipeUnreadable": unreadable,
                     "recipeRuns": self._recipe_runs_listed(copy.deepcopy((self.session.data.get("recipeRuns") or [])[-12:])) if self.session else [],
                     "recipeLevels": self._kept_listed(recipes) if self.session else {},

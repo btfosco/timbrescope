@@ -157,20 +157,23 @@ def test_bad_values_are_refused():
     assert (t["dac"]["rate"], t["dac"]["format"], t["dac"]["seed"], t["dac"]["notchQ"]) == (44100, "DSD", 7.0, 1.41)
 
 
-def test_384_khz_capture_is_refused_while_the_switch_is_off(monkeypatch):
-    assert ST.CAPTURE_384_AVAILABLE is False
+def test_384_khz_capture_is_refused_unless_the_analyzer_s_own_check_lets_it_in():
+    assert not hasattr(ST, "CAPTURE_384_AVAILABLE")                     # no switch of the program's own any more
     s = ST.defaults()
     with pytest.raises(ST.SettingsError) as e:
         ST.validate_patch(s, {"dac": {"capture": 384000}})
     assert (e.value.group, e.value.key) == ("dac", "capture")
-    assert "384 kHz sample rate is greyed out for now" in e.value.message and "192 kHz" in e.value.message
+    assert "384 kHz capture is greyed out: not checked on this analyzer" in e.value.message and "192 kHz" in e.value.message
+    with pytest.raises(ST.SettingsError) as e:                         # the case the controller says, said
+        ST.validate_patch(s, {"dac": {"capture": 384000}}, capture_384=False, why_384="Checked with other firmware")
+    assert "greyed out: checked with other firmware" in e.value.message
     # the band-edge can go no higher than the capture reads (0.45 of its rate [design 12.8, 2.3])
     with pytest.raises(ST.SettingsError) as e:
         ST.validate_patch(s, {"dac": {"bandEdge": 90000}})
     assert e.value.key == "bandEdge" and "at most 86.4 kHz" in e.value.message
     assert ST.validate_patch(s, {"dac": {"bandEdge": 86400}})["dac"]["bandEdge"] == 86400.0
-    monkeypatch.setattr(ST, "CAPTURE_384_AVAILABLE", True)              # once it is confirmed, the one switch lets it in
-    t = ST.validate_patch(s, {"dac": {"capture": 384000, "bandEdge": 96000}})
+    # once the analyzer's own check has passed, the controller lets it in
+    t = ST.validate_patch(s, {"dac": {"capture": 384000, "bandEdge": 96000}}, capture_384=True)
     assert (t["dac"]["capture"], t["dac"]["bandEdge"]) == (384000, 96000.0)
 
 

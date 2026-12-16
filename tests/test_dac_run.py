@@ -394,8 +394,8 @@ def test_dither_alone_with_pilots_takes_its_fit_from_the_pilots(state_root):
 
 @pytest.mark.parametrize("fs", (96000, 384000))
 def test_other_capture_rates_work(state_root, fs):
-    """96 kHz, and 384 kHz on a fake built at that rate (the app allows it only behind CAPTURE_384_AVAILABLE
-    [design 12.8])."""
+    """96 kHz, and 384 kHz on a fake built at that rate (the app allows it only for an analyzer whose own 384 kHz
+    check has passed [design 12.8])."""
     b = Bench(state_root, fs=fs, ppm=37.3, range_dbv=6)
     try:
         part = b.runner(first_on_top=False).part(RUN.Plan("t1", _sine(1000.0), seconds=0.4, ranges="one"))

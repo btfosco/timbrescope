@@ -3136,15 +3136,16 @@ def test_logs_are_kept_as_they_grow(tmp_path, monkeypatch):
         c.shutdown()
 
 
-def test_384_khz_capture_is_greyed_out_until_it_is_confirmed_for_the_analyzer(ctl, tmp_path):
-    assert ST.CAPTURE_384_AVAILABLE is False and ctl.state()["capture384Available"] is False
+def test_384_khz_capture_is_greyed_out_until_the_analyzer_s_own_check_has_passed(ctl, tmp_path):
+    # (the check itself, each of its cases: tests/test_check384_flow.py)
+    assert ctl.state()["capture384Available"] is False and ctl.state()["capture384"]["case"] == "notChecked"
     for patch in ({"analyzer": {"capture384": "On"}}, {"analyzer": {"rate": 384000}}, {"analyzer": {"capture384": "On", "rate": 384000}}):
         with pytest.raises(ApiError) as e:
             ctl.patch_settings(patch)
-        assert e.value.code == "not_available" and e.value.status == 409 and "greyed out" in str(e.value)
+        assert e.value.code == "not_available" and e.value.status == 409 and "greyed out: not checked on this analyzer" in str(e.value)
     a = ctl.get_settings()["analyzer"]
     assert a["capture384"] == "Off" and a["rate"] == 48000 and not ctl.qa.capture_only
-    # a project saved with it on (by a build that offered it) comes up with it off, at 192 kHz
+    # a project saved with it on (where it was offered) comes up with it off, at 192 kHz, on an analyzer not checked
     ok = Controller(Store(tmp_path / "was"), demo=True, fake_realtime=False, capture_384=True)
     ok.new_project("Had 384")
     ok.patch_settings({"analyzer": {"capture384": "On"}})
@@ -3164,7 +3165,7 @@ def test_384_khz_capture_is_greyed_out_until_it_is_confirmed_for_the_analyzer(ct
 
 @pytest.fixture
 def ctl384(tmp_path):
-    c = Controller(Store(tmp_path), demo=True, fake_realtime=False, capture_384=True)     # as it will be once confirmed
+    c = Controller(Store(tmp_path), demo=True, fake_realtime=False, capture_384=True)     # offered without the check: tests only
     c.new_project("Test 384")
     c.patch_settings(QUICK)
     c.connect()

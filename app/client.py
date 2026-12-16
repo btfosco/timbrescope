@@ -501,6 +501,23 @@ class Client:
         {rate, wiring, figures (None: none kept), steps}."""
         return self.get("/api/v1/analyzer/characterisation")
 
+    def check384(self):
+        """Whether 384 kHz capture is offered for the analyzer connected, and its own 384 kHz check as kept: {available,
+        case, words, why, checkedAt, parts, tolerances, notMeasured}."""
+        return self.get("/api/v1/analyzer/check384")
+
+    def check384_csv(self) -> str:
+        """The analyzer's own 384 kHz check as CSV text."""
+        return self.request("GET", "/api/v1/analyzer/check384.csv", raw=True).decode("utf-8")
+
+    def run_check384(self, part: str, by: Optional[str] = None):
+        """Run one part of the analyzer's 384 kHz check as a job: "quiet" (nothing playing, the inputs shorted) or
+        "dac" (with a DAC this computer plays to); continue_job at its prompt once the bench is as it asks."""
+        body: Dict[str, Any] = {"part": part}
+        if by is not None:
+            body["by"] = by
+        return self.request("POST", "/api/v1/analyzer/check384", body)
+
     def continue_job(self, jid: str, by: Optional[str] = None, answer: Optional[str] = None, prompt: Optional[int] = None,
                      choice: Optional[str] = None):
         """A waiting job: carry on, only once the person at the bench has done what its prompt asks. by: who said so, and

@@ -570,6 +570,20 @@ class Handler(BaseHTTPRequestHandler):
     def get_characterisation(self):
         self._json(200, self.ctl.characterisation())
 
+    @route("GET", r"/api/v1/analyzer/check384", "Whether 384 kHz capture is offered for the analyzer connected, and the analyzer's own 384 kHz check that decides it: {available, case (noAnalyzer, notChecked, partMissing, failed, otherFirmware, passed), words (the case in twelve words at most, as the greyed control says it), why (two or three sentences), checkedAt (the date of the check it rests on, when available), connected, parts: [{key (quiet or dac), name, hint, state (none, failed, otherFirmware, passed), made, firmware, rows: [{id, figure, where, input, at384, at192, value, unit, limit, verdict (pass, fail or not read)}], notes, head, steps, reads}], tolerances: [{name, figure, value, unit, from}], notMeasured (what the check does not measure, in words), running (the check's job while it runs)}. Kept for the unit (its serial, never in it), not for a project.")
+    def get_check384(self):
+        self._json(200, self.ctl.check_384_info())
+
+    @route("GET", r"/api/v1/analyzer/check384\.csv", "The analyzer's own 384 kHz check as CSV: one row per figure (part, figure, where, input, at_384_khz, at_192_khz, difference, unit, limit, verdict), then a row for each thing it does not measure.")
+    def get_check384_csv(self):
+        self._send(200, self.ctl.check_384_csv().encode("utf-8"), "text/csv; charset=utf-8",
+                   {"Content-Disposition": 'attachment; filename="384 kHz check.csv"'})
+
+    @route("POST", r"/api/v1/analyzer/check384", "Run one part of the analyzer's own 384 kHz check, as a job (202) whose first prompt says what to connect (POST /jobs/{id}/continue): {part: quiet (nothing playing: the inputs shorted; no project needed) or dac (with a DAC this computer plays to, by the DAC routes in force: a project, a digital Signal source, the DAC hookup confirmed and the DAC checked, as for any DAC test), by?: who started it}. The analyzer's outputs never play in it. Each part is kept for the unit, passed or failed, with the firmware it runs; 384 kHz capture is offered once both have passed with that firmware. In order: another part 400 bad_request; no analyzer 409 not_connected; 409 rate_mismatch; a job running 409 busy; a serial that can't be read 409 unit_unknown; then for dac: 400 dac_source_needed, 409 no_project, 409 dac_hookup_not_confirmed, 409 dac_not_checked, a DSD format 400 bad_request. Starting quiet withdraws the page's hookup.")
+    def post_check384(self):
+        b = self._body()
+        self._json(202, self.ctl.check_384(b.get("part"), b.get("by")))
+
     @route("GET", r"/api/v1/audio/devices", "The computer's audio output devices and what each offers: {devices: [{id, name, transport, channels, rates, formats, volume, mute, dop, about, transportAllowed}], source, demo}. The simulated DACs in demo mode; on a real analyzer the computer's audio output devices, each also with default, inUse and heldElsewhere, and default (the id of the computer's default output); none, with words saying why, where the program has no access to them.")
     def get_audio_devices(self):
         self._json(200, self.ctl.audio_devices())
@@ -1307,6 +1321,7 @@ BODY: Dict[str, tuple] = {
     "post_path_measure": ("what", "by"),
     "post_relock": ("by",),
     "post_characterise": ("by", "steps", "baseline", "confirm", "level"),
+    "post_check384": ("part", "by"),
     "post_dac_check": ("show",),
     "post_dac_dismiss": ("device",),
     "post_dac_testfiles": ("path", "measurements"),

@@ -62,7 +62,7 @@ from . import settings as ST
 # --- What is read, and how (each with its section of the design) ------------------------------------------------
 
 # [design 7.6, 2.2]: the capture rates the noise is read at, the analyzer's three [QA403 sheet, Sample Rates]; 384 kHz
-# only behind the program's switch [design 12.8, Decision 11].
+# is read by its own check (app.check384) [design 12.8, Decision 11].
 CHAR_RATES = (48000, 96000, 192000)
 CAPTURE_384_RATE = _P.CAPTURE_RATE
 # [design 7.6; AES17 3.4, 4.3]: the band the noise figures are read in, the same object the analysis reads them against.
@@ -291,7 +291,9 @@ def _db20(v: float) -> Optional[float]:
 
 
 def _rates() -> Tuple[int, ...]:
-    return CHAR_RATES + ((CAPTURE_384_RATE,) if ST.CAPTURE_384_AVAILABLE else ())
+    """The rates the characterisation reads: the three that play. 384 kHz has a check of its own (app.check384), which
+    makes it available; what the characterisation measures at 48, 96 and 192 kHz is not changed by it."""
+    return CHAR_RATES
 
 
 def _stop(ctx) -> None:
