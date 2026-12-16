@@ -52,7 +52,10 @@ def test_nothing_saved_says_not_characterised_and_never_kept(ctl):
     assert b["unbalanced"]["words"] == "Unbalanced, 48 kHz: not characterised."
     assert b["balanced"]["words"] == "Balanced, 48 kHz: not characterised."
     assert b["unbalanced"]["savedRates"] == [] and b["balanced"]["savedRates"] == []
-    assert got["words"].startswith(f"Nothing is saved for this analyzer at 48 kHz with {got['wiring']} inputs")
+    # about the DAC characterisation alone, never "nothing" beside a baseline that may be saved
+    assert got["words"] == ("No DAC characterisation for balanced inputs: this version cannot characterise balanced "
+                            "inputs for DAC measurements.") if got["wiring"] == "balanced" else got["words"].startswith(
+        "No DAC characterisation is saved for this analyzer at 48 kHz with unbalanced inputs")
     beside = {p["key"]: p for p in got["sheet"]["parts"]}["baseline"]["beside"]
     assert beside == "Not characterised for this wiring and rate."
     said = [got["words"], beside] + [x["words"] for x in got["baselines"]]
@@ -67,9 +70,10 @@ def test_a_saved_baseline_says_characterised_on_its_day_and_a_flagged_one_what_f
     assert b["unbalanced"]["words"] == f"Unbalanced, 48 kHz: characterised {CH._day('2026-12-12T10:00:00Z')}."
     assert b["balanced"]["state"] == "flagged" and b["balanced"]["flags"] == ["noise", "thd"]
     assert b["balanced"]["words"] == (f"Balanced, 48 kHz: characterised {CH._day('2026-12-12T10:00:00Z')}, flagged: its noise "
-                                      "and distortion failed their limits.")
+                                      "and distortion read worse than a healthy analyzer's figures.")
     _put(ctl, serial, [_base(48000, "balanced", flags=["thd"])])
-    assert _bases(ctl.characterisation())["balanced"]["words"].endswith("flagged: its distortion failed its limit.")
+    assert _bases(ctl.characterisation())["balanced"]["words"].endswith(
+        "flagged: its distortion read worse than a healthy analyzer's figures.")
 
 
 def test_a_baseline_saved_only_at_another_rate_is_said_with_that_rate(ctl):
@@ -124,3 +128,130 @@ def test_the_standing_gives_its_reasons_apart_and_its_words_as_before():
                                                        "inputs run, but read 'not judged'.")
     none = CH.standing(None, "unbalanced")
     assert none["words"] == "Unbalanced: not characterised. DAC readings with unbalanced inputs will read 'not judged' until it is."
+
+
+# ---- the fix round: one rate per state, the DAC capture rate, 384 kHz, the timed wait carried, what a run wrote ----
+
+import time  # noqa: E402
+
+from app import export as XP  # noqa: E402
+
+
+def test_the_dac_standing_is_given_at_each_rate_and_the_capture_rate_is_named(ctl):
+    """The loopback's parts stay with the rate they were read at; only the noise and the waits cover the others."""
+    serial = ctl.qa.info.serial
+    CH.keep(ctl.store, 48000, "unbalanced", _full(), unit=serial)
+    got = ctl.characterisation()
+    w = {x["wiring"]: x for x in got["wirings"]}["unbalanced"]
+    sr = {x["rate"]: x for x in w["savedRates"]}
+    assert sr[48000]["state"] == "current"
+    assert set(sr) == {48000, 96000, 192000} and sr[192000]["state"] == "outOfDate"   # its noise alone there
+    assert got["dacCapture"] == {"rate": 192000} and got["cardRate"] == 48000
+    CH.keep(ctl.store, 192000, "unbalanced", _full(rate=192000), unit=serial)
+    sr = {x["rate"]: x for x in {x["wiring"]: x for x in ctl.characterisation()["wirings"]}["unbalanced"]["savedRates"]}
+    assert sr[192000]["state"] == "current"
+    assert {x["wiring"]: x for x in got["wirings"]}["balanced"]["savedRates"] == []
+
+
+def test_at_384_khz_the_card_speaks_for_192_khz(ctl, monkeypatch):
+    serial = ctl.qa.info.serial
+    _put(ctl, serial, [_base(192000, "unbalanced")])
+    monkeypatch.setattr(ctl.qa, "sample_rate", 384000)
+    got = ctl.characterisation()
+    assert got["rate"] == 384000 and got["cardRate"] == 192000
+    assert _bases(got)["unbalanced"]["state"] == "current" and _bases(got)["unbalanced"]["rate"] == 192000
+
+
+def _confirm(c):
+    hk = c.characterisation()["hookup"]
+    return {"key": hk["key"], "checks": [True] * len(hk["checks"])}
+
+
+def _through(c, job, stop_at=None):
+    while True:
+        end = time.monotonic() + 120
+        while c.job_info(job["id"])["state"] not in ("waiting", "done", "failed", "cancelled"):
+            assert time.monotonic() < end
+            time.sleep(0.01)
+        j = c.job_info(job["id"])
+        if j["state"] != "waiting":
+            return j
+        p = j["prompt"]
+        if p["step"] == stop_at:
+            c.cancel_job(job["id"])
+            stop_at = "__done__"
+            continue
+        kw = {"choice": "skip"} if p.get("needs") == "choice" else {}
+        c.continue_job(job["id"], by="test", prompt=p["n"], **kw)
+        while c.job_info(job["id"])["state"] == "waiting" and c.job_info(job["id"])["prompt"]["n"] == p["n"]:
+            time.sleep(0.01)
+
+
+def test_a_baseline_saved_keeps_the_sample_rate_settling_wait_timed_there(ctl):
+    """The one change to what is stored: the wait measure_relock timed is carried into the baseline written anew."""
+    serial = ctl.qa.info.serial
+    ctl.store.save_baselines({serial: {BL.key(48000, "unbalanced"): {
+        "relockOnly": True, "serial": serial, "rate": 48000, "wiring": "unbalanced", "at": "2026-12-01T10:00:00Z",
+        "relock": 40.0, "relockReadings": [[1.0, -100.0]], "relockAt": "2026-12-01T10:00:00Z"}}})
+    ctl._baselines = None
+    j = _through(ctl, ctl.characterise(by="test", steps=[], baseline="unbalanced", confirm=_confirm(ctl)))
+    assert j["state"] == "done", j
+    e = ctl.store.baselines()[serial][BL.key(48000, "unbalanced")]
+    assert not e.get("relockOnly") and e.get("floors")                          # a baseline now
+    assert (e["relock"], e["relockReadings"], e["relockAt"]) == (40.0, [[1.0, -100.0]], "2026-12-01T10:00:00Z")
+    unit = BL.unit_of(ctl.store.baselines()[serial], 48000, "unbalanced")
+    assert BL.relock_wait("Measured", unit) == 60.0                             # still used: 1.5 x 40 s
+
+
+def test_the_ending_says_what_this_run_wrote_and_names_the_unit(ctl):
+    serial = ctl.qa.info.serial
+    CH.keep(ctl.store, 48000, "unbalanced", _full(), unit=serial)            # noise at every rate, from before
+    j = _through(ctl, ctl.characterise(by="test", steps=["loopback"], confirm=_confirm(ctl)))
+    k = j["results"][0]["kept"]
+    assert k["stepsRun"] == ["loopback"] and k["rates"] == [48000]          # never the noise it inherited
+    assert k["unitLabel"] == XP.unit_label(ctl.store, serial) and k["notSaved"] is None
+
+
+def test_cancelled_before_the_first_part_saves_nothing_and_during_one_keeps_those_before(ctl):
+    j = _through(ctl, ctl.characterise(by="test", steps=["shorted", "loopback", "swap"], confirm=_confirm(ctl)),
+                 stop_at="shorted")
+    assert j["state"] == "cancelled" and j["results"][0]["kept"]["stepsRun"] == []
+    assert j["results"][0]["kept"]["rates"] == []
+    j = _through(ctl, ctl.characterise(by="test", steps=["shorted", "loopback", "swap"], confirm=_confirm(ctl)),
+                 stop_at="swap")
+    k = j["results"][0]["kept"]
+    assert j["state"] == "cancelled" and k["stepsRun"] == ["shorted", "loopback"]
+    assert k["rates"] == [48000, 96000, 192000]
+
+
+def test_a_write_that_fails_part_way_says_which_part_and_the_rates_it_reached(ctl, monkeypatch):
+    calls = {"n": 0}
+    real = BL.keep_characterisation
+
+    def flaky(*a, **kw):
+        calls["n"] += 1
+        if calls["n"] == 2:                                                   # the shorted noise's second rate
+            raise OSError(28, "No space left on device")
+        return real(*a, **kw)
+    monkeypatch.setattr(BL, "keep_characterisation", flaky)
+    j = _through(ctl, ctl.characterise(by="test", steps=["shorted", "loopback", "swap"], confirm=_confirm(ctl)))
+    k = j["results"][0]["kept"]
+    assert j["state"] == "failed" and k["stepsRun"] == []
+    assert k["notSaved"] == {"part": "shorted", "rates": [48000]}
+
+
+def test_a_failed_last_rewrite_says_every_part_was_saved_and_stops_nothing(ctl, monkeypatch):
+    real = CH.keep
+    seen = {"n": 0}
+
+    def last_fails(store, rate, wiring, figures, *, unit=""):
+        seen["n"] += 1
+        if seen["n"] == 3:                                                    # after shorted and loopback, per part
+            raise OSError(13, "Permission denied")
+        return real(store, rate, wiring, figures, unit=unit)
+    monkeypatch.setattr(CH, "keep", last_fails)
+    j = _through(ctl, ctl.characterise(by="test", steps=["shorted", "loopback"], confirm=_confirm(ctl)))
+    end = j["results"][0]["ending"]
+    assert j["state"] == "done", j
+    assert j["results"][0]["kept"]["stepsRun"] == ["shorted", "loopback"]
+    assert "couldn't be kept" not in end and "Every part was saved as it finished" in end

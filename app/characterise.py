@@ -1484,15 +1484,22 @@ def keep(store_or_path, rate, wiring, figures, *, unit: str = "") -> None:
     if not isinstance(figures, dict):
         raise ValueError("characterisation figures are a dict (run()'s JSON)")
     _C.Characterisation.from_json(figures)
-    merged = _merge(kept(store_or_path, rate, wiring, unit=unit), figures)
-    BL.keep_characterisation(store_or_path, rate, wiring, merged, unit=unit)
-    others = [r for r in _rates_in(figures) if r != int(rate)]
-    if others:
-        part = _rate_part(figures, wiring)
-        for r in others:
-            mine = dict(part, rate=r)                  # that rate's own record says its own rate
-            BL.keep_characterisation(store_or_path, r, wiring, _merge(kept(store_or_path, r, wiring, unit=unit), mine),
-                                     unit=unit)
+    written: List[int] = []                            # the rates whose record reached the file: said when a write fails
+    try:
+        merged = _merge(kept(store_or_path, rate, wiring, unit=unit), figures)
+        BL.keep_characterisation(store_or_path, rate, wiring, merged, unit=unit)
+        written.append(int(rate))
+        others = [r for r in _rates_in(figures) if r != int(rate)]
+        if others:
+            part = _rate_part(figures, wiring)
+            for r in others:
+                mine = dict(part, rate=r)                  # that rate's own record says its own rate
+                BL.keep_characterisation(store_or_path, r, wiring, _merge(kept(store_or_path, r, wiring, unit=unit), mine),
+                                         unit=unit)
+                written.append(int(r))
+    except Exception as e:
+        e.written = list(written)                      # type: ignore[attr-defined]
+        raise
 
 
 def kept(store_or_path, rate, wiring, *, unit: str = "") -> Optional[dict]:
