@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 16 December 2026, at version 0.37.0.
+Last updated: 17 December 2026, at version 0.38.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -25,7 +25,7 @@ Last updated: 16 December 2026, at version 0.37.0.
    out (0.32.0); what served acoustics only taken out (0.33.0); 384 kHz capture behind the analyzer's own
    check of it (0.34.0); the Analyzer characterisation card made plain (0.35.0, asked on 16 December);
    cross-correlation averaging on Noise & hum (0.36.0); the characterisation at every sample rate in one run
-   (0.37.0).
+   (0.37.0); "saved" in place of "kept", and the characterisation card said for a newcomer (0.38.0).
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. **Released in 0.22.0**, on the simulated analyzer only: its
    first bench run is the owner's. With it, the parts too weak to time themselves (Noise modulation's low levels
@@ -84,7 +84,12 @@ Last updated: 16 December 2026, at version 0.37.0.
          obvious to the user."): each rate's result shown; nothing at one rate is judged against another rate's
          record ("Don't mix 192 and 384. Way too confusing for users."). (0.37.0: 48, 96 and 192 kHz in one run,
          with the 384 kHz check's part with nothing playing; the card a line per rate.)
-   - [ ] **"Saved" instead of "kept", everywhere** (the owner, 16 December: "Saved instead of kept. Period.").
+   - [x] **"Saved" instead of "kept", everywhere** (the owner, 16 December: "Saved instead of kept. Period.").
+         (0.38.0: every word a person reads; the names programs read are listed, not renamed.)
+   - [ ] **A first-time reader's pass over the whole window** (the owner, 16 December, of the characterisation
+         card: "you're still struggling mightily with creating intuitive messages and controls in the app"):
+         each screen read from its picture alone by someone who has never seen the program; what that reader
+         cannot say the meaning of is reworded or rearranged. Placed here by the session, the owner's to move.
    - [ ] **Cross-correlation for a DAC's measurements** (converter projects, whose analysis is a path of its own),
          and **for Level & distortion** (its figures need definitions of their own): not yet placed in the order.
    - [ ] **Three-tone intermodulation**, and **a number of multitone tones set freely** beside Tones per octave,
@@ -208,6 +213,9 @@ and feedback are queued in issue #6.
 - [x] 0.37.0 the analyzer's characterisation at every sample rate in one run: each part read at 48, 96 and
       192 kHz with each hookup asked once, saved per rate; the card a line per rate with the 384 kHz capture
       check's state; no setting changes while the run runs or waits
+- [x] 0.38.0 "saved" wherever the program says it stores something; the program's own earlier sentences shown in
+      today's words, typed words never; the characterisation card, its 384 kHz line and its two results dialogs
+      said again after readings by people who had never seen the program
 
 ## 1. The plan of record (issue #5), in order
 
@@ -362,6 +370,21 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.38.0 (saved, not kept; the characterisation card said for a newcomer):
+    - [ ] the names programs and stored files read that carry "keep" are not renamed (25, among them the `kept`
+          members, `POST /api/v1/live/keep`, `--keep`, the stored value `Keep playing`): the owner's to decide
+          whether any is renamed with the old name still accepted
+    - [ ] "kept" in the sense of selection stays, stored check sentences included ("the second acquisition is
+          kept", "the last is kept"); "used" would read better but changes stored words
+    - [ ] the window's search finds a page or a setting by its present name only, not by a former one
+    - [ ] sentences stored by earlier versions are shown in today's words only in the forms found (23 in runs
+          and records, 16 in the log); any other stored "kept" shows as stored
+    - [ ] for the first-time reader's pass over the whole window: three ways into one 384 kHz check ("Run part
+          2 (with a DAC)", "Go to the 384 kHz check", "View 384 kHz check results"); no view of the figures for
+          analogue measurements in "Characterisation results"; no word on why the figures for analogue and for
+          DAC measurements differ; the sheet's "Replaces:" line still says "baseline"; live mode's two counts
+          ("dropped", "lost data … times"), Continuous beside Live, Save while live runs; the run history's
+          "Shown" and "×"; the parts list's second Save and Remove
   - Left from 0.37.0 (the characterisation at every sample rate in one run):
     - [ ] a choice of which rates a run reads (the owner asked for all; a run always reads 48, 96 and 192 kHz)
     - [ ] the times the sheet states before a unit's first run are estimates made on the simulated analyzer; a

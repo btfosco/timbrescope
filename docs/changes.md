@@ -3,6 +3,71 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.38.0, 17 December 2026: saved, not kept; the characterisation card said for a newcomer
+
+**What changed.** Wherever the program tells a person that it stores something, or offers to, it says "save": a run is
+saved (not kept), live mode's button beside Stop is Save (it was Keep; its hover says it adds what is shown, its
+average, to the run history), the line under a stopped live view says "not saved yet: Save adds it to the run
+history", the parts list's button is Save and its notice "Added to saved loads: …", the baseline is "saved", and the
+readings so far are "saved" when a run stops early. The place the runs are listed stays the run history; one run in it
+is a saved run. "Keep" stays in its other senses: Keep running (the quit question), Keep playing, a step that keeps
+its last try. The check "Note kept with the run" is "Note saved with the run". The same words are in the Guide, the
+list of names, the checks, the errors and refusals, the project's log, the report, the interface's descriptions, the
+command line's help, the bench scripts, the README and docs/api.md. The sentences the program itself stored before
+this version in a run, a record or the project's log ("the readings so far are kept", "Kept from live", "Baseline kept
+for this analyzer …") are shown in today's words, in the window and in the report alike; nothing stored is rewritten,
+and nothing a person typed (a reading's label, a note, a sequence's or a project's name) is ever reworded.
+
+The Analyzer characterisation card was read from its pictures alone by readers who had never seen the program, and
+what they could not follow was said again. The 384 kHz check's two parts are named wherever they appear: "Part 1 of 2
+(nothing playing)" and "Part 2 of 2 (with a DAC)". The card's 384 kHz line, once both have passed, reads "Check passed
+<date>" and under it "384 kHz is offered as a capture rate. The analyzer does not play at this rate, so it cannot be
+characterised at it."; with only the first done, "Part 2 not run" with "Part 1 of 2 (nothing playing) passed <date>.
+Part 2 needs a DAC attached and set up." and the button "Run part 2 (with a DAC)"; failed, the figure says against
+what ("+2.31 dB against 192 kHz, limit ±1 dB"). The sample-rate card says "384 kHz becomes selectable once both parts
+of this analyzer's 384 kHz check have passed." The card's two buttons say what each opens, each next to what it shows:
+"View characterisation results" under the 48, 96 and 192 kHz lines, "View 384 kHz check results" inside the 384 kHz
+line, their dialogs titled the same; "readout" is gone from the words. The card's first line is "This analyzer's own
+noise and distortion, which results are compared with."; its note is "At 48, 96 and 192 kHz, not measured: levels
+above 0 dBV; channel polarity. Both are options in Characterise…."; the unit's label is explained as "this unit's name
+in exported files, in place of its serial number". In "Characterisation results" each tab shows its own rate's noise
+(the noise an earlier version saved for a rate with no tab stays in the table, said), the columns are "THD L, dBc",
+"Below the range's top" and "Gain step to the next range", and a note under the table gives each dash its cause. A
+run's ending uses the card's words ("48 kHz: saved for analogue measurements and for DAC measurements (unbalanced
+inputs).") and says of the 384 kHz check what is true of its second part; an input found inverted is said as such. The
+banner for a DAC captured at 384 kHz is one sentence that says where the setting is: "DAC capture rate is 384 kHz
+(DAC: device and path): the analyzer cannot be characterised at that rate, so DAC results are not judged against its
+own noise and distortion." A result is "marked not judged", never "reads" it. The characterisation's pieces are
+"steps"; "part" means only one of the 384 kHz check's two.
+
+**Why.** The owner, 16 December 2026, shown the card's "kept", "not kept": "What does it mean kept vs not kept. Would
+saved be a better word here?", then "Saved instead of kept. Period." Of the 384 kHz line of 0.37.0 he said he did not
+understand it ("checked" read as characterised, "where they need the loopback" and "it can't be made there"
+unintelligible, "not judged" with no reason); of the buttons "Show the figures" and "View the readout": "what the heck
+is the difference?"; and of the whole: "you're still struggling mightily with creating intuitive messages and controls
+in the app." From this version on, the pictures of every release that changes the window are read by someone who knows
+nothing of the build before it goes out.
+
+**How far readings move.** Not at all. Every saved fixture's presentation, CSV and flags were made by 0.37.0 and by
+this version and compared: no figure, flag level, order, column or structure moved; the only differences are keep→save
+words and the check's name "Note saved with the run". A run saved by 0.37.0 and recalculated with its own settings
+compares the same as saved: the program's own sentences are read in today's words on both sides, and everything else,
+a typed label among it, is compared as stored.
+
+**What programs read now.** The words of `ending`, `endingRates`, `message`, `words`, `why`, `summary`, a check's
+`text` and the log's lines that said a thing was kept say it was saved, and the characterisation's ending lines
+changed their form; a program matching on those words must follow. No member, route or value was renamed: `kept`,
+`keptAs`, `sameAsKept`, `canKeep`, `unitLabelKept`, `readout`, `readouts`, `POST /api/v1/live/keep`, the `keep`
+request member and answer, `--keep`, `live keep`, and the stored values `Keep playing`, `Keep the last` and `Keep the
+median try` stay (docs/api.md, "Since 0.38.0").
+
+**Checked.** The whole check ran on the release's code before its last cures, which touch tests only: 9439 tests
+passed and 13 of 13 self-test shards; 5 failed. Four of them were tests that still asserted the earlier words ("kept",
+and a guard phrase the report breaks across two lines), brought to this version's; the fifth is a timing test that
+passes when run again. Their files and the words guards were then run again and passed (124 and 51 tests). The
+pictures of the changed screens were read twice by readers who had never seen the program. Built and tested on the
+simulated analyzer: no analyzer and no DAC was used.
+
 ## Version 0.37.0, 16 December 2026: the analyzer's characterisation at every sample rate in one run
 
 **What changed.** One run of the analyzer's characterisation (the Analyzer characterisation card's "Characterise…")
