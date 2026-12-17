@@ -2202,6 +2202,9 @@
     const yTop = Math.max.apply(null, ys);
     if (/^dBFS/.test(yUnit) && yTop <= 0 && y.hi > 10) y = linAxis(y.lo, Math.ceil((yTop + 5) / 10) * 10, y.step, y.fmt);
     const M = { kind: 'dac', dacView: name, x, y, xUnit, yUnit, series: [], markers: [] };
+    // (fix 2, item 19: an axis in LSB says at which word length, the codes' as played: a 24-bit LSB, never read as a 16-bit one)
+    const runS = (QA.resultsOn(page) || {}).settings || {}, bitsPlayed = runS.dac && +runS.dac.bits;
+    if (yUnit === 'LSB' && bitsPlayed > 0) M.yUnit = 'LSB at ' + bitsPlayed + ' bits';
     const roles = {};
     shown.forEach((s) => {
       const role = DAC_ROLE[s.role] ? s.role : 'measured', st = DAC_ROLE[role](s.channel);
@@ -3034,7 +3037,10 @@
         return;
       }
       QA.setHTML(empty, M ? '' : live ? 'Live: waiting for the first block…' : QA.S.server.job && QA.S.server.job.state === 'waiting' ? 'Waiting for you: see the banner above.' : running ? 'Measuring…'
-        : QA.S.results[page] ? needs(page) : QA.present && QA.present.converter(page) ? 'Not read on a DAC project: see above.' : 'No run yet. Press Run' + (QA.runWays(page) ? (QA.runsUntilStopped(page) ? ': it runs until stopped (Continuous is on)' : ' for one run (Continuous is off)') : '') + '.');
+        : QA.S.results[page] ? needs(page) : QA.present && QA.present.converter(page) ? 'Not read on a DAC project: see above.'
+        // (fix 2, item 16: a DAC page whose DAC is not checked at this format invites no Run: the DAC check first, its way)
+        : QA.dacUnchecked && QA.dacUnchecked(page) ? 'No run yet: ' + QA.esc(QA.dacUnchecked(page)) + '. <button type="button" class="linkish" data-act="nav" data-page="dac">Open DAC: device and path</button>'
+        : 'No run yet. Press Run' + (QA.runWays(page) ? (QA.runsUntilStopped(page) ? ': it runs until stopped (Continuous is on)' : ' for one run (Continuous is off)') : '') + '.');
       sayIt();
     },
     invalidate() { lastKey = null; },

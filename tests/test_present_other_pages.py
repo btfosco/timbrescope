@@ -34,7 +34,10 @@ and no margin "the DAC's own is at or below this"), and where it carries none "n
 bound: analyzer harmonics may cancel the DAC's" with the reading's own words added as `whyWhole`; a level check held
 against an earlier run with no maker's figure gains `finding` "held against an earlier run's 2 V"; "the true value lies
 in this range", and repeated by-tone heads numbered ("pair 1", "pair 2"). No key, id, number, standing or order moved;
-the only keys added are `whyWhole` and `finding`.)"""
+the only keys added are `whyWhole` and `finding`. The second fix round moved 90 more by words alone: a limited
+reading with no bound always "no bound can be given either way", its own reason in `whyWhole`; a characterisation
+saved and used that has no figure for some readings says characterising again gives none, with no button; a label
+typed by hand among `typed`.)"""
 from __future__ import annotations
 
 import json

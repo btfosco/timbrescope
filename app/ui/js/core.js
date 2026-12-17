@@ -1263,6 +1263,11 @@ window.QA = (() => {
     if (r.history) QA.S.server.history = r.history;
     if (QA.S.server.dac) QA.S.server.dac.plan = r.dacPlan || {};
   };
+  // (fix 2, item 3) each field's latest edit by number: a write's answer decides its field's error only while no newer
+  // edit of that field (sent, or refused in the window) has come since
+  QA._rev = {};
+  QA.bumpRev = (key) => { QA._rev[key] = (QA._rev[key] || 0) + 1; return QA._rev[key]; };
+  QA.revOf = (key) => QA._rev[key] || 0;
   // every settings write under way (QA.settled waits for them all: the hookup sheet's Confirm before it confirms)
   QA._pending = new Set();
   QA.settled = async () => { while (QA._pending.size) await Promise.allSettled(Array.from(QA._pending)); };
@@ -1272,10 +1277,13 @@ window.QA = (() => {
       group = Object.keys(body)[0]; key = Object.keys(body[group])[0]; value = body[group][key];
     }
     const mine = (QA._setSeq = (QA._setSeq || 0) + 1);       // (a reply that comes after a later change's is not drawn over it)
+    const revs = {};
+    Object.keys(body).forEach((g) => Object.keys(body[g]).forEach((k) => { revs[g + '.' + k] = QA.revOf(g + '.' + k); }));
     try {
       const r = await QA.patch('/api/v1/settings', body);
-      if (mine !== QA._setSeq) return r;
-      Object.keys(body).forEach((g) => Object.keys(body[g]).forEach((k) => { delete QA.S.ui.fieldErr[g + '.' + k]; }));
+      // (each field's error put right by its own latest write, whatever was sent since for other fields)
+      Object.keys(revs).forEach((key) => { if (QA.revOf(key) === revs[key]) delete QA.S.ui.fieldErr[key]; });
+      if (mine !== QA._setSeq) { QA.render(); return r; }
       QA.S.ui.revertErr = {};                                    // (a refused Undo's reason: of the settings as they were)
       QA.takeSettings(r);
       if (r.liveStopped) QA.toast('Live stopped: ' + r.liveStopped, 7000);
@@ -1290,6 +1298,7 @@ window.QA = (() => {
       let other = '';
       if (named && body[named[1]] && named[2] in body[named[1]]) { group = named[1]; key = named[2]; value = body[group][key]; } else if (named) other = lab(named[1], named[2]);
       const sch = QA.S.schema && QA.S.schema.groups[group] && QA.S.schema.groups[group][key];
+      if ((group + '.' + key) in revs && QA.revOf(group + '.' + key) !== revs[group + '.' + key]) return null;   // (a newer edit decides)
       const why = (other ? other + ': ' : '') + said.replace(/^\w+\.\w+:\s*/, '');
       QA.S.ui.fieldErr[group + '.' + key] = { text: why.charAt(0).toUpperCase() + why.slice(1) + (/[.!?]$/.test(why) ? '' : '.') + ' Not changed.', typed: String(value) };
       QA.toast((sch && sch.label ? sch.label + ': ' : '') + why, 7000);

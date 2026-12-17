@@ -65,9 +65,10 @@ def test_the_dac_check_running_is_said_so_and_its_progress_named_the_dac_check(a
 def test_the_balanced_inputs_banner_says_what_is_so_and_what_to_do(app):
     c, ctl, tmp = app
     words = _js(c, ctl, tmp, "return QA.charJudgedWords({ state: 'notBuilt', wiring: 'balanced', rate: 192000 });")
-    assert words.startswith("The signal path uses the balanced inputs.") and "set the inputs unbalanced on Signal path (the hookup check then shows that wiring)" in words
-    assert "then characterise the analyzer if it is not yet" in words
-    assert "not judged against its own noise and distortion" in words
+    assert words.startswith("The signal path uses the balanced inputs.") and "the DAC can be measured as wired now, its results shown but not judged" in words
+    # (fix 2, item 15: what is set now and that it can be measured so, then the way to judged results, in that order)
+    assert words.index("measured as wired now") < words.index("set the inputs unbalanced on Signal path, rewire as the hookup check then draws it, and characterise the analyzer if it is not yet")
+    assert "not judged against the analyzer’s own noise and distortion" in words
 
 
 # -- A2: each (i) its own ----------------------------------------------------------------------------------------------
@@ -137,7 +138,7 @@ def test_a_limited_figure_with_a_bound_says_its_direction_from_the_bound(bound, 
     ("An analyzer harmonic of unknown phase may cancel the DAC's own; no bound can be said.", "no bound: analyzer harmonics may cancel the DAC's"),
     ("only 4.5 dB clear of the analyzer's own", "no bound can be given either way"),
     ("limited by the analyzer", "no bound can be given either way"),
-    ("read on ranges of different noise", "read on ranges of different noise"),
+    ("read on ranges of different noise", "no bound can be given either way"),
 ])
 def test_a_limited_figure_without_a_bound_says_no_direction_and_keeps_its_reason(why, want):
     from app import present as PR
@@ -169,3 +170,59 @@ def test_noise_modulation_above_steady_noise_keeps_its_bound_and_direction():
     PP._within_steady(figs)
     c = figs[0]["per"]["L"]
     assert c["text"] == "> 2.4 dB" and c["bound"] == ">" and c["why"] == "x" and "why" not in figs[0]
+
+
+# -- fix 2 (closing read of 8ca809d9) ----------------------------------------------------------------------------------
+
+def _nmod_run(l_val, r_val, expected=1.87):
+    rd = lambda key, ch, v, b=">": {"key": key, "channel": ch, "value": v, "unit": "dB", "bound": b,  # noqa: E731
+                                    "standing": {"word": "limited by the analyzer"}}
+    return {"results": {"checks": [{"text": f"Low-level noise modulation, largest (L) is limited by the analyzer: > {l_val} dB."}],
+                        "dac": {"results": [{"procedure": "aes17more.noise_mod_low",
+                                             "summary": f"Low-level noise modulation, largest: L > {l_val} dB; R > {r_val} dB.",
+                                             "readings": [rd("noiseModLow", "L", l_val), rd("noiseModLow", "R", r_val),
+                                                          rd("noiseModLow:1000", "L", l_val),
+                                                          rd("noiseModLowExpected", "L", expected, None), rd("noiseModLowExpected", "R", expected, None)]}]}}}
+
+
+def test_noise_modulation_s_rule_is_applied_to_the_run_before_anything_is_drawn_and_per_channel():
+    from app import present_pages as PP
+    got = _nmod_run(1.52, 2.4)
+    shown = PP.steady_display(got)
+    rs = {(r["key"], r["channel"]): r for r in shown["results"]["dac"]["results"][0]["readings"]}
+    assert rs[("noiseModLow", "L")]["bound"] is None and rs[("noiseModLow:1000", "L")]["bound"] is None
+    assert rs[("noiseModLow", "R")]["bound"] == ">"                                    # (above steady noise: stands)
+    assert shown["results"]["dac"]["results"][0]["summary"] == "Low-level noise modulation, largest: L 1.52 dB; R > 2.4 dB."
+    assert shown["results"]["checks"][0]["text"].endswith("analyzer: 1.52 dB.")
+    assert got["results"]["dac"]["results"][0]["readings"][0]["bound"] == ">"         # (the stored run untouched)
+    figs = [{"id": "noiseModLow", "per": {"L": {"value": 1.52, "text": "1.52 dB", "bound": None}, "R": {"value": 2.4, "text": "> 2.4 dB", "bound": ">"}}},
+            {"id": "noiseModLowExpected", "per": {"L": {"value": 1.87}, "R": {"value": 1.87}}}]
+    PP._within_steady(figs)
+    assert figs[0]["why"] == "L within steady noise, R above it" and figs[0]["per"]["R"]["text"] == "> 2.4 dB"
+
+
+def test_a_label_typed_for_a_point_by_hand_is_never_translated():
+    from app import present as PR
+    from app import shown as SH
+    res = {"hand": {"what": "Supply", "labels": ["The DAC's supply is not stated", "on battery"]}}
+    typed = PR.typed_words(res, {})
+    assert "The DAC's supply is not stated" in typed
+    w = SH.Words("trend", {"typed": typed})
+    assert w.plain("The DAC's supply is not stated") == "The DAC's supply is not stated"
+    assert "not entered" in SH.Words("trend", {"typed": []}).plain("AES17 4.2: the DAC's supply is not stated")
+
+
+def test_not_judged_offers_to_characterise_only_where_that_would_give_the_figures():
+    """(fix 2, item 18) With a characterisation saved and used, the readings it has no figure for are of kinds it does not
+    measure or levels beyond those it reads: characterising again gives the same figures, so the notice says so and
+    offers no button. With none usable for these inputs, Characterise the analyzer… stays the way."""
+    import gzip
+    import json
+    from app import present as PR
+    here = Path(__file__).parent / "fixtures" / "present"
+    load = lambda n: json.load(gzip.open(here / n, "rt", encoding="utf-8")) if n.endswith(".gz") else json.loads((here / n).read_text(encoding="utf-8"))  # noqa: E731
+    got = lambda r: {"results": r["results"], "verdict": r.get("verdict"), "runId": r.get("id") or "r0001", "settings": r.get("settings")}  # noqa: E731
+    used = next(x for x in PR.present("thd", got(load("dac_thd.json")))["notices"] if x["cause"] == "characterisation")
+    assert used["action"] is None and used["text"].endswith("no figure for them in the saved characterisation, and characterising again gives none."), used
+    none = next(x for x in PR.present("thd", got(load("ux_b.json.gz")))["notices"] if x["cause"] == "characterisation")
+    assert none["action"] == "characterise" and "characterising again" not in none["text"], none

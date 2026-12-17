@@ -27,9 +27,18 @@
   // (A10, 0.39.0: each sample plays as a part of its own, so the samples lie further apart than the spacing asked and
   // the run lasts longer than Measurement duration: said with the program's own estimate of a part, QA.dacPartS)
   QA.dacLogged = (plan, S) => (plan && plan.refused ? ' · ' + plan.refused : plan && plan.samples ? ' · from a DAC: ' + plan.samples + ' logged samples' + (S && S.dac && S.dac.source === 'Test files' && S.dac.player === 'I play them' ? '.'
-      : ', about ' + QA.secs(Math.max(+plan.spacingS || 0, S ? QA.dacPartS(S) : 0)) + ' apart (each plays as its own file): about ' + QA.secs(Math.max(0, plan.samples - 1) * Math.max(+plan.spacingS || 0, S ? QA.dacPartS(S) : 0)) + ' from first to last, longer than Measurement duration.')
+      : QA.dacLogSpan(plan, S))
     : ' · from a DAC, at most 120 logged samples; a time too long for them is refused when Run is pressed.');
 
+  // (fix 2, item 8) the samples' spacing and span as the plan and the route give them: a file each where test files are
+  // played, so never closer than a part takes; "longer than Measurement duration" only where the span is longer
+  QA.dacLogSpan = (plan, S) => {
+    const files = !!(S && S.dac && S.dac.source === 'Test files');
+    const gap = Math.max(+plan.spacingS || 0, files && S ? QA.dacPartS(S) : 0), span = Math.max(0, plan.samples - 1) * gap;
+    const asked = S && S.trend ? +S.trend.duration : NaN;
+    return ', about ' + QA.secs(gap) + ' apart' + (files && gap > (+plan.spacingS || 0) + 1e-9 ? ' (each plays as its own file)' : '') + ': about ' + QA.secs(span) + ' from first to last'
+      + (isFinite(asked) && span > asked + 1e-6 ? ', longer than Measurement duration.' : '.');
+  };
   // The set points a stepped sweep will play (the same rule as app/engine.py step_points).
   // A typed list of numbers ("20, 50, 1k"): the numbers, or null when something in it isn't one.
   QA.parseList = (text) => {
@@ -302,6 +311,7 @@
     sel(g, k, lbl, options, topic, h, hc, extra) {
       if (!h) h = QA.termHint(g, k);                  // (the setting's hint as the list of names holds it, where the row has none)
       if (cr) { const tk = cr.token(g, k); if (tk) return crToken(g, k, lbl, '', topic, tk); const fe = cr.err(g, k); if (fe) { h = fe.text; hc = 'bad'; } }
+      else if ((QA.S.ui.fieldErr || {})[g + '.' + k]) { h = QA.S.ui.fieldErr[g + '.' + k].text; hc = 'bad'; }    // (a refused choice: its reason beside it, fix 2 item 3)
       const v = S[g][k], st = markFor(g, k);
       // an option with a group goes under that heading (the recipes: built in, yours)
       let opts = '', grp = null;
@@ -701,7 +711,11 @@
   const dacState = () => (QA.S.server && QA.S.server.dac) || {};
   const kHz = (r) => String(+(r / 1000).toFixed(r % 1000 ? 1 : 0)) + ' kHz';
   // What of its own page a digital run reads besides the dac group (app/settings.py DAC_GROUP_READS)
-  const OWN_READS = { thd: 'only FFT size and Window, for the spectrum it draws', tvf: 'Sweep points (and, for points other than ISO, Start and Stop frequency)', xtalk: 'Sweep points (and, for points other than ISO, Start and Stop frequency)', trend: 'Measurement duration and Logging interval', noise: 'Mains frequency alone',
+  // (fix 2, item 9) a sweep's: what the selected points take, as the DAC plan takes them (Start and Stop only for the
+  // per-octave choices of PCM; your list for Custom; nothing more for the ISO choices or DSD)
+  const sweepReads = (g) => (S.dac.format === 'DSD' && g === 'tvf' ? 'nothing more than Sweep points (DSD plays its own octave points)'
+    : S[g].pts === 'Custom' ? 'Sweep points and your list' : S[g].pts === 'ISO' || S[g].pts === 'ISO3' ? 'Sweep points alone' : 'Sweep points, Start frequency and Stop frequency');
+  const OWN_READS = { thd: 'only FFT size and Window, for the spectrum it draws', tvf: () => sweepReads('tvf'), xtalk: () => sweepReads('xtalk'), trend: 'Measurement duration and Logging interval', noise: 'Mains frequency alone',
     // (a page only a DAC plays: what it measures is its own, the format, level and capture the DAC page's)
     nmod: 'Test', oob: 'Test', lowlevel: 'Test, its offsets and the tone’s frequency', jtest: 'the J-test’s Word length' };
   // The Stepped frequency sweep's one Signal source row: the project's source (dac.source: the generator, an audio
@@ -751,7 +765,7 @@
         : only ? ['This page measures a DAC from digital signals: choose an audio device or test files.', 'warn']
         // (a page that plays nothing from them, Noise & hum: its outputs stay silent, as its Generator panel says)
         : QA.needsTone && !QA.needsTone(pg) ? ['Nothing is played: this page listens to what the device puts out.', ''] : ['The analyzer’s own outputs play the signal.', ''];
-    const rows = [pg === 'tvf' && !cr ? sweepSource(h) : R.seg('dac', 'source', 'Signal source', [{ v: 'Analyzer outputs', label: QA.termChoice('dac', 'source', 'Analyzer outputs'), tip: 'The analyzer’s outputs play the signal' },
+    const rows = [pg === 'tvf' && !cr ? sweepSource(h) : R.seg('dac', 'source', 'Signal source', [{ v: 'Analyzer outputs', label: QA.termChoice('dac', 'source', 'Analyzer outputs'), tip: 'The analyzer’s outputs play the signal; a DAC is not measured' },
       { v: 'Audio device', label: 'Audio device', tip: 'Codes streamed live to a DAC on this computer' }, { v: 'Test files', label: QA.termChoice('dac', 'source', 'Test files'), tip: 'Test files, played by this computer or by you' }], 'dac_source', h[0], h[1])];
     // (since 0.30.0) the program plays test files itself to a device of this computer's, with sole use of it, where it
     // has the computer's audio devices (state.dac.computerPlays "device"); macOS's own player elsewhere
@@ -841,13 +855,17 @@
   // the room temperature's box with its unit choice at its right end (°C / °F): the same setting wherever it is drawn;
   // after an entry in °F, one line says what was done ("72 °F entered: 22.2 °C")
   const temperatureRow = () => {
+    // (fix 2, item 5: "72 °F entered: 22.2 °C" goes whenever the stored temperature is changed by any other way)
+    if (QA.S.ui.tempSaid && !(+S.dac.temperatureC === QA.S.ui.tempSaidC)) { delete QA.S.ui.tempSaid; delete QA.S.ui.tempSaidC; }
     const F = QA.tempUnit() === 'F', [h, hc] = temperatureHint();
     const said = QA.S.ui.tempSaid && !F ? QA.S.ui.tempSaid + '. ' : '';
-    const html = F ? R.inp('dac', 'temperatureC', 'Room temperature', '°F', 'dac_temperature', h, hc, false, () => '')
+    const pend = QA.S.ui.tempPending;                  // (the person's °F text, until the app has taken the write)
+    const html = F ? R.inp('dac', 'temperatureC', 'Room temperature', '°F', 'dac_temperature', h, hc, false, () => (pend ? pend.raw : ''))
       : R.inp('dac', 'temperatureC', 'Room temperature', '°C', 'dac_temperature', said + h, hc);
     const pick = `<div class="segs temp-unit" role="group" aria-label="Room temperature typed in °C or °F" aria-describedby="${tie('h', 'dac', 'temperatureC')}">${['C', 'F'].map((u) => `<button type="button" data-act="temp-unit" data-u="${u}" role="radio" aria-checked="${QA.tempUnit() === u}" class="${QA.tempUnit() === u ? 'on' : ''}" title="Type the temperature in °${u}">°${u}</button>`).join('')}</div>`;
     // (°F typed is turned into °C on entry: the field says so, data-fahrenheit; the choice inside the field, at its end)
     return html.replace('<input data-set="dac.temperatureC"', '<input data-set="dac.temperatureC"' + (F ? ' data-fahrenheit="1"' + (/placeholder=/.test(html) ? '' : ' placeholder="type °F"') : ''))
+      .replace(/(<input data-set="dac\.temperatureC"[^>]*? value=")("[^>]*>)/, (all, a, b) => (F && pend && !QA.S.ui.fieldErr['dac.temperatureC'] ? a + QA.esc(pend.raw) + b : all))
       .replace(/(<input data-set="dac\.temperatureC"[^>]*>(?:<span[^>]*>[^<]*<\/span>)?)(<\/div>)/, '$1' + pick + '$2');
   };
   // The test conditions whose absence adds a departure from AES17 to the results (dac/meas/aes17.py: the DAC's supply
@@ -960,7 +978,7 @@
       (S.dac.format === 'DSD' && (pg === 'nmod' || pg === 'jtest') ? 'This page has no DSD form: choose PCM on the DAC page to run it.'
         : S.dac.format === 'DSD' && (pg === 'oob' || pg === 'lowlevel') ? 'A DSD run plays a set of its own here: it reads nothing from this page, its format and level from the DAC page.'
         // (A5: one sentence form on every page: which of this page's settings a DAC run takes)
-        : OWN_READS[pg] ? 'A DAC run takes ' + OWN_READS[pg] + ' from this page; everything else from the DAC page.' : 'A DAC run takes nothing from this page: its settings are the DAC page’s.')),
+        : OWN_READS[pg] ? 'A DAC run takes ' + (typeof OWN_READS[pg] === 'function' ? OWN_READS[pg]() : OWN_READS[pg]) + ' from this page; everything else from the DAC page.' : 'A DAC run takes nothing from this page: its settings are the DAC page’s.')),
     `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Format and level on the DAC page', 'nav', 'data-page="dac" title="The DAC page: its format, level, capture and what you say of it"')}</div></div>`];
   };
   const signalPanel = (pg) => {

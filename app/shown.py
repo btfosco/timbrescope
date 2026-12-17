@@ -317,7 +317,10 @@ class Words:
     def __init__(self, page: str, pres: Optional[Dict[str, Any]], typed: Iterable[Any] = ()):
         self.page = page
         self.pres = pres or {}
-        self.typed = typed_of(list(typed) + list(self.pres.get("typed") or []))      # (P.typedNow's order: the project's, then the runs')
+        # (P.typedNow's order: the project's, then the run's; the run's own list is typed by where it comes from, taken
+        # whole: fix 2, item 10)
+        own = [x.strip() for x in self.pres.get("typed") or [] if isinstance(x, str) and len(x.strip()) > 1]
+        self.typed = sorted(dict.fromkeys(typed_of(list(typed)) + own), key=len, reverse=True)
         ss: List[Dict[str, Any]] = []
         for s in list(self.pres.get("stimuli") or []) + list(self.pres.get("parts") or []):
             if s and s.get("id") and s.get("name") and not any(x.get("id") == s["id"] for x in ss):

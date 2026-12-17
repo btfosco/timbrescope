@@ -49,5 +49,6 @@ def test_the_dac_pages_before_a_run_name_the_route_on_every_route(app):
     c.set(dac={"source": "Analyzer outputs"})
     lines, nav = _lines(c, ctl, tmp)
     for p in only:
-        assert "once a digital source is chosen" in lines[p] and not ANALOGUE.search(lines[p]), (p, lines[p])
+        # (0.39.0, fix 2 item 14: Generator chosen said one way: the analyzer plays, this page not in use, the way to a DAC)
+        assert "to measure a DAC, choose Audio device or File playback" in lines[p] and not ANALOGUE.search(lines[p]), (p, lines[p])
     assert "dBV" in lines["thd"] and ("out" in nav["thd"] or "dBV" in nav["thd"])

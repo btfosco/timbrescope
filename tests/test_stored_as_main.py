@@ -47,8 +47,9 @@ field of the person's left empty is "not entered" in the record's rows ("— (no
 were), an interval's words "the true value lies in this range" (was "within the range given"), and a departure for a
 condition not stated says where to enter it ("… is not entered (Test conditions, DAC page)"), and a card limited by
 the analyzer says which way the DAC's own lies only where its reading carries a bound ("DAC's own ≤ this, only 4.5 dB
-clear"), a balanced-input run's not-judged words end "Balanced inputs: set them unbalanced on Signal path."; no flag and
-no number moved.)"""
+clear"), a balanced-input run's not-judged words end "Balanced inputs: set them unbalanced on Signal path."; and in the second
+fix round six more by words alone (the not-judged notice where characterising again gives no figure; a limited reading
+with no bound saying so); no flag and no number moved.)"""
 from __future__ import annotations
 
 import json

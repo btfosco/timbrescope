@@ -83,6 +83,9 @@ def present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Opti
 
 def _present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Optional[Dict[str, Any]] = None
              ) -> Optional[Dict[str, Any]]:
+    if m == "nmod":
+        from . import present_pages as _PP
+        got = _PP.steady_display(got)              # (its display rule, before anything is drawn: fix 2, item 6)
     res = (got or {}).get("results")
     if m not in PAGES or not isinstance(res, dict):
         return None
@@ -277,6 +280,12 @@ def typed_words(res: Optional[Dict[str, Any]], got: Optional[Dict[str, Any]] = N
         add(x)
         if isinstance(x, str) and x[:1].isupper():     # (as the program writes it inside a sentence: "against tap L2")
             add(x[:1].lower() + x[1:])
+    # (fix 2, item 10: a label typed for a point taken by hand is the person's by where it comes from, whatever its
+    # words: "The DAC's supply is not stated" typed there is never translated as the program's own sentence)
+    hand = (res or {}).get("hand") if isinstance((res or {}).get("hand"), dict) else {}
+    for x in [hand.get("what")] + list(hand.get("labels") or []):
+        if isinstance(x, str) and len(x.strip()) > 1:
+            out.append(x.strip())
     return sorted(set(out), key=lambda x: (-len(x), x))           # (longest first, then as written: one order every run)
 
 
@@ -711,8 +720,7 @@ def limited_why(c: Dict[str, Any]) -> Dict[str, Any]:
                     else why if why and len(why.split()) <= CARD_WORDS and "; " not in why and not why.lower().startswith("limited by")
                     else f"the DAC's own is at or {'below' if below else 'above'} this")
         return c
-    if why and not m and len(why.split()) <= CARD_WORDS and "; " not in why and not why.lower().startswith("limited by"):
-        return c                                     # (its own few words, which say no direction: kept)
+    # (fix 2, item 7: every limited reading with no bound says that none can be given; its own words go to Detail)
     if why and not why.lower().startswith("limited by the analyzer") and why not in (NO_BOUND_WHY, NO_BOUND_CANCEL):
         c["whyWhole"] = c.get("whyWhole") or why
     c["why"] = NO_BOUND_CANCEL if re.search(r"may cancel", str(c.get("whyWhole") or "")) else NO_BOUND_WHY
@@ -2628,6 +2636,10 @@ def _glitch_said(text: str, named: Dict[str, str], ranges: Dict[str, Any]) -> st
 # "Characterise the analyzer…" (the Analyzer page's card)
 NOT_JUDGED_WHY = "the analyzer's characterisation has no figure for them"
 NOT_JUDGED_WHY_ONE = "the analyzer's characterisation has no figure for it"           # (eight words: a card's reason)
+NOT_JUDGED_KINDS = "no figure for them in the saved characterisation, and characterising again gives none"
+NOT_JUDGED_KINDS_WHY = ("They are readings of kinds the saved characterisation does not measure, or at levels beyond those it "
+                        "reads near the input range's top: it holds no figure for them, and characterising again gives "
+                        "none; they are shown, not judged.")
 
 
 def _char_cause(own: Dict[str, Any]) -> Optional[Dict[str, str]]:
@@ -2643,10 +2655,14 @@ def _char_cause(own: Dict[str, Any]) -> Optional[Dict[str, str]]:
         if not n:
             return None
         held = own.get("heldUnder")
+        # (fix 2, item 18: a characterisation is saved and used; what it has no figure for, characterising again does
+        # not give: those readings are of kinds it does not measure, or at levels nearer the range's top than it reads)
         why = (f"the analyzer is characterised only to {_m(held, 0)} dB under its input range's top" if _ok(held)
-               else NOT_JUDGED_WHY)
-    return {"text": f"{n} reading{'s' if n != 1 else ''} not judged: {why}.", "why": why[:1].upper() + why[1:] + ".",
-            "head": f"{n} reading{'s' if n != 1 else ''} not judged"}
+               else NOT_JUDGED_KINDS)
+    long = (NOT_JUDGED_KINDS_WHY if why == NOT_JUDGED_KINDS else why[:1].upper() + why[1:] + ".")
+    return {"text": f"{n} reading{'s' if n != 1 else ''} not judged: {why}.", "why": long,
+            "head": f"{n} reading{'s' if n != 1 else ''} not judged",
+            "again": own.get("reason") == "no-characterisation"}
 
 
 def _notices(table: Dict[str, Any], checks: List[Dict[str, Any]], names: Dict[str, str], figures: Sequence[Dict[str, Any]],
@@ -2712,7 +2728,7 @@ def _notices(table: Dict[str, Any], checks: List[Dict[str, Any]], names: Dict[st
                     r["whyWords"] = said["why"]
             out.append({"id": "characterisation", "level": "warn", "cause": "characterisation", "text": _shorten(said["text"]),
                         "head": said["head"], "count": n, "rows": [r["id"] for r in rows if own["id"] in r["members"]],
-                        "action": "characterise"})
+                        "action": "characterise" if said["again"] else None})
     # a reason with something to do (its what-to-do true wherever the reason is written): the rows of one reason, one
     # notice, the what-to-do its action
     held: Dict[str, List[Dict[str, Any]]] = {}

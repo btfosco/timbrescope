@@ -148,7 +148,7 @@
       // (the project's other fields and the names of what a run plays or reads, as present.own_words takes them)
       ['model', 'serial', 'tubes', 'operator', 'notes'].reduce((a, k) => a.concat(typedOf((S.session || {})[k])), []),
       typedOf((S.gen || {}).file), typedOf(d.dsdFile), typedOf(d.profile), typedOf((S.trend || {}).what), typedOf((S.analyzer || {}).demoDevice));
-    Object.keys(res).forEach((k) => { const pr = res[k] && res[k].present; if (pr && Array.isArray(pr.typed)) pr.typed.forEach((x) => { xs = xs.concat(typedOf(x)); }); });
+    Object.keys(res).forEach((k) => { const pr = res[k] && res[k].present; if (pr && Array.isArray(pr.typed)) pr.typed.forEach((x) => { if (typeof x === 'string' && x.trim().length > 1) xs.push(x.trim()); }); });    // (the run's own, typed by origin: fix 2, item 10)
     typedKey = key; typedList = xs.filter((x, i, a) => a.indexOf(x) === i).sort((a, b) => b.length - a.length);
     return typedList;
   };
@@ -958,7 +958,7 @@
     // banner above carries the button to Signal path)
     if (bal) x = Object.assign({}, x, { action: null, text: String(x.text).replace(/\.?$/, '.') + ' Balanced inputs: set them unbalanced on Signal path.' });
     // (a result captured at 384 kHz: nothing characterises the analyzer there, so nothing to offer, and said why)
-    else if (x.action === 'characterise' && resultRate(page) === 384000) x = Object.assign({}, x, { action: null, text: String(x.text).replace(/\.?$/, '.') + ' The analyzer is never characterised at 384 kHz: it does not play there.' });
+    else if (x.cause === 'characterisation' && resultRate(page) === 384000) x = Object.assign({}, x, { action: null, text: String(x.text).replace(/\.?$/, '.') + ' The analyzer is never characterised at 384 kHz: it does not play there.' });
     const act = x.action === 'signal' ? `<button type="button" class="small-btn" data-act="nav" data-page="signal" title="Signal path: the analyzer’s inputs, balanced or unbalanced">Open Signal path</button>`
       : x.action === 'characterise' ? `<button type="button" class="small-btn" data-act="nav" data-page="analyzer" title="The Analyzer page’s characterisation card">Characterise the analyzer…</button>`
       : x.action === 'again' ? `<button type="button" class="small-btn" data-act="present-mode" data-v="analysed again">Recalculate</button>`

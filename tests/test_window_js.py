@@ -4759,7 +4759,16 @@ def test_a_converter_run_s_plan_before_run_is_the_planner_s_own_count_and_refusa
     js = window_js(tmp_path, "var c = QA.dacCounted; return [c({points: 9}, 'From a DAC: x.'), c({refused: 'No.'}, 'From a DAC: x.'), c(null, 'From a DAC: x.'),"
                    " QA.dacLogged({samples: 61, spacingS: 10}), QA.dacLogged({refused: 'Shorten it.'}), QA.dacLogged(null)];", {}, {}, {})
     assert js[0] == "9 tones. From a DAC: x." and js[1] == "No." and js[2] == "From a DAC: x."
-    assert js[3] == " · from a DAC: 61 logged samples, about 10.0 s apart (each plays as its own file): about 10.0 min from first to last, longer than Measurement duration." and js[4] == " · Shorten it."
+    assert js[3] == " · from a DAC: 61 logged samples, about 10.0 s apart: about 10.0 min from first to last." and js[4] == " · Shorten it."
+    # (fix 2, item 8) the span said against Measurement duration only where it is longer, and files only where files play:
+    # 60 s at 10 s from an audio device is seven samples over 60 s; from test files each sample a file, further apart
+    lg = window_js(tmp_path, "var S = function (src) { return { dac: { source: src, player: 'This computer', format: 'PCM', rate: 48000, acquisitionS: 1.4, waitS: 2 }, trend: { duration: 60, every: 10 } }; };"
+                   " return [QA.dacLogged({samples: 7, spacingS: 10}, S('Audio device')), QA.secs(10), QA.secs(60), QA.dacPartS(S('Test files')),"
+                   " QA.dacLogged({samples: 7, spacingS: 1}, S('Test files')), QA.secs(QA.dacPartS(S('Test files'))), QA.secs(6 * QA.dacPartS(S('Test files')))];", {}, {}, {})
+    assert lg[0] == f" · from a DAC: 7 logged samples, about {lg[1]} apart: about {lg[2]} from first to last.", lg
+    if lg[3] > 1:
+        tail = ", longer than Measurement duration." if 6 * lg[3] > 60 else "."
+        assert lg[4] == f" · from a DAC: 7 logged samples, about {lg[5]} apart (each plays as its own file): about {lg[6]} from first to last{tail}", lg
     # (review F8) DSD Data logging says the plan's own refusal, and that marks it red
     st = {"project": {"path": "/p"}, "settings": json.loads(json.dumps(d)), "view": {"page": "trend"}, "analyzer": {"rate": 48000, "connected": True},
           "dac": {"plan": {"trend": DS.plan_summary("trend", d)}}, "changes": {}, "current": {}, "presets": {}, "stamps": {}}
@@ -4870,3 +4879,40 @@ def test_a_dac_sweep_s_points_hint_says_for_each_case_what_the_plan_plays(tmp_pa
     assert not any("lowest first" in x or "to the band edge" in x for x in js)
     panels = (JS / "panels.js").read_text(encoding="utf-8")
     assert f"at most {DS.STAB_MOST} logged samples" in panels and "not made from a DAC playing DSD" in panels
+
+
+def test_a_sequence_step_s_dut_input_word_length_cleared_is_not_entered(app):
+    """(0.39.0, fix 2 item 11) Clearing DUT input word length in a DAC sequence step's box is "not entered" (0), as on
+    the DAC page: never refused as not a number."""
+    c, ctl, tmp = app
+    c.new_project("Creator", dut="none")
+    raw = {"name": "Word length", "session": {"dut": "none"}, "steps": [{"name": "THD", "meas": "thd", "settings": {"dac": {"inputBits": 16}}}]}
+    ans = run(tmp, c, ctl, "var cr = QA.creator.openImport(" + json.dumps(raw) + ", null, 'a.json'); QA.S.ui.creator = cr; cr.open = 0;"
+              " QA.creator.write(0, 'dac', 'inputBits', '', null);"
+              " return [JSON.stringify(cr.draft.steps[0].settings || {}), JSON.stringify(cr.fieldErr || {})];")
+    assert json.loads(ans[0]).get("dac", {}).get("inputBits") == 0 and ans[1] == "{}", ans
+
+
+def test_a_dac_page_with_generator_chosen_says_one_thing_everywhere(app):
+    """(0.39.0, fix 2 item 14) The DAC page as first opened with Signal source Generator: its line, the navigator, the
+    Generator's hover and Next run say one thing: the measurements play from the analyzer and the page is not in use;
+    to measure a DAC, Audio device or File playback. Nothing says the analyzer's outputs stay silent."""
+    c, ctl, tmp = app
+    c.new_project("Generator", dut="none")
+    c.set(dac={"source": "Analyzer outputs"})
+    st = ctl.state()
+    st["view"]["page"] = "dac"
+    ans = window_js(tmp, "return [QA.pages.runLine('dac'), QA.pages.nav(), QA.panels('dac'), QA.pages.nextRun ? QA.pages.nextRun('dac') : ''];", st, c.schema(), {})
+    line, nav, panels, nxt = (html.unescape(x or "") for x in ans)
+    assert line == "Not run yet · generator chosen under Signal source: the measurements play from the analyzer and this page is not in use; to measure a DAC, choose Audio device or File playback there", line
+    assert "Not in use · Generator: the analyzer plays" in nav
+    assert "The analyzer’s outputs play the signal; a DAC is not measured" in panels
+    assert "stay silent" not in line and "stay silent" not in nxt and "No digital source chosen" not in nxt
+
+
+def test_a_low_level_waveform_s_lsb_axis_says_its_word_length(app):
+    """(0.39.0, fix 2 item 19) The Low-level signals waveform's axis in LSB says at which word length (the codes'
+    as played, 24 bits), so nobody reads its ±256 as 16-bit LSBs."""
+    import re as _re
+    src = (Path(__file__).resolve().parent.parent / "app" / "ui" / "js" / "graph.js").read_text(encoding="utf-8")
+    assert _re.search(r"if \(yUnit === 'LSB' && bitsPlayed > 0\) M\.yUnit = 'LSB at ' \+ bitsPlayed \+ ' bits';", src)

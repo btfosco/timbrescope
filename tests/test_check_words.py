@@ -254,8 +254,10 @@ def test_the_characterisation_notice_gives_its_cause_as_the_run_recorded_it_with
     nf = next(n for n in f["notices"] if n["cause"] == "characterisation")
     assert nb["text"] == "90 readings not judged: the analyzer's characterisation has no figure for them.", nb
     assert na["text"] == "36 readings not judged: the analyzer is characterised only to 8 dB under its input range's top.", na
-    # where not every reading not judged was held from a quieter tone, the cause is said plainly
-    assert nf["text"].endswith("the analyzer's characterisation has no figure for them."), nf
+    # where not every reading not judged was held from a quieter tone, the cause is said plainly; a characterisation saved
+    # and used, characterising again gives none of them, and no button offers it (0.39.0, fix 2 item 18)
+    assert nf["text"].endswith("no figure for them in the saved characterisation, and characterising again gives none."), nf
+    assert nf["action"] is None and nb["action"] == "characterise", (nf, nb)
     own = next(r for r in a["checkTable"]["run"] if r["family"] == "own")
     assert own["whyWords"] == "The analyzer is characterised only to 8 dB under its input range's top."
     pol = next(f for f in a["figures"] if f["id"] == "polarityTwoTone")

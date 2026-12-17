@@ -161,3 +161,155 @@ def test_a_project_made_before_this_version_keeps_its_five_minutes(tmp_path):
         assert ctl.settings["dac"]["warmupMin"] == 5.0
     finally:
         ctl.shutdown()
+
+
+# -- fix 2 (closing read of 8ca809d9): the entry machinery ------------------------------------------------------------
+
+@need_browser
+def test_a_condition_refused_then_cancelled_never_holds_a_later_sheet(browser, tmp_path):
+    js = """
+      await open();
+      var b = box('warmupMin'); type(b, 'abc'); b.blur(); await wait(300);
+      var refused = !!QA.S.ui.fieldErr['dac.warmupMin'];
+      document.querySelector('#sheet [data-act="hookup-cancel"]').click(); await wait(300);
+      var cleared = !QA.S.ui.fieldErr['dac.warmupMin'];
+      // (a sheet with no condition boxes: a sequence's, with the hookup held)
+      var hk = QA.S.server.hookup;
+      QA.S.server.hookup = await QA.post('/api/v1/hookup/confirm', { checks: hk.checks.map(function () { return true; }), key: hk.key, by: 'the test' });
+      QA.S.ui.sheet = { action: 'check', meas: 'thd', checks: [], why: false, key: QA.S.server.hookup.key, before: 'Set the DAC to 0 dB.', beforeOk: true, hookupHeld: true };
+      QA.render(); await wait(150);
+      var go = null; var realPost = QA.post; QA.post = function (u, b) { go = u; return new Promise(function () {}); };
+      document.querySelector('#sheet [data-act="hookup-confirm"]').click(); await wait(400);
+      QA.post = realPost;
+      return { refused: refused, cleared: cleared, closed: !QA.S.ui.sheet };"""
+    got, ctl = _run(browser, tmp_path, js)
+    assert got == {"refused": True, "cleared": True, "closed": True}, got
+
+
+@need_browser
+def test_confirm_takes_no_input_while_it_waits_and_checks_again_after(browser, tmp_path):
+    js = """
+      var realPatch = QA.patch;
+      QA.patch = function (u, b) { return wait(700).then(function () { return realPatch(u, b); }); };
+      await open();
+      type(box('warmupMin'), '12');
+      document.querySelector('#sheet [data-act="hookup-confirm"]').click(); await wait(100);
+      var tick = document.querySelector('#sheet [data-act="hookup-check"]');
+      var during = { disabled: !!(tick && tick.disabled), inert: !!document.querySelector('#sheet [inert] .conds'),
+                     confirm: document.querySelector('#sheet [data-act="hookup-confirm"]').disabled };
+      QA.S.ui.sheet.checks[0] = false;                     // (a tick withdrawn while it waits, by whatever way)
+      await wait(1200);
+      QA.patch = realPatch;
+      return { during: during, confirmed: !!QA.S.server.hookup.confirmed, sheet: !!QA.S.ui.sheet, warm: QA.S.server.settings.dac.warmupMin };"""
+    got, ctl = _run(browser, tmp_path, js)
+    assert got == {"during": {"disabled": True, "inert": True, "confirm": True}, "confirmed": False, "sheet": True, "warm": 12}, got
+
+
+@need_browser
+def test_only_the_latest_edit_of_a_field_decides_its_error(browser, tmp_path):
+    js = """
+      var realPatch = QA.patch;
+      await open();
+      QA.patch = function (u, b) { return wait(600).then(function () { return realPatch(u, b); }); };
+      var b = box('warmupMin'); type(b, '12'); b.blur(); await wait(50);
+      b = box('warmupMin'); type(b, 'abc'); b.blur(); await wait(1000);      // (the earlier write's success comes after)
+      var newer = { err: !!QA.S.ui.fieldErr['dac.warmupMin'], shown: box('warmupMin').value };
+      QA.patch = realPatch;
+      var s = box('supply'); type(s, 'x'.repeat(600)); s.blur(); await wait(600);
+      var supplyRefused = !!QA.S.ui.fieldErr['dac.supply'];
+      QA.patch = function (u, bd) { return (bd.dac && 'warmupMin' in bd.dac ? wait(500) : Promise.resolve()).then(function () { return realPatch(u, bd); }); };
+      s = box('supply'); type(s, 'Mains, 230 V'); s.blur(); await wait(50);
+      var w = box('warmupMin'); type(w, '20'); w.blur(); await wait(900);
+      QA.patch = realPatch;
+      // (a refused choice of DUT de-emphasis: its reason beside its box)
+      QA.S.ui.fieldErr['dac.emphasis'] = { text: 'Not one of its choices. Not changed.', typed: 'x' }; QA.render(); await wait(100);
+      var em = document.querySelector('#sheet .conds [data-set="dac.emphasis"]');
+      var row = em && em.closest('.row');
+      return { newer: newer, supplyRefused: supplyRefused, supplyNow: !QA.S.ui.fieldErr['dac.supply'], supply: QA.S.server.settings.dac.supply,
+               emphasisBeside: !!(row && /Not one of its choices/.test(row.textContent)) };"""
+    got, ctl = _run(browser, tmp_path, js)
+    assert got["newer"] == {"err": True, "shown": "abc"}, got
+    assert got["supplyRefused"] and got["supplyNow"] and got["supply"] == "Mains, 230 V", got
+    assert got["emphasisBeside"], got
+
+
+@need_browser
+def test_a_dismissed_sheet_reopens_with_the_stored_values(browser, tmp_path):
+    js = """
+      await open();
+      type(box('warmupMin'), '33');
+      var cancel = document.querySelector('#sheet [data-act="hookup-cancel"]');
+      cancel.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); box('warmupMin').blur(); cancel.click(); await wait(400);
+      await open();
+      var afterCancel = box('warmupMin').value;
+      var b = box('warmupMin'); type(b, '0'); b.blur(); await wait(600);
+      return { afterCancel: afterCancel, zero: box('warmupMin').value, stored: QA.S.server.settings.dac.warmupMin };"""
+    got, ctl = _run(browser, tmp_path, js)
+    assert got == {"afterCancel": "", "zero": "", "stored": 0}, got
+
+
+@need_browser
+def test_fahrenheit_stays_until_the_app_takes_it_and_its_line_goes_with_any_other_change(browser, tmp_path):
+    js = """
+      var realPatch = QA.patch;
+      await open();
+      document.querySelector('#sheet .conds [data-act="temp-unit"][data-u="F"]').click(); await wait(150);
+      QA.patch = function (u, b) { var e = new Error('dac.temperatureC: the app refused it'); return Promise.reject(e); };
+      var t = box('temperatureC'); t.value = '72'; t.dispatchEvent(new Event('change', { bubbles: true })); await wait(500);
+      var e = QA.S.ui.fieldErr['dac.temperatureC'];
+      var refused = { unit: QA.tempUnit(), shown: box('temperatureC').value, err: e ? e.text : '', f: !!box('temperatureC').dataset.fahrenheit };
+      QA.patch = realPatch; delete QA.S.ui.fieldErr['dac.temperatureC']; QA.render(); await wait(100);
+      t = box('temperatureC'); t.value = '72'; t.dispatchEvent(new Event('change', { bubbles: true })); await wait(700);
+      var taken = { unit: QA.tempUnit(), shown: box('temperatureC').value, line: QA.S.ui.tempSaid || '' };
+      await QA.set('dac', 'temperatureC', 25); await wait(300);
+      return { refused: refused, taken: taken, after: QA.S.ui.tempSaid || '', page: /°F entered/.test(document.getElementById('sheet').textContent) };"""
+    got, ctl = _run(browser, tmp_path, js)
+    assert got["refused"]["unit"] == "F" and got["refused"]["shown"] == "72" and got["refused"]["f"] and "refused" in got["refused"]["err"], got
+    assert got["taken"] == {"unit": "C", "shown": "22.2", "line": "72 °F entered: 22.2 °C"}, got
+    assert got["after"] == "" and got["page"] is False, got
+
+
+@need_browser
+def test_a_custom_sweep_list_typed_as_the_hint_says_is_taken(browser, tmp_path):
+    """(fix 2, item 12; older than 0.39.0) "20, 100, 1k" in Frequencies: a text setting, sent as typed, never refused by
+    the number parser; a single number too stays text."""
+    ctl, srv = _serve(tmp_path)
+    ctl.patch_settings({"tvf": {"pts": "Custom"}})
+    ctl.set_view({"page": "tvf"})
+    try:
+        js = OPEN + """
+          var b = document.querySelector('#panels [data-set="tvf.list"]');
+          type(b, '20, 100, 1k'); b.blur(); await wait(700);
+          var one = { list: QA.S.server.settings.tvf.list, err: !!QA.S.ui.fieldErr['tvf.list'] };
+          b = document.querySelector('#panels [data-set="tvf.list"]'); type(b, '1000'); b.blur(); await wait(700);
+          return { one: one, two: QA.S.server.settings.tvf.list, err: !!QA.S.ui.fieldErr['tvf.list'] };"""
+        out = browser.run(srv.url + "/", 1280, 900, READY.replace("'thd'", "'tvf'"), [{"eval": "(async function () {" + js + "})()"}])
+    finally:
+        ctl.shutdown()
+        srv.stop()
+    assert out[0] == {"one": {"list": "20, 100, 1k", "err": False}, "two": "1000", "err": False}, out[0]
+
+
+@need_browser
+def test_a_dac_page_before_its_dac_check_invites_no_run_and_its_ways_lead_where_each_condition_is_set(browser, tmp_path):
+    """(fix 2, items 16 and 20) Before the DAC check at this format: the empty graph says the DAC check comes first, with
+    the way to the DAC page, and no card or graph says Press Run; Next run's ways lead to the Test conditions panel and,
+    for DUT de-emphasis, to DUT specifications; the sheet's part says which four these are and why."""
+    js = """
+      var empty = document.getElementById('plotEmpty'), tiles = document.getElementById('tiles').textContent;
+      var nr = document.querySelector('.next-run');
+      var ways = Array.prototype.map.call(nr.querySelectorAll('[data-act="open-conditions"]'), function (b) { return [b.textContent, b.dataset.panel, b.dataset.focus || '']; });
+      var spec = nr.querySelector('[data-act="open-conditions"][data-panel="dac_full_scale"]');
+      spec.click(); await wait(900);
+      var focused = (document.activeElement && document.activeElement.dataset && document.activeElement.dataset.set) || '';
+      return { empty: empty.textContent, emptyWay: !!empty.querySelector('[data-act="nav"][data-page="dac"]'), pressRun: /Press Run|Run to measure/.test(empty.textContent + tiles),
+               ways: ways, page: QA.page(), focused: focused };"""
+    got, ctl = _run(browser, tmp_path, js)
+    assert isinstance(got, dict) and "focused" in got, got
+    assert got["empty"].startswith("No run yet: this DAC has not been checked at PCM") and "the DAC check comes first" in got["empty"], got
+    assert got["emptyWay"] and not got["pressRun"], got
+    assert got["ways"] == [["Test conditions…", "dac_power", ""], ["DUT specifications…", "dac_full_scale", "dac.emphasis"]], got
+    assert got["page"] == "dac" and got["focused"] == "dac.emphasis", got
+    sheet_js = "await open(); return document.querySelector('#sheet .conds').textContent;"
+    part, ctl = _run(browser, tmp_path / "s", sheet_js)
+    assert "The four of the DAC page whose absence adds a departure from AES17 to the results" in part and "de-emphasis (from DUT specifications)" in part, part

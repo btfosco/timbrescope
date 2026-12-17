@@ -1284,7 +1284,7 @@
   QA.on('set-many', (t) => { const p = JSON.parse(t.dataset.patch || '{}'); return Object.keys(p).length ? QA.setMany(p) : null; });
   QA.on('revert-one', (t) => revert(t.dataset.g + '.' + t.dataset.k, () => QA.post('/api/v1/settings/revert', { measurement: QA.page(), group: t.dataset.g, key: t.dataset.k })));
   QA.on('revert-all', () => revert('*', () => QA.post('/api/v1/settings/revert', { measurement: QA.page(), kind: 'all' })));
-  QA.on('hookup-check', (t) => { const sh = QA.S.ui.sheet; if (sh) { sh.checks[+t.dataset.i] = t.checked; QA.render(); } });
+  QA.on('hookup-check', (t) => { const sh = QA.S.ui.sheet; if (sh && !sh.committing) { sh.checks[+t.dataset.i] = t.checked; QA.render(); } else if (sh) { t.checked = !!sh.checks[+t.dataset.i]; } });
   QA.on('hookup-why', () => { const sh = QA.S.ui.sheet; if (sh) { sh.why = !sh.why; QA.render(); } });
   // Cancel and Escape alike: an edit still in a Test conditions box is dropped (QA.dropConds), entries saved stay;
   // nothing is confirmed or un-confirmed
@@ -1295,7 +1295,16 @@
     setTimeout(() => { QA.S.ui.dropCond = false; }, 600);
   };
   document.addEventListener('mousedown', (e) => { if (e.target && e.target.closest && e.target.closest('#sheet [data-act="hookup-cancel"]')) { QA.S.ui.dropCond = true; setTimeout(() => { QA.S.ui.dropCond = false; }, 600); } }, true);
-  QA.on('hookup-cancel', () => { QA.S.ui.dropCond = false; QA.S.ui.sheet = null; QA.render(); });
+  QA.on('hookup-cancel', () => { QA.S.ui.dropCond = false; QA.closeSheet(); QA.render(); });
+  // (fix 2, items 1 and 4) a sheet dismissed (Cancel, Escape, Confirm, Change the wiring…): the drafts and errors of its
+  // Test conditions go with it (a later write's answer for them no longer decides anything), and its drawing is
+  // forgotten, so a sheet opened again shows the stored values, never a dropped edit
+  QA.closeSheet = () => {
+    const sh = QA.S.ui.sheet;
+    if (sh && sh.edited) Object.keys(sh.edited).forEach((key) => { delete QA.S.ui.fieldErr[key]; QA.bumpRev(key); if (key === 'dac.temperatureC') delete QA.S.ui.tempPending; });
+    QA.S.ui.sheet = null;
+    if (QA.forget) QA.forget('sheet');
+  };
   QA.on('refused-close', () => { QA.S.ui.refused = null; QA.render(); });
   // the sheet's Test conditions: Change turns that one line into its box, in place (nothing else on the sheet moves,
   // no tick is cleared)
@@ -1303,30 +1312,41 @@
   // the unit the room temperature is typed in (°C or °F): the window's own, for the next entry
   QA.on('temp-unit', (t) => { QA.S.ui.tempUnit = t.dataset.u === 'F' ? 'F' : 'C'; delete QA.S.ui.fieldErr['dac.temperatureC']; QA.render(); });
   // Next run's line of test conditions not entered: the DAC page, its Test conditions panel open and in view
-  QA.on('open-conditions', async () => {
-    delete QA.S.ui.folded['dac:Test conditions'];
+  QA.on('open-conditions', async (t) => {
+    const pid = (t && t.dataset && t.dataset.panel) || 'dac_power', fold = (t && t.dataset && t.dataset.fold) || 'dac:Test conditions';
+    delete QA.S.ui.folded[fold];
     if (QA.page() !== 'dac') await setView({ page: 'dac' });
     QA.render();
-    setTimeout(() => { const p = document.querySelector('#panels [data-panel="dac_power"]'); if (p) { p.scrollIntoView({ block: 'start' }); const f = p.querySelector('[data-set]'); if (f && f.focus) f.focus(); } }, 60);
+    setTimeout(() => {
+      // (the field asked for, de-emphasis under DUT specifications; else the panel's first)
+      const want = t && t.dataset && t.dataset.focus ? document.querySelector('#panels [data-set="' + t.dataset.focus + '"]') : null;
+      const head = document.querySelector('#panels [data-panel="' + pid + '"]');
+      const p = want ? want.closest('details, section, .panel') || want : head ? head.closest('details, section, .panel') || head : null;
+      if (p) { p.scrollIntoView({ block: 'start' }); const f = want || p.querySelector('[data-set]'); if (f && f.focus) f.focus(); }
+    }, 60);
   });
-  QA.on('hookup-wiring', () => { QA.S.ui.sheet = null; setView({ page: 'signal' }); });      // the sheet closed, Signal path opened
+  QA.on('hookup-wiring', () => { QA.closeSheet(); setView({ page: 'signal' }); });      // the sheet closed, Signal path opened
   QA.on('check', () => { QA.S.ui.sheet = { action: 'check', meas: QA.page(), checks: QA.S.server.hookup.checks.map(() => !!QA.S.server.hookup.confirmed), why: false, key: QA.S.server.hookup.key }; QA.render(); });
   // the sheet's Test conditions (optional, never a gate): a box still being edited is committed, and every write of them
   // under way is waited for, before anything is confirmed or run; a refused or unreadable entry keeps the sheet open
   // with its reason beside the box, the ticks as they were, nothing run
   QA.COND_KEYS = ['dac.supply', 'dac.warmupMin', 'dac.temperatureC', 'dac.emphasis'];
-  QA.condsSettled = async () => {
+  // (fix 2, item 1: only the conditions edited in this sheet can hold its Confirm, and only while their error stands)
+  QA.condsSettled = async (sh) => {
     const box = document.activeElement;
     if (box && box.closest && box.closest('#sheet .conds') && /^(INPUT|SELECT|TEXTAREA)$/.test(box.tagName)) box.blur();     // (its change commits it)
-    await QA.settled();
-    return !QA.COND_KEYS.some((k) => QA.S.ui.fieldErr[k]);
+    if (sh) { sh.committing = true; QA.render(); }            // (fix 2, item 2: while waiting the sheet takes no input)
+    try { await QA.settled(); } finally { if (sh) { sh.committing = false; } }
+    return !Object.keys((sh && sh.edited) || {}).some((k) => QA.S.ui.fieldErr[k]);
   };
+  const sheetReady = (sh) => !!sh && QA.S.ui.sheet === sh && sh.checks.every(Boolean) && (!sh.before || sh.beforeOk);
   QA.on('hookup-confirm', async () => {
     const sh = QA.S.ui.sheet;
-    if (!sh || !sh.checks.every(Boolean) || (sh.before && !sh.beforeOk)) return;
-    if (!(await QA.condsSettled())) { if (QA.S.ui.sheet === sh) QA.render(); return; }
-    if (QA.S.ui.sheet !== sh) return;                          // (closed meanwhile: nothing confirmed)
-    if (sh.hookupHeld) { QA.S.ui.sheet = null; QA.render(); go(sh.action, sh.meas); return; }
+    if (!sheetReady(sh) || sh.committing) return;
+    if (!(await QA.condsSettled(sh))) { if (QA.S.ui.sheet === sh) QA.render(); return; }
+    // (after the wait every prerequisite again: the same sheet still open, every tick, the sequence's Done)
+    if (!sheetReady(sh)) { if (QA.S.ui.sheet === sh) QA.render(); return; }
+    if (sh.hookupHeld) { QA.closeSheet(); QA.render(); go(sh.action, sh.meas); return; }
     // the key of the checks the sheet showed: if the hookup changed since (another caller, another page), the app refuses
     // it and the sheet asks again, unticked, with the checks as they now are
     let r = null;
@@ -1341,7 +1361,7 @@
     }
     if (!r) return;
     QA.S.server.hookup = r;
-    QA.S.ui.sheet = null;
+    if (QA.S.ui.sheet === sh) QA.closeSheet();
     QA.render();
     if (sh.action === 'check') { QA.toast('Hookup confirmed. Run goes straight ahead until the bench changes.'); return; }
     go(sh.action, sh.meas);
@@ -1474,7 +1494,7 @@
     if (before) { QA.S.ui.sheet = { action: 'recipe', meas: QA.page(), checks: [], why: false, key: QA.S.server.hookup.key, before, beforeOk: false, hookupHeld: true }; QA.render(); return; }
     go('recipe', QA.page());
   });
-  QA.on('before-check', () => { const sh = QA.S.ui.sheet; if (!sh) return; sh.beforeOk = !sh.beforeOk; QA.render(); });
+  QA.on('before-check', (t) => { const sh = QA.S.ui.sheet; if (!sh) return; if (sh.committing) { if (t) t.checked = !!sh.beforeOk; return; } sh.beforeOk = !sh.beforeOk; QA.render(); });
   // The recipe creator (creator.js): open it new, on a copy of any recipe (nothing saved until Save), or on one of yours
   QA.on('creator-open', (t) => QA.creator.open(t.dataset.edit ? { edit: t.dataset.edit } : t.dataset.from ? { from: t.dataset.from } : {}));
   QA.on('creator-close', () => QA.creator.close());
@@ -2405,6 +2425,11 @@
     if (!t.dataset || !t.dataset.set) return;
     if (QA.S.ui.dropCond && t.closest && t.closest('#sheet .conds')) return;       // (Cancel or Escape: the edit dropped)
     const [g, k] = t.dataset.set.split('.');
+    // (fix 2, item 3) each edit of a field is its latest: an earlier write's answer never decides over it
+    QA.bumpRev(g + '.' + k);
+    const inSheet = !!(t.closest && t.closest('#sheet .conds') && QA.S.ui.sheet);
+    if (inSheet && QA.S.ui.sheet.committing && document.activeElement === t) return;    // (no input while Confirm waits)
+    if (inSheet) QA.S.ui.sheet.edited = Object.assign({}, QA.S.ui.sheet.edited, { [g + '.' + k]: true });
     // a level typed against the generator reference goes to the settings in dBV
     // a field with a unit takes what one would write: 1k, 100 mV, 0 dBu (against the generator reference only a plain number)
     let typed = t.value;
@@ -2414,6 +2439,9 @@
       QA.set(g, k, 0);
       return;
     }
+    // (a 0 typed where 0 is already stored changes nothing the window draws: drawn again, the box shows "not entered",
+    // never the typed 0; fix 2, item 4)
+    if (QA.ZERO_EMPTY && QA.ZERO_EMPTY.indexOf(g + '.' + k) >= 0 && !t.dataset.fahrenheit && QA.num(t.value) === 0) { QA.forget('sheet'); QA.forget('panels'); }
     // the room temperature typed in °F (the owner, 17 December 2026): read strictly in °F as typed, its limits said in
     // °F, then turned into °C to a tenth and saved as °C; a refusal keeps the person's own text in °F; 32 °F (0 °C) is
     // refused, 0 standing for not entered. After an entry the box is °C again, with one line saying what was done
@@ -2424,14 +2452,25 @@
       const c = Math.round((f - 32) * 5 / 9 * 10) / 10;
       if (f < 32 || f > 140) { no('Between 32 and 140 °F (0 to 60 °C). Not changed.'); return; }
       if (c === 0) { no('32 °F is 0 °C, which stands for not entered here: enter the room’s temperature. Not changed.'); return; }
+      // (fix 2, item 5) the person's text and °F stay until the app has taken the write; refused by the app, its reason
+      // is shown beside their own text, in °F
       delete QA.S.ui.fieldErr[g + '.' + k];
-      QA.S.ui.tempUnit = 'C';
-      QA.S.ui.tempSaid = QA.sig(f) + ' °F entered: ' + c.toFixed(1) + ' °C';
-      QA.set(g, k, c);
+      const rev = QA.revOf(g + '.' + k);
+      QA.S.ui.tempPending = { raw, rev };
+      QA.set(g, k, c).then((r) => {
+        if (QA.revOf(g + '.' + k) !== rev) return;              // (a newer edit decides)
+        delete QA.S.ui.tempPending;
+        if (r) { QA.S.ui.tempUnit = 'C'; QA.S.ui.tempSaid = QA.sig(f) + ' °F entered: ' + c.toFixed(1) + ' °C'; QA.S.ui.tempSaidC = c; }
+        else if (QA.S.ui.fieldErr[g + '.' + k]) Object.assign(QA.S.ui.fieldErr[g + '.' + k], { typed: raw, unit: 'F' });
+        QA.render();
+      });
       return;
     }
     if (t.dataset.set === 'dac.temperatureC') delete QA.S.ui.tempSaid;
-    if (t.tagName === 'INPUT' && t.type !== 'checkbox' && t.dataset.unit) {
+    // (a text setting with a unit beside it, a list of frequencies or levels: sent as typed, the app reads the list;
+    // fix 2, item 12)
+    const textField = ((((QA.S.schema || {}).groups || {})[g] || {})[k] || {}).type === 'text';
+    if (t.tagName === 'INPUT' && t.type !== 'checkbox' && t.dataset.unit && !textField) {
       const v = t.dataset.add !== undefined ? QA.num(t.value) : QA.parseTyped(t.value, t.dataset.unit);
       if (isFinite(v)) typed = t.dataset.add !== undefined ? v + parseFloat(t.dataset.add) : v;
       else if (String(t.value).trim() !== '') {
@@ -2485,7 +2524,7 @@
       else if (QA.S.ui.creator && QA.S.ui.topic) { QA.closeTopic(); return; }
       else if (QA.S.ui.creator && QA.S.ui.creator.ask) QA.S.ui.creator.ask = null;
       else if (QA.S.ui.creator) { QA.creator.close(); return; }
-      else if (QA.S.ui.sheet) { QA.dropConds(); QA.S.ui.sheet = null; }
+      else if (QA.S.ui.sheet) { QA.dropConds(); QA.closeSheet(); }
       else if (QA.S.ui.xfer) QA.S.ui.xfer = null;
       else if (QA.S.ui.charView) QA.S.ui.charView = null;
       else if (QA.S.ui.c384Open) QA.S.ui.c384Open = false;

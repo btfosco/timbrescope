@@ -1516,8 +1516,64 @@ def _within_steady(figs: List[Dict[str, Any]]) -> None:
         c["whyWhole"] = (f"The largest change read, {shown}, is no larger than steady noise alone shows "
                          f"({T.num(float(e), 'dB')}): no change is shown, and the analyzer's own noise could hide one.")
         within.append(ch)
-    if within and len(within) == len([c for c in (low.get("per") or {}).values() if isinstance(c, dict) and _ok(c.get("value"))]):
+    read = [ch for ch, c in (low.get("per") or {}).items() if isinstance(c, dict) and _ok(c.get("value"))]
+    if within and len(within) == len(read):
         low["why"] = STEADY_WHY
+    elif within:                                  # (one channel within, one above: each channel's said, fix 2 item 6)
+        above = [ch for ch in read if ch not in within]
+        low["why"] = f"{', '.join(within)} within steady noise, {', '.join(above)} above it"
+
+
+def steady_display(got: Dict[str, Any]) -> Dict[str, Any]:
+    """Noise modulation's display rule (fix 2, item 6) applied before anything is drawn from the run: a copy of `got`
+    in which each low-level noise modulation reading no larger than steady noise shows on its channel carries no bound,
+    and the procedure's own summary words drop their ">" for those channels; so the card, its Detail, All results, the
+    checks' evidence and the run card say one thing. The stored run and its CSV are not touched."""
+    import copy
+    res = (got or {}).get("results") or {}
+    procs = ((res.get("dac") or {}).get("results")) or []
+    if not any(p.get("procedure") == "aes17more.noise_mod_low" for p in procs if isinstance(p, dict)):
+        return got
+    out = copy.deepcopy(got)
+    for p in out["results"]["dac"]["results"]:
+        if not isinstance(p, dict) or p.get("procedure") != "aes17more.noise_mod_low":
+            continue
+        rs = [r for r in p.get("readings") or [] if isinstance(r, dict)]
+        e = {str(r.get("channel") or ""): float(r["value"]) for r in rs if r.get("key") == "noiseModLowExpected" and _ok(r.get("value"))}
+        if not e:
+            continue
+        least = min(e.values())
+        within = set()
+        for r in rs:
+            k = str(r.get("key") or "")
+            if (k == "noiseModLow" or k.startswith("noiseModLow:")) and r.get("bound") in (">", "≥") and _ok(r.get("value")):
+                lim = e.get(str(r.get("channel") or ""), least)
+                if float(r["value"]) <= lim + 1e-9:
+                    r["bound"] = None
+                    within.add(str(r.get("channel") or ""))
+
+        def strip(text: str) -> str:
+            def one(m):
+                ch, v = m.group(1), float(m.group(2))
+                lim = e.get(ch, least) if ch else least
+                return (ch + " " if ch else "") + m.group(2) + " dB" if v <= lim + 1e-9 else m.group(0)
+            return re.sub(r"(?:\b([LR]) )?> ?(\d+(?:\.\d+)?) dB", one, text)
+
+        def walk(x):
+            if isinstance(x, str):
+                return strip(x)
+            if isinstance(x, list):
+                return [walk(y) for y in x]
+            if isinstance(x, dict):
+                return {k: walk(v) for k, v in x.items()}
+            return x
+        for k in ("summary", "record", "checks"):        # (its own words, its record and its checks' evidence)
+            if k in p:
+                p[k] = walk(p[k])
+        # (the run's list of checks, whose words name these readings: the evidence's rows are read from them)
+        out["results"]["checks"] = [dict(c, text=strip(str(c.get("text")))) if isinstance(c, dict) and "noise modulation" in str(c.get("text")).lower()
+                                    and "Low-level" in str(c.get("text")) else c for c in out["results"].get("checks") or []]
+    return out
 
 
 # a card's reason that says the run never played its part (else it played it and could give no figure)

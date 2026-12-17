@@ -1886,8 +1886,9 @@
    "hover": "How long the run lasts and how often it reads.",
    "title": "How long, and how often",
    "paras": [
-    "Measurement duration is the whole length in seconds: 60 for a quick look, 1800 for a warm-up, 86 400 for a day. Logging interval sets the time between logged samples; Every block takes each block as it comes, as fast as the block length allows (0.7 s at 32k points and 48 kHz).",
-    "The tone, when there is one, plays the whole time, between logged samples too, so the device stays under signal. At most 20 000 logged samples a run."
+    "Measurement duration is the whole length in seconds when the analyzer plays (or listens): 60 for a quick look, 1800 for a warm-up, 86 400 for a day. Logging interval sets the time between logged samples; Every block takes each block as it comes, as fast as the block length allows (0.7 s at 32k points and 48 kHz).",
+    "The tone, when there is one, plays the whole time, between logged samples too, so the device stays under signal. At most 20 000 logged samples a run.",
+    "From a DAC it is the time asked for: the samples are taken at the Logging interval over it, at most 120; where test files play, each sample is a file of its own, so the samples can lie further apart and the run last longer. The hint under the box gives the DAC run's own spacing and span."
    ]
   },
   "trend_show": {

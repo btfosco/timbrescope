@@ -710,8 +710,9 @@ def test_a_saved_result_s_notice_speaks_of_the_rate_it_was_captured_at(tmp_path)
           " dacJudged: { kind: 'dac', wiring: 'unbalanced', rate: 192000, state: 'current' } };"
           " return JSON.stringify(QA.present.page('thd'));")
     page = _drawn(tmp_path, got, js)
-    own = [x for x in got["present"]["notices"] if x.get("action") == "characterise"]
-    assert own                                           # (the run's own notice offers it at 192 kHz)
+    # (the run's own notice: since 0.39.0 it offers no button where its characterisation was saved and used, fix 2 item 18)
+    own = [x for x in got["present"]["notices"] if x.get("cause") == "characterisation"]
+    assert own
     assert "Characterise the analyzer…" not in page and "never characterised at" in page, page[:400]
     js = (" QA.S.char = { connected: true, wirings: [], chars: {},"
           " dacJudged: { kind: 'dac', wiring: 'unbalanced', rate: 192000, state: 'current' } };"

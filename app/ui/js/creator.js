@@ -371,6 +371,8 @@
     else if (f.type === 'enum') {
       v = (f.choices || []).find((x) => String(x) === String(raw));
       if (v === undefined) { refuse('“' + raw + '” isn’t one of its choices. Not changed.'); return; }
+    } else if (f.type === 'number' && QA.ZERO_EMPTY && QA.ZERO_EMPTY.indexOf(g + '.' + k) >= 0 && String(raw).trim() === '') {
+      v = 0;                                     // (a field 0 stands empty for: cleared, it is "not entered", as on the DAC page)
     } else if (f.type === 'number') {
       const add = el && el.dataset && el.dataset.add !== undefined ? parseFloat(el.dataset.add) : null;
       const unit = (el && el.dataset && el.dataset.unit) || f.unit || '';

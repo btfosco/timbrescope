@@ -1011,7 +1011,10 @@ while one runs, and the quarter of an hour counts from when a try can first be m
     DSD streams only where DSD is set; the sound output's check reads "… is this computer's sound output in Audio MIDI
     Setup, at the DAC page's rate and word length, with no effects or other sounds between: each part plays to it as
     written."; the hookup's key is made as before, and confirming works as before.
-  - `GET /api/v1/dac`'s `plan` for a sweep gains `firstHz` and `lastHz` (the first and last tone the run plays).
+  - The DAC plan for a sweep gains `firstHz` and `lastHz` (the first and last tone the run plays) wherever the plan is
+    carried: `GET /api/v1/dac`'s `plan`, `GET /api/v1/state`'s `dac.plan`, and the `dacPlan` of the answer to
+    `PATCH /api/v1/settings`. Data logging's hint says the samples' span from first to last, "longer than Measurement
+    duration" only where it is longer.
   - The presentation (`GET /api/v1/runs/<id>/presentation` and the page's): where a person's field is empty, the
     cell and `why` say "not entered" (they said "not given", "not stated", "not asked" or the dash), and the DUT audio
     format left at "Not asked" has value null; the as-played rows `Maximum input level, used by the measurements`,
@@ -1038,6 +1041,14 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   - A balanced-input DAC run's not-judged notice ends "Balanced inputs: set them unbalanced on Signal path." and its
     "What to do" reads "Balanced inputs are not characterised for DAC runs: set them unbalanced on Signal path, then
     characterise." (both said "This version makes no characterisation for balanced inputs.").
+  - The presentation's characterisation notice, where a characterisation is saved and used but has no figure for some
+    readings, reads "N readings not judged: no figure for them in the saved characterisation, and characterising again
+    gives none." with `action` null (it offered `characterise`); with no usable characterisation it keeps
+    `characterise`. A limited reading with no bound always has `why` "no bound can be given either way" (or the
+    harmonics' wording), its own reason in `whyWhole`. On Noise modulation, a low-level reading no larger than steady
+    noise shows has no bound in the presentation wherever it is shown (cards, Detail, record rows, the checks'
+    evidence); a card whose channels differ says "L within steady noise, R above it". A label typed for a point
+    taken by hand is in the presentation's `typed`, whatever its words.
   A program matching on any of those words must follow. No member, route, value or stored text was renamed; words a
   run stored before 0.39.0 are not rewritten, and the window and report show a stored "not stated" of a condition in
   today's words ("not entered (Test conditions, DAC page)").
