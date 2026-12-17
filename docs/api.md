@@ -995,7 +995,7 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   2026: "Have char run at all possible rates"). `POST /api/v1/analyzer/characterise` reads every part ticked at 48, 96
   and 192 kHz in one job, each prompt once (the shorted inputs, the unbalanced loopback with the baseline at each
   rate, the swap, the balanced loopback, the cell), and puts the analyzer back at the rate it started at however the
-  job ends. It takes `check384` (true or false; left out, true where `steps` holds `shorted`): the 384 kHz check with
+  job ends. It takes `check384` (true or false; left out, false; read only where `steps` holds `shorted`): the 384 kHz check with
   nothing playing, read on the shorted inputs by the check's own code and rules and kept as `POST
   /api/v1/analyzer/check384` `{part: "quiet"}` keeps it; the part with a DAC is still run on its own. The job's result
   gains `endingLead` and `endingRates` `[{rate, words}]` (one plain line per rate, the 384 kHz check's last), and
@@ -1013,8 +1013,11 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   figures not within their limits, each signed, with its limit). `dacJudged` is the state at the rate DAC
   measurements capture at (`dacCapture.rate`) for the input wiring in use, what the banner and a DAC result's notice
   say (`notSupported` at 384 kHz: the analyzer never plays there). `readouts` `{rate: readout}`. `sheet.options` gains
-  `check384`; `sheet.minutes` gives each part for the whole run at every rate and `rateChange` (each change of rate's
-  wait, which the sheet counts for the stops ticked); `sheet.rates`. `cardRate` stays the rate in use (192 kHz while
+  `check384`; `sheet.minutes` gives each part's time at every rate without the waits; `sheet.plans` `{ticked keys joined
+  by ",": {changes, waitMinutes, minutes, measured, everyRate}}`, the whole run for each set of ticks from the rate
+  the analyzer is at, its changes of rate counted as the run makes them, each with its destination's own wait;
+  `sheet.rates`. With no analyzer connected the answer carries `charRates`, `chars`, `check384`, `dacJudged` and
+  `readouts` too, empty. `cardRate` stays the rate in use (192 kHz while
   the analyzer captures at 384 kHz), and `wirings`, `baseline`, `baselines` and `readout` are still given at it for
   programs that read them, but the card shows every rate and no rate stands for another. Stored records keep their
   form: a unit characterised by 0.36.0 at one rate reads `current` (or `skipped`) there and `partial` or `none` at
@@ -2823,8 +2826,10 @@ simulated player plays each file when asked, and nobody is asked.
 ### Characterising the analyzer
 
 The standings need the analyzer's own figures, measured once per unit and kept beside its baseline.
-`POST /api/v1/analyzer/characterise` `{by?, steps?, baseline?, confirm, level?}` → `202` with the job (kind
-`characterise`).
+`POST /api/v1/analyzer/characterise` `{by?, steps?, baseline?, confirm, level?, check384?}` → `202` with the job (kind
+`characterise`). Every part is read at each of the rates the analyzer plays at, 48, 96 and 192 kHz, in the one job;
+`check384: true` also reads the 384 kHz check with nothing playing on the shorted inputs (left out, false: a
+program's job is never taken to 384 kHz unasked; the window's sheet sends it while its tick is on).
 
 **Its own hookup, always** (`confirm`, as the window's sheet "Characterise this analyzer" sends it): a request
 without `confirm` is `400 confirm_needed`, saying to fetch `GET /api/v1/analyzer/characterisation`, read the checks of
@@ -2868,38 +2873,49 @@ the key read out to the person earlier (one changed since is refused); at a term
 checks with their key and takes a typed `yes`; with neither (a script, a pipe) it refuses and sends nothing. The Python
 client's `characterise(confirm=...)` takes the `{key, checks}` shown. `baseline`:
 `unbalanced` or `balanced` also keeps the analyzer's baseline for analogue readings ("Check the analyzer"'s readings:
-noise per range, distortion, response, low corner, crosstalk, each graded as that sequence grades it) for the capture rate
-in force and that wiring, in the same job; no runs are kept in a project for it. Nothing to run (`steps` empty, no
-`baseline`) is `400 nothing_ticked`. The parts run in the order that rewires least, whatever order they are ticked in:
-every shorted-input reading, then the unbalanced loopback (the characterisation's loopback readings, the rate waits, then
-an unbalanced baseline, `prompt.step` `baseline` where the characterisation's own loopback didn't ask for it: its
+noise per range, distortion, response, low corner, crosstalk, each graded as that sequence grades it) at each of the
+three rates and that wiring, in the same job (a rate the analyzer will not take is skipped and said); no runs are kept in a project for it. Nothing to run (`steps` empty, no
+`baseline`) is `400 nothing_ticked`. The parts run in the order that rewires least, whatever order they are ticked in, each stop asked for once
+and everything it serves read at every rate before the next, the rates visited in the order that changes rate least
+(the job waits out the settling after each change itself, the seconds left on its line, a Cancel honoured within a
+second): every shorted-input reading (the noise at each rate, then the 384 kHz check's part when asked for, or that
+part first when the run is at 192 kHz), then the unbalanced loopback (at each rate the loopback readings, the swap's
+straight reading and the unbalanced baseline, then the rate waits; for an unbalanced baseline alone `prompt.step` `baseline` where the characterisation's own loopback didn't ask for it: its
 prompt arms nothing, each of its tone steps arms itself on a hookup checked again, its noise step reads with the
 outputs off), then the swap, then a balanced loopback for a balanced baseline
-(`prompt.step` `baseline-balanced`), then the cell. Each part is kept as soon as it is finished, while the job still runs: a run stopped part way (a
-Cancel, the hookup withdrawn, a failure, the program's process ended) keeps the parts done and loses only the part in
-progress; a part that can't be kept (the settings folder can't be written) stops the job there, and its ending says
-which parts reached storage and which were read but couldn't be kept (no folder path in the window or the log). The record keeps each part's own `parts.<step>` `{made, seconds, firmware, ceilingDbv, notes, above,
+(`prompt.step` `baseline-balanced`), then the cell. Each part is saved per rate as soon as it is finished there, each rate's noise and wait as it is read, while the
+job still runs: a run stopped part way (a Cancel, the hookup withdrawn, a failure, the program's process ended) keeps
+every rate saved before it and loses only the part in progress; a part that can't be saved (the settings folder can't
+be written) stops the job there. The outputs are armed only while a part that plays is read (never across a change of
+rate or a baseline's turn). The job ends with the analyzer at the rate it started at; where that can't be had nothing
+is forced: the settings show the rate the analyzer is at and the ending says so in one line. A reopen that fails on a
+change of rate ends the job as a lost analyzer. The project's file is written only where 384 kHz capture was
+withdrawn by a check the run failed, never with a rate of the run's own. The record keeps each part's own `parts.<step>` `{made, seconds, firmware, ceilingDbv, notes, above,
 genLeft, failures}`: a part run again replaces only itself, and the whole of itself (its other capture rates' noise
 and waits read before go with it, and the loopback's close-in skirt, so no old reading carries the new part's date or
 firmware), every other part keeping
 its own date, firmware, level and notes; a
 figure no part holds is absent, never an empty stand-in; `made` is its oldest part's, so a record never looks newer
 than what it holds; a step asked for that read nothing says why in `unreadNotes`. `wirings[].state` `current` needs
-every required part (shorted, loopback, swap), each with its firmware known, the noise of every input range at every
-capture rate on both channels, every harmonic (H2 to H20) of each point on both inputs, and the inputs' difference
+every required part (shorted, loopback, swap), each with its firmware known, the noise of every input range at the
+record's own rate on both channels (each rate's record is judged at that rate only), every harmonic (H2 to H20) of each point on both inputs, and the inputs' difference
 (its level and both phase readings, 997 Hz and 20 kHz), the required parts all made with the firmware the unit runs
 now (a unit whose firmware can't be read has no current record: said); an optional part (the rate wait, the polarity)
 kept from another firmware is left out on its own, a line of `short` saying so, and the rest stands; a record that
 isn't current (or current with points left out, `skipped`) is not handed to a DAC run, whose figures read `not judged`
 against it (its `meta.characterisationWhy` says why), and one that is is handed without the optional parts left out;
-a relock timed alone is no baseline. The job's
-`results[0]` says how it ended, in all cases: `ending` ("Characterisation finished and kept for this analyzer
-(unbalanced, at 48, 96 and 192 kHz), 28 Nov 2026, 17:45: the shorted inputs' noise, the loopback, the swap. Baseline
-kept for analogue readings (unbalanced, at 48 kHz)."; or "The characterisation stopped before it finished
-(cancelled): kept ...; not read: the swap."; a baseline-only run adds "No DAC characterisation was kept: no part of
-it was ticked."; `endedAt`, when it ended, and `endedWords`, the words the ending says it in, so the window can
-say it in its own date style), `readout` (below), `kept {wiring, stepsRun, rates, baseline}` and the notes
-as `checks`. The last characterisation's job stays in `GET /api/v1/state`'s `charJob`, apart from a project's
+a record without every required part reads `none` (not characterised: `words` say what it holds), for every reader;
+a relock timed alone, or an entry without measured figures, is no baseline. The job's
+`results[0]` says how it ended, in all cases, made from the run's one ledger of what was written: `endingLead`
+("Characterisation finished, 16 Dec 2026, 17:45."; "The characterisation stopped before it finished (cancelled)."),
+`endingRates` `[{rate, words}]`, a line per rate ("48 kHz: saved the DAC characterisation (unbalanced) and the
+unbalanced baseline.", "96 kHz: saved the DAC characterisation's shorted inputs' noise; not read: the loopback and the
+swap.", "read but not saved: … (why)"; "384 kHz: the capture check with nothing playing passed."; the way back's line
+last, `rate` null, where it failed), `ending` the lead and the lines joined; `endedAt`, when it ended, and `endedWords`, the words the ending says it in, so the window can
+say it in its own date style), `readouts` `{rate: readout}` (each rate's record holding its loopback), `readout` (the first of them),
+`kept {wiring, stepsRun, rates, partRates, byRate {rate: {steps, baselines, notRead, notWritten}}, baseline,
+baselines, notSaved {part, rate, rates, why}, check384, unitLabel}` (all from the ledger: a rate is credited a part
+only where that part's own reading reached the file) and the notes as `checks`. The last characterisation's job stays in `GET /api/v1/state`'s `charJob`, apart from a project's
 `job`, so its ending is still there after a project is opened, until the next run starts.
 
 The outputs are armed to the level chosen on the sheet, and no tone passes it. At 0 dBV
