@@ -2573,13 +2573,15 @@
   const dbv = (v) => (v === null || v === undefined || !isFinite(v) ? '—' : Math.abs(v) < 0.05 ? '0' : sg(v, 1));   // zero: "0 dBV"
   const db2 = (v) => (v === null || v === undefined || !isFinite(v) ? '—' : Math.abs(v) < 0.005 ? '0.00' : sg(v, 2));
   const rng = (r) => (r > 0 ? '+' : '') + r + ' dBV';
-  // (rate: the tab chosen, whose own two noise columns alone are shown; none: every rate the record holds)
-  QA.charReadoutHtml = (ro, rate) => {
+  // (rate: the tab chosen, whose own two noise columns are shown, and those of any rate the record holds that has no
+  // tab of its own (tabs), said as carried by this record: every saved figure stays in reach; none: every rate)
+  QA.charReadoutHtml = (ro, rate, tabs) => {
     if (!ro) return '<p class="muted">Nothing is saved yet.</p>';
     const cl = 'color: var(--trace-l)', cr = 'color: var(--trace-r-text)';
-    const rates = rate && (ro.rates || []).indexOf(rate) >= 0 ? [rate] : ro.rates || [];
+    const rates = rate && (ro.rates || []).indexOf(rate) >= 0 ? (ro.rates || []).filter((r) => r === rate || (tabs || []).indexOf(r) < 0) : ro.rates || [];
+    const carried = rates.filter((r) => r !== rate && rate && (tabs || []).indexOf(r) < 0);
     const ng = 'grid-template-columns: minmax(64px, 0.8fr) ' + rates.map(() => 'minmax(58px, 1fr) minmax(58px, 1fr)').join(' ');
-    const noise = `<div class="card-head"><h2 class="hd"><b>Each input range’s own noise</b></h2><span class="muted num" style="font-size: 12px">dBV, 20 Hz to 20 kHz, inputs shorted</span></div>`
+    const noise = `<div class="card-head"><h2 class="hd"><b>Each input range’s own noise</b></h2><span class="muted num" style="font-size: 12px">dBV, 20 Hz to 20 kHz, inputs shorted${carried.length ? esc(' · noise at ' + chRates(carried) + ' saved with this record') : ''}</span></div>`
       + `<div class="table-scroll" data-name="Each input range’s own noise"><div class="table-head num" style="${ng}"><span>Range</span>${rates.map((r) => `<span style="${cl}">L, ${r / 1000} kHz</span><span style="${cr}">R, ${r / 1000} kHz</span>`).join('')}</div>`
       + (ro.noise || []).map((n) => `<div class="table-row num" style="${ng}"><span>${esc(rng(n.range))}</span>${rates.map((r) => { const x = n.byRate[String(r)] || {}; return `<span style="${cl}">${dbv(x.L)}</span><span style="${cr}">${dbv(x.R)}</span>`; }).join('')}</div>`).join('') + `</div>`;
     const rg = 'grid-template-columns: minmax(64px, 0.7fr) minmax(60px, 0.8fr) minmax(60px, 0.8fr) minmax(104px, 1fr) minmax(56px, 0.7fr) minmax(56px, 0.7fr) minmax(150px, 1.4fr)';
@@ -2625,7 +2627,7 @@
     const ro = rs.length ? ros[String(pick)] : (r ? r.readout : C.readout);
     const pickRow = rs.length > 1 ? `<div class="muted char-ro-rate-label">Each sample rate’s own figures:</div><div class="seg char-ro-rate" role="radiogroup" aria-label="Analyzer sample rate">${rs.map((x) => `<button type="button" data-act="char-view-rate" data-v="${x}" class="${x === pick ? 'on' : ''}" role="radio" aria-checked="${x === pick}">${chKhz(x)}</button>`).join('')}</div>` : '';
     const head = r ? QA.charEndWords(r) : 'Saved for this analyzer' + (C.unit && C.unit.label ? ', ' + C.unit.label : '');
-    return `<div class="dialog char-dialog char-readout" role="dialog" aria-modal="true" aria-label="Characterisation results"><h2>Characterisation results${QA.infoBtn('characterise', 'About the analyzer’s own figures')}</h2>${r ? `<p class="char-saved-note"><b>${esc(QA.charSavedWords(r))}</b></p>` : ''}<p><b>${esc(head || '')}</b></p>${pickRow}${QA.charReadoutHtml(ro, rs.length ? pick : null)}<div class="dialog-buttons"><button type="button" class="primary" data-act="char-view-close">Close</button></div></div>`;
+    return `<div class="dialog char-dialog char-readout" role="dialog" aria-modal="true" aria-label="Characterisation results"><h2>Characterisation results${QA.infoBtn('characterise', 'About the analyzer’s own figures')}</h2>${r ? `<p class="char-saved-note"><b>${esc(QA.charSavedWords(r))}</b></p>` : ''}<p><b>${esc(head || '')}</b></p>${pickRow}${QA.charReadoutHtml(ro, rs.length ? pick : null, rs)}<div class="dialog-buttons"><button type="button" class="primary" data-act="char-view-close">Close</button></div></div>`;
   }
   QA.pages = { bar, nav, titlebar, nextRun, banners, steps, spurs, harmonics, stretch, marks, film, extra, foot, sheet, runLine, welcome, recipes, compare, moreLimits, hand };
 })();

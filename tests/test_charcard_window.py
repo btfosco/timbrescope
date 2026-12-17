@@ -620,3 +620,16 @@ def test_the_parts_list_says_saved_loads_and_dividers_in_its_toasts(app):
       })();""", ctl.state(), {})
     assert len(got) == 2 and got[0].startswith("Added to saved loads: ") and got[1].startswith("Added to saved dividers: "), got
     assert not any("parts" in x for x in got), got
+
+
+def test_every_saved_figure_stays_in_the_results_dialog_when_one_record_carries_other_rates_noise(app):
+    """An earlier version characterised at 48 kHz alone, its noise saved at all three rates: the dialog has one tab, and
+    under it the 96 and 192 kHz noise columns still stand, said as carried by this record (the closing round, C2)."""
+    c, ctl, tmp = app
+    char = _connected(c, ctl, bases=[_base(48000, "unbalanced")], figs=[(48000, _full())])
+    got = window_js(tmp, """QA.S.char = %s; QA.S.ui.dates = 'Day first'; QA.S.ui.charView = {};
+      return QA.charReadoutSheet();""" % json.dumps(char), ctl.state(), {})
+    noise = re.search(r'data-name="Each input range’s own noise"><div class="table-head num"[^>]*>(.*?)</div>', got, re.S).group(1)
+    heads = [_text(x) for x in re.findall(r"<span[^>]*>(.*?)</span>", noise)]
+    assert heads == ["Range", "L, 48 kHz", "R, 48 kHz", "L, 96 kHz", "R, 96 kHz", "L, 192 kHz", "R, 192 kHz"], heads
+    assert "noise at 96 and 192 kHz saved with this record" in _text(got), _text(got)[:600]
