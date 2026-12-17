@@ -201,8 +201,12 @@ class Page:
         if generic:
             d = res.get("dac") or {}
             dev = (d.get("device") or {}).get("name") if isinstance(d.get("device"), dict) else None
-            parts.append((d.get("format") or "a DAC fed codes") + (f" on {dev}" if dev else "")
-                         + (f" ({d['route']})" if d.get("route") and d.get("route") != dev else ""))
+            # (the route by the setting's own words, as the window's subtitle: D 0.39.0)
+            pl = (((d.get("record") or {}).get("playback") or {}) if isinstance((d.get("record") or {}).get("playback"), dict) else {}).get("player")
+            route = ("File playback" + (", manual" if pl == "I play them" else ", automatic" if pl == "This computer" else "")
+                     if d.get("route") == "Test files" else "Audio device" + (f", {dev}" if dev else "") if d.get("route") == "Audio device"
+                     else f"on {dev}" if dev else str(d.get("route") or ""))
+            parts.append((d.get("format") or "a DAC run") + (f", {route}" if route else ""))
         else:
             parts += _played(m, res)
             from . import reanalyse as RA            # (a condition it was measured under that this version no longer has)
@@ -429,7 +433,7 @@ class Page:
         if not xs:
             return None
         rows = []
-        for g, title in (("device", "The DAC and its route"), ("said", "What you say of it")):
+        for g, title in (("device", "The DAC and its route"), ("said", "What you entered")):
             part = [x for x in xs if x.get("group") == g]
             if part:
                 rows.append([title])

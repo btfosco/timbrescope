@@ -32,8 +32,8 @@ def test_with_no_run_on_show_the_levels_for_later_runs_give_the_reason_the_state
     ans = window_js(tmp, BODY_DAC, st, c.schema())
     assert ans["errors"] == []
     ex = html.unescape(ans["extra"])
-    assert f"Maximum input level, for later runs</th><td class=\"w\"><span class=\"dash\">— ({WHY1})" in ex
-    assert "Output there, for later runs</th><td class=\"w\"><span class=\"dash\">— (withheld for a break in the stream)" in ex
+    assert f"Maximum input level, used by the measurements</th><td class=\"w\"><span class=\"dash\">— ({WHY1})" in ex
+    assert "Maximum output level, used by the measurements</th><td class=\"w\"><span class=\"dash\">— (withheld for a break in the stream)" in ex
     assert "(7.3)" not in ex                                           # (a clause number never in the window)
 
 

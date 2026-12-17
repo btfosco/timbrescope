@@ -3196,8 +3196,9 @@ class Controller:
             "nothing is connected to the analyzer's outputs.",
             *cls._ext_lines(s, f"{dev}'s outputs", f"{dev}'s outputs"),
             f"Nothing else is on {dev}'s outputs: no amplifier, loudspeakers or headphones, only a load you have described "
-            "with its rating. The program plays tones at full scale, signals that go past full scale between samples, and "
-            "DSD streams that are a hiss near −50 dBFS where the DAC doesn't recognise them.",
+            "with its rating. The program plays tones at full scale and signals that go past full scale between samples"
+            + (", and DSD streams that are a hiss near −50 dBFS where the DAC doesn't recognise them." if str(d.get("format") or "PCM") == "DSD"
+               else "."),
             (f"The program unmutes {pd} and sets its volume to full (0 dB) for each run, and puts both back as they "
              f"were found afterwards; {dev}'s own volume is at 0 dB for the session, and you put it back afterwards."
              if itself else
@@ -3217,9 +3218,8 @@ class Controller:
              "exact on a real DAC at the bench.)" if itself else
              f"The program may take sole use of {pd} and change its sample rate. (Not yet confirmed exact on a real "
              "DAC at the bench.)" if real else
-             f"{Dev} is this computer's sound output, set (Audio MIDI Setup) to the rate and word length on the DAC "
-             "page, with no effects or other sounds between it and the DAC: the program's player plays each part to it "
-             "as written." if computer
+             f"{Dev} is this computer's sound output in Audio MIDI Setup, at the DAC page's rate and word length, with "
+             "no effects or other sounds between: each part plays to it as written." if computer
              else
              "The player plays each file as written, at its own rate and word length, with no volume control, "
              "resampling or effects between it and the DAC." if files else
@@ -3346,8 +3346,8 @@ class Controller:
                 return {"key": self._hookup_key(), "confirmed": ok, "checks": checks, "ceilingDbv": top, "dac": True,
                         "drawing": self.hookup_drawing_of(s),
                         "confirmedAt": self.hookup["at"] if ok else None, "confirmedBy": self.hookup["by"] if ok else None,
-                        "lead": "Nothing plays to the DAC until every check is confirmed. The analyzer's outputs stay "
-                                "silent: the DAC plays the test signals, at levels up to its full scale."}
+                        "lead": "Nothing plays to the DAC until every check is ticked; the analyzer's outputs stay silent "
+                                "while the DAC plays the test signals, at levels up to its full scale."}
             return {"key": self._hookup_key(), "confirmed": ok, "checks": checks, "ceilingDbv": top,
                     "drawing": self.hookup_drawing_of(s), "drawings": self.hookup_drawings_of(s), "confirmedAt": self.hookup["at"] if ok else None, "confirmedBy": self.hookup["by"] if ok else None,
                     "lead": f"Tones play only after every check is confirmed, and never above {top:+.1f} dBV at the device, "
@@ -3822,7 +3822,9 @@ class Controller:
                 self._need_dac_ok(m)
                 why = self._dac_not_checked(m, self.settings, checked_here="dac" in ms[:k])
                 if why:
-                    raise ApiError(409, "dac_not_checked", "The DAC has not been checked: " + why)
+                    # (0.39.0: the window's own words beside the API's, which keep their pointer for programs)
+                    raise ApiError(409, "dac_not_checked", "The DAC has not been checked: " + why,
+                                   say=self._dac_not_checked_say(self.settings), page="dac")
                 self._need_tone_ok(m)
                 try:
                     E.nest_plan(m, self.settings)
@@ -5002,7 +5004,7 @@ class Controller:
             why = self._dac_not_checked(m, s, checked_here=any(k < order[(r, i)] and at == ident for k, at in dac_at))
             if why:
                 msg = f"{where}: the DAC has not been checked: {why}"
-                raise ApiError(409, "dac_not_checked", msg, step=i)
+                raise ApiError(409, "dac_not_checked", msg, step=i, say=f"{where}: " + self._dac_not_checked_say(s), page="dac")
         # the device opened in the family the confirmed hookup covers: the other family's format is opened only after its
         # own hookup is confirmed, at its first round's stop, even where that round comes first [design 12.3, 12.5]
         first = next((x for x in dac_runs if self.hookup_key_of(x[3]) == self.hookup["key"]), dac_runs[0])
@@ -8681,6 +8683,24 @@ class Controller:
                     "through that path would be of the path. Put right what it found, then run the DAC check again.")
         return None
 
+    def _dac_not_checked_say(self, s: dict) -> str:
+        """The refusal of a run for want of the DAC check, in the window's words (409 dac_not_checked's `say`): the
+        DAC check by its one name, the page that makes it and what to press there; no API path (the API's `message`
+        keeps its pointer for programs)."""
+        dev, fmt = self._dac_ident(s)
+        go = "Open DAC: device and path and press Run."
+        failed = getattr(self, "_dac_check_failed", {}).get(self._dac_key(s))
+        last = self._dac_last(s)
+        if failed is not None and (last is None or str(last[1] or "") <= failed[0]):
+            return f"Not run: the latest DAC check at {fmt} could not be made ({failed[1].rstrip('.')}). Put right what it found, then {go[0].lower()}{go[1:]}"
+        if last is None and self._dac_checked_otherwise(s):
+            return f"Not run: this DAC has not been checked as it is set up now, at {fmt}. {go}"
+        bad = self._dac_failed_paths(last[2]) if last is not None else []
+        if bad:
+            return (f"Not run: the last DAC check at {fmt} failed ({', '.join(bad)}). Put right what it found, then "
+                    f"{go[0].lower()}{go[1:]}")
+        return f"Not run: this DAC has not been checked at {fmt}. {go}"
+
     @staticmethod
     def _dac_failed_paths(res: dict) -> List[str]:
         """The path checks a `dac` run's results say "failed", by name, but for those of word length: a word length
@@ -9554,10 +9574,10 @@ class Controller:
                 did = self._dac_device_name(s) or did    # (said by its name, never its id)
                 made = self._dac_checked_otherwise(s)
                 out["checkedWords"] = (f"Not checked as set up now: this project's DAC check for “{did}” at {fmt} was made "
-                                       f"{made}, so the path and the maximum input level are not known here. Run the DAC check again."
+                                       f"{made}, so the path and the maximum input level are not known here. Run on DAC: device and path makes the DAC check again."
                                        if made else
                                        f"Not checked: no DAC check in this project for “{did}” at {fmt}, so the path and the maximum "
-                                       "input level are not known. Run the DAC check.")
+                                       "input level are not known. Run on DAC: device and path makes the DAC check.")
             if not demo and d.get("source") == "Audio device" and self._audio_failed():
                 out["words"] = self._audio_failed()
             elif not demo and d.get("source") == "Audio device" and self._audio_hal() is None:

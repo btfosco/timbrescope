@@ -65,7 +65,7 @@ def test_a_dac_view_s_caption_counts_every_trace_and_says_which_lie_under_anothe
                " var c0 = M.cursor(M.x.map(-40)).parts.map(function (p) { return p.t; });"
                " var dp0 = M.y.dp; M.y = Object.assign({}, M.y, { dp: M.y.dp + 2 });"
                " return { chip: M.chip, dp: dp0, xdp: M.x.dp, cur: c0, zoomed: M.cursor(M.x.map(-40)).parts.map(function (p) { return p.t; }) };", TVL)
-    assert got["chip"].startswith("4 traces, 1 of them lying exactly under another"), got
+    assert got["chip"].startswith("4 traces (") and " under " in got["chip"].split(")")[0] and ", exactly)" in got["chip"], got
     vals = got["cur"][1:]
     assert len(vals) == 4 and all(v.endswith(" dB") for v in vals), got["cur"]
     places = {len(m.group(1)) for v in vals for m in [re.search(r"\.(\d+) dB$", v)] if m}
@@ -109,7 +109,7 @@ def test_two_crosstalk_directions_are_drawn_on_the_rows_the_program_gives_and_re
     assert len(got["ys"]) == 2 and all(len(ys) == 4 and all(y is not None for y in ys) for ys in got["ys"]), got
     assert all(xs == [r["f"] for r in al["rows"]] for xs in got["xs"]), got
     assert got["cur"][1].startswith("L→R") and got["cur"][2].startswith("R→L") and got["cur"][2].endswith("at 63.3 Hz"), got["cur"]
-    assert "measured solid" not in got["chip"] and "ringed: a bound; the true figure is at or below it" in got["chip"], got["chip"]
+    assert "solid: measured" not in got["chip"] and "ringed: a bound; the true figure is at or below it" in got["chip"], got["chip"]
 
 
 @need_node

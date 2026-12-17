@@ -1894,7 +1894,7 @@
       const pseudo = { graph: { spectrum: disp }, channels: chans, fundamentalHz: disp.toneHz, window: disp.window, averages: disp.averages };
       const M = spectrumModel(page, pseudo, Object.assign({}, S, { peak: 'Off', units: 'V' }), []);
       // (titled as the analogue spectrum is: one zoom for the page's spectrum, kept from tone to tone)
-      M.hint = st.name + ' · dBFS per bin, the raw capture drawn for display (the results come from the analysis) · ' + (disp.lin ? 'linear frequency · ' : 'log frequency · ') + QA.termChoice('thd', 'win', disp.window) + ' window · ' + disp.points + ' points' + (disp.averages > 1 ? ', ' + disp.averages + ' averages, power' : '');
+      M.hint = st.name + ' · dBFS per bin, for display only · ' + (disp.lin ? 'linear frequency · ' : 'log frequency · ') + QA.termChoice('thd', 'win', disp.window) + ' window · ' + disp.points + ' points' + (disp.averages > 1 ? ', ' + disp.averages + ' averages, power' : '');
       const th = fig('thdn');
       const thText = th ? th.name + ' ' + Object.keys(th.per).map((c) => (c === 'LR' ? '' : c + ' ') + th.per[c].text).join(', ') : '';
       // each harmonic as its cell says it (a bound rounded outward, as the run gave it), never rounded again here
@@ -2131,7 +2131,8 @@
     limit: () => ({ color: '--danger', width: 1.2, dash: [6, 4] }),
     reference: () => ({ color: '--text-3', width: 1, dash: [3, 4] }),
   };
-  const DAC_ROLE_WORDS = { measured: 'measured solid', 'as sent': 'as sent dashed', analyzer: 'the analyzer dotted', limit: 'a limit dashed red', reference: 'a reference thin and dashed', bound: 'ringed: a bound, the figure below or above it' };
+  // (each line's look first, then what it is: the reader's words, D 0.39.0)
+  const DAC_ROLE_WORDS = { measured: 'solid: measured', 'as sent': 'dashed: as sent', analyzer: 'dotted: the analyzer', limit: 'red dashed: a limit', reference: 'thin dashed: a reference', bound: 'ringed: a bound, the figure below or above it' };
   // a tick's label to its axis unit's step (dac.text.STEPS), as every DAC figure is printed
   // (a tick's label with the decimals its step needs: steps of 0.5 dB never print three ticks "−116")
   const dacTick = (v, step, unit, dp) => {
@@ -2265,14 +2266,18 @@
     const yq = /^Level$/.test(String((V.y && V.y.label) || '')) && /^(THD\+N|THD|Gain linearity|Gain non-linearity|Crosstalk|Noise)\b/.exec(String(V.title || pv || '')) || null;
     const yWords = yq ? axisWords(Object.assign({}, V.y, { label: yq[1] }), yUnit) : axisWords(V.y, yUnit);
     M.hint = yWords + ' vs ' + axisWords(V.x, xUnit).replace(/^[A-Z][a-z]+\b/, (w) => (/^(Hz|Ohm|dB)$/.test(w) ? w : w.toLowerCase())) + (log ? ' · log ' + (xUnit === 'Hz' ? 'frequency' : 'scale') : '');
-    const hidden = named.filter((s, i) => named.some((b, j) => j !== i && under(s, b) && (j < i || !under(b, s)))).length;
+    // (a trace lying exactly under another is named, with the one over it: "L under R")
+    const lbl = (s) => s.way || ((s.channel ? s.channel : 'a trace') + (s.role && s.role !== 'measured' ? ' ' + s.role : ''));
+    const hiddenSaid = [];
+    named.forEach((s, i) => { const j = named.findIndex((b, jj) => jj !== i && under(s, b) && (jj < i || !under(b, s))); if (j >= 0) hiddenSaid.push(lbl(s) + ' under ' + lbl(named[j])); });
+    const hidden = hiddenSaid.length;
     // (a curve all of bounds is no measured line: its rings say what it is; a ring's words by the bounds it holds)
     const kinds = {};
     shown.forEach((s) => (Array.isArray(s.bounds) ? s.bounds : []).forEach((b, i) => { if ((b === '<' || b === '>') && ok(s.y[i])) kinds[b] = true; }));
     const allBound = shown.filter((s) => (s.role || 'measured') === 'measured' && s.y.some(ok)).every((s) => s.y.every((v, i) => !ok(v) || (Array.isArray(s.bounds) && (s.bounds[i] === '<' || s.bounds[i] === '>'))));
     const ring = kinds['<'] && kinds['>'] ? 'ringed: a bound, the true figure at or below a “<”, at or above a “>”'
       : kinds['>'] ? 'ringed: a bound; the true figure is at or above it' : 'ringed: a bound; the true figure is at or below it';
-    M.chip = named.length + ' trace' + (named.length === 1 ? '' : 's') + (hidden ? ', ' + hidden + ' of them lying exactly under another' : '') + ' · '
+    M.chip = named.length + ' trace' + (named.length === 1 ? '' : 's') + (hidden ? ' (' + hiddenSaid.join(', ') + ', exactly)' : '') + ' · '
       + Object.keys(roles).filter((r) => !(r === 'measured' && allBound && roles.bound)).map((r) => (r === 'bound' ? ring : DAC_ROLE_WORDS[r])).join(' · ') + (spanOnly ? ' · shaded: a span marked across the whole height' : '');
     return M;
   }
@@ -2724,7 +2729,7 @@
     else (page === 'imp' ? ['L'] : ['L', 'R']).forEach((c) => {            // (Impedance: the part on the jig, never a channel)
       const on = chOn(c);
       const note = res && page !== 'noise' && page !== 'imp' && played.indexOf(c) < 0 ? ' (not playing)' : '';
-      legend.push(`<button type="button" class="legend${on ? ' on' : ''}" data-act="toggle-ch" data-ch="${c}" aria-pressed="${on}" title="Show or hide the ${c === 'L' ? 'left' : 'right'} channel"><span class="swatch" style="border-color: var(${QA.S.ui.mono ? '--text' : chColor(c)})${QA.S.ui.mono && c === 'R' ? '; border-top-style: dashed' : ''}${on ? '' : '; opacity: .35'}"></span>${page === 'xtalk' ? (c === 'L' ? 'L→R' : 'R→L') : page === 'imp' ? 'The part' : 'IN ' + c}${note}</button>`);
+      legend.push(`<button type="button" class="legend${on ? ' on' : ''}" data-act="toggle-ch" data-ch="${c}" aria-pressed="${on}" title="${page === 'xtalk' ? (c === 'L' ? 'Show or hide L→R: left driven, heard on the right' : 'Show or hide R→L: right driven, heard on the left') : 'Show or hide the ' + (c === 'L' ? 'left' : 'right') + ' channel'}"><span class="swatch" style="border-color: var(${QA.S.ui.mono ? '--text' : chColor(c)})${QA.S.ui.mono && c === 'R' ? '; border-top-style: dashed' : ''}${on ? '' : '; opacity: .35'}"></span>${page === 'xtalk' ? (c === 'L' ? 'L→R' : 'R→L') : page === 'imp' ? 'The part' : 'IN ' + c}${note}</button>`);
     });
     // cross-correlation's one more trace and its dashed residual (Noise & hum)
     if (res && res.graph && res.graph.spectrum && res.graph.spectrum.Xmx && (S.view === 'Spectrum' || !S.view)) legend.push(`<span class="legend on" title="The cross-spectrum’s magnitude of IN L and IN R; dashed, what the inputs’ own noise alone would leave: no figure is read from it"><span class="swatch" style="border-color: var(--text)"></span>IN L × IN R, magnitude · dashed: its residual</span>`);
@@ -2812,7 +2817,7 @@
     const rOn = !live && r && r.runId;
     const noteBtn = rOn ? `<button type="button" class="small-btn${QA.S.ui.annot ? ' on' : ''}" data-act="annot-toggle" aria-pressed="${!!QA.S.ui.annot}" title="Then click the graph where the note goes">${QA.S.ui.annot ? 'Click the graph…' : 'Note'}</button>` : '';
     const pngBtn = rOn ? `<details class="menu"${QA.foldAttrs('menu:png:' + page)}><summary class="small-btn" data-menu="png" title="Save this graph as a picture">PNG</summary><div class="menu-items" role="menu" aria-label="PNG"><button type="button" role="menuitem" data-act="png" data-theme="light">Colour, light</button><button type="button" role="menuitem" data-act="png" data-theme="dark">Colour, dark</button><button type="button" role="menuitem" data-act="png" data-theme="bw">Black and white</button></div></details>` : '';
-    const wavBtn = rOn && !live && page !== 'trend' ? `<button type="button" class="small-btn" data-act="run-wav" title="Write this run’s whole recording to a WAV file in the project’s recordings folder">Recording as WAV</button>` : '';
+    const wavBtn = rOn && !live && page !== 'trend' ? `<button type="button" class="small-btn" data-act="run-wav" title="Write this run’s whole recording to a WAV file in the project’s recordings folder">Save recording as WAV</button>` : '';
     const stretchBtn = M && M.kind === 'envelope' && !live ? `<button type="button" class="small-btn" data-act="stretch"${M.zoomed ? '' : ' disabled'} title="${M.zoomed ? 'The spectrum, waveform and level of the stretch shown' : 'Zoom into a stretch first: drag across it, or set it under Axes'}">Spectrum of this stretch</button>` : '';
     // what's left, to be heard: the residual (Level & distortion, the generator), an SMPTE / DIN run's demodulated products
     const listenable = rOn && ((QA.isThd(page) && M && M.kind === 'residual') || (page === 'imd' && r.results && r.results.mode === 'Single' && ['SMPTE', 'DIN', 'Custom'].indexOf(r.results.std) >= 0));

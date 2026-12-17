@@ -106,7 +106,7 @@ NOTICES = {"dc": {"dac": (2, 2), "noise": (1, 1), "pop": (1, 0), "thd": (2, 2), 
 # the next run's rows on each fixture's page, as the window writes them (each after the first led by an arrow, but a
 # second thing an item says); every row two lines at most at 1280, but those named here, with why
 # (the last says the wait for the input to settle: test files this computer plays, PCM, the default 2 s)
-_DC = ["This computer, to its sound output, PCM 48 kHz 24-bit", "the DAC’s unbalanced outputs", "IN L, R balanced",
+_DC = ["File playback, automatic, to this computer’s sound output", "PCM 48 kHz 24-bit", "the DAC’s unbalanced outputs", "IN L, R balanced, unlike the DAC’s outputs",
        "acquisitions of 1.4 s or longer at 192 kHz after 2 s to settle"]
 _AN = ["OUT L, R balanced", "Power amplifier into 8 Ω"]
 NEXT_ROWS = {
@@ -810,7 +810,7 @@ if __name__ == "__main__":
 
 
 def test_the_top_bar_with_the_hookup_confirmed_keeps_the_name_whole(browser, tmp_path):
-    """The owner's ordinary state: the hookup confirmed ("✓ Hookup checked", wider), in the app's window, both projects,
+    """The owner's ordinary state: the hookup confirmed ("✓ Hookup confirmed", wider), in the app's window, both projects,
     idle in each arrangement (with "Continuous" where the page has it) and running with the outputs on."""
     bad, seen = [], []
     for kind in KINDS:
@@ -819,7 +819,7 @@ def test_the_top_bar_with_the_hookup_confirmed_keeps_the_name_whole(browser, tmp
             ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the test")
             # (tvl: "Until stopped" beside it)
             states = [{"page": p, "state": f"confirmed, {a}", "arr": a, "tb": True, "js": NAME_WHOLE, "quick": True,
-                       "expect": "/Hookup checked/.test(document.getElementById('bar').textContent)" + (" && /Continuous/.test(document.getElementById('bar').textContent)" if p == "tvl" else "")}
+                       "expect": "/Hookup confirmed/.test(document.getElementById('bar').textContent)" + (" && /Continuous/.test(document.getElementById('bar').textContent)" if p == "tvl" else "")}
                       for p in ("thd", "tvl") for a in "ABC"]
             states += [{"page": p, "state": "confirmed, running", "tb": True, "js": RUNNING, "expect": RUNNING_SHOWN} for p in ("thd", "tvl")]
             states += [{"page": "thd", "state": "back", "tb": True, "js": BACK, "expect": BACK_SHOWN}]

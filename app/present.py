@@ -46,7 +46,7 @@ STANDINGS = ("verified", "measured", "between", "a bound", "below the noise", "l
              "limited by the test signal", "limited by the window", "not judged", "withheld", "clipped", "not measured")
 # a check's word and its sign beside it, never a colour alone: "noted" for an after-run note that explains a figure
 # and claims nothing either way (an analogue check's "ok" is never read as "confirmed")
-VERDICTS = {"confirmed": "✓", "not shown": "○", "cannot tell": "?", "failed": "✗", "noted": "i", "not applicable": "–"}
+VERDICTS = {"confirmed": "✓", "not shown": "○", "cannot tell": "?", "failed": "✗", "noted": "•", "not applicable": "–"}
 MODES = ("as measured", "analysed again")
 FAULT_NAMES = {"continuity": "Dropouts"}               # a failed check's fault, as the checks line names it
 # (a check whose name already says the fault, "Input clipped": named alone, never "Input clipped failed")
@@ -432,7 +432,7 @@ def STANDING_WORDS(standing: Optional[str], of: Optional[str], bound: Optional[s
     if standing == "limited by the analyzer" and of:
         return f"limited by the analyzer's own {of}"
     if standing == "between":                      # (what lies between: the figure's own range, beside it)
-        return "within the range given"
+        return "the true value lies in this range"
     if standing == "a bound" and bound in ("<", ">", "≥", "≤"):
         return BELOW_NOISE_FLOOR if bound == "<" and noisy else "at most this" if bound in ("<", "≤") else "at least this"
     if standing == "below the noise":              # (the stored standing's value unchanged; shown by the list's name)
@@ -679,8 +679,17 @@ def _figure(fid: str, name: str, per: Dict[str, Dict[str, Any]], card: bool, ord
     if any(c.get("vectorRange") for _, c in tied) and len({c.get("why", "") for _, c in tied}) > 1:
         # two channels of one standing with ranges of their own: each channel's, never one for both
         why = "; ".join(f"{k}: {c.get('why', '')}" for k, c in tied if c.get("why"))
+    if weak.get("standing") == "limited by the analyzer" and not why:
+        # (C6, 0.39.0: which way the DAC's own lies, in a few words, where nothing else is said)
+        more = weak.get("bound") in (">", "≥") or bool(MORE_IS_BETTER.search(str(name or "")))
+        why = f"the DAC's own is at or {'above' if more else 'below'} this"
     return {"id": fid, "name": name, "card": card, "order": order, "stimulus": stimulus, "per": _merge(per),
             "standing": weak.get("standing"), "why": why, "graded": graded}
+
+
+# the results whose larger figure is the better (dynamic range, signal-to-noise, ENOB): the DAC's own lies above one the
+# analyzer limits (C6)
+MORE_IS_BETTER = re.compile(r"dynamic range|signal-to-noise|\bSNR\b|\bENOB\b", re.I)
 
 
 # -- the analogue source ------------------------------------------------------------------------------------------------
@@ -1468,6 +1477,21 @@ def _section_title(title: str) -> str:
     return t[:1].upper() + t[1:]
 
 
+def _distinct_columns(columns: Sequence[str], names: Dict[str, str]) -> List[Dict[str, str]]:
+    """The by-tone table's columns, each by its part's name; two parts of one name (the known-distortion tones) told
+    apart by number, "known distortion 1", "known distortion 2" (B, 0.39.0: never one head twice). A sweep's steps,
+    named by a figure (a level, a frequency), stay as they are: the step's own head says the rest."""
+    said = [names.get(p, p) for p in columns]
+    seen: Dict[str, int] = {}
+    out = []
+    for p, n in zip(columns, said):
+        if said.count(n) > 1 and not re.search(r"\d", n):
+            seen[n] = seen.get(n, 0) + 1
+            n = f"{n} {seen[n]}"
+        out.append({"id": p, "name": n})
+    return out
+
+
 def _part_names(parts: Any) -> List[str]:
     """The parts a procedure's record says it read: a map's keys, or a list's names (an older record)."""
     if isinstance(parts, dict):
@@ -1619,7 +1643,7 @@ def _dac_views(res: Dict[str, Any], stimuli: List[Dict[str, Any]], display: Opti
     views = ((res.get("graph") or {}).get("views")) or {}
     procs = (res.get("dac") or {}).get("results") or []
     shown = ((display or {}).get("spectrum")) or {}
-    names = {"spectrum": "Spectrum", "density": "Spectral density", "checks": "Checks", "methods": "Methods", "clock": "Clock"}
+    names = {"spectrum": "Spectrum", "density": "Spectral density", "checks": "Checks", "methods": "Methods", "clock": "Clock timing"}
     out = []
     spectrum_keys: List[str] = []
     for vid, name in names.items():
@@ -2445,7 +2469,7 @@ def check_rows(checks: List[Dict[str, Any]], stimuli: Sequence[Dict[str, Any]] =
     failed_n = len(failed)                         # (one rule for every count: the rows of the table as shown)
     noted = [NM.with_finding(r["name"], r.get("finding")) for r in rows_run + rows_tone if r["label"] == "noted"]
     return {"run": rows_run, "tone": rows_tone,
-            "columns": [{"id": p, "name": names.get(p, p)} for p in columns],
+            "columns": _distinct_columns(columns, names),
             "flat": flat, "counts": counts, "marks": marks, "names": names, "failedNames": failed, "failedCount": failed_n, "notedNames": noted,
             "topic": "run_checks" if dac else "session_check"}
 
@@ -2560,6 +2584,12 @@ def _glitch_said(text: str, named: Dict[str, str], ranges: Dict[str, Any]) -> st
     return _GLITCH_SAID.sub(one, str(text))
 
 
+# "not judged" said one way wherever it appears (0.39.0): its one reason; the next step is the notice's button,
+# "Characterise the analyzer…" (the Analyzer page's card)
+NOT_JUDGED_WHY = "the analyzer's characterisation has no figure for them"
+NOT_JUDGED_WHY_ONE = "the analyzer's characterisation has no figure for it"           # (eight words: a card's reason)
+
+
 def _char_cause(own: Dict[str, Any]) -> Optional[Dict[str, str]]:
     """Why readings are not judged against the analyzer, from what the run recorded: no usable characterisation; one
     whose harmonics reach only so near the input range's top (every reading not judged held so); else, plainly, none
@@ -2567,14 +2597,14 @@ def _char_cause(own: Dict[str, Any]) -> Optional[Dict[str, str]]:
     by = ((own.get("count") or {}).get("by") or {})
     if own.get("reason") == "no-characterisation":
         n = own.get("judged") or sum(by.values())
-        why = "no usable characterisation of the analyzer for these inputs"
+        why = NOT_JUDGED_WHY                           # (C4, 0.39.0: one state, said one way)
     else:
         n = by.get("not judged", 0)
         if not n:
             return None
         held = own.get("heldUnder")
         why = (f"the analyzer is characterised only to {_m(held, 0)} dB under its input range's top" if _ok(held)
-               else "the analyzer's saved characterisation has no figure for them")
+               else NOT_JUDGED_WHY)
     return {"text": f"{n} reading{'s' if n != 1 else ''} not judged: {why}.", "why": why[:1].upper() + why[1:] + ".",
             "head": f"{n} reading{'s' if n != 1 else ''} not judged"}
 

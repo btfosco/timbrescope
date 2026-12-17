@@ -12965,18 +12965,23 @@
    "value": "Levels"
   },
   {
-   "name": "Clock",
+   "name": "Clock timing",
    "kind": "choice",
-   "status": "not yet decided",
+   "status": "decided",
    "built": true,
    "hint": "",
-   "basis": "",
-   "was": [],
+   "basis": "the owner's brief of 17 December 2026 (one name for one thing: the graph tab \"Clock timing\" on every page)",
+   "was": [
+    "Clock"
+   ],
    "where": [],
    "of": [
     "dac.view"
    ],
-   "value": "Clock"
+   "value": "Clock",
+   "labelOnlyWas": [
+    "Clock"
+   ]
   },
   {
    "name": "Signal modulation (6.4.4)",
@@ -19617,20 +19622,6 @@
    ]
   },
   {
-   "name": "Clock",
-   "kind": "view",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "the presentation of imd, view clock",
-    "the presentation of jtest, view clock",
-    "the presentation of lowlevel, view clock"
-   ]
-  },
-  {
    "name": "Clock per block",
    "kind": "view",
    "status": "not yet decided",
@@ -19649,11 +19640,16 @@
    "built": true,
    "hint": "",
    "basis": "",
-   "was": [],
+   "was": [
+    "Clock"
+   ],
    "where": [
     "the presentation of tvf, view clock",
     "the presentation of tvl, view clock",
-    "the presentation of xtalk, view clock"
+    "the presentation of xtalk, view clock",
+    "the presentation of imd, view clock",
+    "the presentation of jtest, view clock",
+    "the presentation of lowlevel, view clock"
    ]
   },
   {
@@ -23005,12 +23001,13 @@
    "note": "the sheet, its title, About the sequence editor"
   },
   {
-   "name": "Maximum input level (DSD), for later runs",
+   "name": "Maximum input level (DSD), used by the measurements",
    "kind": "name",
    "hint": "The DSD maximum input level later runs of this DAC and format take.",
    "basis": "the owner, 13 December 2026",
    "was": [
-    "Highest usable level, for later runs"
+    "Highest usable level, for later runs",
+    "Maximum input level (DSD), for later runs"
    ],
    "status": "decided",
    "built": true,
@@ -23668,7 +23665,8 @@
   "app/ui/js/pages.js|The analyzer": 2,
   "dac/meas/aes17more.py|Capture rate": 1,
   "dac/meas/spectra.py|Capture rate": 1,
-  "docs/api-reference.md|The analyzer": 1
+  "docs/api-reference.md|The analyzer": 1,
+  "app/dacanalyse.py|Clock": 1
  },
  "knownFaults": [
   "choice|Blackman-Harris|is in title case",

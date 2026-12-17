@@ -323,6 +323,8 @@
     [/\bthe DAC's warm-up before measuring is not stated\b/g, "the DAC's warm-up is not entered (Test conditions, DAC page)"],
     [/\bthe DAC's supply is not stated\b/g, "the DAC's power supply is not entered (Test conditions, DAC page)"],
     [/\bthe DAC's emphasis setting is not stated\b/g, "the DAC's de-emphasis is not entered (DUT specifications, DAC page)"],
+    // ("not judged" said one way, 0.39.0: the analyzer's own figure not known is its characterisation having none)
+    [/\bthe analyzer's own figure is not known here\b/g, "the analyzer's characterisation has no figure for it"],
     [/, (?:the )?removed bins\b/g, ', brick-wall notch'], [/, out of band beside\b/g, ', wide band'], [/, beyond the band\b/g, ', wide band'],
     [/relative to an unverified input: the analyzer input's own polarity/g, "the analyzer input's own polarity"], [/\(?relative to an unverified input\)?/g, "analyzer input's polarity unverified"],
     [/dB re the total signal read through the same low-pass/g, 'dB of the whole signal, through the same filter'], [/dB re the total signal through the same band/g, 'dB of the whole signal in the same band'],
@@ -546,7 +548,7 @@
   // given whole in its hover; [{text, title}]
   P.STRIP_CHARS = 28;
   // the words a name is shortened by, in order, where its line does not fit (a fixed list: never a cut mid-word)
-  P.STRIP_SHORT = [['Dynamic range', 'Dyn. range'], ['Maximum', 'Max.'], ['Minimum', 'Min.'], ['Frequency response flatness', 'Flatness'], ['Frequency', 'Freq.'],
+  P.STRIP_SHORT = [[' (by the method of AES17)', ' (AES17)'], ['Dynamic range', 'Dyn. range'], ['Maximum', 'Max.'], ['Minimum', 'Min.'], ['Frequency response flatness', 'Flatness'], ['Frequency', 'Freq.'],
     ['Crosstalk', 'Xtalk'], ['effective number of bits', 'ENOB'], ['by the method of ', ''], [', at the maximum input level', ''],
     ['RMS level', 'RMS'], ['Extrapolated', 'Extrap.']];   // (0.24.0's longer names: each line measured whole at 1280)
   const STRIP_UNIT = /^(?:dB[\w-]*|[pnµmkM]?(?:V|W|Hz|Ω|s)|%|ppm|bits?|°)$/;
@@ -571,6 +573,16 @@
     });
   };
   P.cardsOff = (page) => ui('cardsOff', page) || [];
+  // (E, 0.39.0) what a run did not measure: on a page whose Test chooses it, the count and the choice that measures
+  // every one (the names in the hover), with any left out for a reason of its own named with it
+  const notRunHtml = (page, xs, said, one) => {
+    const S = QA.settings() || {}, all = page === 'nmod' ? 'Both' : 'All', test = ['oob', 'lowlevel', 'nmod'].indexOf(page) >= 0 && S[page] && S[page].what !== all;
+    if (!test) return `<div><b>Not measured in this run:</b> ${escNb(P.dacOnly(page) ? said(xs) : one(xs))}</div>`;
+    const plain = xs.filter((x) => !x.why || /^not measured in this run$/i.test(x.why)), own = xs.filter((x) => plain.indexOf(x) < 0);
+    const names = plain.map((x) => x.name || x).join(', ');
+    return (plain.length ? `<div><b>Not measured in this run:</b> ${plain.length} result${plain.length === 1 ? '' : 's'}; Test: ${esc(all)} measures ${plain.length === 1 ? 'it' : 'them'}. ${QA.fold('notrun:' + page, 'Which', '<span class="fold-rest">' + escNb(names) + '</span>', 'inline')}</div>` : '')
+      + (own.length ? `<div><b>Not measured:</b> ${escNb(said(own))}</div>` : '');
+  };
   P.cards = (page, p, tiles) => {
     const offs = ui('cardsOff', page) || [];
     const none = P.missing(p, tiles).map((x) => x.id);
@@ -654,7 +666,7 @@
     return sec.fold ? `<details class="rec-fold"${QA.foldAttrs('rec:' + page + ':' + sec.title)}><summary>${esc(sec.title)} <span class="muted num">(${(sec.rows || []).length} signals: description, level, range, points, digest)</span></summary>${table}</details>` : table;
   }).join('');
   // what is said of many readings, once, above them all (present.hoist_shared)
-  const sharedHtml = (page, p) => ((p.recordShared || []).length ? `<div class="rec-shared"><b>Applies to several readings</b><ul>${p.recordShared.map((x) => `<li>${esc(QA.present.named(page, P.plain(P.public(x.text))))} <span class="muted num">(${x.count} readings)</span></li>`).join('')}</ul></div>` : '');
+  const sharedHtml = (page, p) => ((p.recordShared || []).length ? `<details class="rec-shared"${QA.foldAttrs('rec-shared:' + page)}><summary><b>Applies to several readings</b> <span class="muted num">(${p.recordShared.length} notes)</span></summary><ul>${p.recordShared.map((x) => `<li>${esc(QA.present.named(page, P.plain(P.public(x.text))))} <span class="muted num">(${x.count} readings)</span></li>`).join('')}</ul></details>` : '');
   const recordHtml = (page, p, tiles) => (p.source !== 'dac'
     ? `<div class="tiles all-tiles">${tiles.map((t) => tileWords(page, t.html)).join('')}</div>`
     : sectionsHtml(page, p.record, p.recordShared));
@@ -945,7 +957,7 @@
     if (bal) x = Object.assign({}, x, { action: null, text: String(x.text).replace(/\.?$/, '.') + ' This version makes no characterisation for balanced inputs.' });
     // (a result captured at 384 kHz: nothing characterises the analyzer there, so nothing to offer, and said why)
     else if (x.action === 'characterise' && resultRate(page) === 384000) x = Object.assign({}, x, { action: null, text: String(x.text).replace(/\.?$/, '.') + ' The analyzer is never characterised at 384 kHz: it does not play there.' });
-    const act = x.action === 'characterise' ? `<button type="button" class="small-btn" data-act="nav" data-page="analyzer" aria-label="Characterise the analyzer…">Characterise it…</button>`
+    const act = x.action === 'characterise' ? `<button type="button" class="small-btn" data-act="nav" data-page="analyzer" title="The Analyzer page’s characterisation card">Characterise the analyzer…</button>`
       : x.action === 'again' ? `<button type="button" class="small-btn" data-act="present-mode" data-v="analysed again">Recalculate</button>`
       : x.action === 'steps' ? `<button type="button" class="small-btn" data-act="present-detail" data-fig="#steps" title="Sweep data: each step's margin over the analyzer's own in a column of its own: under 9.5 dB (three times) is not clear of it">Steps ▸</button>` : '';
     const open = noticeOpen(page, x);
@@ -1233,7 +1245,7 @@
     };
     const group = (g, title) => { const xs = rows.filter((x) => x.group === g); return xs.length ? `<tr class="cs-group"><th scope="rowgroup" colspan="3">${esc(title)}</th></tr>` + xs.map(tr).join('') : ''; };
     return `<section class="detail cs-played" aria-label="The DAC, as this run played it"><div class="card-head"><h2 class="hd"><b>The DAC, as this run played it</b></h2>${QA.infoBtn('dac_as_played', 'About the DAC as the run played it')}<span class="muted" style="font-size: 12px">as run ${esc(run)} recorded it, beside what is set now</span></div>`
-      + `<table class="dt cs-played-t" aria-label="The DAC, as this run played it"><thead><tr><th scope="col" class="what">Type / parameter</th><th scope="col" class="what">As run ${esc(run)} played it</th><th scope="col" class="what">Set now</th></tr></thead><tbody>${group('device', 'The DAC and its route')}${group('said', 'What you say of it')}</tbody></table>`
+      + `<table class="dt cs-played-t" aria-label="The DAC, as this run played it"><thead><tr><th scope="col" class="what">Type / parameter</th><th scope="col" class="what">As run ${esc(run)} played it</th><th scope="col" class="what">Set now</th></tr></thead><tbody>${group('device', 'The DAC and its route')}${group('said', 'What you entered')}</tbody></table>`
       + setNowNotes() + '</section>';
   };
   // the DAC check page with no run on show: the DAC as set now, the same rows, and what the state says of it
@@ -1243,8 +1255,8 @@
     const files = ((QA.S.server.settings || {}).dac || {}).source === 'Test files', dsd = ((QA.S.server.settings || {}).dac || {}).format === 'DSD';
     const keys = [['device', 'source', 'Signal source']].concat(files ? [['device', 'player', 'Playback mode']] : [['device', 'device', 'Device'], ['device', 'about', 'About it']],
       [['device', 'format', 'Format'], ['device', 'held', 'Playback device'],
-      ['device', 'reported', 'Format the device reported'], ['device', dsd ? 'hinow' : 'l1now', dsd ? 'Maximum input level (DSD), for later runs' : 'Maximum input level, for later runs'],
-      ['device', 'l2now', 'Output there, for later runs'], ['device', 'gainnow', 'Gain, for later runs'], ['device', 'clocknow', 'Clock offset, as last checked'],
+      ['device', 'reported', 'Format the device reported'], ['device', dsd ? 'hinow' : 'l1now', dsd ? 'Maximum input level (DSD), used by the measurements' : 'Maximum input level, used by the measurements'],
+      ['device', 'l2now', 'Maximum output level, used by the measurements'], ['device', 'gainnow', 'Gain, used by the measurements'], ['device', 'clocknow', 'Clock offset, as last checked'],
       ['said', 'shownRate', 'DUT sample rate'], ['said', 'shownFormat', 'DUT audio format'],
       ['said', 'volume', 'DUT volume setting'], ['said', 'fullScaleV', 'Rated full-scale output'], ['said', 'shownFilter', 'DUT filter'], ['said', 'shownMode', 'DUT mode'],
       ['said', 'shownFirmware', 'DUT firmware']].concat(oneFieldNow() ? [['said', 'shows', 'DUT filter, mode and firmware']] : [], [
@@ -1252,8 +1264,8 @@
       ['said', 'computer', 'Computer earthing'], ['said', 'warmupMin', 'Warm-up time'], ['said', 'temperatureC', 'Room temperature'], ['said', 'emphasis', 'DUT de-emphasis']]));
     const tr = (k) => { const now = setNow(k[1]); return now.t === null && !now.why ? '' : `<tr><th scope="row" class="what">${esc(k[2])}</th><td class="w">${now.t !== null ? escNb(now.t) : dash(now)}</td></tr>`; };
     const group = (g, title) => `<tr class="cs-group"><th scope="rowgroup" colspan="2">${esc(title)}</th></tr>` + keys.filter((k) => k[0] === g).map(tr).join('');
-    return `<section class="detail cs-played" aria-label="The DAC, as set now"><div class="card-head"><h2 class="hd"><b>The DAC, as set now</b></h2>${QA.infoBtn('dac_set_now', 'About the DAC as set now')}<span class="muted" style="font-size: 12px">${esc(QA.dacCheckRunning && QA.dacCheckRunning() ? 'the DAC check is running: its results show when it ends' : 'no DAC check on show: Run on this page makes the DAC check')}</span></div>`
-      + `<table class="dt cs-played-t" aria-label="The DAC, as set now"><tbody>${group('device', 'The DAC and its route')}${group('said', 'What you say of it')}</tbody></table>` + setNowNotes() + '</section>';
+    return `<section class="detail cs-played" aria-label="The DAC, as set now"><div class="card-head"><h2 class="hd"><b>The DAC, as set now</b></h2>${QA.infoBtn('dac_set_now', 'About the DAC as set now')}<span class="muted" style="font-size: 12px">${esc(QA.dacCheckRunning && QA.dacCheckRunning() ? 'the DAC check is running: its results show when it ends' : 'no DAC check yet: Run on this page makes the DAC check')}</span></div>`
+      + `<table class="dt cs-played-t" aria-label="The DAC, as set now"><tbody>${group('device', 'The DAC and its route')}${group('said', 'What you entered')}</tbody></table>` + setNowNotes() + '</section>';
   };
 
   // Four cards take one row where the column holds them with every figure whole (app.css, 1240 to 1439 wide: .row4);
@@ -1286,7 +1298,8 @@
       const bar = c.querySelector(':scope > .cards-bar');
       if (!bar) return;
       const k = getComputedStyle(c).gridTemplateColumns.split(' ').filter(Boolean).length, n = c.querySelectorAll(':scope > .pc').length;
-      const room = narrow && !c.querySelector(':scope > .pc-missing') && k >= 2 && n && n % k !== 0;
+      // (B, 0.39.0: always a row of their own under the cards: in the last row's room they read as one of them)
+      const room = false && narrow && !c.querySelector(':scope > .pc-missing') && k >= 2 && n && n % k !== 0;
       bar.classList.toggle('in-row', !!room);
       if (room) bar.style.gridColumn = 'span ' + (k - (n % k));
       else bar.style.removeProperty('grid-column');
@@ -1319,7 +1332,7 @@
     const noFig = gone.filter((x) => x.measured === true), notRun = gone.filter((x) => x.measured !== true);
     // (one block in the cards' grid, a line each: no gap of the grid between them)
     const missing = noFig.length || notRun.length ? `<div class="pc-missing">${noFig.length ? `<div><b>${NO_FIGURE}:</b> ${escNb(said(noFig))}</div>` : ''}`
-      + `${notRun.length ? `<div><b>Not measured in this run:</b> ${escNb(P.dacOnly(page) ? said(notRun) : one(notRun))}</div>` : ''}</div>` : '';
+      + `${notRun.length ? notRunHtml(page, notRun, said, one) : ''}</div>` : '';
     const allOpen = everyOpen(page);
     // (an analysis again under way: what is shown stays, said what it is, till the new one is in; one that failed: why,
     // over the last good one)
@@ -1431,7 +1444,7 @@
     // one of them is on show, none lost)
     const all = p.views || [], more = all.filter((v) => v.more), main = all.filter((v) => !v.more);
     const open = more.length && (!!ui('presentViewsMore', page) || more.some((v) => v.id === on));
-    const fold = more.length ? `<button type="button" data-act="present-views-more" aria-expanded="${!!open}" title="${open ? 'Fold the other views' : more.length + ' more views of this run'}">More ${open ? '▾' : '▸'}</button>` : '';
+    const fold = more.length ? `<button type="button" data-act="present-views-more" aria-expanded="${!!open}" title="${esc(open ? 'Fold the other views' : (more.length === 1 ? 'One more view: ' : more.length + ' more views: ') + more.map((v) => v.name).join(', '))}">More ${open ? '▾' : '▸'}</button>` : '';
     const clock0 = main.filter((v) => v.id === 'clock'), rest = main.filter((v) => v.id !== 'clock');
     const clock = (open ? more : []).concat(clock0), n = rest.length + clock0.length + (more.length ? 1 : 0) + (open ? more.length : 0);
     // (one row that scrolls where they are few; where many, they wrap to a second line in sight)

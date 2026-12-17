@@ -77,7 +77,7 @@ def test_a_page_opened_and_each_of_its_tables_opened_is_read_whole(browser, tmp_
     if name.startswith(("dc_", "dx_")):
         # a converter's run: the panels it does not use folded, and nothing open speaks of a device's input or of the
         # analyzer's generator
-        assert look["folded"] and look["folded"][0].startswith("Not used by a DAC run"), look["folded"]
+        assert look["folded"] and look["folded"][0].startswith("Settings a DAC run does not take"), look["folded"]
         assert not any(w in look["open"] for w in ("Say how the device", "It listens to what the device", "Detector",
                                                     "External gain", "Floors on other ranges", "Block")), look["open"][:600]
 

@@ -23,7 +23,14 @@ the list names its setting ("DUT input word length", was "The DAC's input word l
 said as "Not asked" (was "— (not given)").) (And in 0.38.0, saved not kept, the owner of 16 December 2026: 198
 hashes moved; the strict proof against 0.37.0 finds no structure, number, flag level or order moved and every differing
 string a keep→save word: "kept" said "saved", "(shortened: the run's record keeps it whole)" said "(shortened: the whole
-is saved in the run's record)", the check "Note kept with the run" named "Note saved with the run".)"""
+is saved in the run's record)", the check "Note kept with the run" named "Note saved with the run".) (And in 0.39.0, the Mac-to-DAC path said for a
+first-time reader: 453 hashes moved; the strict proof against 0.38.0 finds every key, id, number, standing and order the
+same and the strings changed only so: a field of the person's left empty "not entered" (it was "— (not given)", "—
+(not stated)", "not stated", "Not stated", "Not asked"), "5 min, as entered, not timed", the noted mark "•" (was "i"),
+the view "Clock timing" (was "Clock"), "not judged"'s one reason "the analyzer's characterisation has no figure for
+them" (or "for it" on a card), a card limited by the analyzer "DAC's own ≤ this, only 4.5 dB clear" (it said "only 4.5 dB
+clear of the analyzer's own"; where it said nothing, "the DAC's own is at or below this"), "the true value lies in this
+range", and repeated by-tone heads numbered ("pair 1", "pair 2"); no structure moved.)"""
 from __future__ import annotations
 
 import json

@@ -11,7 +11,7 @@
   // Stop frequency aside; your list; the other choices, from Start to Stop frequency. tests/test_window_js.py holds each
   // to the plan's own output)
   QA.dacPointsHint = (g, d, ref) => (d && d.format === 'DSD' ? (ref ? 'From a DAC playing DSD: its own octave points from 20 Hz; the points chosen are not used.' : 'Not measured from a DAC playing DSD.')
-    : g.pts === 'ISO3' || g.pts === 'ISO' ? 'From a DAC: AES17’s ' + (g.pts === 'ISO3' ? 'third-octave' : 'octave') + ' points from 20 Hz; Start and Stop frequency are not used.'
+    : g.pts === 'ISO3' || g.pts === 'ISO' ? 'From a DAC this plays AES17’s ' + (g.pts === 'ISO3' ? 'third-octave' : 'octave') + ' points from 20 Hz, ' + (g.pts === 'ISO3' ? 'not the ISO series' : 'not every 2/3 octave') + '; Start and Stop frequency are not used.'
     : g.pts === 'Custom' ? 'From a DAC: your list sorted, doubles dropped, none above the band edge; a low and a top tone' + (ref ? ' and 997 Hz' : '') + ' added where none is near.'
     : 'From a DAC: these points from Start to Stop frequency, none above the band edge; a low and a top tone' + (ref ? ' and 997 Hz' : '') + ' added where none is near.');
 
@@ -23,7 +23,10 @@
   QA.dacCounted = (plan, hint) => (plan && plan.refused ? plan.refused : (plan && plan.points ? plan.points + ' tones. ' : '') + hint);
   // Data logging's duration, after its clock: the plan's logged samples and their spacing, or its refusal
   // (files the person plays: nothing holds them to the spacing, so none is said)
-  QA.dacLogged = (plan, S) => (plan && plan.refused ? ' · ' + plan.refused : plan && plan.samples ? ' · from a DAC: ' + plan.samples + ' logged samples' + (S && S.dac && S.dac.source === 'Test files' && S.dac.player === 'I play them' ? '.' : ', ' + QA.secs(plan.spacingS) + ' apart.')
+  // (A10, 0.39.0: each sample plays as a part of its own, so the samples lie further apart than the spacing asked and
+  // the run lasts longer than Measurement duration: said with the program's own estimate of a part, QA.dacPartS)
+  QA.dacLogged = (plan, S) => (plan && plan.refused ? ' · ' + plan.refused : plan && plan.samples ? ' · from a DAC: ' + plan.samples + ' logged samples' + (S && S.dac && S.dac.source === 'Test files' && S.dac.player === 'I play them' ? '.'
+      : ', each a part of its own: about ' + QA.secs(Math.max(+plan.spacingS || 0, S ? QA.dacPartS(S) : 0)) + ' apart, about ' + QA.secs(plan.samples * Math.max(+plan.spacingS || 0, S ? QA.dacPartS(S) : 0)) + ' in all.')
     : ' · from a DAC, at most 120 logged samples; a time too long for them is refused when Run is pressed.');
 
   // The set points a stepped sweep will play (the same rule as app/engine.py step_points).
@@ -210,6 +213,12 @@
   const told = (g, k, unit) => ` aria-describedby="${[unit ? tie('u', g, k) : '', tie('t', g, k), tie('w', g, k), tie('h', g, k)].filter(Boolean).join(' ')}"`;
   const hint = (text, cls, id) => { text = text ? QA.fig.signedLevels(text) : text; return text ? `<div class="hint ${cls || ''}"${id ? ` id="${id}"` : ''}>${cls ? QA.keepUnits(esc(text)) : QA.oneLine('hint:' + page + ':' + String(text).slice(0, 32), text, 110)}</div>` : ''; };
   const cap = (t) => (t ? String(t).charAt(0).toUpperCase() + String(t).slice(1) : '');
+  // (A5, 0.39.0) a setting a DAC run does not take, drawn greyed out with why: never live-looking
+  const offRow = (h) => h.replace(/<(input|select) data-set=/g, '<$1 disabled aria-disabled="true" data-set=').replace(/<button type="button" data-set=/g, '<button type="button" disabled aria-disabled="true" data-set=');
+  const NOT_FROM_DAC = 'Not used from a DAC: these points set the frequencies.';
+  const isoDac = (g) => !cr && QA.isDigital(S) && (S[g].pts === 'ISO' || S[g].pts === 'ISO3' || S.dac.format === 'DSD');
+  const startStop = (g) => (isoDac(g) ? [offRow(R.inp(g, 'start', 'Start frequency', 'Hz', 'fr_range', NOT_FROM_DAC)), offRow(R.inp(g, 'stop', 'Stop frequency', 'Hz', 'fr_range', NOT_FROM_DAC))]
+    : [R.inp(g, 'start', 'Start frequency', 'Hz', 'fr_range'), R.inp(g, 'stop', 'Stop frequency', 'Hz', 'fr_range')]);
   // A value the step works out when it runs (it follows the recipe's level, or the load, the ceiling, the rated output):
   // shown as it works out now, not typed; Make it a plain value puts a number in its place
   const crToken = (g, k, lbl, unit, topic, tk) => {
@@ -588,10 +597,11 @@
          ...(S.userWeighting && S[meas].weight !== 'User' ? [R.seg(meas, 'weightUser', 'Additional user weighting', ['Off', 'On'], 'weight', S[meas].weightUser === 'On' ? 'Your curve, ' + S.userWeighting.name + ', is applied as well.' : 'The standard curve alone.')] : []),
          `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button(S.userWeighting ? 'Another curve…' : 'Import a weighting curve…', 'weight-import', 'title="A text file of two columns: frequency in Hz, gain in dB"')}${S.userWeighting ? R.button('Remove the curve', 'weight-clear') : ''}</div></div>`]));
     // (a DAC run's: no time, its readings each of the DAC page's length, never this size's)
-    const fftOpts = (list, noTime) => list.map((n) => ({ v: n, label: QA.kpts(n) + (noTime ? '' : ' · ' + QA.secs(n / rate)) + ' · ' + (rate / n < 1 ? (rate / n).toFixed(3) : (rate / n).toFixed(1)) + ' Hz bins' }));
+    // (a DAC run's bins at the rate it captures at, the DAC page's Analyzer sample rate: A4, 0.39.0)
+    const fftOpts = (list, noTime) => { const fs = noTime && QA.isDigital(S) ? +S.dac.capture || rate : rate; return list.map((n) => ({ v: n, label: QA.kpts(n) + (noTime ? '' : ' · ' + QA.secs(n / fs)) + ' · ' + (fs / n < 1 ? (fs / n).toFixed(3) : (fs / n).toFixed(1)) + ' Hz bins' + (fs !== rate ? ' at ' + QA.hzShort(fs) : '') })); };
     const fftHint = (n) => QA.kpts(n) + ' points: ' + QA.secs(n / rate) + ' per acquisition, bins ' + (rate / n).toFixed(rate / n < 1 ? 3 : 2) + ' Hz apart. Doubling halves the bins and doubles the time; THD+N stays the same.';
     // (a DAC run: its readings are the DAC page's, each of a set length; this size is the spectrum drawn of each tone)
-    const dacFftHint = (n) => QA.kpts(n) + ' points: the spectrum drawn of each tone, bins ' + (rate / n).toFixed(rate / n < 1 ? 3 : 2) + ' Hz apart. The acquisitions are the DAC page’s, ' + QA.sig(+S.dac.acquisitionS) + ' s or longer each.';
+    const dacFftHint = (n) => { const fs = +S.dac.capture || rate; return QA.kpts(n) + ' points: the spectrum drawn of each tone, bins ' + (fs / n).toFixed(fs / n < 1 ? 3 : 2) + ' Hz apart at ' + QA.hzShort(fs) + '. The acquisitions are the DAC page’s, ' + QA.sig(+S.dac.acquisitionS) + ' s or longer each.'; };
     const winOpts = ['Rectangle', 'Bartlett', 'Hamming', 'Hann', 'Blackman-Harris', 'Flat top', 'Kaiser 5', 'Kaiser 7', 'Kaiser 14', 'Equiripple'];
     // A page's window select [design F4/F5 2, 3]: each window by its name, the four the app recommends (the
     // schema's `recommended`, app/settings.py WINDOWS_RECOMMENDED) with the word beside it, and once its costs at this
@@ -683,9 +693,9 @@
   const dacState = () => (QA.S.server && QA.S.server.dac) || {};
   const kHz = (r) => String(+(r / 1000).toFixed(r % 1000 ? 1 : 0)) + ' kHz';
   // What of its own page a digital run reads besides the dac group (app/settings.py DAC_GROUP_READS)
-  const OWN_READS = { tvf: 'its tones (from, to and how many)', xtalk: 'its tones (from, to and how many)', trend: 'how long it runs and how often it reads', noise: 'Mains, the hum lines it looks for,',
+  const OWN_READS = { thd: 'only FFT size and Window, for the spectrum it draws', tvf: 'Sweep points (and, for points other than ISO, Start and Stop frequency)', xtalk: 'Sweep points (and, for points other than ISO, Start and Stop frequency)', trend: 'Measurement duration and Logging interval', noise: 'Mains frequency alone',
     // (a page only a DAC plays: what it measures is its own, the format, level and capture the DAC page's)
-    nmod: 'what it measures', oob: 'what it measures', lowlevel: 'what it measures, its offsets and the tone’s frequency', jtest: 'the J-test’s word length' };
+    nmod: 'Test', oob: 'Test', lowlevel: 'Test, its offsets and the tone’s frequency', jtest: 'the J-test’s Word length' };
   // The Stepped frequency sweep's one Signal source row: the project's source (dac.source: the generator, an audio
   // device, file playback) and the sweep's own external source (tvf.source) as four choices. Every choice writes both
   // keys in one change, their own values: External source is dac.source "Analyzer outputs" with tvf.source "Outside
@@ -725,15 +735,16 @@
   const sourceRows = (pg) => {
     const d = S.dac, st = dacState(), only = QA.DAC_ONLY.indexOf(pg) >= 0;
     const byMe = d.player === 'I play them';
-    const h = d.source === 'Audio device' ? ['This computer plays the codes to the DAC; the analyzer’s outputs stay silent.', '']
+    // (C5: how the two routes differ, and when to pick which: app/controller.py, the hookup's checks of each)
+    const h = d.source === 'Audio device' ? ['The program streams the codes live to the device you choose, with sole use, and reads back its rate and format: for a DAC on this computer. The analyzer’s outputs stay silent.', '']
       : d.source === 'Test files' ? [byMe ? 'The program writes the signals as files, and you play them on the DAC when asked; the analyzer’s outputs stay silent.'
-        : st.computerPlays === 'device' ? 'The program writes the signals as files and plays them itself, to the playback device below; the analyzer’s outputs stay silent.'
-          : 'The program writes the signals as files and plays them itself, through this computer’s sound output; the analyzer’s outputs stay silent.', '']
+        : st.computerPlays === 'device' ? 'The program writes each signal as a file (WAV) and plays it itself, to the playback device below, recognising each by its header; Manual: you play them on any player. The analyzer’s outputs stay silent.'
+          : 'The program writes each signal as a file (WAV) and plays it itself, through this computer’s sound output, recognising each by its header; Manual: you play them on any player. The analyzer’s outputs stay silent.', '']
         : only ? ['This page measures a DAC from digital signals: choose an audio device or test files.', 'warn']
         // (a page that plays nothing from them, Noise & hum: its outputs stay silent, as its Generator panel says)
         : QA.needsTone && !QA.needsTone(pg) ? ['Nothing is played: this page listens to what the device puts out.', ''] : ['The analyzer’s own outputs play the signal.', ''];
     const rows = [pg === 'tvf' && !cr ? sweepSource(h) : R.seg('dac', 'source', 'Signal source', [{ v: 'Analyzer outputs', label: QA.termChoice('dac', 'source', 'Analyzer outputs'), tip: 'The analyzer’s outputs play the signal' },
-      { v: 'Audio device', label: 'Audio device', tip: 'This computer plays codes to a DAC' }, { v: 'Test files', label: QA.termChoice('dac', 'source', 'Test files'), tip: 'Files played to the DAC' }], 'dac_source', h[0], h[1])];
+      { v: 'Audio device', label: 'Audio device', tip: 'Codes streamed live to a DAC on this computer' }, { v: 'Test files', label: QA.termChoice('dac', 'source', 'Test files'), tip: 'Test files, played by this computer or by you' }], 'dac_source', h[0], h[1])];
     // (since 0.30.0) the program plays test files itself to a device of this computer's, with sole use of it, where it
     // has the computer's audio devices (state.dac.computerPlays "device"); macOS's own player elsewhere
     const itself = d.source === 'Test files' && !byMe && (st.computerPlays === 'device' || st.computerPlays === 'failed');
@@ -741,7 +752,8 @@
       rows.push(R.seg('dac', 'player', 'Playback mode', choicesOf('dac', 'player'), 'dac_player',
         byMe ? 'You play each file when asked, on any player.' : (d.format === 'DSD' ? 'This computer plays PCM only: for DSD choose Manual.'
           : itself ? 'This computer plays each file itself to the playback device below, with sole use of it; you do nothing.'
-            : 'This computer plays each file through its sound output when its turn comes; you do nothing.'),
+            : st.computerPlays === 'simulated' ? 'The demo plays each file to its simulated DAC when its turn comes; you do nothing.'
+              : 'This computer plays each file to its sound output as Audio MIDI Setup has it: choose the DAC there, as the hookup sheet asks.'),
         !byMe && d.format === 'DSD' ? 'warn' : ''));
     }
     if (d.source === 'Audio device' || itself) {
@@ -936,12 +948,14 @@
     return [R.txt('Format', QA.dacFormat(d), 'var(--text-2)', 'dac_format',
       (S.dac.format === 'DSD' && (pg === 'nmod' || pg === 'jtest') ? 'This page has no DSD form: choose PCM on the DAC page to run it.'
         : S.dac.format === 'DSD' && (pg === 'oob' || pg === 'lowlevel') ? 'A DSD run plays a set of its own here: it reads nothing from this page, its format and level from the DAC page.'
-        : OWN_READS[pg] ? 'A DAC run reads ' + OWN_READS[pg] + ' from this page, and the rest from the DAC page.' : 'A DAC run is read with the DAC page’s settings, not this page’s.')),
+        // (A5: one sentence form on every page: which of this page's settings a DAC run takes)
+        : OWN_READS[pg] ? 'A DAC run takes ' + OWN_READS[pg] + ' from this page; everything else from the DAC page.' : 'A DAC run takes nothing from this page: its settings are the DAC page’s.')),
     `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Format and level on the DAC page', 'nav', 'data-page="dac" title="The DAC page: its format, level, capture and what you say of it"')}</div></div>`];
   };
   const signalPanel = (pg) => {
     const dig = QA.isDigital(S);
-    return panel('Signal source', 'dac_source', sourceRows(pg).concat(dig && pg !== 'dac' ? formatLine(pg) : []), dig ? ['DAC test', 'var(--accent-weak)', 'var(--accent)'] : null);
+    // (no badge: the panel's own rows say a DAC is the source, D 0.39.0)
+    return panel('Signal source', 'dac_source', sourceRows(pg).concat(dig && pg !== 'dac' ? formatLine(pg) : []), null);
   };
   // the DAC page: everything of the dac group
   const dacPanels = () => {
@@ -971,9 +985,9 @@
   };
   // the four other pages only a DAC plays: what each measures
   const WHAT_HINTS = {
-    nmod: { 'Signal modulation (6.4.4)': 'Noise beside a tone at half the upper band-edge, against the tone’s level.', 'Low-level noise modulation (6.4.5)': 'The noise under a low tone, stepped down in level: how far it moves.', Both: 'Both, one after the other.' },
+    nmod: { 'Signal modulation (6.4.4)': 'Noise beside a tone at half the upper band-edge, against the tone’s level.', 'Low-level noise modulation (6.4.5)': 'The noise under a low tone, stepped down in level: how far it moves.', Both: 'Both: signal modulation, then low-level noise modulation.' },
     oob: { 'Out-of-band noise': 'Noise above the band, up to what the capture reads.', Images: 'Images of tones folded about the sample rate.', 'Filter response': 'The reconstruction filter’s pass band, edge and stop band.', 'One high tone': 'A high tone seen wide: its images and harmonics.', 'Peaks and headroom': 'Intersample peaks, and the headroom left over full scale.', 'Impulse and step': 'The filter’s impulse and step.', 'Compression against frequency': 'How far a full-scale tone falls short, frequency by frequency.', All: 'Every one of these, one after the other.' },
-    lowlevel: { 'Low-level tone': 'A tone a few LSB high, its waveform.', Staircase: 'The smallest steps of the codes, one at a time.', 'Tone on an offset': 'A low tone moved along the codes by an offset.', 'Idle tones': 'Tones the DAC makes by itself from very low signals.', Truncation: 'Whether the DAC keeps every bit it is given.', All: 'Every one of these, one after the other.' },
+    lowlevel: { 'Low-level tone': 'A 1 kHz tone at −90.31 dBFS (±1 LSB at 16 bits), its waveform.', Staircase: 'The smallest steps of the codes, one at a time.', 'Tone on an offset': 'A low tone moved along the codes by an offset.', 'Idle tones': 'Tones the DAC makes by itself from very low signals.', Truncation: 'Whether the DAC keeps every bit it is given.', All: 'Every one of these, one after the other.' },
   };
   const whatPanel = (pg) => panel('Test', pg + '_what', [R.sel(pg, 'what', 'Test', choicesOf(pg, 'what').map((v) => ({ v, label: QA.choiceWord(v) })), pg + '_what', (WHAT_HINTS[pg] || {})[S[pg].what] || '')]);
 
@@ -1340,10 +1354,10 @@
       if (!d) rows.push(R.inp('xtalk', 'level', 'Generator level', 'dBV', 'gen_level', lh[0], lh[1], lv > 0, (v) => m(v, 1)));
       if (QA.isDigital(S)) {
         // a DAC plays it: of these it reads From, To and Points (app.settings.dac_own_reads); its levels are the test's
-        return [panel('Sweep', 'xtalk', [R.inp('xtalk', 'start', 'Start frequency', 'Hz', 'fr_range'), R.inp('xtalk', 'stop', 'Stop frequency', 'Hz', 'fr_range'),
+        return [panel('Sweep', 'xtalk', [...startStop('xtalk'),
           R.sel('xtalk', 'pts', 'Sweep points', [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }], 'points', QA.dacCounted(QA.dacPlan('xtalk', S, cr), QA.dacPointsHint(S.xtalk, S.dac, false)), (QA.dacPlan('xtalk', S, cr) || {}).refused ? 'bad' : ''),
           R.txt('Levels', 'Set by this test, from the maximum input level', 'var(--text-2)', 'stepped'),
-          R.txt('Driven channel', 'Each channel alone, the other carrying dither', 'var(--text-2)', 'xtalk')], isFinite(QA.estimate('xtalk')) ? ['≈ ' + QA.secs(QA.estimate('xtalk'))] : null),
+          R.txt('Driven channel', 'Each channel alone, the other at digital zero (dither alone)', 'var(--text-2)', 'xtalk')], isFinite(QA.estimate('xtalk')) ? ['≈ ' + QA.secs(QA.estimate('xtalk'))] : null),
         panel('Each step', 'stepped', [c.rangeRow('xtalk', sig), c.dwellRow('xtalk')]),
         panel('Undriven channel', 'xtalk', [R.txt('Undriven DUT input', 'Shorted or terminated at the device: nothing drives it', 'var(--text)', 'xtalk')])];
       }
@@ -1625,17 +1639,17 @@
     const dp = tvf ? QA.dacPlan('tvf', S, cr) : null, dpBad = !!(dp && dp.refused);
     const ptsHint = tvf && QA.isDigital(S) ? QA.dacCounted(dp, QA.dacPointsHint(F, S.dac, true))
       : n ? n + ' tones: ' + plan.slice(0, 4).map((x) => QA.hzShort(x)).join(', ') + (n > 4 ? ' …' : '') : ownPts ? 'Check the list.' : 'Check Start frequency and Stop frequency' + (F.pts === 'PPO' || F.pts === 'N' ? ', and the number: 400 steps at most.' : '.');
-    const planRows = tvf ? (ownPts ? [] : [R.inp('tvf', 'start', 'Start frequency', 'Hz', 'fr_range'), R.inp('tvf', 'stop', 'Stop frequency', 'Hz', 'fr_range')]).concat([
+    const planRows = tvf ? (ownPts ? [] : startStop('tvf')).concat([
       R.sel('tvf', 'pts', 'Sweep points', ptsOpts, 'points', ptsHint, (QA.isDigital(S) ? !dpBad : n) ? '' : 'bad', countIn)],
       F.pts === 'PPO' ? [R.inp('tvf', 'perOct', 'Points per octave', '', 'points', 'From 1 to 96.')] : [],
       ownPts ? [R.inp('tvf', 'list', 'Frequencies', 'Hz', 'points', QA.parseList(F.list) ? (QA.isDigital(S) ? QA.dacCounted(dp, QA.dacPointsHint(F, S.dac, true) + ' Commas or spaces between them; k for thousands.') : 'Played in this order. Commas or spaces between them; k for thousands.') : 'Something in the list isn’t a number.', QA.parseList(F.list) ? '' : 'bad', !QA.parseList(F.list))] : [
-        R.seg('tvf', 'spacing', 'Spacing', ['Log', 'Linear'], 'spacing', F.pts === 'ISO' || F.pts === 'ISO3' ? 'The ISO frequencies are log-spaced already.' : F.spacing === 'Log' ? 'Equal steps per octave.' : 'Equal steps in hertz.')]) : [];
-    const sweepRows = tvf ? srcRow.concat(ownPts ? [] : [R.inp('tvf', 'start', 'Start frequency', 'Hz', 'fr_range'), R.inp('tvf', 'stop', 'Stop frequency', 'Hz', 'fr_range')]).concat([
+        (isoDac('tvf') ? offRow(R.seg('tvf', 'spacing', 'Spacing', ['Log', 'Linear'], 'spacing', 'Not used: the ISO frequencies are log-spaced already.')) : R.seg('tvf', 'spacing', 'Spacing', ['Log', 'Linear'], 'spacing', F.pts === 'ISO' || F.pts === 'ISO3' ? 'The ISO frequencies are log-spaced already.' : F.spacing === 'Log' ? 'Equal steps per octave.' : 'Equal steps in hertz.'))]) : [];
+    const sweepRows = tvf ? srcRow.concat(ownPts ? [] : startStop('tvf')).concat([
       R.sel('tvf', 'pts', 'Sweep points', ptsOpts, 'points', ptsHint, (QA.isDigital(S) ? !dpBad : n) ? '' : 'bad', countIn),
       R.seg('tvf', 'emph', 'Generator EQ', [{ v: 'None', label: 'Flat' }, { v: 'RIAA inv', label: 'Inverse RIAA' }], 'fr_emph', F.emph === 'RIAA inv' ? 'As a cartridge sends it, for a phono stage: the level set is the level at 1 kHz.' : 'The same level at every frequency.')],
       F.pts === 'PPO' ? [R.inp('tvf', 'perOct', 'Points per octave', '', 'points', 'From 1 to 96.')] : [],
       ownPts ? [R.inp('tvf', 'list', 'Frequencies', 'Hz', 'points', QA.parseList(F.list) ? (QA.isDigital(S) ? QA.dacCounted(dp, QA.dacPointsHint(F, S.dac, true) + ' Commas or spaces between them; k for thousands.') : 'Played in this order. Commas or spaces between them; k for thousands.') : 'Something in the list isn’t a number.', QA.parseList(F.list) ? '' : 'bad', !QA.parseList(F.list))] : [
-      R.seg('tvf', 'spacing', 'Spacing', ['Log', 'Linear'], 'spacing', F.pts === 'ISO' || F.pts === 'ISO3' ? 'The ISO frequencies are log-spaced already.' : F.spacing === 'Log' ? 'Equal steps per octave.' : 'Equal steps in hertz.')], [
+      (isoDac('tvf') ? offRow(R.seg('tvf', 'spacing', 'Spacing', ['Log', 'Linear'], 'spacing', 'Not used: the ISO frequencies are log-spaced already.')) : R.seg('tvf', 'spacing', 'Spacing', ['Log', 'Linear'], 'spacing', F.pts === 'ISO' || F.pts === 'ISO3' ? 'The ISO frequencies are log-spaced already.' : F.spacing === 'Log' ? 'Equal steps per octave.' : 'Equal steps in hertz.'))], [
       ...c.driveRows('tvf')]).concat(dr && F.emph !== 'RIAA inv' ? [R.seg('tvf', 'regulate', 'Output regulation', ['Off', 'On'], 'st_regulate', F.regulate === 'On' ? 'At each step the generator is moved until the output is back within 0.1 dB of the target, up to the ceiling: for a device whose gain changes across the band.' : 'The generator stays where the probe at 1 kHz set it: the output follows the device’s response.')] : []).concat(dr ? [R.seg('tvf', 'approach', 'Generator level increments', ['Normal', 'Careful'], 'st_approach', F.approach === 'Careful' ? 'Every move up from the probe’s acquisition at 1 kHz on, 1 dB at most an acquisition, and a step near the limit far from every frequency read played under its level first: for an expander, a gate or a limiter. Many more acquisitions.' : 'Each move up sized by the acquisitions so far: for a device whose gain doesn’t change with the level.')] : []).concat(dr ? [] : [R.inp('tvf', 'level', 'Generator level', 'dBV', 'gen_level', lh[0], lh[1], top > 0, (v) => m(v, 1))])
       : [R.inp('tvl', 'freq', 'Generator frequency', 'Hz', 'st_freq', 'Every step at ' + QA.hzShort(F.freq) + '.'),
         ...c.driveRows('tvl'),
@@ -1873,7 +1887,7 @@
       // (each panel by its own title, whole; "a DSD run" where the DSD set is what leaves them unread)
       const title = (h) => { const m = /<b>([^<]*)<\/b>/.exec(h); return m ? m[1] : esc(unused[key(h)]); };     // (as the panel has it, escaped once)
       // (the DAC check page: what the check itself does not read, said of the check)
-      if (off.length) own = own.filter((h) => !(key(h) in unused)).concat([`<details class="panel-unused"${QA.foldAttrs('panel-unused:' + pg + ':off')}><summary>${pg === 'dac' ? 'Not read by the check' : 'Not used by a ' + (dsd && DSD_UNUSED[pg] ? 'DSD' : 'DAC') + ' run'}: ${off.map(title).join(', ')}</summary>${unclaimed(off.join(''), pg === 'dac' ? 'Not read by the check' : 'Not used by a ' + (dsd && DSD_UNUSED[pg] ? 'DSD' : 'DAC') + ' run')}</details>`]);
+      if (off.length) own = own.filter((h) => !(key(h) in unused)).concat([`<details class="panel-unused"${QA.foldAttrs('panel-unused:' + pg + ':off')}><summary>${pg === 'dac' ? 'Not read by the check' : 'Settings a ' + (dsd && DSD_UNUSED[pg] ? 'DSD' : 'DAC') + ' run does not take'}: ${off.map(title).join(', ')}</summary>${unclaimed(off.join(''), pg === 'dac' ? 'Not read by the check' : 'Settings a ' + (dsd && DSD_UNUSED[pg] ? 'DSD' : 'DAC') + ' run does not take')}</details>`]);
     }
     return (S.dac && QA.DAC_CAPABLE.indexOf(pg) >= 0 ? [signalPanel(pg)] : []).concat(own).concat((QA.S.server.presets || {})[pg] && S[pg] ? [presetPanel(pg)] : []).join('');
   }

@@ -1,0 +1,119 @@
+"""The Mac-to-DAC path said for a first-time reader (0.39.0): the DAC check by one name and a way to it, the balanced
+inputs' banner, the (i)s each its own, the bins at the DAC's capture rate, a run in progress said so, the route by the
+setting's words, one head per by-tone column, the noted mark no letter, "Clock timing" on every page."""
+import html
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_dac_window import DEVICE, window_js, app     # noqa: E402,F401  (app: the fixture)
+
+from app import present as PR  # noqa: E402
+from app import present_check as PC  # noqa: E402
+
+from dac import names as NM  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _js(c, ctl, tmp, body, ui=None):
+    out = window_js(tmp, body, ctl.state(), c.schema(), ui)
+    return html.unescape(out) if isinstance(out, str) else out
+
+
+# -- C1: the DAC check, one name, and the way to it --------------------------------------------------------------------
+def test_a_run_refused_for_want_of_the_dac_check_says_so_in_the_window_s_words_with_the_page(app):
+    c, ctl, tmp = app
+    c.set(dac={"source": "Test files", "player": "This computer"})
+    hk = c.hookup()
+    c.confirm_hookup("test", checks=[True] * len(hk["checks"]), key=hk["key"])
+    with pytest.raises(Exception) as e:
+        c.run("thd")
+    body = getattr(e.value, "body", None) or {}
+    assert getattr(e.value, "code", "") == "dac_not_checked", str(e.value)
+    assert "POST /api/v1/dac/check" in e.value.message                  # (the API's words keep their pointer for programs)
+    assert body.get("page") == "dac" and body.get("say") == ctl._dac_not_checked_say(ctl.settings)
+    say = body["say"]
+    assert say == "Not run: this DAC has not been checked at PCM 48 kHz 24-bit. Open DAC: device and path and press Run."
+    assert "/api/" not in say
+
+
+def test_the_refusal_is_a_message_of_the_page_with_a_button_to_the_dac_page(app):
+    c, ctl, tmp = app
+    c.set(dac={"source": "Test files", "player": "This computer"})
+    got = _js(c, ctl, tmp, "QA.S.server.view.page = 'thd'; QA.S.ui.refused = { page: 'thd', text: 'Not run: this DAC has not been checked at PCM 48 kHz 24-bit. Open DAC: device and path and press Run.', run: null };"
+              " return QA.pages.banners();")
+    assert 'class="banner bad refused" role="alert"' in got and 'data-act="nav" data-page="dac">Open DAC: device and path</button>' in got
+    # (a run made since: the message is gone)
+    gone = _js(c, ctl, tmp, "QA.S.server.view.page = 'thd'; QA.S.server.current = { thd: 'r0009' }; QA.S.ui.refused = { page: 'thd', text: 'Not run.', run: null }; return QA.pages.banners();")
+    assert "refused" not in gone
+
+
+def test_the_dac_check_running_is_said_so_and_its_progress_named_the_dac_check(app):
+    c, ctl, tmp = app
+    c.set(dac={"source": "Test files", "player": "This computer"})
+    got = _js(c, ctl, tmp, "QA.S.server.job = { state: 'running', kind: 'measure', progress: { measurement: 'dac', n: 30, k: 1 } };"
+              " return { line: QA.pages.runLine('dac'), head: QA.progressHead(QA.S.server.job), now: QA.present.dacSetNow() };")
+    assert got["line"].startswith("Running now") and "Not run yet" not in got["line"]
+    assert got["head"] == "The DAC check" and "the DAC check is running" in html.unescape(got["now"])
+
+
+# -- C3: the balanced inputs' banner ---------------------------------------------------------------------------------
+def test_the_balanced_inputs_banner_says_what_is_so_and_what_to_do(app):
+    c, ctl, tmp = app
+    words = _js(c, ctl, tmp, "return QA.charJudgedWords({ state: 'notBuilt', wiring: 'balanced', rate: 192000 });")
+    assert words.startswith("The signal path uses the balanced inputs.") and "use the unbalanced inputs" in words
+    assert "not judged against its own noise and distortion" in words
+
+
+# -- A2: each (i) its own ----------------------------------------------------------------------------------------------
+def test_the_dac_check_cards_carry_their_own_topics():
+    assert PC.TOPIC["l2V"] == "max_output_level" and PC.TOPIC["#fullScale"] == "dac_extrapolated_fs"
+    assert PC.TOPIC["clockPpm"] == "dac_clock_offset"
+    import json
+    topics = json.loads((ROOT / "app" / "ui" / "help.json").read_text(encoding="utf-8"))["topics"]
+    for t in ("max_output_level", "dac_extrapolated_fs", "dac_clock_offset", "dac_polarity", "dac_set_now", "dac_conditions"):
+        assert topics[t]["paras"], t
+    gate = " ".join(topics["dac_gate"]["paras"])
+    assert "Clock wander limit (100 ns by default)" in gate and "Clock error margin (10 dB by default)" in gate
+    assert "asks" not in topics["dac_answers"]["paras"][0] and "does not ask" in topics["dac_answers"]["paras"][1]
+
+
+# -- A4: the bins at the rate a DAC run captures at -----------------------------------------------------------------------
+def test_a_dac_page_s_fft_sizes_give_their_bins_at_the_dac_capture_rate(app):
+    c, ctl, tmp = app
+    c.set(dac={"source": "Test files", "player": "This computer", "capture": 192000})
+    page = _js(c, ctl, tmp, "return QA.panels('thd');")
+    sel = re.search(r'<select data-set="thd\.fft".*?</select>', page, re.S).group(0)
+    assert "128k · 1.5 Hz bins at 192 kHz" in sel and "128k · 0.366 Hz bins" not in sel
+    assert "bins 1.46 Hz apart at 192 kHz" in page
+
+
+# -- B: one head per by-tone column; D: the noted mark; Clock timing ------------------------------------------------------
+def test_two_parts_of_one_name_are_two_heads():
+    got = PR._distinct_columns(["a", "k1", "k2", "k3"], {"a": "0 dBFS", "k1": "known distortion", "k2": "known distortion", "k3": "known distortion"})
+    assert [x["name"] for x in got] == ["0 dBFS", "known distortion 1", "known distortion 2", "known distortion 3"]
+
+
+def test_the_noted_mark_is_no_letter_and_the_clock_view_is_clock_timing():
+    assert not re.match(r"[A-Za-z]", NM.LABELS["noted"][0]) and not re.match(r"[A-Za-z]", PR.VERDICTS["noted"])
+    src = (ROOT / "app" / "present.py").read_text(encoding="utf-8")
+    assert '"clock": "Clock timing"' in src and '"clock": "Clock"}' not in src
+
+
+def test_the_navigator_names_the_route_by_the_setting_s_words(app):
+    c, ctl, tmp = app
+    c.set(dac={"source": "Test files", "player": "This computer"})
+    nav = _js(c, ctl, tmp, "return QA.pages.nav();")
+    assert "File playback, automatic · PCM 48 kHz 24-bit" in nav and "This computer ·" not in nav
+    assert "Not for a DAC" in nav and "For a DAC: Stepped frequency sweep" in nav and "Not read of a DAC" not in nav
+
+
+def test_the_sequence_ending_takes_its_column_s_width_and_the_cards_buttons_a_row_of_their_own():
+    css = (ROOT / "app" / "ui" / "app.css").read_text(encoding="utf-8")
+    assert re.search(r"\.recipe-run \{ container-type: inline-size; width: 100%;", css)
+    js = (ROOT / "app" / "ui" / "js" / "present.js").read_text(encoding="utf-8")
+    assert "const room = false &&" in js

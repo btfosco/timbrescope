@@ -32,7 +32,7 @@ def text(html):
 
 def top(html):
     """The column's first block after the next run's path (the line and the rows of changes it has no row for), or None."""
-    html = re.sub(r'^<div class="next-run".*?</ol></div>', "", html, count=1, flags=re.S)
+    html = re.sub(r'^<div class="next-run".*?</ol>(?:<p class="nr-cond">.*?</p>)?</div>', "", html, count=1, flags=re.S)
     return re.split(r'<div class="panel[ "]|<details ', html, maxsplit=1)[0] if html.startswith('<div class="chg-box"') else None
 
 
@@ -217,7 +217,7 @@ def test_a_dac_from_test_files_counts_what_its_run_reads_and_names_where_each_is
     assert "Set on Signal path" in words and "Set on DAC: device and path" in words
     assert "This run Unbalanced → next run Balanced" in words and "This run 48 kHz → next run 96 kHz" in words
     assert "This run −1 dBFS → next run −3 dBFS" in words and "Was 3 → now 1.41" in words
-    assert "Not used by a DAC run" in col and "fold-count" not in col.split("Not used by a DAC run", 1)[1].split("</summary>")[0]
+    assert "Settings a DAC run does not take" in col and "fold-count" not in col.split("Settings a DAC run does not take", 1)[1].split("</summary>")[0]
     assert len(re.findall(r'data-act="revert-one"', head)) == 4
 
 
@@ -500,7 +500,7 @@ def test_a_change_under_a_row_s_own_fold_is_counted_there_and_one_folded_as_not_
     st["settings"]["thd"]["weight"] = "A"
     st["changes"]["thd"] = {"run": [], "applied": [item("thd", "weight", "None")]}
     head = text(top(window_js(tmp, "return QA.panels('thd');", st, c.schema(), {})))
-    assert "Its row is under “Not used by a DAC run”" in head and "No control showing now" not in head, head
+    assert "Its row is under “Settings a DAC run does not take”" in head and "No control showing now" not in head, head
 
 
 def test_undo_all_says_when_one_goes_to_its_default(app):

@@ -439,7 +439,7 @@
    "hover": "How many steps the sweep plays, and at which frequencies.",
    "title": "Sweep points",
    "paras": [
-    "How many tones a stepped sweep plays: per octave, a fixed count, or the ISO preferred frequencies: every 1/3 octave (20, 25, 31.5, 40 Hz and on, 31 tones to 20 kHz: as it comes) or every 2/3 octave (25, 40, 63, 100 Hz and on, 15 tones to 16 kHz). More steps, more detail and more time. The 2/3-octave series is every other third-octave centre anchored on 1 kHz (25, 40, 63, 100 … 1000 … 16 kHz), so 1 kHz is always among the steps; it starts at 25 Hz and ends at 16 kHz, and the results at its ends are named for those tones. A tone sits on the nearest FFT bin, so an end tone can land beside its nominal frequency (the third-octave series’ 20 Hz tone plays at about 20.5 Hz): a result named for 20 Hz or 20 kHz is then taken at that tone, and says where.",
+    "How many tones a stepped sweep plays: per octave, a fixed count, or the ISO preferred frequencies: every 1/3 octave (20, 25, 31.5, 40 Hz and on, 31 tones to 20 kHz: as it comes) or every 2/3 octave (25, 40, 63, 100 Hz and on, 15 tones to 16 kHz). More steps, more detail and more time. The 2/3-octave series is every other third-octave centre anchored on 1 kHz (25, 40, 63, 100 … 1000 … 16 kHz), so 1 kHz is always among the steps; it starts at 25 Hz and ends at 16 kHz, and the results at its ends are named for those tones. A tone sits on the nearest FFT bin, so an end tone can land beside its nominal frequency (the third-octave series’ 20 Hz tone plays at about 20.5 Hz): a result named for 20 Hz or 20 kHz is then taken at that tone, and says where. From a DAC, the two ISO choices play AES17’s own octave or third-octave points from 20 Hz instead, and Start and Stop frequency are not used.",
     "Any number per octave and Any number of steps take your own figure: 24 per octave for a fine curve, 200 steps across a narrow span to follow a resonance.",
     "Custom list… plays exactly the frequencies you type, in the order typed, Start frequency and Stop frequency aside: 20, 50, 100, 1k, 10k, 20k; from a DAC, PCM, they play sorted, doubles dropped and none above the band edge, with a low and a top tone and 997 Hz added where none is near; from DSD the list is not used. Separate them with commas or spaces; k means thousands. Use it for a specification’s test frequencies, or to put steps where a device does something.",
     "With a DAC as the source, the frequency sweep and crosstalk sweep the band AES17 names, from 20 Hz to the upper band-edge, Start frequency and Stop frequency aside: the 1/3-octave choice plays AES17’s sweep by third octaves and the 2/3-octave choice its sweep by octaves; any other choice plays your steps with 20 Hz and the band’s top added where missing (and 997 Hz, the reference, in the frequency sweep)."
@@ -3009,7 +3009,7 @@
    "hover": "How far a DAC's gain strays from a straight line over its levels.",
    "title": "A DAC's gain non-linearity",
    "paras": [
-    "The level sweep's output at each level against a line of slope one through its reference level: a perfectly linear DAC lies on it. The card gives the largest departure, per channel, and the level where it is. The analyzer's own departure is not known here, so the figure is not judged against it."
+    "The level sweep’s output at each level against a line of slope one through its reference level: a perfectly linear DAC lies on it. Its steps go on below the THD+N graph’s lowest level, down until the tone is within 5 dB of the idle channel noise (AES17-2020), so the level the card names can lie under that graph. The card gives the largest departure, per channel, and where it is; the analyzer’s own departure is not known here, so the figure is not judged against it."
    ]
   },
   "dac_sweep_phase": {
@@ -4947,7 +4947,7 @@
   "card_nmod_sig": {
    "title": "Noise modulation: Signal modulation noise",
    "paras": [
-    "A tone at 0.4999 of the upper band-edge (near 10 kHz for a 20 kHz band) at 5 dB under full scale; the output rectified and read in third-octave bands from 50 to 500 Hz, each against the tone's own level. The card is the loudest band, and where it is; each band is a row under All results."
+    "A tone at 0.4999 of the upper band-edge (near 10 kHz for a 20 kHz band) at 5 dB under full scale; its envelope taken round the tone (not by rectifying) and read in third-octave bands from 50 to 500 Hz, each against the tone's own level. The card is the loudest band, and where it is; each band is a row under All results."
    ]
   },
   "card_nmod_low": {
@@ -5468,7 +5468,7 @@
    "title": "Maximum output level",
    "hover": "The DAC's output at its maximum input level.",
    "paras": [
-    "The DAC’s analogue output at its maximum input level (AES17-2020’s L2), per channel, in volts RMS with dBV and dBu beside. It is measured, not the maker’s figure, and is the reference for the dynamic range and for analogue results in dB against full scale."
+    "The DAC’s analogue output at its maximum input level (as AES17-2020 defines it), per channel, in volts RMS with dBV and dBu beside. It is measured, not the maker’s figure, and is the reference for the dynamic range and for analogue results in dB against full scale."
    ]
   },
   "dac_extrapolated_fs": {
@@ -5487,9 +5487,9 @@
   },
   "dac_polarity": {
    "title": "Polarity",
-   "hover": "Whether the DAC keeps the sign of the codes, or inverts it.",
+   "hover": "Whether the DAC inverts the sign of the codes, or not.",
    "paras": [
-    "Whether the DAC’s output keeps the sign of the codes (non-inverting) or turns it over (inverting). The DAC check does not measure it; Level & distortion does, with a two-tone signal whose shape shows the sign.",
+    "Whether the DAC’s output has the sign of the codes (non-inverting) or the opposite sign (inverting). The DAC check does not measure it; Level & distortion does, with a two-tone signal whose shape shows the sign.",
     "It is not judged until the analyzer input’s own polarity is checked: an option of Characterise… on the Analyzer page."
    ]
   },

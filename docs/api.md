@@ -639,7 +639,7 @@ while one runs, and the quarter of an hour counts from when a try can first be m
     `RMS level, mean` and its nine other statistics, `Level (equivalent sine)` (IMD), `Peak-to-peak level` (Square &
     triangle response), `Lower ±1 dB point` and `Upper ±1 dB point` (Frequency response), `Repeatability` (a
     converter's repeat card), `Maximum output re rated output` or `… re rated 20 V` (Maximum output); the DAC check
-    page's row `Maximum input level (DSD), for later runs`; a DSD run's procedure titled `DSD: the maximum input
+    page's row `Maximum input level (DSD), used by the measurements` (since 0.39.0; it was `… for later runs`); a DSD run's procedure titled `DSD: the maximum input
     level`; the Guide's titles of those cards, and of Frequency response's flatness card (`Frequency response
     flatness`) and the Signal generator's distortion card (`THD, THD+N and SNR`);
   - the row names of `GET /results/{m}/readings`, of the CSV's readings block and of runs side by side: `RMS level,
@@ -991,6 +991,23 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   …"). One thing stored changes: a baseline saved at a rate and wiring keeps the sample-rate settling wait timed there
   (`relock`, `relockReadings`, `relockAt`, from `POST /api/v1/analyzer/relock`), which was lost when the entry was
   written anew.
+  Since 0.39.0, what a program meets: `dac.warmupMin`'s default is 0 ("not entered"; it was 5). A project file holds
+  every setting it was made with, so an existing project keeps its 5, and a new project takes the settings in force
+  when it is made (those of the project open or last closed), so it starts at 0 only from the defaults: a DAC run made with it at 0 records `warmUp.statedMin` 0 and carries
+  the departure "AES17 4.5: the DAC's warm-up before measuring is not stated" it carried for a 0 before. The settings'
+  labels say "(0: not entered)" where they said "(0: not stated)", "(0: not given)" or "(0: not known)". A run refused
+  409 `dac_not_checked` by `POST /api/v1/run` or a sequence's start also carries `say` (the window's own sentence,
+  without the API path: "Not run: this DAC has not been checked at PCM 48 kHz 24-bit. Open DAC: device and path and
+  press Run.") and `page` ("dac"); its `message` keeps its pointer for programs. The hookup's `lead` for a DAC and two
+  of its checks changed their words (the DSD clause only where DSD is set; the sound output's line shorter); the
+  hookup's key is made as before. The presentation's words changed where a person's field is empty ("not entered"
+  in `asPlayed`'s `why` and the record's cells), in the DAC check's summary line (it says first whether measurements
+  can go ahead), in a card's reason where the analyzer limits a figure ("the DAC's own is at or below this: only …
+  dB clear of the analyzer's own"), in "not judged"'s one reason ("the analyzer's saved characterisation has no
+  figure for them"), in the interval's words ("the true value lies in this range"), in the noted mark ("•") and in
+  view names ("Clock timing" on every page); a program matching on those words must follow. No member, route,
+  value or stored text was renamed; the room temperature is still `dac.temperatureC`, in °C (the window converts a
+  value typed in °F as it is entered).
   Since 0.38.0, what a program meets: "saved" where the words said "kept" (the owner, 16 December 2026: "Saved
   instead of kept. Period."). The words of `ending`, `message`, `words`, `why`, `summary`, a check's `text` and the log's
   lines that said a thing was kept now say it was saved ("Saved as r0004 in the run history.", "Baseline saved for this

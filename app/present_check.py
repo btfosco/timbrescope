@@ -405,7 +405,7 @@ def _mains_table(res: Dict[str, Any]) -> List[Dict[str, Any]]:
         texts = PP._same_place_row([PP._dac_cell_text(r, "dBV") if r else T.DASH for r in pair],
                                    [(r or {}).get("value") for r in pair])
         # (each channel's range where its line lies near the analyzer's own; its standing's words else)
-        said = [re.sub(r"^within the range given; ", "", PP._cell_standing(r)) if r and r.get("value") is not None else "" for r in pair]
+        said = [re.sub(r"^the true value lies in this range; ", "", PP._cell_standing(r)) if r and r.get("value") is not None else "" for r in pair]
         note = said[0] if said[0] and said[0] == said[1] else "; ".join(f"{c}: {w}" for c, w in zip("LR", said) if w)
         name = f"{W.hz(float(mains) * int(s))}" if _ok(mains) and str(s).isdigit() else f"line {s}"
         rows.append([name] + texts + [note[:1].upper() + note[1:] if note else ""])
@@ -944,14 +944,14 @@ def as_played(res: Dict[str, Any]) -> List[Dict[str, Any]]:
     # (what later runs of this DAC and format take from a check: this run's, beside the project's now)
     if PR.is_dsd(res):
         hi = _first(d.get("l1DbSacd"), rec.get("l1DbSacd"))
-        out.append(row("hinow", "device", "Maximum input level (DSD), for later runs", T.num(float(hi), "dB SA-CD", signed=True) if _ok(hi) else None,
+        out.append(row("hinow", "device", "Maximum input level (DSD), used by the measurements", T.num(float(hi), "dB SA-CD", signed=True) if _ok(hi) else None,
                        "not measured by this check: the level sweep reads it"))
     else:
         l1 = _first(d.get("l1Dbfs"), rec.get("l1Dbfs"))
-        out.append(row("l1now", "device", "Maximum input level, for later runs", T.num(float(l1), "dBFS") if _ok(l1) else None,
+        out.append(row("l1now", "device", "Maximum input level, used by the measurements", T.num(float(l1), "dBFS") if _ok(l1) else None,
                        rec.get("l1Why") or "not found in this check"))
     l2 = _first(d.get("l2V"), rec.get("l2V"))
-    out.append(row("l2now", "device", "Output there, for later runs",
+    out.append(row("l2now", "device", "Maximum output level, used by the measurements",
                    f"{W.volts(float(l2))} · {T.num(20 * math.log10(float(l2) / math.sqrt(0.6)), 'dBu', signed=True)}" if _ok(l2) and float(l2) > 0 else None,
                    rec.get("l2Why") or "not measured"))
     if dev.get("about") and not files:               # (the test-file route's own words are the program's, not a DAC's)

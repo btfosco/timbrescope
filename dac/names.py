@@ -1273,7 +1273,7 @@ LABELS = {
     "missing": ("○", "not checked"), "unusable": ("○", "not checked"),
     "inconclusive": ("?", "inconclusive"), "limited": ("◐", "limited by the analyzer"),
     "signal": ("◐", "limited by the test signal"),
-    "noted": ("i", "noted"), "unrecorded": ("◇", "reason not recorded"), "none": ("–", "does not apply"),
+    "noted": ("•", "noted"), "unrecorded": ("◇", "reason not recorded"), "none": ("–", "does not apply"),
 }
 # the labels from the most to the least that needs the person
 LABEL_ORDER = ("failed", "unrecorded", "missing", "unusable", "inconclusive", "limited", "signal", "noted", "confirmed", "none")

@@ -483,6 +483,9 @@ def test_a_dac_s_idle_noise_card_carries_its_margin_and_no_card_repeats_it():
     assert len(set(said)) == len(said)
     margins = {(f.get("said") or {}).get("reason") for f in cards if "clear of the analyzer's own" in str((f.get("said") or {}).get("reason"))}
     assert all(re.fullmatch(r"only \d+\.\d dB clear of the analyzer's own", m) for m in margins), margins
+    # (0.39.0, A15: a card limited by the analyzer says which way the DAC's own lies, one thing, its margin in its Detail)
+    lim = [f for f in cards if f.get("standing") == "limited by the analyzer"]
+    assert lim and all(re.fullmatch(r"(?:DAC's own [≤≥] this, only \d+\.\d dB clear|the DAC's own is at or (?:below|above) this)", str((f.get("said") or {}).get("reason"))) for f in lim), lim
 
 
 def test_a_dac_s_lines_take_the_mains_the_run_read_and_a_range_in_the_table_as_on_its_card():

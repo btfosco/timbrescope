@@ -184,7 +184,7 @@
     }
     if (frozen && !job && proj) extra.push(`<button type="button" class="tool" data-act="keep" title="Save the stopped view (its average) to the run history">Save</button>`);
     const awayH = QA.present && QA.present.elsewhere ? QA.present.elsewhere(page) : '';
-    if (!live && !job && proj && isMeas) extra.unshift(`<button type="button" class="tool${st.hookup.confirmed && !awayH ? ' confirmed' : ''}" data-act="check" ${awayH ? 'disabled ' : ''}title="${awayH ? esc(awayH) : st.hookup.confirmed ? 'The hookup is confirmed: look at it again' : 'See what will play and what should be connected, and confirm it, before anything runs'}">${st.hookup.confirmed && !awayH ? '✓ Hookup checked' : 'Check hookup'}</button>`);
+    if (!live && !job && proj && isMeas) extra.unshift(`<button type="button" class="tool${st.hookup.confirmed && !awayH ? ' confirmed' : ''}" data-act="check" ${awayH ? 'disabled ' : ''}title="${awayH ? esc(awayH) : st.hookup.confirmed ? 'The hookup is confirmed: look at it again' : 'See what will play and what should be connected, and confirm it, before anything runs'}">${st.hookup.confirmed && !awayH ? '✓ Hookup confirmed' : 'Check hookup'}</button>`);
     const brand = `<div class="brand"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" style="fill: var(--accent)"></rect><path d="M5 18h2.4l1.8-7.5 2.4 11.5 2.6-16 2.4 14 2-5.5h4.4" class="ico" style="stroke: #FFF; stroke-width: 1.8"></path></svg><div class="brand-text"><b>Timbre</b><span class="scope">scope</span><small>Audio analyzer</small></div></div>`;
     const projChip = proj ? `<button type="button" class="chip proj" data-act="nav" data-page="session" title="The open project: ${esc(proj.name)} (${esc(proj.path)})">${svg(ICON.session, 14)}<b style="font-weight: 500">${esc(proj.name)}</b></button>`
       : `<span class="chip"><span class="muted">No project open</span></span>`;
@@ -323,6 +323,8 @@
   }
   // The DAC under Hardware [design 12.7], in a line: where the codes come from, the device and the format, or that none
   // is in use
+  // the route a DAC is fed by, in the setting's own words (File playback, automatic or manual; Audio device)
+  QA.dacRouteWords = (S) => { const d = (S || QA.settings()).dac || {}; return d.source === 'Test files' ? (d.player === 'I play them' ? 'File playback, manual' : 'File playback, automatic') : 'Audio device'; };
   function dacNavLine(S) {
     const d = S.dac, dev = QA.dacDevice(S);
     if (!QA.isDigital(S)) return 'Not in use · the analyzer plays';
@@ -477,7 +479,11 @@
     if (QA.isGeneric(res)) {
       // a DAC's run [design 12.7]: what played it, not the analogue page's tone or steps, which it has none of
       const D = res.dac || {}, dev = D.device && D.device.name;
-      parts.push((D.format || 'a DAC fed codes') + (dev ? ' on ' + dev : '') + (D.route && D.route !== dev ? ' (' + D.route + ')' : ''));
+      // (the route by the setting's own words, D 0.39.0: File playback, automatic or manual; Audio device and its device)
+      const pl = ((D.record || {}).playback || {}).player;
+      const route = D.route === 'Test files' ? 'File playback' + (pl === 'I play them' ? ', manual' : pl === 'This computer' ? ', automatic' : '')
+        : D.route === 'Audio device' ? 'Audio device' + (dev ? ', ' + dev : '') : dev ? 'on ' + dev : D.route ? QA.termChoice('dac', 'source', D.route) : '';
+      parts.push((D.format || 'a DAC run') + (route ? ', ' + route : ''));
       if (run.live) parts.push('saved from live');
       if (run.sequence) parts.push('one of a batch, ' + run.sequence);
       return parts.join(' · ');
@@ -600,7 +606,8 @@
     return 'round ' + (se.index + 1) + ' of ' + se.of + (lv ? ' at ' + lv : '');
   };
   QA.progressHead = (job) => {
-    const p = job.progress || {}, t = QA.titles[p.measurement] || 'Starting', pr = p.recipe;
+    // (the DAC page's measurement by its one name, the DAC check: C1)
+    const p = job.progress || {}, t = p.measurement === 'dac' ? 'The DAC check' : QA.titles[p.measurement] || 'Starting', pr = p.recipe;
     if (job.kind === 'sequence') return 'Batch ' + (p.index + 1) + ' of ' + p.of + ': ' + t;     // (a script's job of several measurements: a batch, never a test sequence)
     if (job.kind === 'characterise') return 'Characterising the analyzer';
     if (job.kind === 'check384') return 'The 384 kHz check';
@@ -647,7 +654,7 @@
     const list = steps.length ? caution + `<ol class="wait-steps">${steps.map((x) => `<li>${strong(x)}</li>`).join('')}</ol>` + notes
       + (after.length ? `<div class="wait-after">Once you press ${esc(p.continueLabel || 'Continue')}:</div><ol class="wait-steps" start="${steps.length + 1}">${after.map((x) => `<li>${strong(x)}</li>`).join('')}</ol>` : '')
       + (p.reads ? `<div class="wait-reads"><b>Then it reads:</b> ${esc(p.reads)}${esc(howLong)}</div>` : '') : '';
-    const words = list ? '' : ' ' + esc(p.text);
+    const words = list ? '' : ' ' + QA.keepUnits(esc(p.text));     // (a figure kept with its unit where the line wraps)
     // the bench as it is to be, drawn (the same drawing as the hookup's), what changes heavier
     const drawn = p.drawing ? QA.hookupDraw(p.drawing) : '';
     const hasCont = needs !== 'choice';
@@ -676,7 +683,8 @@
     if (!w || w.state === 'current' || w.state === 'skipped') return '';
     const at = (w.rate / 1000) + ' kHz';
     if (w.state === 'notSupported') return `DAC capture rate is ${at} (DAC: device and path): the analyzer cannot be characterised at that rate, so DAC results are not judged against its own noise and distortion.`;
-    if (w.state === 'notBuilt') return `DAC measurements with ${w.wiring} inputs are marked “not judged”: this version cannot characterise the analyzer for them.`;
+    // (C3: what is so, and what to do; the button goes where the cure is, Signal path)
+    if (w.state === 'notBuilt') return `The signal path uses the ${w.wiring} inputs. This version characterises the analyzer for DAC measurements with unbalanced inputs only, so results are shown but not judged against its own noise and distortion. To have them judged, use the unbalanced inputs.`;
     if (w.state === 'outOfDate') return `The analyzer’s characterisation at ${at}, the rate DAC measurements capture at, is out of date: their results are marked “not judged” until it is made again.`;
     return `The analyzer is not characterised at ${at}, the rate DAC measurements capture at: their results are marked “not judged”.`;
   };
@@ -687,7 +695,8 @@
     const words = QA.charJudgedWords(C.dacJudged);
     if (!words) return '';
     // (nothing to make at 384 kHz: no button that leads to nothing)
-    const go = (C.dacJudged || {}).state === 'notSupported' ? '' : '<button type="button" data-act="nav" data-page="analyzer">Analyzer characterisation</button>';
+    const go = (C.dacJudged || {}).state === 'notSupported' ? '' : (C.dacJudged || {}).state === 'notBuilt' ? '<button type="button" data-act="nav" data-page="signal" title="Signal path: the analyzer’s inputs, balanced or unbalanced">Open Signal path</button>'
+      : '<button type="button" data-act="nav" data-page="analyzer" title="The Analyzer page’s characterisation card">Characterise the analyzer…</button>';
     return `<div class="banner warn char-wanted"><span class="grow">${esc(words)}</span>${go}</div>`;
   };
   QA.staleChecks = (r, live) => {
@@ -712,6 +721,10 @@
     // (nor on a page only the analyzer's generator plays, on a converter project: its characterisation judges nothing there)
     const chWant = (QA.present && QA.present.of(page) && QA.present.dac(page)) || (QA.present && QA.present.converter && QA.present.converter(page)) ? '' : QA.charWanted();
     if (chWant) out.push(chWant);
+    // a run of this page refused for want of the DAC check: the page's own message, the way there beside it
+    const rf = QA.S.ui.refused;
+    // (said while the page shows what it showed when refused: a run made since, from here or elsewhere, ends it)
+    if (rf && rf.page === page && (((st.current || {})[page] || null) === rf.run)) out.push(`<div class="banner bad refused" role="alert"><span class="grow">${esc(rf.text)}</span>${page === 'dac' ? '' : '<button type="button" data-act="nav" data-page="dac">Open DAC: device and path</button>'}<button type="button" data-act="refused-close" title="Close this message">Close</button></div>`);
     if (job && job.state === 'running') {
       const p = job.progress, frac = QA.progressFrac(p);
       out.push(`<div class="progress"><span class="dot live pulse"></span><b style="font-weight: 600">${esc(QA.progressHead(job))}</b><span class="muted num">${esc(QA.progressWords(p))}${p.n > 1 ? ' · ' + p.k + ' of ' + p.n : ''}</span><span class="track"><span class="fill" style="display: block; width: ${(100 * frac).toFixed(1)}%"></span></span><button type="button" class="small-btn" data-act="stop">Cancel</button>${QA.infoBtn('job', 'About running')}</div>`);
@@ -1161,6 +1174,8 @@
       const pf = line ? (line.level === 'bad' || line.level === 'warn' ? [{ level: line.level, text: line.text }] : [])
         : pr && pr.present && pr.present.flags && pr.present.source === 'dac' && ['noise', 'imd', 'trend', 'nmod', 'oob', 'lowlevel', 'jtest'].indexOf(page) >= 0 ? pr.present.flags.map((x) => ({ level: x.level, text: x.text })) : null;
       // (a check on show that kept no results: no mark of a result it does not show)
+      // (E, 0.39.0) the caveats badge's hover: a count and where to look, never the caveats themselves in a hover
+      const cavSaid = (r) => { const n = fl(r).length; return n + (n === 1 ? ' caveat' : ' caveats') + ': show this run, then Show checks lists ' + (n === 1 ? 'it' : 'them') + '.'; };
       const fl = (x) => (x === r && pr && pr.noResults && page === 'dac' ? [] : x === r && pf ? pf : x.flags || []);
       const verdict = pr ? (pv && pv.limitsOn !== false && S.limits.on && typeof pv.pass === 'boolean' ? pv.pass : null)
         : (typeof r.verdict === 'boolean' && (r.limitsOn === undefined ? S.limits.on : r.limitsOn) ? r.verdict : null);
@@ -1180,8 +1195,8 @@
       const dutLine = [r.dut === 'device' ? (r.device || 'device') : r.dut === 'jig' ? (r.device || 'part') + ' · jig' : QA.runDac(r, pr) === true ? 'the DAC' : QA.runDac(r, pr) === false ? 'loopback' : '',
         r.meas === 'imp' ? String(r.wiring || '').replace(/, (stereo|left only|right only)$/, '') : (r.wiring || '')].filter(Boolean).join(' · ');
       const of = r.id + (r.name ? ' ' + r.name : '');
-      return `<div class="fcard${on && r.meas === page ? ' on' : ''}" role="listitem"${ovOn ? ` style="border-color: var(--ov${(k % 4) + 1})"` : ''}><button type="button" class="fopen" data-act="film-open" data-id="${esc(r.id)}"${on && r.meas === page ? ' aria-current="true"' : ''} title="${esc((on ? 'Shown' : 'Show this run') + (page === 'dac' && summary ? '\n' + sumTitle : ''))}"><b>${esc(QA.titles[r.meas])}</b>${r.name ? `<small class="fname" title="${esc(r.name)}">${esc(r.name)}</small>` : ''}<small class="num" title="${esc(idLine)}">${esc(idLine)}</small>${r.importedFrom ? `<small class="num" title="${esc('Imported: ' + r.importedFrom.id + ' of ' + r.importedFrom.project)}">from ${esc(r.importedFrom.project)}</small>` : ''}<small class="num" title="${esc(dutLine)}">${esc(dutLine)}</small>${lines && lines.length ? lines.map((l) => `<small class="num fline" style="color: var(--text-2)" title="${esc('As the page shows it now: ' + l.title)}">${QA.keepUnits(esc(l.text))}</small>`).join('') : `<small class="num" style="color: var(--text-2)" title="${esc(sumTitle)}">${esc(summary)}</small>`}</button>${note}`
-        + `<div class="fbtns">${verdict === true ? `<span class="fv pass" title="${esc(vTitle)}">PASS${part ? ' on ' + part.on : ''}</span>` : verdict === false ? `<span class="fv fail" title="${esc(vTitle)}">FAIL</span>` : ''}${(fl(r)).length ? `<span class="fv suspect${fl(r).some((f) => f.level === 'bad') ? ' bad' : ''}"${page === 'dac' || ['fr', 'zout', 'imp', 'cmrr'].indexOf(page) >= 0 ? ` tabindex="0" aria-describedby="${QA.tipId(QA.flagWords(fl(r), pr ? QA.present.runL1(pr) : null, pr).join(' '))}"` : ''} title="${esc(QA.flagWords(fl(r), pr ? QA.present.runL1(pr) : null, pr).join('\n'))}">${fl(r).some((f) => f.level === 'bad') ? '✗ check failed' : '! with caveats'}</span>` : ''}<span class="grow"></span>`
+      return `<div class="fcard${on && r.meas === page ? ' on' : ''}" role="listitem"${ovOn ? ` style="border-color: var(--ov${(k % 4) + 1})"` : ''}><button type="button" class="fopen" data-act="film-open" data-id="${esc(r.id)}"${on && r.meas === page ? ' aria-current="true"' : ''} title="${esc((on ? 'Shown' : 'Show this run') + (page === 'dac' && summary ? '\n' + sumTitle : ''))}"><b>${esc(QA.titles[r.meas])}</b>${r.name ? `<small class="fname" title="${esc(r.name)}">${esc(r.name)}</small>` : ''}<small class="num" title="${esc(idLine)}">${esc(idLine)}</small>${r.importedFrom ? `<small class="num" title="${esc('Imported: ' + r.importedFrom.id + ' of ' + r.importedFrom.project)}">from ${esc(r.importedFrom.project)}</small>` : ''}<small class="num" title="${esc(dutLine)}">${esc(dutLine)}</small>${lines && lines.length ? lines.map((l) => `<small class="num fline" style="color: var(--text-2)" title="${esc('As the page shows it now: ' + l.title)}">${QA.keepUnits(esc(l.text))}</small>`).join('') : `<small class="num fsum" style="color: var(--text-2)" title="${esc(sumTitle)}">${QA.keepUnits(esc(summary))}</small>`}</button>${note}`
+        + `<div class="fbtns">${verdict === true ? `<span class="fv pass" title="${esc(vTitle)}">PASS${part ? ' on ' + part.on : ''}</span>` : verdict === false ? `<span class="fv fail" title="${esc(vTitle)}">FAIL</span>` : ''}${(fl(r)).length ? `<span class="fv suspect${fl(r).some((f) => f.level === 'bad') ? ' bad' : ''}"${page === 'dac' || ['fr', 'zout', 'imp', 'cmrr'].indexOf(page) >= 0 ? ` tabindex="0" aria-describedby="${QA.tipId(cavSaid(r))}"` : ''} title="${esc(cavSaid(r))}">${fl(r).some((f) => f.level === 'bad') ? '✗ check failed' : '! with caveats'}</span>` : ''}<span class="grow"></span>`
         + (r.meas === page ? (on ? '<span class="fbtn on" title="This run is on the graph">Shown</span>' : `<button type="button" class="fbtn${ovOn ? ' on' : ''}" data-act="film-overlay" data-id="${esc(r.id)}" aria-label="${esc('Overlay, ' + of)}" aria-pressed="${!!ovOn}" ${canOverlay(r) ? '' : 'disabled'} title="${canOverlay(r) ? (ovOn ? 'Take it off the graph' : 'Draw it on the graph to compare') : 'Overlays show on the spectrum, the response and the sweeps'}">${ovOn ? 'Overlaid' : 'Overlay'}</button>`) : '')
         + `<button type="button" class="fbtn" data-act="note-edit" data-id="${esc(r.id)}" title="${r.note || r.name ? 'Change its name or its note' : 'Name this run, or write a note on it'}" aria-label="${esc((r.note || r.name ? 'Change its name or its note' : 'Name this run, or write a note on it') + ': ' + of)}">✎</button>`
         + `<button type="button" class="fbtn" data-act="film-delete" data-id="${esc(r.id)}" title="Move it to the trash (it can come back)" aria-label="${esc('Move it to the trash: ' + of)}">✕</button></div></div>`;
@@ -1251,7 +1266,10 @@
     const tm = a.connected && a.telemetry;
     const low = tm && tm.usbVolts < 4.6;
     const usb = tm ? `<span class="num" id="footUsb" style="${low ? 'color: var(--warn)' : ''}" title="The analyzer’s USB supply, current and temperature, as it reports them${a.demo ? ' (simulated)' : ''}${low ? '. The supply is low: try another port or a powered hub' : ''}">USB ${tm.usbVolts.toFixed(2)} V · ${Math.round(tm.usbMilliamps)} mA · ${tm.temperatureC.toFixed(1)} °C</span>` : '';
-    return `<span class="st"><span class="dot ${a.connected ? (a.demo ? 'warn' : 'ok') : 'bad'}"></span>${a.connected ? (a.demo ? 'Demo' : 'QA403') + ' · ' + a.rate / 1000 + ' kHz · in ' + r(a.inputRange) + ' dBV · out ' + r(a.outputRange) + ' dBV' + (a.armed ? ' · armed' : '') : 'Not connected'}</span>` + usb
+    // (a DAC source: the rate its runs capture at said beside the analyzer's own, A4)
+    const S0 = QA.settings() || {};
+    const dacAt = S0.dac && QA.isDigital(S0) && +S0.dac.capture && +S0.dac.capture !== +a.rate ? ' (DAC runs ' + (+S0.dac.capture / 1000) + ' kHz)' : '';
+    return `<span class="st"><span class="dot ${a.connected ? (a.demo ? 'warn' : 'ok') : 'bad'}"></span>${a.connected ? (a.demo ? 'Demo' : 'QA403') + ' · ' + a.rate / 1000 + ' kHz' + dacAt + ' · in ' + r(a.inputRange) + ' dBV · out ' + r(a.outputRange) + ' dBV' + (a.armed ? ' · armed' : '') : 'Not connected'}</span>` + usb
       + (st.project ? `<span>Project: ${esc(st.project.name)} · ${st.project.runs} run${st.project.runs === 1 ? '' : 's'}</span>` : '<span>No project open</span>') + `<span class="grow"></span><span class="muted">API ${esc(location.origin)} · ${QA.tname} ${esc(st.app.version)}${st.app.build ? ' · ' + esc(st.app.build) : ''}</span>`;
   }
 
@@ -1631,7 +1649,8 @@
     const dacHk = !!hk.dac;
     const tone = sh.action === 'check' || dacRun ? QA.needsTone(sh.meas) : true;
     const what = sh.action === 'recipe' ? QA.recipePlays(QA.recipeOf(QA.S.ui.pendingRecipe))
-      : dacRun ? 'The analyzer’s outputs play nothing: a DAC plays this measurement’s signals, fed codes (' + QA.termChoice('dac', 'source', QA.settings().dac.source) + ').'
+      // (E, 0.39.0: said once; the route by the setting's words)
+      : dacRun ? 'The DAC plays this measurement’s signals, by ' + QA.dacRouteWords(QA.settings()) + '.'
         : dacHk && tone ? QA.titles[sh.meas] + ' plays from the analyzer’s outputs, which the DAC hookup leaves unconnected: it runs only with Generator chosen under Signal source, and that hookup confirmed.'
           : 'The analyzer will play ' + QA.playText(sh.meas) + '.';
     const all = sh.checks.every(Boolean) && (!sh.before || sh.beforeOk);

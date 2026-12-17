@@ -3861,7 +3861,7 @@ def test_the_dac_page_shows_the_input_word_length_emphasis_and_temperature(app):
                                            "Off (supplementary)", "On (supplementary)"]
     c.set(dac={"inputBits": 0, "temperatureC": 0})
     h = html.unescape(run(tmp, c, ctl, "return QA.panels('dac');"))
-    assert "Not stated: the word length the path check finds stands in" in h and "0: not stated. AES17 measures at 23 ± 5 °C" in h
+    assert "Not entered: the word length the DAC check finds is used" in h and "0: not entered. AES17 measures at 23 ± 5 °C" in h
     c.set(dac={"format": "DSD"})                                    # a DSD stream has no word length
     assert 'data-set="dac.inputBits"' not in run(tmp, c, ctl, "return QA.panels('dac');")
 
@@ -3934,7 +3934,7 @@ def test_the_temperature_hint_leaves_room_for_the_maker_s_conditions(app):
     c, ctl, tmp = app
     c.set(dac={"source": "Audio device", "temperatureC": 12.0})
     h = html.unescape(run(tmp, c, ctl, "return QA.panels('dac');"))
-    assert "12 °C is outside AES17’s 23 ± 5 °C: a departure, unless the maker specifies other conditions (say so under Filter, mode and firmware)." in h
+    assert "12 °C is outside AES17’s 23 ± 5 °C: a departure, unless the maker specifies other conditions (say so under DUT filter, mode and firmware)." in h
 
 
 def test_the_word_recommended_stays_when_the_schema_has_not_come_once_the_windows_route_has_answered(app):
@@ -4758,7 +4758,7 @@ def test_a_converter_run_s_plan_before_run_is_the_planner_s_own_count_and_refusa
     js = window_js(tmp_path, "var c = QA.dacCounted; return [c({points: 9}, 'From a DAC: x.'), c({refused: 'No.'}, 'From a DAC: x.'), c(null, 'From a DAC: x.'),"
                    " QA.dacLogged({samples: 61, spacingS: 10}), QA.dacLogged({refused: 'Shorten it.'}), QA.dacLogged(null)];", {}, {}, {})
     assert js[0] == "9 tones. From a DAC: x." and js[1] == "No." and js[2] == "From a DAC: x."
-    assert js[3] == " · from a DAC: 61 logged samples, 10.0 s apart." and js[4] == " · Shorten it."
+    assert js[3] == " · from a DAC: 61 logged samples, each a part of its own: about 10.0 s apart, about 10.2 min in all." and js[4] == " · Shorten it."
     # (review F8) DSD Data logging says the plan's own refusal, and that marks it red
     st = {"project": {"path": "/p"}, "settings": json.loads(json.dumps(d)), "view": {"page": "trend"}, "analyzer": {"rate": 48000, "connected": True},
           "dac": {"plan": {"trend": DS.plan_summary("trend", d)}}, "changes": {}, "current": {}, "presets": {}, "stamps": {}}

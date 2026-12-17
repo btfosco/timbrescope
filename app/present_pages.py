@@ -1396,7 +1396,11 @@ def dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             mg = (r.get("standing") or {}).get("marginDb") if isinstance(r.get("standing"), dict) else None
             if isinstance(c, dict) and c.get("standing") == "limited by the analyzer" and _ok(mg) and \
                     re.match(r"^only [\d.]+ dB clear of the analyzer's own", str(c.get("why") or "")):
-                c["why"] = f"only {_m(math.floor(float(mg) * 10 + 1e-9) / 10, 1)} dB clear of the analyzer's own"
+                # (C6, 0.39.0: which way the DAC's own lies, in a few words: a figure the analyzer adds to is at or
+                # above the DAC's own where less is better, at or below it where more is better)
+                more = c.get("bound") in (">", "≥") or bool(_MORE_IS_BETTER.search(str(f.get("name") or "")))
+                # (one thing said, A15: a card's reason is eight words at most; the margin is in its Detail)
+                c["why"] = f"DAC's own {'≥' if more else '≤'} this, only {_m(math.floor(float(mg) * 10 + 1e-9) / 10, 1)} dB clear"
                 c["marginDb"] = float(mg)
         if f.get("per"):
             g = PR._figure(f["id"], f["name"], f["per"], f["card"], f["order"])
@@ -2182,7 +2186,10 @@ def _against(r: Dict[str, Any]) -> str:
 
 # the figures a DAC-only page never judges against the analyzer's own: its characterisation holds no figure for them
 NEVER_JUDGED = ("sigModNoise", "oobNoise", "oobNoiseReL2")
-NEVER_JUDGED_WHY = "nothing of the analyzer's own to judge by"
+# the results whose larger figure is the better (dynamic range, signal-to-noise, ENOB): the DAC's own lies above one the
+# analyzer limits (C6)
+_MORE_IS_BETTER = PR.MORE_IS_BETTER
+NEVER_JUDGED_WHY = PR.NOT_JUDGED_WHY_ONE                # (0.39.0: "not judged" said one way)
 
 
 def _card_where(fid: str, r: Dict[str, Any], rs: Dict[str, Dict[str, Any]], res: Dict[str, Any], c: str) -> str:
@@ -2714,8 +2721,8 @@ CARD_TOPICS = {
                        "the group delay varies across it."),
     "card_dac_gain": ("Gain stability", "How far the DAC's gain moved over the run, the tone read again and again. Each "
                       "sample is a row under All results."),
-    "card_nmod_sig": ("Signal modulation noise", "A tone at 0.4999 of the upper band-edge (near 10 kHz for a 20 kHz band) at 5 dB under full scale; the output "
-                      "rectified and read in third-octave bands from 50 to 500 Hz, each against the tone's own level. The "
+    "card_nmod_sig": ("Signal modulation noise", "A tone at 0.4999 of the upper band-edge (near 10 kHz for a 20 kHz band) at 5 dB under full scale; its "
+                      "envelope taken round the tone (not by rectifying) and read in third-octave bands from 50 to 500 Hz, each against the tone's own level. The "
                       "card is the loudest band, and where it is; each band is a row under All results."),
     "card_nmod_low": ("Low-level noise modulation", "A 41 Hz tone stepped down 10 dB at a time from 40 dB under the maximum "
                       "input level until it is under the idle noise; the noise read in 100 Hz bands from 200 Hz up, and in "

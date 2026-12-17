@@ -136,7 +136,7 @@ def test_the_dac_spectrum_is_one_tone_drawn_by_the_one_painter_and_the_fitted_to
           " return { a: [a.kind, a.yUnit, a.title, a.series.length, a.hint, a.markers.length], b: b.series.length, c: c.hint, head: ha, key: QA.zoomDataKey('thd') };")
     ans = _drawn(tmp_path, got, js)
     kind, unit, title, n, hint, marks = ans["a"]
-    assert (kind, unit, title) == ("spectrum", "dBFS", "Spectrum") and "−1 dBFS" in hint and "raw capture" in hint
+    assert (kind, unit, title) == ("spectrum", "dBFS", "Spectrum") and "−1 dBFS" in hint and "for display only" in hint
     assert ans["b"] > n                                                        # the fitted tones, as stems, when asked
     assert ans["c"].startswith("−60 dBFS")                                    # another tone: its own picture
     assert 'data-act="present-stim"' in ans["head"] and "Fitted tones" in ans["head"]
@@ -582,7 +582,7 @@ def test_a_dac_run_folds_the_panels_it_does_not_read_under_one_line(tmp_path):
     distortion plays from the DAC page's settings): kept, folded under one line that says so. Its Analysis and Display
     stay open: its spectrum for display takes their FFT size, window and markers."""
     dac = _drawn(tmp_path, _got(load("dac_thd")), " return QA.panels('thd');")
-    m = re.search(r'<details class="panel-unused"[^>]*><summary>Not used by a DAC run: ([^<]*)</summary>', dac)
+    m = re.search(r'<details class="panel-unused"[^>]*><summary>Settings a DAC run does not take: ([^<]*)</summary>', dac)
     assert m and m.group(1) == "Generator, Analyzer input, Bandwidth &amp; weighting, LTspice", m and m.group(1)
     head = re.split(r'<details class="panel-unused"[^>]*>', dac)[0]
     assert ">Analysis</b>" in head and ">Display</b>" in head
@@ -696,7 +696,7 @@ def test_a_saved_result_s_notice_speaks_of_the_rate_it_was_captured_at(tmp_path)
     """(0.37.0) The next run's notice reads the state at the rate the result on the page was captured at (its record's
     own capture, results.dac.record.capture.nominalHz), from that rate's own record; a result captured at 384 kHz is
     offered nothing to characterise (nothing is ever made there) and its own notice says why, without a
-    "Characterise it…" that leads nowhere."""
+    "Characterise the analyzer…" that leads nowhere."""
     got = _at_capture(_got(load("dac_thd")), 96000)
     chars = "{ unbalanced: { dac: [{ kind: 'dac', wiring: 'unbalanced', rate: 96000, state: 'none' }] } }"
     js = (" QA.S.char = { connected: true, wirings: [], chars: %s,"
@@ -712,7 +712,7 @@ def test_a_saved_result_s_notice_speaks_of_the_rate_it_was_captured_at(tmp_path)
     page = _drawn(tmp_path, got, js)
     own = [x for x in got["present"]["notices"] if x.get("action") == "characterise"]
     assert own                                           # (the run's own notice offers it at 192 kHz)
-    assert "Characterise it…" not in page and "never characterised at" in page, page[:400]
+    assert "Characterise the analyzer…" not in page and "never characterised at" in page, page[:400]
     js = (" QA.S.char = { connected: true, wirings: [], chars: {},"
           " dacJudged: { kind: 'dac', wiring: 'unbalanced', rate: 192000, state: 'current' } };"
           " return QA.present.notices('thd').map(function (x) { return [x.text, x.action]; });")

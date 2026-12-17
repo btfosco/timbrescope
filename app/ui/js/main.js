@@ -1193,6 +1193,7 @@
     go(action, page);
   }
   async function go(action, page) {
+    QA.S.ui.refused = null;                       // (a refusal said on the page goes once Run is pressed again)
     try {
       // started here, a recipe leaves the window on the page it shows (show: false); started from outside, the window goes with it
       // the window goes to each step as it runs, or stays here, as the preference says (Scripts and the API, Analyzer page)
@@ -1202,6 +1203,8 @@
       else if (action === 'repeat') await QA.post('/api/v1/repeat', { measurement: page });
       else await QA.post('/api/v1/run', { measurement: page });
     } catch (e) {
+      // a run refused for want of the DAC check: said as a message of the page, with the way to the DAC page (C1)
+      if (e.code === 'dac_not_checked') { QA.S.ui.refused = { page, text: (e.detail && e.detail.say) || e.message, run: ((QA.S.server || {}).current || {})[page] || null }; QA.render(); return; }
       if (e.code !== 'hookup_not_confirmed' && e.code !== 'dac_hookup_not_confirmed') { QA.fail(e); return; }
       // the hookup as it now is: one that lapsed since it was read is asked again, the DAC's as the analyzer's [design 12.3]
       const hk = await call(() => QA.get('/api/v1/hookup'));
@@ -1284,6 +1287,7 @@
   QA.on('hookup-check', (t) => { const sh = QA.S.ui.sheet; if (sh) { sh.checks[+t.dataset.i] = t.checked; QA.render(); } });
   QA.on('hookup-why', () => { const sh = QA.S.ui.sheet; if (sh) { sh.why = !sh.why; QA.render(); } });
   QA.on('hookup-cancel', () => { QA.S.ui.sheet = null; QA.render(); });
+  QA.on('refused-close', () => { QA.S.ui.refused = null; QA.render(); });
   // the sheet's Test conditions: Change turns that one line into its box, in place (nothing else on the sheet moves,
   // no tick is cleared)
   QA.on('cond-change', (t) => { const sh = QA.S.ui.sheet; if (sh) { sh.condOpen = Object.assign({}, sh.condOpen, { [t.dataset.k]: true }); QA.render(); } });

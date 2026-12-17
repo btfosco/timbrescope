@@ -15,7 +15,7 @@ PATTERNS = [
     re.compile(r"<h2[^>]*>\s*<b[^>]*>([^<$`{}]+)</b>"),
     re.compile(r"<h3[^>]*>([^<$`{}]+)</h3>"),
     re.compile(r"class=\"(?:char-what|detail-sub)\">([^<$`{}]+)<"),
-    re.compile(r"class=\"rec-shared\"><b>([^<$`{}]+)</b>"),
+    re.compile(r"class=\"rec-shared\"[^>]*><summary><b>([^<$`{}]+)</b>"),
     re.compile(r"aria-label=\"([^\"$`{}]+)\""),
     re.compile(r"data-name=\"([^\"$`{}]+)\""),
     re.compile(r"QA\.infoBtn\('\w+', '((?:[^'\\]|\\.)+)'\)"),

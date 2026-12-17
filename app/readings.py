@@ -1760,7 +1760,7 @@ def _csv_checks(view: dict) -> List[List[str]]:
         if e.get("kind") != "evidence" or not (e.get("rows") or e.get("before") or e.get("after")):
             continue
         title = str(e.get("title") or "")
-        title = title.split(" ", 1)[1] if title[:1] in "✓✗?○◐i–·!" and " " in title else title
+        title = title.split(" ", 1)[1] if title[:1] in "✓✗?○◐i•–·!" and " " in title else title     # (• the noted mark since 0.39.0)
         head = list(e.get("head") or [])
         out += [[], ["evidence", title]] + ([head] if e.get("rows") else [])     # (the head, where it has rows, under the title)
         for r in e["rows"]:

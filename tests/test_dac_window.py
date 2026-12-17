@@ -269,8 +269,8 @@ def test_with_no_check_on_show_the_page_says_the_dac_as_set_now_and_why_nothing_
     ans = window_js(tmp, BODY_DAC, ctl.state(), c.schema())
     ex = html.unescape(ans["extra"])
     assert ans["errors"] == [] and ans["unreadable"] == []
-    assert "The DAC, as set now" in ex and "no DAC check on show: Run on this page makes the DAC check" in ex
-    assert "Maximum input level, for later runs" in ex and "— (not checked as set up now)" in ex
+    assert "The DAC, as set now" in ex and "no DAC check yet: Run on this page makes the DAC check" in ex
+    assert "Maximum input level, used by the measurements" in ex and "— (not checked as set up now)" in ex
     assert "Not checked" in ex                                         # the state's words: run the DAC check
 
 
@@ -437,7 +437,7 @@ def test_signal_from_is_on_every_page_a_dac_can_play_and_on_no_other(app):
     # the format alone: each page plays its own levels, so none is given here
     assert "PCM 48 kHz 24-bit<" in ans["thd"] and "24-bit at " not in ans["thd"] and 'data-act="nav" data-page="dac"' in ans["thd"]
     assert 'data-set="dac.device"' in ans["thd"] and "Sharp-filter DAC" in ans["thd"] and "DSD-capable DAC" in ans["thd"]
-    assert "its tones" in ans["tvf"] and "how long it runs" in ans["trend"]
+    assert "A DAC run takes Sweep points" in ans["tvf"] and "Measurement duration and Logging interval" in ans["trend"]
     # a DAC-only page with the analyzer's outputs asks for a digital source
     c.set(dac={"source": "Analyzer outputs"})
     ans = window_js(tmp, body, ctl.state(), c.schema())
@@ -499,7 +499,7 @@ def test_who_plays_the_files_is_a_row_with_test_files_alone(app):
     files = html.unescape(ans["files"])
     assert 'data-set="dac.player" data-v="This computer"' in ans["files"]
     assert 'data-set="dac.player" data-v="I play them"' in ans["files"]
-    assert "plays them itself, through this computer’s sound output" in files
+    assert "plays it itself, through this computer’s sound output" in files
     assert "you play them on the DAC when asked" in html.unescape(ans["person"])
     assert 'data-set="dac.player"' not in ans["device"]
 
@@ -576,7 +576,7 @@ def test_the_hookup_for_a_digital_source_shows_the_dac_and_the_analyzer_s_output
     assert "OUT L+" not in words and "nothing in a DAC measurement" in hook
     sheet = html.unescape(ans["sheet"])
     assert "leave unconnected" in sheet and "Sharp-filter DAC" in sheet
-    assert "a DAC plays this measurement’s signals" in sheet
+    assert "The DAC plays this measurement’s signals, by Audio device." in sheet
     # test files: the DAC is still what is drawn, fed by this computer (dac.player's default), or from files the person
     # plays
     c.set(dac={"source": "Test files"})
@@ -602,7 +602,7 @@ def test_a_digital_run_on_show_is_named_by_its_format_on_every_page_a_dac_can_pl
     assert "Audio device, Sharp-filter DACPCM 48 kHz 24-bit" in chain and "acquisitions of 1.4 s or longer at 192 kHz" in chain and "OUT L" not in chain
     assert "the DAC’s unbalanced outputs" in chain and "its unbalanced" not in chain
     for p, a in ans.items():
-        assert "PCM 48 kHz 24-bit on Sharp-filter DAC (Audio device)" in a["line"], (p, a["line"])
+        assert "PCM 48 kHz 24-bit, Audio device, Sharp-filter DAC" in a["line"], (p, a["line"])
         assert "listen only" not in a["line"]
 
 
@@ -788,7 +788,7 @@ def test_a_dsd_highest_usable_level_comes_from_the_level_sweep_for_this_device_a
     assert st["l1DbSacd"] == 2.4 and st["l1DbSacdRunId"] == sweep
     # (the page, the check on show: what a later run takes now beside the run's own, the sweep's highest level)
     page = html.unescape(_page(c, ctl, tmp, chk, rid="r0001")[0]["html"])
-    assert "Maximum input level (DSD), for later runs" in page and f"+2.4 dB SA-CD, from run {sweep}" in page
+    assert "Maximum input level (DSD), used by the measurements" in page and f"+2.4 dB SA-CD, from run {sweep}" in page
     # a check that carries its own figure is taken first
     chk["dac"]["record"]["l1DbSacd"] = 3.1
     rid = keep("dac", dev, fmt, None, chk)

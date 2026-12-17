@@ -41,7 +41,12 @@ analog/imp.json.gz and analog/imp_mass.json.gz, write their CSV without the "Dri
 hashes move, no flag and no number of any block that holds numbers.)
 (Changed on purpose in 0.38.0, saved not kept, the owner of 16 December 2026: 54 CSV hashes move by keep→save words
 alone ("The words this run saved", "Made before runs saved it", "This run was saved before reasons were recorded", the
-check "Note saved with the run"); no flag, no number and no stored entry moved.)"""
+check "Note saved with the run"); no flag, no number and no stored entry moved.)
+(Changed on purpose in 0.39.0, the Mac-to-DAC path said for a first-time reader: 83 CSV hashes move by words alone: a
+field of the person's left empty is "not entered" in the record's rows ("— (not given)", "not stated", "Not asked"
+were), an interval's words "the true value lies in this range" (was "within the range given"), and a departure for a
+condition not stated says where to enter it ("… is not entered (Test conditions, DAC page)"), and a card limited by
+the analyzer says which way the DAC's own lies ("DAC's own ≤ this, only 4.5 dB clear"); no flag and no number moved.)"""
 from __future__ import annotations
 
 import json

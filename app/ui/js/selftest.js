@@ -1939,7 +1939,7 @@
       await frame();
       if (!/QA403 outputs/.test(svgText) || !/QA403 inputs/.test(svgText) || !/OUT L\+/.test(svgText) || !/IN R−/.test(svgText)) throw new Error('the drawing: ' + svgText);
       await confirmSheet();
-      await until('confirmed, nothing run', () => QA.S.server.hookup.confirmed && /Hookup checked/.test($('.bar [data-act="check"]').textContent) && !$('#sheet:not(.hidden) .dialog'));
+      await until('confirmed, nothing run', () => QA.S.server.hookup.confirmed && /Hookup confirmed/.test($('.bar [data-act="check"]').textContent) && !$('#sheet:not(.hidden) .dialog'));
       if (QA.S.server.session.runs !== runs0 || (QA.S.server.job ? QA.S.server.job.id : null) !== job0) throw new Error('Check ran something');
       if (/50 Ω/.test(svgText) || /terminator is on IN L-/.test($('#sheet').textContent)) throw new Error('balanced inputs were drawn or listed with terminators');
       // unbalanced: the unused half of each input pair wears a 50 Ω terminator, drawn on it, with a box of its own to tick

@@ -110,8 +110,8 @@ def test_a_dac_project_whose_wiring_has_no_characterisation_says_so_and_links_to
       var b = QA.pages.banners();
       QA.S.char = %s;
       var ok = QA.pages.banners();
-      return { says: /DAC measurements with balanced inputs are marked .not judged.: this version cannot characterise the analyzer for them\\./.test(b)
-                     && /data-act="nav" data-page="analyzer"/.test(b),
+      return { says: /The signal path uses the balanced inputs\\. This version characterises the analyzer for DAC measurements with unbalanced inputs only/.test(b)
+                     && /data-act="nav" data-page="signal"[^>]*>Open Signal path</.test(b),     // (0.39.0: where the cure is)
                none: ok.indexOf('data-page="analyzer"') < 0 };""" % (js(char), js(ok)), st, c.schema())
     assert ans == {"says": True, "none": True}, ans
 
