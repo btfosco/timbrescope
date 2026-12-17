@@ -193,7 +193,7 @@ def main() -> int:
             time.sleep(0.4)
         kept = c.live_keep()
         c.live_stop()
-        say(f"\nLive Level & distortion: {len(seen)} readings in {time.monotonic() - t0:.1f} s, left level {min(seen or [0]):.3f} to {max(seen or [0]):.3f} dBV; kept as {kept['id']}")
+        say(f"\nLive Level & distortion: {len(seen)} readings in {time.monotonic() - t0:.1f} s, left level {min(seen or [0]):.3f} to {max(seen or [0]):.3f} dBV; saved as {kept['id']}")
         expect(len(seen) >= 8 and max(seen) - min(seen) < 0.02 and abs(seen[-1] + 6.0) < 0.05, "live levels steady, within 0.05 dB of -6 dBV")
         st = c.status()
         expect(not st["armed"], "outputs disarmed after live stops")
@@ -207,7 +207,7 @@ def main() -> int:
         time.sleep(9.0)
         c.cancel(rep["id"])
         j = c.wait(rep["id"], 60)
-        say(f"Repeat of Frequency response: {j['state']}, passes {j.get('passes', j.get('pass'))}, kept {j.get('runIds')}")
+        say(f"Repeat of Frequency response: {j['state']}, passes {j.get('passes', j.get('pass'))}, saved {j.get('runIds')}")
         expect(j["state"] in ("cancelled", "done"), "Repeat stops when told")
         t0 = time.monotonic()
         seq = c.sequence(["thd", "fr", "noise", "wave", "imd"])
@@ -216,7 +216,7 @@ def main() -> int:
             say(f"\nFive measurements as one job (POST /sequence) · {seq['runIds']} · {time.monotonic() - t0:.1f} s")
             for rj in seq.get("results", []):
                 say(f"    {rj.get('measurement')}: {rj.get('summary')} · {'pass' if (rj.get('verdict') or {}).get('pass') else 'no limit' if not rj.get('verdict') else 'FAIL'}")
-            expect(len(seq["runIds"]) == 5, "five runs kept")
+            expect(len(seq["runIds"]) == 5, "five runs saved")
             expect(c.hookup()["confirmed"], "nothing was asked, so the hookup still stands")
 
     # ------------------------------------------------------------------------------------------------ 96 and 192 kHz
@@ -658,11 +658,11 @@ def main() -> int:
                     + (f" (limit {v['limit']:g}: {', '.join(f'{k} {x:.2f}' for k, x in v['values'].items())})" if v else ""))
             expect(len(j["results"]) == 4 and all(r.get("verdict") and r["verdict"]["pass"] for r in j["results"]), "this QA403 passes its own recipe, 4 steps of 4")
             kept = c.recipe_runs()[-1]
-            expect(kept["passed"] == 4 and kept["failed"] == 0 and kept["state"] == "done", f"the run is kept in the project: {kept['id']}, {kept['passed']} passed")
+            expect(kept["passed"] == 4 and kept["failed"] == 0 and kept["state"] == "done", f"the run is saved in the project: {kept['id']}, {kept['passed']} passed")
             # it passed: its readings are this analyzer's baseline, and later readings are set against them
             bl = c.baseline()
             base = bl["baseline"]
-            expect(base is not None and base["recipeRun"] == j["recipe"]["run"] and len(base["floors"]) == 8, f"the baseline is kept ({bl['rate']} Hz, {bl['wiring']})")
+            expect(base is not None and base["recipeRun"] == j["recipe"]["run"] and len(base["floors"]) == 8, f"the baseline is saved ({bl['rate']} Hz, {bl['wiring']})")
             if base:
                 say("    baseline, noise 20 Hz to 20 kHz on each input range (dBV, left / right, unweighted · A-weighted):")
                 for r in sorted(base["floors"], key=int):

@@ -155,7 +155,7 @@ def main() -> int:
     say(f"    before the change: L {seen[0]['channels']['L']['level']:+.4f} dBV, THD+N {seen[0]['channels']['L']['thdn']:.1f} dB")
     if after:
         say(f"    after -6 dBV: L {after['channels']['L']['level']:+.4f} dBV, R {after['channels']['R']['level']:+.4f} dBV, THD+N {after['channels']['L']['thdn']:.1f} dB")
-    say(f"    kept as {kept['id']}; outputs after stop: {c.status()['outputOn']}, armed {c.status()['armed']}")
+    say(f"    saved as {kept['id']}; outputs after stop: {c.status()['outputOn']}, armed {c.status()['armed']}")
     c.set(thd={"fft": 131072, "avg": 1, "level": 0})
     data["live"] = {"results": len(seen), "stats": lv, "kept": kept["id"]}
 

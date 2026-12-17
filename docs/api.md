@@ -1553,7 +1553,7 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   kept: one left out of the curve, its block not holding the tone, reached nothing), its run says what
   capped it, at the end of its `summary` and as a check: "sweep top 26.7 V (88.9 W): the analyzer's 40 V peak input; a
   divider in Signal path reaches further" ("a larger divider" where one is fitted; "level …" on a setting that isn't a
-  sweep's top). The words are kept with the recording, so the run says them however often it is recalculated.
+  sweep's top). The words are saved with the recording, so the run says them however often it is recalculated.
   `preset`: a preset of that measurement by name, applied first.
 - `base`: what the settings the step doesn't give are: `"page"` (the default: as the measurement's page stands when
   the step runs) or `"defaults"` (every run and analysis setting of the measurement put back to the app's default
@@ -2030,8 +2030,9 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   `referred` `{round, run}` on a round's run of a step recorded once in another round and referred to this round's
   level (above: `state` `done`, its own `runId`; where that recording was never made, the step reads `once`); and
   `trashed` is true once the step's run went to the trash (it opens again only if it is restored). The
-  project saves the newest 200 sequence runs: past that the oldest go as each new one is saved, but never part of a
-  series: the cut moves on to the end of a series it would split, so the oldest series goes whole; the runs of their
+  project holds up to 200 recent sequence runs: past that the oldest are removed as each new one is saved, but never
+  part of a series: the cut moves on to the end of a series it would split, so the oldest series goes whole (and fewer
+  than 200 can remain); the runs of their
   steps stay on file. The state carries the last twelve as `recipeRuns`, and each step's run record says
   `recipe {id, name, run, step, stepName}` (with `levels` for a sequence that has them, for a round of a run at every
   level `pass` and `level`, its entry in words, `referred {round, run}` on a round's run of a recording made in another
@@ -2539,7 +2540,7 @@ the image's ratio to the tone puts it at); without it, a line that stands over t
 `level` (the full-scale output against the maker's figure and earlier runs; a run with no ladder, a Level & distortion
 run and the level sweep (`tvl`, from its 0 dB step) among them, takes each channel's L2 from a 997 Hz tone it played
 at the earlier run's L1, read as L2 is; this run's levels are taken as a break in
-the stream left them and before the clock's gate (the path checks are exempt from it; the run's record still keeps no
+the stream left them and before the clock's gate (the path checks are exempt from it; the run's record still holds no
 L2 the gate showed as a dash), so only a break withholds one; against the same DAC's earlier run, a level within
 0.05 dB of it is `confirmed`, one further off but within 0.3 dB (three times the 0.1 dB a reading repeats to over
 minutes) `cannot tell`, the text saying it can't be told from the reading's own spread, and only one past 0.3 dB
@@ -2806,7 +2807,7 @@ the plays that `missed` (`{play, leadIn, leadInS, kind, why, timings, words, kep
 `short` (the record held less of the pilot than the header reader needs), `header` (no header read whole), `wrong`,
 `ended`, `player`, `listen`) and the timings of the play that was read (`listenS`, `onsetS`, `rangeS`, `recordS`,
 `playerS`, `playerAfterS`: seconds from the play's start, or from the record's for the player; `pilotHeldS`, the pilot
-the record held; `startAllowS`; `range`). A failed job, and a sequence's step that couldn't run, keep the parts left
+the record held; `startAllowS`; `range`). A failed job, and a sequence's step that couldn't run, list the parts left
 out with every play in the job's `leftOut` (`[{measurement, step?, leftOut}]`). The job's progress names the part in plain
 words ("Rate check", "Level step −20 dBFS", "Word length, bit 17", "Silence (idle noise)"), never a file; retries are
 counted in the record, not shown. This computer's player plays PCM only: with DSD the run is refused
@@ -2974,7 +2975,7 @@ characterised", or "Not supported in this version") and the sheet show:
 | `connected` | false: no analyzer connected (`words` says so); `others` is still listed |
 | `unit` | `{label}`: the unit's label (the one its exports carry), never the serial |
 | `wirings` | per wiring, unbalanced then balanced, at `cardRate`: `{wiring, state, made, rates, words, short, why, savedRates, action}`. `state`: `current`; `outOfDate` (made by an earlier version that read less, a capture rate's noise missing, or a part not run: `words` says which, and what is not judged until it is made again); `skipped` (made, with points left out: `short` is one line, "Points above 0 dBV not read (the level played to); polarity not checked.", the level that of the parts that left them out); `none`; `notBuilt` (balanced inputs, not supported in this version: their DAC readings run, and read `not judged`). `why`: since 0.35.0, each reason an `outOfDate` one is out of date, apart (`[]` otherwise), as the card's cell says them; `words` stays the whole line, as a DAC run's note quotes it. `action`: `view`, `again`, `characterise` or null |
-| `readout` | what is saved for unbalanced inputs, as tables: `{made, wiring, rates, noise: [{range, byRate {rate: {L, R}}}] (dBV, 20 Hz to 20 kHz), ranges: [{range, thd {L, R} (dB: H2 to H20 read nearest the range's top, power summed), thdUnderDb, clip {L, R} (dBV), clipShared (true: a record kept before each input's own clip point was read, one bound for both), stepDb, stepTo}], channelDiff {levelDb, phaseDeg, sense: "L less R"}, polarity, polarityKnown, stepsRun, notRead (the notes, each thing not read and why), notReadRows [{cause, what, fix}] (the same grouped by cause: the level each part played to, the generator's own limit, a real failure each its own row (an input overloaded, the polarity's cell not seen, a rate this run couldn't change to, a wait that couldn't be timed), and only then what was not asked for), higherCeiling {points, needsDbv, inForceDbv, what} (what a higher level would add), parts [{step, made, firmware, levelDbv}], waits, missingRates}`; null with none saved. A figure not read is null (a dash in the window) |
+| `readout` | what is saved for unbalanced inputs, as tables: `{made, wiring, rates, noise: [{range, byRate {rate: {L, R}}}] (dBV, 20 Hz to 20 kHz), ranges: [{range, thd {L, R} (dB: H2 to H20 read nearest the range's top, power summed), thdUnderDb, clip {L, R} (dBV), clipShared (true: a record saved before each input's own clip point was read, one bound for both), stepDb, stepTo}], channelDiff {levelDb, phaseDeg, sense: "L less R"}, polarity, polarityKnown, stepsRun, notRead (the notes, each thing not read and why), notReadRows [{cause, what, fix}] (the same grouped by cause: the level each part played to, the generator's own limit, a real failure each its own row (an input overloaded, the polarity's cell not seen, a rate this run couldn't change to, a wait that couldn't be timed), and only then what was not asked for), higherCeiling {points, needsDbv, inForceDbv, what} (what a higher level would add), parts [{step, made, firmware, levelDbv}], waits, missingRates}`; null with none saved. A figure not read is null (a dash in the window) |
 | `baseline`, `baselines` | the baseline at this rate for the page's input wiring, and for each wiring: `{state (current, flagged, none), at, rate, wiring, flags, savedRates, words}`; `savedRates` (since 0.35.0): `[{rate, at}]`, every sample rate a baseline for that wiring is saved at, so one saved at another rate only is said ("Balanced, 48 kHz: not characterised (characterised at 96 kHz).") |
 | `others` | the other units with figures saved, by label: `{label, wirings, baseline, baselines}` (`baselines` since 0.35.0, one per wiring) |
 | `charRates`, `chars` | since 0.37.0: the rates the card shows (48000, 96000, 192000), and per wiring and kind one state per rate, each from that rate's own record: `{wiring: {analogue: [{kind, wiring, rate, state (current, flagged, none), made, flags, why}], dac: [{kind, wiring, rate, state (current, skipped, outOfDate, partial, none, notBuilt), made, steps, why, short, words}]}}` (also in each of `others`) |
@@ -4263,7 +4264,7 @@ low as often as high, so tone by tone the bound is floor × (1 + need) × the fl
 median: about 4 dB at 32 bins, 5.6 dB at 16): a leak near the threshold stood over the narrower bound in up to 9 % of tones. `dp` gives, per tone,
 the decimal places a counted reading is printed to (`null` where uncounted): 0 where it stands under 17 dB over its floor (its own 95 % scatter is
 then more than ±1.2 dB, ±2 dB at 10 dB over), else 1 (always 1 by sweep); `worst`, `atLo`, `atHi` and the `at…` marks carry it too (a mark the
-coarser of its two tones'). The window, readings and report print every bound in whole dB, rounded outward; the CSV keeps every figure in full.
+coarser of its two tones'). The window, readings and report print every bound in whole dB, rounded outward; every figure is saved in full in the CSV.
 The driven input must hold the tone (or the sweep's response) clear of its own floor by the same gate: a tone or band where it doesn't (a channel that
 gives nothing, a response past the sweep's gate) is listed in `unheard` and has no `db`, `floor` or `bound` (`null`), nor a mark beside it (`at…`
 `null`); nothing is said there, and a check names the input (`bad` where nothing in the direction was heard, or by sweep nothing from 100 Hz up: the
@@ -5680,7 +5681,7 @@ form, `U-` and eight characters, or one that is another unit's serial) is never 
   that couldn't run "done, 6 of 8 ran" (the steps of its own that ran) with each reason after "Couldn't run:", marked ⚠
   (amber in colour) wherever it heads its runs; `passed` and `failed` count verdicts. Then the runs not from a sequence, together; `recipeRuns` in the response lists the
   sequence runs the report names (with `recipeRun`, that one alone: its series' other rounds aren't listed). A sequence run
-  no longer saved in the project (older than the oldest saved: the newest 200 sequence runs are saved) is named from its runs' records,
+  no longer in the project (up to 200 recent sequence runs remain; older ones are removed) is named from its runs' records,
   as is one not among those saved for any other reason, each saying which. A run's CSV starts with the sequence it was a step of:
   `recipe`, `recipe run`, `recipe step` (`1, Gain and distortion at 1 W`), `recipe round` (`2 of 3`, a round of a
   series) and `recipe levels` (its levels in words). `sections` turns parts of the PDF on or off: `cover` (the
@@ -5782,7 +5783,7 @@ measuring, live mode, reports and runs need one: they answer 409 `no_project` un
 - `GET /api/v1/log?after=N`: the open project's events (connections, hookup confirmations with who and how, runs,
   live, reports, errors with a short trace), each `{n, at, kind, text, ...}`; on the welcome screen, the app's own
   (the latest 200 kept, numbered on from the app's start).
-  The project file saves the latest 500; older entries are moved, a line of JSON each, to `log.old.jsonl` beside it
+  The project file holds the latest 500; older entries are moved, a line of JSON each, to `log.old.jsonl` beside it
   (turned over at 2 MB into `log.old.1.jsonl`…, four files in all), and `?all=1` returns them too, oldest first. The
   app's own log across projects is the file `~/.timbrescope/events.log` (one line an event, with the project's name and a mark of its folder, `[name] #xxxxxxxx`, so that two projects
   of one name in different places are told apart; the app's own lines `[-]`; turned over at about 1 MB, three old files saved). Each run of the app begins there with a line naming its process

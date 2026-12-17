@@ -267,9 +267,10 @@
     // "continuity: failed. Continuity: …": each by the page's name, once)
     .replace(new RegExp('\\b(Failed|Inconclusive|Not shown|Confirmed|Cannot tell|Not checked): ' + CK_ANY + ': ', 'gi'), (m, w, k) => w + ': ' + ckName(k) + ': ')
     .replace(new RegExp('\\b' + CK_ANY + ': (failed|inconclusive|not shown|confirmed|cannot tell|not checked)\\. ' + CK_ANY + ': ', 'gi'), (m, k, w) => ckName(k) + ' ' + w + ': ');
-  const PLAIN = [
-    // (the words a run, a record or the project's log stored before 0.38.0 for what was stored: said "saved", as today's
-    // words say it, the owner's "Saved instead of kept" of 16 December 2026; nothing stored is rewritten)
+  // The words a run, a record or the project's log stored before 0.38.0 for what was stored, said "saved" as today's
+  // words say it (the owner's "Saved instead of kept" of 16 December 2026; app/shown.py STORED_SAVED, the same rules in
+  // the same order); nothing stored is rewritten. P.savedWords: those alone (the project's log, a run's notes)
+  const STORED_SAVED = [
     [/\bthe last blocks are kept\b/g, 'the last blocks are saved'],
     [/\bwhat was recorded is kept\b/g, 'what was recorded is saved'],
     [/\bthe readings so far are kept\b/g, 'the readings so far are saved'],
@@ -277,22 +278,25 @@
     [/\bno harmonics kept\b/g, 'no harmonics saved'],
     [/\bkept as a number alone by the run that read it\b/g, 'saved as a number alone by the run that read it'],
     [/\b(its noise|that point|its clip point) was not kept\b/g, '$1 was not saved'],
-    [/\b([Nn])othing was kept\b/g, '$1othing was saved'],
+    [/\b([Nn])othing was kept(?=[.,]|(?![\s\S]))/g, '$1othing was saved'],
     [/\blabel could not be kept\b/g, 'label could not be saved'],
     [/\bin a run kept from before\b/g, 'in a run saved from before'],
     [/\bit was kept before\b/g, 'it was saved before'],
     [/\bwasn't kept with it\b/g, 'wasn\'t saved with it'],
     [/^Kept from live\b/g, 'Saved from live'],
-    [/\bBaseline kept\b/g, 'Baseline saved'],
+    [/\bBaseline kept(?= for this analyzer|, flagged)/g, 'Baseline saved'],
     [/\b(No baseline could|The sequence run couldn't|the Repeat couldn't) be kept\b/g, '$1 be saved'],
     [/\bThe baseline wasn't kept\b/g, 'The baseline wasn\'t saved'],
-    [/, nothing kept$/g, ', nothing saved'],
+    [/, nothing kept(?![\s\S])/g, ', nothing saved'],
     [/\band kept as (?=r\d)/g, 'and saved as '],
     [/\bfailed; kept as\b/g, 'failed; saved as'],
     [/\b(rounds?) kept \(/g, '$1 saved ('],
     [/\bthe old file is kept as\b/g, 'the old file is saved as'],
     [/\b(restore record is|the record is|session are) kept\b/g, '$1 saved'],
     [/\. Kept for this analyzer\./g, '. Saved for this analyzer.'],
+  ];
+  P.savedWords = (t) => (typeof t === 'string' && t.indexOf('ept') >= 0 ? STORED_SAVED.reduce((a, [rx, put]) => a.replace(rx, put), t) : t);
+  const PLAIN = [...STORED_SAVED,
     [/, (?:the )?removed bins\b/g, ', brick-wall notch'], [/, out of band beside\b/g, ', wide band'], [/, beyond the band\b/g, ', wide band'],
     [/relative to an unverified input: the analyzer input's own polarity/g, "the analyzer input's own polarity"], [/\(?relative to an unverified input\)?/g, "analyzer input's polarity unverified"],
     [/dB re the total signal read through the same low-pass/g, 'dB of the whole signal, through the same filter'], [/dB re the total signal through the same band/g, 'dB of the whole signal in the same band'],

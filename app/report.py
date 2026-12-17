@@ -26,6 +26,7 @@ from matplotlib.font_manager import FontProperties                         # noq
 
 from . import APP_VERSION                                                  # noqa: E402
 from . import terms as TM
+from . import shown as _SH
 from . import engine as E                                                  # noqa: E402
 from . import limits as LM                                                 # noqa: E402
 from . import plots                                                        # noqa: E402
@@ -523,7 +524,7 @@ def _outcome(e: dict) -> str:
     and failed are verdicts, couldn't run is not one), 'cancelled (the hookup was withdrawn), 0 passed, 0 failed', or one
     still going: 'in progress, waiting at step 2 of 2: 1 passed, 0 failed so far'."""
     if e.get("missing") == "old":
-        return f"no longer saved in the project (the newest {KEPT} sequence runs are saved)"
+        return f"no longer in the project (up to {KEPT} recent sequence runs remain; older ones are removed)"
     if e.get("missing"):
         return "not among the project's saved sequence runs"
     if e.get("live"):
@@ -1726,6 +1727,7 @@ def _log_line(e: dict, logins: Any = ()) -> str:
     for who in logins:
         head = head.replace(f"({who})", "(this computer's user)")
     head = _ABS_PATH.sub("…/", head)
+    head = _SH.saved_words(head)                       # (a line stored before 0.38.0: "saved" for what was "kept")
     return f"{e.get('at', '').replace('T', ' ')[:16]} · {e.get('kind', '')}: {head}{sep}{typed}"
 
 

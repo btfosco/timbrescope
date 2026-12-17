@@ -582,7 +582,7 @@ def test_series_are_told_apart_and_their_rounds_worded_from_the_records_alone():
     ref = {"run": "q0001", "id": "amp", "name": "Amp", "step": 0, "stepName": "Gain at 1 W", "pass": 0, "level": "1 W"}
     gone = RP._stand_in(ref, rr[4:])                                       # older than the oldest kept: it went with the cut
     assert RP._recipe_title(gone) == "“Amp” · round 1 · at 1 W"
-    assert RP._outcome(gone) == "no longer saved in the project (the newest 200 sequence runs are saved)"
+    assert RP._outcome(gone) == "no longer in the project (up to 200 recent sequence runs remain; older ones are removed)"
     for kept in (rr, []):                                                   # any other id the project hasn't: not said to be cut
         assert RP._outcome(RP._stand_in(ref, kept)) == "not among the project's saved sequence runs"
 
@@ -664,7 +664,7 @@ def test_a_report_made_while_a_recipe_runs_names_its_recipe_run_in_progress(ctl,
     res, words, text = summary(scope="all")
     assert res["recipeRuns"] == [q] and "Sequence runs: 1, still in progress" in words
     assert f"“Live levels” · at 0.2 V · {q}: in progress, waiting at step 2 of 2: " in text and "so far" in text
-    assert "no longer saved" not in text and "not among" not in text
+    assert "no longer in the project" not in text and "not among" not in text
     assert any(w.startswith(f"{q} · started ") and "in progress, waiting at step 2 of 2" in w for w in words)    # the band
     assert RP.make_report(ctl, "csv", recipe_run=q)["runs"] == [ctl.session.runs[0]["id"]]
     ctl.cancel_job(j["id"])
@@ -678,7 +678,7 @@ def test_a_report_made_while_a_recipe_runs_names_its_recipe_run_in_progress(ctl,
     assert res["recipeRuns"] == [q, first[0], now] and "Sequence runs: 3, one of them still in progress" in words
     assert f"“Live levels” at each entry of “Measurement level” in turn · {j['id']}: 2 of 3 rounds, 1 ran through, 1 in progress" in text
     assert f"Round 2 of 3 · at 0.2 V · {now}: in progress, waiting at step 2 of 2: " in text
-    assert "no longer saved" not in text and "not among" not in text
+    assert "no longer in the project" not in text and "not among" not in text
     heads = [w for w in words if w.startswith("“Live levels” at each entry")]
     assert len(heads) == 3                                                  # one series: the summary's line, its table's title and its page's title
     assert [w for w in words if w.startswith("Round ") and " · " in w] == [f"Round 1 of 3 · at 0.1 V · {first[0]}", f"Round 2 of 3 · at 0.2 V · {now}"]

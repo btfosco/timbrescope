@@ -306,10 +306,25 @@ def _differ(a: Any, b: Any, path: str, out: List[str], rounding: bool = False) -
         out.append(path)
 
 
+def saved_deep(x: Any) -> Any:
+    """Every string of a result or a verdict with the words stored before 0.38.0 for what was stored in today's words
+    (app.shown.saved_words); numbers, keys and everything else as they are."""
+    from . import shown as SH
+    if isinstance(x, str):
+        return SH.saved_words(x)
+    if isinstance(x, dict):
+        return {k: saved_deep(v) for k, v in x.items()}
+    if isinstance(x, list):
+        return [saved_deep(v) for v in x]
+    return x
+
+
 def as_read(results: Any) -> Any:
     """A result with the lines of its run's checks as the program reads them now, both sides of a comparison alike: a
     two-ranges check its evidence reads as quiet or confirmed (dac.names.quiet_lines) is "ok" with that outcome, as a run
-    made now keeps it, however the run kept it."""
+    made now keeps it, however the run kept it; and the words a run stored before 0.38.0 for what was stored ("the
+    readings so far are kept") in today's ("… saved", app.shown.saved_words), so a word is never a figure that moved."""
+    results = saved_deep(results)
     if not isinstance(results, dict) or not isinstance(results.get("checks"), list):
         return results
     from dac import names as NM
@@ -509,8 +524,8 @@ def analyse_capture(raw: E.Raw, record: Optional[dict], *, changes: Optional[dic
     if record is not None:                             # what this version took out that the record held, said apart
         out["takenOut"] = taken_out(m, record.get("results"))
     if record is not None and not changed:
-        diff = same_figures({"results": as_read(results), "verdict": verdict},
-                            {"results": as_read(record.get("results")), "verdict": record.get("verdict")}, rounding=rounding)
+        diff = same_figures({"results": as_read(results), "verdict": saved_deep(verdict)},
+                            {"results": as_read(record.get("results")), "verdict": saved_deep(record.get("verdict"))}, rounding=rounding)
         out["sameAsKept"] = not diff
         out["compared"] = "to rounding" if rounding else "exactly"
         out["differences"] = diff[:DIFFERENCES_SHOWN]

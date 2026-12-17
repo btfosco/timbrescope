@@ -180,7 +180,7 @@ def _file(out: Path, name: str, rate: int) -> Path:
 
 def main(argv: Sequence[str] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--out", type=Path, help="a folder to keep each profile's figures in, as JSON")
+    ap.add_argument("--out", type=Path, help="a folder to save each profile's figures in, as JSON")
     ap.add_argument("--summary", type=Path, metavar="DIR", help="print MEASURED from the JSON files in DIR")
     ap.add_argument("--check", type=Path, metavar="DIR", help="compare the JSON files in DIR with MEASURED")
     ap.add_argument("profiles", nargs="*", help="NAME@RATE (every profile when none)")

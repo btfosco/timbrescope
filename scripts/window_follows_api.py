@@ -44,7 +44,7 @@ def main() -> int:
     ap.add_argument("--only", default="", help="only the checks whose name has one of these words (comma separated)")
     ap.add_argument("--visible", action="store_true", help="show the window (it is kept off screen otherwise)")
     ap.add_argument("--hw", action="store_true", help="on the QA403 itself, and only what listens (Noise & hum, once and live): the outputs stay off")
-    ap.add_argument("--tones", default="", metavar="BY", help="with --hw: everything, tones included, on the QA403. BY: who confirmed the hookup (a loopback) and how; it is kept in the project's log")
+    ap.add_argument("--tones", default="", metavar="BY", help="with --hw: everything, tones included, on the QA403. BY: who confirmed the hookup (a loopback) and how; it is saved in the project's log")
     a = ap.parse_args()
     if a.tones and not a.hw:
         ap.error("--tones goes with --hw")
