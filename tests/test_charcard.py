@@ -35,7 +35,9 @@ def ctl(tmp_path):
 
 
 def _base(rate, wiring, at="2026-12-12T10:00:00Z", flags=(), **over):
-    return dict({"rate": rate, "wiring": wiring, "at": at, "flags": list(flags), "floors": {}, "thd": {}}, **over)
+    # (with measured figures: an entry without them is no baseline, since 0.37.0)
+    return dict({"rate": rate, "wiring": wiring, "at": at, "flags": list(flags), "floors": {"0": {"L": {"flat": -110.0}}},
+                 "thd": {"L": {"thdn": -100.0}}}, **over)
 
 
 def _put(ctl, serial, records):
@@ -147,7 +149,8 @@ def test_the_dac_standing_is_given_at_each_rate_and_the_capture_rate_is_named(ct
     w = {x["wiring"]: x for x in got["wirings"]}["unbalanced"]
     sr = {x["rate"]: x for x in w["savedRates"]}
     assert sr[48000]["state"] == "current"
-    assert set(sr) == {48000, 96000, 192000} and sr[192000]["state"] == "outOfDate"   # its noise alone there
+    # its noise alone there: not characterised (since 0.37.0 every reader says so, the legacy members too)
+    assert set(sr) == {48000, 96000, 192000} and sr[192000]["state"] == "none"
     assert got["dacCapture"] == {"rate": 192000} and got["cardRate"] == 48000
     CH.keep(ctl.store, 192000, "unbalanced", _full(rate=192000), unit=serial)
     sr = {x["rate"]: x for x in {x["wiring"]: x for x in ctl.characterisation()["wirings"]}["unbalanced"]["savedRates"]}
@@ -239,8 +242,9 @@ def test_a_write_that_fails_part_way_says_which_part_and_the_rates_it_reached(ct
     monkeypatch.setattr(BL, "keep_characterisation", flaky)
     j = _through(ctl, ctl.characterise(by="test", steps=["shorted", "loopback", "swap"], confirm=_confirm(ctl)))
     k = j["results"][0]["kept"]
-    assert j["state"] == "failed" and k["stepsRun"] == []
-    assert k["notSaved"] == {"part": "shorted", "rates": [48000], "rate": 48000}
+    # (since 0.37.0 each rate's noise is saved as it is read: 48 kHz's reached the file, 96 kHz's write failed)
+    assert j["state"] == "failed" and k["stepsRun"] == ["shorted"] and k["partRates"] == {"shorted": [48000]}
+    assert k["notSaved"]["part"] == "shorted" and k["notSaved"]["rate"] == 96000 and k["notSaved"]["rates"] == [48000]
 
 
 def test_a_failed_last_rewrite_says_every_part_was_saved_and_stops_nothing(ctl, monkeypatch):
@@ -249,8 +253,9 @@ def test_a_failed_last_rewrite_says_every_part_was_saved_and_stops_nothing(ctl, 
 
     def last_fails(store, rate, wiring, figures, *, unit=""):
         seen["n"] += 1
-        # after shorted and loopback, each saved per rate as it was read (three each): the last rewrite's first rate
-        if seen["n"] == 7:
+        # after each rate's noise (three), the noise again whole (three) and each rate's loopback (three): the last
+        # rewrite's first rate
+        if seen["n"] == 10:
             raise OSError(13, "Permission denied")
         return real(store, rate, wiring, figures, unit=unit)
     monkeypatch.setattr(CH, "keep", last_fails)
@@ -313,8 +318,9 @@ def test_a_part_written_in_part_is_said_so_in_the_ending_too(ctl, monkeypatch):
     j = _through(ctl, ctl.characterise(by="test", steps=["shorted", "loopback"], confirm=_confirm(ctl)))
     end = j["results"][0]["ending"]
     assert "nothing of it was kept" not in end and "couldn't be kept" not in end
-    # (since 0.37.0 a line per rate: saved where its record reached, said not saved at the others)
+    # (since 0.37.0 each rate's noise saved as read, a line per rate from the ledger of what was written)
     lines = {x["rate"]: x["words"] for x in j["results"][0]["endingRates"]}
     assert lines[48000].startswith("48 kHz: saved the DAC characterisation's shorted inputs' noise"), lines
-    for r in (96000, 192000):
-        assert "the shorted inputs' noise read but not saved: the program's settings folder couldn't be written" in lines[r], lines
+    assert lines[96000].startswith("96 kHz: read but not saved: the shorted inputs' noise (the program's settings folder "
+                                   "couldn't be written (No space left on device))"), lines
+    assert lines[192000].startswith("192 kHz: not read: the shorted inputs' noise"), lines

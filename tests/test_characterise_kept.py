@@ -126,8 +126,12 @@ def test_current_needs_every_range_rate_and_channel_and_the_same_firmware():
     st = CH.standing(thin, "unbalanced", firmware=60)
     assert st["state"] == "outOfDate" and "ranges" in st["words"]
     one = _full()
-    one["noiseDbv"]["6|96000"] = {"L": -110.0}
+    one["noiseDbv"]["6|48000"] = {"L": -110.0}                 # (its own rate's: 48 kHz)
     assert CH.standing(one, "unbalanced", firmware=60)["state"] == "outOfDate"
+    # since 0.37.0 a record is judged at its own rate only: a range missing at another rate does not put it out of date
+    other = _full()
+    other["noiseDbv"]["6|96000"] = {"L": -110.0}
+    assert CH.standing(other, "unbalanced", firmware=60)["state"] == "current"
     st = CH.standing(_full(), "unbalanced", firmware=61)
     assert st["state"] == "outOfDate" and "firmware" in st["words"]
     none = _full(harmonics={})
@@ -140,7 +144,9 @@ def test_another_rates_record_keeps_its_date_and_says_its_own_rate(tmp_path):
     CH.keep(f, 48000, "unbalanced", fig, unit="U")
     at96 = CH.kept(f, 96000, "unbalanced", unit="U")
     assert at96["rate"] == 96000 and at96["made"] == "2026-11-01T10:00:00Z"
-    assert "1 Nov 2026" in CH.standing(at96, "unbalanced")["words"]
+    # (since 0.37.0 a record without its loopback and swap is no characterisation: it says what it holds, at its rate)
+    st = CH.standing(at96, "unbalanced")
+    assert st["state"] == "none" and "at 96 kHz (only the shorted inputs' noise saved there)" in st["words"], st
 
 
 def test_a_relock_timed_alone_is_not_a_baseline(ctl):
@@ -267,7 +273,8 @@ def test_a_part_that_cant_be_saved_stops_the_job_and_says_which_parts_reached_st
         _wait(ctl, job["id"], ("running", "waiting", "done", "failed", "cancelled"))
     assert j["state"] == "failed", j
     end = j["results"][0]["ending"]
-    assert "the shorted inputs' noise" in end and "couldn't be kept" in end and "/Users" not in end, end
+    # (since 0.37.0 in "saved" words)
+    assert "the shorted inputs' noise" in end and "couldn't be saved" in end and "/Users" not in end, end
     assert "/Users" not in (ctl.status()["error"] or "")
     assert not any("/Users" in e["text"] for e in ctl.log() if e.get("job") == job["id"])
 

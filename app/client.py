@@ -473,8 +473,8 @@ class Client:
         `level` ({key, checks}: the entry of characterisation()["sheet"]["levels"] for that level, every check true once
         the person at the bench has read them), sent as it was shown: always needed (without it, 400 confirm_needed),
         and no project is needed. level: 0, 10 or 16.5 dBV, what the run may play up to (0 left out), never above an
-        open project's ceiling. Every part is read at 48, 96 and 192 kHz in the one job. check384: the 384 kHz check
-        with nothing playing read on the shorted inputs (left out: read where the steps hold the shorted inputs)."""
+        open project's ceiling. Every part is read at 48, 96 and 192 kHz in the one job. check384: True to read the 384 kHz
+        check with nothing playing on the shorted inputs (left out: not read; read only where the steps hold them)."""
         body: Dict[str, Any] = {}
         if by:
             body["by"] = by
@@ -1342,6 +1342,9 @@ def main(argv: Optional[List[str]] = None) -> int:
                         "often as wanted; left out: those marked default")
     p.add_argument("--baseline", choices=["unbalanced", "balanced"],
                    help="also keep the analyzer's baseline for analogue readings, for this wiring, in the same job")
+    p.add_argument("--check384", action="store_true",
+                   help="also read the 384 kHz check with nothing playing on the shorted inputs (left out: not read); "
+                        "every part is read at 48, 96 and 192 kHz in the one job")
     p.add_argument("--confirm", action="store_true",
                    help="confirm the characterisation's own hookup (always needed): with --key, the key read out to the "
                         "person at the bench earlier (characterisation's sheet.levels); without it, its checks are shown "
@@ -1478,7 +1481,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                     raise ClientError(400, "not_confirmed", "--confirm needs --key KEY (the key read out to the person at "
                                                             "the bench, from characterisation) or a terminal to answer at: "
                                                             "nothing is ticked unseen, and nothing was started.")
-            out = c.characterise(by=a.by, steps=a.step, baseline=a.baseline, confirm=conf, level=a.level)
+            out = c.characterise(by=a.by, steps=a.step, baseline=a.baseline, confirm=conf, level=a.level,
+                                 check384=True if a.check384 else None)
         elif a.cmd == "windows":
             out = c.windows(a.n, rate=a.rate, name=a.name)
         else:
