@@ -5429,14 +5429,14 @@
    "title": "For DAC measurements: the characterisation",
    "hover": "What DAC results at that rate are judged against.",
    "paras": [
-    "The analyzer’s own noise, harmonics, clip points, range steps and channel difference, saved per sample rate. A DAC result is judged against the one saved at the rate it was captured at, and reads not judged without it. The analyzer cannot play at 384 kHz, so there only its capture check is read."
+    "The analyzer’s own noise, harmonics, clip points, range steps and channel difference, saved per sample rate. A DAC result is judged against the one saved at the rate it was captured at, and is marked “not judged” without it. The analyzer does not play at 384 kHz, so it cannot be characterised there: DAC results captured at 384 kHz are marked “not judged”, and only its capture check is read."
    ]
   },
   "char_balanced": {
    "title": "Not supported in this version",
    "hover": "Balanced inputs for DAC measurements can’t be characterised yet.",
    "paras": [
-    "This version cannot characterise balanced inputs for DAC measurements: there is nothing to do here, and nothing missing that a run would make. DAC measurements with balanced inputs still run, but their results read not judged. The baseline for analogue measurements can be characterised for balanced inputs."
+    "This version cannot characterise balanced inputs for DAC measurements: there is nothing to do here, and nothing missing that a run would make. DAC measurements with balanced inputs still run, but their results are marked “not judged”. The baseline for analogue measurements can be characterised for balanced inputs."
    ]
   },
   "char_pick": {
@@ -5448,9 +5448,9 @@
   },
   "char_384": {
    "title": "384 kHz",
-   "hover": "Capture only: its own check, never a loopback.",
+   "hover": "Capture only: the analyzer cannot be characterised at 384 kHz.",
    "paras": [
-    "The analyzer never plays at 384 kHz, so no loopback is read there and DAC results captured there read not judged where they need one. The characterisation can run the 384 kHz check with the inputs shorted (a tick on its sheet); the part with a DAC runs from this line once a DAC is set up. With both within their limits, the 384 kHz sample rate is offered."
+    "Characterising needs the analyzer to play into its own inputs, and it does not play at 384 kHz. DAC results captured at 384 kHz are shown in full but marked “not judged”: the program cannot say whether a reading is limited by the DAC or by the analyzer itself. The 384 kHz sample rate is offered once both parts of the capture check are within their limits: with nothing playing (the inputs shorted, a tick on the characterisation’s sheet) and with a DAC (from this line, once a DAC is set up)."
    ]
   }
  },

@@ -743,6 +743,10 @@ button.cr-chg-line:hover { background: var(--panel-2); color: var(--text); }
 .char-item.char-notBuilt .char-item-state { color: var(--text-3); font-weight: 500; font-style: italic; }
 .char-item.char-notBuilt .char-item-sub { color: var(--text-3); }
 .char-view-btn { margin-top: 6px; }
+.char-view-row { padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.char-view-row .char-view-btn { margin-top: 2px; }
+.char-view-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.char-rates .char-item:has(+ .char-view-row), .char-rates .char-kind-note:has(+ .char-view-row) { border-bottom: 0; }
 .char-kind { display: flex; flex-direction: column; gap: 3px; }
 .char-kind-head { font-weight: 600; color: var(--text-2); }
 .char-kind-head .info { vertical-align: -3px; margin-left: 3px; }

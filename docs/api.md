@@ -2946,7 +2946,7 @@ across a change of capture rate inside the job too. It stops at each step for th
 `{text, n, step, ...}`: `shorted` (shorting caps on both inputs: the noise of every input range at each capture rate,
 and from the same records its own power-line figure, `figures.mainsDbv` {`"<range>|<rate>"`: {`"50"`|`"60"`: {`L`, `R`:
 the five bands of AES17 6.5.1, dBV}}}, which a DAC's power-line products are judged against; a characterisation saved
-before it was read has none, and those products read "not judged" until the step is run again),
+before it was read has none, and those products are marked "not judged" until the step is run again),
 `loopback` (loopback cables, unbalanced: its own harmonics of 997 Hz, H2 to H20, every one to the 20 kHz edge of the
 band its figures are read in (against a characterisation saved with H2 to H10 only, its own THD+N at 997 Hz is only partly known, so a 997 Hz
 THD+N is never verified or given a bound until it is run again: not judged where it is 9.54 dB or more clear of what
@@ -2978,7 +2978,7 @@ characterised", or "Not supported in this version") and the sheet show:
 | `baseline`, `baselines` | the baseline at this rate for the page's input wiring, and for each wiring: `{state (current, flagged, none), at, rate, wiring, flags, savedRates, words}`; `savedRates` (since 0.35.0): `[{rate, at}]`, every sample rate a baseline for that wiring is saved at, so one saved at another rate only is said ("Balanced, 48 kHz: not characterised (characterised at 96 kHz).") |
 | `others` | the other units with figures saved, by label: `{label, wirings, baseline, baselines}` (`baselines` since 0.35.0, one per wiring) |
 | `charRates`, `chars` | since 0.37.0: the rates the card shows (48000, 96000, 192000), and per wiring and kind one state per rate, each from that rate's own record: `{wiring: {analogue: [{kind, wiring, rate, state (current, flagged, none), made, flags, why}], dac: [{kind, wiring, rate, state (current, skipped, outOfDate, partial, none, notBuilt), made, steps, why, short, words}]}}` (also in each of `others`) |
-| `check384` | since 0.37.0: the card's 384 kHz line, the 384 kHz check's own state: `{rate, available, case, words, checkedAt, parts [{key, name, state, made}], failed {part, words} or null, notJudged}` |
+| `check384` | since 0.37.0: the card's 384 kHz line, the 384 kHz check's own state: `{rate, available, case, words, checkedAt, parts [{key, name, state, made}], failed {part, words} or null, notJudged}` (`notJudged`: since 0.38.0 the line's one sentence, "Capture only: the analyzer does not play at 384 kHz, so it cannot be characterised at this rate."; its member keeps its name) |
 | `dacJudged` | since 0.37.0: the DAC kind's state at `dacCapture.rate` for the input wiring in use (`notSupported` at 384 kHz), what the banner and a DAC result's notice say |
 | `readouts` | since 0.37.0: `{rate: readout}`, each rate's own record holding its loopback |
 | `hookup` | the characterisation's own hookup, for `confirm` |

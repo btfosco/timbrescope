@@ -2326,7 +2326,7 @@ def not_read_rows(fig: Optional[Dict[str, Any]]) -> List[Dict[str, str]]:
 
 KINDS = ("analogue", "dac")      # the baseline (for analogue measurements), the characterisation (for DAC measurements)
 # a DAC measurement captured at 384 kHz has no loopback record of its own rate: the analyzer never plays there
-NOT_AT_384 = "DAC results captured at 384 kHz read “not judged” where they need the loopback: it can’t be made there."
+NOT_AT_384 = "Capture only: the analyzer does not play at 384 kHz, so it cannot be characterised at this rate."
 
 
 def dac_rate_state(fig: Optional[Dict[str, Any]], wiring: str, rate: int, firmware: Any = None) -> Dict[str, Any]:

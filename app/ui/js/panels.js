@@ -251,13 +251,13 @@
       rows.push(`<div class="row c384-part c384-${esc(p.state)}">${label(p.name, 'check384_' + p.key, null)}<div class="text" style="color: ${col}">${esc((C384_STATE[p.state] || p.state) + (p.state === 'passed' || p.state === 'failed' ? (p.made ? ', ' + QA.fmtDay(p.made, true) : p.madeWords ? ', ' + QA.reDay(p.madeWords) : '') : ''))}</div>${R.button(p.state === 'none' ? 'Run' : 'Run again', 'c384-run', 'data-part="' + esc(p.key) + '" aria-label="' + esc((p.state === 'none' ? 'Run' : 'Run again') + ' the 384 kHz check, ' + QA.lowerFirst(p.name)) + '"' + busy)}${hint(p.hint)}</div>`);
     });
     const open = !!QA.S.ui.c384Open, any = (V.parts || []).some((p) => (p.rows || []).length);
-    if (any) rows.push(`<div class="row">${R.button('Show the figures', 'c384-view', 'aria-haspopup="dialog" aria-expanded="' + open + '"')}</div>`);
+    if (any) rows.push(`<div class="row">${R.button('View 384 kHz check results', 'c384-view', 'aria-haspopup="dialog" aria-expanded="' + open + '" title="The capture check’s figures, each with its limit and verdict"')}</div>`);
     return rows;
   }
   // the figures in a sheet of their own, wide enough for a table per figure (as the characterisation's readout)
   QA.c384Sheet = () => {
     const V = QA.S.c384 || {}, parts = (V.parts || []).filter((p) => (p.rows || []).length);
-    return `<div class="dialog char-dialog c384-dialog" role="dialog" aria-modal="true" aria-label="The 384 kHz check"><h2>384 kHz check${QA.infoBtn('check384', QA.topicHover('check384') || 'About the 384 kHz check')}</h2><p><b>${esc(V.available ? 'The 384 kHz sample rate is offered' : 'The 384 kHz sample rate is greyed out')}</b> <span class="muted">· ${esc(QA.reDay(V.words || ''))}</span></p>`
+    return `<div class="dialog char-dialog c384-dialog" role="dialog" aria-modal="true" aria-label="384 kHz check results"><h2>384 kHz check results${QA.infoBtn('check384', QA.topicHover('check384') || 'About the 384 kHz check')}</h2><p><b>${esc(V.available ? 'The 384 kHz sample rate is offered' : 'The 384 kHz sample rate is greyed out')}</b> <span class="muted">· ${esc(QA.reDay(V.words || ''))}</span></p>`
       + `<div class="c384-figs">${parts.length ? parts.map(c384Part).join('') : '<p class="muted">No part has been run on this analyzer.</p>'}<div class="c384-not"><b>Not measured</b><ul>${(V.notMeasured || []).map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div></div>`
       + `<div class="dialog-buttons"><button type="button" class="plain" data-act="c384-csv" title="The figures as a CSV file, with what was not measured">Export CSV…</button><button type="button" class="primary" data-act="c384-view">Close</button></div></div>`;
   };

@@ -24,7 +24,8 @@ from test_window_js import app, window_js, window_js_async  # noqa: F401  (skips
 DAY = "12 Dec 2026"            # _base's day, in the Day first date style the tests set
 MADE = "1 Nov 2026"            # _full's
 RATES = (48000, 96000, 192000)
-AT384 = "DAC results captured at 384 kHz read “not judged” where they need the loopback: it can’t be made there."
+AT384 = "Capture only: the analyzer does not play at 384 kHz, so it cannot be characterised at this rate."
+V384 = "View 384 kHz check results"
 GONE = ("speaks for", "Characterised at", "not at 48 kHz", "DAC measurements capture at", "Choose 192 kHz", "kept")
 
 
@@ -145,13 +146,13 @@ def test_the_384_khz_line_says_the_capture_checks_state_and_offers_its_part_with
     c, ctl, tmp = app
     char = _connected(c, ctl)
     line = lambda ch: _items(_draw(tmp, ctl, ch)["page"])["unbalanced|dac|384000"]   # noqa: E731
-    assert line(_with384(char, quiet="passed")) == f"384 kHz Needs a DAC attached and set up Nothing playing: passed 16 Dec 2026. {AT384} Run with a DAC Show the figures"
+    assert line(_with384(char, quiet="passed")) == f"384 kHz Needs a DAC attached and set up Nothing playing: passed 16 Dec 2026. {AT384} Run with a DAC {V384}"
     h = _draw(tmp, ctl, _with384(char, quiet="passed"))["page"]
     assert re.search(r'data-act="c384-run" data-part="dac"', h)
-    assert line(_with384(char, quiet="passed", dac="passed", available=True)) == f"384 kHz Capture checked 16 Dec 2026 {AT384} Show the figures"
+    assert line(_with384(char, quiet="passed", dac="passed", available=True)) == f"384 kHz Capture verified 16 Dec 2026 {AT384} {V384}"
     failed = {"part": "quiet", "words": "Noise, 20 Hz to 80 kHz, +6 dBV range, IN L: +2.31 dB, limit ±1 dB"}
     assert line(_with384(char, quiet="failed", failed=failed)) == (
-        f"384 kHz Failed 16 Dec 2026 Noise, 20 Hz to 80 kHz, +6 dBV range, IN L: +2.31 dB, limit ±1 dB. {AT384} Show the figures")
+        f"384 kHz Failed 16 Dec 2026 Noise, 20 Hz to 80 kHz, +6 dBV range, IN L: +2.31 dB, limit ±1 dB. {AT384} {V384}")
     assert line(_with384(char, quiet="otherFirmware")).startswith("384 kHz Checked with other firmware It counts as not checked")
     # the analyzer at 384 kHz: nothing on the card speaks for another rate
     at = _with384(char, quiet="passed")
@@ -287,8 +288,8 @@ JUDGED = """
 def test_the_banner_names_the_rate_dac_measurements_capture_at(app):
     c, ctl, tmp = app
     char = _connected(c, ctl, figs=[(48000, _full())])
-    for state, rate, want in (("partial", 192000, "The analyzer is not characterised at 192 kHz, the rate DAC measurements capture at: their results read “not judged”."),
-                              ("notSupported", 384000, "DAC measurements capture at 384 kHz: results that need the analyzer’s loopback read “not judged”, as it can’t be made at that rate."),
+    for state, rate, want in (("partial", 192000, "The analyzer is not characterised at 192 kHz, the rate DAC measurements capture at: their results are marked “not judged”."),
+                              ("notSupported", 384000, "DAC measurements capture at 384 kHz, where the analyzer cannot be characterised (it does not play at that rate): results are shown, but not judged against the analyzer’s own limits."),
                               ("current", 48000, "")):
         ch = dict(char, dacJudged={"kind": "dac", "wiring": "unbalanced", "rate": rate, "state": state})
         got = _text(window_js(tmp, JUDGED % json.dumps(ch), ctl.state(), c.schema()) or "")
@@ -480,3 +481,83 @@ def test_the_card_is_read_again_when_a_384_khz_check_ends_and_when_the_firmware_
       st.analyzer.firmware = 61; var k3 = QA.charKey(st);
       return [k0 !== k1, k1 !== k2, k2 !== k3];""", ctl.state(), {})
     assert got == [True, True, True], got
+
+
+
+# -- the 384 kHz line said plainly, and the card's two buttons named for what each opens (the owner, 16 December 2026) --
+ROWS = """
+  QA.S.char = %s; QA.S.ui.dates = 'Day first';
+  var h = QA.charRows(), li = h.match(/<li class="char-kind" data-kind="unbalanced\\|dac">[\\s\\S]*?<\\/ul><\\/li>/);
+  return { kind: li ? li[0] : '', narrow: QA.charCard('welcome') };"""
+
+
+def test_the_384_khz_line_says_capture_only_in_every_state_and_nothing_about_the_loopback(app):
+    c, ctl, tmp = app
+    char = _connected(c, ctl, figs=[(r, _full()) for r in RATES])
+    failed = {"part": "quiet", "words": "Noise, 20 Hz to 80 kHz, +6 dBV range, IN L: +2.31 dB, limit ±1 dB"}
+    states = {"not checked": (_with384(char), "Not checked"), "needs a DAC": (_with384(char, quiet="passed"), "Needs a DAC attached and set up"),
+              "verified": (_with384(char, quiet="passed", dac="passed", available=True), "Capture verified 16 Dec 2026"),
+              "failed": (_with384(char, quiet="failed", failed=failed), "Failed 16 Dec 2026")}
+    for name, (ch, state) in states.items():
+        h = _draw(tmp, ctl, ch)["page"]
+        line = re.search(r'<li class="char-item[^"]*" data-item="unbalanced\|dac\|384000">(.*?)</li>', h, re.S).group(1)
+        subs = [_text(x) for x in re.findall(r'<div class="char-item-sub">(.*?)</div>', line, re.S)]
+        assert _text(re.search(r'<span class="char-item-state">(.*?)</span>', line, re.S).group(1)) == state, (name, line)
+        # the one line, last under the state, in every state; nothing about a loopback or a reading "read"
+        assert subs[-1] == AT384 and subs.count(AT384) == 1, (name, subs)
+        t = _text(line)
+        assert "loopback" not in t and "read “not judged”" not in t and "Capture checked" not in t, (name, t)
+    # its (i): three sentences at most, its hover twelve words at most, never "passed" in a DAC topic
+    from app import terms  # noqa: F401
+    H = json.loads((__import__("pathlib").Path(__file__).resolve().parents[1] / "app" / "ui" / "help.json").read_text(encoding="utf-8"))["topics"]["char_384"]
+    para = " ".join(H["paras"])
+    assert len(re.findall(r"[.!?](?:\s|$)", para)) <= 3 and len(H["hover"].split()) <= 12, H
+    for want in ("play into its own inputs", "marked “not judged”", "limited by the DAC or by the analyzer itself", "both parts"):
+        assert want in para, want
+    assert not re.search(r"\bpass(?:ed|es)\b", para + H["hover"])
+
+
+def test_the_two_buttons_name_what_each_opens_each_beside_what_it_shows(app):
+    c, ctl, tmp = app
+    char = _connected(c, ctl, figs=[(r, _full()) for r in RATES])
+    ch = _with384(char, quiet="passed", dac="passed", available=True)
+    got = window_js(tmp, ROWS % json.dumps(ch), ctl.state(), {})
+    for where in ("kind", "narrow"):
+        h = got[where]
+        if where == "narrow":
+            h = re.search(r'<li class="char-kind" data-kind="unbalanced\|dac">.*?</ul></li>', h, re.S).group(0)
+        # in order: the three rates' lines, View characterisation results, the 384 kHz line with its own button inside it
+        order = [m.group(1) or m.group(2) for m in re.finditer(r'data-item="unbalanced\|dac\|(\d+)"|data-act="(char-view|c384-view)"', h)]
+        assert order == ["48000", "96000", "192000", "char-view", "384000", "c384-view"], (where, order)
+        assert re.search(r'<li class="char-view-row"><button[^>]*data-act="char-view"[^>]*>View characterisation results</button></li>', h), h
+        line384 = re.search(r'data-item="unbalanced\|dac\|384000">(.*?)</li>', h, re.S).group(1)
+        assert 'data-act="c384-view"' in line384 and ">View 384 kHz check results</button>" in line384
+        for title in re.findall(r'data-act="(?:char-view|c384-view)"[^>]*title="([^"]*)"', h):
+            assert 0 < len(html.unescape(title).split()) <= 12, title
+        t = _text(h)
+        assert "readout" not in t.lower() and "Show the figures" not in t and "View the readout" not in t
+    # each dialog's title says what its button did
+    v = {"connected": True, "available": True, "case": "passed", "words": "w", "parts": [], "notMeasured": []}
+    sheets = window_js(tmp, """QA.S.char = %s; QA.S.c384 = %s; QA.S.ui.charView = {};
+      return { c384: QA.c384Sheet(), char: QA.charReadoutSheet() };""" % (json.dumps(ch), json.dumps(v)), ctl.state(), {})
+    assert re.search(r'aria-label="384 kHz check results"><h2>384 kHz check results', sheets["c384"]), sheets["c384"][:300]
+    assert re.search(r'aria-label="Characterisation results"><h2>Characterisation results', sheets["char"]), sheets["char"][:300]
+    assert "readout" not in _text(sheets["char"]).lower()
+
+
+NOTICE = """
+  QA.S.char = %s; var s = QA.settings(); s.dac.source = 'Test files'; s.path.mode = 'Unbalanced';
+  QA.S.server.current = { thd: 'r1' };
+  QA.S.results.thd = { runId: 'r1', results: { fs: 384000 }, present: { v: 2, measurement: 'thd', source: 'dac', notices: [] } };
+  return QA.present.notices('thd');"""
+
+
+def test_a_dac_result_captured_at_384_khz_has_a_notice_in_plain_words(app):
+    c, ctl, tmp = app
+    char = _connected(c, ctl, figs=[(48000, _full())])
+    ch = dict(char, dacJudged={"kind": "dac", "wiring": "unbalanced", "rate": 384000, "state": "notSupported"})
+    got = window_js(tmp, NOTICE % json.dumps(ch), ctl.state(), c.schema())
+    n = [x for x in got if x.get("cause") == "next"]
+    assert len(n) == 1 and n[0]["text"] == ("DAC runs at 384 kHz are shown, but not judged against the analyzer’s own limits: it does not play "
+                                           "at that rate, so it cannot be characterised there."), got
+    assert n[0]["action"] is None and "loopback" not in n[0]["text"]

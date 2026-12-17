@@ -181,7 +181,7 @@ and its recording as a WAV file. LTspice simulations can be laid beside the meas
   ("Characterise this analyzer") that also saves the baseline for analogue readings. Opening the sheet silences the
   outputs and withdraws the page's hookup first. It needs no project, confirms its own hookup and level on the sheet
   (bound to the analyzer connected), refuses any part that plays while a DAC is the signal source, asks for each
-  rewiring as a numbered list, saves each part as it finishes, and ends with what was saved and a readout. Its own
+  rewiring as a numbered list, saves each part as it finishes, and ends with what was saved and its results. Its own
   sheet's confirmation is the only way to start it: the page's hookup never does. The outputs are armed to the level
   chosen, and no tone passes it: a point whose tone would go above it is not played, its reading a dash that says the
   level that would let it play; a range step above it is read with the tone at that level instead. It stops at once,

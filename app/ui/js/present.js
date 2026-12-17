@@ -893,7 +893,7 @@
     if (w && ['none', 'partial', 'outOfDate', 'notSupported'].indexOf(w.state) >= 0 && !out.some((x) => x.cause === 'characterisation')) {
       const at = (w.rate / 1000) + ' kHz';
       out.push({ id: 'next', level: 'warn', cause: 'next', rows: [], action: w.state === 'notSupported' ? null : 'characterise',
-        text: w.state === 'notSupported' ? `DAC runs at ${at} are not judged against the analyzer’s loopback: it can’t be made at that rate.`
+        text: w.state === 'notSupported' ? `DAC runs at ${at} are shown, but not judged against the analyzer’s own limits: it does not play at that rate, so it cannot be characterised there.`
           : w.state === 'outOfDate' ? `The analyzer’s characterisation at ${at} is out of date: runs from now on are not judged against it.`
             : `No characterisation of the analyzer for these inputs at ${at}: runs from now on are not judged against it.` });
     }

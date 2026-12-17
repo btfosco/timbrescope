@@ -665,10 +665,10 @@
   QA.charJudgedWords = (w) => {
     if (!w || w.state === 'current' || w.state === 'skipped') return '';
     const at = (w.rate / 1000) + ' kHz';
-    if (w.state === 'notSupported') return `DAC measurements capture at ${at}: results that need the analyzer’s loopback read “not judged”, as it can’t be made at that rate.`;
-    if (w.state === 'notBuilt') return `DAC measurements with ${w.wiring} inputs read “not judged”: this version cannot characterise the analyzer for them.`;
-    if (w.state === 'outOfDate') return `The analyzer’s characterisation at ${at}, the rate DAC measurements capture at, is out of date: their results read “not judged” until it is made again.`;
-    return `The analyzer is not characterised at ${at}, the rate DAC measurements capture at: their results read “not judged”.`;
+    if (w.state === 'notSupported') return `DAC measurements capture at ${at}, where the analyzer cannot be characterised (it does not play at that rate): results are shown, but not judged against the analyzer’s own limits.`;
+    if (w.state === 'notBuilt') return `DAC measurements with ${w.wiring} inputs are marked “not judged”: this version cannot characterise the analyzer for them.`;
+    if (w.state === 'outOfDate') return `The analyzer’s characterisation at ${at}, the rate DAC measurements capture at, is out of date: their results are marked “not judged” until it is made again.`;
+    return `The analyzer is not characterised at ${at}, the rate DAC measurements capture at: their results are marked “not judged”.`;
   };
   QA.charWanted = () => {
     const s = QA.settings && QA.settings(), C = QA.S.char;
@@ -2292,7 +2292,7 @@
     const bad = lines.some((x) => /not saved|could not be read|failed|not read/.test(x.words));
     const ok = j.state === 'done' && /^Characterisation finished/.test(words) && !bad;
     const list = lines.length ? `<ul class="char-end-rates">${lines.map((x) => `<li>${esc(x.words)}</li>`).join('')}</ul>` : '';
-    return `<div class="banner ${ok ? 'ok' : 'warn'} char-ending"><span class="grow"><b>${esc(QA.charSavedWords(r))}</b> ${esc(words)}${list}</span>${r.readout ? '<button type="button" data-act="char-view" data-job="' + esc(j.id) + '">View the readout</button>' : ''}<button type="button" data-act="char-end-close">Close</button></div>`;
+    return `<div class="banner ${ok ? 'ok' : 'warn'} char-ending"><span class="grow"><b>${esc(QA.charSavedWords(r))}</b> ${esc(words)}${list}</span>${r.readout ? '<button type="button" data-act="char-view" data-job="' + esc(j.id) + '" aria-haspopup="dialog" title="' + esc(CH_VIEW_HOVER) + '">View characterisation results</button>' : ''}<button type="button" data-act="char-end-close">Close</button></div>`;
   };
   // The card says what is characterised and when, one item per row, grouped by input wiring, each for one sample rate
   // and saying which; one choice of wiring, a line saying what would be replaced, one Characterise… button (the owner,
@@ -2304,7 +2304,8 @@
   const chRates = (rs) => (rs || []).length ? chList(rs.map((r) => String(r / 1000))) + ' kHz' : '';
   const chCap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
   const CH_FLAG = { noise: 'noise', thd: 'distortion' };
-  const CH_NOT_SUPPORTED = 'This version cannot characterise balanced inputs for DAC measurements; they run, and read “not judged”.';
+  const CH_VIEW_HOVER = 'The saved characterisation’s own figures at each sample rate, in tables';
+  const CH_NOT_SUPPORTED = 'This version cannot characterise balanced inputs for DAC measurements; they run, and their results are marked “not judged”.';
   const chRate = (C) => C.cardRate || C.rate || 48000;
   // Every rate at a glance (the owner, 16 December 2026: "Have char run at all possible rates ... these char results
   // should be transparent and obvious to the user"): per wiring, per kind, one line per rate, each from that rate's own
@@ -2335,7 +2336,7 @@
     const part = (k) => (c.parts || []).find((p) => p.key === k) || {};
     const q = part('quiet'), d = part('dac'), lines = [];
     let out;
-    if (c.available) out = { cls: 'current', state: `Capture checked ${QA.fmtDay(c.checkedAt, true)}` };
+    if (c.available) out = { cls: 'current', state: `Capture verified ${QA.fmtDay(c.checkedAt, true)}` };
     else if (c.failed) {
       const p = part(c.failed.part);
       out = { cls: 'failed', state: `Failed ${QA.fmtDay(p.made, true)}` };
@@ -2353,7 +2354,7 @@
       out = { cls: 'none', state: 'Not checked' };
       lines.push('The characterisation checks it with the inputs shorted.');
     }
-    lines.push(c.notJudged || 'DAC results captured at 384 kHz read “not judged” where they need the loopback.');
+    lines.push(c.notJudged || 'Capture only: the analyzer does not play at 384 kHz, so it cannot be characterised at this rate.');
     return Object.assign(out, { lines, topic: 'char_384', figures: (c.parts || []).some((p) => p.state !== 'none') });
   };
   // one line: the rate on the left, its state on the right or, where the column is too narrow for both, on the line
@@ -2367,25 +2368,27 @@
     const name = kind === 'analogue' ? 'For analogue measurements' : 'For DAC measurements';
     const topic = kind === 'analogue' ? 'char_analogue' : 'char_dac';
     const about = kind === 'analogue' ? 'About the baseline' : 'About the characterisation for DAC measurements';
+    // (the characterisation's results, under the lines of the rates they are for and above the 384 kHz line, whose own
+    // button is inside it)
+    const view = kind === 'dac' && !readOnly && rows.some((x) => QA.charRateItem(x).view) ? `<li class="char-view-row"><button type="button" class="tool char-view-btn" data-act="char-view" aria-haspopup="dialog" title="${esc(CH_VIEW_HOVER)}">View characterisation results</button></li>` : '';
     let lines;
     if (kind === 'dac' && rows.length && rows.every((x) => x.state === 'notBuilt')) {
-      lines = chLine(QA.charRateItem(rows[0]), w + '|dac', chRates(rows.map((x) => x.rate)), readOnly);
+      lines = chLine(QA.charRateItem(rows[0]), w + '|dac', chRates(rows.map((x) => x.rate)), readOnly) + view;
     } else {
       // a reason the same at every rate is said once, under them, not three times
       const items = rows.map(QA.charRateItem), same = items.length > 1 && items[0].lines.length && items.every((x) => x.lines.join(' ') === items[0].lines.join(' '));
       const note = same ? items[0].lines : [];
       if (same) items.forEach((x) => { x.lines = []; });
       lines = rows.map((x, i) => chLine(items[i], w + '|' + kind + '|' + x.rate, chKhz(x.rate), readOnly)).join('')
-        + (note.length ? `<li class="char-item-sub char-kind-note">At ${esc(chRates(rows.map((x) => x.rate)))}: ${esc(QA.lowerFirst(note.join(' ')))}</li>` : '');
+        + (note.length ? `<li class="char-item-sub char-kind-note">At ${esc(chRates(rows.map((x) => x.rate)))}: ${esc(QA.lowerFirst(note.join(' ')))}</li>` : '') + view;
       if (kind === 'dac' && w === 'unbalanced' && C.check384) {
         const c = QA.char384Item(C.check384), busy = QA.jobActive((QA.S.server || {}).job) ? ' disabled title="Wait for the job running now"' : '';
         const btns = (c.dac ? `<button type="button" class="tool" data-act="c384-run" data-part="dac" aria-label="Run the 384 kHz check with a DAC"${busy}>Run with a DAC</button>` : '')
-          + (c.figures ? '<button type="button" class="tool" data-act="c384-view" aria-haspopup="dialog">Show the figures</button>' : '');
+          + (c.figures ? '<button type="button" class="tool" data-act="c384-view" aria-haspopup="dialog" title="The capture check’s figures, each with its limit and verdict">View 384 kHz check results</button>' : '');
         lines += chLine(c, w + '|dac|384000', '384 kHz', readOnly, btns ? `<div class="char-item-btns">${btns}</div>` : '');
       }
     }
-    const view = kind === 'dac' && !readOnly && rows.some((x) => QA.charRateItem(x).view) ? '<button type="button" class="tool char-view-btn" data-act="char-view">View the readout</button>' : '';
-    return `<li class="char-kind" data-kind="${esc(w + '|' + kind)}"><div class="char-kind-head"><span data-term="name">${name}</span>${readOnly ? '' : QA.infoBtn(topic, about)}</div><ul class="char-rates">${lines}</ul>${view}</li>`;
+    return `<li class="char-kind" data-kind="${esc(w + '|' + kind)}"><div class="char-kind-head"><span data-term="name">${name}</span>${readOnly ? '' : QA.infoBtn(topic, about)}</div><ul class="char-rates">${lines}</ul></li>`;
   };
   // what is saved: grouped by wiring, a kind per group, a line per rate
   // readOnly: another analyzer's (no buttons, no (i): nothing acts on it from here)
@@ -2613,7 +2616,7 @@
     const ro = rs.length ? ros[String(pick)] : (r ? r.readout : C.readout);
     const pickRow = rs.length > 1 ? `<div class="seg char-ro-rate" role="radiogroup" aria-label="Analyzer sample rate">${rs.map((x) => `<button type="button" data-act="char-view-rate" data-v="${x}" class="${x === pick ? 'on' : ''}" role="radio" aria-checked="${x === pick}">${chKhz(x)}</button>`).join('')}</div>` : '';
     const head = r ? QA.charEndWords(r) : 'Saved for this analyzer' + (C.unit && C.unit.label ? ', ' + C.unit.label : '');
-    return `<div class="dialog char-dialog char-readout" role="dialog" aria-modal="true" aria-label="The analyzer’s characterisation"><h2>The analyzer’s characterisation${QA.infoBtn('characterise', 'About the analyzer’s own figures')}</h2>${r ? `<p class="char-saved-note"><b>${esc(QA.charSavedWords(r))}</b></p>` : ''}<p><b>${esc(head || '')}</b></p>${pickRow}${QA.charReadoutHtml(ro)}<div class="dialog-buttons"><button type="button" class="primary" data-act="char-view-close">Close</button></div></div>`;
+    return `<div class="dialog char-dialog char-readout" role="dialog" aria-modal="true" aria-label="Characterisation results"><h2>Characterisation results${QA.infoBtn('characterise', 'About the analyzer’s own figures')}</h2>${r ? `<p class="char-saved-note"><b>${esc(QA.charSavedWords(r))}</b></p>` : ''}<p><b>${esc(head || '')}</b></p>${pickRow}${QA.charReadoutHtml(ro)}<div class="dialog-buttons"><button type="button" class="primary" data-act="char-view-close">Close</button></div></div>`;
   }
   QA.pages = { bar, nav, titlebar, nextRun, banners, steps, spurs, harmonics, stretch, marks, film, extra, foot, sheet, runLine, welcome, recipes, compare, moreLimits, hand };
 })();

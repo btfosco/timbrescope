@@ -23524,11 +23524,13 @@
    ]
   },
   {
-   "name": "Capture checked",
+   "name": "Capture verified",
    "kind": "state",
    "hint": "The 384 kHz check is within its limits in both parts.",
-   "basis": "",
-   "was": [],
+   "basis": "decided for the owner, 16 December 2026: a word apart from Characterised, for another thing",
+   "was": [
+    "Capture checked"
+   ],
    "status": "not yet decided",
    "built": true,
    "where": [
@@ -23545,6 +23547,40 @@
    "built": true,
    "where": [
     "app/ui/js/pages.js the characterisation card's 384 kHz line (0.37.0)"
+   ]
+  },
+  {
+   "name": "View 384 kHz check results",
+   "kind": "button",
+   "hint": "The capture check’s figures, each with its limit and verdict.",
+   "basis": "decided for the owner, 16 December 2026: one verb and one noun, naming what it opens",
+   "was": [
+    "Show the figures"
+   ],
+   "status": "not yet decided",
+   "built": true,
+   "labelOnlyWas": [
+    "Show the figures"
+   ],
+   "where": [
+    "app/ui/js/pages.js the characterisation card's 384 kHz line; app/ui/js/panels.js the 384 kHz check's panel (0.38.0)"
+   ]
+  },
+  {
+   "name": "View characterisation results",
+   "kind": "button",
+   "hint": "The saved characterisation’s own figures at each sample rate, in tables.",
+   "basis": "decided for the owner, 16 December 2026: one verb and one noun, naming what it opens; Readout goes from the words",
+   "was": [
+    "View the readout"
+   ],
+   "status": "not yet decided",
+   "built": true,
+   "labelOnlyWas": [
+    "View the readout"
+   ],
+   "where": [
+    "app/ui/js/pages.js the characterisation card, under the 48, 96 and 192 kHz lines, and its ending (0.38.0)"
    ]
   },
   {
