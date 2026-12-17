@@ -459,11 +459,11 @@ def test_headline_readings_come_first_in_order_then_procedures_checks_and_record
     assert rec["Clock offset, DAC against analyzer"] == "+12 ppm"
     assert rec["Clock drift"] == "0 ppm/s"
     assert rec["Timing scatter (sigma)"] == "410 ps"                # under 1 ns reads in ps
-    assert rec["The DAC's supply"] == "— (not stated)"
+    assert rec["The DAC's supply"] == "not entered"
     assert rec["Mains voltage"] == "230 V"
     assert rec["The computer"] == "On battery"
     assert rec["Rate the DAC shows"] == "48 kHz"
-    assert rec["Volume as set"] == "— (not given)"
+    assert rec["Volume as set"] == "not entered"
     assert rec["Rated full-scale output"] == "2 V"
     assert rec["Band"] == "20 Hz to 20 kHz" and rec["Detector"] == "RMS" and rec["Guard round the tone"] == "±12 Hz"
     assert rec["Path"] == PC.sentence("Audio device")
@@ -915,7 +915,7 @@ def test_the_record_rows_print_the_conditions_and_the_input_word_length(analysed
     assert got["DUT input word length"] == f"— ({V.INPUT_BITS_UNKNOWN})"
     assert got["Emphasis"] == "No emphasis control"          # the analysis tests' settings state the conditions
     assert got["Room temperature"] == "23 °C"
-    assert got["Warm-up"] == "5 min, as stated, not timed"
+    assert got["Warm-up"] == "5 min, as entered, not timed"
     # the words for where the length came from are aes17's own (input_word_length)
     assert A17.input_word_length({"inputBits": 16})[1] == V.INPUT_BITS_STATED
     assert A17.input_word_length({"bitsInUse": 20})[1] == V.INPUT_BITS_TOGGLE
@@ -928,18 +928,18 @@ def test_the_record_rows_print_the_conditions_and_the_input_word_length(analysed
     assert rows(inputBits=16, bitsInUse=20)["DUT input word length"] == \
         "16 bits (as stated); the 6.7.3 toggle found 20 bits"
     r = rows(emphasis="Not stated", temperatureC=None)
-    assert r["Emphasis"] == "not stated"
-    assert r["Room temperature"] == "— (not stated)"
+    assert r["Emphasis"] == "not entered"
+    assert r["Room temperature"] == "not entered"
     r = rows(emphasis="Off, as the maker recommends", temperatureC=23.0, warmUp={"statedMin": 30.0, "timed": False})
     assert r["Emphasis"] == "Off, as the maker recommends"
     assert r["Room temperature"] == "23 °C"
-    assert r["Warm-up"] == "30 min, as stated, not timed"
+    assert r["Warm-up"] == "30 min, as entered, not timed"
     # [AES17 4.5]: 0 min reads as not stated, as the analysis takes it (aes17.condition_departures: WARMUP_NOT_STATED)
     from dac.meas import aes17 as _A17
-    assert rows(warmUp={"statedMin": 0.0, "timed": False})["Warm-up"] == "— (not stated)"
+    assert rows(warmUp={"statedMin": 0.0, "timed": False})["Warm-up"] == "not entered"
     assert _A17.WARMUP_NOT_STATED in _A17.condition_departures({"dac": {"warmupMin": 0.0}})
     assert _A17.WARMUP_NOT_STATED not in _A17.condition_departures({"dac": {"warmupMin": 30.0}})
-    assert "not stated" in rows(warmUp={"statedMin": None, "timed": False})["Warm-up"]
+    assert "not entered" in rows(warmUp={"statedMin": None, "timed": False})["Warm-up"]
     # none of them is shown twice, flattened under its key
     assert not {"Input bits", "Bits in use", "Temperature", "Warm up"} & set(got)
 

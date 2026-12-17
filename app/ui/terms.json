@@ -8616,19 +8616,20 @@
    "was": [],
    "where": [],
    "of": [
-    "noise.input",
-    "dac.emphasis"
+    "noise.input"
    ],
    "value": "Not stated"
   },
   {
-   "name": "Not stated",
+   "name": "Not entered",
    "kind": "choice",
-   "status": "kept",
+   "status": "decided",
    "built": true,
-   "hint": "",
-   "basis": "the owner, 13 December 2026: kept as it is",
-   "was": [],
+   "hint": "Nothing entered: the results say so.",
+   "basis": "the owner, 17 December 2026: \"Not entered is actually more intuitive than not given (everywhere)\": a field of the person's left empty, said one way",
+   "was": [
+    "Not stated"
+   ],
    "where": [],
    "of": [
     "dac.computer"
@@ -8636,6 +8637,9 @@
    "value": "Not stated",
    "ids": [
     "n-064"
+   ],
+   "labelOnlyWas": [
+    "Not stated"
    ]
   },
   {
@@ -12653,18 +12657,23 @@
    ]
   },
   {
-   "name": "Not asked",
+   "name": "Not entered",
    "kind": "choice",
-   "status": "not yet decided",
+   "status": "decided",
    "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
+   "hint": "Nothing entered: the results say so.",
+   "basis": "the owner, 17 December 2026: \"Not entered is actually more intuitive than not given (everywhere)\": a field of the person's left empty, said one way",
+   "was": [
+    "Not asked"
+   ],
    "where": [],
    "of": [
     "dac.shownFormat"
    ],
-   "value": "Not asked"
+   "value": "Not asked",
+   "labelOnlyWas": [
+    "Not asked"
+   ]
   },
   {
    "name": "DUT volume setting",
@@ -23629,6 +23638,25 @@
    "where": [
     "app/ui/js/pages.js the characterisation card's 384 kHz line (0.37.0)"
    ]
+  },
+  {
+   "name": "Not entered",
+   "kind": "choice",
+   "status": "decided",
+   "built": true,
+   "hint": "Nothing entered: the results say so.",
+   "basis": "the owner, 17 December 2026: \"Not entered is actually more intuitive than not given (everywhere)\": a field of the person's left empty, said one way",
+   "was": [
+    "Not stated"
+   ],
+   "labelOnlyWas": [
+    "Not stated"
+   ],
+   "where": [],
+   "of": [
+    "dac.emphasis"
+   ],
+   "value": "Not stated"
   }
  ],
  "knownRetired": {

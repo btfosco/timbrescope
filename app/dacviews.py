@@ -538,8 +538,11 @@ RECORD_READ = frozenset({
 INPUT_BITS_STATED = "as stated"
 INPUT_BITS_TOGGLE = "as the 6.7.3 toggle found it"
 INPUT_BITS_UNKNOWN = "not stated, and no device check's 6.7.3 toggle carried into this run"
-WARM_UP_WORDS = "as stated, not timed"
+WARM_UP_WORDS = "as entered, not timed"
 NOT_STATED = "not stated"
+# a field of the person's left empty (0.39.0, the owner: "Not entered is actually more intuitive than not given
+# (everywhere)"): one wording, plain, never a dash with a reason
+NOT_ENTERED = "not entered"
 
 
 def _suffix(key: str) -> Optional[Tuple[str, str]]:
@@ -738,7 +741,8 @@ def _record_rows(res: Optional[dict], levels: _Levels) -> List[List[str]]:
         # (a person's typed answer or a name given, marked here as typed words: never worded, formatted or split later)
         # (an empty answer as well: "— (not given)", typed words, no result)
         typed = TM.is_typed(value) or _words(name) in _TYPED_NAMES()
-        cell = (value if isinstance(value, str) and value.strip() else T.dash(why)) if typed else (_words(value) if value else T.dash(why))
+        empty = NOT_ENTERED if why == NOT_ENTERED else T.dash(why)
+        cell = (value if isinstance(value, str) and value.strip() else empty) if typed else (_words(value) if value else empty)
         rows.append([_words(name), TM.Typed(cell) if typed else cell, ""])
 
     def sub(key: str) -> dict:
@@ -1075,13 +1079,13 @@ def _record_rows(res: Optional[dict], levels: _Levels) -> List[List[str]]:
         if key == "fullScaleV" and _finite(v) == 0:
             v = None                                   # [design 12.2]: optional, 0 means not given
         if key == "shownFormat" and v == "Not asked":
-            v = TM.choice_label("dac", "shownFormat", "Not asked")
+            v = None                                   # (the choice that stands for none: not entered, 0.39.0)
         # (a person's typed words, as typed: never read as a sample format or a figure)
-        row(name, _typed(v) if key in ("shownRate", "volume", "shows") else _plain_value(v, unit), "not given")
+        row(name, _typed(v) if key in ("shownRate", "volume", "shows") else _plain_value(v, unit), NOT_ENTERED)
     # (0.25.0: the filter, mode and firmware the DAC shows, in three fields; a record of an earlier version has the one above)
     for key, name in (("shownFilter", "DUT filter"), ("shownMode", "DUT mode"), ("shownFirmware", "DUT firmware")):
         if key in answers:
-            row(name, _typed(answers.get(key)), "not given")
+            row(name, _typed(answers.get(key)), NOT_ENTERED)
     rest("Answers", answers, ("shownRate", "shownFormat", "volume", "fullScaleV", "shows", "shownFilter", "shownMode", "shownFirmware"))
 
     # the playback chain [design 11.1]: system version, device, transport, sole use held; for files, the player
@@ -1118,7 +1122,7 @@ def _record_rows(res: Optional[dict], levels: _Levels) -> List[List[str]]:
     # [AES17 4.4; design errata E11]: the DAC's emphasis setting as stated
     if "emphasis" in rec:
         emph = str(rec.get("emphasis") or "").strip()
-        row("Emphasis", (NOT_STATED if emph.lower() == NOT_STATED else emph) or None, NOT_STATED)
+        row("Emphasis", None if emph.lower() == NOT_STATED else emph or None, NOT_ENTERED)
 
     # the power arrangement [design 11.1; AES17 4.2]
     power = sub("power")
@@ -1128,11 +1132,11 @@ def _record_rows(res: Optional[dict], levels: _Levels) -> List[List[str]]:
             supply = (r.get("record") or {}).get("supply") or None
             if supply:
                 break
-    row("The DAC's supply", _said(supply), "not stated")
+    row("The DAC's supply", _said(supply), NOT_ENTERED)
     mv = _finite(_first(power.get("mainsV"), rec.get("mainsV")))
-    row("Mains voltage", T.num(mv, "V") if mv else None, "not stated")
+    row("Mains voltage", T.num(mv, "V") if mv else None, NOT_ENTERED)
     comp = _first(power.get("computer"), rec.get("computer"))
-    row("The computer", _said(TM.choice_label("dac", "computer", comp) if isinstance(comp, str) else comp), "not stated")
+    row("The computer", None if comp == "Not stated" else _said(TM.choice_label("dac", "computer", comp) if isinstance(comp, str) else comp), NOT_ENTERED)
     mhz = _finite(power.get("mainsHz"))
     if mhz:
         row("Mains frequency", T.num(mhz, "Hz"))
@@ -1140,7 +1144,7 @@ def _record_rows(res: Optional[dict], levels: _Levels) -> List[List[str]]:
     # [AES17 4.1, 4.5]: the room temperature and the warm-up, as stated (the program does not time the warm-up)
     if "temperatureC" in rec:
         tc = _finite(rec.get("temperatureC"))
-        row("Room temperature", T.num(tc, "°C") if tc is not None and tc > 0 else None, NOT_STATED)
+        row("Room temperature", T.num(tc, "°C") if tc is not None and tc > 0 else None, NOT_ENTERED)
     if "warmUp" in rec:
         wu = rec.get("warmUp") if isinstance(rec.get("warmUp"), dict) else {}
         mins = _finite(wu.get("statedMin"))
@@ -1149,7 +1153,7 @@ def _record_rows(res: Optional[dict], levels: _Levels) -> List[List[str]]:
         # [AES17 4.5]
         text = None if mins is None or mins <= 0 else \
             f"{T.num(mins, 'min')}, " + ("timed by the program" if timed else WARM_UP_WORDS)
-        row("Warm-up", text, NOT_STATED)
+        row("Warm-up", text, NOT_ENTERED)
 
     # the clock offset and drift [design 8.4, 10.2 X18] (the result's fit; the record's copy names the part it came
     # from)

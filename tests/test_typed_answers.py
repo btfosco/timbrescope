@@ -2,7 +2,7 @@
 typed words where their record row is made (app.terms.Typed, app.dacviews) and every later pass leaves them as they
 are: one test of the class, a table of awkward answers by every route a person or a program reads them by. On each
 route the answer stands exactly once, letter for letter, in one cell of its own row; no sub-row is made of it; it is
-never counted as a result; an empty answer adds no result and reads "not given".
+never counted as a result; an empty answer adds no result and reads "not entered".
 
 Routes: a converter's check page (its presentation and its All results count, in Python and in the window), a
 converter's Level & distortion (its presentation, its page as the report draws it, its CSV), two runs side by side
@@ -39,7 +39,7 @@ ANSWERS = ["Delay 0 ns to 5 ms", "from part A", "int24", "cannot tell", "Mode: N
            "Trim 3 dBV", "1.2", "Sharp", "not given", "failed: De-emphasis", "",
            # (0.29.0: a minus sign typed, kept as typed through to the CSV; no digit or bracket to be set aside by)
            "A−B", "Slow − sharp"]
-NOT_GIVEN = "— (not given)"
+NOT_GIVEN = "not entered"            # (0.39.0: a field of the person's left empty, said one way)
 
 
 def _run(name, answer):

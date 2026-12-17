@@ -178,9 +178,9 @@ def test_the_dac_card_and_what_was_said_of_it_are_rows_as_the_run_recorded_them(
         assert rows["Playback mode"]["run"] == "Automatic"          # (This computer, stored, by its name)
     ans = rec_["answers"]
     assert rows["DUT sample rate"]["run"] == (ans["shownRate"] or None)
-    assert rows["DUT volume setting"]["run"] is None and rows["DUT volume setting"]["why"] == "not given"
+    assert rows["DUT volume setting"]["run"] is None and rows["DUT volume setting"]["why"] == "not entered"
     assert rows["DUT power supply"]["run"] == rec_["power"]["supply"]
-    assert rows["Warm-up time"]["run"] == "5 min, as stated, not timed"
+    assert rows["Warm-up time"]["run"] == "5 min, as entered, not timed"
     for a in rows.values():
         assert (a["run"] is None) != (a["why"] is None), a
 
@@ -372,7 +372,7 @@ def test_a_failed_check_is_named_by_its_fault_and_counted_alike_everywhere(name,
     t = p["checkTable"]
     failed = [x for x in p["summary"]["rows"] if x["label"] == "failed"]
     assert len(failed) == 1 == t["failedCount"] == t["counts"]["failed"] == len([n for n in p["notices"] if n["level"] == "bad"])
-    assert p["summary"]["line"]["level"] == "bad" and p["summary"]["line"]["text"].startswith(fault)
+    assert p["summary"]["line"]["level"] == "bad" and p["summary"]["line"]["text"].startswith("Measurements wait: " + fault)
     assert p["flags"][0]["text"].startswith(fault) and p["notices"][0]["text"].startswith(fault)
     assert "failed" not in p["flags"][0]["text"]
 
@@ -386,7 +386,7 @@ def test_two_failed_checks_are_two_everywhere():
     failed = [x for x in p["summary"]["rows"] if x["label"] == "failed"]
     assert len(failed) == 2 == p["checkTable"]["failedCount"] == len([n for n in p["notices"] if n["level"] == "bad"])
     line = p["summary"]["line"]["text"]
-    assert line.startswith("Channels crossed. A dropout at")
+    assert line.startswith("Measurements wait: Channels crossed. A dropout at")
 
 
 def test_the_count_is_every_row_of_the_table_each_word_apart():
@@ -409,7 +409,7 @@ def test_the_count_is_every_row_of_the_table_each_word_apart():
 
 def test_a_failure_keeps_the_count_and_the_other_clauses():
     line = pres("dx_swap")["summary"]["line"]["text"]
-    assert line.startswith("Channels crossed. ") and "at least 20 of 24 bits shown in use" in line and "3 inconclusive" in line
+    assert line.startswith("Measurements wait: Channels crossed. ") and "at least 20 of 24 bits shown in use" in line and "3 inconclusive" in line
     line = pres("dx_drop")["summary"]["line"]["text"]
     assert "left and right in order" in line and "1 failed" in line
 
@@ -471,7 +471,7 @@ def test_a_reason_never_changes_the_word(word, label):
 
 def test_the_line_and_found_claim_no_more_than_the_record():
     line = pres("dc_clean")["summary"]["line"]["text"]
-    assert "at the rate sent" not in line and "the rate-check tone's image where 48 kHz puts it" in line
+    assert "PCM 48 kHz 24-bit at the rate sent" in line and "image" not in line and line.startswith("Measurements can go ahead. ")
     assert "at least 20 of 24 bits shown in use" in line
     line = pres("dc_192k")["summary"]["line"]["text"]
     assert "image" not in line and "at least 19 of 24 bits" in line
@@ -503,12 +503,12 @@ def test_left_and_right_by_the_check_s_own_20_db():
     assert row["found"] == "each tone on its own input" and row["labelWord"] == "confirmed"
     row, p = _channels(own(60), other(40), "failed")               # (one channel crossed beside a good one: not "mixed")
     assert row["found"] == "left tone on its own input, right tone on the other input" and row["why"] == "one on the other input"
-    assert p["summary"]["line"]["text"].startswith("Right tone on the left input. ")
+    assert p["summary"]["line"]["text"].startswith("Measurements wait: Right tone on the left input. ")
     row, p = _channels(other(50), other(50), "failed")
-    assert row["found"] == "each tone on the other input" and p["summary"]["line"]["text"].startswith("Channels crossed. ")
+    assert row["found"] == "each tone on the other input" and p["summary"]["line"]["text"].startswith("Measurements wait: Channels crossed. ")
     row, p = _channels(own(60), own(6), "failed")                  # (6 dB apart: both inputs, mixed, said so)
     assert row["found"] == "left tone on its own input, right tone on both inputs, 6 dB apart" and row["why"] == "tone on both inputs"
-    assert p["summary"]["line"]["text"].startswith("Channels mixed. ")
+    assert p["summary"]["line"]["text"].startswith("Measurements wait: Channels mixed. ")
 
 
 def test_the_two_dsd_rows_each_say_what_their_check_found():
@@ -781,8 +781,8 @@ def test_an_empty_check_s_overlay_as_measured_says_it_kept_no_results(saved):
 
 def test_what_the_run_recorded_as_not_known_is_never_said_not_recorded_and_temperature_and_de_emphasis_are_rows():
     rows = {a["name"]: a for a in pres("dc_clean")["asPlayed"]}
-    assert rows["Mains voltage"]["run"] is None and rows["Mains voltage"]["why"] == "not known"     # (recorded as null)
-    assert rows["Room temperature"]["why"] == "not stated" and rows["DUT de-emphasis"]["why"] == "not stated"
+    assert rows["Mains voltage"]["run"] is None and rows["Mains voltage"]["why"] == "not entered"     # (recorded as null)
+    assert rows["Room temperature"]["why"] == "not entered" and rows["DUT de-emphasis"]["why"] == "not entered"
     r = _planted()                                       # (an older record that kept neither: said so)
     rows = {a["name"]: a for a in pres(r=r)["asPlayed"]}
     assert rows["Room temperature"]["why"] == "not recorded with the run"
@@ -823,7 +823,7 @@ def test_the_line_says_what_the_run_gives_for_the_pair_and_each_channel_s_volts_
     p = pres(r=r)
     cells = next(f for f in p["figures"] if f["id"] == "l1Dbfs")["per"]
     assert "at −1 dBFS" in cells["R"]["alt"] and "at " not in cells["L"]["alt"].split(" · ")[0], cells
-    assert "usable to −1 dBFS on both channels" in p["summary"]["line"]["text"]
+    assert "maximum input level −1 dBFS on both channels" in p["summary"]["line"]["text"]
 
 
 def test_a_channel_s_full_scale_never_comes_from_the_other_channel_s_gain_and_one_channel_s_clock_is_its_own():
@@ -967,7 +967,8 @@ def test_a_format_not_asked_is_worded_as_the_record_words_it_in_as_played_and_th
     r = _planted(answers={"shownRate": "48.0 kHz", "shownFormat": "Not asked", "volume": "", "fullScaleV": None, "shows": ""})
     p = pres(r=r)
     row = next(a for a in p["asPlayed"] if a["key"] == "shownFormat")
-    assert row["run"] == "Not asked" and row["why"] is None
+    # (0.39.0: the owner's "not entered (everywhere)": the stored "Not asked" said so, the record unchanged)
+    assert row["run"] is None and row["why"] == "not entered"
     t = RPG.Page("dac", r, p).as_played()
     cells = [c for x in t["rows"] for c in x[1:]]
-    assert "Not asked" in cells and "— (not asked)" not in cells
+    assert "not entered" in cells and "— (not asked)" not in cells and "Not asked" not in cells

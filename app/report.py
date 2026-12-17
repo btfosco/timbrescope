@@ -2503,9 +2503,8 @@ DAC_LABELS_TYPED = ("shownFilter", "shownMode", "shownFirmware")
 
 
 def _dac_label_parts(rec: dict) -> List[List[str]]:
-    """[label, value] of each of DAC_LABELS_SAID the run's own settings hold, a typed one as typed ("— (not given)"
+    """[label, value] of each of DAC_LABELS_SAID the run's own settings hold, a typed one as typed ("not entered"
     where empty)."""
-    from dac import text as _T
     g = (rec.get("settings") or {}).get("dac") or {}
     out = []
     for k in DAC_LABELS_SAID:
@@ -2513,7 +2512,7 @@ def _dac_label_parts(rec: dict) -> List[List[str]]:
             continue
         v = g.get(k)
         if k in DAC_LABELS_TYPED:
-            out.append([_label("dac", k), TM.Typed(str(v)) if str(v or "").strip() else _T.dash("not given")])
+            out.append([_label("dac", k), TM.Typed(str(v)) if str(v or "").strip() else "not entered"])
         else:
             out.append([_label("dac", k), _value("dac", k, v)])
     return out

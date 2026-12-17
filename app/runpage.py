@@ -433,8 +433,9 @@ class Page:
             part = [x for x in xs if x.get("group") == g]
             if part:
                 rows.append([title])
-                rows += [[_s(x.get("name")), _s(x.get("run")) if x.get("run") is not None else "— (" + SH.public(x.get("why") or "not given") + ")"]
-                         for x in part]
+                # (a field of the person's left empty: "not entered", plain, as the window says it)
+                rows += [[_s(x.get("name")), _s(x.get("run")) if x.get("run") is not None else "not entered" if x.get("why") == "not entered"
+                          else "— (" + SH.public(x.get("why") or "not entered") + ")"] for x in part]
         return table("The DAC, as this run played it", ["Type / parameter", f"As run {self.rec['id']} played it"], rows, numeric=[], kind="played")
 
     # -- every reading --------------------------------------------------------------------------------------------------

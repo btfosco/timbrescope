@@ -52,7 +52,7 @@ HOVER = {"l1Dbfs": "The highest level it plays before its distortion or output g
          "dsdOffsetDb": "Its output at 0 dB SA-CD against its PCM full scale.",
          "dsdPolarity": "Whether a DSD tone comes out the same way up.",
          "#l2dsd": "Its output at the maximum DSD input level."}
-TOPIC = {"l1Dbfs": "max_input_level", "l2V": "max_input_level", "#fullScale": "dac_full_scale", "clockPpm": "dac_gate",
+TOPIC = {"l1Dbfs": "max_input_level", "l2V": "max_output_level", "#fullScale": "dac_extrapolated_fs", "clockPpm": "dac_clock_offset",
          "#drift": "dac_gate", "#sigma": "dac_gate", "gainDbVfs": "dac_full_scale", "compressionFs": "dac_full_scale",
          "powerLine": "dac_standing", "powerLineReL2": "dac_standing", "#l1sacd": "db_sacd", "sacdV": "db_sacd",
          "dsdOffsetDb": "db_sacd", "dsdPolarity": "dac_standing", "#l2dsd": "db_sacd"}
@@ -239,7 +239,7 @@ def check(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                            "not known: no gain measured, and the maximum input level or the output there not known")}
     said_maker = "fullScaleV" in answers or "fullScaleV" in rec         # (recorded, even as not given)
     detail = [["The maker gives", W.volts(float(maker)) if _ok(maker) and float(maker) > 0 else
-               (NR if maker is None and d and not said_maker else "not given")]]
+               (NR if maker is None and d and not said_maker else "not entered")]]
     figs.append(_figure("#fullScale", per, not dsd, next(order), detail))
 
     if dsd:
@@ -778,7 +778,7 @@ def summary(out: Dict[str, Any], res: Dict[str, Any], got: Optional[Dict[str, An
             x["why"] = "as " + dop["name"] + ": " + dop["why"]
     hover = "Whether a tone comes out the same way up."
     if not PR.is_dsd(res):                            # (a DSD check reads it: its card says it)
-        notes.append({"id": "#polarity", "name": "Polarity", "hover": hover, "topic": "dac_standing", "label": "none",
+        notes.append({"id": "#polarity", "name": "Polarity", "hover": hover, "topic": "dac_polarity", "label": "none",
                       "text": "not read by this check; Level & distortion reads it."})
     line = _verdict(out, res, rows)
     for sec in out.get("record") or []:                # (the record's old path sentence: this run's verdict line, S4)
@@ -818,8 +818,10 @@ def _verdict(out: Dict[str, Any], res: Dict[str, Any], rows: List[Dict[str, Any]
     said = []
     rate = fam.get("rate")
     hz = re.search(r"(\d+(?:\.\d+)?) kHz", fmt)
+    # (0.39.0, for a first-time reader: the facts in plain words after the verdict; how the rate was told is the rate
+    # check's own row)
     if rate and rate["label"] == "confirmed" and hz:
-        said.append(f"{fmt}, the rate-check tone's image where {hz.group(1)} kHz puts it")
+        said.append(f"{fmt} at the rate sent")
     elif fmt:
         said.append(fmt)
 
@@ -838,11 +840,11 @@ def _verdict(out: Dict[str, Any], res: Dict[str, Any], rows: List[Dict[str, Any]
         # (a channel's maximum with the pair's withheld: the line says only what the run gives for the pair)
         said.append("no maximum input level for both channels")
     elif not dsd and _ok(pair) and len(top) > 1:
-        said.append(f"usable to {T.num(float(pair), 'dBFS')} on both channels" + (f", giving {out_v}" if out_v else ""))
+        said.append(f"maximum input level {T.num(float(pair), 'dBFS')} on both channels" + (f", giving {out_v}" if out_v else ""))
     elif top and any(x.get("bound") in ("<", ">") for x in top.values()):
         said.append(f"no step of the level ladder usable ({text(top)})")
     elif top:
-        said.append(f"usable to {text(top)}" + (f", giving {out_v}" if out_v else ""))
+        said.append(f"maximum input level {text(top)}" + (f", giving {out_v}" if out_v else ""))
     elif dsd and card("sacdV"):
         said.append(f"{text(card('sacdV'))} at 0 dB SA-CD")
     else:
@@ -857,12 +859,21 @@ def _verdict(out: Dict[str, Any], res: Dict[str, Any], rows: List[Dict[str, Any]
     if not checks:
         return {"level": "warn", "text": T.minus(body + " No check of the path in this run.")}
     counted = _count(checks)
+    # first what a person can act on: whether measurements of this DAC and format can go ahead (only a failed path
+    # check stops them, word length's aside: app/controller.py _dac_failed_paths), then the facts, then the counts
+    stops = [r for r in failed if r.get("family") not in WORD_LENGTH_FAMILIES]
     if failed:
         names = (out.get("checkTable") or {}).get("failedNames") or [r["name"] for r in failed]
-        return {"level": "bad", "text": T.minus(". ".join(names) + ". " + body + " " + counted[:1].upper() + counted[1:])}
+        head, tail = (("Measurements wait: ", " Put right what it found, then run the DAC check again.") if stops
+                      else ("Measurements can go ahead, at the word length found: ", ""))
+        return {"level": "bad", "text": T.minus(head + ". ".join(names) + "." + tail + " " + body + " " + counted[:1].upper() + counted[1:])}
     short = [r for r in checks if r["label"] != "confirmed" and r.get("reason") != "not-played" and not r.get("nothingToCompare")]
     level = "warn" if short else "ok"
-    return {"level": level, "text": T.minus(body + " " + counted[:1].upper() + counted[1:])}
+    return {"level": level, "text": T.minus("Measurements can go ahead. " + body + " " + counted[:1].upper() + counted[1:])}
+
+
+# the word-length checks' families: a failure among them is carried into later runs, never a stop
+WORD_LENGTH_FAMILIES = ("wordlength", "sublsb", "dither")
 
 
 _SAMPLE_KIND = {"int": "integer", "float": "floating point"}
@@ -945,30 +956,31 @@ def as_played(res: Dict[str, Any]) -> List[Dict[str, Any]]:
                    rec.get("l2Why") or "not measured"))
     if dev.get("about") and not files:               # (the test-file route's own words are the program's, not a DAC's)
         out.append(row("about", "device", "About it", dev.get("about")))
+    NE = "not entered"                                 # a field of the person's left empty: one wording, plain (0.39.0)
     said = lambda v, dflt, k=None: dflt if v is not None or (k in kept) else NR      # noqa: E731
-    out += [row("shownRate", "said", "DUT sample rate", ans["shownRate"], said(ans["shownRate"], "not given", "shownRate")),
+    out += [row("shownRate", "said", "DUT sample rate", ans["shownRate"], said(ans["shownRate"], NE, "shownRate")),
             # (a format not asked in the record's own words, "Not asked": 0.31.0, it was the dash "— (not asked)")
-            row("shownFormat", "said", "DUT audio format", ans["shownFormat"], said(ans["shownFormat"], "not asked", "shownFormat")),
-            row("volume", "said", "DUT volume setting", ans["volume"], said(ans["volume"], "not given", "volume")),
+            row("shownFormat", "said", "DUT audio format", None if ans["shownFormat"] == "Not asked" else ans["shownFormat"], said(ans["shownFormat"], NE, "shownFormat")),
+            row("volume", "said", "DUT volume setting", ans["volume"], said(ans["volume"], NE, "volume")),
             row("fullScaleV", "said", "Rated full-scale output", W.volts(float(ans["fullScaleV"])) if _ok(ans["fullScaleV"]) and float(ans["fullScaleV"]) > 0 else None,
-                said(ans["fullScaleV"], "not given", "fullScaleV")),
+                said(ans["fullScaleV"], NE, "fullScaleV")),
             # (0.25.0: the filter, mode and firmware in three fields; a run of an earlier version kept them in one, shown as typed)
             # (every run: an earlier one's Set now column shows today's three beside the one field it kept)
-            *[row(k, "said", n, ans[k], said(ans[k], "not given", k)) for k, n in (("shownFilter", "DUT filter"), ("shownMode", "DUT mode"),
+            *[row(k, "said", n, ans[k], said(ans[k], NE, k)) for k, n in (("shownFilter", "DUT filter"), ("shownMode", "DUT mode"),
                                                                                   ("shownFirmware", "DUT firmware"))],
-            *([row("shows", "said", "DUT filter, mode and firmware", ans["shows"], said(ans["shows"], "not given", "shows"))]
+            *([row("shows", "said", "DUT filter, mode and firmware", ans["shows"], said(ans["shows"], NE, "shows"))]
               if not ({"shownFilter", "shownMode", "shownFirmware"} & kept and not ans["shows"]) else []),
             row("emphasis", "said", "DUT de-emphasis", None if str(emph or "").lower() in ("", "not stated") else emph,
-                "not stated" if "emphasis" in rec else NR),
-            row("output", "said", "DUT output configuration", ds["output"], said(ds["output"], "not given", "output")),
-            row("control", "said", "DUT volume control", ds["control"], said(ds["control"], "not given", "control")),
-            row("supply", "said", "DUT power supply", pw["supply"], said(pw["supply"], "not given", "supply")),
+                NE if "emphasis" in rec else NR),
+            row("output", "said", "DUT output configuration", ds["output"], said(ds["output"], NE, "output")),
+            row("control", "said", "DUT volume control", ds["control"], said(ds["control"], NE, "control")),
+            row("supply", "said", "DUT power supply", pw["supply"], said(pw["supply"], NE, "supply")),
             row("mainsV", "said", "Mains voltage", f"{T.sig(float(pw['mainsV']))} V" if _ok(pw["mainsV"]) and float(pw["mainsV"]) > 0 else None,
-                said(pw["mainsV"], "not known", "mainsV")),
-            row("computer", "said", "Computer earthing", None if pw["computer"] == "Not stated" else TM.choice_label("dac", "computer", pw["computer"]) if isinstance(pw["computer"], str) else pw["computer"], said(pw["computer"], "not stated", "computer")),
+                said(pw["mainsV"], NE, "mainsV")),
+            row("computer", "said", "Computer earthing", None if pw["computer"] == "Not stated" else TM.choice_label("dac", "computer", pw["computer"]) if isinstance(pw["computer"], str) else pw["computer"], said(pw["computer"], NE, "computer")),
             row("temperatureC", "said", "Room temperature", f"{T.sig(float(temp))} °C" if _ok(temp) and float(temp) > 0 else None,
-                "not stated" if "temperatureC" in rec else NR),
-            row("warmupMin", "said", "Warm-up time", (f"{T.sig(float(wu['statedMin']))} min, " + ("timed by the program" if wu.get("timed") else "as stated, not timed"))
+                NE if "temperatureC" in rec else NR),
+            row("warmupMin", "said", "Warm-up time", (f"{T.sig(float(wu['statedMin']))} min, " + ("timed by the program" if wu.get("timed") else "as entered, not timed"))
                 if isinstance(wu, dict) and _ok(wu.get("statedMin")) and float(wu["statedMin"]) > 0 else None,
-                "not stated" if isinstance(wu, dict) else NR)]
+                NE if isinstance(wu, dict) else NR)]
     return out

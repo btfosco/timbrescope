@@ -3233,7 +3233,7 @@
    "hover": "Whether this computer or you play the test files.",
    "title": "Playback mode",
    "paras": [
-    "Automatic: the program plays each test file itself, as its part of the measurement comes up. On a Mac it plays to the playback device chosen below it, with sole use of it: before each file plays it sets the device’s rate to the file’s and reads it back, so this computer has no reason to convert it; it unmutes the device and sets its volume to full (0 dB), and nothing else plays to it. Afterwards the program puts back what it set and says at once anything it could not. The samples leave the program exactly; whether they reach the DAC bit for bit is not yet confirmed. It starts listening first, so the whole header is heard, and nobody is asked anything: the progress line names the part being measured. PCM only: DSD needs a player that sends DoP untouched. This path is not yet confirmed exact on a real DAC at the bench.",
+    "Automatic: the program plays each test file itself, as its part of the measurement comes up, and nobody is asked anything: the progress line names the part being measured. Where the program can reach this computer’s audio devices, it plays to the Playback device chosen under this setting, with sole use of it: before each file it sets the device’s rate to the file’s and reads it back, unmutes it and sets its volume to full (0 dB), and afterwards puts back what it set and says at once anything it could not. Where it cannot (no Playback device is offered), the files play to this computer’s sound output as Audio MIDI Setup has it: you choose the DAC there, set its rate and word length to the DAC page’s and its volume to full, as the hookup sheet asks. PCM only: DSD needs a player that sends DoP untouched. The samples leave the program exactly; whether they reach the DAC bit for bit is not yet confirmed on a real DAC at the bench.",
     "A part that isn’t heard is played again at once, up to five times in all, each time after a longer lead-in (none, then 1.5 s and 3 s of very quiet noise, then a quiet 200 Hz tone), for a DAC that mutes or takes a while to lock when a stream starts. A play that ran short or was disturbed is played again the same way. A part still not heard, or not played cleanly, after five plays is left out, and the result says which and why in one line; the rest of the measurement stands. Every play’s timings are saved in the run’s record. If nothing at all is heard in the first two parts, the run stops and says so.",
     "Manual: for a source this computer can’t drive (a streamer, a disc player, a phone). The run stops at each file and asks you to play it by its number; you start the player, then press Continue."
    ]
@@ -3411,7 +3411,8 @@
    "hover": "What you read on the DAC itself, recorded with every run.",
    "title": "DUT display",
    "paras": [
-    "Before the first measurement the program asks, and records the answers: the rate the DAC’s display shows, whether it shows PCM or DSD, and its volume setting. They cost nothing and are a second witness beside the measured checks: a display showing 48 kHz while the program plays 44.1 kHz means something on the way converts the rate."
+    "What the DAC’s own display shows, entered here by you: the rate, PCM or DSD, and its volume setting. Each is recorded with every run, as a second witness beside the measured checks: a display showing 48 kHz while the program plays 44.1 kHz means something on the way converts the rate.",
+    "The program does not ask for them: a field left empty is recorded as not entered."
    ]
   },
   "dac_power": {
@@ -3427,15 +3428,16 @@
    "hover": "How long the DAC was on before measuring, recorded.",
    "title": "Warm-up time",
    "paras": [
-    "The time a DAC needs after it is switched on or loses power before it is measured: the maker’s figure, or 5 minutes when none is given (AES17-2020). Give the warm-up the DAC had, in minutes, or 0 when it isn’t stated: it is recorded with every result as stated (the program does not time it yet), and a warm-up not stated or shorter than that period is a departure from the clause."
+    "How long the DAC was on before measuring, in minutes, as you enter it: the program does not time it. AES17-2020 asks for the maker’s warm-up, or 5 minutes when none is given.",
+    "0 means not entered (the setting starts at 0): the results then say they depart from AES17 in that respect, as they do for a warm-up shorter than that period."
    ]
   },
   "dac_temperature": {
    "hover": "The room's temperature as you read it, recorded.",
    "title": "Room temperature",
    "paras": [
-    "The temperature of the room the DAC is measured in, in °C, as you read it (nothing on the bench measures it): 0 when not stated. Recorded with every result.",
-    "AES17-2020 measures at 23 ± 5 °C unless the maker specifies otherwise. A temperature outside 18 to 28 °C, or none stated, is a departure from that clause, unless the maker specifies other conditions: then say so under Filter, mode and firmware, where it is recorded with the results."
+    "The temperature of the room the DAC is measured in, as you read it (nothing on the bench measures it). Type it in °C or °F (the buttons beside the box): a value in °F is turned into °C as it is entered and is °C from then on. 0 means not entered.",
+    "AES17-2020 measures at 23 ± 5 °C (64 to 82 °F) unless the maker specifies otherwise. A temperature outside 18 to 28 °C, or none entered, is a departure from that clause, unless the maker specifies other conditions: then say so under DUT filter, mode and firmware, where it is recorded with the results."
    ]
   },
   "dac_notch": {
@@ -3447,11 +3449,12 @@
    ]
   },
   "dac_gate": {
-   "hover": "Past these, a result shows a dash rather than a figure.",
-   "title": "Clock wander limit, clock error margin",
+   "hover": "Two limits past which a result shows a dash, not a figure.",
+   "title": "Clock wander limit and clock error margin",
    "paras": [
-    "A DAC runs on its own clock, and the program fits the two clocks’ difference before reading anything. What the fit leaves (the scatter of the tone’s timing, σ) is compared with what the tone’s own level and noise predict, and only the excess counts.",
-    "A result is a dash, with the reason, when the excess is over the Clock wander limit (100 ns by default: a clock being steered, as adaptive USB or a wireless link does), or when the error that excess adds to the figure being reported comes within the Clock error margin of it (10 dB by default). The gate never hides a clock: the results about the clock itself are never gated, and a gated result always shows σ and its error under the label clock, DAC plus analyzer. Earlier versions called the two settings Clock wander limit and Clock error margin, then Clock wander allowed and Clock leakage margin."
+    "A DAC runs on its own clock, and the program fits the two clocks’ difference before reading anything. What the fit leaves is the scatter of the tone’s timing (σ); only its excess over what the tone’s own level and noise predict counts.",
+    "Clock wander limit (100 ns by default): the most excess scatter a run may have. Past it, every gated result is a dash with the reason: a clock being steered, as adaptive USB or a wireless link does.",
+    "Clock error margin (10 dB by default): how far a result must stand above the error the excess scatter adds to it. Closer than that, that result is a dash with the reason. Results about the clock itself are never gated."
    ]
   },
   "dac_formats": {
@@ -5451,6 +5454,50 @@
    "hover": "Capture only: the analyzer cannot be characterised at 384 kHz.",
    "paras": [
     "Characterising needs the analyzer to play into its own inputs, and it does not play at 384 kHz. DAC results captured at 384 kHz are shown in full but marked “not judged”: the program cannot say whether a reading is limited by the DAC or by the analyzer itself. 384 kHz becomes selectable once both parts of its check are within their limits: part 1 of 2 (nothing playing, the inputs shorted, a tick in Characterise…) and part 2 of 2 (with a DAC, run from this line, since the analyzer cannot play the check’s tones at 384 kHz: a DAC plays them, read at 192 and then at 384 kHz, and the two readings must agree)."
+   ]
+  },
+  "dac_conditions": {
+   "hover": "Optional: recorded with the results; empty ones are marked.",
+   "title": "Test conditions",
+   "paras": [
+    "The conditions AES17-2020 asks to be stated with the results: the DAC’s power supply, its warm-up, the room’s temperature and its de-emphasis setting. They are the DAC page’s own settings, under Test conditions and DUT specifications: entered here or there, they are the same.",
+    "Nothing waits on them: a run goes ahead with any left empty, and its results then say they depart from AES17 in that respect. An API run and a sequence’s steps carry the same notes."
+   ]
+  },
+  "max_output_level": {
+   "title": "Maximum output level",
+   "hover": "The DAC's output at its maximum input level.",
+   "paras": [
+    "The DAC’s analogue output at its maximum input level (AES17-2020’s L2), per channel, in volts RMS with dBV and dBu beside. It is measured, not the maker’s figure, and is the reference for the dynamic range and for analogue results in dB against full scale."
+   ]
+  },
+  "dac_extrapolated_fs": {
+   "title": "Extrapolated full-scale output",
+   "hover": "The output a full-scale sine would give, worked out.",
+   "paras": [
+    "The output a full-scale sine would give, worked out from the gain the check measured with a tone at −20 dBFS (or, with no gain measured, from the maximum input level and the output there). It is a calculation, not a tone played at full scale; the maker’s own figure is Rated full-scale output, entered on the DAC page."
+   ]
+  },
+  "dac_clock_offset": {
+   "title": "Clock offset",
+   "hover": "How far the DAC's clock runs from the analyzer's, in ppm.",
+   "paras": [
+    "How far the DAC’s sample clock runs from the analyzer’s, in parts per million, signed DAC against analyzer. Neither clock is a reference of known accuracy, so it says how the two differ, not which one is right. Results about the clock are never hidden by the clock limits."
+   ]
+  },
+  "dac_polarity": {
+   "title": "Polarity",
+   "hover": "Whether the DAC keeps the sign of the codes, or inverts it.",
+   "paras": [
+    "Whether the DAC’s output keeps the sign of the codes (non-inverting) or turns it over (inverting). The DAC check does not measure it; Level & distortion does, with a two-tone signal whose shape shows the sign.",
+    "It is not judged until the analyzer input’s own polarity is checked: an option of Characterise… on the Analyzer page."
+   ]
+  },
+  "dac_set_now": {
+   "title": "The DAC, as set now",
+   "hover": "The route, format and what you entered, as the next run takes them.",
+   "paras": [
+    "The route, the format and what you have entered of the DAC on this page, as the next run takes them, and what the last DAC check found that later runs use (the maximum input level, the output there, the gain). A field left empty says not entered."
    ]
   }
  },

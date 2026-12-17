@@ -318,6 +318,11 @@
   ];
   P.savedLog = (t) => (typeof t === 'string' && (t.indexOf('ept') >= 0 || t.indexOf('eep') >= 0) ? STORED_LOG.reduce((a, [rx, put]) => a.replace(rx, put), t) : t);
   const PLAIN = [...STORED_SAVED,
+    // (a test condition a run had no entry for: said "not entered", with where it is entered; app/shown.py the same)
+    [/\bthe room's temperature is not stated\b/g, "the room's temperature is not entered (Test conditions, DAC page)"],
+    [/\bthe DAC's warm-up before measuring is not stated\b/g, "the DAC's warm-up is not entered (Test conditions, DAC page)"],
+    [/\bthe DAC's supply is not stated\b/g, "the DAC's power supply is not entered (Test conditions, DAC page)"],
+    [/\bthe DAC's emphasis setting is not stated\b/g, "the DAC's de-emphasis is not entered (DUT specifications, DAC page)"],
     [/, (?:the )?removed bins\b/g, ', brick-wall notch'], [/, out of band beside\b/g, ', wide band'], [/, beyond the band\b/g, ', wide band'],
     [/relative to an unverified input: the analyzer input's own polarity/g, "the analyzer input's own polarity"], [/\(?relative to an unverified input\)?/g, "analyzer input's polarity unverified"],
     [/dB re the total signal read through the same low-pass/g, 'dB of the whole signal, through the same filter'], [/dB re the total signal through the same band/g, 'dB of the whole signal in the same band'],
@@ -1165,6 +1170,8 @@
     return `<section class="cs-summary${(s.rows || []).some((x) => x.label === 'failed') ? ' bad' : ''}" aria-label="The check, in short">${line}${table}${notes ? `<div class="cs-notes">${notes}</div>` : ''}${tipsHtml()}</section>`;
   };
   // the DAC as set now, beside what the run recorded, by each row's key (GET /state's dac block and the dac settings)
+  const NOT_ENTERED = 'not entered';      // a field of the person's left empty, said one way everywhere (app/dacviews.py NOT_ENTERED)
+  P.NOT_ENTERED = NOT_ENTERED;
   const setNow = (key) => {
     const st = QA.S.server || {}, S = st.settings || {}, d = S.dac || {}, sd = st.dac || {}, digital = QA.isDigital ? QA.isDigital(S) : true;
     const v = (x, why) => (x === null || x === undefined || x === '' ? { t: null, why } : { t: String(x) });
@@ -1189,15 +1196,16 @@
       case 'l1now': if (d.format === 'DSD') return { t: null, why: 'a DSD format is set now' }; return v(finite(sd.l1Dbfs) ? QA.dacNum(+sd.l1Dbfs, 'dBFS') + (sd.runId ? ', from run ' + sd.runId : '') : null, sd.l1Why || (sd.checkedWords ? 'not checked as set up now' : sd.runId ? 'not found in that check' : 'no DAC check yet'));
       case 'l2now': if (d.format === 'DSD') return { t: null, why: 'a DSD format is set now' }; return v(sd.l2V > 0 ? QA.si(+sd.l2V, 'V') + ' · ' + QA.dacNum(QA.dbuOf(+sd.l2V), 'dBu', true) + (sd.runId ? ', from run ' + sd.runId : '') : null, sd.l2Why || (sd.checkedWords ? 'not checked as set up now' : sd.runId ? 'not found in that check' : 'no DAC check yet'));
       case 'hinow': if (d.format !== 'DSD') return { t: null, why: 'a PCM format is set now' }; return v(finite(sd.l1DbSacd) ? QA.dacNum(+sd.l1DbSacd, 'dB SA-CD', true) + (sd.l1DbSacdRunId ? ', from run ' + sd.l1DbSacdRunId : '') : null, 'not measured as set up now');
-      case 'shownRate': case 'volume': case 'shows': case 'shownFilter': case 'shownMode': case 'shownFirmware': return v(d[key], 'not given');
-      case 'shownFormat': return v(d.shownFormat, 'not asked');      // ("Not asked" as the record words it)
-      case 'fullScaleV': return v(+d.fullScaleV > 0 ? QA.si(+d.fullScaleV, 'V') : null, 'not given');
-      case 'output': case 'control': case 'supply': return v(d[key], 'not given');
-      case 'mainsV': return v(+d.mainsV > 0 ? QA.sig(+d.mainsV) + ' V' : null, 'not known');
-      case 'computer': return v(d.computer === 'Not stated' ? null : QA.termChoice('dac', 'computer', d.computer), 'not stated');
-      case 'warmupMin': return v(+d.warmupMin > 0 ? QA.sig(+d.warmupMin) + ' min, as stated, not timed' : null, 'not stated');      // (as a run records it)
-      case 'temperatureC': return v(+d.temperatureC > 0 ? QA.sig(+d.temperatureC) + ' °C' : null, 'not stated');
-      case 'emphasis': return v(!d.emphasis || d.emphasis === 'Not stated' ? null : d.emphasis, 'not stated');
+      // (a field of the person's left empty: "not entered", one wording, plain: 0.39.0)
+      case 'shownRate': case 'volume': case 'shows': case 'shownFilter': case 'shownMode': case 'shownFirmware': return v(d[key], NOT_ENTERED);
+      case 'shownFormat': return v(d.shownFormat === 'Not asked' ? null : d.shownFormat, NOT_ENTERED);
+      case 'fullScaleV': return v(+d.fullScaleV > 0 ? QA.si(+d.fullScaleV, 'V') : null, NOT_ENTERED);
+      case 'output': case 'control': case 'supply': return v(d[key], NOT_ENTERED);
+      case 'mainsV': return v(+d.mainsV > 0 ? QA.sig(+d.mainsV) + ' V' : null, NOT_ENTERED);
+      case 'computer': return v(d.computer === 'Not stated' ? null : QA.termChoice('dac', 'computer', d.computer), NOT_ENTERED);
+      case 'warmupMin': return v(+d.warmupMin > 0 ? QA.sig(+d.warmupMin) + ' min, as entered, not timed' : null, NOT_ENTERED);      // (as a run records it)
+      case 'temperatureC': return v(+d.temperatureC > 0 ? QA.sig(+d.temperatureC) + ' °C' : null, NOT_ENTERED);
+      case 'emphasis': return v(!d.emphasis || d.emphasis === 'Not stated' ? null : d.emphasis, NOT_ENTERED);
       // (what a later run takes from the project's last check, and which run)
       case 'gainnow': return v(finite(sd.gainDbVfs) ? QA.dacNum(+sd.gainDbVfs, 'dB(V/FS)', true) + (sd.runId ? ', from run ' + sd.runId : '') : null, sd.runId ? 'not measured in that check' : 'no DAC check yet');
       case 'clocknow': return v(finite(sd.ppm) ? QA.dacNum(+sd.ppm, 'ppm', true) + ' against the analyzer’s clock' + (sd.runId ? ', from run ' + sd.runId : '') : null, sd.runId ? 'no clock fit in that check' : 'no DAC check yet');
@@ -1212,7 +1220,8 @@
     (sd.restorePending || []).forEach((x) => notes.push('A restore waits: ' + (x.name || x.deviceName || x.deviceId || 'a device') + (x.why ? ', ' + x.why : '') + '.'));
     return notes.map((t) => `<p class="muted cs-note">${esc(P.checkPlain(P.plain(P.public(t))))}</p>`).join('');      // (in the page's words: no L1 or L2)
   };
-  const dash = (x) => `<span class="dash">— (${esc(P.public(x.why || 'not given'))})</span>`;      // (a reason as the page says it: no clause)
+  // (a reason as the page says it: no clause; a field of the person's left empty says "not entered", plain)
+  const dash = (x) => (x.why === NOT_ENTERED ? `<span class="dash">${NOT_ENTERED}</span>` : `<span class="dash">— (${esc(P.public(x.why || NOT_ENTERED))})</span>`);
   const asPlayedHtml = (page, p) => {
     const rows = p.asPlayed || [], run = runOf(page);
     const tr = (x) => {
@@ -1243,7 +1252,7 @@
       ['said', 'computer', 'Computer earthing'], ['said', 'warmupMin', 'Warm-up time'], ['said', 'temperatureC', 'Room temperature'], ['said', 'emphasis', 'DUT de-emphasis']]));
     const tr = (k) => { const now = setNow(k[1]); return now.t === null && !now.why ? '' : `<tr><th scope="row" class="what">${esc(k[2])}</th><td class="w">${now.t !== null ? escNb(now.t) : dash(now)}</td></tr>`; };
     const group = (g, title) => `<tr class="cs-group"><th scope="rowgroup" colspan="2">${esc(title)}</th></tr>` + keys.filter((k) => k[0] === g).map(tr).join('');
-    return `<section class="detail cs-played" aria-label="The DAC, as set now"><div class="card-head"><h2 class="hd"><b>The DAC, as set now</b></h2>${QA.infoBtn('dac_device', 'About the DAC')}<span class="muted" style="font-size: 12px">no DAC check shown: Run checks the path</span></div>`
+    return `<section class="detail cs-played" aria-label="The DAC, as set now"><div class="card-head"><h2 class="hd"><b>The DAC, as set now</b></h2>${QA.infoBtn('dac_set_now', 'About the DAC as set now')}<span class="muted" style="font-size: 12px">${esc(QA.dacCheckRunning && QA.dacCheckRunning() ? 'the DAC check is running: its results show when it ends' : 'no DAC check on show: Run on this page makes the DAC check')}</span></div>`
       + `<table class="dt cs-played-t" aria-label="The DAC, as set now"><tbody>${group('device', 'The DAC and its route')}${group('said', 'What you say of it')}</tbody></table>` + setNowNotes() + '</section>';
   };
 
