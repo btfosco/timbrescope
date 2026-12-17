@@ -109,7 +109,7 @@ def test_undo_whose_save_fails_changes_nothing_and_keeps_the_step(served, monkey
     monkeypatch.setattr(type(ctl.session), "save", full)
     with pytest.raises(ClientError) as e:
         c.request("POST", "/api/v1/settings/undo")
-    assert e.value.code == "cannot_undo" and "kept" in e.value.message
+    assert e.value.code == "cannot_undo" and "The step stays" in e.value.message
     assert ctl.get_settings() == before
     monkeypatch.undo()
     c.request("POST", "/api/v1/settings/undo")

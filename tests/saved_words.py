@@ -55,7 +55,7 @@ OTHER_SENSES = [
                                   r"|\bthe rating is kept: it is kept only where\b|\bkept within what the load\b|\bThose ranges keep the starting value\b"),
     # a DAC or a path that holds on to bits of the word it is sent
     ("bits held", r"\b(?:a|the) path(?: that)? keeps\b|\bDAC (?:may keep|that keeps|keeps every bit)\b|\b[Ww]hether (?:it|the path) keeps all\b|\bkeeps (?:fewer than \d+|a little under \d+) bits\b|\bkeeps every bit\b"
-                  r"|\bbits kept\b|\bkeeps the toggles' mean\b|\bevery bit is kept\b|\b\d+ bits kept\)|\bof them kept: |\bthe path keeps\)"),
+                  r"|\bbits kept\b|\bkeeps the toggles'|\bevery bit is kept\b|\b\d+ bits kept\)|\bof them kept: |\bthe path keeps\)"),
     # a check's own name, decided as it is
     ("a check's name", r"\bEvery block of the listening kept\b|\bWhether the sweep kept one input range\b"),
 ]

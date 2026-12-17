@@ -375,7 +375,7 @@ def test_a_sweep_kept_by_an_earlier_version_says_recalculate_and_one_whose_recor
     assert said[0] is None and "made by an earlier version" in said[1] and "Recalculate" in said[1]
     old["results"]["graph"]["spectrogram"] = None          # a 0.32.0 run whose recording held no inputs: said so
     said = _js(app, body % json.dumps(old))
-    assert said[0] is None and "kept no recording of its inputs to work a spectrogram from" in said[1]
+    assert said[0] is None and "saved no recording of its inputs to work a spectrogram from" in said[1]
 
 
 def test_the_settings_panel_shows_the_spectrogram_s_settings_with_their_hints_where_the_view_is_on(app):
@@ -591,6 +591,6 @@ def test_the_sentence_in_place_of_a_spectrogram_is_worked_out_from_the_run_and_t
     c = _js(app, CANVAS + "QA.S.server.view.page = 'fr'; QA.S.server.settings.fr.view = 'Spectrogram'; QA.S.results.fr = " + json.dumps(one) + ";"
             " QA.report = function (where, e) { throw e; }; QA.graph.render('fr'); return document.getElementById('plotEmpty').innerHTML;",
             {"showL": True, "showR": False})
-    assert "IN L was not kept" in c and "hidden" not in c
+    assert "IN L was not saved" in c and "hidden" not in c
     p = plots.sg_plan(dict(_sg(), L=""), {}, "L")
-    assert p["channel"] is None and "IN L was not kept" in p["why"]
+    assert p["channel"] is None and "IN L was not saved" in p["why"]
