@@ -681,12 +681,23 @@ def test_no_next_run_notice_when_the_analyzer_s_own_outputs_play_the_next_run(tm
     assert "next" in a and "next" not in b, (a, b)
 
 
+def _at_capture(got, hz):
+    """A DAC result as its analysis gives it (dac_thd: a real DAC run's record, no `fs` in it), its record's own
+    capture rate set to hz, as a run captured at that rate records it (results.dac.record.capture)."""
+    assert "fs" not in got["results"]
+    cap = got["results"]["dac"]["record"]["capture"]
+    cap["nominalHz"] = hz
+    if isinstance(cap.get("confirmed"), dict):
+        cap["confirmed"]["nominalHz"] = hz
+    return got
+
+
 def test_a_saved_result_s_notice_speaks_of_the_rate_it_was_captured_at(tmp_path):
-    """(0.37.0) The next run's notice reads the state at the rate the result on the page was captured at, from that
-    rate's own record; a result captured at 384 kHz is offered nothing to characterise (nothing is ever made there) and
-    its own notice says why, without a "Characterise it…" that leads nowhere."""
-    got = _got(load("dac_thd"))
-    got["results"]["fs"] = 96000
+    """(0.37.0) The next run's notice reads the state at the rate the result on the page was captured at (its record's
+    own capture, results.dac.record.capture.nominalHz), from that rate's own record; a result captured at 384 kHz is
+    offered nothing to characterise (nothing is ever made there) and its own notice says why, without a
+    "Characterise it…" that leads nowhere."""
+    got = _at_capture(_got(load("dac_thd")), 96000)
     chars = "{ unbalanced: { dac: [{ kind: 'dac', wiring: 'unbalanced', rate: 96000, state: 'none' }] } }"
     js = (" QA.S.char = { connected: true, wirings: [], chars: %s,"
           " dacJudged: { kind: 'dac', wiring: 'unbalanced', rate: 192000, state: 'current' } };"
@@ -694,16 +705,14 @@ def test_a_saved_result_s_notice_speaks_of_the_rate_it_was_captured_at(tmp_path)
     got["present"]["notices"] = [x for x in got["present"]["notices"] if x["cause"] != "characterisation"]
     said = _drawn(tmp_path, got, js)
     assert any("at 96 kHz" in t for t in said), said
-    got = _got(load("dac_thd"))
-    got["results"]["fs"] = 384000
+    got = _at_capture(_got(load("dac_thd")), 384000)
     js = (" QA.S.char = { connected: true, wirings: [], chars: {},"
           " dacJudged: { kind: 'dac', wiring: 'unbalanced', rate: 192000, state: 'current' } };"
           " return JSON.stringify(QA.present.page('thd'));")
     page = _drawn(tmp_path, got, js)
     own = [x for x in got["present"]["notices"] if x.get("action") == "characterise"]
-    if own:
-        i = page.find("Characterise it…")
-        assert i < 0 and "never characterised at" in page, page[max(0, i - 600):i + 50]
+    assert own                                           # (the run's own notice offers it at 192 kHz)
+    assert "Characterise it…" not in page and "never characterised at" in page, page[:400]
     js = (" QA.S.char = { connected: true, wirings: [], chars: {},"
           " dacJudged: { kind: 'dac', wiring: 'unbalanced', rate: 192000, state: 'current' } };"
           " return QA.present.notices('thd').map(function (x) { return [x.text, x.action]; });")

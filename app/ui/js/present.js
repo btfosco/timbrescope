@@ -841,7 +841,12 @@
   // (and the next run's: the analyzer's characterisation as it stands now, where the next run's readings would not be
   // judged against it; never a claim about this run's)
   // the capture rate a page's result was read at (its results' own), else null
-  const resultRate = (page) => { const R = QA.S.results[page], res = R && (R.results || R); return res && +res.fs > 0 ? +res.fs : null; };
+  // (a DAC result: its record's own capture, as reach reads it; it carries no fs)
+  const resultRate = (page) => {
+    const R = QA.S.results[page], res = R && (R.results || R);
+    const cap = (((res || {}).dac || {}).record || {}).capture, hz = cap && +cap.nominalHz;
+    return Number.isFinite(hz) && hz > 0 ? hz : res && +res.fs > 0 ? +res.fs : null;
+  };
   const todayChar = (page) => {
     const s = QA.settings && QA.settings(), C = QA.S.char;
     if (!s || !s.dac || !s.dac.source || s.dac.source === 'Analyzer outputs' || !C || !C.connected) return null;   // (the analyzer's own outputs: none needed)

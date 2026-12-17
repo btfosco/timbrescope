@@ -2267,7 +2267,8 @@
     const k = (r && r.kept) || {}, parts = k.stepsRun || [], b = k.baseline, out = [], ns = k.notSaved;
     const who = k.unitLabel ? 'QA403 ' + k.unitLabel : 'this analyzer';
     // with a line per rate (since 0.37.0) the lines say what was saved where: this says only for which unit, and how
-    if (r && (r.endingRates || []).length) return (parts.length || (k.baselines || []).length) ? `Saved for ${who} as each part finished.` : `Nothing was saved for ${who}.`;
+    // (whatever this run saved, the 384 kHz check's part included: the ledger's own word, anySaved)
+    if (r && (r.endingRates || []).length) return (k.anySaved !== undefined ? k.anySaved : (parts.length || (k.baselines || []).length)) ? `Saved for ${who} as each part finished.` : `Nothing was saved for ${who}.`;
     if (parts.length) {
       // each part at the rates this run wrote it at: the noise and the waits at those read, the rest at the rate it ran at
       const pr = k.partRates, groups = [];
