@@ -1232,7 +1232,19 @@ def test_the_words_guard_over_what_the_window_is_sent_beside_its_pages(tmp_path)
                 ctl.set_view({"page": m})
                 for path, s in _strings({k: v for k, v in ctl.hookup_info().items() if k not in ("key", "drawing", "emphasis")}, f"hookup/{kind}/{m}"):
                     bad += [f"{path}: {c}: {x!r} in {s[:140]!r}" for c, x in offences(s)]
-            for path, s in _strings({k: (v if k != "wirings" else [{a: b for a, b in w.items() if a != "state"} for w in v]) for k, v in ctl.characterisation().items() if k not in ("figures", "key", "drawing")}, f"characterisation/{kind}"):
+            # (codes a program reads, never shown as they are: each standing's state; since 0.37.0 each rate's state and
+            # kind, and the 384 kHz line's case)
+            codes = lambda d: {a: b for a, b in d.items() if a not in ("state", "kind", "case")}   # noqa: E731
+            got = ctl.characterisation()
+            for k in ("chars", "others"):
+                if k == "chars" and got.get(k):
+                    got[k] = {w: {kk: [codes(x) for x in xs] for kk, xs in v.items()} for w, v in got[k].items()}
+            for k in ("dacJudged", "check384"):
+                if isinstance(got.get(k), dict):
+                    got[k] = codes(got[k])
+                    if k == "check384":
+                        got[k]["parts"] = [codes(x) for x in got[k].get("parts") or []]
+            for path, s in _strings({k: (v if k != "wirings" else [{a: b for a, b in w.items() if a != "state"} for w in v]) for k, v in got.items() if k not in ("figures", "key", "drawing")}, f"characterisation/{kind}"):
                 bad += [f"{path}: {c}: {x!r} in {s[:140]!r}" for c, x in offences(s)]
         finally:
             ctl.shutdown()

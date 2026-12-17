@@ -621,8 +621,10 @@ def test_today_s_characterisation_never_changes_what_the_run_s_notices_say(tmp_p
     """Whatever the analyzer holds today, for these inputs or another wiring, the run's notices are what the run
     recorded; the next run's notice is added only where the run has none of its own and today's would not judge it."""
     got = _got(load("dac_thd"))
-    js = (" QA.S.char = { connected: true, wirings: [{ wiring: 'unbalanced', state: '%s' }, { wiring: 'balanced', state: 'current' }] };"
-          " return QA.present.notices('thd').map(function (x) { return x.text; });" % state)
+    # (since 0.37.0 the next run's notice reads the state at the rate DAC measurements capture at, dacJudged)
+    js = (" QA.S.char = { connected: true, wirings: [{ wiring: 'unbalanced', state: '%s' }, { wiring: 'balanced', state: 'current' }],"
+          " dacJudged: { kind: 'dac', wiring: 'unbalanced', rate: 192000, state: '%s' } };"
+          " return QA.present.notices('thd').map(function (x) { return x.text; });" % (state, state))
     said = _drawn(tmp_path, got, js)
     own = [x["text"] for x in got["present"]["notices"]]
     assert said[:len(own)] == own, said
@@ -669,7 +671,8 @@ def test_fewer_readings_closes_every_reading_whatever_opened_it(tmp_path):
 def test_no_next_run_notice_when_the_analyzer_s_own_outputs_play_the_next_run(tmp_path):
     got = _got(load("dac_thd"))
     got["present"]["notices"] = [x for x in got["present"]["notices"] if x["cause"] != "characterisation"]
-    js = (" QA.S.char = { connected: true, wirings: [{ wiring: 'unbalanced', state: 'none' }, { wiring: 'balanced', state: 'none' }] };"
+    js = (" QA.S.char = { connected: true, wirings: [{ wiring: 'unbalanced', state: 'none' }, { wiring: 'balanced', state: 'none' }],"
+          " dacJudged: { kind: 'dac', wiring: 'unbalanced', rate: 192000, state: 'none' } };"
           " var a = QA.present.notices('thd').map(function (x) { return x.id; });"
           " var s = QA.settings(); s.dac.source = 'Analyzer outputs';"
           " return [a, QA.present.notices('thd').map(function (x) { return x.id; }), s.dac.source, (QA.settings().dac || {}).source];")

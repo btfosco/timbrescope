@@ -843,8 +843,8 @@
   const todayChar = () => {
     const s = QA.settings && QA.settings(), C = QA.S.char;
     if (!s || !s.dac || !s.dac.source || s.dac.source === 'Analyzer outputs' || !C || !C.connected) return null;   // (the analyzer's own outputs: none needed)
-    const win = String((s.path.mode === 'Mixed' ? s.path.in : s.path.mode) || '').toLowerCase();
-    return (C.wirings || []).find((x) => x.wiring === win) || null;
+    // the rate DAC measurements capture at, for the wiring in use: its own record, named
+    return C.dacJudged || null;
   };
   P.notices = (page) => {
     const p = P.of(page);
@@ -853,9 +853,12 @@
     // (Readings over time on a DAC judges nothing against the analyzer's own: no word of its characterisation there)
     // (nor on a page only a DAC plays whose readings its characterisation never judges)
     const w = p.source === 'dac' && page !== 'trend' && p.judgesOwn !== false ? todayChar() : null;
-    if (w && (w.state === 'none' || w.state === 'outOfDate') && !out.some((x) => x.cause === 'characterisation')) {
-      out.push({ id: 'next', level: 'warn', cause: 'next', rows: [], action: 'characterise',
-        text: w.state === 'none' ? 'No characterisation of the analyzer for these inputs: runs from now on are not judged against it.' : 'The analyzer’s characterisation is out of date: runs from now on are not judged against it.' });
+    if (w && ['none', 'partial', 'outOfDate', 'notSupported'].indexOf(w.state) >= 0 && !out.some((x) => x.cause === 'characterisation')) {
+      const at = (w.rate / 1000) + ' kHz';
+      out.push({ id: 'next', level: 'warn', cause: 'next', rows: [], action: w.state === 'notSupported' ? null : 'characterise',
+        text: w.state === 'notSupported' ? `DAC runs at ${at} are not judged against the analyzer’s loopback: it can’t be made at that rate.`
+          : w.state === 'outOfDate' ? `The analyzer’s characterisation at ${at} is out of date: runs from now on are not judged against it.`
+            : `No characterisation of the analyzer for these inputs at ${at}: runs from now on are not judged against it.` });
     }
     return out;
   };

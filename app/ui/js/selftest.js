@@ -1411,7 +1411,10 @@
       const j = await jobDone(60000, before);
       const end = (j.results[0] || {}).ending || '';
       if (!end) throw new Error('it ended in silence: ' + JSON.stringify(j.results).slice(0, 200));
-      await until('the ending said, in the card', () => $('#welcome .char-ending') && $('#welcome .char-ending').textContent.indexOf(end.slice(0, 40)) >= 0);
+      // a line per rate (since 0.37.0): each said in the card's ending
+      const lines = ((j.results[0] || {}).endingRates || []).map((x) => x.words);
+      if (lines.length < 3) throw new Error('no line per rate: ' + JSON.stringify(j.results[0]).slice(0, 200));
+      await until('the ending said, in the card, a line per rate', () => $('#welcome .char-ending') && lines.every((l) => $('#welcome .char-ending').textContent.indexOf(l) >= 0));
       const ro = await until('the readout, as tables', () => $('#sheet:not(.hidden) .char-readout'));
       // a populated row: the 0 dBV range's noise, L and R, at 48 kHz, figures not dashes
       const row = Array.from(ro.querySelectorAll('.table-row')).find((r) => /^0 dBV/.test(r.textContent.trim()));
@@ -1422,7 +1425,7 @@
       await until('the readout put away', () => !QA.S.ui.charView);
       await openRecent(back.path);
       await nav('analyzer');
-      await until('the Analyzer page: what is saved, one item per row, the DAC characterisation there', () => $('#panels .char-list') && /For analogue measurements/.test($('#panels .char-list').textContent) && /For DAC measurements/.test($('#panels .char-list').textContent) && /^Characterised /.test(($('#panels [data-item="unbalanced|dac"] .char-item-state') || { textContent: '' }).textContent.trim()));
+      await until('the Analyzer page: what is saved, one item per row, the DAC characterisation there', () => $('#panels .char-list') && /For analogue measurements/.test($('#panels .char-list').textContent) && /For DAC measurements/.test($('#panels .char-list').textContent) && [48000, 96000, 192000].every((r) => /^Characterised /.test(($(`#panels [data-item="unbalanced|dac|${r}"] .char-item-state`) || { textContent: '' }).textContent.trim())));
       return end;
     });
     def('a template: save it, apply it, delete it', async () => {

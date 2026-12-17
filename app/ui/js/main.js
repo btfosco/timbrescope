@@ -1359,6 +1359,7 @@
   });
   QA.on('char-view', async (t) => { if (!t.dataset.job) await fetchChar(); QA.S.ui.charView = { job: t.dataset.job || null }; QA.render(); });
   QA.on('char-view-close', () => { QA.S.ui.charView = null; QA.render(); });
+  QA.on('char-view-rate', (t) => { if (QA.S.ui.charView) { QA.S.ui.charView.rate = +t.dataset.v; QA.render(); } });
   // the 384 kHz check: a part run (its prompt then says what to connect), its figures shown, the way to it from the
   // greyed control
   QA.on('c384-run', async (t) => {

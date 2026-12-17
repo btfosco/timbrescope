@@ -237,7 +237,7 @@ ACTIONS = {
     "char-open": "POST /analyzer/characterise/prepare", "char-level": "draft: POST /analyzer/characterise", "char-analyzer-source": "PATCH /settings", "char-tick": "draft: POST /analyzer/characterise",
     "char-wiring": "draft: POST /analyzer/characterise", "char-pick": "draft: POST /analyzer/characterise", "char-check": "draft: POST /analyzer/characterise",
     "char-cancel": LOOKS, "char-start": "POST /analyzer/characterise", "char-view": "GET /analyzer/characterisation",
-    "char-view-close": LOOKS, "char-end-close": LOOKS,
+    "char-view-close": LOOKS, "char-end-close": LOOKS, "char-view-rate": LOOKS,
     "c384-run": "POST /analyzer/check384", "c384-csv": "POST /dialog; POST /analyzer/check384/export", "c384-view": "GET /analyzer/check384", "c384-go": "GET /analyzer/check384", "before-check": "draft: POST /hookup/confirm", "hookup-why": LOOKS,
     "hookup-confirm": "POST /hookup/confirm", "hookup-wiring": "PUT /view", "hookup-revoke": "POST /hookup/revoke", "job-continue": "POST /jobs/j0001/continue", "job-choose": "POST /jobs/j0001/continue",
     "keep": "POST /live/keep", "limit-handle": "PATCH /settings", "live": "POST /live/start",
@@ -291,7 +291,7 @@ LOOKS_BY = {"axes-apply": "zoom", "axes-toggle": None, "dates": "dates", "explai
             "curve-cancel": None, "dismiss": None, "film-all": None, "film-more": None, "guide-all": None, "hookup-cancel": None,
             "hookup-why": None, "note-cancel": None, "rs-cancel": None, "step-close": None, "steps-sort": None, "stretch-close": None, "listen-stop": None, "tiles-edit": None,
             "tiles-more": None, "toast-act": None, "trash-toggle": None, "xfer-cancel": None,
-            "char-cancel": None, "char-view-close": None, "char-end-close": None,
+            "char-cancel": None, "char-view-close": None, "char-end-close": None, "char-view-rate": None,
             "present-stim": "stimulus", "present-view": "graph-view", "present-views-more": None, "present-fitted": "fitted", "present-detail": None,
             "present-checks": None, "present-check": None, "present-card": None, "present-cell": None, "present-notice": None,
             "chg-show": None}

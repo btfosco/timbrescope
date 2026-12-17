@@ -743,6 +743,18 @@ button.cr-chg-line:hover { background: var(--panel-2); color: var(--text); }
 .char-item.char-notBuilt .char-item-state { color: var(--text-3); font-weight: 500; font-style: italic; }
 .char-item.char-notBuilt .char-item-sub { color: var(--text-3); }
 .char-view-btn { margin-top: 6px; }
+.char-kind { display: flex; flex-direction: column; gap: 3px; }
+.char-kind-head { font-weight: 600; color: var(--text-2); }
+.char-kind-head .info { vertical-align: -3px; margin-left: 3px; }
+.char-rates { list-style: none; margin: 0; padding: 0 0 0 10px; display: flex; flex-direction: column; gap: 3px; }
+.char-rates .char-item { padding-bottom: 3px; }
+.char-rates .char-item:last-child { border-bottom: 0; padding-bottom: 0; }
+.char-item.char-failed .char-item-state { color: var(--danger); }
+.char-item-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.char-items > .char-kind + .char-kind { margin-top: 6px; }
+.char-end-rates { margin: 4px 0 0; padding-left: 18px; }
+.char-time { margin: 6px 0 0; }
+.char-ro-rate { align-self: flex-start; margin-bottom: 6px; }
 .char-choose { display: flex; flex-direction: column; gap: 6px; }
 .char-pick-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .char-pick-label { font-weight: 600; color: var(--text-2); }
