@@ -75,8 +75,8 @@ def test_started_at_384_with_the_part_failing_in_the_run_it_is_left_at_192_and_s
         assert c.qa.sample_rate == 192000 and c.settings["analyzer"]["rate"] == 192000
         assert c.settings["analyzer"]["capture384"] == "Off"
         end = j["results"][0]["ending"]
-        assert end.endswith("The analyzer is at 192 kHz, not at 384 kHz as before the run: 384 kHz capture is no longer "
-                            "offered for it."), end
+        assert end.endswith("The analyzer is at 192 kHz, not at 384 kHz as before the run: the 384 kHz sample rate is "
+                            "no longer offered for it."), end
         assert "384 kHz: the capture check with nothing playing failed: Noise, 20 Hz to 80 kHz" in end, end
     finally:
         c.shutdown()

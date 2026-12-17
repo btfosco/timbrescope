@@ -2889,7 +2889,7 @@ every rate saved before it and loses only the part in progress; a part that can'
 be written) stops the job there. The outputs are armed only while a part that plays is read (never across a change of
 rate or a baseline's turn). The job ends with the analyzer at the rate it started at; where that can't be had nothing
 is forced: the settings show the rate the analyzer is at and the ending says so in one line. A reopen that fails on a
-change of rate ends the job as a lost analyzer. The project's file is written only where 384 kHz capture was
+change of rate ends the job as a lost analyzer. The project's file is written only where the 384 kHz sample rate was
 withdrawn by a check the run failed, never with a rate of the run's own. The record keeps each part's own `parts.<step>` `{made, seconds, firmware, ceilingDbv, notes, above,
 genLeft, failures}`: a part run again replaces only itself, and the whole of itself (its other capture rates' noise
 and waits read before go with it, and the loopback's close-in skirt, so no old reading carries the new part's date or

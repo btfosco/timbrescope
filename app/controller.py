@@ -10737,9 +10737,11 @@ class Controller:
                     a["capture384"] = "On"
             if now != int(rate0):
                 why = getattr(job, "char_back_why", None)
-                line = (f"The analyzer is at {now / 1000:g} kHz, not at {int(rate0) / 1000:g} kHz as before the run"
-                        + (f": {why}" if why else (": 384 kHz capture is no longer offered for it" if int(rate0) == P.CAPTURE_RATE
-                                                     and not self._capture_384() else ": it could not be put back")) + ".")
+                if not why:
+                    why = ("the 384 kHz sample rate is no longer offered for it"
+                           if int(rate0) == P.CAPTURE_RATE and not self._capture_384() else "it could not be put back")
+                line = (f"The analyzer is at {now / 1000:g} kHz, not at {int(rate0) / 1000:g} kHz as before the run: "
+                        f"{why}.")
                 job.char_back_line = line
                 self._log("analyzer", line, job=job.id)
                 res = next((r for r in job.results if r.get("measurement") == "characterise"), None)
