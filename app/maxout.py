@@ -1105,7 +1105,7 @@ def _point(rows: List[dict], key: str, target_db: float, load: float, top: float
         why = f"stopped where IN {other_fell[0]}'s gain fell"
         o, me = other_fell[0], "L" if other_fell[0] == "R" else "R"
         more = (f"the search stopped at {other_fell[1]:.1f} dBV in, where IN {o}'s gain fell {other_fell[2]:.1f} dB "
-                f"(IN {me}'s had not): in a run kept from before each channel's search went on alone, that stopped both; "
+                f"(IN {me}'s had not): in a run saved from before each channel's search went on alone, that stopped both; "
                 f"IN {me}'s own maximum is more than the figure given, how much more isn't known")
     elif not recorded:
         why = limit_why                            # a run kept before the stop was recorded: guessed from the levels

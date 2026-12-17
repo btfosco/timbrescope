@@ -1075,7 +1075,7 @@ def _harmonics(res: Dict[str, Any], got: Dict[str, Any]) -> str:
         # (the run's own stored setting, never today's; a record that kept none names no top)
         harm = ((got.get("settings") or {}).get("gen") or {}).get("harm")
         if harm not in ("H5", "H10", "Band"):
-            return "from H2: this run's record keeps no count of them"
+            return "from H2: no count of them was saved in this run's record"
         hi = float((res.get("band") or [0, 20000])[1] or 20000)
         top = (int(min(hi, 0.45 * fs) / float(f) + 1e-9) if harm == "Band" else min(5 if harm == "H5" else 10, int(0.45 * fs / float(f) + 1e-9)))
     return "none in the band" if top < 2 else f"H2 to H{top}"
@@ -1200,13 +1200,13 @@ def stopped_words(m: str, res: Dict[str, Any]) -> Optional[str]:
     if str(res.get("stopped") or "") != "cancelled":
         return None
     if m == "pop":
-        return (f"after {W.sig(res['duration'], 3)} s of {W.sig(res['asked'], 3)} s; what was recorded is kept" if _ok(res.get("duration")) and _ok(res.get("asked"))
-                else "what was recorded is kept")
+        return (f"after {W.sig(res['duration'], 3)} s of {W.sig(res['asked'], 3)} s; what was recorded is saved" if _ok(res.get("duration")) and _ok(res.get("asked"))
+                else "what was recorded is saved")
     if m == "wf":
-        return "what was read is kept, with no verdict"
+        return "what was read is saved, with no verdict"
     if m == "gen":
-        return "the last blocks are kept"
-    return "what was read is kept"
+        return "the last blocks are saved"
+    return "what was read is saved"
 
 
 # the notices: one a cause, from the checks by the id their words are read as (dac.names.UNNAMED_CHECKS), each the fault it

@@ -593,7 +593,7 @@ def _noise(job: _Job, back: bool = True, on_rate: Optional[Callable[[int], Any]]
                     row[c] = v
             if rec.overloaded:
                 job.note(f"The {_W.num(rng, 'dBV', signed=True)} range overloaded with the inputs shorted at "
-                         f"{_W.num(fs / 1000, 'kHz')}: its noise was not kept. Check the shorting caps.")
+                         f"{_W.num(fs / 1000, 'kHz')}: its noise was not saved. Check the shorting caps.")
                 job.failed("noise", f"{_W.num(rng, 'dBV', signed=True)} at {_W.num(fs / 1000, 'kHz')}")
                 continue
             job.readings["noise"].append(row)
@@ -642,7 +642,7 @@ def _harmonics(job: _Job) -> None:
             rec, blk, k = _tone(job, rng, HARMONIC_TONE_HZ, tone, pin=gen[0])
             if rec.overloaded:
                 job.note(f"The {_W.num(rng, 'dBV', signed=True)} range overloaded {_W.db(under)} under its name: "
-                         "that point was not kept.")
+                         "that point was not saved.")
                 job.failed("harmonics", f"{_W.db(under)} under {_W.num(rng, 'dBV', signed=True)}")
                 continue
             for c, x in zip(CHANNELS, (rec.left, rec.right)):
@@ -934,7 +934,7 @@ def _clip_points(job: _Job) -> None:
                 over_lo, lv = read(rng, c, lo)
             if over_lo or lv is None:
                 job.note(f"IN {c} overloaded on the {name} range even {_W.db(rng - lo)} under its name: its clip "
-                         "point was not kept. Check the loopback cables.")
+                         "point was not saved. Check the loopback cables.")
                 job.failed("clip", f"IN {c}, {name}")
                 continue
             while hi - lo > CLIP_RESOLUTION_DB:
@@ -1938,7 +1938,7 @@ def _coverage(fig: Dict[str, Any]) -> List[str]:
         out.append("noise not read on every range at every rate (" + ", ".join(_dbv_words(r) for r in ranges[:4])
                    + (" and more" if len(ranges) > 4 else "") + " ranges)")
     if not _harmonics_count(fig):
-        out.append("no harmonics kept")
+        out.append("no harmonics saved")
     cd = fig.get("channelDiff") or {}
     phases = cd.get("phaseDeg") or {}
     if not isinstance(cd.get("levelDb"), (int, float)):

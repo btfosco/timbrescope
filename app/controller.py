@@ -403,7 +403,7 @@ def _publish_pair(staged: List[Tuple[Path, Path]], present: Optional[set] = None
             tmp.unlink(missing_ok=True)
         names = " and ".join(str(f) for _, f in staged)
         if stuck:
-            kept = "; ".join(f"the earlier {final.name} is kept as {was}" for was, final in stuck)
+            kept = "; ".join(f"the earlier {final.name} is saved as {was}" for was, final in stuck)
             raise ApiError(400, "bad_path", f"Couldn't put {names} in place: {e}. What was there before couldn't all be "
                                             f"put back: {kept}.")
         raise ApiError(400, "bad_path", f"Couldn't put {names} in place: {e}. What was there before is as it was.")
@@ -2028,7 +2028,7 @@ class Controller:
                 r = self.patch_settings(entry["patch"], record=False, limit_as=entry.get("noiseLimitAs"))
             except ApiError as e:
                 if e.code in ("busy", "not_saved"):    # passing: the step stays, to be tried again
-                    then = "The step is kept: try again when it ends." if e.code == "busy" else "The step is kept: try again."
+                    then = "The step stays: try again when it ends." if e.code == "busy" else "The step stays: try again."
                 else:                                  # never to pass: dropped, so the older steps can still be reached
                     src.pop()
                     then = f"The step was dropped from {'Undo' if back else 'Redo'}."
@@ -2272,7 +2272,7 @@ class Controller:
                     if not presaved:
                         raise
                     self.error = (f"The project file couldn't be written after the change ({self._os_words(e)}): what the "
-                                  "noise limit was set as is kept for this session only.")
+                                  "noise limit was set as holds for this session only.")
             self._bump()
             out = {"settings": copy.deepcopy(self.settings), "changes": self.all_changes(), "liveStopped": stop_reason, "stamps": dict(self._stamps)}
             # (the converter run's plan for these settings, so the window draws the reply with its own plan, 0.31.0)
@@ -2576,7 +2576,7 @@ class Controller:
         print(text, flush=True)
 
     # -- asking before quitting while something plays ---------------------------------------------------------------------------
-    QUIT_JOB_QUESTION = "A measurement is running. Quit anyway? The outputs go silent and the run is kept as cancelled."
+    QUIT_JOB_QUESTION = "A measurement is running. Quit anyway? The outputs go silent and the run is saved as cancelled."
     QUIT_TONE_QUESTION = "A tone is playing. Quit anyway? The outputs go silent."
 
     def quit_question(self) -> Optional[str]:
@@ -2628,7 +2628,7 @@ class Controller:
         """The person's answer to the question put before quitting: "quit" (the caller quits, as POST /quit does) or
         "keep" (the question is taken away; nothing stops). Either way the question is closed."""
         if answer not in ("quit", "keep"):
-            raise ApiError(400, "bad_request", "answer is quit (quit now: the outputs go silent, a running job is kept as "
+            raise ApiError(400, "bad_request", "answer is quit (quit now: the outputs go silent, a running job is saved as "
                                                "cancelled) or keep (keep running).")
         with self.lock:
             asked = self.quit_ask
@@ -3761,7 +3761,7 @@ class Controller:
                     try:
                         self._keep_repeat_pass(job, m, last)
                     except Exception:
-                        self._log("error", f"{ST.TITLES[m]}: the last full pass of the Repeat couldn't be kept", job=job.id,
+                        self._log("error", f"{ST.TITLES[m]}: the last full pass of the Repeat couldn't be saved", job=job.id,
                                   trace=traceback.format_exc(limit=6))
                 if job.cancel.is_set() and job.cancel_why:   # stopped from outside mid-play (the hookup withdrawn)
                     job.state = "cancelled"
@@ -3880,7 +3880,7 @@ class Controller:
         if rep.get("migratedTo"):
             moved = ", ".join(f"{a} as {b}.json" if a != b else f"{b}.json" for a, b in rep.get("migrated") or [])
             self._log("app", (f"Your sequences moved from recipes.json into the sequence folder: {moved}" if moved else
-                              "recipes.json held no sequences of yours") + f"; the old file is kept as {rep['migratedTo']}")
+                              "recipes.json held no sequences of yours") + f"; the old file is saved as {rep['migratedTo']}")
         for old, new in rep.get("moved") or []:
             self._log("app", f"A sequence file of yours, {old}, had a built-in sequence's file name: it is now {new}")
         for rid in rep.get("rewritten") or []:
@@ -4710,7 +4710,7 @@ class Controller:
             raise ApiError(400, "bad_level", str(e)) from None
         tick = self._every_of(decl, every) if sent_every else None
         with self.lock:
-            s = self._need_project("keep a sequence's level")
+            s = self._need_project("save a sequence's level")
             if picks is None:
                 keep = self._kept_levels(rid, decl)
                 picks = LV.picks(decl, keep)
@@ -6410,7 +6410,7 @@ class Controller:
                 x["changed"] = x["from"].startswith("OUT ")
             done = "Done: connected again"
         if note:
-            lines.append(f"Type {note[0].lower() + note[1:]} to keep with the run.")
+            lines.append(f"Type {note[0].lower() + note[1:]} to save with the run.")
         own_head = head is not None
         if head is None:
             head = "a reading to note for this step" if note and len(lines) == 1 else "what the sequence asks at the bench"
@@ -6466,8 +6466,8 @@ class Controller:
 
     @staticmethod
     def _note_words(note: str) -> str:
-        """The words asking for a step's note ("Type mains volts to keep with the run, then Continue.")."""
-        return f"Type {note[0].lower() + note[1:]} to keep with the run, then Continue."
+        """The words asking for a step's note ("Type mains volts to save with the run, then Continue.")."""
+        return f"Type {note[0].lower() + note[1:]} to save with the run, then Continue."
 
     def _ask(self, job: Job, qa, out: str, text: str, info: dict, note: Optional[str], rearm: bool = False) -> None:
         """A recipe step's prompt: wait for the person at the bench, keeping what they typed for the step's `note`."""
@@ -7417,19 +7417,19 @@ class Controller:
         and the recipe runs it was kept as."""
         k = job.kept
         if not k:
-            return f"Sequence {job.state}: {job.recipe['name']}, nothing kept"
+            return f"Sequence {job.state}: {job.recipe['name']}, nothing saved"
 
         def tidy(note: str) -> str:                    # each step's reason ends with its own stop: never ".; "
             return note.replace(".; ", "; ")
         if not job.in_series():
             x = k[-1]
             return (f"Sequence {x['state']}: {job.recipe['name']}, {x['run']} of {x['of']} steps run, {x['passed']} passed, "
-                    f"{x['failed']} failed; kept as {x['id']}" + (f". {tidy(job.final_note)}" if job.final_note and job.couldnt else ""))
+                    f"{x['failed']} failed; saved as {x['id']}" + (f". {tidy(job.final_note)}" if job.final_note and job.couldnt else ""))
         # a round that went on past steps that couldn't run never reads a plain done (round three, R5)
         rounds = "; ".join(f"{x['id']} at {x['level']}, {x['state']}" + (f", {x['run']} of {x['of']} ran" if x["state"] == "done" and x["run"] < x["of"] else "")
                            for x in k)
         line = (f"Sequence {job.state}: {job.recipe['name']} at every level in turn, {len(k)} of {len(job.passes)} round"
-                f"{'s' if len(job.passes) != 1 else ''} kept ({rounds}); {sum(x['passed'] for x in k)} steps passed, {sum(x['failed'] for x in k)} failed")
+                f"{'s' if len(job.passes) != 1 else ''} saved ({rounds}); {sum(x['passed'] for x in k)} steps passed, {sum(x['failed'] for x in k)} failed")
         return line + (f". {tidy(job.series_note)}" if job.series_note else "")
 
     # -- the analyzer's own readings, as a baseline ------------------------------------------------------------------------
@@ -7453,7 +7453,7 @@ class Controller:
         rate in force and `wiring`. What was kept, in short {wiring, rate, flags}, or None when it couldn't be made."""
         base = BL.collect(steps)
         if base is None:
-            self._log("job", "No baseline could be kept: its noise or distortion reading is missing.", job=job.id)
+            self._log("job", "No baseline could be saved: its noise or distortion reading is missing.", job=job.id)
             return None
         # a failed mark no longer loses the baseline (everything that compares with the analyzer's own needs one): it
         # is kept, flagged with what failed (its step's limit, or a mark against the published figures: a step whose
@@ -7464,7 +7464,7 @@ class Controller:
                   or any(not mk["pass"] for mk in base["marks"] if mk["what"].startswith(marked[m]))]
         base["flags"] = failed
         if failed:
-            self._log("job", "Baseline kept, flagged: the analyzer's {} failed its limit or its mark, so this may not be what a healthy analyzer on "
+            self._log("job", "Baseline saved, flagged: the analyzer's {} failed its limit or its mark, so this may not be what a healthy analyzer on "
                              "good cables reads. Readings set against it will say so.".format(" and ".join({"noise": "noise", "thd": "distortion"}[m] for m in failed)),
                       job=job.id)
         rec = self.analyzer_record(qa)
@@ -7488,7 +7488,7 @@ class Controller:
         self._baselines = allb
         self._apply_unit(qa)
         f0 = base["floors"].get("0") or {}
-        self._log("job", "Baseline kept for this analyzer at {:g} kHz, {}: noise {} dBV on the 0 dBV range, THD+N {} dB at 0 dBV.".format(
+        self._log("job", "Baseline saved for this analyzer at {:g} kHz, {}: noise {} dBV on the 0 dBV range, THD+N {} dB at 0 dBV.".format(
             base["rate"] / 1000, wiring, " / ".join(f"{(f0.get(c) or {}).get('flat')}" for c in "LR"),
             " / ".join(f"{(base['thd'].get(c) or {}).get('thdn')}" for c in "LR")), job=job.id)
         return {"wiring": wiring, "rate": base["rate"], "flags": [{"noise": "noise", "thd": "distortion"}[m] for m in failed]}
@@ -7571,7 +7571,7 @@ class Controller:
             if stop.is_set():
                 raise ApiError(409, "relock_stopped", f"The relock measurement was stopped (the outputs turned off, or the hookup "
                                                       f"withdrawn) after {len(reads)} reading{'s' if len(reads) != 1 else ''}: "
-                                                      "nothing was kept. The wait after a rate change is as it was.")
+                                                      "nothing was saved. The wait after a rate change is as it was.")
             serial = qa.info.serial if qa.info else ""
             allb = self.store.baselines()
             mine = allb.setdefault(serial or "", {})
@@ -7742,7 +7742,7 @@ class Controller:
         with self.lock:
             now = self.baseline()
             if now["baseline"] is None:
-                raise ApiError(404, "no_baseline", "No baseline is kept for this analyzer at this sample rate and wiring.")
+                raise ApiError(404, "no_baseline", "No baseline is saved for this analyzer at this sample rate and wiring.")
             allb = self.store.baselines()
             (allb.get(now["serial"]) or {}).pop(BL.key(now["rate"], now["wiring"]), None)
             self.store.save_baselines(allb)
@@ -8189,14 +8189,14 @@ class Controller:
                                 try:
                                     self._keep_baseline(job, qa)
                                 except Exception as e:           # a baseline not kept is no reason to lose the run's ending
-                                    self._log("error", f"The baseline wasn't kept: {e}", job=job.id)
+                                    self._log("error", f"The baseline wasn't saved: {e}", job=job.id)
                     except Exception as e:
                         # the run not kept is said, and the ending goes on: the hookup withdrawn where the bench was
                         # changed, the job ended (the program's own way)
                         if job.state == "done":
-                            job.state, job.error = "failed", f"The sequence run couldn't be kept: {e}"
+                            job.state, job.error = "failed", f"The sequence run couldn't be saved: {e}"
                             self.error = f"{job.recipe['name']} failed: {job.error}"
-                        self._log("error", f"The sequence run couldn't be kept: {e}", job=job.id, trace=traceback.format_exc(limit=6))
+                        self._log("error", f"The sequence run couldn't be saved: {e}", job=job.id, trace=traceback.format_exc(limit=6))
                     restore = getattr(job, "demo_restore", None)
                     if restore is not None:                # demo mode: the first load back on the simulated stage
                         restore[0].load_ohm = restore[1]
@@ -8939,7 +8939,7 @@ class Controller:
                                  "before it.", device=rec.device_id)
                 self._alert("dacRestored", name)
             else:
-                self._log("dac", f"{name}'s settings from an earlier session couldn't be put back: the record is kept, "
+                self._log("dac", f"{name}'s settings from an earlier session couldn't be put back: the record is saved, "
                                  "to be tried again at the next start, or dismissed.", device=rec.device_id)
                 if rec.applier_kind in ("coreaudio", "fakehal"):
                     from dac.sink import device as DVS
@@ -8948,7 +8948,7 @@ class Controller:
                         DVS.notice("dacNotPutBack", DVS.not_put_back_words(name, left))
         self._dac_notices()
         for _, rec in later:
-            self._log("dac", f"{rec.device_name or rec.device_id}'s settings from an earlier session are kept to be put "
+            self._log("dac", f"{rec.device_name or rec.device_id}'s settings from an earlier session are saved to be put "
                              "back when the device is next attached (or dismissed).", device=rec.device_id)
 
     def _dac_pending(self) -> List[dict]:
@@ -9047,12 +9047,12 @@ class Controller:
             st.stop()
             st.close()
         except Exception as e:                         # noqa: BLE001  said, and the record stays for the next start
-            self._log("dac", f"{name} couldn't be given back cleanly ({why}): {e}. Its restore record is kept.", device=did)
+            self._log("dac", f"{name} couldn't be given back cleanly ({why}): {e}. Its restore record is saved.", device=did)
             return {"device": did, "name": name, "restored": False}
         ok = getattr(st, "restored_ok", None)
         self._log("dac", f"{name} given back ({why}): " + ("its settings are as they were found." if ok is not False else
                                                            "its settings couldn't be put back; the restore record is "
-                                                           "kept, and the guard keeps trying."), device=did)
+                                                           "saved, and the guard keeps trying."), device=did)
         self._dac_said_back(st)
         return {"device": did, "name": name, "restored": ok}
 
@@ -9902,7 +9902,7 @@ class Controller:
                 raise ApiError(400, "bad_request", "check384: true or false (the 384 kHz check with nothing playing, read "
                                                    "on the shorted inputs), or left out.")
             if baseline is not None and baseline not in self.BASELINE_WIRINGS:
-                raise ApiError(400, "bad_request", "baseline: unbalanced or balanced (the wiring the baseline is kept "
+                raise ApiError(400, "bad_request", "baseline: unbalanced or balanced (the wiring the baseline is saved "
                                                    "for), or left out.")
             self._need_qa()
             self._need_idle_analyzer("characterise the analyzer")   # busy first: nothing touched
@@ -9935,7 +9935,7 @@ class Controller:
                                                      "lower level, close the project, or raise its ceiling on its Project "
                                                      "page.")
             if not self._char_unit()[1]:
-                raise ApiError(409, "unit_unknown", "The analyzer's serial can't be read, so what it reads can't be kept "
+                raise ApiError(409, "unit_unknown", "The analyzer's serial can't be read, so what it reads can't be saved "
                                                     "as its own: connect it again, then characterise it.")
             hk = self._char_hookup(level)
             if not isinstance(confirm, dict):
@@ -10173,7 +10173,7 @@ class Controller:
             self._need_rate_in_force()
             if not self._char_unit()[1]:
                 raise ApiError(409, "unit_unknown", "The analyzer's serial can't be read, so its 384 kHz check can't be "
-                                                    "kept as its own: connect it again, then run the check.")
+                                                    "saved as its own: connect it again, then run the check.")
             if part == "dac":
                 if not ST.dac_digital(self.settings):
                     raise ApiError(400, "dac_source_needed", DS.SOURCE_NEEDED_WORDS.format(title=DS.CHECK384_TITLE))
@@ -10349,7 +10349,7 @@ class Controller:
         if (now is None or not now.connected or ((now.info.serial if now.info else "") or "") != job.char_unit[1]
                 or str(self._unit_firmware(now)) != str(fw0)):
             raise ValueError("the analyzer at the end of the part is not the one it started on (another unit, "
-                             "or another firmware): nothing was kept")
+                             "or another firmware): nothing was saved")
         rec["firmware"] = fw0
         CK.keep(self.store, self._c384_key(job.char_unit), part, rec)
         self._baselines = None
@@ -10358,7 +10358,7 @@ class Controller:
         bad = [r for r in rec.get("rows") or [] if r.get("verdict") != "pass"]
         return (f"The 384 kHz check, {CK.PART_NAMES[part]}: {verdict}"
                 + (f", {len(bad)} of {len(rec['rows'])} figures not within their limits" if bad else "")
-                + ". Kept for this analyzer.")
+                + ". Saved for this analyzer.")
 
     @staticmethod
     def _c384_key(char_unit: Tuple[bool, str]) -> str:
@@ -10440,7 +10440,7 @@ class Controller:
                 if not (isinstance(levels, dict) and levels.get("l1Dbfs") is not None and levels.get("l2V")):
                     # never a default level: without the DAC's checked maximum nothing plays
                     raise ValueError("The DAC's check, its maximum level, is no longer there for the DAC as set up: nothing "
-                                     "was played at " + f"{fs // 1000} kHz and nothing was kept. Run the DAC check, then this part again.")
+                                     "was played at " + f"{fs // 1000} kHz and nothing was saved. Run the DAC check, then this part again.")
                 try:
                     raws[fs] = DS.acquire(dctx, DS.CHECK384)
                 except E.Cancelled:
@@ -10465,7 +10465,7 @@ class Controller:
                     if (l2.get(ch) or l2all) else None for ch in ("L", "R")}
         why = CK.dac_unread(raws, at, expected)
         if why:                                        # could not be read: nothing kept, and the words say why
-            raise ValueError("; ".join(why) + ". Nothing was kept.")
+            raise ValueError("; ".join(why) + ". Nothing was saved.")
         rows = CK.dac_rows(at)
         return CK.record(rows, getattr(ctx.qa, "firmware", None),
                          notes=[f"At 384 kHz the DAC's tones were not read: {unheard384}"] if unheard384 else (),
@@ -11808,7 +11808,7 @@ class Controller:
         """Keep the live view (its current average) as a run, in the film strip and on show. Once live has stopped, the
         view held from it, analysed with the settings it stopped with; it is then no longer held."""
         with self.lock:
-            self._need_project("keep a run")
+            self._need_project("save a run")
             lv, fz = self.live, self.frozen
             if lv is not None and lv.blocks:
                 meas, raw = lv.meas, lv.raw()
@@ -11820,7 +11820,7 @@ class Controller:
                 snap = copy.deepcopy(fz["settings"])
                 results = E.ANALYSE[meas](raw, snap)
             else:
-                raise ApiError(409, "nothing_live", "Nothing live to keep.")
+                raise ApiError(409, "nothing_live", "Nothing live to save.")
             verdict = LM.grade(meas, results, snap["limits"], snap.get("moreLimits"))
             info = self.session.add_run(meas, snap, raw, results, verdict, {"live": True, "analyzer": raw.meta["analyzer"]})
             self.current[meas] = info["id"]
@@ -11828,11 +11828,11 @@ class Controller:
                 self.frozen = None                     # kept: the run is what is on show now, and the blocks are let go of
                 self._results[meas] = (E.ANALYSE[meas](raw, self._analysis_settings(meas, info["id"]))
                                        if self._analysis_differs(meas, snap) else results)
-                self._log("run", f"Kept from live as it was when stopped at {fz['at'][11:19]}: {ST.TITLES[meas]}: "
+                self._log("run", f"Saved from live as it was when stopped at {fz['at'][11:19]}: {ST.TITLES[meas]}: "
                                  f"{results.get('summary', '')}", run=info["id"])
             else:
                 self._results[meas] = results
-                self._log("run", f"Kept from live: {ST.TITLES[meas]}: {results.get('summary', '')}", run=info["id"])
+                self._log("run", f"Saved from live: {ST.TITLES[meas]}: {results.get('summary', '')}", run=info["id"])
             self._bump()
             return info
 
@@ -12203,7 +12203,7 @@ class Controller:
         if not parts and part and rec["meas"] != "trend":
             raise ApiError(400, "bad_part", f"{rid} has no recording {str(part)!r} that can be exported.")
         if not parts:
-            raise ApiError(409, "no_recording", f"{ST.TITLES[rec['meas']]} keeps readings, not a recording: {rid} has no audio to export.")
+            raise ApiError(409, "no_recording", f"{ST.TITLES[rec['meas']]} saves readings, not a recording: {rid} has no audio to export.")
         name = str(part or ("main" if "main" in parts else sorted(parts)[0]))
         if name not in parts:
             raise ApiError(400, "bad_part", f"{rid} has no recording {name!r}: it has " + ", ".join(sorted(parts)) + ".")
@@ -13288,7 +13288,7 @@ class Controller:
                     if self.session is sess:
                         self._keep_display(key, sp)
             if not sp:
-                raise ApiError(409, "no_spectrum", f"Run {rid}'s raw capture of that tone wasn't kept: what it kept "
+                raise ApiError(409, "no_spectrum", f"Run {rid}'s raw capture of that tone wasn't saved: what it saved "
                                                    f"(the remainder floor and fitted lines) is all there is to zoom.")
             return {"measurement": m, "runId": rid, "stimulus": part, "analysis": mode, "spectrum": sp}
 
@@ -13857,7 +13857,7 @@ class Controller:
                 kept = {"rules": [], "curves": {}}
                 for i, r in enumerate(rules):
                     if i >= LM.MAX_RULES:
-                        refused.append(f"limits on readings: limits {LM.MAX_RULES + 1} to {len(rules)}: at most {LM.MAX_RULES} are kept")
+                        refused.append(f"limits on readings: limits {LM.MAX_RULES + 1} to {len(rules)}: at most {LM.MAX_RULES} are saved")
                         break
                     try:
                         kept["rules"] += LM.check_rules([r])
@@ -14785,7 +14785,7 @@ class Controller:
                     if n_in > LM.MAX_RULES:
                         # _checked_extras' "at most N are kept" holds where a project opens with its first N; here none
                         # of the list is kept, so that line goes and this one says why
-                        cut = f"limits on readings: limits {LM.MAX_RULES + 1} to {n_in}: at most {LM.MAX_RULES} are kept"
+                        cut = f"limits on readings: limits {LM.MAX_RULES + 1} to {n_in}: at most {LM.MAX_RULES} are saved"
                         ignored = [x for x in ignored if x != cut]
                         why.append(f"it holds {n_in}, more than the {LM.MAX_RULES} a list can")
                     if n_ok < min(n_in, LM.MAX_RULES):  # one of those checked was refused (and is named above)
@@ -14890,7 +14890,7 @@ class Controller:
         not, beside those the archive's own records name (app.store.write_project) [design F10 step 1, 5]."""
         if not isinstance(serial, bool):
             raise ApiError(400, "bad_request", "serial is true (the archive carries the analyzer's serial number as "
-                                               "the project keeps it) or false (left out).")
+                                               "the project saves it) or false (left out).")
         if serial:
             return None
         known = [self.qa.info.serial] if self.qa is not None and getattr(self.qa, "info", None) else []

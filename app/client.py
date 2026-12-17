@@ -1185,7 +1185,7 @@ def _verdict_lines(v, rows) -> List[str]:
 
 CLI_EPILOG = """examples:
   python -m app.client status                         is the analyzer connected, at what rate, are the outputs on
-  python -m app.client new-project "First look"       a project to keep the runs in (a run needs one open)
+  python -m app.client new-project "First look"       a project to save the runs in (a run needs one open)
   python -m app.client set thd.freq=1000 thd.level=-6 change settings: group.key=value, several at once
   python -m app.client hookup                         what the next run plays and what must be true of the bench
   python -m app.client confirm --by "Sam, at the bench: loopback cables on both channels"
@@ -1227,7 +1227,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                                 "sequence step's; or one setting as group.key (thd.freq)")
     sub.add_parser("hookup", help="what the next run plays, and the checks to be true of the bench before it does")
     p = sub.add_parser("confirm", help="confirm the hookup (only after the person at the bench has said it is so)")
-    p.add_argument("--by", required=True, help="who confirmed it, and how: kept in the project's log")
+    p.add_argument("--by", required=True, help="who confirmed it, and how: saved in the project's log")
     p.add_argument("--key", required=True, help="the key the hookup command gave with the checks that were read out: refused "
                                                 "if the hookup has changed since")
     sub.add_parser("revoke", help="withdraw the hookup's confirmation: nothing plays until it is confirmed again")
@@ -1236,7 +1236,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("measurement", choices=list(MEASUREMENTS))
     p.add_argument("--wait", action="store_true", help="wait for it (it returns early if the job stops to ask something)")
     p.add_argument("--no-show", action="store_true", help="leave the window on the page it shows")
-    p = sub.add_parser("repeat", help="run a measurement again and again until cancelled; the last pass is kept")
+    p = sub.add_parser("repeat", help="run a measurement again and again until cancelled; the last pass is saved")
     p.add_argument("measurement", choices=list(MEASUREMENTS))
     p = sub.add_parser("sequence", help="run several measurements, in order, as one job")
     p.add_argument("measurements", nargs="+", choices=list(MEASUREMENTS))
@@ -1252,10 +1252,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     p = sub.add_parser("recipe-import", help="read a sequence file in as one of your own")
     p.add_argument("path", help="the sequence file (.json)")
     p.add_argument("--replace", action="store_true", help="write over a sequence of yours of that name (without it, a taken name is refused)")
-    p = sub.add_parser("recipe-export", help="write a sequence out as a file of its own, to post or keep")
+    p = sub.add_parser("recipe-export", help="write a sequence out as a file of its own, to post or save")
     p.add_argument("id", help="the sequence's id, from recipes")
     p.add_argument("path", help="the file to write (.json)")
-    p = sub.add_parser("job", help="a job: state, progress, runs kept, what it asks while it waits")
+    p = sub.add_parser("job", help="a job: state, progress, runs saved, what it asks while it waits")
     p.add_argument("id", help="the job's id, as run printed it (j0001)")
     p = sub.add_parser("points", help="the points of the sweep a job is running, as far as it has got")
     p.add_argument("id", help="the job's id")
@@ -1273,7 +1273,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--prompt", type=int, required=True, help="the number of the prompt answered (the job's prompt.n, as the job "
                                                              "command showed it): refused if the job asks something else now")
     p = sub.add_parser("live", help="live mode on Level & distortion or Noise & hum: live start thd, live latest, live keep, live stop")
-    p.add_argument("action", choices=["start", "stop", "latest", "keep"], help="start it, stop it, the latest block's readings, keep what is on show as a run")
+    p.add_argument("action", choices=["start", "stop", "latest", "keep"], help="start it, stop it, the latest block's readings, save what is on show as a run")
     p.add_argument("measurement", nargs="?", choices=["thd", "noise"], help="with start: which")
     p = sub.add_parser("results", help="the run on show: every reading (without the graph's arrays unless --graph)")
     p.add_argument("measurement", help=ms)
@@ -1286,7 +1286,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("run", help="the run's id (r0001)")
     p.add_argument("--set", action="append", default=[], metavar="GROUP.KEY=VALUE",
                    help="an analysis or view setting to read it with instead of its own (thd.win=Hann); repeat for more")
-    p.add_argument("--keep", action="store_true", help="keep the result as a new run naming the run it came from")
+    p.add_argument("--keep", action="store_true", help="save the result as a new run naming the run it came from")
     p = sub.add_parser("plot", help="save a PNG of the run on show, or of a run on file")
     p.add_argument("measurement", nargs="?", help="the run on show of this measurement; or give --run")
     p.add_argument("--run", help="a run on file by its id")
@@ -1341,7 +1341,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                    help="a step to run (shorted, loopback, rate-wait, swap, polarity: characterisation lists them); as "
                         "often as wanted; left out: those marked default")
     p.add_argument("--baseline", choices=["unbalanced", "balanced"],
-                   help="also keep the analyzer's baseline for analogue readings, for this wiring, in the same job")
+                   help="also save the analyzer's baseline for analogue readings, for this wiring, in the same job")
     p.add_argument("--check384", action="store_true",
                    help="also read the 384 kHz check with nothing playing on the shorted inputs (left out: not read); "
                         "every part is read at 48, 96 and 192 kHz in the one job")
@@ -1352,7 +1352,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--key", help="with --confirm: the hookup's key as it was read out (one changed since is refused)")
     p.add_argument("--level", type=float, default=None, choices=[0.0, 10.0, 16.5],
                    help="with --confirm: what the run may play up to, dBV (0 left out)")
-    sub.add_parser("characterisation", help="the analyzer's characterisation kept for this unit, rate and input wiring, and its steps")
+    sub.add_parser("characterisation", help="the analyzer's characterisation saved for this unit, rate and input wiring, and its steps")
     a = ap.parse_args(argv)
     if a.cmd == "live" and a.action == "start" and not a.measurement:
         ap.error("live start needs the measurement: thd or noise")

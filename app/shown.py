@@ -125,6 +125,31 @@ def _consecutive(m: "re.Match") -> str:
 
 
 _PLAIN: List[tuple] = [
+    # (the words a run, a record or the project's log stored before 0.38.0 for what was stored: said "saved", as today's
+    # words say it, the owner's "Saved instead of kept" of 16 December 2026; nothing stored is rewritten)
+    (r'\bthe last blocks are kept\b', 'the last blocks are saved'),
+    (r'\bwhat was recorded is kept\b', 'what was recorded is saved'),
+    (r'\bthe readings so far are kept\b', 'the readings so far are saved'),
+    (r'\bthe balanced-source pass is kept beside it\b', 'the balanced-source pass is saved beside it'),
+    (r'\bno harmonics kept\b', 'no harmonics saved'),
+    (r'\bkept as a number alone by the run that read it\b', 'saved as a number alone by the run that read it'),
+    (r'\b(its noise|that point|its clip point) was not kept\b', '\\1 was not saved'),
+    (r'\b([Nn])othing was kept\b', '\\1othing was saved'),
+    (r'\blabel could not be kept\b', 'label could not be saved'),
+    (r'\bin a run kept from before\b', 'in a run saved from before'),
+    (r'\bit was kept before\b', 'it was saved before'),
+    (r"\bwasn't kept with it\b", "wasn't saved with it"),
+    (r'^Kept from live\b', 'Saved from live'),
+    (r'\bBaseline kept\b', 'Baseline saved'),
+    (r"\b(No baseline could|The sequence run couldn't|the Repeat couldn't) be kept\b", '\\1 be saved'),
+    (r"\bThe baseline wasn't kept\b", "The baseline wasn't saved"),
+    (r', nothing kept$', ', nothing saved'),
+    (r'\band kept as (?=r\d)', 'and saved as '),
+    (r'\bfailed; kept as\b', 'failed; saved as'),
+    (r'\b(rounds?) kept \(', '\\1 saved ('),
+    (r'\bthe old file is kept as\b', 'the old file is saved as'),
+    (r'\b(restore record is|the record is|session are) kept\b', '\\1 saved'),
+    (r'\. Kept for this analyzer\.', '. Saved for this analyzer.'),
     (r", (?:the )?removed bins\b", ", brick-wall notch"), (r", out of band beside\b", ", wide band"), (r", beyond the band\b", ", wide band"),
     (r"relative to an unverified input: the analyzer input's own polarity", "the analyzer input's own polarity"),
     (r"\(?relative to an unverified input\)?", "analyzer input's polarity unverified"),

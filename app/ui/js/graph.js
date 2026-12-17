@@ -361,7 +361,7 @@
     if (!shown.L && !shown.R) return 'Both channels are hidden: show IN L or IN R to draw the spectrogram.';
     if ((shown.L && g.L) || (shown.R && g.R)) return '';
     const off = shown.L ? 'L' : 'R', kept = off === 'L' ? 'R' : 'L';
-    return 'IN ' + off + ' was not kept in this spectrogram: show IN ' + kept + ' to draw it.';
+    return 'IN ' + off + ' was not saved in this spectrogram: show IN ' + kept + ' to draw it.';
   };
   function sgPlan(g, S, shown) {
     const why = sgWhyOf(g, shown);
@@ -1932,13 +1932,13 @@
     if (!M) return null;
     M.title = 'Spectrum';                             // one spectrum, its log axis a way of drawing it, never a view of its own
     // (a tone whose raw capture is being read: what the run kept meanwhile, never "not kept")
-    const why = v !== 'spectrum' ? ', as the run kept them' : QA.readingOf(page, 'spectrum') ? ', drawn until its raw capture is read'
-      : ': the raw capture was not kept, so the noise left after the fitted tones is drawn, each tone a stem';
+    const why = v !== 'spectrum' ? ', as the run saved them' : QA.readingOf(page, 'spectrum') ? ', drawn until its raw capture is read'
+      : ': the raw capture was not saved, so the noise left after the fitted tones is drawn, each tone a stem';
     M.hint = st.name + ' · fitted tones and leftover noise' + why + ' · ' + M.hint;
     if (zk) {
       let n = 0;
       M.series.forEach((s) => (s.pts || []).forEach((pt) => { if (pt && ok(pt[0]) && ok(pt[1]) && pt[0] >= zk.x0 && pt[0] <= zk.x1) n++; }));
-      if (n < 40) M.hint += ' · zoomed past the kept points: ' + n + ' of them here, none finer kept';
+      if (n < 40) M.hint += ' · zoomed past the saved points: ' + n + ' of them here, none finer saved';
     }
     return leftOut(M);
   }
@@ -2001,7 +2001,7 @@
     // (a read held while a measurement captures: said to wait, never "reading" while nothing is read)
     const sp = QA.readingOf(page, 'spectrum'), ax = QA.readingOf(page, 'axis'), zm = QA.readingOf(page, 'zoom');
     const first = (x) => (x && x.state === 'held' ? 'Waits for the measurement to finish, then reads the recording ' : 'Reading the recording ');
-    if (sp) return first(sp) + 'for this tone’s spectrum… what the run kept is drawn meanwhile';
+    if (sp) return first(sp) + 'for this tone’s spectrum… what the run saved is drawn meanwhile';
     if (ax) return first(ax) + 'to draw the spectrum on a ' + (lin ? 'linear' : 'log') + ' axis…';
     if ((QA.zoomReading && QA.zoomReading(page)) || zm) return first(zm) + 'for every bin of the stretch zoomed into… the coarser columns meanwhile';
     return '';
@@ -2791,7 +2791,7 @@
     const verdict = v && limitsShown() ? `<span class="verdict ${v.pass ? (v.marginal ? 'marginal' : 'pass') : 'fail'}" title="${esc(v.metric || '')}${v.limit !== null && v.limit !== undefined ? (v.atLeast ? ' at least ' : ' at most ') + esc(String(v.limit) + (limUnit ? ' ' + limUnit : '')) : ''}${vPart ? esc(' · ' + vPart.why) : ''}">${v.pass ? (v.marginal ? 'MARGINAL' : 'PASS') : 'FAIL'}${vPart ? ' on ' + vPart.on : ''}${esc(vText)}</span>`
       : unG ? `<span class="verdict ungraded" tabindex="0" data-tip="${esc(unG)}" aria-describedby="${QA.tipId(unG)}">Not judged</span>` : '';
     // a live view held after a stop: said stopped and not kept, nothing pulsing
-    const liveTag = live && live.stopped ? `<span class="verdict" style="background: var(--panel-2); color: var(--text-2)" title="Live mode as it was when it stopped; Keep saves it as a run">Stopped ${esc(QA.timeOfDay(live.stopped.at))} · not kept</span>`
+    const liveTag = live && live.stopped ? `<span class="verdict" style="background: var(--panel-2); color: var(--text-2)" title="Live mode as it was when it stopped; Save adds it to the run history">Stopped ${esc(QA.timeOfDay(live.stopped.at))} · not saved</span>`
       : live ? `<span class="verdict" style="background: var(--accent-weak); color: var(--accent)"><span class="dot live pulse" style="margin-right: 6px"></span>Live · ${live.live ? live.live.averaged + ' of ' + live.live.of + ' averaged' : ''}</span>` : '';
     if (M && M.kind === 'spectrum' && (page === 'noise' || QA.isThd(page))) { const lin = QA.settings()[page].fscale === 'Linear'; legend.push(`<button type="button" class="legend${lin ? ' on' : ''}" data-set="${page}.fscale" data-v="${lin ? 'Log' : 'Linear'}" aria-pressed="${lin}" title="${lin ? 'The frequency axis is linear: each hertz the same width. Click for log' : 'A linear frequency axis: each hertz the same width, harmonics evenly spaced'}">Linear</button>`); }
     legend.push(`<button type="button" class="legend${QA.S.ui.mono ? ' on' : ''}" data-act="mono" aria-pressed="${!!QA.S.ui.mono}" title="Tell the traces apart by line, not colour: the left solid, the right dashed">Monochrome</button>`);
@@ -2840,7 +2840,7 @@
     // above with its one way on; never "press Run")
     // (and on the five of app/present_analog2.py: the same, said once above)
     const five = ['wave', 'maxout', 'pop', 'gen', 'wf'].indexOf(page) >= 0;
-    if (QA.S.results[page] && QA.S.results[page].noResults && (['fr', 'zout', 'imp', 'cmrr'].indexOf(page) >= 0 || five)) return 'Run ' + QA.S.results[page].runId + ' kept no results: nothing to draw.';
+    if (QA.S.results[page] && QA.S.results[page].noResults && (['fr', 'zout', 'imp', 'cmrr'].indexOf(page) >= 0 || five)) return 'Run ' + QA.S.results[page].runId + ' saved no results: nothing to draw.';
     if (QA.isGeneric(gen)) {
       // the dac page's Checks with no view of that name: the path checks in words, as plots._draw_dac_checks draws them
       const named = (QA.GENERIC_VIEW_MAP[page] || {})[settingView(page, QA.settings()[page])];
@@ -2862,7 +2862,7 @@
     if (page === 'fr' && v === 'Spectrogram' && frRes && frRes.method === 'Chirp') {
       // a log sweep with none: its recording held no inputs (the result says so, a null member: plots._draw_spectrogram's
       // rule too), or it was made by an earlier version, which worked none out (no member: its recording gives one)
-      return frRes.graph && 'spectrogram' in frRes.graph ? 'This run kept no recording of its inputs to work a spectrogram from.'
+      return frRes.graph && 'spectrogram' in frRes.graph ? 'This run saved no recording of its inputs to work a spectrogram from.'
         : 'This run was made by an earlier version of the app, which worked out no spectrogram: Recalculate works it out from the run’s recording.';
     }
     if (page === 'fr' && ['Impulse', 'Step', 'Harmonics', 'Spectrogram'].indexOf(v) >= 0) return QA.termChoice('fr', 'view', v) + ' needs the log sweep: choose Log sweep under Generator and press Run.';
@@ -2874,13 +2874,13 @@
       return 'THD and THD+N need a tone playing: this run only listened.';
     }
     if (page === 'imd' && v === 'Distortion against frequency') return 'Distortion vs frequency is worked out from a multitone run made by this version of the app: press Run.';
-    if ((QA.isThd(page) || page === 'noise') && v === 'Envelope') return five ? 'This run was made by a version of the app that kept no envelope.' : 'The envelope is worked out from a run made by this version of the app: press Run.';
+    if ((QA.isThd(page) || page === 'noise') && v === 'Envelope') return five ? 'This run was made by a version of the app that saved no envelope.' : 'The envelope is worked out from a run made by this version of the app: press Run.';
     if (page === 'tvf' && (QA.settings().tvf || {}).show === 'Phase') return 'Phase needs the analyzer’s own generator to measure against: the tones of this run came from an outside source.';
     if (page === 'maxout' && v === 'Burst waveform') return 'The burst waveform needs the Burst mode: choose it under Search and press Run.';
     if (page === 'zout' && QA.S.results.zout && QA.S.results.zout.results && QA.S.results.zout.results.side === 'input' && ['Into a loudspeaker', 'Damping factor'].indexOf((QA.settings().zout || {}).show) >= 0) return 'This view needs an output impedance: this run measured the input’s. Impedance, Phase and R and X show it.';
     if (page === 'zout' && (QA.settings().zout || {}).show === 'Into a loudspeaker') return (QA.settings().zout.spk === 'Imported' && !QA.settings().speaker) ? 'This needs your loudspeaker’s impedance, and none has been imported: import a file or use an Impedance run, under Results.' : 'This needs a loudspeaker chosen under Results (Loudspeaker load model): it is worked out from this run, nothing is played.';
     if (QA.isThd(page) && v === 'Spectrogram') {
-      if (QA.S.live && QA.S.live.measurement === page) return QA.S.live.stopped ? 'The spectrogram of a block is worked out for runs, not for live mode’s view: press Run, or Keep.' : 'The spectrogram of a block is worked out for runs, not for live mode’s updates: press Keep, or stop Live and press Run.';
+      if (QA.S.live && QA.S.live.measurement === page) return QA.S.live.stopped ? 'The spectrogram of a block is worked out for runs, not for live mode’s view: press Run, or Save.' : 'The spectrogram of a block is worked out for runs, not for live mode’s updates: press Save, or stop Live and press Run.';
       // the block's frames, from the run itself (sample rate over bin width): the size is blamed only when it is the cause
       const R = QA.S.results[page] && QA.S.results[page].results;
       const sp = R && R.graph && R.graph.spectrum;
@@ -2893,7 +2893,7 @@
     if (page === 'gen' && v === 'Recovery') return 'Recovery needs a burst with a quieter tone between bursts, and a block that holds at least two burst periods (a larger FFT size, or fewer cycles in the period).';
     if (page === 'fr' && (v === 'Nyquist' || v === 'Nichols')) return v + ' has nothing to draw for this run. Press Run.';
     // (a run kept with no results: nothing to draw until its recording is read, never a new run asked for)
-    if ((QA.S.results[page] || {}).noResults) return 'Run ' + QA.S.results[page].runId + ' kept no results: Recalculate reads its recording.';
+    if ((QA.S.results[page] || {}).noResults) return 'Run ' + QA.S.results[page].runId + ' saved no results: Recalculate reads its recording.';
     // (a finished run of the five of app/present_analog2.py that drew nothing here: said of the run, never "press Run")
     if (five && QA.S.results[page] && QA.S.results[page].results) return page === 'wf' && !['L', 'R'].some((c) => (QA.S.results.wf.results.channels || {})[c]) ? 'No test tone was heard in run ' + QA.S.results[page].runId + ': nothing to draw.' : 'Run ' + QA.S.results[page].runId + ' has nothing to draw in this view.';
     return 'This view has nothing to show for this run. Press Run.';

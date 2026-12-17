@@ -39,7 +39,7 @@ def test_the_help_says_what_belongs_to_this_computer_is_left_out():
     text = _setup_text()
     assert "audio device" in text, text
     assert "Generator’s file" in text, text
-    assert "template" in text and "keeps the file" in text, text
+    assert "template" in text and "holds the file" in text, text
 
 
 def test_the_help_still_names_the_unit_s_identity():

@@ -2,7 +2,7 @@
 
 A Mac app for the QuantAsylum QA403 audio analyzer. It talks to the analyzer directly over USB: no Windows, no
 virtual machine, no QuantAsylum application. It measures what an audio bench measures (level, distortion, noise,
-response, crosstalk, impedance, power), keeps every run, and explains each setting and reading to someone who is new
+response, crosstalk, impedance, power), saves every run, and explains each setting and reading to someone who is new
 to it.
 
 It runs from a checkout of this repository. There is no installer yet.
@@ -72,12 +72,12 @@ Ten minutes, cables only, nothing at risk. The same steps are in the window: Gui
 1. Connect each output to its own input: OUT L+ to IN L+ and OUT L− to IN L−, the same for R (balanced), or one lead
    a channel with a shorting cap on each IN− (unbalanced). With `--demo` there is nothing to connect.
 2. On the welcome screen, name a project, choose Check the analyzer under Test sequence, and press Make the
-   project. A project is a folder that keeps everything about one device; a run needs one open.
+   project. A project is a folder in which everything about one device is saved; a run needs one open.
 3. Open Signal path and set Wiring to match the cables.
 4. Open Test sequences and press Run on Check the analyzer. A sheet shows the hookup as the app understands it: tick each
    line that is true of your bench and confirm. Nothing plays before that.
 5. In a minute or two it has read the analyzer's noise, level, distortion, response and crosstalk, and says Pass or
-   Fail for each. A pass also keeps these as the analyzer's baseline, which later results are set against.
+   Fail for each. A pass also saves these as the analyzer's baseline, which later results are set against.
 6. Open Level & distortion, turn Continuous off and press Run. The sentence over the tiles says what was measured in plain words; the
    (i) beside anything explains it.
 
@@ -178,10 +178,10 @@ and its recording as a WAV file. LTspice simulations can be laid beside the meas
   each leg plays half.
 - Characterising the analyzer for DAC work (its own outputs into its own inputs: harmonics, range steps and the like)
   starts from the welcome screen's card "Analyzer characterisation" or from Hardware, Analyzer, on one sheet
-  ("Characterise this analyzer") that also keeps the baseline for analogue readings. Opening the sheet silences the
+  ("Characterise this analyzer") that also saves the baseline for analogue readings. Opening the sheet silences the
   outputs and withdraws the page's hookup first. It needs no project, confirms its own hookup and level on the sheet
   (bound to the analyzer connected), refuses any part that plays while a DAC is the signal source, asks for each
-  rewiring as a numbered list, keeps each part as it finishes, and ends with what was kept and a readout. Its own
+  rewiring as a numbered list, saves each part as it finishes, and ends with what was saved and a readout. Its own
   sheet's confirmation is the only way to start it: the page's hookup never does. The outputs are armed to the level
   chosen, and no tone passes it: a point whose tone would go above it is not played, its reading a dash that says the
   level that would let it play; a range step above it is read with the tone at that level instead. It stops at once,

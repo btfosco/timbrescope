@@ -52,8 +52,8 @@
     const out = [], S = (QA.settings() || {})[page] || {}, res = r && r.results;
     if (!r || !r.runId || !res || QA.isGeneric(res)) return out;
     const w = r.measuredWith;
-    if (r.analysis === 'as measured' && w && w.extGain === null && +S.extGain) out.push({ text: 'DUT gain (input-referred): none kept, levels at the analyzer’s inputs', tip: 'Made before the setting existed: nothing was taken off its levels', topic: 'extgain' });
-    if (S.units === 'W' && !('loadOhms' in res) && QA.loadOhms() > 0) out.push({ text: 'Watts into today’s load, ' + QA.ohms(QA.loadOhms()), tip: 'This run kept no load: its watts use today’s', topic: 'units' });
+    if (r.analysis === 'as measured' && w && w.extGain === null && +S.extGain) out.push({ text: 'DUT gain (input-referred): none saved, levels at the analyzer’s inputs', tip: 'Made before the setting existed: nothing was taken off its levels', topic: 'extgain' });
+    if (S.units === 'W' && !('loadOhms' in res) && QA.loadOhms() > 0) out.push({ text: 'Watts into today’s load, ' + QA.ohms(QA.loadOhms()), tip: 'This run saved no load: its watts use today’s', topic: 'units' });
     return out;
   };
   // The load named on the Project page, ohms (0: none), for watts

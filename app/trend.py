@@ -380,7 +380,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     if meta.get("overloaded"):
         checks.append({"level": "bad", "text": f"The input clipped in {meta['overloaded']} reading(s): choose a higher input range."})
     if meta.get("cancelled"):
-        checks.append({"level": "warn", "text": f"Stopped early, {_clock(float(t[-1]))} into {_clock(meta['duration'])}: the readings so far are kept."})
+        checks.append({"level": "warn", "text": f"Stopped early, {_clock(float(t[-1]))} into {_clock(meta['duration'])}: the readings so far are saved."})
     return {"meas": "trend", "fs": fs, "signal": meta["signal"], "freq": E.num(meta.get("f"), 4), "level": meta.get("dbv"),
             "channelsPlayed": played, "inputRange": meta["input_range"], "fft": meta["fft"], "every": meta["every"],
             "duration": E.num(float(t[-1]), 2), "asked": meta["duration"], "points": len(t), "band": meta["band"],
@@ -410,7 +410,7 @@ def _analyse_by_hand(raw, meta, t, chans, series, balance, worst, played, tone) 
     if meta.get("overloaded"):
         checks.append({"level": "bad", "text": f"The input clipped in {meta['overloaded']} reading(s): choose a higher input range."})
     if hand.get("stopped"):
-        checks.append({"level": "warn", "text": "Stopped while it waited for the next reading: the readings so far are kept."})
+        checks.append({"level": "warn", "text": "Stopped while it waited for the next reading: the readings so far are saved."})
     return {"meas": "trend", "fs": raw.fs, "signal": meta["signal"], "freq": E.num(meta.get("f"), 4), "level": meta.get("dbv"),
             "channelsPlayed": played, "inputRange": meta["input_range"], "inputRanges": meta.get("input_ranges"), "fft": meta["fft"],
             "every": 0.0, "duration": float(len(labels)), "asked": float(len(labels)), "points": len(labels), "band": meta["band"],

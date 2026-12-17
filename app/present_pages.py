@@ -152,7 +152,7 @@ def no_own_why(res: Dict[str, Any]) -> str:
         return f"no analyzer figure for {DETECTOR_WORDS.get(res.get('detector'), str(res.get('detector')).lower())}"
     if [float(x) for x in res.get("band") or [] if _ok(x)] != [20.0, 20000.0]:
         return "no analyzer figure for this band"
-    return "no analyzer figure kept for this setup"
+    return "no analyzer figure saved for this setup"
 
 
 def _volts(dbv: float) -> str:
@@ -263,7 +263,7 @@ def _noise(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         ch = own.get("channels") or {}
         detail.append(["Against the analyzer's own", "; ".join(
             f"{c}: its own {_m(x['own'], 1)} {own.get('unit') or 'dBV'}{at_inputs}" + (f", the device alone {_m(x['alone'], 1)} {own.get('unit') or 'dBV'}{at_inputs}" if _ok(x.get("alone")) else "")
-            for c, x in sorted(ch.items()) if isinstance(x, dict) and _ok(x.get("own"))) + (", kept by Check the analyzer" + (f" on {str(own['at'])[:10]}" if own.get("at") else ""))])
+            for c, x in sorted(ch.items()) if isinstance(x, dict) and _ok(x.get("own"))) + (", saved by Check the analyzer" + (f" on {str(own['at'])[:10]}" if own.get("at") else ""))])
     else:
         detail.append(["Against the analyzer's own", no_own_why(res)])
     w = res.get("windowCosts") or {}
@@ -295,7 +295,7 @@ def _noise(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             per[c] = PR.cell(float(x["above"]), _sg(x["above"], 1), "dB", "db", standing=st, why=why or "",
                              where=f"its own {_m(x['own'], 1)} {(own or {}).get('unit') or 'dBV'}{at_inputs}")
     figs.append(_fig("ownMargin", "Above the analyzer's own", per, False, 19,
-                     detail=[["Against", f"the analyzer's own {str((own or {}).get('what') or 'noise').lower()}, kept by Check the analyzer"]] if own else
+                     detail=[["Against", f"the analyzer's own {str((own or {}).get('what') or 'noise').lower()}, saved by Check the analyzer"]] if own else
                      [["Against", "nothing: " + no_own_why(res)]]))
 
     # the hum: every mains line together, through the run's weighting; then the largest one, unweighted, where it stands
@@ -1179,7 +1179,7 @@ def _readings_table(res, said, tone, played, hand) -> Dict[str, Any]:
         rows.append(r)
         flags.append(note)
     return {"id": "readings", "title": "The readings, one by one", "head": head, "top": top, "numeric": numeric, "rows": rows,
-            "empty": "No reading was kept."}
+            "empty": "No reading was saved."}
 
 
 # == the DAC source ==========================================================================================================
@@ -1732,7 +1732,7 @@ def _dac_readings(res: Dict[str, Any], out: Dict[str, Any]) -> List[Dict[str, An
                     + [_sg(lv[c][i], 3) if i < len(lv[c]) and _ok(lv[c][i]) else DASH for c in "LR"] + [""])
     return [{"id": "readings", "title": "The readings, one by one", "head": ["Reading", "Time", "L", "R", "Note"],
              "top": [["", 2], ["Level, dBV", 2], ["", 1]], "numeric": [2, 3], "rows": rows,
-             "empty": "The run kept no reading of its level over time."}]
+             "empty": "The run saved no reading of its level over time."}]
 
 
 # == the four pages only a DAC plays: Noise modulation, Out of band, Low-level signals, J-test and jitter ===================
@@ -2414,7 +2414,7 @@ HELP = {"noise": ("noise", "Everything at the input with no signal, as the detec
         "hz": ("trend_show", "The tone's mean frequency, and how far it wandered."),
         "dcSpan": ("trend_show", "How far the DC at the inputs moved."),
         "glitches": ("trend", "Clicks and dropouts counted in every block read."),
-        "points": ("trend", "How many readings the run kept.")}
+        "points": ("trend", "How many readings the run saved.")}
 TREND_HELP = {"level": ("trend", "One statistic of the level over the readings."), "thdn": ("trend", "One statistic of THD+N over the readings."),
               "hz": ("trend_show", "One statistic of the tone's frequency over the readings."),
               "dc": ("trend_show", "One statistic of the DC at the inputs over the readings.")}
@@ -2499,11 +2499,11 @@ def stopped_words(m: str, res: Dict[str, Any]) -> Optional[str]:
         # (said after "Stopped before its end: ", so never "stopped" again)
         if isinstance(res.get("hand"), dict):
             n = int(res.get("points") or 0)
-            return f"after {n} reading{'s' if n != 1 else ''} by hand; the readings so far are kept"
-        return f"at {clock(res.get('duration'))} of {clock(res.get('asked'))}; the readings so far are kept"
+            return f"after {n} reading{'s' if n != 1 else ''} by hand; the readings so far are saved"
+        return f"at {clock(res.get('duration'))} of {clock(res.get('asked'))}; the readings so far are saved"
     if m == "imd" and str(res.get("stopped") or "").startswith("cancelled"):
         # (stopped by hand: said, the steps it read kept; a sweep's own stop is its end, in its checks)
-        return f"{res['stopped']}; the steps so far are kept"
+        return f"{res['stopped']}; the steps so far are saved"
     return None
 
 
@@ -2610,12 +2610,12 @@ def notices(m: str, table: Dict[str, Any], checks: List[Dict[str, Any]], p: Dict
 # (the Guide holds each as a topic of its own: app/ui/help.json, kept the same as this list by a test; the hover line is
 # the card's own, above)
 CARD_TOPICS = {
-    "card_noise": ("Noise", "The level at each input with nothing played, in the band, weighting and detector the run kept, "
+    "card_noise": ("Noise", "The level at each input with nothing played, in the band, weighting and detector the run saved, "
                    "which the card's name gives, in the units the Display panel chooses. With an external gain typed it is "
                    "referred to the device's input, the figure beside it too; beside it, how far it stands above the "
-                   "analyzer's own noise where Check the analyzer kept one for the same measurement."),
+                   "analyzer's own noise where Check the analyzer saved one for the same measurement."),
     "card_noise_own": ("Above the analyzer's own", "How far the noise stands above the analyzer's own noise on the same "
-                       "input range, as Check the analyzer kept it. Under 9.5 dB (three times) part of what is read is the "
+                       "input range, as Check the analyzer saved it. Under 9.5 dB (three times) part of what is read is the "
                        "analyzer's; a figure is given only where the analyzer's own was read through the same weighting, "
                        "detector and band."),
     "card_hum": ("Hum", "The mains and its multiples summed through the run's weighting, each line read where it stands "
@@ -2689,8 +2689,8 @@ CARD_TOPICS = {
                       "AC-coupled, so only a change shows."),
     "card_trend_stats": ("A statistic over the readings", "One figure of a quantity over every sample of the run, each "
                          "channel's own. Each sample is a row under All results."),
-    "card_trend_glitch": ("Glitches", "Clicks and dropouts counted in every block read, not only those kept as samples."),
-    "card_trend_points": ("Readings", "How many samples the run kept: over how long and how far apart, or, taken by hand, "
+    "card_trend_glitch": ("Glitches", "Clicks and dropouts counted in every block read, not only those saved as samples."),
+    "card_trend_points": ("Readings", "How many samples the run saved: over how long and how far apart, or, taken by hand, "
                           "against what was changed between them."),
     "card_dac_idle": ("Idle channel noise", "The DAC playing digital zero as dither alone, read through the CCIR-RMS "
                       "weighting in the band, and how far it stands above the analyzer's own. On codes of exactly zero, "

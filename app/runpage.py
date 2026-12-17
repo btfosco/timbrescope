@@ -214,7 +214,7 @@ class Page:
             if ((res.get("xcorr") or {}).get("splitter")):   # (a run stamped as made with the splitter: app.xcorr)
                 parts.append("both inputs on one output, by a splitter")
         if rec.get("live"):
-            parts.append("kept from live")
+            parts.append("saved from live")
         if rec.get("sequence"):
             parts.append(f"one of a batch, {rec['sequence']}")
         return FG.signed_levels(" · ".join(_s(x) for x in parts if _s(x)), self.w.typed)
@@ -761,7 +761,7 @@ class Page:
         words = [self.w.said(w) for w in listed(ev.get("words")) if w]
         stored = [self.w.said(w) for w in listed(ev.get("stored")) if w]
         if stored:
-            words.append("The words this run kept: " + " ".join(stored))
+            words.append("The words this run saved: " + " ".join(stored))
         out = []
         if rows:
             out.append(table(head, tb.get("head") or [""] * max(len(r) for r in rows), rows, numeric=tb.get("numeric"), top=tb.get("top"),
@@ -776,7 +776,7 @@ class Page:
             got = self._evidence_of(dict(r, compared=""), f"{head} · {k.get('mark', '')} {k.get('labelWord', '')} {k.get('stimulus') or k.get('coverage') or ''}".strip(), sub)
             out += got
         if not out:
-            out.append(table(head, [], [], before=lines + [_s(ev.get("notKept") or "no evidence kept")], kind="evidence"))
+            out.append(table(head, [], [], before=lines + [_s(ev.get("notKept") or "no evidence saved")], kind="evidence"))
         return out
 
 

@@ -387,5 +387,5 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     r["summary"] = f"Played {meta['text']} at {level_text(r['signal'])} for {meta.get('played_s', 0):g} s · back " + " / ".join(
         f"{r['channels'][c]['level']:.1f}" for c in "LR" if r["channels"].get(c) and r["channels"][c].get("level") is not None) + " dBV"
     if meta.get("cancelled"):
-        r.setdefault("checks", []).append({"level": "warn", "text": "Stopped early: the last blocks are kept."})
+        r.setdefault("checks", []).append({"level": "warn", "text": "Stopped early: the last blocks are saved."})
     return r

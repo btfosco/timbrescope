@@ -668,6 +668,21 @@ highest", is titled **Frequency response flatness**, the card's name.
 “Afterwards”, “All in band”, “All the tones”, “Atten light”, “Both passes”, “Each step”, “Each tone”, “Format”, “From the spectrum”, “Fundamental (IEEE)”, “Generator safety”, “H2 – H10”, “H2 – H5”, “High level”, “High voltage”, “Impedance”, “Included”, “L dBV”, “Link light”, “Mains voltage”, “Maximum output”, “Method”, “Model or build”, “On battery”, “Other projects”, “Output & input impedance”, “R dBV”, “Range change to 0 dBV”, “Room temperature”, “Run light”, “Runs between projects”, “SMPTE low tone”, “Save a copy”, “Signal path”, “Typed”, “Version”, “Whole recording”, “Whole signal (IEC, AP)”.
 
 
+## Saved, not kept (the owner, 16 December 2026; built in 0.38.0)
+
+"Saved instead of kept. Period." Wherever the program tells a person that it stores something, or offers to (a run, a
+baseline, a characterisation, a setting, a preset, a sequence, a note, a live view, the parts list), the word is
+"save": "saved", "not saved", "Save", "a saved run", "saved for this analyzer". The place the runs are listed stays the
+**run history**; one run in it is **a saved run**. "Keep" in its other senses stays: Keep running (the quit question),
+the tone kept between runs, a step that keeps its last try, a DAC that keeps 16 bits. Words a run or the project's log
+stored before 0.38.0 are shown in today's words; nothing stored is rewritten, and no member, route or value was renamed
+(`kept`, `POST /api/v1/live/keep`, `keep`, `--keep` stay).
+
+| Before | Now | Where |
+|---|---|---|
+| Keep | Save | live mode's button beside Stop; the parts list's button |
+| Note kept with the run | Note saved with the run | a check of an older run's after-run notes |
+
 ## Names added in 0.30.0, not yet decided
 
 The program playing to a DAC itself added these; the two record rows are on the list (`app/ui/terms.json`, kind
@@ -723,7 +738,7 @@ A setting's hint, and the name a choice of a setting is shown by, are taken from
 code are held to it by `tests/test_terms.py` (every label, choice, panel and page defined in the code, and no retired
 name or excluded pattern in the Guide, the window's sentences, `docs/` or the README) and by
 `tests/test_window_words.py` (every name the window shows, for both kinds of project). Results, checks and views are
-collected from the presentation of every kept run (`tests/test_terms.py`) and from what the window draws, with the
+collected from the presentation of every saved run (`tests/test_terms.py`) and from what the window draws, with the
 graphs' titles (`tests/test_window_words.py`); a name with a figure in it ("Gain at 1 kHz") is held by its shape, and a
 result qualified ("Gain matching, largest") by the name it qualifies. A name that is not on the list fails both. To add one: propose it with its basis in the questions issue; once the owner has decided, add the entry
 (`status: "decided"`, `basis` saying the industry's term and where it was read, or why there is none, and `was` for any
@@ -751,7 +766,7 @@ Not checked: AES17's text beyond its clause titles; the IEC standards beyond the
 QA40x shows only in its running program. Whether a name reads well on its page is judged when it is built, with
 pictures.
 
-The guards, as of 0.29.0. The names test reads every state the words guard opens (each page with each kept run on
+The guards, as of 0.29.0. The names test reads every state the words guard opens (each page with each saved run on
 show, opened through its checks, evidence, cards' detail, every result, steps and every view of its graph, the
 Guide, the dialogs and editors, the stops at the bench and the nothing-run-yet project), for both kinds of project,
 and holds there every setting, choice, panel, page, column head, result, check, view and graph title as drawn (a

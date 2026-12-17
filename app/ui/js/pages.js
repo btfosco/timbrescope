@@ -172,17 +172,17 @@
     else if (live) runBtn = `<button type="button" class="run stop" data-act="stop" title="Stop live: the outputs go silent">${svg(ICON.stop, 14, true)}Stop</button>`;
     else {
       const away = QA.present && QA.present.elsewhere ? QA.present.elsewhere(page) : '';
-      runBtn = `<button type="button" class="run" data-act="run" ${!a.connected || !isMeas || !proj || away ? 'disabled' : ''} title="${away ? esc(away) : !proj ? 'Open or make a project first' : !a.connected ? 'Connect the analyzer first' : !isMeas ? 'Open a measurement to run it; a sequence runs from the Test sequences page' : !QA.runsUntilStopped(page) ? 'Runs once; the run is kept' : QA.runWays(page) === 'live' ? 'Runs until stopped: live readings, kept with Keep' : 'Runs again and again until stopped; the last pass is kept'}">${svg(ICON.play, 14, true)}Run</button>`;
+      runBtn = `<button type="button" class="run" data-act="run" ${!a.connected || !isMeas || !proj || away ? 'disabled' : ''} title="${away ? esc(away) : !proj ? 'Open or make a project first' : !a.connected ? 'Connect the analyzer first' : !isMeas ? 'Open a measurement to run it; a sequence runs from the Test sequences page' : !QA.runsUntilStopped(page) ? 'Runs once; the run is saved' : QA.runWays(page) === 'live' ? 'Runs until stopped: live readings, saved with Save' : 'Runs again and again until stopped; the last pass is saved'}">${svg(ICON.play, 14, true)}Run</button>`;
     }
     const extra = [];
-    if (live) extra.push(`<button type="button" class="tool" data-act="keep" title="Keep what’s shown (its average) as a run in the run history">Keep</button>`);
+    if (live) extra.push(`<button type="button" class="tool" data-act="keep" title="Save what’s shown (its average) to the run history">Save</button>`);
     if (!live && !job && proj && isMeas) {
       const dis = !a.connected ? 'disabled' : '';
       // the way Run runs, as a state: pressed, Run runs until stopped; not pressed, it runs once
       const away = QA.present && QA.present.elsewhere ? QA.present.elsewhere(page) : '';
       if (QA.runWays(page)) { const on = QA.runsUntilStopped(page); extra.push(`<button type="button" class="tool toggle${on ? ' on' : ''}" data-act="run-mode" aria-pressed="${on}" ${away ? 'disabled ' : ''}title="${away ? esc(away) : (on ? 'Pressed. ' : 'Not pressed. ') + esc(QA.termState('Continuous'))}">Continuous</button>`); }
     }
-    if (frozen && !job && proj) extra.push(`<button type="button" class="tool" data-act="keep" title="Keep live mode’s view as it was when it stopped (its average) as a run in the run history">Keep</button>`);
+    if (frozen && !job && proj) extra.push(`<button type="button" class="tool" data-act="keep" title="Save the stopped view (its average) to the run history">Save</button>`);
     const awayH = QA.present && QA.present.elsewhere ? QA.present.elsewhere(page) : '';
     if (!live && !job && proj && isMeas) extra.unshift(`<button type="button" class="tool${st.hookup.confirmed && !awayH ? ' confirmed' : ''}" data-act="check" ${awayH ? 'disabled ' : ''}title="${awayH ? esc(awayH) : st.hookup.confirmed ? 'The hookup is confirmed: look at it again' : 'See what will play and what should be connected, and confirm it, before anything runs'}">${st.hookup.confirmed && !awayH ? '✓ Hookup checked' : 'Check hookup'}</button>`);
     const brand = `<div class="brand"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" style="fill: var(--accent)"></rect><path d="M5 18h2.4l1.8-7.5 2.4 11.5 2.6-16 2.4 14 2-5.5h4.4" class="ico" style="stroke: #FFF; stroke-width: 1.8"></path></svg><div class="brand-text"><b>Timbre</b><span class="scope">scope</span><small>Audio analyzer</small></div></div>`;
@@ -416,7 +416,7 @@
     if (fz) {
       // live's view held after it stopped: when, why if the app stopped it, and that it isn't a run until kept
       const L = QA.S.live && QA.S.live.measurement === page && QA.S.live.live;
-      return 'Live view as it was when stopped at ' + QA.timeOfDay(fz.at) + (fz.why && fz.why !== 'Stopped' ? ' · ' + QA.lowerFirst(fz.why) : '') + ' · not kept: Keep saves it as a run'
+      return 'Live view as it was when stopped at ' + QA.timeOfDay(fz.at) + (fz.why && fz.why !== 'Stopped' ? ' · ' + QA.lowerFirst(fz.why) : '') + ' · not saved yet: Save adds it to the run history'
         + (L && L.of ? ' · ' + L.averaged + ' of ' + L.of + ' averaged' : '');
     }
     const r = QA.S.results[page];
@@ -425,7 +425,7 @@
     const cur = (st.current || {})[page];
     if (r && r.runId && cur && r.runId !== cur) return 'Run ' + cur + (QA.unread(page) || (QA.S.resultsFailed || {})[page] === cur ? ' · couldn’t be read' : ' · being read…');
     const res = r && r.results;
-    if (!res && r && r.noResults) return 'Run ' + r.runId + ' · kept no results' + (QA.present && (QA.present.ANALOGUE_ONLY || []).concat(QA.present.ANALOG2 || []).indexOf(page) >= 0 ? '' : ': Recalculate reads its recording');
+    if (!res && r && r.noResults) return 'Run ' + r.runId + ' · saved no results' + (QA.present && (QA.present.ANALOGUE_ONLY || []).concat(QA.present.ANALOG2 || []).indexOf(page) >= 0 ? '' : ': Recalculate reads its recording');
     // (a page only the analyzer's generator plays, on a converter project: nothing it would play is said)
     if (!res && QA.present && QA.present.converter && QA.present.converter(page)) return QA.fetching(page) ? 'Run ' + st.current[page] + ' · being read…' : 'Not read on a DAC project';
     if (!res) return QA.fetching(page) ? 'Run ' + st.current[page] + ' · being read…' : QA.unread(page) ? 'Run ' + st.current[page] + ' · couldn’t be read' : 'Not run yet · will play ' + QA.playText(page);
@@ -444,7 +444,7 @@
       // a Repeat's pass on show, not a run until the Repeat ends: what is connected as the Project page says now
       const j = st.job, sess = (st.settings && st.settings.session) || {};
       const pass = j && j.kind === 'repeat' && j.measurements && j.measurements[0] === page ? j.cycle : 0;
-      parts.push('Repeat · ' + (pass ? 'pass ' + pass + ', ' : '') + 'not kept yet');
+      parts.push('Repeat · ' + (pass ? 'pass ' + pass + ', ' : '') + 'not saved yet');
       parts.push(sess.dut === 'device' ? (sess.device || 'device') : sess.dut === 'jig' ? (sess.device || 'the part') + ' on the impedance jig' : 'loopback check');
     }
     const pres = QA.present && QA.present.of(page);
@@ -468,7 +468,7 @@
       // a DAC's run [design 12.7]: what played it, not the analogue page's tone or steps, which it has none of
       const D = res.dac || {}, dev = D.device && D.device.name;
       parts.push((D.format || 'a DAC fed codes') + (dev ? ' on ' + dev : '') + (D.route && D.route !== dev ? ' (' + D.route + ')' : ''));
-      if (run.live) parts.push('kept from live');
+      if (run.live) parts.push('saved from live');
       if (run.sequence) parts.push('one of a batch, ' + run.sequence);
       return parts.join(' · ');
     }
@@ -503,7 +503,7 @@
     if (res.averages > 1) parts.push(res.averages + ' averages');
     // (a run stamped as made with the splitter, as the report's line says it: app.runpage)
     if (res.xcorr && res.xcorr.splitter) parts.push('both inputs on one output, by a splitter');
-    if (run.live) parts.push('kept from live');
+    if (run.live) parts.push('saved from live');
     if (run.sequence) parts.push('one of a batch, ' + run.sequence);
     return parts.join(' · ');
   }
@@ -532,7 +532,7 @@
       // (the four pages only the analyzer's generator plays: an empty run's one offer is under its run line, said once;
       // on a converter project no limit applies to them)
       const four = QA.present && (QA.present.ANALOGUE_ONLY || []).concat(QA.present.ANALOG2 || []).indexOf(page) >= 0;
-      if ((QA.resultsOn(page) || {}).noResults && !four) notes.push(`<button type="button" class="toggle" data-act="present-mode" data-v="analysed again" title="This run kept no results: read its recording">Recalculate</button>`);
+      if ((QA.resultsOn(page) || {}).noResults && !four) notes.push(`<button type="button" class="toggle" data-act="present-mode" data-v="analysed again" title="This run saved no results: read its recording">Recalculate</button>`);
       if (!(four && QA.present.elsewhere(page))) notes.push(`<button type="button" class="toggle${st.settings.limits.on ? ' on' : ''}" data-set="limits.on" data-v="${!st.settings.limits.on}" aria-pressed="${st.settings.limits.on}" title="Show pass/fail against the limits">Limits</button>`);
       notes.push(`<button type="button" class="toggle" data-act="report-open" title="A PDF of this project’s runs: choose which, and what goes in">Report…</button>`);
     } else if (page === 'session') {
@@ -546,7 +546,7 @@
       // the recipe runs the project keeps, truly counted (the state carries the newest 12: from 12 on the whole list is asked for)
       const n = (st.recipes || []).filter((r) => r.kind !== 'planned').length, all = QA.recipeRunsAll(st), k = all.list.length, last = all.list[k - 1];
       const at = (iso) => (!iso ? '' : String(iso).slice(0, 10) === QA.today() ? ', the last at ' + time(iso) : ', the last on ' + day(iso) + ' at ' + time(iso));
-      sub = n + ' sequences: built in for each kind of device, and your own' + (k ? ' · ' + k + (all.whole ? '' : ' or more') + ' sequence run' + (k === 1 ? '' : 's') + ' kept here' + at(last && (last.finished || last.started)) : '');
+      sub = n + ' sequences: built in for each kind of device, and your own' + (k ? ' · ' + k + (all.whole ? '' : ' or more') + ' sequence run' + (k === 1 ? '' : 's') + ' saved here' + at(last && (last.finished || last.started)) : '');
     } else sub = 'How the analyzer and the device connect, both channels';
     // the run's worst fault and its reservation, a few words each, under the run (a page drawn from its presentation)
     // (the check page says its failures and reservations once, in its verdict line at the top of the page)
@@ -1666,7 +1666,7 @@
       + (pick ? `<p class="muted wpath num">${esc(pick.path)}</p>` : '') : '<p class="muted">None yet.</p>';
     return `<section class="card welcome">`
       + `<div class="welcome-brand"><svg width="44" height="44" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" style="fill: var(--accent)"></rect><path d="M5 18h2.4l1.8-7.5 2.4 11.5 2.6-16 2.4 14 2-5.5h4.4" class="ico" style="stroke: #FFF; stroke-width: 1.8"></path></svg><div><div class="wb-name">${QA.tname}</div><div class="muted">Audio analyzer for the QuantAsylum QA403, on the Mac</div></div></div>`
-      + `<div class="card-head"><h1 class="hd"><b>Projects</b></h1>${QA.infoBtn('project', 'About projects')}<span class="muted" style="font-size: 12px">A project keeps everything about one device: its settings, runs, reports and log</span></div>`
+      + `<div class="card-head"><h1 class="hd"><b>Projects</b></h1>${QA.infoBtn('project', 'About projects')}<span class="muted" style="font-size: 12px">Everything about one device is saved in its project: its settings, runs, reports and log</span></div>`
       + `<div class="welcome-grid"><div class="wcol"><h3>Start a new project</h3>`
       + `<label class="wfield"><span>Name</span><div class="field"><input type="text" id="wName" data-ui="wName" value="${esc(ui.wName || '')}" placeholder="for example, Line stage, unit 1" autocomplete="off" spellcheck="false"></div></label>`
       + `<div class="wfield"><span>Location</span><span class="num wpath">${esc(where)}/${esc((ui.wName || 'Project name').trim() || 'Project name')}.qa403</span></div>`
@@ -1894,8 +1894,8 @@
     const pv = multi.length ? QA.seriesPreview(r, multi[0]) : null;
     const roundWords = pv ? pv.rounds + ' round' + (pv.rounds === 1 ? '' : 's') + (pv.skipped.length ? ' (' + pv.skipped.map((x) => x.entry + ' is ' + x.same + ' here').join('; ') + ')' : '') : '';
     // one round: they all come to the same level here, so the recipe runs once
-    const roundsHint = !pv ? '' : pv.rounds > 1 ? roundWords + ', each kept as a run of its own; steps that don’t follow the level run once'
-      : roundWords + ': on this project they all come to the same level, so the sequence runs once, kept as a run of its own';
+    const roundsHint = !pv ? '' : pv.rounds > 1 ? roundWords + ', each saved as a run of its own; steps that don’t follow the level run once'
+      : roundWords + ': on this project they all come to the same level, so the sequence runs once, saved as a run of its own';
     const every = multi.length ? `<label class="rc-every"><input type="checkbox" data-recipe-every="${esc(r.id)}" data-level="${esc(multi[0])}" ${everyOn ? 'checked' : ''}><span>${esc(QA.everyWords(L[multi[0]].label, pv.rounds))}<small class="muted rc-every-hint">${esc(roundsHint)}${multi.length > 1 ? '; any other level stays at what its pulldown shows' : ''}.</small></span></label>` : '';
     // a level over the ceiling: within 0.1 dB, played at it; further over, one at the device's input is refused by the
     // check before the run (the recipe doesn't start, the step and the round named), one at its output, worked out from
@@ -1903,7 +1903,7 @@
     // switch meets no ceiling
     const lvs = names.filter((n) => !L[n].switch), levelled = lvs.length > 0;
     const atIn = lvs.some((n) => L[n].side === 'input'), atOut = lvs.some((n) => L[n].side !== 'input');
-    const refused = 'stops the sequence before it starts, naming the step' + (everyOn ? ' and the round' : ''), skipped = 'is kept as couldn’t run and the rest still run' + (everyOn ? ', in each round' : '');
+    const refused = 'stops the sequence before it starts, naming the step' + (everyOn ? ' and the round' : ''), skipped = 'is saved as couldn’t run and the rest still run' + (everyOn ? ', in each round' : '');
     const ceil = 'A step up to 0.1 dB over the ceiling plays at the ceiling; ' + (atIn && atOut ? 'further over, a level at the device’s input ' + refused + ', and one at its output ' + skipped + '.'
       : atIn ? 'one further over ' + refused + '.' : 'further over, it ' + skipped.replace(/^is/, 'is') + '.');
     return `<div class="rc-levels">${rows}${every}${err}${levelled ? `<p class="muted rc-ceil">${ceil} ${QA.infoBtn('recipe_level', 'About the level a sequence runs at')}</p>` : ''}</div>`;
@@ -2153,7 +2153,7 @@
       const cur = se.job && !se.rounds.some((x) => x.id === se.job.recipe.run) ? se.job : null;      // the round running, or ended and not kept yet
       if (cur) opts.push({ v: 'now', t: passWords(cur, null) + ' · ' + (STATE_WORDS[cur.state] || cur.state) });
       const sel = picked ? picked.id : cur && (se.active || !now.kept) ? 'now' : kept ? kept.id : '';
-      roundsRow = `<div class="rr-rounds"><select class="rr-round" data-ui-select="roundPick" aria-label="The round the table shows" title="Each round is kept as a sequence run of its own: choose which the table shows">${opts.map((o) => `<option value="${esc(o.v)}"${o.v === sel ? ' selected' : ''}>${esc(o.t)}</option>`).join('')}</select>`
+      roundsRow = `<div class="rr-rounds"><select class="rr-round" data-ui-select="roundPick" aria-label="The round the table shows" title="Each round is saved as a sequence run of its own: choose which the table shows">${opts.map((o) => `<option value="${esc(o.v)}"${o.v === sel ? ' selected' : ''}>${esc(o.t)}</option>`).join('')}</select>`
         + (live ? '' : QA.endTag(end) + `<span class="muted num rr-round-line">${esc([stepLine, when(started)].filter(Boolean).join(' · '))}</span>`) + '</div>';
     }
     // a report of what the table shows, or of the whole series
@@ -2180,8 +2180,8 @@
     const dut = st.settings.session.dut;
     const baselineLine = (st) => {
       const b = st.baseline, lr = (o) => ['L', 'R'].map((c) => (o && o[c] !== null && o[c] !== undefined ? m(o[c], 1) : '—')).join(' / ');
-      if (!b) return `<p class="muted rc-baseline"><b style="font-weight: 600">Baseline:</b> none kept at this sample rate and wiring. Run this once on the loopback and later results say how far above the analyzer’s own they stand. ${QA.infoBtn('baseline', 'About the baseline')}</p>`;
-      return `<p class="rc-baseline"><b style="font-weight: 600">Baseline</b> kept ${esc(QA.fmtDay(b.at, true))}${b.demo ? ' (simulated)' : ''}: noise <span class="num">${lr(b.noise)}</span> dBV on the 0 dBV range, THD+N <span class="num">${lr(b.thdn)}</span> dB at 0 dBV · ${b.rate / 1000} kHz, ${esc(b.wiring)} ${QA.infoBtn('baseline', 'About the baseline')} <button type="button" class="link" data-act="baseline-forget" title="Forget this baseline: results stop being set against it">Forget</button></p>`;
+      if (!b) return `<p class="muted rc-baseline"><b style="font-weight: 600">Baseline:</b> none saved at this sample rate and wiring. Run this once on the loopback and later results say how far above the analyzer’s own they stand. ${QA.infoBtn('baseline', 'About the baseline')}</p>`;
+      return `<p class="rc-baseline"><b style="font-weight: 600">Baseline</b> saved ${esc(QA.fmtDay(b.at, true))}${b.demo ? ' (simulated)' : ''}: noise <span class="num">${lr(b.noise)}</span> dBV on the 0 dBV range, THD+N <span class="num">${lr(b.thdn)}</span> dB at 0 dBV · ${b.rate / 1000} kHz, ${esc(b.wiring)} ${QA.infoBtn('baseline', 'About the baseline')} <button type="button" class="link" data-act="baseline-forget" title="Forget this baseline: results stop being set against it">Forget</button></p>`;
     };
     const everyOf = QA.everyOf;
     // a template's {level} as "every level" for the level run at every entry, the others at their picks
@@ -2224,10 +2224,10 @@
         + (planned ? '' : levelChoices(r, bound))
         // with the tick on, Run says the series it starts ("Run all 3 levels": the rounds that will run), so a run at
         // every level is never started by accident from a card showing one level (R4)
-        + `<div class="rc-buttons">${planned ? '' : `<button type="button" class="primary" data-act="recipe-run" data-id="${esc(r.id)}" ${why ? 'disabled' : ''} title="${esc(why || (ev && evRounds > 1 ? 'Run its steps at each level of “' + ((r.levels || {})[ev] || {}).label + '” in turn, as one job, each round kept as a run of its own; it stops to ask whatever it needs' : ev ? 'Run its steps once: every level of “' + ((r.levels || {})[ev] || {}).label + '” comes to the same here; it stops to ask whatever it needs' : 'Run its steps in order; it stops to ask whatever it needs'))}">${esc(QA.runWords(ev ? evRounds : null))}</button>`}`
+        + `<div class="rc-buttons">${planned ? '' : `<button type="button" class="primary" data-act="recipe-run" data-id="${esc(r.id)}" ${why ? 'disabled' : ''} title="${esc(why || (ev && evRounds > 1 ? 'Run its steps at each level of “' + ((r.levels || {})[ev] || {}).label + '” in turn, as one job, each round saved as a run of its own; it stops to ask whatever it needs' : ev ? 'Run its steps once: every level of “' + ((r.levels || {})[ev] || {}).label + '” comes to the same here; it stops to ask whatever it needs' : 'Run its steps in order; it stops to ask whatever it needs'))}">${esc(QA.runWords(ev ? evRounds : null))}</button>`}`
         + (planned ? '' : `<button type="button" class="tool" data-act="creator-open" data-from="${esc(r.id)}" title="Open a copy in the sequence editor, to change and save as yours: nothing is saved until you do">Copy…</button>`)
         + (own ? `<button type="button" class="tool" data-act="creator-open" data-edit="${esc(r.id)}" title="Change it in the sequence editor">Edit…</button>` : '')
-        + (planned ? '' : `<button type="button" class="tool" data-act="recipe-export" data-id="${esc(r.id)}" title="Write it to a .json file, to keep, share or import elsewhere">Export…</button>`)
+        + (planned ? '' : `<button type="button" class="tool" data-act="recipe-export" data-id="${esc(r.id)}" title="Write it to a .json file, to save, share or import elsewhere">Export…</button>`)
         + (own ? `<button type="button" class="tool${ui.recipeAsk === r.id ? ' danger' : ''}" data-act="recipe-delete" data-id="${esc(r.id)}">${ui.recipeAsk === r.id ? 'Click again to delete' : 'Delete'}</button>` : '')
         + (why && !planned ? `<span class="muted" style="font-size: 12px">${esc(why)}</span>` : '') + `</div></div>`;
     };
@@ -2578,7 +2578,7 @@
     const rg = 'grid-template-columns: minmax(64px, 0.7fr) minmax(60px, 0.8fr) minmax(60px, 0.8fr) minmax(104px, 1fr) minmax(56px, 0.7fr) minmax(56px, 0.7fr) minmax(150px, 1.4fr)';
     const ranges = `<div class="card-head" style="margin-top: 10px"><b>Distortion, clip points and range steps</b><span class="muted num" style="font-size: 12px">THD from H2 to H20 read nearest each range’s top; clip points in dBV</span></div>`
       + `<div class="table-scroll" data-name="Distortion, clip points and range steps"><div class="table-head num" style="${rg}"><span>Range</span><span style="${cl}">THD L, dB</span><span style="${cr}">THD R, dB</span><span>Read at</span><span style="${cl}">Clip L</span><span style="${cr}">Clip R</span><span>Step up</span></div>`
-      + (ro.ranges || []).map((r) => `<div class="table-row num" style="${rg}"><span>${esc(rng(r.range))}</span><span style="${cl}">${dbv(r.thd.L)}</span><span style="${cr}">${dbv(r.thd.R)}</span><span>${r.thdUnderDb === null || r.thdUnderDb === undefined ? '—' : esc(m(r.thdUnderDb, 1) + ' dB under')}</span>${r.clipShared ? `<span style="grid-column: span 2" aria-colspan="2" title="Kept before each input's own clip point was read: one bound for both">${dbv(r.clip.L)} (both, one bound)</span>` : `<span style="${cl}">${dbv(r.clip.L)}</span><span style="${cr}">${dbv(r.clip.R)}</span>`}<span>${r.stepDb === null || r.stepDb === undefined ? '—' : esc(db2(r.stepDb) + ' dB to ' + rng(r.stepTo))}</span></div>`).join('') + `</div>`;
+      + (ro.ranges || []).map((r) => `<div class="table-row num" style="${rg}"><span>${esc(rng(r.range))}</span><span style="${cl}">${dbv(r.thd.L)}</span><span style="${cr}">${dbv(r.thd.R)}</span><span>${r.thdUnderDb === null || r.thdUnderDb === undefined ? '—' : esc(m(r.thdUnderDb, 1) + ' dB under')}</span>${r.clipShared ? `<span style="grid-column: span 2" aria-colspan="2" title="Saved before each input's own clip point was read: one bound for both">${dbv(r.clip.L)} (both, one bound)</span>` : `<span style="${cl}">${dbv(r.clip.L)}</span><span style="${cr}">${dbv(r.clip.R)}</span>`}<span>${r.stepDb === null || r.stepDb === undefined ? '—' : esc(db2(r.stepDb) + ' dB to ' + rng(r.stepTo))}</span></div>`).join('') + `</div>`;
     const cd = ro.channelDiff, pd = (cd && cd.phaseDeg) || {};
     const kv = [['Channel difference, level', cd ? db2(cd.levelDb) + ' dB (L less R)' : '— (the swap was not read)'],
       ['Channel difference, phase', cd ? Object.keys(pd).map((f) => QA.hzShort(+f) + ': ' + db2(pd[f]) + '°').join(' · ') || '—' : '—'],

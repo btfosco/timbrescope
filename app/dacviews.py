@@ -1828,8 +1828,8 @@ def _tone_rows(res: dict, stimulus: dict, shown=str) -> List[List[str]]:
     codes = list(((_dac(res).get("record") or {}).get("testLevels") or {}))
     view = str(stimulus.get("view") or "spectrum")      # the run's own view the graph drew (spectrum-near zoomed, ...)
     out = [[], ["the spectrum shown" if view.startswith("spectrum") else f"the graph shown, {view}", name,
-                ("remainder floor and fitted lines" + (", as the run kept them" if stimulus.get("kept") else
-                                                       " (the raw capture was not kept)")) if view.startswith("spectrum") else "as the run kept it"]]
+                ("remainder floor and fitted lines" + (", as the run saved them" if stimulus.get("kept") else
+                                                       " (the raw capture was not saved)")) if view.startswith("spectrum") else "as the run saved it"]]
     for s in ((_view_table(res, full=False).get(view) or {}).get("series") or []):
         s = _json(s)
         if not of_part(s.get("key"), stimulus.get("id"), codes):

@@ -31,7 +31,7 @@ from . import APP_VERSION
 
 SOFTWARE = f"Timbrescope {APP_VERSION}"
 UNITS_FILE = "units.json"                    # in the Store's config folder: {"labels": {serial: label}}
-LABEL_NOT_KEPT = "made for this export alone: the unit's label could not be kept"
+LABEL_NOT_KEPT = "made for this export alone: the unit's label could not be saved"
 UNREADABLE_STEM = "units.unreadable"          # an unreadable UNITS_FILE is set aside as this (-2, -3 ...) .json
 LABEL_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"    # no 0/O or 1/I: a label is read aloud and typed
 LABEL_LENGTH = 8                              # 32 ** 8 = 2 ** 40 labels: two units never meet by chance
@@ -159,7 +159,7 @@ def export_label(store, serial: Optional[str]) -> Tuple[Optional[str], bool, Lis
     except OSError as e:
         if not str(serial or "").strip():
             return None, True, said
-        said.append(f"The analyzer's label could not be kept ({e.strerror or e}): this export carries a label made "
+        said.append(f"The analyzer's label could not be saved ({e.strerror or e}): this export carries a label made "
                     "for it alone, which names no unit.")
         return _new_label(()), False, said
 

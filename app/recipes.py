@@ -619,7 +619,7 @@ def _placeholder_problem(text: str, names: Iterable[str], what: str, filled: boo
     for m in LV.PLACEHOLDER.finditer(text or ""):
         n = m.group(1)
         if not filled:
-            return f"{what} has {{{n}}}, and it isn't filled in there: {what} is kept as written"
+            return f"{what} has {{{n}}}, and it isn't filled in there: {what} is saved as written"
         if n not in names:
             return (f"{what} has {{{n}}}, and the sequence has no level of that name"
                     + (": " + ", ".join(f"{{{q}}}" for q in names) if names else ": it has no levels"))

@@ -188,7 +188,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         checks.append({"level": "warn", "text": "Nothing stood out of the noise: was the device switched while the app listened? "
                                                 "A small pop may need a more sensitive input range."})
     if meta.get("cancelled"):
-        checks.append({"level": "warn", "text": "Stopped early: what was recorded is kept."})
+        checks.append({"level": "warn", "text": "Stopped early: what was recorded is saved."})
     return {"waited": raw.meta.get("waited"), "meas": "pop", "fs": fs, "duration": E.num(n / fs, 3), "asked": meta.get("asked"), "inputRange": meta["input_range"],
             "overloaded": bool(meta.get("overloaded")), "loadOhms": load or None, "channels": chans, "graph": graph,
             "stopped": "cancelled" if meta.get("cancelled") else None, "summary": summary, "checks": checks}

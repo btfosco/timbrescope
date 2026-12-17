@@ -487,7 +487,7 @@ ANALOGUE = {
     "cmrr.nothing_through": _CMFLOOR, "cmrr.hum": _CMHUM, "cmrr.not_rewired": _CMWIRED, "cmrr.iec": _CMIEC,
 }
 # an analogue check made before checks carried an id (an older run): one row of its own, its words kept
-ANALOGUE_UNNAMED = ("note", "Note kept with the run", "Something the run noticed after it ended, in its own words.")
+ANALOGUE_UNNAMED = ("note", "Note saved with the run", "Something the run noticed after it ended, in its own words.")
 # the after-run checks of Noise & hum, Intermodulation and Readings over time that their producers keep without an id:
 # each read by the words its producer always opens it with (app.engine.analyse_noise, app.imd.analyse and
 # one_product_checks, app.engine.imd_judged, app.trend.analyse), as the check it is: (pattern, id, reason). Only those
@@ -557,7 +557,7 @@ UNNAMED_CHECKS = {
              (re.compile(r"^The second pass reads about what the first did"), "cmrr.not_rewired", "not-rewired"),
              (re.compile(r"^IEC 60268-3's method"), "cmrr.iec", "iec-method")),
     "trend": ((re.compile(r"^The input clipped in \d+ reading"), "run.clipped", "clipped"),
-              (re.compile(r"^Stopped (?:early, .+ into .+|while it waited for the next reading): the readings so far are kept"),
+              (re.compile(r"^Stopped (?:early, .+ into .+|while it waited for the next reading): the readings so far are (?:kept|saved)"),
                "trend.stopped", "trend-stopped")),
 }
 
@@ -649,8 +649,8 @@ INFO.update({
              "agrees; levels apart, a reversed or out-of-phase shared part contradicts, and the cross-correlated figures "
              "are withheld; nothing shared standing clear enough (a quiet device) shows nothing, and the figures rest on "
              "the splitter acknowledged.",
-    "note": "An older run kept its after-run notes without saying which check made them. Its words are shown as they "
-            "were kept.",
+    "note": "An older run saved its after-run notes without saying which check made them. Its words are shown as they "
+            "were saved.",
     # the stepped sweeps' own, each from the code that makes it (app.engine, app.xtalk, app.outside)
     "retake": "A step whose first acquisition did not hold the tone asked for, or not at the level the gain so far led to "
               "expect, is read again after a longer dwell. Noted: the second acquisition is kept. Not checked: even the second "
@@ -670,7 +670,7 @@ INFO.update({
     "topheld": "A level sweep set at the device's output stops before a step that would take the generator over the "
                "level ceiling. Noted: its top step is the last one under it.",
     "overload": "A step that overloaded the analyzer's input reads the input clipping, not the device. It is left out of "
-                "the worst THD+N, the marks, the gain's figures and the grade, and kept in the table of every step.",
+                "the worst THD+N, the marks, the gain's figures and the grade, and shown in the table of every step.",
     "gainread": "A level sweep's gain is read only where the tone stands far enough over the noise in its own lobe to "
                 "give it to 0.1 dB. Steps under that are left out of the gain's largest change.",
     "stopworst": "A sweep stopped by its THD+N limit takes its worst THD+N from the steps below the one that stopped it. "
@@ -681,7 +681,7 @@ INFO.update({
     "stopped": "Shown when the sweep was stopped before its last step: its results are those of the steps it reached. "
                "Run it again for the whole sweep.",
     "calibrated": "The stored loopback calibration at this rate and wiring is taken out of each step's gain and phase. "
-                  "The results as made are kept beside them.",
+                  "The results as made are saved beside them.",
     "outside": "An outside source (a test record, a CD, a file) plays the tones and the analyzer only listens. These "
                "notes say how long it listened, what it recorded and what it may have missed.",
     "sweepclip": "Shown when the analyzer's input clipped at one step or more: what it read there is the input "
@@ -715,10 +715,10 @@ INFO.update({
     "imdgraded": "With limits on, each channel's IMD is held against the limit. Shown when a channel could not be: "
                  "nothing came back on it, a figure is not given, or what lies under the noise could take it over.",
     "imdstop": "An IMD level sweep stops where the input overloads, or once IMD passes the IMD stop threshold. Noted: "
-               "the steps it read are kept, and a sweep that ends short of its target output says so here. Not checked: "
-               "the sweep was stopped by hand, its steps so far kept.",
+               "the steps it read are saved, and a sweep that ends short of its target output says so here. Not checked: "
+               "the sweep was stopped by hand, its steps so far saved.",
     "trendstop": "Shown when the run was stopped before its end: before the time set, or, taken by hand, while it "
-                 "waited for the next sample. The samples so far are kept and drawn; run it again for the whole of it.",
+                 "waited for the next sample. The samples so far are saved and drawn; run it again for the whole of it.",
     # (Frequency response, Output & input impedance, Impedance and CMRR: each written from the code that makes it)
     "aclip": "Shown when the analyzer's input clipped while the run played. Failed: what was read then is the input "
              "clipping, not the device; choose a higher Analyzer input range (dBV) and measure again. On a stepped frequency "
@@ -764,7 +764,7 @@ INFO.update({
     "cmwired": "The second pass drives both legs at once, so a balanced input should put out far less. Shown when it "
                "read about what the first did: was the input rewired for common mode between the passes?",
     "cmiec": "IEC 60268-3's method puts 10 Ω in series with each leg in turn, as a real source is never quite balanced. "
-             "Noted when it was used: the lower rejection of the two is the figure, the balanced-source pass kept beside it in the table.",
+             "Noted when it was used: the lower rejection of the two is the figure, the balanced-source pass saved beside it in the table.",
 })
 # Square & triangle, Maximum output, Switching transients, the Signal generator and Wow & flutter (app.wave, app.maxout,
 # app.pop, app.gen, app.flutter): their after-run checks are kept without an id, each read by the words its producer
@@ -865,7 +865,7 @@ INFO.update({
             "it is missed. Listen again with less running on the computer.",
     "popfound": "A pop is a peak that stands ten times or more over the quietest quarter second. Where none did, nothing "
                 "is given as a pop: switch the device while it listens, or come down a range for a small one.",
-    "stoppedrun": "Shown when the run was stopped before the time set. What was read before the stop is kept, with no "
+    "stoppedrun": "Shown when the run was stopped before the time set. What was read before the stop is saved, with no "
                   "verdict where a limit grades it; run it again for the whole of it.",
     "wftone": "Wow and flutter is read from a steady tone near the test tone chosen. Failed: no such tone was heard on "
               "either input; noted: it was there for part of the recording only, and only that stretch was read.",
@@ -1466,10 +1466,10 @@ REASONS = {
     "stopped-overload": _r("noted", "stopped at an overload", "The sweep stopped where the input overloaded."),
     "stopped-at-limit": _r("noted", "stopped at its limit", "The sweep stopped once IMD passed the level set to stop at."),
     "short-of-target": _r("noted", "ends short of target", "The sweep ends short of the output asked for."),
-    "stopped-by-hand": _r("missing", "stopped early", "The steps so far are kept.", "The steps so far are kept.",
+    "stopped-by-hand": _r("missing", "stopped early", "The steps so far are saved.", "The steps so far are saved.",
                           "Run it again for the whole sweep."),
-    "trend-stopped": _r("missing", "stopped early", "The samples so far are kept.",
-                        "The samples so far are kept.", "Run it again for the whole of it."),
+    "trend-stopped": _r("missing", "stopped early", "The samples so far are saved.",
+                        "The samples so far are saved.", "Run it again for the whole of it."),
     # (Frequency response, Output & input impedance, Impedance and CMRR: a warning is inconclusive, as the run stored it)
     "right-ref-missing": _r("failed", "no L over R", "The right input could not serve as the reference.",
                             "The right input could not serve as the reference: the results are of L against the generator.",
@@ -1506,7 +1506,7 @@ REASONS = {
                       "The sweep did not reach the reference frequency: flatness has nothing to read against.",
                       "Sweep across the reference frequency, or choose one inside the sweep."),
     "fr-stopped-early": _r("inconclusive", "stopped early", "The sweep stopped before its last tone.",
-                           "The sweep stopped before its last tone: what it reached is kept.", "Run it again for the whole sweep."),
+                           "The sweep stopped before its last tone: what it reached is saved.", "Run it again for the whole sweep."),
     "drop-small": _r("inconclusive", "level barely fell", "The level barely fell with the resistor in.",
                      "The level barely fell with the resistor in: was it in, or is the input far above it?",
                      "Check the resistor is in series, or use a larger one, then measure again."),
@@ -1950,7 +1950,7 @@ def quiet_lines(results: Any) -> Dict[str, str]:
 # the hover line of a label said without a reason of its own
 LABEL_TIPS = {"confirmed": "The check found what it should.", "failed": "The check found a fault.",
               "noted": "Noted after the run; it claims nothing either way.",
-              "unrecorded": "This run was kept before reasons were recorded.",
+              "unrecorded": "This run was saved before reasons were recorded.",
               "none": "This check is not made for this tone or record.",
               "several": "Its steps fell short for different reasons: each cell says its own."}
 NOT_RECORDED = "reason not recorded"
@@ -2254,7 +2254,7 @@ def check_said(c: Dict[str, Any]) -> tuple:
         # (cut at a sentence's end, else at a word's with an ellipsis: never inside a word)
         head = words[:SHORT_WORDS]
         cut = head.rsplit(". ", 1)[0] if ". " in head else head.rsplit(" ", 1)[0].rstrip(",;:") + "…"
-        words = cut + ("." if not cut.endswith((".", "…")) else "") + " (shortened: the run's record keeps it whole)"
+        words = cut + ("." if not cut.endswith((".", "…")) else "") + " (shortened: the whole is saved in the run's record)"
     head = d["word"] + (f" ({d['cell']})" if d["label"] not in ("confirmed", "failed", "unrecorded", "noted") and d["cell"] else "")
     return plain if fam else str(c.get("name") or "check"), head + (f": {words}" if words else ""), short
 
@@ -2291,8 +2291,8 @@ REASONS.update({
     "no-pop": _r("inconclusive", "nothing stood out", "Nothing stood out of the noise while it listened.",
                  "Nothing stood out of the noise while it listened.",
                  "Switch the device while it listens; a small pop may need a more sensitive range."),
-    "listen-stopped": _r("inconclusive", "stopped early", "Stopped before the time set; what was read is kept.",
-                         "Stopped before the time set: what was read is kept.", "Run it again for the whole of it."),
+    "listen-stopped": _r("inconclusive", "stopped early", "Stopped before the time set; what was read is saved.",
+                         "Stopped before the time set: what was read is saved.", "Run it again for the whole of it."),
     "no-tone": _r("failed", "no steady tone", "No steady tone near the test tone was heard.",
                   "No steady tone near the test tone was heard on either input.",
                   "Check the leads and that the test tone plays, then measure again."),

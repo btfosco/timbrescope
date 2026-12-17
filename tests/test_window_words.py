@@ -17,6 +17,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from browser import READY, Browser, need_browser, serve_run  # noqa: E402
+from saved_words import kept_words  # noqa: E402
 from test_present_ux import ux  # noqa: E402
 from window_project import serve_analogue, serve_converter  # noqa: E402
 
@@ -845,6 +846,8 @@ def offences(text: str, where: str = "text", spot: str = "") -> list:
             out.append((name, s))
     if where == "text" and UNIT_ALONE.match(text.strip()):
         out.append(("unreadable", "a unit alone: " + text.strip()))
+    # (since 0.38.0 what the program stores is said "saved": a "keep" word in another sense only, tests/saved_words.py)
+    out += [("kept", w.strip()) for w in kept_words(text)]
     for s in _sentences(text):
         if "earlier versions" in s or "Earlier versions" in s:
             continue
@@ -867,13 +870,15 @@ def test_the_guard_finds_each_class_and_passes_its_plain_form():
            "unreadable": ["undefined", "NaN dB", "null", "[object Object]", "two  spaces", "the end.. ", "PASS · Pop, peak ≤ 1.0", "None dB",
                           "level (None)", "level: None", "the kHz tone, against", "dBFS against hz", "at 0 db", "−1 dBFS dBFS", "the At most you set, -10.0 dBV",
                           "About thd+n", "About enob (effective number of bits)"],
+           "kept": ["Keep saves it as a run", "not kept", "Run r0004 kept no results.", "Baseline kept 12 Dec 2026", "Kept as r0004 in the run history."],
            "retired": ["Tiles… at the corner", "the run on show", "Tone wanders", "no DAC check on show", "in the tiles and the table", "The Even, odd and group tile"]}
     good = ["THD+N by the method of AES17", "Saved by version 1.0.0 (1.0.0)", "version (0.17.1)", "the notch", "Signal modulation",
             "re the maximum input level", "−90.1 dBV", "PASS · Pop, peak ≤ 1.0 V", "None of these figures is AES17's.", "macOS 27.2",
             "at 1 kHz, 3 dBu", "ratio 3.5:1", "None", "the 12.5 kHz tone", "frequency in kHz", "None: every frequency counts the same", "ANSI S3.22-1996",
             "Cards…", "this run", "Tone steady", "BS.468-4 less 5.6 dB", "AES17: read over 2.5 min", "48 kHz, 24-bit integer", "the 20 Hz – 80 kHz band",
             "Play track 3 from /Volumes/X/dac files/03 t60.wav", "The open project: DAC (/tmp/p/DAC.qa403)", "Saved to reports/2026-12-09 report.pdf",
-            "the signal modulation noise", "THD+N at the zero crossing", "A DAC run plays nothing from the analyzer"]
+            "the signal modulation noise", "THD+N at the zero crossing", "A DAC run plays nothing from the analyzer",
+            "Quit or Keep running", "the tone kept between runs", "a DAC may keep 16 or 20 bits", "Saved as r0004 in the run history."]
     for cls, xs in bad.items():
         for x in xs:
             assert cls in [c for c, _ in offences(x)], (cls, x, offences(x))

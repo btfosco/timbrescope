@@ -293,7 +293,7 @@
       const got = await until('imported under its new name', () => !QA.S.ui.creator && mineNamed('Self-test imported'));
       return out.bytes + ' bytes out; in again as ' + got.id;
     });
-    def('a level chosen on the Test sequences page: the steps’ names follow it, and the project keeps it', async () => {
+    def('a level chosen on the Test sequences page: the steps’ names follow it, and the project saves it', async () => {
       await openRecent(first.path);
       await nav('recipes');
       const r = QA.recipeOf('line-solid'), lv = r.levels && r.levels.level;
@@ -302,7 +302,7 @@
       const kept = () => ((QA.S.server.recipeLevels || {})['line-solid'] || {}).level;
       await choose(sel, '0.5v');
       await until('its steps at 0.5 V', () => card() && /Gain and distortion at 0\.5\sV/.test(card().textContent));
-      await until('0.5 V kept in the project', () => kept() === '0.5v' && !(QA.S.ui.recipeLevel || {})['line-solid']);
+      await until('0.5 V saved in the project', () => kept() === '0.5v' && !(QA.S.ui.recipeLevel || {})['line-solid']);
       // the project closed and opened again: the card is still at 0.5 V
       await nav('session');
       await click('[data-act="project-close"]');
@@ -312,8 +312,8 @@
       await until('still at 0.5 V, the project opened again', () => kept() === '0.5v' && $(sel) && $(sel).value === '0.5v' && card() && /Gain and distortion at 0\.5\sV/.test(card().textContent));
       await choose(sel, lv.default);
       await until('its steps at the default again', () => card() && !/at 0\.5\sV/.test(card().textContent) && /Gain and distortion at 1\sV/.test(card().textContent));
-      await until('nothing kept for it', () => kept() === undefined && !(QA.S.ui.recipeLevel || {})['line-solid']);
-      return 'at 0.5 V, kept through closing and opening the project, then at ' + lv.default + ' again';
+      await until('nothing saved for it', () => kept() === undefined && !(QA.S.ui.recipeLevel || {})['line-solid']);
+      return 'at 0.5 V, saved through closing and opening the project, then at ' + lv.default + ' again';
     });
     def('the self-test’s sequences deleted: the lists no longer have them', async () => {
       const mine = (QA.S.server.recipes || []).filter((r) => r.kind === 'user' && /^Self-test (line stage|line stage 2|imported)$/.test(r.name));
@@ -340,7 +340,7 @@
       if (box && box.checked) { box.click(); await frame(); }
       await click('[data-act="project-saveas"]');
       await until('the copy', () => QA.S.server.project && QA.S.server.project.name === first.name + ' template');
-      if (QA.S.server.project.runs !== 0) throw new Error('the template kept runs');
+      if (QA.S.server.project.runs !== 0) throw new Error('the template saved runs');
       await click('[data-act="project-close"]');
       await until('the welcome screen', () => !QA.S.server.project && $('#welcome .welcome'));
       await openRecent(first.path);
@@ -581,7 +581,7 @@
       await until('the limit gone, the verdict as it was', () => !QA.settings().moreLimits && QA.S.results.thd.verdict && !QA.S.results.thd.verdict.more);
       return 'gain at least 6 dB failed the loopback; ±0.1 with a margin read marginal';
     });
-    def('live, Keep, Stop', async () => {
+    def('live, Save, Stop', async () => {
       const runs0 = QA.S.server.session.runs;
       await click('[data-act="run"]');
       await until('the sheet or live mode', () => $('#sheet:not(.hidden) .dialog') || QA.S.live, 20000);
@@ -589,7 +589,7 @@
       await until('live results', () => QA.S.live && QA.S.live.results, 20000);
       await until('a second live block', () => QA.S.live.seq >= 2, 20000);
       await click('[data-act="keep"]');
-      await until('the kept run', () => QA.S.server.session.runs > runs0);
+      await until('the saved run', () => QA.S.server.session.runs > runs0);
       // the recorder: start 10 s, stop it early, then it says where the file went
       await click('#graph details.menu > summary[title^="Record"]');
       await click('[data-act="record"][data-s="10"]');
@@ -598,9 +598,9 @@
       await until('recorded', () => QA.S.server.live.recording.done && $('#banners [data-act="reveal"]'));
       await click('[data-act="stop"]');
       await until('live stopped', () => !QA.S.server.live && !QA.S.server.analyzer.outputOn, 10000);
-      return 'kept; recorded and stopped';
+      return 'saved; recorded and stopped';
     });
-    def('Noise & hum live, then Stop: the readings and the graph stay, said stopped and not kept, and Keep keeps them', async () => {
+    def('Noise & hum live, then Stop: the readings and the graph stay, said stopped and not saved, and Save adds them to the run history', async () => {
       await nav('noise');
       const runs0 = QA.S.server.session.runs;
       await click('#bar [data-act="run"]');                                            // Noise & hum plays nothing: no hookup sheet
@@ -613,18 +613,18 @@
       // the tiles as the last update drew them: figures, not the run before nor "not run"
       const vals = await until('the tiles still read', () => { const v = tileValues(); return v.length && v.some((x) => /\d/.test(x)) ? v : null; });
       const line = $('#titlebar .sub').textContent;
-      if (!/^Live view as it was when stopped at \d\d:\d\d:\d\d/.test(line) || !/not kept: Keep saves it as a run/.test(line)) throw new Error('the run line: ' + line);
+      if (!/^Live view as it was when stopped at \d\d:\d\d:\d\d/.test(line) || !/not saved yet: Save adds it to the run history/.test(line)) throw new Error('the run line: ' + line);
       const head = $('#graphHead').textContent;
-      if (!/Stopped \d\d:\d\d:\d\d · not kept/.test(head) || /Live ·/.test(head) || !QA.graph.model()) throw new Error('the graph after the stop: ' + head);
+      if (!/Stopped \d\d:\d\d:\d\d · not saved/.test(head) || /Live ·/.test(head) || !QA.graph.model()) throw new Error('the graph after the stop: ' + head);
       if ($('#bar [data-act="stop"]') || !$('#bar [data-act="run"]') || $('#graph details.menu > summary[title^="Record"]') || $('#graph [data-act="peak-reset"]')) throw new Error('Stop, Record or Reset peaks still shown as for live, or no Run');
       const bad = QA.unreadable();                                                     // the held view can be read as it stands
       if (bad.length) throw new Error('held, but not readable: ' + bad.slice(0, 4).join(' · '));
       await click('#bar [data-act="keep"]');
-      const kept = await until('kept, and the view no longer held', () => (QA.S.server.session.runs > runs0 && !QA.S.server.liveFrozen && !QA.S.live
+      const kept = await until('saved, and the view no longer held', () => (QA.S.server.session.runs > runs0 && !QA.S.server.liveFrozen && !QA.S.live
         && QA.S.results.noise && QA.S.results.noise.runId === QA.S.server.current.noise ? QA.S.results.noise : null), 15000);
       const run = QA.runs().find((r) => r.id === kept.runId) || {};
-      if (!run.live) throw new Error('the run kept is not marked kept from live: ' + kept.runId);
-      return vals.length + ' tiles held after the stop at ' + fz.at.slice(11, 19) + '; kept as ' + kept.runId;
+      if (!run.live) throw new Error('the run saved is not marked saved from live: ' + kept.runId);
+      return vals.length + ' tiles held after the stop at ' + fz.at.slice(11, 19) + '; saved as ' + kept.runId;
     });
     def('a diagnostics bundle', async () => {
       await nav('analyzer');
@@ -861,7 +861,7 @@
       await until('the crosstalk graph', () => QA.graph.model() && QA.graph.model().kind === 'xtalk');
       return r.results.summary;
     });
-    def('repeat: the square wave again and again, Stop keeps the last pass', async () => {
+    def('repeat: the square wave again and again, Stop saves the last pass', async () => {
       await nav('wave');
       const before = QA.S.server.session.runs;
       const job0 = QA.S.server.job ? QA.S.server.job.id : null;
@@ -873,9 +873,9 @@
       await until('three passes', () => QA.S.server.job && QA.S.server.job.id !== job0 && QA.S.server.job.kind === 'repeat' && QA.S.server.job.cycle >= 3, 60000);
       await until('a pass on the graph', () => QA.graph.model() && QA.S.results.wave && QA.S.results.wave.runId === null);
       await click('[data-act="stop"]');
-      await until('the last pass kept', () => QA.S.server.job.state === 'done' && QA.S.server.session.runs === before + 1 && QA.S.results.wave && QA.S.results.wave.runId, 30000);
+      await until('the last pass saved', () => QA.S.server.job.state === 'done' && QA.S.server.session.runs === before + 1 && QA.S.results.wave && QA.S.results.wave.runId, 30000);
       if (!pressed) { await click('[data-act="run-mode"][aria-pressed="true"]'); await until('Continuous released, as it was', () => $('[data-act="run-mode"][aria-pressed="false"]')); }
-      return QA.S.server.job.cycle + ' passes, the last kept as ' + QA.S.results.wave.runId;
+      return QA.S.server.job.cycle + ' passes, the last saved as ' + QA.S.results.wave.runId;
     });
     def('signal generator: a square wave for two seconds, then what came back', async () => {
       await nav('gen');
@@ -1288,7 +1288,7 @@
       await until('the report', () => QA.S.ui.toast && /^Saved/.test(QA.S.ui.toast.text), 120000);
       const text = QA.S.ui.toast.text;
       await click('[data-act="report-open"]');
-      await until('the last choices kept', () => QA.S.ui.report.open && QA.S.ui.report.scope === 'all' && QA.S.ui.report.sections.log);
+      await until('the last choices saved', () => QA.S.ui.report.open && QA.S.ui.report.scope === 'all' && QA.S.ui.report.sections.log);
       QA.S.ui.report.scope = 'shown'; QA.S.ui.report.theme = 'light'; QA.S.ui.report.sections.log = false;
       await click('[data-act="rs-cancel"]');
       return text;
@@ -1549,7 +1549,7 @@
         await click('[data-act="c384-run"][data-part="quiet"]');
         await until('its prompt: short the inputs', () => QA.S.server.job && QA.S.server.job.kind === 'check384' && QA.S.server.job.state === 'waiting' && $('.banner.wait [data-act="job-continue"]'), 20000);
         await click('.banner.wait [data-act="job-continue"]');
-        await until('the part kept', () => QA.S.server.job && QA.S.server.job.state === 'done' && QA.S.c384 && QA.S.c384.parts[0].state !== 'none', 240000);
+        await until('the part saved', () => QA.S.server.job && QA.S.server.job.state === 'done' && QA.S.c384 && QA.S.c384.parts[0].state !== 'none', 240000);
         if (QA.S.c384.parts[0].state !== 'passed') throw new Error('the simulated analyzer’s check with nothing playing did not pass');
         await until('still greyed out, saying which part is missing', () => /With a DAC/.test(QA.c384State().words) && $('button.off[data-off="384000"]'));
         return 'Nothing playing: passed; still greyed out until the part with a DAC passes (' + QA.c384State().words + ')';
@@ -1634,7 +1634,7 @@
       await click('[data-act="nav"][data-page="recipes"]');
       await until('its run on the page, four passes of five steps', () => $('.recipe-run') && $$('.recipe-run .table-row').length === 5 && ($('.recipe-run').textContent.match(/✓ Pass/g) || []).length === 4);
       // it passed: its readings are the analyzer's baseline, and a noise run on the same loopback can't be told from it
-      const base = await until('the baseline kept and on its card', () => QA.S.server.baseline && /Baseline kept/.test(($('.rc-baseline') || {}).textContent || '') && QA.S.server.baseline);
+      const base = await until('the baseline saved and on its card', () => QA.S.server.baseline && /Baseline saved/.test(($('.rc-baseline') || {}).textContent || '') && QA.S.server.baseline);
       if (Object.keys(base.floors).length !== 8) throw new Error('the baseline has the floor of ' + Object.keys(base.floors).length + ' ranges, not 8');
       await nav('noise');
       await QA.set('noise', 'floors', 'Off');
@@ -1681,7 +1681,7 @@
       if (was.dut === 'device') { await QA.set('session', 'device', was.device); await QA.set('session', 'load', was.load); }
       return 'Check the analyzer: 4 of 4 pass · a copy changed in the sequence editor asked, noted “42” and ran';
     });
-    def('the bench’s parts: a load with its rating kept, chosen, and a level beyond it refused', async () => {
+    def('the bench’s parts: a load with its rating saved, chosen, and a level beyond it refused', async () => {
       const was = { dut: QA.settings().session.dut, device: QA.settings().session.device, load: QA.settings().session.load, watts: QA.settings().session.loadWatts };
       await QA.set('session', 'dut', 'device');
       await QA.set('session', 'device', 'Demo amplifier');
@@ -1690,7 +1690,7 @@
       await nav('session');
       await until('the rating and what it means', () => /beyond 4\.00 V RMS is refused/.test($('#panels').textContent) && $('[data-act="part-keep"][data-kind="loads"]:not([disabled])'));
       await click('[data-act="part-keep"][data-kind="loads"]');
-      const kept = await until('kept in the parts', () => { const l = (QA.S.server.parts || {}).loads || []; return l.find((p) => p.ohms === 8 && p.watts === 2); });
+      const kept = await until('saved in the parts', () => { const l = (QA.S.server.parts || {}).loads || []; return l.find((p) => p.ohms === 8 && p.watts === 2); });
       await QA.set('session', 'load', 4);
       await QA.set('session', 'loadWatts', 0);
       await until('the page has the other load', () => QA.settings().session.load === 4 && QA.settings().session.loadWatts === 0);
@@ -1713,7 +1713,7 @@
       await QA.set('session', 'load', was.load || 0);
       await QA.set('session', 'device', was.device || '');
       await QA.set('session', 'dut', was.dut);
-      return 'an 8 Ω, 2 W load kept and chosen; 4 W into it refused: ' + String(refused.message).slice(0, 80);
+      return 'an 8 Ω, 2 W load saved and chosen; 4 W into it refused: ' + String(refused.message).slice(0, 80);
     });
     def('readings by hand: three typed and read, the balance, the table, and Finish ends it', async () => {
       await nav('trend');
@@ -1790,7 +1790,7 @@
       QA.graph.invalidate(); QA.render();
       await until('the point taken out again', () => document.querySelectorAll('.curve-editor .table-row').length === n);
       await click('[data-act="curve-save"]');
-      await until('kept, and the response inside it', () => !QA.S.ui.curveEdit && ((QA.settings().moreLimits || {}).curves || {}).fr && QA.S.results.fr.verdict && QA.S.results.fr.verdict.curve && QA.S.results.fr.verdict.curve.pass, 15000);
+      await until('saved, and the response inside it', () => !QA.S.ui.curveEdit && ((QA.settings().moreLimits || {}).curves || {}).fr && QA.S.results.fr.verdict && QA.S.results.fr.verdict.curve && QA.S.results.fr.verdict.curve.pass, 15000);
       // a point asking for 3 dB of lift at 1 kHz's neighbour: the same run is now outside
       await click('#moreLimits [data-act="curve-edit"]');
       await until('the table again, with the saved points', () => $('.curve-editor') && QA.S.ui.curveEdit.points.length === n);
@@ -2023,7 +2023,7 @@
       }
       let kept = null;
       try { kept = JSON.parse(localStorage.getItem('qa403-ui')).arr; } catch (e) { /* private mode */ }
-      if (kept !== null && kept !== 'A') throw new Error('the window kept ' + kept);
+      if (kept !== null && kept !== 'A') throw new Error('the window saved ' + kept);
       return said.join(' · ') + (wide ? '' : ' (a narrow window: stacked)');
     });
     def('tiles: one hidden, remembered, and all back', async () => {
@@ -2048,13 +2048,13 @@
       let stored = true;
       try { kept = JSON.parse(localStorage.getItem('qa403-ui')).cardsOff.wave; } catch (e) { stored = false; /* private mode */ }
       // (kept where the window keeps its choices, wherever it can keep them: never only said)
-      if (stored && !(Array.isArray(kept) && kept.indexOf(fig) >= 0)) throw new Error('the card hidden was not kept: ' + JSON.stringify(kept));
+      if (stored && !(Array.isArray(kept) && kept.indexOf(fig) >= 0)) throw new Error('the card hidden was not saved: ' + JSON.stringify(kept));
       await click('#tiles [data-act="tiles-edit"]');
       await until('its button', () => $(sel));
       await click(sel);
       await click('#tiles [data-act="tiles-edit"]');
       await until('all back', () => $('#tiles .pc[data-fig="' + CSS.escape(fig) + '"]') && !/hidden/.test(bar()));
-      return fig + ' hidden and back' + (kept ? ', kept as ' + kept.join() : '');
+      return fig + ' hidden and back' + (kept ? ', saved as ' + kept.join() : '');
     });
     def('the steps table sorted by a heading, and back', async () => {
       await nav('tvf');
@@ -2189,7 +2189,7 @@
       await until('in the trash again', () => (QA.S.server.trash || []).some((r) => r.id === id));
       await click('[data-act="trash-toggle"]');
       await click('[data-act="trash-restore"][data-id="' + id + '"]');
-      await until('restored, its note kept', () => (QA.S.server.runs.find((r) => r.id === id) || {}).note === 'self-test: a note');
+      await until('restored, with its note', () => (QA.S.server.runs.find((r) => r.id === id) || {}).note === 'self-test: a note');
       await click('[data-act="film-delete"][data-id="' + id + '"]');
       await until('in the trash', () => (QA.S.server.trash || []).length >= 1);
       if (!QA.S.ui.trashOpen) await click('[data-act="trash-toggle"]');
@@ -2604,7 +2604,7 @@
   // The analyzer's baseline, kept as Check the analyzer keeps it (its runs among the project's, as in the sequence)
   async function baseline() {
     const j = await finished(await QA.post('/api/v1/recipes/analyzer/run', { show: false }));
-    await until('the baseline kept', () => QA.S.server.baseline);
+    await until('the baseline saved', () => QA.S.server.baseline);
     await confirmHookup();
     return j.runIds;
   }
@@ -2623,7 +2623,7 @@
     };
     const bench2 = async (session, path) => { await settings(Object.assign({ session }, path ? { path } : {})); await confirmHookup(); };
     await run('thd', { thd: { fft: 32768 } }, oldest);                               // Level & distortion, through the hookup sheet
-    if (all) {                                                                       // live, Keep, Stop
+    if (all) {                                                                       // live, Save, Stop
       await QA.post('/api/v1/live/start', { measurement: 'thd', show: false });
       await until('a second live block', () => QA.S.server.live && QA.S.server.live.seq >= 2, 20000);
       await QA.post('/api/v1/live/keep', {});
@@ -2648,7 +2648,7 @@
     await run('imp', null, true);
     await bench2({ dut: 'none' }, { mode: 'Balanced' });
     await run('xtalk', { xtalk: { pts: '1', fft: 8192 } }, true);                     // crosstalk
-    await run('wave');                                                               // the square wave's repeat, its last pass kept
+    await run('wave');                                                               // the square wave's repeat, its last pass saved
     await run('gen', { gen: { signal: 'Square', duration: 2, fft: 8192 } });          // the generator: a square, then a burst
     await run('gen', { gen: { signal: 'Burst', down: 20, on: 20, period: 200, fft: 65536 } }, true);
     await settings({ gen: { signal: 'Sine', fft: 8192 } });
@@ -2690,7 +2690,7 @@
     }
     await bench2({ load: 0, dut: 'none' });
     runs.push((await finished(await QA.post('/api/v1/sequence', { measurements: ['thd', 'noise'], show: false }))).runIds);   // the last of both
-    const made = runs.reduce((n, ids) => n + ids.length, 0) + (all ? 1 : 0);          // (and the run kept from live)
+    const made = runs.reduce((n, ids) => n + ids.length, 0) + (all ? 1 : 0);          // (and the run saved from live)
     const want = all ? 36 : oldest ? 16 : 15;
     if (made !== want) throw new Error(made + ' runs made, not the sequence’s ' + want);
     await told(made, runs);
@@ -2785,8 +2785,8 @@
       ] },
       live: { setup: ['a project, the demo, the hookup, a noise reading and a response on show, then Level & distortion at the sequence’s FFT size',
                       async () => { await bench(); await settings({ thd: { fft: 32768 } }); await made('noise'); await made('fr'); await nav('thd'); }], steps: [
-        'live, Keep, Stop',
-        'Noise & hum live, then Stop: the readings and the graph stay, said stopped and not kept, and Keep keeps them',
+        'live, Save, Stop',
+        'Noise & hum live, then Stop: the readings and the graph stay, said stopped and not saved, and Save adds them to the run history',
         'a measurement in progress: the graph of the run before is put away, this measurement’s own progress in its place; cancelled, it is back',
       ] },
       progress: { setup: ['a project, the demo, the hookup, the stepped sweep’s quick settings',
@@ -2801,7 +2801,7 @@
         'the level set at the output: volts, a level sweep in volts, watts refused without a load',
         'impedance: the jig on the Project page, unbalanced, a sweep',
         'crosstalk sweep: each channel alone',
-        'repeat: the square wave again and again, Stop keeps the last pass',
+        'repeat: the square wave again and again, Stop saves the last pass',
         'signal generator: a square wave for two seconds, then what came back',
         'overload recovery: a burst with a quieter tone after it, read on a loopback',
         'switching transients: the demo thumps while the app listens',
@@ -2833,7 +2833,7 @@
       ] },
       recipes: { setup: ['a project, the demo, the hookup, a response on show', async () => { await bench(); await made('fr'); }], steps: [
         'sequences: a built-in one run through, a copy changed and run with a question and a note, and deleted',
-        'the bench’s parts: a load with its rating kept, chosen, and a level beyond it refused',
+        'the bench’s parts: a load with its rating saved, chosen, and a level beyond it refused',
         'readings by hand: three typed and read, the balance, the table, and Finish ends it',
         'a limit curve made by hand: from the run on show, a point changed until it fails, saved, removed',
       ] },
@@ -2852,7 +2852,7 @@
         'the overwrite prompt: change the name, or overwrite it',
         'a built-in sequence’s name refused: read-only, change the name',
         'export a sequence to a file and import it again: its name is taken, so the sequence editor asks',
-        'a level chosen on the Test sequences page: the steps’ names follow it, and the project keeps it',
+        'a level chosen on the Test sequences page: the steps’ names follow it, and the project saves it',
         'the self-test’s sequences deleted: the lists no longer have them',
         'the analyzer’s own figures from the welcome screen: the card, the sheet, a choice at the prompt, the ending and its readout',
         'a template: save it, apply it, delete it',

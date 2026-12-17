@@ -786,7 +786,7 @@
     const rd = QA.readingOf(page, 'overlay', id);
     if (!o || o.loading || o.waitRead) return { state: rd ? (rd.state === 'held' ? 'held' : 'reading') : 'fetching' };
     if (o.failed) return { state: 'failed', why: o.failed };
-    if (!o.res) return { state: 'none', why: o.why || 'it kept no results' };
+    if (!o.res) return { state: 'none', why: o.why || 'it saved no results' };
     const off = M && M.ovLeftOut ? M.ovLeftOut.find((x) => x.id === id) : null;
     if (off) return { state: 'none', why: off.why };
     if (!M) return { state: 'none', why: 'no graph of the run on show' };
@@ -811,7 +811,7 @@
         // a reply for a key since left (another mode, a setting changed, or changed back meanwhile) is dropped
         if (!QA.S.overlayData[id] || QA.S.overlayData[id].loading !== key || overlayKey(QA.S.server, page) !== key) return;
         QA.S.overlayData[id] = { key, page: r.measurement, id, created: r.created, res: r.results, eg: typeof r.extGainShown === 'number' ? r.extGainShown : null, under: r.measuredUnder || [],
-          why: r.results ? null : r.noResults ? 'its record keeps only its summary figures, no curves' : 'nothing in it to draw' };
+          why: r.results ? null : r.noResults ? 'only its summary figures were saved, no curves' : 'nothing in it to draw' };
         QA.graph.invalidate();
         QA.render();
       }).catch((e) => {                                  // said in the legend; asked again when the page changes
@@ -1246,7 +1246,7 @@
     else await call(() => QA.post('/api/v1/outputs/off', {}));          // the tone kept between runs
   });
   QA.on('outputs-off', () => call(() => QA.post('/api/v1/outputs/off', {})));
-  QA.on('keep', async () => { const r = await call(() => QA.post('/api/v1/live/keep', {})); if (r) QA.toast('Kept as ' + r.id + ' in the run history.'); });
+  QA.on('keep', async () => { const r = await call(() => QA.post('/api/v1/live/keep', {})); if (r) QA.toast('Saved as ' + r.id + ' in the run history.'); });
   QA.on('connect', async () => { QA.S.ui.connecting = true; QA.render(); await call(() => QA.post('/api/v1/connect', { demo: false })); QA.S.ui.connecting = false; QA.render(); });
   QA.on('connect-demo', async () => { QA.S.ui.connecting = true; QA.render(); await call(() => QA.post('/api/v1/connect', { demo: true })); QA.S.ui.connecting = false; QA.render(); });
   QA.on('disconnect', () => call(() => QA.post('/api/v1/disconnect', {})));
@@ -1500,7 +1500,7 @@
     if (kind === 'loads') p.loads.push({ ohms: s.session.load, watts: s.session.loadWatts || 0 });
     else p.dividers.push({ db: s.path.extL, maxV: s.path.extMaxV || 0 });
     const r = await call(() => QA.api('PUT', '/api/v1/parts', p));
-    if (r) QA.toast('Kept in your parts: ' + r[kind][r[kind].length - 1].name);
+    if (r) QA.toast('Saved to your parts: ' + r[kind][r[kind].length - 1].name);
   });
   QA.on('part-remove', async (t) => {
     const p = partsNow(), kind = t.dataset.kind, i = +t.dataset.i;
@@ -1648,7 +1648,7 @@
     const ed = QA.S.ui.curveEdit, good = ed && QA.curveNow(ed.page);
     if (!good) return;
     const r = await call(() => QA.api('PUT', '/api/v1/limits/curve/' + ed.page, { name: ed.name, points: good.points }));
-    if (r) { QA.S.ui.curveEdit = null; QA.toast('Limit curve kept: ' + r.curves[QA.page()].name + ', ' + r.curves[QA.page()].points.length + ' points.'); QA.graph.invalidate(); QA.render(); }
+    if (r) { QA.S.ui.curveEdit = null; QA.toast('Limit curve saved: ' + r.curves[QA.page()].name + ', ' + r.curves[QA.page()].points.length + ' points.'); QA.graph.invalidate(); QA.render(); }
   });
   QA.on('curve-remove', async () => { await call(() => QA.del('/api/v1/limits/curve/' + QA.page())); });
   QA.on('compare-save', async () => {
@@ -1658,7 +1658,7 @@
   });
   QA.on('baseline-forget', async () => {
     const r = await call(() => QA.del('/api/v1/baseline'));
-    if (r) QA.toast('Baseline forgotten. Check the analyzer keeps a new one.');
+    if (r) QA.toast('Baseline forgotten. Check the analyzer saves a new one.');
   });
   QA.on('report', async (t) => {
     QA.toast('Making the report…', 20000);

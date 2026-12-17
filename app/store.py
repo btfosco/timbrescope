@@ -1237,7 +1237,7 @@ class Store:
                 break
             if project_in_use(s.path):
                 raise ProjectInUse(f"The project at {s.path} is in use by another running process (another Timbrescope, "
-                                   "or a command keeping a run in it): close it there, or wait for the command to end, "
+                                   "or a command saving a run in it): close it there, or wait for the command to end, "
                                    "then open it here.")
         self.remember(s)
         return s
@@ -1470,7 +1470,7 @@ class Store:
                         rep["removed"].append(rid)
             self._write_file(listed, "".join(f"{rid}\n" for rid in ids).encode("utf-8"), 0o644)
         except OSError as e:
-            rep["errors"].append(f"The list of the built-in sequences in the sequence folder couldn't be kept: {e}")
+            rep["errors"].append(f"The list of the built-in sequences in the sequence folder couldn't be saved: {e}")
         return rep
 
     def _migrate_recipes(self, rep: dict) -> None:

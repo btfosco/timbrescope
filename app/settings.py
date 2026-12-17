@@ -1434,8 +1434,8 @@ def dac_reads(meas: str, s: Optional[dict]) -> bool:
 # 2026 (before 0.1.0); a run made before added every product as a power, but for difference tones read against both
 # tones, whose orders it added as voltages (IEC's DFD). Such a run is worked out with that value wherever its figures are
 # worked out again, never with today's, and says the value is inferred (the owner's decision of 11 December 2026).
-INFERRED_WHY = {("imd", "sum"): {"Powers": "Made before runs kept it: always worked out as it was made.",
-                                 "Voltages": "Made before runs kept it: always worked out as it was made."}}
+INFERRED_WHY = {("imd", "sum"): {"Powers": "Made before runs saved it: always worked out as it was made.",
+                                 "Voltages": "Made before runs saved it: always worked out as it was made."}}
 INFERRED_WORD = "inferred"
 # beside the settings a run is worked out again with (Controller._analysis_settings, with_inferred): the values put in
 # that its record did not hold, {"group.key": value}, so what lists those settings still says they were inferred

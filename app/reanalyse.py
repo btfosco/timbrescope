@@ -44,19 +44,19 @@ __all__ = ["analyse_again", "analyse_capture", "analyse_file", "for_app", "Refus
            "own_settings", "same_figures", "EXACT_WORDS", "META_ASSUMED", "main"]
 
 # Which kept form is exact [design F10 step 1, 3]: said by the help and the API documents in these words.
-EXACT_WORDS = ("Exact: the kept record (the run's .json with its .npz): recalculated with its own settings by the same "
+EXACT_WORDS = ("Exact: the saved record (the run's .json with its .npz): recalculated with its own settings by the same "
                "version of the program it gives the stored figures digit for digit. Not exact: a WAV export, which is "
                "32-bit float and rounds the recording.")
-CAPTURE_WORDS = ("{label} ({where}) says what was captured: a kept capture can't be changed after the fact, so analysing "
+CAPTURE_WORDS = ("{label} ({where}) says what was captured: a saved capture can't be changed after the fact, so analysing "
                  "it again can't give it a new value. Make a new run with the setting you want.")
-LABEL_WORDS = ("{label} ({where}) is a label kept with the run (what was measured, with what, by whom), not a way of "
+LABEL_WORDS = ("{label} ({where}) is a label saved with the run (what was measured, with what, by whom), not a way of "
                "reading the capture: recalculating doesn't change it.")
-IN_USE_WORDS = ("The project is open in a running Timbrescope, which keeps its runs: close it there (or quit the app) "
-                "before keeping a run recalculated from the command line, or keep it from the app.")
-UNHELD_WORDS = ("The project's folder can't be marked in use (it may be read-only), so a run can't be kept in it safely: "
-                "nothing was kept.")
-STALE_WORDS = ("The project was closed or opened again while {rid} was being analysed: nothing was kept, so that no run "
-               "kept since is written over. Analyse it again in the project now open.")
+IN_USE_WORDS = ("The project is open in a running Timbrescope, which saves its runs: close it there (or quit the app) "
+                "before saving a run recalculated from the command line, or save it from the app.")
+UNHELD_WORDS = ("The project's folder can't be marked in use (it may be read-only), so a run can't be saved in it safely: "
+                "nothing was saved.")
+STALE_WORDS = ("The project was closed or opened again while {rid} was being analysed: nothing was saved, so that no run "
+               "saved since is written over. Analyse it again in the project now open.")
 DIFFERENCES_SHOWN = 20          # paths of differing figures listed in a result (all of them are counted)
 # The compiled resampler and its NumPy reference (the one resampler of [design 8.2]) agree to rounding, not bit for bit
 # [design F10 step 1, 3]: figures made by the other one are compared to this relative tolerance (or this absolute one
@@ -80,7 +80,7 @@ META_ASSUMED: Dict[str, Tuple[Any, str]] = {
     "channels": ("LR", "which channels played isn't known: both were taken"),
     "exact": (False, "whether the tone was on a bin isn't known: it was taken as not"),
     "analyzer": (None, "the analyzer's own figures at the time (its loopback delay) aren't known"),
-    "system": (None, "the system the run was played on wasn't kept with it: this machine's was given instead"),
+    "system": (None, "the system the run was played on wasn't saved with it: this machine's was given instead"),
 }
 # Measurements whose recordings are made without one of those keys today, so its absence there is no older recording's
 META_NOT_WRITTEN: Dict[str, set] = {"block_segments": {"thd", "gen"}, "drive": {"cmrr"}}
@@ -176,7 +176,7 @@ def own_settings(record: Optional[dict]) -> Tuple[dict, List[dict]]:
                 have[key] = v
                 assumed.append({"setting": _where(group, key), "value": v,
                                 "words": f"{f.label} ({_where(group, key)}) isn't in the record (made by {by}, before "
-                                         f"runs kept it): {v}, as it was made, was {ST.INFERRED_WORD}."})
+                                         f"runs saved it): {v}, as it was made, was {ST.INFERRED_WORD}."})
             elif key not in have:
                 have[key] = copy.deepcopy(f.default)
                 if ST.shown_only(group, key):        # (what is only shown changes no figure: not said to be assumed;
@@ -289,7 +289,7 @@ def _differ(a: Any, b: Any, path: str, out: List[str], rounding: bool = False) -
         return
     if isinstance(a, list) and isinstance(b, list):
         if len(a) != len(b):
-            out.append(f"{path} (length {len(a)}, kept {len(b)})")
+            out.append(f"{path} (length {len(a)}, saved {len(b)})")
             return
         for i, (x, y) in enumerate(zip(a, b)):
             _differ(x, y, f"{path}[{i}]", out, rounding)
@@ -467,7 +467,7 @@ def analyse_capture(raw: E.Raw, record: Optional[dict], *, changes: Optional[dic
     made = (record or {}).get("appVersion")
     if record is not None and not made:
         assumed.append({"setting": "appVersion", "value": None,
-                        "words": "The record doesn't name the program version that made it (it was kept before "
+                        "words": "The record doesn't name the program version that made it (it was saved before "
                                  "records did): its figures may differ from these because the analysis changed since."})
     s = settings
     digital = E.is_digital_raw(raw)
@@ -477,7 +477,7 @@ def analyse_capture(raw: E.Raw, record: Optional[dict], *, changes: Optional[dic
         was = record.get("resampler")
         if was is None:
             assumed.append({"setting": "resampler", "value": here,
-                            "words": f"The record doesn't say which resampler made its figures (it was kept before "
+                            "words": f"The record doesn't say which resampler made its figures (it was saved before "
                                      f"records did): this machine's, the {here}, was taken as the same."})
         elif was != here:
             rounding = True
@@ -495,7 +495,7 @@ def analyse_capture(raw: E.Raw, record: Optional[dict], *, changes: Optional[dic
     for key in sorted(k for k in watched.missing & set(META_ASSUMED) if m not in META_NOT_WRITTEN.get(k, ())):
         value, what = META_ASSUMED[key]
         assumed.append({"setting": f"meta.{key}", "value": value,
-                        "words": f"The recording's notes have no {key} (it was kept before they did): {what}."})
+                        "words": f"The recording's notes have no {key} (it was saved before they did): {what}."})
     if digital and record is not None:
         _kept_answers(results, assumed)
     verdict = _verdict(m, seen, results, s, record)
@@ -573,11 +573,11 @@ def analyse_again(session: "SR.Session", rid: str, *, changes: Optional[dict] = 
             if current is not None and not current():
                 raise Refused("project_changed", STALE_WORDS.format(rid=rid), status=409)
             if not any(r.get("id") == rid for r in session.runs):   # trashed while it was analysed: nothing to keep from
-                raise Refused("no_such_run", f"{rid} went to the trash while it was recalculated: nothing was kept.",
+                raise Refused("no_such_run", f"{rid} went to the trash while it was recalculated: nothing was saved.",
                               status=409)
             info = session.add_run(m, settings, raw, out["results"], out["verdict"], extra, recording_of=rid)
             session.log("run", f"{ST.TITLES.get(m, m)}: {rid} recalculated" + (f" with {what}" if what else "")
-                        + f" and kept as {info['id']}", run=info["id"], source=rid)
+                        + f" and saved as {info['id']}", run=info["id"], source=rid)
         out["keptAs"] = info["id"]
         out["kept"] = info
     return out
@@ -599,7 +599,7 @@ def for_app(ctl: Any, rid: str, body: Optional[dict]) -> dict:
     body = body if isinstance(body, dict) else {}
     keep = body.get("keep", False)
     if not isinstance(keep, bool):
-        raise ApiError(400, "bad_request", "keep is true or false: whether the result is kept as a new run.")
+        raise ApiError(400, "bad_request", "keep is true or false: whether the result is saved as a new run.")
     with ctl.lock:
         sess = ctl._need_project("analyse a run again")
 
@@ -648,28 +648,28 @@ def _text(res: dict) -> str:
     if isinstance(verdict, dict) and "pass" in verdict:
         lines.append("Verdict: " + ("pass" if verdict["pass"] else "fail"))
     if res.get("sameAsKept") is True and res.get("compared") == "to rounding":
-        lines.append("The figures are those kept, to rounding (they were made with the other resampler).")
+        lines.append("The figures are those saved, to rounding (they were made with the other resampler).")
     elif res.get("sameAsKept") is True:
-        lines.append("The figures are those kept, digit for digit.")
+        lines.append("The figures are those saved, digit for digit.")
     elif res.get("sameAsKept") is False:
-        lines.append(f"{res['differenceCount']} figures differ from those kept, the first at "
+        lines.append(f"{res['differenceCount']} figures differ from those saved, the first at "
                      + ", ".join(res["differences"][:5]))
     for a in res.get("assumed") or []:
         lines.append(f"Assumed: {a['words']}")
     if res.get("keptAs"):
-        lines.append(f"Kept as {res['keptAs']}.")
+        lines.append(f"Saved as {res['keptAs']}.")
     return "\n".join(lines)
 
 
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m app.reanalyse",
-                                 description="Analyse a kept run again from its recording, with its own settings. No "
+                                 description="Analyse a saved run again from its recording, with its own settings. No "
                                              "analyzer or audio device is opened and nothing plays.")
-    ap.add_argument("where", help="a project folder (Name.qa403), or a kept capture file (rNNNN.npz) read on its own")
+    ap.add_argument("where", help="a project folder (Name.qa403), or a saved capture file (rNNNN.npz) read on its own")
     ap.add_argument("run", nargs="?", help="the run, rNNNN (with a project folder)")
     ap.add_argument("--set", dest="sets", action="append", default=[], metavar="GROUP.KEY=VALUE",
                     help="an analysis or view setting to read the capture with instead of the run's own (repeatable)")
-    ap.add_argument("--keep", action="store_true", help="keep the result as a new run of the project naming its source")
+    ap.add_argument("--keep", action="store_true", help="save the result as a new run of the project naming its source")
     ap.add_argument("--json", action="store_true", help="print the whole result as JSON")
     a = ap.parse_args(argv)
     try:

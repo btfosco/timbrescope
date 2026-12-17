@@ -34,7 +34,7 @@
     const st = QA.S.server || {}, cur = (st.current || {})[page], r = QA.S.results[page];
     if (!cur) return page === 'zout' ? P.planned(page) : '';
     if (r && r.runId === cur && r.noResults) {
-      return `<div class="pc-missing pres-wait" data-run="${esc(cur)}"><b>Run ${esc(cur)} kept no results.</b> Its recording is read only when asked. <button type="button" class="small-btn" data-act="present-mode" data-v="analysed again">Recalculate</button></div>`;
+      return `<div class="pc-missing pres-wait" data-run="${esc(cur)}"><b>Run ${esc(cur)} saved no results.</b> Its recording is read only when asked. <button type="button" class="small-btn" data-act="present-mode" data-v="analysed again">Recalculate</button></div>`;
     }
     if (QA.unread(page) || ((QA.S.resultsFailed || {})[page] === cur && !(r && r.runId === cur))) return `<div class="pc-missing pres-wait" data-run="${esc(cur)}"><b>Run ${esc(cur)} couldn’t be read.</b> The page asks for it again.</div>`;
     if (!(r && r.runId === cur)) return `<div class="pc-missing pres-wait" data-run="${esc(cur)}">Reading run ${esc(cur)}…</div>`;
@@ -267,7 +267,33 @@
     // "continuity: failed. Continuity: …": each by the page's name, once)
     .replace(new RegExp('\\b(Failed|Inconclusive|Not shown|Confirmed|Cannot tell|Not checked): ' + CK_ANY + ': ', 'gi'), (m, w, k) => w + ': ' + ckName(k) + ': ')
     .replace(new RegExp('\\b' + CK_ANY + ': (failed|inconclusive|not shown|confirmed|cannot tell|not checked)\\. ' + CK_ANY + ': ', 'gi'), (m, k, w) => ckName(k) + ' ' + w + ': ');
-  const PLAIN = [[/, (?:the )?removed bins\b/g, ', brick-wall notch'], [/, out of band beside\b/g, ', wide band'], [/, beyond the band\b/g, ', wide band'],
+  const PLAIN = [
+    // (the words a run, a record or the project's log stored before 0.38.0 for what was stored: said "saved", as today's
+    // words say it, the owner's "Saved instead of kept" of 16 December 2026; nothing stored is rewritten)
+    [/\bthe last blocks are kept\b/g, 'the last blocks are saved'],
+    [/\bwhat was recorded is kept\b/g, 'what was recorded is saved'],
+    [/\bthe readings so far are kept\b/g, 'the readings so far are saved'],
+    [/\bthe balanced-source pass is kept beside it\b/g, 'the balanced-source pass is saved beside it'],
+    [/\bno harmonics kept\b/g, 'no harmonics saved'],
+    [/\bkept as a number alone by the run that read it\b/g, 'saved as a number alone by the run that read it'],
+    [/\b(its noise|that point|its clip point) was not kept\b/g, '$1 was not saved'],
+    [/\b([Nn])othing was kept\b/g, '$1othing was saved'],
+    [/\blabel could not be kept\b/g, 'label could not be saved'],
+    [/\bin a run kept from before\b/g, 'in a run saved from before'],
+    [/\bit was kept before\b/g, 'it was saved before'],
+    [/\bwasn't kept with it\b/g, 'wasn\'t saved with it'],
+    [/^Kept from live\b/g, 'Saved from live'],
+    [/\bBaseline kept\b/g, 'Baseline saved'],
+    [/\b(No baseline could|The sequence run couldn't|the Repeat couldn't) be kept\b/g, '$1 be saved'],
+    [/\bThe baseline wasn't kept\b/g, 'The baseline wasn\'t saved'],
+    [/, nothing kept$/g, ', nothing saved'],
+    [/\band kept as (?=r\d)/g, 'and saved as '],
+    [/\bfailed; kept as\b/g, 'failed; saved as'],
+    [/\b(rounds?) kept \(/g, '$1 saved ('],
+    [/\bthe old file is kept as\b/g, 'the old file is saved as'],
+    [/\b(restore record is|the record is|session are) kept\b/g, '$1 saved'],
+    [/\. Kept for this analyzer\./g, '. Saved for this analyzer.'],
+    [/, (?:the )?removed bins\b/g, ', brick-wall notch'], [/, out of band beside\b/g, ', wide band'], [/, beyond the band\b/g, ', wide band'],
     [/relative to an unverified input: the analyzer input's own polarity/g, "the analyzer input's own polarity"], [/\(?relative to an unverified input\)?/g, "analyzer input's polarity unverified"],
     [/dB re the total signal read through the same low-pass/g, 'dB of the whole signal, through the same filter'], [/dB re the total signal through the same band/g, 'dB of the whole signal in the same band'],
     // (a band by its codes in a run's kept words, as the Band setting names it; the At most setting by its name; a minus)
@@ -980,10 +1006,10 @@
     // the same reading by its method's name with the same figure is the same sentence; present._public does so too)
     const sameAs = (w) => String(w).replace(/\s*\(by the method of AES17[^()]*\)/g, '');
     const stored = [].concat(ev.stored || []).filter(Boolean).filter((w, i, a) => !/ \([LR]\) is limited by the (?:analyzer|test signal)\b/.test(w) || a.findIndex((y) => sameAs(y) === sameAs(w)) === i);
-    const kept = stored.length ? `<details class="ck-stored"${QA.foldAttrs('ck-stored:' + page + ':' + (r && r.id))}><summary>The words this run kept (${stored.length > 1 ? stored.length + ' checks' : 'one check'})</summary><div class="ck-stored-box" tabindex="0" role="region" aria-label="The words this run kept for ${esc(r.name)}">${stored.map((w) => `<p>${escNb(QA.present.named(page, P.public(w)))}</p>`).join('')}</div></details>` : '';
+    const kept = stored.length ? `<details class="ck-stored"${QA.foldAttrs('ck-stored:' + page + ':' + (r && r.id))}><summary>The words this run saved (${stored.length > 1 ? stored.length + ' checks' : 'one check'})</summary><div class="ck-stored-box" tabindex="0" role="region" aria-label="The words this run saved for ${esc(r.name)}">${stored.map((w) => `<p>${escNb(QA.present.named(page, P.public(w)))}</p>`).join('')}</div></details>` : '';
     const members = (ev.members || []).map((id) => (p.checks || []).find((k) => k.id === id)).filter((k) => k && !k.quiet)
       .map((k) => `<div class="ck-member"><div class="ck-why">${result(k, k.stimulus || k.coverage)}</div>${evidenceHtml(page, p, Object.assign({}, r, { compared: '' }), Object.assign({}, k, { whyWords: k.whyWords === x.whyWords ? '' : k.whyWords, do: k.do === x.do ? '' : k.do }))}</div>`).join('');
-    const none = !table && !words && !kept && !members ? `<div class="ck-words">${esc(ev.notKept || 'no evidence kept')}</div>` : '';
+    const none = !table && !words && !kept && !members ? `<div class="ck-words">${esc(ev.notKept || 'no evidence saved')}</div>` : '';
     return (lines ? `<div class="ck-say">${lines}</div>` : '') + table + words + kept + members + none;
   };
   // the count words of the analyzer's share (its figures by how each stands), as the table's words have them
@@ -1348,7 +1374,7 @@
     const trace = P.trace(page);
     const tone = p.source === 'dac' && (P.view(page) === 'spectrum' || P.view(page) === 'kept');
     // (its raw capture being read: said so, what the run kept drawn meanwhile)
-    const tr = tone ? (trace === 'full' ? 'drawn from the raw capture' : trace === 'reduced' ? 'fitted tones and leftover noise' + (P.view(page) !== 'spectrum' ? ', as the run kept them' : QA.readingOf(page, 'spectrum') ? ' for now; the tones its raw capture holds are offered once it is read' : ': the raw capture was not kept') : 'no trace kept of this tone') : '';
+    const tr = tone ? (trace === 'full' ? 'drawn from the raw capture' : trace === 'reduced' ? 'fitted tones and leftover noise' + (P.view(page) !== 'spectrum' ? ', as the run saved them' : QA.readingOf(page, 'spectrum') ? ' for now; the tones its raw capture holds are offered once it is read' : ': the raw capture was not saved') : 'no trace saved of this tone') : '';
     const fit = tone && trace === 'full' ? `<button type="button" class="legend${P.fitted(page) ? ' on' : ''}" data-act="present-fitted" aria-pressed="${P.fitted(page)}" title="The fitted level of each tone and harmonic, as stems">Fitted tones</button>` : '';
     // overlays and a second pane are drawn on the analogue spectrum; on one tone of a DAC run they are not offered
     const S = (QA.settings() || {})[page] || {};

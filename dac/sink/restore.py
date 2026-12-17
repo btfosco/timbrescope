@@ -510,7 +510,7 @@ def check_inside(rec: RestoreRecord, folder: Path, records: Optional[Path] = Non
     own = STATE_FILES.get(rec.applier_kind)
     if records is not None and own is not None and target != Path(records).resolve() / own:
         raise OutsideFolder(f"the restore record of {rec.device_name or rec.device_id} names {arg!r} for its settings, "
-                            f"not the devices' state file kept with the records ({own}): it was not applied, and "
+                            f"not the devices' state file saved with the records ({own}): it was not applied, and "
                             "that file was not touched. Dismiss the record.")
 
 

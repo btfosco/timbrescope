@@ -439,7 +439,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         return f"{ch['worst']['db']:.{ch['worst'].get('dp', 1)}f} dB at {_hz(ch['worst']['hz'])}"
     if meta.get("method", "").startswith("IEC"):
         checks.append({"level": "ok", "text": f"IEC 60268-3's method: {IEC_OHMS:g} Ω in series with each leg in turn, the lower rejection of the two "
-                                              "reported; the balanced-source pass is kept beside it (cmrrBalanced)."})
+                                              "reported; the balanced-source pass is saved beside it (cmrrBalanced)."})
     return {"meas": "cmrr", "fs": fs, "level": meta["dbv"], "channelsPlayed": played, "cmDriveDb": E.num(cm_drive, 2),
             "method": meta.get("method", "Balanced source"),
             "loadOhms": meta.get("load_ohms") or None, "channels": chans, "graph": graph,

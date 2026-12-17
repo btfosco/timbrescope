@@ -1828,7 +1828,7 @@ def merge_rates(earlier: Iterable[Any]) -> Dict[str, Dict[str, Any]]:
     return out
 
 
-NUMBER_ALONE = ("kept as a number alone by the run that read it: whether it was a bound, its standing and its "
+NUMBER_ALONE = ("saved as a number alone by the run that read it: whether it was a bound, its standing and its "
                 "departures are not known")
 
 

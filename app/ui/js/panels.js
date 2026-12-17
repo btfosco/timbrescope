@@ -175,7 +175,7 @@
   };
   const undoTip = (it, words) => (it.inferred ? 'Put back ' + words + ', as this run was made'
     : it.recorded === false ? 'Put back the default, ' + words
-    : it.used === false ? 'Put back ' + words + ', the value kept with this run' : 'Put back ' + words + ', as ' + chg.ref.had);
+    : it.used === false ? 'Put back ' + words + ', the value saved with this run' : 'Put back ' + words + ', as ' + chg.ref.had);
   const wasUndo = (it, words) => (it.recipe ? `<span class="was-by">${esc(QA.lowerFirst(it.recipe))}</span>`
     : chg.busy ? '' : `<button type="button" class="was-undo" data-act="revert-one" data-g="${esc(it.group)}" data-k="${esc(it.key)}" data-tip="${esc(undoTip(it, words))}" aria-describedby="${QA.tipId(undoTip(it, words))}" aria-label="${esc('Undo ' + it.label + ': put back ' + words)}">Undo</button>`);
   // the one form of a changed setting, on its row and in the card, each value as its control writes it (words,
@@ -243,7 +243,7 @@
   const c384Num = (v, u, signed) => (v === null || v === undefined || !isFinite(+v) ? '—' : (signed && Math.round(+v * Math.pow(10, c384Unit(u))) > 0 ? '+' : '') + m(Math.round(+v * Math.pow(10, c384Unit(u))) === 0 ? 0 : +v, c384Unit(u)) + (u ? ' ' + u : ''));
   function c384Rows() {
     const V = QA.S.c384, busy = QA.jobActive(QA.S.server.job) ? ' disabled title="Wait for the job running now"' : '';
-    if (!V) return ['<div class="row"><span class="muted">Reading what is kept…</span></div>'];
+    if (!V) return ['<div class="row"><span class="muted">Reading what is saved…</span></div>'];
     if (!V.connected) return [`<div class="row"><span class="muted">${esc(V.words)}</span></div>`];
     const rows = [`<div class="row c384-head"><div class="text"><b>${esc(V.available ? 'The 384 kHz sample rate is offered' : 'The 384 kHz sample rate is greyed out')}</b> <span class="muted">· ${esc(QA.reDay(V.words))}</span></div></div>`];
     (V.parts || []).forEach((p) => {
@@ -511,9 +511,9 @@
     const list = ((QA.S.server.parts || {})[kind]) || [], s = QA.settings();
     const now = kind === 'loads' ? list.findIndex((p) => p.ohms === s.session.load && p.watts === s.session.loadWatts) : list.findIndex((p) => p.db === s.path.extL && p.db === s.path.extR && p.maxV === s.path.extMaxV);
     const can = kind === 'loads' ? s.session.load > 0 : (s.path.extL !== 0 && s.path.extL === s.path.extR);
-    const opts = `<option value=""${now < 0 ? ' selected' : ''}>${list.length ? 'Choose one…' : 'None kept yet'}</option>` + list.map((p, i) => `<option value="${i}"${i === now ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
+    const opts = `<option value=""${now < 0 ? ' selected' : ''}>${list.length ? 'Choose one…' : 'None saved yet'}</option>` + list.map((p, i) => `<option value="${i}"${i === now ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
     return `<div class="row"><div class="row-label"><span>${kind === 'loads' ? 'Saved loads' : 'Saved dividers'}</span>${QA.infoBtn('parts', QA.topicHover('parts') || 'About your parts')}</div><div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap"><select data-part="${kind}" aria-label="${kind === 'loads' ? 'Saved loads' : 'Saved dividers'}" style="flex: 1 1 150px; min-width: 150px">${opts}</select>`
-      + `<button type="button" class="tool" data-act="part-keep" data-kind="${kind}" ${can && now < 0 ? '' : 'disabled'} title="Keep the values on this page in the list">Keep</button><button type="button" class="tool" data-act="part-remove" data-kind="${kind}" data-i="${now}" ${now >= 0 ? '' : 'disabled'} title="Take the chosen one off the list">Remove</button></div></div>`;
+      + `<button type="button" class="tool" data-act="part-keep" data-kind="${kind}" ${can && now < 0 ? '' : 'disabled'} title="Save the values on this page to the list">Save</button><button type="button" class="tool" data-act="part-remove" data-kind="${kind}" data-i="${now}" ${now >= 0 ? '' : 'disabled'} title="Take the chosen one off the list">Remove</button></div></div>`;
   };
   const ceilRow = () => { const top = +QA.settings().session.ceiling || 0; return R.inp('session', 'ceiling', 'Generator level limit', 'dBV', 'ceiling',
     top > 0 ? '+' + top + ' dBV is ' + vt(top + PEAK_DB) + ' peak at the device, a sine’s at ' + vt(top) + ' RMS (a square at that peak carries up to 3 dB more). Above 0 dBV the app goes only where it has measured the gain first: a level set at the device’s output, or the Maximum output search. The hookup check asks about it.'
@@ -1192,7 +1192,7 @@
         panel('Analysis', 'analysis', [R.sel('gen', 'fft', 'FFT size', c.fftOpts([4096, 8192, 16384, 32768, 65536, 131072, 262144]), 'fft', c.fftHint(G.fft)),
           c.winRow('gen', c.winHint(G.win)),
           ...(G.view === 'Spectrogram' ? [c.sgFrameRow('gen')].concat(c.sgRows('gen')) : []),
-          R.sel('gen', 'avg', 'Averages', c.avgOpts, 'avg', 'The last ' + G.avg + ' block' + (G.avg > 1 ? 's' : '') + ' played are kept and analysed.'),
+          R.sel('gen', 'avg', 'Averages', c.avgOpts, 'avg', 'The last ' + G.avg + ' block' + (G.avg > 1 ? 's' : '') + ' played are saved and analysed.'),
           R.sel('gen', 'fund', 'Fundamental', ['Generator', 'Strongest peak', 'Typed'], 'fund', G.fund === 'Generator' ? 'The signal’s own frequency, when it has one.' : G.fund === 'Typed' ? 'The frequency you type.' : 'The largest line in the band.')]
           .concat(G.fund === 'Typed' ? [R.inp('gen', 'fundHz', 'Fundamental frequency', 'Hz', 'fund')] : [],
             [R.seg('gen', 'units', 'Level unit', ['dBV', 'dBu', 'V', 'dBr', 'W'], 'units'), R.seg('gen', 'markers', 'Harmonic markers', ['On', 'Off'], 'markers')], c.scopeRows('gen'),
@@ -1446,7 +1446,7 @@
         panel('Presets and sharing', 'project_setup', [
           R.txt('Preset', 'Every setting, the device’s design and its load; not its name, serial, operator or notes.', 'var(--text-2)', 'project_setup'),
           `<div class="row"><label class="rl" for="tName">Template</label><div class="field"><input type="text" id="tName" data-ui="tName" value="${esc(ui.tName === undefined ? (s.device || info.name || '') : ui.tName)}" placeholder="for example, EL84 push-pull" autocomplete="off" spellcheck="false"></div></div>`,
-          `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Save as a template', 'template-save', 'title="New projects can start from it, on the welcome screen"')}${R.button('Export setup…', 'setup-export', 'title="This project’s settings as a file, to share or keep"')}${R.button('Import setup…', 'setup-import', 'title="Apply a .qa403setup.json file to this project"')}</div></div>`]
+          `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Save as a template', 'template-save', 'title="New projects can start from it, on the welcome screen"')}${R.button('Export setup…', 'setup-export', 'title="This project’s settings as a file, to share or save"')}${R.button('Import setup…', 'setup-import', 'title="Apply a .qa403setup.json file to this project"')}</div></div>`]
           .concat((QA.S.server.templates || []).map((x) => `<div class="row"><div class="trow2"><span class="grow"><b>${esc(x.name)}</b> <small class="muted">from ${esc(x.from || '—')} · ${esc((x.made || '').slice(0, 10))}</small></span><button type="button" class="tool" data-act="template-apply" data-name="${esc(x.name)}" title="Apply it to this project">Apply</button><button type="button" class="tool" data-act="template-delete" data-name="${esc(x.name)}" title="Delete the template" aria-label="Delete ${esc(x.name)}">✕</button></div></div>`))
           .concat([`<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Export the project (.zip)…', 'project-export', 'title="Everything, runs and reports, in one file: to share or back up"')}</div></div>`])),
         panel('Other projects', 'project', [R.txt('On startup', '', 'var(--text-2)', 'project'),
@@ -1885,6 +1885,6 @@
     const typed = QA.nameAsKept(ui.pName);           // (as the program keeps it: two spaces read as one, as saving does)
     return panel('Presets', 'presets', rows.concat([
       `<div class="row"><label class="rl" for="pName">Name</label><div class="field"><input type="text" id="pName" data-ui="pName" aria-describedby="s-h-preset-name" value="${esc(ui.pName || '')}" placeholder="${QA.isDigital(S) ? 'for example, 44.1 kHz, sharp filter' : 'for example, 1 W into 8 Ω'}" maxlength="60" autocomplete="off" spellcheck="false"></div>${hint(list.some((p) => p.name === typed) ? 'There is one of that name: saving replaces it.' : list.length ? '' : 'This page’s settings and its limit, under a name, for this project and any other.', '', 's-h-preset-name')}</div>`,
-      `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Save these settings', 'preset-save', 'title="Keep this page’s settings under the name"')}</div></div>`]));
+      `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Save these settings', 'preset-save', 'title="Save this page’s settings under the name"')}</div></div>`]));
   }
 })();

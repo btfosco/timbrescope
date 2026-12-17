@@ -432,7 +432,7 @@ class Handler(BaseHTTPRequestHandler):
         body = self._body()
         self._json(202, self.ctl.run(body.get("measurement", ""), body.get("show")))
 
-    @route("POST", r"/api/v1/repeat", "Run one measurement again and again: {measurement}. Each pass replaces the results on show; cancel the job to stop, and the last pass is kept as a run. Returns the job (kind repeat, with cycle). show?: as for a run.")
+    @route("POST", r"/api/v1/repeat", "Run one measurement again and again: {measurement}. Each pass replaces the results on show; cancel the job to stop, and the last pass is saved as a run. Returns the job (kind repeat, with cycle). show?: as for a run.")
     def post_repeat(self):
         body = self._body()
         self._json(202, self.ctl.repeat(body.get("measurement", ""), body.get("show")))
@@ -463,12 +463,12 @@ class Handler(BaseHTTPRequestHandler):
         recipes, unreadable = self.ctl._recipe_listing()
         self._json(200, {"recipes": recipes, "folder": self.ctl.recipe_folder(), "unreadable": unreadable})
 
-    @route("POST", r"/api/v1/recipes", "Keep a sequence of your own, as a file in the sequence folder: {name, about?, needs?, before? (what to know or set before it starts: shown on the Run sheet, never a stop), device?, session?, levels?, every?, everyFormat?, steps: [{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, note?, limit?, onFail?, base?, series?, switch?}], from?, ifExists?: rename (the default: the first free id) | refuse (409 recipe_exists when the name is taken) | replace}. A sequence as GET gives it may be sent back as it is: the fields that are the app's own (id, kind, file, order, made, changed, format, version, builtin, picks, levelText, aboutTpl, needsTpl, beforeTpl) are taken and ignored.")
+    @route("POST", r"/api/v1/recipes", "Save a sequence of your own, as a file in the sequence folder: {name, about?, needs?, before? (what to know or set before it starts: shown on the Run sheet, never a stop), device?, session?, levels?, every?, everyFormat?, steps: [{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, note?, limit?, onFail?, base?, series?, switch?}], from?, ifExists?: rename (the default: the first free id) | refuse (409 recipe_exists when the name is taken) | replace}. A sequence as GET gives it may be sent back as it is: the fields that are the app's own (id, kind, file, order, made, changed, format, version, builtin, picks, levelText, aboutTpl, needsTpl, beforeTpl) are taken and ignored.")
     def post_recipes(self):
         b = self._body()
         self._json(200, self.ctl.save_recipe(b, if_exists=b.get("ifExists")))
 
-    @route("POST", r"/api/v1/recipes/check", "Check a sequence without keeping it: {recipe, original?: an id or a sequence, editing?: the id being edited, levels?: {level: choice}} -> {ok, problem, problems, id, file, clash, changes, steps, picks, levelText, worked, text}. Needs no project.")
+    @route("POST", r"/api/v1/recipes/check", "Check a sequence without saving it: {recipe, original?: an id or a sequence, editing?: the id being edited, levels?: {level: choice}} -> {ok, problem, problems, id, file, clash, changes, steps, picks, levelText, worked, text}. Needs no project.")
     def post_recipe_check(self):
         b = self._body()
         out = self.ctl.check_recipe(b.get("recipe"), b.get("original"), b.get("editing"), b.get("levels"))
@@ -539,16 +539,16 @@ class Handler(BaseHTTPRequestHandler):
     def delete_limit_curve(self, m):
         self._json(200, self.ctl.set_limit_curve(m, None))
 
-    @route("GET", r"/api/v1/baseline", "The connected analyzer's own readings as \"Check the analyzer\" last kept them, for the sample rate and wiring in use.")
+    @route("GET", r"/api/v1/baseline", "The connected analyzer's own readings as \"Check the analyzer\" last saved them, for the sample rate and wiring in use.")
     def get_baseline(self):
         self._json(200, self.ctl.baseline())
 
-    @route("POST", r"/api/v1/path/measure", "Measure the attenuator after the outputs or the divider before the inputs, alone in the loop: {what: 'pad' | 'divider', by?}. The figure goes into the path settings and the project keeps the reading.")
+    @route("POST", r"/api/v1/path/measure", "Measure the attenuator after the outputs or the divider before the inputs, alone in the loop: {what: 'pad' | 'divider', by?}. The figure goes into the path settings and the project saves the reading.")
     def post_path_measure(self):
         b = self._body()
         self._json(200, self.ctl.measure_path(str(b.get("what") or "pad"), b.get("by")))
 
-    @route("POST", r"/api/v1/analyzer/relock", "Time this unit's clock relock at the rate in use (the rate changed away and back, THD+N read until steady; a minute or two, the analyzer busy throughout, Outputs off stops it: 409 relock_stopped): {by?}. Kept with the baseline; the wait after a rate change follows it on Measured.")
+    @route("POST", r"/api/v1/analyzer/relock", "Time this unit's clock relock at the rate in use (the rate changed away and back, THD+N read until steady; a minute or two, the analyzer busy throughout, Outputs off stops it: 409 relock_stopped): {by?}. Saved with the baseline; the wait after a rate change follows it on Measured.")
     def post_relock(self):
         self._json(200, self.ctl.measure_relock(self._body().get("by")))
 
@@ -567,11 +567,11 @@ class Handler(BaseHTTPRequestHandler):
     def post_characterise_prepare(self):
         self._json(200, self.ctl.characterise_prepare())
 
-    @route("GET", r"/api/v1/analyzer/characterisation", "The analyzer's own figures for the connected unit: {rate, wiring, figures (the characterisation kept at the capture rate and input wiring in use; null: none kept, words say why), steps: [{key, ask, needs, default, do, reads}], connected, unit {label}, wirings (per wiring: state current, outOfDate, skipped, none or notBuilt, made, rates, words, short, action), readout, baseline, baselines, others (other units with figures kept, by label), hookup {key, checks, lead} (the characterisation's own), sheet {parts, options, stages}, and since 0.37.0 charRates, chars (per wiring and kind, a state per rate, each from that rate's own record), check384 (the 384 kHz line), dacJudged (the state at the rate DAC measurements capture at) and readouts (each rate's)}. The unit's serial is never in it.")
+    @route("GET", r"/api/v1/analyzer/characterisation", "The analyzer's own figures for the connected unit: {rate, wiring, figures (the characterisation saved at the capture rate and input wiring in use; null: none saved, words say why), steps: [{key, ask, needs, default, do, reads}], connected, unit {label}, wirings (per wiring: state current, outOfDate, skipped, none or notBuilt, made, rates, words, short, action), readout, baseline, baselines, others (other units with figures saved, by label), hookup {key, checks, lead} (the characterisation's own), sheet {parts, options, stages}, and since 0.37.0 charRates, chars (per wiring and kind, a state per rate, each from that rate's own record), check384 (the 384 kHz line), dacJudged (the state at the rate DAC measurements capture at) and readouts (each rate's)}. The unit's serial is never in it.")
     def get_characterisation(self):
         self._json(200, self.ctl.characterisation())
 
-    @route("GET", r"/api/v1/analyzer/check384", "Whether the 384 kHz sample rate is offered for the analyzer connected, and the analyzer's own 384 kHz check that decides it: {available, case (noAnalyzer, notChecked, partMissing, failed, otherFirmware, passed), words (the case in twelve words at most, as the greyed control says it), why (two or three sentences), checkedAt (the date of the check it rests on, when available), connected, parts: [{key (quiet or dac), name, hint, state (none: not kept, or kept in a shape this version can't read; failed: kept but not whole or not passed; otherFirmware; passed), made, madeWords (its day, in words), firmware, rows: [{id, figure, where, input, at384, at192, readUnit (the unit of at384 and at192), value (the figure judged), unit (its unit), limit, verdict (pass, fail or not read)}], notes, head, steps, reads}], tolerances: [{name, figure, value, unit, from}], notMeasured (what the check does not measure, in words), figureHints ({figure: its hint}), running (the check's job when it is the program's latest job, else null: its state says whether it still runs)}. While a part runs or waits the settings can't be changed (409 busy). GET /state's capture384 begins as this does, its parts a dict {quiet, dac} of each part's state. Kept for the unit (its serial, never in it), not for a project.")
+    @route("GET", r"/api/v1/analyzer/check384", "Whether the 384 kHz sample rate is offered for the analyzer connected, and the analyzer's own 384 kHz check that decides it: {available, case (noAnalyzer, notChecked, partMissing, failed, otherFirmware, passed), words (the case in twelve words at most, as the greyed control says it), why (two or three sentences), checkedAt (the date of the check it rests on, when available), connected, parts: [{key (quiet or dac), name, hint, state (none: not saved, or saved in a shape this version can't read; failed: saved but not whole or not passed; otherFirmware; passed), made, madeWords (its day, in words), firmware, rows: [{id, figure, where, input, at384, at192, readUnit (the unit of at384 and at192), value (the figure judged), unit (its unit), limit, verdict (pass, fail or not read)}], notes, head, steps, reads}], tolerances: [{name, figure, value, unit, from}], notMeasured (what the check does not measure, in words), figureHints ({figure: its hint}), running (the check's job when it is the program's latest job, else null: its state says whether it still runs)}. While a part runs or waits the settings can't be changed (409 busy). GET /state's capture384 begins as this does, its parts a dict {quiet, dac} of each part's state. Saved for the unit (its serial, never in it), not for a project.")
     def get_check384(self):
         self._json(200, self.ctl.check_384_info())
 
@@ -584,7 +584,7 @@ class Handler(BaseHTTPRequestHandler):
     def post_check384_export(self):
         self._json(200, self.ctl.check_384_export(self._body().get("path")))
 
-    @route("POST", r"/api/v1/analyzer/check384", "Run one part of the analyzer's own 384 kHz check, as a job (202) whose first prompt says what to connect (POST /jobs/{id}/continue): {part: quiet (nothing playing: the inputs shorted; no project needed) or dac (with a DAC this computer plays to, by the DAC routes in force: a project, a digital Signal source, the DAC hookup confirmed and the DAC checked, as for any DAC test), by?: who started it}. The analyzer's outputs never play in it. Each part is kept for the unit, passed or failed, with the firmware it runs; the 384 kHz sample rate is offered once both have passed with that firmware. In order: another part 400 bad_request; no analyzer 409 not_connected; 409 rate_mismatch; a job running 409 busy; a serial that can't be read 409 unit_unknown; then for dac: 400 dac_source_needed, 409 no_project, 409 dac_hookup_not_confirmed, 409 dac_not_checked, a DSD format 400 bad_request. Starting quiet withdraws the page's hookup.")
+    @route("POST", r"/api/v1/analyzer/check384", "Run one part of the analyzer's own 384 kHz check, as a job (202) whose first prompt says what to connect (POST /jobs/{id}/continue): {part: quiet (nothing playing: the inputs shorted; no project needed) or dac (with a DAC this computer plays to, by the DAC routes in force: a project, a digital Signal source, the DAC hookup confirmed and the DAC checked, as for any DAC test), by?: who started it}. The analyzer's outputs never play in it. Each part is saved for the unit, passed or failed, with the firmware it runs; the 384 kHz sample rate is offered once both have passed with that firmware. In order: another part 400 bad_request; no analyzer 409 not_connected; 409 rate_mismatch; a job running 409 busy; a serial that can't be read 409 unit_unknown; then for dac: 400 dac_source_needed, 409 no_project, 409 dac_hookup_not_confirmed, 409 dac_not_checked, a DSD format 400 bad_request. Starting quiet withdraws the page's hookup.")
     def post_check384(self):
         b = self._body()
         self._json(202, self.ctl.check_384(b.get("part"), b.get("by")))
@@ -605,7 +605,7 @@ class Handler(BaseHTTPRequestHandler):
     def post_dac_release(self):
         self._json(200, self.ctl.dac_release())
 
-    @route("POST", r"/api/v1/dac/dismiss", "Dismiss the restore records kept from an earlier session for devices not attached (restorePending): nothing is put back for them. {device?: the device's id; left out, every one}. One another running session holds is never dismissed. {dismissed: [device ids], dac}.")
+    @route("POST", r"/api/v1/dac/dismiss", "Dismiss the restore records saved from an earlier session for devices not attached (restorePending): nothing is put back for them. {device?: the device's id; left out, every one}. One another running session holds is never dismissed. {dismissed: [device ids], dac}.")
     def post_dac_dismiss(self):
         device = self._body().get("device")
         if device is not None and (not isinstance(device, str) or not device):   # a number would match no record: say so
@@ -639,21 +639,21 @@ class Handler(BaseHTTPRequestHandler):
     def post_recipe_copy(self, rid):
         self._json(200, self.ctl.copy_recipe(rid, self._body().get("name")))
 
-    @route("GET", r"/api/v1/recipes/([A-Za-z0-9_-]+)/levels", "The levels a sequence runs at in the open project: {id, levels: those the project keeps for it (chosen on its card, only those away from the default), picks: every level's, levelText: their words, every: the level it runs through in turn as its card's tick was left, or null, worked: what each entry from the project comes to, in words, series: what a run at every level would make of it as the project stands, {level, rounds, entries, skipped: [{entry, same, id, sameId}], unmet: [{entry, id}] (entries the project can't give yet: the run is refused until it does)}, or null}. Without a project, its defaults.")
+    @route("GET", r"/api/v1/recipes/([A-Za-z0-9_-]+)/levels", "The levels a sequence runs at in the open project: {id, levels: those the project saves for it (chosen on its card, only those away from the default), picks: every level's, levelText: their words, every: the level it runs through in turn as its card's tick was left, or null, worked: what each entry from the project comes to, in words, series: what a run at every level would make of it as the project stands, {level, rounds, entries, skipped: [{entry, same, id, sameId}], unmet: [{entry, id}] (entries the project can't give yet: the run is refused until it does)}, or null}. Without a project, its defaults.")
     def get_recipe_levels(self, rid):
         self._json(200, self.ctl.recipe_levels(rid))
 
-    @route("PUT", r"/api/v1/recipes/([A-Za-z0-9_-]+)/levels", "Keep in the open project the levels a sequence is to run at, as chosen on its card: {levels: {level: choice id or a number in its own unit}, every?: a level's name, true or false}; a level not given is back at its default ({} forgets them); every is the card's tick Run at every level in turn, kept until changed (with every sent, levels may be left out). Kept in the project file per sequence id; a run that names no level, or no every, runs at these. Answers as GET.")
+    @route("PUT", r"/api/v1/recipes/([A-Za-z0-9_-]+)/levels", "Save in the open project the levels a sequence is to run at, as chosen on its card: {levels: {level: choice id or a number in its own unit}, every?: a level's name, true or false}; a level not given is back at its default ({} forgets them); every is the card's tick Run at every level in turn, saved until changed (with every sent, levels may be left out). Saved in the project file per sequence id; a run that names no level, or no every, runs at these. Answers as GET.")
     def put_recipe_levels(self, rid):
         b = self._body()
         self._json(200, self.ctl.set_recipe_levels(rid, b.get("levels"), **({"every": b["every"]} if "every" in b else {})))
 
-    @route("POST", r"/api/v1/recipes/([A-Za-z0-9_-]+)/run", "Run a sequence as one job (202). It waits wherever a step asks something: POST /jobs/{id}/continue. {show?: bool, levels?: {level: choice id or a number}, every?: a level's name or true}: with every, the sequence runs at each entry of that level in turn, a round each, kept as a sequence run of its own (a step that doesn't follow the level runs once; an entry that comes to the same level as one before is left out); left out, every is as the project keeps it for the sequence: the window goes to each step's page unless show is false; a level not given runs at the one the project keeps for the sequence (PUT /recipes/{id}/levels), else at its default.")
+    @route("POST", r"/api/v1/recipes/([A-Za-z0-9_-]+)/run", "Run a sequence as one job (202). It waits wherever a step asks something: POST /jobs/{id}/continue. {show?: bool, levels?: {level: choice id or a number}, every?: a level's name or true}: with every, the sequence runs at each entry of that level in turn, a round each, saved as a sequence run of its own (a step that doesn't follow the level runs once; an entry that comes to the same level as one before is left out); left out, every is as the project saves it for the sequence: the window goes to each step's page unless show is false; a level not given runs at the one the project saves for the sequence (PUT /recipes/{id}/levels), else at its default.")
     def post_recipe_run(self, rid):
         b = self._body()
         self._json(202, self.ctl.run_recipe(rid, b.get("show"), b.get("levels"), b.get("every")))
 
-    @route("POST", r"/api/v1/recipes/([A-Za-z0-9_-]+)/export", "Write a sequence out as a file of its own, to post or keep: {path} -> {path, bytes}.")
+    @route("POST", r"/api/v1/recipes/([A-Za-z0-9_-]+)/export", "Write a sequence out as a file of its own, to post or save: {path} -> {path, bytes}.")
     def post_recipe_export(self, rid):
         self._json(200, self.ctl.export_recipe(rid, self._body().get("path")))
 
@@ -678,7 +678,7 @@ class Handler(BaseHTTPRequestHandler):
     def post_live_record(self):
         self._json(200, self.ctl.live_record(self._body().get("seconds", 10)))
 
-    @route("POST", r"/api/v1/live/record/stop", "Stop the recording now (it keeps what it has).")
+    @route("POST", r"/api/v1/live/record/stop", "Stop the recording now (it saves what it has).")
     def post_live_record_stop(self):
         self._json(200, self.ctl.live_record_stop())
 
@@ -690,7 +690,7 @@ class Handler(BaseHTTPRequestHandler):
     def post_outputs_off(self):
         self._json(200, self.ctl.outputs_off())
 
-    @route("POST", r"/api/v1/live/stop", "Stop live mode (the outputs go silent); its last view is held until a run, live or Keep takes its place.")
+    @route("POST", r"/api/v1/live/stop", "Stop live mode (the outputs go silent); its last view is held until a run, live or a save (POST /live/keep) takes its place.")
     def post_live_stop(self):
         self._json(200, self.ctl.live_stop())
 
@@ -698,7 +698,7 @@ class Handler(BaseHTTPRequestHandler):
     def get_live_latest(self):
         self._json(200, {"latest": self.ctl.live_latest(self._int("after", 0))})
 
-    @route("POST", r"/api/v1/live/keep", "Keep the live view (its average) as a run; after a stop, the view held from it.")
+    @route("POST", r"/api/v1/live/keep", "Save the live view (its average) as a run; after a stop, the view held from it.")
     def post_live_keep(self):
         self._json(200, self.ctl.live_keep())
 
@@ -763,7 +763,7 @@ class Handler(BaseHTTPRequestHandler):
     def get_runs(self):
         self._json(200, {"runs": self.ctl.runs(self.query.get("suspect", "") not in ("", "0", "false"))})
 
-    @route("GET", r"/api/v1/runs/(r[0-9]+)/audio\.wav", "A run's recording as a WAV file (2 channels, 32-bit float, 1.0 = 1 V at the device, any gain before the inputs taken out), carrying its notes: ?part= (main, or another pair the run kept), ?normalise=1 or ?normalise=true (0, false or left out keeps the volts; any other value is refused, 400 bad_query), ?scale=range (1.0 for the input range's most at the device, the factor back to volts in the notes), ?serial=1 or ?serial=true (the unit's serial number in the notes, this once; any other value is refused, 400 bad_query).")
+    @route("GET", r"/api/v1/runs/(r[0-9]+)/audio\.wav", "A run's recording as a WAV file (2 channels, 32-bit float, 1.0 = 1 V at the device, any gain before the inputs taken out), carrying its notes: ?part= (main, or another pair the run saved), ?normalise=1 or ?normalise=true (0, false or left out keeps the volts; any other value is refused, 400 bad_query), ?scale=range (1.0 for the input range's most at the device, the factor back to volts in the notes), ?serial=1 or ?serial=true (the unit's serial number in the notes, this once; any other value is refused, 400 bad_query).")
     def get_run_audio(self, rid):
         q = self.query
         wav, info = self.ctl.run_audio(rid, q.get("part") or None, self._normalise_asked(),
@@ -831,7 +831,7 @@ class Handler(BaseHTTPRequestHandler):
     def put_run_annotations(self, rid):
         self._json(200, {"annotations": self.ctl.set_annotations(rid, self._body().get("annotations"))})
 
-    @route("POST", r"/api/v1/export/png", "Save a graph as a PNG in the project's reports/graphs folder: {runId? | measurement?, view?, theme: light|dark|bw, width?, height?, overlays?: [runId] or true (the window's), zoom?: {x0, x1, y0, y1}, title?, stamp?: true or text, analysis?: as measured|analysed again (Level & distortion), stimulus?, fitted?, kept?, channels? (a DAC run's tone, its fitted tones as stems, what the run kept of it, the channels drawn: L, R or LR; a picture of one tone draws no overlay), axes? (the window's axes: {x, y: {lo, hi, unit, ticks: [[value, words]]}} in data coordinates; each put into the picture's unit, or left as the picture draws it where the units can't be compared)}.")
+    @route("POST", r"/api/v1/export/png", "Save a graph as a PNG in the project's reports/graphs folder: {runId? | measurement?, view?, theme: light|dark|bw, width?, height?, overlays?: [runId] or true (the window's), zoom?: {x0, x1, y0, y1}, title?, stamp?: true or text, analysis?: as measured|analysed again (Level & distortion), stimulus?, fitted?, kept?, channels? (a DAC run's tone, its fitted tones as stems, what the run saved of it, the channels drawn: L, R or LR; a picture of one tone draws no overlay), axes? (the window's axes: {x, y: {lo, hi, unit, ticks: [[value, words]]}} in data coordinates; each put into the picture's unit, or left as the picture draws it where the units can't be compared)}.")
     def post_export_png(self):
         b = self._body()
         width, height = b.get("width", 1800), b.get("height", 780)
@@ -853,7 +853,7 @@ class Handler(BaseHTTPRequestHandler):
         with self._form():
             self._json(200, self._strip(self.ctl.run_results(rid, self.query.get("analysis") or "now")))
 
-    @route("POST", r"/api/v1/runs/(r[0-9]+)/analyse", "Analyse a kept run again from its recording with its own settings, with no analyzer opened and nothing played: {settings?: {group: {key: value}}, analysis and view settings only (a capture setting is 400 capture_setting), keep?: true stores the result as a new run naming the run it came from}.")
+    @route("POST", r"/api/v1/runs/(r[0-9]+)/analyse", "Analyse a saved run again from its recording with its own settings, with no analyzer opened and nothing played: {settings?: {group: {key: value}}, analysis and view settings only (a capture setting is 400 capture_setting), keep?: true stores the result as a new run naming the run it came from}.")
     def post_run_analyse(self, rid):
         b = self._body()
         from . import reanalyse as RA
@@ -1189,7 +1189,7 @@ class Handler(BaseHTTPRequestHandler):
         question = self.ctl.quit_question()
         self._json(200, {"ask": question is not None, "question": question, "asked": self.ctl.quit_ask})
 
-    @route("POST", r"/api/v1/quit/answer", "The person's answer to the question put before quitting (the state's quitAsk): {answer: quit (quit now, as POST /quit: the outputs go silent, a running job is kept as cancelled) | keep (keep running: the question goes away, nothing stops)}.")
+    @route("POST", r"/api/v1/quit/answer", "The person's answer to the question put before quitting (the state's quitAsk): {answer: quit (quit now, as POST /quit: the outputs go silent, a running job is saved as cancelled) | keep (keep running: the question goes away, nothing stops)}.")
     def post_quit_answer(self):
         b = self._body()
         out = self.ctl.answer_quit(b.get("answer"))

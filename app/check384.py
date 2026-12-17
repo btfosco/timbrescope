@@ -468,7 +468,7 @@ def record(rows: List[Dict[str, Any]], firmware: Any, notes: Sequence[str] = (),
 def keep(store_or_path, unit: str, part: str, rec: Dict[str, Any]) -> None:
     """Keep one part's record for the unit (its serial), beside its characterisation; the other part as it was."""
     if not unit:
-        raise ValueError("the analyzer's serial can't be read, so its check can't be kept as its own")
+        raise ValueError("the analyzer's serial can't be read, so its check can't be saved as its own")
     if part not in PARTS:
         raise ValueError(f"a part of the 384 kHz check is one of {', '.join(PARTS)}, not {part!r}")
     allb = BL._read_all(store_or_path)
@@ -652,7 +652,7 @@ def run_quiet(ctx) -> Dict[str, Any]:
             rec = qa.record(n)
             if rec.overloaded:                  # could not be read: the part keeps nothing (the owner, 16 December)
                 raise ValueError(f"The {_rng(r)} overloaded with the inputs shorted at {_W.num(fs / 1000, 'kHz')}: "
-                                 "check the shorting caps. Nothing was kept.")
+                                 "check the shorting caps. Nothing was saved.")
             for ch, x in (("L", rec.left), ("R", rec.right)):
                 for lo, hi in BANDS_HZ:
                     noise[f"{fs}|{r}|{int(hi)}|{ch}"] = band_dbv(x, fs, lo, hi)
@@ -703,7 +703,7 @@ def _stream(ctx) -> Tuple[Dict[str, Any], Dict[str, Optional[float]]]:
                 break
             if getattr(b, "overloaded", False):
                 raise ValueError("A block overloaded with the inputs shorted at 384 kHz: check the shorting caps. "
-                                 "Nothing was kept.")
+                                 "Nothing was saved.")
             if last_index is None and b.index != 0:
                 gaps += b.index                 # blocks dropped before the first read are gaps too
             elif last_index is not None and b.index != last_index + 1:

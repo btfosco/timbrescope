@@ -89,7 +89,7 @@ def sg_plan(sg: dict, g: dict, shown: str = "LR") -> dict:
     c = "L" if "L" in shown and sg.get("L") else "R" if "R" in shown and sg.get("R") else None
     if c is None:
         off = "L" if "L" in shown else "R"
-        return {"channel": None, "why": f"IN {off} was not kept in this spectrogram: show IN {'R' if off == 'L' else 'L'}"}
+        return {"channel": None, "why": f"IN {off} was not saved in this spectrogram: show IN {'R' if off == 'L' else 'L'}"}
     rows, cols = int(sg["rows"]), int(sg["cols"])
     grid = np.frombuffer(base64.b64decode(sg[c]), dtype=np.uint8).reshape(rows, cols).astype(float) - float(sg["offset"])
     centre = float(sg["fmin"]) * (float(sg["fmax"]) / float(sg["fmin"])) ** ((np.arange(cols) + 0.5) / cols)
@@ -585,7 +585,7 @@ def _draw_spectrogram(ax, t, m: str, results: dict, settings: dict, theme: str, 
             why = plan["why"]
         elif m == "fr":
             why = ("Needs the log sweep" if results.get("method") != "Chirp" else
-                   "This run kept no recording of its inputs to work a spectrogram from" if "spectrogram" in graph else
+                   "This run saved no recording of its inputs to work a spectrogram from" if "spectrogram" in graph else
                    "This run was made by a version that worked out no spectrogram: recalculate it")
         else:
             why = "Needs 4 averages or more" if m == "noise" else "Needs a run (not a live block) of two frames or more"
@@ -1391,7 +1391,7 @@ def views_of(m: str, results) -> List[str]:
 GENERIC_EMPTY = "Nothing to draw in this view for this run"
 
 
-REDUCED_NOTE = "remainder floor and fitted lines (the raw capture was not kept)"
+REDUCED_NOTE = "remainder floor and fitted lines (the raw capture was not saved)"
 
 
 def _draw_display(ax, t, m: str, results: dict, stimulus: dict, theme: str = "light") -> None:
@@ -1459,7 +1459,7 @@ def _draw_generic(ax, m: str, results: dict, settings: dict, view: Optional[str]
         _draw_display(ax, t, m, results, stimulus, theme)
     elif gv is not None and stimulus:
         spec = gv.startswith("spectrum")
-        kept = "remainder floor and fitted lines, as the run kept them" if stimulus.get("kept") else REDUCED_NOTE
+        kept = "remainder floor and fitted lines, as the run saved them" if stimulus.get("kept") else REDUCED_NOTE
         dacviews.draw(ax, results, gv, theme, part=stimulus.get("id") if spec or gv == "density" else None,
                       note=(stimulus.get("name") or "") + (", " + kept if spec else "") if spec or gv == "density" else "",
                       channels=stimulus.get("channels"))

@@ -13568,7 +13568,7 @@
   {
    "name": "Stored",
    "kind": "setting",
-   "hint": "What the log keeps: the results, not the audio.",
+   "hint": "What the log saves: the results, not the audio.",
    "basis": "the owner, 13 December 2026",
    "was": [
     "Kept"
@@ -13650,7 +13650,7 @@
   {
    "name": "Location",
    "kind": "setting",
-   "hint": "The folder the project is kept in.",
+   "hint": "The folder the project is saved in.",
    "basis": "the owner, 13 December 2026",
    "was": [
     "Kept in"
@@ -15377,7 +15377,7 @@
   {
    "name": "Saved dividers",
    "kind": "setting",
-   "hint": "The bench's own dividers, kept for every project.",
+   "hint": "The bench's own dividers, saved for every project.",
    "basis": "the owner, 13 December 2026",
    "was": [
     "Your dividers"
@@ -16217,7 +16217,7 @@
   {
    "name": "Saved loads",
    "kind": "setting",
-   "hint": "The bench's own loads, kept for every project.",
+   "hint": "The bench's own loads, saved for every project.",
    "basis": "the owner, 13 December 2026",
    "was": [
     "Your loads"
@@ -18079,13 +18079,15 @@
    ]
   },
   {
-   "name": "Note kept with the run",
+   "name": "Note saved with the run",
    "kind": "check",
    "status": "not yet decided",
    "built": true,
    "hint": "",
-   "basis": "",
-   "was": [],
+   "basis": "the owner, 16 December 2026: saved instead of kept",
+   "was": [
+    "Note kept with the run"
+   ],
    "where": [
     "the presentation of thd, check note",
     "the presentation of tvf, check note"

@@ -1598,7 +1598,7 @@ def _dac_cell(r: Dict[str, Any], levels: Any, unverified: bool) -> Dict[str, Any
 
 
 REDUCED = "remainder floor and fitted lines"
-REDUCED_WHY = "the raw capture was not kept: what the run kept is drawn, the floor left after the fitted tones and each tone as a stem"
+REDUCED_WHY = "the raw capture was not saved: what the run saved is drawn, the floor left after the fitted tones and each tone as a stem"
 
 
 # the names of the views the other DAC pages keep of their own (app.dacviews), plain and distinct
@@ -2176,7 +2176,7 @@ def _evidence(rows: Optional[Dict[str, Any]], words: str, keep: bool = False) ->
     elif not have or keep:
         out["stored"] = w                          # never printed as a paragraph: behind a control, in a bounded box
     if not have and not w:
-        out["notKept"] = "not kept in this run's record"
+        out["notKept"] = "not saved in this run's record"
     return out
 
 

@@ -462,7 +462,7 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     if rel_ok:                                      # (read against the right input only L is graded: R, the reference, is not shown under its verdict)
         dep = {"L": dep.get("L") or dash("no reading")}
     figs.append(_fig("departure", "Frequency response flatness", dep, not LP, order3, short=f"over {span}",
-                     detail=detail + [["Signed", "the lowest or the highest, whichever lies further from it; the run keeps no frequency for it"]],
+                     detail=detail + [["Signed", "the lowest or the highest, whichever lies further from it; the run saves no frequency for it"]],
                      graded=True))
     figs.append(_fig("flatMin", f"Response against {_hz(ref_hz)}, lowest", flat("flatMin"), False, order3 + 2, detail=detail))
     figs.append(_fig("flatMax", f"Response against {_hz(ref_hz)}, highest", flat("flatMax"), False, order3 + 3, detail=detail))

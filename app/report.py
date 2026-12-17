@@ -523,9 +523,9 @@ def _outcome(e: dict) -> str:
     and failed are verdicts, couldn't run is not one), 'cancelled (the hookup was withdrawn), 0 passed, 0 failed', or one
     still going: 'in progress, waiting at step 2 of 2: 1 passed, 0 failed so far'."""
     if e.get("missing") == "old":
-        return f"no longer kept in the project (the newest {KEPT} sequence runs are kept)"
+        return f"no longer saved in the project (the newest {KEPT} sequence runs are saved)"
     if e.get("missing"):
-        return "not among the project's kept sequence runs"
+        return "not among the project's saved sequence runs"
     if e.get("live"):
         at = e.get("at") or {}
         where = f", {'waiting at' if e.get('state') == 'waiting' else 'at'} step {int(at.get('index') or 0) + 1} of {at['of']}" if at.get("of") else ""
@@ -552,7 +552,7 @@ def _outcome(e: dict) -> str:
         if _COULDNT_LEAD.search(note):
             note = _COULDNT_LEAD.sub(lead, note, count=1)        # the count is said already; each step's reason stays
         elif "couldn't run" not in note and "couldn’t run" not in note:
-            why = "; ".join(f"Step {i + 1}, {x.get('name') or ''}: {W.minus(str(x.get('why') or 'no reason kept')).rstrip('.')}" for i, x in bad)
+            why = "; ".join(f"Step {i + 1}, {x.get('name') or ''}: {W.minus(str(x.get('why') or 'no reason saved')).rstrip('.')}" for i, x in bad)
             note = f"{note} {lead}{why}.".strip()
     # a pass on one channel only (the other not graded: a step's ungraded) is no pass of the whole step: counted apart
     part = sum(1 for x in e.get("steps") or [] if isinstance(x, dict) and x.get("pass") is True and x.get("ungraded"))
@@ -826,7 +826,7 @@ def _series_table(b: dict, records: dict, margin: float) -> dict:
             elif state == "failed":
                 cell.update(kind="couldnt", text=COULDNT)
                 notes.append({"col": k, "text": f"Round {cols[k]['round']} ({cols[k]['level'] or e.get('id')}), step {i + 1}"
-                              + (f", {name}" if name else "") + f": {W.minus(str(st.get('why') or 'no reason kept')).rstrip('.')}."})
+                              + (f", {name}" if name else "") + f": {W.minus(str(st.get('why') or 'no reason saved')).rstrip('.')}."})
             elif state == "once":
                 cell.update(kind="once", text=_once_words(st, i, by_index, going))
             elif state == "pending":
@@ -969,7 +969,7 @@ def _scoped(ctl, rr: List[dict], recipe_run: Optional[str], series: Optional[str
         groups = [g for g in _series_groups(rr) if g[0].get("job") == series]
         if len(groups) > 1:
             raise ApiError(409, "ambiguous_series", f"{series} names {len(groups)} series in this project (its job id was used again "
-                           "after a restart, before ids were kept across launches): report one of their sequence runs with recipeRun ("
+                           "after a restart, before ids were saved across launches): report one of their sequence runs with recipeRun ("
                            + "; ".join(", ".join(e["id"] for e in g) for g in groups) + ").")
         if not groups:
             single = [x.get("id") for x in rr if x.get("job") == series]
@@ -989,9 +989,9 @@ def _scoped(ctl, rr: List[dict], recipe_run: Optional[str], series: Optional[str
             raise ApiError(409, "nothing_to_report", f"The runs of {what} are no longer in the project (deleted, or in its trash).")
         if len(wanted) == 1:
             raise ApiError(409, "nothing_to_report", f"{wanted[0].get('id')} "
-                           f"{'has kept no runs yet' if wanted[0].get('live') else 'kept no runs'}: {_outcome_sentence(wanted[0])}.")
+                           f"{'has saved no runs yet' if wanted[0].get('live') else 'saved no runs'}: {_outcome_sentence(wanted[0])}.")
         raise ApiError(409, "nothing_to_report", f"{what[0].upper()}{what[1:]} "
-                       f"{'has kept no runs yet' if any(x.get('live') for x in wanted) else 'kept no runs'}: {_series_count(wanted)}.")
+                       f"{'has saved no runs yet' if any(x.get('live') for x in wanted) else 'saved no runs'}: {_series_count(wanted)}.")
     return out
 
 
@@ -1022,7 +1022,7 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
     if recipe_run is not None and (not isinstance(recipe_run, str) or not recipe_run.strip()):
         raise ApiError(400, "bad_request", "recipeRun is a sequence run's id, such as \"q0003\" (GET /api/v1/recipe-runs lists them).")
     if series is not None and (not isinstance(series, str) or not series.strip()):
-        raise ApiError(400, "bad_request", "series is the job id a run at every level in turn kept its rounds under, such as \"j0004\" "
+        raise ApiError(400, "bad_request", "series is the job id a run at every level in turn saved its rounds under, such as \"j0004\" "
                        "(a sequence run's job).")
     if theme not in ("light", "bw"):
         raise ApiError(400, "bad_theme", "theme is light or bw")
