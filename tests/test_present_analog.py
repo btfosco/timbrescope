@@ -882,6 +882,6 @@ def test_the_window_says_why_these_pages_are_not_read_on_a_converter_project_in_
     main = (ROOT / "app" / "ui" / "js" / "main.js").read_text(encoding="utf-8")
     assert "QA.on('present-sweep'" in main and "QA.present.choose('tvf', 'response')" in main
     pages = (ROOT / "app" / "ui" / "js" / "pages.js").read_text(encoding="utf-8")
-    assert "viaDac ? 'Read in Stepped frequency sweep'" in pages
+    assert "viaDac ? 'For a DAC: Stepped frequency sweep'" in pages
     panels = (ROOT / "app" / "ui" / "js" / "panels.js").read_text(encoding="utf-8")
     assert "Not used on a DAC project: " in panels

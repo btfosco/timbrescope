@@ -3029,7 +3029,7 @@
         return;
       }
       QA.setHTML(empty, M ? '' : live ? 'Live: waiting for the first block…' : QA.S.server.job && QA.S.server.job.state === 'waiting' ? 'Waiting for you: see the banner above.' : running ? 'Measuring…'
-        : QA.S.results[page] ? needs(page) : QA.present && QA.present.converter(page) ? 'Not read on a DAC project: see above.' : 'No run yet. Press Run' + (QA.runWays(page) ? (QA.runsUntilStopped(page) ? ': it runs until stopped (Continuous is pressed)' : ': it runs once (Continuous is released)') : '') + '.');
+        : QA.S.results[page] ? needs(page) : QA.present && QA.present.converter(page) ? 'Not read on a DAC project: see above.' : 'No run yet. Press Run' + (QA.runWays(page) ? (QA.runsUntilStopped(page) ? ': it runs until stopped (Continuous is on)' : ' for one run (Continuous is off)') : '') + '.');
       sayIt();
     },
     invalidate() { lastKey = null; },

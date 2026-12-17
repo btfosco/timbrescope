@@ -594,6 +594,8 @@ window.QA = (() => {
   QA.clock = (s) => { s = Math.round(s); const mm = String(Math.floor(s % 3600 / 60)).padStart(s >= 3600 ? 2 : 1, '0'), ss = String(s % 60).padStart(2, '0'); return (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + mm + ':' + ss; };
   QA.swept = (meas, g) => meas === 'tvl' || (meas === 'imd' && g && g.mode === 'Sweep');
   QA.jobActive = (j) => !!j && (j.state === 'running' || j.state === 'waiting');
+  // the DAC check running now (a job whose part in progress is the DAC page's measurement)
+  QA.dacCheckRunning = () => { const j = (QA.S.server || {}).job; return QA.jobActive(j) && !!j.progress && j.progress.measurement === 'dac'; };
   // The job that is measuring this page right now, or null: while it is, the page says so and puts the run before away. A repeat's later
   // passes are the same run going on (its last pass stays on show), and live mode is a stream of its own.
   QA.measuring = (page) => {
@@ -855,7 +857,7 @@ window.QA = (() => {
     return out;
   };
   // A setting's value that stands for none: in the words its control or its page says it in ("0: not stated")
-  QA.SENTINELS = { 'session.load': { 0: 'none named' }, 'dac.inputBits': { 0: 'not stated' }, 'zout.load2': { 0: 'no load' } };
+  QA.SENTINELS = { 'session.load': { 0: 'none named' }, 'dac.inputBits': { 0: 'not entered' }, 'zout.load2': { 0: 'no load' } };
   QA.sentinelWords = (g, k, v) => { const t = QA.SENTINELS[g + '.' + k]; return t && v !== null && v !== undefined && Object.prototype.hasOwnProperty.call(t, +v) && isFinite(+v) ? t[+v] : null; };
   // A choice's name as its control writes it: cut at its first ": ", " · " or " (" when long ("Auto: the smallest that
   // fits", "32k · 683 ms · 1.5 Hz bins"), " (recommended)" left off, the setting's unit after a bare number ("+6" → "+6

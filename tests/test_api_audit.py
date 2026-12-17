@@ -234,6 +234,9 @@ ACTIONS = {
     "fr-cal-clear": "DELETE /fr/calibration", "fr-cal-store": "POST /fr/calibration", "fr-curve-clear": "PUT /fr/curve",
     "fr-curve-import": "POST /dialog; PUT /fr/curve", "gen-file": "POST /dialog; PATCH /settings", "genref-from-run": "POST /generator-reference",
     "guide": LOOKS, "guide-all": LOOKS, "hookup-cancel": LOOKS, "hookup-check": "draft: POST /hookup/confirm",
+    "cond-change": LOOKS,                            # the hookup sheet's Test conditions: one line opened into its box
+    "temp-unit": LOOKS,                              # the unit the room temperature is typed in: the window's own
+    "open-conditions": "PUT /view",                  # Next run's line: the DAC page, at Test conditions
     "char-open": "POST /analyzer/characterise/prepare", "char-level": "draft: POST /analyzer/characterise", "char-analyzer-source": "PATCH /settings", "char-tick": "draft: POST /analyzer/characterise",
     "char-wiring": "draft: POST /analyzer/characterise", "char-pick": "draft: POST /analyzer/characterise", "char-check": "draft: POST /analyzer/characterise",
     "char-cancel": LOOKS, "char-start": "POST /analyzer/characterise", "char-view": "GET /analyzer/characterisation",
@@ -294,7 +297,7 @@ LOOKS_BY = {"axes-apply": "zoom", "axes-toggle": None, "dates": "dates", "explai
             "char-cancel": None, "char-view-close": None, "char-end-close": None, "char-view-rate": None,
             "present-stim": "stimulus", "present-view": "graph-view", "present-views-more": None, "present-fitted": "fitted", "present-detail": None,
             "present-checks": None, "present-check": None, "present-card": None, "present-cell": None, "present-notice": None,
-            "chg-show": None}
+            "chg-show": None, "cond-change": None, "temp-unit": None}
 
 
 def test_what_is_only_looks_can_be_asked_of_the_window_from_outside():

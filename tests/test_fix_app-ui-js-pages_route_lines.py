@@ -31,20 +31,20 @@ def test_the_dac_pages_before_a_run_name_the_route_on_every_route(app):
         assert lines[p].startswith("Not run yet") and not ANALOGUE.search(lines[p]), (p, lines[p])
         assert "Sharp-filter DAC" in lines[p] and "PCM 48 kHz 24-bit" in lines[p], (p, lines[p])
     for p in capable:
-        assert "Sharp-filter DAC · PCM 48 kHz 24-bit" in nav[p] and not ANALOGUE.search(nav[p]) and " out" not in nav[p], (p, nav[p])
+        assert "Audio device, Sharp-filter DAC · PCM 48 kHz 24-bit" in nav[p] and not ANALOGUE.search(nav[p]) and " out" not in nav[p], (p, nav[p])
     c.set(dac={"source": "Test files"})                # this computer plays them (dac.player's default)
     lines, nav = _lines(c, ctl, tmp)
     for p in only + capable:
         assert "signals this computer plays to the DAC" in lines[p] and not ANALOGUE.search(lines[p]), (p, lines[p])
         assert "file" not in lines[p], (p, lines[p])
     for p in capable:
-        assert "This computer · PCM 48 kHz 24-bit" in nav[p], (p, nav[p])
+        assert "File playback, automatic · PCM 48 kHz 24-bit" in nav[p], (p, nav[p])
     c.set(dac={"source": "Test files", "player": "I play them"})
     lines, nav = _lines(c, ctl, tmp)
     for p in only + capable:
         assert "test files you play" in lines[p] and not ANALOGUE.search(lines[p]), (p, lines[p])
     for p in capable:
-        assert "Test files · PCM 48 kHz 24-bit" in nav[p], (p, nav[p])
+        assert "File playback, manual · PCM 48 kHz 24-bit" in nav[p], (p, nav[p])
     # no digital source chosen: the DAC's own pages say one is needed; the others are the analogue pages again
     c.set(dac={"source": "Analyzer outputs"})
     lines, nav = _lines(c, ctl, tmp)

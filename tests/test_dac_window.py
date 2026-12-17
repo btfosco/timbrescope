@@ -269,7 +269,7 @@ def test_with_no_check_on_show_the_page_says_the_dac_as_set_now_and_why_nothing_
     ans = window_js(tmp, BODY_DAC, ctl.state(), c.schema())
     ex = html.unescape(ans["extra"])
     assert ans["errors"] == [] and ans["unreadable"] == []
-    assert "The DAC, as set now" in ex and "no DAC check shown" in ex
+    assert "The DAC, as set now" in ex and "no DAC check on show: Run on this page makes the DAC check" in ex
     assert "Maximum input level, for later runs" in ex and "— (not checked as set up now)" in ex
     assert "Not checked" in ex                                         # the state's words: run the DAC check
 
@@ -599,7 +599,7 @@ def test_a_digital_run_on_show_is_named_by_its_format_on_every_page_a_dac_can_pl
     ans = window_js(tmp, body, ctl.state(), c.schema())
     assert ans.pop("_errors") == []
     chain = re.sub(r"<[^>]+>", "", html.unescape(ans.pop("_chain")))       # (the box's words, as read)
-    assert "Sharp-filter DAC, fed PCM 48 kHz 24-bit" in chain and "acquisitions of 1.4 s or longer at 192 kHz" in chain and "OUT L" not in chain
+    assert "Audio device, Sharp-filter DACPCM 48 kHz 24-bit" in chain and "acquisitions of 1.4 s or longer at 192 kHz" in chain and "OUT L" not in chain
     assert "the DAC’s unbalanced outputs" in chain and "its unbalanced" not in chain
     for p, a in ans.items():
         assert "PCM 48 kHz 24-bit on Sharp-filter DAC (Audio device)" in a["line"], (p, a["line"])
@@ -929,9 +929,9 @@ def test_the_next_run_s_first_row_never_changes_a_letter_of_a_name(app):
     ans = window_js(tmp, body, ctl.state(), c.schema())
     rows = {k: [re.sub(r"<[^>]+>", "", html.unescape(x)) for x in re.findall(r"<li[^>]*>(.*?)</li>", v)] for k, v in ans.items()}
     first = {k: v[0] for k, v in rows.items()}
-    assert first["dev"].startswith("iFi Zen, fed PCM"), first
+    assert first["dev"] == "Audio device, iFi Zen" and rows["dev"][1].startswith("PCM 48 kHz"), first
     # (a name with a colon in it is never split at it, nor given a capital: one row, as typed)
-    assert first["colon"].startswith("iFi: miniDSP, fed PCM") and not any(r.startswith("MiniDSP") or r.startswith("miniDSP") for r in rows["colon"]), rows["colon"]
+    assert first["colon"] == "Audio device, iFi: miniDSP" and not any(r.startswith("MiniDSP") or r.startswith("miniDSP") for r in rows["colon"]), rows["colon"]
     assert first["file"].startswith("aTone.wav, looped"), first
     assert first["fileColon"].startswith("a: b.wav, looped") and not any(r.startswith("B.wav") or r.startswith("b.wav") for r in rows["fileColon"]), rows["fileColon"]
     assert first["sine"].startswith("A sine at "), first

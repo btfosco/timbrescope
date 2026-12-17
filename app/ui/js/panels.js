@@ -790,7 +790,7 @@
   // its emphasis setting [AES17 4.4], with the hints beside them [design 6.3]
   const inputBitsHint = () => {
     const d = S.dac, n = +d.inputBits;
-    if (!(n > 0)) return 'Not stated: the word length the path check finds stands in. AES17 dithers its signals at the DAC’s own input word length.';
+    if (!(n > 0)) return 'Not entered: the word length the DAC check finds is used. AES17 dithers its signals at the DAC’s own input word length.';
     // a stated length over the stream's can't be carried: dithered at the stream's, and the results say so
     // [AES17 5.1.3; design errata E8] (app/dacsource.py _word, INPUT_WORD_OVER_WORDS)
     if (n > +d.bits) return 'AES17 dithers its signals at the DAC’s own word length, but ' + n + ' bits don’t fit in the ' + d.bits + '-bit stream: they are dithered at the stream’s ' + d.bits + ' bits, and the results state the departure.';
@@ -799,14 +799,61 @@
   // the filter, mode and firmware an earlier version kept in one field (dac.shows), where the three fields hold nothing
   const oneField = (d) => (String(d.shows || '').trim() ? `<div class="row one-field"><div class="hint typed">${esc('Typed before as one field: “' + String(d.shows) + '”')}</div>`
     + `<button type="button" class="linkish" data-act="dac-shows-clear" title="Empty the one field of earlier versions: the three above are what the DAC shows">Clear</button></div>` : '');
-  const EMPHASIS_HINTS = { 'Not stated': 'Not stated: the results say so.', 'No emphasis control': 'Recorded with every result.',
+  const EMPHASIS_HINTS = { 'Not stated': 'Not entered: results are marked as departing from AES17 in that respect.', 'No emphasis control': 'Recorded with every result.',
     'Off, as the maker recommends': 'The standard’s setting: as the maker recommends.', 'On, as the maker recommends': 'The standard’s setting: as the maker recommends.',
     'Off (supplementary)': 'Not the recommended setting: the results are labelled supplementary.', 'On (supplementary)': 'Not the recommended setting: the results are labelled supplementary.' };
+  // The room's temperature, typed in °C or °F (the owner, 17 December 2026): the unit chosen at entry only; a value typed
+  // in °F is turned into °C as it is entered (to a tenth of a degree) and is °C from then on (dac.temperatureC); 0 and
+  // an empty box mean not entered in either unit. The unit last typed in is the window's own, for the next entry
+  QA.tempUnit = () => (QA.S.ui.tempUnit === 'F' ? 'F' : 'C');
+  QA.cToF = (c) => Math.round((c * 9 / 5 + 32) * 10) / 10;
+  QA.fToC = (f) => Math.round((f - 32) * 5 / 9 * 10) / 10;
   const temperatureHint = () => {
-    const t = +S.dac.temperatureC;
-    if (!(t > 0)) return ['0: not stated. AES17 measures at 23 ± 5 °C unless the maker says otherwise.', ''];
+    const t = +S.dac.temperatureC, F = QA.tempUnit() === 'F';
+    const range = F ? 'AES17 measures at 23 ± 5 °C (64 to 82 °F)' : 'AES17 measures at 23 ± 5 °C';
+    const saved = F && t > 0 ? ' Saved as ' + t.toFixed(1) + ' °C.' : '';
+    if (!(t > 0)) return ['0: not entered. ' + range + ' unless the maker says otherwise.', ''];
     // [AES17 4.1]: the maker may give other conditions, which then stand instead
-    return t < 18 || t > 28 ? [QA.sig(t) + ' °C is outside AES17’s 23 ± 5 °C: a departure, unless the maker specifies other conditions (say so under Filter, mode and firmware).', 'warn'] : [QA.sig(t) + ' °C: within AES17’s 23 ± 5 °C.', ''];
+    return t < 18 || t > 28 ? [QA.sig(t) + ' °C is outside ' + (F ? 'AES17’s 23 ± 5 °C (64 to 82 °F)' : 'AES17’s 23 ± 5 °C') + ': a departure, unless the maker specifies other conditions (say so under DUT filter, mode and firmware).' + saved, 'warn'] : [QA.sig(t) + ' °C: within ' + (F ? 'AES17’s 23 ± 5 °C (64 to 82 °F).' : 'AES17’s 23 ± 5 °C.') + saved, ''];
+  };
+  const warmupHint = () => (+S.dac.warmupMin > 0 ? QA.sig(+S.dac.warmupMin) + ' min, as entered: the program does not time it. AES17 asks for the maker’s warm-up, or 5 minutes when none is given.'
+    : '0: not entered. AES17 asks for the maker’s warm-up, or 5 minutes when none is given.');
+  // the room temperature's box with its unit beside it (°C / °F): the same setting wherever it is drawn
+  const temperatureRow = () => {
+    const F = QA.tempUnit() === 'F', [h, hc] = temperatureHint();
+    const html = F ? R.inp('dac', 'temperatureC', 'Room temperature', '°F', 'dac_temperature', h, hc, false, (v) => (+v > 0 ? String(QA.cToF(+v)) : '0'))
+      : R.inp('dac', 'temperatureC', 'Room temperature', '°C', 'dac_temperature', h, hc);
+    const pick = `<div class="segs temp-unit" role="group" aria-label="Room temperature typed in °C or °F">${['C', 'F'].map((u) => `<button type="button" data-act="temp-unit" data-u="${u}" role="radio" aria-checked="${QA.tempUnit() === u}" class="${QA.tempUnit() === u ? 'on' : ''}" title="Type the temperature in °${u}">°${u}</button>`).join('')}</div>`;
+    // (°F typed is turned into °C on entry: the field says so, data-fahrenheit)
+    return html.replace('<input data-set="dac.temperatureC"', '<input data-set="dac.temperatureC"' + (F ? ' data-fahrenheit="1"' : '')).replace(/(<input data-set="dac\.temperatureC"[^>]*>(?:<span[^>]*>[^<]*<\/span>)?<\/div>)/, '$1' + pick);
+  };
+  // The test conditions whose absence adds a departure from AES17 to the results (dac/meas/aes17.py: the DAC's supply
+  // [AES17 4.2], its warm-up [4.5], the room's temperature [4.1], its emphasis setting [4.4]), in that order:
+  // {key, name, entered, value (as entered, in words)}
+  QA.condList = (S0) => {
+    const d = ((S0 || QA.settings()) || {}).dac || {};
+    const t = +d.temperatureC, w = +d.warmupMin, sup = String(d.supply || '').trim(), em = String(d.emphasis || 'Not stated');
+    return [{ key: 'supply', name: 'DUT power supply', entered: !!sup, value: sup },
+      { key: 'warmupMin', name: 'Warm-up time', entered: w > 0, value: w > 0 ? QA.sig(w) + ' min' : '' },
+      { key: 'temperatureC', name: 'Room temperature', entered: t > 0, value: t > 0 ? t.toFixed(1) + ' °C' : '' },
+      { key: 'emphasis', name: 'DUT de-emphasis', entered: em !== 'Not stated', value: em !== 'Not stated' ? QA.termChoice('dac', 'emphasis', em) : '' }];
+  };
+  // The hookup sheet's part "Test conditions" (the owner, 17 December 2026): each condition entered as its value with
+  // Change beside it, each other one (or one being changed: `open`) as the DAC page's own box, the same setting. It
+  // gates nothing: no tick, and the sheet's confirm, depend on it
+  QA.condRows = (open) => {
+    const was = [page, S, cr, chg];
+    page = 'dac'; S = QA.settings(); cr = null; chg = null;
+    try {
+      return QA.condList(S).map((c) => {
+        if (c.entered && !(open || {})[c.key]) return `<div class="row cond-line" data-cond="${c.key}"><span class="cond-name">${esc(c.name)}</span> <span class="cond-value">${esc(c.value)}</span> <button type="button" class="linkish" data-act="cond-change" data-k="${c.key}" title="Change the ${esc(c.name.toLowerCase())} entered">Change</button></div>`;
+        const box = c.key === 'supply' ? R.inp('dac', 'supply', 'DUT power supply', '', 'dac_power')
+          : c.key === 'warmupMin' ? R.inp('dac', 'warmupMin', 'Warm-up time', 'min', 'dac_warmup', warmupHint())
+            : c.key === 'temperatureC' ? temperatureRow()
+              : R.sel('dac', 'emphasis', 'DUT de-emphasis', choicesOf('dac', 'emphasis'), 'dac_emphasis', EMPHASIS_HINTS[S.dac.emphasis] || '');
+        return `<div class="cond-box" data-cond="${c.key}">${box}</div>`;
+      }).join('');
+    } finally { [page, S, cr, chg] = was; }
   };
   // The Low-level signals page: the offsets of the tone on an offset [design 10.2 X8] and the low tone's frequency
   // [design 10.2 X6], each shown
@@ -900,7 +947,7 @@
   const dacPanels = () => {
     const d = S.dac;
     const fsHint = +d.fullScaleV > 0 ? (() => { const fs = lastFullScale(); return QA.si(+d.fullScaleV, 'V') + ' RMS at full scale, as the maker gives it' + (fs ? '; the last check measured ' + QA.si(fs.v, 'V') + (fs.from === 'gain' ? '' : ' from L1 and L2') + '.' : '. The first witness for the level check.'); })()
-      : 'Not given: the level check rests on what it measures alone.';
+      : 'Not entered: the level check rests on what it measures alone.';
     return [signalPanel('dac'),
       panel('Format', 'dac_format', formatRows()),
       panel('Acquisition', 'dac_capture', captureRows(true)),
@@ -917,9 +964,9 @@
         // it holds text, as typed (never put through the window's figure rules), with Clear to empty it: the person's act)
         R.inp('dac', 'shownFirmware', 'DUT firmware', '', 'dac_shows', 'Recorded with every result.') + oneField(d),
         R.inp('dac', 'volume', 'DUT volume setting', '', 'dac_answers')]),
-      panel('Test conditions', 'dac_power', [R.inp('dac', 'supply', 'DUT power supply', '', 'dac_power'), R.inp('dac', 'mainsV', 'Mains voltage', 'V', 'dac_power', +d.mainsV > 0 ? '' : '0: not known.'),
-        R.seg('dac', 'computer', 'Computer earthing', choicesOf('dac', 'computer'), 'dac_power'), R.inp('dac', 'warmupMin', 'Warm-up time', 'min', 'dac_warmup', 'AES17 asks for the maker’s warm-up, or 5 minutes when none is given. 0 when not stated; recorded as you state it, not timed.'),
-        R.inp('dac', 'temperatureC', 'Room temperature', '°C', 'dac_temperature', temperatureHint()[0], temperatureHint()[1])]),
+      panel('Test conditions', 'dac_power', [R.inp('dac', 'supply', 'DUT power supply', '', 'dac_power'), R.inp('dac', 'mainsV', 'Mains voltage', 'V', 'dac_power', +d.mainsV > 0 ? '' : '0: not entered.'),
+        R.seg('dac', 'computer', 'Computer earthing', choicesOf('dac', 'computer'), 'dac_power'), R.inp('dac', 'warmupMin', 'Warm-up time', 'min', 'dac_warmup', warmupHint()),
+        temperatureRow()]),
       panel('Sequence formats', 'dac_formats', [R.inp('dac', 'formats', 'Sequence formats', '', 'dac_formats', d.formats ? 'A sequence that repeats over formats runs once for each.' : 'Empty: the format above alone. For example 44.1k/16, 48k/24, DSD64.')])];
   };
   // the four other pages only a DAC plays: what each measures

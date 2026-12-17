@@ -1284,6 +1284,18 @@
   QA.on('hookup-check', (t) => { const sh = QA.S.ui.sheet; if (sh) { sh.checks[+t.dataset.i] = t.checked; QA.render(); } });
   QA.on('hookup-why', () => { const sh = QA.S.ui.sheet; if (sh) { sh.why = !sh.why; QA.render(); } });
   QA.on('hookup-cancel', () => { QA.S.ui.sheet = null; QA.render(); });
+  // the sheet's Test conditions: Change turns that one line into its box, in place (nothing else on the sheet moves,
+  // no tick is cleared)
+  QA.on('cond-change', (t) => { const sh = QA.S.ui.sheet; if (sh) { sh.condOpen = Object.assign({}, sh.condOpen, { [t.dataset.k]: true }); QA.render(); } });
+  // the unit the room temperature is typed in (°C or °F): the window's own, for the next entry
+  QA.on('temp-unit', (t) => { QA.S.ui.tempUnit = t.dataset.u === 'F' ? 'F' : 'C'; delete QA.S.ui.fieldErr['dac.temperatureC']; QA.render(); });
+  // Next run's line of test conditions not entered: the DAC page, its Test conditions panel open and in view
+  QA.on('open-conditions', async () => {
+    delete QA.S.ui.folded['dac:Test conditions'];
+    if (QA.page() !== 'dac') await setView({ page: 'dac' });
+    QA.render();
+    setTimeout(() => { const p = document.querySelector('#panels [data-panel="dac_power"]'); if (p) { p.scrollIntoView({ block: 'start' }); const f = p.querySelector('[data-set]'); if (f && f.focus) f.focus(); } }, 60);
+  });
   QA.on('hookup-wiring', () => { QA.S.ui.sheet = null; setView({ page: 'signal' }); });      // the sheet closed, Signal path opened
   QA.on('check', () => { QA.S.ui.sheet = { action: 'check', meas: QA.page(), checks: QA.S.server.hookup.checks.map(() => !!QA.S.server.hookup.confirmed), why: false, key: QA.S.server.hookup.key }; QA.render(); });
   QA.on('hookup-confirm', async () => {
@@ -2370,6 +2382,21 @@
     // a level typed against the generator reference goes to the settings in dBV
     // a field with a unit takes what one would write: 1k, 100 mV, 0 dBu (against the generator reference only a plain number)
     let typed = t.value;
+    // the room temperature typed in °F: turned into °C on entry, to a tenth of a degree (0 and an empty box: not
+    // entered, as in °C); the unit typed in remembered for the next entry (QA.S.ui.tempUnit)
+    if (t.dataset.fahrenheit && String(t.value).trim() !== '') {
+      const f = QA.num(t.value);
+      if (!isFinite(f)) {
+        QA.S.ui.fieldErr[g + '.' + k] = { text: '“' + t.value + '” isn’t a temperature in °F (a number). Not changed.', typed: t.value };
+        QA.toast('Room temperature: “' + t.value + '” isn’t a temperature in °F.', 6000);
+        QA.render();
+        return;
+      }
+      QA.S.ui.tempUnit = 'F';
+      QA.set(g, k, f === 0 ? 0 : QA.fToC(f));
+      return;
+    }
+    if (t.dataset.set === 'dac.temperatureC') QA.S.ui.tempUnit = t.dataset.fahrenheit ? 'F' : 'C';
     if (t.tagName === 'INPUT' && t.type !== 'checkbox' && t.dataset.unit) {
       const v = t.dataset.add !== undefined ? QA.num(t.value) : QA.parseTyped(t.value, t.dataset.unit);
       if (isFinite(v)) typed = t.dataset.add !== undefined ? v + parseFloat(t.dataset.add) : v;
