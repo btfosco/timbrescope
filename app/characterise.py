@@ -2055,9 +2055,10 @@ def standing(fig: Optional[Dict[str, Any]], wiring: str, firmware: Any = None) -
     skipped = []
     levels = _above_levels(fig)
     if levels:
-        skipped.append("points above " + " and ".join(_dbv_words(lv) for lv in levels) + " not read (the level played to)")
+        skipped.append("played up to " + " and ".join(_dbv_words(lv) for lv in levels) + " only, so the figures above it were not measured "
+                       "(a higher level on the Characterise… sheet measures them)")
     if not fig.get("polarityKnown"):
-        skipped.append("polarity not checked")
+        skipped.append("channel polarity was not checked (its tick on the Characterise… sheet checks it)")
     names = {"rate-wait": "the wait after a rate change", "polarity": "the polarity"}
     for k, fw in opt_fw.items():
         skipped.append(f"{names[k]} left out: made with firmware {fw}, and this unit now runs {firmware}")

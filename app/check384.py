@@ -43,7 +43,7 @@ from . import baseline as BL
 
 KEY = "check384"                       # its place under the unit's entry in the characterisation's part of the file
 PARTS = ("quiet", "dac")
-PART_NAMES = {"quiet": "Nothing playing", "dac": "With a DAC"}
+PART_NAMES = {"quiet": "Part 1 of 2 (nothing playing)", "dac": "Part 2 of 2 (with a DAC)"}
 PART_HINTS = {"quiet": "Inputs shorted: noise, stray lines, lost blocks and the true rate.",
               "dac": "A DAC’s tone read at 192 and 384 kHz: they must agree."}
 RATE = _P.CAPTURE_RATE                 # 384 kHz
@@ -123,7 +123,7 @@ TOLERANCES: List[Dict[str, Any]] = [
 # Each figure's hint, twelve words at most, shown under its name in the window
 FIGURE_HINTS = {
     "Noise, 20 Hz to 20 kHz": "Each range’s noise at 384 kHz less at 192 kHz, inputs shorted.",
-    "Noise, 20 Hz to 80 kHz": "The same, to 80 kHz: above the audio band.",
+    "Noise, 20 Hz to 80 kHz": "Each range’s noise at 384 kHz less at 192 kHz, to 80 kHz.",
     "Largest line, 20 to 192 kHz": "The largest line’s level, in dB re the range’s full scale.",
     "Blocks lost or short": "Gaps in 20 s captured at 384 kHz without a break.",
     "True rate": "The rate the blocks arrived at, from 384 kHz.",
@@ -559,12 +559,12 @@ def state(parts: Optional[Dict[str, Any]], *, connected: bool, firmware: Any) ->
         case, words = "otherFirmware", "Checked with other firmware"
     elif any(v == "none" for v in ps.values()):
         missing = next(k for k in PARTS if ps[k] == "none")
-        case, words = "partMissing", f"Its check “{PART_NAMES[missing]}” is not run yet"
+        case, words = "partMissing", f"{PART_NAMES[missing]} not run yet"
     else:
         case = "passed"
         out["available"] = True
         out["checkedAt"] = max(str(parts[k].get("made") or "") for k in PARTS)
-        words = f"Checked on {_day(out['checkedAt'])}"
+        words = f"Both parts passed on {_day(out['checkedAt'])}"
     out.update(case=case, words=words, why=WHY[case])
     return out
 

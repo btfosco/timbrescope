@@ -115,7 +115,7 @@ def test_one_run_reads_every_part_at_every_rate_asking_for_each_hookup_once(ctl,
     assert set(lines) == {48000, 96000, 192000, 384000}
     for r in CH.CHAR_RATES:
         assert lines[r] == f"{r // 1000} kHz: saved the DAC characterisation (unbalanced) and the unbalanced baseline.", lines[r]
-    assert lines[384000] == "384 kHz: the capture check with nothing playing passed."
+    assert lines[384000] == "384 kHz: part 1 of 2 of the 384 kHz check (nothing playing) passed; part 2 (with a DAC) is still to run, from the card's 384 kHz line."
     assert "kept" not in end["ending"]                                          # "saved", never "kept"
     assert set(end["readouts"]) == {"48000", "96000", "192000"}
     assert end["kept"]["partRates"]["loopback"] == [48000, 96000, 192000]
@@ -137,7 +137,7 @@ def test_a_failed_384_khz_check_is_saved_said_with_its_figure_and_keeps_the_rate
         assert j["state"] == "done", j
         assert c.capture_384_state()["parts"]["quiet"] == "failed" and not c.capture_384_state()["available"]
         line = {x["rate"]: x["words"] for x in j["results"][0]["endingRates"]}[384000]
-        assert line.startswith("384 kHz: the capture check with nothing playing failed: Noise, 20 Hz to 80 kHz"), line
+        assert line.startswith("384 kHz: part 1 of 2 of the 384 kHz check (nothing playing) failed: Noise, 20 Hz to 80 kHz"), line
         assert "limit ±1 dB" in line and ("+" in line or "−" in line), line
         row = c.characterisation()["check384"]
         assert row["failed"]["part"] == "quiet" and row["failed"]["words"].startswith("Noise, 20 Hz to 80 kHz"), row
@@ -415,7 +415,7 @@ def test_an_analyzer_unplugged_inside_the_384_khz_part_ends_the_run_there(ctl, m
     j, asked = _through(ctl, _start(ctl, steps=["shorted", "loopback"], check384=True))
     assert j["state"] in ("failed", "cancelled") and asked == ["shorted"], (j["state"], asked)
     lines = {x["rate"]: x["words"] for x in j["results"][0]["endingRates"]}
-    assert lines[384000] == "384 kHz: the capture check with nothing playing not read (the analyzer was lost).", lines
+    assert lines[384000] == "384 kHz: part 1 of 2 of the 384 kHz check (nothing playing) not read (the analyzer was lost).", lines
     for r in CH.CHAR_RATES:
         assert lines[r].startswith(f"{r // 1000} kHz: saved the DAC characterisation's shorted inputs' noise"), lines
 
@@ -670,7 +670,7 @@ def test_a_cancel_with_only_the_384_khz_part_saved_says_something_was_saved(tmp_
         k = j["results"][0]["kept"]
         assert j["state"] == "cancelled" and k["stepsRun"] == [] and k["anySaved"] is True, k
         lines = {x["rate"]: x["words"] for x in j["results"][0]["endingRates"]}
-        assert lines[384000] == "384 kHz: the capture check with nothing playing passed.", lines
+        assert lines[384000] == "384 kHz: part 1 of 2 of the 384 kHz check (nothing playing) passed; part 2 (with a DAC) is still to run, from the card's 384 kHz line.", lines
     finally:
         c.shutdown()
 
@@ -683,7 +683,7 @@ def test_a_baseline_and_a_384_khz_part_that_cant_be_written_are_read_not_saved(c
     monkeypatch.setattr(CK, "keep", no_room)
     j, _ = _through(ctl, _start(ctl, steps=["shorted"], check384=True))
     lines = {x["rate"]: x["words"] for x in j["results"][0]["endingRates"]}
-    assert lines[384000].startswith("384 kHz: the capture check with nothing playing read but not saved (the program's "
+    assert lines[384000].startswith("384 kHz: part 1 of 2 of the 384 kHz check (nothing playing) read but not saved (the program's "
                                     "settings folder couldn't be written"), lines
     monkeypatch.setattr(ctl.store, "save_baselines", no_room)
     j, _ = _through(ctl, _start(ctl, steps=[], baseline="unbalanced"))

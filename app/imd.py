@@ -2520,7 +2520,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                 rec = qa.record_waveform(n, left=x if drv == "L" else None, right=x if drv == "R" else None)
                 raw.arrays["x" + drv + "L"], raw.arrays["x" + drv + "R"] = rec.left.astype(np.float32), rec.right.astype(np.float32)
         ctx.check()
-        ctx.progress(2, 3, "Nothing playing: the noise")
+        ctx.progress(2, 3, "The noise, with nothing playing")
         rec = qa.record(n)
         raw.arrays["qL"], raw.arrays["qR"] = rec.left.astype(np.float32), rec.right.astype(np.float32)
     if across:

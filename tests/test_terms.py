@@ -213,7 +213,8 @@ def test_a_decided_setting_has_one_name_in_the_schema_and_on_every_row_that_show
 # exactly one, "Run with a DAC", the characterisation card's 384 kHz line, not yet decided by the owner)
 # (0.38.0: two buttons of the characterisation card named for what they open, by the owner's word through the
 # coordinator, not yet decided by him: 'View characterisation results' and 'View 384 kHz check results')
-UNDECIDED_MOST = {'button': 3, 'check': 44, 'choice': 368, 'column': 13, 'graph': 7, 'menu': 1, 'name': 4, 'page': 9, 'panel': 21, 'result': 301, 'setting': 65, 'state': 2, 'view': 44}
+# (and 'state' by one, "Part 1 not run", the 384 kHz line where only its part with a DAC has passed: the fix round)
+UNDECIDED_MOST = {'button': 3, 'check': 44, 'choice': 368, 'column': 13, 'graph': 7, 'menu': 1, 'name': 4, 'page': 9, 'panel': 21, 'result': 301, 'setting': 65, 'state': 3, 'view': 44}
 
 
 def test_names_not_yet_decided_only_ever_become_fewer_and_carry_no_new_fault():

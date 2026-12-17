@@ -10356,7 +10356,7 @@ class Controller:
         rec["passed"] = CK.passed(rec, part)
         verdict = "passed" if rec["passed"] else "failed"
         bad = [r for r in rec.get("rows") or [] if r.get("verdict") != "pass"]
-        return (f"The 384 kHz check, {CK.PART_NAMES[part]}: {verdict}"
+        return (f"The 384 kHz check, {CK.PART_NAMES[part][0].lower() + CK.PART_NAMES[part][1:]}: {verdict}"
                 + (f", {len(bad)} of {len(rec['rows'])} figures not within their limits" if bad else "")
                 + ". Saved for this analyzer.")
 
@@ -10924,7 +10924,7 @@ class Controller:
             # one line per rate, from the ledger alone
             lines: List[Dict[str, Any]] = []
             label = lambda k: (names.get(k) or (f"the {k.split(':', 1)[1]} baseline" if k.startswith("baseline:")   # noqa: E731
-                                                 else "the capture check with nothing playing"))
+                                                 else "part 1 of 2 of the 384 kHz check (nothing playing)"))
             for r in sorted({r for (_k, r) in led if r != CK.RATE}):
                 mine = dac_saved.get(r) or []
                 parts_w: List[str] = []
@@ -10957,14 +10957,20 @@ class Controller:
             c384 = led.get(("check384", CK.RATE))
             if c384 is not None:
                 if c384["state"] == "saved" and c384.get("passed"):
-                    w384 = "the capture check with nothing playing passed"
+                    try:                                   # (and whether part 2 had passed before: the rate is offered then)
+                        dac_ok = (self.capture_384_state().get("parts") or {}).get("dac") == "passed"
+                    except Exception:                      # noqa: BLE001  (the ending is said all the same)
+                        dac_ok = False
+                    w384 = ("part 1 of 2 of the 384 kHz check (nothing playing) passed"
+                            + ("; part 2 (with a DAC) had passed, so 384 kHz is offered" if dac_ok
+                               else "; part 2 (with a DAC) is still to run, from the card's 384 kHz line"))
                 elif c384["state"] == "saved":
-                    w384 = "the capture check with nothing playing failed: " + self._c384_worst_words(c384.get("rows"))
+                    w384 = "part 1 of 2 of the 384 kHz check (nothing playing) failed: " + self._c384_worst_words(c384.get("rows"))
                 elif c384["state"] == "notWritten":
-                    w384 = "the capture check with nothing playing read but not saved" + (
+                    w384 = "part 1 of 2 of the 384 kHz check (nothing playing) read but not saved" + (
                         f" ({c384['why']})" if c384.get("why") else "")
                 else:
-                    w384 = "the capture check with nothing playing not read" + (
+                    w384 = "part 1 of 2 of the 384 kHz check (nothing playing) not read" + (
                         f" ({c384['why']})" if c384.get("why") and not (stop_why and c384["why"] == f"the run stopped ({stop_why})")
                         else "")
                 lines.append({"rate": CK.RATE, "words": f"384 kHz: {w384}."})
@@ -11034,7 +11040,9 @@ class Controller:
             fig = ("not read" if not isinstance(v, (int, float)) else
                    (f"{v:+.2f}".replace("-", "−") + (f" {r.get('unit')}" if r.get("unit") else "")))
             where = ", ".join(str(x) for x in (r.get("figure"), r.get("where"), r.get("input")) if x)
-            out.append(f"{where}: {fig}, limit {r.get('limit')}")
+            vis = r.get("valueIs") or ("difference" if r.get("at192") is not None else "reading")
+            vs = " against 192 kHz" if isinstance(v, (int, float)) and vis == "difference" else ""
+            out.append(f"{where}: {fig}{vs}, limit {r.get('limit')}")
         more = len(bad) - len(out)
         return "; ".join(out) + (f"; and {more} more" if more > 0 else "") if out else "a figure outside its limit"
 

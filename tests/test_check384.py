@@ -91,7 +91,7 @@ def test_availability_follows_what_is_kept_for_this_unit_and_firmware():
     st = CK.state(None, connected=True, firmware=60)
     assert not st["available"] and st["case"] == "notChecked" and st["words"] == "Not checked on this analyzer"
     st = CK.state({"quiet": _part()}, connected=True, firmware=60)
-    assert not st["available"] and st["case"] == "partMissing" and "With a DAC" in st["words"]
+    assert not st["available"] and st["case"] == "partMissing" and "Part 2 of 2 (with a DAC)" in st["words"]
     st = CK.state({"quiet": _part(), "dac": _part(passed=False, made="2026-12-14T09:00:00Z", key="dac")}, connected=True, firmware=60)
     assert not st["available"] and st["case"] == "failed" and st["words"] == "Its 384 kHz check failed on 14 Dec 2026"
     st = CK.state({"quiet": _part(firmware=59), "dac": _part(key="dac")}, connected=True, firmware=60)

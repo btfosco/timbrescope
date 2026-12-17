@@ -23290,25 +23290,35 @@
    ]
   },
   {
-   "name": "Nothing playing",
+   "name": "Part 1 of 2 (nothing playing)",
    "kind": "setting",
    "status": "not yet decided",
    "built": true,
    "hint": "Inputs shorted: noise, stray lines, lost blocks and the true rate.",
    "basis": "",
-   "was": [],
+   "was": [
+    "Nothing playing"
+   ],
+   "labelOnlyWas": [
+    "Nothing playing"
+   ],
    "where": [
     "app/ui/js/panels.js, the 384 kHz check's first part"
    ]
   },
   {
-   "name": "With a DAC",
+   "name": "Part 2 of 2 (with a DAC)",
    "kind": "setting",
    "status": "not yet decided",
    "built": true,
    "hint": "A DAC's tone read at 192 and 384 kHz: they must agree.",
    "basis": "",
-   "was": [],
+   "was": [
+    "With a DAC"
+   ],
+   "labelOnlyWas": [
+    "With a DAC"
+   ],
    "where": [
     "app/ui/js/panels.js, the 384 kHz check's second part"
    ]
@@ -23524,12 +23534,13 @@
    ]
   },
   {
-   "name": "Capture verified",
+   "name": "Check passed",
    "kind": "state",
    "hint": "The 384 kHz check is within its limits in both parts.",
-   "basis": "decided for the owner, 16 December 2026: a word apart from Characterised, for another thing",
+   "basis": "decided for the owner, 16 December 2026: one word, passed, for the check's good result",
    "was": [
-    "Capture checked"
+    "Capture checked",
+    "Capture verified"
    ],
    "status": "not yet decided",
    "built": true,
@@ -23538,11 +23549,30 @@
    ]
   },
   {
-   "name": "Needs a DAC attached and set up",
+   "name": "Part 1 not run",
    "kind": "state",
-   "hint": "Its part with a DAC is still to run.",
+   "hint": "Part 1 of 2 (nothing playing) is still to run.",
+   "basis": "decided for the owner, 16 December 2026: the check's two parts named everywhere",
+   "was": [
+    "Not checked with nothing playing"
+   ],
+   "status": "not yet decided",
+   "built": true,
+   "labelOnlyWas": [
+    "Not checked with nothing playing"
+   ],
+   "where": [
+    "app/ui/js/pages.js the characterisation card's 384 kHz line (0.38.0)"
+   ]
+  },
+  {
+   "name": "Part 2 not run",
+   "kind": "state",
+   "hint": "Part 2 of 2 (with a DAC) is still to run.",
    "basis": "the owner's brief, 16 December 2026",
-   "was": [],
+   "was": [
+    "Needs a DAC attached and set up"
+   ],
    "status": "not yet decided",
    "built": true,
    "where": [

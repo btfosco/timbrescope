@@ -456,7 +456,7 @@ def test_the_dac_panel_shows_dsd_rows_only_for_dsd_and_greys_384_khz_until_the_a
       var S = QA.S.server.settings, out = {};
       out.pcm = QA.panels('dac');
       S.dac.format = 'DSD'; out.dsd = QA.panels('dac');
-      S.dac.format = 'PCM'; QA.S.server.capture384Available = true; QA.S.server.capture384 = { available: true, case: 'passed', words: 'Checked on 16 Dec 2026' }; out.can384 = QA.panels('dac');
+      S.dac.format = 'PCM'; QA.S.server.capture384Available = true; QA.S.server.capture384 = { available: true, case: 'passed', words: 'Both parts passed on 16 Dec 2026' }; out.can384 = QA.panels('dac');
       S.dac.device = 'sim-slow-filter'; out.slow = QA.panels('dac');
       return out;"""
     ans = window_js(tmp, body, st, c.schema())

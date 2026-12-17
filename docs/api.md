@@ -2927,7 +2927,7 @@ a relock timed alone, or an entry without measured figures, is no baseline. The 
 ("Characterisation finished, 16 Dec 2026, 17:45."; "The characterisation stopped before it finished (cancelled)."),
 `endingRates` `[{rate, words}]`, a line per rate ("48 kHz: saved the DAC characterisation (unbalanced) and the
 unbalanced baseline.", "96 kHz: saved the DAC characterisation's shorted inputs' noise; not read: the loopback and the
-swap.", "read but not saved: … (why)"; "384 kHz: the capture check with nothing playing passed."; the way back's line
+swap.", "read but not saved: … (why)"; "384 kHz: part 1 of 2 of the 384 kHz check (nothing playing) passed; part 2 (with a DAC) is still to run, from the card's 384 kHz line." (since 0.38.0; it names the part, and says part 2 had passed where it had); the way back's line
 last, `rate` null, where it failed), `ending` the lead and the lines joined; `endedAt`, when it ended, and `endedWords`, the words the ending says it in, so the window can
 say it in its own date style), `readouts` `{rate: readout}` (each rate's record holding its loopback), `readout` (the first of them),
 `kept {wiring, stepsRun, rates, partRates, byRate {rate: {steps, baselines, notRead, notWritten}}, baseline,

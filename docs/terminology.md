@@ -682,6 +682,12 @@ stored before 0.38.0 are shown in today's words; nothing stored is rewritten, an
 |---|---|---|
 | Keep | Save | live mode's button beside Stop; the parts list's button |
 | Note kept with the run | Note saved with the run | a check of an older run's after-run notes |
+| Capture checked, Capture verified | Check passed | the card's 384 kHz line, both parts passed (one word, passed, for the check's good result) |
+| Needs a DAC attached and set up | Part 2 not run | the card's 384 kHz line, part 1 passed |
+| Nothing playing, With a DAC | Part 1 of 2 (nothing playing), Part 2 of 2 (with a DAC) | the 384 kHz check's two parts, wherever they are named |
+| Show the figures | View 384 kHz check results | the 384 kHz line's button, the 384 kHz check's panel |
+| View the readout | View characterisation results | the card's button under the 48, 96 and 192 kHz lines, the ending's |
+| Your parts | Saved loads and dividers | the bench's loads and dividers, for every project ("part" names the 384 kHz check's two parts alone) |
 
 ## Names added in 0.30.0, not yet decided
 

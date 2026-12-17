@@ -665,7 +665,7 @@
   QA.charJudgedWords = (w) => {
     if (!w || w.state === 'current' || w.state === 'skipped') return '';
     const at = (w.rate / 1000) + ' kHz';
-    if (w.state === 'notSupported') return `DAC measurements capture at ${at}, where the analyzer cannot be characterised (it does not play at that rate): results are shown, but not judged against the analyzer’s own limits.`;
+    if (w.state === 'notSupported') return `This project’s DAC measurements capture at ${at} (its DAC capture rate), where the analyzer cannot be characterised: it does not play at that rate. Their results are shown, but not judged against the analyzer’s own noise and distortion.`;
     if (w.state === 'notBuilt') return `DAC measurements with ${w.wiring} inputs are marked “not judged”: this version cannot characterise the analyzer for them.`;
     if (w.state === 'outOfDate') return `The analyzer’s characterisation at ${at}, the rate DAC measurements capture at, is out of date: their results are marked “not judged” until it is made again.`;
     return `The analyzer is not characterised at ${at}, the rate DAC measurements capture at: their results are marked “not judged”.`;
@@ -2271,7 +2271,7 @@
     const who = k.unitLabel ? 'QA403 ' + k.unitLabel : 'this analyzer';
     // with a line per rate (since 0.37.0) the lines say what was saved where: this says only for which unit, and how
     // (whatever this run saved, the 384 kHz check's part included: the ledger's own word, anySaved)
-    if (r && (r.endingRates || []).length) return (k.anySaved !== undefined ? k.anySaved : (parts.length || (k.baselines || []).length)) ? `Saved for ${who} as each part finished.` : `Nothing was saved for ${who}.`;
+    if (r && (r.endingRates || []).length) return (k.anySaved !== undefined ? k.anySaved : (parts.length || (k.baselines || []).length)) ? `Saved for ${who} as each step finished.` : `Nothing was saved for ${who}.`;
     if (parts.length) {
       // each part at the rates this run wrote it at: the noise and the waits at those read, the rest at the rate it ran at
       const pr = k.partRates, groups = [];
@@ -2339,23 +2339,23 @@
     const part = (k) => (c.parts || []).find((p) => p.key === k) || {};
     const q = part('quiet'), d = part('dac'), lines = [];
     let out;
-    if (c.available) out = { cls: 'current', state: `Capture verified ${QA.fmtDay(c.checkedAt, true)}` };
+    if (c.available) out = { cls: 'current', state: `Check passed ${QA.fmtDay(c.checkedAt, true)}` };
     else if (c.failed) {
       const p = part(c.failed.part);
       out = { cls: 'failed', state: `Failed ${QA.fmtDay(p.made, true)}` };
-      lines.push(chCap(c.failed.words) + '.');
+      lines.push((p.name ? p.name + ': ' : '') + c.failed.words + '.');
     } else if (q.state === 'otherFirmware' || d.state === 'otherFirmware') {
       out = { cls: 'outOfDate', state: 'Checked with other firmware' };
       lines.push('It counts as not checked: characterise again.');
     } else if (q.state === 'passed' && d.state === 'none') {
-      out = { cls: 'none', state: 'Needs a DAC attached and set up', dac: true };
-      lines.push(`Nothing playing: passed ${QA.fmtDay(q.made, true)}.`);
+      out = { cls: 'none', state: 'Part 2 not run', dac: true };
+      lines.push(`Part 1 of 2 (nothing playing) passed ${QA.fmtDay(q.made, true)}. Part 2 needs a DAC attached and set up.`);
     } else if (q.state === 'none' && d.state === 'passed') {
-      out = { cls: 'none', state: 'Not checked with nothing playing' };
-      lines.push('The characterisation checks it with the inputs shorted.');
+      out = { cls: 'none', state: 'Part 1 not run' };
+      lines.push(`Part 2 of 2 (with a DAC) passed ${QA.fmtDay(d.made, true)}. Part 1 runs with the characterisation, the inputs shorted.`);
     } else {
       out = { cls: 'none', state: 'Not checked' };
-      lines.push('The characterisation checks it with the inputs shorted.');
+      lines.push('The characterisation runs part 1 of 2 (nothing playing), the inputs shorted; part 2 runs here with a DAC.');
     }
     lines.push(c.notJudged || 'Capture only: the analyzer does not play at 384 kHz, so it cannot be characterised at this rate.');
     return Object.assign(out, { lines, topic: 'char_384', figures: (c.parts || []).some((p) => p.state !== 'none') });
@@ -2444,7 +2444,7 @@
       });
     });
     const q = ((C.check384 || {}).parts || []).find((p) => p.key === 'quiet');
-    if (body.check384 && q && q.state !== 'none') add(384000, `the capture check with nothing playing${day(q.made)}`);
+    if (body.check384 && q && q.state !== 'none') add(384000, `part 1 of 2 of the 384 kHz check (nothing playing)${day(q.made)}`);
     const rs = Object.keys(at).map(Number).sort((a, b) => a - b);
     if (!rs.length) return '';
     const plain = rs.filter((r) => r !== 384000), same = plain.length === 3 && plain.every((r) => chList(at[r]) === chList(at[plain[0]]));
@@ -2467,14 +2467,14 @@
     return `<div class="char-choose"><div class="char-pick-row"><span class="char-pick-label">Characterise:</span>`
       + `<div class="seg char-pick" role="radiogroup" aria-label="Characterise">${CH_WIRINGS.map((w) => `<button type="button" data-act="char-pick" data-v="${w}" class="${pick === w ? 'on' : ''}" role="radio" aria-checked="${pick === w}">${chW(w)} inputs</button>`).join('')}</div>`
       + `${QA.infoBtn('char_pick', 'About what is characterised')}</div><div class="hint">Which wiring the procedure measures and saves.</div>`
-      + (pick === 'balanced' && !blocked ? '<div class="hint">The baseline only: the DAC characterisation is not supported in this version for balanced inputs.</div>' : '')
+      + (pick === 'balanced' && !blocked ? '<div class="hint">With balanced inputs, Characterise… measures the figures for analogue measurements only: this version cannot measure those for DAC measurements.</div>' : '')
       + (dacSays ? `<div class="hint warn char-dac-source">${esc(dacSays)}</div>` : '')
       + QA.charReplaceLine(sh ? QA.charReplaces(C, sh) : '')
       // nothing is saved by hand (the owner, 16 December 2026): each part is saved by the procedure as it finishes
-      + `<div class="wbuttons char-go"><button type="button" class="run" data-act="char-open" data-wiring="${pick}"${why ? ' disabled title="' + esc(why) + '"' : ''}>Characterise…</button><span class="hint">Saves each completed part automatically.</span></div></div>`;
+      + `<div class="wbuttons char-go"><button type="button" class="run" data-act="char-open" data-wiring="${pick}"${why ? ' disabled title="' + esc(why) + '"' : ''}>Characterise…</button><span class="hint">Saves each step’s figures as soon as they are measured.</span></div></div>`;
   };
-  const chUnit = (C) => `<div class="char-unit">QA403 <b>${esc((C.unit || {}).label || 'this unit')}</b><span class="muted"> · the label its exports carry</span></div>`;
-  const CH_PURPOSES = '<div class="hint char-purposes">Analogue results are set against the baseline; DAC results against the characterisation.</div>';
+  const chUnit = (C) => `<div class="char-unit">QA403 <b>${esc((C.unit || {}).label || 'this unit')}</b><span class="muted"> · this unit’s name in exported files, in place of its serial number</span></div>`;
+  const CH_PURPOSES = '<div class="hint char-purposes">This analyzer’s own noise and distortion, measured for each input wiring and sample rate. Results are compared with them: analogue results with the figures for analogue measurements, DAC results with those for DAC measurements.</div>';
   const chOthers = (C) => ((C.others || []).length ? `<details class="char-others"${QA.foldAttrs('char-others')}><summary>${C.others.length} other analyzer${C.others.length === 1 ? '' : 's'} with figures saved</summary>${C.others.map((o) => `<div class="char-other"><b>${esc(o.label)}</b>${chItems(Object.assign({ cardRate: chRate(C) }, o), 'What is saved for ' + o.label, true)}</div>`).join('')}</details>` : '');
   QA.charCard = (where) => {
     const C = QA.S.char;
@@ -2573,18 +2573,24 @@
   const dbv = (v) => (v === null || v === undefined || !isFinite(v) ? '—' : Math.abs(v) < 0.05 ? '0' : sg(v, 1));   // zero: "0 dBV"
   const db2 = (v) => (v === null || v === undefined || !isFinite(v) ? '—' : Math.abs(v) < 0.005 ? '0.00' : sg(v, 2));
   const rng = (r) => (r > 0 ? '+' : '') + r + ' dBV';
-  QA.charReadoutHtml = (ro) => {
+  // (rate: the tab chosen, whose own two noise columns alone are shown; none: every rate the record holds)
+  QA.charReadoutHtml = (ro, rate) => {
     if (!ro) return '<p class="muted">Nothing is saved yet.</p>';
     const cl = 'color: var(--trace-l)', cr = 'color: var(--trace-r-text)';
-    const rates = ro.rates || [];
+    const rates = rate && (ro.rates || []).indexOf(rate) >= 0 ? [rate] : ro.rates || [];
     const ng = 'grid-template-columns: minmax(64px, 0.8fr) ' + rates.map(() => 'minmax(58px, 1fr) minmax(58px, 1fr)').join(' ');
     const noise = `<div class="card-head"><h2 class="hd"><b>Each input range’s own noise</b></h2><span class="muted num" style="font-size: 12px">dBV, 20 Hz to 20 kHz, inputs shorted</span></div>`
       + `<div class="table-scroll" data-name="Each input range’s own noise"><div class="table-head num" style="${ng}"><span>Range</span>${rates.map((r) => `<span style="${cl}">L, ${r / 1000} kHz</span><span style="${cr}">R, ${r / 1000} kHz</span>`).join('')}</div>`
       + (ro.noise || []).map((n) => `<div class="table-row num" style="${ng}"><span>${esc(rng(n.range))}</span>${rates.map((r) => { const x = n.byRate[String(r)] || {}; return `<span style="${cl}">${dbv(x.L)}</span><span style="${cr}">${dbv(x.R)}</span>`; }).join('')}</div>`).join('') + `</div>`;
     const rg = 'grid-template-columns: minmax(64px, 0.7fr) minmax(60px, 0.8fr) minmax(60px, 0.8fr) minmax(104px, 1fr) minmax(56px, 0.7fr) minmax(56px, 0.7fr) minmax(150px, 1.4fr)';
-    const ranges = `<div class="card-head" style="margin-top: 10px"><b>Distortion, clip points and range steps</b><span class="muted num" style="font-size: 12px">THD from H2 to H20 read nearest each range’s top; clip points in dBV</span></div>`
-      + `<div class="table-scroll" data-name="Distortion, clip points and range steps"><div class="table-head num" style="${rg}"><span>Range</span><span style="${cl}">THD L, dB</span><span style="${cr}">THD R, dB</span><span>Read at</span><span style="${cl}">Clip L</span><span style="${cr}">Clip R</span><span>Step up</span></div>`
-      + (ro.ranges || []).map((r) => `<div class="table-row num" style="${rg}"><span>${esc(rng(r.range))}</span><span style="${cl}">${dbv(r.thd.L)}</span><span style="${cr}">${dbv(r.thd.R)}</span><span>${r.thdUnderDb === null || r.thdUnderDb === undefined ? '—' : esc(m(r.thdUnderDb, 1) + ' dB under')}</span>${r.clipShared ? `<span style="grid-column: span 2" aria-colspan="2" title="Saved before each input's own clip point was read: one bound for both">${dbv(r.clip.L)} (both, one bound)</span>` : `<span style="${cl}">${dbv(r.clip.L)}</span><span style="${cr}">${dbv(r.clip.R)}</span>`}<span>${r.stepDb === null || r.stepDb === undefined ? '—' : esc(db2(r.stepDb) + ' dB to ' + rng(r.stepTo))}</span></div>`).join('') + `</div>`;
+    const ranges = `<div class="card-head" style="margin-top: 10px"><b>Distortion, clip points and range steps</b><span class="muted num" style="font-size: 12px">clip points in dBV</span></div>`
+      + `<div class="table-scroll" data-name="Distortion, clip points and range steps"><div class="table-head num" style="${rg}"><span>Range</span><span style="${cl}">THD L, dBc</span><span style="${cr}">THD R, dBc</span><span>Below the range’s top</span><span style="${cl}">Clip L</span><span style="${cr}">Clip R</span><span>Gain step to the next range</span></div>`
+      + (ro.ranges || []).map((r) => `<div class="table-row num" style="${rg}" data-r="${esc(String(r.range))}"><span>${esc(rng(r.range))}</span><span style="${cl}">${dbv(r.thd.L)}</span><span style="${cr}">${dbv(r.thd.R)}</span><span>${r.thdUnderDb === null || r.thdUnderDb === undefined ? '—' : esc(m(r.thdUnderDb, 1) + ' dB')}</span>${r.clipShared ? `<span style="grid-column: span 2" aria-colspan="2" title="Saved before each input's own clip point was read: one bound for both">${dbv(r.clip.L)} (both, one bound)</span>` : `<span style="${cl}">${dbv(r.clip.L)}</span><span style="${cr}">${dbv(r.clip.R)}</span>`}<span>${r.stepDb === null || r.stepDb === undefined ? '—' : esc(db2(r.stepDb) + ' dB (to ' + rng(r.stepTo) + ')')}</span></div>`).join('') + `</div>`;
+    // what each column holds, and the cause of every dash, said once under the table
+    const dash = (ro.ranges || []).some((r) => [r.thd.L, r.thd.R, r.thdUnderDb, r.clip.L, r.clip.R, r.stepDb].some((v) => v === null || v === undefined || !isFinite(v)));
+    const causes = (ro.notReadRows || []).map((x) => QA.lowerFirst(String(x.cause || ''))).filter(Boolean);
+    const rangesNote = `<div class="hint char-ro-note">THD: harmonics 2 to 20 of a 997 Hz tone, summed as powers, in dB relative to the tone (dBc); noise between them is not in it. It is read with the tone the given distance below the range’s top. Gain step: what the next range up reads less what this range reads, for the same tone (+: the next range reads higher).`
+      + (dash ? ` — : not measured${causes.length ? ' (' + esc(causes.join('; ')) + ')' : ''}; “Not read, and why” below says which.` : '') + '</div>';
     const cd = ro.channelDiff, pd = (cd && cd.phaseDeg) || {};
     const kv = [['Channel difference, level', cd ? db2(cd.levelDb) + ' dB (L less R)' : '— (the swap was not read)'],
       ['Channel difference, phase', cd ? Object.keys(pd).map((f) => QA.hzShort(+f) + ': ' + db2(pd[f]) + '°').join(' · ') || '—' : '—'],
@@ -2596,9 +2602,9 @@
     const notRead = nrr.length ? `<div class="card-head" style="margin-top: 10px"><b>Not read, and why</b></div><div class="table-scroll" data-name="Not read, and why"><div class="table-head" style="${ng2}"><span>Cause</span><span>What was not read</span><span>What would read it</span></div>${nrr.map((x) => `<div class="table-row" style="${ng2}"><span>${esc(x.cause)}</span><span>${esc(x.what)}</span><span>${esc(x.fix)}</span></div>`).join('')}</div>` : '';
     const PW = { shorted: 'Shorted inputs', loopback: 'Loopback', 'rate-wait': 'Sample-rate settling time', swap: 'Swap', polarity: 'Polarity' };
     const pg = 'grid-template-columns: minmax(120px, 1fr) minmax(110px, 1fr) minmax(70px, 0.6fr) minmax(80px, 0.7fr)';
-    const partsT = (ro.parts || []).length ? `<div class="card-head" style="margin-top: 10px"><b>Each part</b><span class="muted" style="font-size: 12px">saved when it was finished</span></div><div class="table-scroll" data-name="Each part"><div class="table-head num" style="${pg}"><span>Part</span><span>Made</span><span>Firmware</span><span>Played to</span></div>${ro.parts.map((x) => `<div class="table-row num" style="${pg}"><span>${esc(PW[x.step] || x.step)}</span><span>${esc(x.made ? QA.fmtDay(x.made, true) : '—')}</span><span>${esc(x.firmware === null || x.firmware === undefined ? '—' : String(x.firmware))}</span><span>${x.levelDbv === null || x.levelDbv === undefined ? '—' : esc(dbv(x.levelDbv) + ' dBV')}</span></div>`).join('')}</div>` : '';
-    return `<p class="muted num">${esc(ro.wiring || '')} inputs · made ${esc(QA.fmtDay(ro.made, true))} · capture rates ${esc(rates.map((r) => r / 1000).join(', ') || '—')} kHz</p>`
-      + noise + ranges + `<div class="kv">${kv.map(([k, v]) => `<div><span class="muted">${esc(k)}</span><span class="num">${esc(v)}</span></div>`).join('')}</div>` + notRead + partsT;
+    const partsT = (ro.parts || []).length ? `<div class="card-head" style="margin-top: 10px"><b>Each step</b><span class="muted" style="font-size: 12px">saved when it was finished</span></div><div class="table-scroll" data-name="Each step"><div class="table-head num" style="${pg}"><span>Step</span><span>Made</span><span>Firmware</span><span>Played to</span></div>${ro.parts.map((x) => `<div class="table-row num" style="${pg}"><span>${esc(PW[x.step] || x.step)}</span><span>${esc(x.made ? QA.fmtDay(x.made, true) : '—')}</span><span>${esc(x.firmware === null || x.firmware === undefined ? '—' : String(x.firmware))}</span><span>${x.levelDbv === null || x.levelDbv === undefined ? '—' : esc(dbv(x.levelDbv) + ' dBV')}</span></div>`).join('')}</div>` : '';
+    return `<p class="muted num">For DAC measurements, ${esc(ro.wiring || '')} inputs · made ${esc(QA.fmtDay(ro.made, true))}</p>`
+      + noise + ranges + rangesNote + `<div class="kv">${kv.map(([k, v]) => `<div><span class="muted">${esc(k)}</span><span class="num">${esc(v)}</span></div>`).join('')}</div>` + notRead + partsT;
   };
   // the run's ending in the window's one date style (the Dates setting), as the readout's made line and parts table
   // give theirs: the app says when it ended (endedAt) and the words it used for it (endedWords)
@@ -2617,9 +2623,9 @@
     const ros = (r ? r.readouts : C.readouts) || {}, rs = Object.keys(ros).map(Number).sort((a, b) => a - b);
     const pick = rs.indexOf(v.rate) >= 0 ? v.rate : rs[0];
     const ro = rs.length ? ros[String(pick)] : (r ? r.readout : C.readout);
-    const pickRow = rs.length > 1 ? `<div class="seg char-ro-rate" role="radiogroup" aria-label="Analyzer sample rate">${rs.map((x) => `<button type="button" data-act="char-view-rate" data-v="${x}" class="${x === pick ? 'on' : ''}" role="radio" aria-checked="${x === pick}">${chKhz(x)}</button>`).join('')}</div>` : '';
+    const pickRow = rs.length > 1 ? `<div class="muted char-ro-rate-label">Each sample rate’s own figures:</div><div class="seg char-ro-rate" role="radiogroup" aria-label="Analyzer sample rate">${rs.map((x) => `<button type="button" data-act="char-view-rate" data-v="${x}" class="${x === pick ? 'on' : ''}" role="radio" aria-checked="${x === pick}">${chKhz(x)}</button>`).join('')}</div>` : '';
     const head = r ? QA.charEndWords(r) : 'Saved for this analyzer' + (C.unit && C.unit.label ? ', ' + C.unit.label : '');
-    return `<div class="dialog char-dialog char-readout" role="dialog" aria-modal="true" aria-label="Characterisation results"><h2>Characterisation results${QA.infoBtn('characterise', 'About the analyzer’s own figures')}</h2>${r ? `<p class="char-saved-note"><b>${esc(QA.charSavedWords(r))}</b></p>` : ''}<p><b>${esc(head || '')}</b></p>${pickRow}${QA.charReadoutHtml(ro)}<div class="dialog-buttons"><button type="button" class="primary" data-act="char-view-close">Close</button></div></div>`;
+    return `<div class="dialog char-dialog char-readout" role="dialog" aria-modal="true" aria-label="Characterisation results"><h2>Characterisation results${QA.infoBtn('characterise', 'About the analyzer’s own figures')}</h2>${r ? `<p class="char-saved-note"><b>${esc(QA.charSavedWords(r))}</b></p>` : ''}<p><b>${esc(head || '')}</b></p>${pickRow}${QA.charReadoutHtml(ro, rs.length ? pick : null)}<div class="dialog-buttons"><button type="button" class="primary" data-act="char-view-close">Close</button></div></div>`;
   }
   QA.pages = { bar, nav, titlebar, nextRun, banners, steps, spurs, harmonics, stretch, marks, film, extra, foot, sheet, runLine, welcome, recipes, compare, moreLimits, hand };
 })();

@@ -198,7 +198,7 @@ def test_both_parts_passed_offer_it_nothing_plays_at_384_and_a_run_names_the_che
         assert j["state"] == "done" and j["results"][0]["passed"] is True, j["results"]
         assert c.qa.sample_rate == 48000 and c.get_settings()["analyzer"]["capture384"] == "Off"   # put back
         st = c.capture_384_state()
-        assert not st["available"] and st["case"] == "partMissing" and "With a DAC" in st["words"]
+        assert not st["available"] and st["case"] == "partMissing" and "Part 2 of 2 (with a DAC)" in st["words"]
         _refused(c)
         _dac_ready(c)
         j = _run(c, "dac")

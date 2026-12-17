@@ -1500,14 +1500,14 @@
     if (kind === 'loads') p.loads.push({ ohms: s.session.load, watts: s.session.loadWatts || 0 });
     else p.dividers.push({ db: s.path.extL, maxV: s.path.extMaxV || 0 });
     const r = await call(() => QA.api('PUT', '/api/v1/parts', p));
-    if (r) QA.toast('Saved to your parts: ' + r[kind][r[kind].length - 1].name);
+    if (r) QA.toast((kind === 'loads' ? 'Added to saved loads: ' : 'Added to saved dividers: ') + r[kind][r[kind].length - 1].name);
   });
   QA.on('part-remove', async (t) => {
     const p = partsNow(), kind = t.dataset.kind, i = +t.dataset.i;
     if (!(i >= 0)) return;
     const gone = p[kind].splice(i, 1)[0];
     const r = await call(() => QA.api('PUT', '/api/v1/parts', p));
-    if (r) QA.toast('Taken off your parts: ' + gone.name);
+    if (r) QA.toast((kind === 'loads' ? 'Taken off saved loads: ' : 'Taken off saved dividers: ') + gone.name);
   });
   // Limits on other readings (0.31.0): each row of the editor carries the rule it shows and the project it was drawn in
   // (pages.js: data-was, data-project, data-ops). An edit is "this row's rule, this member, this value"; edits wait in one
