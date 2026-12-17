@@ -563,3 +563,185 @@ def test_a_genuine_record_of_the_previous_version_reads_as_it_was_made(tmp_path)
             assert c._char_for_dac(96000, "unbalanced")[0] is None
     finally:
         c.shutdown()
+
+
+# -- the second round: settings held, an analyzer lost, interrupted sweeps, what storage holds, the first wait ---------
+
+def _whole_three(c):
+    j, _ = _through(c, _start(c, steps=["shorted", "loopback", "swap"]))
+    assert j["state"] == "done", j
+    unit = _serial(c)
+    return {r: CH.kept(c.store, r, "unbalanced", unit=unit) for r in CH.CHAR_RATES}
+
+
+def _noise_at(fig, rate):
+    return {k: v for k, v in (fig.get("noiseDbv") or {}).items() if k.endswith(f"|{rate}")}
+
+
+@pytest.mark.parametrize("how", ("cancel", "refuse"))
+def test_an_interrupted_noise_sweep_leaves_the_records_saved_before_whole(ctl, monkeypatch, how):
+    before = _whole_three(ctl)
+    orig = ctl._rate_in_job
+
+    def interrupt(ctx, rate, *a, **k):
+        if getattr(ctx, "char_bench", None) == "shorted" and int(rate) == 96000:
+            if how == "cancel":
+                ctl.job.cancel.set()
+                raise E.Cancelled("cancelled during the noise")
+            raise ValueError("the analyzer did not take 96 kHz")
+        return orig(ctx, rate, *a, **k)
+    monkeypatch.setattr(ctl, "_rate_in_job", interrupt)
+    j, _ = _through(ctl, _start(ctl, steps=["shorted"]))
+    unit = _serial(ctl)
+    after = {r: CH.kept(ctl.store, r, "unbalanced", unit=unit) for r in CH.CHAR_RATES}
+    # (cancelled at 96 kHz: neither 96 nor 192 kHz read; refused at 96 kHz: the sweep goes on to 192 kHz)
+    untouched = (96000, 192000) if how == "cancel" else (96000,)
+    for r in untouched:
+        assert _noise_at(after[r], r) == _noise_at(before[r], r), r          # its own noise as it was
+        assert after[r]["parts"]["shorted"]["made"] == before[r]["parts"]["shorted"]["made"], r
+    states = {x["rate"]: x["state"] for x in ctl.characterisation()["chars"]["unbalanced"]["dac"]}
+    assert states[96000] in ("current", "skipped") and states[192000] in ("current", "skipped"), states
+    lines = {x["rate"]: x["words"] for x in j["results"][0]["endingRates"]}
+    assert lines[48000].startswith("48 kHz: saved the DAC characterisation's shorted inputs' noise"), lines
+    assert "not read: the shorted inputs' noise" in lines[96000], lines
+    want = [48000] if how == "cancel" else [48000, 192000]
+    assert j["results"][0]["kept"]["partRates"] == {"shorted": want}
+
+
+def test_no_setting_changes_while_a_characterisation_waits_at_a_stop(ctl):
+    from app.controller import ApiError
+    job = _start(ctl, steps=["shorted"])
+    _wait(ctl, job["id"], ("waiting",))
+    with pytest.raises(ApiError) as e:
+        ctl.patch_settings({"thd": {"fft": 16384}})
+    assert e.value.code == "busy" and "The characterisation is running" in e.value.message
+    ctl.cancel_job(job["id"])
+    _wait(ctl, job["id"], ("cancelled", "done", "failed"))
+    ctl.patch_settings({"thd": {"fft": 16384}})                # free again once it has ended
+
+
+def test_an_analyzer_lost_inside_the_job_leaves_the_settings_at_the_start_rate(tmp_path, monkeypatch):
+    from test_check384_flow import _make
+    c = _make(tmp_path)
+    try:
+        orig = c._rate_in_job
+
+        def failing(ctx, rate, *a, **k):
+            if getattr(ctx, "char_bench", None) == "loopback" and int(rate) == 96000:
+                c.qa.transport.fail_opens = 5
+            return orig(ctx, rate, *a, **k)
+        monkeypatch.setattr(c, "_rate_in_job", failing)
+        j, _ = _through(c, _start(c, steps=["shorted", "loopback", "swap"]))
+        assert j["state"] == "failed", j
+        assert c.settings["analyzer"]["rate"] == 48000, c.settings["analyzer"]
+        assert j["results"][0]["ending"].endswith("The analyzer was lost: nothing more was read, and the settings are at "
+                                                  "48 kHz, as before the run.")
+    finally:
+        c.shutdown()
+
+
+def test_a_failed_hand_back_from_the_384_khz_part_is_a_lost_analyzer_with_no_later_prompt(tmp_path, monkeypatch):
+    from test_check384_flow import _make
+    c = _make(tmp_path)
+    try:
+        orig = c._rate_in_job
+
+        def failing(ctx, rate, *a, **k):
+            if int(rate) == 192000 and k.get("capture384") is not None and int(ctx.qa.sample_rate) == 384000:
+                c.qa.transport.fail_opens = 5                  # the part's own way back to 192 kHz
+            return orig(ctx, rate, *a, **k)
+        monkeypatch.setattr(c, "_rate_in_job", failing)
+        j, asked = _through(c, _start(c, steps=["shorted", "loopback"], check384=True))
+        assert j["state"] == "failed" and asked == ["shorted"], (j["state"], asked)
+        assert c.settings["analyzer"]["rate"] == 48000
+        assert "The analyzer was lost" in j["results"][0]["ending"]
+    finally:
+        c.shutdown()
+
+
+def test_a_cancel_with_only_the_384_khz_part_saved_says_something_was_saved(tmp_path, monkeypatch):
+    c = _ctl(tmp_path, 192000)
+    try:
+        def stop(job, *a, **k):
+            c.job.cancel.set()
+            raise E.Cancelled("cancelled before the noise")
+        monkeypatch.setattr(CH, "_noise", stop)
+        j, _ = _through(c, _start(c, steps=["shorted"], check384=True))
+        k = j["results"][0]["kept"]
+        assert j["state"] == "cancelled" and k["stepsRun"] == [] and k["anySaved"] is True, k
+        lines = {x["rate"]: x["words"] for x in j["results"][0]["endingRates"]}
+        assert lines[384000] == "384 kHz: the capture check with nothing playing passed.", lines
+    finally:
+        c.shutdown()
+
+
+def test_a_baseline_and_a_384_khz_part_that_cant_be_written_are_read_not_saved(ctl, monkeypatch):
+    from app import check384 as CK
+
+    def no_room(*a, **k):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(CK, "keep", no_room)
+    j, _ = _through(ctl, _start(ctl, steps=["shorted"], check384=True))
+    lines = {x["rate"]: x["words"] for x in j["results"][0]["endingRates"]}
+    assert lines[384000].startswith("384 kHz: the capture check with nothing playing read but not saved (the program's "
+                                    "settings folder couldn't be written"), lines
+    monkeypatch.setattr(ctl.store, "save_baselines", no_room)
+    j, _ = _through(ctl, _start(ctl, steps=[], baseline="unbalanced"))
+    assert j["state"] == "failed", j
+    lines = {x["rate"]: x["words"] for x in j["results"][0]["endingRates"]}
+    assert lines[48000].startswith("48 kHz: read but not saved: the unbalanced baseline (the program's settings folder "
+                                   "couldn't be written"), lines
+
+
+def test_the_polarity_cue_comes_only_once_the_wait_after_a_change_of_rate_is_over(ctl, monkeypatch):
+    from qa403.analyzer import QA403
+    ctl.qa.relock_s = 0.6
+    ctl.patch_settings({"analyzer": {"rate": 96000}})          # a change of rate on the page, just before
+    cues = []
+    orig = ctl._pause
+
+    def watched(job, qa, wiring, text, info, **k):
+        if str(info.get("step") or "").startswith("polarity:"):
+            cues.append(ctl.qa.clock_settling())
+        return orig(job, qa, wiring, text, info, **k)
+    monkeypatch.setattr(ctl, "_pause", watched)
+    job = _start(ctl, steps=["polarity"])
+    while True:
+        st = _wait(ctl, job["id"], ("waiting", "done", "failed", "cancelled"))
+        if st["state"] != "waiting":
+            break
+        kw = {"choice": "check"} if st["prompt"].get("needs") == "choice" else {}
+        ctl.continue_job(job["id"], by="test", prompt=st["prompt"]["n"], **kw)
+        _wait(ctl, job["id"], ("running", "done", "failed", "cancelled"))
+    assert cues and all(x <= 0.05 for x in cues), cues
+
+
+def test_the_plan_counts_no_wait_the_settling_times_skip():
+    waits = {48000: 60.0, 96000: 60.0, 192000: 60.0, 384000: 60.0}
+    seq = CH.plan_changes(["rate-wait"], 48000)
+    assert [r for r, _ in seq] == CH.rate_changes(["rate-wait"], 48000)
+    got = CH.run_plan(["rate-wait"], 48000, {"rate-wait": {"minutes": 5.0, "measured": False}}, waits)
+    assert abs(got["waitMinutes"] - sum(1 for _r, w in seq if w)) < 1e-9 and any(not w for _r, w in seq)
+
+
+def test_an_interrupted_settling_times_sweep_leaves_the_waits_saved_before(ctl, monkeypatch):
+    monkeypatch.setattr(CH, "RATE_WAIT_S", 1.2)          # 87 s on the bench
+    j, _ = _through(ctl, _start(ctl, steps=["shorted", "loopback", "swap", "rate-wait"]))
+    assert j["state"] == "done", j
+    unit = _serial(ctl)
+    before = CH.kept(ctl.store, 192000, "unbalanced", unit=unit)
+    assert "192000" in before["waitsS"]
+    orig = ctl._rate_in_job
+
+    def stopping(ctx, rate, *a, **k):
+        if getattr(ctx, "char_no_settle", False) and int(rate) == 192000:
+            ctl.job.cancel.set()
+            raise E.Cancelled("cancelled during the settling times")
+        return orig(ctx, rate, *a, **k)
+    monkeypatch.setattr(ctl, "_rate_in_job", stopping)
+    j, _ = _through(ctl, _start(ctl, steps=["rate-wait"]))
+    assert j["state"] == "cancelled", j
+    after = CH.kept(ctl.store, 192000, "unbalanced", unit=unit)
+    assert after["waitsS"].get("192000") == before["waitsS"]["192000"]
+    assert after["parts"]["rate-wait"]["made"] == before["parts"]["rate-wait"]["made"]
+    assert {x["rate"]: x["state"] for x in ctl.characterisation()["chars"]["unbalanced"]["dac"]}[192000] in ("current", "skipped")

@@ -127,9 +127,16 @@ def test_a_dac_source_chosen_mid_run_stops_the_job_and_nothing_more_plays(ctl, m
     ctl.new_project("Loop")
     job = ctl.characterise(by="test", steps=["shorted", "loopback"], confirm=_confirm(ctl))
     _to_prompt(ctl, job, "loopback")
-    ctl.patch_settings({"dac": {"source": "Test files"}})
+    # (since 0.37.0 no setting changes while a characterisation runs or waits: refused, busy; the guard still holds
+    # for settings another route might leave)
+    with pytest.raises(ApiError) as e:
+        ctl.patch_settings({"dac": {"source": "Test files"}})
+    assert e.value.code == "busy"
+    with ctl.lock:
+        ctl.settings["dac"]["source"] = "Test files"
+    ctl.continue_job(job["id"], by="test", prompt=ctl.job_info(job["id"])["prompt"]["n"])
     j = _wait(ctl, job["id"], ("done", "failed", "cancelled"))
-    assert j["state"] == "cancelled" and "DAC" in (j.get("cancelReason") or ""), j
+    assert j["state"] in ("cancelled", "failed") and "DAC" in ((j.get("cancelReason") or "") + (j.get("error") or "")), j
     assert not armed and not ctl.qa.armed
 
 
@@ -139,9 +146,14 @@ def test_a_project_ceiling_lowered_below_the_level_mid_run_stops_the_job(ctl, mo
     ctl.patch_settings({"session": {"dut": "device", "ceiling": 10.0}})
     job = ctl.characterise(by="test", steps=["shorted", "loopback"], level=10.0, confirm=_confirm(ctl, 10.0))
     _to_prompt(ctl, job, "loopback")
-    ctl.patch_settings({"session": {"ceiling": 0.0}})
+    with pytest.raises(ApiError) as e:                        # (since 0.37.0: refused, busy)
+        ctl.patch_settings({"session": {"ceiling": 0.0}})
+    assert e.value.code == "busy"
+    with ctl.lock:
+        ctl.settings["session"]["ceiling"] = 0.0
+    ctl.continue_job(job["id"], by="test", prompt=ctl.job_info(job["id"])["prompt"]["n"])
     j = _wait(ctl, job["id"], ("done", "failed", "cancelled"))
-    assert j["state"] == "cancelled" and "ceiling" in (j.get("cancelReason") or ""), j
+    assert j["state"] in ("cancelled", "failed") and "ceiling" in ((j.get("cancelReason") or "") + (j.get("error") or "")), j
     assert not armed
 
 

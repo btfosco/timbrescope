@@ -421,7 +421,8 @@ class _Job:
             self.done.append(step)
         self.made[step] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         waited = float(getattr(self.ctx, "char_waited", 0.0) or 0.0) - (self.__dict__.get("waited0") or {}).get(step, 0.0)
-        self.seconds[step] = round(max(0.0, time.monotonic() - self.started.get(step, time.monotonic()) - waited), 1)
+        self.seconds[step] = round(max(0.0, time.monotonic() - self.started.get(step, time.monotonic()) - waited)
+                                   + (self.__dict__.get("extra_s") or {}).get(step, 0.0), 1)
 
     def to_rate(self, rate: int) -> bool:
         """Set the analyzer's capture rate; False (with a note) when it can't be done inside the job."""
@@ -1059,6 +1060,9 @@ def _rate_waits(job: _Job, on_rate: Optional[Callable[[int], Any]] = None) -> No
             job.ctx.char_no_settle = True
         except AttributeError:
             pass
+        arm_hook = getattr(job.ctx, "char_arm", None)
+        if arm_hook is not None and getattr(job.qa, "armed", False):
+            job.qa.disarm()             # (the tone is played only by the record after the change: nothing across it)
         try:
             if job.qa.sample_rate == rate and not job.to_rate(other):
                 continue
@@ -1069,6 +1073,8 @@ def _rate_waits(job: _Job, on_rate: Optional[Callable[[int], Any]] = None) -> No
                 job.ctx.char_no_settle = False
             except AttributeError:
                 pass
+        if arm_hook is not None:
+            arm_hook()
         qa = job.qa
         fs = qa.sample_rate
         rng = _C.RANGES_DBV[0]
@@ -1123,6 +1129,8 @@ def _rate_waits(job: _Job, on_rate: Optional[Callable[[int], Any]] = None) -> No
             job.note(f"The change into {_W.num(fs / 1000, 'kHz')} has no time on this analyzer: the wait is counted "
                      "from the record's start.")
     _note_above(job, "rateWait", "The wait after a change of rate")
+    if getattr(job.ctx, "char_arm", None) is not None and getattr(job.qa, "armed", False):
+        job.qa.disarm()                 # (nothing armed across the change back)
     if job.qa.sample_rate != rate0:
         job.to_rate(rate0)
 
@@ -1137,6 +1145,9 @@ def _polarity(job: _Job) -> Optional[Dict[str, Optional[str]]]:
         return None
     seen: Dict[str, Optional[str]] = {}
     for c, x_of in (("L", lambda r: r.left), ("R", lambda r: r.right)):
+        settle = getattr(job.ctx, "char_settle", None)
+        if settle is not None:
+            settle()                    # its two-second cue only once any wait after a change of rate is over
         _pause(job.ctx, f"polarity:{c}",
                f"IN {c}: after Continue, within two seconds, hold the cell's + end on the centre of IN {c}+ and its − "
                f"end on the connector's shell for a second or two, then take it away.", channel=c,
@@ -1214,15 +1225,20 @@ def _count(keys: List[str], n_rates: int, n_loop: int = 1) -> int:
     return max(1, n)
 
 
-def _compose(main: "_Job", own: "_Job") -> "_Job":
+def _compose(main: "_Job", own: "_Job", rate: Optional[int] = None) -> "_Job":
     """One rate's job as _out reads it: the run's shared steps (SHARED_STEPS: the noise of every rate, the waits, the
     polarity) from `main`, the loopback and the swap read at that rate from `own`; each step's notes, points left out,
     failures, date and time its own, as one run made at that rate would hold them."""
     v = _Job.__new__(_Job)
     v.ctx, v.keys, v.parent = main.ctx, main.keys, main
     shared = lambda k: k in SHARED_STEPS                       # noqa: E731
-    v.readings = {k: list((main if k in ("noise", "mains", "waits") else own).readings.get(k) or [])
-                  for k in main.readings}
+    # a shared part's figures only of the rates whose own reading completed in this run (an interrupted sweep never puts
+    # a rate's unfinished map into any record), and the part in this rate's record only where its own reading completed
+    noise_done = [int(r) for r in main.read_rates]
+    waits_done = [int(k) for k in main.extra["rateWaits"]]
+    ok = {"noise": noise_done, "mains": noise_done, "waits": waits_done}
+    v.readings = {k: ([x for x in main.readings.get(k) or [] if int(x.get("rate", 0)) in ok[k]] if k in ok
+                      else list(own.readings.get(k) or [])) for k in main.readings}
     v.extra = {"rangeStepRepeatDb": copy.deepcopy(own.extra["rangeStepRepeatDb"]),
                "rateWaits": copy.deepcopy(main.extra["rateWaits"]),
                "clipByInputDbv": copy.deepcopy(own.extra["clipByInputDbv"])}
@@ -1236,7 +1252,9 @@ def _compose(main: "_Job", own: "_Job") -> "_Job":
     v.above = [copy.deepcopy(a) for a in main.above] + [copy.deepcopy(a) for a in own.above]
     v.gen_left = copy.deepcopy(own.gen_left)
     v.failures = [copy.deepcopy(f) for f in main.failures] + [copy.deepcopy(f) for f in own.failures]
-    v.done = [k for k in STEP_KEYS if k in (main.done if shared(k) else own.done)]
+    mine = {"shorted": noise_done, "rate-wait": waits_done}
+    v.done = [k for k in STEP_KEYS if k in (main.done if shared(k) else own.done)
+              and (rate is None or k not in mine or int(rate) in mine[k])]
     v.cur = None
     v.started = {k: t for k, t in {**main.started, **own.started}.items()}
     v.seconds = {k: x for k, x in main.seconds.items() if shared(k)}
@@ -1315,11 +1333,12 @@ def run(ctx, steps=None, rates=None) -> Dict[str, Any]:
     swapped: Dict[int, Dict[str, Dict[str, float]]] = {r: {} for r in loop_rates}
     pol: Dict[str, Any] = {"v": None}
     back: Dict[str, Any] = {"ok": True}
+    straight_s: Dict[int, float] = {}
 
     def outs(partial: bool, only: Optional[Sequence[int]] = None) -> Dict[int, Dict[str, Any]]:
         got = {}
         for r in (only if only is not None else loop_rates):
-            v = _compose(job, per[r])
+            v = _compose(job, per[r], r)
             got[r] = _out(v, keys, r, wiring, straight[r] if (not partial or "swap" in per[r].done) else {},
                           swapped[r], pol["v"], partial=partial)
         return got
@@ -1340,12 +1359,15 @@ def run(ctx, steps=None, rates=None) -> Dict[str, Any]:
         hook = getattr(ctx, "part_done", None)
         if hook is None:
             return
+        carried = [int(x) for x in (carries if carries is not None else (only or loop_rates))]
         try:
-            ctx.char_saving = (step, [int(x) for x in (carries if carries is not None else (only or loop_rates))])
+            ctx.char_saving = (step, carried)
         except AttributeError:
             pass
         for r, fig in outs(True, only).items():
-            hook(fig)
+            # only the records this write carries a reading of, and never one with nothing of this run in it
+            if r in carried and fig.get("stepsRun"):
+                hook(fig)
 
     def done(step: str, own: Optional[_Job] = None, r: Optional[int] = None,
              carries: Optional[Sequence[int]] = None) -> None:
@@ -1366,6 +1388,13 @@ def run(ctx, steps=None, rates=None) -> Dict[str, Any]:
         job.cur = "rate-wait"
 
     arm_hook = getattr(ctx, "char_arm", None)
+    settle_hook = getattr(ctx, "char_settle", None)
+
+    def settle() -> None:
+        # what is left of the wait after a change of rate (a change on the page just before, or the settling times'
+        # own unwaited changes), waited out by the job itself before its next cue or reading
+        if settle_hook is not None:
+            settle_hook()
 
     def disarm() -> None:
         # the outputs armed only while a part that plays is read (never across a change of rate or a baseline's turn)
@@ -1387,6 +1416,7 @@ def run(ctx, steps=None, rates=None) -> Dict[str, Any]:
 
     try:
         try:
+            settle()
             if "shorted" in keys:
                 job.begin("shorted")
                 _ask(ctx, "shorted", (getattr(ctx, "char_reads", None) or {}).get("shorted"))
@@ -1396,6 +1426,9 @@ def run(ctx, steps=None, rates=None) -> Dict[str, Any]:
                 if c384 and int(job.qa.sample_rate) == 192000:
                     _between(ctx, "shorted", True)
                     c384 = False
+                    # (its time is its own: the shorted inputs' counted from here, the 384 kHz part not in it twice)
+                    job.started["shorted"] = time.monotonic()
+                    job.__dict__.setdefault("waited0", {})["shorted"] = float(getattr(ctx, "char_waited", 0.0) or 0.0)
                 _noise(job, back=job.set_rate is None, on_rate=noise_read, end_at=192000 if c384 else None)
                 done("shorted", carries=list(job.read_rates))
                 if c384 or not getattr(ctx, "char_c384", False):
@@ -1435,7 +1468,9 @@ def run(ctx, steps=None, rates=None) -> Dict[str, Any]:
                         done("loopback", own, r)
                     if "swap" in keys:
                         own.begin("swap")
+                        t_sw = time.monotonic()
                         straight[r] = _swap_reading(own)
+                        straight_s[r] = time.monotonic() - t_sw
                         own.cur = None
                     disarm()
                     _between(ctx, "loopback", wired, rate=r)   # the baseline at this rate, on the same loopback
@@ -1444,6 +1479,7 @@ def run(ctx, steps=None, rates=None) -> Dict[str, Any]:
                     if plays:
                         _ask(ctx, "rate-wait")
                     _rate_waits(job, on_rate=wait_read)
+                    settle()
                     if job.readings["waits"]:
                         done("rate-wait", carries=[int(k) for k in job.extra["rateWaits"]])
                     job.cur = None
@@ -1456,7 +1492,10 @@ def run(ctx, steps=None, rates=None) -> Dict[str, Any]:
                     own = per[r]
                     if r in unread:
                         continue
-                    own.begin("swap")
+                    # (its time from here: the straight reading's time is added, never the loopback stop between)
+                    own.started["swap"] = time.monotonic()
+                    own.__dict__.setdefault("waited0", {})["swap"] = float(getattr(ctx, "char_waited", 0.0) or 0.0)
+                    own.cur = "swap"
                     if first:
                         _ask(ctx, "swap")
                         first = False
@@ -1466,6 +1505,7 @@ def run(ctx, steps=None, rates=None) -> Dict[str, Any]:
                     arm()
                     swapped[r] = _swap_reading(own)
                     if straight[r] and swapped[r]:
+                        own.__dict__.setdefault("extra_s", {})["swap"] = straight_s.get(r, 0.0)
                         done("swap", own, r)
                     own.cur = None
                 disarm()
@@ -2064,6 +2104,12 @@ PER_RATE_PARTS = ("loopback", "swap", "baseline")
 
 
 def rate_changes(ticked: Sequence[str], start: int) -> List[int]:
+    """Every change of rate a run with these ticks makes from `start`, in order (each its destination): see
+    plan_changes."""
+    return [r for r, _w in plan_changes(ticked, start)]
+
+
+def plan_changes(ticked: Sequence[str], start: int) -> List[Tuple[int, bool]]:
     """Every change of rate a run with these ticks makes from the rate the analyzer is at, in order (each a
     destination), as run() and the controller make them: the shorted inputs' noise (ending at 192 kHz before the
     384 kHz check's part, or that part first at 192 kHz), the 384 kHz part (to 384 kHz and back), the loopback stop
@@ -2076,13 +2122,14 @@ def rate_changes(ticked: Sequence[str], start: int) -> List[int]:
     wait = "rate-wait" in t
     base = next((k.split(":", 1)[1] for k in t if k.startswith("baseline:")), None)
     c384 = "check384" in t and shorted
-    seq: List[int] = []
+    seq: List[Tuple[int, bool]] = []
     cur = int(start)
 
-    def go(r: int) -> None:
+    def go(r: int, waited: bool = True) -> None:
+        # (waited: the job waits out the settling after it; the settling times' own changes are read straight after)
         nonlocal cur
         if int(r) != cur:
-            seq.append(int(r))
+            seq.append((int(r), waited))
             cur = int(r)
     rate0 = cur if cur in CHAR_RATES else 192000
     go(rate0)
@@ -2105,8 +2152,8 @@ def rate_changes(ticked: Sequence[str], start: int) -> List[int]:
             back = cur
             for r in CHAR_RATES:
                 if cur == r:
-                    go(next(x for x in CHAR_RATES if x != r))
-                go(r)
+                    go(next(x for x in CHAR_RATES if x != r), False)
+                go(r, False)
             go(back)
     if swap:
         for r in order_from(CHAR_RATES, cur):
@@ -2126,8 +2173,9 @@ def run_plan(ticked: Sequence[str], start: int, part_min: Dict[str, Dict[str, An
     way back included), each with that destination's own wait (waits_s; a wait timed at zero is zero), and the parts'
     own times (part_min, run_minutes: measured without the waits, so none is counted twice). {changes, waitMinutes,
     minutes, measured, everyRate}."""
-    seq = rate_changes(ticked, start)
-    wait = sum(float(waits_s.get(int(r), waits_s.get(0, 0.0)) or 0.0) for r in seq) / 60.0
+    seq = plan_changes(ticked, start)
+    # (no wait counted that the run skips: the settling times read straight after their own changes)
+    wait = sum(float(waits_s.get(int(r), waits_s.get(0, 0.0)) or 0.0) for r, waited in seq if waited) / 60.0
     keys = [k.split(":", 1)[0] for k in ticked]
     parts = [part_min[k] for k in keys if k in part_min]
     every = any(k in ("unbalanced", "shorted", "baseline", "rate-wait") for k in keys)

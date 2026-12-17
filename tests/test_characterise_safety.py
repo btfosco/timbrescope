@@ -116,7 +116,12 @@ def test_a_project_ceiling_raised_after_start_never_raises_what_it_plays(ctl, mo
     armed = _spy_arm(monkeypatch)
     ctl.new_project("Loop")
     job = ctl.characterise(by="test", steps=["loopback"], level=0.0, confirm=_confirm(ctl, 0.0))
-    ctl.patch_settings({"session": {"ceiling": 17.5}})       # between the start and the job's first arming
+    # (since 0.37.0 no setting changes while a characterisation runs or waits: refused, busy)
+    with pytest.raises(ApiError) as e:
+        ctl.patch_settings({"session": {"ceiling": 17.5}})   # between the start and the job's first arming
+    assert e.value.code == "busy"
+    with ctl.lock:                                           # the settings as another route might leave them
+        ctl.settings["session"]["ceiling"] = 17.5
     j = _through(ctl, job)
     assert j["state"] == "done", j
     assert armed and max(armed) <= 0.0, armed
@@ -185,22 +190,28 @@ def test_the_baseline_plays_nothing_in_its_silent_step_and_stops_when_a_dac_is_c
         return record(self, *a, **k)
     monkeypatch.setattr(QA403, "record", spy)
     step = {"m": None}
+    refused = []
     for m in ("noise", "thd"):
         real = E.ACQUIRE[m]
 
         def acq(ctx, m=m, real=real):
             step["m"] = m
             if m == "thd":                                    # a settings change that makes playing unsafe: a DAC source
-                ctl.patch_settings({"dac": {"source": "Test files"}})
+                # (since 0.37.0 refused while the job runs; the settings as another route might leave them)
+                try:
+                    ctl.patch_settings({"dac": {"source": "Test files"}})
+                    refused.append(False)
+                except ApiError as e:
+                    refused.append(e.code == "busy")
             return real(ctx)
         monkeypatch.setitem(E.ACQUIRE, m, acq)
     armed = _spy_arm(monkeypatch)
     ctl.new_project("Loop")
     j = _through(ctl, ctl.characterise(by="test", steps=["loopback"], baseline="unbalanced", confirm=_confirm(ctl)))
     assert not [a for m, a in seen if m == "noise" and a], seen        # the noise step read with the outputs disarmed
-    assert j["state"] == "cancelled" and "DAC" in (j.get("cancelReason") or ""), j
-    n_after = len([s for s in seen if s[0] == "thd"])
-    assert n_after <= 1 and not ctl.qa.armed, (seen, armed)
+    # (since 0.37.0 the change is refused while the job runs, so nothing unsafe reaches it: it runs on to its end)
+    assert refused and all(refused), refused
+    assert j["state"] == "done" and ctl.settings["dac"]["source"] != "Test files" and not ctl.qa.armed, j
 
 
 # ---- silence first -------------------------------------------------------------------------------------------------

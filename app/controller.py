@@ -606,6 +606,14 @@ class _CharNotKept(Exception):
     """A finished part of the characterisation couldn't be kept: the job stops there (its words carry no path)."""
 
 
+class _AnalyzerGone(Exception):
+    """The analyzer could not be opened again inside a job (its old driver closed): a lost analyzer."""
+
+
+class _C384Unsaved(Exception):
+    """The characterisation's 384 kHz part was read but couldn't be saved (its ledger entry says why): the run goes on."""
+
+
 class _HookupLost(E.MeasureError):
     """The hookup lapsed mid-job (withdrawn, or the wiring or what's connected changed): nothing more may play, so the
     job ends here rather than going on to the next step."""
@@ -1369,8 +1377,14 @@ class Controller:
         """(the lock held) While the 384 kHz check runs or waits, no settings change (the owner's decision of 16 December
         2026): 409 busy, the words naming the check."""
         j = self._c384_job()
-        if j is not None:
+        if j is not None and j.kind == "check384":
             raise ApiError(409, "busy", f"The 384 kHz check is running (job {j.id}): wait for it or cancel it before you {what}.")
+        # nor while a characterisation runs or waits (the owner's decision, 16 December 2026): it has the analyzer at
+        # rates of its own, and the way back is to the settings it started with
+        j = self.job
+        if j is not None and j.kind == "characterise" and j.state in ("running", "waiting"):
+            raise ApiError(409, "busy", f"The characterisation is running (job {j.id}): wait for it or cancel it before you "
+                                        f"{what}.")
 
     def _vp(self, s: dict, patch: dict, **kw) -> dict:
         """ST.validate_patch with 384 kHz as offered for the analyzer connected now, and the words of its case."""
@@ -9868,8 +9882,9 @@ class Controller:
         all but the rate wait). `baseline`: "unbalanced" or "balanced" to keep the analyzer's baseline for analogue
         readings in the same job ("Check the analyzer"'s readings). Every part is read at each of the three rates that
         play, 48, 96 and 192 kHz, in one run (the owner, 16 December 2026), each hookup asked for once. `check384`
-        (default: true when the shorted inputs are read): the 384 kHz check with nothing playing read on the shorted
-        inputs, by the check's own code and rules. `confirm` {key, checks}, always needed: the
+        (true to read it; left out, false): the 384 kHz check with nothing playing read on the shorted inputs, by the
+        check's own code and rules, where the shorted inputs are read. No setting may change while it runs or waits
+        (409 busy). `confirm` {key, checks}, always needed: the
         characterisation's own hookup at `level` (0, 10 or 16.5 dBV, 0 left out) as GET
         /analyzer/characterisation's sheet.levels gives it, bound to the analyzer connected and the level. In order:
         a part that plays while the signal comes from a DAC is refused (409 dac_source_set), then a request without
@@ -9961,6 +9976,7 @@ class Controller:
             # where the run started: put back there at its end (at 384 kHz by the check's own way back)
             job.char_rate0 = int(self.qa.sample_rate)
             job.char_cap0 = self.settings["analyzer"].get("capture384", "Off")
+            job.char_dac_cap0 = (self.settings.get("dac") or {}).get("capture")
             self.job, self.jobs[job.id] = job, job
             self.char_job = job
             self._clear_for_new_run(job.id)
@@ -10505,11 +10521,17 @@ class Controller:
             def char_arm():
                 # the outputs armed for a part that plays, at a rate it reads at: on a confirmation that still stands
                 with self.lock:
-                    self._char_holds(job)
+                    try:
+                        self._char_holds(job)
+                    except _HookupLost as e:           # (as a change of rate's own arming: the job stops, cancelled)
+                        job.cancel_why = job.cancel_why or str(e)
+                        job.cancel.set()
+                        raise E.Cancelled(str(e)) from None
                     if job.cancel.is_set():
                         raise E.Cancelled(getattr(job, "cancel_why", None) or "cancelled")
                     ctx.qa.arm(self._char_level_of(job, ctx.settings), output="unbalanced", channels="LR")
             ctx.char_arm = char_arm
+            ctx.char_settle = lambda: self._char_settle(job, ctx)    # what is left of a wait after a change, seen
 
             def part_done(partial):
                 # each part kept as soon as it is read through, not when the job ends, under the unit
@@ -10519,6 +10541,10 @@ class Controller:
                 with self.lock:
                     r = int(partial["rate"])
                     step, carries = getattr(ctx, "char_saving", None) or (None, [r])
+                    # the records this write reaches: its own rate's, and for a shared part (noise, waits) the other
+                    # rates' it copies that part's figures into (CH.keep), each entered for the reading it carries
+                    reach = [r] + ([x for x in CH._rates_in(partial) if x != r and x in carries]
+                                   if step in CH.SHARED_STEPS else [])
                     try:
                         CH.keep(self.store, r, partial["wiring"], partial, unit=job.char_unit[1])
                         self._baselines = None
@@ -10526,15 +10552,22 @@ class Controller:
                         job.char_unsaved = True
                         written = [int(x) for x in (getattr(e, "written", []) or [])]
                         why = self._char_folder_words(e)
-                        if step and r in carries:
-                            self._char_led(job, step, r, "saved" if r in written else "notWritten",
-                                           None if r in written else why)
-                        job.char_write_failed = {"part": step, "rate": r, "why": why,
-                                                 "rates": sorted(x for (k, x), v in job.char_ledger.items()
-                                                                 if k == step and v["state"] == "saved")}
-                        raise _CharNotKept(self._char_keep_words(partial, e)) from None
-                    if step and r in carries:
-                        self._char_led(job, step, r, "saved")
+                        if step:
+                            for x in reach:
+                                if x in carries:
+                                    self._char_led(job, step, x, "saved" if x in written else "notWritten",
+                                                   None if x in written else why)
+                        saved_at = sorted(x for (k, x), v in job.char_ledger.items() if k == step and v["state"] == "saved")
+                        job.char_write_failed = {"part": step, "rate": r, "why": why, "rates": saved_at}
+                        # (its words from the ledger: no rate credited that got only another part's figures)
+                        name = CH.PART_NAMES.get(step, step or "a part")
+                        raise _CharNotKept(f"{name} was read but couldn't be saved at {r / 1000:g} kHz"
+                                           + (f" (it is saved at {CH._rates_words(saved_at)})" if saved_at else "")
+                                           + f": {why}. Nothing more was read.") from None
+                    if step:
+                        for x in reach:
+                            if x in carries:
+                                self._char_led(job, step, x, "saved")
             ctx.part_done = part_done
             ctx.char_c384 = bool(getattr(job, "char_c384", False))
             # what the run reads besides its own steps: the baseline on the loopback at each rate, and the 384 kHz
@@ -10620,6 +10653,7 @@ class Controller:
                     self.error = f"The characterisation failed: {job.error}"
                     # unplugged, or gone on a change of rate (its reopen failed, the old driver closed): a lost analyzer
                     if isinstance(e, Unplugged) or (self.qa is not None and not self.qa.connected):
+                        job.char_lost = True
                         self._lost(self.qa)
                     self._log("error", self.error, job=job.id, trace=traceback.format_exc(limit=6))
         finally:
@@ -10645,7 +10679,10 @@ class Controller:
                         except Exception as e:         # noqa: BLE001  said; the job still ends
                             self._log("error", f"The capture rate couldn't be put back after the characterisation: "
                                                f"{e or type(e).__name__}", job=job.id)
-                    self._char_way_back(job)
+                    if self._char_way_back(job) and end == "done":
+                        # the analyzer gone on the way back: never "done" with it closed
+                        end = "failed"
+                        job.error = job.error or "the analyzer was lost on the way back"
                     job.finished = _now()
                     job.prompt = None
                     if job.asked and self.hookup is not None:
@@ -10720,16 +10757,44 @@ class Controller:
         if job.cancel.is_set():
             raise E.Cancelled(getattr(job, "cancel_why", None) or "cancelled")
 
-    def _char_way_back(self, job: Job) -> None:
+    def _char_way_back(self, job: Job) -> bool:
         """(the lock held) The way back, a checked outcome on every ending: the rate the analyzer is at and the settings
-        agree; where it is not the rate the run started at, nothing is forced and the ending says so in one line. The
-        project's file is written only for a change of standing (384 kHz capture withdrawn by a check this run failed)."""
+        agree; where it is not the rate the run started at, nothing is forced and the ending says so in one line. An
+        analyzer gone (a reopen that failed, unplugged) is a lost analyzer: the settings at the run's start rate, the
+        384 kHz switch as it stood unless this run's check withdrew it (the owner's decision, 16 December 2026), and
+        True back. The project's file is written only for a change of standing (384 kHz withdrawn by a check this run
+        failed, the analyzer's switch or a DAC's capture)."""
+        from . import check384 as CK
         qa = self.qa
         rate0, cap0 = getattr(job, "char_rate0", None), getattr(job, "char_cap0", "Off")
         if rate0 is None:
-            return
+            return False
         a = self.settings["analyzer"]
-        if qa is not None and qa.connected:
+        led = (getattr(job, "char_ledger", None) or {}).get(("check384", CK.RATE)) or {}
+        withdrawn = led.get("state") == "saved" and not led.get("passed")
+        res = next((r for r in job.results if r.get("measurement") == "characterise"), None)
+
+        def said(line: str) -> None:
+            job.char_back_line = line
+            self._log("analyzer", line, job=job.id)
+            if res is not None:
+                res["ending"] = (res.get("ending") or "") + " " + line
+                res["endingRates"] = list(res.get("endingRates") or []) + [{"rate": None, "words": line}]
+        lost = not (qa is not None and qa.connected)
+        if lost:
+            back = 192000 if (int(rate0) == P.CAPTURE_RATE and withdrawn) else int(rate0)
+            a["rate"], a["capture384"] = back, ("Off" if withdrawn else cap0)
+            if withdrawn:
+                self.settings = self._no_384(self.settings, allowed=False)
+            self.settings = self._stash_384(self.settings)     # (asked 384 kHz: kept aside until the unit is identified)
+            if not getattr(job, "char_lost", False):
+                job.char_lost = True
+                self._lost(qa)
+            said(f"The analyzer was lost: nothing more was read, and the settings are at {back / 1000:g} kHz, as before "
+                 "the run.")
+            if res is not None:
+                res["backTo"] = {"rate": int(rate0), "at": None, "lost": True}
+        else:
             now = int(qa.sample_rate)
             if int(a.get("rate") or 0) != now:
                 a["rate"] = now
@@ -10740,20 +10805,17 @@ class Controller:
                 if not why:
                     why = ("the 384 kHz sample rate is no longer offered for it"
                            if int(rate0) == P.CAPTURE_RATE and not self._capture_384() else "it could not be put back")
-                line = (f"The analyzer is at {now / 1000:g} kHz, not at {int(rate0) / 1000:g} kHz as before the run: "
-                        f"{why}.")
-                job.char_back_line = line
-                self._log("analyzer", line, job=job.id)
-                res = next((r for r in job.results if r.get("measurement") == "characterise"), None)
+                said(f"The analyzer is at {now / 1000:g} kHz, not at {int(rate0) / 1000:g} kHz as before the run: {why}.")
                 if res is not None:
-                    res["ending"] = (res.get("ending") or "") + " " + line
-                    res["endingRates"] = list(res.get("endingRates") or []) + [{"rate": None, "words": line}]
-                    res["backTo"] = {"rate": int(rate0), "at": now, "words": line}
-        if a.get("capture384", "Off") != cap0 or (int(rate0) == P.CAPTURE_RATE and not self._capture_384()):
+                    res["backTo"] = {"rate": int(rate0), "at": now}
+        dac_now = (self.settings.get("dac") or {}).get("capture")
+        if (a.get("capture384", "Off") != cap0 or str(dac_now) != str(getattr(job, "char_dac_cap0", dac_now))
+                or (int(rate0) == P.CAPTURE_RATE and withdrawn)):
             try:
-                self._save_settings()                  # 384 kHz capture withdrawn: saved, as the check saves it
+                self._save_settings()                  # 384 kHz withdrawn: saved, as the check saves it
             except OSError:
                 pass
+        return lost
 
     def _char_ended(self, job: Job, ctx, keys: List[str], out: Optional[dict], stopped: Optional[BaseException] = None) -> None:
         """The characterisation's end, however it came (the owner, 25 November: never an ending in silence): the last
@@ -10765,6 +10827,9 @@ class Controller:
         unit = job.char_unit[1]                        # the unit that owns the job: a key in the baselines only, never in the figures
         with self.lock:
             led = job.__dict__.setdefault("char_ledger", {})
+            bt = (out or {}).get("backTo") or {}
+            if bt.get("why"):                          # the run's own way back failed: why, for the ending's line
+                job.char_back_why = f"it could not be put back ({str(bt['why']).rstrip('.')})"
             by: Dict[int, dict] = {}
             if out is not None:
                 by = {int(r): f for r, f in (out.get("byRate") or {}).items()} or {int(out["rate"]): out}
@@ -10828,6 +10893,10 @@ class Controller:
                     continue                           # (left for another time: the record's notes say so)
                 why = (unread[r] if r in unread and k not in CH.SHARED_STEPS else
                        f"the run stopped ({stop_why})" if stop_why else None)
+                if why is None and k == "shorted":     # a rate the noise sweep could not be put at
+                    why = f"the analyzer could not be put at {r / 1000:g} kHz"
+                elif why is None and k == "rate-wait":
+                    why = "its wait could not be timed"
                 if stopped is None and why is None and k in CH.SHARED_STEPS:
                     continue
                 self._char_led(job, k, r, "notRead", why)
@@ -10889,6 +10958,9 @@ class Controller:
                     w384 = "the capture check with nothing playing passed"
                 elif c384["state"] == "saved":
                     w384 = "the capture check with nothing playing failed: " + self._c384_worst_words(c384.get("rows"))
+                elif c384["state"] == "notWritten":
+                    w384 = "the capture check with nothing playing read but not saved" + (
+                        f" ({c384['why']})" if c384.get("why") else "")
                 else:
                     w384 = "the capture check with nothing playing not read" + (
                         f" ({c384['why']})" if c384.get("why") and not (stop_why and c384["why"] == f"the run stopped ({stop_why})")
@@ -11001,11 +11073,24 @@ class Controller:
             # its own time, without the waits after its changes of rate (the sheet counts those on their own)
             rec["seconds"] = round(time.monotonic() - t0 - (float(getattr(ctx, "char_waited", 0.0) or 0.0) - w0), 1)
             with self.lock:
-                res["words"] = self._c384_keep(job, "quiet", rec, fw0)
+                try:
+                    res["words"] = self._c384_keep(job, "quiet", rec, fw0)
+                except E.Cancelled:
+                    raise
+                except Exception as e:                 # noqa: BLE001  read, and not saved: said as such
+                    why = (self._char_folder_words(e) if isinstance(e, OSError) else (str(e) or type(e).__name__))
+                    self._char_led(job, "check384", CK.RATE, "notWritten", why.rstrip("."))
+                    res["error"] = why
+                    self._log("error", f"The 384 kHz check with nothing playing was read but not saved: {why}", job=job.id)
+                    rec = None
+                if rec is None:
+                    raise _C384Unsaved()
                 res["passed"] = bool(rec.get("passed"))
                 res["rows"] = copy.deepcopy(rec.get("rows") or [])
                 self._char_led(job, "check384", CK.RATE, "saved", passed=res["passed"], rows=res["rows"])
                 self._log("job", res["words"], job=job.id)
+        except _C384Unsaved:
+            pass                                       # (in the ledger already: read, not saved; the run goes on)
         except E.Cancelled:
             self._char_led(job, "check384", CK.RATE, "notRead", "the run stopped (" + (
                 getattr(job, "cancel_why", None) or "cancelled").rstrip(".") + ")")
@@ -11036,6 +11121,9 @@ class Controller:
                                        f"{e or type(e).__name__}", job=job.id)
                 if self.qa is not None and self.qa.connected:
                     self._bench_bare(self.qa)
+        if not (self.qa is not None and self.qa.connected):
+            # its way back could not open the analyzer again: lost, and no later prompt asks for cables
+            raise _AnalyzerGone("the analyzer could not be opened again at 192 kHz after the 384 kHz check")
         self._char_settle(job, ctx)                    # the wait after its change back, seen, before the next reading
 
     def _char_baseline(self, job: Job, ctx, wiring: str, progress) -> None:
@@ -11095,10 +11183,17 @@ class Controller:
         qa.input_wiring = "unbalanced"                 # back to the characterisation's own cabling, bare
         with self.lock:
             self._bench_bare(qa)
-            kept = self._keep_baseline_of(results, passed, qa, wiring, job,
-                                          seconds=round(time.monotonic() - t_base, 1))
-            job.char_base_kept = kept
             r_now = int(qa.sample_rate)
+            try:
+                kept = self._keep_baseline_of(results, passed, qa, wiring, job,
+                                              seconds=round(time.monotonic() - t_base, 1))
+            except OSError as e:                       # read, not saved: in the ledger, then the job stops there
+                why = self._char_folder_words(e)
+                self._char_led(job, f"baseline:{wiring}", r_now, "notWritten", why)
+                job.char_unsaved = True
+                raise _CharNotKept(f"The {wiring} baseline was read but couldn't be saved at {r_now / 1000:g} kHz: "
+                                   f"{why}. Nothing more was read.") from None
+            job.char_base_kept = kept
             if kept:
                 self._char_led(job, f"baseline:{wiring}", r_now, "saved", base=dict(kept))
             else:
