@@ -239,7 +239,7 @@ def test_a_run_stopped_half_way_says_where_it_stopped_from_its_record():
     r = rec("an_trend_stopped")
     p = pres("an_trend_stopped", r)
     assert p["line"]["head"] == "Stopped before its end"
-    assert p["stopped"] == f"at {PP.clock(r['results']['duration'])} of {PP.clock(r['results']['asked'])}; the readings so far are kept"
+    assert p["stopped"] == f"at {PP.clock(r['results']['duration'])} of {PP.clock(r['results']['asked'])}; the readings so far are saved"
     row = next(x for x in p["checkTable"]["run"] if x["name"] == "Ran to its end")
     assert row["do"] == "Run it again for the whole of it." and p["notices"] == []       # (the line says it: no notice)
     assert "stopped" not in str(row.get("whyWords") or "").lower()                      # (said once, by the line)

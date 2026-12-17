@@ -48,7 +48,7 @@ def test_a_recipe_s_ask_on_several_lines_is_its_steps_its_first_line_with_a_colo
     assert parts["head"] == "Swap the cables at the analyzer's inputs" and parts["steps"] == ["Unplug both leads.", "Plug the left into IN R+."]
     assert parts["reads"] == "Stepped frequency sweep" and parts["next"] == {"meas": "tvf", "share": 1.0}
     one = ctl._ask_parts("Turn the volume down.", "Mains volts", "thd", None)
-    assert one["steps"] == ["Turn the volume down.", "Type mains volts to keep with the run."] and one["head"]
+    assert one["steps"] == ["Turn the volume down.", "Type mains volts to save with the run."] and one["head"]
     assert Controller._flat("A:\nB.\nC.") == "A: B. C."
     # the cable swap drawn: the leads to the analyzer's inputs crossed, drawn heavier
     ctl.patch_settings({"path": {"mode": "Unbalanced"}, "dac": {"source": "Audio device", "device": "sim-sharp-filter"}})

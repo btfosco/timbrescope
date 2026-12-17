@@ -513,7 +513,7 @@ def test_a_report_of_one_recipe_run_or_of_a_series(ctl, tmp_path):
     whole = RP.make_report(ctl, "pdf", series=x["series"])
     assert whole["runs"] == [s["runId"] for q in (r1, r2) for s in x["rr"][q]["steps"]] and whole["recipeRuns"] == [r1, r2, r3]
     assert RP.make_report(ctl, "csv", recipe_run=q1)["runs"] == x["single"]["runIds"]
-    for kw, status, code, words in ((dict(recipe_run=r3), 409, "nothing_to_report", f"{r3} kept no runs: it couldn't run: "),
+    for kw, status, code, words in ((dict(recipe_run=r3), 409, "nothing_to_report", f"{r3} saved no runs: it couldn't run: "),
                                     (dict(recipe_run="q0099"), 404, "no_such_recipe_run", "No sequence run q0099"),
                                     (dict(series="j0099"), 404, "no_such_series", "No series j0099"),
                                     (dict(series=x["series"], scope="all"), 400, "bad_request", "one way"),
@@ -582,9 +582,9 @@ def test_series_are_told_apart_and_their_rounds_worded_from_the_records_alone():
     ref = {"run": "q0001", "id": "amp", "name": "Amp", "step": 0, "stepName": "Gain at 1 W", "pass": 0, "level": "1 W"}
     gone = RP._stand_in(ref, rr[4:])                                       # older than the oldest kept: it went with the cut
     assert RP._recipe_title(gone) == "“Amp” · round 1 · at 1 W"
-    assert RP._outcome(gone) == "no longer kept in the project (the newest 200 sequence runs are kept)"
+    assert RP._outcome(gone) == "no longer saved in the project (the newest 200 sequence runs are saved)"
     for kept in (rr, []):                                                   # any other id the project hasn't: not said to be cut
-        assert RP._outcome(RP._stand_in(ref, kept)) == "not among the project's kept sequence runs"
+        assert RP._outcome(RP._stand_in(ref, kept)) == "not among the project's saved sequence runs"
 
 
 def test_a_round_that_went_on_past_a_step_that_couldn_t_run_counts_as_done_with_its_steps_that_ran_and_says_why():
@@ -621,7 +621,7 @@ def test_a_round_that_went_on_past_a_step_that_couldn_t_run_counts_as_done_with_
     assert RP._outcome(gone) == "cancelled (the hookup was withdrawn), 0 passed, 0 failed"
     with pytest.raises(ApiError) as e:
         RP._scoped(type("C", (), {"session": type("S", (), {"runs": []})()})(), [gone], "q0009", None)
-    assert e.value.message == "q0009 kept no runs: it was cancelled (the hookup was withdrawn), 0 passed, 0 failed."
+    assert e.value.message == "q0009 saved no runs: it was cancelled (the hookup was withdrawn), 0 passed, 0 failed."
     # a single recipe run's job is not taken for a series: refused, pointing to recipeRun
     with pytest.raises(ApiError) as e:
         RP._scoped(type("C", (), {"session": type("S", (), {"runs": []})()})(), [gone], None, "j0009")
@@ -664,7 +664,7 @@ def test_a_report_made_while_a_recipe_runs_names_its_recipe_run_in_progress(ctl,
     res, words, text = summary(scope="all")
     assert res["recipeRuns"] == [q] and "Sequence runs: 1, still in progress" in words
     assert f"“Live levels” · at 0.2 V · {q}: in progress, waiting at step 2 of 2: " in text and "so far" in text
-    assert "no longer kept" not in text and "not among" not in text
+    assert "no longer saved" not in text and "not among" not in text
     assert any(w.startswith(f"{q} · started ") and "in progress, waiting at step 2 of 2" in w for w in words)    # the band
     assert RP.make_report(ctl, "csv", recipe_run=q)["runs"] == [ctl.session.runs[0]["id"]]
     ctl.cancel_job(j["id"])
@@ -678,7 +678,7 @@ def test_a_report_made_while_a_recipe_runs_names_its_recipe_run_in_progress(ctl,
     assert res["recipeRuns"] == [q, first[0], now] and "Sequence runs: 3, one of them still in progress" in words
     assert f"“Live levels” at each entry of “Measurement level” in turn · {j['id']}: 2 of 3 rounds, 1 ran through, 1 in progress" in text
     assert f"Round 2 of 3 · at 0.2 V · {now}: in progress, waiting at step 2 of 2: " in text
-    assert "no longer kept" not in text and "not among" not in text
+    assert "no longer saved" not in text and "not among" not in text
     heads = [w for w in words if w.startswith("“Live levels” at each entry")]
     assert len(heads) == 3                                                  # one series: the summary's line, its table's title and its page's title
     assert [w for w in words if w.startswith("Round ") and " · " in w] == [f"Round 1 of 3 · at 0.1 V · {first[0]}", f"Round 2 of 3 · at 0.2 V · {now}"]

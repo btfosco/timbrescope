@@ -343,7 +343,7 @@ def test_a_label_that_cant_be_kept_never_stops_an_analogue_runs_export(ctl, tmp_
     monkeypatch.setattr(store_mod, "_dump", refuse)
     wav, info = ctl.run_audio(rid)                                   # was a 500 for any analogue run
     assert info["unitLabelKept"] is False and info["unitLabel"].startswith(XP.LABEL_PREFIX)
-    assert any("could not be kept" in w for w in info["unitLabelWords"])
+    assert any("could not be saved" in w for w in info["unitLabelWords"])
     unit = XP.parse_notes(XP.read_wav(wav)[2]["ICMT"])[XP.K_UNIT]
     assert unit == f"{info['unitLabel']} ({XP.LABEL_NOT_KEPT})" and SERIAL not in unit
     out = ctl.export_run_audio(rid, path=str(tmp_path / "out" / "a.wav"))
@@ -351,7 +351,7 @@ def test_a_label_that_cant_be_kept_never_stops_an_analogue_runs_export(ctl, tmp_
     assert XP.LABEL_NOT_KEPT in Path(out["notesPath"]).read_text(encoding="utf-8")
     assert out["unitLabel"] != info["unitLabel"]                     # made for each export alone, kept nowhere
     assert not (tmp_path / "config" / XP.UNITS_FILE).exists()
-    assert any("could not be kept" in e["text"] for e in ctl.log())
+    assert any("could not be saved" in e["text"] for e in ctl.log())
     # over HTTP the same: the GET answers the file, not a 500
     from app.server import AppServer
     import urllib.request

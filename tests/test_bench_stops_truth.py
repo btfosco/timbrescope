@@ -579,7 +579,7 @@ def test_a_note_asked_with_an_instruction_is_said_once(tmp_path):
                          "steps": [dict(_thd("Read"), ask="Mute the amplifier first:\nSet the bias.", note="Bias current")]})["id"]
     j, asked = through(c, c.run_recipe(rid, show=False))
     p = asked[0]
-    assert _said(p) and p["text"].count("Type bias current to keep with the run") == 1
+    assert _said(p) and p["text"].count("Type bias current to save with the run") == 1
     assert p["text"].startswith("Mute the amplifier first")                        # the recipe's heading, as the banner
     c.shutdown()
 

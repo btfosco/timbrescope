@@ -224,7 +224,7 @@ def test_an_overlay_ends_drawn_or_with_nothing_to_draw_and_why_and_is_never_draw
     got = browser.run(srv.url + "/", 1440, 900, READY, [{"eval": _async(OVERLAYS.replace("__N__", "2"))}], timeout=180)[0]
     st = got["first"]
     assert st[ids[0]]["state"] == "drawn" and got["n0"] > 0, got
-    assert st[ids[1]]["state"] == "none" and "nothing to draw in this view: its record keeps only its summary figures, no curves" in st[ids[1]]["text"], st
+    assert st[ids[1]]["state"] == "none" and "nothing to draw in this view: only its summary figures were saved, no curves" in st[ids[1]]["text"], st
     assert got["during"] == {"state": "fetching", "laid": 0}, got["during"]                  # never its old trace
     assert got["reading"] and got["reading"]["laid"] == 0 and "reading its recording" in got["reading"]["text"], got
     assert got["end"] and got["end"][ids[0]]["state"] == "drawn" and got["laidEnd"] > 0, got
@@ -267,7 +267,7 @@ def test_a_past_run_and_its_overlay_are_drawn_with_the_external_gain_their_figur
     ctl.set_overlays("thd", [])
     ctl.open_run(main)
     got = browser.run(srv.url + "/", 1440, 900, READY, [{"eval": ORDINATE}])[0]
-    assert abs(got["main"] - lvA) < 0.5 and "DUT gain (input-referred): none kept, levels at the analyzer’s inputs" in got["flags"], (got, lvA)
+    assert abs(got["main"] - lvA) < 0.5 and "DUT gain (input-referred): none saved, levels at the analyzer’s inputs" in got["flags"], (got, lvA)
     assert ("−" if lvA < 0 else "") + f"{abs(lvA):.3f}" in got["card"], got
 
 

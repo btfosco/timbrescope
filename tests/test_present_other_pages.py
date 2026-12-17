@@ -20,7 +20,10 @@ proof against 0.28.0 finds every key, id, number and standing the same, six stri
 "acquisition" where they said "reading", "DUT gain (input-referred)" for "External gain"), one section added (a
 converter sweep's record gives "The record", the DAC's answers, as a single-level run's does), one record row named as
 the list names its setting ("DUT input word length", was "The DAC's input word length") and the format not asked
-said as "Not asked" (was "— (not given)").)"""
+said as "Not asked" (was "— (not given)").) (And in 0.38.0, saved not kept, the owner of 16 December 2026: 198
+hashes moved; the strict proof against 0.37.0 finds no structure, number, flag level or order moved and every differing
+string a keep→save word: "kept" said "saved", "(shortened: the run's record keeps it whole)" said "(shortened: the whole
+is saved in the run's record)", the check "Note kept with the run" named "Note saved with the run".)"""
 from __future__ import annotations
 
 import json

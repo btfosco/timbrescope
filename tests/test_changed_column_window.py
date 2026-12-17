@@ -336,7 +336,7 @@ def test_a_value_this_run_did_not_record_or_use_is_said_so(app):
     words = text(col)
     assert "Not used by this run → next run 2 V" in words and "Not recorded with this run → now dBu" in words
     assert "This run 1 V" not in words and "Was dBV" not in words
-    assert 'data-tip="Put back 1 V, the value kept with this run"' in col and 'data-tip="Put back the default, dBV"' in col
+    assert 'data-tip="Put back 1 V, the value saved with this run"' in col and 'data-tip="Put back the default, dBV"' in col
 
 
 def test_a_value_this_run_was_made_with_but_did_not_record_is_said_inferred(app):

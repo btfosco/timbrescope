@@ -286,7 +286,7 @@ def test_a_dac_that_plays_nothing_on_the_audio_device_route_is_not_read_and_keep
         checked(c)
         confirm(c)
         j = _run(c, "dac")
-        assert j["state"] == "failed" and "No 997 Hz tone on IN L" in j["error"] and "Nothing was kept" in j["error"], j
+        assert j["state"] == "failed" and "No 997 Hz tone on IN L" in j["error"] and "Nothing was saved" in j["error"], j
         assert CK.kept(c.store, "demo:FAKE_0001") is None
     finally:
         c.shutdown()

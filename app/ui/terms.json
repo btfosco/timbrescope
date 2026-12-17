@@ -23602,7 +23602,7 @@
   "app/engine.py|Signal to noise": 1,
   "app/imd.py|Mains": 2,
   "app/server.py|The analyzer": 1,
-  "app/ui/js/pages.js|The analyzer": 3,
+  "app/ui/js/pages.js|The analyzer": 2,
   "dac/meas/aes17more.py|Capture rate": 1,
   "dac/meas/spectra.py|Capture rate": 1,
   "docs/api-reference.md|The analyzer": 1

@@ -259,7 +259,7 @@ def test_a_changed_analysis_setting_gives_what_the_app_gives_from_the_same_captu
     ({"path": {"chan": "Left"}}, "capture_setting", "can't be changed after the fact"),
     ({"thd": {"freq": 997.0}}, "capture_setting", "says what was captured"),
     ({"dac": {"rate": 96000}}, "capture_setting", "says what was captured"),
-    ({"session": {"device": "another"}}, "label_setting", "is a label kept with the run"),
+    ({"session": {"device": "another"}}, "label_setting", "is a label saved with the run"),
     ({"thd": {"nonesuch": 1}}, "no_such_setting", "there is no such setting"),
     ({"thd": {"win": "Nonesuch"}}, "invalid_setting", "choose one of"),
 ])
@@ -320,7 +320,7 @@ def test_the_original_is_untouched_and_a_kept_one_names_its_source_and_both_vers
     assert rec["settings"]["noise"]["win"] == other and rec["analyzer"] == orig["analyzer"]
     assert (folder / "runs" / f"{new}.npz").read_bytes() == files["npz"]            # its recording a byte-for-byte copy
     assert stored(rec["results"]) == stored(res["results"])
-    assert [r["id"] for r in sess.runs][-1] == new and "kept as " + new in sess.data["log"][-1]["text"]
+    assert [r["id"] for r in sess.runs][-1] == new and "saved as " + new in sess.data["log"][-1]["text"]
     # the kept one, analysed again with its own settings, is exact in its turn
     again = RA.analyse_again(sess, new)
     assert again["sameAsKept"] is True and again["changed"] == []
@@ -369,7 +369,7 @@ def test_the_command_line_analyses_again_refuses_a_capture_setting_and_keeps_onl
     res = json.loads(out)
     assert res["sameAsKept"] is True and stored(res["results"]) == stored(rec["results"]) and res["keptAs"] is None
     code, out, err = cli(folder, rid, home=tmp_path)                      # in words
-    assert code == 0 and "digit for digit" in out and rid in out and "Kept as" not in out
+    assert code == 0 and "digit for digit" in out and rid in out and "Saved as" not in out
     code, out, err = cli(folder, rid, "--set", "thd.level=-3", home=tmp_path)
     assert code == 2 and out == "" and "can't be changed after the fact" in err and "capture_setting" in err
     code, out, err = cli(folder, "r9999", home=tmp_path)

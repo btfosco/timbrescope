@@ -38,7 +38,10 @@ not narrow it.", and a sequence's step this computer's player could not play kee
 (Changed on purpose in 0.33.0, by the owner's decision of 15 December 2026 that this is not a tool for acoustics: a
 loudspeaker driver's parameters were taken out of the Impedance page, so the two kept Impedance runs that hold them,
 analog/imp.json.gz and analog/imp_mass.json.gz, write their CSV without the "Driver: ..." rows of the readings: two CSV
-hashes move, no flag and no number of any block that holds numbers.)"""
+hashes move, no flag and no number of any block that holds numbers.)
+(Changed on purpose in 0.38.0, saved not kept, the owner of 16 December 2026: 54 CSV hashes move by keep→save words
+alone ("The words this run saved", "Made before runs saved it", "This run was saved before reasons were recorded", the
+check "Note saved with the run"); no flag, no number and no stored entry moved.)"""
 from __future__ import annotations
 
 import json

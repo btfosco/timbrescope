@@ -1099,7 +1099,7 @@ def test_closing_the_window_while_a_measurement_runs_asks_first(app):
     assert ctl.wait_job(job["id"], 30)["state"] == "waiting"
     q = c.request("GET", "/api/v1/quit/ask")
     assert q["ask"] is True and q["question"] == ("A measurement is running. Quit anyway? The outputs go silent and the run "
-                                                  "is kept as cancelled.") and q["asked"] is None
+                                                  "is saved as cancelled.") and q["asked"] is None
     rev = c.state()["rev"]
     assert M._closing(ctl, why) is False                                 # the red button or Cmd-W: called off, the window asks
     st = c.state(after=rev, timeout=5)

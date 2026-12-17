@@ -50,7 +50,7 @@ def test_the_cable_swap_names_every_conductor_that_moves_and_keeps_the_recipe_s_
 
 def test_a_stop_that_only_asks_for_a_reading_draws_nothing(ctl):
     p = ctl._ask_parts("", "Mains volts", "thd", {"bench": "swap"})
-    assert "drawing" not in p and p["steps"] == ["Type mains volts to keep with the run."]
+    assert "drawing" not in p and p["steps"] == ["Type mains volts to save with the run."]
 
 
 def test_the_short_and_reconnect_stops_draw_their_targets(ctl):

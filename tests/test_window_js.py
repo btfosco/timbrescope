@@ -360,11 +360,11 @@ def test_a_waiting_series_says_its_round_in_the_left_list_and_its_card(app):
     # the ceiling line follow; the steps that don't follow the level are said to run once
     page = run(tmp, c, ctl, "return QA.pages.recipes();", ui={"recipeEvery": {rid: "level"}})
     assert "Run at all 2 levels in “Into 33 Ω”" in page and "into 33 ω" not in page               # a person reads level on the card (R4)
-    assert "2 rounds, each kept as a run of its own; steps that don’t follow the level run once" in page
-    assert "A stage at every level." in page and "further over, it is kept as couldn’t run and the rest still run, in each round." in page
+    assert "2 rounds, each saved as a run of its own; steps that don’t follow the level run once" in page
+    assert "A stage at every level." in page and "further over, it is saved as couldn’t run and the rest still run, in each round." in page
     assert "<option selected>every level in turn</option>" in page and ">Run all 2 levels</button>" in page
     page = run(tmp, c, ctl, "return QA.pages.recipes();", ui={"recipeEvery": {rid: ""}})
-    assert "A stage at 0.1 V." in page and "A step up to 0.1 dB over the ceiling plays at the ceiling; further over, it is kept as couldn’t run and the rest still run." in page
+    assert "A stage at 0.1 V." in page and "A step up to 0.1 dB over the ceiling plays at the ceiling; further over, it is saved as couldn’t run and the rest still run." in page
     c.request("POST", f"/api/v1/jobs/{job['id']}/cancel", {})
 
 
@@ -525,7 +525,7 @@ def test_a_repeat_pass_on_show_says_it_is_not_kept_yet_and_what_the_project_page
     st["current"]["fr"] = None
     st["job"] = {"id": "j9", "kind": "repeat", "state": "running", "measurements": ["fr"], "cycle": 2, "runIds": []}
     line = window_js(tmp, "QA.S.results.fr = " + json.dumps(res) + "; QA.S.server.view.page = 'fr'; return QA.pages.runLine('fr');", st, c.schema())
-    assert line.startswith("Repeat · pass 2, not kept yet · A device · ") and "log sweep at" in line
+    assert line.startswith("Repeat · pass 2, not saved yet · A device · ") and "log sweep at" in line
     assert "null" not in line and "loopback check" not in line and "Run " not in line
 
 
@@ -718,7 +718,7 @@ def test_live_s_view_held_after_a_stop_keeps_its_tiles_and_says_it_is_stopped_an
     figs = re.findall(r'class="tval[^"]*"[^>]*>([^<]+)<', ans["tiles"])
     assert figs and all(re.search(r"\d", f) or f.strip() == "—" for f in figs) and any(re.search(r"\d", f) for f in figs), figs
     line = ans["line"]
-    assert line.startswith("Live view as it was when stopped at " + fz["at"][11:19]) and "not kept: Keep saves it as a run" in line
+    assert line.startswith("Live view as it was when stopped at " + fz["at"][11:19]) and "not saved yet: Save adds it to the run history" in line
     assert "averaged" in line and "Run r" not in line
     assert 'data-act="keep"' in ans["bar"] and 'data-act="stop"' not in ans["bar"] and "Generator on" not in ans["bar"] and "Generator off" in ans["bar"]
     assert 'data-act="run"' in ans["bar"]                                                    # Run replaces it
@@ -732,7 +732,7 @@ def test_live_s_view_held_after_a_stop_keeps_its_tiles_and_says_it_is_stopped_an
     why = st["liveFrozen"]["why"]
     assert why.startswith("the wiring, channels or device changed")
     line = window_js(tmp, "QA.S.server.view.page = 'noise'; return QA.pages.runLine('noise');", st, c.schema())
-    assert " · " + why + " · not kept" in line
+    assert " · " + why + " · not saved yet" in line
 
 
 def test_tiles_are_named_for_what_they_read_and_a_share_keeps_its_percent(app):
@@ -801,7 +801,7 @@ def test_a_series_shows_every_round_by_a_pulldown_under_a_heading_that_sums_it_u
     assert f'data-id="{rounds[1]["steps"][0]["runId"]}"' in card and f'data-id="{rounds[0]["steps"][0]["runId"]}"' not in card
     assert f'data-act="recipe-report" data-run="{rounds[1]["id"]}" data-series="{job["id"]}"' in card
     assert ans["line"] == "Every level · 2 rounds: 1 passed, 1 failed"
-    assert "2 sequence runs kept here, the last at " in ans["title"] and "run 2 times" not in ans["title"]
+    assert "2 sequence runs saved here, the last at " in ans["title"] and "run 2 times" not in ans["title"]
     # the first round chosen: the table is that round's kept run
     card = run(tmp, c, ctl, "return QA.recipeRunCard(QA.S.server);", ui={"roundPick": rounds[0]["id"]})
     assert f'<option value="{rounds[0]["id"]}" selected>' in card
@@ -840,8 +840,8 @@ def test_from_twelve_recipe_runs_the_whole_list_is_asked_for_and_counted(app):
       QA.S.rrAll.list = """ + json.dumps([one(i) for i in range(1, 16)]) + """;              // the whole list, as GET /recipe-runs answers
       return { asked: asked, before: before, after: QA.pages.titlebar() };""", st, c.schema())
     assert ans["asked"] == ["/api/v1/recipe-runs"]
-    assert "12 or more sequence runs kept here" in ans["before"]
-    assert "15 sequence runs kept here, the last on " in ans["after"] and " at 09:15" in ans["after"]
+    assert "12 or more sequence runs saved here" in ans["before"]
+    assert "15 sequence runs saved here, the last on " in ans["after"] and " at 09:15" in ans["after"]
 
 
 def test_report_this_run_opens_the_report_builder_on_the_round_or_its_series(app):
@@ -1238,13 +1238,13 @@ def test_the_question_before_quitting_is_put_with_quit_and_keep_running(app):
     c, ctl, tmp = app
     bench(c, ctl)
     st = ctl.state()
-    st["quitAsk"] = {"n": 1, "question": "A measurement is running. Quit anyway? The outputs go silent and the run is kept as cancelled."}
+    st["quitAsk"] = {"n": 1, "question": "A measurement is running. Quit anyway? The outputs go silent and the run is saved as cancelled."}
     ans = window_js(tmp, """var sent = []; QA.post = function (p, b) { sent.push([p, b]); return new Promise(function () {}); };
       var sheet = QA.pages.sheet();
       QA.actions['quit-answer']({ dataset: { v: 'quit' } });
       QA.actions['quit-answer']({ dataset: { v: 'keep' } });
       return { sheet: sheet, sent: sent, after: QA.S.server.quitAsk, none: (QA.S.ui.sheet = null, QA.pages.sheet()) };""", st, c.schema())
-    assert "<h2>A measurement is running. Quit anyway?</h2><p>The outputs go silent and the run is kept as cancelled.</p>" in ans["sheet"]
+    assert "<h2>A measurement is running. Quit anyway?</h2><p>The outputs go silent and the run is saved as cancelled.</p>" in ans["sheet"]
     assert 'data-act="quit-answer" data-v="quit">Quit</button>' in ans["sheet"]
     assert 'class="primary" data-act="quit-answer" data-v="keep">Keep running</button>' in ans["sheet"]       # Return keeps it running
     assert ans["sent"] == [["/api/v1/quit/answer", {"answer": "quit"}], ["/api/v1/quit/answer", {"answer": "keep"}]]
@@ -1502,7 +1502,7 @@ def test_the_tick_counts_the_levels_run_says_the_series_and_an_overlap_shows_bef
     # without a preview: every entry is a round
     off = _card(window_js(tmp, "return QA.pages.recipes();", st, c.schema()), "amp-solid")
     assert "Run at all 4 levels in “Measurement level”" in off and ">Run</button>" in off and "Run all" not in off
-    assert "4 rounds, each kept as a run of its own; steps that don’t follow the level run once." in off
+    assert "4 rounds, each saved as a run of its own; steps that don’t follow the level run once." in off
     assert "1 W, a third of rated power, rated power, 2.83 V" not in off               # not a list of its rule words
     on = _card(window_js(tmp, "return QA.pages.recipes();", st, c.schema(), every), "amp-solid")
     assert ">Run all 4 levels</button>" in on and "<option selected>every level in turn</option>" in on
@@ -1513,7 +1513,7 @@ def test_the_tick_counts_the_levels_run_says_the_series_and_an_overlap_shows_bef
         s2 = dict(st, **shape)
         on = _card(window_js(tmp, "return QA.pages.recipes();", s2, c.schema(), every), "amp-solid")
         assert "Run at all 3 levels in “Measurement level”" in on and ">Run all 3 levels</button>" in on
-        assert "3 rounds (2.83 V is 1 W here), each kept as a run of its own" in on
+        assert "3 rounds (2.83 V is 1 W here), each saved as a run of its own" in on
         off = _card(window_js(tmp, "return QA.pages.recipes();", s2, c.schema()), "amp-solid")
         opts = _options(off, "level")
         assert opts[3] == "2.83 V (same as 1 W into 8 Ω)" and opts[0] == "1 W" and ">Run</button>" in off
@@ -1529,12 +1529,12 @@ def test_the_tick_counts_the_levels_run_says_the_series_and_an_overlap_shows_bef
     one = dict(st, recipeSeries={"amp-solid": {"level": "level", "rounds": 1, "skipped": [{"entry": "2.83 V", "same": "1 W"}]}})
     on = _card(window_js(tmp, "return QA.pages.recipes();", one, c.schema(), every), "amp-solid")
     assert "Run at all levels in “Measurement level”: one level here" in on and ">Run</button>" in on and "Run all" not in on
-    assert "1 round (2.83 V is 1 W here): on this project they all come to the same level, so the sequence runs once, kept as a run of its own." in on
+    assert "1 round (2.83 V is 1 W here): on this project they all come to the same level, so the sequence runs once, saved as a run of its own." in on
     plays = window_js(tmp, "return QA.recipePlays(QA.recipeOf('amp-solid'));", one, c.schema(), every)
     assert "in turn" not in plays and "(the sequence’s level: 1 W)" in plays
     # the SBAF set's 33 Ω level: its hint counts rounds, never the bare rule words of its entries (S1)
     sbaf = _card(window_js(tmp, "return QA.pages.recipes();", st, c.schema()), "headphone-sbaf")
-    assert "Run at all 2 levels in “Level into 33 Ω”" in sbaf and "2 rounds, each kept as a run of its own" in sbaf
+    assert "Run at all 2 levels in “Level into 33 Ω”" in sbaf and "2 rounds, each saved as a run of its own" in sbaf
     assert "same power as 330 Ω, same V as 330 Ω" not in sbaf
 
 
@@ -1819,8 +1819,8 @@ SEQUENCE = [
     "settings changed for the next run: their rows, the count, Undo all puts back each of them",
     "waveform view",
     "a limit on another reading: added, failed by asking for gain, marginal, removed",
-    "live, Keep, Stop",
-    "Noise & hum live, then Stop: the readings and the graph stay, said stopped and not kept, and Keep keeps them",
+    "live, Save, Stop",
+    "Noise & hum live, then Stop: the readings and the graph stay, said stopped and not saved, and Save adds them to the run history",
     "a diagnostics bundle",
     "Noise & hum, once, averaged",
     "Frequency response, log sweep, all three views",
@@ -1834,7 +1834,7 @@ SEQUENCE = [
     "the level set at the output: volts, a level sweep in volts, watts refused without a load",
     "impedance: the jig on the Project page, unbalanced, a sweep",
     "crosstalk sweep: each channel alone",
-    "repeat: the square wave again and again, Stop keeps the last pass",
+    "repeat: the square wave again and again, Stop saves the last pass",
     "signal generator: a square wave for two seconds, then what came back",
     "overload recovery: a burst with a quieter tone after it, read on a loopback",
     "switching transients: the demo thumps while the app listens",
@@ -1862,7 +1862,7 @@ SEQUENCE = [
     "the overwrite prompt: change the name, or overwrite it",
     "a built-in sequence’s name refused: read-only, change the name",
     "export a sequence to a file and import it again: its name is taken, so the sequence editor asks",
-    "a level chosen on the Test sequences page: the steps’ names follow it, and the project keeps it",
+    "a level chosen on the Test sequences page: the steps’ names follow it, and the project saves it",
     "the self-test’s sequences deleted: the lists no longer have them",
     "the analyzer’s own figures from the welcome screen: the card, the sheet, a choice at the prompt, the ending and its readout",
     "a template: save it, apply it, delete it",
@@ -1875,7 +1875,7 @@ SEQUENCE = [
     "a raised ceiling: on the Project page, asked about in the hookup check, where the search for maximum output stops",
     "the tone kept between runs: the output light stops it, and so does its setting",
     "sequences: a built-in one run through, a copy changed and run with a question and a note, and deleted",
-    "the bench’s parts: a load with its rating kept, chosen, and a level beyond it refused",
+    "the bench’s parts: a load with its rating saved, chosen, and a level beyond it refused",
     "readings by hand: three typed and read, the balance, the table, and Finish ends it",
     "a limit curve made by hand: from the run on show, a point changed until it fails, saved, removed",
     "undo and redo of settings; a panel’s Defaults as one step",
@@ -1905,8 +1905,8 @@ SEQUENCE = [
     "J-test & jitter from the DAC, quick: its cards and checks readable, every view drawn, then the analyzer’s outputs the source again",
 ]
 # The steps that watch the clock: their shards run at real time
-CLOCKED = ["live, Keep, Stop",
-           "Noise & hum live, then Stop: the readings and the graph stay, said stopped and not kept, and Keep keeps them",
+CLOCKED = ["live, Save, Stop",
+           "Noise & hum live, then Stop: the readings and the graph stay, said stopped and not saved, and Save adds them to the run history",
            "a sweep draws itself as it runs: the curve grows point by point, then the finished result takes its place",
            "a measurement in progress: the graph of the run before is put away, this measurement’s own progress in its place; cancelled, it is back",
            "nothing to tick: Run runs the page; several measurements started from outside run as one job, and a report of them"]
@@ -2567,9 +2567,9 @@ def test_with_limits_turned_off_an_earlier_card_keeps_its_verdict_as_measured_an
     assert not re.search(r"\b(Pass|Fail)$", nav["thd"]), nav["thd"]
     limits = " ".join(HELP["topics"]["limits"]["paras"])
     film = " ".join(HELP["topics"]["film"]["paras"])
-    assert "an earlier run’s card, and a report as measured, keep the Pass or Fail it was given with Limits on" in limits
+    assert "an earlier run’s card, and a report as measured, show the Pass or Fail it was given with Limits on" in limits
     assert "its Pass or Fail when limits are on" not in film                   # read as: only while Limits are on now
-    assert "which it keeps after Limits are turned off" in film
+    assert "which is saved with it and stays after Limits are turned off" in film
 
 
 def test_the_navigator_gives_no_verdict_kept_with_a_run_after_a_change_to_what_its_page_analyses_with(app):

@@ -178,7 +178,7 @@ def test_check_the_analyzer_keeps_a_baseline_and_results_stand_against_it(tmp_pa
     assert c.qa.settle_s == pytest.approx(BL.settle_wait("Measured", {"release": base["release"]})) and c.qa.settle_s >= BL.SETTLE_MIN_S
     st = c.state()["baseline"]
     assert st["noise"]["L"] == base["floors"]["0"]["L"]["flat"] and st["thdn"]["L"] == base["thd"]["L"]["thdn"] and len(b["kept"]) == 1
-    assert any("Baseline kept" in e["text"] for e in c.log())
+    assert any("Baseline saved" in e["text"] for e in c.log())
     # the runs it was made from are the baseline, not above it
     assert c.results("noise")["own"] is None and c.results("thd")["own"] is None
     # the loopback again: can't be told from the analyzer's own
@@ -217,7 +217,7 @@ def test_a_device_stands_above_the_baseline_and_a_failed_check_keeps_one_flagged
     assert any(r["verdict"] and not r["verdict"]["pass"] for r in j["results"])
     kept = c.baseline()["baseline"]
     assert kept and kept["flags"] == ["thd"] and any(not mk["pass"] for mk in kept["marks"] if mk["what"].startswith("THD"))
-    assert any("Baseline kept, flagged" in e["text"] for e in c.log()) and c.state()["baseline"]["flags"] == ["thd"]
+    assert any("Baseline saved, flagged" in e["text"] for e in c.log()) and c.state()["baseline"]["flags"] == ["thd"]
     # a baseline from a sound loopback, in the same store; then the faulty one is a device standing well above it
     good = controller(tmp_path, name="A sound loopback")
     run(good, "analyzer", recipe=True)
@@ -268,7 +268,7 @@ def test_a_noise_mark_failed_flags_the_baseline_though_its_step_passed_a_looser_
     kept = c.baseline()["baseline"]
     assert any(not mk["pass"] for mk in kept["marks"] if mk["what"].startswith("noise"))
     assert kept["flags"] == ["noise"]
-    assert any("Baseline kept, flagged" in e["text"] for e in c.log())
+    assert any("Baseline saved, flagged" in e["text"] for e in c.log())
 
 
 def test_the_comparison_allows_for_a_divider_or_preamp_before_the_inputs():

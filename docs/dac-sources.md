@@ -68,7 +68,7 @@ this page was written.
 |---|---|
 | `[design 7.3]`, `[design Appendix B]`, `[design Decision 13]`, `[design T12]`, `[design 0, rule 2]` | The design specification of the DAC measurements, by section, appendix, decision, test or rule |
 | `[design errata E14]`, `[design errata, "Full scale"]` | The errata to that specification. Where the two differ, the code follows the errata |
-| `[design F4/F5 3]`, `[design F10 step 1, 5]` | The two short specifications for the window's costs and overlap, and for analysing a kept capture again |
+| `[design F4/F5 3]`, `[design F10 step 1, 5]` | The two short specifications for the window's costs and overlap, and for analysing a saved capture again |
 
 These are cited 2446 times in the code and 1118 times in the tests.
 

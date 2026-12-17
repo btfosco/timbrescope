@@ -2,7 +2,9 @@
 `aria-label`, `data-name` and (i) label the window's code held in 0.28.0 (tests/fixtures/present/main_name_positions.json,
 made from 0.28.0's source by tests/name_positions.py) stands as it was; one that is gone or reworded fails, named. A
 name the owner renames leaves the table in the commit that says who decided. What it does not reach is said in
-tests/name_positions.py."""
+tests/name_positions.py. (0.38.0: four names left the table, "saved" for what was "kept", the owner of 16 December
+2026: "Saved instead of kept. Period."; and "The analyzer’s characterisation", the results dialog titled as its button,
+"Characterisation results", decided for the owner the same day.)"""
 from __future__ import annotations
 
 import json

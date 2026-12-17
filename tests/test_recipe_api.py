@@ -471,7 +471,7 @@ def test_a_recipe_runs_at_every_level_in_turn_each_pass_kept_as_its_own_run(app,
     assert "2.83 V was left out" in start
     end = [e for e in c.log() if e["text"].startswith("Sequence done: My valve amplifier at every level in turn")][-1]
     assert end["job"] == j["id"] and all(f"{r['id']} at {r['levels']['level']}, done" in end["text"] for r in runs)
-    assert "2 of 2 rounds kept" in end["text"] and "4 steps passed, 0 failed" in end["text"]
+    assert "2 of 2 rounds saved" in end["text"] and "4 steps passed, 0 failed" in end["text"]
     # an entry the project can't give is refused before anything plays, naming it
     c.edit_project(rated=0.0, load=8.0)
     c.confirm_hookup(key=c.hookup()["key"], by=BY)
@@ -497,7 +497,7 @@ def test_a_recipe_runs_at_every_level_in_turn_each_pass_kept_as_its_own_run(app,
     one = c.recipe_runs()[-1]
     assert j["state"] == "done" and one["state"] == "stopped" and [s["state"] for s in one["steps"]] == ["done", "not run"]
     assert "Stopped after step 1" in one["note"] and one["passed"] == 0 and one["failed"] == 1
-    assert f"Sequence stopped: Strict, 1 of 2 steps run, 0 passed, 1 failed; kept as {one['id']}" in [e["text"] for e in c.log()[-4:]]
+    assert f"Sequence stopped: Strict, 1 of 2 steps run, 0 passed, 1 failed; saved as {one['id']}" in [e["text"] for e in c.log()[-4:]]
 
 
 def test_a_recipe_can_ask_to_run_at_every_level_itself(app):
@@ -595,7 +595,7 @@ def test_a_step_that_can_t_run_is_kept_as_such_and_the_rest_of_the_run_goes_on(a
     runs = c.recipe_runs()[-2:]
     assert j["state"] == "failed" and [r["state"] for r in runs] == ["failed", "failed"] and j["runIds"] == []
     assert j["recipe"]["note"].startswith("2 of 2 rounds couldn't run through") and j["error"] == j["recipe"]["note"]
-    assert any(e["text"].startswith("Sequence failed: Hot all at every level in turn, 2 of 2 rounds kept") for e in c.log()[-4:])
+    assert any(e["text"].startswith("Sequence failed: Hot all at every level in turn, 2 of 2 rounds saved") for e in c.log()[-4:])
     # a single run: none of its steps could run, so it failed, naming each step once
     c.edit_project(load=8.0)
     c.confirm_hookup(key=c.hookup()["key"], by=BY)

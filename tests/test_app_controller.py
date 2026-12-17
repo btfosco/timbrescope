@@ -2251,8 +2251,8 @@ def test_a_note_in_a_round_after_the_first_is_asked_once_the_step_has_set_its_le
             seen.append((j["series"]["index"], j["prompt"]["text"], j["progress"]["message"]))
             c.continue_job(job["id"], by="the note test", answer=f"23{k} V")
         assert j["state"] == "done", j.get("error")
-        assert [x[:2] for x in seen] == [(0, _reads("Type mains volts to keep with the run.")),
-                                         (1, _reads("Type mains volts to keep with the run."))]
+        assert [x[:2] for x in seen] == [(0, _reads("Type mains volts to save with the run.")),
+                                         (1, _reads("Type mains volts to save with the run."))]
         assert seen[1][2].startswith("Setting the level")              # the second round's: once the level was set
         runs = [c.run_record(r["runId"]) for r in j["results"] if r["step"] == 1]
         assert [r["answers"] for r in runs] == [{"Mains volts": "230 V"}, {"Mains volts": "231 V"}]
@@ -3602,8 +3602,8 @@ def test_a_step_changed_by_hand_at_its_note_asked_after_it_is_set_up_doesn_t_pla
             if seen[-1][0] == 1:
                 c.patch_settings({"thd": {"level": -3.0}})
             c.continue_job(job["id"], by="the note test", answer="230 V")
-        assert j["state"] == "done" and seen == [(0, _reads("Type mains volts to keep with the run.")),
-            (1, _reads("Type mains volts to keep with the run."))]
+        assert j["state"] == "done" and seen == [(0, _reads("Type mains volts to save with the run.")),
+            (1, _reads("Type mains volts to save with the run."))]
         assert played == [pytest.approx(-26.02, abs=0.01)]                    # round 2 never played
         assert c.jobs[job["id"]].couldnt[(1, 0)] == (
             "thd.level (Generator level) is -3 dBV here, where the check before the run worked out -20 dBV: it was changed on "

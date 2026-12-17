@@ -857,7 +857,7 @@ def test_what_the_generator_s_tiles_said_beside_its_readings_is_kept():
         p = PR.present("gen", got_of(r, settings={"gen": {"harm": harm}}, page={"harm": "H10" if harm == "H5" else "H5"}), "as measured", {"on": True})
         assert dict(fig(p, "thd")["detail"])["Harmonics"] == want, harm
     p = PR.present("gen", got_of(r, page={"harm": "H5"}), "as measured", {"on": True})
-    assert dict(fig(p, "thd")["detail"])["Harmonics"] == "from H2: this run's record keeps no count of them"
+    assert dict(fig(p, "thd")["detail"])["Harmonics"] == "from H2: no count of them was saved in this run's record"
     # a burst's recovery with the baseline it settled to (the tile's)
     r = rec("an_gen_burst")
     rv = r["results"]["recovery"]

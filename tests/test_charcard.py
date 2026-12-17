@@ -125,7 +125,7 @@ def test_the_standing_gives_its_reasons_apart_and_its_words_as_before():
     assert old["words"] == (f"Unbalanced: characterised {CH._day('2026-11-01T10:00:00Z')}, at 48, 96 and 192 kHz, "
                             "made with firmware 60, and this unit now runs 61.")
     bare = CH.standing(_full(harmonics={}), "unbalanced", firmware=60)
-    assert "no harmonics kept" in bare["words"] and "no harmonics saved" in bare["why"]
+    assert "no harmonics saved" in bare["words"] and "no harmonics saved" in bare["why"]
     assert CH.standing(None, "unbalanced")["why"] == [] and CH.standing(None, "balanced")["why"] == []
     assert CH.standing(None, "balanced")["words"] == ("Balanced: not supported in this version, which cannot characterise "
                                                        "balanced inputs for DAC measurements. DAC readings with balanced "

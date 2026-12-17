@@ -341,7 +341,7 @@ def test_a_sweep_stopped_by_hand_says_so_and_its_check_names_it():
     r["results"]["stopped"] = "cancelled during step 4 of 6"
     r["results"]["checks"] = list(r["results"].get("checks") or []) + [{"level": "warn", "text": "cancelled during step 4 of 6"}]
     p = present(r)
-    assert p["stopped"] == "cancelled during step 4 of 6; the steps so far are kept" and p["line"]["head"] == "Stopped before its end"
+    assert p["stopped"] == "cancelled during step 4 of 6; the steps so far are saved" and p["line"]["head"] == "Stopped before its end"
     assert any(x["name"] == "IMD sweep ran to its end" and x["labelWord"] == "not checked" for x in p["checkTable"]["run"])
 
 
@@ -433,7 +433,7 @@ def test_a_run_by_hand_says_what_was_stepped_and_each_reading_by_its_label():
 def test_a_run_by_hand_stopped_after_one_reading_says_one_reading():
     r = rec("ax_trend_hand")
     r["results"].update(stopped="cancelled", points=1)
-    assert PP.stopped_words("trend", r["results"]) == "after 1 reading by hand; the readings so far are kept"
+    assert PP.stopped_words("trend", r["results"]) == "after 1 reading by hand; the readings so far are saved"
     assert NM.ANALOGUE["trend.stopped"][1] == "Ran to its end" and "time set" not in NM.INFO["trendstop"].split(":")[0]
 
 
@@ -626,7 +626,7 @@ def test_a_run_opened_on_a_page_listened_to_live_is_what_is_on_show(opened):
 
 def test_the_window_draws_no_other_run_s_presentation_and_says_a_run_kept_no_results():
     js = (Path(__file__).resolve().parents[1] / "app" / "ui" / "js").joinpath("present.js").read_text(encoding="utf-8")
-    assert "if (r && cur && r.runId && r.runId !== cur) return null;" in js and "kept no results.</b>" in js
+    assert "if (r && cur && r.runId && r.runId !== cur) return null;" in js and "saved no results.</b>" in js
     main = (Path(__file__).resolve().parents[1] / "app" / "ui" / "js").joinpath("main.js").read_text(encoding="utf-8")
     assert "r.results || (r.noResults && r.runId) ? r : null" in main
 
