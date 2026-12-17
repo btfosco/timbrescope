@@ -306,7 +306,7 @@ def test_a_dac_page_before_its_dac_check_invites_no_run_and_its_ways_lead_where_
                ways: ways, page: QA.page(), focused: focused };"""
     got, ctl = _run(browser, tmp_path, js)
     assert isinstance(got, dict) and "focused" in got, got
-    assert got["empty"].startswith("No run yet: this DAC has not been checked at PCM") and "the DAC check comes first" in got["empty"], got
+    assert got["empty"].startswith("No run yet: the DAC check comes first."), got
     assert got["emptyWay"] and not got["pressRun"], got
     assert got["ways"] == [["Test conditions…", "dac_power", ""], ["DUT specifications…", "dac_full_scale", "dac.emphasis"]], got
     assert got["page"] == "dac" and got["focused"] == "dac.emphasis", got

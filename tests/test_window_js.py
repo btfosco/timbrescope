@@ -4916,3 +4916,4 @@ def test_a_low_level_waveform_s_lsb_axis_says_its_word_length(app):
     import re as _re
     src = (Path(__file__).resolve().parent.parent / "app" / "ui" / "js" / "graph.js").read_text(encoding="utf-8")
     assert _re.search(r"if \(yUnit === 'LSB' && bitsPlayed > 0\) M\.yUnit = 'LSB at ' \+ bitsPlayed \+ ' bits';", src)
+    assert "const bitsPlayed = +((((res || {}).dac || {}).record || {}).bits) || 0;" in src      # (the run's own, as played)
