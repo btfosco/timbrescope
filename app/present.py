@@ -673,6 +673,13 @@ def _figure(fid: str, name: str, per: Dict[str, Dict[str, Any]], card: bool, ord
     for c in cells:
         c.pop("shown", None)                         # (the figure as shown, for the pair rule alone: never given out)
     # the weaker channel; between equals, the one that carries the range its own lies in
+    for c in cells:
+        # (A15, C6, 0.39.0: a figure the analyzer limits says which way the DAC's own lies, its margin beside: one
+        # thing, never a bound beside "clear of the analyzer's own" alone)
+        m = _ONLY_CLEAR.match(str(c.get("why") or "")) if c.get("standing") == "limited by the analyzer" else None
+        if m:
+            more = c.get("bound") in (">", "≥") or bool(MORE_IS_BETTER.search(str(name or "")))
+            c["why"] = f"DAC's own {'≥' if more else '≤'} this, only {m.group(1)} dB clear"
     weak = min(cells, key=lambda c: (_rank(c.get("standing")), not c.get("vectorRange"))) if cells else {}
     why = weak.get("why", "")
     tied = [(k, c) for k, c in per.items() if c and _rank(c.get("standing")) == _rank(weak.get("standing"))]
@@ -690,6 +697,7 @@ def _figure(fid: str, name: str, per: Dict[str, Dict[str, Any]], card: bool, ord
 # the results whose larger figure is the better (dynamic range, signal-to-noise, ENOB): the DAC's own lies above one the
 # analyzer limits (C6)
 MORE_IS_BETTER = re.compile(r"dynamic range|signal-to-noise|\bSNR\b|\bENOB\b", re.I)
+_ONLY_CLEAR = re.compile(r"^only ([\d.]+) dB clear of the analyzer's own$")
 
 
 # -- the analogue source ------------------------------------------------------------------------------------------------

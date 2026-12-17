@@ -1288,3 +1288,10 @@ main.meas .panels { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
 .tiles-choose { z-index: 2; }
 /* (the quit question over every other sheet, the sequence editor too) */
 .overlay#sheet.over { z-index: 21; }
+/* (0.39.0) the hookup sheet's Test conditions: an entered condition on one line, its value and Change beside its name;
+   the temperature's unit buttons as wide as their words */
+.conds .cond-line { display: flex; flex-direction: row; align-items: baseline; gap: 8px; flex-wrap: wrap; padding: 4px 0; }
+.conds .cond-line .cond-name { color: var(--text-2); min-width: 150px; }
+.conds .cond-lead { margin: 2px 0 6px; }
+.segs.temp-unit { display: inline-grid; grid-auto-flow: column; grid-auto-columns: auto; width: auto; align-self: flex-start; margin-top: 4px; }
+.segs.temp-unit button { min-width: 48px; }

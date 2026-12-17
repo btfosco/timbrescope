@@ -1395,7 +1395,7 @@ def dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             r = (reads.get(f["id"]) or {}).get(ch) or {}
             mg = (r.get("standing") or {}).get("marginDb") if isinstance(r.get("standing"), dict) else None
             if isinstance(c, dict) and c.get("standing") == "limited by the analyzer" and _ok(mg) and \
-                    re.match(r"^only [\d.]+ dB clear of the analyzer's own", str(c.get("why") or "")):
+                    re.match(r"^(?:only [\d.]+ dB clear of the analyzer's own|DAC's own [≤≥] this, only [\d.]+ dB clear)", str(c.get("why") or "")):
                 # (C6, 0.39.0: which way the DAC's own lies, in a few words: a figure the analyzer adds to is at or
                 # above the DAC's own where less is better, at or below it where more is better)
                 more = c.get("bound") in (">", "≥") or bool(_MORE_IS_BETTER.search(str(f.get("name") or "")))
