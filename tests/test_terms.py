@@ -209,7 +209,9 @@ def test_a_decided_setting_has_one_name_in_the_schema_and_on_every_row_that_show
 # (0.36.0: 'check' raised by exactly one, "One signal on both inputs", cross-correlation's check, and its choice
 # "Cross-correlation" within the counts that stand, put on the list as not yet decided as new names must be, for the
 # owner)
-UNDECIDED_MOST = {'check': 44, 'choice': 368, 'column': 13, 'graph': 7, 'menu': 1, 'name': 4, 'page': 9, 'panel': 21, 'result': 301, 'setting': 65, 'view': 44}
+# (0.37.0: 'state' raised by exactly two, "Capture checked" and "Needs a DAC attached and set up", and 'button' by
+# exactly one, "Run with a DAC", the characterisation card's 384 kHz line, not yet decided by the owner)
+UNDECIDED_MOST = {'button': 1, 'check': 44, 'choice': 368, 'column': 13, 'graph': 7, 'menu': 1, 'name': 4, 'page': 9, 'panel': 21, 'result': 301, 'setting': 65, 'state': 2, 'view': 44}
 
 
 def test_names_not_yet_decided_only_ever_become_fewer_and_carry_no_new_fault():

@@ -23520,6 +23520,42 @@
    "where": [
     "app/ui/js/pages.js the characterisation's sheet (found by the radiogroup collector, 0.35.0)"
    ]
+  },
+  {
+   "name": "Capture checked",
+   "kind": "state",
+   "hint": "The 384 kHz check is within its limits in both parts.",
+   "basis": "",
+   "was": [],
+   "status": "not yet decided",
+   "built": true,
+   "where": [
+    "app/ui/js/pages.js the characterisation card's 384 kHz line (0.37.0)"
+   ]
+  },
+  {
+   "name": "Needs a DAC attached and set up",
+   "kind": "state",
+   "hint": "Its part with a DAC is still to run.",
+   "basis": "the owner's brief, 16 December 2026",
+   "was": [],
+   "status": "not yet decided",
+   "built": true,
+   "where": [
+    "app/ui/js/pages.js the characterisation card's 384 kHz line (0.37.0)"
+   ]
+  },
+  {
+   "name": "Run with a DAC",
+   "kind": "button",
+   "hint": "Runs the 384 kHz check's part with a DAC.",
+   "basis": "",
+   "was": [],
+   "status": "not yet decided",
+   "built": true,
+   "where": [
+    "app/ui/js/pages.js the characterisation card's 384 kHz line (0.37.0)"
+   ]
   }
  ],
  "knownRetired": {

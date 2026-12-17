@@ -991,6 +991,35 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   …"). One thing stored changes: a baseline saved at a rate and wiring keeps the sample-rate settling wait timed there
   (`relock`, `relockReadings`, `relockAt`, from `POST /api/v1/analyzer/relock`), which was lost when the entry was
   written anew.
+  Since 0.37.0, what a program meets: the characterisation at every sample rate in one run (the owner, 16 December
+  2026: "Have char run at all possible rates"). `POST /api/v1/analyzer/characterise` reads every part ticked at 48, 96
+  and 192 kHz in one job, each prompt once (the shorted inputs, the unbalanced loopback with the baseline at each
+  rate, the swap, the balanced loopback, the cell), and puts the analyzer back at the rate it started at however the
+  job ends. It takes `check384` (true or false; left out, true where `steps` holds `shorted`): the 384 kHz check with
+  nothing playing, read on the shorted inputs by the check's own code and rules and kept as `POST
+  /api/v1/analyzer/check384` `{part: "quiet"}` keeps it; the part with a DAC is still run on its own. The job's result
+  gains `endingLead` and `endingRates` `[{rate, words}]` (one plain line per rate, the 384 kHz check's last), and
+  `readouts` `{rate: readout}` (each rate's own record); `ending` is the lead and the lines joined, and its words
+  changed ("Characterisation finished, <when>. 48 kHz: saved the DAC characterisation (unbalanced) and the unbalanced
+  baseline. …", "saved" where they said "kept"). In `kept`: `byRate` `{rate: {steps}}`, `baselines` (each rate's, as
+  saved; `baseline` is the last of them), `check384` `{part, passed, error, rows}` or null, and `partRates` gives the
+  loopback, the swap and the polarity at every rate they were saved at. `GET /api/v1/analyzer/characterisation` adds
+  `charRates` (48000, 96000, 192000) and `chars` `{wiring: {analogue: [...], dac: [...]}}`, one entry per rate of
+  `charRates`, each from that rate's own record and no other: `{kind, wiring, rate, state, made, why, ...}`, the DAC
+  kind's `state` `current`, `skipped`, `outOfDate`, `partial` (only the shorted inputs' noise or the waits saved at
+  that rate: not characterised), `none` or `notBuilt`, with `steps`, `short` and `words`; the analogue kind's
+  `current`, `flagged` or `none`, with `flags`. `check384` is the card's 384 kHz line: `{rate, available, case, words,
+  checkedAt, parts [{key, name, state, made}], failed {part, words} or null, notJudged}` (`failed.words`: the first
+  figures not within their limits, each signed, with its limit). `dacJudged` is the state at the rate DAC
+  measurements capture at (`dacCapture.rate`) for the input wiring in use, what the banner and a DAC result's notice
+  say (`notSupported` at 384 kHz: the analyzer never plays there). `readouts` `{rate: readout}`. `sheet.options` gains
+  `check384`; `sheet.minutes` gives each part for the whole run at every rate and `rateChange` (each change of rate's
+  wait, which the sheet counts for the stops ticked); `sheet.rates`. `cardRate` stays the rate in use (192 kHz while
+  the analyzer captures at 384 kHz), and `wirings`, `baseline`, `baselines` and `readout` are still given at it for
+  programs that read them, but the card shows every rate and no rate stands for another. Stored records keep their
+  form: a unit characterised by 0.36.0 at one rate reads `current` (or `skipped`) there and `partial` or `none` at
+  the others, with no migration. A DAC run is judged against the record of the rate it captured at and no other, as
+  before; captured at 384 kHz, its why now names that rate.
   Since 0.36.0, what a program meets: cross-correlation averaging on Noise & hum. `noise.avgType` takes
   "Cross-correlation" (relevant, as every averaging type, when `avg` is above 1), set by `PATCH /api/v1/settings`, a
   preset, a setup or a Test sequence step like any analysis setting; `thd.avgType` and `gen.avgType` do not take it
@@ -2916,8 +2945,12 @@ characterised", or "Not supported in this version") and the sheet show:
 | `readout` | what is kept for unbalanced inputs, as tables: `{made, wiring, rates, noise: [{range, byRate {rate: {L, R}}}] (dBV, 20 Hz to 20 kHz), ranges: [{range, thd {L, R} (dB: H2 to H20 read nearest the range's top, power summed), thdUnderDb, clip {L, R} (dBV), clipShared (true: a record kept before each input's own clip point was read, one bound for both), stepDb, stepTo}], channelDiff {levelDb, phaseDeg, sense: "L less R"}, polarity, polarityKnown, stepsRun, notRead (the notes, each thing not read and why), notReadRows [{cause, what, fix}] (the same grouped by cause: the level each part played to, the generator's own limit, a real failure each its own row (an input overloaded, the polarity's cell not seen, a rate this run couldn't change to, a wait that couldn't be timed), and only then what was not asked for), higherCeiling {points, needsDbv, inForceDbv, what} (what a higher level would add), parts [{step, made, firmware, levelDbv}], waits, missingRates}`; null with none kept. A figure not read is null (a dash in the window) |
 | `baseline`, `baselines` | the baseline at this rate for the page's input wiring, and for each wiring: `{state (current, flagged, none), at, rate, wiring, flags, savedRates, words}`; `savedRates` (since 0.35.0): `[{rate, at}]`, every sample rate a baseline for that wiring is saved at, so one saved at another rate only is said ("Balanced, 48 kHz: not characterised (characterised at 96 kHz).") |
 | `others` | the other units with figures saved, by label: `{label, wirings, baseline, baselines}` (`baselines` since 0.35.0, one per wiring) |
+| `charRates`, `chars` | since 0.37.0: the rates the card shows (48000, 96000, 192000), and per wiring and kind one state per rate, each from that rate's own record: `{wiring: {analogue: [{kind, wiring, rate, state (current, flagged, none), made, flags, why}], dac: [{kind, wiring, rate, state (current, skipped, outOfDate, partial, none, notBuilt), made, steps, why, short, words}]}}` (also in each of `others`) |
+| `check384` | since 0.37.0: the card's 384 kHz line, the 384 kHz check's own state: `{rate, available, case, words, checkedAt, parts [{key, name, state, made}], failed {part, words} or null, notJudged}` |
+| `dacJudged` | since 0.37.0: the DAC kind's state at `dacCapture.rate` for the input wiring in use (`notSupported` at 384 kHz), what the banner and a DAC result's notice say |
+| `readouts` | since 0.37.0: `{rate: readout}`, each rate's own record holding its loopback |
 | `hookup` | the characterisation's own hookup, for `confirm` |
-| `sheet` | `{parts, options, levels, level, playsBlocked, minutes, stages}`: `parts` (baseline, with its `wiring` and `wirings`; unbalanced; balanced, `enabled` false; and with a DAC as the source, `shorted`, the shorted inputs' noise alone, the parts that play greyed) and `options` (polarity; rate-wait) each `{key, label, enabled, ticked, beside}`, ticked where missing or out of date; `levels` as above; `stages`: the cabling each part needs, `{stage, for, words}` in the order the run asks for it |
+| `sheet` | `{parts, options, levels, level, playsBlocked, minutes, stages}`: `parts` (baseline, with its `wiring` and `wirings`; unbalanced; balanced, `enabled` false; and with a DAC as the source, `shorted`, the shorted inputs' noise alone, the parts that play greyed) and `options` (polarity; check384, the 384 kHz check with nothing playing; rate-wait) each `{key, label, enabled, ticked, beside}`, ticked where missing or out of date; `levels` as above; `stages`: the cabling each part needs, `{stage, for, words}` in the order the run asks for it |
 
 The characterisation is made with the loopback wired unbalanced, whatever wiring the Project page names: the outputs
 are armed unbalanced and the inputs taken as unbalanced for the whole job, and the figures are kept for unbalanced
