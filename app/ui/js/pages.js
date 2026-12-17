@@ -2426,13 +2426,14 @@
       const had = (x.steps || []).filter((k) => body.steps.indexOf(k) >= 0), pm = x.partsMade || {};
       if (!had.length) return;
       const req = ['shorted', 'loopback', 'swap'].filter((k) => had.indexOf(k) >= 0);
-      const groups = {};
-      had.forEach((k) => { const d = pm[k] || x.made || ''; (groups[d] = groups[d] || []).push(k); });
-      Object.keys(groups).forEach((d) => {
-        const ks = groups[d], all = ['shorted', 'loopback', 'swap'].every((k) => ks.indexOf(k) >= 0);
+      // (grouped by the day each part was made, as the window says a day)
+      const groups = {}, dayOf = {};
+      had.forEach((k) => { const d = pm[k] || x.made || '', key = d ? QA.fmtDay(d, true) : ''; dayOf[key] = d; (groups[key] = groups[key] || []).push(k); });
+      Object.keys(groups).forEach((g) => {
+        const ks = groups[g], all = ['shorted', 'loopback', 'swap'].every((k) => ks.indexOf(k) >= 0);
         const extra = ks.filter((k) => req.indexOf(k) < 0).map((k) => (CH_PART[k] || k));
         add(x.rate, (all ? 'the DAC characterisation' + (extra.length ? ' with ' + chList(extra) : '')
-          : 'the DAC characterisation’s ' + chList(ks.map((k) => (CH_PART[k] || k).replace(/^the /, '')))) + day(d));
+          : 'the DAC characterisation’s ' + chList(ks.map((k) => (CH_PART[k] || k).replace(/^the /, '')))) + day(dayOf[g]));
       });
     });
     const q = ((C.check384 || {}).parts || []).find((p) => p.key === 'quiet');
