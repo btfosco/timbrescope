@@ -165,6 +165,39 @@ def saved_words(text: Any) -> Any:
     return text
 
 
+# The project's log as earlier versions wrote it: each sentence the program wrote for what was stored, held whole from
+# the entry's start (the typed part of a form, a sequence's or a device's name, a step's note, left as it is); an
+# entry of any other form is shown as stored. The window's P.savedLog holds the same forms in the same order.
+STORED_LOG: List[tuple] = [
+    (r'^Kept from live\b', 'Saved from live'),
+    (r'^Baseline kept(?= for this analyzer at |, flagged: )', 'Baseline saved'),
+    (r'^No baseline could be kept(?=: its noise or distortion reading is missing\.)', 'No baseline could be saved'),
+    (r"^The baseline wasn't kept(?=: )", "The baseline wasn't saved"),
+    (r"^The sequence run couldn't be kept(?=: )", "The sequence run couldn't be saved"),
+    (r'^(Sequence \w+: .*, \d+ of \d+ steps? run, \d+ passed, \d+ failed); kept as (?=q\d+)', '\\1; saved as '),
+    (r'^(Sequence \w+: .*), nothing kept(?![\s\S])', '\\1, nothing saved'),
+    (r'^(Sequence \w+: .* at every level in turn, \d+ of \d+ rounds?) kept(?= \()', '\\1 saved'),
+    (r'^([^:]+: r\d+ recalculated(?: with .*)?) and kept as (?=r\d+(?![\s\S]))', '\\1 and saved as '),
+    (r"^([^:]+: the last full pass of the Repeat couldn't be) kept\b", '\\1 saved'),
+    (r"^(.*'s settings from an earlier session couldn't be put back: the record is) kept(?=, )", '\\1 saved'),
+    (r"^(.*'s settings from an earlier session are) kept(?= to be put )", '\\1 saved'),
+    (r"^(.* couldn't be given back cleanly \(.*\): .*\. Its restore record is) kept(?=\.(?![\s\S]))", '\\1 saved'),
+    (r"^(.* given back \(.*\): its settings couldn't be put back; the restore record is) kept(?=, and the guard keeps trying\.)", '\\1 saved'),
+    (r'^(The 384 kHz check, .*\.) Kept for this analyzer\.(?![\s\S])', '\\1 Saved for this analyzer.'),
+    (r'^((?:Waiting: |Continued by [^:]*: ).*?\bType .+?) to keep with the run(?=\.|, then Continue\.)', '\\1 to save with the run'),
+]
+_STORED_LOG_RX = [(js(rx), put) for rx, put in STORED_LOG]
+
+
+def saved_log(text: Any) -> Any:
+    """A log entry an earlier version wrote, in today's words where its whole form is the program's (STORED_LOG)."""
+    if not isinstance(text, str) or ("ept" not in text and "eep" not in text):
+        return text
+    for rx, put in _STORED_LOG_RX:
+        text = rx.sub(put, text, count=1)
+    return text
+
+
 _PLAIN: List[tuple] = [
     *STORED_SAVED,
     (r", (?:the )?removed bins\b", ", brick-wall notch"), (r", out of band beside\b", ", wide band"), (r", beyond the band\b", ", wide band"),
@@ -231,11 +264,12 @@ def _check_plain0(text: Any) -> str:
 
 # -- the person's own words set aside (P.asTyped) ------------------------------------------------------------------------
 def typed_of(xs: Iterable[Any]) -> List[str]:
-    """The words of a run a person typed or the system named that a rule could change (with a figure or a bracket),
-    each once, longest first (P.typedNow's typedOf)."""
+    """The words of a run a person typed or the system named that a rule could change (with a figure or a bracket, or
+    a "keep" word an earlier version's stored sentence holds, STORED_SAVED), each once, longest first (P.typedNow's
+    typedOf)."""
     out: List[str] = []
     for x in xs:
-        if isinstance(x, str) and re.search(r"[\d()\[\]]", x) and len(x.strip()) > 1 and x.strip() not in out:
+        if isinstance(x, str) and re.search(r"[\d()\[\]]|\b(?:[Kk]ept|[Kk]eep)\b", x) and len(x.strip()) > 1 and x.strip() not in out:
             out.append(x.strip())
     return sorted(out, key=len, reverse=True)
 

@@ -306,24 +306,38 @@ def _differ(a: Any, b: Any, path: str, out: List[str], rounding: bool = False) -
         out.append(path)
 
 
-def saved_deep(x: Any) -> Any:
-    """Every string of a result or a verdict with the words stored before 0.38.0 for what was stored in today's words
-    (app.shown.saved_words); numbers, keys and everything else as they are."""
+# the places a result holds sentences the program itself wrote, which earlier versions may have stored with "kept":
+# a check's or a flag's text, and a reading's or a result's own notes. Nothing else is read in today's words: what a
+# person typed (a hand reading's label, a name) is compared exactly as stored.
+PROGRAM_TEXT = (("checks", "text"), ("flags", "text"), ("notes", None))
+
+
+def saved_deep(x: Any, _key: str = "") -> Any:
+    """A result or a verdict with the program's own sentences in it (PROGRAM_TEXT) said in today's words, as a run made
+    now would say them (app.shown.saved_words); every other string, number and key as it is."""
     from . import shown as SH
-    if isinstance(x, str):
-        return SH.saved_words(x)
     if isinstance(x, dict):
-        return {k: saved_deep(v) for k, v in x.items()}
+        out = {}
+        for k, v in x.items():
+            if isinstance(v, list) and any(k == lst for lst, _ in PROGRAM_TEXT):
+                field = next(f for lst, f in PROGRAM_TEXT if lst == k)
+                v = [SH.saved_words(i) if field is None and isinstance(i, str)
+                     else dict(i, **{field: SH.saved_words(i[field])}) if field and isinstance(i, dict) and isinstance(i.get(field), str)
+                     else saved_deep(i) for i in v]
+                out[k] = v
+            else:
+                out[k] = saved_deep(v, k)
+        return out
     if isinstance(x, list):
-        return [saved_deep(v) for v in x]
+        return [saved_deep(v, _key) for v in x]
     return x
 
 
 def as_read(results: Any) -> Any:
     """A result with the lines of its run's checks as the program reads them now, both sides of a comparison alike: a
     two-ranges check its evidence reads as quiet or confirmed (dac.names.quiet_lines) is "ok" with that outcome, as a run
-    made now keeps it, however the run kept it; and the words a run stored before 0.38.0 for what was stored ("the
-    readings so far are kept") in today's ("… saved", app.shown.saved_words), so a word is never a figure that moved."""
+    made now keeps it, however the run kept it; and the program's own sentences a run stored before 0.38.0 for what was
+    stored ("the readings so far are kept") in today's (saved_deep), so a word is never a figure that moved."""
     results = saved_deep(results)
     if not isinstance(results, dict) or not isinstance(results.get("checks"), list):
         return results

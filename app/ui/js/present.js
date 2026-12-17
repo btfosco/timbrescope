@@ -134,7 +134,7 @@
   // presentations carry their run's own (present.typed); the rest is the project's and the runs list's.
   let typedKey = null, typedList = [];
   // (each also as the program writes it inside a sentence, its first letter lower-cased: "against tap L2")
-  const typedOf = (x) => (typeof x === 'string' && /[\d()[\]]/.test(x) && x.trim().length > 1
+  const typedOf = (x) => (typeof x === 'string' && /[\d()[\]]|\b(?:[Kk]ept|[Kk]eep)\b/.test(x) && x.trim().length > 1
     ? [x.trim()].concat(/^[A-Z]/.test(x.trim()) ? [x.trim().charAt(0).toLowerCase() + x.trim().slice(1)] : []) : []);
   P.typedNow = () => {
     const st = QA.S.server || {}, res = QA.S.results || {};
@@ -296,6 +296,27 @@
     [/\. Kept for this analyzer\./g, '. Saved for this analyzer.'],
   ];
   P.savedWords = (t) => (typeof t === 'string' && t.indexOf('ept') >= 0 ? STORED_SAVED.reduce((a, [rx, put]) => a.replace(rx, put), t) : t);
+  // The project's log as earlier versions wrote it (app/shown.py STORED_LOG, the same forms in the same order): each
+  // sentence the program wrote for what was stored, held whole from the entry's start; any other entry as stored
+  const STORED_LOG = [
+    [/^Kept from live\b/, 'Saved from live'],
+    [/^Baseline kept(?= for this analyzer at |, flagged: )/, 'Baseline saved'],
+    [/^No baseline could be kept(?=: its noise or distortion reading is missing\.)/, 'No baseline could be saved'],
+    [/^The baseline wasn't kept(?=: )/, 'The baseline wasn\'t saved'],
+    [/^The sequence run couldn't be kept(?=: )/, 'The sequence run couldn\'t be saved'],
+    [/^(Sequence \w+: .*, \d+ of \d+ steps? run, \d+ passed, \d+ failed); kept as (?=q\d+)/, '$1; saved as '],
+    [/^(Sequence \w+: .*), nothing kept(?![\s\S])/, '$1, nothing saved'],
+    [/^(Sequence \w+: .* at every level in turn, \d+ of \d+ rounds?) kept(?= \()/, '$1 saved'],
+    [/^([^:]+: r\d+ recalculated(?: with .*)?) and kept as (?=r\d+(?![\s\S]))/, '$1 and saved as '],
+    [/^([^:]+: the last full pass of the Repeat couldn't be) kept\b/, '$1 saved'],
+    [/^(.*'s settings from an earlier session couldn't be put back: the record is) kept(?=, )/, '$1 saved'],
+    [/^(.*'s settings from an earlier session are) kept(?= to be put )/, '$1 saved'],
+    [/^(.* couldn't be given back cleanly \(.*\): .*\. Its restore record is) kept(?=\.(?![\s\S]))/, '$1 saved'],
+    [/^(.* given back \(.*\): its settings couldn't be put back; the restore record is) kept(?=, and the guard keeps trying\.)/, '$1 saved'],
+    [/^(The 384 kHz check, .*\.) Kept for this analyzer\.(?![\s\S])/, '$1 Saved for this analyzer.'],
+    [/^((?:Waiting: |Continued by [^:]*: ).*?\bType .+?) to keep with the run(?=\.|, then Continue\.)/, '$1 to save with the run'],
+  ];
+  P.savedLog = (t) => (typeof t === 'string' && (t.indexOf('ept') >= 0 || t.indexOf('eep') >= 0) ? STORED_LOG.reduce((a, [rx, put]) => a.replace(rx, put), t) : t);
   const PLAIN = [...STORED_SAVED,
     [/, (?:the )?removed bins\b/g, ', brick-wall notch'], [/, out of band beside\b/g, ', wide band'], [/, beyond the band\b/g, ', wide band'],
     [/relative to an unverified input: the analyzer input's own polarity/g, "the analyzer input's own polarity"], [/\(?relative to an unverified input\)?/g, "analyzer input's polarity unverified"],
@@ -337,6 +358,9 @@
     [/\bthe the\b/g, 'the'],
     [/\b(\d+)(?:, (\d+)){3,}\b/g, (m) => { const xs = m.split(', ').map(Number); return xs.every((x, i) => x === xs[0] + i) ? xs[0] + ' to ' + xs[xs.length - 1] : m; }]];
   P.plain = (t) => P.checkNames(PLAIN.reduce((a, [rx, put]) => a.replace(rx, put), String(t)));
+  // (the plain pass without the stored-words rules: a log line's other words, its stored words left to P.savedLog)
+  const PLAIN_BARE = PLAIN.slice(STORED_SAVED.length);
+  P.plainBare = (t) => P.checkNames(PLAIN_BARE.reduce((a, [rx, put]) => a.replace(rx, put), String(t)));
   // a level's code in the words a run kept, where the run's own stimuli are not to hand (a run in the history that is
   // not on show): said as the level it is, the way the run's page names it ("dsd:lvl:-30": −30 dB SA-CD)
   // a tone's code said as what it played (dac/aes17 and app/dacsource define them): "dsd:t20" and "dsd:lvl:−30" are

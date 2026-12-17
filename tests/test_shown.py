@@ -30,7 +30,9 @@ CASES = [("thd", "THD+N (by the method of AES17 6.3.1), at 0 dB re L1"), ("thd",
          # (a person's own words with a code-like and a clause-like word in them, more than one of them: kept as written)
          ("thd", "The device My DAC K2 (6.3.1) t1 on Bench 2 at 0 dB re L1; K2 two ranges cannot tell",
           ["My DAC K2 (6.3.1) t1", "Bench 2"]),
-         ("dac", "Run Level (L1) at t60 and Run Level (L1) again, In this run, confirmed: level.", ["Run Level (L1)", "at t60"])]
+         ("dac", "Run Level (L1) at t60 and Run Level (L1) again, In this run, confirmed: level.", ["Run Level (L1)", "at t60"]),
+         # (a person's words that hold a "keep" word an earlier version stored: never put in today's, 0.38.0)
+         ("thd", "Reading at Nothing was kept.: the readings so far are kept", ["Nothing was kept."])]
 
 
 def _strings(p, out):

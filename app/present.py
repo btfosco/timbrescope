@@ -257,7 +257,8 @@ def typed_words(res: Optional[Dict[str, Any]], got: Optional[Dict[str, Any]] = N
     out: List[str] = []
 
     def add(x: Any) -> None:
-        if isinstance(x, str) and len(x.strip()) > 1 and re.search(r"[\d()\[\]]", x):
+        # (with a figure or a bracket; or a "keep" word an earlier version's stored sentence holds: app.shown.STORED_SAVED)
+        if isinstance(x, str) and len(x.strip()) > 1 and re.search(r"[\d()\[\]]|\b(?:[Kk]ept|[Kk]eep)\b", x):
             out.append(x.strip())
     dev = d.get("device") if isinstance(d.get("device"), dict) else rec.get("device") if isinstance(rec.get("device"), dict) else {}
     add(dev.get("name"))

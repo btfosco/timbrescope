@@ -1224,7 +1224,7 @@
         // (since 0.38.0 every program-made sentence a log stored before it in today's words, "saved" for "kept"; a Continue's
         // answer after "Noted: " as it was typed)
         const raw = String(e.text || ''), cut = /^Continued by /.test(raw) ? raw.indexOf(' Noted: ') : -1;
-        const t0 = cut >= 0 ? QA.present.savedWords(raw.slice(0, cut)) + raw.slice(cut) : QA.present.savedWords(raw), t = e.kind === 'run' ? QA.keptWords(t0) : e.kind === 'hookup' ? t0.replace(/^Hookup (?:confirmation )?withdrawn\b/, 'Hookup confirmation cleared')
+        const t0 = cut >= 0 ? QA.present.savedLog(raw.slice(0, cut)) + raw.slice(cut) : QA.present.savedLog(raw), t = e.kind === 'run' ? QA.minus(QA.present.plainBare(QA.present.public(QA.termWords(t0)))) : e.kind === 'hookup' ? t0.replace(/^Hookup (?:confirmation )?withdrawn\b/, 'Hookup confirmation cleared')
           : e.kind === 'analyzer' ? t0.replace(/ \(the DAC['’]s capture rate, \d+(?:\.\d+)*\)\.$/, ' (the capture rate a DAC run needs).') : t0;
         return e.kind === 'error' || /\b(fail|refus|could ?n[o’']t|stopp|clipp)/i.test(t) ? esc(t) : QA.oneLine('log:' + (QA.S.server.project || {}).path + ':' + e.at + ':' + t.slice(0, 24), t, 90);
       };
