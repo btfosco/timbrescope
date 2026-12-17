@@ -64,7 +64,7 @@ DAC = {
     "supply": ("text", "label", "", None, "dac_power"),
     "mainsV": ("number", "label", 0.0, (0, 300), "dac_power"),
     "computer": ("enum", "label", "Not stated", ("Earthed", "Mains, no earth pin", "On battery", "Not stated"), "dac_power"),
-    "warmupMin": ("number", "label", 5.0, (0, 240), "dac_warmup"),
+    "warmupMin": ("number", "label", 0.0, (0, 240), "dac_warmup"),   # 0.39.0: not entered until a person enters it
     "temperatureC": ("number", "label", 0.0, (0, 60), "dac_temperature"),   # [AES17 4.1]
     "notchQ": ("enum", "analysis", 3.0, (1.2, 1.41, 3.0), "dac_notch"),
     "gateExcessNs": ("number", "analysis", 100.0, (1, 100000), "dac_gate"),
@@ -126,7 +126,7 @@ def test_the_defaults_are_the_dac_package_s_own():
     assert d["gateExcessNs"].default == pytest.approx(T.GATE_EXCESS_MAX_S * 1e9, abs=1e-9) and d["gateMarginDb"].default == T.GATE_MARGIN_DB
     assert d["dsdRate"].choices == T.DSD_RATES and d["rate"].choices == files.PCM_RATES
     assert d["level"].default == tones.DEFAULT_LEVEL_DBFS
-    assert d["warmupMin"].default == capture.WARM_UP_DEFAULT_S / 60.0
+    assert ST.DAC_WARMUP_MIN == capture.WARM_UP_DEFAULT_S / 60.0 and d["warmupMin"].default == 0.0
     assert ST.DAC_READ_SHARE == filters.CAPTURE_USABLE_SHARE
     from dac import run
     assert d["settleS"].default == ST.DAC_SETTLE_S == run.SETTLE_S
@@ -580,4 +580,4 @@ def test_the_temperature_help_leaves_room_for_the_maker_s_own_conditions():
     only where the maker has given no conditions of its own."""
     text = " ".join(HELP["dac_temperature"]["paras"])
     assert "23 ± 5 °C" in text and "AES17-2020" in text and "4.1" not in text      # (the standard named, no clause number: 0.17.1)
-    assert "unless the maker specifies other conditions" in text and "Filter, mode and firmware" in text
+    assert "unless the maker specifies other conditions" in text and "DUT filter, mode and firmware" in text

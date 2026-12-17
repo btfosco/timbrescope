@@ -761,7 +761,8 @@ SEED_MOST = 2147483647                                 # a seed fits a signed 32
 # Three starting values the dac package holds in modules that need numpy, which this module (imported by the client)
 # must not load: the same values here, and tests/test_dac_settings.py fails if either side moves without the other
 DAC_LEVEL_DBFS = -1.0               # [design Decision 7]: the level shown first outside the AES17 set (dac.signals.tones.DEFAULT_LEVEL_DBFS)
-DAC_WARMUP_MIN = 5.0                # [AES17 4.5; design 7.4]: 5 minutes when the maker gives none (dac.capture.WARM_UP_DEFAULT_S / 60)
+DAC_WARMUP_MIN = 5.0                # [AES17 4.5; design 7.4]: 5 minutes when the maker gives none (dac.capture.WARM_UP_DEFAULT_S / 60):
+                                    # the standard's figure, the hint's; not the setting's default (0.39.0: 0, not entered)
 DAC_SETTLE_S = 2.0                  # the least time from a disturbance of the input to a record (dac.run.SETTLE_S)
 DAC_SETTLE_MOST_S = 30.0            # ... at most (dac.run.SETTLE_MOST_S); 0 switches the wait off
 DAC_READ_SHARE = 0.45               # [design 2.3, 12.8]: a capture is read to 0.45 of its rate (dac.filters.CAPTURE_USABLE_SHARE),
@@ -794,7 +795,7 @@ SCHEMA["dac"] = {
     "bits": E("run", 24, "Word length", DAC_BITS, "dac_bits", "bits", relevant=_pcm),
     # [AES17 3.7, 5.1.3]: the stimulus is dithered at the DAC's own input word length, which may differ from the
     # stream's (a 16-bit DAC fed 24-bit words). 0: not stated (the word length the path check found stands in)
-    "inputBits": N("run", 0, "DUT input word length (0: not stated)", 0, DAC_INPUT_BITS_MOST, "bits", "dac_input_bits", relevant=_pcm),
+    "inputBits": N("run", 0, "DUT input word length (0: not entered)", 0, DAC_INPUT_BITS_MOST, "bits", "dac_input_bits", relevant=_pcm),
     "dsdRate": E("run", _DT.DSD_RATES[0], "DSD rate", _DT.DSD_RATES, "dac_dsd_rate", "Hz", relevant=_dsd),   # [DoP 1.1 §2; design 4.4]
     "transport": E("run", "DoP", "DSD transport", ("DoP",), "dac_transport", relevant=_dsd),   # [DoP 1.1 §2; design 4.4]
     # [design 4.3, 5.5]: DSD file format DSF [DSF 1.01] or DSDIFF [DSDIFF 1.5]
@@ -820,7 +821,7 @@ SCHEMA["dac"] = {
                                or (g.get("source") == "Test files" and g.get("format", "PCM") == "PCM"
                                    and g.get("player", DAC_PLAYERS[0]) == DAC_PLAYERS[0]))),
     "checks": E("run", "All", "Signal path checks", ("All", "Rate, level and continuity"), "dac_checks"),   # [design 6]
-    "fullScaleV": N("label", 0.0, "Rated full-scale output (0: not given)", 0.0, 100.0, "V", "dac_full_scale"),   # [design 6.2]
+    "fullScaleV": N("label", 0.0, "Rated full-scale output (0: not entered)", 0.0, 100.0, "V", "dac_full_scale"),   # [design 6.2]
     "output": E("label", "Unbalanced", "DUT output configuration", ("Unbalanced", "Balanced"), "dac_output"),
     "control": E("label", "No volume control", "DUT volume control", ("No volume control", "Fixed (line) mode", "At maximum"), "dac_control"),   # [AES17 6.2.1, 6.2.6; design 9.3, Decision 12]
     "emphasis": E("label", "Not stated", "DUT de-emphasis", DAC_EMPHASIS, "dac_emphasis"),          # [AES17 4.4]
@@ -834,11 +835,11 @@ SCHEMA["dac"] = {
     "shownFormat": E("label", "Not asked", "DUT audio format", ("Not asked", "PCM", "DSD"), "dac_answers"),
     "volume": T("", "DUT volume setting", "dac_answers"),
     "supply": T("", "DUT power supply", "dac_power"),   # [AES17 4.2; design 12.2, 11.1]
-    "mainsV": N("label", 0.0, "Mains voltage (0: not known)", 0.0, 300.0, "V", "dac_power"),   # [AES17 4.2; design 12.2, 11.1]
+    "mainsV": N("label", 0.0, "Mains voltage (0: not entered)", 0.0, 300.0, "V", "dac_power"),   # [AES17 4.2; design 12.2, 11.1]
     "computer": E("label", "Not stated", "Computer earthing", ("Earthed", "Mains, no earth pin", "On battery", "Not stated"), "dac_power"),   # [AES17 4.2; design 12.2, 11.1]
-    "warmupMin": N("label", DAC_WARMUP_MIN, "Warm-up time (0: not stated)", 0.0, 240.0, "min", "dac_warmup"),       # [AES17 4.5; design 7.4]
+    "warmupMin": N("label", 0.0, "Warm-up time (0: not entered)", 0.0, 240.0, "min", "dac_warmup"),       # [AES17 4.5; design 7.4]
     # [AES17 4.1]: the room's temperature, as stated (nothing on the bench reads it); 0: not stated
-    "temperatureC": N("label", 0.0, "Room temperature (0: not stated)", 0.0, DAC_TEMPERATURE_MOST_C, "°C", "dac_temperature"),
+    "temperatureC": N("label", 0.0, "Room temperature (0: not entered)", 0.0, DAC_TEMPERATURE_MOST_C, "°C", "dac_temperature"),
     "notchQ": E("analysis", _DT.AES17_NOTCH_Q, "Notch Q", DAC_NOTCH_Q, "dac_notch"),
     "gateExcessNs": N("analysis", round(_DT.GATE_EXCESS_MAX_S * 1e9, 6), "Clock wander limit", 1.0, 100000.0, "ns", "dac_gate"),   # [design 8.4]
     "gateMarginDb": N("analysis", _DT.GATE_MARGIN_DB, "Clock error margin", 0.0, 40.0, "dB", "dac_gate"),                           # [design 8.4]

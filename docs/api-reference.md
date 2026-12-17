@@ -734,7 +734,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `format` | Format | "PCM", "DSD" | `"PCM"` |  | run | source in ("Audio device", "Test files") |
 | `rate` | PCM sample rate | 44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000, 705600, 768000 | `48000` | Hz | run | format == "PCM" |
 | `bits` | Word length | 16, 24 | `24` | bits | run | format == "PCM" |
-| `inputBits` | DUT input word length (0: not stated) | 0 … 32 | `0` | bits | run | format == "PCM" |
+| `inputBits` | DUT input word length (0: not entered) | 0 … 32 | `0` | bits | run | format == "PCM" |
 | `dsdRate` | DSD rate | 2822400, 3072000, 5644800, 6144000, 11289600, 12288000 | `2822400` | Hz | run | format == "DSD" |
 | `transport` | DSD transport | "DoP" | `"DoP"` |  | run | format == "DSD" |
 | `dsdFile` | DSD file format | "DSF", "DSDIFF" | `"DSF"` |  | run | format == "DSD" |
@@ -749,7 +749,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `acquisitionS` | Acquisition length | 0.25 … 60 | `1.4` | s | run | always |
 | `settleS` | Settling time | 0 … 30 | `2.0` | s | run | source == "Audio device" or (source == "Test files" and format == "PCM" and player == "This computer") |
 | `checks` | Signal path checks | "All", "Rate, level and continuity" | `"All"` |  | run | always |
-| `fullScaleV` | Rated full-scale output (0: not given) | 0 … 100 | `0.0` | V | label | always |
+| `fullScaleV` | Rated full-scale output (0: not entered) | 0 … 100 | `0.0` | V | label | always |
 | `output` | DUT output configuration | "Unbalanced", "Balanced" | `"Unbalanced"` |  | label | always |
 | `control` | DUT volume control | "No volume control", "Fixed (line) mode", "At maximum" | `"No volume control"` |  | label | always |
 | `emphasis` | DUT de-emphasis | "Not stated", "No emphasis control", "Off, as the maker recommends", "On, as the maker recommends", "Off (supplementary)", "On (supplementary)" | `"Not stated"` |  | label | always |
@@ -761,10 +761,10 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `shownFormat` | DUT audio format | "Not asked", "PCM", "DSD" | `"Not asked"` |  | label | always |
 | `volume` | DUT volume setting | text, up to 500 characters | `""` |  | label | always |
 | `supply` | DUT power supply | text, up to 500 characters | `""` |  | label | always |
-| `mainsV` | Mains voltage (0: not known) | 0 … 300 | `0.0` | V | label | always |
+| `mainsV` | Mains voltage (0: not entered) | 0 … 300 | `0.0` | V | label | always |
 | `computer` | Computer earthing | "Earthed", "Mains, no earth pin", "On battery", "Not stated" | `"Not stated"` |  | label | always |
-| `warmupMin` | Warm-up time (0: not stated) | 0 … 240 | `5.0` | min | label | always |
-| `temperatureC` | Room temperature (0: not stated) | 0 … 60 | `0.0` | °C | label | always |
+| `warmupMin` | Warm-up time (0: not entered) | 0 … 240 | `0.0` | min | label | always |
+| `temperatureC` | Room temperature (0: not entered) | 0 … 60 | `0.0` | °C | label | always |
 | `notchQ` | Notch Q | 1.2, 1.41, 3.0 | `3.0` |  | analysis | always |
 | `gateExcessNs` | Clock wander limit | 1 … 100000 | `100.0` | ns | analysis | always |
 | `gateMarginDb` | Clock error margin | 0 … 40 | `10.0` | dB | analysis | always |

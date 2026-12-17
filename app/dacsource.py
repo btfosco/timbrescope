@@ -458,7 +458,7 @@ _DAC_FALLBACK: Dict[str, Any] = {
     "seed": 1, "level": -1.0, "bandEdge": _T.UPPER_BAND_EDGE_HZ, "capture": _T.CAPTURE_RATE_DEFAULT,
     "acquisitionS": _T.ACQUISITION_S_DEFAULT, "checks": "All", "fullScaleV": 0.0, "output": "Unbalanced",
     "control": "No volume control", "shows": "", "shownFilter": "", "shownMode": "", "shownFirmware": "", "shownRate": "", "shownFormat": "Not asked", "volume": "",
-    "supply": "", "mainsV": 0.0, "computer": "Not stated", "warmupMin": 5.0, "notchQ": _T.AES17_NOTCH_Q,
+    "supply": "", "mainsV": 0.0, "computer": "Not stated", "warmupMin": 0.0, "notchQ": _T.AES17_NOTCH_Q,
     "gateExcessNs": _T.GATE_EXCESS_MAX_S * 1e9, "gateMarginDb": _T.GATE_MARGIN_DB, "formats": "", "view": "Checks"}
 _GROUP_FALLBACK = {"nmod": {"what": "Both"}, "oob": {"what": "Out-of-band noise"}, "lowlevel": {"what": "Low-level tone"},
                    "jtest": {"bits": 24}}
