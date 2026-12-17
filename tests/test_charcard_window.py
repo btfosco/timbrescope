@@ -561,3 +561,62 @@ def test_a_dac_result_captured_at_384_khz_has_a_notice_in_plain_words(app):
     assert len(n) == 1 and n[0]["text"] == ("DAC runs at 384 kHz are shown, but not judged against the analyzer’s own noise and distortion: it does not play "
                                            "at that rate, so it cannot be characterised there."), got
     assert n[0]["action"] is None and "loopback" not in n[0]["text"]
+
+
+# -- the fix round's words, as a newcomer reads them (the cold read of 16 December 2026) --------------------------------
+def test_the_card_says_what_it_holds_and_what_its_label_and_note_mean(app):
+    c, ctl, tmp = app
+    char = _connected(c, ctl, figs=[(r, _full()) for r in RATES])
+    t = _text(_draw(tmp, ctl, char)["page"])
+    assert ("This analyzer’s own noise and distortion, measured for each input wiring and sample rate. Results are compared with "
+            "them: analogue results with the figures for analogue measurements, DAC results with those for DAC measurements.") in t
+    assert "this unit’s name in exported files, in place of its serial number" in t
+    assert "Saves each step’s figures as soon as they are measured." in t
+    for gone in ("set against the baseline", "the label its exports carry", "not read (the level played to)", "each completed part"):
+        assert gone not in t, gone
+
+
+def test_the_results_dialog_says_which_set_each_rate_s_own_columns_and_every_dash_s_cause(app):
+    c, ctl, tmp = app
+    char = _connected(c, ctl, figs=[(r, _full()) for r in RATES])
+    got = window_js(tmp, """QA.S.char = %s; QA.S.ui.dates = 'Day first'; QA.S.ui.charView = { rate: 96000 };
+      return QA.charReadoutSheet();""" % json.dumps(char), ctl.state(), {})
+    t = _text(got)
+    assert "For DAC measurements, unbalanced inputs · made" in t and "capture rates" not in t, t[:400]
+    noise = re.search(r'data-name="Each input range’s own noise"><div class="table-head num"[^>]*>(.*?)</div>', got, re.S).group(1)
+    assert [_text(x) for x in re.findall(r"<span[^>]*>(.*?)</span>", noise)] == ["Range", "L, 96 kHz", "R, 96 kHz"], noise
+    heads = re.search(r'data-name="Distortion, clip points and range steps"><div class="table-head num"[^>]*>(.*?)</div>', got, re.S).group(1)
+    assert [_text(x) for x in re.findall(r"<span[^>]*>(.*?)</span>", heads)] == [
+        "Range", "THD L, dBc", "THD R, dBc", "Below the range’s top", "Clip L", "Clip R", "Gain step to the next range"], heads
+    note = _text(re.search(r'<div class="hint char-ro-note">(.*?)</div>', got, re.S).group(1))
+    assert "in dB relative to the tone (dBc)" in note and "(+: the next range reads higher)" in note
+    if "—" in _text(re.search(r'data-name="Distortion, clip points and range steps">(.*?)</div></div>', got, re.S).group(1)):
+        assert "— : not measured" in note and "“Not read, and why” below says which" in note, note
+    assert ">Each step<" in got and ">Each part<" not in got and "dB under" not in t and "Step up" not in t
+
+
+def test_the_sample_rate_card_names_both_parts_and_what_reaches_192_khz(app):
+    c, ctl, tmp = app
+    c.connect(demo=True)
+    got = window_js(tmp, """var out = {};
+      QA.c384State = () => ({ available: false, case: 'partMissing', words: 'Part 2 of 2 (with a DAC) not run yet' }); out.missing = QA.panels('analyzer');
+      QA.c384State = () => ({ available: true, case: 'passed', words: 'Both parts passed on 16 Dec 2026' }); out.offered = QA.panels('analyzer');
+      return out;""", ctl.state(), c.schema())
+    m, o = _text(got["missing"]), _text(got["offered"])
+    assert "Part 2 of 2 (with a DAC) not run yet" in m and "Offered once both parts of this analyzer’s 384 kHz check have passed." in m
+    assert "Off. On adds 384 kHz as a capture rate, for frequencies up to 192 kHz; nothing plays at it." in o
+    assert "to 192 kHz." not in o.replace("up to 192 kHz", "")
+
+
+def test_the_parts_list_says_saved_loads_and_dividers_in_its_toasts(app):
+    c, ctl, tmp = app
+    got = window_js_async(tmp, """var said = [];
+      QA.toast = (t) => said.push(t);
+      QA.api = async (m, u, b) => (b || { loads: [{ name: '8 Ω, 2 W' }], dividers: [{ name: '−20 dB, 10 V' }] });
+      (async () => {
+        await QA.actions['part-keep']({ dataset: { kind: 'loads' } });
+        await QA.actions['part-keep']({ dataset: { kind: 'dividers' } });
+        done(said);
+      })();""", ctl.state(), {})
+    assert len(got) == 2 and got[0].startswith("Added to saved loads: ") and got[1].startswith("Added to saved dividers: "), got
+    assert not any("parts" in x for x in got), got

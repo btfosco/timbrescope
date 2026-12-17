@@ -1551,8 +1551,8 @@
         await click('.banner.wait [data-act="job-continue"]');
         await until('the part saved', () => QA.S.server.job && QA.S.server.job.state === 'done' && QA.S.c384 && QA.S.c384.parts[0].state !== 'none', 240000);
         if (QA.S.c384.parts[0].state !== 'passed') throw new Error('the simulated analyzer’s check with nothing playing did not pass');
-        await until('still greyed out, saying which part is missing', () => /With a DAC/.test(QA.c384State().words) && $('button.off[data-off="384000"]'));
-        return 'Nothing playing: passed; still greyed out until the part with a DAC passes (' + QA.c384State().words + ')';
+        await until('still greyed out, saying which part is missing', () => /Part 2 of 2 \(with a DAC\)/.test(QA.c384State().words) && $('button.off[data-off="384000"]'));
+        return 'Part 1 of 2 (nothing playing) passed; still greyed out until part 2 (with a DAC) passes (' + QA.c384State().words + ')';
       }
       if (!QA.S.server.capture384Available) return 'greyed out: not run';
       const rate0 = QA.settings().analyzer.rate;
