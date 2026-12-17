@@ -453,7 +453,9 @@ textarea { width: 100%; box-sizing: border-box; min-height: 54px; padding: 6px 1
 .fcard .fopen > * { max-width: 100%; }
 .fcard b { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fcard small { font-size: 11px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fcard small.fline { white-space: normal; overflow: visible; }      /* a reading's line: whole, its name shortened first */
+.fcard small.fline { white-space: normal; overflow: visible; }
+/* (B, 0.39.0) a run's line on its card: up to three lines, never one cut short at the card's edge */
+.fcard small.fsum { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }      /* a reading's line: whole, its name shortened first */
 .fcard .fbtns { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }      /* the card keeps its width: its marks and buttons wrap */
 .fcard .fbtns > button:last-child { margin-left: auto; }      /* ✕ stays at the row's end, never alone on a line below */
 .fbtn { height: 20px; padding: 0 7px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--text-3); font-size: 10.5px; font-weight: 600; }
@@ -586,7 +588,7 @@ details.menu > summary::-webkit-details-marker { display: none; }
    while the card is wide enough; narrower, each step on three lines (name and outcome, measurement and load, result),
    so no heading is broken inside a word and nothing prints over its neighbour. */
 #panels.recipes-page { display: flex; flex-direction: column; gap: 14px; }
-.recipe-run { container-type: inline-size; }
+.recipe-run { container-type: inline-size; width: 100%; box-sizing: border-box; align-self: stretch; }      /* (B, 0.39.0: a size container takes no width from its content: given its column's, never squeezed to nothing) */
 .recipe-run .rr { grid-template-columns: 34px minmax(0, 1.4fr) minmax(0, 1.1fr) 64px minmax(0, 2.2fr) 112px; }
 .recipe-run .table-head { position: static; }
 .recipe-run .table-head > span { overflow-wrap: normal; }
@@ -839,6 +841,11 @@ td.stream { text-align: left; }
 
 /* -- the detail panel: one at a time, full width under the cards, a table; the graph stays in sight ------------- */
 .detail { background: var(--panel); border: 1px solid var(--accent); border-radius: 12px; overflow: hidden; }
+/* (B, 0.39.0) a card's Detail: its figure across the box's width, never one narrow column of a grid */
+.detail .tiles { grid-template-columns: minmax(0, 1fr); }
+.detail .tiles .tile { max-width: 640px; }
+/* (B) a Detail's and All results' box: tall enough to read, its end shown with a fade where it scrolls on */
+.detail > .table-scroll { max-height: min(70vh, 720px); }
 .detail .card-head { padding: 8px 14px; }
 .detail .card-head .x { margin-left: auto; border: 0; background: transparent; color: var(--text-3); font-size: 15px; line-height: 1; padding: 2px 6px; border-radius: 6px; cursor: pointer; }
 .detail .card-head .x:hover { color: var(--text); background: var(--panel-2); }
@@ -973,6 +980,8 @@ td.stream { text-align: left; }
 .ck-count.v-cannot, .ck-count.v-limited, .cellbtn.v-cannot, .cellbtn.v-limited, .vw.v-limited { color: var(--warn); }
 .ck-count.v-notshown, .ck-count.v-na, .ck-count.v-noted, .cellbtn.v-notshown, .cellbtn.v-na, .vw.v-noted { color: var(--text-2); }
 .vw-more { margin-left: 6px; color: var(--text-2); font-weight: 500; }
+/* (B, 0.39.0) a result's words break between words, never inside one ("nea / r") */
+.vw-more, td.cs-res, .checks td { overflow-wrap: normal; word-break: normal; hyphens: manual; }
 /* the checks' tables fit the column at 1280 wide: a result's word whole and what follows it wrapping; words wrap at
    their spaces, never inside a word; a heading keeps its own case (a unit is never re-cased) */
 .ck-grid { display: flex; flex-direction: column; gap: 8px; padding-bottom: 8px; }
