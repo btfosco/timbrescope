@@ -697,7 +697,7 @@ def _figure(fid: str, name: str, per: Dict[str, Dict[str, Any]], card: bool, ord
 # the results whose larger figure is the better (dynamic range, signal-to-noise, ENOB): the DAC's own lies above one the
 # analyzer limits (C6)
 MORE_IS_BETTER = re.compile(r"dynamic range|signal-to-noise|\bSNR\b|\bENOB\b", re.I)
-_ONLY_CLEAR = re.compile(r"^only ([\d.]+) dB clear of the analyzer's own$")
+_ONLY_CLEAR = re.compile(r"^only ([\d.]+) dB clear of the analyzer's own\b", re.I)
 
 
 # -- the analogue source ------------------------------------------------------------------------------------------------

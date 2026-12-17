@@ -294,7 +294,8 @@ def test_the_banner_names_the_rate_dac_measurements_capture_at(app):
         ch = dict(char, dacJudged={"kind": "dac", "wiring": "unbalanced", "rate": rate, "state": state})
         got = _text(window_js(tmp, JUDGED % json.dumps(ch), ctl.state(), c.schema()) or "")
         # (no button where nothing can be made: at 384 kHz)
-        assert got == (want + (" Analyzer characterisation" if state != "notSupported" else "") if want else ""), (state, got)
+        # (0.39.0: the button says where it takes the person)
+        assert got == (want + (" Characterise the analyzer…" if state != "notSupported" else "") if want else ""), (state, got)
 
 
 def test_with_no_analyzer_the_card_says_so_and_the_other_analyzers_fold_stays_acting_on_nothing(app):

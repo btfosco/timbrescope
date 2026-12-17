@@ -22,11 +22,8 @@ from browser import Browser, need_browser  # noqa: E402
 pytestmark = need_browser
 
 # (kind of finding, a pattern the finding's words match, why it stands)
-ALLOWED = [
-    ("samename", r"“analyzer characterisation \(button\)” \(banners, panels\)",
-     "on the Analyzer page of a converter project wanting a characterisation: the banner's way to the panel and the "
-     "panel's own head both say the panel's title; the banner's leads to the page already on show"),
-]
+# (0.39.0: the banner's button is "Characterise the analyzer…", no longer the panel's title, so no name is shared)
+ALLOWED: list = []
 # what 0.27.0 had, before the pass, by the measure as it stands (both projects, every state): 348 controls with no name
 # or a sign for one, 264 names on different things, 3973 units and hints not tied, 264 pictures with no words, 16
 # tables, 4 outlines, 1 landmark, 441 stops on nothing, 4103 stops out of order, 1040 outside a dialog. Every kind is

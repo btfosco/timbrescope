@@ -1298,8 +1298,7 @@
       const bar = c.querySelector(':scope > .cards-bar');
       if (!bar) return;
       const k = getComputedStyle(c).gridTemplateColumns.split(' ').filter(Boolean).length, n = c.querySelectorAll(':scope > .pc').length;
-      // (B, 0.39.0: always a row of their own under the cards: in the last row's room they read as one of them)
-      const room = false && narrow && !c.querySelector(':scope > .pc-missing') && k >= 2 && n && n % k !== 0;
+      const room = narrow && !c.querySelector(':scope > .pc-missing') && k >= 2 && n && n % k !== 0;
       bar.classList.toggle('in-row', !!room);
       if (room) bar.style.gridColumn = 'span ' + (k - (n % k));
       else bar.style.removeProperty('grid-column');

@@ -300,7 +300,7 @@ def test_a_dac_run_opens_its_own_hookup_sheet_even_on_noise(app):
         assert ans == {"sheet": page, "sent": []}, (page, ans)
     st = ctl.state()
     sheet = window_js(tmp, "QA.S.ui.sheet = { meas: 'noise', action: 'run', checks: [], key: QA.S.server.hookup.key }; return QA.pages.sheet();", st, c.schema())
-    assert "a DAC plays this measurement’s signals" in html.unescape(sheet)
+    assert "The DAC plays this measurement’s signals" in html.unescape(sheet)
 
 
 def test_a_listening_page_shows_the_confirmation_as_the_pages_that_ask_do(app):

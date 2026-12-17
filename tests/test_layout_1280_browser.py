@@ -58,10 +58,14 @@ FIRST_SCREEN = {
 # points taller within a row its 148-point neighbour sets: the plot 28 points lower on both, the whole difference)
 # (0.25.0, measured: the DAC as played gives every run the three rows DUT filter, DUT mode and DUT firmware, 28 points
 # each and the table's rule: the check page's graph 85 points lower, 1624 to 1709)
-BELOW = {"dc": {"dac": 1709}, "an": {"thd": 781}}
+# (0.39.0, measured: the DAC check's line says first whether measurements can go ahead and its facts in words, the
+# balanced-inputs banner what is so and what to do (a line more at 1280), the as-played rows "not entered": the check
+# page's graph 104 points lower, 1709 to 1813; Data logging's plot 23 points shorter in the first screen, Level &
+# distortion's with the graph first 11)
+BELOW = {"dc": {"dac": 1821}, "an": {"thd": 781}}
 FLOOR = {
     "dc": {"dac": 0, "imd": 102, "jtest": 166, "lowlevel": 232, "nmod": 169, "noise": 144, "oob": 254, "pop": 269,
-           "thd": 114, "trend": 362, "tvf": 193, "tvl": 293, "wf": 372, "xtalk": 255},
+           "thd": 114, "trend": 331, "tvf": 193, "tvl": 293, "wf": 372, "xtalk": 255},
     # (0.26.0: Noise & hum 41 points measured where the floor was 48, 56 less 8: its card Noise spectral density at
     # 1 kHz, was Noise density at 1 kHz, takes a second line for its name; the floor 41 less 8)
     "an": {"cmrr": 314, "fr": 244, "gen": 209, "imd": 176, "imp": 334, "maxout": 365, "noise": 33, "pop": 269,
@@ -87,7 +91,7 @@ MISSES = {
 # measured, less 8, never under 300), (with the notices, with none). The plot is 380 high as drawn: 380 is all of it.
 GRAPH_FIRST = {
     "dc": dict({p: (372, 372) for p in ("imd", "jtest", "lowlevel", "nmod", "noise", "pop", "trend", "tvf", "tvl", "xtalk")},
-               thd=(300, 364)),
+               thd=(300, 353)),
     "an": dict({p: (372, 372) for p in ("cmrr", "gen", "imd", "imp", "maxout", "noise", "pop", "trend", "tvl", "wf", "xtalk", "zout")},
                fr=(357, 372), thd=(300, 350), tvf=(348, 372), wave=(331, 372)),
 }
@@ -97,7 +101,7 @@ GRAPH_FIRST = {
 # (dBFS) vs frequency (Hz)" for "against", and its three lines at 1280 became two, 52 points to 35, as measured)
 # (0.25.0, measured: the frequency sweep's notices over its graph take one line fewer, "Raise FFT size" for "Raise FFT
 # size per step", and its plot is drawn whole, 380, where it was 356)
-FITTED = {"dc": {"thd": (300, 372)}, "an": {"fr": (365, 380), "thd": (305, 358), "wave": (339, 380)}}
+FITTED = {"dc": {"thd": (300, 361)}, "an": {"fr": (365, 380), "thd": (305, 358), "wave": (339, 380)}}
 # the notices each fixture's run has, and the keyboard's stops among them (their Evidence buttons): over the graph with it
 # first, under the cards' place otherwise; the same in both
 NOTICES = {"dc": {"dac": (2, 2), "noise": (1, 1), "pop": (1, 0), "thd": (2, 2), "wf": (2, 2)},

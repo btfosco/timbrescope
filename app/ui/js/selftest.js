@@ -1496,7 +1496,7 @@
       const res = await runOnce('thd', 60000);
       const run = await until('the run, flagged', () => { const r = QA.S.server.runs.find((x) => x.id === res.runId); return r && (r.flags || []).length ? r : null; });
       // the run's flag: on its card in the strip, and under the run in the page's head (its first clause)
-      await until('the mark on its card and in the title', () => $('.fcard .fv.suspect') && /clipping/.test($('.fcard .fv.suspect').title) && /clipping/.test(($('#titlebar .run-flags') || {}).textContent || ''));
+      await until('the mark on its card and in the title', () => $('.fcard .fv.suspect') && /^\d+ caveats?: /.test($('.fcard .fv.suspect').title) && /clipping/.test(($('#titlebar .run-flags') || {}).textContent || ''));     // (the card's mark a count and where to look: 0.39.0)
       await QA.set('thd', 'range', was.range);
       await QA.set('thd', 'level', was.level);
       return saved.slice(0, 40) + '… · ' + run.flags[0].code;

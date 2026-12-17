@@ -835,7 +835,7 @@
     const F = QA.tempUnit() === 'F', [h, hc] = temperatureHint();
     const html = F ? R.inp('dac', 'temperatureC', 'Room temperature', '°F', 'dac_temperature', h, hc, false, (v) => (+v > 0 ? String(QA.cToF(+v)) : '0'))
       : R.inp('dac', 'temperatureC', 'Room temperature', '°C', 'dac_temperature', h, hc);
-    const pick = `<div class="segs temp-unit" role="group" aria-label="Room temperature typed in °C or °F">${['C', 'F'].map((u) => `<button type="button" data-act="temp-unit" data-u="${u}" role="radio" aria-checked="${QA.tempUnit() === u}" class="${QA.tempUnit() === u ? 'on' : ''}" title="Type the temperature in °${u}">°${u}</button>`).join('')}</div>`;
+    const pick = `<div class="segs temp-unit" role="group" aria-label="Room temperature typed in °C or °F" aria-describedby="${tie('h', 'dac', 'temperatureC')}">${['C', 'F'].map((u) => `<button type="button" data-act="temp-unit" data-u="${u}" role="radio" aria-checked="${QA.tempUnit() === u}" class="${QA.tempUnit() === u ? 'on' : ''}" title="Type the temperature in °${u}">°${u}</button>`).join('')}</div>`;
     // (°F typed is turned into °C on entry: the field says so, data-fahrenheit)
     return html.replace('<input data-set="dac.temperatureC"', '<input data-set="dac.temperatureC"' + (F ? ' data-fahrenheit="1"' : '')).replace(/(<input data-set="dac\.temperatureC"[^>]*>(?:<span[^>]*>[^<]*<\/span>)?<\/div>)/, '$1' + pick);
   };
