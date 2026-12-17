@@ -1058,7 +1058,7 @@
   "characterise": {
    "title": "The analyzer’s own figures",
    "paras": [
-    "Two sets of figures belong to the analyzer itself, saved for the unit, not a project: the baseline, for analogue measurements, and the characterisation, for DAC measurements. One run reads both at 48, 96 and 192 kHz, and runs the 384 kHz check with the inputs shorted; the card gives each rate a line of its own. A result is set against what was saved at its own rate, never another’s."
+    "Two sets of figures belong to the analyzer itself, saved for the unit, not a project: the baseline, for analogue measurements, and the characterisation, for DAC measurements. One run reads both at 48, 96 and 192 kHz, and, when ticked, the 384 kHz check with the inputs shorted; the card gives each rate a line of its own. A result is set against what was saved at its own rate, never another’s."
    ]
   },
   "job_wait": {
@@ -5450,7 +5450,7 @@
    "title": "384 kHz",
    "hover": "Capture only: its own check, never a loopback.",
    "paras": [
-    "The analyzer never plays at 384 kHz, so no loopback is read there and DAC results captured there read not judged where they need one. The characterisation runs the 384 kHz check with the inputs shorted; the part with a DAC runs from this line once a DAC is set up. With both within their limits, the 384 kHz sample rate is offered."
+    "The analyzer never plays at 384 kHz, so no loopback is read there and DAC results captured there read not judged where they need one. The characterisation can run the 384 kHz check with the inputs shorted (a tick on its sheet); the part with a DAC runs from this line once a DAC is set up. With both within their limits, the 384 kHz sample rate is offered."
    ]
   }
  },

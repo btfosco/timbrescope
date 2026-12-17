@@ -994,10 +994,14 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   Since 0.37.0, what a program meets: the characterisation at every sample rate in one run (the owner, 16 December
   2026: "Have char run at all possible rates"). `POST /api/v1/analyzer/characterise` reads every part ticked at 48, 96
   and 192 kHz in one job, each prompt once (the shorted inputs, the unbalanced loopback with the baseline at each
-  rate, the swap, the balanced loopback, the cell), and puts the analyzer back at the rate it started at however the
-  job ends. It takes `check384` (true or false; left out, false; read only where `steps` holds `shorted`): the 384 kHz check with
+  rate, the swap, the balanced loopback, the cell; the polarity is read once, at whatever rate the analyzer is at,
+  and saved into every rate's record), and puts the analyzer back at the rate it started at however the job ends;
+  an analyzer lost inside the job leaves the settings at the rate the run started at. While a characterisation runs
+  or waits no setting may change (`409 busy`, "The characterisation is running (job N): …"), as while the 384 kHz
+  check runs. It takes `check384` (true or false; left out, false; read only where `steps` holds `shorted`): the 384 kHz check with
   nothing playing, read on the shorted inputs by the check's own code and rules and kept as `POST
-  /api/v1/analyzer/check384` `{part: "quiet"}` keeps it; the part with a DAC is still run on its own. The job's result
+  /api/v1/analyzer/check384` `{part: "quiet"}` keeps it, after the noise (or first, where the run is at 192 kHz); the
+  part with a DAC is still run on its own. The job's result
   gains `endingLead` and `endingRates` `[{rate, words}]` (one plain line per rate, the 384 kHz check's last), and
   `readouts` `{rate: readout}` (each rate's own record); `ending` is the lead and the lines joined, and its words
   changed ("Characterisation finished, <when>. 48 kHz: saved the DAC characterisation (unbalanced) and the unbalanced
@@ -2857,9 +2861,9 @@ since), `409 hookup_changed`; a check not true, `400 hookup_incomplete`. Startin
 the log), under the lock its checks were made under. What it was started with (the settings, the level, the analyzer
 that owns it) is taken under that lock: a ceiling raised from elsewhere afterwards never reaches what it plays, and
 before every arming (after each prompt that plays, after a change of capture rate, before each of the baseline's tone
-steps) the confirmation, the source and the open project's ceiling are checked again. A settings change that makes
-the source a DAC, or lowers the open project's ceiling under the level, stops a running or waiting job at once, the
-outputs disarmed (`cancelReason` says why). A change of capture rate inside the job opens the analyzer again: the
+steps) the confirmation, the source and the open project's ceiling are checked again. Since 0.37.0 no setting
+may change while the job runs or waits (`409 busy`, "The characterisation is running (job N): …"), so nothing makes
+the source a DAC or lowers the ceiling under it meanwhile. A change of capture rate inside the job opens the analyzer again: the
 program takes the new driver at once (the driver in use, the job's and `analyzer.rate` always agree), then checks it is
 the unit that owns the job, by its serial; another unit, or one whose serial can't be read, stops the job, never armed,
 and nothing is kept under it. A tone already playing stops as its authorisation goes: the driver asks before each
@@ -2870,8 +2874,9 @@ kept between runs stop, and it answers as `GET /api/v1/analyzer/characterisation
 live mode's reader included; if that takes longer than a few seconds it is `409 still_playing` and the sheet doesn't
 open. On the command line `characterise --confirm [--level 10]` never ticks what nobody saw: with `--key KEY` it sends
 the key read out to the person earlier (one changed since is refused); at a terminal, without `--key`, it shows the
-checks with their key and takes a typed `yes`; with neither (a script, a pipe) it refuses and sends nothing. The Python
-client's `characterise(confirm=...)` takes the `{key, checks}` shown. `baseline`:
+checks with their key and takes a typed `yes`; with neither (a script, a pipe) it refuses and sends nothing; `--check384`
+also reads the 384 kHz check with nothing playing on the shorted inputs. The Python client's `characterise(confirm=...,
+check384=...)` takes the `{key, checks}` shown. `baseline`:
 `unbalanced` or `balanced` also keeps the analyzer's baseline for analogue readings ("Check the analyzer"'s readings:
 noise per range, distortion, response, low corner, crosstalk, each graded as that sequence grades it) at each of the
 three rates and that wiring, in the same job (a rate the analyzer will not take is skipped and said); no runs are kept in a project for it. Nothing to run (`steps` empty, no
