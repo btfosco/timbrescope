@@ -5450,7 +5450,7 @@
    "title": "384 kHz",
    "hover": "Capture only: the analyzer cannot be characterised at 384 kHz.",
    "paras": [
-    "Characterising needs the analyzer to play into its own inputs, and it does not play at 384 kHz. DAC results captured at 384 kHz are shown in full but marked “not judged”: the program cannot say whether a reading is limited by the DAC or by the analyzer itself. The 384 kHz sample rate is offered once both parts of its check are within their limits: part 1 of 2 (nothing playing: the inputs shorted, a tick on the characterisation’s sheet) and part 2 of 2 (with a DAC: from this line, once a DAC is set up)."
+    "Characterising needs the analyzer to play into its own inputs, and it does not play at 384 kHz. DAC results captured at 384 kHz are shown in full but marked “not judged”: the program cannot say whether a reading is limited by the DAC or by the analyzer itself. 384 kHz becomes selectable once both parts of its check are within their limits: part 1 of 2 (nothing playing, the inputs shorted, a tick in Characterise…) and part 2 of 2 (with a DAC, run from this line, since the analyzer cannot play the check’s tones at 384 kHz: a DAC plays them, read at 192 and then at 384 kHz, and the two readings must agree)."
    ]
   }
  },

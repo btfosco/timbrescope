@@ -564,7 +564,7 @@ def state(parts: Optional[Dict[str, Any]], *, connected: bool, firmware: Any) ->
         case = "passed"
         out["available"] = True
         out["checkedAt"] = max(str(parts[k].get("made") or "") for k in PARTS)
-        words = f"Both parts passed on {_day(out['checkedAt'])}"
+        words = f"Both parts passed by {_day(out['checkedAt'])}"
     out.update(case=case, words=words, why=WHY[case])
     return out
 

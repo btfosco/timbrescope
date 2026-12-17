@@ -320,7 +320,7 @@ def test_a_part_written_in_part_is_said_so_in_the_ending_too(ctl, monkeypatch):
     assert "nothing of it was kept" not in end and "couldn't be kept" not in end
     # (since 0.37.0 each rate's noise saved as read, a line per rate from the ledger of what was written)
     lines = {x["rate"]: x["words"] for x in j["results"][0]["endingRates"]}
-    assert lines[48000].startswith("48 kHz: saved the DAC characterisation's shorted inputs' noise"), lines
+    assert lines[48000].startswith("48 kHz: saved for DAC measurements, only the shorted inputs' noise"), lines
     assert lines[96000].startswith("96 kHz: read but not saved: the shorted inputs' noise (the program's settings folder "
                                    "couldn't be written (No space left on device))"), lines
     assert lines[192000].startswith("192 kHz: not read: the shorted inputs' noise"), lines

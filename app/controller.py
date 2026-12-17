@@ -10923,23 +10923,25 @@ class Controller:
                 lead = f"The characterisation stopped before it finished ({stop_why})."
             # one line per rate, from the ledger alone
             lines: List[Dict[str, Any]] = []
-            label = lambda k: (names.get(k) or (f"the {k.split(':', 1)[1]} baseline" if k.startswith("baseline:")   # noqa: E731
-                                                 else "part 1 of 2 of the 384 kHz check (nothing playing)"))
+            # (the card's own words: the figures for analogue measurements and for DAC measurements, by input wiring)
+            label = lambda k: (names.get(k) or (f"the figures for analogue measurements ({k.split(':', 1)[1]} inputs)"   # noqa: E731
+                                                 if k.startswith("baseline:") else "part 1 of 2 of the 384 kHz check (nothing playing)"))
             for r in sorted({r for (_k, r) in led if r != CK.RATE}):
                 mine = dac_saved.get(r) or []
-                parts_w: List[str] = []
-                if mine:
-                    whole_ = all(k in mine for k in CH.REQUIRED_STEPS)
-                    extra = [names[k] for k in mine if k not in CH.REQUIRED_STEPS]
-                    parts_w.append(f"the DAC characterisation ({wiring})" + (" with " + CH.list_words(extra) if extra else "")
-                                   if whole_ else "the DAC characterisation's " + CH.list_words(
-                                       [names[k].replace("the ", "", 1) for k in mine]))
+                by_w: Dict[str, List[str]] = {}
                 for (k, rr), v in sorted(led.items()):
                     if rr == r and k.startswith("baseline:") and v["state"] == "saved":
                         b = v.get("base") or {}
-                        parts_w.append(label(k) + (" (flagged: its " + " and ".join(b.get("flags") or [])
-                                                   + " read worse than a healthy analyzer's)" if b.get("flags") else ""))
-                said = ["saved " + CH.list_words(parts_w)] if parts_w else []
+                        by_w.setdefault(k.split(":", 1)[1], []).append(
+                            "for analogue measurements" + (" (flagged: its " + " and ".join(b.get("flags") or [])
+                                                           + " read worse than a healthy analyzer's)" if b.get("flags") else ""))
+                if mine:
+                    whole_ = all(k in mine for k in CH.REQUIRED_STEPS)
+                    extra = [names[k] for k in mine if k not in CH.REQUIRED_STEPS]
+                    by_w.setdefault(wiring, []).append("for DAC measurements" + (" with " + CH.list_words(extra) if extra else "")
+                                                       if whole_ else "for DAC measurements, only " + CH.list_words([names[k] for k in mine]))
+                parts_w = [CH.list_words(ph) + f" ({w} inputs)" for w, ph in by_w.items()]
+                said = ["saved " + "; ".join(parts_w)] if parts_w else []
                 for state, head in (("notWritten", "read but not saved"), ("notRead", "not read")):
                     groups: Dict[Optional[str], List[str]] = {}
                     for (k, rr), v in sorted(led.items(), key=lambda kv: (CH.STEP_KEYS.index(kv[0][0])
@@ -10957,13 +10959,18 @@ class Controller:
             c384 = led.get(("check384", CK.RATE))
             if c384 is not None:
                 if c384["state"] == "saved" and c384.get("passed"):
-                    try:                                   # (and whether part 2 had passed before: the rate is offered then)
-                        dac_ok = (self.capture_384_state().get("parts") or {}).get("dac") == "passed"
+                    try:                                   # (and part 2's own state: what is true of it, and where it runs)
+                        dac_st = (self.capture_384_state().get("parts") or {}).get("dac")
                     except Exception:                      # noqa: BLE001  (the ending is said all the same)
-                        dac_ok = False
+                        dac_st = None
                     w384 = ("part 1 of 2 of the 384 kHz check (nothing playing) passed"
-                            + ("; part 2 (with a DAC) had passed, so 384 kHz is offered" if dac_ok
-                               else "; part 2 (with a DAC) is still to run, from the card's 384 kHz line"))
+                            + ("; part 2 (with a DAC) had passed, so 384 kHz is offered" if dac_st == "passed"
+                               else "; part 2 (with a DAC) failed when it was last run: Go to the 384 kHz check runs it again"
+                               if dac_st == "failed"
+                               else "; part 2 (with a DAC) was made with other firmware: Go to the 384 kHz check runs it again"
+                               if dac_st == "otherFirmware"
+                               else "; part 2 (with a DAC) is still to run: Run part 2 (with a DAC) on the Analyzer "
+                                    "characterisation card's 384 kHz line"))
                 elif c384["state"] == "saved":
                     w384 = "part 1 of 2 of the 384 kHz check (nothing playing) failed: " + self._c384_worst_words(c384.get("rows"))
                 elif c384["state"] == "notWritten":

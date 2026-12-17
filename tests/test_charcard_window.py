@@ -75,7 +75,7 @@ def test_with_nothing_saved_every_rate_says_not_characterised_on_its_own_line(ap
         for r in RATES:
             assert it[f"unbalanced|dac|{r}"] == f"{r // 1000} kHz Not characterised", (where, it)
         assert it["balanced|dac"] == "48, 96 and 192 kHz Not supported in this version"
-        assert it["unbalanced|dac|384000"] == f"384 kHz Not checked The characterisation runs part 1 of 2 (nothing playing), the inputs shorted; part 2 runs here with a DAC. {AT384}"
+        assert it["unbalanced|dac|384000"] == f"384 kHz Not checked Characterise… runs part 1 of 2 (nothing playing), the inputs shorted; part 2 runs here with a DAC. {AT384}"
         # one line per row, grouped by wiring and kind under real heads; no table, nothing hyphenated
         assert "<table" not in h and "hyphens" not in h
         assert [_text(x) for x in re.findall(r'<h3 class="char-wgroup-head">(.*?)</h3>', h, re.S)] == ["Unbalanced inputs", "Balanced inputs"]
@@ -115,8 +115,8 @@ def test_every_rate_characterised_and_a_reason_the_same_at_each_said_once(app):
     for r in RATES:
         assert it[f"unbalanced|analogue|{r}"] == f"{r // 1000} kHz Characterised {DAY}"
         assert it[f"unbalanced|dac|{r}"] == f"{r // 1000} kHz Characterised {MADE}"
-    assert _text(h).count("olarity was not checked") == 1
-    assert "At 48, 96 and 192 kHz: channel polarity was not checked (its tick on the Characterise… sheet checks it)." in _text(h)
+    assert _text(h).count("channel polarity") == 1
+    assert "At 48, 96 and 192 kHz, not measured: channel polarity. It is an option in Characterise…." in _text(h)
 
 
 def test_a_rate_out_of_date_or_flagged_says_so_with_its_reason_at_that_rate_only(app):
@@ -146,10 +146,10 @@ def test_the_384_khz_line_says_the_capture_checks_state_and_offers_its_part_with
     c, ctl, tmp = app
     char = _connected(c, ctl)
     line = lambda ch: _items(_draw(tmp, ctl, ch)["page"])["unbalanced|dac|384000"]   # noqa: E731
-    assert line(_with384(char, quiet="passed")) == f"384 kHz Part 2 not run Part 1 of 2 (nothing playing) passed 16 Dec 2026. Part 2 needs a DAC attached and set up. {AT384} Run with a DAC {V384}"
+    assert line(_with384(char, quiet="passed")) == f"384 kHz Part 2 not run Part 1 of 2 (nothing playing) passed 16 Dec 2026. Part 2 needs a DAC attached and set up. {AT384} Run part 2 (with a DAC) {V384}"
     h = _draw(tmp, ctl, _with384(char, quiet="passed"))["page"]
     assert re.search(r'data-act="c384-run" data-part="dac"', h)
-    assert line(_with384(char, quiet="passed", dac="passed", available=True)) == f"384 kHz Check passed 16 Dec 2026 {AT384} {V384}"
+    assert line(_with384(char, quiet="passed", dac="passed", available=True)) == f"384 kHz Check passed 16 Dec 2026 384 kHz is offered as a capture rate. The analyzer does not play at this rate, so it cannot be characterised at it. {V384}"
     failed = {"part": "quiet", "words": "Noise, 20 Hz to 80 kHz, +6 dBV range, IN L: +2.31 dB, limit ±1 dB"}
     assert line(_with384(char, quiet="failed", failed=failed)) == (
         f"384 kHz Failed 16 Dec 2026 Part 1 of 2 (nothing playing): Noise, 20 Hz to 80 kHz, +6 dBV range, IN L: +2.31 dB, limit ±1 dB. {AT384} {V384}")
@@ -272,8 +272,8 @@ def test_the_ending_says_for_which_unit_and_a_line_per_rate(app):
     b = _banner(tmp, ctl, j)
     assert b["banner"].startswith(f"Saved for {who} as each step finished. Characterisation finished, "), b
     for r in RATES:
-        assert f"{r // 1000} kHz: saved the DAC characterisation (unbalanced)." in b["banner"], b
-    assert "384 kHz: part 1 of 2 of the 384 kHz check (nothing playing) passed; part 2 (with a DAC) is still to run, from the card's 384 kHz line." in b["banner"]
+        assert f"{r // 1000} kHz: saved for DAC measurements (unbalanced inputs)." in b["banner"], b
+    assert "384 kHz: part 1 of 2 of the 384 kHz check (nothing playing) passed; part 2 (with a DAC) is still to run: Run part 2 (with a DAC) on the Analyzer characterisation card's 384 kHz line." in b["banner"]
     assert "kept" not in b["banner"]
     # the readout: a choice of rate, each its own record
     h = window_js(tmp, BANNER % json.dumps(j), ctl.state(), {})["readout"]
@@ -289,7 +289,7 @@ def test_the_banner_names_the_rate_dac_measurements_capture_at(app):
     c, ctl, tmp = app
     char = _connected(c, ctl, figs=[(48000, _full())])
     for state, rate, want in (("partial", 192000, "The analyzer is not characterised at 192 kHz, the rate DAC measurements capture at: their results are marked “not judged”."),
-                              ("notSupported", 384000, "This project’s DAC measurements capture at 384 kHz (its DAC capture rate), where the analyzer cannot be characterised: it does not play at that rate. Their results are shown, but not judged against the analyzer’s own noise and distortion."),
+                              ("notSupported", 384000, "DAC capture rate is 384 kHz (DAC: device and path): the analyzer cannot be characterised at that rate, so DAC results are not judged against its own noise and distortion."),
                               ("current", 48000, "")):
         ch = dict(char, dacJudged={"kind": "dac", "wiring": "unbalanced", "rate": rate, "state": state})
         got = _text(window_js(tmp, JUDGED % json.dumps(ch), ctl.state(), c.schema()) or "")
@@ -446,7 +446,7 @@ def test_the_endings_of_a_failed_step_and_a_failed_write_say_what_was_saved(app,
     b = _banner(tmp, ctl, j)["banner"]
     assert b.startswith(f"Saved for {who} as each step finished. The characterisation stopped before it finished "
                         "(the analyzer stopped answering)."), b
-    assert "48 kHz: saved the DAC characterisation’s shorted inputs’ noise; not read: the loopback and the swap." in b.replace("'", "’"), b
+    assert "48 kHz: saved for DAC measurements, only the shorted inputs’ noise (unbalanced inputs); not read: the loopback and the swap." in b.replace("'", "’"), b
     monkeypatch.setattr(CH, "_harmonics", real)
     calls = {"n": 0}
     keep = BL.keep_characterisation
@@ -504,7 +504,9 @@ def test_the_384_khz_line_says_capture_only_in_every_state_and_nothing_about_the
         subs = [_text(x) for x in re.findall(r'<div class="char-item-sub">(.*?)</div>', line, re.S)]
         assert _text(re.search(r'<span class="char-item-state">(.*?)</span>', line, re.S).group(1)) == state, (name, line)
         # the one line, last under the state, in every state; nothing about a loopback or a reading "read"
-        assert subs[-1] == AT384 and subs.count(AT384) == 1, (name, subs)
+        # (once both parts have passed, what the check got the person in its place: the closing round, D1)
+        last = "384 kHz is offered as a capture rate. The analyzer does not play at this rate, so it cannot be characterised at it." if name == "verified" else AT384
+        assert subs[-1] == last and subs.count(last) == 1, (name, subs)
         t = _text(line)
         assert "loopback" not in t and "read “not judged”" not in t and "Capture checked" not in t, (name, t)
     # its (i): three sentences at most, its hover twelve words at most, never "passed" in a DAC topic
@@ -568,8 +570,7 @@ def test_the_card_says_what_it_holds_and_what_its_label_and_note_mean(app):
     c, ctl, tmp = app
     char = _connected(c, ctl, figs=[(r, _full()) for r in RATES])
     t = _text(_draw(tmp, ctl, char)["page"])
-    assert ("This analyzer’s own noise and distortion, measured for each input wiring and sample rate. Results are compared with "
-            "them: analogue results with the figures for analogue measurements, DAC results with those for DAC measurements.") in t
+    assert "This analyzer’s own noise and distortion, which results are compared with." in t
     assert "this unit’s name in exported files, in place of its serial number" in t
     assert "Saves each step’s figures as soon as they are measured." in t
     for gone in ("set against the baseline", "the label its exports carry", "not read (the level played to)", "each completed part"):
@@ -600,10 +601,10 @@ def test_the_sample_rate_card_names_both_parts_and_what_reaches_192_khz(app):
     c.connect(demo=True)
     got = window_js(tmp, """var out = {};
       QA.c384State = () => ({ available: false, case: 'partMissing', words: 'Part 2 of 2 (with a DAC) not run yet' }); out.missing = QA.panels('analyzer');
-      QA.c384State = () => ({ available: true, case: 'passed', words: 'Both parts passed on 16 Dec 2026' }); out.offered = QA.panels('analyzer');
+      QA.c384State = () => ({ available: true, case: 'passed', words: 'Both parts passed by 16 Dec 2026' }); out.offered = QA.panels('analyzer');
       return out;""", ctl.state(), c.schema())
     m, o = _text(got["missing"]), _text(got["offered"])
-    assert "Part 2 of 2 (with a DAC) not run yet" in m and "Offered once both parts of this analyzer’s 384 kHz check have passed." in m
+    assert "Part 2 of 2 (with a DAC) not run yet" in m and "384 kHz becomes selectable once both parts of this analyzer’s 384 kHz check have passed." in m
     assert "Off. On adds 384 kHz as a capture rate, for frequencies up to 192 kHz; nothing plays at it." in o
     assert "to 192 kHz." not in o.replace("up to 192 kHz", "")
 
@@ -633,3 +634,19 @@ def test_every_saved_figure_stays_in_the_results_dialog_when_one_record_carries_
     heads = [_text(x) for x in re.findall(r"<span[^>]*>(.*?)</span>", noise)]
     assert heads == ["Range", "L, 48 kHz", "R, 48 kHz", "L, 96 kHz", "R, 96 kHz", "L, 192 kHz", "R, 192 kHz"], heads
     assert "noise at 96 and 192 kHz saved with this record" in _text(got), _text(got)[:600]
+
+
+def test_the_note_says_what_polarity_found_and_the_dialog_s_dashes_their_deliberate_causes(app):
+    """The closing round, C3: an inversion found is said as found, never as "not checked"; the results dialog's dash
+    note names the attenuator ranges' harmonics and the highest range's step, both left out by design."""
+    c, ctl, tmp = app
+    fig = _full()
+    fig["polarity"] = {"L": "inverting", "R": "non-inverting"}
+    fig["polarityKnown"] = False
+    char = _connected(c, ctl, figs=[(r, fig) for r in RATES])
+    t = _text(_draw(tmp, ctl, char)["page"])
+    assert "At 48, 96 and 192 kHz, polarity: IN L read inverted; check the cell's wiring and characterise again." in t, t
+    assert "channel polarity" not in t, t
+    got = _text(window_js(tmp, """QA.S.char = %s; QA.S.ui.dates = 'Day first'; QA.S.ui.charView = {};
+      return QA.charReadoutSheet();""" % json.dumps(char), ctl.state(), {}))
+    assert "THD is not measured on the ranges with the input attenuator in, by design, and the highest range has no next range to step to." in got

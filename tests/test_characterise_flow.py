@@ -110,7 +110,7 @@ def test_from_no_project_it_runs_in_order_keeps_each_part_and_ends_with_a_readou
     # (since 0.37.0: every rate in one run, a line each, "saved")
     assert end["ending"].startswith("Characterisation finished, ")
     for r in (48000, 96000, 192000):
-        assert f"{r // 1000} kHz: saved the DAC characterisation (unbalanced) and the unbalanced baseline." in end["ending"]
+        assert f"{r // 1000} kHz: saved for analogue measurements and for DAC measurements (unbalanced inputs)." in end["ending"]
     ro = end["readout"]
     assert ro["rates"] == [48000, 96000, 192000] and ro["noise"] and ro["ranges"]
     assert all(set(r["byRate"]) == {"48000", "96000", "192000"} for r in ro["noise"])
@@ -142,7 +142,7 @@ def test_the_baseline_alone_asks_for_the_loopback_only(ctl):
     assert j["state"] == "done", j
     assert asked == ["baseline"]                              # its own prompt: the loopback's cabling, arming nothing
     assert {b["wiring"]: b for b in ctl.characterisation()["baselines"]}["unbalanced"]["state"] in ("current", "flagged")
-    assert "saved the unbalanced baseline" in j["results"][0]["ending"]
+    assert "for analogue measurements (unbalanced inputs)" in j["results"][0]["ending"]
 
 
 def test_its_own_hookup_is_refused_when_changed_and_nothing_ticked_is_refused(ctl):
@@ -206,7 +206,7 @@ def test_the_standing_reads_out_of_date_skipped_and_current_from_the_figures_the
     st = CH.standing(_fig(aboveCeiling=[{"step": "clip", "what": "+6 dBV", "toneDbv": 6.6}], ceilingDbv=0.0,
                           polarityKnown=False, rate=48000), "unbalanced")
     assert st["state"] == "skipped" and st["action"] == "view"
-    assert st["short"] == "Played up to 0 dBV only, so the figures above it were not measured (a higher level on the Characterise… sheet measures them); channel polarity was not checked (its tick on the Characterise… sheet checks it)."
+    assert st["short"] == "Not measured: levels above 0 dBV; channel polarity. Both are options in Characterise…."
     # the loopback's figures are held at the rate the record was made at; only its noise covers the others
     assert "characterised 25 Nov 2026, at 48 kHz (its noise at 48, 96 and 192 kHz)" in st["words"]
 

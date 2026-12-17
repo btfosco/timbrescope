@@ -2054,11 +2054,20 @@ def standing(fig: Optional[Dict[str, Any]], wiring: str, firmware: Any = None) -
                 "words": f"{W}: {when}{at}, " + "; ".join(why) + "."}
     skipped = []
     levels = _above_levels(fig)
-    if levels:
-        skipped.append("played up to " + " and ".join(_dbv_words(lv) for lv in levels) + " only, so the figures above it were not measured "
-                       "(a higher level on the Characterise… sheet measures them)")
-    if not fig.get("polarityKnown"):
-        skipped.append("channel polarity was not checked (its tick on the Characterise… sheet checks it)")
+    missing = ["levels above " + " and ".join(_dbv_words(lv) for lv in levels)] if levels else []
+    pol = fig.get("polarity") if isinstance(fig.get("polarity"), dict) else {}
+    inv = [c for c in CHANNELS if pol.get(c) == "inverting"]
+    unseen = [c for c in CHANNELS if pol and pol.get(c) is None]
+    if not fig.get("polarityKnown") and not inv and not unseen:
+        missing.append("channel polarity")
+    if missing:
+        skipped.append("Not measured: " + "; ".join(missing) + ". " + ("Both are options" if len(missing) > 1 else "It is an option")
+                       + " in Characterise…")
+    if inv:
+        skipped.append("Polarity: " + " and ".join("IN " + c for c in inv) + " read inverted; check the cell's wiring and "
+                       "characterise again")
+    if unseen:
+        skipped.append("Polarity: " + " and ".join("IN " + c for c in unseen) + " saw no cell; characterise again")
     names = {"rate-wait": "the wait after a rate change", "polarity": "the polarity"}
     for k, fw in opt_fw.items():
         skipped.append(f"{names[k]} left out: made with firmware {fw}, and this unit now runs {firmware}")
@@ -2069,7 +2078,7 @@ def standing(fig: Optional[Dict[str, Any]], wiring: str, firmware: Any = None) -
     elif own:
         at = f", at {_rates_words([int(own)])}"
     base = f"{W}: {when}{at}. DAC readings with {wiring} inputs are judged against it."
-    short = (skipped[0][0].upper() + "; ".join(skipped)[1:] + ".") if skipped else None
+    short = (" ".join(x[0].upper() + x[1:] + ("" if x.endswith(".") else ".") for x in skipped)) if skipped else None
     return {"wiring": wiring, "state": "skipped" if skipped else "current", "made": made, "rates": rates,
             "short": short, "action": "view", "why": [], "words": base}
 
@@ -2275,7 +2284,7 @@ def not_read_rows(fig: Optional[Dict[str, Any]]) -> List[Dict[str, str]]:
         rows.append({"cause": "The level this run played to" + (f", {_dbv_words(lvl)}" if lvl is not None else ""),
                      "what": "; ".join(f"{KIND_WORDS.get(k, k)}: {n} point{'s' if n != 1 else ''}" for k, n in kinds.items()),
                      "fix": _sheet_level_words(min(need, SHEET_LEVELS_DBV[-1])).replace(", chosen on the sheet, reads "
-                                                                                       "them", " on the sheet")})
+                                                                                       "them", " in Characterise…")})
     # the points that failed to read, each cause its own row: never "not asked for"
     fails: Dict[str, List[Dict[str, Any]]] = {}
     for k in STEP_KEYS:
@@ -2319,7 +2328,7 @@ def not_read_rows(fig: Optional[Dict[str, Any]]) -> List[Dict[str, str]]:
     asked += [{"shorted": "the shorted inputs' noise", "loopback": "the loopback", "swap": "the swap"}[k]
               for k in REQUIRED_STEPS if k not in ran]
     if asked:
-        rows.append({"cause": "Not asked for, or not run", "what": "; ".join(asked), "fix": "Tick it on the sheet"})
+        rows.append({"cause": "Not asked for, or not run", "what": "; ".join(asked), "fix": "Tick it in Characterise…"})
     return rows
 
 

@@ -665,7 +665,7 @@
   QA.charJudgedWords = (w) => {
     if (!w || w.state === 'current' || w.state === 'skipped') return '';
     const at = (w.rate / 1000) + ' kHz';
-    if (w.state === 'notSupported') return `This project’s DAC measurements capture at ${at} (its DAC capture rate), where the analyzer cannot be characterised: it does not play at that rate. Their results are shown, but not judged against the analyzer’s own noise and distortion.`;
+    if (w.state === 'notSupported') return `DAC capture rate is ${at} (DAC: device and path): the analyzer cannot be characterised at that rate, so DAC results are not judged against its own noise and distortion.`;
     if (w.state === 'notBuilt') return `DAC measurements with ${w.wiring} inputs are marked “not judged”: this version cannot characterise the analyzer for them.`;
     if (w.state === 'outOfDate') return `The analyzer’s characterisation at ${at}, the rate DAC measurements capture at, is out of date: their results are marked “not judged” until it is made again.`;
     return `The analyzer is not characterised at ${at}, the rate DAC measurements capture at: their results are marked “not judged”.`;
@@ -2352,12 +2352,14 @@
       lines.push(`Part 1 of 2 (nothing playing) passed ${QA.fmtDay(q.made, true)}. Part 2 needs a DAC attached and set up.`);
     } else if (q.state === 'none' && d.state === 'passed') {
       out = { cls: 'none', state: 'Part 1 not run' };
-      lines.push(`Part 2 of 2 (with a DAC) passed ${QA.fmtDay(d.made, true)}. Part 1 runs with the characterisation, the inputs shorted.`);
+      lines.push(`Part 2 of 2 (with a DAC) passed ${QA.fmtDay(d.made, true)}. Part 1 runs in Characterise…, the inputs shorted.`);
     } else {
       out = { cls: 'none', state: 'Not checked' };
-      lines.push('The characterisation runs part 1 of 2 (nothing playing), the inputs shorted; part 2 runs here with a DAC.');
+      lines.push('Characterise… runs part 1 of 2 (nothing playing), the inputs shorted; part 2 runs here with a DAC.');
     }
-    lines.push(c.notJudged || 'Capture only: the analyzer does not play at 384 kHz, so it cannot be characterised at this rate.');
+    // (once both parts have passed: what the check got the person; else the capture-only line)
+    lines.push(c.available ? '384 kHz is offered as a capture rate. The analyzer does not play at this rate, so it cannot be characterised at it.'
+      : c.notJudged || 'Capture only: the analyzer does not play at 384 kHz, so it cannot be characterised at this rate.');
     return Object.assign(out, { lines, topic: 'char_384', figures: (c.parts || []).some((p) => p.state !== 'none') });
   };
   // one line: the rate on the left, its state on the right or, where the column is too narrow for both, on the line
@@ -2383,10 +2385,10 @@
       const note = same ? items[0].lines : [];
       if (same) items.forEach((x) => { x.lines = []; });
       lines = rows.map((x, i) => chLine(items[i], w + '|' + kind + '|' + x.rate, chKhz(x.rate), readOnly)).join('')
-        + (note.length ? `<li class="char-item-sub char-kind-note">At ${esc(chRates(rows.map((x) => x.rate)))}: ${esc(QA.lowerFirst(note.join(' ')))}</li>` : '') + view;
+        + (note.length ? `<li class="char-item-sub char-kind-note">At ${esc(chRates(rows.map((x) => x.rate)))}${/^(?:Not measured|Polarity):/.test(note.join(' ')) ? ', ' : ': '}${esc(QA.lowerFirst(note.join(' ')))}</li>` : '') + view;
       if (kind === 'dac' && w === 'unbalanced' && C.check384) {
         const c = QA.char384Item(C.check384), busy = QA.jobActive((QA.S.server || {}).job) ? ' disabled title="Wait for the job running now"' : '';
-        const btns = (c.dac ? `<button type="button" class="tool" data-act="c384-run" data-part="dac" aria-label="Run the 384 kHz check with a DAC"${busy}>Run with a DAC</button>` : '')
+        const btns = (c.dac ? `<button type="button" class="tool" data-act="c384-run" data-part="dac" aria-label="Run part 2 of 2 of the 384 kHz check, with a DAC"${busy}>Run part 2 (with a DAC)</button>` : '')
           + (c.figures ? '<button type="button" class="tool" data-act="c384-view" aria-haspopup="dialog" title="The capture check’s figures, each with its limit and verdict">View 384 kHz check results</button>' : '');
         lines += chLine(c, w + '|dac|384000', '384 kHz', readOnly, btns ? `<div class="char-item-btns">${btns}</div>` : '');
       }
@@ -2466,7 +2468,7 @@
     const why = busy ? 'Wait for the job running now' : !any && blocked ? dacSays : '';
     return `<div class="char-choose"><div class="char-pick-row"><span class="char-pick-label">Characterise:</span>`
       + `<div class="seg char-pick" role="radiogroup" aria-label="Characterise">${CH_WIRINGS.map((w) => `<button type="button" data-act="char-pick" data-v="${w}" class="${pick === w ? 'on' : ''}" role="radio" aria-checked="${pick === w}">${chW(w)} inputs</button>`).join('')}</div>`
-      + `${QA.infoBtn('char_pick', 'About what is characterised')}</div><div class="hint">Which wiring the procedure measures and saves.</div>`
+      + `${QA.infoBtn('char_pick', 'About what is characterised')}</div><div class="hint">Which wiring Characterise… measures.</div>`
       + (pick === 'balanced' && !blocked ? '<div class="hint">With balanced inputs, Characterise… measures the figures for analogue measurements only: this version cannot measure those for DAC measurements.</div>' : '')
       + (dacSays ? `<div class="hint warn char-dac-source">${esc(dacSays)}</div>` : '')
       + QA.charReplaceLine(sh ? QA.charReplaces(C, sh) : '')
@@ -2474,7 +2476,7 @@
       + `<div class="wbuttons char-go"><button type="button" class="run" data-act="char-open" data-wiring="${pick}"${why ? ' disabled title="' + esc(why) + '"' : ''}>Characterise…</button><span class="hint">Saves each step’s figures as soon as they are measured.</span></div></div>`;
   };
   const chUnit = (C) => `<div class="char-unit">QA403 <b>${esc((C.unit || {}).label || 'this unit')}</b><span class="muted"> · this unit’s name in exported files, in place of its serial number</span></div>`;
-  const CH_PURPOSES = '<div class="hint char-purposes">This analyzer’s own noise and distortion, measured for each input wiring and sample rate. Results are compared with them: analogue results with the figures for analogue measurements, DAC results with those for DAC measurements.</div>';
+  const CH_PURPOSES = '<div class="hint char-purposes">This analyzer’s own noise and distortion, which results are compared with.</div>';
   const chOthers = (C) => ((C.others || []).length ? `<details class="char-others"${QA.foldAttrs('char-others')}><summary>${C.others.length} other analyzer${C.others.length === 1 ? '' : 's'} with figures saved</summary>${C.others.map((o) => `<div class="char-other"><b>${esc(o.label)}</b>${chItems(Object.assign({ cardRate: chRate(C) }, o), 'What is saved for ' + o.label, true)}</div>`).join('')}</details>` : '');
   QA.charCard = (where) => {
     const C = QA.S.char;
@@ -2592,7 +2594,7 @@
     const dash = (ro.ranges || []).some((r) => [r.thd.L, r.thd.R, r.thdUnderDb, r.clip.L, r.clip.R, r.stepDb].some((v) => v === null || v === undefined || !isFinite(v)));
     const causes = (ro.notReadRows || []).filter((x) => /harmonics|clip points|range steps/.test(String(x.what || ''))).map((x) => QA.lowerFirst(String(x.cause || ''))).filter(Boolean);   // (the causes of this table's dashes alone)
     const rangesNote = `<div class="hint char-ro-note">THD: harmonics 2 to 20 of a 997 Hz tone, summed as powers, in dB relative to the tone (dBc); noise between them is not in it. It is read with the tone the given distance below the range’s top. Gain step: what the next range up reads less what this range reads, for the same tone (+: the next range reads higher).`
-      + (dash ? ` — : not measured${causes.length ? ' (' + esc(causes.join('; ')) + ')' : ''}; “Not read, and why” below says which.` : '') + '</div>';
+      + (dash ? ` — : not measured${causes.length ? ' (' + esc(causes.join('; ')) + ')' : ''}; “Not read, and why” below says which. THD is not measured on the ranges with the input attenuator in, by design, and the highest range has no next range to step to.` : '') + '</div>';
     const cd = ro.channelDiff, pd = (cd && cd.phaseDeg) || {};
     const kv = [['Channel difference, level', cd ? db2(cd.levelDb) + ' dB (L less R)' : '— (the swap was not read)'],
       ['Channel difference, phase', cd ? Object.keys(pd).map((f) => QA.hzShort(+f) + ': ' + db2(pd[f]) + '°').join(' · ') || '—' : '—'],

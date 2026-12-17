@@ -187,7 +187,7 @@ def test_the_ending_with_the_polarity_skipped_and_a_baseline_kept_says_no_dac_ch
         _wait(ctl, job["id"], ("running", "done", "failed", "cancelled"))
     end = j["results"][0]["ending"]
     # (since 0.37.0 "saved", and the baseline said at each rate it was saved at)
-    assert "nothing was saved" not in end and "no DAC characterisation was saved" in end and "saved the unbalanced baseline" in end, end
+    assert "nothing was saved" not in end and "no DAC characterisation was saved" in end and "for analogue measurements (unbalanced inputs)" in end, end
 
 
 # ---- a part run again, what "current" needs, failures, the balanced prompt, a part not kept, the ending kept -------

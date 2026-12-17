@@ -114,8 +114,8 @@ def test_one_run_reads_every_part_at_every_rate_asking_for_each_hookup_once(ctl,
     lines = {x["rate"]: x["words"] for x in end["endingRates"]}
     assert set(lines) == {48000, 96000, 192000, 384000}
     for r in CH.CHAR_RATES:
-        assert lines[r] == f"{r // 1000} kHz: saved the DAC characterisation (unbalanced) and the unbalanced baseline.", lines[r]
-    assert lines[384000] == "384 kHz: part 1 of 2 of the 384 kHz check (nothing playing) passed; part 2 (with a DAC) is still to run, from the card's 384 kHz line."
+        assert lines[r] == f"{r // 1000} kHz: saved for analogue measurements and for DAC measurements (unbalanced inputs).", lines[r]
+    assert lines[384000] == "384 kHz: part 1 of 2 of the 384 kHz check (nothing playing) passed; part 2 (with a DAC) is still to run: Run part 2 (with a DAC) on the Analyzer characterisation card's 384 kHz line."
     assert "kept" not in end["ending"]                                          # "saved", never "kept"
     assert set(end["readouts"]) == {"48000", "96000", "192000"}
     assert end["kept"]["partRates"]["loopback"] == [48000, 96000, 192000]
@@ -156,8 +156,8 @@ def test_a_cancel_at_a_stop_keeps_every_rate_saved_before_it_and_puts_the_analyz
     assert end["endingLead"].startswith("The characterisation stopped before it finished")
     lines = {x["rate"]: x["words"] for x in end["endingRates"]}
     for r in CH.CHAR_RATES:
-        assert "saved the DAC characterisation's shorted inputs' noise and loopback" in lines[r], lines[r]
-        assert "the unbalanced baseline" in lines[r] and "not read: the swap" in lines[r], lines[r]
+        assert "for DAC measurements, only the shorted inputs' noise and the loopback" in lines[r], lines[r]
+        assert "saved for analogue measurements and for DAC measurements" in lines[r] and "not read: the swap" in lines[r], lines[r]
     assert ctl.qa.sample_rate == 48000 and not ctl.qa.armed
 
 
@@ -216,8 +216,8 @@ def test_a_rate_the_analyzer_refuses_is_said_and_the_other_rates_are_read(ctl, m
     assert "loopback" not in CH.kept(ctl.store, 96000, "unbalanced", unit=unit)["stepsRun"]
     assert "96000|unbalanced" not in ctl.store.baselines()[unit]
     lines = {x["rate"]: x["words"] for x in j["results"][0]["endingRates"]}
-    assert lines[96000] == ("96 kHz: saved the DAC characterisation's shorted inputs' noise; not read: the loopback, "
-                            "the swap and the unbalanced baseline (the analyzer could not be put at 96 kHz)."), lines
+    assert lines[96000] == ("96 kHz: saved for DAC measurements, only the shorted inputs' noise (unbalanced inputs); not read: the loopback, "
+                            "the swap and the figures for analogue measurements (unbalanced inputs) (the analyzer could not be put at 96 kHz)."), lines
 
 
 # -- every reader reads its own rate's record, and no other ---------------------------------------------------------------
@@ -398,7 +398,7 @@ def test_a_failed_reopen_ends_the_run_as_a_lost_analyzer_saying_what_was_saved(t
         assert "swap" not in asked, asked                      # no cable asked for on a unit that is gone
         assert "stopped answering" in (c.status().get("error") or "") or c.status()["analyzer"].get("reconnecting")
         lines = {x["rate"]: x["words"] for x in j["results"][0]["endingRates"]}
-        assert lines[192000].startswith("192 kHz: saved the DAC characterisation's shorted inputs' noise and loopback"), lines
+        assert lines[192000].startswith("192 kHz: saved for DAC measurements, only the shorted inputs' noise and the loopback"), lines
         assert "not read: the loopback" in lines[96000], lines
     finally:
         c.shutdown()
@@ -417,7 +417,7 @@ def test_an_analyzer_unplugged_inside_the_384_khz_part_ends_the_run_there(ctl, m
     lines = {x["rate"]: x["words"] for x in j["results"][0]["endingRates"]}
     assert lines[384000] == "384 kHz: part 1 of 2 of the 384 kHz check (nothing playing) not read (the analyzer was lost).", lines
     for r in CH.CHAR_RATES:
-        assert lines[r].startswith(f"{r // 1000} kHz: saved the DAC characterisation's shorted inputs' noise"), lines
+        assert lines[r].startswith(f"{r // 1000} kHz: saved for DAC measurements, only the shorted inputs' noise"), lines
 
 
 def test_a_way_back_that_fails_is_said_and_the_settings_show_the_rate_the_analyzer_is_at(ctl, monkeypatch):
@@ -451,7 +451,7 @@ def test_a_cancel_inside_the_noise_sweep_keeps_the_noise_of_the_rates_read_befor
     fig = CH.kept(ctl.store, 48000, "unbalanced", unit=_serial(ctl))
     assert fig and "shorted" in fig["stepsRun"] and any(k.endswith("|48000") for k in fig["noiseDbv"])
     lines = {x["rate"]: x["words"] for x in j["results"][0]["endingRates"]}
-    assert lines[48000].startswith("48 kHz: saved the DAC characterisation's shorted inputs' noise"), lines
+    assert lines[48000].startswith("48 kHz: saved for DAC measurements, only the shorted inputs' noise"), lines
     assert lines[96000] == "96 kHz: not read: the shorted inputs' noise and the loopback.", lines
     assert j["results"][0]["kept"]["partRates"] == {"shorted": [48000]}
 
@@ -469,8 +469,8 @@ def test_a_balanced_baseline_at_a_rate_refused_is_skipped_and_said(ctl, monkeypa
     b = ctl.store.baselines()[_serial(ctl)]
     assert "48000|balanced" in b and "192000|balanced" in b and "96000|balanced" not in b
     lines = {x["rate"]: x["words"] for x in j["results"][0]["endingRates"]}
-    assert lines[96000].startswith("96 kHz: not read: the balanced baseline (the analyzer could not be put at 96 kHz"), lines
-    assert lines[48000] == "48 kHz: saved the balanced baseline.", lines
+    assert lines[96000].startswith("96 kHz: not read: the figures for analogue measurements (balanced inputs) (the analyzer could not be put at 96 kHz"), lines
+    assert lines[48000] == "48 kHz: saved for analogue measurements (balanced inputs).", lines
 
 
 def test_a_record_without_its_swap_is_not_characterised_by_any_reader(ctl):
@@ -602,7 +602,7 @@ def test_an_interrupted_noise_sweep_leaves_the_records_saved_before_whole(ctl, m
     states = {x["rate"]: x["state"] for x in ctl.characterisation()["chars"]["unbalanced"]["dac"]}
     assert states[96000] in ("current", "skipped") and states[192000] in ("current", "skipped"), states
     lines = {x["rate"]: x["words"] for x in j["results"][0]["endingRates"]}
-    assert lines[48000].startswith("48 kHz: saved the DAC characterisation's shorted inputs' noise"), lines
+    assert lines[48000].startswith("48 kHz: saved for DAC measurements, only the shorted inputs' noise"), lines
     assert "not read: the shorted inputs' noise" in lines[96000], lines
     want = [48000] if how == "cancel" else [48000, 192000]
     assert j["results"][0]["kept"]["partRates"] == {"shorted": want}
@@ -670,7 +670,7 @@ def test_a_cancel_with_only_the_384_khz_part_saved_says_something_was_saved(tmp_
         k = j["results"][0]["kept"]
         assert j["state"] == "cancelled" and k["stepsRun"] == [] and k["anySaved"] is True, k
         lines = {x["rate"]: x["words"] for x in j["results"][0]["endingRates"]}
-        assert lines[384000] == "384 kHz: part 1 of 2 of the 384 kHz check (nothing playing) passed; part 2 (with a DAC) is still to run, from the card's 384 kHz line.", lines
+        assert lines[384000] == "384 kHz: part 1 of 2 of the 384 kHz check (nothing playing) passed; part 2 (with a DAC) is still to run: Run part 2 (with a DAC) on the Analyzer characterisation card's 384 kHz line.", lines
     finally:
         c.shutdown()
 
@@ -689,7 +689,7 @@ def test_a_baseline_and_a_384_khz_part_that_cant_be_written_are_read_not_saved(c
     j, _ = _through(ctl, _start(ctl, steps=[], baseline="unbalanced"))
     assert j["state"] == "failed", j
     lines = {x["rate"]: x["words"] for x in j["results"][0]["endingRates"]}
-    assert lines[48000].startswith("48 kHz: read but not saved: the unbalanced baseline (the program's settings folder "
+    assert lines[48000].startswith("48 kHz: read but not saved: the figures for analogue measurements (unbalanced inputs) (the program's settings folder "
                                    "couldn't be written"), lines
 
 
@@ -745,3 +745,20 @@ def test_an_interrupted_settling_times_sweep_leaves_the_waits_saved_before(ctl, 
     assert after["waitsS"].get("192000") == before["waitsS"]["192000"]
     assert after["parts"]["rate-wait"]["made"] == before["parts"]["rate-wait"]["made"]
     assert {x["rate"]: x["state"] for x in ctl.characterisation()["chars"]["unbalanced"]["dac"]}[192000] in ("current", "skipped")
+
+
+@pytest.mark.parametrize("dac, tail", [
+    ("failed", "; part 2 (with a DAC) failed when it was last run: Go to the 384 kHz check runs it again."),
+    ("otherFirmware", "; part 2 (with a DAC) was made with other firmware: Go to the 384 kHz check runs it again."),
+    ("passed", "; part 2 (with a DAC) had passed, so 384 kHz is offered.")])
+def test_the_ending_s_384_khz_line_says_what_is_true_of_part_2(ctl, monkeypatch, dac, tail):
+    """The closing round, C3: the ending never sends the person to a button the card does not offer."""
+    orig = ctl.capture_384_state
+
+    def told():
+        st = orig()
+        return dict(st, parts=dict(st.get("parts") or {}, dac=dac))
+    monkeypatch.setattr(ctl, "capture_384_state", told)
+    j, _ = _through(ctl, _start(ctl, steps=["shorted"], check384=True))
+    lines = {x["rate"]: x["words"] for x in j["results"][0]["endingRates"]}
+    assert lines[384000] == "384 kHz: part 1 of 2 of the 384 kHz check (nothing playing) passed" + tail, lines[384000]

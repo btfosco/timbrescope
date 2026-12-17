@@ -2925,9 +2925,12 @@ a record without every required part reads `none` (not characterised: `words` sa
 a relock timed alone, or an entry without measured figures, is no baseline. The job's
 `results[0]` says how it ended, in all cases, made from the run's one ledger of what was written: `endingLead`
 ("Characterisation finished, 16 Dec 2026, 17:45."; "The characterisation stopped before it finished (cancelled)."),
-`endingRates` `[{rate, words}]`, a line per rate ("48 kHz: saved the DAC characterisation (unbalanced) and the
-unbalanced baseline.", "96 kHz: saved the DAC characterisation's shorted inputs' noise; not read: the loopback and the
-swap.", "read but not saved: … (why)"; "384 kHz: part 1 of 2 of the 384 kHz check (nothing playing) passed; part 2 (with a DAC) is still to run, from the card's 384 kHz line." (since 0.38.0; it names the part, and says part 2 had passed where it had); the way back's line
+`endingRates` `[{rate, words}]`, a line per rate in the card's words since 0.38.0 ("48 kHz: saved for analogue
+measurements and for DAC measurements (unbalanced inputs).", "96 kHz: saved for DAC measurements, only the shorted
+inputs' noise (unbalanced inputs); not read: the loopback and the swap.", "read but not saved: … (why)"; "384 kHz: part 1
+of 2 of the 384 kHz check (nothing playing) passed; part 2 (with a DAC) is still to run: Run part 2 (with a DAC) on the
+Analyzer characterisation card's 384 kHz line." (it names the part, and what is true of part 2: passed, failed, made
+with other firmware, or still to run); the way back's line
 last, `rate` null, where it failed), `ending` the lead and the lines joined; `endedAt`, when it ended, and `endedWords`, the words the ending says it in, so the window can
 say it in its own date style), `readouts` `{rate: readout}` (each rate's record holding its loopback), `readout` (the first of them),
 `kept {wiring, stepsRun, rates, partRates, byRate {rate: {steps, baselines, notRead, notWritten}}, baseline,
@@ -5783,7 +5786,7 @@ measuring, live mode, reports and runs need one: they answer 409 `no_project` un
 - `GET /api/v1/log?after=N`: the open project's events (connections, hookup confirmations with who and how, runs,
   live, reports, errors with a short trace), each `{n, at, kind, text, ...}`; on the welcome screen, the app's own
   (the latest 200 kept, numbered on from the app's start).
-  The project file holds the latest 500; older entries are moved, a line of JSON each, to `log.old.jsonl` beside it
+  The project file holds at most 500 entries, the latest; older ones are moved, a line of JSON each, to `log.old.jsonl` beside it
   (turned over at 2 MB into `log.old.1.jsonl`…, four files in all), and `?all=1` returns them too, oldest first. The
   app's own log across projects is the file `~/.timbrescope/events.log` (one line an event, with the project's name and a mark of its folder, `[name] #xxxxxxxx`, so that two projects
   of one name in different places are told apart; the app's own lines `[-]`; turned over at about 1 MB, three old files saved). Each run of the app begins there with a line naming its process
