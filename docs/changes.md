@@ -3,6 +3,78 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.37.0, 16 December 2026: the analyzer's characterisation at every sample rate in one run
+
+**What changed.** One run of the analyzer's characterisation (the Analyzer characterisation card's "Characterise…")
+now reads every ticked part at each sample rate the analyzer both plays and captures at, 48, 96 and 192 kHz: the
+baseline for analogue measurements (what Check the analyzer saves) and the characterisation for DAC measurements
+alike. The bench is asked for each hookup once, and everything that hookup serves is read at every rate before the
+next stop: the shorted inputs (each range's noise at the three rates, and the 384 kHz check with nothing playing where
+its tick is on: after the noise, or first where the run starts at 192 kHz), the unbalanced loopback (at each rate its
+loopback readings, the straight reading for the swap and the unbalanced baseline), the swap, the balanced loopback
+(its baseline at each rate) and the cell (the polarity, read once and saved into every rate's record). With the
+unbalanced parts, the unbalanced baseline and the 384 kHz part ticked the run changes rate nine times from 48, 96 or
+192 kHz, the way back included. It waits out the analyzer's settling after each change itself, with the seconds left
+on its line and Cancel honoured within a second, and the outputs are armed only while a part that plays is read.
+Before it is started the sheet says how long the whole run takes: the parts' own times, the number of changes of rate
+from the rate the analyzer is at, and their waits. No setting can be changed while the run runs or waits, as while the
+384 kHz check runs.
+
+The analyzer goes back to the rate it started at when the run ends, is cancelled or fails. Where that rate can't be
+had nothing is forced: the settings show the rate the analyzer is at and the ending says so. An analyzer lost inside
+the run ends it as failed, with the settings at the rate the run started at. Each part is saved per rate as it
+completes, each rate's noise and wait as it is read: a rate the analyzer could not be put at, or a stop part way,
+leaves every record saved before as it was, and the ending says per rate, one line each, what was saved, what was read
+but not saved, and what was not read, with why. A run never writes a rate of its own into the project's settings.
+
+The 384 kHz part is read by the 384 kHz check's own code: its readings, its limits, what it writes to the analyzer and
+when, and the gate on the 384 kHz sample rate are as they were. The analyzer never plays at 384 kHz, so no loopback is
+made there; the check's part with a DAC is run from the card's 384 kHz line once a DAC is set up. The 384 kHz check
+keeps its own card.
+
+The card shows, per input wiring and per kind (analogue measurements, DAC measurements), one line per rate:
+"Characterised <date>", "Not characterised", "Not supported in this version", or a flagged or out-of-date state with
+its reason. A rate reads "Characterised" for DAC measurements only where its record holds the shorted inputs' noise,
+the loopback and the swap. The DAC kind's 384 kHz line gives the capture check's state ("Capture checked <date>",
+"Needs a DAC attached and set up" with the button that runs it, "Failed <date>" with the figure, its signed value and
+its limit, "Not checked") and says that DAC results captured at 384 kHz read "not judged" where they need the
+loopback. The sentences that had one rate stand for another ("speaks for 192 kHz", "Characterised at 96 kHz, not at 48
+kHz") are gone. The banner names the rate DAC measurements capture at and its state there; a saved DAC result's notice
+speaks of the rate that result was captured at. The line above the button says, rate by rate, what a run with the
+ticks chosen would write over, each part with its own date, in one line where every rate's would be the same.
+
+**Why.** The owner, 16 December 2026: "Have char run at all possible rates is the way to go. Under the hood, you can
+keep track of characterized rates and, for example, keep 384k grayed out if it failed. Of course these char results
+should be transparent and obvious to the user."; and "Don't mix 192 and 384. Way too confusing for users." Until now
+one run wrote one rate and the card showed the rate in use, so a person who characterised at 48 kHz found DAC results
+captured at 192 kHz "not judged".
+
+**How far readings move.** Not at all. Every stored figure of a rate's record, and both baselines at that rate, are
+what a run of 0.36.0 made at that rate alone saves (shown on the simulated analyzer, value for value, but dates and
+times). A DAC run is judged, as before, against the record of the rate it captured at and no other; at 384 kHz there
+is none, so what needs the analyzer's loopback reads "not judged". Records saved by earlier versions are read as they
+are: a unit characterised at one rate reads "Characterised <date>" there and "Not characterised" at the others. With
+no characterisation run made, every saved fixture's presentation, CSV and flags read as 0.36.0 read them.
+
+**What programs read now.** `POST /api/v1/analyzer/characterise` reads every rate in one job and takes `check384`
+(left out: false; the window's sheet sends true while its tick is on; the command line's `--check384`). While a
+characterisation runs or waits, a change of settings (a setting, undo or redo, a setting put back, a preset, a setup)
+is answered `409 busy`: a program that changed a setting at one of the job's stops must now do so before or after it.
+The job's result gains `endingLead`, `endingRates` (one line per rate) and `readouts`; the words of `ending` changed
+("saved" where they said "kept"); `kept` gains `byRate`, `baselines`, `check384` and `anySaved`, and `backTo` is given
+where the analyzer did not end at the rate it started at. `GET /api/v1/analyzer/characterisation` adds `charRates`,
+`chars` (per wiring and kind, one entry per rate, each from that rate's own record), `check384`, `dacJudged`,
+`readouts` and `sheet.plans`; `cardRate`, `wirings`, `baseline`, `baselines` and `readout` are still given at the rate
+in use (docs/api.md, "Since 0.37.0").
+
+**Checked.** The whole check ran on the release's code before its last small cures: 9408 tests passed and 13 of 13
+self-test shards; 11 failed. Seven of them were one fault, cured: the run's time plan raised where a single sample
+rate is configured (only tests configure that). Three were tests still written for the earlier rules (outputs armed
+across a change of rate, the banner's earlier data, a source line now over two lines), brought to this version's. One
+depends on timing under load and passes run again alone and with its file. After the cures the failing files and the
+characterisation's own were run again (179 and 224 passed) and the sanity suite passed; the whole check was not run a
+second time. Built and tested on the simulated analyzer: no analyzer and no DAC was used.
+
 ## Version 0.36.0, 16 December 2026: cross-correlation averaging on Noise & hum
 
 **What changed.** Averaging type on Noise & hum gains a third choice, Cross-correlation, offered when Averages is

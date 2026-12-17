@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 16 December 2026, at version 0.36.0.
+Last updated: 16 December 2026, at version 0.37.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -24,7 +24,8 @@ Last updated: 16 December 2026, at version 0.36.0.
    of saving settings (0.31.0); the spectrogram in colour, with the Waterfall (CSD) and Burst decay views taken
    out (0.32.0); what served acoustics only taken out (0.33.0); 384 kHz capture behind the analyzer's own
    check of it (0.34.0); the Analyzer characterisation card made plain (0.35.0, asked on 16 December);
-   cross-correlation averaging on Noise & hum (0.36.0).
+   cross-correlation averaging on Noise & hum (0.36.0); the characterisation at every sample rate in one run
+   (0.37.0).
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. **Released in 0.22.0**, on the simulated analyzer only: its
    first bench run is the owner's. With it, the parts too weak to time themselves (Noise modulation's low levels
@@ -78,10 +79,11 @@ Last updated: 16 December 2026, at version 0.36.0.
    - [x] **Cross-correlation averaging** (the two inputs fed the same signal, to lower the noise the analyzer's
          inputs do not share, not its distortion): on Noise & hum, with the analyzer's own inputs reading
          (0.36.0).
-   - [ ] **The characterisation at every possible sample rate in one run** (the owner, 16 December: "Have char
+   - [x] **The characterisation at every possible sample rate in one run** (the owner, 16 December: "Have char
          run at all possible rates is the way to go. … Of course these char results should be transparent and
          obvious to the user."): each rate's result shown; nothing at one rate is judged against another rate's
-         record ("Don't mix 192 and 384. Way too confusing for users.").
+         record ("Don't mix 192 and 384. Way too confusing for users."). (0.37.0: 48, 96 and 192 kHz in one run,
+         with the 384 kHz check's part with nothing playing; the card a line per rate.)
    - [ ] **"Saved" instead of "kept", everywhere** (the owner, 16 December: "Saved instead of kept. Period.").
    - [ ] **Cross-correlation for a DAC's measurements** (converter projects, whose analysis is a path of its own),
          and **for Level & distortion** (its figures need definitions of their own): not yet placed in the order.
@@ -203,6 +205,9 @@ and feedback are queued in issue #6.
 - [x] 0.36.0 cross-correlation averaging, a choice of Averaging type on Noise & hum: an ordinary run of both
       inputs with three figures added from their cross-spectrum, each a measurement with its "±" or an upper
       bound; the splitter asked for at the run; a check that the signal agrees with it
+- [x] 0.37.0 the analyzer's characterisation at every sample rate in one run: each part read at 48, 96 and
+      192 kHz with each hookup asked once, saved per rate; the card a line per rate with the 384 kHz capture
+      check's state; no setting changes while the run runs or waits
 
 ## 1. The plan of record (issue #5), in order
 
@@ -357,6 +362,17 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.37.0 (the characterisation at every sample rate in one run):
+    - [ ] a choice of which rates a run reads (the owner asked for all; a run always reads 48, 96 and 192 kHz)
+    - [ ] the times the sheet states before a unit's first run are estimates made on the simulated analyzer; a
+          real unit's run was not timed, and its first run through all three rates is the owner's at the bench
+    - [ ] a last stop planned to end on the rate the run started at, which would save one change of rate
+    - [ ] the card shows one date per rate: the parts of a rate's record keep their own dates, and the firmware
+          is stamped per record, not per part
+    - [ ] a part is written to the records in several writes where one would do
+    - [ ] a harmonic point lost to an overload is left out and the record still counts as whole (as before)
+    - [ ] names not yet decided: "Capture checked", "Needs a DAC attached and set up", "Run with a DAC", "View
+          the readout" (issue #6)
   - Left from 0.36.0 (cross-correlation averaging on Noise & hum):
     - [ ] Level & distortion with cross-correlation: THD, THD+N and SNR there are not plain sums over the
           spectrum (leakage taken off, doubtful harmonics left out), so their cross-correlated counterparts need
