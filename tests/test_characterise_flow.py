@@ -84,7 +84,7 @@ def test_the_standing_per_wiring_names_the_unit_by_label_and_offers_the_sheet(ct
     assert sheet["balanced"]["enabled"] is False and "not supported in this version" in sheet["balanced"]["beside"].lower()
     opts = {o["key"]: o for o in got["sheet"]["options"]}
     # the louder points follow from the level chosen on the sheet (0, +10 or +16.5 dBV), not from a project's ceiling
-    assert set(opts) == {"polarity", "rate-wait"}
+    assert set(opts) == {"polarity", "rate-wait", "check384"}          # (the 384 kHz check with nothing playing: 0.37.0)
     assert [x["dbv"] for x in got["sheet"]["levels"]] == [0.0, 10.0, 16.5] and got["sheet"]["level"] == 0.0
     assert got["hookup"]["key"].startswith("char|") and got["hookup"]["checks"]
 
@@ -107,8 +107,10 @@ def test_from_no_project_it_runs_in_order_keeps_each_part_and_ends_with_a_readou
     assert asked == ["shorted", "loopback", "swap", "polarity"], asked
     end = j["results"][0]
     assert end["measurement"] == "characterise"
-    assert end["ending"].startswith("Characterisation finished and kept for this analyzer (unbalanced, at 48, 96 and 192 kHz")
-    assert "Baseline kept" in end["ending"]
+    # (since 0.37.0: every rate in one run, a line each, "saved")
+    assert end["ending"].startswith("Characterisation finished, ")
+    for r in (48000, 96000, 192000):
+        assert f"{r // 1000} kHz: saved the DAC characterisation (unbalanced) and the unbalanced baseline." in end["ending"]
     ro = end["readout"]
     assert ro["rates"] == [48000, 96000, 192000] and ro["noise"] and ro["ranges"]
     assert all(set(r["byRate"]) == {"48000", "96000", "192000"} for r in ro["noise"])
@@ -129,7 +131,7 @@ def test_a_run_stopped_short_keeps_what_was_finished_and_says_so(ctl):
     assert j["state"] == "cancelled" and asked == ["shorted", "loopback", "swap"]
     end = j["results"][0]
     assert end["ending"].startswith("The characterisation stopped before it finished")
-    assert "kept" in end["ending"] and "swap" in end["ending"]
+    assert "saved" in end["ending"] and "not read: the swap" in end["ending"]
     fig = CH.kept(ctl.store, 48000, "unbalanced", unit=ctl.qa.info.serial if ctl.qa.info else "")
     assert fig and set(fig["stepsRun"]) == {"shorted", "loopback"}
 
@@ -140,7 +142,7 @@ def test_the_baseline_alone_asks_for_the_loopback_only(ctl):
     assert j["state"] == "done", j
     assert asked == ["baseline"]                              # its own prompt: the loopback's cabling, arming nothing
     assert {b["wiring"]: b for b in ctl.characterisation()["baselines"]}["unbalanced"]["state"] in ("current", "flagged")
-    assert "Baseline kept" in j["results"][0]["ending"]
+    assert "saved the unbalanced baseline" in j["results"][0]["ending"]
 
 
 def test_its_own_hookup_is_refused_when_changed_and_nothing_ticked_is_refused(ctl):

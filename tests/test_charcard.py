@@ -27,7 +27,9 @@ def _native_dir(monkeypatch, tmp_path_factory):
 @pytest.fixture
 def ctl(tmp_path):
     c = Controller(Store(tmp_path / "projects", config_dir=tmp_path / "config"), demo=True, fake_realtime=False)
+    c.patch_settings({"analyzer": {"settle": 0.1}})        # (every part is read at three rates since 0.37.0: no long waits)
     c.connect()
+    c.qa.settle_s = 0.0
     yield c
     c.shutdown()
 
@@ -208,7 +210,8 @@ def test_the_ending_says_what_this_run_wrote_and_names_the_unit(ctl):
     CH.keep(ctl.store, 48000, "unbalanced", _full(), unit=serial)            # noise at every rate, from before
     j = _through(ctl, ctl.characterise(by="test", steps=["loopback"], confirm=_confirm(ctl)))
     k = j["results"][0]["kept"]
-    assert k["stepsRun"] == ["loopback"] and k["rates"] == [48000]          # never the noise it inherited
+    # never the noise it inherited; the loopback at every rate (since 0.37.0)
+    assert k["stepsRun"] == ["loopback"] and k["rates"] == [48000, 96000, 192000]
     assert k["unitLabel"] == XP.unit_label(ctl.store, serial) and k["notSaved"] is None
 
 
@@ -237,7 +240,7 @@ def test_a_write_that_fails_part_way_says_which_part_and_the_rates_it_reached(ct
     j = _through(ctl, ctl.characterise(by="test", steps=["shorted", "loopback", "swap"], confirm=_confirm(ctl)))
     k = j["results"][0]["kept"]
     assert j["state"] == "failed" and k["stepsRun"] == []
-    assert k["notSaved"] == {"part": "shorted", "rates": [48000]}
+    assert k["notSaved"] == {"part": "shorted", "rates": [48000], "rate": 48000}
 
 
 def test_a_failed_last_rewrite_says_every_part_was_saved_and_stops_nothing(ctl, monkeypatch):
@@ -246,7 +249,8 @@ def test_a_failed_last_rewrite_says_every_part_was_saved_and_stops_nothing(ctl, 
 
     def last_fails(store, rate, wiring, figures, *, unit=""):
         seen["n"] += 1
-        if seen["n"] == 3:                                                    # after shorted and loopback, per part
+        # after shorted and loopback, each saved per rate as it was read (three each): the last rewrite's first rate
+        if seen["n"] == 7:
             raise OSError(13, "Permission denied")
         return real(store, rate, wiring, figures, unit=unit)
     monkeypatch.setattr(CH, "keep", last_fails)
@@ -288,7 +292,8 @@ def test_with_no_analyzer_the_answer_still_names_the_rate_the_card_speaks_for(tm
 def test_the_ending_names_the_rates_of_each_part(ctl):
     j = _through(ctl, ctl.characterise(by="test", steps=["shorted", "loopback"], confirm=_confirm(ctl)))
     k = j["results"][0]["kept"]
-    assert k["partRates"] == {"shorted": [48000, 96000, 192000], "loopback": [48000]}
+    # (since 0.37.0 the loopback at every rate)
+    assert k["partRates"] == {"shorted": [48000, 96000, 192000], "loopback": [48000, 96000, 192000]}
     j = _through(ctl, ctl.characterise(by="test", steps=["rate-wait"], confirm=_confirm(ctl)))
     k = j["results"][0]["kept"]
     assert j["state"] == "done" and k["stepsRun"] == ["rate-wait"]
@@ -308,4 +313,8 @@ def test_a_part_written_in_part_is_said_so_in_the_ending_too(ctl, monkeypatch):
     j = _through(ctl, ctl.characterise(by="test", steps=["shorted", "loopback"], confirm=_confirm(ctl)))
     end = j["results"][0]["ending"]
     assert "nothing of it was kept" not in end and "couldn't be kept" not in end
-    assert "the shorted inputs' noise kept at 48 kHz only, not at its other rates" in end.replace("’", "'"), end
+    # (since 0.37.0 a line per rate: saved where its record reached, said not saved at the others)
+    lines = {x["rate"]: x["words"] for x in j["results"][0]["endingRates"]}
+    assert lines[48000].startswith("48 kHz: saved the DAC characterisation's shorted inputs' noise"), lines
+    for r in (96000, 192000):
+        assert "the shorted inputs' noise read but not saved: the program's settings folder couldn't be written" in lines[r], lines

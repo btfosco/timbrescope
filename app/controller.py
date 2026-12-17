@@ -9275,6 +9275,21 @@ class Controller:
                 figs.append(_dsd_rate_readings(rec["dsdRateFigures"], (got[1].get("dac") or {}).get("results")))
         return DSDM.merge_rates(figs) or None
 
+    def char_state(self, serial: str, wiring: str, rate: int, kind: str, firmware: Any = None,
+                   allb: Optional[dict] = None) -> Tuple[dict, Optional[dict]]:
+        """(the lock held) The one answer to "is this wiring characterised at this rate, for this kind, and since when"
+        (the owner, 16 December 2026): kind "analogue" (the baseline, CH.base_rate_state) or "dac" (the characterisation,
+        CH.dac_rate_state), each from the record of that rate alone, never another rate's. (state, the record read:
+        the DAC kind's figures, else None). The card, the banner, a DAC result's notice and the judging of a DAC run
+        all read it, each for the rate it is about."""
+        from . import characterise as CH
+        if kind == "analogue":
+            allb = allb if allb is not None else self.store.baselines()
+            return CH.base_rate_state((allb.get(serial or "") or {}).get(BL.key(int(rate), wiring)), wiring, int(rate)), None
+        fig = (CH.kept(self.store, int(rate), wiring, unit=serial)
+               if wiring in CH.BUILT_WIRINGS and int(rate) in CH.CHAR_RATES else None)
+        return CH.dac_rate_state(fig, wiring, int(rate), firmware=firmware), fig
+
     def _char_for_dac(self, rate: int, wiring: str) -> Tuple[Optional[dict], Optional[str]]:
         """(the lock held) The connected unit's characterisation for a DAC run at that rate and wiring, and why none
         when none (CH.for_dac): only a record that stands current for the firmware the unit runs now (or current with
@@ -9283,9 +9298,14 @@ class Controller:
         from . import characterise as CH
         qa = self.qa
         try:
-            fig = CH.kept(self.store, int(rate), wiring, unit=qa.info.serial if qa is not None and qa.info else "")
+            # the run's own capture rate's record, and no other (char_state)
+            st, fig = self.char_state(qa.info.serial if qa is not None and qa.info else "", wiring, int(rate), "dac",
+                                      firmware=self._unit_firmware(qa))
         except Exception:                              # noqa: BLE001  none readable: the run says so
             return None, "The analyzer's characterisation couldn't be read: DAC figures are not judged against it."
+        if st["state"] == "notSupported":
+            return None, ("The analyzer is never characterised at " + f"{int(rate) / 1000:g} kHz (it does not play "
+                          "there): DAC figures are not judged against it.")
         return CH.for_dac(fig, wiring, firmware=self._unit_firmware(qa))
 
     @staticmethod
@@ -9835,13 +9855,16 @@ class Controller:
         return self.characterisation()
 
     def characterise(self, by: Any = None, steps: Optional[List[str]] = None, baseline: Optional[str] = None,
-                     confirm: Optional[dict] = None, level: Any = None) -> dict:
+                     confirm: Optional[dict] = None, level: Any = None, check384: Any = None) -> dict:
         """Characterise the analyzer [design 7.6, 7.5] as a job: app.characterise.run, its prompts through the job's
         waiting state (Continue, and a choice for the polarity), the capture rate changed inside the job for the noise
         of each rate, the figures kept beside the unit's baselines. It plays from the analyzer's own outputs in
         loopback. `by`: who started it, for the log. `steps`: the step keys to run (default every step marked default:
         all but the rate wait). `baseline`: "unbalanced" or "balanced" to keep the analyzer's baseline for analogue
-        readings in the same job ("Check the analyzer"'s readings). `confirm` {key, checks}, always needed: the
+        readings in the same job ("Check the analyzer"'s readings). Every part is read at each of the three rates that
+        play, 48, 96 and 192 kHz, in one run (the owner, 16 December 2026), each hookup asked for once. `check384`
+        (default: true when the shorted inputs are read): the 384 kHz check with nothing playing read on the shorted
+        inputs, by the check's own code and rules. `confirm` {key, checks}, always needed: the
         characterisation's own hookup at `level` (0, 10 or 16.5 dBV, 0 left out) as GET
         /analyzer/characterisation's sheet.levels gives it, bound to the analyzer connected and the level. In order:
         a part that plays while the signal comes from a DAC is refused (409 dac_source_set), then a request without
@@ -9855,6 +9878,9 @@ class Controller:
                 keys = CH._selected(steps)
             except (ValueError, TypeError, AttributeError) as e:
                 raise ApiError(400, "bad_request", str(e)) from None
+            if check384 is not None and not isinstance(check384, bool):
+                raise ApiError(400, "bad_request", "check384: true or false (the 384 kHz check with nothing playing, read "
+                                                   "on the shorted inputs), or left out.")
             if baseline is not None and baseline not in self.BASELINE_WIRINGS:
                 raise ApiError(400, "bad_request", "baseline: unbalanced or balanced (the wiring the baseline is kept "
                                                    "for), or left out.")
@@ -9924,6 +9950,11 @@ class Controller:
             job.char_level = level
             job.char_unit = self._char_unit()
             job.char_plays = plays
+            # the 384 kHz check with nothing playing, on the shorted inputs (it needs them; never with a DAC)
+            job.char_c384 = bool("shorted" in keys if check384 is None else (check384 and "shorted" in keys))
+            # where the run started: put back there at its end (at 384 kHz by the check's own way back)
+            job.char_rate0 = int(self.qa.sample_rate)
+            job.char_cap0 = self.settings["analyzer"].get("capture384", "Off")
             self.job, self.jobs[job.id] = job, job
             self.char_job = job
             self._clear_for_new_run(job.id)
@@ -9961,7 +9992,8 @@ class Controller:
             if old is None or not old.connected:
                 raise ValueError("the analyzer isn't connected")
             live_job = self.job is not None and self.job.state in ("running", "waiting") and not self.job.cancel.is_set()
-            own = live_job and self.job.kind == "check384"
+            # the check's own job, or the check's own part inside the characterisation (its shorted stage: nothing plays)
+            own = live_job and (self.job.kind == "check384" or bool(getattr(self.job, "c384_now", False)))
             allow = own or self._capture_384()
             if int(rate) == int(old.sample_rate) and capture384 in (None, self.settings["analyzer"].get("capture384")):
                 return
@@ -10209,34 +10241,11 @@ class Controller:
                         self._bench_bare(self.qa)
             CK.ask(ctx, part)
             if part == "quiet":
-                ctx.block_clock = None
-
-                def to_rate(rate, _set=ctx.set_rate):
-                    _set(rate)
-                    ctx.block_clock = self._c384_clock(ctx.qa)
-                ctx.set_rate = to_rate
-                rec = CK.run_quiet(ctx)
+                rec = self._c384_quiet(ctx)
             else:
                 rec = self._check_384_dac(job, ctx, progress)
             with self.lock:
-                # a cancel at any moment before the record is written keeps nothing; nor does another unit or firmware
-                # at its end than at its start (the owner's decision of 16 December 2026)
-                if job.cancel.is_set():
-                    raise E.Cancelled("cancelled")
-                now = self.qa
-                if (now is None or not now.connected or ((now.info.serial if now.info else "") or "") != job.char_unit[1]
-                        or str(self._unit_firmware(now)) != str(fw0)):
-                    raise ValueError("the analyzer at the end of the part is not the one it started on (another unit, "
-                                     "or another firmware): nothing was kept")
-                rec["firmware"] = fw0
-                CK.keep(self.store, self._c384_key(job.char_unit), part, rec)
-                self._baselines = None
-                rec["passed"] = CK.passed(rec, part)
-                verdict = "passed" if rec["passed"] else "failed"
-                bad = [r for r in rec.get("rows") or [] if r.get("verdict") != "pass"]
-                words = (f"The 384 kHz check, {CK.PART_NAMES[part]}: {verdict}"
-                         + (f", {len(bad)} of {len(rec['rows'])} figures not within their limits" if bad else "")
-                         + ". Kept for this analyzer.")
+                words = self._c384_keep(job, part, rec, fw0)
                 job.results.append({"measurement": "check384", "part": part, "passed": bool(rec.get("passed")),
                                     "ending": words, "rows": copy.deepcopy(rec.get("rows") or [])})
                 self._log("job", words, job=job.id)
@@ -10287,6 +10296,44 @@ class Controller:
                     job.state = end or "failed"
                     job.done.set()
                     self._bump()
+
+    def _c384_quiet(self, ctx) -> dict:
+        """Part A's readings (its prompt answered: the inputs shorted), by CK.run_quiet: the block clock follows each
+        change of rate. The 384 kHz check's own job and the characterisation's shorted stage both read it here."""
+        from . import check384 as CK
+        ctx.block_clock = None
+        orig = ctx.set_rate
+
+        def to_rate(rate):
+            orig(rate)
+            ctx.block_clock = self._c384_clock(ctx.qa)
+        ctx.set_rate = to_rate
+        try:
+            return CK.run_quiet(ctx)
+        finally:
+            ctx.set_rate = orig
+
+    def _c384_keep(self, job: Job, part: str, rec: dict, fw0: Any) -> str:
+        """(the lock held) A part's record kept for the unit that owns the job, and its one line: a cancel at any moment
+        before the record is written keeps nothing; nor does another unit or firmware at its end than at its start (the
+        owner's decision of 16 December 2026)."""
+        from . import check384 as CK
+        if job.cancel.is_set():
+            raise E.Cancelled("cancelled")
+        now = self.qa
+        if (now is None or not now.connected or ((now.info.serial if now.info else "") or "") != job.char_unit[1]
+                or str(self._unit_firmware(now)) != str(fw0)):
+            raise ValueError("the analyzer at the end of the part is not the one it started on (another unit, "
+                             "or another firmware): nothing was kept")
+        rec["firmware"] = fw0
+        CK.keep(self.store, self._c384_key(job.char_unit), part, rec)
+        self._baselines = None
+        rec["passed"] = CK.passed(rec, part)
+        verdict = "passed" if rec["passed"] else "failed"
+        bad = [r for r in rec.get("rows") or [] if r.get("verdict") != "pass"]
+        return (f"The 384 kHz check, {CK.PART_NAMES[part]}: {verdict}"
+                + (f", {len(bad)} of {len(rec['rows'])} figures not within their limits" if bad else "")
+                + ". Kept for this analyzer.")
 
     @staticmethod
     def _c384_key(char_unit: Tuple[bool, str]) -> str:
@@ -10437,19 +10484,31 @@ class Controller:
 
             def part_done(partial):
                 # each part kept as soon as it is read through, not when the job ends, under the unit
-                # that owns the job and read it; one that can't be kept stops the job there, so no
-                # more is read that couldn't be kept either
+                # that owns the job and read it, at the rate it was read at (each rate's record its own); one that
+                # can't be kept stops the job there, so no more is read that couldn't be kept either
                 with self.lock:
+                    r = int(partial["rate"])
                     try:
-                        CH.keep(self.store, partial["rate"], partial["wiring"], partial, unit=job.char_unit[1])
+                        CH.keep(self.store, r, partial["wiring"], partial, unit=job.char_unit[1])
                         self._baselines = None
                     except Exception as e:             # noqa: BLE001
                         job.char_unsaved = True
                         job.char_write_failed = {"part": ([k for k in partial.get("stepsRun") or []][-1:] or [None])[0],
-                                                 "rates": list(getattr(e, "written", []) or [])}
+                                                 "rates": list(getattr(e, "written", []) or []), "rate": r}
                         raise _CharNotKept(self._char_keep_words(partial, e)) from None
-                    job.char_stored = list(partial.get("stepsRun") or [])
+                    job.char_stored_at = dict(getattr(job, "char_stored_at", None) or {})
+                    job.char_stored_at[r] = list(partial.get("stepsRun") or [])
+                    job.char_stored = sorted({k for v in job.char_stored_at.values() for k in v},
+                                             key=CH.STEP_KEYS.index)
             ctx.part_done = part_done
+            # what the run reads besides its own steps: the baseline on the loopback at each rate, and the 384 kHz
+            # check with nothing playing on the shorted inputs (counted on the run's progress)
+            ctx.char_baseline = getattr(job, "char_baseline", None)
+            from . import check384 as CK
+            ctx.char_extra_steps = (2 * len(CK.RANGES) + 1) if getattr(job, "char_c384", False) else 0
+            if getattr(job, "char_c384", False):           # what the shorted inputs' prompt says is read next
+                ctx.char_reads = {"shorted": "The noise of every input range is read next, at 48, 96 and 192 kHz, then "
+                                             "the 384 kHz check. Nothing plays."}
             qa.input_wiring = "unbalanced"             # the steps' cabling: OUT+ to IN+, shorting caps on IN−
             with self.lock:                            # bare loopback [design 7.6]: no attenuator or gain a run before set
                 self._bench_bare(qa)
@@ -10461,26 +10520,45 @@ class Controller:
                     raise E.Cancelled("cancelled")
                 self._char_holds(job, arming=False)
 
-            def between(phase, wired):
-                # the baseline for analogue readings, read where the bench is already in its loopback (the owner, 25
-                # November: shorted first, then the unbalanced loopback, the swap, the balanced loopback, the battery)
+            def between(phase, wired, rate=None):
+                # the baseline for analogue readings, read where the bench is already in its loopback, at each rate
+                # (the owner, 25 November: shorted first, then the unbalanced loopback, the swap, the balanced loopback,
+                # the battery; 16 December: every rate in one run); the 384 kHz check with nothing playing where the
+                # inputs are already shorted
                 want = getattr(job, "char_baseline", None)
-                if want == "unbalanced" and phase == "loopback":
-                    if not wired:                      # (its own step: its prompt arms nothing, each baseline step arms itself)
+                if phase == "shorted" and getattr(job, "char_c384", False):
+                    self._char_c384(job, ctx)
+                elif want == "unbalanced" and phase == "loopback":
+                    if not wired and not getattr(job, "char_bl_wired", False):
+                        # (its own step: its prompt arms nothing, each baseline step arms itself)
                         st = CH._step_of("loopback")
                         do = CH.bench_do("loopback", getattr(ctx, "char_bench", None))     # from the bench as it is
                         pause(" ".join(do) + " " + CH.BASELINE_READS,
                               {"measurement": CH.PROMPT, "step": "baseline", "head": st["head"], "steps": do,
                                "reads": CH.BASELINE_READS, "continueLabel": st["done"]})
                         ctx.char_bench = CH.BENCH_AFTER["baseline"]
+                        job.char_bl_wired = True
+                    if rate is not None and int(ctx.qa.sample_rate) != int(rate):
+                        ctx.set_rate(int(rate))
                     self._char_baseline(job, ctx, "unbalanced", progress)
+                    if wired:
+                        # the run's loopback goes on at the next rate: armed again as its prompt armed it, on a
+                        # confirmation that still stands
+                        with self.lock:
+                            self._char_holds(job)
+                            if job.cancel.is_set():
+                                raise E.Cancelled("cancelled")
+                            ctx.qa.arm(self._char_level_of(job, ctx.settings), output="unbalanced", channels="LR")
                 elif want == "balanced" and phase == "swap":
                     do = CH.bench_do("baseline-balanced", getattr(ctx, "char_bench", None))
                     pause(" ".join(do) + " " + CH.BASELINE_READS,
                           {"measurement": CH.PROMPT, "step": "baseline-balanced", "head": CH.BALANCED_HEAD,
                            "steps": do, "reads": CH.BASELINE_READS, "continueLabel": CH.BALANCED_DONE})
                     ctx.char_bench = CH.BENCH_AFTER["baseline-balanced"]
-                    self._char_baseline(job, ctx, "balanced", progress)
+                    for r in CH.order_from(CH.CHAR_RATES, int(ctx.qa.sample_rate)):
+                        if int(ctx.qa.sample_rate) != r:
+                            ctx.set_rate(r)
+                        self._char_baseline(job, ctx, "balanced", progress)
             ctx.between = between
             try:
                 out = CH.run(ctx, keys) if keys or getattr(job, "char_baseline", None) else None
@@ -10518,6 +10596,16 @@ class Controller:
                         pass
                     if fake is not None and wiring0 is not None:
                         fake.wiring = wiring0
+                    if (getattr(job, "char_rate0", None) == P.CAPTURE_RATE and self.qa is not None and self.qa.connected
+                            and int(self.qa.sample_rate) != P.CAPTURE_RATE):
+                        # started at 384 kHz: back there where it is still offered (the check's own way back; at 192 kHz
+                        # and the switch off where the check this run made failed)
+                        try:
+                            self._c384_restore(types.SimpleNamespace(qa=self.qa), job, P.CAPTURE_RATE,
+                                               getattr(job, "char_cap0", "Off"), None)
+                        except Exception as e:         # noqa: BLE001  said; the job still ends
+                            self._log("error", f"The capture rate couldn't be put back after the characterisation: "
+                                               f"{e or type(e).__name__}", job=job.id)
                     job.finished = _now()
                     job.prompt = None
                     if job.asked and self.hookup is not None:
@@ -10557,109 +10645,238 @@ class Controller:
 
     def _char_ended(self, job: Job, ctx, keys: List[str], out: Optional[dict], stopped: Optional[BaseException] = None) -> None:
         """The characterisation's end, however it came (the owner, 25 November: never an ending in silence): what it
-        read is kept (all of it, or the parts finished where it stopped short), and the job's result says so in one
-        line (`ending`) with the readout of what is now kept (`readout`, CH.readout) and what was not read."""
+        read is saved (all of it, or the parts finished where it stopped short), each rate's record its own, and the
+        job's result says so: a lead (`endingLead`) and one plain line per rate (`endingRates`, the owner, 16 December
+        2026: every rate's result plainly), joined in `ending`, with the readout of what is now saved at each rate
+        (`readouts`; `readout`, the first rate's) and what was not read."""
         from . import characterise as CH
         unit = job.char_unit[1]                        # the unit that owns the job: a key in the baselines only, never in the figures
         with self.lock:
-            kept_fig = None
-            ran = list((out or {}).get("stepsRun") or [])
+            by: Dict[int, dict] = {}
+            if out is not None:
+                by = {int(r): f for r, f in (out.get("byRate") or {}).items()} or {int(out["rate"]): out}
+            rates = sorted(by)
+            ran_at = {r: list(f.get("stepsRun") or []) for r, f in by.items()}
+            ran = sorted({k for v in ran_at.values() for k in v}, key=CH.STEP_KEYS.index)
+            stored_at: Dict[int, List[str]] = {int(r): list(v) for r, v in (getattr(job, "char_stored_at", None) or {}).items()}
             save_failed: Optional[BaseException] = None
             final_failed: Optional[str] = None
-            if out is not None and ran and not getattr(job, "char_unsaved", False):
+            if by and ran and not getattr(job, "char_unsaved", False):
                 # the baselines file read, merged and written whole under the lock that forgetting a baseline holds,
-                # so neither undoes the other (a baseline forgotten meanwhile stays forgotten)
-                try:
-                    CH.keep(self.store, out["rate"], out["wiring"], out, unit=unit)
-                    job.char_stored = list(ran)
-                except Exception as e:                 # noqa: BLE001  said with what did reach storage
-                    if set(ran) <= set(getattr(job, "char_stored", None) or []):
-                        # every part read was saved as it finished: the last rewrite of the whole record is lost, nothing
-                        # else, and no part is said not saved
-                        final_failed = (e.strerror if isinstance(e, OSError) and e.strerror else type(e).__name__)
-                    else:
-                        save_failed = _CharNotKept(self._char_keep_words(out, e))
-                        if stopped is None:
-                            stopped = save_failed
-            stored = [k for k in ran if k in (getattr(job, "char_stored", None) or [])]
-            if stored:
-                try:
-                    kept_fig = CH.kept(self.store, out["rate"], out["wiring"], unit=unit)
-                except Exception:                      # noqa: BLE001
-                    kept_fig = None
+                # so neither undoes the other (a baseline forgotten meanwhile stays forgotten); each rate's own record
+                for r in rates:
+                    f = by[r]
+                    if not f.get("stepsRun"):
+                        continue
+                    try:
+                        CH.keep(self.store, r, f["wiring"], f, unit=unit)
+                        stored_at[r] = list(f["stepsRun"])
+                    except Exception as e:             # noqa: BLE001  said with what did reach storage
+                        if set(f["stepsRun"]) <= set(stored_at.get(r) or []):
+                            # every part read was saved as it finished: the last rewrite of the whole record is lost,
+                            # nothing else, and no part is said not saved
+                            final_failed = (e.strerror if isinstance(e, OSError) and e.strerror else type(e).__name__)
+                        else:
+                            job.char_write_failed = {"part": (f["stepsRun"][-1:] or [None])[0],
+                                                     "rates": list(getattr(e, "written", []) or []), "rate": r}
+                            save_failed = _CharNotKept(self._char_keep_words(f, e))
+                            if stopped is None:
+                                stopped = save_failed
+                            break
+            job.char_stored_at = stored_at
+            job.char_stored = sorted({k for v in stored_at.values() for k in v}, key=CH.STEP_KEYS.index)
+            wiring = (out or {}).get("wiring") or "unbalanced"
+            kept_at: Dict[int, Optional[dict]] = {}
+            for r in sorted(stored_at):
+                if stored_at[r]:
+                    try:
+                        kept_at[r] = CH.kept(self.store, r, wiring, unit=unit)
+                    except Exception:                  # noqa: BLE001
+                        kept_at[r] = None
             if getattr(self, "_baselines", None) is not None:
                 self._baselines = None                 # read again: the characterisation sits beside the baselines
             ended_at = _now()
             when = self._when_words(ended_at)
-            base = getattr(job, "char_base_kept", None)
-            base_words = (f" Baseline kept for analogue readings ({base['wiring']}, at {base['rate'] / 1000:g} kHz)"
-                          + (", flagged: " + " and ".join(base["flags"]) + " failed its mark" if base.get("flags") else "")
-                          + "." if base else "")
-            rates = CH._rates_words((kept_fig or {}).get("ratesRead") or [])
             names = CH.PART_NAMES
-            nodac = "" if stored else " No DAC characterisation was kept."
+            bases = list(getattr(job, "char_bases", None) or [])
+            base = getattr(job, "char_base_kept", None)
+            c384 = getattr(job, "char_c384_res", None)
+            unread = {int(r): w for r, w in ((out or {}).get("ratesUnread") or {}).items()}
+            part_w = getattr(job, "char_write_failed", None) or {}
+            stored = list(job.char_stored)
             if stopped is None:
                 if keys and ran:
-                    at = f", at {rates}" if (kept_fig or {}).get("ratesRead") else ""
-                    ending = (f"Characterisation finished and kept for this analyzer ({out['wiring']}{at}), {when}: "
-                              + ", ".join(names.get(k, k) for k in ran) + "." + base_words)
+                    lead = f"Characterisation finished, {when}."
                 elif keys:
-                    ending = ("The characterisation finished, but no part of it was read, so "
-                              + ("no DAC characterisation was kept." if base else "nothing was kept.") + base_words)
+                    lead = (f"The characterisation finished, {when}, but no part of it was read: "
+                            + ("no DAC characterisation was saved." if bases else "nothing was saved."))
+                elif bases:
+                    lead = (f"Characterisation finished, {when}: the {bases[0]['wiring']} baseline only. No DAC "
+                            "characterisation was saved: no part of it was ticked.")
                 else:
-                    # a baseline-only run: said plainly that no DAC characterisation came of it
-                    ending = ((base_words.strip() + f" {when}. No DAC characterisation was kept: no part of it was "
-                               "ticked.") if base else "Nothing was read, so nothing was kept.")
+                    lead = "Nothing was read, so nothing was saved."
             else:
                 why = (getattr(job, "cancel_why", None) or ("cancelled" if isinstance(stopped, E.Cancelled) else
                        str(stopped) or type(stopped).__name__))
-                not_run = [k for k in keys if k not in ran]
-                part_w = getattr(job, "char_write_failed", None) or {}
-                partly = part_w.get("part") if part_w.get("rates") else None     # written at some rates, not all
-                unsaved = [k for k in ran if k not in stored and k != partly]
-                ending = (f"The characterisation stopped before it finished ({why.rstrip('.')}): "
-                          + (f"kept {', '.join(names.get(k, k) for k in stored)} for this analyzer ({out['wiring']})"
-                             if stored else "" if partly else "nothing of it was kept")
-                          + (("; " if stored else "") + f"{names.get(partly, partly)} kept at "
-                             f"{CH._rates_words(part_w['rates'])} only, not at its other rates" if partly else "")
-                          + (f"; read but couldn't be kept: {', '.join(names.get(k, k) for k in unsaved)}" if unsaved else "")
-                          + (f"; not read: {', '.join(names.get(k, k) for k in not_run)}" if not_run else "")
-                          + "." + base_words + (nodac if keys and base else ""))
+                lead = f"The characterisation stopped before it finished ({why.rstrip('.')})."
+            # one line per rate: what this run saved there (its parts of the DAC characterisation, its baseline), what it
+            # did not, and why; the 384 kHz row: the capture check's outcome
+            lines: List[Dict[str, Any]] = []
+            line_rates = sorted(set(rates) | {int(b["rate"]) for b in bases if b.get("rate")}) if (ran or bases or keys) else []
+            for r in line_rates:
+                said: List[str] = []
+                mine = [k for k in CH.STEP_KEYS if k in (stored_at.get(r) or [])]
+                pw_part, pw_rates = part_w.get("part"), [int(x) for x in (part_w.get("rates") or [])]
+                if pw_part and pw_part not in mine and r in pw_rates:
+                    # its record reached this rate before the write failed further on: saved here
+                    mine = [k for k in CH.STEP_KEYS if k in mine or k == pw_part]
+                saved_w: List[str] = []
+                if mine:
+                    whole = all(k in mine for k in CH.REQUIRED_STEPS)
+                    saved_w.append(f"the DAC characterisation ({wiring})" if whole and set(mine) <= set(CH.REQUIRED_STEPS)
+                                   else f"the DAC characterisation ({wiring}) with " + CH.list_words(
+                                       [names.get(k, k) for k in mine if k not in CH.REQUIRED_STEPS])
+                                   if whole else f"the DAC characterisation's " + CH.list_words(
+                                       [names.get(k, k).replace("the ", "", 1) for k in mine]))
+                for b in bases:
+                    if int(b.get("rate") or 0) == r:
+                        saved_w.append(f"the {b['wiring']} baseline" + (" (flagged: its " + " and ".join(b["flags"])
+                                                                        + " read worse than a healthy analyzer's)"
+                                                                        if b.get("flags") else ""))
+                if saved_w:
+                    said.append("saved " + CH.list_words(saved_w))
+                if (pw_part and pw_part not in mine and r not in pw_rates
+                        and (part_w.get("rate") == r or pw_part in CH.SHARED_STEPS)):
+                    said.append(f"{names.get(pw_part, pw_part)} read but not saved: the program's settings folder "
+                                "couldn't be written")
+                if r in unread:
+                    said.append(f"its loopback, swap and baseline not read: {unread[r]}")
+                not_read = [k for k in keys if k not in mine and k not in ran_at.get(r, []) and r not in unread
+                            and not (k == "polarity" and k in ran)]
+                if stopped is not None and not_read:
+                    said.append("not read: " + CH.list_words([names.get(k, k) for k in not_read]))
+                if not said:
+                    said.append("nothing saved")
+                text = f"{r / 1000:g} kHz: " + "; ".join(said) + "."
+                lines.append({"rate": r, "words": text[:1].upper() + text[1:]})
+            if c384 is not None:
+                from . import check384 as CK
+                if c384.get("passed") is True:
+                    w384 = "the capture check with nothing playing passed"
+                elif c384.get("passed") is False:
+                    w384 = "the capture check with nothing playing failed: " + self._c384_worst_words(c384.get("rows"))
+                else:
+                    w384 = f"the capture check with nothing playing could not be read ({str(c384.get('error') or '').rstrip('.')})"
+                lines.append({"rate": CK.RATE, "words": f"384 kHz: {w384}."})
+            ending = " ".join([lead] + [x["words"] for x in lines])
             if final_failed:
                 ending += (f" Every part was saved as it finished, and stands; the last rewrite of the whole record "
                            f"couldn't be written ({final_failed}).")
-            readout = CH.readout(kept_fig) if kept_fig else None
-            summary = (f"Characterised: {', '.join(stored) or 'no step'}" + (f" (noise at {rates})" if stored else "")
-                       + (", and the baseline" if base else ""))
-            # what this run itself wrote (never figures it inherited): the parts saved, at the rate it ran at, and the
-            # noise and waits at every rate it read them at; a part whose write failed, with the rates it reached
-            # per part: the noise and the settling waits at the rates this run read them at, the loopback, the swap and
-            # the polarity at the rate it ran at
-            part_rates = {}
-            for k in stored if out else []:
-                if k == "shorted":
-                    part_rates[k] = sorted({int(str(x).split("|")[1]) for x in (out.get("noiseDbv") or {})})
-                elif k == "rate-wait":
-                    part_rates[k] = sorted({int(float(x)) for x in (out.get("waitsS") or {})})
-                else:
-                    part_rates[k] = [int(out["rate"])]
+            readouts = {str(r): CH.readout(f) for r, f in kept_at.items() if f}
+            first = next((r for r in rates if str(r) in readouts), next(iter(sorted(kept_at)), None))
+            readout = readouts.get(str(first)) if first is not None else None
+            summary = (f"Characterised: {', '.join(stored) or 'no step'}"
+                       + (f" at {CH._rates_words([r for r in sorted(stored_at) if stored_at[r]])}" if stored else "")
+                       + (", and the baseline" if bases else ""))
+            # what this run itself wrote (never figures it inherited): per part the rates it saved it at; per rate the
+            # parts and the baseline; a part whose write failed, with the rates it reached
+            part_rates = {k: sorted(r for r, v in stored_at.items() if k in v) for k in stored}
             own_rates = sorted({r for v in part_rates.values() for r in v})
             try:
                 unit_label = XP_unit_label(self.store, unit) if unit else None
             except (OSError, ValueError, TypeError):
                 unit_label = None
+            c384_kept = None
+            if c384 is not None:
+                c384_kept = {k: c384.get(k) for k in ("part", "passed", "error")}
+                c384_kept["rows"] = copy.deepcopy(c384.get("rows") or [])
             job.results.append({"measurement": "characterise", "runId": None, "summary": summary, "verdict": None,
                                 # when it ended, and the words the ending used for it: the window says it in its own
                                 # date style
-                                "ending": ending, "endedAt": ended_at, "endedWords": when, "readout": readout,
+                                "ending": ending, "endingLead": lead, "endingRates": lines,
+                                "endedAt": ended_at, "endedWords": when, "readout": readout, "readouts": readouts,
                                 "kept": {"wiring": (out or {}).get("wiring"), "stepsRun": stored,
                                          "rates": own_rates, "partRates": part_rates,
-                                         "baseline": dict(base) if base else None, "unitLabel": unit_label,
-                                         "notSaved": getattr(job, "char_write_failed", None)},
+                                         "byRate": {str(r): {"steps": list(v)} for r, v in sorted(stored_at.items()) if v},
+                                         "baseline": dict(base) if base else None,
+                                         "baselines": [dict(b) for b in bases], "unitLabel": unit_label,
+                                         "notSaved": getattr(job, "char_write_failed", None), "check384": c384_kept},
                                 "checks": [{"level": "warn", "text": n} for n in (out or {}).get("notes") or []]})
             self._log("job", ending, job=job.id)
         if save_failed is not None and stopped is save_failed:
             raise save_failed
+
+    @staticmethod
+    def _c384_worst_words(rows: Any) -> str:
+        """The figures of a 384 kHz check part that are not within their limits, each as a signed figure against its
+        limit (the first two, and how many more)."""
+        bad = [r for r in (rows or []) if isinstance(r, dict) and r.get("verdict") != "pass"]
+        out = []
+        for r in bad[:2]:
+            v = r.get("value")
+            fig = ("not read" if not isinstance(v, (int, float)) else
+                   (f"{v:+.2f}".replace("-", "−") + (f" {r.get('unit')}" if r.get("unit") else "")))
+            where = ", ".join(str(x) for x in (r.get("figure"), r.get("where"), r.get("input")) if x)
+            out.append(f"{where}: {fig}, limit {r.get('limit')}")
+        more = len(bad) - len(out)
+        return "; ".join(out) + (f"; and {more} more" if more > 0 else "") if out else "a figure outside its limit"
+
+    def _char_c384(self, job: Job, ctx) -> None:
+        """The 384 kHz check with nothing playing, read inside the characterisation where the inputs are already
+        shorted (the owner, 16 December 2026: the check folded in as the characterisation's 384 kHz row), by the check's
+        own code: its readings (_c384_quiet), its keep with its unit and firmware rules (_c384_keep), its way back
+        (_c384_restore: 192 kHz, the switch as found where it is still offered). Nothing plays. A check that can't be read
+        or kept is said in the ending and stops nothing else; a Cancel stops the run. Its outcome: job.char_c384_res."""
+        fake = isinstance(getattr(ctx.qa, "transport", None), FakeAnalyzer)
+        with self.lock:
+            cap0 = self.settings["analyzer"].get("capture384", "Off")
+            fw0 = self._unit_firmware(self.qa)
+            if self.qa is not None:
+                self.qa.disarm()
+                self._bench_bare(self.qa)
+            job.c384_now = True
+        res: Dict[str, Any] = {"part": "quiet", "passed": None}
+        step, wait0 = getattr(ctx, "char_step", None), getattr(ctx, "wait_when_full", False)
+
+        class _Counted:
+            """The run's context, its readings counted on the run's own progress (one step each)."""
+            def __init__(self):
+                object.__setattr__(self, "progress", (lambda k, n, msg: step("The 384 kHz check: " + msg))
+                                   if step is not None else ctx.progress)
+
+            def __getattr__(self, k):
+                return getattr(ctx, k)
+
+            def __setattr__(self, k, v):
+                setattr(ctx, k, v)
+        ctx.wait_when_full = fake
+        try:
+            rec = self._c384_quiet(_Counted())
+            with self.lock:
+                res["words"] = self._c384_keep(job, "quiet", rec, fw0)
+                res["passed"] = bool(rec.get("passed"))
+                res["rows"] = copy.deepcopy(rec.get("rows") or [])
+                self._log("job", res["words"], job=job.id)
+        except E.Cancelled:
+            raise
+        except Exception as e:                         # noqa: BLE001  said; the rest of the run goes on
+            if job.cancel.is_set():
+                raise E.Cancelled(getattr(job, "cancel_why", None) or "cancelled") from None
+            res["error"] = str(e) or type(e).__name__
+            with self.lock:
+                self._log("error", f"The 384 kHz check with nothing playing could not be read: {res['error']}", job=job.id)
+        finally:
+            ctx.wait_when_full = wait0
+            with self.lock:
+                job.c384_now = False
+                job.char_c384_res = res
+                try:
+                    self._c384_restore(ctx, job, 192000, cap0, None)
+                except Exception as e:                 # noqa: BLE001  said; the job's own rate checks follow
+                    self._log("error", f"The capture rate couldn't be put back after the 384 kHz check: "
+                                       f"{e or type(e).__name__}", job=job.id)
+                if self.qa is not None and self.qa.connected:
+                    self._bench_bare(self.qa)
 
     def _char_baseline(self, job: Job, ctx, wiring: str, progress) -> None:
         """The analyzer's baseline for analogue readings read inside the characterisation (the owner, 25 November: one
@@ -10719,6 +10936,28 @@ class Controller:
             self._bench_bare(qa)
             kept = self._keep_baseline_of(results, passed, qa, wiring, job)
             job.char_base_kept = kept
+            if kept:                                   # each rate's, as it was saved
+                job.char_bases = list(getattr(job, "char_bases", None) or []) + [kept]
+
+    def _char_384_row(self, serial: str, firmware: Any) -> dict:
+        """(the lock held) The characterisation's 384 kHz row: the 384 kHz capture check's own state (CK.state, the
+        gate's), each part's, and why it is greyed when it is: the first figure that failed, signed, with its limit."""
+        from . import characterise as CH
+        from . import check384 as CK
+        st = self.capture_384_state()
+        if getattr(self, "_baselines", None) is None:
+            self._baselines = self.store.baselines()
+        parts = CK.kept_in(self._baselines or {}, self._c384_key((bool(self.settings["analyzer"].get("demo")), serial))) or {}
+        out_parts = []
+        failed = None
+        for k in CK.PARTS:
+            p = parts.get(k)
+            ps = CK.part_state(p, firmware, k)
+            out_parts.append({"key": k, "name": CK.PART_NAMES[k], "state": ps, "made": (p or {}).get("made") if ps != "none" else None})
+            if ps == "failed" and failed is None:
+                failed = {"part": k, "words": self._c384_worst_words((p or {}).get("rows"))}
+        return {"rate": CK.RATE, "available": bool(st["available"]), "case": st["case"], "words": st["words"],
+                "checkedAt": st.get("checkedAt"), "parts": out_parts, "failed": failed, "notJudged": CH.NOT_AT_384}
 
     def characterisation(self) -> dict:
         """The analyzer's own figures for the unit connected (GET /analyzer/characterisation): the characterisation
@@ -10800,6 +11039,8 @@ class Controller:
                                                      + " read worse than a healthy analyzer's figures" if flags else "")
                         + "."}
             others = [{"label": label(x), "wirings": standing_of(x, crate),
+                       "chars": {w: {k: [self.char_state(x, w, r, k, allb=allb)[0] for r in CH.CHAR_RATES]
+                                     for k in CH.KINDS} for w in self.BASELINE_WIRINGS},
                        "baseline": base_of(x, crate, wiring),
                        "baselines": [base_of(x, crate, w) for w in self.BASELINE_WIRINGS]} for x in serials if x and x != mine]
             others = [o for o in others if o["label"]]
@@ -10819,11 +11060,21 @@ class Controller:
                                 (f"No DAC characterisation for {wiring} inputs: this version cannot characterise "
                                  f"{wiring} inputs for DAC measurements."))
             unb = CH.kept(self.store, crate, "unbalanced", unit=mine)
-            wirings = standing_of(mine, crate, self._unit_firmware(qa) if connected else None)
+            fw = self._unit_firmware(qa) if connected else None
+            wirings = standing_of(mine, crate, fw)
+            # every rate's state, per wiring and kind, from that rate's own record (char_state): what the card shows
+            by_rate = {w: {k: [self.char_state(mine, w, r, k, firmware=fw, allb=allb)[0] for r in CH.CHAR_RATES]
+                           for k in CH.KINDS} for w in self.BASELINE_WIRINGS}
+            figs_at = {r: CH.kept(self.store, r, "unbalanced", unit=mine) for r in CH.CHAR_RATES}
+            readouts = {str(r): CH.readout(f) for r, f in figs_at.items() if f and "loopback" in (f.get("stepsRun") or [])}
             base = base_of(mine, crate, wiring)
             from . import dacsource as DS
             cap = int(DS.dac_settings(cs).get("capture") or 192000)
             unb_st = wirings[0]
+            # the rate DAC measurements capture at, for the wiring in use: what the banner and a DAC result's notice say
+            # (each naming that rate), as the judging reads it
+            dj = self.char_state(mine, wiring, cap, "dac", firmware=fw)[0]
+            c384 = self._char_384_row(mine, fw)
             blocked = (f"The Signal source is {TM.choice_label('dac', 'source', cs['dac']['source'])}: the analyzer's outputs are not "
                        "to play, so only the shorted inputs and the polarity can be read. Choose Generator first "
                        "for the rest." if ST.dac_digital(cs) else None)
@@ -10841,6 +11092,11 @@ class Controller:
                 # the rate the card speaks for (192 kHz while the analyzer captures at 384 kHz), and the rate DAC
                 # measurements capture at (dac.capture), whose record a DAC run is judged against
                 "cardRate": crate, "dacCapture": {"rate": cap},
+                # since 0.37.0: every rate's state per wiring and kind ({wiring: {analogue: [...], dac: [...]}}, one entry
+                # per rate of CH.CHAR_RATES), the 384 kHz row (the capture check), the rate DAC measurements are judged
+                # at for the wiring in use, and each rate's readout
+                "chars": by_rate, "charRates": list(CH.CHAR_RATES), "check384": c384, "dacJudged": dj,
+                "readouts": readouts,
                 "others": others, "hookup": self._char_hookup(self.CHAR_LEVELS[0][0]),
                 "sheet": {
                     "parts": [
@@ -10865,6 +11121,10 @@ class Controller:
                          "ticked": not (unb or {}).get("polarityKnown"),
                          "beside": "Needs a 1.5 V dry cell to hand. Checked once: DAC polarity readings are then "
                                    "absolute, not relative to an unverified input."},
+                        {"key": "check384", "label": "384 kHz check, nothing playing", "enabled": True,
+                         "ticked": True,
+                         "beside": "Read on the shorted inputs at 192 and 384 kHz; nothing plays. The part with a DAC is "
+                                   "run from the card."},
                         {"key": "rate-wait", "label": "Sample-rate settling time", "enabled": not blocked, "ticked": False,
                          "beside": "A few minutes: times how long readings take to come right after each change of "
                                    "capture rate, so DAC runs wait no longer than they need."}],
@@ -10876,12 +11136,16 @@ class Controller:
                     "playsBlocked": blocked,
                     # how long each part takes with its rewiring: this unit's own time where a run has kept one, else
                     # the program's plain estimate, said as one (CH.part_minutes)
-                    "minutes": CH.part_minutes(unb),
+                    "minutes": CH.run_minutes(figs_at, BL.relock_wait(self.settings["analyzer"].get("relock", "Measured"),
+                                                                       BL.unit_of(allb.get(mine) or {}, crate, "unbalanced"))
+                                              if not self.settings["analyzer"].get("demo") else BL.RELOCK_MIN_S),
+                    "rates": list(CH.CHAR_RATES),
                     # the cabling each part needs, in the order the run asks for it (the program's order, to rewire as
                     # little as possible: shorted, the unbalanced loopback, the swap, the balanced loopback, the cell)
                     "stages": [
                         {"stage": "shorted", "for": ["unbalanced", "shorted"], "words": "Four shorting caps, on IN L+, IN R+, IN L− "
-                                                                             "and IN R− (whatever is on the inputs off first)"},
+                                                                             "and IN R− (whatever is on the inputs off first)",
+},
                         {"stage": "loopback", "for": ["unbalanced", "rate-wait", "baseline:unbalanced"],
                          "words": "Two loopback cables, unbalanced: OUT L+ to IN L+ and OUT R+ to IN R+, shorting caps "
                                   "on IN L− and IN R−"},

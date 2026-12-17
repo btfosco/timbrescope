@@ -377,7 +377,8 @@ def test_the_characterisation_started_at_384_reads_the_three_rates_that_play(tmp
         fig = CH.kept(c.store, 192000, "unbalanced", unit="FAKE_0001") or {}
         rates = {int(k.split("|")[1]) for k in (fig.get("noiseDbv") or {})}
         assert CH.kept(c.store, 384000, "unbalanced", unit="FAKE_0001") is None
-        assert rates == {48000, 96000, 192000} and c.qa.sample_rate == 192000
+        # since 0.37.0 the analyzer is put back at the rate it started at, 384 kHz, where it is still offered
+        assert rates == {48000, 96000, 192000} and c.qa.sample_rate == 384000
     finally:
         c.shutdown()
 

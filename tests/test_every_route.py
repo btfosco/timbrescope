@@ -238,7 +238,9 @@ def test_every_route_answers_over_http(tmp_path, monkeypatch):
         c.set(path={"mode": "Unbalanced"})                                          # the steps cable the inputs unbalanced
         c.confirm_hookup(key=c.hookup()["key"], by=BY)
         ctl.qa.settle_s = 0.0
-        ch = c.characterise(by=BY, steps=["shorted"], confirm=char_confirm(c))
+        # (the 384 kHz check's part is taken through its own route below; since 0.37.0 the characterisation would read
+        # it too, on the shorted inputs, unless told not to)
+        ch = c.characterise(by=BY, steps=["shorted"], confirm=char_confirm(c), check384=False)
         assert ch["kind"] == "characterise"
         ch = c.wait(ch["id"], 60)
         assert ch["state"] == "waiting" and ch["prompt"]["step"] == "shorted"

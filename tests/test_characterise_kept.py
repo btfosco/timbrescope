@@ -180,7 +180,8 @@ def test_the_ending_with_the_polarity_skipped_and_a_baseline_kept_says_no_dac_ch
         ctl.continue_job(job["id"], by="test", prompt=p["n"], **({"choice": "skip"} if p.get("needs") == "choice" else {}))
         _wait(ctl, job["id"], ("running", "done", "failed", "cancelled"))
     end = j["results"][0]["ending"]
-    assert "nothing was kept" not in end and "no DAC characterisation was kept" in end and "Baseline kept" in end, end
+    # (since 0.37.0 "saved", and the baseline said at each rate it was saved at)
+    assert "nothing was saved" not in end and "no DAC characterisation was saved" in end and "saved the unbalanced baseline" in end, end
 
 
 # ---- a part run again, what "current" needs, failures, the balanced prompt, a part not kept, the ending kept -------
@@ -279,7 +280,7 @@ def test_a_baseline_only_run_says_no_dac_characterisation_was_kept_and_its_endin
             break
         ctl.continue_job(job["id"], by="test", prompt=j["prompt"]["n"])
         _wait(ctl, job["id"], ("running", "waiting", "done", "failed", "cancelled"))
-    assert "No DAC characterisation was kept" in j["results"][0]["ending"], j["results"][0]["ending"]
+    assert "No DAC characterisation was saved" in j["results"][0]["ending"], j["results"][0]["ending"]
     ctl.new_project("Afterwards")
     st = ctl.state()
     assert st["job"] is None and st["charJob"]["id"] == job["id"]

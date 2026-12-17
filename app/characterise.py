@@ -353,9 +353,12 @@ def _selected(steps) -> List[str]:
 class _Job:
     """One run's state: the context, the readings as characterisation_from takes them, and the notes."""
 
-    def __init__(self, ctx, keys: List[str]):
+    def __init__(self, ctx, keys: List[str], parent: Optional["_Job"] = None):
         self.ctx = ctx
         self.keys = keys
+        # a rate's own job (its loopback, its swap) beside the run's (the shorted inputs, the waits, the polarity): its
+        # progress is counted on the run's
+        self.parent = parent
         self.readings: Dict[str, Any] = {"noise": [], "harmonics": [], "lowFreq": [], "imdBaseline": [],
                                          "rangeSteps": [], "closeIn": [], "waits": [], "clip": [], "mains": []}
         # figures kept beside the Characterisation's own (it has no field for them): the range steps' repeatability,
@@ -383,6 +386,9 @@ class _Job:
         return self.ctx.qa        # read each time: setting the rate may give the job another driver object
 
     def progress(self, msg: str) -> None:
+        if self.parent is not None:
+            self.parent.progress(msg)
+            return
         self.k += 1
         progress = getattr(self.ctx, "progress", None)
         if progress is not None:
@@ -554,11 +560,12 @@ def mains_bands_dbv(x: np.ndarray, fs: int, mains_hz: float) -> Optional[List[fl
 
 # --- The steps ------------------------------------------------------------------------------------------------------
 
-def _noise(job: _Job) -> None:
-    """[design 7.6]: the noise of each range at each capture rate, inputs shorted, outputs silent."""
+def _noise(job: _Job, back: bool = True) -> None:
+    """[design 7.6]: the noise of each range at each capture rate, inputs shorted, outputs silent. back: the rate it
+    started at put back after (a run that reads every rate goes on from where this leaves it, with one change less)."""
     qa0 = job.qa
     rate0 = qa0.sample_rate if qa0.sample_rate in _rates() else 192000     # (never 384 kHz: its own check reads it)
-    rates = [rate0] + [r for r in _rates() if r != rate0]
+    rates = order_from(_rates(), rate0)
     read: List[int] = []
     for rate in rates:
         if not job.to_rate(rate):
@@ -591,7 +598,7 @@ def _noise(job: _Job) -> None:
                 if any(c in mrow for c in CHANNELS):
                     job.readings["mains"].append(mrow)
         read.append(fs)
-    if job.qa.sample_rate != rate0:
+    if back and job.qa.sample_rate != rate0:
         job.to_rate(rate0)
     job.read_rates = read
 
@@ -1140,14 +1147,33 @@ def _polarity(job: _Job) -> Optional[Dict[str, Optional[str]]]:
 
 # --- The job --------------------------------------------------------------------------------------------------------
 
-def _count(keys: List[str], n_rates: int) -> int:
+# The steps whose readings belong to the whole run, not to one rate: the shorted inputs' noise (read at every rate in
+# its own step), the waits after a change of rate (each rate's its own) and the polarity (the input's, at any rate).
+# Each rate's record holds them; the loopback and the swap are read at each rate into that rate's own job.
+SHARED_STEPS = ("shorted", "rate-wait", "polarity")
+
+
+def order_from(rates: Sequence[int], cur: Optional[int]) -> List[int]:
+    """The rates in the order to visit them from the rate the analyzer is at, with the fewest changes of rate: that
+    rate first, then on without turning back (from the lowest up, from the highest down, from the middle the shorter
+    side first); from a rate not among them (384 kHz), from the highest down."""
+    rs = sorted(int(r) for r in rates)
+    if cur is None or int(cur) not in rs:
+        return rs[::-1] if cur is not None and int(cur) > rs[-1] else rs
+    i = rs.index(int(cur))
+    up, down = rs[i + 1:], rs[:i][::-1]
+    return [int(cur)] + (up + down if len(up) <= len(down) else down + up)
+
+
+def _count(keys: List[str], n_rates: int, n_loop: int = 1) -> int:
     n = 0
     na = sum(1 for r in _C.RANGES_DBV if not _C.is_attenuator(r))
     if "shorted" in keys:
         n += len(_C.RANGES_DBV) * n_rates
     if "loopback" in keys:
-        n += na * (len(HARMONIC_UNDERS_DB) + len(LOW_FREQ_UNDERS_DB) * len(LOW_FREQS_HZ) + len(IMD_UNDERS_DB))
-        n += len(HARMONIC_UNDERS_LOWEST_DB) + len(_C.RANGES_DBV) - 1 + 1 + na * len(CHANNELS)
+        per = na * (len(HARMONIC_UNDERS_DB) + len(LOW_FREQ_UNDERS_DB) * len(LOW_FREQS_HZ) + len(IMD_UNDERS_DB))
+        per += len(HARMONIC_UNDERS_LOWEST_DB) + len(_C.RANGES_DBV) - 1 + 1 + na * len(CHANNELS)
+        n += per * max(1, n_loop)
     if "rate-wait" in keys:
         n += len(CHAR_RATES)
     if "polarity" in keys:
@@ -1155,7 +1181,43 @@ def _count(keys: List[str], n_rates: int) -> int:
     return max(1, n)
 
 
-def run(ctx, steps=None) -> Dict[str, Any]:
+def _compose(main: "_Job", own: "_Job") -> "_Job":
+    """One rate's job as _out reads it: the run's shared steps (SHARED_STEPS: the noise of every rate, the waits, the
+    polarity) from `main`, the loopback and the swap read at that rate from `own`; each step's notes, points left out,
+    failures, date and time its own, as one run made at that rate would hold them."""
+    v = _Job.__new__(_Job)
+    v.ctx, v.keys, v.parent = main.ctx, main.keys, main
+    shared = lambda k: k in SHARED_STEPS                       # noqa: E731
+    v.readings = {k: list((main if k in ("noise", "mains", "waits") else own).readings.get(k) or [])
+                  for k in main.readings}
+    v.extra = {"rangeStepRepeatDb": copy.deepcopy(own.extra["rangeStepRepeatDb"]),
+               "rateWaits": copy.deepcopy(main.extra["rateWaits"]),
+               "clipByInputDbv": copy.deepcopy(own.extra["clipByInputDbv"])}
+    v.step_notes = {k: list(n) for k, n in main.step_notes.items() if shared(k)}
+    v.step_notes.update({k: list(n) for k, n in own.step_notes.items() if not shared(k) and k != "_"})
+    general = list(main.step_notes.get("_") or []) + [n for n in own.step_notes.get("_") or []
+                                                      if n not in (main.step_notes.get("_") or [])]
+    if general:
+        v.step_notes["_"] = general
+    v.notes = [n for ns in v.step_notes.values() for n in ns]
+    v.above = [copy.deepcopy(a) for a in main.above] + [copy.deepcopy(a) for a in own.above]
+    v.gen_left = copy.deepcopy(own.gen_left)
+    v.failures = [copy.deepcopy(f) for f in main.failures] + [copy.deepcopy(f) for f in own.failures]
+    v.done = [k for k in STEP_KEYS if k in (main.done if shared(k) else own.done)]
+    v.cur = None
+    v.started = {k: t for k, t in {**main.started, **own.started}.items()}
+    v.seconds = {k: x for k, x in main.seconds.items() if shared(k)}
+    v.seconds.update({k: x for k, x in own.seconds.items() if not shared(k)})
+    v.made = {k: x for k, x in main.made.items() if shared(k)}
+    v.made.update({k: x for k, x in own.made.items() if not shared(k)})
+    v.k, v.n = main.k, main.n
+    v.read_rates = list(main.read_rates)
+    v.ceiling = own.ceiling if own.ceiling is not None else main.ceiling
+    v.set_rate = main.set_rate
+    return v
+
+
+def run(ctx, steps=None, rates=None) -> Dict[str, Any]:
     """The guided procedure of [design 7.6] as a job body: asks the person through ctx.pause, measures with ctx.qa,
     and returns the figures as Characterisation JSON (dac.capture.Characterisation.to_json; "mainsDbv", the analyzer's own
     power-line figure, from the shorted step's records) with, beside them:
@@ -1165,6 +1227,16 @@ def run(ctx, steps=None) -> Dict[str, Any]:
     field for: "rangeStepRepeatDb" ("<lo>|<hi>" -> {"L", "R"}: the larger difference between two reads on one range),
     "rateWaits" ("<rate>" -> {"rightFromS", "lastStepS", "settled", "recordS", "sinceChangeS"}) and "clipByInputDbv"
     ("<range>" -> {"L", "R"}: each input's clip point; "clipDbv" keeps the lower).
+
+    Every rate (the owner, 16 December 2026: "Have char run at all possible rates"): with ctx.set_rate the loopback
+    and the swap are read at each of `rates` (default: the three that play, CHAR_RATES; without set_rate only the rate
+    in force), each hookup asked for once: at each stop everything it serves is read at every rate before the next
+    stop. "byRate" {"<rate>": figures} holds each rate's record as one run made at that rate alone would (its own
+    loopback and swap, the run's noise, waits and polarity); the figures at the top level are the first rate's (the
+    rate the run was started at, 192 kHz when started at 384), as before. "ratesUnread" {"<rate>": why} names a rate
+    the analyzer could not be put at. ctx.between(phase, wired, rate) is the controller's turn: "shorted" after the
+    shorted inputs' noise (the inputs still shorted), "loopback" at each rate on the unbalanced loopback, "swap"
+    after the swap.
 
     steps: step keys (or STEPS entries) to run; None runs every step marked default (all but the rate wait, which
     takes minutes). ctx.qa must be armed for the loopback (the controller's hookup): the steps want up to the loudest
@@ -1186,60 +1258,138 @@ def run(ctx, steps=None) -> Dict[str, Any]:
                                "nothing was read. Choose 192 kHz or lower on the Analyzer page, then characterise it.")
         rate0 = 192000
         qa = job.qa
-    job.n = _count(keys, len(_rates()) if job.set_rate is not None else 1)
+    if job.set_rate is None:
+        loop_rates = [rate0]
+    else:
+        loop_rates = sorted({int(r) for r in (rates if rates is not None else _rates()) if int(r) in CHAR_RATES} | {rate0})
+    per = {r: _Job(ctx, keys, parent=job) for r in loop_rates}
+    unread: Dict[int, str] = {}
+    job.n = _count(keys, len(_rates()) if job.set_rate is not None else 1, len(loop_rates)) \
+        + int(getattr(ctx, "char_extra_steps", 0) or 0)
+    try:
+        ctx.char_step = job.progress                   # the controller's own readings in the run count on its counter
+    except AttributeError:
+        pass
     out_pin = qa.output_pin
-    straight: Dict[str, Dict[str, float]] = {}
-    swapped: Dict[str, Dict[str, float]] = {}
-    polarity = None
+    straight: Dict[int, Dict[str, Dict[str, float]]] = {r: {} for r in loop_rates}
+    swapped: Dict[int, Dict[str, Dict[str, float]]] = {r: {} for r in loop_rates}
+    pol: Dict[str, Any] = {"v": None}
+
+    def outs(partial: bool, only: Optional[Sequence[int]] = None) -> Dict[int, Dict[str, Any]]:
+        got = {}
+        for r in (only if only is not None else loop_rates):
+            v = _compose(job, per[r])
+            got[r] = _out(v, keys, r, wiring, straight[r] if (not partial or "swap" in per[r].done) else {},
+                          swapped[r], pol["v"], partial=partial)
+        return got
+
+    def whole(by: Dict[int, Dict[str, Any]]) -> Dict[str, Any]:
+        top = copy.deepcopy(by[rate0])
+        top["byRate"] = {str(r): by[r] for r in loop_rates}
+        top["rates"] = list(loop_rates)
+        if unread:
+            top["ratesUnread"] = {str(r): w for r, w in unread.items()}
+        return top
+
+    def saved(only: Optional[Sequence[int]] = None) -> None:
+        # a part read through: each rate it covers saved now, not when the job ends (_part_done)
+        hook = getattr(ctx, "part_done", None)
+        if hook is None:
+            return
+        for r, fig in outs(True, only).items():
+            hook(fig)
+
+    def done(step: str, own: Optional[_Job] = None, r: Optional[int] = None) -> None:
+        (own or job).finish(step)
+        (own or job).cur = None
+        job.cur = None
+        saved([r] if r is not None else None)
+
+    def at(r: int) -> bool:
+        """The analyzer at rate r for its own job's readings; False (said in that rate's notes) when it can't be."""
+        if r in unread:
+            return False
+        if per[r].to_rate(r):
+            return True
+        unread[r] = f"the analyzer could not be put at {_W.num(r / 1000, 'kHz')}"
+        return False
+
     try:
         try:
-            def done(step):                            # a part read through: kept now, not when the job ends
-                job.finish(step)
-                job.cur = None
-                _part_done(ctx, job, keys, rate0, wiring, straight if "swap" in job.done else {}, swapped, polarity)
             if "shorted" in keys:
                 job.begin("shorted")
-                _ask(ctx, "shorted")
-                _noise(job)
+                _ask(ctx, "shorted", (getattr(ctx, "char_reads", None) or {}).get("shorted"))
+                _noise(job, back=job.set_rate is None)
                 done("shorted")
+                _between(ctx, "shorted", True)         # the inputs still shorted: the 384 kHz check with nothing playing
             wired = False                              # the bench in unbalanced loopback, straight, after its prompt
-            if any(k in keys for k in ("loopback", "rate-wait", "swap")):
-                job.begin("loopback" if "loopback" in keys else "swap" if "swap" in keys else "rate-wait")
-                _ask(ctx, "loopback", None if "loopback" in keys else LOOPBACK_READS["swap" if "swap" in keys else "rate-wait"])
-                wired = True
-                job.ceiling = ceiling_dbv(job.qa)      # armed now for the tones (a silent step after it is not)
-                if "loopback" in keys:
-                    _harmonics(job)
-                    _low_freq(job)
-                    _imd(job)
-                    _range_steps(job)
-                    _close_in(job)
-                    _clip_points(job)
-                    done("loopback")
-                if "swap" in keys:
-                    job.begin("swap")
-                    straight = _swap_reading(job)
+            plays = any(k in keys for k in ("loopback", "rate-wait", "swap"))
+            base_here = getattr(ctx, "char_baseline", None) == "unbalanced"
+            if plays or base_here:
+                first = True
+                for r in order_from(loop_rates, job.qa.sample_rate):
+                    own = per[r]
+                    if plays and first:
+                        # its time counted from its prompt, as each part's is
+                        (own.begin("loopback") if "loopback" in keys else own.begin("swap") if "swap" in keys
+                         else job.begin("rate-wait"))
+                        _ask(ctx, "loopback", None if "loopback" in keys else
+                             LOOPBACK_READS["swap" if "swap" in keys else "rate-wait"])
+                        wired = True
+                        job.ceiling = ceiling_dbv(job.qa)      # armed now for the tones (a silent step after it is not)
+                    first = False
+                    if not ("loopback" in keys or "swap" in keys or base_here):
+                        break                          # (the waits alone: they change the rate themselves)
+                    if not at(r):
+                        continue
+                    own.ceiling = job.ceiling
+                    if "loopback" in keys:
+                        own.begin("loopback")
+                        _harmonics(own)
+                        _low_freq(own)
+                        _imd(own)
+                        _range_steps(own)
+                        _close_in(own)
+                        _clip_points(own)
+                        done("loopback", own, r)
+                    if "swap" in keys:
+                        own.begin("swap")
+                        straight[r] = _swap_reading(own)
+                        own.cur = None
+                    _between(ctx, "loopback", wired, rate=r)   # the baseline at this rate, on the same loopback
+                    wired = wired or base_here
                 if "rate-wait" in keys:
-                    cur = job.cur
                     job.begin("rate-wait")
-                    _ask(ctx, "rate-wait")
+                    if plays:
+                        _ask(ctx, "rate-wait")
                     _rate_waits(job)
                     if job.readings["waits"]:
                         done("rate-wait")
-                    job.cur = cur
-            _between(ctx, "loopback", wired)           # what else reads the unbalanced loopback (the baseline)
+                    job.cur = None
+            else:
+                _between(ctx, "loopback", False)
             if "swap" in keys:
-                job.begin("swap")
-                _ask(ctx, "swap")
-                swapped = _swap_reading(job)
-                if straight and swapped:
-                    done("swap")
+                first = True
+                for r in order_from(loop_rates, job.qa.sample_rate):
+                    own = per[r]
+                    if r in unread:
+                        continue
+                    own.begin("swap")
+                    if first:
+                        _ask(ctx, "swap")
+                        first = False
+                    if not at(r):
+                        continue
+                    swapped[r] = _swap_reading(own)
+                    if straight[r] and swapped[r]:
+                        done("swap", own, r)
+                    own.cur = None
             job.cur = None
             _between(ctx, "swap", "swap" in keys)      # what reads the balanced loopback, after the swap
             if "polarity" in keys:
                 job.begin("polarity")
-                polarity = _polarity(job)
-                if polarity is not None:
+                pol["v"] = _polarity(job)
+                if pol["v"] is not None:
                     done("polarity")
                 job.cur = None
         finally:
@@ -1251,30 +1401,26 @@ def run(ctx, steps=None) -> Dict[str, Any]:
         # stopped part way (a Cancel, the hookup withdrawn, a failure): the parts finished go with the exception, so
         # the controller can keep them; the part in progress is lost (the owner, 25 November)
         try:
-            e.partial = _out(job, keys, rate0, wiring, straight if "swap" in job.done else {}, swapped, polarity,
-                             partial=True)
+            e.partial = whole(outs(True))
         except Exception:                              # noqa: BLE001  nothing finished that can be kept
             pass
         raise
-    return _out(job, keys, rate0, wiring, straight, swapped, polarity)
+    return whole(outs(False))
 
 
-def _part_done(ctx, job: "_Job", keys, rate0, wiring, straight, swapped, polarity) -> None:
-    """A step read through: the controller keeps the parts finished so far at once (ctx.part_done, when it gives one),
-    so a stop of the process, not only a Cancel, loses only the part in progress."""
-    hook = getattr(ctx, "part_done", None)
-    if hook is not None:
-        hook(_out(job, keys, rate0, wiring, straight, swapped, polarity, partial=True))
-
-
-def _between(ctx, phase: str, wired: bool) -> None:
-    """The controller's turn between the characterisation's parts (ctx.between, when it gives one): after the
-    unbalanced loopback ("loopback"; wired: the bench is in it now) and after the swap ("swap"), so another part that
-    reads the same cabling (the analyzer's baseline) runs where it rewires least [the owner, 25 November: shorted
-    first, then loopback, then the swap, then the battery]."""
+def _between(ctx, phase: str, wired: bool, rate: Optional[int] = None) -> None:
+    """The controller's turn between the characterisation's parts (ctx.between, when it gives one): after the shorted
+    inputs' noise ("shorted": the inputs still shorted), at each rate on the unbalanced loopback ("loopback", with that
+    `rate`; wired: the bench is in it now) and after the swap ("swap"), so another part that reads the same cabling
+    (the 384 kHz check with nothing playing, the analyzer's baseline) runs where it rewires least [the owner, 25
+    November: shorted first, then loopback, then the swap, then the battery]."""
     between = getattr(ctx, "between", None)
-    if between is not None:
+    if between is None:
+        return
+    if rate is None:
         between(phase, wired)
+    else:
+        between(phase, wired, rate)
 
 
 def _out(job: "_Job", keys: List[str], rate0: int, wiring: str, straight, swapped, polarity,
@@ -1616,6 +1762,12 @@ def readout(fig: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
             "notReadRows": not_read_rows(fig)}
 
 
+def list_words(xs: Sequence[str]) -> str:
+    """["a", "b", "c"] -> "a, b and c"."""
+    xs = [str(x) for x in xs]
+    return ", ".join(xs[:-1]) + " and " + xs[-1] if len(xs) > 1 else (xs[0] if xs else "")
+
+
 def _rates_words(rates: Sequence[int]) -> str:
     """48000, 96000, 192000 -> "48, 96 and 192 kHz"."""
     ks = [f"{r / 1000:g}" for r in rates]
@@ -1797,6 +1949,47 @@ def part_minutes(fig: Optional[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
     return out
 
 
+# The whole run at every rate (the owner, 16 December 2026): plain estimates, minutes, of each part with its rewiring,
+# per rate where it is read at each rate (loopback, swap, baseline), else once (the program's own figures, said as
+# estimates); replaced by this unit's own once a run has saved the part's time at each rate.
+RUN_MINUTES = {"shorted": 2.0, "loopback": 3.0, "swap": 1.0, "baseline": 3.0, "rate-wait": 5.0, "polarity": 1.0,
+               "check384": 1.5}
+PER_RATE_PARTS = ("loopback", "swap", "baseline")
+
+
+def run_minutes(figs_at: Dict[int, Optional[Dict[str, Any]]], relock_s: float) -> Dict[str, Dict[str, Any]]:
+    """{part: {minutes, measured}} for the sheet, each the whole run's at every rate (CHAR_RATES): "unbalanced" (the
+    shorted inputs once, the loopback and the swap at each rate), "shorted", "baseline" (at each rate), "rate-wait",
+    "polarity", "check384" (the 384 kHz check with nothing playing); and "rateChange" {minutes}: each change of rate's
+    wait (the driver's relock wait, relock_s), which the sheet counts for the stages ticked. figs_at: each rate's record
+    (its parts' seconds, where saved)."""
+    def secs(step: str, rate: Optional[int] = None) -> Optional[float]:
+        for r, f in figs_at.items():
+            if rate is not None and r != rate:
+                continue
+            x = (((f or {}).get("parts") or {}).get(step) or {}).get("seconds")
+            if isinstance(x, (int, float)) and x > 0:
+                return float(x)
+        return None
+
+    def part(step: str) -> Tuple[float, bool]:
+        if step in PER_RATE_PARTS:
+            got = [secs(step, r) for r in CHAR_RATES]
+            if all(x is not None for x in got):
+                return sum(got) / 60.0 + 0.5, True
+            return RUN_MINUTES[step] * len(CHAR_RATES), False
+        x = secs(step)
+        return (x / 60.0 + 0.5, True) if x is not None else (RUN_MINUTES[step], False)
+    out: Dict[str, Dict[str, Any]] = {}
+    sh, lb, sw = part("shorted"), part("loopback"), part("swap")
+    out["unbalanced"] = {"minutes": round(sh[0] + lb[0] + sw[0], 1), "measured": sh[1] and lb[1] and sw[1]}
+    for k in ("shorted", "baseline", "rate-wait", "polarity", "check384"):
+        m, meas = part(k)
+        out[k] = {"minutes": round(m, 1), "measured": meas}
+    out["rateChange"] = {"minutes": round(float(relock_s) / 60.0, 2), "measured": False}
+    return out
+
+
 # What the readout's "Not read, and why" table calls each kind of point (the window has no codes or clause numbers).
 KIND_WORDS = {"harmonics": "harmonics", "lowFreq": "low-frequency second harmonic", "imd": "modulation distortion",
               "rangeSteps": "range steps", "closeIn": "close-in skirt", "clip": "clip points", "swap": "the inputs' difference",
@@ -1889,3 +2082,45 @@ def not_read_rows(fig: Optional[Dict[str, Any]]) -> List[Dict[str, str]]:
     if asked:
         rows.append({"cause": "Not asked for, or not run", "what": "; ".join(asked), "fix": "Tick it on the sheet"})
     return rows
+
+
+# --- Is this wiring characterised at this rate, for this kind, and since when (the owner, 16 December 2026) -----------
+
+KINDS = ("analogue", "dac")      # the baseline (for analogue measurements), the characterisation (for DAC measurements)
+# a DAC measurement captured at 384 kHz has no loopback record of its own rate: the analyzer never plays there
+NOT_AT_384 = "DAC results captured at 384 kHz read “not judged” where they need the loopback: it can’t be made there."
+
+
+def dac_rate_state(fig: Optional[Dict[str, Any]], wiring: str, rate: int, firmware: Any = None) -> Dict[str, Any]:
+    """The DAC characterisation of one wiring at one capture rate, from that rate's own record only (never another
+    rate's): {kind "dac", wiring, rate, state, made, why [reasons apart], short (what was skipped), words}. state:
+    "current", "skipped" (current, with points left out), "outOfDate", "partial" (only the shorted inputs' noise or
+    the waits, another rate's run or a run stopped before the loopback: not characterised), "none", "notBuilt"
+    (balanced, in this version) or "notSupported" (a rate the analyzer does not play at: 384 kHz)."""
+    out = {"kind": "dac", "wiring": wiring, "rate": int(rate), "made": None, "why": [], "short": None}
+    if wiring not in BUILT_WIRINGS:
+        return dict(out, state="notBuilt", words=f"Not supported in this version for {wiring} inputs.")
+    if int(rate) not in CHAR_RATES:
+        return dict(out, state="notSupported", words=NOT_AT_384)
+    if not fig:
+        return dict(out, state="none", words=f"Not characterised at {_rates_words([int(rate)])}.")
+    ran = [k for k in STEP_KEYS if k in (fig.get("stepsRun") or [])]
+    if "loopback" not in ran:
+        return dict(out, state="partial", steps=ran, made=fig.get("made"), words=f"Not characterised at {_rates_words([int(rate)])}: only "
+                    + list_words([PART_NAMES[k] for k in ran]) + " saved there.")
+    st = standing(fig, wiring, firmware=firmware)
+    return dict(out, state=st["state"], made=st["made"], why=list(st.get("why") or []), short=st.get("short"),
+                steps=ran, words=st["words"])
+
+
+def base_rate_state(entry: Optional[Dict[str, Any]], wiring: str, rate: int) -> Dict[str, Any]:
+    """The baseline (for analogue measurements) of one wiring at one rate, from that rate's own entry only: {kind
+    "analogue", wiring, rate, state ("current", "flagged", "none"), made, flags, why}. An entry holding only the
+    settling wait timed there is no baseline."""
+    out = {"kind": "analogue", "wiring": wiring, "rate": int(rate), "made": None, "flags": [], "why": []}
+    if not entry or entry.get("relockOnly"):
+        return dict(out, state="none")
+    flags = list(entry.get("flags") or [])
+    what = [{"noise": "noise", "thd": "distortion"}.get(f, f) for f in flags]
+    return dict(out, state="flagged" if flags else "current", made=entry.get("at"), flags=flags,
+                why=([f"its {list_words(what)} read worse than a healthy analyzer’s figures"] if flags else []))

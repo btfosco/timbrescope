@@ -464,7 +464,7 @@ class Client:
         return self.request("POST", "/api/v1/dac/signal", {"spec": spec}, timeout=120)
 
     def characterise(self, by: Optional[str] = None, steps: Optional[List[str]] = None, baseline: Optional[str] = None,
-                     confirm: Any = None, level: Optional[float] = None):
+                     confirm: Any = None, level: Optional[float] = None, check384: Optional[bool] = None):
         """Characterise the analyzer for DAC work [design 7.6, 7.5], as a job that stops at each step to have the bench
         rewired (shorting caps, loopback, the cables swapped, a dry cell for the polarity): continue_job at each prompt,
         once done (the polarity's with choice="check" or "skip"). by: who started it; steps: the step keys
@@ -473,7 +473,8 @@ class Client:
         `level` ({key, checks}: the entry of characterisation()["sheet"]["levels"] for that level, every check true once
         the person at the bench has read them), sent as it was shown: always needed (without it, 400 confirm_needed),
         and no project is needed. level: 0, 10 or 16.5 dBV, what the run may play up to (0 left out), never above an
-        open project's ceiling."""
+        open project's ceiling. Every part is read at 48, 96 and 192 kHz in the one job. check384: the 384 kHz check
+        with nothing playing read on the shorted inputs (left out: read where the steps hold the shorted inputs)."""
         body: Dict[str, Any] = {}
         if by:
             body["by"] = by
@@ -488,6 +489,8 @@ class Client:
             body["confirm"] = confirm
         if level is not None:
             body["level"] = level
+        if check384 is not None:
+            body["check384"] = bool(check384)
         return self.request("POST", "/api/v1/analyzer/characterise", body)
 
     def characterise_prepare(self):
