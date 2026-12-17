@@ -859,8 +859,9 @@
   // the ceiling and what is tested, the source, a characterisation or baseline kept); and when a characterisation ends, its ending and readout shown
   const charKey = (st) => JSON.stringify([st.analyzer.connected, st.analyzer.unitLabel || '', st.analyzer.rate || 0, st.project ? st.project.path : '',
     ((st.settings || {}).path || {}).mode || '', ((st.settings || {}).path || {}).in || '', ((st.settings || {}).session || {}).ceiling || 0,
-    st.baseline ? st.baseline.at : '', st.job && st.job.kind === 'characterise' ? st.job.id + st.job.state : '',
-    ((st.settings || {}).dac || {}).source || '', ((st.settings || {}).session || {}).dut || '', ((st.settings || {}).dac || {}).capture || '']);
+    st.baseline ? st.baseline.at : '', st.job && (st.job.kind === 'characterise' || st.job.kind === 'check384') ? st.job.id + st.job.state : '',
+    ((st.settings || {}).dac || {}).source || '', ((st.settings || {}).session || {}).dut || '', ((st.settings || {}).dac || {}).capture || '',
+    st.analyzer.firmware || '', (st.capture384 || {}).case || '', (st.capture384 || {}).checkedAt || '']);
   QA.charKey = charKey;
   // each answer taken only if no later one was asked for meanwhile: a late one never puts back a state that has passed
   let charSeq = 0;

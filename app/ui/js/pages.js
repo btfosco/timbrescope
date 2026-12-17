@@ -676,7 +676,9 @@
     // the rate DAC measurements capture at, named (its own record is what they are judged against)
     const words = QA.charJudgedWords(C.dacJudged);
     if (!words) return '';
-    return `<div class="banner warn char-wanted"><span class="grow">${esc(words)}</span><button type="button" data-act="nav" data-page="analyzer">Analyzer characterisation</button></div>`;
+    // (nothing to make at 384 kHz: no button that leads to nothing)
+    const go = (C.dacJudged || {}).state === 'notSupported' ? '' : '<button type="button" data-act="nav" data-page="analyzer">Analyzer characterisation</button>';
+    return `<div class="banner warn char-wanted"><span class="grow">${esc(words)}</span>${go}</div>`;
   };
   QA.staleChecks = (r, live) => {
     const j = QA.S.server.job;
@@ -2308,7 +2310,6 @@
   // record (the app's char_state), never another rate's
   const CH_RATES = [48000, 96000, 192000];
   const chRatesOf = (C) => C.charRates || CH_RATES;
-  const CH_ONLY = { shorted: 'the shorted inputs’ noise', 'rate-wait': 'the sample-rate settling times', polarity: 'the polarity', swap: 'the swap' };
   // one rate's line: {cls, state, lines}
   QA.charRateItem = (x) => {
     if (!x) return { cls: 'none', state: 'Not characterised', lines: [] };
@@ -2320,7 +2321,9 @@
       return { cls: 'none', state: 'Not characterised', lines: [] };
     }
     if (x.state === 'notBuilt') return { cls: 'notBuilt', state: 'Not supported in this version', lines: [], info: true };
-    if (x.state === 'partial') return { cls: 'none', state: 'Not characterised', lines: ['Only ' + chList((x.steps || []).map((k) => CH_ONLY[k] || k)) + ((x.steps || []).length > 1 ? ' are' : ' is') + ' saved at this rate.'] };
+    // (what a record not whole holds is not said here: a stored record can't tell a stopped run's from an earlier
+    // version's copy; a run's own ending says, a line per rate, what it saved)
+    if (x.state === 'partial') return { cls: 'none', state: 'Not characterised', lines: [] };
     if (x.state === 'outOfDate') return { cls: 'outOfDate', state: `Characterised ${day}, out of date`, lines: why, view: true };
     if (x.state === 'current' || x.state === 'skipped') return { cls: x.state, state: `Characterised ${day}`, lines: x.short ? [x.short] : [], view: true };
     return { cls: 'none', state: 'Not characterised', lines: [] };
@@ -2380,7 +2383,7 @@
         lines += chLine(c, w + '|dac|384000', '384 kHz', readOnly, btns ? `<div class="char-item-btns">${btns}</div>` : '');
       }
     }
-    const view = kind === 'dac' && !readOnly && rows.some((x) => QA.charRateItem(x).view) ? '<button type="button" class="tool char-view-btn" data-act="char-view">View it</button>' : '';
+    const view = kind === 'dac' && !readOnly && rows.some((x) => QA.charRateItem(x).view) ? '<button type="button" class="tool char-view-btn" data-act="char-view">View the readout</button>' : '';
     return `<li class="char-kind" data-kind="${esc(w + '|' + kind)}"><div class="char-kind-head"><span data-term="name">${name}</span>${readOnly ? '' : QA.infoBtn(topic, about)}</div><ul class="char-rates">${lines}</ul>${view}</li>`;
   };
   // what is saved: grouped by wiring, a kind per group, a line per rate
@@ -2416,17 +2419,30 @@
   QA.charReplaces = (C, sh) => {
     const t = QA.charTicks(sh), bw = sh.baselineWiring, body = QA.charBody(sh), at = {};
     const add = (r, words) => { (at[r] = at[r] || []).push(words); };
-    if (t.baseline) (((C.chars || {})[bw] || {}).analogue || []).forEach((x) => { if (x.state !== 'none') add(x.rate, `the ${bw} baseline of ${QA.fmtDay(x.made, true)}`); });
+    const day = (x) => (x ? ' of ' + QA.fmtDay(x, true) : '');
+    if (t.baseline) (((C.chars || {})[bw] || {}).analogue || []).forEach((x) => { if (x.state !== 'none') add(x.rate, `the ${bw} baseline${day(x.made)}`); });
     (((C.chars || {}).unbalanced || {}).dac || []).forEach((x) => {
-      const had = (x.steps || []).filter((k) => body.steps.indexOf(k) >= 0);
+      // each part the ticks read again that this rate's record holds, with that part's own date (optional parts too)
+      const had = (x.steps || []).filter((k) => body.steps.indexOf(k) >= 0), pm = x.partsMade || {};
       if (!had.length) return;
-      const all = ['shorted', 'loopback', 'swap'].every((k) => had.indexOf(k) >= 0);
-      add(x.rate, (all ? 'the DAC characterisation' : 'the DAC characterisation’s ' + chList(had.map((k) => (CH_PART[k] || k).replace(/^the /, '')))) + (x.made ? ' of ' + QA.fmtDay(x.made, true) : ''));
+      const req = ['shorted', 'loopback', 'swap'].filter((k) => had.indexOf(k) >= 0);
+      const groups = {};
+      had.forEach((k) => { const d = pm[k] || x.made || ''; (groups[d] = groups[d] || []).push(k); });
+      Object.keys(groups).forEach((d) => {
+        const ks = groups[d], all = ['shorted', 'loopback', 'swap'].every((k) => ks.indexOf(k) >= 0);
+        const extra = ks.filter((k) => req.indexOf(k) < 0).map((k) => (CH_PART[k] || k));
+        add(x.rate, (all ? 'the DAC characterisation' + (extra.length ? ' with ' + chList(extra) : '')
+          : 'the DAC characterisation’s ' + chList(ks.map((k) => (CH_PART[k] || k).replace(/^the /, '')))) + day(d));
+      });
     });
     const q = ((C.check384 || {}).parts || []).find((p) => p.key === 'quiet');
-    if (body.check384 && q && q.state !== 'none') add(384000, `the capture check with nothing playing of ${QA.fmtDay(q.made, true)}`);
+    if (body.check384 && q && q.state !== 'none') add(384000, `the capture check with nothing playing${day(q.made)}`);
     const rs = Object.keys(at).map(Number).sort((a, b) => a - b);
-    return rs.length ? 'Replaces ' + rs.map((r) => `at ${chKhz(r)} ${chList(at[r])}`).join('; ') + '.' : '';
+    if (!rs.length) return '';
+    const plain = rs.filter((r) => r !== 384000), same = plain.length === 3 && plain.every((r) => chList(at[r]) === chList(at[plain[0]]));
+    const lines = same ? [`At ${chRates(plain)}: ${chList(at[plain[0]])}.`].concat(rs.indexOf(384000) >= 0 ? [`At 384 kHz: ${chList(at[384000])}.`] : [])
+      : rs.map((r) => `At ${chKhz(r)}: ${chList(at[r])}.`);
+    return ['Replaces:'].concat(lines).join('\n');
   };
   // announced politely when it appears; empty (and not shown) when nothing would be replaced
   QA.charReplaceLine = (words) => `<p class="char-replaces${words ? ' warn' : ''}" role="status" aria-live="polite">${esc(words || '')}</p>`;
@@ -2476,6 +2492,8 @@
   QA.charTicks = (sh) => {
     const C = QA.S.char, blocked = !!(C && C.sheet && C.sheet.playsBlocked), t = {};
     Object.keys(sh.ticks).forEach((k) => { t[k] = !!sh.ticks[k] && !(blocked && CH_PLAYS[k]) && (k !== 'shorted' || blocked); });
+    // the 384 kHz check is read on the shorted inputs: off where their part is not ticked (never Start without it unsaid)
+    if ('check384' in t && !(t.unbalanced || t.shorted)) t.check384 = false;
     return t;
   };
   QA.charTicked = (sh) => {
@@ -2502,7 +2520,7 @@
     if (sh.key !== hk.key) { sh.key = hk.key; sh.checks = hk.checks.map(() => false); }
     const blocked = C.sheet.playsBlocked, eff = QA.charTicks(sh);
     if (sh.ticks.shorted === undefined) { const p = C.sheet.parts.find((x) => x.key === 'shorted'); if (p) sh.ticks.shorted = !!p.ticked; }
-    const on = (p) => p.enabled && !(blocked && CH_PLAYS[p.key]);
+    const on = (p) => p.enabled && !(blocked && CH_PLAYS[p.key]) && (p.key !== 'check384' || !!(eff.unbalanced || eff.shorted));
     const bw = (C.baselines || []).find((x) => x.wiring === sh.baselineWiring);
     // beside the 384 kHz check's tick: its part with nothing playing as saved (the tick reads that part again)
     const quiet384 = () => { const q = (((C.check384 || {}).parts) || []).find((x) => x.key === 'quiet') || {}; return q.state === 'passed' ? `Passed ${QA.fmtDay(q.made, true)}.` : q.state === 'failed' ? `Failed ${QA.fmtDay(q.made, true)}.` : q.state === 'otherFirmware' ? 'Checked with other firmware.' : 'Not checked yet.'; };
@@ -2510,20 +2528,18 @@
     const perRate = (rows) => (rows || []).map((x) => chKhz(x.rate) + ': ' + QA.lowerFirst(QA.charRateItem(x).state)).join('; ') + '.';
     const beside = (p) => (p.key === 'unbalanced' ? perRate((((C.chars || {}).unbalanced) || {}).dac)
       : p.key === 'baseline' ? perRate((((C.chars || {})[sh.baselineWiring]) || {}).analogue)
-        : p.key === 'check384' ? quiet384() + ' ' + p.beside : QA.reDay(p.beside));
+        : p.key === 'check384' ? (on(p) ? quiet384() + ' ' + p.beside : 'Needs the shorted inputs’ part ticked.') : QA.reDay(p.beside));
     // the wiring switch sits beside the label, not inside it: a click on it never ticks the box
     const tick = (p) => `<div class="char-tick"><label class="check${on(p) ? '' : ' off'}"><input type="checkbox" data-act="char-tick" data-key="${esc(p.key)}"${eff[p.key] ? ' checked' : ''}${on(p) ? '' : ' disabled'}><span><b>${esc(p.label)}</b><br><span class="muted">${esc(beside(p))}</span></span></label>`
       + (p.key === 'baseline' ? `<div class="seg char-wiring" role="radiogroup" aria-label="The baseline’s wiring">${p.wirings.map((w) => `<button type="button" data-act="char-wiring" data-v="${esc(w)}" class="${sh.baselineWiring === w ? 'on' : ''}" role="radio" aria-checked="${sh.baselineWiring === w}">${esc(w[0].toUpperCase() + w.slice(1))}</button>`).join('')}</div>` : '') + `</div>`;
     const ticked = QA.charTicked(sh);
     const stages = C.sheet.stages.filter((x) => x.for.some((f) => ticked.indexOf(f) >= 0));
-    // the whole run, every rate: each ticked part's time at every rate, and the analyzer's wait after each change of rate
-    // (two changes for each stop read at three rates, two more for the 384 kHz check, one to go back)
-    const M = C.sheet.minutes || {}, parts = ticked.map((k) => M[k.split(':')[0]]).filter(Boolean);
-    const stopsAt3 = [ticked.some((k) => k === 'unbalanced' || k === 'shorted'), ticked.some((k) => k === 'unbalanced' || k === 'baseline:unbalanced'), ticked.indexOf('unbalanced') >= 0, ticked.indexOf('baseline:balanced') >= 0].filter(Boolean).length;
-    const changes = parts.length ? 2 * stopsAt3 + (ticked.indexOf('check384') >= 0 ? 2 : 0) + 1 : 0;
-    const waits = changes * ((M.rateChange || {}).minutes || 0.75);
-    const mins = parts.reduce((n, x) => n + x.minutes, 0) + waits, est = parts.some((x) => !x.measured);
-    const time = parts.length ? `<p class="char-time">Every part is read at ${chRates(chRatesOf(C))}. The ticked parts take about <b>${Math.max(1, Math.round(mins))} minute${Math.round(mins) === 1 ? '' : 's'}</b> in all, with the rewiring and ${Math.round(waits)} minute${Math.round(waits) === 1 ? '' : 's'} of waiting for the analyzer to settle after each change of rate.</p><p class="muted">${est ? 'An estimate: this unit’s own times are used once it has run each part.' : 'From this unit’s last run.'}</p>` : '';
+    // the whole run's time as the app plans it for these ticks from the rate the analyzer is at (its changes of rate
+    // counted as the run makes them, each with its own wait), shown as given
+    const plan = ((C.sheet.plans || {})[ticked.join(',')]) || null;
+    const mins = plan ? plan.minutes : 0, waits = plan ? plan.waitMinutes : 0;
+    const nm = (x) => `${Math.max(1, Math.round(x))} minute${Math.max(1, Math.round(x)) === 1 ? '' : 's'}`;
+    const time = plan ? `<p class="char-time">${plan.everyRate ? `Every part is read at ${chRates(chRatesOf(C))}. ` : ''}The ticked parts take about <b>${nm(mins)}</b> in all, with the rewiring${plan.changes ? `, ${plan.changes} change${plan.changes === 1 ? '' : 's'} of rate and ${waits >= 0.5 ? nm(waits) : 'no time'} of waiting for the analyzer to settle after them` : ''}.</p><p class="muted">${plan.measured ? 'From this unit’s last run.' : 'An estimate: this unit’s own times are used once it has run each part.'}</p>` : '';
     const any = ticked.length > 0, all = sh.checks.every(Boolean);
     // the cabling the first of them asks for, drawn as its prompt will draw it (each step's own wiring, the app's)
     const firstDrawing = stages.length && stages[0].drawing ? `<h3 class="char-h">The first cabling</h3>${QA.hookupDraw(stages[0].drawing)}` : '';

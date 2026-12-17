@@ -840,11 +840,17 @@
   // -- the run's notices: one per cause, what failed and where, what the figures show, what to do; failed first --------
   // (and the next run's: the analyzer's characterisation as it stands now, where the next run's readings would not be
   // judged against it; never a claim about this run's)
-  const todayChar = () => {
+  // the capture rate a page's result was read at (its results' own), else null
+  const resultRate = (page) => { const R = QA.S.results[page], res = R && (R.results || R); return res && +res.fs > 0 ? +res.fs : null; };
+  const todayChar = (page) => {
     const s = QA.settings && QA.settings(), C = QA.S.char;
     if (!s || !s.dac || !s.dac.source || s.dac.source === 'Analyzer outputs' || !C || !C.connected) return null;   // (the analyzer's own outputs: none needed)
-    // the rate DAC measurements capture at, for the wiring in use: its own record, named
-    return C.dacJudged || null;
+    // the state at the rate the result on the page was captured at (its own record, named); without one, the rate DAC
+    // measurements capture at now
+    const j = C.dacJudged || null, fs = page ? resultRate(page) : null;
+    if (!fs || !j) return j;
+    if (fs === 384000) return { kind: 'dac', wiring: j.wiring, rate: fs, state: 'notSupported' };
+    return (((C.chars || {})[j.wiring] || {}).dac || []).find((x) => x.rate === fs) || j;
   };
   P.notices = (page) => {
     const p = P.of(page);
@@ -852,7 +858,7 @@
     const out = (p.notices || []).slice();
     // (Readings over time on a DAC judges nothing against the analyzer's own: no word of its characterisation there)
     // (nor on a page only a DAC plays whose readings its characterisation never judges)
-    const w = p.source === 'dac' && page !== 'trend' && p.judgesOwn !== false ? todayChar() : null;
+    const w = p.source === 'dac' && page !== 'trend' && p.judgesOwn !== false ? todayChar(page) : null;
     if (w && ['none', 'partial', 'outOfDate', 'notSupported'].indexOf(w.state) >= 0 && !out.some((x) => x.cause === 'characterisation')) {
       const at = (w.rate / 1000) + ' kHz';
       out.push({ id: 'next', level: 'warn', cause: 'next', rows: [], action: w.state === 'notSupported' ? null : 'characterise',
@@ -873,6 +879,8 @@
     // (a run read on balanced inputs: this version makes no characterisation for them, so nothing is offered that cannot be done)
     const entry = (QA.S.server.runs || []).find((y) => y.id === runOf(page)), bal = x.action === 'characterise' && /^balanced\b/i.test(String((entry || {}).wiring || ''));
     if (bal) x = Object.assign({}, x, { action: null, text: String(x.text).replace(/\.?$/, '.') + ' This version makes no characterisation for balanced inputs.' });
+    // (a result captured at 384 kHz: nothing characterises the analyzer there, so nothing to offer, and said why)
+    else if (x.action === 'characterise' && resultRate(page) === 384000) x = Object.assign({}, x, { action: null, text: String(x.text).replace(/\.?$/, '.') + ' The analyzer is never characterised at 384 kHz: it does not play there.' });
     const act = x.action === 'characterise' ? `<button type="button" class="small-btn" data-act="nav" data-page="analyzer" aria-label="Characterise the analyzer…">Characterise it…</button>`
       : x.action === 'again' ? `<button type="button" class="small-btn" data-act="present-mode" data-v="analysed again">Recalculate</button>`
       : x.action === 'steps' ? `<button type="button" class="small-btn" data-act="present-detail" data-fig="#steps" title="Sweep data: each step's margin over the analyzer's own in a column of its own: under 9.5 dB (three times) is not clear of it">Steps ▸</button>` : '';

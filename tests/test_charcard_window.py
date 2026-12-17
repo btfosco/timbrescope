@@ -25,7 +25,6 @@ DAY = "12 Dec 2026"            # _base's day, in the Day first date style the te
 MADE = "1 Nov 2026"            # _full's
 RATES = (48000, 96000, 192000)
 AT384 = "DAC results captured at 384 kHz read “not judged” where they need the loopback: it can’t be made there."
-NOISE_ONLY = "Only the shorted inputs’ noise is saved at this rate."
 GONE = ("speaks for", "Characterised at", "not at 48 kHz", "DAC measurements capture at", "Choose 192 kHz", "kept")
 
 
@@ -98,8 +97,9 @@ def test_one_rate_from_an_earlier_version_reads_characterised_there_and_not_char
     assert it["unbalanced|analogue|48000"] == f"48 kHz Characterised {DAY}"
     assert it["unbalanced|analogue|96000"] == "96 kHz Not characterised"
     assert it["unbalanced|dac|48000"] == f"48 kHz Characterised {MADE}"
-    assert it["unbalanced|dac|96000"] == f"96 kHz Not characterised {NOISE_ONLY}"
-    assert it["unbalanced|dac|192000"] == f"192 kHz Not characterised {NOISE_ONLY}"
+    # (an earlier version's copy of the noise: nothing to tell, so nothing said under it)
+    assert it["unbalanced|dac|96000"] == "96 kHz Not characterised"
+    assert it["unbalanced|dac|192000"] == "192 kHz Not characterised"
     for gone in GONE:
         assert gone not in _text(h), gone
     assert len(re.findall(r'data-act="char-view"', h)) == 1
@@ -196,12 +196,19 @@ def test_the_replace_line_names_per_rate_exactly_what_will_be_written_and_never_
     char = _connected(c, ctl, bases=[_base(48000, "unbalanced")], figs=[(48000, _full())])
     mine = "QA.S.ui.charPick = { unit: QA.S.char.unit.label, v: '%s' };"
     s = _select(tmp, ctl, char, mine % "unbalanced")
-    assert s["line"] == (f"Replaces at 48 kHz the unbalanced baseline of {DAY} and the DAC characterisation of {MADE}; at "
-                         f"96 kHz the DAC characterisation’s shorted inputs’ noise of {MADE}; at 192 kHz the DAC "
-                         f"characterisation’s shorted inputs’ noise of {MADE}.")
-    assert s["live"] and s["welcomeLine"] == s["line"]
+    # a line per rate, each part with its own date (the polarity ticked: 96 and 192 kHz lack it)
+    assert s["line"] == ("Replaces:\n"
+                         f"At 48 kHz: the unbalanced baseline of {DAY} and the DAC characterisation with the polarity of {MADE}.\n"
+                         f"At 96 kHz: the DAC characterisation’s shorted inputs’ noise of {MADE}.\n"
+                         f"At 192 kHz: the DAC characterisation’s shorted inputs’ noise of {MADE}."), s["line"]
+    assert s["live"] and s["welcomeLine"] == s["line"] and ";" not in s["line"]
     char = _connected(c, ctl, bases=[_base(96000, "balanced", at="2026-12-14T10:00:00Z")])
-    assert _select(tmp, ctl, char, mine % "balanced")["line"] == "Replaces at 96 kHz the balanced baseline of 14 Dec 2026."
+    assert _select(tmp, ctl, char, mine % "balanced")["line"] == "Replaces:\nAt 96 kHz: the balanced baseline of 14 Dec 2026."
+    # the same at every rate: one line
+    for r in (48000, 192000):
+        _put(ctl, ctl.qa.info.serial, [_base(r, "balanced", at="2026-12-14T10:00:00Z")])
+    assert _select(tmp, ctl, _char(ctl), mine % "balanced")["line"] == (
+        "Replaces:\nAt 48, 96 and 192 kHz: the balanced baseline of 14 Dec 2026.")
 
 
 def test_characterise_opens_the_sheet_with_that_wiring_its_steps_ticked_and_the_line_follows_the_ticks(app):
@@ -209,10 +216,11 @@ def test_characterise_opens_the_sheet_with_that_wiring_its_steps_ticked_and_the_
     char = _connected(c, ctl, bases=[_base(48000, "unbalanced")], figs=[(48000, _full())])
     got = window_js_async(tmp, OPEN % json.dumps(char), ctl.state(), {})
     u = got["unbalanced"]
-    assert u["wiring"] == "unbalanced" and u["ticked"] == ["baseline", "check384", "unbalanced"] and u["auto"] and not u["kept"]
-    assert u["line"].startswith(f"Replaces at 48 kHz the unbalanced baseline of {DAY} and the DAC characterisation")
-    assert got["untick"] == f"Replaces at 48 kHz the unbalanced baseline of {DAY}."
-    assert got["none"] == ""
+    # (the polarity ticked: the records at 96 and 192 kHz lack it)
+    assert u["wiring"] == "unbalanced" and u["ticked"] == ["baseline", "check384", "polarity", "unbalanced"] and u["auto"] and not u["kept"]
+    assert u["line"].startswith(f"Replaces:\nAt 48 kHz: the unbalanced baseline of {DAY} and the DAC characterisation")
+    assert got["untick"] == f"Replaces:\nAt 48 kHz: the unbalanced baseline of {DAY} and the DAC characterisation’s polarity of {MADE}."
+    assert got["none"] == ""                             # every part unticked: nothing replaced, nothing said
     assert got["balanced"]["wiring"] == "balanced" and got["balanced"]["ticked"] == ["baseline"] and got["balanced"]["line"] == ""
 
 
@@ -229,12 +237,13 @@ def test_the_sheet_says_each_rates_state_beside_a_part_and_the_whole_runs_time(a
     beside = _text(re.search(r'data-key="unbalanced".*?<span class="muted">(.*?)</span>', sheet, re.S).group(1))
     assert beside == f"48 kHz: characterised {MADE}; 96 kHz: not characterised; 192 kHz: not characterised."
     t = _text(sheet)
-    m = re.search(r"Every part is read at 48, 96 and 192 kHz\. The ticked parts take about (\d+) minutes in all, with the "
-                  r"rewiring and (\d+) minutes of waiting for the analyzer to settle after each change of rate\.", t)
+    # as the app plans it (CH.run_plan): the changes of rate the run makes from 48 kHz, each with its own wait (the
+    # simulated unit's: none)
+    plan = char["sheet"]["plans"]["unbalanced,baseline:unbalanced,polarity,check384"]
+    m = re.search(r"Every part is read at 48, 96 and 192 kHz\. The ticked parts take about (\d+) minutes? in all, with the "
+                  r"rewiring, (\d+) changes of rate and no time of waiting for the analyzer to settle after them\.", t)
     assert m, t
-    # the baseline (9), the DAC characterisation (2 + 9 + 3), the polarity (1), the 384 kHz check (1.5) and nine
-    # changes of rate at 45 s (the estimates, the simulated unit's own times where its record holds them)
-    assert int(m.group(2)) == 7 and int(m.group(1)) >= 10, m.groups()
+    assert int(m.group(2)) == plan["changes"] and int(m.group(1)) == max(1, round(plan["minutes"])), (m.groups(), plan)
     assert "speaks for" not in t and "kept" not in t.lower()
 
 
@@ -258,7 +267,7 @@ def test_the_ending_says_for_which_unit_and_a_line_per_rate(app):
     j = _through(ctl, ctl.characterise(by="test", steps=keys, confirm=_confirm(ctl)), stop_at="shorted")
     b = _banner(tmp, ctl, j)["banner"]
     assert b.startswith(f"Nothing was saved for {who}. The characterisation stopped before it finished (cancelled)."), b
-    j = _through(ctl, ctl.characterise(by="test", steps=keys, confirm=_confirm(ctl)))
+    j = _through(ctl, ctl.characterise(by="test", steps=keys, confirm=_confirm(ctl), check384=True))
     b = _banner(tmp, ctl, j)
     assert b["banner"].startswith(f"Saved for {who} as each part finished. Characterisation finished, "), b
     for r in RATES:
@@ -283,7 +292,8 @@ def test_the_banner_names_the_rate_dac_measurements_capture_at(app):
                               ("current", 48000, "")):
         ch = dict(char, dacJudged={"kind": "dac", "wiring": "unbalanced", "rate": rate, "state": state})
         got = _text(window_js(tmp, JUDGED % json.dumps(ch), ctl.state(), c.schema()) or "")
-        assert got == (want + " Analyzer characterisation" if want else ""), (state, got)
+        # (no button where nothing can be made: at 384 kHz)
+        assert got == (want + (" Analyzer characterisation" if state != "notSupported" else "") if want else ""), (state, got)
 
 
 def test_with_no_analyzer_the_card_says_so_and_the_other_analyzers_fold_stays_acting_on_nothing(app):
@@ -329,6 +339,7 @@ OPEN = """
       QA.actions['char-tick']({ dataset: { key: 'unbalanced' } });           // the DAC part taken off: the line follows
       out.untick = line();
       QA.actions['char-tick']({ dataset: { key: 'baseline' } });
+      QA.actions['char-tick']({ dataset: { key: 'polarity' } });
       out.none = line();
     }
     QA.S.ui.charSheet = null;
@@ -388,3 +399,84 @@ OPEN_LATE = """
 def test_a_late_answer_to_the_button_never_opens_the_other_wiring(app):
     c, ctl, tmp = app
     assert window_js_async(tmp, OPEN_LATE % json.dumps(_connected(c, ctl)), ctl.state(), {}) == "balanced"
+
+
+# -- put back: the sheet's dates, the 384 kHz line's figures, the endings of a cancel, a failed step and a failed write,
+# a record with its loopback and no swap --------------------------------------------------------------------------------
+
+def test_the_sheet_says_its_days_in_the_window_date_setting(app):
+    c, ctl, tmp = app
+    char = _connected(c, ctl, bases=[_base(48000, "unbalanced")], figs=[(48000, _full())])
+    for dates, day, made in (("Month first", "Dec 12, 2026", "Nov 1, 2026"), ("ISO", "2026-12-12", "2026-11-01")):
+        sheet = _text(window_js(tmp, ("QA.S.ui.dates = %s; " % json.dumps(dates)) + SHEET.replace("QA.S.ui.dates = 'Day first'; ", "") % json.dumps(char),
+                                ctl.state(), {})["sheet"])
+        assert f"48 kHz: characterised {made}" in sheet and f"of {day}" in sheet, (dates, sheet)
+        assert DAY not in sheet and MADE not in sheet, (dates, sheet)
+
+
+def test_the_384_khz_lines_figures_open_the_checks_own_sheet(app):
+    c, ctl, tmp = app
+    char = _with384(_connected(c, ctl), quiet="failed",
+                    failed={"part": "quiet", "words": "Noise, 20 Hz to 80 kHz, +6 dBV range, IN L: +2.31 dB, limit ±1 dB"})
+    v = {"connected": True, "available": False, "case": "failed", "words": "Its 384 kHz check failed on 16 Dec 2026", "why": "",
+         "checkedAt": None, "notMeasured": ["The response from 86 to 173 kHz."], "figureHints": {},
+         "parts": [{"key": "quiet", "name": "Nothing playing", "hint": "h", "state": "failed", "made": "2026-12-16T10:00:00Z",
+                    "firmware": 60, "notes": [], "rows": [{"figure": "Noise, 20 Hz to 80 kHz", "unit": "dB", "limit": "±1 dB",
+                                                           "where": "+6 dBV range", "input": "IN L", "at384": -100.0,
+                                                           "at192": -102.31, "readUnit": "dBV", "value": 2.31, "verdict": "fail"}]}]}
+    got = window_js(tmp, """QA.S.char = %s; QA.S.c384 = %s; QA.S.ui.dates = 'Day first';
+      var card = QA.charRows(); return { card: card, sheet: QA.c384Sheet() };""" % (json.dumps(char), json.dumps(v)), ctl.state(), {})
+    assert re.search(r'data-item="unbalanced\|dac\|384000".*data-act="c384-view"', got["card"], re.S)
+    t = _text(got["sheet"])
+    assert "Noise, 20 Hz to 80 kHz" in t and "+2.31 dB" in t and "Fail" in t and "Export CSV" in t, t
+
+
+def test_the_endings_of_a_failed_step_and_a_failed_write_say_what_was_saved(app, monkeypatch):
+    c, ctl, tmp = app
+    c.connect(demo=True)
+    ctl.patch_settings({"analyzer": {"settle": 0.1}})
+    ctl.qa.settle_s = 0.0
+    who = "QA403 " + ctl.characterisation()["unit"]["label"]
+    keys = ["shorted", "loopback", "swap"]
+    real = CH._harmonics
+    monkeypatch.setattr(CH, "_harmonics", lambda job: (_ for _ in ()).throw(RuntimeError("the analyzer stopped answering")))
+    j = _through(ctl, ctl.characterise(by="test", steps=keys, confirm=_confirm(ctl)))
+    assert j["state"] == "failed"
+    b = _banner(tmp, ctl, j)["banner"]
+    assert b.startswith(f"Saved for {who} as each part finished. The characterisation stopped before it finished "
+                        "(the analyzer stopped answering)."), b
+    assert "48 kHz: saved the DAC characterisation’s shorted inputs’ noise; not read: the loopback and the swap." in b.replace("'", "’"), b
+    monkeypatch.setattr(CH, "_harmonics", real)
+    calls = {"n": 0}
+    keep = BL.keep_characterisation
+
+    def flaky(*a, **kw):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise OSError(28, "No space left on device")
+        return keep(*a, **kw)
+    monkeypatch.setattr(BL, "keep_characterisation", flaky)
+    j = _through(ctl, ctl.characterise(by="test", steps=keys, confirm=_confirm(ctl)))
+    b = _banner(tmp, ctl, j)["banner"].replace("'", "’")
+    assert "read but not saved: the shorted inputs’ noise (the program’s settings folder couldn’t be written" in b, b
+    assert "kept" not in b
+
+
+def test_a_record_with_its_loopback_and_no_swap_is_not_characterised_on_the_card(app):
+    c, ctl, tmp = app
+    half = _full(stepsRun=["shorted", "loopback"])
+    half["parts"].pop("swap")
+    half["parts"].pop("polarity")
+    it = _items(_draw(tmp, ctl, _connected(c, ctl, figs=[(48000, half)]))["page"])
+    assert it["unbalanced|dac|48000"] == "48 kHz Not characterised", it
+
+
+def test_the_card_is_read_again_when_a_384_khz_check_ends_and_when_the_firmware_read_changes(app):
+    c, ctl, tmp = app
+    got = window_js(tmp, """
+      var st = JSON.parse(JSON.stringify(QA.S.server)), k0 = QA.charKey(st);
+      st.job = { id: 'j9', kind: 'check384', state: 'running' }; var k1 = QA.charKey(st);
+      st.job.state = 'done'; var k2 = QA.charKey(st);
+      st.analyzer.firmware = 61; var k3 = QA.charKey(st);
+      return [k0 !== k1, k1 !== k2, k2 !== k3];""", ctl.state(), {})
+    assert got == [True, True, True], got

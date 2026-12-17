@@ -758,7 +758,7 @@ button.cr-chg-line:hover { background: var(--panel-2); color: var(--text); }
 .char-choose { display: flex; flex-direction: column; gap: 6px; }
 .char-pick-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .char-pick-label { font-weight: 600; color: var(--text-2); }
-.char-replaces { margin: 0; color: var(--warn); }
+.char-replaces { margin: 0; color: var(--warn); white-space: pre-line; }
 .char-replaces:empty { display: none; }
 .char-choose .wbuttons { margin-top: 2px; }
 .char-others summary { cursor: pointer; color: var(--text-2); font-size: 12px; }

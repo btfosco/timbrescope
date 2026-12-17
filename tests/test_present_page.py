@@ -679,3 +679,34 @@ def test_no_next_run_notice_when_the_analyzer_s_own_outputs_play_the_next_run(tm
     a, b, src, again = _drawn(tmp_path, got, js)
     assert again == "Analyzer outputs", (src, again)
     assert "next" in a and "next" not in b, (a, b)
+
+
+def test_a_saved_result_s_notice_speaks_of_the_rate_it_was_captured_at(tmp_path):
+    """(0.37.0) The next run's notice reads the state at the rate the result on the page was captured at, from that
+    rate's own record; a result captured at 384 kHz is offered nothing to characterise (nothing is ever made there) and
+    its own notice says why, without a "Characterise it…" that leads nowhere."""
+    got = _got(load("dac_thd"))
+    got["results"]["fs"] = 96000
+    chars = "{ unbalanced: { dac: [{ kind: 'dac', wiring: 'unbalanced', rate: 96000, state: 'none' }] } }"
+    js = (" QA.S.char = { connected: true, wirings: [], chars: %s,"
+          " dacJudged: { kind: 'dac', wiring: 'unbalanced', rate: 192000, state: 'current' } };"
+          " return QA.present.notices('thd').map(function (x) { return x.text; });" % chars)
+    got["present"]["notices"] = [x for x in got["present"]["notices"] if x["cause"] != "characterisation"]
+    said = _drawn(tmp_path, got, js)
+    assert any("at 96 kHz" in t for t in said), said
+    got = _got(load("dac_thd"))
+    got["results"]["fs"] = 384000
+    js = (" QA.S.char = { connected: true, wirings: [], chars: {},"
+          " dacJudged: { kind: 'dac', wiring: 'unbalanced', rate: 192000, state: 'current' } };"
+          " return JSON.stringify(QA.present.page('thd'));")
+    page = _drawn(tmp_path, got, js)
+    own = [x for x in got["present"]["notices"] if x.get("action") == "characterise"]
+    if own:
+        i = page.find("Characterise it…")
+        assert i < 0 and "never characterised at" in page, page[max(0, i - 600):i + 50]
+    js = (" QA.S.char = { connected: true, wirings: [], chars: {},"
+          " dacJudged: { kind: 'dac', wiring: 'unbalanced', rate: 192000, state: 'current' } };"
+          " return QA.present.notices('thd').map(function (x) { return [x.text, x.action]; });")
+    got["present"]["notices"] = [x for x in got["present"]["notices"] if x["cause"] != "characterisation"]
+    said = _drawn(tmp_path, got, js)
+    assert any("at 384 kHz" in t and a is None for t, a in said), said
