@@ -537,7 +537,7 @@ RECORD_READ = frozenset({
 # The record's conditions [AES17 3.7, 4.1, 4.4, 4.5; design errata E11] as the rows word them
 INPUT_BITS_STATED = "as stated"
 INPUT_BITS_TOGGLE = "as the 6.7.3 toggle found it"
-INPUT_BITS_UNKNOWN = "not stated, and no device check's 6.7.3 toggle carried into this run"
+INPUT_BITS_UNKNOWN = "not entered, and no DAC check's 6.7.3 toggle carried into this run"
 WARM_UP_WORDS = "as entered, not timed"
 NOT_STATED = "not stated"
 # a field of the person's left empty (0.39.0, the owner: "Not entered is actually more intuitive than not given

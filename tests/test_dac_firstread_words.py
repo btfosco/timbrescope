@@ -65,7 +65,8 @@ def test_the_dac_check_running_is_said_so_and_its_progress_named_the_dac_check(a
 def test_the_balanced_inputs_banner_says_what_is_so_and_what_to_do(app):
     c, ctl, tmp = app
     words = _js(c, ctl, tmp, "return QA.charJudgedWords({ state: 'notBuilt', wiring: 'balanced', rate: 192000 });")
-    assert words.startswith("The signal path uses the balanced inputs.") and "use the unbalanced inputs" in words
+    assert words.startswith("The signal path uses the balanced inputs.") and "set the inputs unbalanced on Signal path (the hookup check then shows that wiring)" in words
+    assert "then characterise the analyzer if it is not yet" in words
     assert "not judged against its own noise and distortion" in words
 
 
@@ -117,3 +118,54 @@ def test_the_sequence_ending_takes_its_column_s_width_and_the_cards_buttons_a_ro
     assert re.search(r"\.recipe-run \{ container-type: inline-size; width: 100%;", css)
     # (the cards' buttons keep the last row's room at 1280 to 1439 wide: the first graph within the first screen,
     # tests/test_layout_1280_browser.py, outweighs moving them; said in the report)
+
+
+# (1.3, 0.39.0) which way the DAC's own lies is said only where the reading carries a bound, from its sign alone
+@pytest.mark.parametrize("bound,why,want", [
+    ("<", "only 4.5 dB clear of the analyzer's own noise", "DAC's own ≤ this, only 4.5 dB clear"),
+    ("≥", "only 3.2 dB clear of the analyzer's own", "DAC's own ≥ this, only 3.2 dB clear"),
+    (">", "limited by the analyzer", "the DAC's own is at or above this"),
+    ("≤", "", "the DAC's own is at or below this"),
+])
+def test_a_limited_figure_with_a_bound_says_its_direction_from_the_bound(bound, why, want):
+    from app import present as PR
+    c = PR.limited_why({"standing": "limited by the analyzer", "bound": bound, "why": why})
+    assert c["why"] == want
+
+
+@pytest.mark.parametrize("why,want", [
+    ("An analyzer harmonic of unknown phase may cancel the DAC's own; no bound can be said.", "no bound: analyzer harmonics may cancel the DAC's"),
+    ("only 4.5 dB clear of the analyzer's own", "no bound can be given either way"),
+    ("limited by the analyzer", "no bound can be given either way"),
+    ("read on ranges of different noise", "read on ranges of different noise"),
+])
+def test_a_limited_figure_without_a_bound_says_no_direction_and_keeps_its_reason(why, want):
+    from app import present as PR
+    c = PR.limited_why({"standing": "limited by the analyzer", "bound": None, "why": why})
+    assert c["why"] == want and not any(w in c["why"] for w in ("≤", "≥", "below", "above"))
+    if want.startswith("no bound") and not why.startswith("limited by"):
+        assert c["whyWhole"] == why                                  # (its own words kept for Detail)
+
+
+def _nmod(value, text, expected):
+    low = {"id": "noiseModLow", "per": {"L": {"value": value, "text": text, "alt": text, "bound": ">", "standing": "limited by the analyzer", "why": "x"}}}
+    exp = {"id": "noiseModLowExpected", "per": {"L": {"value": expected, "text": f"{expected} dB"}}}
+    return [low, exp]
+
+
+def test_noise_modulation_within_steady_noise_says_no_change_and_no_direction():
+    from app import present_pages as PP
+    figs = _nmod(1.52, "> 1.52 dB", 1.87)
+    PP._within_steady(figs)
+    c = figs[0]["per"]["L"]
+    assert c["text"] == "1.52 dB" and c["bound"] is None and c["why"] == PP.STEADY_WHY and figs[0]["why"] == PP.STEADY_WHY
+    assert "1.52 dB" in c["whyWhole"] and "1.87 dB" in c["whyWhole"]                       # (Detail: both figures)
+    assert figs[0]["per"]["L"]["value"] == 1.52                                               # (the reading untouched)
+
+
+def test_noise_modulation_above_steady_noise_keeps_its_bound_and_direction():
+    from app import present_pages as PP
+    figs = _nmod(2.4, "> 2.4 dB", 1.87)
+    PP._within_steady(figs)
+    c = figs[0]["per"]["L"]
+    assert c["text"] == "> 2.4 dB" and c["bound"] == ">" and c["why"] == "x" and "why" not in figs[0]

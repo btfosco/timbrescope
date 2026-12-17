@@ -11,7 +11,8 @@
   // Stop frequency aside; your list; the other choices, from Start to Stop frequency. tests/test_window_js.py holds each
   // to the plan's own output)
   QA.dacPointsHint = (g, d, ref) => (d && d.format === 'DSD' ? (ref ? 'From a DAC playing DSD: its own octave points from 20 Hz; the points chosen are not used.' : 'Not measured from a DAC playing DSD.')
-    : g.pts === 'ISO3' || g.pts === 'ISO' ? 'From a DAC this plays AES17’s ' + (g.pts === 'ISO3' ? 'third-octave' : 'octave') + ' points from 20 Hz, ' + (g.pts === 'ISO3' ? 'not the ISO series' : 'not every 2/3 octave') + '; Start and Stop frequency are not used.'
+    : g.pts === 'ISO3' ? 'From a DAC: AES17’s third-octave points, the ISO series from 20 Hz; Start and Stop frequency are not used.'
+    : g.pts === 'ISO' ? 'From a DAC: AES17’s octave points from 20 Hz (this choice plays octaves from a DAC); Start and Stop frequency are not used.'
     : g.pts === 'Custom' ? 'From a DAC: your list sorted, doubles dropped, none above the band edge; a low and a top tone' + (ref ? ' and 997 Hz' : '') + ' added where none is near.'
     : 'From a DAC: these points from Start to Stop frequency, none above the band edge; a low and a top tone' + (ref ? ' and 997 Hz' : '') + ' added where none is near.');
 
@@ -20,13 +21,13 @@
   // (none while a sequence step is drawn, its settings not the project's: the module's own cr says so too)
   QA.dacPlan = (m, S, crArg) => (!crArg && !cr && QA.isDigital(S) ? ((((QA.S.server || {}).dac || {}).plan) || {})[m] || null : null);
   // a sweep's hint with the plan's count of tones in front, or the plan's refusal in its own words in its place
-  QA.dacCounted = (plan, hint) => (plan && plan.refused ? plan.refused : (plan && plan.points ? plan.points + ' tones. ' : '') + hint);
+  QA.dacCounted = (plan, hint) => (plan && plan.refused ? plan.refused : (plan && plan.points ? plan.points + ' tones' + (plan.firstHz && plan.lastHz ? ', ' + QA.hzShort(plan.firstHz) + ' to ' + QA.hzShort(plan.lastHz) : '') + '. ' : '') + hint);
   // Data logging's duration, after its clock: the plan's logged samples and their spacing, or its refusal
   // (files the person plays: nothing holds them to the spacing, so none is said)
   // (A10, 0.39.0: each sample plays as a part of its own, so the samples lie further apart than the spacing asked and
   // the run lasts longer than Measurement duration: said with the program's own estimate of a part, QA.dacPartS)
   QA.dacLogged = (plan, S) => (plan && plan.refused ? ' · ' + plan.refused : plan && plan.samples ? ' · from a DAC: ' + plan.samples + ' logged samples' + (S && S.dac && S.dac.source === 'Test files' && S.dac.player === 'I play them' ? '.'
-      : ', each a part of its own: about ' + QA.secs(Math.max(+plan.spacingS || 0, S ? QA.dacPartS(S) : 0)) + ' apart, about ' + QA.secs(plan.samples * Math.max(+plan.spacingS || 0, S ? QA.dacPartS(S) : 0)) + ' in all.')
+      : ', about ' + QA.secs(Math.max(+plan.spacingS || 0, S ? QA.dacPartS(S) : 0)) + ' apart (each plays as its own file): about ' + QA.secs(Math.max(0, plan.samples - 1) * Math.max(+plan.spacingS || 0, S ? QA.dacPartS(S) : 0)) + ' from first to last, longer than Measurement duration.')
     : ' · from a DAC, at most 120 logged samples; a time too long for them is refused when Run is pressed.');
 
   // The set points a stepped sweep will play (the same rule as app/engine.py step_points).
@@ -209,15 +210,20 @@
   // (a setting's hint: every level in it with its sign, as every level the window writes, QA.fig)
   // (a row's hint, unit, was line and tag, each with an id its control points at: the words a screen reader says
   // after the control's name, as the page writes them beside it; the creator's rows apart from the page's)
-  const tie = (what, g, k) => (cr ? 'cr-' : 's-') + what + '-' + g + '-' + k;
+  let idPre = 's-';                       // (the hookup sheet's Test conditions draw the same settings with ids of their own)
+  const tie = (what, g, k) => (cr ? 'cr-' : idPre) + what + '-' + g + '-' + k;
   const told = (g, k, unit) => ` aria-describedby="${[unit ? tie('u', g, k) : '', tie('t', g, k), tie('w', g, k), tie('h', g, k)].filter(Boolean).join(' ')}"`;
   const hint = (text, cls, id) => { text = text ? QA.fig.signedLevels(text) : text; return text ? `<div class="hint ${cls || ''}"${id ? ` id="${id}"` : ''}>${cls ? QA.keepUnits(esc(text)) : QA.oneLine('hint:' + page + ':' + String(text).slice(0, 32), text, 110)}</div>` : ''; };
   const cap = (t) => (t ? String(t).charAt(0).toUpperCase() + String(t).slice(1) : '');
   // (A5, 0.39.0) a setting a DAC run does not take, drawn greyed out with why: never live-looking
   const offRow = (h) => h.replace(/<(input|select) data-set=/g, '<$1 disabled aria-disabled="true" data-set=').replace(/<button type="button" data-set=/g, '<button type="button" disabled aria-disabled="true" data-set=');
-  const NOT_FROM_DAC = 'Not used from a DAC: these points set the frequencies.';
-  const isoDac = (g) => !cr && QA.isDigital(S) && (S[g].pts === 'ISO' || S[g].pts === 'ISO3' || S.dac.format === 'DSD');
-  const startStop = (g) => (isoDac(g) ? [offRow(R.inp(g, 'start', 'Start frequency', 'Hz', 'fr_range', NOT_FROM_DAC)), offRow(R.inp(g, 'stop', 'Stop frequency', 'Hz', 'fr_range', NOT_FROM_DAC))]
+  const NOT_FROM_DAC = 'Not used by a DAC run: the points chosen set the frequencies.';
+  // (1.6, 0.39.0) on a DAC page the 2/3-octave choice says what a DAC run plays for it: AES17's octave points
+  const dacPts = (opts) => (!cr && QA.isDigital(S) && S.dac.format !== 'DSD' ? opts.map((o) => (o.v === 'ISO' ? { v: 'ISO', label: 'ISO, every 2/3 octave (octaves from a DAC)' } : o)) : opts);
+  // (a DAC run takes no Start and Stop frequency with the ISO choices, a list of your own, or DSD: its plan sets them)
+  const isoDac = (g) => !cr && QA.isDigital(S) && (S[g].pts === 'ISO' || S[g].pts === 'ISO3' || S[g].pts === 'Custom' || S.dac.format === 'DSD');
+  const notFromDac = (g) => (S.dac.format === 'DSD' ? 'Not used by a DAC run playing DSD: its own octave points set the frequencies.' : S[g].pts === 'Custom' ? 'Not used by a DAC run: your list sets the frequencies.' : NOT_FROM_DAC);
+  const startStop = (g) => (isoDac(g) ? [offRow(R.inp(g, 'start', 'Start frequency', 'Hz', 'fr_range', notFromDac(g))), offRow(R.inp(g, 'stop', 'Stop frequency', 'Hz', 'fr_range', notFromDac(g)))]
     : [R.inp(g, 'start', 'Start frequency', 'Hz', 'fr_range'), R.inp(g, 'stop', 'Stop frequency', 'Hz', 'fr_range')]);
   // A value the step works out when it runs (it follows the recipe's level, or the load, the ceiling, the rated output):
   // shown as it works out now, not typed; Make it a plain value puts a number in its place
@@ -315,12 +321,14 @@
       const rel = unit === 'dBV' && S.path.genUnit === 'dBrG' && GEN_LEVELS.indexOf(g + '.' + k) >= 0 ? +S.path.genRef : null;
       const fe = cr ? cr.err(g, k) : QA.S.ui.fieldErr[g + '.' + k];                 // refused: what was typed stays, marked, with the reason
       if (fe) { bad = true; h = fe.text; hc = 'bad'; }
-      const shown = fe && fe.typed !== undefined ? fe.typed : rel !== null ? m(v - rel, 1) : fmt ? fmt(v) : v === null || v === undefined ? '' : String(v);
+      // (a field of the person's that 0 stands empty for: an empty box with "not entered" in it, never a "0")
+      const zero = !fe && QA.ZERO_EMPTY.indexOf(g + '.' + k) >= 0 && !(+v);
+      const shown = fe && fe.typed !== undefined ? fe.typed : zero ? '' : rel !== null ? m(v - rel, 1) : fmt ? fmt(v) : v === null || v === undefined ? '' : String(v);
       const it = chg && st && chg.items[g + '.' + k];
       // (a field's value as the field shows it, with its unit; the value kept, not one being typed or refused)
       const fw = (x, u) => fieldWords(g, k, x, u, rel, fmt);
       const was = it ? fw(it.was, QA.unitOf(g, k, runState()) || unit) : null, now = it ? fw(v, unit) : null;
-      return `${rowOpen(g, k, st)}${label(lbl, topic, st, g, k)}<div class="field ${bad ? 'bad' : st || ''}"><input data-set="${g}.${k}"${rel !== null ? ` data-add="${rel}"` : ''}${unit ? ` data-unit="${esc(unit)}"` : ''} class="num" value="${esc(shown)}" aria-label="${esc(lbl)}"${told(g, k, unit)} spellcheck="false"${fe ? ' aria-invalid="true"' : ''}>${unit ? `<span id="${tie('u', g, k)}">${esc(rel !== null ? 'dBrG' : unit)}</span>` : ''}</div>${wasLine(g, k, was, now)}${hint(rel !== null ? (h ? h + ' ' : '') + '(' + m(v, 1) + ' dBV)' : h, hc, tie('h', g, k))}${cr ? crFollow(g, k) : ''}</div>`;
+      return `${rowOpen(g, k, st)}${label(lbl, topic, st, g, k)}<div class="field ${bad ? 'bad' : st || ''}"><input data-set="${g}.${k}"${rel !== null ? ` data-add="${rel}"` : ''}${unit ? ` data-unit="${esc(unit)}"` : ''} class="num" value="${esc(shown)}"${zero ? ' placeholder="not entered"' : ''} aria-label="${esc(lbl)}"${told(g, k, unit)} spellcheck="false"${fe ? ' aria-invalid="true"' : ''}>${unit ? `<span id="${tie('u', g, k)}">${esc(rel !== null ? 'dBrG' : unit)}</span>` : ''}</div>${wasLine(g, k, was, now)}${hint(rel !== null ? (h ? h + ' ' : '') + '(' + m(v, 1) + ' dBV)' : h, hc, tie('h', g, k))}${cr ? crFollow(g, k) : ''}</div>`;
     },
     seg(g, k, lbl, opts, topic, h, hc, cols, extra) {
       if (!h) h = QA.termHint(g, k);
@@ -811,33 +819,36 @@
   // the filter, mode and firmware an earlier version kept in one field (dac.shows), where the three fields hold nothing
   const oneField = (d) => (String(d.shows || '').trim() ? `<div class="row one-field"><div class="hint typed">${esc('Typed before as one field: “' + String(d.shows) + '”')}</div>`
     + `<button type="button" class="linkish" data-act="dac-shows-clear" title="Empty the one field of earlier versions: the three above are what the DAC shows">Clear</button></div>` : '');
-  const EMPHASIS_HINTS = { 'Not stated': 'Not entered: results are marked as departing from AES17 in that respect.', 'No emphasis control': 'Recorded with every result.',
+  const EMPHASIS_HINTS = { 'Not stated': 'Not entered: the results AES17 asks for at each de-emphasis setting are marked as departing from AES17.', 'No emphasis control': 'Recorded with every result.',
     'Off, as the maker recommends': 'The standard’s setting: as the maker recommends.', 'On, as the maker recommends': 'The standard’s setting: as the maker recommends.',
     'Off (supplementary)': 'Not the recommended setting: the results are labelled supplementary.', 'On (supplementary)': 'Not the recommended setting: the results are labelled supplementary.' };
-  // The room's temperature, typed in °C or °F (the owner, 17 December 2026): the unit chosen at entry only; a value typed
-  // in °F is turned into °C as it is entered (to a tenth of a degree) and is °C from then on (dac.temperatureC); 0 and
-  // an empty box mean not entered in either unit. The unit last typed in is the window's own, for the next entry
+  // The room's temperature, typed in °C or °F (the owner, 17 December 2026): the unit chosen for one entry; a value typed
+  // in °F is read in °F, turned into °C to a tenth (main.js) and is °C from then on (dac.temperatureC): the box shows
+  // the stored value in °C, never in °F, and goes back to °C after an entry
   QA.tempUnit = () => (QA.S.ui.tempUnit === 'F' ? 'F' : 'C');
-  QA.cToF = (c) => Math.round((c * 9 / 5 + 32) * 10) / 10;
   QA.fToC = (f) => Math.round((f - 32) * 5 / 9 * 10) / 10;
   const temperatureHint = () => {
     const t = +S.dac.temperatureC, F = QA.tempUnit() === 'F';
-    const range = F ? 'AES17 measures at 23 ± 5 °C (64 to 82 °F)' : 'AES17 measures at 23 ± 5 °C';
-    const saved = F && t > 0 ? ' Saved as ' + t.toFixed(1) + ' °C.' : '';
-    if (!(t > 0)) return ['0: not entered. ' + range + ' unless the maker says otherwise.', ''];
+    const range = F ? 'AES17 measures at 23 ± 5 °C (64.4 to 82.4 °F)' : 'AES17 measures at 23 ± 5 °C';
+    const now = F && t > 0 ? ' Saved now: ' + QA.sig(t) + ' °C.' : '';
+    if (!(t > 0)) return [range + ' unless the maker says otherwise.' + (F ? ' Type 32.1 to 140 °F.' : ''), ''];
     // [AES17 4.1]: the maker may give other conditions, which then stand instead
-    return t < 18 || t > 28 ? [QA.sig(t) + ' °C is outside ' + (F ? 'AES17’s 23 ± 5 °C (64 to 82 °F)' : 'AES17’s 23 ± 5 °C') + ': a departure, unless the maker specifies other conditions (say so under DUT filter, mode and firmware).' + saved, 'warn'] : [QA.sig(t) + ' °C: within ' + (F ? 'AES17’s 23 ± 5 °C (64 to 82 °F).' : 'AES17’s 23 ± 5 °C.') + saved, ''];
+    return t < 18 || t > 28 ? [QA.sig(t) + ' °C is outside AES17’s 23 ± 5 °C: a departure, unless the maker specifies other conditions (say so under DUT filter, mode and firmware).' + now, 'warn']
+      : [QA.sig(t) + ' °C: within AES17’s 23 ± 5 °C' + (F ? ' (64.4 to 82.4 °F).' : '.') + now, ''];
   };
   const warmupHint = () => (+S.dac.warmupMin > 0 ? QA.sig(+S.dac.warmupMin) + ' min, as entered: the program does not time it. AES17 asks for the maker’s warm-up, or 5 minutes when none is given.'
-    : '0: not entered. AES17 asks for the maker’s warm-up, or 5 minutes when none is given.');
-  // the room temperature's box with its unit beside it (°C / °F): the same setting wherever it is drawn
+    : 'AES17 asks for the maker’s warm-up, or 5 minutes when none is given.');
+  // the room temperature's box with its unit choice at its right end (°C / °F): the same setting wherever it is drawn;
+  // after an entry in °F, one line says what was done ("72 °F entered: 22.2 °C")
   const temperatureRow = () => {
     const F = QA.tempUnit() === 'F', [h, hc] = temperatureHint();
-    const html = F ? R.inp('dac', 'temperatureC', 'Room temperature', '°F', 'dac_temperature', h, hc, false, (v) => (+v > 0 ? String(QA.cToF(+v)) : '0'))
-      : R.inp('dac', 'temperatureC', 'Room temperature', '°C', 'dac_temperature', h, hc);
+    const said = QA.S.ui.tempSaid && !F ? QA.S.ui.tempSaid + '. ' : '';
+    const html = F ? R.inp('dac', 'temperatureC', 'Room temperature', '°F', 'dac_temperature', h, hc, false, () => '')
+      : R.inp('dac', 'temperatureC', 'Room temperature', '°C', 'dac_temperature', said + h, hc);
     const pick = `<div class="segs temp-unit" role="group" aria-label="Room temperature typed in °C or °F" aria-describedby="${tie('h', 'dac', 'temperatureC')}">${['C', 'F'].map((u) => `<button type="button" data-act="temp-unit" data-u="${u}" role="radio" aria-checked="${QA.tempUnit() === u}" class="${QA.tempUnit() === u ? 'on' : ''}" title="Type the temperature in °${u}">°${u}</button>`).join('')}</div>`;
-    // (°F typed is turned into °C on entry: the field says so, data-fahrenheit)
-    return html.replace('<input data-set="dac.temperatureC"', '<input data-set="dac.temperatureC"' + (F ? ' data-fahrenheit="1"' : '')).replace(/(<input data-set="dac\.temperatureC"[^>]*>(?:<span[^>]*>[^<]*<\/span>)?<\/div>)/, '$1' + pick);
+    // (°F typed is turned into °C on entry: the field says so, data-fahrenheit; the choice inside the field, at its end)
+    return html.replace('<input data-set="dac.temperatureC"', '<input data-set="dac.temperatureC"' + (F ? ' data-fahrenheit="1"' + (/placeholder=/.test(html) ? '' : ' placeholder="type °F"') : ''))
+      .replace(/(<input data-set="dac\.temperatureC"[^>]*>(?:<span[^>]*>[^<]*<\/span>)?)(<\/div>)/, '$1' + pick + '$2');
   };
   // The test conditions whose absence adds a departure from AES17 to the results (dac/meas/aes17.py: the DAC's supply
   // [AES17 4.2], its warm-up [4.5], the room's temperature [4.1], its emphasis setting [4.4]), in that order:
@@ -847,15 +858,15 @@
     const t = +d.temperatureC, w = +d.warmupMin, sup = String(d.supply || '').trim(), em = String(d.emphasis || 'Not stated');
     return [{ key: 'supply', name: 'DUT power supply', entered: !!sup, value: sup },
       { key: 'warmupMin', name: 'Warm-up time', entered: w > 0, value: w > 0 ? QA.sig(w) + ' min' : '' },
-      { key: 'temperatureC', name: 'Room temperature', entered: t > 0, value: t > 0 ? t.toFixed(1) + ' °C' : '' },
+      { key: 'temperatureC', name: 'Room temperature', entered: t > 0, value: t > 0 ? QA.sig(t) + ' °C' : '' },
       { key: 'emphasis', name: 'DUT de-emphasis', entered: em !== 'Not stated', value: em !== 'Not stated' ? QA.termChoice('dac', 'emphasis', em) : '' }];
   };
   // The hookup sheet's part "Test conditions" (the owner, 17 December 2026): each condition entered as its value with
   // Change beside it, each other one (or one being changed: `open`) as the DAC page's own box, the same setting. It
   // gates nothing: no tick, and the sheet's confirm, depend on it
   QA.condRows = (open) => {
-    const was = [page, S, cr, chg];
-    page = 'dac'; S = QA.settings(); cr = null; chg = null;
+    const was = [page, S, cr, chg, idPre];
+    page = 'dac'; S = QA.settings(); cr = null; chg = null; idPre = 'hk-';      // (ids of their own: the sheet may lie over the DAC page)
     try {
       return QA.condList(S).map((c) => {
         if (c.entered && !(open || {})[c.key]) return `<div class="row cond-line" data-cond="${c.key}"><span class="cond-name">${esc(c.name)}</span> <span class="cond-value">${esc(c.value)}</span> <button type="button" class="linkish" data-act="cond-change" data-k="${c.key}" title="Change the ${esc(c.name.toLowerCase())} entered">Change</button></div>`;
@@ -865,7 +876,7 @@
               : R.sel('dac', 'emphasis', 'DUT de-emphasis', choicesOf('dac', 'emphasis'), 'dac_emphasis', EMPHASIS_HINTS[S.dac.emphasis] || '');
         return `<div class="cond-box" data-cond="${c.key}">${box}</div>`;
       }).join('');
-    } finally { [page, S, cr, chg] = was; }
+    } finally { [page, S, cr, chg, idPre] = was; }
   };
   // The Low-level signals page: the offsets of the tone on an offset [design 10.2 X8] and the low tone's frequency
   // [design 10.2 X6], each shown
@@ -923,7 +934,7 @@
     const unread = page === 'dac' ? [level].concat(dsd && d.source !== 'Test files' ? [R.seg('dac', 'dsdFile', 'DSD file format', choicesOf('dac', 'dsdFile'), 'dac_dsd_file', 'For test files written for a player.')] : []) : [];
     const inIds = [];
     if (chg) unread.join('').replace(/ data-chg="([^"]+)"/g, (a, id) => { if (inIds.indexOf(id) < 0) inIds.push(id); chg.folded[id] = 1; return a; });
-    if (unread.length) rows.push(`<details class="row-unused"${QA.foldAttrs('row-unused:' + page)}><summary>Not read by the check: ${unread.length > 1 ? 'Generator level; DSD file format' : 'Generator level'}${inIds.length ? ' ' + foldCount(inIds, 'under it') : ''}</summary>${unread.join('')}</details>`);
+    if (unread.length) rows.push(`<details class="row-unused"${QA.foldAttrs('row-unused:' + page)}><summary>Not used by the DAC check: ${unread.length > 1 ? 'Generator level; DSD file format' : 'Generator level'}${inIds.length ? ' ' + foldCount(inIds, 'under it') : ''}</summary>${unread.join('')}</details>`);
     else rows.push(level);
     return rows;
   };
@@ -978,7 +989,7 @@
         // it holds text, as typed (never put through the window's figure rules), with Clear to empty it: the person's act)
         R.inp('dac', 'shownFirmware', 'DUT firmware', '', 'dac_shows', 'Recorded with every result.') + oneField(d),
         R.inp('dac', 'volume', 'DUT volume setting', '', 'dac_answers')]),
-      panel('Test conditions', 'dac_power', [R.inp('dac', 'supply', 'DUT power supply', '', 'dac_power'), R.inp('dac', 'mainsV', 'Mains voltage', 'V', 'dac_power', +d.mainsV > 0 ? '' : '0: not entered.'),
+      panel('Test conditions', 'dac_power', [R.inp('dac', 'supply', 'DUT power supply', '', 'dac_power'), R.inp('dac', 'mainsV', 'Mains voltage', 'V', 'dac_power'),
         R.seg('dac', 'computer', 'Computer earthing', choicesOf('dac', 'computer'), 'dac_power'), R.inp('dac', 'warmupMin', 'Warm-up time', 'min', 'dac_warmup', warmupHint()),
         temperatureRow()]),
       panel('Sequence formats', 'dac_formats', [R.inp('dac', 'formats', 'Sequence formats', '', 'dac_formats', d.formats ? 'A sequence that repeats over formats runs once for each.' : 'Empty: the format above alone. For example 44.1k/16, 48k/24, DSD64.')])];
@@ -1355,7 +1366,7 @@
       if (QA.isDigital(S)) {
         // a DAC plays it: of these it reads From, To and Points (app.settings.dac_own_reads); its levels are the test's
         return [panel('Sweep', 'xtalk', [...startStop('xtalk'),
-          R.sel('xtalk', 'pts', 'Sweep points', [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }], 'points', QA.dacCounted(QA.dacPlan('xtalk', S, cr), QA.dacPointsHint(S.xtalk, S.dac, false)), (QA.dacPlan('xtalk', S, cr) || {}).refused ? 'bad' : ''),
+          R.sel('xtalk', 'pts', 'Sweep points', dacPts([{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }]), 'points', QA.dacCounted(QA.dacPlan('xtalk', S, cr), QA.dacPointsHint(S.xtalk, S.dac, false)), (QA.dacPlan('xtalk', S, cr) || {}).refused ? 'bad' : ''),
           R.txt('Levels', 'Set by this test, from the maximum input level', 'var(--text-2)', 'stepped'),
           R.txt('Driven channel', 'Each channel alone, the other at digital zero (dither alone)', 'var(--text-2)', 'xtalk')], isFinite(QA.estimate('xtalk')) ? ['≈ ' + QA.secs(QA.estimate('xtalk'))] : null),
         panel('Each step', 'stepped', [c.rangeRow('xtalk', sig), c.dwellRow('xtalk')]),
@@ -1640,16 +1651,16 @@
     const ptsHint = tvf && QA.isDigital(S) ? QA.dacCounted(dp, QA.dacPointsHint(F, S.dac, true))
       : n ? n + ' tones: ' + plan.slice(0, 4).map((x) => QA.hzShort(x)).join(', ') + (n > 4 ? ' …' : '') : ownPts ? 'Check the list.' : 'Check Start frequency and Stop frequency' + (F.pts === 'PPO' || F.pts === 'N' ? ', and the number: 400 steps at most.' : '.');
     const planRows = tvf ? (ownPts ? [] : startStop('tvf')).concat([
-      R.sel('tvf', 'pts', 'Sweep points', ptsOpts, 'points', ptsHint, (QA.isDigital(S) ? !dpBad : n) ? '' : 'bad', countIn)],
+      R.sel('tvf', 'pts', 'Sweep points', dacPts(ptsOpts), 'points', ptsHint, (QA.isDigital(S) ? !dpBad : n) ? '' : 'bad', countIn)],
       F.pts === 'PPO' ? [R.inp('tvf', 'perOct', 'Points per octave', '', 'points', 'From 1 to 96.')] : [],
       ownPts ? [R.inp('tvf', 'list', 'Frequencies', 'Hz', 'points', QA.parseList(F.list) ? (QA.isDigital(S) ? QA.dacCounted(dp, QA.dacPointsHint(F, S.dac, true) + ' Commas or spaces between them; k for thousands.') : 'Played in this order. Commas or spaces between them; k for thousands.') : 'Something in the list isn’t a number.', QA.parseList(F.list) ? '' : 'bad', !QA.parseList(F.list))] : [
-        (isoDac('tvf') ? offRow(R.seg('tvf', 'spacing', 'Spacing', ['Log', 'Linear'], 'spacing', 'Not used: the ISO frequencies are log-spaced already.')) : R.seg('tvf', 'spacing', 'Spacing', ['Log', 'Linear'], 'spacing', F.pts === 'ISO' || F.pts === 'ISO3' ? 'The ISO frequencies are log-spaced already.' : F.spacing === 'Log' ? 'Equal steps per octave.' : 'Equal steps in hertz.'))]) : [];
+        (isoDac('tvf') ? offRow(R.seg('tvf', 'spacing', 'Spacing', ['Log', 'Linear'], 'spacing', S.dac.format === 'DSD' ? 'Not used by a DAC run playing DSD: its own octave points.' : F.pts === 'Custom' ? 'Not used: your list is played as written.' : 'Not used: the ISO frequencies are log-spaced already.')) : R.seg('tvf', 'spacing', 'Spacing', ['Log', 'Linear'], 'spacing', F.pts === 'ISO' || F.pts === 'ISO3' ? 'The ISO frequencies are log-spaced already.' : F.spacing === 'Log' ? 'Equal steps per octave.' : 'Equal steps in hertz.'))]) : [];
     const sweepRows = tvf ? srcRow.concat(ownPts ? [] : startStop('tvf')).concat([
-      R.sel('tvf', 'pts', 'Sweep points', ptsOpts, 'points', ptsHint, (QA.isDigital(S) ? !dpBad : n) ? '' : 'bad', countIn),
+      R.sel('tvf', 'pts', 'Sweep points', dacPts(ptsOpts), 'points', ptsHint, (QA.isDigital(S) ? !dpBad : n) ? '' : 'bad', countIn),
       R.seg('tvf', 'emph', 'Generator EQ', [{ v: 'None', label: 'Flat' }, { v: 'RIAA inv', label: 'Inverse RIAA' }], 'fr_emph', F.emph === 'RIAA inv' ? 'As a cartridge sends it, for a phono stage: the level set is the level at 1 kHz.' : 'The same level at every frequency.')],
       F.pts === 'PPO' ? [R.inp('tvf', 'perOct', 'Points per octave', '', 'points', 'From 1 to 96.')] : [],
       ownPts ? [R.inp('tvf', 'list', 'Frequencies', 'Hz', 'points', QA.parseList(F.list) ? (QA.isDigital(S) ? QA.dacCounted(dp, QA.dacPointsHint(F, S.dac, true) + ' Commas or spaces between them; k for thousands.') : 'Played in this order. Commas or spaces between them; k for thousands.') : 'Something in the list isn’t a number.', QA.parseList(F.list) ? '' : 'bad', !QA.parseList(F.list))] : [
-      (isoDac('tvf') ? offRow(R.seg('tvf', 'spacing', 'Spacing', ['Log', 'Linear'], 'spacing', 'Not used: the ISO frequencies are log-spaced already.')) : R.seg('tvf', 'spacing', 'Spacing', ['Log', 'Linear'], 'spacing', F.pts === 'ISO' || F.pts === 'ISO3' ? 'The ISO frequencies are log-spaced already.' : F.spacing === 'Log' ? 'Equal steps per octave.' : 'Equal steps in hertz.'))], [
+      (isoDac('tvf') ? offRow(R.seg('tvf', 'spacing', 'Spacing', ['Log', 'Linear'], 'spacing', S.dac.format === 'DSD' ? 'Not used by a DAC run playing DSD: its own octave points.' : F.pts === 'Custom' ? 'Not used: your list is played as written.' : 'Not used: the ISO frequencies are log-spaced already.')) : R.seg('tvf', 'spacing', 'Spacing', ['Log', 'Linear'], 'spacing', F.pts === 'ISO' || F.pts === 'ISO3' ? 'The ISO frequencies are log-spaced already.' : F.spacing === 'Log' ? 'Equal steps per octave.' : 'Equal steps in hertz.'))], [
       ...c.driveRows('tvf')]).concat(dr && F.emph !== 'RIAA inv' ? [R.seg('tvf', 'regulate', 'Output regulation', ['Off', 'On'], 'st_regulate', F.regulate === 'On' ? 'At each step the generator is moved until the output is back within 0.1 dB of the target, up to the ceiling: for a device whose gain changes across the band.' : 'The generator stays where the probe at 1 kHz set it: the output follows the device’s response.')] : []).concat(dr ? [R.seg('tvf', 'approach', 'Generator level increments', ['Normal', 'Careful'], 'st_approach', F.approach === 'Careful' ? 'Every move up from the probe’s acquisition at 1 kHz on, 1 dB at most an acquisition, and a step near the limit far from every frequency read played under its level first: for an expander, a gate or a limiter. Many more acquisitions.' : 'Each move up sized by the acquisitions so far: for a device whose gain doesn’t change with the level.')] : []).concat(dr ? [] : [R.inp('tvf', 'level', 'Generator level', 'dBV', 'gen_level', lh[0], lh[1], top > 0, (v) => m(v, 1))])
       : [R.inp('tvl', 'freq', 'Generator frequency', 'Hz', 'st_freq', 'Every step at ' + QA.hzShort(F.freq) + '.'),
         ...c.driveRows('tvl'),
@@ -1887,7 +1898,7 @@
       // (each panel by its own title, whole; "a DSD run" where the DSD set is what leaves them unread)
       const title = (h) => { const m = /<b>([^<]*)<\/b>/.exec(h); return m ? m[1] : esc(unused[key(h)]); };     // (as the panel has it, escaped once)
       // (the DAC check page: what the check itself does not read, said of the check)
-      if (off.length) own = own.filter((h) => !(key(h) in unused)).concat([`<details class="panel-unused"${QA.foldAttrs('panel-unused:' + pg + ':off')}><summary>${pg === 'dac' ? 'Not read by the check' : 'Settings a ' + (dsd && DSD_UNUSED[pg] ? 'DSD' : 'DAC') + ' run does not take'}: ${off.map(title).join(', ')}</summary>${unclaimed(off.join(''), pg === 'dac' ? 'Not read by the check' : 'Settings a ' + (dsd && DSD_UNUSED[pg] ? 'DSD' : 'DAC') + ' run does not take')}</details>`]);
+      if (off.length) own = own.filter((h) => !(key(h) in unused)).concat([`<details class="panel-unused"${QA.foldAttrs('panel-unused:' + pg + ':off')}><summary>${pg === 'dac' ? 'Not used by the DAC check' : 'Settings a ' + (dsd && DSD_UNUSED[pg] ? 'DSD' : 'DAC') + ' run does not take'}: ${off.map(title).join(', ')}</summary>${unclaimed(off.join(''), pg === 'dac' ? 'Not used by the DAC check' : 'Settings a ' + (dsd && DSD_UNUSED[pg] ? 'DSD' : 'DAC') + ' run does not take')}</details>`]);
     }
     return (S.dac && QA.DAC_CAPABLE.indexOf(pg) >= 0 ? [signalPanel(pg)] : []).concat(own).concat((QA.S.server.presets || {})[pg] && S[pg] ? [presetPanel(pg)] : []).join('');
   }

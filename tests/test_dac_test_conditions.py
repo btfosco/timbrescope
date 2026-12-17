@@ -61,7 +61,8 @@ def test_the_sheet_with_nothing_entered_shows_a_box_for_each_condition_and_gates
     assert hk["dac"] is True
     sheet = _sheet(c, ctl, tmp)
     part = _conds(sheet)
-    assert "Test conditions" in sheet and "Left empty: results are marked as departing from AES17 in that respect." in part
+    assert "Test conditions" in sheet and "each is saved as you enter it" in part and "(for de-emphasis, only the results AES17 asks for at each setting)" in part
+    assert "Under the checks: Test conditions, optional." in sheet
     for k in KEYS:
         assert f'data-set="{k}"' in part, k
     assert 'data-act="cond-change"' not in part
@@ -113,8 +114,8 @@ def test_the_sheet_of_an_analogue_hookup_has_no_test_conditions(app):
 # -- the room temperature in °C or °F -------------------------------------------------------------------------------------
 def test_fahrenheit_is_turned_into_celsius_on_entry(app):
     c, ctl, tmp = app
-    got = _js(c, ctl, tmp, "return [QA.fToC(72), QA.fToC(32), QA.fToC(64.4), QA.fToC(82.4), QA.cToF(22.2), QA.cToF(23)];")
-    assert got == [22.2, 0, 18, 28, 72, 73.4]
+    got = _js(c, ctl, tmp, "return [QA.fToC(72), QA.fToC(32), QA.fToC(64.4), QA.fToC(82.4), QA.parseTyped('72junk', '°F'), QA.parseTyped('72,5', '°F'), QA.parseTyped('72 °F', '°F')];")
+    assert got[:4] == [22.2, 0, 18, 28] and got[4] is None and got[5] == 72.5 and got[6] == 72     # (NaN comes back as null)
 
 
 def test_the_temperature_box_takes_either_unit_on_the_page_and_in_the_sheet(app):
@@ -125,8 +126,9 @@ def test_the_temperature_box_takes_either_unit_on_the_page_and_in_the_sheet(app)
         assert 'data-act="temp-unit" data-u="C"' in c_ and 'data-act="temp-unit" data-u="F"' in c_
         assert re.search(r'<input data-set="dac\.temperatureC"[^>]*value="22\.2"', c_) and "data-fahrenheit" not in c_
         f_ = _js(c, ctl, tmp, where, {"tempUnit": "F"})
-        assert re.search(r'<input data-set="dac\.temperatureC" data-fahrenheit="1"[^>]*data-unit="°F"[^>]*value="72"', f_), where
-        assert "64 to 82 °F" in f_ and "Saved as 22.2 °C." in f_
+        # (the °F box is for typing one entry: it never shows the stored value in °F)
+        assert re.search(r'<input data-set="dac\.temperatureC" data-fahrenheit="1"[^>]*data-unit="°F"[^>]*value=""', f_), where
+        assert "64.4 to 82.4 °F" in f_ and "Saved now: 22.2 °C." in f_ and "72" not in re.search(r'<input data-set="dac\.temperatureC"[^>]*>', f_).group(0)
     # the API is unchanged: °C, the limits on the value in °C
     c.set(dac={"temperatureC": 30.0})
     assert c.settings()["dac"]["temperatureC"] == 30.0
@@ -138,7 +140,8 @@ def test_an_empty_temperature_or_zero_is_not_entered_in_either_unit(app):
     c, ctl, tmp = app
     for ui in (None, {"tempUnit": "F"}):
         page = _js(c, ctl, tmp, "return QA.panels('dac');", ui)
-        assert "0: not entered. AES17 measures at 23 ± 5 °C" in page
+        assert "AES17 measures at 23 ± 5 °C" in page and "0: not entered" not in page
+        assert re.search(r'<input data-set="dac\.temperatureC"[^>]*value=""[^>]*placeholder="not entered"', page)
 
 
 # -- Next run and the table: "not entered" ---------------------------------------------------------------------------------

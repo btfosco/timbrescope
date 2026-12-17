@@ -2277,7 +2277,7 @@
     const allBound = shown.filter((s) => (s.role || 'measured') === 'measured' && s.y.some(ok)).every((s) => s.y.every((v, i) => !ok(v) || (Array.isArray(s.bounds) && (s.bounds[i] === '<' || s.bounds[i] === '>'))));
     const ring = kinds['<'] && kinds['>'] ? 'ringed: a bound, the true figure at or below a “<”, at or above a “>”'
       : kinds['>'] ? 'ringed: a bound; the true figure is at or above it' : 'ringed: a bound; the true figure is at or below it';
-    M.chip = named.length + ' trace' + (named.length === 1 ? '' : 's') + (hidden ? ' (' + hiddenSaid.join(', ') + ', exactly)' : '') + ' · '
+    M.chip = named.length + ' trace' + (named.length === 1 ? '' : 's') + (hidden ? ', ' + hidden + ' of them lying exactly under another (' + hiddenSaid.join(', ') + ')' : '') + ' · '
       + Object.keys(roles).filter((r) => !(r === 'measured' && allBound && roles.bound)).map((r) => (r === 'bound' ? ring : DAC_ROLE_WORDS[r])).join(' · ') + (spanOnly ? ' · shaded: a span marked across the whole height' : '');
     return M;
   }

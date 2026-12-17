@@ -201,12 +201,12 @@ def saved_log(text: Any) -> Any:
 _PLAIN: List[tuple] = [
     *STORED_SAVED,
     # (a test condition a run had no entry for: said "not entered", with where it is entered; present.js the same)
-    (r"\bthe room's temperature is not stated\b", "the room's temperature is not entered (Test conditions, DAC page)"),
-    (r"\bthe DAC's warm-up before measuring is not stated\b", "the DAC's warm-up is not entered (Test conditions, DAC page)"),
-    (r"\bthe DAC's supply is not stated\b", "the DAC's power supply is not entered (Test conditions, DAC page)"),
-    (r"\bthe DAC's emphasis setting is not stated\b", "the DAC's de-emphasis is not entered (DUT specifications, DAC page)"),
+    (r"(^|: |\. )([Tt])he room's temperature is not stated(?=$|[.,;:)])", "\\1\\2he room's temperature is not entered (Test conditions, DAC page)"),
+    (r"(^|: |\. )([Tt])he DAC's warm-up before measuring is not stated(?=$|[.,;:)])", "\\1\\2he DAC's warm-up is not entered (Test conditions, DAC page)"),
+    (r"(^|: |\. )([Tt])he DAC's supply is not stated(?=$|[.,;:)])", "\\1\\2he DAC's power supply is not entered (Test conditions, DAC page)"),
+    (r"(^|: |\. )([Tt])he DAC's emphasis setting is not stated(?=$|[.,;:)])", "\\1\\2he DAC's de-emphasis is not entered (DUT specifications, DAC page)"),
     # ("not judged" said one way, 0.39.0: the analyzer's own figure not known is its characterisation having none)
-    (r"\bthe analyzer's own figure is not known here\b", "the analyzer's characterisation has no figure for it"),
+    (r"(^|: |\. |, )([Tt])he analyzer's own figure is not known here(?=$|[.,;:)])", "\\1\\2he analyzer's characterisation has no figure for it"),
     (r", (?:the )?removed bins\b", ", brick-wall notch"), (r", out of band beside\b", ", wide band"), (r", beyond the band\b", ", wide band"),
     (r"relative to an unverified input: the analyzer input's own polarity", "the analyzer input's own polarity"),
     (r"\(?relative to an unverified input\)?", "analyzer input's polarity unverified"),

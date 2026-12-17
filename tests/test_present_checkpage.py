@@ -146,7 +146,7 @@ def test_every_figure_the_old_tiles_gave_is_on_the_page_with_its_unit_and_sign(n
     assert by["clockPpm"]["per"]["LR"]["text"] == T.num(ck["ppm"], "ppm", signed=True)
     assert by["#drift"]["per"]["LR"]["text"] == T.num(ck["driftPpmPerS"], "ppm/s", signed=True)
     maker = (rec_.get("answers") or {}).get("fullScaleV")
-    assert ["The maker gives", "2 V" if maker == 2.0 else "not given"] in by["#fullScale"]["detail"]
+    assert ["The maker gives", "2 V" if maker == 2.0 else "not entered"] in by["#fullScale"]["detail"]
 
 
 @pytest.mark.parametrize("name", ALL)
@@ -429,7 +429,7 @@ def test_polarity_and_the_limited_readings_are_said_under_the_table():
         p = pres(name)
         assert not any("inverting" in w for w in _text(p)), name
         pol = next(x for x in p["summary"]["notes"] if x["id"] == "#polarity")
-        assert pol["text"] == "not read by this check; Level & distortion reads it."
+        assert pol["text"] == "not measured by the DAC check; Level & distortion measures it."
     p = pres("dc_dsd")
     assert not any(n["id"] == "#polarity" for n in p["summary"]["notes"])        # (its card says it)
     pol = next(f for f in p["figures"] if f["id"] == "dsdPolarity")
@@ -471,7 +471,7 @@ def test_a_reason_never_changes_the_word(word, label):
 
 def test_the_line_and_found_claim_no_more_than_the_record():
     line = pres("dc_clean")["summary"]["line"]["text"]
-    assert "PCM 48 kHz 24-bit at the rate sent" in line and "image" not in line and line.startswith("Measurements can go ahead. ")
+    assert "at the rate sent" not in line and "the rate-check tone's image where 48 kHz puts it" in line and line.startswith("Measurements can go ahead. ")
     assert "at least 20 of 24 bits shown in use" in line
     line = pres("dc_192k")["summary"]["line"]["text"]
     assert "image" not in line and "at least 19 of 24 bits" in line
@@ -492,6 +492,9 @@ def _channels(left, right, word):
         for k in p.get("checks") or []:
             if k["name"] == "channels":
                 k["word"], k["figures"] = word, {"left": left, "right": right}
+    for k in r["results"]["dac"].get("paths") or []:   # (the run's own list of path checks agrees: 0.39.0, the line's rule reads it)
+        if k["name"] == "channels":
+            k["word"] = word
     p = pres(r=r)
     return next(x for x in p["summary"]["rows"] if x["family"] == "channels"), p
 
@@ -823,7 +826,7 @@ def test_the_line_says_what_the_run_gives_for_the_pair_and_each_channel_s_volts_
     p = pres(r=r)
     cells = next(f for f in p["figures"] if f["id"] == "l1Dbfs")["per"]
     assert "at −1 dBFS" in cells["R"]["alt"] and "at " not in cells["L"]["alt"].split(" · ")[0], cells
-    assert "maximum input level −1 dBFS on both channels" in p["summary"]["line"]["text"]
+    assert "usable to −1 dBFS on both channels" in p["summary"]["line"]["text"]
 
 
 def test_a_channel_s_full_scale_never_comes_from_the_other_channel_s_gain_and_one_channel_s_clock_is_its_own():

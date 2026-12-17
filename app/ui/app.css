@@ -1295,3 +1295,8 @@ main.meas .panels { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
 .conds .cond-lead { margin: 2px 0 6px; }
 .segs.temp-unit { display: inline-grid; grid-auto-flow: column; grid-auto-columns: auto; width: auto; align-self: flex-start; margin-top: 4px; }
 .segs.temp-unit button { min-width: 48px; }
+/* (0.39.0) the hookup sheet scrolls under its title: the title stays at the top, nothing drawn shows above it */
+.dialog.hookup-dialog { padding-top: 0; }
+.hookup-dialog > h2:first-child { position: sticky; top: 0; z-index: 2; background: var(--panel); margin: 0; padding: 22px 0 10px; }
+.field .segs.temp-unit { margin: 0 0 0 6px; flex: 0 0 auto; padding: 1px; }
+.field .segs.temp-unit button { min-width: 36px; padding: 2px 8px; }

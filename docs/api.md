@@ -991,23 +991,56 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   …"). One thing stored changes: a baseline saved at a rate and wiring keeps the sample-rate settling wait timed there
   (`relock`, `relockReadings`, `relockAt`, from `POST /api/v1/analyzer/relock`), which was lost when the entry was
   written anew.
-  Since 0.39.0, what a program meets: `dac.warmupMin`'s default is 0 ("not entered"; it was 5). A project file holds
-  every setting it was made with, so an existing project keeps its 5, and a new project takes the settings in force
-  when it is made (those of the project open or last closed), so it starts at 0 only from the defaults: a DAC run made with it at 0 records `warmUp.statedMin` 0 and carries
-  the departure "AES17 4.5: the DAC's warm-up before measuring is not stated" it carried for a 0 before. The settings'
-  labels say "(0: not entered)" where they said "(0: not stated)", "(0: not given)" or "(0: not known)". A run refused
-  409 `dac_not_checked` by `POST /api/v1/run` or a sequence's start also carries `say` (the window's own sentence,
-  without the API path: "Not run: this DAC has not been checked at PCM 48 kHz 24-bit. Open DAC: device and path and
-  press Run.") and `page` ("dac"); its `message` keeps its pointer for programs. The hookup's `lead` for a DAC and two
-  of its checks changed their words (the DSD clause only where DSD is set; the sound output's line shorter); the
-  hookup's key is made as before. The presentation's words changed where a person's field is empty ("not entered"
-  in `asPlayed`'s `why` and the record's cells), in the DAC check's summary line (it says first whether measurements
-  can go ahead), in a card's reason where the analyzer limits a figure ("the DAC's own is at or below this: only …
-  dB clear of the analyzer's own"), in "not judged"'s one reason ("the analyzer's saved characterisation has no
-  figure for them"), in the interval's words ("the true value lies in this range"), in the noted mark ("•") and in
-  view names ("Clock timing" on every page); a program matching on those words must follow. No member, route,
-  value or stored text was renamed; the room temperature is still `dac.temperatureC`, in °C (the window converts a
-  value typed in °F as it is entered).
+  Since 0.39.0, what a program meets (every change a program can observe, by route and member):
+  - Settings: `dac.warmupMin`'s default is 0 ("not entered"; it was 5). A project file holds every setting it was
+    made with, so an existing project keeps its 5, and a new project takes the settings in force when it is made (those
+    of the project open or last closed), so it starts at 0 only from the defaults. A DAC run made with it at 0 records
+    `warmUp.statedMin` 0 and carries the departure it carried for a 0 before (stored as "AES17 4.5: the DAC's warm-up
+    before measuring is not stated"). The labels of `dac.inputBits`, `dac.fullScaleV`, `dac.mainsV`, `dac.warmupMin`
+    and `dac.temperatureC` end "(0: not entered)" (they said "not stated", "not given" or "not known"); a refused
+    `dac.inputBits` says "0 (not entered) or 8 to 32 bits". The room temperature is still `dac.temperatureC`, in °C:
+    the window turns a value typed in °F into °C as it is entered, and stores only °C.
+  - `POST /api/v1/run` refused 409 `dac_not_checked`, and a sequence's start refused so, also carry `say` (the
+    window's sentence, no API path: "Not run: this DAC has not been checked at PCM 48 kHz 24-bit. Open DAC: device and
+    path and press Run.", or "Not run: the last DAC check at … failed (…). Put right what it found, then open DAC:
+    device and path and press Run."; a sequence's is led by its step) and `page` ("dac"); `message` keeps its
+    pointer for programs. The DAC check's words where a run's path is not known say "Run on DAC: device and path
+    makes the DAC check (again)" where they said "Run the DAC check (again)".
+  - `GET /api/v1/hookup` for a DAC: `lead` is "Nothing plays to the DAC until every check is ticked; the analyzer's
+    outputs stay silent while the DAC plays the test signals, at levels up to its full scale."; the level check names
+    DSD streams only where DSD is set; the sound output's check reads "… is this computer's sound output in Audio MIDI
+    Setup, at the DAC page's rate and word length, with no effects or other sounds between: each part plays to it as
+    written."; the hookup's key is made as before, and confirming works as before.
+  - `GET /api/v1/dac`'s `plan` for a sweep gains `firstHz` and `lastHz` (the first and last tone the run plays).
+  - The presentation (`GET /api/v1/runs/<id>/presentation` and the page's): where a person's field is empty, the
+    cell and `why` say "not entered" (they said "not given", "not stated", "not asked" or the dash), and the DUT audio
+    format left at "Not asked" has value null; the as-played rows `Maximum input level, used by the measurements`,
+    `Maximum input level (DSD), used by the measurements` and `Maximum output level, used by the measurements` (they
+    said "…, for later runs" and "Output there, for later runs"); the record's group "What you entered"; the warm-up's
+    words "as entered, not timed" (were "as stated, not timed"); `INPUT_BITS_UNKNOWN` "not entered, and no DAC check's
+    6.7.3 toggle carried into this run".
+  - The DAC check's summary line begins "Measurements can go ahead." or "Measurements wait: …" by the program's own
+    rule (a failed path other than word length holds measurements back); the rate clause says "the rate-check tone's
+    image where 48 kHz puts it" (was "at the rate sent") and the maximum input level "usable to −1 dBFS on both
+    channels" only where both channels share it; no word length is promised. Its Polarity note reads "not measured by
+    the DAC check; Level & distortion measures it." with topic `dac_polarity`; a level check held against an earlier
+    run with no maker's figure gains `finding` "held against an earlier run's 2 V"; the next step for a missing maker's
+    figure reads "Enter Rated full-scale output under DUT specifications, on the DAC page.".
+  - A card's `why` where the analyzer limits a figure: with a bound in the reading, "DAC's own ≤ this, only 4.5 dB
+    clear" (≥ for a lower bound), else "the DAC's own is at or below this" (or above); with no bound, "no bound can be
+    given either way", or "no bound: analyzer harmonics may cancel the DAC's", the reading's own words in `whyWhole`.
+    Noise modulation's largest change at or under the steady-noise figure has no bound and `why` "within steady noise,
+    analyzer noise may hide changes" (its stored reading and its CSV row are untouched). "Not judged" has one reason,
+    "the analyzer's characterisation has no figure for them" ("… for it" on a card); an interval says "the true value
+    lies in this range" (was "within the range given"); the noted mark is "•" (was "i"); the view "Clock" is "Clock
+    timing"; by-tone columns of one name are numbered ("known distortion 1", "known distortion 2"); the topic ids of
+    `l2V`, `#fullScale` and `clockPpm` are `max_output_level`, `dac_extrapolated_fs`, `dac_clock_offset`.
+  - A balanced-input DAC run's not-judged notice ends "Balanced inputs: set them unbalanced on Signal path." and its
+    "What to do" reads "Balanced inputs are not characterised for DAC runs: set them unbalanced on Signal path, then
+    characterise." (both said "This version makes no characterisation for balanced inputs.").
+  A program matching on any of those words must follow. No member, route, value or stored text was renamed; words a
+  run stored before 0.39.0 are not rewritten, and the window and report show a stored "not stated" of a condition in
+  today's words ("not entered (Test conditions, DAC page)").
   Since 0.38.0, what a program meets: "saved" where the words said "kept" (the owner, 16 December 2026: "Saved
   instead of kept. Period."). The words of `ending`, `message`, `words`, `why`, `summary`, a check's `text` and the log's
   lines that said a thing was kept now say it was saved ("Saved as r0004 in the run history.", "Baseline saved for this

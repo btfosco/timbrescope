@@ -1396,12 +1396,11 @@ def dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             mg = (r.get("standing") or {}).get("marginDb") if isinstance(r.get("standing"), dict) else None
             if isinstance(c, dict) and c.get("standing") == "limited by the analyzer" and _ok(mg) and \
                     re.match(r"^(?:only [\d.]+ dB clear of the analyzer's own|DAC's own [≤≥] this, only [\d.]+ dB clear)", str(c.get("why") or "")):
-                # (C6, 0.39.0: which way the DAC's own lies, in a few words: a figure the analyzer adds to is at or
-                # above the DAC's own where less is better, at or below it where more is better)
-                more = c.get("bound") in (">", "≥") or bool(_MORE_IS_BETTER.search(str(f.get("name") or "")))
-                # (one thing said, A15: a card's reason is eight words at most; the margin is in its Detail)
-                c["why"] = f"DAC's own {'≥' if more else '≤'} this, only {_m(math.floor(float(mg) * 10 + 1e-9) / 10, 1)} dB clear"
+                # (C6, A15, 0.39.0: which way the DAC's own lies only where the reading carries a bound, from its sign
+                # alone (PR.limited_why); the margin to a tenth, rounded down, beside it)
                 c["marginDb"] = float(mg)
+                if c.get("bound") in PR.BOUNDS:
+                    c["why"] = f"DAC's own {'≥' if c['bound'] in ('>', '≥') else '≤'} this, only {_m(math.floor(float(mg) * 10 + 1e-9) / 10, 1)} dB clear"
         if f.get("per"):
             g = PR._figure(f["id"], f["name"], f["per"], f["card"], f["order"])
             f["standing"], f["why"] = g["standing"], g.get("why") or f.get("why")
@@ -1465,6 +1464,8 @@ def dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     for f in figs:                                     # (a name that says its signal already: never said twice)
         if f.get("stimulus") and re.split(r",| at ", names.get(f["stimulus"], ""))[0].lower() in f["name"].lower():
             f["stimulus"] = None
+    if m == "nmod":
+        _within_steady(figs)
     out.update(figures=figs, kind="tables", tables=tables, stimWord="Signal")
     # (a card withheld for a broken record stays a card, its standing saying so: never in the line of what was not measured)
     out["missing"] = [{"id": f["id"], "name": f["name"], "why": f.get("short") or PR._one_why(f)} for f in figs if f["card"] and all(
@@ -1485,6 +1486,38 @@ def dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                                for p in (res.get("dac") or {}).get("results") or [] if p.get("procedure") in PR.page_procedures(m, res)
                                for r in p.get("readings") or [])
     return out
+
+
+# Low-level noise modulation read no larger than what steady noise alone shows (1.4, 0.39.0, a rule of how it is shown:
+# the stored reading, its bound and its standing are not changed): its "> " and any direction left off the card, which
+# says in a few words that the change is within steady noise and that the analyzer's noise could hide one; Detail
+# gives both figures. Above the steady-noise figure the bound and its direction stand.
+STEADY_WHY = "within steady noise, analyzer noise may hide changes"
+
+
+def _within_steady(figs: List[Dict[str, Any]]) -> None:
+    by = {f["id"]: f for f in figs}
+    low, exp = by.get("noiseModLow"), by.get("noiseModLowExpected")
+    if not low or not exp:
+        return
+    ev = {ch: (c or {}).get("value") for ch, c in (exp.get("per") or {}).items() if _ok((c or {}).get("value"))}
+    if not ev:
+        return
+    within = []
+    for ch, c in (low.get("per") or {}).items():
+        e = ev.get(ch) if ch in ev else ev.get("LR") if "LR" in ev else max(ev.values())
+        if not isinstance(c, dict) or not _ok(c.get("value")) or e is None or float(c["value"]) > float(e) + 1e-9:
+            continue
+        shown = re.sub(r"^[<>≤≥]\s*", "", str(c.get("text") or ""))
+        c["bound"] = None
+        c["text"] = shown
+        c["alt"] = re.sub(r"^[<>≤≥]\s*", "", str(c.get("alt") or ""))
+        c["why"] = STEADY_WHY
+        c["whyWhole"] = (f"The largest change read, {shown}, is no larger than steady noise alone shows "
+                         f"({T.num(float(e), 'dB')}): no change is shown, and the analyzer's own noise could hide one.")
+        within.append(ch)
+    if within and len(within) == len([c for c in (low.get("per") or {}).values() if isinstance(c, dict) and _ok(c.get("value"))]):
+        low["why"] = STEADY_WHY
 
 
 # a card's reason that says the run never played its part (else it played it and could give no figure)
@@ -2186,9 +2219,6 @@ def _against(r: Dict[str, Any]) -> str:
 
 # the figures a DAC-only page never judges against the analyzer's own: its characterisation holds no figure for them
 NEVER_JUDGED = ("sigModNoise", "oobNoise", "oobNoiseReL2")
-# the results whose larger figure is the better (dynamic range, signal-to-noise, ENOB): the DAC's own lies above one the
-# analyzer limits (C6)
-_MORE_IS_BETTER = PR.MORE_IS_BETTER
 NEVER_JUDGED_WHY = PR.NOT_JUDGED_WHY_ONE                # (0.39.0: "not judged" said one way)
 
 

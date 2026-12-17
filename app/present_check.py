@@ -779,7 +779,7 @@ def summary(out: Dict[str, Any], res: Dict[str, Any], got: Optional[Dict[str, An
     hover = "Whether a tone comes out the same way up."
     if not PR.is_dsd(res):                            # (a DSD check reads it: its card says it)
         notes.append({"id": "#polarity", "name": "Polarity", "hover": hover, "topic": "dac_polarity", "label": "none",
-                      "text": "not read by this check; Level & distortion reads it."})
+                      "text": "not measured by the DAC check; Level & distortion measures it."})
     line = _verdict(out, res, rows)
     for sec in out.get("record") or []:                # (the record's old path sentence: this run's verdict line, S4)
         sec["rows"] = [[r[0], line["text"]] + list(r[2:]) if str(r[0]).strip() == "Path" else r for r in sec.get("rows") or []]
@@ -818,10 +818,10 @@ def _verdict(out: Dict[str, Any], res: Dict[str, Any], rows: List[Dict[str, Any]
     said = []
     rate = fam.get("rate")
     hz = re.search(r"(\d+(?:\.\d+)?) kHz", fmt)
-    # (0.39.0, for a first-time reader: the facts in plain words after the verdict; how the rate was told is the rate
-    # check's own row)
+    # (the rate as the check found it: the image where the rate sent puts it, never the converter's own rate, which
+    # samples repeated into a multiple of it would show alike)
     if rate and rate["label"] == "confirmed" and hz:
-        said.append(f"{fmt} at the rate sent")
+        said.append(f"{fmt}, the rate-check tone's image where {hz.group(1)} kHz puts it")
     elif fmt:
         said.append(fmt)
 
@@ -840,11 +840,11 @@ def _verdict(out: Dict[str, Any], res: Dict[str, Any], rows: List[Dict[str, Any]
         # (a channel's maximum with the pair's withheld: the line says only what the run gives for the pair)
         said.append("no maximum input level for both channels")
     elif not dsd and _ok(pair) and len(top) > 1:
-        said.append(f"maximum input level {T.num(float(pair), 'dBFS')} on both channels" + (f", giving {out_v}" if out_v else ""))
+        said.append(f"usable to {T.num(float(pair), 'dBFS')} on both channels" + (f", giving {out_v}" if out_v else ""))
     elif top and any(x.get("bound") in ("<", ">") for x in top.values()):
         said.append(f"no step of the level ladder usable ({text(top)})")
     elif top:
-        said.append(f"maximum input level {text(top)}" + (f", giving {out_v}" if out_v else ""))
+        said.append(f"usable to {text(top)}" + (f", giving {out_v}" if out_v else ""))
     elif dsd and card("sacdV"):
         said.append(f"{text(card('sacdV'))} at 0 dB SA-CD")
     else:
@@ -859,21 +859,20 @@ def _verdict(out: Dict[str, Any], res: Dict[str, Any], rows: List[Dict[str, Any]
     if not checks:
         return {"level": "warn", "text": T.minus(body + " No check of the path in this run.")}
     counted = _count(checks)
-    # first what a person can act on: whether measurements of this DAC and format can go ahead (only a failed path
-    # check stops them, word length's aside: app/controller.py _dac_failed_paths), then the facts, then the counts
-    stops = [r for r in failed if r.get("family") not in WORD_LENGTH_FAMILIES]
+    # first what a person can act on: whether measurements of this DAC and format can go ahead, by the controller's own
+    # rule (app/controller.py Controller._dac_failed_paths: a failed path check stops them, word length's aside), then
+    # the facts, then the counts
+    from .controller import Controller as _C
+    stops = _C._dac_failed_paths(res)
     if failed:
         names = (out.get("checkTable") or {}).get("failedNames") or [r["name"] for r in failed]
         head, tail = (("Measurements wait: ", " Put right what it found, then run the DAC check again.") if stops
-                      else ("Measurements can go ahead, at the word length found: ", ""))
+                      else ("Measurements can go ahead: ", ""))
         return {"level": "bad", "text": T.minus(head + ". ".join(names) + "." + tail + " " + body + " " + counted[:1].upper() + counted[1:])}
     short = [r for r in checks if r["label"] != "confirmed" and r.get("reason") != "not-played" and not r.get("nothingToCompare")]
     level = "warn" if short else "ok"
-    return {"level": level, "text": T.minus("Measurements can go ahead. " + body + " " + counted[:1].upper() + counted[1:])}
-
-
-# the word-length checks' families: a failure among them is carried into later runs, never a stop
-WORD_LENGTH_FAMILIES = ("wordlength", "sublsb", "dither")
+    return {"level": level, "text": T.minus(("Measurements wait: put right what it found, then run the DAC check again. " if _C._dac_failed_paths(res)
+                                             else "Measurements can go ahead. ") + body + " " + counted[:1].upper() + counted[1:])}
 
 
 _SAMPLE_KIND = {"int": "integer", "float": "floating point"}

@@ -319,12 +319,12 @@
   P.savedLog = (t) => (typeof t === 'string' && (t.indexOf('ept') >= 0 || t.indexOf('eep') >= 0) ? STORED_LOG.reduce((a, [rx, put]) => a.replace(rx, put), t) : t);
   const PLAIN = [...STORED_SAVED,
     // (a test condition a run had no entry for: said "not entered", with where it is entered; app/shown.py the same)
-    [/\bthe room's temperature is not stated\b/g, "the room's temperature is not entered (Test conditions, DAC page)"],
-    [/\bthe DAC's warm-up before measuring is not stated\b/g, "the DAC's warm-up is not entered (Test conditions, DAC page)"],
-    [/\bthe DAC's supply is not stated\b/g, "the DAC's power supply is not entered (Test conditions, DAC page)"],
-    [/\bthe DAC's emphasis setting is not stated\b/g, "the DAC's de-emphasis is not entered (DUT specifications, DAC page)"],
+    [/(^|: |\. )([Tt])he room's temperature is not stated(?=$|[.,;:)])/g, "$1$2he room's temperature is not entered (Test conditions, DAC page)"],
+    [/(^|: |\. )([Tt])he DAC's warm-up before measuring is not stated(?=$|[.,;:)])/g, "$1$2he DAC's warm-up is not entered (Test conditions, DAC page)"],
+    [/(^|: |\. )([Tt])he DAC's supply is not stated(?=$|[.,;:)])/g, "$1$2he DAC's power supply is not entered (Test conditions, DAC page)"],
+    [/(^|: |\. )([Tt])he DAC's emphasis setting is not stated(?=$|[.,;:)])/g, "$1$2he DAC's de-emphasis is not entered (DUT specifications, DAC page)"],
     // ("not judged" said one way, 0.39.0: the analyzer's own figure not known is its characterisation having none)
-    [/\bthe analyzer's own figure is not known here\b/g, "the analyzer's characterisation has no figure for it"],
+    [/(^|: |\. |, )([Tt])he analyzer's own figure is not known here(?=$|[.,;:)])/g, "$1$2he analyzer's characterisation has no figure for it"],
     [/, (?:the )?removed bins\b/g, ', brick-wall notch'], [/, out of band beside\b/g, ', wide band'], [/, beyond the band\b/g, ', wide band'],
     [/relative to an unverified input: the analyzer input's own polarity/g, "the analyzer input's own polarity"], [/\(?relative to an unverified input\)?/g, "analyzer input's polarity unverified"],
     [/dB re the total signal read through the same low-pass/g, 'dB of the whole signal, through the same filter'], [/dB re the total signal through the same band/g, 'dB of the whole signal in the same band'],
@@ -548,7 +548,7 @@
   // given whole in its hover; [{text, title}]
   P.STRIP_CHARS = 28;
   // the words a name is shortened by, in order, where its line does not fit (a fixed list: never a cut mid-word)
-  P.STRIP_SHORT = [[' (by the method of AES17)', ' (AES17)'], ['Dynamic range', 'Dyn. range'], ['Maximum', 'Max.'], ['Minimum', 'Min.'], ['Frequency response flatness', 'Flatness'], ['Frequency', 'Freq.'],
+  P.STRIP_SHORT = [['Dynamic range', 'Dyn. range'], ['Maximum', 'Max.'], ['Minimum', 'Min.'], ['Frequency response flatness', 'Flatness'], ['Frequency', 'Freq.'],
     ['Crosstalk', 'Xtalk'], ['effective number of bits', 'ENOB'], ['by the method of ', ''], [', at the maximum input level', ''],
     ['RMS level', 'RMS'], ['Extrapolated', 'Extrap.']];   // (0.24.0's longer names: each line measured whole at 1280)
   const STRIP_UNIT = /^(?:dB[\w-]*|[pnµmkM]?(?:V|W|Hz|Ω|s)|%|ppm|bits?|°)$/;
@@ -954,10 +954,13 @@
     const mark = x.level === 'bad' ? '✗' : '!';
     // (a run read on balanced inputs: this version makes no characterisation for them, so nothing is offered that cannot be done)
     const entry = (QA.S.server.runs || []).find((y) => y.id === runOf(page)), bal = x.action === 'characterise' && /^balanced\b/i.test(String((entry || {}).wiring || ''));
-    if (bal) x = Object.assign({}, x, { action: null, text: String(x.text).replace(/\.?$/, '.') + ' This version makes no characterisation for balanced inputs.' });
+    // (what to do, said as an action: the inputs unbalanced on Signal path, then the characterisation; the page's
+    // banner above carries the button to Signal path)
+    if (bal) x = Object.assign({}, x, { action: null, text: String(x.text).replace(/\.?$/, '.') + ' Balanced inputs: set them unbalanced on Signal path.' });
     // (a result captured at 384 kHz: nothing characterises the analyzer there, so nothing to offer, and said why)
     else if (x.action === 'characterise' && resultRate(page) === 384000) x = Object.assign({}, x, { action: null, text: String(x.text).replace(/\.?$/, '.') + ' The analyzer is never characterised at 384 kHz: it does not play there.' });
-    const act = x.action === 'characterise' ? `<button type="button" class="small-btn" data-act="nav" data-page="analyzer" title="The Analyzer page’s characterisation card">Characterise the analyzer…</button>`
+    const act = x.action === 'signal' ? `<button type="button" class="small-btn" data-act="nav" data-page="signal" title="Signal path: the analyzer’s inputs, balanced or unbalanced">Open Signal path</button>`
+      : x.action === 'characterise' ? `<button type="button" class="small-btn" data-act="nav" data-page="analyzer" title="The Analyzer page’s characterisation card">Characterise the analyzer…</button>`
       : x.action === 'again' ? `<button type="button" class="small-btn" data-act="present-mode" data-v="analysed again">Recalculate</button>`
       : x.action === 'steps' ? `<button type="button" class="small-btn" data-act="present-detail" data-fig="#steps" title="Sweep data: each step's margin over the analyzer's own in a column of its own: under 9.5 dB (three times) is not clear of it">Steps ▸</button>` : '';
     const open = noticeOpen(page, x);
@@ -1033,7 +1036,7 @@
   // a run read on balanced inputs, by its own entry in the runs list: this version makes no characterisation for them, so
   // nothing tells the person to make one
   const balancedRun = (page) => { const e = (QA.S.server.runs || []).find((y) => y.id === runOf(page)); return /^balanced\b/i.test(String((e || {}).wiring || '')); };
-  const doWords = (page, d) => (d && /^Characterise the analyzer\b/.test(String(d)) && balancedRun(page) ? 'This version makes no characterisation for balanced inputs.' : d);
+  const doWords = (page, d) => (d && /^Characterise the analyzer\b/.test(String(d)) && balancedRun(page) ? 'Balanced inputs are not characterised for DAC runs: set them unbalanced on Signal path, then characterise.' : d);
   const evidenceHtml = (page, p, r, member) => {
     const ev = (member ? member.evidence : r.evidence) || {};
     const x = member || r;
@@ -1189,7 +1192,7 @@
     const v = (x, why) => (x === null || x === undefined || x === '' ? { t: null, why } : { t: String(x) });
     const finite = (x) => x !== null && x !== undefined && x !== '' && isFinite(x);
     switch (key) {
-      case 'source': return v(d.source ? QA.termChoice('dac', 'source', d.source) : d.source, 'not given');
+      case 'source': return v(d.source ? QA.termChoice('dac', 'source', d.source) : d.source, 'none chosen');
       // (none chosen is said so, never the device the program last held: the next-run line says the same)
       case 'device': return v(d.device && sd.device ? sd.device.name : null, digital ? (d.source === 'Audio device' ? 'none chosen: choose one under Signal source' : 'none') : 'the analyzer plays');
       case 'format': return v(digital ? QA.dacFormat(d) : null, 'no digital source');

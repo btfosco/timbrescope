@@ -857,6 +857,9 @@ window.QA = (() => {
     return out;
   };
   // A setting's value that stands for none: in the words its control or its page says it in ("0: not stated")
+  // The fields of the person's that 0 stands empty for ("not entered"): their box is drawn empty with "not entered" in
+  // it, and an empty box is sent as 0 (the stored value stays 0)
+  QA.ZERO_EMPTY = ['dac.warmupMin', 'dac.temperatureC', 'dac.mainsV', 'dac.fullScaleV', 'dac.inputBits'];
   QA.SENTINELS = { 'session.load': { 0: 'none named' }, 'dac.inputBits': { 0: 'not entered' }, 'zout.load2': { 0: 'no load' } };
   QA.sentinelWords = (g, k, v) => { const t = QA.SENTINELS[g + '.' + k]; return t && v !== null && v !== undefined && Object.prototype.hasOwnProperty.call(t, +v) && isFinite(+v) ? t[+v] : null; };
   // A choice's name as its control writes it: cut at its first ": ", " · " or " (" when long ("Auto: the smallest that
@@ -1260,7 +1263,11 @@ window.QA = (() => {
     if (r.history) QA.S.server.history = r.history;
     if (QA.S.server.dac) QA.S.server.dac.plan = r.dacPlan || {};
   };
-  QA.setMany = async (body, group, key, value) => {
+  // every settings write under way (QA.settled waits for them all: the hookup sheet's Confirm before it confirms)
+  QA._pending = new Set();
+  QA.settled = async () => { while (QA._pending.size) await Promise.allSettled(Array.from(QA._pending)); };
+  QA.setMany = (body, group, key, value) => { const p = setManyNow(body, group, key, value); QA._pending.add(p); p.then(() => QA._pending.delete(p), () => QA._pending.delete(p)); return p; };
+  const setManyNow = async (body, group, key, value) => {
     if (group === undefined) {
       group = Object.keys(body)[0]; key = Object.keys(body[group])[0]; value = body[group][key];
     }

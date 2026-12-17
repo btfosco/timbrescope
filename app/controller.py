@@ -3151,7 +3151,7 @@ class Controller:
                 return "a device chosen" if v else "none (macOS's own player)"
             if k == "fs":
                 try:
-                    return W.volts(float(v)) if v is not None else "not given"
+                    return W.volts(float(v)) if v is not None else "not given"     # (the gate's lapse words: kept as its tests hold them, 0.39.0)
                 except (TypeError, ValueError):
                     return str(v)
             if k == "ext":

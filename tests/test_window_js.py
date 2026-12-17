@@ -1201,12 +1201,13 @@ def test_continue_sends_the_project_s_operator_or_no_one_and_the_hookup_still_na
       QA.actions['job-continue']();
       QA.S.ui.sheet = { action: 'check', meas: 'thd', checks: [true], why: false, key: 'k' };
       QA.actions['hookup-confirm']();
-      return sent;"""
+      for (var i = 0; i < 20; i++) await Promise.resolve();       // (0.39.0: Confirm first waits for the conditions' writes)
+      done(sent);"""
     st["settings"]["session"]["operator"] = "  Sam, at the bench "
-    assert window_js(tmp, press, st, c.schema()) == [["/api/v1/jobs/j0007/continue", {"prompt": 3, "by": "Sam, at the bench"}],
+    assert window_js_async(tmp, press, st, c.schema()) == [["/api/v1/jobs/j0007/continue", {"prompt": 3, "by": "Sam, at the bench"}],
                                                      ["/api/v1/hookup/confirm", {"checks": [True], "key": "k", "by": "the window"}]]
     st["settings"]["session"]["operator"] = ""
-    assert window_js(tmp, press, st, c.schema()) == [["/api/v1/jobs/j0007/continue", {"prompt": 3}],
+    assert window_js_async(tmp, press, st, c.schema()) == [["/api/v1/jobs/j0007/continue", {"prompt": 3}],
                                                      ["/api/v1/hookup/confirm", {"checks": [True], "key": "k", "by": "the window"}]]
 
 
@@ -3861,7 +3862,7 @@ def test_the_dac_page_shows_the_input_word_length_emphasis_and_temperature(app):
                                            "Off (supplementary)", "On (supplementary)"]
     c.set(dac={"inputBits": 0, "temperatureC": 0})
     h = html.unescape(run(tmp, c, ctl, "return QA.panels('dac');"))
-    assert "Not entered: the word length the DAC check finds is used" in h and "0: not entered. AES17 measures at 23 ± 5 °C" in h
+    assert "Not entered: the word length the DAC check finds is used" in h and "AES17 measures at 23 ± 5 °C" in h and "0: not entered" not in h
     c.set(dac={"format": "DSD"})                                    # a DSD stream has no word length
     assert 'data-set="dac.inputBits"' not in run(tmp, c, ctl, "return QA.panels('dac');")
 
@@ -4758,7 +4759,7 @@ def test_a_converter_run_s_plan_before_run_is_the_planner_s_own_count_and_refusa
     js = window_js(tmp_path, "var c = QA.dacCounted; return [c({points: 9}, 'From a DAC: x.'), c({refused: 'No.'}, 'From a DAC: x.'), c(null, 'From a DAC: x.'),"
                    " QA.dacLogged({samples: 61, spacingS: 10}), QA.dacLogged({refused: 'Shorten it.'}), QA.dacLogged(null)];", {}, {}, {})
     assert js[0] == "9 tones. From a DAC: x." and js[1] == "No." and js[2] == "From a DAC: x."
-    assert js[3] == " · from a DAC: 61 logged samples, each a part of its own: about 10.0 s apart, about 10.2 min in all." and js[4] == " · Shorten it."
+    assert js[3] == " · from a DAC: 61 logged samples, about 10.0 s apart (each plays as its own file): about 10.0 min from first to last, longer than Measurement duration." and js[4] == " · Shorten it."
     # (review F8) DSD Data logging says the plan's own refusal, and that marks it red
     st = {"project": {"path": "/p"}, "settings": json.loads(json.dumps(d)), "view": {"page": "trend"}, "analyzer": {"rate": 48000, "connected": True},
           "dac": {"plan": {"trend": DS.plan_summary("trend", d)}}, "changes": {}, "current": {}, "presets": {}, "stamps": {}}
@@ -4807,7 +4808,9 @@ def test_a_dac_sweep_s_narrow_valid_span_is_not_marked_and_its_hint_counts_the_p
     out = window_js(tmp, "return QA.panels('tvf');", st, c.schema(), {})
     i = out.index('data-set="tvf.pts"')
     row = out[out.rindex('<div class="row', 0, i):out.index('<div class="row', i) if '<div class="row' in out[i:] else len(out)]
-    assert f"{n} tones. From a DAC" in row, row[:1500]
+    pl = st["dac"]["plan"]["tvf"]
+    hz = window_js(tmp, f"return [QA.hzShort({pl['firstHz']}), QA.hzShort({pl['lastHz']})];", st, c.schema(), {})
+    assert f"{n} tones, {hz[0]} to {hz[1]}. " in row and "From a DAC: AES17’s octave points from 20 Hz" in row, row[:1500]           # (0.39.0: the plan's first and last tone)
     assert not re.search(r'class="[^"]*\bbad\b', row), row[:1500]
     nav = window_js(tmp, "return QA.pages.nav();", st, c.schema(), {})       # (the page's line in the list: the plan's count too)
     assert f"{n} frequencies · " in nav and "0 frequencies" not in nav, nav[:3000]

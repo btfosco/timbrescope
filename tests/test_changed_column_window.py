@@ -32,7 +32,7 @@ def text(html):
 
 def top(html):
     """The column's first block after the next run's path (the line and the rows of changes it has no row for), or None."""
-    html = re.sub(r'^<div class="next-run".*?</ol>(?:<p class="nr-cond">.*?</p>)?</div>', "", html, count=1, flags=re.S)
+    html = re.sub(r'^<div class="next-run".*?</ol>(?:<p class="nr-cond[^"]*">.*?</p>)*</div>', "", html, count=1, flags=re.S)
     return re.split(r'<div class="panel[ "]|<details ', html, maxsplit=1)[0] if html.startswith('<div class="chg-box"') else None
 
 
@@ -486,14 +486,14 @@ def test_a_change_under_a_row_s_own_fold_is_counted_there_and_one_folded_as_not_
     bench(c, ctl)
     c.set(dac={"source": "Test files", "player": "This computer"})
     st = ctl.state()
-    # the DAC check page: Level, under "Not read by the check" (closed): that line counts it, the count goes to it
+    # the DAC check page: Level, under "Not used by the DAC check" (closed): that line counts it, the count goes to it
     st["view"]["page"] = "dac"
     st["settings"]["dac"]["level"] = -3.0
     st["changes"]["dac"] = {"run": [item("dac", "level", -1.0)], "applied": []}
     col = window_js(tmp, "return QA.panels('dac');", st, c.schema(), {})
     assert "On its row: Generator level (folded)." in text(top(col))
     summary = re.split(r'<details class="row-unused"[^>]*><summary>', col, maxsplit=1)[1].split("</summary>")[0]
-    assert summary.startswith("Not read by the check") and ">1 for next run</span>" in summary
+    assert summary.startswith("Not used by the DAC check") and ">1 for next run</span>" in summary
     # an analogue run's weighting changed, the source then switched to test files: its panel folds as not used by a
     # DAC run; the row stands in the card under that fold's name, never "No control showing now"
     st["view"]["page"] = "thd"

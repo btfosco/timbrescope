@@ -481,11 +481,12 @@ def test_a_dac_s_idle_noise_card_carries_its_margin_and_no_card_repeats_it():
     # analyzer's own say it in the one wording, "only 4.5 dB clear of the analyzer's own", each of its own figures)
     said = [(tuple(sorted((c, x.get("text")) for c, x in f["per"].items())), (f.get("said") or {}).get("reason")) for f in cards]
     assert len(set(said)) == len(said)
-    margins = {(f.get("said") or {}).get("reason") for f in cards if "clear of the analyzer's own" in str((f.get("said") or {}).get("reason"))}
-    assert all(re.fullmatch(r"only \d+\.\d dB clear of the analyzer's own", m) for m in margins), margins
+    # (0.39.0: a card the analyzer limits says its margin in one wording beside the bound's direction, the margin to
+    # a tenth: the old "only 4.5 dB clear of the analyzer's own" check found nothing to check and went)
     # (0.39.0, A15: a card limited by the analyzer says which way the DAC's own lies, one thing, its margin in its Detail)
     lim = [f for f in cards if f.get("standing") == "limited by the analyzer"]
-    assert lim and all(re.fullmatch(r"(?:DAC's own [≤≥] this, only \d+\.\d dB clear|the DAC's own is at or (?:below|above) this)", str((f.get("said") or {}).get("reason"))) for f in lim), lim
+    assert lim and all(re.fullmatch(r"DAC's own ≤ this, only \d+\.\d dB clear", str((f.get("said") or {}).get("reason"))) for f in lim), lim
+    assert all(c.get("bound") == "<" for f in lim for c in f["per"].values()), lim       # (the direction from the reading's own bound)
 
 
 def test_a_dac_s_lines_take_the_mains_the_run_read_and_a_range_in_the_table_as_on_its_card():

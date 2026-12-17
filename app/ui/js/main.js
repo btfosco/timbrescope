@@ -1286,7 +1286,16 @@
   QA.on('revert-all', () => revert('*', () => QA.post('/api/v1/settings/revert', { measurement: QA.page(), kind: 'all' })));
   QA.on('hookup-check', (t) => { const sh = QA.S.ui.sheet; if (sh) { sh.checks[+t.dataset.i] = t.checked; QA.render(); } });
   QA.on('hookup-why', () => { const sh = QA.S.ui.sheet; if (sh) { sh.why = !sh.why; QA.render(); } });
-  QA.on('hookup-cancel', () => { QA.S.ui.sheet = null; QA.render(); });
+  // Cancel and Escape alike: an edit still in a Test conditions box is dropped (QA.dropConds), entries saved stay;
+  // nothing is confirmed or un-confirmed
+  QA.dropConds = () => {
+    QA.S.ui.dropCond = true;
+    const a = document.activeElement;
+    if (a && a.closest && a.closest('#sheet .conds') && a.blur) a.blur();          // (its change comes now, and is dropped)
+    setTimeout(() => { QA.S.ui.dropCond = false; }, 600);
+  };
+  document.addEventListener('mousedown', (e) => { if (e.target && e.target.closest && e.target.closest('#sheet [data-act="hookup-cancel"]')) { QA.S.ui.dropCond = true; setTimeout(() => { QA.S.ui.dropCond = false; }, 600); } }, true);
+  QA.on('hookup-cancel', () => { QA.S.ui.dropCond = false; QA.S.ui.sheet = null; QA.render(); });
   QA.on('refused-close', () => { QA.S.ui.refused = null; QA.render(); });
   // the sheet's Test conditions: Change turns that one line into its box, in place (nothing else on the sheet moves,
   // no tick is cleared)
@@ -1302,9 +1311,21 @@
   });
   QA.on('hookup-wiring', () => { QA.S.ui.sheet = null; setView({ page: 'signal' }); });      // the sheet closed, Signal path opened
   QA.on('check', () => { QA.S.ui.sheet = { action: 'check', meas: QA.page(), checks: QA.S.server.hookup.checks.map(() => !!QA.S.server.hookup.confirmed), why: false, key: QA.S.server.hookup.key }; QA.render(); });
+  // the sheet's Test conditions (optional, never a gate): a box still being edited is committed, and every write of them
+  // under way is waited for, before anything is confirmed or run; a refused or unreadable entry keeps the sheet open
+  // with its reason beside the box, the ticks as they were, nothing run
+  QA.COND_KEYS = ['dac.supply', 'dac.warmupMin', 'dac.temperatureC', 'dac.emphasis'];
+  QA.condsSettled = async () => {
+    const box = document.activeElement;
+    if (box && box.closest && box.closest('#sheet .conds') && /^(INPUT|SELECT|TEXTAREA)$/.test(box.tagName)) box.blur();     // (its change commits it)
+    await QA.settled();
+    return !QA.COND_KEYS.some((k) => QA.S.ui.fieldErr[k]);
+  };
   QA.on('hookup-confirm', async () => {
     const sh = QA.S.ui.sheet;
     if (!sh || !sh.checks.every(Boolean) || (sh.before && !sh.beforeOk)) return;
+    if (!(await QA.condsSettled())) { if (QA.S.ui.sheet === sh) QA.render(); return; }
+    if (QA.S.ui.sheet !== sh) return;                          // (closed meanwhile: nothing confirmed)
     if (sh.hookupHeld) { QA.S.ui.sheet = null; QA.render(); go(sh.action, sh.meas); return; }
     // the key of the checks the sheet showed: if the hookup changed since (another caller, another page), the app refuses
     // it and the sheet asks again, unticked, with the checks as they now are
@@ -2382,25 +2403,34 @@
     if (t.dataset && t.dataset.rsTitle && QA.S.ui.report) { QA.S.ui.report.title = t.value; return; }
     if (t.dataset && t.dataset.uiSelect) { QA.S.ui[t.dataset.uiSelect] = t.value; QA.render(); return; }
     if (!t.dataset || !t.dataset.set) return;
+    if (QA.S.ui.dropCond && t.closest && t.closest('#sheet .conds')) return;       // (Cancel or Escape: the edit dropped)
     const [g, k] = t.dataset.set.split('.');
     // a level typed against the generator reference goes to the settings in dBV
     // a field with a unit takes what one would write: 1k, 100 mV, 0 dBu (against the generator reference only a plain number)
     let typed = t.value;
-    // the room temperature typed in °F: turned into °C on entry, to a tenth of a degree (0 and an empty box: not
-    // entered, as in °C); the unit typed in remembered for the next entry (QA.S.ui.tempUnit)
-    if (t.dataset.fahrenheit && String(t.value).trim() !== '') {
-      const f = QA.num(t.value);
-      if (!isFinite(f)) {
-        QA.S.ui.fieldErr[g + '.' + k] = { text: '“' + t.value + '” isn’t a temperature in °F (a number). Not changed.', typed: t.value };
-        QA.toast('Room temperature: “' + t.value + '” isn’t a temperature in °F.', 6000);
-        QA.render();
-        return;
-      }
-      QA.S.ui.tempUnit = 'F';
-      QA.set(g, k, f === 0 ? 0 : QA.fToC(f));
+    // a field of the person's that 0 stands empty for (QA.ZERO_EMPTY): an empty box is "not entered", sent as 0
+    if (QA.ZERO_EMPTY && QA.ZERO_EMPTY.indexOf(g + '.' + k) >= 0 && String(t.value).trim() === '') {
+      delete QA.S.ui.tempSaid;
+      QA.set(g, k, 0);
       return;
     }
-    if (t.dataset.set === 'dac.temperatureC') QA.S.ui.tempUnit = t.dataset.fahrenheit ? 'F' : 'C';
+    // the room temperature typed in °F (the owner, 17 December 2026): read strictly in °F as typed, its limits said in
+    // °F, then turned into °C to a tenth and saved as °C; a refusal keeps the person's own text in °F; 32 °F (0 °C) is
+    // refused, 0 standing for not entered. After an entry the box is °C again, with one line saying what was done
+    if (t.dataset.fahrenheit) {
+      const raw = String(t.value).trim(), f = QA.parseTyped(raw, '°F');
+      const no = (why) => { QA.S.ui.fieldErr[g + '.' + k] = { text: why, typed: raw, unit: 'F' }; QA.render(); };
+      if (!isFinite(f)) { no('“' + raw + '” isn’t a temperature in °F (a number, as 72 or 72.5). Not changed.'); return; }
+      const c = Math.round((f - 32) * 5 / 9 * 10) / 10;
+      if (f < 32 || f > 140) { no('Between 32 and 140 °F (0 to 60 °C). Not changed.'); return; }
+      if (c === 0) { no('32 °F is 0 °C, which stands for not entered here: enter the room’s temperature. Not changed.'); return; }
+      delete QA.S.ui.fieldErr[g + '.' + k];
+      QA.S.ui.tempUnit = 'C';
+      QA.S.ui.tempSaid = QA.sig(f) + ' °F entered: ' + c.toFixed(1) + ' °C';
+      QA.set(g, k, c);
+      return;
+    }
+    if (t.dataset.set === 'dac.temperatureC') delete QA.S.ui.tempSaid;
     if (t.tagName === 'INPUT' && t.type !== 'checkbox' && t.dataset.unit) {
       const v = t.dataset.add !== undefined ? QA.num(t.value) : QA.parseTyped(t.value, t.dataset.unit);
       if (isFinite(v)) typed = t.dataset.add !== undefined ? v + parseFloat(t.dataset.add) : v;
@@ -2455,7 +2485,7 @@
       else if (QA.S.ui.creator && QA.S.ui.topic) { QA.closeTopic(); return; }
       else if (QA.S.ui.creator && QA.S.ui.creator.ask) QA.S.ui.creator.ask = null;
       else if (QA.S.ui.creator) { QA.creator.close(); return; }
-      else if (QA.S.ui.sheet) QA.S.ui.sheet = null;
+      else if (QA.S.ui.sheet) { QA.dropConds(); QA.S.ui.sheet = null; }
       else if (QA.S.ui.xfer) QA.S.ui.xfer = null;
       else if (QA.S.ui.charView) QA.S.ui.charView = null;
       else if (QA.S.ui.c384Open) QA.S.ui.c384Open = false;

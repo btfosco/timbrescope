@@ -1240,7 +1240,9 @@ def plan_summary(meas: str, s: dict) -> Optional[Dict[str, Any]]:
         return {"samples": sum(1 for p in ps if p.name.startswith("stab:")), "spacingS": float(st.step_s), "parts": len(ps)}
     head = ("f:", "dsd:f:") if meas == "tvf" else ("xt:",)
     # (parts: how many the run plays, each a file or a play of its own: the window's time beside the sweep is that many)
-    return {"points": len({float(p.spec.freq) for p in ps if p.name.startswith(head) and p.spec.freq is not None}), "parts": len(ps)}
+    fs = sorted({float(p.spec.freq) for p in ps if p.name.startswith(head) and p.spec.freq is not None})
+    # (0.39.0: its first and last tone too, for the window to say the plan it will play)
+    return {"points": len(fs), "parts": len(ps), "firstHz": fs[0] if fs else None, "lastHz": fs[-1] if fs else None}
 
 
 XTALK_DITHER_WORDS = ("Crosstalk keeps dither on in both channels although dither is off for the run: the standard's "

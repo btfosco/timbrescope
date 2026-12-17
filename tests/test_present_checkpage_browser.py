@@ -91,4 +91,4 @@ def test_the_check_page_opened_and_each_of_its_tables_opened_is_read_whole(brows
     for n in opened["names"]:
         assert n["tip"] and len(n["tip"].split()) <= 12 and n["keys"] >= 0 and n["info"], (name, n)
     assert opened["chooser"] == "Cards…", opened["chooser"]
-    assert any(s.startswith("Not read by the check: Sequence formats") for s in opened["folded"]), opened["folded"]
+    assert any(s.startswith("Not used by the DAC check: Sequence formats") for s in opened["folded"]), opened["folded"]

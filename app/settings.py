@@ -1146,7 +1146,7 @@ def _coerce(group: str, key: str, f: Field, value):
             return int(v)                              # a seed goes to a generator, which takes a whole number, as its default is
         if (group, key) == ("dac", "inputBits"):
             if 0 < v < DAC_INPUT_BITS_LEAST:
-                raise SettingsError(group, key, f"0 (not stated) or {DAC_INPUT_BITS_LEAST} to {DAC_INPUT_BITS_MOST} bits")
+                raise SettingsError(group, key, f"0 (not entered) or {DAC_INPUT_BITS_LEAST} to {DAC_INPUT_BITS_MOST} bits")
             return int(v)                              # a count of bits, kept whole as its default is
         return v
     # enum: accept the value itself, or its text form ("131072" for 131072, "null" for None)

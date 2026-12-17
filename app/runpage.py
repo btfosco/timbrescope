@@ -238,7 +238,7 @@ class Page:
                 continue                                 # (the check page: a failed check is its row's, said there)
             text = _s(x.get("text"))
             if x.get("action") == "characterise" and bal:
-                text = re.sub(r"\.?$", ".", text, count=1) + " This version makes no characterisation for balanced inputs."
+                text = re.sub(r"\.?$", ".", text, count=1) + " Balanced inputs: set them unbalanced on Signal path."
             out.append({"level": _s(x.get("level")), "mark": "✗" if x.get("level") == "bad" else "!", "text": self.w.named(text)})
         return out
 
@@ -750,7 +750,7 @@ class Page:
         if x.get("do"):
             d = _s(x["do"])
             if d.startswith("Characterise the analyzer") and _wiring(self.rec.get("settings") or {}).lower().startswith("balanced"):
-                d = "This version makes no characterisation for balanced inputs."
+                d = "Balanced inputs are not characterised for DAC runs: set them unbalanced on Signal path, then characterise."
             lines.append("What to do: " + d)
         tb = ev.get("shown") if (ev.get("shown") or {}).get("rows") else ev
         rows = [[self.w.shown(c) if isinstance(c, str) else _s(c) for c in row] for row in tb.get("rows") or []]

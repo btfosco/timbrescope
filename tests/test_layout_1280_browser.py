@@ -60,8 +60,9 @@ FIRST_SCREEN = {
 # each and the table's rule: the check page's graph 85 points lower, 1624 to 1709)
 # (0.39.0, measured: the DAC check's line says first whether measurements can go ahead and its facts in words, the
 # balanced-inputs banner what is so and what to do (a line more at 1280), the as-played rows "not entered": the check
-# page's graph 104 points lower, 1709 to 1813; Data logging's plot 23 points shorter in the first screen, Level &
-# distortion's with the graph first 11)
+# page's graph 104 points lower, 1709 to 1813, held at 1821 for the 8 points the summary line takes where its
+# words wrap differently (the floors' own "less 8"); Data logging's plot 23 points shorter in the first screen (its
+# floor 362 less the 23 and the usual 8, 331), Level & distortion's with the graph first 11 (364 to 353, and FITTED's 372 to 361))
 BELOW = {"dc": {"dac": 1821}, "an": {"thd": 781}}
 FLOOR = {
     "dc": {"dac": 0, "imd": 102, "jtest": 166, "lowlevel": 232, "nmod": 169, "noise": 144, "oob": 254, "pop": 269,

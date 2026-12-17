@@ -33,7 +33,7 @@ def test_computer_earthing_has_the_new_choice_and_shows_a_stored_earthed_by_its_
     assert f.label == "Computer earthing" and f.choices == ("Earthed", "Mains, no earth pin", "On battery", "Not stated")
     assert ST.validate_patch(ST.defaults(), {"dac": {"computer": "Mains, no earth pin"}})["dac"]["computer"] == "Mains, no earth pin"
     assert ST.validate_patch(ST.defaults(), {"dac": {"computer": "Earthed"}})["dac"]["computer"] == "Earthed"   # (stored as before)
-    assert [TM.choice_label("dac", "computer", v) for v in f.choices] == ["Mains, earth pin", "Mains, no earth pin", "On battery", "Not stated"]
+    assert [TM.choice_label("dac", "computer", v) for v in f.choices] == ["Mains, earth pin", "Mains, no earth pin", "On battery", "Not entered"]   # (0.39.0: the choice that stands for none, shown "Not entered")
     assert TM.hint("dac", "computer") == "The computer’s own supply. Connected equipment may still earth it."
 
 

@@ -299,7 +299,7 @@
       + meas('wave', 'Square & triangle response', S.wave.shape + ' · ' + QA.hzShort(S.wave.freq) + ' · ' + (S.wave.drive === 'Output volts' ? S.wave.outVpp + ' Vpp out' : S.wave.vpp + ' Vpp'))
       + meas('imd', 'IMD', viaDac ? dacLine : S.imd.std + ' · ' + (S.imd.mode === 'Sweep' ? 'vs level' : S.imd.mode === 'Frequency' ? 'vs frequency' : (QA.drive('imd') ? 'set at the output' : m(S.imd.level, 1) + ' dBV')))
       + meas('maxout', 'Maximum output', S.maxout.target + ' % ' + S.maxout.metric + ' · ' + (S.maxout.mode === 'Across frequency' ? 'across frequency' : QA.hzShort(S.maxout.freq) + (S.maxout.mode === 'Burst' ? ' · burst' : '')))
-      + meas('trend', 'Data logging', viaDac ? QA.clock(S.trend.duration) + ' · ' + dacLine : (S.trend.signal === 'Tone' ? QA.hzShort(S.trend.freq) + ' · ' + m(S.trend.level, 1) + ' dBV' : 'Listening') + ' · ' + (S.trend.by === 'By hand' ? 'by hand' : QA.clock(S.trend.duration)))
+      + meas('trend', 'Data logging', viaDac ? ((QA.dacPlan('trend', S) || {}).samples ? QA.dacPlan('trend', S).samples + ' samples' : QA.clock(S.trend.duration)) + ' · ' + dacLine : (S.trend.signal === 'Tone' ? QA.hzShort(S.trend.freq) + ' · ' + m(S.trend.level, 1) + ' dBV' : 'Listening') + ' · ' + (S.trend.by === 'By hand' ? 'by hand' : QA.clock(S.trend.duration)))
       + meas('gen', 'Signal generator', QA.genText(S.gen).replace(/^an? /, '') + ' · ≈ ' + QA.secs(QA.genPlays(S.gen).s))
       + meas('pop', 'Switching transients', 'Listens ' + S.pop.duration + ' s · input ' + (S.pop.range ? '+' + S.pop.range : '0') + ' dBV')
       + meas('wf', 'Wow & flutter', (S.wf.source === 'The analyzer' ? 'Its own ' + S.wf.carrier + ' Hz' : viaDac ? 'A ' + S.wf.carrier + ' Hz tone played to it' : 'A test record’s or tape’s ' + S.wf.carrier + ' Hz') + ' · ' + S.wf.duration + ' s')
@@ -323,6 +323,12 @@
   }
   // The DAC under Hardware [design 12.7], in a line: where the codes come from, the device and the format, or that none
   // is in use
+  // a DAC measurement page whose DAC has no DAC check at the format set (GET /state's dac.checkedWords): the words that
+  // say so before Run, or '' (the DAC page itself, or a check made)
+  QA.dacUnchecked = (page) => {
+    const S = QA.settings(), sd = (QA.S.server || {}).dac || {};
+    return S && QA.dacRun(page, S) && QA.isDigital(S) && sd.checkedWords ? 'this DAC has not been checked at ' + QA.dacFormat(S.dac) + ': the DAC check comes first' : '';
+  };
   // the route a DAC is fed by, in the setting's own words (File playback, automatic or manual; Audio device)
   QA.dacRouteWords = (S) => { const d = (S || QA.settings()).dac || {}; return d.source === 'Test files' ? (d.player === 'I play them' ? 'File playback, manual' : 'File playback, automatic') : 'Audio device'; };
   function dacNavLine(S) {
@@ -411,8 +417,12 @@
     });
     // a DAC run: the test conditions not entered, in one line, with the way to them (nothing when all are entered)
     const miss = QA.dacRun(page, S) && QA.isDigital(S) && QA.condList ? QA.condList(S).filter((c) => !c.entered).map((c) => c.name) : [];
+    // (the DAC not checked at this format: the measurement would be refused; the way to the DAC check beside it)
+    // (said where the page has no run on show yet: with one, the refusal says it if the format has changed since)
+    const unchecked = page !== 'dac' && !(QA.S.results || {})[page] && QA.dacUnchecked(page);
+    const first = unchecked ? `<p class="nr-cond nr-first">${esc(unchecked.charAt(0).toUpperCase() + unchecked.slice(1))}. <button type="button" class="linkish" data-act="nav" data-page="dac" title="The DAC check: Run on that page">Open DAC: device and path</button></p>` : '';
     const cond = miss.length ? `<p class="nr-cond">Not entered: ${esc(miss.map((x, i) => (i && !/^DUT\b/.test(x) ? x.charAt(0).toLowerCase() + x.slice(1) : x)).join(', '))}. <button type="button" class="linkish" data-act="open-conditions" title="The DAC page’s Test conditions: optional, recorded with the results">Test conditions…</button></p>` : '';
-    return `<div class="next-run" role="group" aria-label="Next run"><div class="next-run-head"><h2 class="hd"><b>Next run</b></h2>${QA.infoBtn('chain', 'About the next run')}</div><ol class="next-run-rows num">${rows.join('')}</ol>${cond}</div>`;
+    return `<div class="next-run" role="group" aria-label="Next run"><div class="next-run-head"><h2 class="hd"><b>Next run</b></h2>${QA.infoBtn('chain', 'About the next run')}</div><ol class="next-run-rows num">${rows.join('')}</ol>${first}${cond}</div>`;
   }
 
   function runLine(page) {
@@ -440,7 +450,9 @@
     if (!res && QA.present && QA.present.converter && QA.present.converter(page)) return QA.fetching(page) ? 'Run ' + st.current[page] + ' · being read…' : 'Not read on a DAC project';
     // (a first run of this page under way: said so, never "Not run yet" while it runs)
     const going = QA.jobActive(st.job) && st.job.progress && st.job.progress.measurement === page;
-    if (!res) return QA.fetching(page) ? 'Run ' + st.current[page] + ' · being read…' : QA.unread(page) ? 'Run ' + st.current[page] + ' · couldn’t be read' : going ? 'Running now: its results show when it ends' : 'Not run yet · will play ' + QA.playText(page);
+    // (a DAC page whose DAC is not checked at this format: said before Run is pressed, as the refusal would say it)
+    const unchecked = page !== 'dac' && QA.dacUnchecked(page);
+    if (!res) return QA.fetching(page) ? 'Run ' + st.current[page] + ' · being read…' : QA.unread(page) ? 'Run ' + st.current[page] + ' · couldn’t be read' : going ? 'Running now: its results show when it ends' : unchecked ? 'Not run yet · the DAC check comes first · will play ' + QA.playText(page) : 'Not run yet · will play ' + QA.playText(page);
     // (the run among every run of the project, not only the latest 60 the state carries: one not yet to hand says no
     // date and nothing of what was connected, never a "loopback check" it was not)
     const known = QA.runs().find((x) => x.id === r.runId) || null, run = known || {};
@@ -684,7 +696,7 @@
     const at = (w.rate / 1000) + ' kHz';
     if (w.state === 'notSupported') return `DAC capture rate is ${at} (DAC: device and path): the analyzer cannot be characterised at that rate, so DAC results are not judged against its own noise and distortion.`;
     // (C3: what is so, and what to do; the button goes where the cure is, Signal path)
-    if (w.state === 'notBuilt') return `The signal path uses the ${w.wiring} inputs. This version characterises the analyzer for DAC measurements with unbalanced inputs only, so results are shown but not judged against its own noise and distortion. To have them judged, use the unbalanced inputs.`;
+    if (w.state === 'notBuilt') return `The signal path uses the ${w.wiring} inputs. This version characterises the analyzer for DAC measurements with unbalanced inputs only: results are not judged against its own noise and distortion. To have them judged, set the inputs unbalanced on Signal path (the hookup check then shows that wiring), then characterise the analyzer if it is not yet.`;
     if (w.state === 'outOfDate') return `The analyzer’s characterisation at ${at}, the rate DAC measurements capture at, is out of date: their results are marked “not judged” until it is made again.`;
     return `The analyzer is not characterised at ${at}, the rate DAC measurements capture at: their results are marked “not judged”.`;
   };
@@ -1268,7 +1280,7 @@
     const usb = tm ? `<span class="num" id="footUsb" style="${low ? 'color: var(--warn)' : ''}" title="The analyzer’s USB supply, current and temperature, as it reports them${a.demo ? ' (simulated)' : ''}${low ? '. The supply is low: try another port or a powered hub' : ''}">USB ${tm.usbVolts.toFixed(2)} V · ${Math.round(tm.usbMilliamps)} mA · ${tm.temperatureC.toFixed(1)} °C</span>` : '';
     // (a DAC source: the rate its runs capture at said beside the analyzer's own, A4)
     const S0 = QA.settings() || {};
-    const dacAt = S0.dac && QA.isDigital(S0) && +S0.dac.capture && +S0.dac.capture !== +a.rate ? ' (DAC runs ' + (+S0.dac.capture / 1000) + ' kHz)' : '';
+    const dacAt = S0.dac && QA.isDigital(S0) && +S0.dac.capture && +S0.dac.capture !== +a.rate ? ' (' + (+S0.dac.capture / 1000) + ' kHz for DAC runs)' : '';
     return `<span class="st"><span class="dot ${a.connected ? (a.demo ? 'warn' : 'ok') : 'bad'}"></span>${a.connected ? (a.demo ? 'Demo' : 'QA403') + ' · ' + a.rate / 1000 + ' kHz' + dacAt + ' · in ' + r(a.inputRange) + ' dBV · out ' + r(a.outputRange) + ' dBV' + (a.armed ? ' · armed' : '') : 'Not connected'}</span>` + usb
       + (st.project ? `<span>Project: ${esc(st.project.name)} · ${st.project.runs} run${st.project.runs === 1 ? '' : 's'}</span>` : '<span>No project open</span>') + `<span class="grow"></span><span class="muted">API ${esc(location.origin)} · ${QA.tname} ${esc(st.app.version)}${st.app.build ? ' · ' + esc(st.app.build) : ''}</span>`;
   }
@@ -1619,7 +1631,7 @@
     if (!QA.condList || !QA.condRows) return '';
     if (!sh.condOpen) sh.condOpen = QA.condList().reduce((o, c) => { if (!c.entered) o[c.key] = true; return o; }, {});
     return `<div class="conds" role="group" aria-label="Test conditions"><h3 class="char-h">Test conditions${QA.infoBtn('dac_conditions', 'About the test conditions')}</h3>`
-      + `<p class="muted cond-lead">Optional, recorded with the results. Left empty: results are marked as departing from AES17 in that respect.</p>`
+      + `<p class="muted cond-lead">Optional, recorded with the results; each is saved as you enter it. One left empty: the results note a departure from AES17 there (for de-emphasis, only the results AES17 asks for at each setting).</p>`
       + QA.condRows(sh.condOpen) + '</div>';
   }
   function sheet() {
@@ -1663,7 +1675,8 @@
     const listens = sh.action === 'check' && !tone && !dacRun;
     const said = listens ? QA.titles[sh.meas] + (own ? ' plays nothing: it listens. Confirm the hookup as it stands, drawn first; for this reading the device’s input is as drawn under it.'
       : ' plays nothing: it listens. The hookup still has to be as drawn for what it reads to mean anything.') : what;
-    return `<div class="dialog hookup-dialog" role="dialog" aria-modal="true" aria-label="Check the hookup"><h2>Check the hookup${QA.infoBtn('check', 'About Check')}</h2><p>${esc(said)} ${esc(hk.lead)}</p>`
+    // (a DAC's sheet: the part under the ticks is said at its head, so that it is not missed below the fold)
+    return `<div class="dialog hookup-dialog" role="dialog" aria-modal="true" aria-label="Check the hookup"><h2>Check the hookup${QA.infoBtn('check', 'About Check')}</h2><p>${esc(said)} ${esc(hk.lead)}${dacHk ? ' Under the checks: Test conditions, optional.' : ''}</p>`
       + (tone && !dacHk && sh.action !== 'recipe' ? `<p class="muted" style="margin-top: -4px">${esc(playLine(sh.meas))}</p>` : '')
       + before + (own ? `<h3 class="char-h">The hookup to confirm</h3>` : '') + QA.hookupDraw(hk.drawing)
       + (own ? `<h3 class="char-h">For this reading</h3>${QA.hookupDraw(own)}` : '')

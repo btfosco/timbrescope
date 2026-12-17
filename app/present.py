@@ -674,12 +674,7 @@ def _figure(fid: str, name: str, per: Dict[str, Dict[str, Any]], card: bool, ord
         c.pop("shown", None)                         # (the figure as shown, for the pair rule alone: never given out)
     # the weaker channel; between equals, the one that carries the range its own lies in
     for c in cells:
-        # (A15, C6, 0.39.0: a figure the analyzer limits says which way the DAC's own lies, its margin beside: one
-        # thing, never a bound beside "clear of the analyzer's own" alone)
-        m = _ONLY_CLEAR.match(str(c.get("why") or "")) if c.get("standing") == "limited by the analyzer" else None
-        if m:
-            more = c.get("bound") in (">", "≥") or bool(MORE_IS_BETTER.search(str(name or "")))
-            c["why"] = f"DAC's own {'≥' if more else '≤'} this, only {m.group(1)} dB clear"
+        limited_why(c)
     weak = min(cells, key=lambda c: (_rank(c.get("standing")), not c.get("vectorRange"))) if cells else {}
     why = weak.get("why", "")
     tied = [(k, c) for k, c in per.items() if c and _rank(c.get("standing")) == _rank(weak.get("standing"))]
@@ -687,17 +682,41 @@ def _figure(fid: str, name: str, per: Dict[str, Dict[str, Any]], card: bool, ord
         # two channels of one standing with ranges of their own: each channel's, never one for both
         why = "; ".join(f"{k}: {c.get('why', '')}" for k, c in tied if c.get("why"))
     if weak.get("standing") == "limited by the analyzer" and not why:
-        # (C6, 0.39.0: which way the DAC's own lies, in a few words, where nothing else is said)
-        more = weak.get("bound") in (">", "≥") or bool(MORE_IS_BETTER.search(str(name or "")))
-        why = f"the DAC's own is at or {'above' if more else 'below'} this"
+        why = limited_why(dict(weak))["why"]
     return {"id": fid, "name": name, "card": card, "order": order, "stimulus": stimulus, "per": _merge(per),
             "standing": weak.get("standing"), "why": why, "graded": graded}
 
 
-# the results whose larger figure is the better (dynamic range, signal-to-noise, ENOB): the DAC's own lies above one the
-# analyzer limits (C6)
-MORE_IS_BETTER = re.compile(r"dynamic range|signal-to-noise|\bSNR\b|\bENOB\b", re.I)
-_ONLY_CLEAR = re.compile(r"^only ([\d.]+) dB clear of the analyzer's own\b", re.I)
+_ONLY_CLEAR = re.compile(r"^(?:only ([\d.]+) dB clear of the analyzer's own\b|DAC's own [≤≥] this, only ([\d.]+) dB clear$)", re.I)
+BOUNDS = ("<", "≤", ">", "≥")
+# a figure the analyzer limits with no bound: neither way can be said, and why (the reading's own words, in Detail)
+NO_BOUND_WHY = "no bound can be given either way"
+NO_BOUND_CANCEL = "no bound: analyzer harmonics may cancel the DAC's"
+
+
+def limited_why(c: Dict[str, Any]) -> Dict[str, Any]:
+    """A card's few words for a figure the analyzer limits (C6, A15, 0.39.0): which way the DAC's own lies only where the
+    reading itself carries a bound, and from that bound's sign alone ("DAC's own ≤ this, only 4.5 dB clear", or "the
+    DAC's own is at or below this"); where it carries none (an analyzer harmonic of unknown phase may cancel the DAC's,
+    a level read on ranges of different noise) that no bound can be given, its own long words kept for Detail
+    (whyWhole). Changes `c` in place and gives it back."""
+    if c.get("standing") != "limited by the analyzer":
+        return c
+    why = str(c.get("why") or "").strip()
+    b = c.get("bound") if c.get("bound") in BOUNDS else None
+    m = _ONLY_CLEAR.match(why)
+    if b:
+        below = b in ("<", "≤")
+        c["why"] = (f"DAC's own {'≤' if below else '≥'} this, only {m.group(1) or m.group(2)} dB clear" if m
+                    else why if why and len(why.split()) <= CARD_WORDS and "; " not in why and not why.lower().startswith("limited by")
+                    else f"the DAC's own is at or {'below' if below else 'above'} this")
+        return c
+    if why and not m and len(why.split()) <= CARD_WORDS and "; " not in why and not why.lower().startswith("limited by"):
+        return c                                     # (its own few words, which say no direction: kept)
+    if why and not why.lower().startswith("limited by the analyzer") and why not in (NO_BOUND_WHY, NO_BOUND_CANCEL):
+        c["whyWhole"] = c.get("whyWhole") or why
+    c["why"] = NO_BOUND_CANCEL if re.search(r"may cancel", str(c.get("whyWhole") or "")) else NO_BOUND_WHY
+    return c
 
 
 # -- the analogue source ------------------------------------------------------------------------------------------------
@@ -1626,8 +1645,15 @@ def _dac_cell(r: Dict[str, Any], levels: Any, unverified: bool) -> Dict[str, Any
     of = limit_of(r)
     if of:
         extra["limitOf"] = of
-    return cell(float(v), text, unit, "dac", bound=b, interval=[None if iv[0] is None else float(iv[0]), None if iv[1] is None else float(iv[1])] if iv else None,
-                standing=standing if standing in STANDINGS else (standing and "not judged"), why=why, alt=alt, span=span, **extra)
+    c = cell(float(v), text, unit, "dac", bound=b, interval=[None if iv[0] is None else float(iv[0]), None if iv[1] is None else float(iv[1])] if iv else None,
+             standing=standing if standing in STANDINGS else (standing and "not judged"), why=why, alt=alt, span=span, **extra)
+    if c.get("standing") == "limited by the analyzer":
+        # (C6, A15, 0.39.0: the reading's own words, whole for Detail, and the card's few from them: limited_why)
+        said = str((r.get("standing") or {}).get("text") or "").strip()
+        if said:
+            c["whyWhole"], c["why"] = said, said
+        limited_why(c)
+    return c
 
 
 REDUCED = "remainder floor and fitted lines"
@@ -2190,6 +2216,10 @@ def _family_said(fam: Optional[str], item: Dict[str, Any], f: Dict[str, Any]) ->
         elif item.get("reason") == "analyzer-limited":
             out["whyWords"] = ("A harmonic stands less than about 9.5 dB over the larger of the "
                                "difference between the ranges and the analyzer's loopback figure.")
+    elif fam == "level" and item.get("label") == "confirmed" and _ok(f.get("earlierV")) and not _ok(f.get("makerV")):
+        # (one check, said with what it was held against: here an earlier run of this DAC, no maker's figure entered;
+        # on the DAC check page with neither it is not checked: B, 0.39.0)
+        out["finding"] = f"held against an earlier run's {T.num(float(f['earlierV']), 'V')}"
     elif fam == "clock" and item.get("reason") == "under-noise":
         out["whyWords"] = (f"No harmonic stood {_db_plain(_T.METHODS_MIN_OVER_NOISE_DB)} or more above the noise, so "
                            "the check can neither confirm nor fail it.")
@@ -2410,6 +2440,8 @@ def check_rows(checks: List[Dict[str, Any]], stimuli: Sequence[Dict[str, Any]] =
             r["fault"] = w["fault"]
         if r["family"] in NM.FAULT_NAMED:           # (a check named for the fault: what it found, said with its verdict)
             r["finding"] = finding_of(r)
+        elif r["label"] == "confirmed" and any(m.get("finding") for m in ms):
+            r["finding"] = next(m["finding"] for m in ms if m.get("finding"))    # (what it was held against: 0.39.0)
         if any(m.get("compared") for m in ms):
             r["compared"] = next(m["compared"] for m in ms if m.get("compared"))
         r["symbol"] = VERDICTS[r["verdict"]]

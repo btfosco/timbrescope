@@ -28,9 +28,13 @@ first-time reader: 453 hashes moved; the strict proof against 0.38.0 finds every
 same and the strings changed only so: a field of the person's left empty "not entered" (it was "— (not given)", "—
 (not stated)", "not stated", "Not stated", "Not asked"), "5 min, as entered, not timed", the noted mark "•" (was "i"),
 the view "Clock timing" (was "Clock"), "not judged"'s one reason "the analyzer's characterisation has no figure for
-them" (or "for it" on a card), a card limited by the analyzer "DAC's own ≤ this, only 4.5 dB clear" (it said "only 4.5 dB
-clear of the analyzer's own"; where it said nothing, "the DAC's own is at or below this"), "the true value lies in this
-range", and repeated by-tone heads numbered ("pair 1", "pair 2"); no structure moved.)"""
+them" (or "for it" on a card), a card limited by the analyzer which way the DAC's own lies only where the reading
+carries a bound ("DAC's own ≤ this, only 4.5 dB clear", it said "only 4.5 dB clear of the analyzer's own"; with a bound
+and no margin "the DAC's own is at or below this"), and where it carries none "no bound can be given either way" or "no
+bound: analyzer harmonics may cancel the DAC's" with the reading's own words added as `whyWhole`; a level check held
+against an earlier run with no maker's figure gains `finding` "held against an earlier run's 2 V"; "the true value lies
+in this range", and repeated by-tone heads numbered ("pair 1", "pair 2"). No key, id, number, standing or order moved;
+the only keys added are `whyWhole` and `finding`.)"""
 from __future__ import annotations
 
 import json

@@ -65,7 +65,7 @@ def test_a_dac_view_s_caption_counts_every_trace_and_says_which_lie_under_anothe
                " var c0 = M.cursor(M.x.map(-40)).parts.map(function (p) { return p.t; });"
                " var dp0 = M.y.dp; M.y = Object.assign({}, M.y, { dp: M.y.dp + 2 });"
                " return { chip: M.chip, dp: dp0, xdp: M.x.dp, cur: c0, zoomed: M.cursor(M.x.map(-40)).parts.map(function (p) { return p.t; }) };", TVL)
-    assert got["chip"].startswith("4 traces (") and " under " in got["chip"].split(")")[0] and ", exactly)" in got["chip"], got
+    assert got["chip"].startswith("4 traces, 1 of them lying exactly under another (") and " under " in got["chip"].split("another (")[1], got
     vals = got["cur"][1:]
     assert len(vals) == 4 and all(v.endswith(" dB") for v in vals), got["cur"]
     places = {len(m.group(1)) for v in vals for m in [re.search(r"\.(\d+) dB$", v)] if m}

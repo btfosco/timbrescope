@@ -487,7 +487,7 @@ def test_the_input_word_length_is_0_or_8_to_32_whole_bits_and_changes_what_plays
     for v, want in ((16, 16), ("20", 20), (8, 8), (32, 32), (0, 0), (24.0, 24)):
         got = ST.validate_patch(s, {"dac": {"inputBits": v}})["dac"]["inputBits"]
         assert got == want and type(got) is int, v
-    for bad, words in ((1, "0 (not stated) or 8 to 32 bits"), (7, "0 (not stated) or 8 to 32 bits"), (33, "at most 32 (the maximum)"),
+    for bad, words in ((1, "0 (not entered) or 8 to 32 bits"), (7, "0 (not entered) or 8 to 32 bits"), (33, "at most 32 (the maximum)"),
                        (-1, "at least 0 bits"), (16.5, "expected a whole number"), ("many", "expected a number in bits"), (True, "not true")):
         with pytest.raises(ST.SettingsError) as e:
             ST.validate_patch(s, {"dac": {"inputBits": bad}})
