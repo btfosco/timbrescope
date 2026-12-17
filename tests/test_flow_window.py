@@ -99,15 +99,20 @@ def test_a_dac_project_whose_wiring_has_no_characterisation_says_so_and_links_to
     bench(c, ctl)
     c.set(dac={"source": "Test files"}, path={"mode": "Balanced"})
     st = ctl.state()
-    char = {"connected": True, "wirings": [{"wiring": "unbalanced", "state": "current", "words": "Unbalanced: ok"},
-                                           {"wiring": "balanced", "state": "notBuilt", "words": "Balanced: not supported in this version"}]}
+    # (since 0.37.0 the banner reads the one answer for the rate DAC measurements capture at and the wiring in use)
+    judged = ctl.characterisation()["dacJudged"]
+    assert judged["state"] == "notBuilt" and judged["wiring"] == "balanced", judged
+    js = __import__("json").dumps
+    char = {"connected": True, "dacJudged": judged}
+    ok = {"connected": True, "dacJudged": dict(judged, wiring="unbalanced", state="current")}
     ans = window_js(tmp, """
       QA.S.char = %s; QA.S.server.view.page = 'dac';
       var b = QA.pages.banners();
-      QA.S.server.settings.path.mode = 'Unbalanced';
+      QA.S.char = %s;
       var ok = QA.pages.banners();
-      return { says: /Balanced: not supported in this version/.test(b) && /data-act="nav" data-page="analyzer"/.test(b),
-               none: ok.indexOf('data-page="analyzer"') < 0 };""" % __import__("json").dumps(char), st, c.schema())
+      return { says: /DAC measurements with balanced inputs read .not judged.: this version cannot characterise the analyzer for them\\./.test(b)
+                     && /data-act="nav" data-page="analyzer"/.test(b),
+               none: ok.indexOf('data-page="analyzer"') < 0 };""" % (js(char), js(ok)), st, c.schema())
     assert ans == {"says": True, "none": True}, ans
 
 

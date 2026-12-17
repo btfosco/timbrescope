@@ -188,8 +188,9 @@ def test_at_the_default_ceiling_every_step_and_each_rate_change_stays_under_it(c
     """Not the loopback alone: the shorted inputs and the rate wait change the capture rate inside the job, which makes
     the driver again and arms it again (Controller._rate_in_job), and the swap and the rate wait play tones of their
     own. All of it is held to the 0 dBV ceiling, each arming and each sample the simulated analyzer was asked for. The
-    shorted inputs are read with the outputs disarmed, so their changes of rate arm nothing; a change made while the
-    outputs were armed (the rate wait's tones) arms the new driver again, once, under the ceiling."""
+    shorted inputs are read with the outputs disarmed, so their changes of rate arm nothing. Since 0.37.0 the outputs
+    are disarmed before every change of rate inside the job (the rate wait's own too) and armed again only to read a
+    part that plays, under the ceiling: no change of rate is made while armed, and none arms."""
     from app import characterise as CH
     monkeypatch.setattr(CH, "RATE_WAIT_S", 1.2)                    # 87 s on the bench; a second is enough here
     monkeypatch.setattr(CH, "CHAR_RATES", (48000, 96000))           # one change of rate each way is the point
@@ -210,8 +211,8 @@ def test_at_the_default_ceiling_every_step_and_each_rate_change_stays_under_it(c
     assert {r for r, _, _ in changes} >= {48000, 96000}             # the rate did change inside the job, both ways
     assert all(all(x <= 0.0 for x in a) for _, a, _ in changes), changes    # nothing armed above it, ever
     assert all(len(a) == (1 if on else 0) for _, a, on in changes), changes  # armed again once if it was armed, else not
-    assert {r for r, a, on in changes if on and len(a) == 1} >= {48000, 96000}, changes  # the tones' changes arm once
-    assert max(armed) <= 0.0, armed
+    assert all(not on and a == [] for _, a, on in changes), changes     # no change while armed, and none arms
+    assert armed and max(armed) <= 0.0, armed                           # the parts that play were armed for, under it
     assert peaks and max(peaks) <= SINE_PEAK_AT_0DBV * (1 + 1e-5), max(peaks)
     fig = ctl.characterisation()["figures"]
     assert {"shorted", "loopback", "rate-wait", "swap"} <= set(fig["stepsRun"])

@@ -2151,8 +2151,9 @@ def plan_changes(ticked: Sequence[str], start: int) -> List[Tuple[int, bool]]:
         if wait:
             back = cur
             for r in CHAR_RATES:
-                if cur == r:
-                    go(next(x for x in CHAR_RATES if x != r), False)
+                other = next((x for x in CHAR_RATES if x != r), None)
+                if cur == r and other is not None:     # (a change into r is what is timed: with one rate, none is made)
+                    go(other, False)
                 go(r, False)
             go(back)
     if swap:

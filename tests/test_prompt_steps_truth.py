@@ -119,7 +119,7 @@ def test_the_characterisation_says_before_what_the_hookup_check_left_and_what_th
     CH._ask(Ctx(), "loopback", CH.LOOPBACK_READS["swap"])
     assert asked[0]["reads"].startswith("The straight reading for the swap") and asked[0]["continueLabel"] == "Done: loopback connected"
     assert asked[0]["steps"][-1] == "Fit shorting caps on IN L− and IN R−."                     # nothing shorted them before
-    src = open(CH.__file__, encoding="utf-8").read()
+    src = " ".join(open(CH.__file__, encoding="utf-8").read().split())       # (the call may run over two lines)
     assert '_ask(ctx, "loopback", None if "loopback" in keys else LOOPBACK_READS["swap" if "swap" in keys else "rate-wait"])' in src
 
 
