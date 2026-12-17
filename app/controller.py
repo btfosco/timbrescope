@@ -10790,8 +10790,10 @@ class Controller:
             if not getattr(job, "char_lost", False):
                 job.char_lost = True
                 self._lost(qa)
-            said(f"The analyzer was lost: nothing more was read, and the settings are at {back / 1000:g} kHz, as before "
-                 "the run.")
+            said(f"The analyzer was lost: nothing more was read, and the settings are at {back / 1000:g} kHz, "
+                 + ("as before the run." if back == int(rate0) else
+                    f"not at {int(rate0) / 1000:g} kHz as before the run: this run's check withdrew the 384 kHz sample "
+                    "rate."))
             if res is not None:
                 res["backTo"] = {"rate": int(rate0), "at": None, "lost": True}
         else:

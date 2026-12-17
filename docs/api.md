@@ -1007,7 +1007,10 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   changed ("Characterisation finished, <when>. 48 kHz: saved the DAC characterisation (unbalanced) and the unbalanced
   baseline. …", "saved" where they said "kept"). In `kept`: `byRate` `{rate: {steps}}`, `baselines` (each rate's, as
   saved; `baseline` is the last of them), `check384` `{part, passed, error, rows}` or null, and `partRates` gives the
-  loopback, the swap and the polarity at every rate they were saved at. `GET /api/v1/analyzer/characterisation` adds
+  loopback, the swap and the polarity at every rate they were saved at; `anySaved` is true where the run saved
+  anything at all (the 384 kHz check's part included). Where the analyzer did not end at the rate the run started
+  at, the result carries `backTo` `{rate, at}` (the rate before the run, the rate it is at), or `{rate, at: null,
+  lost: true}` for an analyzer lost inside the job. `GET /api/v1/analyzer/characterisation` adds
   `charRates` (48000, 96000, 192000) and `chars` `{wiring: {analogue: [...], dac: [...]}}`, one entry per rate of
   `charRates`, each from that rate's own record and no other: `{kind, wiring, rate, state, made, why, ...}`, the DAC
   kind's `state` `current`, `skipped`, `outOfDate`, `partial` (only the shorted inputs' noise or the waits saved at

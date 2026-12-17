@@ -2541,7 +2541,7 @@
     const plan = ((C.sheet.plans || {})[ticked.join(',')]) || null;
     const mins = plan ? plan.minutes : 0, waits = plan ? plan.waitMinutes : 0;
     const nm = (x) => `${Math.max(1, Math.round(x))} minute${Math.max(1, Math.round(x)) === 1 ? '' : 's'}`;
-    const time = plan ? `<p class="char-time">${plan.everyRate ? `Every part is read at ${chRates(chRatesOf(C))}. ` : ''}The ticked parts take about <b>${nm(mins)}</b> in all, with the rewiring${plan.changes ? `, ${plan.changes} change${plan.changes === 1 ? '' : 's'} of rate and ${waits >= 0.5 ? nm(waits) : 'no time'} of waiting for the analyzer to settle after them` : ''}.</p><p class="muted">${plan.measured ? 'From this unit’s last run.' : 'An estimate: this unit’s own times are used once it has run each part.'}</p>` : '';
+    const time = plan ? `<p class="char-time">${plan.everyRate ? `Every part is read at ${chRates(chRatesOf(C))}. ` : ''}The ticked parts take about <b>${nm(mins)}</b> in all, with the rewiring${plan.changes ? (waits >= 0.5 ? `, ${plan.changes} change${plan.changes === 1 ? '' : 's'} of rate and ${nm(waits)} of waiting for the analyzer to settle after them` : ` and ${plan.changes} change${plan.changes === 1 ? '' : 's'} of rate (no settling wait after them)`) : ''}.</p><p class="muted">${plan.measured ? 'From this unit’s last run.' : 'An estimate: this unit’s own times are used once it has run each part.'}</p>` : '';
     const any = ticked.length > 0, all = sh.checks.every(Boolean);
     // the cabling the first of them asks for, drawn as its prompt will draw it (each step's own wiring, the app's)
     const firstDrawing = stages.length && stages[0].drawing ? `<h3 class="char-h">The first cabling</h3>${QA.hookupDraw(stages[0].drawing)}` : '';
