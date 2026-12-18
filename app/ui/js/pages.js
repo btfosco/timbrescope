@@ -1309,9 +1309,10 @@
     const dacAt = S0.dac && QA.isDigital(S0) && +S0.dac.capture && +S0.dac.capture !== +a.rate ? ' (DAC ' + (+S0.dac.capture / 1000) + ' kHz)' : '';
     // the two relay settings, named as what they are: the input range (the inputs' full scale) and, while the outputs play,
     // the output range (their full scale); silent, the bar says so where the output range stands, never a figure beside "Generator off"
-    const ranges = `<span title="The full scale the analyzer’s inputs are set to now">in range ${r(a.inputRange)} dBV</span> · `
-      + (a.outputOn ? `<span title="The full scale the analyzer’s outputs are set to while they play">out range ${r(a.outputRange)} dBV</span>` : '<span title="Nothing plays from the analyzer’s outputs">generator off</span>');
-    return `<span class="st"><span class="dot ${a.connected ? (a.demo ? 'warn' : 'ok') : 'bad'}"></span>${a.connected ? (a.demo ? 'Demo' : 'QA403') + ' · ' + a.rate / 1000 + ' kHz' + dacAt + ' · ' + ranges : 'Not connected'}</span>` + usb
+    // (one run of text, so that the separators keep their spacing; its hover says what the two ranges are)
+    const ranges = 'in range ' + r(a.inputRange) + ' dBV · ' + (a.outputOn ? 'out range ' + r(a.outputRange) + ' dBV' : 'generator off');
+    const rangesTip = 'Ranges: the full scale the inputs, and the playing outputs, are set to';
+    return `<span class="st"><span class="dot ${a.connected ? (a.demo ? 'warn' : 'ok') : 'bad'}"></span>${a.connected ? `<span title="${rangesTip}">` + (a.demo ? 'Demo' : 'QA403') + ' · ' + a.rate / 1000 + ' kHz' + dacAt + ' · ' + ranges + '</span>' : 'Not connected'}</span>` + usb
       + (st.project ? `<span>Project: ${esc(st.project.name)} · ${st.project.runs} run${st.project.runs === 1 ? '' : 's'}</span>` : '<span>No project open</span>') + `<span class="grow"></span><span class="muted">API ${esc(location.origin)} · ${QA.tname} ${esc(st.app.version)}${st.app.build ? ' · ' + esc(st.app.build) : ''}</span>`;
   }
 
