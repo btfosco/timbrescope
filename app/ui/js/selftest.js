@@ -1920,7 +1920,7 @@
       const shown = () => QA.selftestDrawn($('#sheet:not(.hidden)'));
       // on a window as wide as this one the sheet is 840 px and draws it across; held to 420 px, down the page
       if (window.innerWidth < 900) throw new Error('the self-test’s window is ' + window.innerWidth + ' px: too narrow to see the sheet across');
-      await until('the sheet with its drawing, across', () => shown() && shown().classList.contains('hk-across') && /At most/.test($('#sheet').textContent));
+      await until('the sheet with its drawing, across', () => shown() && shown().classList.contains('hk-across') && /never above/.test($('#sheet').textContent));
       const svgText = shown().textContent;
       const wires = shown().querySelectorAll('path').length;
       const sheetSaid = [];
