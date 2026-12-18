@@ -1243,6 +1243,7 @@
   QA.on('repeat', () => start('repeat'));
   QA.on('stop', async (t) => {
     const st = QA.S.server;
+    if (st && st.job) QA.S.ui.stopAt = { job: st.job.id, page: QA.page() };     // where the outcome is then said
     // a Cancel drawn for a job cancels that job only: one ended meanwhile, with another started, is left alone
     const jid = t && t.dataset && t.dataset.job;
     if (jid) { if (QA.jobActive(st.job) && st.job.id === jid) await call(() => QA.post('/api/v1/jobs/' + jid + '/cancel', {})); return; }

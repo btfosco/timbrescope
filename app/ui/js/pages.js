@@ -333,17 +333,22 @@
   // What Stop (the bar) and Cancel (the progress line, a waiting banner) say where they are offered: what they do and
   // where the outcome is told, never the outcome (which runs are saved depends on the kind of run and how far it got);
   // the page then says it from what the job returned (QA.pages.stopped). Since 0.40.0.
-  QA.stopSays = (job, cancel) => (cancel ? 'Cancels it; the page then says what was saved' : 'Stops the run; the page then says what was saved');
+  // (the analyzer's characterisation and the 384 kHz check say their own ending: only what the control does)
+  QA.stopSays = (job, cancel) => (job && (job.kind === 'characterise' || job.kind === 'check384') ? (cancel ? 'Cancels it' : 'Stops it')
+    : cancel ? 'Cancels it; the page then says what was saved' : 'Stops the run; the page then says what was saved');
   // After a job that was stopped (or a repeat, which only Stop ends): the runs it saved, by id, or that nothing was;
-  // on the page it measured, until closed or the next job.
+  // on the page where Stop was pressed (the page it measured when stopped from elsewhere: a script, a key), until closed,
+  // live mode starts or another job does.
   function stopped(page) {
     const j = (QA.S.server || {}).job;
-    if (!j || QA.jobActive(j) || j.kind === 'characterise' || j.kind === 'check384' || QA.S.ui.stoppedSeen === j.id) return '';
+    if (!j || QA.jobActive(j) || (QA.S.server || {}).live || j.kind === 'characterise' || j.kind === 'check384' || QA.S.ui.stoppedSeen === j.id) return '';
     if (!(j.state === 'cancelled' || (j.kind === 'repeat' && j.state === 'done'))) return '';
-    const mine = (j.measurements || []).indexOf(page) >= 0 || (j.progress || {}).measurement === page || j.kind === 'recipe';
+    const at = QA.S.ui.stopAt && QA.S.ui.stopAt.job === j.id ? QA.S.ui.stopAt.page : null;
+    const mine = at ? at === page : (j.measurements || []).indexOf(page) >= 0 || (j.progress || {}).measurement === page || (j.kind === 'recipe' && page === 'recipes');
     if (!mine) return '';
     const ids = j.runIds || [];
-    const said = ids.length ? 'Stopped. Saved: ' + (ids.length === 1 ? 'run ' + ids[0] : ids.length + ' runs, ' + ids.join(', ')) + '. A run cut short says so on its page, ungraded.' : 'Stopped. Nothing from it was saved.';
+    const said = (ids.length ? 'Stopped. Saved: ' + (ids.length === 1 ? 'run ' + ids[0] : ids.length + ' runs, ' + ids.join(', ')) + '. A run cut short says so on its page, ungraded.' : 'Stopped. No run was saved.')
+      + (j.kind === 'recipe' ? ' The sequence’s record is saved, with its answers.' : '');
     return `<div class="banner stopped"><span class="grow">${esc(said)}</span><button type="button" data-act="stopped-close" data-job="${esc(j.id)}" title="Close this message">Close</button></div>`;
   }
   // what a page's run needs first that the project does not give (GET /state's needs: a device for Output & input
@@ -788,7 +793,7 @@
     const times = (n) => (n === 1 ? 'once' : n === 2 ? 'twice' : n + ' times');
     const when = (x) => (x.last || '').slice(11, 16);
     if (al.clipped) out.push(`<div class="banner bad"><span class="grow"><b>The input clipped</b> ${times(al.clipped.count)}, last in ${esc(al.clipped.where)} at ${esc(when(al.clipped))}. Results from a clipped block are wrong: choose a higher input range (or Auto) and measure again.</span><button type="button" data-act="alert-clear" data-kind="clipped">Clear</button>${QA.infoBtn('alerts', 'About these warnings')}</div>`);
-    if (al.inputLimit) out.push(`<div class="banner bad"><span class="grow"><b>The analyzer’s inputs read more than they take</b> ${times(al.inputLimit.count)}, last in ${esc(al.inputLimit.where)} at ${esc(when(al.inputLimit))}. The outputs were silenced and the hookup withdrawn: lower the level, or put a divider before the inputs (Signal path), then confirm the hookup again.</span><button type="button" data-act="alert-clear" data-kind="inputLimit">Clear</button>${QA.infoBtn('alerts', 'About these warnings')}</div>`);
+    if (al.inputLimit) out.push(`<div class="banner bad"><span class="grow"><b>The analyzer’s inputs read more than they take</b> ${times(al.inputLimit.count)}, last in ${esc(al.inputLimit.where)} at ${esc(when(al.inputLimit))}. The outputs were silenced (a DAC’s files you play yourself: stop the player) and the hookup withdrawn: lower the level, or put a divider before the inputs (Signal path), then confirm the hookup again.</span><button type="button" data-act="alert-clear" data-kind="inputLimit">Clear</button>${QA.infoBtn('alerts', 'About these warnings')}</div>`);
     // (since 0.30.0) a playback device the program could not put back whole, and this computer's sound output moved
     // while it held one: said at once, with what to do by hand (the words are the program's own, from the log)
     if (al.dacNotPutBack) out.push(`<div class="banner bad"><span class="grow"><b>A playback device could not be put back whole</b>: ${esc(al.dacNotPutBack.where)}</span><button type="button" data-act="alert-clear" data-kind="dacNotPutBack">Clear</button>${QA.infoBtn('alerts', 'About these warnings')}</div>`);
@@ -1556,17 +1561,14 @@
     if (d && d.notDrawn) return `<div class="hk-fit hk-none"><p class="hint warn">${esc('Not drawn for this wiring: ' + d.notDrawn + '.')}</p></div>`;
     return d && Array.isArray(d.blocks) && d.blocks.length ? `<div class="hk-fit">${hkAcross(d)}${hkDown(d)}</div>` : '';
   };
-  // What the page will play, at its loudest, in words: the level at the device, in volts too, and against the ceiling.
-  function playLine(meas) {
+  // Under the gate's lead, which states the ceiling itself: only what the lead does not say, the attenuator after the
+  // outputs (with one entered, the device gets the ceiling and the outputs play that much more). No guess of a run's
+  // loudest level: a sweep, a custom or nested level, a level set at the output or inverse RIAA can go past any figure
+  // the window could work out from one setting.
+  function playLine() {
     const s = QA.settings(), top = QA.ceiling ? QA.ceiling() : 0;
     const padDb = s.session.dut === 'jig' ? 0 : Math.max(0, +s.path.pad || 0);
-    const g = s[meas] || {};
-    const by = g.drive && g.drive !== 'Generator' ? g.drive : null;
-    const lv = by ? null : (isFinite(+g.level) ? +g.level : isFinite(+g.to) ? +g.to : isFinite(+g.top) ? +g.top : null);
-    const what = by === 'Output watts' ? (g.outW || g.toW) + ' W at the device’s output' : by === 'Output volts' ? (g.outV || g.toV) + ' V at its output'
-      : lv !== null ? sg(lv, 1) + ' dBV (' + QA.vParts(Math.SQRT2 * Math.pow(10, lv / 20)).join(' ') + ' peak) ' + (padDb ? 'at the device' : 'from the generator') : '';
-    return (what ? 'At most ' + what + '. ' : '') + (padDb ? 'The device never gets more than ' + sg(top, 1) + ' dBV in this project: the outputs play ' + sg(padDb, padDb % 1 ? 1 : 0).replace(/^\+/, '') + ' dB more than that into the attenuator, which has to be in the lead.'
-      : 'The analyzer’s outputs play no signal past ' + QA.vParts(Math.SQRT2 * Math.pow(10, top / 20)).join(' ') + ' peak at the device (the peak of a ' + sg(top, 1) + ' dBV sine).');
+    return padDb ? 'The device never gets more than ' + sg(top, 1) + ' dBV in this project: the outputs play ' + sg(padDb, padDb % 1 ? 1 : 0).replace(/^\+/, '') + ' dB more than that into the attenuator, which has to be in the lead.' : '';
   }
 
   // What a recipe will play, in words, for the hookup sheet before it runs: how its steps set their level (a probe of the
@@ -1724,7 +1726,7 @@
       : ' plays nothing: it listens. The hookup still has to be as drawn for what it reads to mean anything.') : what;
     // (a DAC's sheet: the part under the ticks is said at its head, so that it is not missed below the fold)
     return `<div class="dialog hookup-dialog" role="dialog" aria-modal="true" aria-label="Check the hookup"><h2>Check the hookup${QA.infoBtn('check', 'About Check')}</h2><p>${esc(said)} ${esc(hk.lead)}${dacHk ? ' Under the checks: Test conditions, optional.' : ''}</p>`
-      + (tone && !dacHk && sh.action !== 'recipe' ? `<p class="muted" style="margin-top: -4px">${esc(playLine(sh.meas))}</p>` : '')
+      + (tone && !dacHk && sh.action !== 'recipe' && playLine() ? `<p class="muted" style="margin-top: -4px">${esc(playLine())}</p>` : '')
       + before + (own ? `<h3 class="char-h">The hookup to confirm</h3>` : '') + QA.hookupDraw(hk.drawing)
       + (own ? `<h3 class="char-h">For this reading</h3>${QA.hookupDraw(own)}` : '')
       + `<p class="muted hookup-change">Wired differently? <button type="button" class="linkish" data-act="hookup-wiring" title="Close this and open Signal path, where the outputs and inputs are set balanced or unbalanced">Change the wiring…</button></p>`
@@ -1779,9 +1781,9 @@
       + `<div class="wfield"><span class="wlabel">Test sequence${QA.infoBtn('session_kind', 'About what you are testing')}</span>${kinds}</div>`
       + about
       + `<div class="wbuttons"><button type="button" class="linkish" data-act="creator-open" title="Every setting a sequence’s steps can hold, starting at the app’s defaults or from a copy of any sequence">Create a sequence…</button></div>`
-      + ((st.templates || []).length ? `<label class="wfield" style="margin-top: 10px"><span>Start from</span><select data-ui-select="wTemplate" aria-label="Start from"><option value="">The settings in use now</option>${st.templates.map((x) => `<option value="${esc(x.name)}"${ui.wTemplate === x.name ? ' selected' : ''}>The template ${esc(x.name)}</option>`).join('')}</select></label>` : '')
+      + ((st.templates || []).length ? `<label class="wfield" style="margin-top: 10px"><span>Start from</span><select data-ui-select="wTemplate" aria-label="Start from"><option value="">The last project’s settings</option>${st.templates.map((x) => `<option value="${esc(x.name)}"${ui.wTemplate === x.name ? ' selected' : ''}>The template ${esc(x.name)}</option>`).join('')}</select></label>` : '')
       + `<div class="wbuttons"><button type="button" class="tool" data-act="project-browse" data-key="wFolder" title="Choose another folder for it">Another folder…</button><button type="button" class="run" data-act="project-new">Make the project</button></div>`
-      + `<p class="muted wnote">${kind ? 'Its sequence opens when the project is made' + (kindOf ? ': a set of measurements for that kind of device, with limits that fit. ' : '. ') : ''}The device’s details go on its Project page afterwards; its settings start as the last project’s (the defaults the first time).</p></div>`
+      + `<p class="muted wnote">${kind ? 'Its sequence opens when the project is made' + (kindOf ? ': a set of measurements for that kind of device, with limits that fit. ' : '. ') : ''}The device’s details go on its Project page afterwards; its settings start as the last project’s (the defaults the first time)${(st.templates || []).length ? ', or as the template chosen under Start from' : ''}.</p></div>`
       + `<div class="wcol"><h3>${list.length ? 'Open a recent project' : 'Open a project'}</h3>${recentSel}`
       + `<div class="wbuttons">${list.length ? `<button type="button" class="run" data-act="recent-open" ${pick ? '' : 'disabled'} title="${esc(pick ? 'Open ' + pick.path : 'Choose a project first')}">Open</button>` : ''}`
       + (pick && pick.recent ? `<button type="button" class="tool" data-act="recent-forget" title="Take it off the recent list (nothing on disk is touched)" aria-label="Take ${esc(pick.name)} off the recent list">Remove from recent</button>` : '')

@@ -169,15 +169,24 @@ def test_a_refusal_message_goes_when_put_right_or_on_another_project(app):
 
 def test_stop_and_cancel_say_where_the_outcome_is_told_and_the_page_tells_it(app):
     c, ctl, tmp = app
-    assert js(app, "return [QA.stopSays({kind: 'measure'}), QA.stopSays({kind: 'characterise'}, true)];") == [
-        "Stops the run; the page then says what was saved", "Cancels it; the page then says what was saved"]
+    assert js(app, "return [QA.stopSays({kind: 'measure'}), QA.stopSays({kind: 'measure'}, true), QA.stopSays({kind: 'check384'}, true)];") == [
+        "Stops the run; the page then says what was saved", "Cancels it; the page then says what was saved", "Cancels it"]
     st = ctl.state()
     for ids, words in ((["r0003"], "Stopped. Saved: run r0003. A run cut short says so on its page, ungraded."),
-                       ([], "Stopped. Nothing from it was saved.")):
+                       ([], "Stopped. No run was saved.")):
         st["job"] = {"id": "j0009", "kind": "measure", "measurements": ["tvf"], "state": "cancelled", "runIds": ids,
                      "progress": {"measurement": "tvf"}}
         said = text(js(app, "return [QA.pages.stopped('tvf'), QA.pages.stopped('thd')];", state=st)[0])
         other = js(app, "return QA.pages.stopped('thd');", state=st)
         assert said.startswith(words) and other == "", (said, other)
-    st["job"]["state"] = "done"                       # a run that ended by itself: nothing to say
+    # where Stop was pressed, and only there
+    assert text(js(app, "return QA.pages.stopped('thd');", ui={"stopAt": {"job": "j0009", "page": "thd"}}, state=st)).startswith("Stopped.")
+    assert js(app, "return QA.pages.stopped('tvf');", ui={"stopAt": {"job": "j0009", "page": "thd"}}, state=st) == ""
+    # a sequence cancelled before its first run: its record is saved
+    st["job"].update(kind="recipe", runIds=[])
+    assert text(js(app, "return QA.pages.stopped('recipes');", state=st)).startswith("Stopped. No run was saved. The sequence’s record is saved, with its answers.")
+    st["job"]["kind"] = "measure"
+    st["live"] = {"measurement": "thd"}               # live mode started: the line goes
+    assert js(app, "return QA.pages.stopped('tvf');", state=st) == ""
+    st["live"], st["job"]["state"] = None, "done"     # a run that ended by itself: nothing to say
     assert js(app, "return QA.pages.stopped('tvf');", state=st) == ""
