@@ -64,19 +64,18 @@ def text(h):
 
 # ---- 1. the status bar ----------------------------------------------------------------------------------------------------
 
-def test_the_status_bar_names_the_input_range_and_the_output_range_or_says_the_generator_is_off(app):
+def test_the_status_bar_names_the_input_range_and_the_output_range_always(app):
     c, ctl, tmp = app
     st = ctl.state()
     a = st["analyzer"]
-    assert a["connected"] and a["outputOn"] is None
-    foot = text(js(app, "return QA.pages.foot();", state=st))
-    rng = ("+" if a["inputRange"] > 0 else "") + str(a["inputRange"]).replace("-", "−")
-    assert f"in range {rng} dBV · generator off" in foot, foot
-    assert "out range" not in foot and " in +" not in foot and "armed" not in foot, foot
-    # playing: the output range in that place, and "generator off" gone
-    st["analyzer"].update(outputOn="1 kHz sine", outputRange=-12, armed=True)
-    foot = text(js(app, "return QA.pages.foot();", state=st))
-    assert "in range" in foot and "· out range −12 dBV" in foot and "generator off" not in foot and "armed" not in foot, foot
+    sg = lambda v: ("+" if v > 0 else "") + str(v).replace("-", "−")
+    for out_on in (None, "1 kHz sine"):                 # silent or playing: the same two settings, never a generator state
+        st["analyzer"]["outputOn"] = out_on
+        foot = js(app, "return QA.pages.foot();", state=st)
+        words = text(foot)
+        assert f"input range {sg(a['inputRange'])} dBV · output range {sg(a['outputRange'])} dBV" in words, words
+        assert "generator off" not in words and "armed" not in words and " in +" not in words, words
+        assert 'title="The ranges set now; a run sets those its page states"' in html.unescape(foot)
 
 
 # ---- 2. the hookup's one name ---------------------------------------------------------------------------------------------

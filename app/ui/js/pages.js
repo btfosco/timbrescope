@@ -1306,14 +1306,15 @@
     const usb = tm ? `<span class="num" id="footUsb" style="${low ? 'color: var(--warn)' : ''}" title="The analyzer’s USB supply, current and temperature, as it reports them${a.demo ? ' (simulated)' : ''}${low ? '. The supply is low: try another port or a powered hub' : ''}">USB ${tm.usbVolts.toFixed(2)} V · ${Math.round(tm.usbMilliamps)} mA · ${tm.temperatureC.toFixed(1)} °C</span>` : '';
     // (a DAC source: the rate its runs capture at said beside the analyzer's own, A4)
     const S0 = QA.settings() || {};
-    const dacAt = S0.dac && QA.isDigital(S0) && +S0.dac.capture && +S0.dac.capture !== +a.rate ? ' (DAC ' + (+S0.dac.capture / 1000) + ' kHz)' : '';
+    const dacAt = S0.dac && QA.isDigital(S0) && +S0.dac.capture && +S0.dac.capture !== +a.rate ? ' (' + (+S0.dac.capture / 1000) + ' kHz for DAC runs)' : '';
     // the two relay settings, named as what they are: the input range (the inputs' full scale) and, while the outputs play,
     // the output range (their full scale); silent, the bar says so where the output range stands, never a figure beside "Generator off"
-    // (one run of text, so that the separators keep their spacing; its hover says what the two ranges are)
-    const ranges = 'in range ' + r(a.inputRange) + ' dBV · ' + (a.outputOn ? 'out range ' + r(a.outputRange) + ' dBV' : 'generator off');
-    const rangesTip = 'Ranges: the full scale the inputs, and the playing outputs, are set to';
+    // the two range settings, always, named as what they are (relay settings, not levels; whether the generator plays is
+    // the top bar's pill alone); one run of text, so that the separators keep their spacing
+    const ranges = 'input range ' + r(a.inputRange) + ' dBV · output range ' + r(a.outputRange) + ' dBV';
+    const rangesTip = 'The ranges set now; a run sets those its page states';
     return `<span class="st"><span class="dot ${a.connected ? (a.demo ? 'warn' : 'ok') : 'bad'}"></span>${a.connected ? `<span title="${rangesTip}">` + (a.demo ? 'Demo' : 'QA403') + ' · ' + a.rate / 1000 + ' kHz' + dacAt + ' · ' + ranges + '</span>' : 'Not connected'}</span>` + usb
-      + (st.project ? `<span>Project: ${esc(st.project.name)} · ${st.project.runs} run${st.project.runs === 1 ? '' : 's'}</span>` : '<span>No project open</span>') + `<span class="grow"></span><span class="muted">API ${esc(location.origin)} · ${QA.tname} ${esc(st.app.version)}${st.app.build ? ' · ' + esc(st.app.build) : ''}</span>`;
+      + (st.project ? `<span>Project: ${esc(st.project.name)} · ${st.project.runs} run${st.project.runs === 1 ? '' : 's'}</span>` : '<span>No project open</span>') + `<span class="grow"></span><span class="muted" title="${esc(location.origin + ' · ' + QA.tname + ' ' + st.app.version)}">API ${esc(location.host)} · ${esc(st.app.version)}${st.app.build ? ' · ' + esc(st.app.build) : ''}</span>`;
   }
 
   // -- the hookup sheet -------------------------------------------------------------------------------------------------------------
@@ -1548,9 +1549,9 @@
     const by = g.drive && g.drive !== 'Generator' ? g.drive : null;
     const lv = by ? null : (isFinite(+g.level) ? +g.level : isFinite(+g.to) ? +g.to : isFinite(+g.top) ? +g.top : null);
     const what = by === 'Output watts' ? (g.outW || g.toW) + ' W at the device’s output' : by === 'Output volts' ? (g.outV || g.toV) + ' V at its output'
-      : lv !== null ? sg(lv, 1) + ' dBV (' + QA.vParts(Math.pow(10, lv / 20)).join(' ') + ' RMS) ' + (padDb ? 'at the device' : 'from the generator') : '';
+      : lv !== null ? sg(lv, 1) + ' dBV (' + QA.vParts(Math.SQRT2 * Math.pow(10, lv / 20)).join(' ') + ' peak) ' + (padDb ? 'at the device' : 'from the generator') : '';
     return (what ? 'At most ' + what + '. ' : '') + (padDb ? 'The device never gets more than ' + sg(top, 1) + ' dBV in this project: the outputs play ' + sg(padDb, padDb % 1 ? 1 : 0).replace(/^\+/, '') + ' dB more than that into the attenuator, which has to be in the lead.'
-      : 'The outputs never play above ' + sg(top, 1) + ' dBV in this project.');
+      : 'The analyzer’s outputs play no signal past ' + QA.vParts(Math.SQRT2 * Math.pow(10, top / 20)).join(' ') + ' peak at the device (the peak of a ' + sg(top, 1) + ' dBV sine).');
   }
 
   // What a recipe will play, in words, for the hookup sheet before it runs: how its steps set their level (a probe of the

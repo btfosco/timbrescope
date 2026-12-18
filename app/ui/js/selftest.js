@@ -1581,7 +1581,7 @@
       const was = { ceiling: QA.settings().session.ceiling, top: QA.settings().maxout.top, start: QA.settings().maxout.startLevel };
       await nav('session');
       await type('input[data-set="session.ceiling"]', '6');
-      await until('the ceiling raised, and said so', () => QA.settings().session.ceiling === 6 && /a 1\.995 V RMS sine/.test($('#panels').textContent));
+      await until('the ceiling raised, and said so', () => QA.settings().session.ceiling === 6 && /2\.822 V peak at the device \(the peak of a \+6(\.0)? dBV sine\)/.test($('#panels').textContent));
       await nav('maxout');
       await type('input[data-set="maxout.startLevel"]', '-6');
       await type('input[data-set="maxout.top"]', '12');

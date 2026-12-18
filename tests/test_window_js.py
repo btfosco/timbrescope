@@ -2236,13 +2236,13 @@ def test_the_ceiling_is_shown_as_a_peak_and_the_load_rating_hint_says_what_is_ke
     rating hint says what the app does with it."""
     c, ctl, tmp = app
     ctl.new_project("Ceiling words")
-    for top, peak, rms in ((0, "1.414 V peak", "1.000 V RMS"), (6, "2.822 V peak", "1.995 V RMS")):
+    for top, peak, dbv in ((0, "1.414 V peak", "0.0"), (6, "2.822 V peak", "+6.0")):
         c.set(session={"ceiling": top})
         ans = run(tmp, c, ctl, "return { an: QA.panels('analyzer'), pa: QA.panels('path'), se: QA.panels('session') };")
         for k, v in ans.items():
             assert "V RMS at the device" not in v and "dBV at the device (" not in v, (top, k)
-        assert f"dBV at the device: no signal past {peak} (a {rms} sine)" in ans["an"], top
-    assert "No signal goes past 2.822 V peak at the device (a 1.995 V RMS sine)" in ans["se"]
+        assert f"The analyzer’s outputs play no signal past {peak} at the device (the peak of a {dbv} dBV sine)" in ans["an"], top
+    assert "The analyzer’s outputs play no signal past 2.822 V peak at the device (the peak of a +6 dBV sine)" in ans["se"]
     c.set(session={"ceiling": 0, "dut": "device", "device": "Amp", "load": 8, "loadWatts": 1})
     se = run(tmp, c, ctl, "return QA.panels('session');")
     assert ("A level set at the output beyond 2.83 V RMS is refused; a sweep stops before a step that would pass it or once "
