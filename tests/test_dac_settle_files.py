@@ -198,7 +198,10 @@ XT = ("xt:20:L", "xt:20:R", "xt:39.91:L", "xt:39.91:R", "xt:1000:L", "xt:1000:R"
 
 @pytest.fixture(scope="module")
 def crosstalk(tmp_path_factory):
-    return {w: _Run(tmp_path_factory.mktemp(f"xt{w}"), "xtalk", w, _xt(XT)) for w in (0.0, WAIT)}
+    # The DAC's warm-up entered as 5 minutes, as the settings' default had it when MAIN_XT was taken: its default is 0
+    # ("not entered") since 0.39.0, which adds AES17's warm-up departure to every result and so moves the results'
+    # digest by that note alone. MAIN_XT is compared under the condition it was taken under, never regenerated.
+    return {w: _Run(tmp_path_factory.mktemp(f"xt{w}"), "xtalk", w, _xt(XT), warmupMin=5.0) for w in (0.0, WAIT)}
 
 
 def test_with_the_wait_off_a_crosstalk_run_through_test_files_fails_as_the_bench_did(crosstalk):
