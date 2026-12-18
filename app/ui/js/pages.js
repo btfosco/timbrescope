@@ -163,7 +163,7 @@
     const live = st.live;
     // live's view held after a stop, on its own page: Keep saves it; nothing of it plays, so Run, not Stop, and no pill
     const frozen = !live && st.liveFrozen && st.liveFrozen.measurement === page && st.liveFrozen.canKeep ? st.liveFrozen : null;
-    const conn = a.connected ? (a.demo ? ['warn', 'Demo', 'simulated QA403 · ' + (a.rate / 1000) + ' kHz'] : ['ok', 'QA403', (a.serial ? 'serial ' + a.serial + ' · ' : '') + (a.rate / 1000) + ' kHz']) : ['bad', 'Not connected', a.error ? 'see the Analyzer page' : 'click to connect'];
+    const conn = a.connected ? (a.demo ? ['warn', 'Demo', 'simulated QA403 · ' + (a.rate / 1000) + ' kHz'] : ['ok', 'QA403', (a.serial ? 'serial ' + a.serial + ' · ' : '') + (a.rate / 1000) + ' kHz']) : ['bad', 'Not connected', a.error ? 'see the Analyzer page' : 'open the Analyzer page'];
     const proj = st.project;
     const out = a.outputOn;
     const isMeas = QA.isMeas(page);
@@ -173,7 +173,7 @@
     else if (live) runBtn = `<button type="button" class="run stop" data-act="stop" title="Stop live: the outputs go silent">${svg(ICON.stop, 14, true)}Stop</button>`;
     else {
       const away = QA.present && QA.present.elsewhere ? QA.present.elsewhere(page) : '';
-      runBtn = `<button type="button" class="run" data-act="run" ${!a.connected || !isMeas || !proj || away ? 'disabled' : ''} title="${away ? esc(away) : !proj ? 'Open or make a project first' : !a.connected ? 'Connect the analyzer first' : !isMeas ? 'Open a measurement to run it; a sequence runs from the Test sequences page' : !QA.runsUntilStopped(page) ? 'Runs once; the run is saved' : QA.runWays(page) === 'live' ? 'Runs until stopped: live readings, saved with Save' : 'Runs again and again until stopped; the last pass is saved'}">${svg(ICON.play, 14, true)}Run</button>`;
+      runBtn = `<button type="button" class="run" data-act="run" ${!a.connected || !isMeas || !proj || away ? 'disabled' : ''} title="${away ? esc(away) : !proj ? 'Open or make a project first' : !a.connected ? 'Connect the analyzer first' : !isMeas ? 'Open a measurement to run it; a sequence runs from the Test sequences page' : !QA.runsUntilStopped(page) ? 'Runs once; the run is saved' : QA.runWays(page) === 'live' ? 'Runs until stopped, live; Save appears beside it to save the readings' : 'Runs again and again until stopped; the last pass is saved'}">${svg(ICON.play, 14, true)}Run</button>`;
     }
     const extra = [];
     if (live) extra.push(`<button type="button" class="tool" data-act="keep" title="Save what’s shown (its average) to the run history">Save</button>`);
@@ -351,7 +351,7 @@
   QA.dacRouteWords = (S) => { const d = (S || QA.settings()).dac || {}; return d.source === 'Test files' ? (d.player === 'I play them' ? 'File playback, manual' : 'File playback, automatic') : 'Audio device'; };
   function dacNavLine(S) {
     const d = S.dac, dev = QA.dacDevice(S);
-    if (!QA.isDigital(S)) return 'Not in use · Generator: the analyzer plays';
+    if (!QA.isDigital(S)) return 'Not in use · Generator chosen';
     // (the route by the setting's own words; the format kept whole on its line)
     return (d.source === 'Test files' ? (d.player === 'I play them' ? 'File playback, manual' : 'File playback, automatic') : 'Audio device' + (dev ? ', ' + dev.name : ', none chosen')) + ' · ' + QA.dacFormat(d);
   }
@@ -1763,10 +1763,10 @@
       + `<div class="wbuttons"><button type="button" class="linkish" data-act="creator-open" title="Every setting a sequence’s steps can hold, starting at the app’s defaults or from a copy of any sequence">Create a sequence…</button></div>`
       + ((st.templates || []).length ? `<label class="wfield" style="margin-top: 10px"><span>Start from</span><select data-ui-select="wTemplate" aria-label="Start from"><option value="">The settings in use now</option>${st.templates.map((x) => `<option value="${esc(x.name)}"${ui.wTemplate === x.name ? ' selected' : ''}>The template ${esc(x.name)}</option>`).join('')}</select></label>` : '')
       + `<div class="wbuttons"><button type="button" class="tool" data-act="project-browse" data-key="wFolder" title="Choose another folder for it">Another folder…</button><button type="button" class="run" data-act="project-new">Make the project</button></div>`
-      + `<p class="muted wnote">${kind ? 'Its sequence opens when the project is made' + (kindOf ? ': a set of measurements for that kind of device, with limits that fit. ' : '. ') : ''}The device’s details go on its Project page afterwards; the settings in use now carry over.</p></div>`
+      + `<p class="muted wnote">${kind ? 'Its sequence opens when the project is made' + (kindOf ? ': a set of measurements for that kind of device, with limits that fit. ' : '. ') : ''}The device’s details go on its Project page afterwards; its settings start as the last project’s (the defaults the first time).</p></div>`
       + `<div class="wcol"><h3>${list.length ? 'Open a recent project' : 'Open a project'}</h3>${recentSel}`
       + `<div class="wbuttons">${list.length ? `<button type="button" class="run" data-act="recent-open" ${pick ? '' : 'disabled'} title="${esc(pick ? 'Open ' + pick.path : 'Choose a project first')}">Open</button>` : ''}`
-      + (pick && pick.recent ? `<button type="button" class="tool" data-act="recent-forget" title="Take it off the recent list (nothing on disk is touched)" aria-label="Take ${esc(pick.name)} off the recent list">Take it off the list</button>` : '')
+      + (pick && pick.recent ? `<button type="button" class="tool" data-act="recent-forget" title="Take it off the recent list (nothing on disk is touched)" aria-label="Take ${esc(pick.name)} off the recent list">Remove from recent</button>` : '')
       + `<button type="button" class="tool" data-act="project-open-other" title="Choose a project folder (Name.qa403) anywhere">Open another…</button><button type="button" class="tool" data-act="project-import" title="A project exported as a .zip: it is unpacked into the projects folder and opened">Import a project (.zip)…</button></div></div></div>`
       + `<div class="wfoot"><span class="muted">On startup</span><div class="seg" role="radiogroup" aria-label="On startup">${[[false, 'This screen'], [true, 'The last project']].map(([v, l]) => `<button type="button" data-act="pref-open-last" data-v="${v}" class="${!!((QA.S.server.prefs || P.prefs || {}).openLastAtStart) === v ? 'on' : ''}" role="radio" aria-checked="${!!((QA.S.server.prefs || P.prefs || {}).openLastAtStart) === v}">${l}</button>`).join('')}</div></div>`
       + `</section>` + QA.charCard('welcome');

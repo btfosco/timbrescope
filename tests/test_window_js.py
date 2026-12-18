@@ -2241,8 +2241,8 @@ def test_the_ceiling_is_shown_as_a_peak_and_the_load_rating_hint_says_what_is_ke
         ans = run(tmp, c, ctl, "return { an: QA.panels('analyzer'), pa: QA.panels('path'), se: QA.panels('session') };")
         for k, v in ans.items():
             assert "V RMS at the device" not in v and "dBV at the device (" not in v, (top, k)
-        assert f"dBV at the device, counted at the peak ({peak}, a sine’s at {rms})" in ans["an"], top
-    assert "+6 dBV is 2.822 V peak at the device, a sine’s at 1.995 V RMS" in ans["se"]
+        assert f"dBV at the device: no signal past {peak} (a {rms} sine)" in ans["an"], top
+    assert "No signal goes past 2.822 V peak at the device (a 1.995 V RMS sine)" in ans["se"]
     c.set(session={"ceiling": 0, "dut": "device", "device": "Amp", "load": 8, "loadWatts": 1})
     se = run(tmp, c, ctl, "return QA.panels('session');")
     assert ("A level set at the output beyond 2.83 V RMS is refused; a sweep stops before a step that would pass it or once "
@@ -4905,7 +4905,7 @@ def test_a_dac_page_with_generator_chosen_says_one_thing_everywhere(app):
     ans = window_js(tmp, "return [QA.pages.runLine('dac'), QA.pages.nav(), QA.panels('dac'), QA.pages.nextRun ? QA.pages.nextRun('dac') : ''];", st, c.schema(), {})
     line, nav, panels, nxt = (html.unescape(x or "") for x in ans)
     assert line == "Not run yet · generator chosen under Signal source: the measurements play from the analyzer and this page is not in use; to measure a DAC, choose Audio device or File playback there", line
-    assert "Not in use · Generator: the analyzer plays" in nav
+    assert "Not in use · Generator chosen" in nav
     assert "The analyzer’s outputs play the signal; a DAC is not measured" in panels
     assert "stay silent" not in line and "stay silent" not in nxt and "No digital source chosen" not in nxt
 

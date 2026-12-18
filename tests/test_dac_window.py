@@ -288,7 +288,7 @@ def test_the_navigator_lists_the_dac_page_under_hardware_and_the_four_others_und
     # with the analyzer's outputs, the DAC is not in use and says so
     c.set(dac={"source": "Analyzer outputs"})
     nav = window_js(tmp, BODY_DAC, ctl.state(), c.schema())["nav"]
-    assert "Not in use · Generator: the analyzer plays" in nav[nav.index(">Hardware<"):nav.index(">Measurements<")]
+    assert "Not in use · Generator chosen" in nav[nav.index(">Hardware<"):nav.index(">Measurements<")]
 
 
 def _row_labels(h, name):

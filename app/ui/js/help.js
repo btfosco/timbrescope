@@ -34,7 +34,7 @@
     // Noise & hum's own wiring where there is a device: the device's input as that reading has it (noise.input)
     const drawn = page === 'noise' && hk.drawings && hk.drawings.noise ? hk.drawings.noise : hk.drawing;
     const note = page === 'noise' && !none ? noiseNote(S) + ' Terminate any analyzer input pair with nothing on it.'
-      : none ? (w.bal ? 'OUT+ and OUT− carry the signal 180° apart. ' : '') + 'This session is a loopback, cables only: '
+      : none ? (w.bal ? 'OUT+ and OUT− carry the signal 180° apart. ' : '') + 'This project is a loopback, cables only: '
         + (drawn && drawn.notDrawn ? 'cabled as the words above say.' : (w.bal ? 'each output leg that plays to the input leg of the same name' : 'each output that plays, OUT+, to the IN+ of its own channel, the cable’s shell its return')
           + (w.balIn ? '' : ', a 50 Ω terminator on IN−') + '; terminate an input pair with nothing on it.')
       : (w.bal ? 'OUT+ and OUT− carry the signal 180° apart; XLR: + to pin 2, − to pin 3, shells to pin 1. ' : 'OUT− stays open. ')
@@ -86,7 +86,7 @@
       parts.push(`<div class="gsec"><div class="ghead">Reading it</div>${G.reading.map((s) => `<p>${esc(s)}</p>`).join('')}</div>`);
     }
     parts.push(`<div class="gsec"><div class="ghead">Handbook</div><div class="hb-links">${[['tutorial', 'A first measurement, step by step'], ['glossary', 'Words used here'], ['keys', 'Keys'], ['keyboard', 'Keyboard and screen readers'], ['typing', 'Typing values'], ['arrange', 'Arranging the window'], ['hb_safety', 'Safety at the bench'], ['hb_amp', 'Testing a power amplifier'], ['hb_line', 'Testing a line stage or preamplifier'], ['hb_phono', 'Testing a phono stage'], ['hb_tone', 'Tone controls and equalisers'], ['hb_classd', 'Testing a Class D amplifier'], ['hb_unknown', 'A device you don’t know, step by step'], ['hb_source', 'The outputs, and gain into a low impedance'], ['hb_ground', 'Cabling and grounding an unbalanced device'], ['hb_trouble', 'Troubleshooting from the readings'], ['hb_notes', 'Two notes: SMPTE readings, the analyzer’s clock'], ['standards', 'Standards this app names']].map((x) => `<button type="button" data-topic="${x[0]}">${esc(x[1])}</button>`).join('')}</div></div>`);
-    parts.push(`<div class="hv"><span>⚠</span><span>Nothing over ±40 V (peak, DC included) reaches the analyzer except through a divider rated for it. The outputs never play above ${esc(QA.sg(QA.ceiling(), 1))} dBV at the device in this project, and only after the hookup check.</span></div>`);
+    parts.push(`<div class="hv"><span>⚠</span><span>Nothing over ±40 V (peak, DC included) reaches the analyzer except through a divider rated for it. No signal goes past ${esc((Math.SQRT2 * Math.pow(10, QA.ceiling() / 20)).toFixed(3))} V peak at the device in this project (a ${esc(QA.sg(QA.ceiling(), 1))} dBV sine), and only after the hookup check.</span></div>`);
     return parts.join('');
   };
 })();

@@ -994,7 +994,7 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   Since 0.40.0, what a program meets (every change a program can observe, by route and member):
   - `GET /hookup` `checks`: the clause that states the analyzer's input limit says "Nothing over ±40 V (peak, DC
     included) reaches the analyzer except through a divider rated for it." (it said "Nothing connected to the analyzer
-    is above +/-50 V."); in the DAC's hookup, "…, and nothing over ±40 V (peak, DC included) reaches the analyzer
+    is above" a limit of 50 V); in the DAC's hookup, "…, and nothing over ±40 V (peak, DC included) reaches the analyzer
     except through a divider rated for it." Every other check, the `key` and what a run needs are unchanged.
   - `GET /state`: new `needs` `{zout, imp}`: what that page's run needs first that the project does not give, in the
     words its refusal (`400 zout_setup`, `400 imp_setup`) says, or null: Output & input impedance a device named (and,

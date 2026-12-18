@@ -859,7 +859,7 @@ window.QA = (() => {
   // A setting's value that stands for none: in the words its control or its page says it in ("0: not stated")
   // The fields of the person's that 0 stands empty for ("not entered"): their box is drawn empty with "not entered" in
   // it, and an empty box is sent as 0 (the stored value stays 0)
-  QA.ZERO_EMPTY = ['dac.warmupMin', 'dac.temperatureC', 'dac.mainsV', 'dac.fullScaleV', 'dac.inputBits'];
+  QA.ZERO_EMPTY = ['dac.warmupMin', 'dac.temperatureC', 'dac.mainsV', 'dac.fullScaleV', 'dac.inputBits', 'session.loadWatts', 'path.extMaxV'];
   QA.SENTINELS = { 'session.load': { 0: 'none named' }, 'dac.inputBits': { 0: 'not entered' }, 'zout.load2': { 0: 'no load' } };
   QA.sentinelWords = (g, k, v) => { const t = QA.SENTINELS[g + '.' + k]; return t && v !== null && v !== undefined && Object.prototype.hasOwnProperty.call(t, +v) && isFinite(+v) ? t[+v] : null; };
   // A choice's name as its control writes it: cut at its first ": ", " · " or " (" when long ("Auto: the smallest that

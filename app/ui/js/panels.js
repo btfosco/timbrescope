@@ -530,7 +530,7 @@
   const vt = (dbv) => QA.volts(dbv);
   // the ceiling is a peak: a sine's at that level (a square at the same peak carries up to 3 dB more RMS)
   const PEAK_DB = 20 * Math.log10(Math.SQRT2);
-  const ceilLine = () => (QA.ceiling() > 0 ? '+' : '') + QA.ceiling().toFixed(1) + ' dBV at the device, counted at the peak (' + vt(QA.ceiling() + PEAK_DB) + ' peak, a sine’s at ' + vt(QA.ceiling()) + ' RMS)' + (QA.ceiling() > 0 ? ', raised for this project on its Project page' : '');
+  const ceilLine = () => (QA.ceiling() > 0 ? '+' : '') + QA.ceiling().toFixed(1) + ' dBV at the device: no signal past ' + vt(QA.ceiling() + PEAK_DB) + ' peak (a ' + vt(QA.ceiling()) + ' RMS sine)' + (QA.ceiling() > 0 ? ', raised for this project on its Project page' : '');
   // The project's ceiling, on its Project page: 0 dBV unless raised for a device that needs more than 1 V in
   // The bench's own parts: choose one (its values go onto the page), keep the page's values as one, or remove one.
   const partsRow = (kind) => {
@@ -542,8 +542,8 @@
       + `<button type="button" class="tool" data-act="part-keep" data-kind="${kind}" ${can && now < 0 ? '' : 'disabled'} title="Save the values on this page to the list">Save</button><button type="button" class="tool" data-act="part-remove" data-kind="${kind}" data-i="${now}" ${now >= 0 ? '' : 'disabled'} title="Take the chosen one off the list">Remove</button></div></div>`;
   };
   const ceilRow = () => { const top = +QA.settings().session.ceiling || 0; return R.inp('session', 'ceiling', 'Generator level limit', 'dBV', 'ceiling',
-    top > 0 ? '+' + top + ' dBV is ' + vt(top + PEAK_DB) + ' peak at the device, a sine’s at ' + vt(top) + ' RMS (a square at that peak carries up to 3 dB more). Above 0 dBV the app goes only where it has measured the gain first: a level set at the device’s output, or the Maximum output search. The hookup check asks about it.'
-      : '1.414 V peak at the device, a sine’s at 1 V RMS (a square at that peak carries up to 3 dB more): the usual. Raise it (+17.5 dBV at most) only for a device that needs more than 1 V in to reach full output.', top > 0 ? 'warn' : '', false, (v) => (v > 0 ? '+' + v : '0')); };
+    top > 0 ? 'No signal goes past ' + vt(top + PEAK_DB) + ' peak at the device (a ' + vt(top) + ' RMS sine). Above 0 dBV the app goes only where it has measured the gain first: a level set at the device’s output, or the Maximum output search. The hookup check asks about it.'
+      : 'No signal goes past 1.414 V peak at the device (a 1 V RMS sine). Raise it (+17.5 dBV at most) only for a device that needs more than 1 V in to reach full output.', top > 0 ? 'warn' : '', false, (v) => (v > 0 ? '+' + v : '0')); };
   function common() {
     const w = QA.wiring(S.path);
     const rate = QA.rate();
@@ -597,7 +597,7 @@
     const rangeRow = (meas, sig) => { const h = rangeHint(meas, sig); return R.seg(meas, 'range', 'Analyzer input range (dBV)', rangeOpts(true), 'range', h[0], h[1], 'repeat(5, minmax(0, 1fr))'); };
     const inputPanel = (meas, sig, withWiring) => {
       const rv = S[meas].range, att = rv !== 'Auto' && rv >= 24;
-      return panel('Analyzer input', 'input', [rangeRow(meas, sig)].concat(withWiring ? wiringRows() : [R.txt('Signal path configuration', w.mixed ? 'mixed: outputs ' + w.out + ', inputs ' + w.in : w.out + ', both ends', 'var(--text-2)', 'wiring')], [R.txt('Analyzer input connections', inText, 'var(--text-2)', 'measures')]),
+      return panel('Analyzer input', 'input', [rangeRow(meas, sig)].concat(withWiring ? wiringRows(meas === 'noise' && !QA.isDigital(S)) : [R.txt('Signal path configuration', w.mixed ? 'mixed: outputs ' + w.out + ', inputs ' + w.in : w.out + ', both ends', 'var(--text-2)', 'wiring')], [R.txt('Analyzer input connections', inText, 'var(--text-2)', 'measures')]),
         [rv === 'Auto' ? 'Range automatic' : att ? 'Attenuator in' : 'Attenuator out', att ? 'var(--warn-weak)' : 'transparent', att ? 'var(--warn)' : 'var(--text-3)']);
     };
     // 30 and 80 kHz: the old THD+N bandwidths (specs quoted "80 kHz BW"), offered where the rate reaches them
@@ -640,8 +640,8 @@
     const liveRow = (meas) => {
       const g = S[meas], fft = g.fft, hop = Math.max(256, Math.min(fft, Math.max(Math.floor(fft / 8), Math.floor(rate / 4))));
       return R.seg(meas, 'liveHop', 'FFT overlap', ['Faster', 'Every block'], 'live_hop', g.liveHop === 'Faster' && hop < fft
-        ? 'A new result every ' + QA.secs(hop / rate) + ', each over the last ' + QA.secs(fft / rate) + ' (overlapping blocks).'
-        : 'A new result every ' + QA.secs(fft / rate) + ', when each block is full.');
+        ? 'Live mode: a new result every ' + QA.secs(hop / rate) + ', each over the last ' + QA.secs(fft / rate) + ' (overlapping blocks).'
+        : 'Live mode: a new result every ' + QA.secs(fft / rate) + ', when each block is full.');
     };
     // cross-correlation: the choice's hint (app.xcorr): what it needs, and that its figures are added
     const xcorrHint = () => 'One device output to both inputs by a splitter: shared figures added.';
@@ -655,7 +655,7 @@
         : n + ' readings averaged by power: the grass is about ' + Math.sqrt(n).toFixed(1) + '× steadier; the floor and THD+N stay where they are. ' + QA.secs(n * t) + ' per reading.';
     };
     const dwellOpts = [{ v: 0, label: 'None' }, { v: 0.1, label: '0.1 s' }, { v: 0.5, label: '0.5 s' }, { v: 1, label: '1 s' }, { v: 2, label: '2 s' }];
-    const dwellRow = (meas) => R.sel(meas, 'dwell', 'Dwell time', dwellOpts, 'dwell', S[meas].dwell ? 'Plays each tone ' + S[meas].dwell + ' s before measuring it.' : 'Measures as soon as the tone starts, 43 ms in.');
+    const dwellRow = (meas) => R.sel(meas, 'dwell', 'Dwell time', dwellOpts, 'dwell', S[meas].dwell ? 'Plays each tone ' + S[meas].dwell + ' s before measuring it.' : 'No extra wait: each tone is measured 43 ms after it starts.');
     const settleRow = (meas) => R.sel(meas, 'settle', 'Settling tolerance', [{ v: null, label: 'Off' }, { v: 0.1, label: 'Until two readings agree within 0.1 dB' }, { v: 0.05, label: 'Until two readings agree within 0.05 dB' }, { v: 0.01, label: 'Until two readings agree within 0.01 dB' }], 'settling',
       S[meas].settle ? 'Measures each step again until two acquisitions in a row agree within ' + S[meas].settle + ' dB, up to five tries: at least twice as long.' : 'One acquisition per step: the fastest.');
     // Level control the generator, or at the device's output in volts or watts (a probe measures the gain first).
@@ -1506,14 +1506,14 @@
         panel('Project', 'project', [R.inp('session', 'name', 'Project name', '', 'session_name'), R.inp('session', 'operator', 'Operator', '', 'session_operator'), R.area('session', 'notes', 'Notes', 'session_notes'),
           R.txt('Created', (info.created || '').replace('T', ' ') + ' · ' + info.runs + ' run' + (info.runs === 1 ? '' : 's'), 'var(--text-2)', 'project'),
           R.txt('Location', info.path, 'var(--text-3)', 'session_saved'),
-          `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Show in Finder', 'reveal', `data-path="${esc(info.path)}"`)}${R.button('Close', 'project-close', 'title="Back to the welcome screen"')}${armed ? R.button('Click again: delete it and its ' + info.runs + ' run' + (info.runs === 1 ? '' : 's'), 'project-delete', '', 'danger') : R.button('Delete…', 'project-delete', 'title="Delete the project folder, runs and all (asks again)"')}</div></div>`]),
+          `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Show in Finder', 'reveal', `data-path="${esc(info.path)}"`)}${R.button('Close project', 'project-close', 'title="Back to the welcome screen"')}${armed ? R.button('Click again: delete it and its ' + info.runs + ' run' + (info.runs === 1 ? '' : 's'), 'project-delete', '', 'danger') : R.button('Delete…', 'project-delete', 'title="Delete the project folder, runs and all (asks again)"')}</div></div>`]),
         panel('Device under test', 'session_dut', [R.sel('session', 'kind', 'Test sequence', kindOpts, 'session_kind', kindGone ? 'Its sequence isn’t in the sequence folder on this Mac: it comes back when the file does.' : s.kind ? 'Its sequence is put forward; each limit shows its default, none changed.' : 'No sequence is put forward; limits take the analyzer’s own class.', kindGone ? 'warn' : ''), ...(runJob ? [`<div class="row">${hint(heldWhy, 'warn')}</div>`] : []), held(R.seg('session', 'dut', 'Test configuration', [{ v: 'none', label: 'Loopback' }, { v: 'device', label: 'DUT' }, { v: 'jig', label: 'Impedance jig' }], 'session_dut',
           none ? 'Cables only: ' + cables + '. The results are the analyzer’s own.' : s.dut === 'jig' ? 'A series resistor and a part to measure: only Impedance plays into it. Wired unbalanced, OUT L only.' : 'Its details go on every run and into the report.'))]
           .concat(none ? [R.txt('Signal path configuration', (c.w.mixed ? 'mixed' : c.w.out) + ', ' + (c.w.outs.length === 2 ? 'both channels' : 'one channel') + ' (Signal path)', 'var(--text-2)', 'wiring'), ceilRow()]
             : s.dut === 'jig' ? [R.inp('session', 'device', 'DUT name', '', 'session_device'), R.inp('session', 'rs', 'Jig series resistance', 'Ω', 'imp_rs', 'OUT L+ through it to the part; IN L+ before it, IN R+ after it. Choose it near the impedances you want to read.')]
             : [R.inp('session', 'device', 'DUT name', '', 'session_device'), R.inp('session', 'model', 'Model or build', '', 'session_model'), R.inp('session', 'serial', 'Serial number', '', 'session_serial'), R.inp('session', 'tubes', 'Valve or op-amp types', '', 'session_tubes'),
               held(R.inp('session', 'load', 'Load impedance', 'Ω', 'load_ohms', s.load > 0 ? 'Output power is worked out across it (V² ÷ ' + s.load + ' Ω), and the hookup check asks for it.' : 'None named: the analyzer’s input is the only load. Output power, and setting the level in watts, need one.', '', false, (v) => (v > 0 ? String(v) : '0'))),
-              R.inp('session', 'loadWatts', 'Load power rating', 'W', 'load_rating', s.load > 0 && s.loadWatts > 0 ? 'A level set at the output beyond ' + m(Math.sqrt(s.loadWatts * s.load), 2) + ' V RMS is refused; a sweep stops before a step that would pass it or once one has; a level set at the generator that passes it shows in red after the run.' : s.load > 0 ? '0: not given. With a rating, the app checks the output against it and stops on an overload it finds; the load can still be overdriven.' : 'Name the load first.', '', false, (v) => (v > 0 ? String(v) : '0')),
+              R.inp('session', 'loadWatts', 'Load power rating', 'W', 'load_rating', s.load > 0 && s.loadWatts > 0 ? 'A level set at the output beyond ' + m(Math.sqrt(s.loadWatts * s.load), 2) + ' V RMS is refused; a sweep stops before a step that would pass it or once one has; a level set at the generator that passes it shows in red after the run.' : s.load > 0 ? 'With a rating, the app checks the output against it and stops on an overload it finds; the load can still be overdriven.' : 'Name the load first.', '', false, (v) => (v > 0 ? String(v) : '0')),
               R.inp('session', 'loadTol', 'Load impedance tolerance', '%', 'load_ohms', !(s.load > 0) ? 'Name the load first.' : +s.loadTol > 0 ? 'The output power is given with what ±' + m(+s.loadTol, +s.loadTol % 1 ? 1 : 0) + ' % of the load makes it: ±' + m(Math.abs(10 * Math.log10(1 + s.loadTol / 100)), 2) + ' dB.' : '0: the load is taken as exactly what is typed.'),
               // the device's rated output, as its maker states it: results are stated against it (SNR, maximum output, power bandwidth, headroom).
               // A rating in watts with no load to put them into: none named, or none named when a recipe's step connected the
@@ -1610,7 +1610,7 @@
         pins.push(['OUT ' + ch + '+', dg ? 'Not used by a DAC run' : !played(ch) ? 'Open: this channel doesn’t play' : w.bal ? 'Device ' + side + ' input + (XLR pin 2)' : 'Device ' + side + ' input']);
         pins.push(['OUT ' + ch + '−', !dg && played(ch) && w.bal ? 'Device ' + side + ' input − (XLR pin 3)' : dg ? 'Not used by a DAC run' : 'Open']);
         pins.push(['IN ' + ch + '+', w.balIn ? who + side + ' output, hot (+)' : who + side + ' output, hot']);
-        pins.push(['IN ' + ch + '−', w.balIn ? who + side + ' output, common (−)' : '50 Ω terminator']);
+        pins.push(['IN ' + ch + '−', w.balIn ? who + side + ' output − (cold; its common if unbalanced)' : '50 Ω terminator']);
       });
       pins.push(['Shells', (QA.isDigital(S) ? 'DAC ground' : 'Device ground') + (w.bal && !QA.isDigital(S) ? ' (XLR pin 1)' : '')]);        // pin 1 only where the outputs go to an XLR input
       const s = S.session;
@@ -1625,19 +1625,19 @@
           R.txt('Generator output', QA.isDigital(S) ? 'silent while a DAC run plays' : ((dr) => (S.thd.wave === 'Sine' && dr && !dr.err ? 'set from the gain read first, for ' + dr.text + ' out' : c.legText(lv)))(QA.drive('thd', S)), 'var(--text-2)', 'legs'),
           ...(S.session.dut === 'jig' ? [] : [R.inp('path', 'pad', 'External attenuation', 'dB', 'pad', +S.path.pad > 0
             ? 'Every level is the device’s, after the attenuator: the analyzer plays ' + m(+S.path.pad, +S.path.pad % 1 ? 1 : 0) + ' dB more, ' + (+Math.pow(10, +S.path.pad / 20).toPrecision(3)) + ' times the voltage, and can give the device ' + QA.sg(c.outLimit, 1) + ' dBV at most. The hookup check asks whether it is fitted.'
-            : '0: nothing between the outputs and the device. For an input that wants millivolts (a phono stage), a resistive attenuator at the device’s end of the lead takes the analyzer’s own hum and noise down with the signal: type what it takes away, in dB.',
+            : '0: nothing between the outputs and the device. For an input that wants millivolts (a phono stage), a resistive attenuator at the device’s end of the lead takes the analyzer’s own hum and noise down with the signal: type what it takes away, in dB (20 for a 20 dB pad).',
             +S.path.pad > 0 ? 'warn' : '')]),
           R.txt('Generator level limit', ceilLine(), QA.ceiling() > 0 ? 'var(--warn)' : 'var(--text-2)', 'ceiling')], [w.bal ? 'Balanced' : 'Unbalanced', w.bal ? 'var(--accent-weak)' : 'transparent', w.bal ? 'var(--accent)' : 'var(--text-3)']),
         panel('Analyzer inputs', 'input', [w.mixed ? R.seg('path', 'in', 'Analyzer input configuration', ['Unbalanced', 'Balanced'], 'measures') : R.txt('Analyzer input configuration', (w.balIn ? 'Balanced' : 'Unbalanced') + ', from Wiring', 'var(--text-2)', 'measures'),
           R.txt('Analyzer input connections', c.inText, 'var(--text-2)', 'measures'),
           R.txt('Analyzer input impedance', w.balIn ? '200 kΩ across IN+ and IN−, each channel' : '100 kΩ to ground, each channel', 'var(--text-3)', 'load'),
-          R.inp('path', 'extMaxV', 'Divider voltage rating (RMS)', 'V', 'ext_max', S.path.extMaxV > 0 ? (S.path.extL < 0 || S.path.extR < 0 ? 'A level set at the output beyond ' + S.path.extMaxV + ' V RMS is refused; a sweep stops before a step that would pass it or once one has; a level set at the generator that passes it shows in red after the run.' : 'Counts once a gain before the inputs is negative.') : '0: not given.', '', false, (v) => (v > 0 ? String(v) : '0')),
+          R.inp('path', 'extMaxV', 'Divider voltage rating (RMS)', 'V', 'ext_max', S.path.extMaxV > 0 ? (S.path.extL < 0 || S.path.extR < 0 ? 'A level set at the output beyond ' + S.path.extMaxV + ' V RMS is refused; a sweep stops before a step that would pass it or once one has; a level set at the generator that passes it shows in red after the run.' : 'Counts once a gain before the inputs is negative.') : 'Counts once a gain before the inputs is negative.', '', false, (v) => (v > 0 ? String(v) : '0')),
           partsRow('dividers'),
           R.inp('path', 'extL', 'Probe / preamp gain (L)', 'dB', 'ext_in'), R.inp('path', 'extR', 'Probe / preamp gain (R)', 'dB', 'ext_in',
             S.path.extL || S.path.extR ? 'Results are given at the device: IN L ' + QA.sg(-S.path.extL, 1) + ' dB, IN R ' + QA.sg(-S.path.extR, 1) + ' dB from what the analyzer sees.' : '0: the device connects straight to the inputs. A 10:1 probe or divider is −20; a preamp is positive.')], [w.balIn ? 'Balanced' : 'Unbalanced', w.balIn ? 'var(--accent-weak)' : 'transparent', w.balIn ? 'var(--accent)' : 'var(--text-3)']),
         panel('Generator reference', 'gen_ref', [R.seg('path', 'genUnit', 'Generator level unit', [{ v: 'dBV', label: 'dBV', tip: 'dB against 1 V RMS at the device' }, { v: 'dBrG', label: 'dBrG', tip: 'dB against the generator reference set below' }], 'gen_ref', S.path.genUnit === 'dBrG' ? 'Typed and shown against the reference below; the dBrG reference is ' + m(S.path.genRef, 2) + ' dBV.' : 'Typed and shown in dBV at the device.'),
           R.inp('path', 'genRef', 'dBrG reference', 'dBV', 'gen_ref', QA.volts(S.path.genRef) + ' RMS at the device.'),
-          `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Use this run’s generator level', 'genref-from-run', 'title="The level the Level &amp; distortion page’s run played: after a run set at the output, the drive that gave that output"' + (QA.S.server.current && QA.S.server.current.thd ? '' : ' disabled'))}</div></div>`]),
+          `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Use the Level & distortion run’s level', 'genref-from-run', (QA.S.server.current && QA.S.server.current.thd ? 'title="The level the Level &amp; distortion page’s run played: after a run set at the output, the drive that gave that output"' : 'title="No Level &amp; distortion run yet: run it first" disabled'))}</div></div>`]),
         panel('Pin assignments', 'pins', pins.map((p) => R.txt(p[0], p[1], '', 'pins'))),
         panel('Device under test', 'dut', [R.txt('Connected DUT', dut, 'var(--text)', 'session_dut', 'Set on the Project page.'), R.txt('High voltage', 'Nothing over ±40 V (peak, DC included) reaches the analyzer except through a divider rated for it.', 'var(--warn)', 'dut')]),
       ];
