@@ -4,9 +4,9 @@ Timbrescope is a Mac app for the QuantAsylum QA403 audio analyzer. It communicat
 USB, so you don't need Windows, a virtual machine or QuantAsylum's software. It saves every run and explains each
 setting and reading in plain words.
 
-It has been tested on one QA403, on Apple silicon, with loopback cables and one phono stage. Everything else that
-needs a device, loads or a DAC has run only on the simulated analyzer so far (see [Status](#status)). Timbrescope runs
-from a checkout of this repository; there is no installer yet.
+So far it has been tested on Apple silicon with a single QA403, using loopback cables and one phono stage.
+Measurements that need a device, loads or a DAC have so far run only on the simulated analyzer (see
+[Status](#status)). Timbrescope runs from a checkout of this repository; there is no installer yet.
 
 ## What it measures
 
@@ -53,11 +53,11 @@ cd timbrescope
 The `app` extra adds the window and the graphs; `dev` adds the test tools. A script that uses only the `qa403`
 package (Timbrescope's own USB driver and measurement engine) needs just `pip install -e .`, with Python 3.9 or later.
 
-You install no system driver or kernel extension: the QA403 is a plain USB device, so the analyzer never goes
-through Core Audio. The Mac's audio output carries only two things. One is a DAC measurement's test signals
-([docs/dac-playback.md](docs/dac-playback.md)). The other is the Listen button, which plays a run's residual through
-the Mac's sound output (whatever device macOS has selected). Playing to a device has not yet been tried on the bench with a real
-DAC.
+No system driver or kernel extension is needed. The QA403 is a plain USB device, not an audio device, so the analyzer
+never goes through Core Audio. Timbrescope uses the Mac's audio output for two things only: playing a DAC
+measurement's test signals ([docs/dac-playback.md](docs/dac-playback.md)), and the Listen button, which plays a run's
+residual through the Mac's sound output (whatever device macOS has selected). Playing to a device has not yet been
+tried on the bench with a real DAC.
 
 ## Start it
 
@@ -77,8 +77,8 @@ will use it, and again if you move the checkout.
 
 ## A first measurement
 
-About ten minutes, with only the loopback cables (and shorting caps, if unbalanced), and nothing at risk. The same
-steps are in the app's Guide, under "A first measurement, step by step".
+This takes about ten minutes and needs only the loopback cables (plus shorting caps for an unbalanced loopback).
+Nothing is at risk. The same steps are in the app's Guide, under "A first measurement, step by step".
 
 1. Connect each output to its own input. Balanced: OUT L+ to IN L+ and OUT L− to IN L−, and the same for R.
    Unbalanced: OUT L+ to IN L+ and OUT R+ to IN R+, with a shorting cap on each IN−. Skip this in demo mode.
@@ -86,14 +86,14 @@ steps are in the app's Guide, under "A first measurement, step by step".
 3. Open Signal path, and in the Wiring panel set Signal path configuration to match the cables.
 4. Open Test sequences and click Run on Check the analyzer. Compare the hookup sheet with your bench, tick each line,
    and click Confirm and run. Nothing plays before that.
-5. In a minute or two it measures the analyzer's noise, level, distortion, response and crosstalk, and marks each
-   step that has a limit Pass or Fail. Timbrescope saves the results as the analyzer's baseline and compares later
-   results with it.
-6. Open Level & distortion, turn Continuous off and click Run. A sentence above the result cards describes the
-   result, and the (i) button beside any item explains it.
+5. Within a minute or two, the sequence measures the analyzer's noise, level, distortion, response and crosstalk, and
+   marks each step that has a limit as Pass or Fail. Timbrescope saves the results as the analyzer's baseline and
+   compares later results with it.
+6. Open Level & distortion, turn Continuous off and click Run. A sentence above the result cards describes the result,
+   and the (i) button beside any item explains it.
 
-For a real device, make a project and select the device's kind under Test sequence: it opens on a sequence for that
-kind of device, with suitable limits.
+To measure a real device, make a project and select the type of device under Test sequence. The project opens with a
+sequence for that type of device, with suitable limits.
 
 ## Safety
 
@@ -107,31 +107,35 @@ kind of device, with suitable limits.
 | The QA403's own input ratings | 40 V RMS, ±40 V DC, ±56 V of peak and DC together |
 | Outputs | 100 Ω per leg, for loads of 200 Ω or more |
 
-An input range's number (0 to +42 dBV) is the largest sine the range measures before clipping, not a voltage the input
-survives. Levels and the ceiling are voltages at the device: with a balanced output, each leg plays half.
+The number of an input range (0 to +42 dBV) is the largest sine wave that the range measures without clipping. It is
+not a voltage that the input can withstand. Levels and the ceiling are voltages at the device: with a balanced output,
+each leg plays half.
 
 ### Before anything plays
 
 - A signal plays only after you confirm the hookup, including whether the outputs are wired balanced or unbalanced.
   Changing the wiring or the test configuration withdraws the confirmation.
 - A level you type at the generator stays at or under 0 dBV, whatever the project allows. Above 0 dBV, the analyzer
-  plays only after measuring the device's gain: for a level set at the device's output, a level sweep set that way,
-  or the Maximum output search. The analyzer's characterisation, below, is the only other exception.
+  plays only after it has measured the device's gain. That happens when you set a level at the device's output, run a
+  level sweep set that way, or use the Maximum output search. The analyzer's characterisation, below, is the only
+  other exception.
 - If you enter External attenuation on Signal path, the analyzer raises its output by that many dB, so the device
-  still receives the level you set. The hookup check names the attenuator and asks for confirmation again whenever
-  its value changes. Without the attenuator in place, the device would receive the full raised level.
+  still receives the level you set. The hookup check names the attenuator and asks for confirmation again whenever its
+  value changes. Without the attenuator in place, the device would receive the full raised level.
 - Don't short an output or leave a terminator on it.
 - A Load power rating entered on the Project page caps the power a run may deliver to the load.
 
 ### Levels set at the output, and sweeps
 
 - A level set at the device's output, in volts or watts, is found by a probe tone that climbs from 80 dB below the
-  target. It is refused if it would need the generator above the ceiling, or put more than 40 V peak on the inputs.
-- A level sweep is refused if its highest level would put more than 40 V peak on the inputs, and it stops before any
-  step that would. If only the ceiling is in the way, the sweep is capped at the ceiling; it is refused if its first
-  step is already above the ceiling.
-- The power-amplifier sequences sweep no further than the inputs allow into the load (about 90 W into 8 Ω), or four
-  times the rated output (solid-state) or sixteen times (valve), whichever is lower.
+  target. Timbrescope refuses the level if reaching it would take the generator above the ceiling or put more than 40
+  V peak on the inputs.
+- A level sweep is refused if its highest level would put more than 40 V peak on the inputs, and a running sweep stops
+  before any step that would do so. A sweep that would go above the ceiling ends at the ceiling instead, unless its
+  first step is already above the ceiling, in which case the sweep is refused.
+- The power-amplifier sequences sweep up to the power that the inputs allow into the load (about 90 W into 8 Ω), or up
+  to four times the rated output for a solid-state amplifier and sixteen times for a valve amplifier, whichever is
+  lower.
 
 ### The input limit
 
@@ -142,7 +146,7 @@ inputs, and its software stop is a last resort:
 - it works only on the +30 dBV input ranges and above, because the lower ranges clip first;
 - it never sees DC or a voltage common to both input legs, because the inputs are AC-coupled and measure the
   difference;
-- it cannot stop a player of your own that is playing a DAC's test files.
+- it cannot stop your own player when that player is playing a DAC's test files.
 
 Connect anything that could exceed the limit only through a divider or interface rated for it, with the device off
 and discharged.
@@ -155,18 +159,19 @@ loopback, with no device connected.
 
 - **Starting it**: Characterise…, on the Analyzer characterisation card (welcome screen or Analyzer page), opens the
   sheet "Characterise this analyzer". Opening it silences the outputs and withdraws the page's hookup confirmation.
-- **Confirmation**: it needs no project. You confirm its hookup and level on the sheet, for the connected analyzer
-  only. Only the sheet's own confirmation starts it; the page's hookup confirmation never does.
+- **Confirmation**: it needs no project. You confirm the hookup and the level on the sheet, and the confirmation
+  applies only to the analyzer that is connected. Only the sheet's own confirmation starts it; the page's hookup
+  confirmation never does.
 - **Level**: 0, +10 or +16.5 dBV, chosen on the sheet. Inside a project, it never plays above the project's ceiling,
   and it never changes that ceiling.
-- **Tones above the level**: no tone exceeds the chosen level. A point whose tone would is skipped, with a dash and a
-  note that says the level that would let it play. A range step above the level is measured with the tone at that
-  level instead.
+- **Tones above the level**: no tone exceeds the chosen level. A point that would need a louder tone is skipped. Its
+  reading shows a dash, with a note that says the level that would let it play. A range step above the level is
+  measured with the tone at that level instead.
 - **During the run**: it refuses any step that plays while a DAC is the signal source, asks for each rewiring as a
   numbered list, and saves each step as it finishes.
 - **Stopping**: it stops at once if the signal source becomes a DAC, the open project's ceiling drops below the chosen
-  level, or a different analyzer reconnects after a change of sample rate. A tone already playing stops as soon as
-  its authorisation is withdrawn.
+  level, or a different analyzer reconnects after a change of sample rate. A tone already playing stops as soon as its
+  authorisation is withdrawn.
 
 ### The driver
 
@@ -175,13 +180,13 @@ mode, which has a USB identity of its own.
 
 ## Projects
 
-- A project is a folder, `Name.qa403`, by default in `~/Documents/Timbrescope`. Every measurement needs one open;
-  the analyzer's characterisation does not.
+- A project is a folder, `Name.qa403`, by default in `~/Documents/Timbrescope`. Every measurement needs an open
+  project; the analyzer's characterisation does not.
 - It holds the device's settings and limits, every run's settings, results and raw recordings, the reports and the
   log, written as they happen. Saved recordings let you analyse any run again with other settings.
-- The welcome screen makes a new project or opens a recent one or any in the projects folder.
-- A setup (every setting and the device's design, not the unit's identity) can be a template for new projects or a
-  `.qa403setup.json` file. A whole project exports as a `.zip`.
+- From the welcome screen you can make a new project, open a recent one, or open any project in the projects folder.
+- You can save a project's setup (every setting and the device's design, but not the unit's identity) as a template
+  for new projects, or export it as a `.qa403setup.json` file. A whole project exports as a `.zip`.
 - Runs take names and notes, notes can be pinned to a graph, runs can be copied to another project, and deleted runs
   go to the project's trash.
 - PDF reports can hold any view, results graded against limits, harmonics, and runs overlaid or side by side; CSV
@@ -214,12 +219,12 @@ follows a script's runs as they happen, and a script can set its zoom, cursor, G
   virtual machine. The banner says what Timbrescope found; Connect tries again.
 - **A reading looks wrong.** Warnings for a clipped input, and for lost data or glitches in live mode, stay up until
   you clear them or start the next run. A run whose figures may not reflect the device is marked Suspect, with the
-  reasons. The Guide's "Troubleshooting from the readings" helps further.
-- **Sending evidence.** In live mode, Record saves the input signals as a WAV file. Make a diagnostics bundle, on the
-  Analyzer page, zips the logs, settings, last five runs' results, the analyzer's status and calibration, recent
-  requests and versions. It omits recordings and the analyzer's serial number but holds your project's names and
-  notes, so check it before sending. Run records carry the serial number; WAV exports carry a random unit label
-  unless you ask for the serial.
+  reasons. The Guide's topic "Troubleshooting from the readings" explains what to check.
+- **Sending evidence.** In live mode, Record saves the input signals as a WAV file. On the Analyzer page, "Make a
+  diagnostics bundle" creates a zip of the logs, the settings, the results of the last five runs, the analyzer's
+  status and calibration, recent requests and version numbers. It omits recordings and the analyzer's serial number
+  but holds your project's names and notes, so check it before sending. Run records carry the serial number; WAV
+  exports carry a random unit label unless you ask for the serial.
 - **Logs**: `~/.timbrescope/events.log`, rotated as it fills.
 
 ## Status
@@ -235,7 +240,9 @@ The figures come from one analyzer; [docs/bench-log.md](docs/bench-log.md) has e
 | DAC measurements, the characterisation run from the app, the 384 kHz check | Checked on the simulated analyzer only: no DAC has been on the bench |
 | The 384 kHz sample rate | Left out until the analyzer's own 384 kHz check passes on a real unit |
 | DSD played by Timbrescope, native DSD, search-based DSD modulators, a notch fixture | Left out; for DSD, use manual file playback with a player that passes DoP untouched |
-| Acoustics, the QA451 load, a signed installer | Left out, because Timbrescope measures electronics and no QA451 has been on the bench |
+| Acoustics | Excluded: Timbrescope measures electronics |
+| The QA451 load | Not supported |
+| A signed installer | Not yet: Timbrescope runs from this checkout |
 
 ## How it fits together
 
