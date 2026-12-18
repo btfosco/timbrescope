@@ -37,14 +37,15 @@ def test_the_pilot_s_level_and_peak_are_put_back_on_the_inputs(ext, monkeypatch)
     rms, peak, _ = lst._probe([])
     assert peak == pytest.approx(on_inputs, rel=0.01) and rms == pytest.approx(1.0 / np.sqrt(2), rel=0.02)
     # the pilot's level known before it plays, from each channel's full scale at the device (L2 by channel, raised by
-    # L1), each with its own gain: the larger on the inputs; with only the quieter channel's L2 kept, no bound (None:
-    # the highest range). (0.40.0 took L2, the quieter channel's, with no gain.)
+    # L1), each with its own gain: the larger on the inputs; with only one L2 kept, that one behind the input with the
+    # most gain (as earlier versions took it, so a run with no gain entered reads as on main). (0.40.0 took L2, the
+    # quieter channel's, with no gain.)
     sent = types.SimpleNamespace()
     lst.levels = {"l1Dbfs": 0.0, "l2V": 1.0, "l2VByChannel": {"L": 1.0, "R": 2.0}}
     want = max(1.0 * 10 ** (ext[0] / 20), 2.0 * 10 ** (ext[1] / 20)) * 10 ** (T.PILOT_DBFS / 20) * np.sqrt(2)
     assert lst._pilot_peak_known(sent) == pytest.approx(want)
     lst.levels = {"l1Dbfs": 0.0, "l2V": 1.0}
-    assert lst._pilot_peak_known(sent) is None
+    assert lst._pilot_peak_known(sent) == pytest.approx(1.0 * 10 ** (max(ext) / 20) * 10 ** (T.PILOT_DBFS / 20) * np.sqrt(2))
 
 
 @pytest.mark.parametrize("ext,clipped", [((0.0, 0.0), False), ((-20.0, 0.0), True), ((0.0, -20.0), False)])

@@ -2657,13 +2657,14 @@ class _FileListener:
         if v is None or how != "levels":
             return None
         # the DAC's full scale is at the device, each channel's own (L2 by channel, raised by L1): on the analyzer's inputs
-        # each with its own gain before it, the larger taken. Where a channel's isn't known (a check that kept only the
-        # quieter channel's L2), no bound: the span on the highest range
+        # each with its own gain before it, the larger taken. A check that kept no L2 by channel gives its one L2 (as
+        # every earlier version took it), behind the input with the most gain
         by = fit_full_scale(self.d or {}, levels)
-        if not (isinstance(by, dict) and all(c in by for c in "LR")):
-            return None
         g = self._ext()
-        top = max(float(by["L"]) * 10 ** (g[0] / 20.0), float(by["R"]) * 10 ** (g[1] / 20.0))
+        if isinstance(by, dict) and by:
+            top = max(float(v) * 10 ** (g[0 if c == "L" else 1] / 20.0) for c, v in by.items() if c in ("L", "R"))
+        else:
+            top = float(v) * 10 ** (max(g) / 20.0)
         return top * 10.0 ** (_T.PILOT_DBFS / 20.0) * math.sqrt(2.0)
 
     def _change_keeps_pilot(self, rng: int) -> bool:
