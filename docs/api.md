@@ -1027,28 +1027,31 @@ while one runs, and the quarter of an hour counts from when a try can first be m
     image where 48 kHz puts it" (was "at the rate sent") and the maximum input level "usable to −1 dBFS on both
     channels" only where both channels share it; no word length is promised. Its Polarity note reads "not measured by
     the DAC check; Level & distortion measures it." with topic `dac_polarity`; a level check held against an earlier
-    run with no maker's figure gains `finding` "held against an earlier run's 2 V"; the next step for a missing maker's
-    figure reads "Enter Rated full-scale output under DUT specifications, on the DAC page.".
+    run with no maker's figure says so in its row's `compared` ("Held against an earlier run's 2 V; no maker's figure
+    entered."); the next step for a missing maker's figure reads "Enter Rated full-scale output under DUT
+    specifications, on the DAC page.".
   - A card's `why` where the analyzer limits a figure: with a bound in the reading, "DAC's own ≤ this, only 4.5 dB
-    clear" (≥ for a lower bound), else "the DAC's own is at or below this" (or above); with no bound, "no bound can be
-    given either way", or "no bound: analyzer harmonics may cancel the DAC's", the reading's own words in `whyWhole`.
-    Noise modulation's largest change at or under the steady-noise figure has no bound and `why` "within steady noise,
-    analyzer noise may hide changes" (its stored reading and its CSV row are untouched). "Not judged" has one reason,
-    "the analyzer's characterisation has no figure for them" ("… for it" on a card); an interval says "the true value
-    lies in this range" (was "within the range given"); the noted mark is "•" (was "i"); the view "Clock" is "Clock
-    timing"; by-tone columns of one name are numbered ("known distortion 1", "known distortion 2"); the topic ids of
-    `l2V`, `#fullScale` and `clockPpm` are `max_output_level`, `dac_extrapolated_fs`, `dac_clock_offset`.
+    clear" (≥ for a lower bound), else "the DAC's own is at or below this" (or above); with no bound, the reading's
+    own reason where it is short enough for a card (it keeps its figure: "2.3 dB above the analyzer's own"), else "no
+    bound can be given either way" or "no bound: analyzer harmonics may cancel the DAC's", said by one card of a page
+    (a later card that shares it says "no bound, as for THD+N"); `whyWhole` holds the whole reason, ending "; no bound
+    can be given either way.". Noise modulation's largest change at or under the steady-noise figure has no bound and
+    `why` "within steady noise, analyzer noise may hide changes" (its stored reading and its CSV row are untouched).
+    "Not judged" has one reason, "the analyzer's characterisation has no figure for them" ("… for it" on a card); an
+    interval says "the true value lies in this range" (was "within the range given"); the noted mark is "•" (was "i");
+    the view "Clock" is "Clock timing"; by-tone columns of one name are numbered ("known distortion 1", "known
+    distortion 2"); the topic ids of `l2V`, `#fullScale` and `clockPpm` are `max_output_level`, `dac_extrapolated_fs`,
+    `dac_clock_offset`.
   - A balanced-input DAC run's not-judged notice ends "Balanced inputs: set them unbalanced on Signal path." and its
     "What to do" reads "Balanced inputs are not characterised for DAC runs: set them unbalanced on Signal path, then
     characterise." (both said "This version makes no characterisation for balanced inputs.").
   - The presentation's characterisation notice, where a characterisation is saved and used but has no figure for some
     readings, reads "N readings not judged: no figure for them in the saved characterisation, and characterising again
-    gives none." with `action` null (it offered `characterise`); with no usable characterisation it keeps
-    `characterise`. A limited reading with no bound always has `why` "no bound can be given either way" (or the
-    harmonics' wording), its own reason in `whyWhole`. On Noise modulation, a low-level reading no larger than steady
-    noise shows has no bound in the presentation wherever it is shown (cards, Detail, record rows, the checks'
-    evidence); a card whose channels differ says "L within steady noise, R above it". A label typed for a point
-    taken by hand is in the presentation's `typed`, whatever its words.
+    gives none." with `action` null (it offered `characterise`); with no usable characterisation, or one that reaches
+    only so far under a range's top, it keeps `characterise`. On Noise modulation, a low-level reading no larger than
+    steady noise shows has no bound in the presentation wherever it is shown (cards, Detail, record rows, the checks'
+    evidence); a card whose channels differ says "L within steady noise, R above it". A label typed for a point taken
+    by hand is in the presentation's `typed`, whatever its words.
   A program matching on any of those words must follow. No member, route, value or stored text was renamed; words a
   run stored before 0.39.0 are not rewritten, and the window and report show a stored "not stated" of a condition in
   today's words ("not entered (Test conditions, DAC page)").

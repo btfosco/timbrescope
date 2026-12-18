@@ -134,18 +134,22 @@ def test_a_limited_figure_with_a_bound_says_its_direction_from_the_bound(bound, 
     assert c["why"] == want
 
 
-@pytest.mark.parametrize("why,want", [
+@pytest.mark.parametrize("why,card", [
     ("An analyzer harmonic of unknown phase may cancel the DAC's own; no bound can be said.", "no bound: analyzer harmonics may cancel the DAC's"),
-    ("only 4.5 dB clear of the analyzer's own", "no bound can be given either way"),
-    ("limited by the analyzer", "no bound can be given either way"),
-    ("read on ranges of different noise", "no bound can be given either way"),
+    ("only 4.5 dB clear of the analyzer's own", "only 4.5 dB clear of the analyzer's own"),
+    ("2.3 dB above the analyzer's own", "2.3 dB above the analyzer's own"),
+    ("read on ranges of different noise", "read on ranges of different noise"),
 ])
-def test_a_limited_figure_without_a_bound_says_no_direction_and_keeps_its_reason(why, want):
+def test_a_limited_figure_without_a_bound_keeps_its_own_reason_and_says_no_bound_in_detail(why, card):
+    """(fix 3) A channel's own reason is kept whole, with the figure it carries; Detail adds that no bound can be given;
+    the card's few words are its own where few, else that no bound can be given; never a direction."""
     from app import present as PR
     c = PR.limited_why({"standing": "limited by the analyzer", "bound": None, "why": why})
-    assert c["why"] == want and not any(w in c["why"] for w in ("≤", "≥", "below", "above"))
-    if want.startswith("no bound") and not why.startswith("limited by"):
-        assert c["whyWhole"] == why                                  # (its own words kept for Detail)
+    assert c["why"] == why and not any(w in c["why"] for w in ("≤", "≥"))
+    assert re.search(r"no bound|may cancel", c.get("whyWhole") or c["why"]), c
+    assert PR.no_bound_card(why) == card
+    g = PR.limited_why({"standing": "limited by the analyzer", "bound": None, "why": "limited by the analyzer"})
+    assert g["why"] == "no bound can be given either way"
 
 
 def _nmod(value, text, expected):

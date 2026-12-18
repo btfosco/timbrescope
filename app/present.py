@@ -154,8 +154,16 @@ def _present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Opt
         out["summary"] = PC.summary(out, res, got)
     own = next((k for k in out.get("checks") or [] if k.get("family") == "own"), None)
     names = {x["id"]: x["name"] for x in out.get("stimuli") or []}
+    first: Dict[str, str] = {}
     for f in out.get("figures") or []:
         f["said"] = card_said(f, own.get("reason") if own else None, names)
+        # (that no bound can be given, said once on the page: a later card sharing it names the card that says it, fix 3)
+        r = (f["said"] or {}).get("reason") if f.get("card") else None
+        if r in (NO_BOUND_WHY, NO_BOUND_CANCEL):
+            if r in first:
+                f["said"]["reason"] = f"no bound, as for {first[r]}"
+            else:
+                first[r] = str(f.get("name") or "")
     typed = typed_words(res, got)
     out["typed"] = typed                               # (the window sets the same words aside: P.typedNow)
     token = _TYPED_NOW.set(typed)
@@ -692,6 +700,8 @@ def _figure(fid: str, name: str, per: Dict[str, Dict[str, Any]], card: bool, ord
         why = "; ".join(f"{k}: {c.get('why', '')}" for k, c in tied if c.get("why"))
     if weak.get("standing") == "limited by the analyzer" and not why:
         why = limited_why(dict(weak))["why"]
+    elif weak.get("standing") == "limited by the analyzer" and weak.get("bound") not in BOUNDS:
+        why = no_bound_card(why if len(cells) < 2 or "; " not in why else str(weak.get("why") or ""))
     return {"id": fid, "name": name, "card": card, "order": order, "stimulus": stimulus, "per": _merge(per),
             "standing": weak.get("standing"), "why": why, "graded": graded}
 
@@ -720,11 +730,23 @@ def limited_why(c: Dict[str, Any]) -> Dict[str, Any]:
                     else why if why and len(why.split()) <= CARD_WORDS and "; " not in why and not why.lower().startswith("limited by")
                     else f"the DAC's own is at or {'below' if below else 'above'} this")
         return c
-    # (fix 2, item 7: every limited reading with no bound says that none can be given; its own words go to Detail)
     if why and not why.lower().startswith("limited by the analyzer") and why not in (NO_BOUND_WHY, NO_BOUND_CANCEL):
-        c["whyWhole"] = c.get("whyWhole") or why
+        # (a channel's own reason kept whole, with the figure it carries: "2.3 dB above the analyzer's own"; that no
+        # bound can be given is added to its Detail; the card's few words are the figure's (no_bound_card): fix 3)
+        whole = str(c.get("whyWhole") or why).rstrip(". ")
+        if not re.search(r"no bound|may cancel|neither way", whole, re.I):
+            c["whyWhole"] = whole[:1].upper() + whole[1:] + "; no bound can be given either way."
+        return c
     c["why"] = NO_BOUND_CANCEL if re.search(r"may cancel", str(c.get("whyWhole") or "")) else NO_BOUND_WHY
     return c
+
+
+def no_bound_card(why: str) -> str:
+    """A card's few words for a figure the analyzer limits with no bound: its own where they are few (a figure kept),
+    else that no bound can be given (the page says it once: _present)."""
+    if why and len(why.split()) <= CARD_WORDS and "; " not in why and not why.lower().startswith("limited by"):
+        return why
+    return NO_BOUND_CANCEL if re.search(r"may cancel", why or "") else NO_BOUND_WHY
 
 
 # -- the analogue source ------------------------------------------------------------------------------------------------
@@ -2227,7 +2249,7 @@ def _family_said(fam: Optional[str], item: Dict[str, Any], f: Dict[str, Any]) ->
     elif fam == "level" and item.get("label") == "confirmed" and _ok(f.get("earlierV")) and not _ok(f.get("makerV")):
         # (one check, said with what it was held against: here an earlier run of this DAC, no maker's figure entered;
         # on the DAC check page with neither it is not checked: B, 0.39.0)
-        out["finding"] = f"held against an earlier run's {T.num(float(f['earlierV']), 'V')}"
+        out["compared"] = f"Held against an earlier run's {T.num(float(f['earlierV']), 'V')}; no maker's figure entered."
     elif fam == "clock" and item.get("reason") == "under-noise":
         out["whyWords"] = (f"No harmonic stood {_db_plain(_T.METHODS_MIN_OVER_NOISE_DB)} or more above the noise, so "
                            "the check can neither confirm nor fail it.")
@@ -2448,8 +2470,6 @@ def check_rows(checks: List[Dict[str, Any]], stimuli: Sequence[Dict[str, Any]] =
             r["fault"] = w["fault"]
         if r["family"] in NM.FAULT_NAMED:           # (a check named for the fault: what it found, said with its verdict)
             r["finding"] = finding_of(r)
-        elif r["label"] == "confirmed" and any(m.get("finding") for m in ms):
-            r["finding"] = next(m["finding"] for m in ms if m.get("finding"))    # (what it was held against: 0.39.0)
         if any(m.get("compared") for m in ms):
             r["compared"] = next(m["compared"] for m in ms if m.get("compared"))
         r["symbol"] = VERDICTS[r["verdict"]]
@@ -2662,7 +2682,7 @@ def _char_cause(own: Dict[str, Any]) -> Optional[Dict[str, str]]:
     long = (NOT_JUDGED_KINDS_WHY if why == NOT_JUDGED_KINDS else why[:1].upper() + why[1:] + ".")
     return {"text": f"{n} reading{'s' if n != 1 else ''} not judged: {why}.", "why": long,
             "head": f"{n} reading{'s' if n != 1 else ''} not judged",
-            "again": own.get("reason") == "no-characterisation"}
+            "again": own.get("reason") == "no-characterisation" or _ok(own.get("heldUnder"))}
 
 
 def _notices(table: Dict[str, Any], checks: List[Dict[str, Any]], names: Dict[str, str], figures: Sequence[Dict[str, Any]],

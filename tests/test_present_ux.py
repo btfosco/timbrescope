@@ -89,7 +89,9 @@ def test_the_owner_s_case_says_the_failure_and_the_characterisation_each_once():
     assert p["flags"][0]["text"] == "A dropout at 0 dBFS on the +18 dBV range" and re.fullmatch(r"\d+ readings not judged", p["flags"][1]["text"])
     b = present("b")
     # ("no usable characterisation": changed on purpose, the run may have had one out of date or for other inputs)
-    assert any(n["cause"] == "characterisation" and "no usable characterisation" in n["text"] for n in b["notices"])
+    # (0.39.0, C4: "not judged" has one reason, said one way: the sentence reworded on purpose, its button kept)
+    assert any(n["cause"] == "characterisation" and n["text"].endswith("not judged: the analyzer's characterisation has no figure for them.")
+               and n["action"] == "characterise" for n in b["notices"])
     c = present("c")
     assert not any(n["level"] == "bad" for n in c["notices"]) and not any(f["level"] == "bad" for f in c["flags"])
 
