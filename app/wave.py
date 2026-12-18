@@ -572,10 +572,16 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     ext = dict(zip("LR", E.ext_db(s)))
     if gain is not None:
         # both inputs, whatever plays (an input that doesn't play may still be fed: a split, crosstalk, a path the
-        # playing channels don't name), each with its own return and its own gain before it; a playing input that read
-        # no return of its own (none in `back`) by its gain
-        rets = {c: (back.get(c) if back.get(c) is not None else pr["gainDb"].get(c)) for c in "LR"}
-        flat_peak = max(vpp / 2 * 10 ** ((r + ext[c]) / 20) for c, r in rets.items() if r is not None)
+        # playing channels don't name), each with its own return and its own gain before it. A return that couldn't be
+        # read is not nothing: the level at that input isn't known, and nothing louder than the probe plays
+        unknown = [c for c in "LR" if back.get(c) is None and c not in pr["gainDb"]]
+        if unknown:
+            raise E.probed(E.MeasureError(
+                f"The probe couldn't establish the level at IN {unknown[0]}: what came back there can't be read, so how much "
+                f"the {g['shape'].lower()} would put on that input isn't known. Nothing louder than the probe was played."),
+                pr, E.load_ohms(s))
+        rets = {c: (back[c] if back.get(c) is not None else pr["gainDb"][c]) for c in "LR"}
+        flat_peak = max(vpp / 2 * 10 ** ((r + ext[c]) / 20) if math.isfinite(r) else 0.0 for c, r in rets.items())
     else:
         E._set_range(ctx, 42)
         ctx.progress(0, 2, "Setting the input range")

@@ -183,3 +183,50 @@ def test_a_square_s_allowance_is_30_percent_of_its_step_and_a_triangle_has_none(
                 W.acquire(E.Ctx(qa, s))
             assert str(e.value) == why + " Nothing was played." and plays == []
             assert ("overshoot" in why) == (shape == "Square"), why
+
+
+@pytest.mark.parametrize("back,refused", [(None, True), (float("-inf"), False)])
+def test_a_return_that_couldn_t_be_read_is_not_taken_for_nothing(monkeypatch, back, refused):
+    """The other input's return from the probe not known (a reading the analysis can't take): the level at that input
+    isn't established, so nothing louder than the probe plays. One that read exactly nothing (-inf) is 0 V there."""
+    real = E.probe_gain
+
+    def probe(ctx, *a, returns=None, **kw):
+        out = real(ctx, *a, returns=returns, **kw)
+        if returns is not None:
+            returns["R"] = back
+        return out
+    monkeypatch.setattr(E, "probe_gain", probe)
+    qa, s, plays = bench(0.0, 0.0, {"drive": "Output volts", "outVpp": 10.0}, "Left")
+    if refused:
+        with pytest.raises(E.MeasureError, match="couldn't establish the level at IN R") as e:
+            W.acquire(E.Ctx(qa, s))
+        assert "Nothing louder than the probe was played" in str(e.value) and all(n != FULL for _, n in plays)
+    else:
+        raw = W.acquire(E.Ctx(qa, s))
+        assert first_full_play_range(plays) == range_for(5.0) and not raw.meta["overloaded"]
+
+
+def test_the_page_s_own_check_is_what_a_run_is_refused_by_when_asked():
+    """drive_problem (a run asked for, a sequence's preflight) holds Square & triangle response to its own check,
+    level_problem: a level the run would refuse is refused when asked, not only once it starts."""
+    for shape, vpp, ext in (("Square", 52.0, 0.0), ("Triangle", 79.0, 0.0), ("Triangle", 79.0, 3.0), ("Square", 30.0, 6.0)):
+        s = ST.validate_patch(ST.defaults(), {"path": {"extL": ext, "extR": ext},
+                                              "wave": {"shape": shape, "drive": "Output volts", "outVpp": vpp}})
+        assert E.drive_problem("wave", s) == W.level_problem(s, None), (shape, vpp, ext)
+        assert (E.drive_problem("wave", s) is not None) == (vpp / 2 * 10 ** (ext / 20) * W.peak_factor(shape) > 40), (shape, vpp, ext)
+
+
+@pytest.mark.parametrize("peak,now,before", [(1.4, 6, 12), (5.0, 18, 24), (20.0, 30, 36)])
+def test_an_ordinary_triangle_s_automatic_range_follows_its_own_peak(peak, now, before):
+    """A change to ordinary triangle runs, no gain entered (0.41.0): the automatic range is picked from the triangle's
+    own peak, as the line holds it, no longer with a square's overshoot allowance on top (x 1.6): 1.4 V peak on the
+    inputs +6 dBV (0.40.0: +12), 5 V +18 (+24), 20 V +30 (+36). A square's is as it was."""
+    g = 10 ** (AT_INPUTS_DB / 20)
+    qa, s, plays = bench(0.0, 0.0, {"drive": "Generator", "vpp": round(2 * peak / g, 5), "shape": "Triangle", "freq": 500.0})
+    raw = W.acquire(E.Ctx(qa, s))
+    assert first_full_play_range(plays) == now and raw.meta["input_range"] == now
+    assert SW.auto_range(20 * math.log10(peak * 1.6 / math.sqrt(2))) == before
+    qa, s, plays = bench(0.0, 0.0, {"drive": "Generator", "vpp": round(2 * peak / g, 5), "shape": "Square", "freq": 500.0})
+    W.acquire(E.Ctx(qa, s))
+    assert first_full_play_range(plays) == before

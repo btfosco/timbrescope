@@ -2069,8 +2069,8 @@ def drive_problem(meas: str, s: dict) -> Optional[str]:
     crosstalk with one channel playing: it plays both outputs, and the hookup confirmed names only the one."""
     if meas == "xtalk" and wiring(s["path"])["channels"] != "LR":
         return XTALK_ONE_CHANNEL
-    if meas == "wave":                                 # a square or triangle set at the output: its RMS against the parts
-        return _wave.parts_problem(s)
+    if meas == "wave":                                 # a square or triangle set at the output: the page's own check
+        return _wave.level_problem(s, None)          # (the parts' ratings first, then its peak on the inputs)
     try:
         drive_of(meas, s)
     except MeasureError as e:
@@ -2182,8 +2182,13 @@ def probe_gain(ctx: Ctx, target_dbv: float, f: float, chans: str, exact: bool = 
     ctx.check()
     if returns is not None:
         for c in "LR":
-            t = _probe_tone(rec.left if c == "L" else rec.right, qa.sample_rate, rec.tone_hz)
-            returns[c] = (round(float(t.fundamental_dbv - p), 4) if math.isfinite(t.fundamental_dbv) else None)
+            try:
+                t = _probe_tone(rec.left if c == "L" else rec.right, qa.sample_rate, rec.tone_hz)
+                fund = float(t.fundamental_dbv)
+            except (ArithmeticError, ValueError):       # (a reading the analysis can't take: not known)
+                fund = float("nan")
+            # -inf: nothing at all came back (0 V); anything else not finite: what came back isn't known
+            returns[c] = (round(fund - p, 4) if math.isfinite(fund) else float("-inf") if fund == float("-inf") else None)
     gains, outs = {}, {}
     for c in chans:
         t = _probe_tone(rec.left if c == "L" else rec.right, qa.sample_rate, rec.tone_hz)
