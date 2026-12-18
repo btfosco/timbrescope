@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 17 December 2026, at version 0.38.0.
+Last updated: 17 December 2026, at version 0.39.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -25,7 +25,8 @@ Last updated: 17 December 2026, at version 0.38.0.
    out (0.32.0); what served acoustics only taken out (0.33.0); 384 kHz capture behind the analyzer's own
    check of it (0.34.0); the Analyzer characterisation card made plain (0.35.0, asked on 16 December);
    cross-correlation averaging on Noise & hum (0.36.0); the characterisation at every sample rate in one run
-   (0.37.0); "saved" in place of "kept", and the characterisation card said for a newcomer (0.38.0).
+   (0.37.0); "saved" in place of "kept", and the characterisation card said for a newcomer (0.38.0); the
+   Mac-to-DAC path said for a first-time reader, with test conditions in the DAC's hookup check (0.39.0).
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. **Released in 0.22.0**, on the simulated analyzer only: its
    first bench run is the owner's. With it, the parts too weak to time themselves (Noise modulation's low levels
@@ -90,6 +91,8 @@ Last updated: 17 December 2026, at version 0.38.0.
          card: "you're still struggling mightily with creating intuitive messages and controls in the app"):
          each screen read from its picture alone by someone who has never seen the program; what that reader
          cannot say the meaning of is reworded or rearranged. Placed here by the session, the owner's to move.
+         (0.39.0: the Mac-to-DAC path, read three times. Open: the frame, the shared parts, the Analyzer page
+         and the analogue pages, whose pictures are read and whose findings are listed for the next build.)
    - [ ] **Cross-correlation for a DAC's measurements** (converter projects, whose analysis is a path of its own),
          and **for Level & distortion** (its figures need definitions of their own): not yet placed in the order.
    - [ ] **Three-tone intermodulation**, and **a number of multitone tones set freely** beside Tones per octave,
@@ -216,6 +219,10 @@ and feedback are queued in issue #6.
 - [x] 0.38.0 "saved" wherever the program says it stores something; the program's own earlier sentences shown in
       today's words, typed words never; the characterisation card, its 384 kHz line and its two results dialogs
       said again after readings by people who had never seen the program
+- [x] 0.39.0 the Mac-to-DAC path said again after three readings by people who had never seen the program; a
+      part Test conditions in the DAC's hookup check (entered values with Change; optional, gating nothing); the
+      warm-up time not entered until it is; the room temperature in °C or °F; "not entered" for every field left
+      empty; a direction for a limited result only where the reading carries a bound
 
 ## 1. The plan of record (issue #5), in order
 
@@ -370,6 +377,26 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.39.0 (the Mac-to-DAC path for a first-time reader; test conditions in the hookup check):
+    - [ ] the DAC hookup check's five tick sentences are not reworded (the load "you have described", the input
+          limit without its figure's kind, the volume tick where "No volume control" is set): they are the gate's
+          own words, and go with the next part of the pass, where the analyzer's input limit is said one way
+    - [ ] a DAC measurement page before its first DAC run shows the analogue page's cards and graph views, which
+          a DAC run then replaces with its own: a DAC's own cards before a run are a change of their own
+    - [ ] hovers longer than 12 words and (i)s longer than three sentences on the DAC pages; DAC result cards
+          with no (i) of their own; the graph's (i) opening the cards' help
+    - [ ] counts a reader cannot trace: the Checks line against the table's rows, a run card's "6 caveats"; one
+          thing "not checked" in the table, "not judged" in the run's line and "inconclusive" in a stored flag
+    - [ ] names read two ways: "Lowest THD+N", the "LR" mark, "Word-length reduction" beside "confirmed" (a check
+          named after a fault), the run history's lines without their weighting ("CCIR-RMS")
+    - [ ] "Output level vs maker and past runs" is one name for two holdings (against the maker's figure, against
+          an earlier run); the not-judged notice does not say which kinds or levels the characterisation lacks
+    - [ ] the two DAC sequences ask for a warm-up in their "before" step but enter no Warm-up time, so their runs
+          record it as not entered: whether a ticked warm-up should enter the setting is the owner's to decide
+    - [ ] "0: not given" on Load power rating and Divider voltage rating (Project, Signal path), and "Not read on
+          a DAC project" on the analogue-only pages: outside the DAC path, with the next part of the pass
+    - [ ] the by-tone table's sideways scroll; Evidence opening a second fold; a margin's decimals ("4.57 dB
+          clear" on a card, "4.5 dB clear" on a sweep); a sequence's ending counting "4 passed" of 5 steps
   - Left from 0.38.0 (saved, not kept; the characterisation card said for a newcomer):
     - [ ] the names programs and stored files read that carry "keep" are not renamed (25, among them the `kept`
           members, `POST /api/v1/live/keep`, `--keep`, the stored value `Keep playing`): the owner's to decide

@@ -3,6 +3,83 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.39.0, 17 December 2026: the Mac-to-DAC path for a first-time reader; test conditions in the hookup check
+
+**What changed.** The DAC's "Check the hookup" sheet has a part "Test conditions" under its ticks: the four conditions
+whose absence adds a departure note to a DAC's results (the DAC's power supply, its warm-up time, the room
+temperature, and DUT de-emphasis from DUT specifications). One already entered is shown as its value with "Change"
+beside it; one not entered is shown as its box. They are the DAC page's own settings, each saved as its box is left.
+The part is optional and gates nothing: the ticks and their sentences, the key of the hookup confirmed, when the sheet
+appears and what a run needs are as before. Confirm first waits for an entry still being saved (the sheet takes no
+input meanwhile and checks every tick again after); an entry the program refuses keeps the sheet open with the reason
+beside its box; Cancel and Escape drop an entry still being typed and keep those already saved. While any of the four
+is not entered, "Next run" on every page a DAC run starts from names them, with "Test conditions…" and "DUT
+specifications…" leading to where each is set.
+
+The DAC's warm-up time starts as not entered (it started at 5 minutes), as the room temperature does: until one is
+entered a DAC run records "not entered" and its results carry AES17's departure note for a warm-up not stated, shown
+with where to enter it. A value entered is shown "30 min, as entered, not timed". AES17's 5 minutes stay the hint's
+figure. A project saved before keeps the value it holds; a new project takes the settings in force when it is made.
+
+The room temperature can be typed in °C or °F, by a choice at the box's right end. A value typed in °F is checked in
+°F (32 to 140 °F), turned into °C when the program has taken it, and is °C from then on, with the line "72 °F entered:
+22.2 °C" under the box; 32 °F is refused with its reason, since 0 °C stands for not entered. The hints give AES17's 23
+± 5 °C as 64.4 to 82.4 °F.
+
+A field of the person's left empty says "not entered" everywhere (the DAC page, what a run played, the record, the
+report), where "not given", "not stated" and two other wordings stood; the choices "Not stated" and "Not asked" are
+"Not entered". A number box for something not entered is empty with a grey "not entered" in it, not "0" (Warm-up time,
+Room temperature, Mains voltage, Rated full-scale output, DUT input word length); the stored value is unchanged, and
+typing 0 or clearing the box both mean not entered.
+
+The window's words on the path from this computer to a DAC were read from pictures by people who had never seen the
+program, three times, and what they could not follow or found contradicted was said again. A DAC measurement page says
+before Run that the DAC check comes first (its line, Next run, the empty graph and the first card, with "Open DAC:
+device and path"), and a run refused for want of it says so on the page, not in a passing notice. The DAC check's line
+says first whether measurements can go ahead, by the rule the program itself decides with, and claims no more than the
+checks found. With Generator chosen the DAC page says one thing in its line, the navigator, the hover and Next run:
+the measurements play from the analyzer and the page is not in use. The balanced-inputs banner says that the DAC can
+be measured as wired, its results shown but not judged, and how to have them judged (inputs unbalanced on Signal path,
+rewired as the hookup check then draws, the analyzer characterised), with "Open Signal path". The not-judged notice
+offers "Characterise the analyzer…" only where that would give the figures. The two ways a DAC is played, Audio device
+and File playback, say how they differ, and the route is named by the setting's words everywhere ("File playback,
+automatic", "Audio device"). A result the analyzer limits says which way the DAC's own figure lies only where the
+reading carries a bound ("DAC's own ≤ this, only 4.5 dB clear"), and says that no bound can be given where it carries
+none. Noise modulation's largest change, where it is no larger than what steady noise alone shows, is given without
+">" and with "within steady noise, analyzer noise may hide changes", per channel and wherever the reading is shown;
+the stored reading and the CSV are untouched. The stepped sweeps and Data logging on a DAC page state the plan the DAC
+run will play, taken from the plan (its tones, first to last; the samples, their spacing and the whole time), and a
+control a DAC run does not take says "Not used by a DAC run". The Low-level waveform's axis says which LSB it is in
+("LSB at 24 bits"). A check or a result no longer "reads" a thing ("not measured by the DAC check; Level & distortion
+measures it"). The status bar says whose rate each is ("48 kHz (192 kHz for DAC runs)"). A list of frequencies typed
+as its hint says ("20, 100, 1k") is taken as typed; it was refused. No industry term was renamed.
+
+**Why.** The owner, 17 December 2026: "Is it obvious for the user before starting a DAC run where to enter the warmup
+time?", "When starting a DAC run, can the user get a pop up window to enter any missing info before it starts?", "And
+for each piece of info already entered, it should state the entered value and provide a change button", "Not entered
+is actually more intuitive than not given (everywhere)", "For temperatures, the user should have an option to select F
+or C", and of the window's text: "things should be crystal clear to someone who knows his way around an audio
+analyzer, with enough help for someone who is less savvy" and "No reader should see conflicting info."
+
+**How far readings move.** No figure, verdict, standing, CSV column or file form moves: every saved fixture's
+presentation and CSV were compared with the last version's, and they differ by words alone. One change alters what a
+new result carries: a DAC run made while the warm-up time is not entered carries one more note of a departure from
+AES17, until a warm-up is entered. Runs already saved are untouched; the words they stored for a condition not stated
+are shown in today's words, and nothing a person typed is reworded.
+
+**What programs read now.** `dac.warmupMin` defaults to 0. A run refused with 409 `dac_not_checked` carries `say` and
+`page` beside its unchanged `message`. A sweep's `plan` gains `firstHz` and `lastHz`. In a presentation, `whyWhole`
+holds a reason's full sentence where the card shows a short one; where a field was not entered, `shownFormat.run` is
+null and the reason says so. The words of labels, of the DAC check's line, of limited and not-judged results changed
+(the DAC hookup's own sentences did not); a program matching on those words must follow. No member, route or stored
+value was renamed (docs/api.md, "Since 0.39.0", lists each change).
+
+**Checked.** The whole check ran on the release's code: 9494 tests passed, none failed, and 13 of 13 self-test shards.
+A first whole check had failed nine tests; they were cured (among them three sentences of the DAC hookup check,
+reworded along the way and put back exactly as they were) and the check was then run again in full. The pictures of
+the changed screens were read three times by readers who had never seen the program. Built and tested on the simulated
+analyzer: no analyzer and no DAC was used.
+
 ## Version 0.38.0, 17 December 2026: saved, not kept; the characterisation card said for a newcomer
 
 **What changed.** Wherever the program tells a person that it stores something, or offers to, it says "save": a run is
