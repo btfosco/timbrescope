@@ -10,8 +10,12 @@ level played last:
   lobe in a Hann-weighted spectrum of the whole recording, at the frequency actually played: the largest of those bins
   against the lobe's own shape, raised by how far they disagree (a foreign tone near the line leaks into them unevenly,
   so it can add to the figure but not hide the line). The lines' amplitudes are summed as if every peak coincided.
-- "Everything else there": the recording's own wideband peak, its mean kept in, counted once and never scaled.
-- Nothing is ever subtracted. A level is held only where it is louder than the one read; a reading that can't be read
+- "Everything else there": the peak of what is left of the recording once the stimulus's lines are taken out of it (each
+  line fitted at its frequency, its amplitude and phase from the same Hann-weighted reading, and subtracted sample by
+  sample), its mean kept in, counted once and never scaled. The recording is the lines plus that residual, so after
+  the rise it is at most the rise times the lines' amplitudes plus the residual's peak; a foreign tone inside a line's
+  lobe is counted with the line, scaled.
+- No magnitude is ever subtracted from another. A level is held only where it is louder than the one read; a reading that can't be read
   (empty, not finite, the wrong length, or clipped on that input) lets nothing louder play.
 
 The holds only add refusals and stops: with HOLDS off, every run plays as 0.41.0 played it. What they leave to the
@@ -107,6 +111,40 @@ def line_amplitudes(x: np.ndarray, fs: float, lines: Iterable[float]) -> np.ndar
     return out
 
 
+def _fitted(x: np.ndarray, fs: float, lines: List[float]) -> np.ndarray:
+    """The stimulus's lines as `x` holds them, sample by sample: each line's amplitude and phase from its Hann-weighted
+    projection at its own frequency (a line on a bin, from the spectrum; where lines stand closer than 2 bins, a comb, from
+    the unweighted spectrum, which doesn't spread one line into the next)."""
+    m = x.size
+    y = np.zeros(m)
+    lines = [float(f) for f in lines if f is not None and math.isfinite(float(f)) and 0 < float(f) < fs / 2]
+    if not lines:
+        return y
+    pos = np.array(lines) * m / float(fs)
+    k0 = np.round(pos).astype(int)
+    on_bin = np.abs(pos - k0) < 1e-6
+    ks = np.unique(k0[on_bin])
+    ks = ks[(ks > 0) & (ks < m // 2)]
+    if ks.size:
+        w = np.hanning(m)
+        Xw = np.fft.rfft(w * x)
+        gap = np.diff(ks) if ks.size > 1 else np.array([], dtype=int)
+        near = np.minimum(np.r_[gap, m], np.r_[m, gap]) < 2
+        Y = np.zeros(m // 2 + 1, dtype=complex)
+        Y[ks] = Xw[ks] * m / w.sum()
+        if near.any():
+            Y[ks[near]] = np.fft.rfft(x)[ks[near]]
+        y += np.fft.irfft(Y, m)
+    t = np.arange(m)
+    w = None
+    for f in np.array(lines)[~on_bin]:
+        w = np.hanning(m) if w is None else w
+        e = np.exp(-2j * np.pi * f * t / fs)
+        c = 2 * np.dot(w * x, e) / w.sum()
+        y += np.real(c * np.conj(e))
+    return y
+
+
 def waveform_lines(block, fs: float) -> List[float]:
     """The lines of a played waveform `block` (one block of it, as recorded): every peak of its Hann-weighted spectrum down
     to LINE_FLOOR under the strongest, at its bin."""
@@ -124,7 +162,7 @@ def waveform_lines(block, fs: float) -> List[float]:
 
 def look(qa, rec, chans: str, peak: float, lines: Iterable[float], n: Optional[int] = None) -> dict:
     """What each input that doesn't play took in `rec`, played with a stimulus of `peak` volts peak at the device whose
-    lines are `lines` (Hz, as played): {"peak", "inputs": {input: (what the stimulus put there, its wideband peak), volts at
+    lines are `lines` (Hz, as played): {"peak", "inputs": {input: (what the stimulus put there, the peak of the rest), volts at
     the analyzer's input; None where it can't be read}, "bad": the inputs whose samples can't be read at all (empty, not
     finite, the wrong length: such a block is never kept)}."""
     ext = dict(zip("LR", getattr(qa, "ext_db", (0.0, 0.0)) or (0.0, 0.0)))
@@ -143,7 +181,7 @@ def look(qa, rec, chans: str, peak: float, lines: Iterable[float], n: Optional[i
             inputs[c] = None
             continue
         a = float(np.sum(line_amplitudes(x_in, rec.fs, lines)))
-        inputs[c] = (a, float(np.max(np.abs(x_in))))
+        inputs[c] = (a, float(np.max(np.abs(x_in - _fitted(x_in, rec.fs, lines)))))
     return {"peak": float(peak), "inputs": inputs, "bad": bad}
 
 

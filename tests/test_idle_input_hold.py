@@ -109,6 +109,24 @@ def test_each_move_of_the_careful_approach_is_held(hookup):
     assert qa.input_over is None and r_peak(qa) < 40.0
 
 
+@pytest.mark.parametrize("what", ["careful", "tvl", "imd"])
+def test_a_small_rise_plays_up_to_the_line(what):
+    """What the input read besides the signal is counted once, not with the signal's part again: a 1 dB move plays until
+    IN R reads more than 40 V / 1.12 (35.7 V), a 2 dB step until it reads more than 40 V / 1.26 (31.8 V); the next
+    would pass the line, and is held."""
+    meas, group, rise = {"careful": ("tvf", CAREFUL(20.0), 1.0), "tvl": ("tvl", TVL(20.0), 2.0),
+                         "imd": ("imd", IMD(20.0), 2.0)}[what]
+    qa, s, played = bench("bridged", meas, group)
+    try:
+        raw = run(qa, s, meas)
+        stop = raw.meta["stopped"]
+    except E.MeasureError as e:
+        stop = str(e)
+    c, v = said(stop)
+    assert c == "R" and v > 40.0 and qa.input_over is None
+    assert 40.0 / 10 ** (rise / 20) - 0.5 < r_peak(qa) <= 40.0
+
+
 def test_a_correction_up_the_trim_would_make_is_held_by_what_the_input_read(monkeypatch):
     """The probe's gain reads 3.5 dB high, so the trim plays short of 20 V and corrects up: the correction is held by
     what IN R read at the trim's own level (37.8 V), not by the probe; 0.41.0 corrected up to 42.4 V on IN R."""
@@ -283,17 +301,16 @@ MEAS = {"careful": "tvf", "imd1": "imd"}
 @pytest.mark.parametrize("hookup", sorted(HOOKUPS))
 @pytest.mark.parametrize("what", sorted(WITHIN))
 def test_within_the_line_every_run_plays_as_without_the_holds(what, hookup, monkeypatch):
-    """The three hookups with IN R within the line (17 V peak there at the most: a rise of 2 dB on it stays under the
-    line counting what it read once more), each caller: every acquisition, what played and on which input range, is the
-    same with the holds as without them (0.41.0's code paths)."""
+    """The three hookups with IN R within the line (33.9 V peak there), each caller: every acquisition, what played and
+    on which input range, is the same with the holds as without them (0.41.0's code paths)."""
     meas = MEAS.get(what, what)
-    v = HOOKUPS[hookup][4] / 2                                 # 17 V peak on IN R
+    v = HOOKUPS[hookup][4]                                     # 33.9 V peak on IN R
     got = []
     for on in (True, False):
         holds(monkeypatch, on)
         qa, s, played = bench(hookup, meas, WITHIN[what](v))
         raw = run(qa, s, meas)
-        assert qa.input_over is None and 16 < r_peak(qa) < 18
+        assert qa.input_over is None and 33 < r_peak(qa) < 35
         got.append((played, raw.meta.get("stopped")))
     assert got[0] == got[1]
 

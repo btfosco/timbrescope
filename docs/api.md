@@ -1007,10 +1007,11 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   - The figure held is the rise in level, times what the test signal put on that input at the level played last, plus
     everything else on it then, once: the signal's part is read at each of its lines (a tone; each tone of a pair or a
     multitone; each line of a burst or of DIM's square wave, however weak) at the frequency played, over the whole
-    recording, and the lines are added as if their peaks met; everything else is that recording's own wideband peak,
-    not scaled. Nothing is taken off it. A foreign tone a bin or more from a line can only add to the figure; one
-    within a bin of a line, or a signal locked to the generator at a line in antiphase, can make it read low (see the
-    last point).
+    recording, and the lines are added as if their peaks met; everything else is the peak of what is left of that
+    recording once the lines, each fitted at its frequency, are taken out of it sample by sample, not scaled. No
+    magnitude is taken off another. A foreign tone a bin or more from a line can only add to the figure; one within a
+    bin of a line, or a signal locked to the generator at a line in antiphase, can make it read low (see the last
+    point).
   - A run refused for it fails with `error`: "20 V RMS at the device's output would put about 57.1 V peak on IN R. The
     limit is 40 V peak. OUT R is off, but the signal still reaches IN R. Lower the level, or fit a divider before IN R
     and enter its gain as Probe / preamp gain on the Signal path page. Nothing louder than the probe was played." The
@@ -1032,11 +1033,11 @@ while one runs, and the quarter of an hour counts from when a try can first be m
     (IMD at one level: "the level would put …"), or "the level at IN R could not be measured, so nothing louder was
     played", with the level sweep's `stopReason` "level"; Maximum output's search stops with `stops` "unplayed", its
     result's `why` "the input that doesn't play".
-  - Refused or cut short now although within the line, because everything else on the input is counted once more on
-    top of the scaled signal: a 1 dB move (a trim's correction up, a Careful move) once that input reads about 19 V
-    peak, a 2 dB step of a level sweep or IMD once it reads about 18 V; Output impedance's second pass from 8 Ω to
-    800 Ω once it reads about 0.4 V peak in the first pass; a multitone, NPR or burst sooner still, its lines added as
-    if their peaks met.
+  - A rise plays up to the line: a 1 dB move (a trim's correction up, a Careful move) is held once that input reads more
+    than about 35.7 V peak (40 V / 1.12), a 2 dB step of a level sweep or IMD once it reads more than about 31.8 V.
+    Refused or cut short now although within the line: Output impedance's second pass from 8 Ω to 800 Ω once that
+    input reads about 0.4 V peak in the first pass (the output may rise 40 dB there); a multitone, NPR or burst
+    sooner than its real peak would need, its lines added as if their peaks met.
   - Not held, as before (the driver's stop is the only one there): a Stepped frequency sweep's steps after its level is
     set, and IMD's first block (a path whose gain to the input that doesn't play is higher at other frequencies than at
     the probe's 1 kHz); pages that play at a generator level with no probe (Signal generator, Data logging, Wow &
