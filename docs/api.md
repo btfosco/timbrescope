@@ -1008,7 +1008,12 @@ while one runs, and the quarter of an hour counts from when a try can first be m
     disconnect or quit with one latched (`where` "The analyzer"); the 384 kHz check's part with a DAC ("The 384 kHz
     check"); a DAC run whose feed can't be put back after one. `POST /hookup/confirm` while one is latched and not yet
     said says it first and answers `409 input_limit` ("IN L read … V peak just before this confirmation, … the
-    confirmation was not recorded. … then confirm the hookup again."): the confirmation is given again.
+    confirmation was not recorded. … then confirm the hookup again."): the confirmation is given again; so does one
+    latched while the confirmation is being recorded. Where live stops for such a block, `GET /state`'s `live.error`
+    and, once stopped, `liveFrozen.why` are its words ("IN L read … V peak, more than …"); a stop from before live
+    listened is not said again nor taken for live's error. The 384 kHz check's part with a DAC that reads such a block
+    ends as a failed job (it was kept as the 384 kHz rate not having heard the DAC). `POST /live/start` over a tone
+    that had just read one answers `409 hookup_not_confirmed`.
   - Square & triangle response, level set at the output (`wave.drive` "Output volts"): the refusal before anything
     plays holds the run's own rule (the flat top on the inputs with the overshoot budget, as the settings' check does)
     and its words are those: "… V peak to peak at the device's output puts about … V peak on the inputs, and a square's
@@ -1017,15 +1022,21 @@ while one runs, and the quarter of an hour counts from when a try can first be m
     with no gain entered). With a Probe / preamp gain entered (`path.extL`, `path.extR`) the run's check and the
     automatic range are worked out on the inputs, each input with its own gain and both inputs whatever plays (with the
     level set at the output, from what came back to each in the probe): the figure "puts about … V peak on the inputs"
-    is the analyzer's, and the run's `inputRange` may differ. A run with no gain entered is unchanged, but for an input
-    that doesn't play and takes more than the one that does, which is now refused.
+    is the analyzer's, and the run's `inputRange` may differ. A return the probe couldn't read refuses the run ("The
+    probe couldn't establish the level at IN …"). A run with no gain entered is unchanged, but for an input that
+    doesn't play and takes more than the one that does, which is now refused. A level it would refuse is refused when
+    the run is asked for (`400 drive_unmet`, and in a sequence's check before it starts), not once it has started.
   - Square & triangle response's overshoot allowance is said as what it always was, 30 % of a square's step (1.6 times
     its flat top: no square's refusal moves; its words gave twice that share, which the check never applied). A triangle, which has no step, carries
     none: its own peak on the inputs is held to 40 V (it was held to 25 V), its automatic range follows that peak, and
     its refusals say "… puts about … V peak on the inputs, past the 40 V they may take." `GET /help`'s `wave_level`
-    says so.
+    says so. This changes ordinary triangle runs, no gain entered: their `inputRange` on Auto is a range or so lower
+    (1.4 V peak on the inputs: +6 dBV, was +12; 5 V: +18, was +24; 20 V: +30, was +36). Runs already saved keep theirs.
   - A DAC run's input range read from the pilot (Test files) puts each input's gain before it back: with a preamp
-    entered it is higher than in 0.40.0 (it was too low by the gain), with a divider lower.
+    entered it is higher than in 0.40.0 (it was too low by the gain), with a divider lower; its first range is from each
+    channel's L2 (`l2VByChannel`) with that channel's gain, the larger taken (it was the quieter channel's `l2V`), and on
+    the highest range where the check kept no L2 by channel; a pilot that clipped gives no range. The ranges a DAC
+    record keeps (`ranges`) follow.
   - `GET /help`: the topics `range` and `hb_safety` say that the tone left playing between runs is stopped as a run
     is, with the same warning, and the hookup asked for again.
   - The window only (no member changes): a level set at the output is flagged past the inputs with the gain before
@@ -1449,7 +1460,9 @@ All three are kind `run`.
   with the checks that were read out to the person: if the hookup has changed since (another caller, or the window,
   changed the wiring, channels, device, load, the load's rating, attenuator or ceiling), the confirmation is refused, 409
   `hookup_changed`, its message saying what differs, and nothing is recorded: read the checks out again and confirm
-  those. Over HTTP `key` is required (400 `bad_request` without one). The Python client's `confirm_hookup(by, checks,
+  those. Over HTTP `key` is required (400 `bad_request` without one). A block past the analyzer's inputs' limit latched
+  and not yet said (live or the tone between runs had just read it) is said first and the confirmation refused, 409
+  `input_limit`, nothing recorded: confirm again. The Python client's `confirm_hookup(by, checks,
   key)` sends, when `key` is left out, the key of that client's own last `hookup()` read (the checks it was given to
   read out), never the hookup as it is when it sends: a client that has read no checks is refused before anything is
   sent (`ClientError` 400 `bad_request`); `checks` left out is every one of them true. On the command line `confirm`
