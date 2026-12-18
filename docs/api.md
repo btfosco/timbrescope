@@ -998,10 +998,21 @@ while one runs, and the quarter of an hour counts from when a try can first be m
     included) reaches the analyzer except through a divider rated for it." (it said "Nothing connected to the analyzer
     is above" another limit); in the DAC's hookup, "…, and nothing over ±40 V (peak, DC included) reaches the analyzer
     except through a divider rated for it." Every other check, the `key` and what a run needs are unchanged.
-  - `GET /state`: new `needs` `{zout, imp}`: what that page's run needs first that the project does not give, in the
-    words its refusal (`400 zout_setup`, `400 imp_setup`) says, or null: Output & input impedance a device named (and,
-    for the output, its loads), Impedance the jig and its series resistor. The window says it before Run is pressed;
-    when a run may start is unchanged.
+    The same checks are what `GET /state`'s `hookup.checks`, the answer of `POST /hookup/confirm` and the project log's
+    confirmation lines carry, so each says the new clause where it said the old.
+  - `GET /state`: new `needs` `{zout, imp}`, each null or `{code, say, to}`: what that page's next run would be refused
+    for, from the same rule the refusal uses (`code` `drive_unmet`, `zout_setup` or `imp_setup`, `say` its message, `to`
+    where it is put right: `session`, `signal` or the page itself). `PATCH /settings` (and the other answers that carry
+    settings whole) carry `needs` too. Those three refusals now carry `to` beside `code` and `message`; their words and
+    when they come are unchanged.
+  - Messages: a level set at the output past the inputs ends "… above the 40 V peak this app drives to (the hardware's
+    own limits: 40 V RMS, 56 V of peak and DC together). Nothing was played."; the probe's overload "… far more than
+    the ±40 V (peak, DC included) the analyzer may be given. …" (both said 40 V RMS without the program's line).
+  - `GET /help`: the topics that state the input limit, the ceiling, the dBrG reference's button, the result check's
+    delay, setups and templates, FFT overlap, Running, and the parts of the window say what 0.40.0's window says.
+  - The window only (no member changes): the input range's warning shows from +30 dBV (it showed from +36 dBV);
+    Switching transients' range note warns past ±40 V (it warned past ±56 V).
+
   Since 0.39.0, what a program meets (every change a program can observe, by route and member):
   - Settings: `dac.warmupMin`'s default is 0 ("not entered"; it was 5). A project file holds every setting it was
     made with, so an existing project keeps its 5, and a new project takes the settings in force when it is made (those
