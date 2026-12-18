@@ -3,6 +3,75 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.40.0, 18 December 2026: the window's frame and the parts every page shares, for a first-time reader
+
+**What changed.** The analyzer's input limit is said one way everywhere. Where the window instructs (the Guide, Signal
+path, the hints, the README, docs/): "Connect nothing over ±40 V (peak, DC included) to the analyzer, except through a
+divider rated for it." In the hookup sheets, where the person affirms it, the clause reads "nothing over ±40 V (peak,
+DC included) reaches the analyzer except through a divider rated for it"; the sheets change in that clause only. The
+help says what the program does and does not do: the limit is the person's to keep, and the program's stop is a last
+resort, not a protection. It reads only what a run that plays, or a DAC run, captures; on the ranges below +30 dBV the
+input clips first, so it cannot see an excess there; it never sees DC or a voltage common to both input legs; with a
+DAC's files played by the person it cannot stop their player. Then the QA403's own limits once, as the hardware's (40
+V RMS, ±40 V DC, ±56 V of peak and DC together). The "±50 V" of earlier versions is gone, and a test holds every text,
+message and script string to the one statement. The input range's warning shows from +30 dBV (it showed from +36).
+
+The output ceiling says whose outputs and keeps its figure: "The analyzer's outputs play no signal past 1.414 V peak
+at the device (the peak of a 0.0 dBV sine)". On a DAC project the Guide says instead that a DAC plays up to its own
+full scale. The hookup sheet no longer adds a line of its own that guessed the run's maximum (a sweep could go past
+it): the gate's own lead states the ceiling, once.
+
+The status bar names its two figures as what they are, always: "input range +42 dBV · output range −12 dBV" (it said
+"in … · out …", and "armed"), with the hover "The ranges set now; a run sets those its page states". Whether the
+generator plays is the top bar's pill alone. On a DAC project the rate reads "48 kHz (192 kHz for DAC runs)". To keep
+the bar on one line its right-hand group reads "API 127.0.0.1:port · version · build".
+
+The hookup's state has one name, "Hookup confirmed": the bar, the page header and the Project page's row. The header's
+button says "Clear confirmation", its hover "Withdraw it: the next run that plays asks for the hookup again". The
+Graph's (i) opens the graph's help on every page (it opened the result cards').
+
+Output & input impedance and Impedance say before Run what their next run would be refused for, by the refusal's own
+rule (a device or load not named, equal loads, the jig, its wiring or resistor, a drive that cannot be met, an
+attenuator in the way), in the run line and the empty graph, with the way to where it is put right ("Open the Project
+page", "Open Signal path"). A refused Run says the same as a message of the page, which goes once the cause is put
+right or another project opens. When a run may start is unchanged.
+
+Stop and Cancel say what they do and where the outcome is told: "Stops the run; the page then says what was saved."
+After a stopped run the page where Stop was pressed says which runs were saved, by id, or "Stopped. No run was saved."
+(for a sequence: "The sequence's record is saved, with its answers.").
+
+Smaller: Load power rating and Divider voltage rating are empty boxes with a grey "not entered" (the stored 0
+unchanged); a saved template is offered on the welcome screen under "Start from", and without one a new project starts
+from the last project's settings, said the same in the hover, the (i) and the welcome; the welcome's Name box looks
+like one to type in and a missing name is said beside it; a new project's line ends "next: wire it as Signal path
+shows, then open a measurement on the left and press Run"; Pin assignments call IN− the device's "− (cold; its common
+if unbalanced)"; Noise & hum's wiring row speaks of the inputs alone; External attenuation's sign is shown by example;
+"Use the Level & distortion run's level" is greyed with its reason; FFT overlap's (i) names its choices as the buttons
+do; the result check's delay and tolerance each have their unit; the report dialog's buttons stay in view; the button
+in an empty graph that leads to a prerequisite can be pressed (0.39.0's sat where it took no click). No industry term
+was renamed.
+
+**Why.** The owner, 16 and 17 December 2026: "you're still struggling mightily with creating intuitive messages and
+controls in the app"; "things should be crystal clear to someone who knows his way around an audio analyzer, with
+enough help for someone who is less savvy"; "No reader should see conflicting info." The pictures of the whole window
+were read by sixteen first-time readers; this version takes the frame, the hookup and signal path, and the parts every
+measurement page shares.
+
+**How far readings move.** Not at all: no figure, verdict, stored field, CSV column or file form changes, and nothing
+the program enforces (no limit, no ceiling, no rule of when a run may start).
+
+**What programs read now.** The hookup checks' input-limit clause (GET /hookup, the state, the confirmation and its
+log line); a member `needs` in GET /state and in every settings reply (what Output & input impedance's and Impedance's
+next run would be refused for: `code`, `say`, `to`); `to` on the refusals `drive_unmet`, `zout_setup`, `imp_setup` and
+`pad_in_the_way`; the words of two run messages and of the help (docs/api.md, "Since 0.40.0"). No member, route or
+stored value was renamed.
+
+**Checked.** The whole check ran on the release's code before one last change, which touches the self-test only: 9512
+tests passed, none failed, and 12 of 13 self-test shards. The thirteenth failed because its hookup step still waited
+for a line of the hookup sheet that this version removes; its wait was changed to the gate's own lead, and that shard
+and the tests around it were run again and passed (228 tests). The pictures of the changed screens were read twice by
+readers who had never seen the program. Built and tested on the simulated analyzer: no analyzer and no DAC was used.
+
 ## Version 0.39.0, 17 December 2026: the Mac-to-DAC path for a first-time reader; test conditions in the hookup check
 
 **What changed.** The DAC's "Check the hookup" sheet has a part "Test conditions" under its ticks: the four conditions

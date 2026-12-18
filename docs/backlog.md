@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 17 December 2026, at version 0.39.0.
+Last updated: 18 December 2026, at version 0.40.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -26,7 +26,8 @@ Last updated: 17 December 2026, at version 0.39.0.
    check of it (0.34.0); the Analyzer characterisation card made plain (0.35.0, asked on 16 December);
    cross-correlation averaging on Noise & hum (0.36.0); the characterisation at every sample rate in one run
    (0.37.0); "saved" in place of "kept", and the characterisation card said for a newcomer (0.38.0); the
-   Mac-to-DAC path said for a first-time reader, with test conditions in the DAC's hookup check (0.39.0).
+   Mac-to-DAC path said for a first-time reader, with test conditions in the DAC's hookup check (0.39.0); the
+   frame and the parts every page shares said for a first-time reader, the input limit one statement (0.40.0).
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. **Released in 0.22.0**, on the simulated analyzer only: its
    first bench run is the owner's. With it, the parts too weak to time themselves (Noise modulation's low levels
@@ -91,8 +92,9 @@ Last updated: 17 December 2026, at version 0.39.0.
          card: "you're still struggling mightily with creating intuitive messages and controls in the app"):
          each screen read from its picture alone by someone who has never seen the program; what that reader
          cannot say the meaning of is reworded or rearranged. Placed here by the session, the owner's to move.
-         (0.39.0: the Mac-to-DAC path, read three times. Open: the frame, the shared parts, the Analyzer page
-         and the analogue pages, whose pictures are read and whose findings are listed for the next build.)
+         (0.39.0: the Mac-to-DAC path, read three times. 0.40.0: the frame, the hookup and signal path, and
+         the parts every measurement page shares. Open: live mode, run history, saved loads, limits, report,
+         generator panels and test sequences; the Analyzer page; the analogue pages' own words.)
    - [ ] **Cross-correlation for a DAC's measurements** (converter projects, whose analysis is a path of its own),
          and **for Level & distortion** (its figures need definitions of their own): not yet placed in the order.
    - [ ] **Three-tone intermodulation**, and **a number of multitone tones set freely** beside Tones per octave,
@@ -223,6 +225,10 @@ and feedback are queued in issue #6.
       part Test conditions in the DAC's hookup check (entered values with Change; optional, gating nothing); the
       warm-up time not entered until it is; the room temperature in °C or °F; "not entered" for every field left
       empty; a direction for a limited result only where the reading carries a bound
+- [x] 0.40.0 the frame and the parts every page shares, after sixteen readings by people who had never seen the
+      program: the analyzer's input limit one statement everywhere; the ceiling said as the analyzer's outputs'
+      peak with its dBV; the status bar's two ranges named; "Hookup confirmed" one name; a missing prerequisite
+      said before Run; Stop and Cancel promise no outcome
 
 ## 1. The plan of record (issue #5), in order
 
@@ -377,6 +383,28 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.40.0 (the frame and the parts every page shares, for a first-time reader):
+    - [ ] the hookup check's other tick sentences, the owner's to decide: a balanced loopback project is asked
+          to tick two sentences about a device's wiring; "its common (-) side" for a balanced device; the DAC's
+          "load you have described"; the volume tick with "No volume control"; "no terminators" in Analyzer
+          input against the tick "An input pair with nothing on it is terminated"
+    - [ ] faults found in the code while reading, not of this build, for a build of their own ("input
+          protection"): Square & triangle under-reads the peak at the analyzer's inputs by an entered preamp
+          gain; the window's own input-peak figure ignores probe and preamp gains; a tone kept playing between
+          runs that trips the input limit is silenced without an alert and with the hookup still confirmed
+    - [ ] a stepped level sweep stopped during its refinement discards a sweep fully measured; a run saved
+          just before its id is registered can be missing from the line after a Stop
+    - [ ] not decided, left as they are: live mode's name ("Continuous" on the button, "Live" on the pages);
+          384 kHz in the rate bar; Characterise's default wiring; older runs graded against today's limits;
+          duplicate controls (Display's Graph, the read-only Signal path configuration); choices that do not
+          apply left live; the cards Level & distortion shows after a run
+    - [ ] the frame, left: "Find a page or setting" does not lead to the setting; Preset, Template and setup
+          for one thing; "Confirmed by" with the project's operator; Explain's badges clipping; long hovers
+          and (i)s; the path breaking inside ".qa403"; Run dimmed on the Project page with its reason only in
+          its hover
+    - [ ] shared presentation words that need the hash tables: four harmonic ranges on one page, "floor"
+          under a level heading, "noted" for an agreeing check, "Nothing to report: the after-run checks found
+          nothing to say", "measured" beside "< below noise floor"
   - Left from 0.39.0 (the Mac-to-DAC path for a first-time reader; test conditions in the hookup check):
     - [ ] the DAC hookup check's five tick sentences are not reworded (the load "you have described", the input
           limit without its figure's kind, the volume tick where "No volume control" is set): they are the gate's
