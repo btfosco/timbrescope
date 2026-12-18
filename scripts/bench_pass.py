@@ -802,7 +802,7 @@ def main() -> int:
             c.set(session={"ceiling": ceiling}, thd={"outV": volts})
             h = c.hookup()
             say(f"\n  ceiling +{ceiling:g} dBV: {h['checks'][-1]}")
-            c.confirm_hookup(key=c.hookup()["key"], by=a.by + " (the outputs drive only the analyzer's own inputs, 200 kΩ, which take 40 V RMS)")
+            c.confirm_hookup(key=c.hookup()["key"], by=a.by + " (the outputs drive only the analyzer's own inputs, 200 kΩ, nothing over ±40 V (peak, DC included))")
             r = run("thd", f"Level & distortion, {volts:g} V out (the generator at about {20 * __import__('math').log10(volts):+.1f} dBV)")
             if not r:
                 ok = False

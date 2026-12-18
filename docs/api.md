@@ -257,10 +257,12 @@ The app enforces these; a script must also respect them in what it asks for.
    hookup changes: its key carries the ceiling, a check about it is added, so it has to be confirmed again. A level
    given at the generator (`thd.level`, `gen.level` and the like) still stops at 0 dBV, and the outputs are armed to
    0 dBV for those measurements whatever the project says.
-3. **High voltage.** Nothing over ±40 V (peak, DC included) reaches the analyzer except through a divider rated for
-   it. The app can't see this: it is one of the hookup checks, and a script must not confirm it for a person. That is
-   the app's line; the inputs' own limits, the hardware's and wider, are 40 V RMS, ±40 V DC and ±56 V of peak and DC
-   together, on every range. The app keeps them to 40 V peak: levels set at the output, sweeps and searches stay under it from the gain they
+3. **High voltage.** Connect nothing over ±40 V (peak, DC included) to the analyzer, except through a divider rated
+   for it (one that brings what reaches the analyzer within ±40 V). The app can't see this whole: it is one of the
+   hookup checks, and a script must not confirm it for a person. The app's stop (below) is a last resort, not a
+   protection: it reads only what a run that plays, or a DAC run, captures, only on the +30 dBV ranges and above, and
+   never DC or a voltage common to both input legs (the inputs are AC-coupled and read the difference). The inputs' own
+   limits, the hardware's, are 40 V RMS, ±40 V DC and ±56 V of peak and DC together, on every range. The app keeps them to 40 V peak: levels set at the output, sweeps and searches stay under it from the gain they
    read, but a level given at the generator into a gain not yet measured can't be checked before it plays. The first
    block that reads more than 40.5 V peak on an input (40 V and 0.1 dB for the reading, so a level
    held at 40 V isn't stopped; the run's red check below uses the same figure) silences the outputs as soon as it is read and withdraws the hookup ("Hookup withdrawn: IN L read
@@ -994,7 +996,7 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   Since 0.40.0, what a program meets (every change a program can observe, by route and member):
   - `GET /hookup` `checks`: the clause that states the analyzer's input limit says "Nothing over ±40 V (peak, DC
     included) reaches the analyzer except through a divider rated for it." (it said "Nothing connected to the analyzer
-    is above" a limit of 50 V); in the DAC's hookup, "…, and nothing over ±40 V (peak, DC included) reaches the analyzer
+    is above" another limit); in the DAC's hookup, "…, and nothing over ±40 V (peak, DC included) reaches the analyzer
     except through a divider rated for it." Every other check, the `key` and what a run needs are unchanged.
   - `GET /state`: new `needs` `{zout, imp}`: what that page's run needs first that the project does not give, in the
     words its refusal (`400 zout_setup`, `400 imp_setup`) says, or null: Output & input impedance a device named (and,

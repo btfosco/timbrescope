@@ -198,8 +198,11 @@ and its recording as a WAV file. LTspice simulations can be laid beside the meas
   would put more than 40 V peak on the inputs. The power-amplifier sequences' sweep goes no further than what the inputs
   allow into the load (about 90 W into 8 Ω), or, where that is less, four times the rated output for a solid-state
   amplifier and sixteen times for a valve one.
-- Nothing over ±40 V (peak, DC included) reaches the analyzer except through a divider rated for it: a run stops past
-  it. The inputs' own limits, the hardware's and wider, are 40 V RMS, ±40 V DC and ±56 V of peak and DC together. An input
+- Connect nothing over ±40 V (peak, DC included) to the analyzer, except through a divider rated for it (one that
+  brings what reaches the analyzer within ±40 V). The limit is the person's to keep: the program stops a run that plays
+  (or a DAC run) when a captured sample reads past it, but only on the +30 dBV ranges and above (lower ranges clip
+  first), and it sees neither DC nor a voltage common to both input legs (the inputs are AC-coupled and read the
+  difference). The inputs' own limits, the hardware's, are 40 V RMS, ±40 V DC and ±56 V of peak and DC together. An input
   range's number (0 to +42 dBV) is the largest sine it reads before clipping, not what the input survives.
 - The outputs are 100 Ω a leg and meant for inputs of 200 Ω or more: don't short one or leave a terminator on it.
 - A load's power rating, typed on the Project page, caps what a run may put into it.
