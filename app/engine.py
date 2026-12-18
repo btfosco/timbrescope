@@ -2010,6 +2010,16 @@ def drive_key(meas: str, s: dict) -> str:
     return "|".join(str(v) for v in vals)
 
 
+# Versions before 0.41.0 held some refusals and warnings at the analyzer's inputs to a figure that was too large behind
+# a divider, with unequal gains before the two inputs, or with one output playing (the volts at the device, or the larger
+# gain taken for both inputs): the exact figure, the volts on the inputs, would allow more there. Whether an entered
+# divider may allow more than before is the owner's to decide; until he does, every such refusal and warning holds the
+# stricter of the two figures, the old one kept beside the exact one under a name of its own (wave.flat_peak_before,
+# QA.peakBefore in the window). The automatic input range takes the exact figure: a range is no protection. This is the
+# one switch: False lets the exact figure alone decide (the window reads it from GET /schema's inputLimitAsBefore).
+INPUT_LIMIT_AS_BEFORE = True
+
+
 def input_peak_v(dbv_at_device: float, s: dict) -> float:
     """The peak a sine of `dbv_at_device` (dBV RMS at the device's output) puts on the analyzer's inputs, after whatever
     sits before them (Signal path: the input with the most gain before it). The window works it out the same way

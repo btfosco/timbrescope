@@ -360,11 +360,14 @@ class Handler(BaseHTTPRequestHandler):
 
     @route("GET", r"/api/v1/schema", "Every setting: type, values, default, unit, label, help topic, kind.")
     def get_schema(self):
-        from .engine import ISO_POINTS
+        from .engine import INPUT_LIMIT_AS_BEFORE, ISO_POINTS
         self._json(200, {"kinds": {"run": "needs a new acquisition (Next run, amber)",
                                    "analysis": "worked out again from the run on show (Applied, blue)",
                                    "view": "what is shown; not marked", "label": "describes the project; not marked"},
                          "ceilingDbv": ST.CEILING_DBV, "measurements": {m: ST.TITLES[m] for m in ST.MEASUREMENTS},
+                         # (refusals and warnings at the analyzer's inputs hold versions before 0.41.0's figure too:
+                         # engine.INPUT_LIMIT_AS_BEFORE)
+                         "inputLimitAsBefore": INPUT_LIMIT_AS_BEFORE,
                          "levelSides": {f"{g}.{k}": v for (g, k), v in ST.LEVEL_SIDE.items()},
                          # what a recipe's step that sets its own level plays beside it in place of the page's (RC.alone)
                          "alone": RC.ALONE,

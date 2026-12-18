@@ -4924,15 +4924,20 @@ def test_the_window_s_peak_at_the_inputs_is_the_application_s_over_levels_ranges
     peak at the analyzer's inputs where the application's refusal works out 44.72 V: it left out the gain before the
     inputs, and so did its range warning ("Too small for the ... dBV signal"). The window's figure is the application's
     (engine.input_peak_v), its refusal the application's (engine.drive_of), and the signal its range hint holds against
-    a range is the level at the inputs, over a grid of levels, input ranges and gains (each channel's own)."""
+    a range is the level at the inputs, over a grid of levels (the line's boundary among them), input ranges and gains
+    (each channel's own). Where 0.40.0's figure (the level at the device) flagged more, a divider entered, the window
+    still flags it, saying so (engine.INPUT_LIMIT_AS_BEFORE: the owner decides). (The first version of this test, in
+    this build, held the window's flag to the application's refusal alone: changed for the owner's rule.)"""
     import copy
     from app import engine as E
     c, ctl, tmp = app
     bench(c, ctl)
     c.set(session={"load": 8.0})
-    gains = [(0.0, 0.0), (10.0, 10.0), (20.0, 0.0), (0.0, 20.0), (-20.0, -20.0), (-20.0, 0.0), (6.0, -6.0)]
+    line = 40 / math.sqrt(2)                                              # the RMS whose peak is the line, 28.28 V
+    gains = [(0.0, 0.0), (10.0, 10.0), (20.0, 0.0), (0.0, 20.0), (-20.0, -20.0), (-20.0, 0.0), (6.0, -6.0), (-6.0, -6.0)]
     levels = [("Output volts", 0.5), ("Output volts", 2.0), ("Output volts", 10.0), ("Output volts", 28.0),
-              ("Output watts", 1.0), ("Output watts", 50.0), ("Output watts", 190.0)]
+              ("Output volts", line * (1 - 1e-7)), ("Output volts", line), ("Output volts", line * (1 + 1e-7)),
+              ("Output volts", 40.0), ("Output watts", 1.0), ("Output watts", 50.0), ("Output watts", 190.0)]
     cases = [{"extL": gl, "extR": gr, "drive": by, "x": x, "range": rng}
              for gl, gr in gains for by, x in levels for rng in (0, 12, 24, 36, 42)]
     got = run(tmp, c, ctl, """
@@ -4944,8 +4949,9 @@ def test_the_window_s_peak_at_the_inputs_is_the_application_s_over_levels_ranges
         QA.S.server.settings = s;
         var d = QA.drive('thd', s), h = QA.panels('thd').replace(/<[^>]+>/g, ' ');
         var small = /Too small for the\\s+(\\S+)\\s+dBV\\s+signal/.exec(h), spare = /The\\s+(\\S+)\\s+dBV\\s+signal has/.exec(h);
+        var asDev = /Flagged as before version 0\\.41\\.0: the\\s+(\\S+)\\s+dBV\\s+signal at the device;[\\s\\S]*?Too small for it at the device/.exec(h);
         out.push({ peakV: d ? d.peakV : null, err: d ? d.err : null, targetDbv: d ? d.targetDbv : null,
-                   small: small ? small[1] : null, spare: spare ? spare[1] : null });
+                   small: small ? small[1] : null, spare: spare ? spare[1] : null, asDev: asDev ? asDev[1] : null });
       });
       QA.S.server.settings = S0;
       return out;""")
@@ -4956,7 +4962,9 @@ def test_the_window_s_peak_at_the_inputs_is_the_application_s_over_levels_ranges
         s["path"].update(extL=k["extL"], extR=k["extR"])
         s["thd"].update(drive=k["drive"], range=k["range"], **({"outV": k["x"]} if k["drive"] == "Output volts" else {"outW": k["x"]}))
         return s, E._out_dbv(k["x"], k["drive"], E.load_ohms(s))
-    for k, w in zip(cases, got):                                          # the refusal: the application's
+    held = E.INPUT_LIMIT_AS_BEFORE
+    assert held                                                           # (until the owner decides)
+    for k, w in zip(cases, got):                                          # the refusal: the application's, and 0.40.0's
         s, top = settings_of(k)
         assert w["targetDbv"] == pytest.approx(top, abs=1e-9), k
         try:
@@ -4964,16 +4972,104 @@ def test_the_window_s_peak_at_the_inputs_is_the_application_s_over_levels_ranges
             refused = None
         except E.MeasureError as e:
             refused = str(e)
-        assert (refused is not None) == (w["err"] is not None), (k, w, refused)
+        before = math.sqrt(2) * 10 ** (top / 20) > 40                     # 0.40.0's window: the peak at the device, "> 40"
+        assert (w["err"] is not None) == (refused is not None or (held and before)), (k, w, refused)
         if refused:
             said = float(w["err"].split(" is ")[1].split(" V peak")[0])
             assert said == pytest.approx(float(refused.split(" is ")[1].split(" V peak")[0]), abs=0.051), (k, w, refused)
+            assert not w["err"].startswith("Flagged as before")
+        elif w["err"]:
+            assert w["err"].startswith("Flagged as before version 0.41.0: ") and "V peak at the device" in w["err"], w
     for k, w in zip(cases, got):                                          # the figure and the range hint's signal
         s, top = settings_of(k)
         app_peak = E.input_peak_v(top, s)
         assert w["peakV"] == pytest.approx(app_peak, rel=1e-9), (k, w)
         at_inputs = 20 * math.log10(app_peak / math.sqrt(2))           # the level the range reads, dBV
         assert (w["small"] is not None) == (k["range"] < at_inputs), (k, w, at_inputs)   # "it will clip"
+        assert (w["asDev"] is not None) == (held and not k["range"] < at_inputs and k["range"] < top), (k, w)
         for fig in (w["small"], w["spare"]):                              # the signal's figure, where the hint gives it
             if fig is not None:
                 assert float(fig.replace("−", "-")) == pytest.approx(at_inputs, abs=0.051), (k, w)
+
+
+def test_the_window_s_input_checks_are_the_application_s_on_the_other_pages(app):
+    """The same, beyond Level & distortion: Square & triangle response's DUT output voltage (the run's own rule, its
+    overshoot budgeted, the figure on the inputs: wave.level_problem), a level sweep with its own levels typed with a
+    unit ("500m"), the two-tone page (IMD at the output), and a sequence step that connects its own load (the creator's
+    preview, as the run connects it: LV.with_load)."""
+    import copy
+    from app import engine as E
+    from app import levels as LV
+    from app import wave as WV
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(session={"load": 4.0})
+    gains = [(0.0, 0.0), (10.0, 10.0), (20.0, 0.0), (-20.0, -20.0), (6.0, -6.0)]
+    waves = [{"extL": gl, "extR": gr, "vpp": v} for gl, gr in gains for v in (2.0, 10.0, 16.0, 30.0, 50.0, 51.0, 80.0)]
+    sweeps = [{"extL": gl, "extR": gr, "list": li} for gl, gr in gains for li in ("500m, 2, 15", "1, 20, 30", "100m 250m 1")]
+    imds = [{"extL": gl, "extR": gr, "v": v} for gl, gr in gains for v in (1.0, 10.0, 20.0, 28.0, 30.0)]
+    steps = [{"extL": gl, "extR": gr, "load": ld, "w": w} for gl, gr in gains for ld in (4.0, 16.0) for w in (10.0, 100.0, 150.0)]
+    got = run(tmp, c, ctl, """
+      var S0 = QA.S.server.settings, cp = function () { return JSON.parse(JSON.stringify(S0)); }, out = {wave: [], tvl: [], imd: [], step: []};
+      """ + json.dumps(waves) + """.forEach(function (k) {
+        var s = cp(); s.path.extL = k.extL; s.path.extR = k.extR; s.wave.drive = 'Output volts'; s.wave.outVpp = k.vpp;
+        QA.S.server.settings = s;
+        var h = QA.panels('wave').replace(/<[^>]+>/g, ' '), f = /puts about\\s+(\\S+)\\s+V\\s+peak on the inputs/.exec(h);
+        out.wave.push(f ? f[1] : null);
+      });
+      """ + json.dumps(sweeps) + """.forEach(function (k) {
+        var s = cp(); s.path.extL = k.extL; s.path.extR = k.extR; s.tvl.drive = 'Output volts'; s.tvl.plan = 'Custom'; s.tvl.list = k.list;
+        QA.S.server.settings = s; var d = QA.drive('tvl', s); out.tvl.push({ peakV: d.peakV, err: d.err, targetDbv: d.targetDbv });
+      });
+      """ + json.dumps(imds) + """.forEach(function (k) {
+        var s = cp(); s.path.extL = k.extL; s.path.extR = k.extR; s.imd.drive = 'Output volts'; s.imd.mode = 'Single'; s.imd.outV = k.v;
+        QA.S.server.settings = s; var d = QA.drive('imd', s); out.imd.push({ peakV: d.peakV, err: d.err });
+      });
+      """ + json.dumps(steps) + """.forEach(function (k) {
+        var s = cp(); s.path.extL = k.extL; s.path.extR = k.extR; QA.S.server.settings = s;
+        var cr = { draft: { steps: [{ meas: 'thd', name: 'Step', load: k.load, settings: { thd: { drive: 'Output watts', outW: k.w } } }] }, check: null };
+        var S = QA.creator.merged(cr, 0), d = QA.drive('thd', S); out.step.push({ peakV: d.peakV, err: d.err, load: S.session.load });
+      });
+      QA.S.server.settings = S0;
+      return out;""")
+
+    def with_ext(k):
+        s = copy.deepcopy(ctl.settings)
+        s["path"].update(extL=k["extL"], extR=k["extR"])
+        return s
+
+    def refused(meas, s):
+        try:
+            E.drive_of(meas, s)
+        except E.MeasureError as e:
+            return str(e)
+        return None
+    for k, fig in zip(waves, got["wave"]):                                 # the run's own rule, its figure on the inputs
+        s = with_ext(k)
+        s["wave"].update(drive="Output volts", outVpp=k["vpp"])
+        why = WV.level_problem(s, None)
+        assert (fig is not None) == (why is not None and "puts about" in why), (k, fig, why)
+        if fig is not None:
+            assert f"puts about {fig} V peak on the inputs" in why, (k, fig, why)
+    for k, w in zip(sweeps, got["tvl"]):                                  # a level sweep, its own levels typed with a unit
+        s = with_ext(k)
+        s["tvl"].update(drive="Output volts", plan="Custom", list=k["list"])
+        top = 20 * math.log10(max(E.level_list(s["tvl"], "V")))
+        assert w["targetDbv"] == pytest.approx(top, abs=1e-9) and w["peakV"] == pytest.approx(E.input_peak_v(top, s), rel=1e-9), (k, w)
+        why = refused("tvl", s)
+        assert (w["err"] is not None) == (why is not None or math.sqrt(2) * 10 ** (top / 20) > 40), (k, w, why)
+    for k, w in zip(imds, got["imd"]):                                    # the two-tone page
+        s = with_ext(k)
+        s["imd"].update(drive="Output volts", mode="Single", outV=k["v"])
+        top = 20 * math.log10(k["v"])
+        assert w["peakV"] == pytest.approx(E.input_peak_v(top, s), rel=1e-9), (k, w)
+        why = refused("imd", s)
+        assert (w["err"] is not None) == (why is not None or math.sqrt(2) * k["v"] > 40), (k, w, why)
+    for k, w in zip(steps, got["step"]):                                  # a sequence step with its own load
+        s = LV.with_load(with_ext(k), k["load"])
+        s["thd"].update(drive="Output watts", outW=k["w"])
+        assert w["load"] == k["load"]
+        top = 10 * math.log10(k["w"] * k["load"])
+        assert w["peakV"] == pytest.approx(E.input_peak_v(top, s), rel=1e-9), (k, w)
+        why = refused("thd", s)
+        assert (w["err"] is not None) == (why is not None or math.sqrt(2) * 10 ** (top / 20) > 40), (k, w, why)

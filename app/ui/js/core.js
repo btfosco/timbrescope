@@ -819,6 +819,15 @@ window.QA = (() => {
   // puts on the analyzer's inputs, after it: the same calculation as app/engine.py input_peak_v, which a run's refusal uses
   QA.extMaxDb = (settings) => { const p = (settings || QA.settings() || {}).path || {}; return Math.max(+p.extL || 0, +p.extR || 0); };
   QA.inputPeak = (dbv, settings) => Math.SQRT2 * Math.pow(10, (dbv + QA.extMaxDb(settings)) / 20);
+  // Versions before 0.41.0 left the gain before the inputs out of the window's figures (the peak at the device): too large
+  // behind a divider. Until the owner decides whether an entered divider may allow more, the window's warnings hold that
+  // figure too (app/engine.py INPUT_LIMIT_AS_BEFORE, the one switch, read from GET /schema's inputLimitAsBefore)
+  QA.asBefore = () => !(QA.S.schema && QA.S.schema.inputLimitAsBefore === false);
+  QA.peakBefore = (dbv) => Math.SQRT2 * Math.pow(10, dbv / 20);
+  // Square & triangle response's overshoot allowance over the flat top (app/wave.py OVERSHOOT_BUDGET), and its rule: the
+  // flat top on the inputs, with that allowance, past the line (wave.past_the_line)
+  QA.OVERSHOOT_BUDGET = 0.6;
+  QA.waveFlatPast = (flat) => flat * (1 + QA.OVERSHOOT_BUDGET) > QA.PROBE.peakV + 1e-9;
   QA.loadOhms = () => { const s = QA.settings(); return s && s.session.dut === 'device' ? (+s.session.load || 0) : 0; };
   // a bound rounded away from what it bounds, at dp decimals: up for "<" (less than), down for ">" (more than)
   QA.roundOut = (v, dp, up) => { const k = Math.pow(10, dp); return (up ? Math.ceil(v * k - 1e-9) : Math.floor(v * k + 1e-9)) / k; };
@@ -839,8 +848,10 @@ window.QA = (() => {
     const dbv = (x) => (V ? 20 * Math.log10(x) : 10 * Math.log10(x * R));
     d.fromDbv = dbv(lo); d.targetDbv = dbv(hi); d.text = QA.outText(hi, d);
     const peak = QA.inputPeak(d.targetDbv, s);           // at the analyzer's inputs, after whatever sits before them
+    const before = QA.peakBefore(d.targetDbv);           // (as before version 0.41.0: the gain before the inputs left out)
     d.peakV = peak;
     if (peak > QA.PROBE.peakV + 1e-9) d.err = d.text + ' is ' + peak.toFixed(1) + ' V peak at the analyzer’s inputs, above the ' + QA.PROBE.peakV + ' V the app drives to.';
+    else if (QA.asBefore() && before > QA.PROBE.peakV) d.err = 'Flagged as before version 0.41.0: ' + d.text + ' is ' + before.toFixed(1) + ' V peak at the device, above the ' + QA.PROBE.peakV + ' V the app drives to; the gain entered before the inputs brings it to ' + peak.toFixed(1) + ' V peak at the analyzer’s inputs.';
     return d;
   };
   // How a setting has changed since the run on show: 'run' (amber), 'applied' (blue) or null.
