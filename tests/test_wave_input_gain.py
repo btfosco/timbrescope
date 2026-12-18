@@ -38,7 +38,7 @@ def bench(ext_l: float, ext_r: float, wave: dict, chan: str = "Both", wiring=Non
 
 def range_for(flat_peak_at_inputs: float) -> int:
     """The range the run's peak needs at the analyzer's inputs: the flat top with the overshoot budget, as a sine's dBV."""
-    return SW.auto_range(20 * math.log10(flat_peak_at_inputs * (1 + W.OVERSHOOT_BUDGET) / math.sqrt(2)))
+    return SW.auto_range(20 * math.log10(flat_peak_at_inputs * W.peak_factor("Square") / math.sqrt(2)))
 
 
 FULL = 4 * 16384                 # the run's own playing: avg x fft frames (no probe's recording is that long)
@@ -151,3 +151,35 @@ def test_an_input_that_doesn_t_play_is_held_to_the_line_by_what_comes_back_to_it
     qa, s, plays = bench(0.0, 6.0, {"drive": "Output volts", "outVpp": 20.0}, "Left", wiring)   # 20 V on IN R: within
     raw = W.acquire(E.Ctx(qa, s))
     assert first_full_play_range(plays) == range_for(20.0) and not raw.meta["overloaded"]
+
+
+def test_a_square_s_allowance_is_30_percent_of_its_step_and_a_triangle_has_none():
+    """A square's overshoot is budgeted at 30 % of its step, twice its flat top: the flat top is held to 25 V peak at the
+    inputs, as before. A triangle has no step and no allowance: its own peak is held to 40 V (it was held to 25 V, with a
+    square's words), and its automatic range follows that peak. Both drives, at the boundary."""
+    assert W.OVERSHOOT_BUDGET == 0.30 and W.peak_factor("Square") == pytest.approx(1.6) and W.peak_factor("Triangle") == 1.0
+    g = 10 ** (AT_INPUTS_DB / 20)
+    for shape, at, ok in (("Square", 24.9, True), ("Square", 25.3, False), ("Triangle", 39.5, True), ("Triangle", 40.6, False),
+                          ("Triangle", 30.0, True)):
+        # the level set at the generator, the gain not known: the quarter-level playing reads it
+        qa, s, plays = bench(0.0, 0.0, {"drive": "Generator", "vpp": round(2 * at / g, 4), "shape": shape, "freq": 500.0})
+        if ok:
+            raw = W.acquire(E.Ctx(qa, s))
+            assert first_full_play_range(plays) == SW.auto_range(20 * math.log10(at * W.peak_factor(shape) / math.sqrt(2))), (shape, at)
+            assert not raw.meta["overloaded"], (shape, at)
+        else:
+            with pytest.raises(E.MeasureError) as e:
+                W.acquire(E.Ctx(qa, s))
+            w = str(e.value)
+            assert ("square's overshoot (budgeted at 30 % of the step)" in w) == (shape == "Square") and "60 %" not in w, w
+            assert shape == "Square" or "past the 40 V they may take. Keep its peak under 40 V peak" in w, w
+        # the level set at the output: the first refusal and the settings' check, the same rule
+        e = 3.0                                                     # (+3 dB before the inputs: the target within 80 Vpp)
+        qa, s, plays = bench(e, e, {"drive": "Output volts", "outVpp": round(2 * at / 10 ** (e / 20), 4), "shape": shape, "freq": 500.0})
+        why = W.level_problem(s, None)
+        assert (why is None) == ok, (shape, at, why)
+        if not ok:
+            with pytest.raises(E.MeasureError) as e:
+                W.acquire(E.Ctx(qa, s))
+            assert str(e.value) == why + " Nothing was played." and plays == []
+            assert ("overshoot" in why) == (shape == "Square"), why

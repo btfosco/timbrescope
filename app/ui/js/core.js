@@ -819,10 +819,12 @@ window.QA = (() => {
   // puts on the analyzer's inputs, after it: the same calculation as app/engine.py input_peak_v, which a run's refusal uses
   QA.extMaxDb = (settings) => { const p = (settings || QA.settings() || {}).path || {}; return Math.max(+p.extL || 0, +p.extR || 0); };
   QA.inputPeak = (dbv, settings) => Math.SQRT2 * Math.pow(10, (dbv + QA.extMaxDb(settings)) / 20);
-  // Square & triangle response's overshoot allowance over the flat top (app/wave.py OVERSHOOT_BUDGET), and its rule: the
-  // flat top on the inputs, with that allowance, past the line (wave.past_the_line)
-  QA.OVERSHOOT_BUDGET = 0.6;
-  QA.waveFlatPast = (flat) => flat * (1 + QA.OVERSHOOT_BUDGET) > QA.PROBE.peakV + 1e-9;
+  // Square & triangle response's overshoot allowance, a share of a square's step, twice its flat top (app/wave.py
+  // OVERSHOOT_BUDGET; a triangle has none), and its rule: the flat top (a triangle's peak) on the inputs, with that
+  // allowance, past the line (wave.past_the_line)
+  QA.OVERSHOOT_BUDGET = 0.30;
+  QA.wavePeakFactor = (shape) => (shape === 'Square' ? 1 + 2 * QA.OVERSHOOT_BUDGET : 1);
+  QA.waveFlatPast = (flat, shape) => flat * QA.wavePeakFactor(shape) > QA.PROBE.peakV + 1e-9;
   QA.loadOhms = () => { const s = QA.settings(); return s && s.session.dut === 'device' ? (+s.session.load || 0) : 0; };
   // a bound rounded away from what it bounds, at dp decimals: up for "<" (less than), down for ">" (more than)
   QA.roundOut = (v, dp, up) => { const k = Math.pow(10, dp); return (up ? Math.ceil(v * k - 1e-9) : Math.floor(v * k + 1e-9)) / k; };

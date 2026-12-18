@@ -45,7 +45,9 @@ RISE_RUNUP = 2.0                # ... fitted only up to this many times the step
 RISE_NOISE = 3.0                # ... and only where it is still rising at the next edge by more than this many times
                                 # the fit's rms miss (the noise and ripple it can't explain)
 FLAT_EXCESS = 2.0               # a triangle's peaks flat for this many % of the period more than the stimulus's
-OVERSHOOT_BUDGET = 0.6          # the input-peak guard allows a square's overshoot of this share of the step over the flat top
+OVERSHOOT_BUDGET = 0.30         # the input-peak guard allows a square's overshoot of this share of its step over the flat top:
+                                # the step is twice the flat top, so the peak allowed is the flat top x (1 + 2 x this), 1.6;
+                                # a triangle has no step and no allowance: its own peak is held to the line
 PROBE_FRACTION = 0.25           # with the gain unknown, the level is probed at this fraction of itself on the top range first
 CAME_BACK = 100.0               # the fundamental's bin this many times the noise's power beside it (20 dB) or the channel
                                 # reads no wave: noise alone essentially never passes, and every figure read from it was noise
@@ -465,18 +467,30 @@ def parts_problem(s: dict) -> Optional[str]:
             f"than {why}. Nothing was played.")
 
 
-def past_the_line(flat: float) -> bool:
-    """A flat top of `flat` volts peak at the analyzer's inputs, with a square's overshoot budgeted on top of it, past
-    the line the inputs are held to: the one rule of the run's checks and the settings' (the window's is the same:
-    the Square & triangle response page's DUT output voltage)."""
-    return flat * (1 + OVERSHOOT_BUDGET) > E.INPUT_PEAK_LIMIT_V + 1e-9
+def peak_factor(shape: str) -> float:
+    """The peak the run may provoke over its flat top (a triangle: its peak): a square's overshoot budgeted as
+    OVERSHOOT_BUDGET of its step, twice the flat top; a triangle, which has no step, none."""
+    return 1 + 2 * OVERSHOOT_BUDGET if shape == "Square" else 1.0
 
 
-def flat_words(target: float, flat: float) -> str:
-    """Why a wave set at `target` V peak to peak at the device's output may not play: its flat top on the inputs."""
-    return (f"{target:g} V peak to peak at the device's output puts about {flat:.1f} V peak on the inputs, and a square's "
-            f"overshoot (budgeted at {100 * OVERSHOOT_BUDGET:.0f} % of the step) could take that past the "
-            f"{E.INPUT_PEAK_LIMIT_V:g} V they may take.")
+def past_the_line(flat: float, shape: str = "Square") -> bool:
+    """A flat top (a triangle: its peak) of `flat` volts peak at the analyzer's inputs, a square's overshoot budgeted
+    on top of it, past the line the inputs are held to: the one rule of the run's checks and the settings' (the
+    window's is the same: the Square & triangle response page's DUT output voltage)."""
+    return flat * peak_factor(shape) > E.INPUT_PEAK_LIMIT_V + 1e-9
+
+
+def _past_words(shape: str) -> str:
+    if shape == "Square":
+        return (f", and a square's overshoot (budgeted at {100 * OVERSHOOT_BUDGET:.0f} % of the step) could take that past "
+                f"the {E.INPUT_PEAK_LIMIT_V:g} V they may take.")
+    return f", past the {E.INPUT_PEAK_LIMIT_V:g} V they may take."
+
+
+def flat_words(target: float, flat: float, shape: str = "Square") -> str:
+    """Why a wave set at `target` V peak to peak at the device's output may not play: its flat top (a triangle's peak)
+    on the inputs."""
+    return f"{target:g} V peak to peak at the device's output puts about {flat:.1f} V peak on the inputs" + _past_words(shape)
 
 
 def flat_at_inputs(target: float, s: dict) -> float:
@@ -498,8 +512,8 @@ def level_problem(s: dict, gain: Optional[float]) -> Optional[str]:
         return part
     target = float(g["outVpp"])
     flat = flat_at_inputs(target, s)
-    if past_the_line(flat):
-        return flat_words(target, flat)
+    if past_the_line(flat, g.get("shape", "Square")):
+        return flat_words(target, flat, g.get("shape", "Square"))
     if gain is None:
         return None
     vpp = target / 10 ** (gain / 20)
@@ -529,8 +543,8 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         target = float(g["outVpp"])
         tdbv = 20 * math.log10(target / (2 * math.sqrt(2)))            # the sine with the same peak
         flat = flat_at_inputs(target, s)              # the rule of the run's own check below, before anything plays
-        if past_the_line(flat):
-            raise E.MeasureError(flat_words(target, flat) + " Nothing was played.")
+        if past_the_line(flat, g["shape"]):
+            raise E.MeasureError(flat_words(target, flat, g["shape"]) + " Nothing was played.")
         back: Dict[str, Optional[float]] = {}         # what came back to each input, playing or not
         pr = E.probe_gain(ctx, tdbv, f, chans, returns=back)
         gain = max(pr["gainDb"].values())
@@ -570,17 +584,17 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         flat_peak = max(float(np.abs(x - x.mean()).max()) * 10 ** (ext[c] / 20) for c, x in (("L", rec.left), ("R", rec.right))) / PROBE_FRACTION
     # overshoot is a share of the whole step, so the budget is for the peak the test provokes, not the flat top (a 15 kHz
     # resonance at 80 Vpp peaked at 78 V, past the inputs' rating)
-    keep = (f" Keep the flat top under {E.INPUT_PEAK_LIMIT_V / (1 + OVERSHOOT_BUDGET):.0f} V peak at the inputs, or put a divider "
+    keep = (f" Keep {'the flat top' if g['shape'] == 'Square' else 'its peak'} under "
+            f"{E.INPUT_PEAK_LIMIT_V / peak_factor(g['shape']):.0f} V peak at the inputs, or put a divider "
             "before them (and give its gain under Probe / preamp gain, on the Signal path page) for a high-level ringing test.")
-    if past_the_line(flat_peak):
-        raise E.MeasureError(f"{vpp:.3g} V peak to peak at the device puts about {flat_peak:.1f} V peak on the inputs, and a square's overshoot "
-                             f"(budgeted at {100 * OVERSHOOT_BUDGET:.0f} % of the step) could take that past the {E.INPUT_PEAK_LIMIT_V:g} V they may "
-                             "take." + keep)
+    if past_the_line(flat_peak, g["shape"]):
+        raise E.MeasureError(f"{vpp:.3g} V peak to peak at the device puts about {flat_peak:.1f} V peak on the inputs"
+                             + _past_words(g["shape"]) + keep)
     if drive:
         E.level_found(ctx)
     if g["range"] == "Auto":
         # flat_peak is at the analyzer already: the range for it, the gain before the inputs not added again
-        rng = SW.auto_range(20 * math.log10(max(flat_peak, 1e-6) * (1 + OVERSHOOT_BUDGET) / math.sqrt(2)))
+        rng = SW.auto_range(20 * math.log10(max(flat_peak, 1e-6) * peak_factor(g["shape"]) / math.sqrt(2)))
     else:
         rng = int(g["range"])
     def play():

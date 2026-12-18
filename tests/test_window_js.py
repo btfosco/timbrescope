@@ -4998,17 +4998,18 @@ def test_the_window_s_input_checks_are_the_application_s_on_the_other_pages(app)
     bench(c, ctl)
     c.set(session={"load": 4.0})
     gains = [(0.0, 0.0), (10.0, 10.0), (20.0, 0.0), (-20.0, -20.0), (6.0, -6.0)]
-    waves = [{"extL": gl, "extR": gr, "vpp": v} for gl, gr in gains for v in (2.0, 10.0, 16.0, 30.0, 50.0, 51.0, 80.0)]
+    waves = [{"extL": gl, "extR": gr, "vpp": v, "shape": sh} for gl, gr in gains for v in (2.0, 10.0, 16.0, 30.0, 50.0, 51.0, 79.0, 80.0)
+             for sh in ("Square", "Triangle")]
     sweeps = [{"extL": gl, "extR": gr, "list": li} for gl, gr in gains for li in ("500m, 2, 15", "1, 20, 30", "100m 250m 1")]
     imds = [{"extL": gl, "extR": gr, "v": v} for gl, gr in gains for v in (1.0, 10.0, 20.0, 28.0, 30.0)]
     steps = [{"extL": gl, "extR": gr, "load": ld, "w": w} for gl, gr in gains for ld in (4.0, 16.0) for w in (10.0, 100.0, 150.0)]
     got = run(tmp, c, ctl, """
       var S0 = QA.S.server.settings, cp = function () { return JSON.parse(JSON.stringify(S0)); }, out = {wave: [], tvl: [], imd: [], step: []};
       """ + json.dumps(waves) + """.forEach(function (k) {
-        var s = cp(); s.path.extL = k.extL; s.path.extR = k.extR; s.wave.drive = 'Output volts'; s.wave.outVpp = k.vpp;
+        var s = cp(); s.path.extL = k.extL; s.path.extR = k.extR; s.wave.drive = 'Output volts'; s.wave.outVpp = k.vpp; s.wave.shape = k.shape;
         QA.S.server.settings = s;
-        var h = QA.panels('wave').replace(/<[^>]+>/g, ' '), f = /puts about\\s+(\\S+)\\s+V\\s+peak on the inputs/.exec(h);
-        out.wave.push(f ? f[1] : null);
+        var h = QA.panels('wave').replace(/<[^>]+>/g, ' '), f = /puts about\\s+(\\S+)\\s+V\\s+peak on the inputs,([^.]*\\.)/.exec(h);
+        out.wave.push(f ? [f[1], f[2].replace(/\\s+/g, ' ').replace(/’/g, "'")] : null);
       });
       """ + json.dumps(sweeps) + """.forEach(function (k) {
         var s = cp(); s.path.extL = k.extL; s.path.extR = k.extR; s.tvl.drive = 'Output volts'; s.tvl.plan = 'Custom'; s.tvl.list = k.list;
@@ -5039,11 +5040,11 @@ def test_the_window_s_input_checks_are_the_application_s_on_the_other_pages(app)
         return None
     for k, fig in zip(waves, got["wave"]):                                 # the run's own rule, its figure on the inputs
         s = with_ext(k)
-        s["wave"].update(drive="Output volts", outVpp=k["vpp"])
+        s["wave"].update(drive="Output volts", outVpp=k["vpp"], shape=k["shape"])
         why = WV.level_problem(s, None)
         assert (fig is not None) == (why is not None and "puts about" in why), (k, fig, why)
-        if fig is not None:
-            assert f"puts about {fig} V peak on the inputs" in why, (k, fig, why)
+        if fig is not None:                                                # the same figure and the same words
+            assert f"puts about {fig[0]} V peak on the inputs,{fig[1]}" in why, (k, fig, why)
     for k, w in zip(sweeps, got["tvl"]):                                  # a level sweep, its own levels typed with a unit
         s = with_ext(k)
         s["tvl"].update(drive="Output volts", plan="Custom", list=k["list"])

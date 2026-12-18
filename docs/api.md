@@ -1012,13 +1012,18 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   - Square & triangle response, level set at the output (`wave.drive` "Output volts"): the refusal before anything
     plays holds the run's own rule (the flat top on the inputs with the overshoot budget, as the settings' check does)
     and its words are those: "… V peak to peak at the device's output puts about … V peak on the inputs, and a square's
-    overshoot (budgeted at 60 % of the step) could take that past the 40 V they may take. Nothing was played." (0.40.0:
+    overshoot (budgeted at 30 % of the step) could take that past the 40 V they may take. Nothing was played." (0.40.0:
     "… V peak to peak is … V peak at the inputs, above the 40 V this app drives to.", the flat top alone, past 80 Vpp
     with no gain entered). With a Probe / preamp gain entered (`path.extL`, `path.extR`) the run's check and the
     automatic range are worked out on the inputs, each input with its own gain and both inputs whatever plays (with the
     level set at the output, from what came back to each in the probe): the figure "puts about … V peak on the inputs"
     is the analyzer's, and the run's `inputRange` may differ. A run with no gain entered is unchanged, but for an input
     that doesn't play and takes more than the one that does, which is now refused.
+  - Square & triangle response's overshoot allowance is said as what it always was, 30 % of a square's step (1.6 times
+    its flat top: no square's refusal moves; its words gave twice that share, which the check never applied). A triangle, which has no step, carries
+    none: its own peak on the inputs is held to 40 V (it was held to 25 V), its automatic range follows that peak, and
+    its refusals say "… puts about … V peak on the inputs, past the 40 V they may take." `GET /help`'s `wave_level`
+    says so.
   - A DAC run's input range read from the pilot (Test files) puts each input's gain before it back: with a preamp
     entered it is higher than in 0.40.0 (it was too low by the gain), with a divider lower.
   - `GET /help`: the topics `range` and `hb_safety` say that the tone left playing between runs is stopped as a run
