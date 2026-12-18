@@ -994,59 +994,67 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   (`relock`, `relockReadings`, `relockAt`, from `POST /api/v1/analyzer/relock`), which was lost when the entry was
   written anew.
   Since 0.42.0, what a program meets (every change a program can observe, by route and member):
-  - With one channel playing (`path.chan` "Left" or "Right"), the input that doesn't play is held to the analyzer's
-    40 V peak line, with its own Probe / preamp gain (`path.extL`, `path.extR`), before anything louder than the level
-    played last plays: the probe's next rung; the level set from the probe and each correction up of the trim (Level &
-    distortion, Frequency response, Stepped frequency sweep, Crosstalk sweep in each direction, Output & input
-    impedance, live mode); each move of the Careful approach; the loudest end of an inverse-RIAA sweep (`emph` "RIAA
-    inv"); every acquisition of a Stepped level sweep, set at the output or at the generator, its refining steps among
-    them; every block of IMD and its refining steps; every trial of Maximum output's searches (steady, the confirmation
-    and the bursts, the bound carried from one frequency to the next); and Output impedance's second pass, before the
-    load is swapped, by the true ratio of the two loads against the analyzer's input impedance. 0.41.0 played these
-    levels, and the driver's own stop came after the block that passed the line.
-  - The figure held is the rise in level, times what the test signal put on that input at the level played last, plus
-    everything else on it then, once: the signal's part is read at each of its lines (a tone; each tone of a pair or a
-    multitone; each line of a burst or of DIM's square wave, however weak) at the frequency played, over the whole
-    recording, and the lines are added as if their peaks met; everything else is the peak of what is left of that
-    recording once the lines, each fitted at its frequency, are taken out of it sample by sample, not scaled. No
-    magnitude is taken off another. A foreign tone a bin or more from a line can only add to the figure; one within a
-    bin of a line, or a signal locked to the generator at a line in antiphase, can make it read low (see the last
-    point).
-  - A run refused for it fails with `error`: "20 V RMS at the device's output would put about 57.1 V peak on IN R. The
+  - With one channel playing (`path.chan` "Left" or "Right"), the input that doesn't play is checked before anything
+    louder than the level played last plays. The check is a prediction on two assumptions: the device's path to that
+    input behaves linearly between the last level and the next, and nothing else is connected to that input at or
+    beside the test signal's frequencies. Within them the figure is never under the true peak; outside them the
+    driver's own stop is the protection, as in 0.41.0. The check never plays what 0.41.0 would not play.
+  - Where: the probe's next rung; the level set from the probe and each correction up of the trim (Level & distortion,
+    Frequency response, Stepped frequency sweep, Crosstalk sweep in each direction, Output & input impedance, live
+    mode); each move of the Careful approach; the loudest end of an inverse-RIAA sweep (`emph` "RIAA inv"); every
+    acquisition of a Stepped frequency sweep that raises the generator after its level is set (`regulate` "On" or
+    `approach` "Careful"); every acquisition of a Stepped level sweep, set at the output or at the generator; every
+    block of IMD; every trial of Maximum output's searches (steady, the confirmation and the bursts, the bound carried
+    from one frequency to the next); and Output impedance's second pass, before the load is swapped, by the true ratio
+    of the two loads against the analyzer's input impedance. A block that overloaded is refused first, as 0.41.0
+    refuses it, and is not read.
+  - The figure: the rise in level, times what the test signal put on that input at the level played last, plus what
+    else was there then, once. Steady tones (a sine, a pair, a multitone) are fitted together at the frequencies
+    played; each is charged the larger of its fitted amplitude and its own reading, the tones are added as if their
+    peaks met, and what the fit leaves is counted once at its true peak. A burst, NPR's noise, DIM's square wave, and
+    any block whose tones the fit can't account for are charged their whole true peak, scaled. Where that input itself
+    rose more than a dB a dB over the last move, the rise is taken at its own slope. Nothing is ever subtracted.
+  - A run refused for it fails with `error`: "20 V RMS at the device's output would put about 56.6 V peak on IN R. The
     limit is 40 V peak. OUT R is off, but the signal still reaches IN R. Lower the level, or fit a divider before IN R
     and enter its gain as Probe / preamp gain on the Signal path page. Nothing louder than the probe was played." The
-    same form for a trim's correction ("20 V RMS at the device's output, reached at … dBV from the generator, would put
-    about … Nothing louder than … dBV from the generator was played."), a Careful move ("…, coming up to it at … dBV from
-    the generator, …"), a sweep's first step ("The sweep's first step, … at the device's output, would put about …"),
-    IMD at one level ("… V peak as a sine at the device's output would put about …"), the inverse-RIAA end ("The
-    sweep's 20000 Hz end, shaped by the inverse RIAA curve (+19.6 dB over its level at 1 kHz), would put about …
-    Nothing louder than the level set at 1 kHz was played.") and Output impedance's second pass ("The second pass,
-    into 800 Ω, which can raise the output by up to 39.9 dB, would put about … Nothing louder than the first pass was
-    played."); live mode shows it as `live.error`. An input whose level can't be measured (empty, NaN or infinite
-    samples, a block of the wrong length, or one clipped on that input: never taken for silence, while a recording of
-    zeros or of noise is a small level of its own): "Timbrescope could not measure the level at IN R, so it cannot tell
-    how much the test signal would put on that input. Nothing louder than the probe was played." Such a reading is
-    taken once more at the same level on the top range in the probe, the trim and the Careful approach; elsewhere it
-    is not, and nothing louder plays after it. A block whose samples can't be read is never kept in a result.
-  - A sweep or search that ends for it keeps what it measured: a Stepped level sweep's and IMD's `stopped` "step 10
-    would put about 40.3 V peak on IN R, above the 40 V peak limit (OUT R is off, but the signal still reaches IN R)"
-    (IMD at one level: "the level would put …"), or "the level at IN R could not be measured, so nothing louder was
-    played", with the level sweep's `stopReason` "level"; Maximum output's search stops with `stops` "unplayed", its
-    result's `why` "the input that doesn't play".
-  - A rise plays up to the line: a 1 dB move (a trim's correction up, a Careful move) is held once that input reads more
-    than about 35.7 V peak (40 V / 1.12), a 2 dB step of a level sweep or IMD once it reads more than about 31.8 V.
-    Refused or cut short now although within the line: Output impedance's second pass from 8 Ω to 800 Ω once that
-    input reads about 0.4 V peak in the first pass (the output may rise 40 dB there); a multitone, NPR or burst
-    sooner than its real peak would need, its lines added as if their peaks met.
-  - Not held, as before (the driver's stop is the only one there): a Stepped frequency sweep's steps after its level is
-    set, and IMD's first block (a path whose gain to the input that doesn't play is higher at other frequencies than at
-    the probe's 1 kHz); pages that play at a generator level with no probe (Signal generator, Data logging, Wow &
-    flutter, the impedance jig, live mode at a generator level, and the first block of a sweep or search set at the
-    generator); two outputs whose signals cancel at one input, and any signal locked to the generator at a test
-    frequency in antiphase; DC, which the AC-coupled inputs don't see. A safe run with unequal Probe / preamp gains is
-    still refused before anything plays, by 0.41.0's check, which takes the larger gain for both inputs.
-  - Nothing else changes: where no hold's figure passes the line, each run plays the same levels on the same input
-    ranges as 0.41.0, and nothing measured, judged or stored moves.
+    same form for the probe's next step ("The probe's next step, … dBV from the generator, would put about …"), a trim's
+    correction ("…, reached at … dBV from the generator, …"), a Careful move ("…, coming up to it at … dBV from the
+    generator, …"), a sweep's first step ("The sweep's first step, … at the device's output, …"), IMD at one level
+    ("… V RMS peak as a sine at the device's output would put about …"), the inverse-RIAA end ("The sweep's 20000 Hz
+    end, shaped by the inverse RIAA curve (+19.6 dB over its level at 1 kHz), …") and Output impedance's second pass
+    ("The second pass, into 800 Ω, which can raise the output by up to 39.9 dB, … Nothing louder than the first pass was
+    played."); live mode shows it as `live.error`. A figure is rounded up, so it never reads at the limit. Where the
+    level can't be measured (samples missing, not finite, of the wrong length or shape, a block too short, no tone to
+    read it by): "Timbrescope could not measure the level at IN R, so it cannot tell how much the test signal would put
+    on that input. Nothing louder than the probe was played." Such a reading is taken once more at the same level on the
+    top range in the probe, the trim and the Careful approach; elsewhere nothing louder plays after it, and its block is
+    never kept.
+  - A sweep or search that ends for it keeps what it measured and acquires nothing more (no refining step, no noise
+    floor): a Stepped level sweep's, a Stepped frequency sweep's and IMD's `stopped` "step 13 would put about 44.9 V
+    peak on IN R, above the 40 V peak limit (OUT R is off, but the signal still reaches IN R)", or "the level at IN R
+    could not be measured, so nothing louder was played", with `stopReason` "level" and meta `heldShort` true. Its
+    drive's `generatorDbv` is the level it reached, with no ceiling note; an IMD sweep cut to one step is still a sweep;
+    and the run has no verdict, as a run a cancel cut short has none. Maximum output's search stops with `stops`
+    "unplayed R 45.213" ("unplayed R" where IN R couldn't be measured), its result's `why` "IN R could exceed 40 V peak"
+    or "IN R could not be measured"; held before its first level, the run is refused.
+  - A bridged input that doesn't play (twice the playing one) plays up to the line: a 1 dB move (a trim's correction
+    up, a Careful move) plays until that input reads 35.7 V peak, and a 2 dB step of a level sweep or IMD until it
+    reads 35.6 V (the next step would put 44.9 V there).
+  - Not covered, and so left to the driver's stop as in 0.41.0. A foreign signal at or within about a bin of a test
+    frequency, locked to the generator or not, can hide part of the test signal from the figure. A path whose gain to
+    the input that doesn't play changes with frequency is taken as flat: the inverse-RIAA curve beyond its 1 kHz gain,
+    Maximum output's next frequency, a sweep's later frequencies and IMD's first block. A path that distorts strongly is
+    taken as linear. Pages that play at a generator level with no probe aren't checked (Signal generator, Data logging,
+    Wow & flutter, the impedance jig, live mode at a generator level, and the first block of a sweep or search set at
+    the generator). Two outputs whose signals cancel at one input aren't seen. Neither is DC, which the AC-coupled
+    inputs don't pass. A block that clipped is kept only as 0.41.0 keeps it, marked overloaded.
+  - What the check costs on the safe side. With a very large rise from the quiet probe, a little hum or noise beside
+    the test frequency is enough to refuse a run: at an 80 dB rise, 4 mV peak there predicts 40 V. A multi-tone
+    signal stops early, because its tones' peaks are taken to coincide. Output impedance's second pass from 8 Ω to
+    800 Ω is refused once that input reads about 0.4 V peak in the first pass. A safe run with unequal Probe / preamp
+    gains is still refused before anything plays, by 0.41.0's check, which takes the larger gain for both inputs.
+  - Nothing else changes: where no figure passes the line, each run plays the same levels on the same input ranges
+    as 0.41.0, and nothing measured, judged or stored moves.
   Since 0.41.0, what a program meets (every change a program can observe, by route and member):
   - Every refusal, warning and automatic range at the analyzer's inputs takes the exact figure on the inputs, each input
     with its own Probe / preamp gain (`path.extL`, `path.extR`) and, where it was measured, its own return: stricter
