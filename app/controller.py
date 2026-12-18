@@ -816,6 +816,8 @@ class LiveBench:
                 try:
                     if self.session is session and self.ctl.qa is self.qa:
                         self.error = str(e)
+                        # a block past the inputs' limit as the session failed: said, as when it stops for it
+                        self.error = self.ctl._input_limit_hit(self.qa, f"live {ST.TITLES[self.meas]}") or self.error
                         if isinstance(e, Unplugged) or isinstance(getattr(session, "error", None), Unplugged):
                             self.ctl._lost(self.qa)
                         self.ctl._bump()
@@ -1144,6 +1146,9 @@ class LiveBench:
         return None
 
     def stop_session(self) -> None:
+        """(the controller's lock held) The stream and the probe stopped. A block that read past what the analyzer's
+        inputs take just before (or as it faded out, or as the probe was cancelled) is said here, whatever stopped it:
+        the reader that would have said it leaves it to the stopper."""
         if self.rec is not None and not self.rec["done"]:
             self.stop_recording()
         self._cancel.set()
@@ -1152,6 +1157,9 @@ class LiveBench:
             s.stop()
         if self.reader is not None and self.reader is not threading.current_thread():
             self.reader.join(timeout=3)
+        said = self.ctl._input_limit_hit(self.qa, f"live {ST.TITLES[self.meas]}")
+        if said and not self.error:
+            self.error = said
 
     def stop(self) -> None:
         self.stop_session()
@@ -1826,6 +1834,9 @@ class Controller:
 
     def _close_qa(self) -> None:
         if self.qa is not None:
+            # (the lock held) a block past the inputs' limit not yet said: said before the driver that holds its stop
+            # goes, so a new one (which starts clear) never plays on a hookup still confirmed
+            self._input_limit_hit(self.qa, "The analyzer")
             try:
                 self.qa.close()
             except Exception:
@@ -3518,6 +3529,17 @@ class Controller:
             missing = self._dac_device_missing(self.settings)
             if missing:                                # (a hookup that names no device can't be confirmed)
                 raise ApiError(409, "dac_device_gone", missing)
+            over = getattr(self.qa, "input_over", None) if self.qa is not None else None
+            if isinstance(over, dict) and not over.get("told"):
+                # a block past the inputs' limit not yet said (live or the tone between runs had just read it): said
+                # first, what played it stopped, and this confirmation, given before it was said, is not recorded
+                self._stop_live_and_idle(over["words"])
+                self._input_limit_hit(self.qa, "The analyzer")
+                self._bump()
+                raise ApiError(409, "input_limit", f"{over['read']} just before this confirmation, more than the analyzer's "
+                                                   f"inputs take ({E.INPUT_PEAK_LIMIT_V:g} V peak): the outputs were silenced "
+                                                   "and the confirmation was not recorded. Lower the level, or put a divider "
+                                                   "before them (Signal path), then confirm the hookup again.")
             self.hookup = {"key": info["key"], "at": _now(), "by": who}
             src = self._dac_source_now(self.settings)
             if src is not None:                        # (the output's source the run is then held to)
@@ -3716,11 +3738,13 @@ class Controller:
                         break
                     raise
                 finally:
-                    if dac_done is not None:
-                        dac_done()
-                    qa.disarm()
-                    with self.lock:                    # a block past the inputs' limit: the hookup is asked again
-                        self._input_limit_hit(qa, f"{ST.TITLES[m]}, Repeat", job)
+                    try:
+                        if dac_done is not None:
+                            dac_done()
+                    finally:                           # (said even where putting the DAC's feed back fails)
+                        qa.disarm()
+                        with self.lock:                # a block past the inputs' limit: the hookup is asked again
+                            self._input_limit_hit(qa, f"{ST.TITLES[m]}, Repeat", job)
                 raw.meta["analyzer"] = self.analyzer_record(qa)
                 _reach_keep(qa, raw)
                 if job.dac_switched is not None and dac_done is not None:
@@ -8010,13 +8034,15 @@ class Controller:
                                     self._dac_check_failed[self._dac_key(snap)] = (_now(), str(e) or type(e).__name__)
                             raise
                         finally:
-                            if dac_done is not None:
-                                dac_done()
-                            qa.disarm()
-                            if m == "pop" and hasattr(demo_fake, "thumps"):
-                                demo_fake.thumps = []
-                            with self.lock:            # a block past the inputs' limit: the hookup is asked again
-                                self._input_limit_hit(qa, ST.TITLES[m], job)
+                            try:
+                                if dac_done is not None:
+                                    dac_done()
+                            finally:                   # (said even where putting the DAC's feed back fails)
+                                qa.disarm()
+                                if m == "pop" and hasattr(demo_fake, "thumps"):
+                                    demo_fake.thumps = []
+                                with self.lock:        # a block past the inputs' limit: the hookup is asked again
+                                    self._input_limit_hit(qa, ST.TITLES[m], job)
                         if job.cancel.is_set() and not raw.meta.get("cancelled"):
                             # stopped while its one block played out (Frequency response, Square & triangle): cancelled,
                             # as every other measurement is, not kept as a whole run (a sweep cut short is kept: below)
@@ -10465,16 +10491,20 @@ class Controller:
                 except E.Cancelled:
                     raise
                 except E.MeasureError as e:
-                    if fs != CK.RATE:              # at 192 kHz, the reference: could not be read
-                        raise
+                    if fs != CK.RATE or getattr(ctx.qa, "input_over", None) is not None:
+                        raise                      # at 192 kHz, the reference: could not be read; a trip ends the check
                     # heard at 192 kHz and not at 384 kHz (a DAC muted meanwhile, a capture that read nothing): the
                     # analyzer at 384 kHz did not read what it read at 192 kHz, a failure kept (the owner's decision)
                     raws[fs] = None
                     unheard384 = str(e) or type(e).__name__
             finally:
-                done()
-                if ctx.qa is not None:
-                    ctx.qa.disarm()
+                try:
+                    done()
+                finally:                           # a block past the inputs' limit said here, before any way back
+                    if ctx.qa is not None:
+                        ctx.qa.disarm()
+                        with self.lock:
+                            self._input_limit_hit(ctx.qa, "The 384 kHz check", job)
         at = CK.read_dac(raws)
         # the level each input should read: the DAC's checked maximum (its output at L1, per channel where the check
         # kept one) and the tone's place under it
@@ -11887,6 +11917,9 @@ class Controller:
                 self._freeze_live(lv, lv.error or why)
         if self.idle is not None:
             s, self.idle = self.idle, None
+            tick = getattr(self, "_idle_tick", None)
+            if tick is not None:
+                tick.set()                             # its watch wakes, and ends
             try:
                 s.stop()
             except Exception:
@@ -12030,15 +12063,18 @@ class Controller:
         the analyzer's inputs take, the driver's own check disarms the outputs and the stream fades out (qa.input_over),
         and nothing else would say so. Watched here until it ends, so that the person gets what a run's stop gives: the
         stream stopped and _input_limit_hit (the alert, the line in the log, the hookup withdrawn)."""
-        tick = threading.Event()
+        tick = self._idle_tick = threading.Event()     # set when the tone is stopped: the watch wakes and ends
 
         def watch():
-            while self.idle is session and self.qa is qa:
+            while self.idle is session and self.qa is qa and not tick.is_set():
+                ended = not getattr(session, "running", False)       # its stream ended (an error among the ways): one last look
                 if getattr(qa, "input_over", None) is None:
+                    if ended:
+                        return
                     tick.wait(self.IDLE_WATCH_S)
                     continue
                 with self.lock:
-                    if self.idle is not session:       # stopped meanwhile: whatever stopped it owns the outputs now
+                    if self.idle is not session:       # stopped meanwhile: whatever stopped it said it (_stop_live_and_idle)
                         return
                     self.idle = None
                     try:
@@ -12049,7 +12085,15 @@ class Controller:
                     self._input_limit_hit(qa, "The tone between runs")
                     self._bump()
                 return
-        threading.Thread(target=watch, name="qa403-app-idle-watch", daemon=True).start()
+        try:
+            threading.Thread(target=watch, name="qa403-app-idle-watch", daemon=True).start()
+        except Exception:                              # noqa: BLE001  no watch: no tone left playing unwatched
+            self.idle = None
+            try:
+                session.stop()
+            except Exception:                          # noqa: BLE001
+                pass
+            qa.disarm()
 
     def set_annotations(self, rid: str, items) -> list:
         """A run's notes on its graph: [{view, x, y, text}], x and y in the view's own units, at most 40. With x2 and
