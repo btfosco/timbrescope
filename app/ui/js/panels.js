@@ -12,7 +12,7 @@
   // to the plan's own output)
   QA.dacPointsHint = (g, d, ref) => (d && d.format === 'DSD' ? (ref ? 'From a DAC playing DSD: its own octave points from 20 Hz; the points chosen are not used.' : 'Not measured from a DAC playing DSD.')
     : g.pts === 'ISO3' ? 'From a DAC: AES17’s third-octave points, the ISO series from 20 Hz; Start and Stop frequency are not used.'
-    : g.pts === 'ISO' ? 'From a DAC: AES17’s octave points from 20 Hz (this choice plays octaves from a DAC); Start and Stop frequency are not used.'
+    : g.pts === 'ISO' ? 'From a DAC: AES17’s octave points from 20 Hz, in place of every 2/3 octave; Start and Stop frequency are not used.'
     : g.pts === 'Custom' ? 'From a DAC: your list sorted, doubles dropped, none above the band edge; a low and a top tone' + (ref ? ' and 997 Hz' : '') + ' added where none is near.'
     : 'From a DAC: these points from Start to Stop frequency, none above the band edge; a low and a top tone' + (ref ? ' and 997 Hz' : '') + ' added where none is near.');
 
@@ -227,8 +227,6 @@
   // (A5, 0.39.0) a setting a DAC run does not take, drawn greyed out with why: never live-looking
   const offRow = (h) => h.replace(/<(input|select) data-set=/g, '<$1 disabled aria-disabled="true" data-set=').replace(/<button type="button" data-set=/g, '<button type="button" disabled aria-disabled="true" data-set=');
   const NOT_FROM_DAC = 'Not used by a DAC run: the points chosen set the frequencies.';
-  // (1.6, 0.39.0) on a DAC page the 2/3-octave choice says what a DAC run plays for it: AES17's octave points
-  const dacPts = (opts) => (!cr && QA.isDigital(S) && S.dac.format !== 'DSD' ? opts.map((o) => (o.v === 'ISO' ? { v: 'ISO', label: 'ISO, every 2/3 octave (octaves from a DAC)' } : o)) : opts);
   // (a DAC run takes no Start and Stop frequency with the ISO choices, a list of your own, or DSD: its plan sets them)
   const isoDac = (g) => !cr && QA.isDigital(S) && (S[g].pts === 'ISO' || S[g].pts === 'ISO3' || S[g].pts === 'Custom' || S.dac.format === 'DSD');
   const notFromDac = (g) => (S.dac.format === 'DSD' ? 'Not used by a DAC run playing DSD: its own octave points set the frequencies.' : S[g].pts === 'Custom' ? 'Not used by a DAC run: your list sets the frequencies.' : NOT_FROM_DAC);
@@ -1384,7 +1382,7 @@
       if (QA.isDigital(S)) {
         // a DAC plays it: of these it reads From, To and Points (app.settings.dac_own_reads); its levels are the test's
         return [panel('Sweep', 'xtalk', [...startStop('xtalk'),
-          R.sel('xtalk', 'pts', 'Sweep points', dacPts([{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }]), 'points', QA.dacCounted(QA.dacPlan('xtalk', S, cr), QA.dacPointsHint(S.xtalk, S.dac, false)), (QA.dacPlan('xtalk', S, cr) || {}).refused ? 'bad' : ''),
+          R.sel('xtalk', 'pts', 'Sweep points', [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }], 'points', QA.dacCounted(QA.dacPlan('xtalk', S, cr), QA.dacPointsHint(S.xtalk, S.dac, false)), (QA.dacPlan('xtalk', S, cr) || {}).refused ? 'bad' : ''),
           R.txt('Levels', 'Set by this test, from the maximum input level', 'var(--text-2)', 'stepped'),
           R.txt('Driven channel', 'Each channel alone, the other at digital zero (dither alone)', 'var(--text-2)', 'xtalk')], isFinite(QA.estimate('xtalk')) ? ['≈ ' + QA.secs(QA.estimate('xtalk'))] : null),
         panel('Each step', 'stepped', [c.rangeRow('xtalk', sig), c.dwellRow('xtalk')]),
@@ -1669,12 +1667,12 @@
     const ptsHint = tvf && QA.isDigital(S) ? QA.dacCounted(dp, QA.dacPointsHint(F, S.dac, true))
       : n ? n + ' tones: ' + plan.slice(0, 4).map((x) => QA.hzShort(x)).join(', ') + (n > 4 ? ' …' : '') : ownPts ? 'Check the list.' : 'Check Start frequency and Stop frequency' + (F.pts === 'PPO' || F.pts === 'N' ? ', and the number: 400 steps at most.' : '.');
     const planRows = tvf ? (ownPts ? [] : startStop('tvf')).concat([
-      R.sel('tvf', 'pts', 'Sweep points', dacPts(ptsOpts), 'points', ptsHint, (QA.isDigital(S) ? !dpBad : n) ? '' : 'bad', countIn)],
+      R.sel('tvf', 'pts', 'Sweep points', ptsOpts, 'points', ptsHint, (QA.isDigital(S) ? !dpBad : n) ? '' : 'bad', countIn)],
       F.pts === 'PPO' ? [R.inp('tvf', 'perOct', 'Points per octave', '', 'points', 'From 1 to 96.')] : [],
       ownPts ? [R.inp('tvf', 'list', 'Frequencies', 'Hz', 'points', QA.parseList(F.list) ? (QA.isDigital(S) ? QA.dacCounted(dp, QA.dacPointsHint(F, S.dac, true) + ' Commas or spaces between them; k for thousands.') : 'Played in this order. Commas or spaces between them; k for thousands.') : 'Something in the list isn’t a number.', QA.parseList(F.list) ? '' : 'bad', !QA.parseList(F.list))] : [
         (isoDac('tvf') ? offRow(R.seg('tvf', 'spacing', 'Spacing', ['Log', 'Linear'], 'spacing', S.dac.format === 'DSD' ? 'Not used by a DAC run playing DSD: its own octave points.' : F.pts === 'Custom' ? 'Not used: your list is played as written.' : 'Not used: the ISO frequencies are log-spaced already.')) : R.seg('tvf', 'spacing', 'Spacing', ['Log', 'Linear'], 'spacing', F.pts === 'ISO' || F.pts === 'ISO3' ? 'The ISO frequencies are log-spaced already.' : F.spacing === 'Log' ? 'Equal steps per octave.' : 'Equal steps in hertz.'))]) : [];
     const sweepRows = tvf ? srcRow.concat(ownPts ? [] : startStop('tvf')).concat([
-      R.sel('tvf', 'pts', 'Sweep points', dacPts(ptsOpts), 'points', ptsHint, (QA.isDigital(S) ? !dpBad : n) ? '' : 'bad', countIn),
+      R.sel('tvf', 'pts', 'Sweep points', ptsOpts, 'points', ptsHint, (QA.isDigital(S) ? !dpBad : n) ? '' : 'bad', countIn),
       R.seg('tvf', 'emph', 'Generator EQ', [{ v: 'None', label: 'Flat' }, { v: 'RIAA inv', label: 'Inverse RIAA' }], 'fr_emph', F.emph === 'RIAA inv' ? 'As a cartridge sends it, for a phono stage: the level set is the level at 1 kHz.' : 'The same level at every frequency.')],
       F.pts === 'PPO' ? [R.inp('tvf', 'perOct', 'Points per octave', '', 'points', 'From 1 to 96.')] : [],
       ownPts ? [R.inp('tvf', 'list', 'Frequencies', 'Hz', 'points', QA.parseList(F.list) ? (QA.isDigital(S) ? QA.dacCounted(dp, QA.dacPointsHint(F, S.dac, true) + ' Commas or spaces between them; k for thousands.') : 'Played in this order. Commas or spaces between them; k for thousands.') : 'Something in the list isn’t a number.', QA.parseList(F.list) ? '' : 'bad', !QA.parseList(F.list))] : [
