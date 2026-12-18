@@ -93,16 +93,109 @@ def test_live_stopped_just_as_it_trips_says_it(ctl, how):
 
 
 def test_a_run_started_just_as_live_trips_says_it_and_plays_nothing(ctl):
+    """(Waited for outside the lock the job needs: under it, a job still running looked like one that didn't finish.)"""
     live_tone(ctl)
-
-    def run():
+    fake, voiced = ctl.qa.transport, []
+    real = fake._process
+    got = {}
+    with ctl.lock:
+        ctl.qa._inputs_read(OVER)
         try:
-            j = ctl.run("thd")
-        except ApiError:
-            return
-        assert ctl.wait_job(j["id"], 60)["state"] != "done"
-    trip_then(ctl, run)
+            got["job"] = ctl.run("thd")
+        except ApiError as e:
+            got["refused"] = e.code
+        voiced.clear()
+        fake._process = lambda out, *a, **kw: (voiced.append(1) if out.count(0) != len(out) else None, real(out, *a, **kw))[1]
+    try:
+        if "job" in got:
+            j = ctl.wait_job(got["job"]["id"], 60)
+            assert j["state"] in ("failed", "cancelled"), j
+        else:
+            assert got["refused"] == "hookup_not_confirmed"
+        assert voiced == []                                  # nothing played after the trip
+    finally:
+        fake._process = real
     said_once(ctl, "live Level & distortion")
+
+
+def test_a_trip_latched_while_a_confirmation_is_given_is_said_and_not_erased(ctl, monkeypatch):
+    """The driver latches without the controller's lock: one latched between the confirmation's first look and its
+    recording is not cleared by it: said, and the confirmation not recorded (409)."""
+    confirm(ctl)
+    real = Controller._dac_source_now
+
+    def latching(self, s):
+        self.qa._inputs_read(OVER)
+        return real(self, s)
+    monkeypatch.setattr(Controller, "_dac_source_now", latching)
+    with pytest.raises(ApiError) as e:
+        confirm(ctl)
+    monkeypatch.setattr(Controller, "_dac_source_now", real)
+    assert e.value.code == "input_limit"
+    said_once(ctl, "The analyzer")
+    confirm(ctl)
+    assert ctl.hookup is not None and ctl.qa.input_over is None
+
+
+def test_live_torn_down_by_a_failing_stop_still_says_the_trip_and_silences(ctl):
+    live_tone(ctl)
+    s = ctl.live.session
+    real = s.stop
+
+    def failing(*a, **kw):
+        real(*a, **kw)
+        raise RuntimeError("the stream's stop failed")
+    s.stop = failing
+    trip_then(ctl, ctl.live_stop)
+    assert not ctl.qa.armed
+    said_once(ctl, "live Level & distortion")
+
+
+def test_an_old_told_trip_is_not_said_again_by_listening_live(ctl):
+    """A trip told before live listened (it plays nothing, so it may start with the driver's stop still set): its
+    restart, its stop and its errors neither say it again nor take its words for live's own."""
+    confirm(ctl)
+    with ctl.lock:
+        ctl.qa._inputs_read(OVER)
+        ctl._input_limit_hit(ctl.qa, "The analyzer")
+    ctl.patch_settings({"thd": {"wave": "Off: listen only"}})
+    ctl.live_start("thd")
+    assert until(lambda: ctl.live is not None and ctl.live.session is not None and ctl.live.session.running)
+    ctl.patch_settings({"thd": {"fft": 16384}})                    # restarts live
+    assert until(lambda: ctl.live.session is not None and ctl.live.session.running)
+    assert ctl.live.error is None and ctl.live.public()["running"]
+    ctl.live_stop()
+    assert ctl.alerts["inputLimit"]["count"] == 1
+    assert (ctl.frozen is None or ctl.frozen["why"] == "Stopped")
+
+
+def test_a_live_reader_that_can_t_start_leaves_no_stream_and_is_refused(ctl, monkeypatch):
+    import app.controller as C
+    real = C.threading.Thread
+
+    class NoReader(real):
+        def start(self):
+            if self.name == "qa403-app-live":
+                raise RuntimeError("can't start a thread")
+            return super().start()
+    confirm(ctl)
+    monkeypatch.setattr(C.threading, "Thread", NoReader)
+    with pytest.raises(ApiError) as e:
+        ctl.live_start("thd")
+    monkeypatch.setattr(C.threading, "Thread", real)
+    assert e.value.code == "live_failed" and ctl.live is None and not ctl.qa.armed
+
+
+def test_live_started_over_a_tone_that_tripped_is_refused_properly(ctl):
+    """Stopping what played before live starts says a trip it read: the hookup withdrawn, live refused with words
+    (409), not a failure of the program."""
+    idle_on(ctl)
+    with ctl.lock:
+        ctl.qa._inputs_read(OVER)
+        with pytest.raises(ApiError) as e:
+            ctl.live_start("thd")
+    assert e.value.code == "hookup_not_confirmed" and e.value.status == 409
+    said_once(ctl, "The tone between runs")
 
 
 def test_live_s_stream_failing_as_it_trips_says_it(ctl):
@@ -207,6 +300,7 @@ def test_a_watch_that_can_t_start_leaves_no_tone_playing(ctl, monkeypatch):
     class NoWatch(real):
         def start(self):
             if self.name == "qa403-app-idle-watch":
+                ctl.qa._inputs_read(OVER)          # (and the tone's first block had tripped)
                 raise RuntimeError("can't start a thread")
             return super().start()
     monkeypatch.setattr(C.threading, "Thread", NoWatch)
@@ -214,3 +308,4 @@ def test_a_watch_that_can_t_start_leaves_no_tone_playing(ctl, monkeypatch):
     confirm(ctl)
     assert ctl.wait_job(ctl.run("thd")["id"], 120)["state"] == "done"
     assert ctl.idle is None and not ctl.qa.armed and ctl.status()["outputOn"] is None
+    said_once(ctl, "The tone between runs")

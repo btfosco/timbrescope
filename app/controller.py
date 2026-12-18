@@ -712,13 +712,23 @@ class LiveBench:
             self.drive, self.probing = None, "Probing the gain"
             self.reader = threading.Thread(target=self._probe_then_read, args=(drive, fft, kw, self._cancel),
                                            name="qa403-app-live", daemon=True)
-            self.reader.start()
+            self._start_reader()
             return
         self.drive, self.probing = None, None
         self.session = self.qa.live(block=fft, queue_blocks=4, hop=self._hop(g), **kw)
         self.session.settle_s = float(g.get("liveSettle", 0) or 0)     # blocks within this of a change count as settling (E7)
         self.reader = threading.Thread(target=self._read, args=(self.session,), name="qa403-app-live", daemon=True)
-        self.reader.start()
+        self._start_reader()
+
+    def _start_reader(self) -> None:
+        """Start the reader; where it can't start, no stream is left without an owner: stopped, the outputs off, a block
+        past the inputs' limit said, and live refused (ValueError)."""
+        try:
+            self.reader.start()
+        except Exception as e:                         # noqa: BLE001
+            self.reader = None
+            self.stop_session()
+            raise ValueError(f"live mode's reader couldn't start: {e}") from None
 
     def _locked(self, cancel: threading.Event) -> bool:
         """Take the controller's lock unless this start is cancelled first: a restart or stop holds the lock while it
@@ -815,9 +825,11 @@ class LiveBench:
                     return
                 try:
                     if self.session is session and self.ctl.qa is self.qa:
-                        self.error = str(e)
-                        # a block past the inputs' limit as the session failed: said, as when it stops for it
-                        self.error = self.ctl._input_limit_hit(self.qa, f"live {ST.TITLES[self.meas]}") or self.error
+                        # a block past the inputs' limit as the session failed (not the stop from before it): said, as when
+                        # it stops for it, its words live's error
+                        over = getattr(self.qa, "input_over", None)
+                        self.error = (self.ctl._input_limit_hit(self.qa, f"live {ST.TITLES[self.meas]}")
+                                      if over is not None and over is not self._over_before else None) or str(e)
                         if isinstance(e, Unplugged) or isinstance(getattr(session, "error", None), Unplugged):
                             self.ctl._lost(self.qa)
                         self.ctl._bump()
@@ -1149,14 +1161,29 @@ class LiveBench:
         """(the controller's lock held) The stream and the probe stopped. A block that read past what the analyzer's
         inputs take just before (or as it faded out, or as the probe was cancelled) is said here, whatever stopped it:
         the reader that would have said it leaves it to the stopper."""
-        if self.rec is not None and not self.rec["done"]:
-            self.stop_recording()
-        self._cancel.set()
-        s, self.session = self.session, None
-        if s is not None:
-            s.stop()
-        if self.reader is not None and self.reader is not threading.current_thread():
-            self.reader.join(timeout=3)
+        try:
+            if self.rec is not None and not self.rec["done"]:
+                self.stop_recording()
+        finally:
+            self._cancel.set()
+            s, self.session = self.session, None
+            try:
+                if s is not None:
+                    s.stop()
+            finally:
+                if self.reader is not None and self.reader is not threading.current_thread():
+                    # as long as the longest capture the reader can be in (the probe's, SW.ADAPT_MAX frames), so its last
+                    # block is looked at here before the driver can be let go
+                    self.reader.join(timeout=3.0 + E.SW.ADAPT_MAX / max(int(self.qa.sample_rate or 0), 1))
+                self._said_over()
+                self.qa.disarm()
+
+    def _said_over(self) -> None:
+        """A block past the inputs' limit this session read (not the stop from before it, _over_before), said: the
+        alert, the log line, the hookup withdrawn; and its words as live's error unless one stands."""
+        over = getattr(self.qa, "input_over", None)
+        if over is None or over is self._over_before:
+            return
         said = self.ctl._input_limit_hit(self.qa, f"live {ST.TITLES[self.meas]}")
         if said and not self.error:
             self.error = said
@@ -3531,21 +3558,18 @@ class Controller:
                 raise ApiError(409, "dac_device_gone", missing)
             over = getattr(self.qa, "input_over", None) if self.qa is not None else None
             if isinstance(over, dict) and not over.get("told"):
-                # a block past the inputs' limit not yet said (live or the tone between runs had just read it): said
-                # first, what played it stopped, and this confirmation, given before it was said, is not recorded
-                self._stop_live_and_idle(over["words"])
-                self._input_limit_hit(self.qa, "The analyzer")
-                self._bump()
-                raise ApiError(409, "input_limit", f"{over['read']} just before this confirmation, more than the analyzer's "
-                                                   f"inputs take ({E.INPUT_PEAK_LIMIT_V:g} V peak): the outputs were silenced "
-                                                   "and the confirmation was not recorded. Lower the level, or put a divider "
-                                                   "before them (Signal path), then confirm the hookup again.")
-            self.hookup = {"key": info["key"], "at": _now(), "by": who}
+                self._refuse_over_untold(over)
             src = self._dac_source_now(self.settings)
+            # (the driver latches a trip without this lock: one latched since the look above is not this confirmation's
+            # to clear, and is said the same way, before the confirmation is recorded)
+            now = getattr(self.qa, "input_over", None) if self.qa is not None else None
+            if isinstance(now, dict) and now is not over:
+                self._refuse_over_untold(now)
+            self.hookup = {"key": info["key"], "at": _now(), "by": who}
             if src is not None:                        # (the output's source the run is then held to)
                 self.hookup["source"] = src
-            if self.qa is not None and getattr(self.qa, "input_over", None) is not None:
-                self.qa.input_over = None              # stopped for a block past the inputs' limit: the outputs may play again
+            if over is not None and self.qa is not None and getattr(self.qa, "input_over", None) is over:
+                self.qa.input_over = None              # the stop said and looked at: the outputs may play again
             if ST.dac_digital(self.settings):
                 p = self._dac_hookup_parts(self.settings)
                 self._log("hookup", f"DAC hookup confirmed by {who}: {self._dac_device_name(self.settings)}, {p['family']}, "
@@ -3563,6 +3587,17 @@ class Controller:
                              by=self.hookup["by"], key=info["key"], checks=info["checks"])
             self._bump()
             return self.hookup_info()
+
+    def _refuse_over_untold(self, over: dict) -> None:
+        """(the lock held) A confirmation given over a block past the inputs' limit not yet said (live or the tone
+        between runs had just read it): said first, what played it stopped, and the confirmation not recorded (409)."""
+        self._stop_live_and_idle(over["words"])
+        self._input_limit_hit(self.qa, "The analyzer")
+        self._bump()
+        raise ApiError(409, "input_limit", f"{over['read']} just before this confirmation, more than the analyzer's "
+                                           f"inputs take ({E.INPUT_PEAK_LIMIT_V:g} V peak): the outputs were silenced "
+                                           "and the confirmation was not recorded. Lower the level, or put a divider "
+                                           "before them (Signal path), then confirm the hookup again.")
 
     WITHDRAWN = "the hookup was withdrawn"
 
@@ -11541,6 +11576,7 @@ class Controller:
                                                             "measurement once with Run, or choose Generator to go live.")
             self._need_tone_ok(meas)
             self._stop_live_and_idle(None)             # a view held from before goes: this one takes its place
+            self._need_tone_ok(meas)                   # (stopping what played may have said a trip: the hookup withdrawn)
             self.lives += 1
             try:
                 self.live = LiveBench(self, meas)
@@ -12094,6 +12130,7 @@ class Controller:
             except Exception:                          # noqa: BLE001
                 pass
             qa.disarm()
+            self._input_limit_hit(qa, "The tone between runs")
 
     def set_annotations(self, rid: str, items) -> list:
         """A run's notes on its graph: [{view, x, y, text}], x and y in the view's own units, at most 40. With x2 and
