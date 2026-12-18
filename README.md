@@ -198,11 +198,12 @@ and its recording as a WAV file. LTspice simulations can be laid beside the meas
   would put more than 40 V peak on the inputs. The power-amplifier sequences' sweep goes no further than what the inputs
   allow into the load (about 90 W into 8 Ω), or, where that is less, four times the rated output for a solid-state
   amplifier and sixteen times for a valve one.
-- The inputs take 40 V RMS at most, on every range, and never more than ±56 V of peak and DC together. An input
+- Nothing over ±40 V (peak, DC included) reaches the analyzer except through a divider rated for it: a run stops past
+  it. The inputs' own limits, the hardware's and wider, are 40 V RMS, ±40 V DC and ±56 V of peak and DC together. An input
   range's number (0 to +42 dBV) is the largest sine it reads before clipping, not what the input survives.
 - The outputs are 100 Ω a leg and meant for inputs of 200 Ω or more: don't short one or leave a terminator on it.
 - A load's power rating, typed on the Project page, caps what a run may put into it.
-- Nothing here checks for high voltage. Keeping anything above ±50 V away from the analyzer (a divider or an
+- Nothing here checks for high voltage. Keeping anything over ±40 V (peak, DC included) away from the analyzer (a divider or an
   interface rated for it, connected with the device off and discharged) is up to whoever wires the bench.
 - The driver writes only registers QuantAsylum has published. The analyzer has a firmware-update mode under another
   USB identity; nothing here goes near it.

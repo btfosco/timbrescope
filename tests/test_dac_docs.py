@@ -275,7 +275,7 @@ def test_the_glossary_has_the_rows_12_7_names_and_the_hookup_its_five_lines():
     covers = (("analyzer’s inputs", "nothing is on the analyzer’s outputs"),
               ("Nothing else is on the DAC’s outputs",),
               ("volume is at 0 dB",),
-              ("analyzer’s inputs take", "±50 V"),
+              ("analyzer’s inputs take", "nothing over ±40 V (peak, DC included) reaches the analyzer except through a divider rated for it"),
               ("sole use", "test files"))
     for item, words in zip(items, covers):
         for w in words:

@@ -3211,7 +3211,8 @@ class Controller:
              f"{Dev}'s volume will be set to 0 dB for the session and put back as it was found afterwards (when it is "
              "released, when the program quits, or at its next start if it stops unexpectedly)."),
             f"{Dev}'s stated output" + (f" ({W.volts(stated)} RMS at full scale)" if stated > 0 else "")
-            + " is within what the analyzer's inputs take, and nothing connected to the analyzer is above +/-50 V.",
+            + " is within what the analyzer's inputs take, and nothing over ±40 V (peak, DC included) reaches the analyzer "
+            "except through a divider rated for it.",
             (f"The program may take sole use of {pd}, which feeds {dev}, and set its sample rate to each "
              "file's, read back before the file plays; nothing else plays to it while a run plays. (Not yet confirmed "
              "exact on a real DAC at the bench.)" if itself else
@@ -3280,7 +3281,7 @@ class Controller:
             "common (-) side to IN-, with no terminators." if bal_in
             else "The device's outputs go to IN L+ and IN R+: each output's hot side to the centre pin, its common side to the shell.",
             "An input pair with nothing on it is terminated; nothing but the device is connected to an output.",
-            "Nothing connected to the analyzer is above +/-50 V.",
+            "Nothing over ±40 V (peak, DC included) reaches the analyzer except through a divider rated for it.",
         ]
         if dut == "none" and bal_out != bal_in:
             # a loopback between balanced and unbalanced: pin by pin, as its drawing's words say it (one description)
@@ -3316,7 +3317,7 @@ class Controller:
                 "IN L+ is at OUT L+, before the resistor, and IN R+ at the node.",
                 "IN L- and IN R- each carry a 50 ohm terminator (or go to ground).",
                 *Controller._ext_lines(s, "the jig", "the jig"),
-                "Nothing connected to the analyzer is above +/-50 V.",
+                "Nothing over ±40 V (peak, DC included) reaches the analyzer except through a divider rated for it.",
             ]
         top = ST.ceiling(s)
         if top > ST.CEILING_DBV:

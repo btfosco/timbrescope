@@ -155,7 +155,7 @@ try:
     if not SILENT:
         if confirm(["Balanced stereo loopback: OUT L+ -> IN L+, OUT L- -> IN L-, OUT R+ -> IN R+, OUT R- -> IN R-",
                     "No terminators, nothing else connected to the analyzer",
-                    "Nothing connected to the analyzer is above +/-50 V"]):
+                    "Nothing over ±40 V (peak, DC included) reaches the analyzer except through a divider rated for it"]):
             print(f"\n== live tone: 1 kHz at 0 dBV at the device, both channels, balanced, input +6 dBV, {SECONDS:.0f} s")
             results["tone"] = tone_run()
         else:

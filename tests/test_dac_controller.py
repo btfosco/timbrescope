@@ -93,7 +93,7 @@ def test_the_dac_hookup_key_follows_route_device_format_and_output_and_lapses_wh
     assert "nothing is connected to the analyzer's outputs" in checks[0]
     assert "no amplifier, loudspeakers or headphones" in checks[1] and "−50 dBFS" in checks[1]
     assert "0 dB for the session" in checks[2] and "put back" in checks[2]
-    assert "+/-50 V" in checks[3] and "sole use" in checks[4] and "Sharp-filter DAC" in checks[4]
+    assert checks[3].endswith(", and nothing over ±40 V (peak, DC included) reaches the analyzer except through a divider rated for it.") and "sole use" in checks[4] and "Sharp-filter DAC" in checks[4]
     keys = [info["key"]]
     for patch, words in (({"device": SLOW}, f"the DAC, from “{SHARP}” to “{SLOW}”"),
                          ({"format": "DSD"}, "the format, from PCM to DSD"),

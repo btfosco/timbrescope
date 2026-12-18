@@ -52,7 +52,7 @@ def rows_of(res):
 try:
     if not confirm(["Balanced stereo loopback: OUT L+ -> IN L+, OUT L- -> IN L-, OUT R+ -> IN R+, OUT R- -> IN R-",
                     "No terminators, nothing else connected to the analyzer",
-                    "Nothing connected to the analyzer is above +/-50 V"]):
+                    "Nothing over ±40 V (peak, DC included) reaches the analyzer except through a divider rated for it"]):
         print("not confirmed: the output stays off")
         sys.exit(0)
     with QA403(sample_rate=48000, input_wiring="balanced") as qa:

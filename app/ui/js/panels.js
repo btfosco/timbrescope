@@ -574,7 +574,7 @@
       if (rv === 'Auto') return [meas === 'noise' ? 'Starts on 0 dBV and moves up only if the input clips.' : meas === 'tvf' || meas === 'tvl' || meas === 'fr' ? 'Picks each step’s range from the step before, with 3 dB to spare; a step that clips is measured again one range up.' : QA.drive(meas) ? 'From the target at the output, once the probe has read the gain: the most sensitive range with 3 dB to spare.' : 'Measures once on +42 dBV, then picks the most sensitive range with 3 dB to spare.', ''];
       const r = rv;
       // a range's full scale is what the converter reads, not what the inputs may be driven with: 40 V RMS at most, on any range
-      let t = (r === 0 ? '0' : '+' + r) + ' dBV reads up to ' + vt(r) + ' RMS' + (r >= 24 ? ', attenuator in' : '') + '.' + (r >= 36 ? ' The inputs themselves take 40 V RMS at most: this range is headroom for peaks, not room for more signal.' : '');
+      let t = (r === 0 ? '0' : '+' + r) + ' dBV reads up to ' + vt(r) + ' RMS' + (r >= 24 ? ', attenuator in' : '') + '.' + (r >= 36 ? ' Nothing over ±40 V (peak, DC included) goes to the inputs: this range is headroom for peaks, not room for more signal.' : '');
       let c = '';
       if (sig !== null && isFinite(sig)) {
         const room = r - sig;
@@ -1308,7 +1308,7 @@
       return [
         panel('Acquisition', 'pop', [R.inp('pop', 'duration', 'Acquisition length', 's', 'pop', 'Press Run, then switch the device on or off within this time.'),
           R.seg('pop', 'range', 'Analyzer input range (dBV)', [0, 6, 12, 18, 24, 30, 36, 42].map((r) => ({ v: r, label: r === 0 ? '0' : '+' + r })), 'range',
-            (pk > 56 ? 'Its scale reaches ±' + m(pk, 0) + ' V, beyond the ±56 V (peak and DC together) the inputs are rated for: keep the pop within ±56 V.' : 'Reads peaks up to ±' + (pk >= 10 ? m(pk, 0) : m(pk, 1)) + ' V; the inputs are rated for ±56 V (peak and DC together).') + ' Fixed for the run: start on +42 and come down if the pop is small.', '', 'repeat(4, minmax(0, 1fr))'),
+            (pk > 40 ? 'Its scale reaches ±' + m(pk, 0) + ' V, past the ±40 V (peak, DC included) the analyzer may be given: keep the pop within ±40 V, or put a divider before the inputs.' : 'Reads peaks up to ±' + (pk >= 10 ? m(pk, 0) : m(pk, 1)) + ' V; nothing over ±40 V (peak, DC included) goes to the inputs.') + ' Fixed for the run: start on +42 and come down if the pop is small.', '', 'repeat(4, minmax(0, 1fr))'),
           R.txt('Generator', 'Generator off', 'var(--text-2)', 'pop', 'Nothing plays while the transient is caught.')].concat(c.wiringRows(true))),
         panel('Graph', 'pop_view', [R.seg('pop', 'view', 'Graph', ['The pop', 'Whole recording'], 'pop_view', X.view === 'The pop' ? '50 ms before the largest peak to 250 ms after, sample by sample.' : 'Everything recorded, as an envelope.'),
           R.txt('Analyzer input connections', c.inText, 'var(--text-2)', 'measures')]),
@@ -1639,7 +1639,7 @@
           R.inp('path', 'genRef', 'dBrG reference', 'dBV', 'gen_ref', QA.volts(S.path.genRef) + ' RMS at the device.'),
           `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Use this run’s generator level', 'genref-from-run', 'title="The level the Level &amp; distortion page’s run played: after a run set at the output, the drive that gave that output"' + (QA.S.server.current && QA.S.server.current.thd ? '' : ' disabled'))}</div></div>`]),
         panel('Pin assignments', 'pins', pins.map((p) => R.txt(p[0], p[1], '', 'pins'))),
-        panel('Device under test', 'dut', [R.txt('Connected DUT', dut, 'var(--text)', 'session_dut', 'Set on the Project page.'), R.txt('High voltage', 'Over ±50 V only through a divider rated for it', 'var(--warn)', 'dut')]),
+        panel('Device under test', 'dut', [R.txt('Connected DUT', dut, 'var(--text)', 'session_dut', 'Set on the Project page.'), R.txt('High voltage', 'Nothing over ±40 V (peak, DC included) reaches the analyzer except through a divider rated for it.', 'var(--warn)', 'dut')]),
       ];
     },
   };
