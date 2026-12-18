@@ -71,12 +71,12 @@ def test_the_status_bar_names_the_input_range_and_the_output_range_or_says_the_g
     assert a["connected"] and a["outputOn"] is None
     foot = text(js(app, "return QA.pages.foot();", state=st))
     rng = ("+" if a["inputRange"] > 0 else "") + str(a["inputRange"]).replace("-", "−")
-    assert f"input range {rng} dBV · generator off" in foot, foot
-    assert "output range" not in foot and " in " not in foot.split("Project")[0] and "armed" not in foot, foot
+    assert f"in range {rng} dBV · generator off" in foot, foot
+    assert "out range" not in foot and " in +" not in foot and "armed" not in foot, foot
     # playing: the output range in that place, and "generator off" gone
     st["analyzer"].update(outputOn="1 kHz sine", outputRange=-12, armed=True)
     foot = text(js(app, "return QA.pages.foot();", state=st))
-    assert "input range" in foot and "· output range −12 dBV" in foot and "generator off" not in foot and "armed" not in foot, foot
+    assert "in range" in foot and "· out range −12 dBV" in foot and "generator off" not in foot and "armed" not in foot, foot
 
 
 # ---- 2. the hookup's one name ---------------------------------------------------------------------------------------------
