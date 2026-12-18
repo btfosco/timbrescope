@@ -993,6 +993,17 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   …"). One thing stored changes: a baseline saved at a rate and wiring keeps the sample-rate settling wait timed there
   (`relock`, `relockReadings`, `relockAt`, from `POST /api/v1/analyzer/relock`), which was lost when the entry was
   written anew.
+  Since 0.41.0, what a program meets (every change a program can observe, by route and member):
+  - The tone kept between runs (`analyzer.idle` "Keep playing") whose block reads past the analyzer's inputs' limit is
+    stopped as a run is: `GET /state`'s `alerts.inputLimit` is raised with `where` "The tone between runs: IN L read …
+    V peak", the project log gets the `hookup` line "Hookup withdrawn: …", `hookup` is no longer confirmed (a run is
+    refused `409 hookup_not_confirmed` until it is confirmed again) and `outputOn` is null (it said "idle tone" while
+    the faded stream ran on). In 0.40.0 only the driver's stop was set, with nothing said.
+  - Square & triangle with a Probe / preamp gain entered (`path.extL`, `path.extR`): the peak held against the inputs'
+    line and the automatic input range are worked out at the analyzer's inputs, each input with its own gain. The
+    refusal's words are unchanged; its figure "puts about … V peak on the inputs" is now the analyzer's (with the gain
+    not known it was the device's), and the run's `input_range` may differ. No new member; a run with no gain entered
+    is unchanged.
   Since 0.40.0, what a program meets (every change a program can observe, by route and member):
   - `GET /hookup` `checks`: the clause that states the analyzer's input limit says "Nothing over ±40 V (peak, DC
     included) reaches the analyzer except through a divider rated for it." (it said "Nothing connected to the analyzer

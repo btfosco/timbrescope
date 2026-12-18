@@ -11893,6 +11893,8 @@ class Controller:
                 pass
             if self.qa is not None:
                 self.qa.disarm()
+                # stopped after a block of it read past the inputs' limit, before its watch (_watch_idle) said so
+                self._input_limit_hit(self.qa, "The tone between runs")
 
     def _freeze_live(self, lv: LiveBench, why: str) -> None:
         """(the lock held, the session stopped) Hold live's last view: the result and verdict as last analysed, when
@@ -12018,6 +12020,36 @@ class Controller:
         except (QA403Error, ValueError):
             self.idle = None
             self.qa.disarm()
+            return
+        self._watch_idle(self.idle, self.qa)
+
+    IDLE_WATCH_S = 0.05                 # how often the tone between runs is looked at for a block past the inputs' limit
+
+    def _watch_idle(self, session, qa) -> None:
+        """(the lock held) The tone kept between runs is a stream nothing reads: when one of its blocks reads past what
+        the analyzer's inputs take, the driver's own check disarms the outputs and the stream fades out (qa.input_over),
+        and nothing else would say so. Watched here until it ends, so that the person gets what a run's stop gives: the
+        stream stopped and _input_limit_hit (the alert, the line in the log, the hookup withdrawn)."""
+        tick = threading.Event()
+
+        def watch():
+            while self.idle is session and self.qa is qa:
+                if getattr(qa, "input_over", None) is None:
+                    tick.wait(self.IDLE_WATCH_S)
+                    continue
+                with self.lock:
+                    if self.idle is not session:       # stopped meanwhile: whatever stopped it owns the outputs now
+                        return
+                    self.idle = None
+                    try:
+                        session.stop()
+                    except Exception:                  # noqa: BLE001  the outputs are disarmed below all the same
+                        pass
+                    qa.disarm()
+                    self._input_limit_hit(qa, "The tone between runs")
+                    self._bump()
+                return
+        threading.Thread(target=watch, name="qa403-app-idle-watch", daemon=True).start()
 
     def set_annotations(self, rid: str, items) -> list:
         """A run's notes on its graph: [{view, x, y, text}], x and y in the view's own units, at most 40. With x2 and
