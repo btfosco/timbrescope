@@ -2830,7 +2830,7 @@
       + `<button type="button" class="small-btn" data-act="listen-save" title="Write what’s left (the residual) to a WAV file in the project’s recordings folder">Residual as WAV</button>` : '';
     // the graph's actions together, never one of them alone on the summary's line (at 1280 wide the last dropped onto it)
     legend.push(zoomBtns + peakBtn + `<span class="grow"></span><span class="graph-acts">` + recBtn + stretchBtn + listenBtn + axesBtn + noteBtn + pngBtn + wavBtn + '</span>');
-    return QA.badge(6, 'top: -9px; left: -9px') + `<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%"><h2 class="hd" style="font-size: 14px"><b class="graph-title">${esc(M ? M.title : QA.measuring(page) ? 'Measuring' : 'Graph')}</b></h2>${QA.infoBtn(M ? plotTopic(page, M) : 'readings', 'About this graph')}<span class="sub" id="graphHint">${QA.keepUnits(esc(M ? M.hint : ''))}</span><span class="grow"></span>${liveTag}${M && M.growing ? '<span class="verdict" style="background: var(--accent-weak); color: var(--accent)"><span class="dot live pulse" style="margin-right: 6px"></span>Measuring</span>' : verdict}${views}</div>`
+    return QA.badge(6, 'top: -9px; left: -9px') + `<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%"><h2 class="hd" style="font-size: 14px"><b class="graph-title">${esc(M ? M.title : QA.measuring(page) ? 'Measuring' : 'Graph')}</b></h2>${QA.infoBtn(M ? plotTopic(page, M) : 'graph', 'About this graph')}<span class="sub" id="graphHint">${QA.keepUnits(esc(M ? M.hint : ''))}</span><span class="grow"></span>${liveTag}${M && M.growing ? '<span class="verdict" style="background: var(--accent-weak); color: var(--accent)"><span class="dot live pulse" style="margin-right: 6px"></span>Measuring</span>' : verdict}${views}</div>`
       + (QA.present && QA.present.of(page) && !live ? QA.present.stimBar(page) : '')
       // (what counts and explains the traces: under the controls; from 1240 to 1439 wide under the plot instead, in
       // #plotCaption, where a legend's explanation belongs)
@@ -3041,6 +3041,8 @@
         : QA.S.results[page] ? needs(page) : QA.present && QA.present.converter(page) ? 'Not read on a DAC project: see above.'
         // (fix 2, item 16: a DAC page whose DAC is not checked at this format invites no Run: the DAC check first, its way)
         : QA.dacUnchecked && QA.dacUnchecked(page) ? 'No run yet: the DAC check comes first. <button type="button" class="linkish" data-act="nav" data-page="dac">Open DAC: device and path</button>'
+        // (a run that needs what the project does not give yet: said before Run, with the way to the Project page)
+        : QA.needs && QA.needs(page) ? 'No run yet. ' + QA.esc(QA.needs(page)) + ' <button type="button" class="linkish" data-act="nav" data-page="session">Open the Project page</button>'
         : 'No run yet. Press Run' + (QA.runWays(page) ? (QA.runsUntilStopped(page) ? ': it runs until stopped (Continuous is on)' : ' for one run (Continuous is off)') : '') + '.');
       sayIt();
     },

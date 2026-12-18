@@ -76,7 +76,7 @@
     }
     if (QA.S.ui.topic && !QA.S.ui.topicIn && H.topics[QA.S.ui.topic]) parts.push(QA.topicBox(QA.S.ui.topic));
     if (QA.S.ui.explain) {
-      parts.push(`<div class="explain"><div class="ghead">The parts of this window</div>${H.explain.map((e, i) => `<button type="button" data-topic="${esc(e[1])}"><span class="n">${i + 1}</span><span>${esc(e[0])}</span></button>`).join('')}</div>`);
+      parts.push(`<div class="explain"><div class="ghead">The parts of this window</div>${H.explain.map((e, i) => `<button type="button" data-topic="${esc(e[1])}"><span class="n">${i + 1}</span><span>${esc((i >= 4 && !QA.isMeas(page) ? 'On a measurement page: ' : '') + e[0])}</span></button>`).join('')}</div>`);
     }
     const G = H.guides[page] || null;                             // every page has its own; none, and the handbook follows
     if (G) {

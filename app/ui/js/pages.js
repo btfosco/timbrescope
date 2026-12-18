@@ -169,7 +169,7 @@
     const isMeas = QA.isMeas(page);
     const canLive = (page === 'thd' || page === 'noise') && !QA.dacRun(page, QA.settings());   // no live for a DAC [design 12.4]
     let runBtn;
-    if (job) runBtn = `<button type="button" class="run stop" data-act="stop" title="Cancel: the outputs go silent at once">${svg(ICON.stop, 14, true)}Stop</button>`;
+    if (job) runBtn = `<button type="button" class="run stop" data-act="stop" title="${esc(QA.stopSays(job) || 'Cancel: the outputs go silent at once')}">${svg(ICON.stop, 14, true)}Stop</button>`;
     else if (live) runBtn = `<button type="button" class="run stop" data-act="stop" title="Stop live: the outputs go silent">${svg(ICON.stop, 14, true)}Stop</button>`;
     else {
       const away = QA.present && QA.present.elsewhere ? QA.present.elsewhere(page) : '';
@@ -330,6 +330,21 @@
     const S = QA.settings(), sd = (QA.S.server || {}).dac || {};
     return S && QA.dacRun(page, S) && QA.isDigital(S) && sd.checkedWords ? 'this DAC has not been checked at ' + QA.dacFormat(S.dac) + ': the DAC check comes first' : '';
   };
+  // What Stop (the bar) and Cancel (the progress line, a waiting banner) do to the run under way, said where each is
+  // offered (both end the job the same way): a run that records as it goes is saved as far as it got, ungraded (a sweep
+  // from two steps; Frequency response when stepped); any other is discarded; a repeat keeps its last full pass. Runs a
+  // sequence or list finished before stay saved (the (i) 'job' says so). Since 0.40.0.
+  QA.KEEP_CUT = ['tvf', 'tvl', 'pop', 'gen', 'wf', 'trend'];
+  QA.stopSays = (job) => {
+    if (!job || job.kind === 'characterise' || job.kind === 'check384') return '';
+    if (job.kind === 'repeat') return 'Silent at once; the last full pass is saved';
+    const m = (job.progress || {}).measurement, S = QA.settings() || {};
+    const keep = QA.KEEP_CUT.indexOf(m) >= 0 || (m === 'fr' && (S.fr || {}).method === 'Stepped') || (m === 'imd' && (S.imd || {}).mode !== 'Single');
+    return keep ? 'Silent at once; saved as far as it got, ungraded' : 'Silent at once; this run is discarded, nothing saved';
+  };
+  // what a page's run needs first that the project does not give (GET /state's needs: a device for Output & input
+  // impedance, the jig for Impedance), in the refusal's own words, or '' (since 0.40.0)
+  QA.needs = (page) => (((QA.S.server || {}).needs || {})[page]) || '';
   // (fix 2, item 14) a DAC's page with Generator chosen, said one way wherever it is said
   QA.GEN_CHOSEN = 'generator chosen under Signal source: the measurements play from the analyzer and this page is not in use; to measure a DAC, choose Audio device or File playback there';
   // the route a DAC is fed by, in the setting's own words (File playback, automatic or manual; Audio device)
@@ -461,7 +476,9 @@
     const going = QA.jobActive(st.job) && st.job.progress && st.job.progress.measurement === page;
     // (a DAC page whose DAC is not checked at this format: said before Run is pressed, as the refusal would say it)
     const unchecked = page !== 'dac' && QA.dacUnchecked(page);
-    if (!res) return QA.fetching(page) ? 'Run ' + st.current[page] + ' · being read…' : QA.unread(page) ? 'Run ' + st.current[page] + ' · couldn’t be read' : going ? 'Running now: its results show when it ends' : unchecked ? 'Not run yet · the DAC check comes first · will play ' + QA.playText(page) : QA.playText(page) === QA.GEN_CHOSEN ? 'Not run yet · ' + QA.GEN_CHOSEN : 'Not run yet · will play ' + QA.playText(page);
+    // (a page whose run needs what the project does not give yet: said before Run is pressed, as the refusal says it)
+    const need = QA.needs(page);
+    if (!res) return QA.fetching(page) ? 'Run ' + st.current[page] + ' · being read…' : QA.unread(page) ? 'Run ' + st.current[page] + ' · couldn’t be read' : going ? 'Running now: its results show when it ends' : unchecked ? 'Not run yet · the DAC check comes first · will play ' + QA.playText(page) : need ? 'Not run yet · ' + need : QA.playText(page) === QA.GEN_CHOSEN ? 'Not run yet · ' + QA.GEN_CHOSEN : 'Not run yet · will play ' + QA.playText(page);
     // (the run among every run of the project, not only the latest 60 the state carries: one not yet to hand says no
     // date and nothing of what was connected, never a "loopback check" it was not)
     const known = QA.runs().find((x) => x.id === r.runId) || null, run = known || {};
@@ -565,7 +582,7 @@
         notes.push(`<span class="note plain" title="${esc('As the sequence’s step set them' + (labels.length ? ': ' + some : '') + '. Change one and it is yours again.')}">${esc(set.text)}</span>`);
       }
       const hk = st.hookup;
-      if (hk.confirmed && QA.asksHookup(page, st.settings)) notes.push(`<span class="note plain" title="Confirmed by ${esc(hk.confirmedBy || '')}">Hookup confirmed ${esc(time(hk.confirmedAt))}<button type="button" class="undo" data-act="hookup-revoke" title="Clear the confirmation: the next tone asks again">Clear</button></span>`);
+      if (hk.confirmed && QA.asksHookup(page, st.settings)) notes.push(`<span class="note plain" title="Confirmed by ${esc(hk.confirmedBy || '')}">Hookup confirmed ${esc(time(hk.confirmedAt))}<button type="button" class="undo" data-act="hookup-revoke" title="Withdraw it: the next run that plays asks for the hookup again">Clear confirmation</button></span>`);
       // (the four pages only the analyzer's generator plays: an empty run's one offer is under its run line, said once;
       // on a converter project no limit applies to them)
       const four = QA.present && (QA.present.ANALOGUE_ONLY || []).concat(QA.present.ANALOG2 || []).indexOf(page) >= 0;
@@ -683,7 +700,7 @@
     const cont = !hasCont ? '' : `<button type="button" class="primary" data-act="job-continue"${at}${wantsTyping ? ' data-needs="answer"' : ''}${wantsTyping && !typed ? ' disabled title="Type ' + esc(p.note || 'the answer') + ' first"' : ''}>${esc(p.continueLabel || 'Done: continue')}</button>`;
     const said = `<b>${esc(head)} is waiting for you${p.head ? ': ' + esc(p.head) : ''}.</b>${words} The outputs are silent until then.`;
     const body = drawn ? `<span class="wait-body"><span class="wait-text">${list}</span><span class="wait-drawing">${drawn}</span></span>` : list;
-    return `<div class="banner warn wait"><span class="dot live pulse"></span><span class="grow">${said}${body}</span>${ans}${cont}${choices}<button type="button" class="small-btn" data-act="stop" data-job="${esc(job.id)}">Cancel</button>${QA.infoBtn('job_wait', 'About this pause')}</div>`;
+    return `<div class="banner warn wait"><span class="dot live pulse"></span><span class="grow">${said}${body}</span>${ans}${cont}${choices}<button type="button" class="small-btn" data-act="stop" data-job="${esc(job.id)}" title="${esc(QA.stopSays(job))}">Cancel</button>${QA.infoBtn('job_wait', 'About this pause')}</div>`;
   };
   // A run made before the latest job: its checks are that run's, kept off the banners while the job runs, and after it
   // when the job measured this page and kept no run of it (it failed or was cancelled): the old checks never come back
@@ -745,10 +762,10 @@
     // a run of this page refused for want of the DAC check: the page's own message, the way there beside it
     const rf = QA.S.ui.refused;
     // (said while the page shows what it showed when refused: a run made since, from here or elsewhere, ends it)
-    if (rf && rf.page === page && (((st.current || {})[page] || null) === rf.run)) out.push(`<div class="banner bad refused" role="alert"><span class="grow">${esc(rf.text)}</span>${page === 'dac' ? '' : '<button type="button" data-act="nav" data-page="dac">Open DAC: device and path</button>'}<button type="button" data-act="refused-close" title="Close this message">Close</button></div>`);
+    if (rf && rf.page === page && (((st.current || {})[page] || null) === rf.run)) out.push(`<div class="banner bad refused" role="alert"><span class="grow">${esc(rf.text)}</span>${page === 'dac' ? '' : rf.to === 'session' ? '<button type="button" data-act="nav" data-page="session">Open the Project page</button>' : '<button type="button" data-act="nav" data-page="dac">Open DAC: device and path</button>'}<button type="button" data-act="refused-close" title="Close this message">Close</button></div>`);
     if (job && job.state === 'running') {
       const p = job.progress, frac = QA.progressFrac(p);
-      out.push(`<div class="progress"><span class="dot live pulse"></span><b style="font-weight: 600">${esc(QA.progressHead(job))}</b><span class="muted num">${esc(QA.progressWords(p))}${p.n > 1 ? ' · ' + p.k + ' of ' + p.n : ''}</span><span class="track"><span class="fill" style="display: block; width: ${(100 * frac).toFixed(1)}%"></span></span><button type="button" class="small-btn" data-act="stop">Cancel</button>${QA.infoBtn('job', 'About running')}</div>`);
+      out.push(`<div class="progress"><span class="dot live pulse"></span><b style="font-weight: 600">${esc(QA.progressHead(job))}</b><span class="muted num">${esc(QA.progressWords(p))}${p.n > 1 ? ' · ' + p.k + ' of ' + p.n : ''}</span><span class="track"><span class="fill" style="display: block; width: ${(100 * frac).toFixed(1)}%"></span></span><button type="button" class="small-btn" data-act="stop" title="${esc(QA.stopSays(job))}">Cancel</button>${QA.infoBtn('job', 'About running')}</div>`);
     }
     if (st.live && st.live.error) out.push(`<div class="banner bad"><span class="grow">Live stopped: ${esc(st.live.error)}</span></div>`);
     // sticky warnings: they stay until cleared, so a clip or a drop between glances isn't missed
@@ -1290,7 +1307,11 @@
     // (a DAC source: the rate its runs capture at said beside the analyzer's own, A4)
     const S0 = QA.settings() || {};
     const dacAt = S0.dac && QA.isDigital(S0) && +S0.dac.capture && +S0.dac.capture !== +a.rate ? ' (' + (+S0.dac.capture / 1000) + ' kHz for DAC runs)' : '';
-    return `<span class="st"><span class="dot ${a.connected ? (a.demo ? 'warn' : 'ok') : 'bad'}"></span>${a.connected ? (a.demo ? 'Demo' : 'QA403') + ' · ' + a.rate / 1000 + ' kHz' + dacAt + ' · in ' + r(a.inputRange) + ' dBV · out ' + r(a.outputRange) + ' dBV' + (a.armed ? ' · armed' : '') : 'Not connected'}</span>` + usb
+    // the two relay settings, named as what they are: the input range (the inputs' full scale) and, while the outputs play,
+    // the output range (their full scale); silent, the bar says so where the output range stands, never a figure beside "Generator off"
+    const ranges = `<span title="The full scale the analyzer’s inputs are set to now">input range ${r(a.inputRange)} dBV</span> · `
+      + (a.outputOn ? `<span title="The full scale the analyzer’s outputs are set to while they play">output range ${r(a.outputRange)} dBV</span>` : '<span title="Nothing plays from the analyzer’s outputs">generator off</span>');
+    return `<span class="st"><span class="dot ${a.connected ? (a.demo ? 'warn' : 'ok') : 'bad'}"></span>${a.connected ? (a.demo ? 'Demo' : 'QA403') + ' · ' + a.rate / 1000 + ' kHz' + dacAt + ' · ' + ranges : 'Not connected'}</span>` + usb
       + (st.project ? `<span>Project: ${esc(st.project.name)} · ${st.project.runs} run${st.project.runs === 1 ? '' : 's'}</span>` : '<span>No project open</span>') + `<span class="grow"></span><span class="muted">API ${esc(location.origin)} · ${QA.tname} ${esc(st.app.version)}${st.app.build ? ' · ' + esc(st.app.build) : ''}</span>`;
   }
 

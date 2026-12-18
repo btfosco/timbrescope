@@ -996,6 +996,10 @@ while one runs, and the quarter of an hour counts from when a try can first be m
     included) reaches the analyzer except through a divider rated for it." (it said "Nothing connected to the analyzer
     is above +/-50 V."); in the DAC's hookup, "…, and nothing over ±40 V (peak, DC included) reaches the analyzer
     except through a divider rated for it." Every other check, the `key` and what a run needs are unchanged.
+  - `GET /state`: new `needs` `{zout, imp}`: what that page's run needs first that the project does not give, in the
+    words its refusal (`400 zout_setup`, `400 imp_setup`) says, or null: Output & input impedance a device named (and,
+    for the output, its loads), Impedance the jig and its series resistor. The window says it before Run is pressed;
+    when a run may start is unchanged.
   Since 0.39.0, what a program meets (every change a program can observe, by route and member):
   - Settings: `dac.warmupMin`'s default is 0 ("not entered"; it was 5). A project file holds every setting it was
     made with, so an existing project keeps its 5, and a new project takes the settings in force when it is made (those

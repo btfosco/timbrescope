@@ -15257,9 +15257,24 @@ class Controller:
                     "references": list(self.session.references) if self.session else [],
                     "alerts": copy.deepcopy(self.alerts),
                     "dac": self.dac_info(),
+                    "needs": self.needs_info(),
                     "trash":[{k: r.get(k) for k in ("id", "meas", "created", "summary", "deletedAt")} for r in self.session.trash][-60:]
                     if self.session else [],
                     "error": self.error}
+
+    def needs_info(self) -> Dict[str, Optional[str]]:
+        """What a page's run needs first that the project does not give it, in the words its refusal says, or None:
+        Output & input impedance a device named (and, for the output, its loads), Impedance the jig and its series
+        resistor. The window says it before Run is pressed; Run stays live and is refused with these words, as before.
+        Nothing here decides whether a run may start (that is _check_runnable's, unchanged)."""
+        if self.session is None:
+            return {"zout": None, "imp": None}
+        s = self.settings
+        z = E._zout.problem(s) if s["session"]["dut"] != "device" or (s["zout"].get("side") != "Input"
+                                                                         and not s["zout"].get("openOk")
+                                                                         and min(E._zout.loads_of(s)) <= 0) else None
+        i = E._imp.problem(s) if s["session"]["dut"] != "jig" or not float(s["session"].get("rs") or 0) > 0 else None
+        return {"zout": z, "imp": i}
 
     SHUTDOWN_WAIT_S = 10.0              # how long shutdown waits for the job and the relock measurement to end
 
