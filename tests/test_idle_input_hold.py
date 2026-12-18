@@ -228,13 +228,12 @@ def test_maximum_output_s_search_stops_for_the_input_that_doesn_t_play(mode):
     group = {"mode": mode, "startLevel": -40.0, "fft": 8192, "range": "Auto", "confirm": "On"}
     qa, s, played = bench("bridged", "maxout", group, dut_clip_v=60.0)
     raw = run(qa, s, "maxout")
-    assert any(st.get("R") == "unplayed" or st.get("L") == "unplayed" for st in raw.meta["stops"])
-    if mode == "Burst":
-        assert raw.meta.get("burst_stops") is not None
+    stops = raw.meta["burst_stops"] if mode == "Burst" else raw.meta["stops"][0]
+    assert stops["L"].startswith("unplayed R ")
     assert qa.input_over is None and r_peak(qa) <= 40.0
     from app import maxout as MO
     res = MO.analyse(raw, s)
-    assert "the input that doesn't play" in str(res)
+    assert "IN R could exceed 40 V peak" in str(res)
 
 
 # -- Output impedance's second pass ------------------------------------------------------------------------------------------
@@ -376,7 +375,7 @@ def test_a_foreign_tone_near_a_line_never_lowers_the_figure_below_the_truth(bins
         for ph in np.linspace(0, 2 * np.pi, 12, endpoint=False):
             stim, foreign = 0.1 * np.sin(2 * np.pi * f * t), 0.1 * b * np.sin(2 * np.pi * (f + bins_away * FS / N) * t + ph)
             seen = I.look(QA, rec_of(stim + foreign), "L", 1.0, [f])
-            a, w = seen["inputs"]["R"]
+            a, w, _ = seen["inputs"]["R"]
             assert k * a + w >= truth(k * stim + foreign) * (1 - 1e-6), (b, ph)
 
 
@@ -387,8 +386,8 @@ def test_a_foreign_tone_at_a_line_in_antiphase_is_the_said_limit():
     t = np.arange(N) / FS
     f = 1000 * N // FS * FS / N
     stim = 0.2 * np.sin(2 * np.pi * f * t)
-    a_in, _ = I.look(QA, rec_of(stim + 0.1 * np.sin(2 * np.pi * f * t)), "L", 1.0, [f])["inputs"]["R"]
-    a_anti, _ = I.look(QA, rec_of(stim - 0.1 * np.sin(2 * np.pi * f * t)), "L", 1.0, [f])["inputs"]["R"]
+    a_in = I.look(QA, rec_of(stim + 0.1 * np.sin(2 * np.pi * f * t)), "L", 1.0, [f])["inputs"]["R"][0]
+    a_anti = I.look(QA, rec_of(stim - 0.1 * np.sin(2 * np.pi * f * t)), "L", 1.0, [f])["inputs"]["R"][0]
     assert a_in == pytest.approx(0.3, rel=1e-3) and a_anti == pytest.approx(0.1, rel=1e-3)
 
 
@@ -400,7 +399,7 @@ def test_a_weak_tone_of_a_20_to_1_pair_that_dominates_the_input_counts():
     played_peak = 1.0 + 0.05
     at_input = 0.01 * np.sin(2 * np.pi * f1 * t) + 0.05 * 31.6 * np.sin(2 * np.pi * f2 * t)
     seen = I.look(QA, rec_of(at_input), "L", played_peak, [f1, f2])
-    a, w = seen["inputs"]["R"]
+    a, w, _ = seen["inputs"]["R"]
     assert a == pytest.approx(0.01 + 0.05 * 31.6, rel=1e-3)
     assert I.figure(seen, played_peak * 30) is not None                # 1.59 V x 30 + 1.59 V: past the line
 
@@ -410,25 +409,27 @@ def test_a_multitone_counts_every_tone_as_if_their_peaks_met():
     plan = IM.periodic_plan("Multitone", FS, 32768)
     unit, _ = IM.periodic_wave("Multitone", plan, 32768)
     seen = I.look(QA, rec_of(0.5 * unit), "L", 1.0, [k * FS / 32768 for k in plan["bins"]])
-    a, w = seen["inputs"]["R"]
+    a, w, _ = seen["inputs"]["R"]
     amp = 0.5 * np.abs(np.fft.rfft(unit))[plan["bins"]] / (32768 / 2)
-    assert a == pytest.approx(float(np.sum(amp)), rel=0.02) and a > 1.5 * w   # the tones' sum, well over its own peak
+    assert a == pytest.approx(float(np.sum(amp)), rel=0.02) and a > 1.5 * I.true_peak(0.5 * unit)   # well over its own peak
+    assert w < 1e-3 * a                                # the fit takes every tone: nothing of them left to count again
 
 
-def test_a_burst_counts_its_carrier_and_sidebands():
-    """A burst's lines, read from the waveform played: their sum is no less than the burst's own peak at the input."""
+@pytest.mark.parametrize("hz, delay", [(1000.0, 0), (6000.0, 0), (1000.0, 4800), (6000.0, 4800)])
+def test_a_burst_is_held_by_its_own_peak(hz, delay):
+    """A burst isn't a set of steady tones: its own peak at the input (between samples too) is scaled, nothing fitted,
+    at 6 kHz and delayed by a tenth of a second as well (its sparse spectral peaks held a fifth of its peak)."""
     from app import maxout as MO
-    f, spc = MO.burst_frequency(1000.0, FS)
+    from qa403 import signals
+    f, spc = MO.burst_frequency(hz, FS)
     n = 1 << int(math.ceil(math.log2(max(16384, 2 * MO.BURST_ON * spc + 4096))))
     x, _ = MO.burst_wave(FS, n, spc, -10.0)
-    from qa403 import signals
     lead = signals.lead_frames(FS)
-    block = x[lead:lead + n]
-    lines = I.waveform_lines(block, FS)
-    assert len(lines) > 10
-    seen = I.look(QA, rec_of(0.5 * block), "L", float(np.max(np.abs(x))), lines)
-    a, w = seen["inputs"]["R"]
-    assert a >= 0.5 * float(np.max(np.abs(block)))
+    block = np.roll(x[lead:lead + n], delay)
+    seen = I.look(QA, rec_of(0.5 * block), "L", I.true_peak(x), None)
+    for k in (1.41, 10.0):
+        a, w, _ = seen["inputs"]["R"]
+        assert k * a + w >= k * 0.5 * I.true_peak(block) * (1 - 1e-9)
 
 
 def test_hum_at_50_hz_under_a_1_khz_stimulus_is_counted_once_and_plays_up_to_the_line(monkeypatch):

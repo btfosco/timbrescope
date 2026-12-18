@@ -2223,7 +2223,9 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         # refused before the level is said to be found (by the probe's 1 kHz tone: see docs/api.md); every block after it
         # is held by the one before (the Watch below)
         try:
-            first = f"{E._out_value(kept[0][0], drive)} peak as a sine at the device's output"
+            t0 = kept[0][0]
+            first = (E.imd_out_text(10 ** (t0 / 20) if drive["by"] == "Output volts" else 10 ** (t0 / 10) / (drive["loadOhms"] or 1.0),
+                                    drive["by"], drive["loadOhms"] or 0.0) + " at the device's output")
             E.idle_hold(ctx, ctx.idle.get("probe"), kept[0][1], first if len(kept) == 1 else f"the sweep's first step, {first},",
                         "the probe")
         except E.MeasureError as e:
@@ -2270,10 +2272,10 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     held_stop = False
 
     def lines_of(f1, f2):
-        """What plays, line by line: the pair's two tones, a multitone's or NPR's bins; DIM's square and sine (None) by
-        the waveform's own spectrum."""
+        """What plays, as steady tones: the pair's two, a multitone's bins; NPR's noise and DIM's square and sine (None)
+        are read by the block's own peak (app.idle.look's peak mode)."""
         if pplan is not None:
-            return [k * fs / n for k in pplan["bins"]]
+            return [k * fs / n for k in pplan["bins"]] if std == "Multitone" else None
         return None if dim_db is not None else [f1, f2]
 
     def take(x, pre):
@@ -2449,7 +2451,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                 stopped = f"{read}, above the {stop:.1f} dB stop, at step {len(steps)}"
                 break
     refined = 0
-    if g["mode"] == "Sweep" and len(steps) > 1 and not cancelled and not any(st["overloaded"] for st in steps):
+    if g["mode"] == "Sweep" and len(steps) > 1 and not cancelled and not held_stop and not any(st["overloaded"] for st in steps):
         # The level where IMD reaches 1 % was read on a chord across the step either side (CCIF on the default 2 dB step
         # 7.5 % low in watts at the knee): it is refined by halving between the two steps that bracket it, to
         # E.TVL_REFINE_DB, as the level sweep's THD+N marks are. Each extra step plays between two levels already played,
@@ -2533,6 +2535,11 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             blocks_r = [blocks_r[i] for i in order]
             if stopper is not None:
                 stopped = re.sub(r"\bat step \d+\b", f"at step {next(i for i, st in enumerate(steps) if st is stopper) + 1}", stopped)
+    if held_stop and steps and drive is not None:
+        # cut short for an input that doesn't play: what it reached, not what it planned, and no ceiling note
+        drive["generatorDbv"], note = max(st["dbv"] for st in steps), None
+    if held_stop and not steps:
+        raise E.MeasureError(stopped[:1].upper() + stopped[1:] + ".")
     if not steps and missing:
         raise E.MeasureError(f"Every step was left out: none held the pair of tones asked for, even taken again (the first: {missing[0]['why']}).")
     if not steps:
@@ -2543,7 +2550,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                  "preRollS": max(pre_rolls) if pre_rolls else None,
                  "drive": drive, "load_ohms": E.load_ohms(s), "stopped": stopped, "note": note,
                  "out_wiring": w["out"], "in_wiring": w["in"], "cancelled": cancelled, "retaken": retaken, "missing": missing,
-                 "refined": refined})
+                 "refined": refined, **({"heldShort": True} if held_stop else {})})
     if std == "Multitone" and g["mode"] == "Single" and g.get("mtExtra", "On") == "On" and not cancelled and not stopped:
         # crosstalk at every tone, from the multitone on one output alone, each way; and the noise with nothing playing
         x = np.resize(unit * math.sqrt(2) * 10 ** (levels[-1] / 20), len(t))
@@ -2814,7 +2821,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             chans[c]["levelAt1pct"] = dict(x, refined=int(meta.get("refined") or 0)) if x else None
             chans[c]["levelAt1pctWhy"] = why
     f1, f2 = f1_set, f2_set
-    single = meta["mode"] == "Single" or len(steps) == 1
+    # (a sweep the check of an input that doesn't play cut to one step is still a sweep: 0.42.0)
+    single = meta["mode"] == "Single" or (len(steps) == 1 and not meta.get("heldShort"))
     graph = {}
     if single and steps:
         sps = {c: M.spectrum(raw.arrays[c][0].astype(float), fs, "rect" if std in PERIODIC else WINDOW) for c in "LR"}

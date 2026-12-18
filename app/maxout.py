@@ -486,7 +486,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     # every trial the searches play (steady and burst, a confirmation, each frequency) is held first by what each input
     # that doesn't play read at the trial before, the bound carried from one to the next (app.idle.Watch): a trial that
     # would pass the line isn't played, and the search stops there for that reason ("unplayed")
-    ctx = dataclasses.replace(ctx, qa=_idle.Watch(ctx.qa, w["channels"]))
+    ctx = dataclasses.replace(ctx, qa=_idle.Watch(ctx.qa, w["channels"], sticky=False))
     s, qa = ctx.settings, ctx.qa
     fs, n, chans = qa.sample_rate, int(g["fft"]), w["channels"]
     metric, target_db = g["metric"], 20 * math.log10(float(g["target"]) / 100.0)
@@ -612,7 +612,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         held = {c: steps[-1].level_dbv for c in (getattr(steps[-1], "blind", None) or ())} if why == "thd floor" and steps else {}
         past: Dict[str, Tuple[str, float]] = {}
         steps += _others(measure, steps, chans, metric, target_db, top, progress, why, whys, held, past)
-        stops.append(whys)
+        stops.append(_unplayed_named(whys, qa))
         floor_stops.append(held)
         held_past.append({c: [d, round(lv, 3)] for c, (d, lv) in past.items()})
         if g.get("confirm") == "On" and steps:
@@ -645,7 +645,10 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         if steps and g["mode"] == "Across frequency":        # the next frequency starts a little under where this one ended
             under = [st.level_dbv for st in steps if _clean(st, metric, target_db)]
             start = max(FLOOR_DBV, (max(under) if under else min(st.level_dbv for st in steps)) - 2 * COARSE_DB)
-        if why in ("overload", "level", "unplayed") and not steps:
+        if why == "unplayed" and not steps and not all_steps and getattr(qa, "stop", None):
+            # an input that doesn't play held the search's first level here (app.idle)
+            raise E.MeasureError(_idle.refusal(f"the search's first level at {f:g} Hz", *qa.stop, quietest="the level before it"))
+        if why in ("overload", "level") and not steps:
             raise E.MeasureError("the first level already puts more on the inputs than they may take: start lower")
     if not all_steps:
         raise E.MeasureError("nothing measured")
@@ -664,6 +667,17 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     if g["mode"] == "Burst":
         _acquire_burst(ctx, raw, gain, target_db, top, limit)
     return raw
+
+
+def _unplayed_named(whys: Dict[str, Optional[str]], qa) -> Dict[str, Optional[str]]:
+    """A search's stops with "unplayed" (an input that doesn't play held it, app.idle) naming that input and the volts
+    it would have taken: "unplayed R 45.213", or "unplayed R" where its level couldn't be measured."""
+    held = getattr(qa, "stop", None)
+    if not held:
+        return whys
+    c, v = held
+    said = f"unplayed {c}" + (f" {v:.3f}" if v is not None else "")
+    return {k: (said if w == "unplayed" else w) for k, w in whys.items()}
 
 
 def _crossed_first(steps: List, others: List[str], crossed) -> Optional[Tuple[str, float]]:
@@ -880,6 +894,9 @@ def _acquire_burst(ctx: E.Ctx, raw: E.Raw, gain: float, target_db: float, top: f
     held = {c: got[-1].level_dbv for c in got[-1].blind} if why == "thd floor" and got else {}
     past: Dict[str, Tuple[str, float]] = {}
     _others(measure, got, chans, metric, target_db, top, progress, why, bstops, held, past)
+    bstops = _unplayed_named(bstops, qa)
+    if not bl and why == "unplayed":
+        raw.meta["burst_stops"] = bstops               # held before its first burst: said, with nothing played
     if bl:
         raw.arrays["bL"], raw.arrays["bR"] = np.stack(bl), np.stack(br)
         raw.meta["bursts"] = meta
@@ -1128,11 +1145,17 @@ def _point(rows: List[dict], key: str, target_db: float, load: float, top: float
         why, more = (top_why.split(",")[0], top_why) if top_why else ("the top of the search", None)
     elif stop == "level":
         why = limit_why
-    elif stop == "unplayed":
-        # an input that doesn't play (0.42.0): the next level would have put it past the line, by what it read before
-        why = "the input that doesn't play"
-        more = (f"the next level would have put more than {E.INPUT_PEAK_LIMIT_V:g} V peak on the analyzer's input that doesn't "
-                "play, going by what it read at the level before, or what it read there could not be measured")
+    elif stop and stop.startswith("unplayed"):
+        # an input that doesn't play (0.42.0, app.idle): "unplayed R 45.213" or "unplayed R" (its level not measured)
+        bits = stop.split()
+        c = bits[1] if len(bits) > 1 else "R"
+        if len(bits) > 2:
+            why = f"IN {c} could exceed {E.INPUT_PEAK_LIMIT_V:g} V peak"
+            more = (f"the next level would have put about {_idle.volts(float(bits[2]))} V peak on IN {c}, going by what it read "
+                    f"at the level before; the limit is {E.INPUT_PEAK_LIMIT_V:g} V peak")
+        else:
+            why = f"IN {c} could not be measured"
+            more = f"the level at IN {c} could not be measured, so nothing louder was played"
     elif stop == "held" and held:
         # both outputs play: the other channel's search had stopped on its THD floor, and this one went no higher (acquire)
         why = f"held where IN {held[0]}'s search stopped"

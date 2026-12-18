@@ -408,7 +408,8 @@ def _hold_second_pass(qa, first, chans: str, gen: float, r1: float, r2: float, r
         raw = st.raw if st.raw is not None else (None, None)
         rec = types.SimpleNamespace(left=raw[0], right=raw[1], fs=qa.sample_rate, input_range=st.input_range,
                                     overloaded=bool(st.overloaded))
-        hit = _idle.figure(_idle.look(qa, rec, chans, peak, [st.freq_hz]), peak * 10 ** (rise / 20))
+        n = int(st.n) * int(st.averages or 1) if st.n else None              # the length it was recorded at
+        hit = _idle.figure(_idle.look(qa, rec, chans, peak, [st.freq_hz], n), peak * 10 ** (rise / 20))
         if hit is not None and (hit[1] is None or worst is None or (worst[1] is not None and hit[1] > worst[1])):
             worst = hit
     if worst is not None:

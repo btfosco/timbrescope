@@ -28,6 +28,7 @@ from typing import Dict, Iterable, List, Optional, Tuple
 import numpy as np
 
 from qa403 import protocol as P
+from qa403 import signals
 from qa403.analyzer import INPUT_PEAK_LIMIT_V, OVERLOAD_FRACTION
 
 HOLDS = True             # the holds on the inputs that don't play; False plays as 0.41.0 did (a test's switch)
@@ -111,38 +112,60 @@ def line_amplitudes(x: np.ndarray, fs: float, lines: Iterable[float]) -> np.ndar
     return out
 
 
-def _fitted(x: np.ndarray, fs: float, lines: List[float]) -> np.ndarray:
-    """The stimulus's lines as `x` holds them, sample by sample: each line's amplitude and phase from its Hann-weighted
-    projection at its own frequency (a line on a bin, from the spectrum; where lines stand closer than 2 bins, a comb, from
-    the unweighted spectrum, which doesn't spread one line into the next)."""
+RESIDUE = 0.01           # a fit that leaves this share of the power by its lines unexplained, where they stand clear of it,
+                         # isn't what the block holds: the figure is then the block's own peak, scaled (peak mode)
+MAX_FREE_LINES = 8       # lines off the bins fitted jointly at most; more (or lines on bins closer than 3 apart): peak mode
+
+
+def true_peak(x: np.ndarray) -> float:
+    """A recording's peak between its samples too (qa403.signals.true_peak_of), never under its largest sample."""
+    x = np.asarray(x, dtype=float)
+    try:
+        tp = float(signals.true_peak_of(x, periodic=False))
+    except Exception:                                   # (a block the estimate can't take: its samples alone)
+        tp = 0.0
+    return max(tp, float(np.max(np.abs(x))) if x.size else 0.0)
+
+
+def fit_lines(x: np.ndarray, fs: float, lines: List[float]) -> Optional[Tuple[np.ndarray, np.ndarray]]:
+    """One joint Hann-weighted least-squares fit of a sine and a cosine at each played frequency: (each line's fitted
+    amplitude, volts peak; the fitted lines sample by sample). Lines on bins at least 3 apart are fitted exactly from
+    the spectrum (Hann leaves them independent); otherwise up to MAX_FREE_LINES are solved together. None where the
+    block can't be fitted that way (too short, a line within 2 bins of DC, too many lines)."""
     m = x.size
-    y = np.zeros(m)
-    lines = [float(f) for f in lines if f is not None and math.isfinite(float(f)) and 0 < float(f) < fs / 2]
-    if not lines:
-        return y
-    pos = np.array(lines) * m / float(fs)
-    k0 = np.round(pos).astype(int)
-    on_bin = np.abs(pos - k0) < 1e-6
-    ks = np.unique(k0[on_bin])
-    ks = ks[(ks > 0) & (ks < m // 2)]
-    if ks.size:
-        w = np.hanning(m)
-        Xw = np.fft.rfft(w * x)
-        gap = np.diff(ks) if ks.size > 1 else np.array([], dtype=int)
-        near = np.minimum(np.r_[gap, m], np.r_[m, gap]) < 2
+    if m < 64 or not lines:
+        return None
+    f = np.unique(np.asarray(lines, dtype=float))
+    pos = f * m / float(fs)
+    if np.any(pos < 2) or np.any(pos > m / 2 - 2):
+        return None
+    k = np.round(pos).astype(int)
+    w = np.hanning(m)
+    if np.all(np.abs(pos - k) < 1e-6) and (k.size == 1 or np.min(np.diff(k)) >= 3):
+        c = 2 * np.fft.rfft(w * x)[k] / w.sum()
         Y = np.zeros(m // 2 + 1, dtype=complex)
-        Y[ks] = Xw[ks] * m / w.sum()
-        if near.any():
-            Y[ks[near]] = np.fft.rfft(x)[ks[near]]
-        y += np.fft.irfft(Y, m)
-    t = np.arange(m)
-    w = None
-    for f in np.array(lines)[~on_bin]:
-        w = np.hanning(m) if w is None else w
-        e = np.exp(-2j * np.pi * f * t / fs)
-        c = 2 * np.dot(w * x, e) / w.sum()
-        y += np.real(c * np.conj(e))
-    return y
+        Y[k] = c * m / 2
+        return np.abs(c), np.fft.irfft(Y, m)
+    if f.size > MAX_FREE_LINES:
+        return None
+    t = np.arange(m) / float(fs)
+    A = np.concatenate([np.cos(2 * np.pi * f[None, :] * t[:, None]), np.sin(2 * np.pi * f[None, :] * t[:, None])], axis=1)
+    sw = np.sqrt(w)
+    coef, *_ = np.linalg.lstsq(A * sw[:, None], x * sw, rcond=None)
+    if not np.all(np.isfinite(coef)):
+        return None
+    L = f.size
+    return np.hypot(coef[:L], coef[L:]), A @ coef
+
+
+def _band_power(x: np.ndarray, fs: float, lines: List[float]) -> float:
+    """The Hann-weighted power of `x` over the bands of `lines` (each line's bin and BAND_BINS either side, counted once)."""
+    m = x.size
+    X = np.abs(np.fft.rfft(np.hanning(m) * x)) ** 2
+    k = np.round(np.asarray(lines, dtype=float) * m / float(fs)).astype(int)
+    idx = np.unique((k[:, None] + np.arange(-BAND_BINS, BAND_BINS + 1)[None, :]).ravel())
+    idx = idx[(idx >= 0) & (idx < X.size)]
+    return float(np.sum(X[idx]))
 
 
 def waveform_lines(block, fs: float) -> List[float]:
@@ -160,45 +183,85 @@ def waveform_lines(block, fs: float) -> List[float]:
     return [float(i) * fs / b.size for i in k[peak]]
 
 
-def look(qa, rec, chans: str, peak: float, lines: Iterable[float], n: Optional[int] = None) -> dict:
-    """What each input that doesn't play took in `rec`, played with a stimulus of `peak` volts peak at the device whose
-    lines are `lines` (Hz, as played): {"peak", "inputs": {input: (what the stimulus put there, the peak of the rest), volts at
-    the analyzer's input; None where it can't be read}, "bad": the inputs whose samples can't be read at all (empty, not
-    finite, the wrong length: such a block is never kept)}."""
+def look(qa, rec, chans: str, peak: float, lines: Optional[Iterable[float]], n: Optional[int] = None,
+         prev: Optional[dict] = None) -> dict:
+    """What each input that doesn't play took in `rec`, played with a stimulus of `peak` volts peak at the device:
+    {"peak", "inputs": {input: (what the stimulus put there, the peak of the rest, the rise per dB the input showed),
+    volts at the analyzer's input; None where it can't be read}, "bad": the inputs whose samples can't be read at all
+    (None, not one-dimensional, empty, not finite, a length other than `n` or than the other input's: such a block is
+    never kept)}.
+    `lines` (Hz, as played), for a stimulus of steady tones: they are fitted jointly (fit_lines); each is charged the
+    larger of its fitted amplitude and its reading by its lobe (line_amplitudes), and the rest is what the fit leaves,
+    at its true peak. Where the fit can't be made or leaves the lines' own bands unexplained, and for any other
+    stimulus (`lines` None: a burst, noise, a square wave), the block's own true peak is charged whole, nothing left
+    over (peak mode). `prev`: the reading before, for the rise per dB the input itself showed between the two (never
+    under 1)."""
     ext = dict(zip("LR", getattr(qa, "ext_db", (0.0, 0.0)) or (0.0, 0.0)))
-    lines = list(lines)
-    inputs: Dict[str, Optional[Tuple[float, float]]] = {}
+    fs = getattr(rec, "fs", None)
+    fs_ok = isinstance(fs, (int, float)) and math.isfinite(float(fs)) and float(fs) > 0
+    good = [float(f) for f in (lines or []) if f is not None and math.isfinite(float(f)) and fs_ok and 0 < float(f) < float(fs) / 2]
+    steady = lines is not None
+    inputs: Dict[str, Optional[Tuple[float, float, float]]] = {}
     bad: List[str] = []
-    same = rec is not None and len(getattr(rec, "left", ())) == len(getattr(rec, "right", ()))
+    ok = math.isfinite(float(peak)) and float(peak) > 0
     for c in idle_of(chans):
-        x = _valid(getattr(rec, "left" if c == "L" else "right", None), n) if same else None
-        if x is None:
+        x = _valid(getattr(rec, "left" if c == "L" else "right", None), n)
+        other = getattr(rec, "right" if c == "L" else "left", None)
+        if x is not None and other is not None and (np.ndim(other) != 1 or len(other) != x.size):
+            x = None
+        if x is None or not fs_ok or not ok:
             inputs[c] = None
             bad.append(c)
             continue
         x_in = x * 10 ** (float(ext.get(c, 0.0)) / 20)
-        if _clipped(qa, rec, c, x_in):
+        if _clipped(qa, rec, c, x_in) or (steady and not good) or x_in.size < 64:
+            inputs[c] = None                            # clipped, a stimulus of tones with no line to read them by, too short
+            continue
+        fitted = fit_lines(x_in, fs, good) if steady else None
+        a = w = None
+        if fitted is not None:
+            amps, y = fitted
+            res = x_in - y
+            fp, rp = _band_power(y, fs, good), _band_power(res, fs, good)
+            if not (fp > rp and rp > RESIDUE * fp):     # the lines stand clear and account for their bands
+                a = float(np.sum(np.maximum(amps, line_amplitudes(x_in, fs, sorted(set(good))))))
+                w = true_peak(res)
+        if a is None:                                   # peak mode
+            a, w = true_peak(x_in), 0.0
+        slope = 1.0
+        was = ((prev or {}).get("inputs") or {}).get(c)
+        if was is not None and (prev or {}).get("peak"):
+            dp = 20 * math.log10(float(peak) / float(prev["peak"]))
+            slope = float(was[2]) if len(was) > 2 else 1.0
+            if abs(dp) >= 0.5 and a > 0 and was[0] > 0:
+                slope = max(1.0, 20 * math.log10(a / was[0]) / dp)
+        if not all(math.isfinite(v) for v in (a, w, slope)):
             inputs[c] = None
             continue
-        a = float(np.sum(line_amplitudes(x_in, rec.fs, lines)))
-        inputs[c] = (a, float(np.max(np.abs(x_in - _fitted(x_in, rec.fs, lines)))))
-    return {"peak": float(peak), "inputs": inputs, "bad": bad}
+        inputs[c] = (a, w, slope)
+    return {"peak": float(peak) if ok else float("nan"), "inputs": inputs, "bad": bad}
 
 
 def figure(seen: Optional[dict], peak: float) -> Optional[Tuple[str, Optional[float]]]:
     """Before a stimulus of `peak` volts peak at the device plays, by what the inputs that don't play read in `seen`
-    (look): the first input it would put past the line, with the predicted volts there (None: its reading can't be read),
-    or None where none would or the level is no louder than the one read."""
-    if not HOLDS or not seen or not seen.get("inputs") or not seen.get("peak"):
+    (look): the first input it would put past the line, with the predicted volts there (None: its reading can't be read,
+    or the figure isn't a number), or None where none would or the level is no louder than the one read. The rise is
+    raised to the input's own rise per dB (look's slope)."""
+    if not HOLDS or not seen or not seen.get("inputs"):
         return None
-    k = float(peak) / float(seen["peak"])
-    if not k > 1 + 1e-12:
+    try:
+        k = float(peak) / float(seen["peak"])
+    except (TypeError, ValueError, ZeroDivisionError):
+        k = float("nan")
+    if math.isfinite(k) and not k > 1 + 1e-12:
         return None
     for c in sorted(seen["inputs"]):
         v = seen["inputs"][c]
-        if v is None:
+        if v is None or not math.isfinite(k):
             return c, None
-        fig = k * v[0] + v[1]
+        fig = k ** max(1.0, v[2] if len(v) > 2 else 1.0) * v[0] + v[1]
+        if not math.isfinite(fig):
+            return c, None
         if fig > INPUT_PEAK_LIMIT_V:
             return c, fig
     return None
@@ -215,8 +278,11 @@ def unknown(seen: Optional[dict]) -> Optional[str]:
 # -- words ---------------------------------------------------------------------------------------------------------------
 
 def volts(v: float) -> str:
-    """A figure past the line, said so that it reads past it: 40.03 V rather than 40.0 V."""
-    return f"{v:.0f}" if v >= 999.5 else f"{v:.2f}" if v < INPUT_PEAK_LIMIT_V + 0.05 else f"{v:.1f}"
+    """A figure past the line, rounded up so that it never reads at or under it: 40.01 V rather than 40.00 V."""
+    if v >= 999.5:
+        return f"{math.ceil(v):.0f}"
+    dp = 2 if v < INPUT_PEAK_LIMIT_V + 0.05 else 1
+    return f"{math.ceil(v * 10 ** dp - 1e-9) / 10 ** dp:.{dp}f}"
 
 
 def unknown_words(c: str, quietest: str = "the probe") -> str:
@@ -242,6 +308,13 @@ def stop_words(what: str, c: str, v: Optional[float]) -> str:
             f"off, but the signal still reaches IN {c})")
 
 
+def held_short(stopped) -> bool:
+    """Whether a run's `stopped` words are this check's (stop_words): the run ended before its plan, for an input that
+    doesn't play, and so has no verdict."""
+    return isinstance(stopped, str) and (", but the signal still reaches IN " in stopped and "above the" in stopped
+                                         or "could not be measured, so nothing louder was played" in stopped)
+
+
 class Held(Exception):
     """Raised by Watch before a louder level would pass the line on an input that doesn't play (or follow a reading that
     can't be read): nothing was played. (input, volts or None)."""
@@ -254,16 +327,18 @@ class Held(Exception):
 class Watch:
     """The analyzer as a measurement that steps its level sees it, with every acquisition held first by what the inputs
     that don't play read in the one before (figure) and read after (look): one that would pass the line, or follow a
-    reading that can't be read, isn't played (on_held is called, then the sweep's own stop is raised). A block whose
-    samples on such an input can't be read at all is not returned (nothing keeps it). `seen`: a reading to start from
-    (the probe's); `played`: the loudest stimulus played, volts peak at the device."""
+    reading that can't be read, isn't played (Held, or the sweep's own stop `stop_exc`). A block whose samples on such an
+    input can't be read at all is not returned (nothing keeps it). `sticky`: once held, nothing more is acquired through
+    it (a sweep's later steps, its refining, its noise floor); a search that may carry on lower (Maximum output) passes
+    False. `seen`: a reading to start from (the probe's); `played`: the loudest stimulus played, volts peak at the
+    device."""
 
-    def __init__(self, qa, chans: str, seen: Optional[dict] = None, stop_exc=None):
+    def __init__(self, qa, chans: str, seen: Optional[dict] = None, stop_exc=None, sticky: bool = True):
         self._qa, self.chans = qa, chans
         self.seen = seen if idle_of(chans) else None
         self.stop: Optional[Tuple[str, Optional[float]]] = None
         self.played: Optional[float] = None
-        self._stop_exc = stop_exc
+        self._stop_exc, self._sticky = stop_exc, sticky
 
     def __getattr__(self, name):
         return getattr(self._qa, name)
@@ -277,8 +352,10 @@ class Watch:
             raise self._stop_exc()
         raise Held(*self.stop)
 
-    def _hold(self, peak: float) -> None:
-        hit = figure(self.seen, peak) if self.active else None
+    def _hold(self, peak: Optional[float]) -> None:
+        if self.active and self._sticky and self.stop is not None:
+            self._raise()
+        hit = figure(self.seen, peak) if self.active and peak is not None else None
         if hit is not None:
             self.stop = hit
             self._raise()
@@ -287,7 +364,7 @@ class Watch:
         self.played = peak if self.played is None else max(self.played, peak)
         if not self.active:
             return rec
-        self.seen = look(self._qa, rec, self.chans, peak, lines, n)
+        self.seen = look(self._qa, rec, self.chans, peak, lines, n, prev=self.seen)
         if self.seen["bad"]:
             # samples that can't be read: not returned (nothing keeps them), and nothing louder plays after them
             self.stop = (self.seen["bad"][0], None)
@@ -296,6 +373,7 @@ class Watch:
 
     def record(self, n, tone_hz=None, tone_dbv=None, **kw):
         if tone_hz is None or tone_dbv is None:
+            self._hold(None)                            # (a silent block: none after a hold)
             return self._qa.record(n, tone_hz=tone_hz, tone_dbv=tone_dbv, **kw)
         peak = sine_peak(tone_dbv)
         self._hold(peak)
@@ -303,15 +381,13 @@ class Watch:
         return self._after(rec, peak, [getattr(rec, "tone_hz", None) or tone_hz], n)
 
     def record_waveform(self, n, left=None, right=None, lines=None, **kw):
+        """`lines`: the played frequencies of a stimulus of steady tones (a pair, a multitone); None reads the block by
+        its own peak (look's peak mode)."""
         played = [np.asarray(x, dtype=float) for x in (left, right) if x is not None]
-        peak = max((float(np.max(np.abs(x))) for x in played if x.size), default=0.0)
-        if peak <= 0:
+        if not any(x.size and np.any(x) for x in played):
+            self._hold(None)
             return self._qa.record_waveform(n, left=left, right=right, **kw)
+        peak = max(true_peak(x) for x in played if x.size) if self.active else 1.0
         self._hold(peak)
         rec = self._qa.record_waveform(n, left=left, right=right, **kw)
-        if lines is None:
-            from qa403 import signals
-            lead = signals.lead_frames(rec.fs)
-            src = played[0]
-            lines = waveform_lines(src[lead:lead + n] if src.size >= lead + n else src[-n:], rec.fs)
         return self._after(rec, peak, lines, None if kw.get("keep_all") else n)

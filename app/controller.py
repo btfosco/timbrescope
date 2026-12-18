@@ -47,6 +47,7 @@ from . import baseline as BL
 from . import canned
 from . import terms as TM
 from . import engine as E
+from . import idle as _idle
 from . import headline as HL
 from . import hookupdraw as HD
 from . import jsonin
@@ -428,10 +429,11 @@ def _wav_header(fs: int, frames: int) -> bytes:
 
 
 def _cut_short(results: Optional[dict]) -> bool:
-    """A run a cancel cut short (a sweep kept as far as it got: `stopped` reads "cancelled before step k of n", or "during"): it has
-    no verdict, wherever it is shown, and never counts as passed."""
+    """A run a cancel cut short (a sweep kept as far as it got: `stopped` reads "cancelled before step k of n", or "during"),
+    or one the check of an input that doesn't play ended before its plan (0.42.0, app.idle.held_short): it has no
+    verdict, wherever it is shown, and never counts as passed."""
     stopped = (results or {}).get("stopped")
-    return isinstance(stopped, str) and stopped.startswith("cancelled")
+    return isinstance(stopped, str) and (stopped.startswith("cancelled") or _idle.held_short(stopped))
 
 
 def rid_here(sess: Any, rid: Any) -> bool:
