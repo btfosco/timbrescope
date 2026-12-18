@@ -447,7 +447,10 @@
     // (the DAC not checked at this format: the measurement would be refused; the way to the DAC check beside it)
     // (said where the page has no run on show yet: with one, the refusal says it if the format has changed since)
     const unchecked = page !== 'dac' && !(QA.S.results || {})[page] && QA.dacUnchecked(page);
-    const first = unchecked ? `<p class="nr-cond nr-first">${esc(unchecked.charAt(0).toUpperCase() + unchecked.slice(1))}. <button type="button" class="linkish" data-act="nav" data-page="dac" title="The DAC check: Run on that page">Open DAC: device and path</button></p>` : '';
+    // (a run of Output & input impedance or Impedance that would be refused as set, with a run on show: said here,
+    // with the way to where it is put right; with none on show the run line and the empty graph say it)
+    const needNow = !unchecked && (QA.S.results || {})[page] && QA.needs(page);
+    const first = needNow ? `<p class="nr-cond nr-first">${esc('Refused as set: ' + needNow)} ${QA.needsWay(QA.needsTo(page), page)}</p>` : unchecked ? `<p class="nr-cond nr-first">${esc(unchecked.charAt(0).toUpperCase() + unchecked.slice(1))}. <button type="button" class="linkish" data-act="nav" data-page="dac" title="The DAC check: Run on that page">Open DAC: device and path</button></p>` : '';
     // (fix 2, item 20: each way leads to where the ones not entered are set: de-emphasis under DUT specifications)
     const inSpec = miss.filter((x) => /de-emphasis/.test(x)), inCond = miss.filter((x) => !/de-emphasis/.test(x));
     const ways = (inCond.length ? `<button type="button" class="linkish" data-act="open-conditions" data-panel="dac_power" data-fold="dac:Test conditions" title="The DAC page’s Test conditions panel">Test conditions…</button>` : '')
@@ -568,7 +571,6 @@
     if (run.live) parts.push('saved from live');
     if (run.sequence) parts.push('one of a batch, ' + run.sequence);
     // (the run on show is an earlier one: what the next run needs first is still said)
-    if (need) parts.push('next run: ' + need);
     return parts.join(' · ');
   }
   function titlebar() {

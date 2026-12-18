@@ -199,7 +199,7 @@ and its recording as a WAV file. LTspice simulations can be laid beside the meas
   allow into the load (about 90 W into 8 Ω), or, where that is less, four times the rated output for a solid-state
   amplifier and sixteen times for a valve one.
 - Connect nothing over ±40 V (peak, DC included) to the analyzer, except through a divider rated for it (one that
-  brings what reaches the analyzer within ±40 V). The limit is the person's to keep: the program stops a run that plays
+  brings what reaches the analyzer within ±40 V). The limit is the person's to hold to: the program stops a run that plays
   (or a DAC run) when a captured sample reads past it, but only on the +30 dBV ranges and above (lower ranges clip
   first), and it sees neither DC nor a voltage common to both input legs (the inputs are AC-coupled and read the
   difference). The inputs' own limits, the hardware's, are 40 V RMS, ±40 V DC and ±56 V of peak and DC together. An input

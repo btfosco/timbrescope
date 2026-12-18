@@ -136,6 +136,9 @@ def test_a_missing_prerequisite_is_said_before_run_with_the_way_to_where_it_is_p
     assert out["needs"]["zout"]["code"] == "zout_setup" and out["needs"]["zout"]["to"] == "zout" and "same" in out["needs"]["zout"]["say"]
     empty = js(app, CANVAS + "QA.S.server.view.page = 'zout'; QA.graph.invalidate(); QA.graph.render('zout'); return document.getElementById('plotEmpty').innerHTML;")
     assert "data-page" not in empty, empty
+    # with an earlier run on show, Next run says it, with the way
+    nr = text(js(app, "QA.S.results.zout = {runId: 'r0001', results: {}}; return QA.pages.nextRun('zout');", state=ctl.state()))
+    assert "Refused as set: The two loads are the same" in nr, nr
     assert ctl.patch_settings({"zout": {"load2": 4.0}})["needs"]["zout"] is None
     # the jig on balanced wiring: put right on Signal path
     ctl.patch_settings({"session": {"dut": "jig", "device": "A part", "rs": 1000}, "path": {"mode": "Balanced"}})
