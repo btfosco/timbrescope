@@ -36,10 +36,32 @@ def test_the_pilot_s_level_and_peak_are_put_back_on_the_inputs(ext, monkeypatch)
     lst._record = lambda n: types.SimpleNamespace(left=left, right=right, overloaded=False)
     rms, peak, _ = lst._probe([])
     assert peak == pytest.approx(on_inputs, rel=0.01) and rms == pytest.approx(1.0 / np.sqrt(2), rel=0.02)
-    # the pilot's level known before it plays, from the DAC's full scale at the device: behind the input with the most gain
-    monkeypatch.setattr(DS, "full_scale_volts", lambda d, levels: (2.0, "levels"))
+    # the pilot's level known before it plays, from each channel's full scale at the device (L2 by channel, raised by
+    # L1), each with its own gain: the larger on the inputs; with only the quieter channel's L2 kept, no bound (None:
+    # the highest range). (0.40.0 took L2, the quieter channel's, with no gain.)
     sent = types.SimpleNamespace()
-    assert lst._pilot_peak_known(sent) == pytest.approx(2.0 * 10 ** (T.PILOT_DBFS / 20) * np.sqrt(2) * 10 ** (max(ext) / 20))
+    lst.levels = {"l1Dbfs": 0.0, "l2V": 1.0, "l2VByChannel": {"L": 1.0, "R": 2.0}}
+    want = max(1.0 * 10 ** (ext[0] / 20), 2.0 * 10 ** (ext[1] / 20)) * 10 ** (T.PILOT_DBFS / 20) * np.sqrt(2)
+    assert lst._pilot_peak_known(sent) == pytest.approx(want)
+    lst.levels = {"l1Dbfs": 0.0, "l2V": 1.0}
+    assert lst._pilot_peak_known(sent) is None
+
+
+@pytest.mark.parametrize("ext,clipped", [((0.0, 0.0), False), ((-20.0, 0.0), True), ((0.0, -20.0), False)])
+def test_a_clipped_pilot_is_told_on_the_analyzer_s_volts(ext, clipped):
+    """Whether the pilot reached the analyzer's full scale: each input's volts put back on the analyzer (its gain before
+    it) before the record's own full scale is worked out. The record clipped; IN L's signal is the louder at the device,
+    but behind -20 dB IN R's pilot is the louder on the analyzer, at its full scale: the pilot clipped (0.40.0 read it
+    whole, from the device's volts). With no gain, or the divider before IN R, the clip was the signal's."""
+    n = 4000
+    pil = np.r_[np.full(n // 2, 1.0), np.zeros(n // 2)]                    # the pilot, then the signal
+    left = np.r_[np.zeros(n // 2), np.full(n // 2, 5.0)]                   # IN L: the signal, 5 V at the device
+    right = pil.copy()                                                     # IN R: the pilot, 1 V at the device
+    lst = listener(ext)
+    rec = types.SimpleNamespace(left=left, right=right, overloaded=True, adc_peak_fraction=1.0)
+    hr = types.SimpleNamespace(pilot_end=n // 2)
+    lst.fs = n / 2 / T.PILOT_S                                             # (the pilot's whole length before its end)
+    assert lst._pilot_clipped(rec, hr) is clipped
 
 
 def test_a_preamp_s_gain_raises_the_range_the_pilot_asks_for():

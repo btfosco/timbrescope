@@ -2652,11 +2652,19 @@ class _FileListener:
             return float(self._pilot_seen) * math.sqrt(2.0)        # (read at the analyzer: _span_pilot_rms)
         if isinstance(sent, _M.DsdStream):
             return None
-        v, how = full_scale_volts(self.d or {}, self.levels if isinstance(self.levels, dict) else None)
+        levels = self.levels if isinstance(self.levels, dict) else None
+        v, how = full_scale_volts(self.d or {}, levels)
         if v is None or how != "levels":
             return None
-        # the DAC's full scale is at the device: on the analyzer's inputs behind the input with the most gain before it
-        return float(v) * 10.0 ** (_T.PILOT_DBFS / 20.0) * math.sqrt(2.0) * 10 ** (max(self._ext()) / 20.0)
+        # the DAC's full scale is at the device, each channel's own (L2 by channel, raised by L1): on the analyzer's inputs
+        # each with its own gain before it, the larger taken. Where a channel's isn't known (a check that kept only the
+        # quieter channel's L2), no bound: the span on the highest range
+        by = fit_full_scale(self.d or {}, levels)
+        if not (isinstance(by, dict) and all(c in by for c in "LR")):
+            return None
+        g = self._ext()
+        top = max(float(by["L"]) * 10 ** (g[0] / 20.0), float(by["R"]) * 10 ** (g[1] / 20.0))
+        return top * 10.0 ** (_T.PILOT_DBFS / 20.0) * math.sqrt(2.0)
 
     def _change_keeps_pilot(self, rng: int) -> bool:
         """Whether a change of range to rng between the onset's probe and the span leaves the span the pilot the
@@ -2973,7 +2981,10 @@ class _FileListener:
         frac = float(getattr(rec, "adc_peak_fraction", 0.0) or 0.0)
         if hr.pilot_end is None or frac <= 0:
             return True
-        left, right = np.abs(np.asarray(rec.left, float)), np.abs(np.asarray(rec.right, float))
+        # each input's volts as on the analyzer (its gain before it put back), as the ADC fraction is
+        g = self._ext()
+        left = np.abs(np.asarray(rec.left, float)) * 10 ** (g[0] / 20.0)
+        right = np.abs(np.asarray(rec.right, float)) * 10 ** (g[1] / 20.0)
         whole = float(max(np.max(left, initial=0.0), np.max(right, initial=0.0)))
         if whole <= 0:
             return True
@@ -3599,7 +3610,9 @@ class _FileListener:
                                 f"was due)")
         self.first = False
         level = self._span_pilot_rms(rec, hr)
-        if level is not None and not self._pilot_clipped(rec, hr):
+        if level is not None and self._pilot_clipped(rec, hr):
+            level = None                      # a clipped pilot read low: no level, for the range or for later spans
+        if level is not None:
             # (a record that clipped on the signal after the header still read its pilot whole: its level stands)
             self._pilot_seen, self._span_top = float(level), False
         read_rng = self._lift(self._range_for(level * math.sqrt(2.0), sent, with_pilot=False) if level is not None
