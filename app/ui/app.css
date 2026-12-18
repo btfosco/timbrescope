@@ -512,6 +512,11 @@ textarea { width: 100%; box-sizing: border-box; min-height: 54px; padding: 6px 1
 .welcome h3 { font-size: 13px; font-weight: 600; margin: 10px 0 8px; color: var(--text-2); }
 .welcome .wfield { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; font-size: 12px; color: var(--text-3); min-width: 0; }
 .welcome .wfield .field input { font-size: 14px; }
+.welcome .wfield .field { background: var(--panel); border-color: var(--line-strong); }     /* a box to type in, never one that looks greyed */
+/* the report dialog, taller than the window, scrolls with its buttons kept in view, as the hookup sheet does */
+.dialog.report-dialog { max-height: calc(100vh - 56px); overflow-y: auto; } .report-dialog > * { flex-shrink: 0; }
+.report-dialog .dialog-buttons { position: sticky; bottom: -18px; background: var(--panel); padding: 10px 0 18px; margin-bottom: -18px; border-top: 1px solid var(--line); }
+.overlay:has(.report-dialog) { padding-top: 28px; padding-bottom: 28px; }
 input::placeholder { color: var(--text-3); opacity: .7; }
 .welcome .wpath { color: var(--text-2); overflow-wrap: anywhere; font-size: 12px; }
 .welcome .wbuttons { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }

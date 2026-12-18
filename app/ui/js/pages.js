@@ -173,7 +173,7 @@
     else if (live) runBtn = `<button type="button" class="run stop" data-act="stop" title="Stop live: the outputs go silent">${svg(ICON.stop, 14, true)}Stop</button>`;
     else {
       const away = QA.present && QA.present.elsewhere ? QA.present.elsewhere(page) : '';
-      runBtn = `<button type="button" class="run" data-act="run" ${!a.connected || !isMeas || !proj || away ? 'disabled' : ''} title="${away ? esc(away) : !proj ? 'Open or make a project first' : !a.connected ? 'Connect the analyzer first' : !isMeas ? 'Open a measurement to run it; a sequence runs from the Test sequences page' : !QA.runsUntilStopped(page) ? 'Runs once; the run is saved' : QA.runWays(page) === 'live' ? 'Runs until stopped, live; Save appears beside it to save the readings' : 'Runs again and again until stopped; the last pass is saved'}">${svg(ICON.play, 14, true)}Run</button>`;
+      runBtn = `<button type="button" class="run" data-act="run" ${!a.connected || !isMeas || !proj || away ? 'disabled' : ''} title="${away ? esc(away) : !proj ? 'Open or make a project first' : !a.connected ? 'Connect the analyzer first' : !isMeas ? 'Pick a measurement on the left, Level & distortion say, then Run' : !QA.runsUntilStopped(page) ? 'Runs once; the run is saved' : QA.runWays(page) === 'live' ? 'Runs until stopped, live; Save appears beside it to save the readings' : 'Runs again and again until stopped; the last pass is saved'}">${svg(ICON.play, 14, true)}Run</button>`;
     }
     const extra = [];
     if (live) extra.push(`<button type="button" class="tool" data-act="keep" title="Save what’s shown (its average) to the run history">Save</button>`);
@@ -601,7 +601,7 @@
       notes.push(`<button type="button" class="toggle" data-act="report-open" title="A PDF of this project’s runs: choose which, and what goes in">Report…</button>`);
     } else if (page === 'session') {
       const s = st.settings.session;
-      sub = (s.dut === 'none' ? 'Loopback check, no device' : [s.device || 'A device', s.model, s.tubes].filter(Boolean).join(' · ')) + (s.operator ? ' · ' + s.operator : '') + ' · ' + st.project.runs + ' runs';
+      sub = (s.dut === 'none' ? 'Loopback check, no device' : [s.device || 'A device', s.model, s.tubes].filter(Boolean).join(' · ')) + (s.operator ? ' · ' + s.operator : '') + ' · ' + st.project.runs + ' runs' + (st.project.runs ? '' : ' · next: wire it as Signal path shows, then open a measurement on the left and press Run');
     } else if (page === 'analyzer') {
       const a = st.analyzer;
       const dd = st.settings.analyzer.demoDevice || 'Loopback';
@@ -1354,7 +1354,7 @@
     const pick = rs.scope === 'pick' ? `<div class="rs-pick">${runs.slice().reverse().map((r) => `<label class="check"><input type="checkbox" data-act="rs-pick" data-id="${esc(r.id)}" ${rs.pick[r.id] ? 'checked' : ''}><span class="num">${esc(r.id)} · ${esc(QA.titles[r.meas] || r.meas)} · ${esc((r.created || '').slice(5, 16).replace('T', ' '))}${esc(recipeOfRun(r))} · ${esc(r.summary || '')}</span></label>`).join('')}</div>` : '';
     const pdf = rs.format !== 'csv', anySec = RS_SECTIONS.some((s) => rs.sections[s[0]]);
     const ok = n > 0 && (!pdf || anySec);
-    return `<div class="dialog wide" role="dialog" aria-modal="true" aria-label="Make a report"><h2>Make a report${QA.infoBtn('report_builder', 'About reports')}</h2>`
+    return `<div class="dialog wide report-dialog" role="dialog" aria-modal="true" aria-label="Make a report"><h2>Make a report${QA.infoBtn('report_builder', 'About reports')}</h2>`
       + `<div class="row"><label class="rl" for="rsTitle">Title</label><div class="field"><input type="text" id="rsTitle" data-rs-title="1" value="${esc(rs.title)}" placeholder="QA403 measurement report" maxlength="120" autocomplete="off"></div></div>`
       + `<div class="rs-grid"><div><h3>Runs</h3>${rs.recipeRun ? radio('scope', 'recipeRun', rs.series ? 'This round, ' + rs.recipeRun : 'This sequence run, ' + rs.recipeRun, '(' + (rs.nRun || 0) + ')') : ''}${rs.series ? radio('scope', 'series', 'Its whole series: ' + rs.rounds + ' round' + (rs.rounds === 1 ? '' : 's'), '(' + (rs.nSeries || 0) + ')') : ''}${radio('scope', 'shown', 'The runs shown on their pages', '(' + shown + ')')}${radio('scope', 'latest', 'The latest of each measurement', '(' + latest + ')')}${radio('scope', 'all', 'Every run in the project', '(' + (st.project ? st.project.runs : runs.length) + ')')}${radio('scope', 'pick', 'Runs I pick', rs.scope === 'pick' ? '(' + picked + ')' : '')}${pick}`
       + `<h3>Files</h3>${radio('format', 'pdf', 'PDF')}${radio('format', 'both', 'PDF and a CSV per run')}${radio('format', 'csv', 'CSV per run only')}`
@@ -1771,7 +1771,8 @@
       + `<div class="welcome-brand"><svg width="44" height="44" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" style="fill: var(--accent)"></rect><path d="M5 18h2.4l1.8-7.5 2.4 11.5 2.6-16 2.4 14 2-5.5h4.4" class="ico" style="stroke: #FFF; stroke-width: 1.8"></path></svg><div><div class="wb-name">${QA.tname}</div><div class="muted">Audio analyzer for the QuantAsylum QA403, on the Mac</div></div></div>`
       + `<div class="card-head"><h1 class="hd"><b>Projects</b></h1>${QA.infoBtn('project', 'About projects')}<span class="muted" style="font-size: 12px">Everything about one device is saved in its project: its settings, runs, reports and log</span></div>`
       + `<div class="welcome-grid"><div class="wcol"><h3>Start a new project</h3>`
-      + `<label class="wfield"><span>Name</span><div class="field"><input type="text" id="wName" data-ui="wName" value="${esc(ui.wName || '')}" placeholder="for example, Line stage, unit 1" autocomplete="off" spellcheck="false"></div></label>`
+      + `<label class="wfield"><span>Name</span><div class="field"><input type="text" id="wName" data-ui="wName" value="${esc(ui.wName || '')}" placeholder="for example, Line stage, unit 1" autocomplete="off" spellcheck="false"${ui.wNameErr && !(ui.wName || '').trim() ? ' aria-invalid="true" aria-describedby="wNameErr"' : ''}></div></label>`
+      + (ui.wNameErr && !(ui.wName || '').trim() ? '<p class="hint warn" id="wNameErr" role="alert">Give the project a name first: it is the project’s folder name.</p>' : '')
       + `<div class="wfield"><span>Location</span><span class="num wpath">${esc(where)}/${esc((ui.wName || 'Project name').trim() || 'Project name')}.qa403</span></div>`
       + `<div class="wfield"><span class="wlabel">Test sequence${QA.infoBtn('session_kind', 'About what you are testing')}</span>${kinds}</div>`
       + about

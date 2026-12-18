@@ -2159,7 +2159,7 @@
   // -- projects
   QA.on('project-new', async () => {
     const name = (QA.S.ui.wName || '').trim();
-    if (!name) { QA.toast('Give the project a name first.'); if ($('wName')) $('wName').focus(); return; }
+    if (!name) { QA.S.ui.wNameErr = true; QA.render(); if ($('wName')) $('wName').focus(); return; }
     const body = { name };
     const rcp = QA.recipeOf(QA.S.ui.wKind), kind = rcp ? rcp.id : '', dut = rcp && rcp.session ? rcp.session.dut : '';
     if (kind) body.fields = dut ? { kind, dut } : { kind };

@@ -170,7 +170,7 @@
    "hover": "Check each run looks like what is connected.",
    "title": "The loopback check",
    "paras": [
-    "After each run the app compares what it measured with what the Project says is connected. A straight loopback reads the wiring’s own gain (0 dB; −6 dB for balanced outputs into unbalanced inputs) within ±0.1 dB and, for a frequency response, the analyzer’s own delay, within one frame: 46.3 frames, 0.965 ms, at 48 kHz.",
+    "After each run the app compares what it measured with what the Project says is connected. A straight loopback reads the wiring’s own gain (0 dB; −6 dB for balanced outputs into unbalanced inputs) within ±0.1 dB and, for a frequency response, the analyzer’s own delay (46.3 frames, 0.965 ms, at 48 kHz) to within one frame (20.8 µs).",
     "If a device is named but the result reads like a loopback, or a loopback reads like a device, the app says so, so you can check the project or the cables before you rely on the numbers. If it warns, look at Test configuration on the Project page first, then at the cables: a missing cable reads far below 0 dB, a device reads its own gain."
    ]
   },
@@ -1612,7 +1612,7 @@
    "hover": "Every setting, saved to reuse on another project.",
    "title": "Setups, templates and sharing",
    "paras": [
-    "A setup is every setting in the project, with the device’s design (what it is, its model, its valves, its load) but not this unit’s identity (its name, serial, operator and notes), nor what belongs to this computer: the DAC’s audio device, and the Generator’s file where it is a path here (a template, saved on this computer, holds the file). Save it as a template, and Start a new project on the welcome screen can start from it: the next unit of the same amplifier begins with the same levels, ranges, sweeps and limits.",
+    "A setup is every setting in the project, with the device’s design (what it is, its model, its valves, its load) but not this unit’s identity (its name, serial, operator and notes), nor what belongs to this computer: the DAC’s audio device, and the Generator’s file where it is a path here (a template, saved on this computer, holds the file). Save it as a template and it is listed here, on the Project page of any project, with Apply: applied to the next unit of the same amplifier, it brings the same levels, ranges, sweeps and limits. (A new project made on the welcome screen starts from the settings of the last project, not from a template.)",
     "Export setup writes it as a .qa403setup.json file, to save or to send; Import setup applies one to this project. Settings that don’t fit this version of the app are left out and listed rather than guessed, and so is a weighting curve, response correction or limit that isn’t one the app can use: what was in force stays.",
     "Export the project writes the whole project, runs, trash and reports, as one .zip. Import a project, on the welcome screen, unpacks one into the projects folder (under a name of its own if that one is taken) and opens it."
    ]
