@@ -1308,6 +1308,7 @@
     if (QA.forget) QA.forget('sheet');
   };
   QA.on('refused-close', () => { QA.S.ui.refused = null; QA.render(); });
+  QA.on('stopped-close', (t) => { QA.S.ui.stoppedSeen = t && t.dataset ? t.dataset.job : null; QA.render(); });
   // the sheet's Test conditions: Change turns that one line into its box, in place (nothing else on the sheet moves,
   // no tick is cleared)
   QA.on('cond-change', (t) => { const sh = QA.S.ui.sheet; if (sh) { sh.condOpen = Object.assign({}, sh.condOpen, { [t.dataset.k]: true }); QA.render(); } });

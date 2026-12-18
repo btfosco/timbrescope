@@ -138,10 +138,17 @@ def test_a_missing_prerequisite_is_said_before_run_with_the_way_to_the_project_p
 
 # ---- 5. Stop and Cancel say the outcome -----------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("job,words", [
-    ({"kind": "measure", "progress": {"measurement": "thd"}}, "Silent at once; this run is discarded, nothing saved"),
-    ({"kind": "measure", "progress": {"measurement": "tvf"}}, "Silent at once; saved as far as it got, ungraded"),
-    ({"kind": "repeat", "progress": {"measurement": "tvf"}}, "Silent at once; the last full pass is saved"),
-])
-def test_stop_and_cancel_say_what_becomes_of_the_run(app, job, words):
-    assert js(app, "return QA.stopSays(" + json.dumps(job) + ");") == words
+def test_stop_and_cancel_say_where_the_outcome_is_told_and_the_page_tells_it(app):
+    c, ctl, tmp = app
+    assert js(app, "return [QA.stopSays({kind: 'measure'}), QA.stopSays({kind: 'characterise'}, true)];") == [
+        "Stops the run; the page then says what was saved", "Cancels it; the page then says what was saved"]
+    st = ctl.state()
+    for ids, words in ((["r0003"], "Stopped. Saved: run r0003. A run cut short says so on its page, ungraded."),
+                       ([], "Stopped. Nothing from it was saved.")):
+        st["job"] = {"id": "j0009", "kind": "measure", "measurements": ["tvf"], "state": "cancelled", "runIds": ids,
+                     "progress": {"measurement": "tvf"}}
+        said = text(js(app, "return [QA.pages.stopped('tvf'), QA.pages.stopped('thd')];", state=st)[0])
+        other = js(app, "return QA.pages.stopped('thd');", state=st)
+        assert said.startswith(words) and other == "", (said, other)
+    st["job"]["state"] = "done"                       # a run that ended by itself: nothing to say
+    assert js(app, "return QA.pages.stopped('tvf');", state=st) == ""

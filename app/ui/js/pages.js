@@ -169,7 +169,7 @@
     const isMeas = QA.isMeas(page);
     const canLive = (page === 'thd' || page === 'noise') && !QA.dacRun(page, QA.settings());   // no live for a DAC [design 12.4]
     let runBtn;
-    if (job) runBtn = `<button type="button" class="run stop" data-act="stop" title="${esc(QA.stopSays(job) || 'Cancel: the outputs go silent at once')}">${svg(ICON.stop, 14, true)}Stop</button>`;
+    if (job) runBtn = `<button type="button" class="run stop" data-act="stop" title="${esc(QA.stopSays(job))}">${svg(ICON.stop, 14, true)}Stop</button>`;
     else if (live) runBtn = `<button type="button" class="run stop" data-act="stop" title="Stop live: the outputs go silent">${svg(ICON.stop, 14, true)}Stop</button>`;
     else {
       const away = QA.present && QA.present.elsewhere ? QA.present.elsewhere(page) : '';
@@ -330,18 +330,22 @@
     const S = QA.settings(), sd = (QA.S.server || {}).dac || {};
     return S && QA.dacRun(page, S) && QA.isDigital(S) && sd.checkedWords ? 'this DAC has not been checked at ' + QA.dacFormat(S.dac) + ': the DAC check comes first' : '';
   };
-  // What Stop (the bar) and Cancel (the progress line, a waiting banner) do to the run under way, said where each is
-  // offered (both end the job the same way): a run that records as it goes is saved as far as it got, ungraded (a sweep
-  // from two steps; Frequency response when stepped); any other is discarded; a repeat keeps its last full pass. Runs a
-  // sequence or list finished before stay saved (the (i) 'job' says so). Since 0.40.0.
-  QA.KEEP_CUT = ['tvf', 'tvl', 'pop', 'gen', 'wf', 'trend'];
-  QA.stopSays = (job) => {
-    if (!job || job.kind === 'characterise' || job.kind === 'check384') return '';
-    if (job.kind === 'repeat') return 'Silent at once; the last full pass is saved';
-    const m = (job.progress || {}).measurement, S = QA.settings() || {};
-    const keep = QA.KEEP_CUT.indexOf(m) >= 0 || (m === 'fr' && (S.fr || {}).method === 'Stepped') || (m === 'imd' && (S.imd || {}).mode !== 'Single');
-    return keep ? 'Silent at once; saved as far as it got, ungraded' : 'Silent at once; this run is discarded, nothing saved';
-  };
+  // What Stop (the bar) and Cancel (the progress line, a waiting banner) say where they are offered: what they do and
+  // where the outcome is told, never the outcome (which runs are saved depends on the kind of run and how far it got);
+  // the page then says it from what the job returned (QA.pages.stopped). Since 0.40.0.
+  QA.stopSays = (job, cancel) => (cancel ? 'Cancels it; the page then says what was saved' : 'Stops the run; the page then says what was saved');
+  // After a job that was stopped (or a repeat, which only Stop ends): the runs it saved, by id, or that nothing was;
+  // on the page it measured, until closed or the next job.
+  function stopped(page) {
+    const j = (QA.S.server || {}).job;
+    if (!j || QA.jobActive(j) || j.kind === 'characterise' || j.kind === 'check384' || QA.S.ui.stoppedSeen === j.id) return '';
+    if (!(j.state === 'cancelled' || (j.kind === 'repeat' && j.state === 'done'))) return '';
+    const mine = (j.measurements || []).indexOf(page) >= 0 || (j.progress || {}).measurement === page || j.kind === 'recipe';
+    if (!mine) return '';
+    const ids = j.runIds || [];
+    const said = ids.length ? 'Stopped. Saved: ' + (ids.length === 1 ? 'run ' + ids[0] : ids.length + ' runs, ' + ids.join(', ')) + '. A run cut short says so on its page, ungraded.' : 'Stopped. Nothing from it was saved.';
+    return `<div class="banner stopped"><span class="grow">${esc(said)}</span><button type="button" data-act="stopped-close" data-job="${esc(j.id)}" title="Close this message">Close</button></div>`;
+  }
   // what a page's run needs first that the project does not give (GET /state's needs: a device for Output & input
   // impedance, the jig for Impedance), in the refusal's own words, or '' (since 0.40.0)
   QA.needs = (page) => (((QA.S.server || {}).needs || {})[page]) || '';
@@ -700,7 +704,7 @@
     const cont = !hasCont ? '' : `<button type="button" class="primary" data-act="job-continue"${at}${wantsTyping ? ' data-needs="answer"' : ''}${wantsTyping && !typed ? ' disabled title="Type ' + esc(p.note || 'the answer') + ' first"' : ''}>${esc(p.continueLabel || 'Done: continue')}</button>`;
     const said = `<b>${esc(head)} is waiting for you${p.head ? ': ' + esc(p.head) : ''}.</b>${words} The outputs are silent until then.`;
     const body = drawn ? `<span class="wait-body"><span class="wait-text">${list}</span><span class="wait-drawing">${drawn}</span></span>` : list;
-    return `<div class="banner warn wait"><span class="dot live pulse"></span><span class="grow">${said}${body}</span>${ans}${cont}${choices}<button type="button" class="small-btn" data-act="stop" data-job="${esc(job.id)}" title="${esc(QA.stopSays(job))}">Cancel</button>${QA.infoBtn('job_wait', 'About this pause')}</div>`;
+    return `<div class="banner warn wait"><span class="dot live pulse"></span><span class="grow">${said}${body}</span>${ans}${cont}${choices}<button type="button" class="small-btn" data-act="stop" data-job="${esc(job.id)}" title="${esc(QA.stopSays(job, true))}">Cancel</button>${QA.infoBtn('job_wait', 'About this pause')}</div>`;
   };
   // A run made before the latest job: its checks are that run's, kept off the banners while the job runs, and after it
   // when the job measured this page and kept no run of it (it failed or was cancelled): the old checks never come back
@@ -763,9 +767,11 @@
     const rf = QA.S.ui.refused;
     // (said while the page shows what it showed when refused: a run made since, from here or elsewhere, ends it)
     if (rf && rf.page === page && (((st.current || {})[page] || null) === rf.run)) out.push(`<div class="banner bad refused" role="alert"><span class="grow">${esc(rf.text)}</span>${page === 'dac' ? '' : rf.to === 'session' ? '<button type="button" data-act="nav" data-page="session">Open the Project page</button>' : '<button type="button" data-act="nav" data-page="dac">Open DAC: device and path</button>'}<button type="button" data-act="refused-close" title="Close this message">Close</button></div>`);
+    const stop = stopped(page);
+    if (stop) out.push(stop);
     if (job && job.state === 'running') {
       const p = job.progress, frac = QA.progressFrac(p);
-      out.push(`<div class="progress"><span class="dot live pulse"></span><b style="font-weight: 600">${esc(QA.progressHead(job))}</b><span class="muted num">${esc(QA.progressWords(p))}${p.n > 1 ? ' · ' + p.k + ' of ' + p.n : ''}</span><span class="track"><span class="fill" style="display: block; width: ${(100 * frac).toFixed(1)}%"></span></span><button type="button" class="small-btn" data-act="stop" title="${esc(QA.stopSays(job))}">Cancel</button>${QA.infoBtn('job', 'About running')}</div>`);
+      out.push(`<div class="progress"><span class="dot live pulse"></span><b style="font-weight: 600">${esc(QA.progressHead(job))}</b><span class="muted num">${esc(QA.progressWords(p))}${p.n > 1 ? ' · ' + p.k + ' of ' + p.n : ''}</span><span class="track"><span class="fill" style="display: block; width: ${(100 * frac).toFixed(1)}%"></span></span><button type="button" class="small-btn" data-act="stop" title="${esc(QA.stopSays(job, true))}">Cancel</button>${QA.infoBtn('job', 'About running')}</div>`);
     }
     if (st.live && st.live.error) out.push(`<div class="banner bad"><span class="grow">Live stopped: ${esc(st.live.error)}</span></div>`);
     // sticky warnings: they stay until cleared, so a clip or a drop between glances isn't missed
@@ -2718,5 +2724,5 @@
     const head = r ? QA.charEndWords(r) : 'Saved for this analyzer' + (C.unit && C.unit.label ? ', ' + C.unit.label : '');
     return `<div class="dialog char-dialog char-readout" role="dialog" aria-modal="true" aria-label="Characterisation results"><h2>Characterisation results${QA.infoBtn('characterise', 'About the analyzer’s own figures')}</h2>${r ? `<p class="char-saved-note"><b>${esc(QA.charSavedWords(r))}</b></p>` : ''}<p><b>${esc(head || '')}</b></p>${pickRow}${QA.charReadoutHtml(ro, rs.length ? pick : null, rs)}<div class="dialog-buttons"><button type="button" class="primary" data-act="char-view-close">Close</button></div></div>`;
   }
-  QA.pages = { bar, nav, titlebar, nextRun, banners, steps, spurs, harmonics, stretch, marks, film, extra, foot, sheet, runLine, welcome, recipes, compare, moreLimits, hand };
+  QA.pages = { stopped, bar, nav, titlebar, nextRun, banners, steps, spurs, harmonics, stretch, marks, film, extra, foot, sheet, runLine, welcome, recipes, compare, moreLimits, hand };
 })();
