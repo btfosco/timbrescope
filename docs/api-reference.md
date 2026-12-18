@@ -876,6 +876,7 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `hookup_changed` | 409 | The hookup changed since its checks were read ( |
 | `hookup_incomplete` | 400 | Confirm all … checks (a list of true values, in order). |
 | `hookup_not_confirmed` | 409 | Confirm the hookup before anything plays: GET /api/v1/hookup, then POST /api/v1/hookup/confirm. |
+| `input_limit` | 409 | … just before this confirmation, more than the analyzer's |
 | `internal` | 500 | …: … |
 | `invalid_setting` | 400 | No setting …. |
 | `jig_connected` | 409 | The Project page says the impedance jig is connected: only Impedance |
