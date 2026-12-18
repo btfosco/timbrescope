@@ -18,8 +18,8 @@ from qa403.fake import FakeAnalyzer
 AT_INPUTS_DB = 30.0          # the simulated analyzer's inputs read the generator 30 dB up: device and whatever sits before them
 
 
-def bench(ext_l: float, ext_r: float, wave: dict, chan: str = "Both"):
-    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=AT_INPUTS_DB)
+def bench(ext_l: float, ext_r: float, wave: dict, chan: str = "Both", wiring=None):
+    fake = FakeAnalyzer(wiring=wiring or {"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=AT_INPUTS_DB)
     qa = QA403(fake, relock_s=0)
     qa.connect()
     qa.arm(ST.CEILING_DBV, output="balanced")
@@ -48,59 +48,37 @@ def first_full_play_range(plays) -> int:
     return next(r for r, n in plays if n == FULL)
 
 
-GENERATOR = [  # ext L, ext R, chan, generator Vpp, refused: "line" (the exact figure), "before" (0.40.0's rule, held), None
-    (10.0, 10.0, "Both", 1.9, "line"),   # 30 V flat at the inputs (x 1.6 = 48 V): 9.5 V at the device, read as that in 0.40.0
-    (20.0, 20.0, "Both", 1.9, "line"),
-    (10.0, 0.0, "Left", 1.9, "line"),    # one channel's preamp, that channel playing alone: IN R reads no square
-    (20.0, 0.0, "Left", 1.9, "line"),
-    (10.0, 10.0, "Both", 1.0, None),     # 15.8 V flat (25.3 V with the budget): within
-    (20.0, 20.0, "Both", 1.0, None),
-    (10.0, 0.0, "Both", 1.0, None),
-    (20.0, 0.0, "Both", 1.0, None),
-    (10.0, 0.0, "Left", 1.0, None),
-    # a divider: 15.8 V at the inputs, 158 V at the device. 0.40.0 refused it (its figure, the device's volts); the
-    # exact figure would let it play, which is the owner's to allow (engine.INPUT_LIMIT_AS_BEFORE): refused as before
-    (-20.0, -20.0, "Both", 1.0, "before"),
-    (-20.0, 0.0, "Both", 1.0, "before"),
-    (-20.0, -20.0, "Both", 1.9, "line"),  # 30 V at the inputs past a divider: refused by the exact figure itself
+GENERATOR = [  # ext L, ext R, chan, generator Vpp, refused at the line
+    (10.0, 10.0, "Both", 1.9, True),     # 30 V flat at the inputs (x 1.6 = 48 V): 9.5 V at the device, read as that in 0.40.0
+    (20.0, 20.0, "Both", 1.9, True),
+    (10.0, 0.0, "Left", 1.9, True),      # one channel's preamp, that channel playing alone: IN R reads no square
+    (20.0, 0.0, "Left", 1.9, True),
+    (10.0, 10.0, "Both", 1.0, False),    # 15.8 V flat (25.3 V with the budget): within
+    (20.0, 20.0, "Both", 1.0, False),
+    (10.0, 0.0, "Both", 1.0, False),
+    (20.0, 0.0, "Both", 1.0, False),
+    (10.0, 0.0, "Left", 1.0, False),
+    (-20.0, -20.0, "Both", 1.0, False),  # a divider: 15.8 V at the inputs, 158 V at the device: refused in 0.40.0, allowed
+    (-20.0, 0.0, "Both", 1.0, False),
+    (-20.0, -20.0, "Both", 1.9, True),   # 30 V at the inputs past a divider: refused all the same
 ]
-
-
-def said_on_inputs(e) -> float:
-    w = str(e.value)
-    if "Refused as before version 0.41.0" in w:
-        return float(w.split("would bring it to about ")[1].split(" V peak on the inputs")[0])
-    return float(w.split("puts about ")[1].split(" V peak on the inputs")[0])
 
 
 @pytest.mark.parametrize("ext_l,ext_r,chan,vpp,refused", GENERATOR)
 def test_generator_drive_holds_the_inputs_own_peak_against_the_line_and_picks_its_range(ext_l, ext_r, chan, vpp, refused):
-    """The gain not known: the short quiet playing's peak, put back in the analyzer's volts with each input's own gain;
-    refused also where 0.40.0's figure (the volts at the device) refused it, saying so."""
+    """The gain not known: the short quiet playing's peak, put back in the analyzer's volts with each input's own gain."""
     qa, s, plays = bench(ext_l, ext_r, {"drive": "Generator", "vpp": vpp}, chan)
     flat = vpp / 2 * 10 ** (AT_INPUTS_DB / 20)                       # at the analyzer's inputs, the playing channels'
     if refused:
         with pytest.raises(E.MeasureError, match="overshoot") as e:
             W.acquire(E.Ctx(qa, s))
-        assert said_on_inputs(e) == pytest.approx(flat, rel=0.03)
-        assert ("Refused as before version 0.41.0" in str(e.value)) == (refused == "before"), str(e.value)
-        if refused == "before":
-            dev = float(str(e.value).split("puts about ")[1].split(" V peak at the device")[0])
-            assert dev == pytest.approx(flat * 10 ** (-min(ext_l, ext_r) / 20), rel=0.03)    # the larger at the device
+        said = float(str(e.value).split("puts about ")[1].split(" V peak on the inputs")[0])
+        assert said == pytest.approx(flat, rel=0.03)
         assert all(n != FULL for _, n in plays)                     # only the quarter-level playing
         return
     raw = W.acquire(E.Ctx(qa, s))
     assert first_full_play_range(plays) == range_for(flat)
     assert not raw.meta["overloaded"]
-
-
-def test_the_one_switch_lets_the_exact_figure_alone_decide(monkeypatch):
-    """engine.INPUT_LIMIT_AS_BEFORE off (the owner's to decide): a divider's case 0.40.0 refused plays, on the range the
-    exact figure picks."""
-    monkeypatch.setattr(E, "INPUT_LIMIT_AS_BEFORE", False)
-    qa, s, plays = bench(-20.0, -20.0, {"drive": "Generator", "vpp": 1.0})
-    raw = W.acquire(E.Ctx(qa, s))
-    assert first_full_play_range(plays) == range_for(1.0 / 2 * 10 ** (AT_INPUTS_DB / 20)) and not raw.meta["overloaded"]
 
 
 KNOWN = [  # ext L, ext R, chan, target Vpp at the device, refused at the line
@@ -111,7 +89,7 @@ KNOWN = [  # ext L, ext R, chan, target Vpp at the device, refused at the line
     (10.0, 10.0, "Both", 18.0, True),    # 28.5 V flat: x 1.6 = 45.5 V, past the line
     (20.0, 0.0, "Left", 6.0, True),      # 30 V on IN L
     (10.0, 0.0, "Both", 20.0, True),     # 31.6 V at the target behind the larger gain: 0.40.0 refused it after the probe
-    (0.0, 20.0, "Left", 6.0, True),      # one output playing, the other input behind +20 dB: 0.40.0 refused it (30 V)
+    (0.0, 20.0, "Left", 6.0, True),      # one output playing, the other input behind +20 dB: refused before the probe
     (-20.0, -20.0, "Both", 60.0, False),  # a divider: 3 V at the inputs; its range picked 20 dB low in 0.40.0
     (-20.0, 0.0, "Both", 20.0, False),
 ]
@@ -132,7 +110,7 @@ def test_output_volts_holds_the_inputs_own_peak_against_the_line_and_picks_its_r
     if refused:
         with pytest.raises(E.MeasureError, match="overshoot") as e:
             W.acquire(E.Ctx(qa, s))
-        assert said_on_inputs(e) == pytest.approx(target / 2 * 10 ** (max(ext_l, ext_r) / 20), rel=0.01)
+        assert float(str(e.value).split("puts about ")[1].split(" V peak on the inputs")[0]) == pytest.approx(target / 2 * 10 ** (max(ext_l, ext_r) / 20), rel=0.01)
         assert "Nothing was played" in str(e.value) and plays == []
         return
     raw = W.acquire(E.Ctx(qa, s))
@@ -156,3 +134,20 @@ def test_the_first_refusal_and_the_settings_check_are_the_run_s_rule():
             assert f"puts about {flat:.1f} V peak on the inputs" in why
         else:
             assert why is None
+
+
+def test_an_input_that_doesn_t_play_is_held_to_the_line_by_what_comes_back_to_it():
+    """One output playing, the other input fed all the same (here IN R takes the left output across both its legs,
+    twice what IN L takes from one leg) and +6 dB entered before it: the target is the playing channel's (15 V flat on
+    IN L), but IN R takes 30 V flat on the analyzer's input. 0.40.0 and this build's first version held the playing
+    channel's figure alone and played it; the check takes both inputs' returns from the probe, each with its own gain."""
+    wiring = {"IN L": "OUT L", "IN R": "OUT L±"}
+    qa, s, plays = bench(0.0, 6.0, {"drive": "Output volts", "outVpp": 30.0}, "Left", wiring)
+    with pytest.raises(E.MeasureError, match="overshoot") as e:
+        W.acquire(E.Ctx(qa, s))
+    said = float(str(e.value).split("puts about ")[1].split(" V peak on the inputs")[0])
+    assert said == pytest.approx(30.0, rel=0.03)
+    assert all(n != FULL for _, n in plays)                         # the probe only
+    qa, s, plays = bench(0.0, 6.0, {"drive": "Output volts", "outVpp": 20.0}, "Left", wiring)   # 20 V on IN R: within
+    raw = W.acquire(E.Ctx(qa, s))
+    assert first_full_play_range(plays) == range_for(20.0) and not raw.meta["overloaded"]

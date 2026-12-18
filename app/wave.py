@@ -485,16 +485,6 @@ def flat_at_inputs(target: float, s: dict) -> float:
     return target / 2 * 10 ** (max(E.ext_db(s)) / 20)
 
 
-def flat_peak_before(probe_gains: Optional[Dict[str, float]], vpp: float, device_peaks: Dict[str, float], s: dict) -> float:
-    """The flat top's peak as versions before 0.41.0 worked it out (E.INPUT_LIMIT_AS_BEFORE says why it is still held):
-    with the device's gain read (`probe_gains`, dB, each channel's), the larger gain times the larger gain before the
-    inputs; else the larger peak of the quarter-level playing in volts at the device (`device_peaks`), the gain before
-    the inputs left out."""
-    if probe_gains:
-        return vpp / 2 * 10 ** (max(probe_gains.values()) / 20) * 10 ** (max(E.ext_db(s)) / 20)
-    return max(device_peaks.values())
-
-
 def level_problem(s: dict, gain: Optional[float]) -> Optional[str]:
     """Why a wave set in output volts can't play as the settings `s` have it, worked out before anything plays with the
     device's gain `gain` (dB, the channel with more; None where it isn't known), as acquire finds it: its flat top and a
@@ -541,7 +531,8 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         flat = flat_at_inputs(target, s)              # the rule of the run's own check below, before anything plays
         if past_the_line(flat):
             raise E.MeasureError(flat_words(target, flat) + " Nothing was played.")
-        pr = E.probe_gain(ctx, tdbv, f, chans)
+        back: Dict[str, Optional[float]] = {}         # what came back to each input, playing or not
+        pr = E.probe_gain(ctx, tdbv, f, chans, returns=back)
         gain = max(pr["gainDb"].values())
         vpp = target / 10 ** (gain / 20)
         drive = dict(pr, by="Output volts", unit="Vpp", target=target, targetDbv=round(tdbv, 4), generatorVpp=round(vpp, 6),
@@ -565,17 +556,18 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     # recordings and the probe's gains are the device's): from the probe's gain, or from a short playing at a quarter of
     # the level on the top range when the gain isn't known (Generator drive, which had no check at all)
     ext = dict(zip("LR", E.ext_db(s)))
-    device_peaks: Dict[str, float] = {}
     if gain is not None:
-        flat_peak = max(vpp / 2 * 10 ** ((g_c + ext[c]) / 20) for c, g_c in pr["gainDb"].items())
+        # both inputs, whatever plays (an input that doesn't play may still be fed: a split, crosstalk, a path the
+        # playing channels don't name), each with its own return and its own gain before it; a playing input that read
+        # no return of its own (none in `back`) by its gain
+        rets = {c: (back.get(c) if back.get(c) is not None else pr["gainDb"].get(c)) for c in "LR"}
+        flat_peak = max(vpp / 2 * 10 ** ((r + ext[c]) / 20) for c, r in rets.items() if r is not None)
     else:
         E._set_range(ctx, 42)
         ctx.progress(0, 2, "Setting the input range")
         short = block[(np.arange(2 * lead + n) - lead) % n] * PROBE_FRACTION
         rec = qa.record_waveform(n, left=short if "L" in chans else None, right=short if "R" in chans else None)
-        device_peaks = {c: float(np.abs(x - x.mean()).max()) / PROBE_FRACTION for c, x in (("L", rec.left), ("R", rec.right))}
-        flat_peak = max(v * 10 ** (ext[c] / 20) for c, v in device_peaks.items())
-    before = flat_peak_before(pr["gainDb"] if gain is not None else None, vpp, device_peaks, s)
+        flat_peak = max(float(np.abs(x - x.mean()).max()) * 10 ** (ext[c] / 20) for c, x in (("L", rec.left), ("R", rec.right))) / PROBE_FRACTION
     # overshoot is a share of the whole step, so the budget is for the peak the test provokes, not the flat top (a 15 kHz
     # resonance at 80 Vpp peaked at 78 V, past the inputs' rating)
     keep = (f" Keep the flat top under {E.INPUT_PEAK_LIMIT_V / (1 + OVERSHOOT_BUDGET):.0f} V peak at the inputs, or put a divider "
@@ -584,12 +576,6 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         raise E.MeasureError(f"{vpp:.3g} V peak to peak at the device puts about {flat_peak:.1f} V peak on the inputs, and a square's overshoot "
                              f"(budgeted at {100 * OVERSHOOT_BUDGET:.0f} % of the step) could take that past the {E.INPUT_PEAK_LIMIT_V:g} V they may "
                              "take." + keep)
-    if E.INPUT_LIMIT_AS_BEFORE and past_the_line(before):
-        how = ("at the device" if gain is None else "on the inputs, the larger gain taken for both of them")
-        raise E.MeasureError(f"Refused as before version 0.41.0: {vpp:.3g} V peak to peak at the device puts about {before:.1f} V peak "
-                             f"{how}, and a square's overshoot (budgeted at {100 * OVERSHOOT_BUDGET:.0f} % of the step) could take that "
-                             f"past the {E.INPUT_PEAK_LIMIT_V:g} V the inputs may take; the gain entered before the inputs would bring it "
-                             f"to about {flat_peak:.1f} V peak on the inputs." + keep)
     if drive:
         E.level_found(ctx)
     if g["range"] == "Auto":

@@ -4925,9 +4925,8 @@ def test_the_window_s_peak_at_the_inputs_is_the_application_s_over_levels_ranges
     inputs, and so did its range warning ("Too small for the ... dBV signal"). The window's figure is the application's
     (engine.input_peak_v), its refusal the application's (engine.drive_of), and the signal its range hint holds against
     a range is the level at the inputs, over a grid of levels (the line's boundary among them), input ranges and gains
-    (each channel's own). Where 0.40.0's figure (the level at the device) flagged more, a divider entered, the window
-    still flags it, saying so (engine.INPUT_LIMIT_AS_BEFORE: the owner decides). (The first version of this test, in
-    this build, held the window's flag to the application's refusal alone: changed for the owner's rule.)"""
+    (each channel's own): stricter than 0.40.0 behind a preamp, and no longer flagging behind a divider what the
+    inputs take."""
     import copy
     from app import engine as E
     c, ctl, tmp = app
@@ -4949,7 +4948,7 @@ def test_the_window_s_peak_at_the_inputs_is_the_application_s_over_levels_ranges
         QA.S.server.settings = s;
         var d = QA.drive('thd', s), h = QA.panels('thd').replace(/<[^>]+>/g, ' ');
         var small = /Too small for the\\s+(\\S+)\\s+dBV\\s+signal/.exec(h), spare = /The\\s+(\\S+)\\s+dBV\\s+signal has/.exec(h);
-        var asDev = /Flagged as before version 0\\.41\\.0: the\\s+(\\S+)\\s+dBV\\s+signal at the device;[\\s\\S]*?Too small for it at the device/.exec(h);
+        var asDev = /as before version|at the device;/.exec(h);
         out.push({ peakV: d ? d.peakV : null, err: d ? d.err : null, targetDbv: d ? d.targetDbv : null,
                    small: small ? small[1] : null, spare: spare ? spare[1] : null, asDev: asDev ? asDev[1] : null });
       });
@@ -4962,9 +4961,7 @@ def test_the_window_s_peak_at_the_inputs_is_the_application_s_over_levels_ranges
         s["path"].update(extL=k["extL"], extR=k["extR"])
         s["thd"].update(drive=k["drive"], range=k["range"], **({"outV": k["x"]} if k["drive"] == "Output volts" else {"outW": k["x"]}))
         return s, E._out_dbv(k["x"], k["drive"], E.load_ohms(s))
-    held = E.INPUT_LIMIT_AS_BEFORE
-    assert held                                                           # (until the owner decides)
-    for k, w in zip(cases, got):                                          # the refusal: the application's, and 0.40.0's
+    for k, w in zip(cases, got):                                          # the refusal: the application's
         s, top = settings_of(k)
         assert w["targetDbv"] == pytest.approx(top, abs=1e-9), k
         try:
@@ -4972,21 +4969,17 @@ def test_the_window_s_peak_at_the_inputs_is_the_application_s_over_levels_ranges
             refused = None
         except E.MeasureError as e:
             refused = str(e)
-        before = math.sqrt(2) * 10 ** (top / 20) > 40                     # 0.40.0's window: the peak at the device, "> 40"
-        assert (w["err"] is not None) == (refused is not None or (held and before)), (k, w, refused)
+        assert (w["err"] is not None) == (refused is not None), (k, w, refused)
         if refused:
             said = float(w["err"].split(" is ")[1].split(" V peak")[0])
             assert said == pytest.approx(float(refused.split(" is ")[1].split(" V peak")[0]), abs=0.051), (k, w, refused)
-            assert not w["err"].startswith("Flagged as before")
-        elif w["err"]:
-            assert w["err"].startswith("Flagged as before version 0.41.0: ") and "V peak at the device" in w["err"], w
     for k, w in zip(cases, got):                                          # the figure and the range hint's signal
         s, top = settings_of(k)
         app_peak = E.input_peak_v(top, s)
         assert w["peakV"] == pytest.approx(app_peak, rel=1e-9), (k, w)
         at_inputs = 20 * math.log10(app_peak / math.sqrt(2))           # the level the range reads, dBV
         assert (w["small"] is not None) == (k["range"] < at_inputs), (k, w, at_inputs)   # "it will clip"
-        assert (w["asDev"] is not None) == (held and not k["range"] < at_inputs and k["range"] < top), (k, w)
+        assert w["asDev"] is None, (k, w)
         for fig in (w["small"], w["spare"]):                              # the signal's figure, where the hint gives it
             if fig is not None:
                 assert float(fig.replace("−", "-")) == pytest.approx(at_inputs, abs=0.051), (k, w)
@@ -5057,14 +5050,14 @@ def test_the_window_s_input_checks_are_the_application_s_on_the_other_pages(app)
         top = 20 * math.log10(max(E.level_list(s["tvl"], "V")))
         assert w["targetDbv"] == pytest.approx(top, abs=1e-9) and w["peakV"] == pytest.approx(E.input_peak_v(top, s), rel=1e-9), (k, w)
         why = refused("tvl", s)
-        assert (w["err"] is not None) == (why is not None or math.sqrt(2) * 10 ** (top / 20) > 40), (k, w, why)
+        assert (w["err"] is not None) == (why is not None), (k, w, why)
     for k, w in zip(imds, got["imd"]):                                    # the two-tone page
         s = with_ext(k)
         s["imd"].update(drive="Output volts", mode="Single", outV=k["v"])
         top = 20 * math.log10(k["v"])
         assert w["peakV"] == pytest.approx(E.input_peak_v(top, s), rel=1e-9), (k, w)
         why = refused("imd", s)
-        assert (w["err"] is not None) == (why is not None or math.sqrt(2) * k["v"] > 40), (k, w, why)
+        assert (w["err"] is not None) == (why is not None), (k, w, why)
     for k, w in zip(steps, got["step"]):                                  # a sequence step with its own load
         s = LV.with_load(with_ext(k), k["load"])
         s["thd"].update(drive="Output watts", outW=k["w"])
@@ -5072,4 +5065,4 @@ def test_the_window_s_input_checks_are_the_application_s_on_the_other_pages(app)
         top = 10 * math.log10(k["w"] * k["load"])
         assert w["peakV"] == pytest.approx(E.input_peak_v(top, s), rel=1e-9), (k, w)
         why = refused("thd", s)
-        assert (w["err"] is not None) == (why is not None or math.sqrt(2) * 10 ** (top / 20) > 40), (k, w, why)
+        assert (w["err"] is not None) == (why is not None), (k, w, why)

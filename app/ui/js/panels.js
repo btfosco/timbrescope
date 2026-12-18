@@ -576,16 +576,12 @@
       // a range's full scale is what the converter reads, not what the inputs may be driven with: 40 V RMS at most, on any range
       let t = (r === 0 ? '0' : '+' + r) + ' dBV reads up to ' + vt(r) + ' RMS' + (r >= 24 ? ', attenuator in' : '') + '.' + (r >= 30 ? ' Connect nothing over ±40 V (peak, DC included): this range reads further, as headroom for peaks, not room for more signal.' : '');
       let c = '';
-      // the signal (a level at the device) as it reaches the analyzer's inputs, after the gain before them: the range reads
-      // that. Its warnings hold the level at the device too, as before version 0.41.0 (QA.asBefore), where that is less room
-      const dev = sig, atDev = (x) => ' Flagged as before version 0.41.0: the ' + m(dev, 1) + ' dBV signal at the device; the gain entered before the inputs brings it to ' + m(x, 1) + ' dBV at the inputs.';
+      // the signal (a level at the device) as it reaches the analyzer's inputs, after the gain before them: the range reads that
       if (sig !== null && isFinite(sig)) sig += QA.extMaxDb(S);
       if (sig !== null && isFinite(sig)) {
-        const room = r - sig, roomBefore = QA.asBefore() ? r - dev : room;
+        const room = r - sig;
         if (room < 0) { t += ' Too small for the ' + m(sig, 1) + ' dBV signal: it will clip.'; c = 'bad'; }
-        else if (roomBefore < 0) { t += atDev(sig) + ' Too small for it at the device: it will clip.'; c = 'bad'; }
         else if (room < 1) { t += ' Only ' + room.toFixed(1) + ' dB above the signal: any gain in the device will clip it.'; c = 'warn'; }
-        else if (roomBefore < 1) { t += atDev(sig) + ' Only ' + roomBefore.toFixed(1) + ' dB above it at the device: any gain in the device will clip it.'; c = 'warn'; }
         // (the run on show clipped on this page: never advised to go lower, whatever the generator's level; a higher range
         // offered only where there is one above both this setting and the range the run clipped on)
         else if (results && results.overloaded === true) {
@@ -1468,8 +1464,8 @@
         R.inp('wave', 'freq', 'Generator frequency', 'Hz', 'wave_freq', W.freq > top ? 'At most ' + top + ' Hz at this rate: a square needs its 9th harmonic.' : 'Plays ' + fsq.toFixed(fsq < 100 ? 2 : 1) + ' Hz. ' + (W.freq <= 100 ? 'Low: the tilt shows the bass corner.' : W.freq >= 1000 ? 'High: the edges show ringing and stability.' : ''), W.freq > top ? 'bad' : '', W.freq > top),
         R.seg('wave', 'drive', 'Level control', [{ v: 'Generator', label: 'Generator' }, { v: 'Output volts', label: 'DUT output voltage' }], 'drive', by ? 'Peak to peak at the device’s output, at the gain a sine probe reads first' + (W.shape === 'Square' ? ': the step between the flat tops comes near it, and overshoot and sag come on top.' : '.') : 'Peak to peak at the device’s input.')];
       // the run's own rule (app/wave.py past_the_line): the flat top on the inputs, behind the input with the most gain before
-      // it, with a square's overshoot budgeted on top; and, as before version 0.41.0, the flat top at the output past 40 V
-      const waveFlat = W.outVpp / 2 * Math.pow(10, QA.extMaxDb(S) / 20), waveBad = QA.waveFlatPast(waveFlat) || (QA.asBefore() && W.outVpp / 2 > 40);
+      // it, with a square's overshoot budgeted on top
+      const waveFlat = W.outVpp / 2 * Math.pow(10, QA.extMaxDb(S) / 20), waveBad = QA.waveFlatPast(waveFlat);
       if (by) sigRows.push(R.inp('wave', 'outVpp', 'DUT output voltage (Vpp)', 'Vpp', 'drive', QA.waveFlatPast(waveFlat) ? String(+W.outVpp) + ' V peak to peak at the device’s output puts about ' + waveFlat.toFixed(1) + ' V peak on the inputs, and a square’s overshoot (budgeted at ' + Math.round(100 * QA.OVERSHOOT_BUDGET) + ' % of the step) could take that past the 40 V they may take.' : (W.outVpp / 2).toFixed(3) + ' V peak at the output; the probe starts at ' + m(QA.probeLevel(probeDbv, 80), 1) + ' dBV.', waveBad ? 'bad' : '', waveBad));
       else sigRows.push(R.inp('wave', 'vpp', 'Generator level (Vpp)', 'Vpp', 'wave_level', W.vpp > 2.8284 ? (QA.ceiling() > 0 ? 'Above 2.83 Vpp, the most a level typed here may be (1 V RMS as a sine; it’s a peak). Set Level control to DUT output voltage to go higher.' : 'Above the 2.83 Vpp the 0 dBV ceiling allows (it’s a peak).') : (W.vpp / 2).toFixed(3) + ' V peak' + (c.w.bal ? ', half of it on each leg.' : '.'), W.vpp > 2.8284 ? 'bad' : '', W.vpp > 2.8284));
       const blockOpts = [16384, 32768, 65536, 131072, 262144].map((n) => ({ v: n, label: QA.kpts(n) + ' · ' + QA.secs(n / rate) }));

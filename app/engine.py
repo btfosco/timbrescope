@@ -2010,16 +2010,6 @@ def drive_key(meas: str, s: dict) -> str:
     return "|".join(str(v) for v in vals)
 
 
-# Versions before 0.41.0 held some refusals and warnings at the analyzer's inputs to a figure that was too large behind
-# a divider, with unequal gains before the two inputs, or with one output playing (the volts at the device, or the larger
-# gain taken for both inputs): the exact figure, the volts on the inputs, would allow more there. Whether an entered
-# divider may allow more than before is the owner's to decide; until he does, every such refusal and warning holds the
-# stricter of the two figures, the old one kept beside the exact one under a name of its own (wave.flat_peak_before,
-# QA.peakBefore in the window). The automatic input range takes the exact figure: a range is no protection. This is the
-# one switch: False lets the exact figure alone decide (the window reads it from GET /schema's inputLimitAsBefore).
-INPUT_LIMIT_AS_BEFORE = True
-
-
 def input_peak_v(dbv_at_device: float, s: dict) -> float:
     """The peak a sine of `dbv_at_device` (dBV RMS at the device's output) puts on the analyzer's inputs, after whatever
     sits before them (Signal path: the input with the most gain before it). The window works it out the same way
@@ -2154,11 +2144,15 @@ def _emphasis_top(ctx: Ctx, meas: str, dbv: float, f_top: float) -> None:
                            f"level at 1 kHz), above the {arm_dbv(meas, ctx.settings):+.1f} dBV ceiling at the device. Lower the level, or end the sweep lower.")
 
 
-def probe_gain(ctx: Ctx, target_dbv: float, f: float, chans: str, exact: bool = False) -> dict:
+def probe_gain(ctx: Ctx, target_dbv: float, f: float, chans: str, exact: bool = False,
+               returns: Optional[Dict[str, float]] = None) -> dict:
     """Read the device's gain on each playing channel, from quiet tones. The gain is unknown, so the probe climbs: short
     readings on +42 dBV at 80, 60 and 40 dB under the target, stopping at the first that sees the device (or whose next
     rung would bring the output within 20 dB of the target), so even a device with 60 dB of gain never gets near the
-    target. Then one longer reading at that level, on the most sensitive range with 3 dB to spare."""
+    target. Then one longer reading at that level, on the most sensitive range with 3 dB to spare. `returns`, where
+    given, is filled with what came back to each input, playing or not, from that reading: {input: dB against the
+    probe's level, volts at the device}, None where nothing at the tone's frequency came back (for a check of the
+    inputs' limit: an input that doesn't play can still take a share of it)."""
     qa = ctx.qa
     _set_range(ctx, SW.P.INPUT_RANGES_DBV[-1])
     p, seen = None, None
@@ -2186,6 +2180,10 @@ def probe_gain(ctx: Ctx, target_dbv: float, f: float, chans: str, exact: bool = 
         _set_range(ctx, SW.P.INPUT_RANGES_DBV[SW.P.INPUT_RANGES_DBV.index(qa.input_range) + 1])
         rec = _record_tone(ctx, n, f, p, chans, exact)
     ctx.check()
+    if returns is not None:
+        for c in "LR":
+            t = _probe_tone(rec.left if c == "L" else rec.right, qa.sample_rate, rec.tone_hz)
+            returns[c] = (round(float(t.fundamental_dbv - p), 4) if math.isfinite(t.fundamental_dbv) else None)
     gains, outs = {}, {}
     for c in chans:
         t = _probe_tone(rec.left if c == "L" else rec.right, qa.sample_rate, rec.tone_hz)

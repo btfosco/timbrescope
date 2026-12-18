@@ -994,11 +994,10 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   (`relock`, `relockReadings`, `relockAt`, from `POST /api/v1/analyzer/relock`), which was lost when the entry was
   written anew.
   Since 0.41.0, what a program meets (every change a program can observe, by route and member):
-  - The owner's rule for this version: nothing is refused or warned less than in 0.40.0. Where 0.40.0's figure at the
-    analyzer's inputs was too large (a divider entered, unequal gains before the two inputs, one output playing), a
-    refusal or a window warning holds the stricter of that figure and the exact one, saying which; the automatic input
-    range uses the exact figure. `GET /schema`'s new `inputLimitAsBefore` (true) says so; whether a divider may allow
-    more is the owner's to decide, and it is one switch.
+  - Every refusal, warning and automatic range at the analyzer's inputs takes the exact figure on the inputs, each input
+    with its own Probe / preamp gain (`path.extL`, `path.extR`) and, where it was measured, its own return: stricter
+    than 0.40.0 behind a preamp, and behind a divider no longer refusing what the inputs take (0.40.0 held the volts
+    at the device there).
   - The tone kept between runs (`analyzer.idle` "Keep playing") whose block reads past the analyzer's inputs' limit is
     stopped as a run is: `GET /state`'s `alerts.inputLimit` is raised with `where` "The tone between runs: IN L read …
     V peak", the project log gets the `hookup` line "Hookup withdrawn: …", `hookup` is no longer confirmed (a run is
@@ -1016,17 +1015,17 @@ while one runs, and the quarter of an hour counts from when a try can first be m
     overshoot (budgeted at 60 % of the step) could take that past the 40 V they may take. Nothing was played." (0.40.0:
     "… V peak to peak is … V peak at the inputs, above the 40 V this app drives to.", the flat top alone, past 80 Vpp
     with no gain entered). With a Probe / preamp gain entered (`path.extL`, `path.extR`) the run's check and the
-    automatic range are worked out on the inputs, each input with its own gain: the figure "puts about … V peak on
-    the inputs" is the analyzer's, and the run's `inputRange` may differ. Where 0.40.0's figure alone refuses, the words
-    begin "Refused as before version 0.41.0: …" and give both figures. A run with no gain entered is unchanged.
+    automatic range are worked out on the inputs, each input with its own gain and both inputs whatever plays (with the
+    level set at the output, from what came back to each in the probe): the figure "puts about … V peak on the inputs"
+    is the analyzer's, and the run's `inputRange` may differ. A run with no gain entered is unchanged, but for an input
+    that doesn't play and takes more than the one that does, which is now refused.
   - A DAC run's input range read from the pilot (Test files) puts each input's gain before it back: with a preamp
     entered it is higher than in 0.40.0 (it was too low by the gain), with a divider lower.
   - `GET /help`: the topics `range` and `hb_safety` say that the tone left playing between runs is stopped as a run
     is, with the same warning, and the hookup asked for again.
   - The window only (no member changes): a level set at the output is flagged past the inputs with the gain before
     them counted; the input range's hint holds the signal at the inputs; Square & triangle response's DUT output
-    voltage is marked by the run's own rule; each also flags, saying "Flagged as before version 0.41.0", where 0.40.0's
-    figure did. A sequence step that connects its own load is checked into that load.
+    voltage is marked by the run's own rule. A sequence step that connects its own load is checked into that load.
   Since 0.40.0, what a program meets (every change a program can observe, by route and member):
   - `GET /hookup` `checks`: the clause that states the analyzer's input limit says "Nothing over ±40 V (peak, DC
     included) reaches the analyzer except through a divider rated for it." (it said "Nothing connected to the analyzer
