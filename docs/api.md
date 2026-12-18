@@ -994,16 +994,39 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   (`relock`, `relockReadings`, `relockAt`, from `POST /api/v1/analyzer/relock`), which was lost when the entry was
   written anew.
   Since 0.41.0, what a program meets (every change a program can observe, by route and member):
+  - The owner's rule for this version: nothing is refused or warned less than in 0.40.0. Where 0.40.0's figure at the
+    analyzer's inputs was too large (a divider entered, unequal gains before the two inputs, one output playing), a
+    refusal or a window warning holds the stricter of that figure and the exact one, saying which; the automatic input
+    range uses the exact figure. `GET /schema`'s new `inputLimitAsBefore` (true) says so; whether a divider may allow
+    more is the owner's to decide, and it is one switch.
   - The tone kept between runs (`analyzer.idle` "Keep playing") whose block reads past the analyzer's inputs' limit is
     stopped as a run is: `GET /state`'s `alerts.inputLimit` is raised with `where` "The tone between runs: IN L read …
     V peak", the project log gets the `hookup` line "Hookup withdrawn: …", `hookup` is no longer confirmed (a run is
     refused `409 hookup_not_confirmed` until it is confirmed again) and `outputOn` is null (it said "idle tone" while
     the faded stream ran on). In 0.40.0 only the driver's stop was set, with nothing said.
-  - Square & triangle response with a Probe / preamp gain entered (`path.extL`, `path.extR`): the peak held against the inputs'
-    line and the automatic input range are worked out at the analyzer's inputs, each input with its own gain. The
-    refusal's words are unchanged; its figure "puts about … V peak on the inputs" is now the analyzer's (with the gain
-    not known it was the device's), and the run's `input_range` may differ. No new member; a run with no gain entered
-    is unchanged.
+  - No such block goes unsaid on another way either: live mode stopped, restarted by a setting, turned off by the
+    output light or a run, or failing just as one is read (`where` "live …"); the analyzer let go by a connect,
+    disconnect or quit with one latched (`where` "The analyzer"); the 384 kHz check's part with a DAC ("The 384 kHz
+    check"); a DAC run whose feed can't be put back after one. `POST /hookup/confirm` while one is latched and not yet
+    said says it first and answers `409 input_limit` ("IN L read … V peak just before this confirmation, … the
+    confirmation was not recorded. … then confirm the hookup again."): the confirmation is given again.
+  - Square & triangle response, level set at the output (`wave.drive` "Output volts"): the refusal before anything
+    plays holds the run's own rule (the flat top on the inputs with the overshoot budget, as the settings' check does)
+    and its words are those: "… V peak to peak at the device's output puts about … V peak on the inputs, and a square's
+    overshoot (budgeted at 60 % of the step) could take that past the 40 V they may take. Nothing was played." (0.40.0:
+    "… V peak to peak is … V peak at the inputs, above the 40 V this app drives to.", the flat top alone, past 80 Vpp
+    with no gain entered). With a Probe / preamp gain entered (`path.extL`, `path.extR`) the run's check and the
+    automatic range are worked out on the inputs, each input with its own gain: the figure "puts about … V peak on
+    the inputs" is the analyzer's, and the run's `inputRange` may differ. Where 0.40.0's figure alone refuses, the words
+    begin "Refused as before version 0.41.0: …" and give both figures. A run with no gain entered is unchanged.
+  - A DAC run's input range read from the pilot (Test files) puts each input's gain before it back: with a preamp
+    entered it is higher than in 0.40.0 (it was too low by the gain), with a divider lower.
+  - `GET /help`: the topics `range` and `hb_safety` say that the tone left playing between runs is stopped as a run
+    is, with the same warning, and the hookup asked for again.
+  - The window only (no member changes): a level set at the output is flagged past the inputs with the gain before
+    them counted; the input range's hint holds the signal at the inputs; Square & triangle response's DUT output
+    voltage is marked by the run's own rule; each also flags, saying "Flagged as before version 0.41.0", where 0.40.0's
+    figure did. A sequence step that connects its own load is checked into that load.
   Since 0.40.0, what a program meets (every change a program can observe, by route and member):
   - `GET /hookup` `checks`: the clause that states the analyzer's input limit says "Nothing over ±40 V (peak, DC
     included) reaches the analyzer except through a divider rated for it." (it said "Nothing connected to the analyzer
