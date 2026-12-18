@@ -533,16 +533,18 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     lead = signals.lead_frames(fs)
     total = 2 * lead + avg * n
     full = block[(np.arange(total) - lead) % n]
-    # the flat top's peak at the inputs: from the probe's gain, or from a short playing at a quarter of the level on the
-    # top range when the gain isn't known (Generator drive, which had no check at all)
+    # the flat top's peak at the analyzer's inputs, in the analyzer's volts (each input times its own gain before it: the
+    # recordings and the probe's gains are the device's): from the probe's gain, or from a short playing at a quarter of
+    # the level on the top range when the gain isn't known (Generator drive, which had no check at all)
+    ext = dict(zip("LR", E.ext_db(s)))
     if gain is not None:
-        flat_peak = vpp / 2 * 10 ** (gain / 20) * 10 ** (max(E.ext_db(s)) / 20)
+        flat_peak = max(vpp / 2 * 10 ** ((g_c + ext[c]) / 20) for c, g_c in pr["gainDb"].items())
     else:
         E._set_range(ctx, 42)
         ctx.progress(0, 2, "Setting the input range")
         short = block[(np.arange(2 * lead + n) - lead) % n] * PROBE_FRACTION
         rec = qa.record_waveform(n, left=short if "L" in chans else None, right=short if "R" in chans else None)
-        flat_peak = max(float(np.abs(rec.left - rec.left.mean()).max()), float(np.abs(rec.right - rec.right.mean()).max())) / PROBE_FRACTION
+        flat_peak = max(float(np.abs(x - x.mean()).max()) * 10 ** (ext[c] / 20) for c, x in (("L", rec.left), ("R", rec.right))) / PROBE_FRACTION
     # overshoot is a share of the whole step, so the budget is for the peak the test provokes, not the flat top (a 15 kHz
     # resonance at 80 Vpp peaked at 78 V, past the inputs' rating)
     if flat_peak * (1 + OVERSHOOT_BUDGET) > E.INPUT_PEAK_LIMIT_V + 1e-9:
@@ -553,7 +555,8 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     if drive:
         E.level_found(ctx)
     if g["range"] == "Auto":
-        rng = E.auto_range(qa, 20 * math.log10(max(flat_peak, 1e-6) * (1 + OVERSHOOT_BUDGET) / math.sqrt(2)))
+        # flat_peak is at the analyzer already: the range for it, the gain before the inputs not added again
+        rng = SW.auto_range(20 * math.log10(max(flat_peak, 1e-6) * (1 + OVERSHOOT_BUDGET) / math.sqrt(2)))
     else:
         rng = int(g["range"])
     def play():
