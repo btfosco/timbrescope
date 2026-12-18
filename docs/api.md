@@ -1001,10 +1001,12 @@ while one runs, and the quarter of an hour counts from when a try can first be m
     The same checks are what `GET /state`'s `hookup.checks`, the answer of `POST /hookup/confirm` and the project log's
     confirmation lines carry, so each says the new clause where it said the old.
   - `GET /state`: new `needs` `{zout, imp}`, each null or `{code, say, to}`: what that page's next run would be refused
-    for, from the same rule the refusal uses (`code` `drive_unmet`, `zout_setup` or `imp_setup`, `say` its message, `to`
-    where it is put right: `session`, `signal` or the page itself). `PATCH /settings` (and the other answers that carry
-    settings whole) carry `needs` too. Those three refusals now carry `to` beside `code` and `message`; their words and
-    when they come are unchanged.
+    for, from the same rule the refusal uses and in its order (`code` `pad_in_the_way`, `drive_unmet`, `zout_setup` or
+    `imp_setup`, `say` its message, `to` where it is put right: `session`, `signal` or the page itself; Crosstalk's
+    channels are `signal`); null also where a refusal of the level comes first (above the ceiling, or past what the
+    outputs can give through the attenuator). `PATCH /settings`, Undo, Redo, Defaults and Revert answer with `needs`
+    too, a reply that changed nothing included. Those four refusals now carry `to` beside `code` and `message`; their
+    words and when they come are unchanged.
   - Messages: a level set at the output past the inputs ends "… above the 40 V peak this app drives to (the hardware's
     own limits: 40 V RMS, 56 V of peak and DC together). Nothing was played."; the probe's overload "… far more than
     the ±40 V (peak, DC included) the analyzer may be given. …" (both said 40 V RMS without the program's line).

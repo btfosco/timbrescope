@@ -148,6 +148,22 @@ def test_a_missing_prerequisite_is_said_before_run_with_the_way_to_where_it_is_p
     assert 'data-page="signal"' in empty and "Open Signal path" in empty, empty
 
 
+def test_the_preview_keeps_the_refusals_order_and_places(app):
+    c, ctl, tmp = app
+    s = ctl.state()["settings"]
+    one = dict(s, path=dict(s["path"], chan="Left"))
+    x = Controller.setup_problem("xtalk", one)
+    assert x["code"] == "drive_unmet" and x["to"] == "signal", x                 # Crosstalk's channels: Signal path
+    ctl.patch_settings({"session": {"dut": "device", "device": "Amp", "load": 8.0}, "zout": {"side": "Input"}, "path": {"pad": 20}})
+    z = ctl.state()["needs"]["zout"]
+    assert z["code"] == "pad_in_the_way" and z["to"] == "signal", z              # the refusal that comes first is the one said
+    c.confirm_hookup(key=c.hookup()["key"], by="the window test")
+    with pytest.raises(ApiError) as e:
+        ctl.run("zout")
+    assert (e.value.code, e.value.message, e.value.extra.get("to")) == (z["code"], z["say"], z["to"])
+    assert "needs" in ctl.set_defaults(["thd.freq"])                             # a reply with nothing changed carries it
+
+
 def test_a_refusal_message_goes_when_put_right_or_on_another_project(app):
     c, ctl, tmp = app
     st = ctl.state()

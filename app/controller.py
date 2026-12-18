@@ -80,6 +80,10 @@ NOT_ATTACHED_WORDS = ("The playback device chosen is not attached: plug it in, o
                       "Signal source.")
 
 
+PAD_IN_THE_WAY = ("The input's impedance is read through the series resistor from the analyzer's own outputs: take the "
+                  "attenuator out and set External attenuation to 0 for this measurement.")
+
+
 class ApiError(Exception):
     def __init__(self, status: int, code: str, message: str, **extra):
         super().__init__(message)
@@ -2076,7 +2080,7 @@ class Controller:
                 if g == "limits" and k != "on" and k in d and self.settings["limits"].get(k) != d[k]:
                     patch.setdefault("limits", {})[k] = d[k]
         if not patch:
-            return {"settings": self.get_settings(), "changes": self.all_changes(), "changed": 0}
+            return {"settings": self.get_settings(), "changes": self.all_changes(), "changed": 0, "needs": self.needs_info()}
         return dict(self.patch_settings(patch), changed=sum(len(v) for v in patch.values()))
 
     def patch_settings(self, patch: dict, record: bool = True, limit_as: Optional[dict] = None, person: bool = False) -> dict:
@@ -2834,7 +2838,7 @@ class Controller:
                 patch.setdefault(c["group"], {})[c["key"]] = c["was"]
             if not patch:
                 return {"settings": self.get_settings(), "changes": self.all_changes(), "reverted": [], "with": [],
-                        "history": self.undo_info()}
+                        "history": self.undo_info(), "needs": self.needs_info()}
             asked = {(g, k) for g, kv in patch.items() for k in kv}
             try:
                 trial = self._vp(self.settings, patch, rate=None)
@@ -3578,8 +3582,7 @@ class Controller:
                 raise ApiError(400, "above_ceiling", f"Above the {E.arm_dbv(meas, self.settings):+.1f} dBV ceiling at the device.")
             pad = E.pad_db(self.settings)
             if pad and meas == "zout" and self.settings["zout"].get("side") == "Input":
-                raise ApiError(400, "pad_in_the_way", "The input's impedance is read through the series resistor from the analyzer's own outputs: "
-                                                      "take the attenuator out and set External attenuation to 0 for this measurement.")
+                raise ApiError(400, "pad_in_the_way", PAD_IN_THE_WAY, to="signal")
             # (the Maximum output search stops there by itself and says so: "what the outputs can give")
             if pad and meas != "maxout" and E.peak_level(meas, self.settings) > E.output_limit_dbv(self.settings) + 1e-9:
                 raise ApiError(400, "above_output", f"Through the {pad:g} dB attenuator after the outputs the analyzer can give the device "
@@ -15263,8 +15266,8 @@ class Controller:
         page ("session"), Signal path ("signal") or the page itself. The refusal and GET /state's needs both come from
         here, so they never differ."""
         problem = E.drive_problem(meas, s)
-        if problem:
-            return {"code": "drive_unmet", "say": str(problem), "to": meas}
+        if problem:                     # (Crosstalk's channels are Signal path's Generator channels)
+            return {"code": "drive_unmet", "say": str(problem), "to": "signal" if problem == E.XTALK_ONE_CHANNEL else meas}
         if meas == "zout":
             problem = E._zout.problem(s)
             if problem:
@@ -15287,7 +15290,22 @@ class Controller:
         is put right; Run stays live and is refused with the same words. Nothing here decides whether a run may start."""
         if self.session is None:
             return {"zout": None, "imp": None}
-        return {m: self.setup_problem(m, self.settings) for m in ("zout", "imp")}
+        return {m: self._needs_of(m, self.settings) for m in ("zout", "imp")}
+
+    @classmethod
+    def _needs_of(cls, m: str, s: dict) -> Optional[Dict[str, str]]:
+        """needs_info's entry for one page, in the order the refusal checks (_need_tone_ok): a refusal that comes before
+        setup_problem's is said where the preview can say it (the attenuator in the way of an input impedance), or nothing
+        is said (above the ceiling, or past what the outputs can give through the attenuator: the page's level says it)."""
+        if E.needs_tone(m, s):
+            if E.peak_level(m, s) > E.arm_dbv(m, s):
+                return None
+            pad = E.pad_db(s)
+            if pad and m == "zout" and s["zout"].get("side") == "Input":
+                return {"code": "pad_in_the_way", "say": PAD_IN_THE_WAY, "to": "signal"}
+            if pad and m != "maxout" and E.peak_level(m, s) > E.output_limit_dbv(s) + 1e-9:
+                return None
+        return cls.setup_problem(m, s)
 
     SHUTDOWN_WAIT_S = 10.0              # how long shutdown waits for the job and the relock measurement to end
 

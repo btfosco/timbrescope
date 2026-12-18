@@ -79,8 +79,17 @@ def test_the_program_holds_40_v_at_the_peak():
     assert INPUT_PEAK_LIMIT_V == 40.0
 
 
+def _code_whole():
+    """The window's code and page a paragraph at a time, whatever quotes it: text inside markup a template builds (or
+    between nested templates) that the string-by-string reading can miss."""
+    for f in [Path(p) for p in sorted(glob.glob(str(ROOT / "app/ui/js/*.js")))] + [ROOT / "app/ui/index.html"]:
+        for para in f.read_text().split("\n\n"):
+            yield f.name, para
+
+
 def test_no_text_states_another_input_limit():
-    bad = [(f, (OTHER.search(t) or FIFTY.search(t)).group(0), t[:160]) for f, t in _texts() if OTHER.search(t) or FIFTY.search(t)]
+    every = list(_texts()) + list(_code_whole())
+    bad = [(f, (OTHER.search(t) or FIFTY.search(t)).group(0), t[:160]) for f, t in every if OTHER.search(t) or FIFTY.search(t)]
     assert not bad, bad
     for f, t in _texts():
         assert "50 V the inputs" not in t and "above +/-50" not in t and "above ±50" not in t, (f, t[:200])
