@@ -2267,7 +2267,8 @@
     // (what is drawn up the page: a run whose y axis is named only "Level" draws the quantity its view is named for,
     // "THD+N vs input level" its THD+N; a lower-cased first word, never a unit's: "dBFS vs Hz", never "hz")
     const yq = /^Level$/.test(String((V.y && V.y.label) || '')) && /^(THD\+N|THD|Gain linearity|Gain non-linearity|Crosstalk|Noise)\b/.exec(String(V.title || pv || '')) || null;
-    const yWords = yq ? axisWords(Object.assign({}, V.y, { label: yq[1] }), yUnit) : axisWords(V.y, yUnit);
+    const yLsb = M.yUnit !== yUnit ? Object.assign({}, V.y, { unit: M.yUnit }) : V.y;      // (an LSB axis with its word length)
+    const yWords = yq ? axisWords(Object.assign({}, yLsb, { label: yq[1] }), M.yUnit) : axisWords(yLsb, M.yUnit);
     M.hint = yWords + ' vs ' + axisWords(V.x, xUnit).replace(/^[A-Z][a-z]+\b/, (w) => (/^(Hz|Ohm|dB)$/.test(w) ? w : w.toLowerCase())) + (log ? ' · log ' + (xUnit === 'Hz' ? 'frequency' : 'scale') : '');
     // (a trace lying exactly under another is named, with the one over it: "L under R")
     const lbl = (s) => s.way || ((s.channel ? s.channel : 'a trace') + (s.role && s.role !== 'measured' ? ' ' + s.role : ''));
