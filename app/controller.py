@@ -80,6 +80,7 @@ NOT_ATTACHED_WORDS = ("The playback device chosen is not attached: plug it in, o
                       "Signal source.")
 
 
+# the words of the refusal 400 pad_in_the_way (_need_tone_ok), for GET /state's needs
 PAD_IN_THE_WAY = ("The input's impedance is read through the series resistor from the analyzer's own outputs: take the "
                   "attenuator out and set External attenuation to 0 for this measurement.")
 
@@ -3582,7 +3583,8 @@ class Controller:
                 raise ApiError(400, "above_ceiling", f"Above the {E.arm_dbv(meas, self.settings):+.1f} dBV ceiling at the device.")
             pad = E.pad_db(self.settings)
             if pad and meas == "zout" and self.settings["zout"].get("side") == "Input":
-                raise ApiError(400, "pad_in_the_way", PAD_IN_THE_WAY, to="signal")
+                raise ApiError(400, "pad_in_the_way", "The input's impedance is read through the series resistor from the analyzer's own outputs: "
+                                                      "take the attenuator out and set External attenuation to 0 for this measurement.", to="signal")
             # (the Maximum output search stops there by itself and says so: "what the outputs can give")
             if pad and meas != "maxout" and E.peak_level(meas, self.settings) > E.output_limit_dbv(self.settings) + 1e-9:
                 raise ApiError(400, "above_output", f"Through the {pad:g} dB attenuator after the outputs the analyzer can give the device "
