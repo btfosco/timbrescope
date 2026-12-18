@@ -459,15 +459,19 @@ def test_a_square_that_clips_on_auto_is_read_again_on_the_top_range(tmp_path, mo
     """gate-b6-n1: Square & triangle on Auto played the whole recording again a range at a time up after one clipped,
     each at a level not known; it is read again once on +42 dBV, then played on the range its peak needs."""
     import sys
+    from app import wave as WV
     played = recordings_played(monkeypatch)
-    real, first = E.auto_range, []
+    real, first = WV.SW.auto_range, []
 
-    def auto(qa, dbv):                       # the range from the probe too low: the square's peak passed what it read
+    # (0.41.0: Square & triangle picks its range from the peak at the analyzer's inputs, by qa403.sweep.auto_range, no
+    # longer by engine.auto_range, which adds the gain before the inputs again: the hook follows it; what is asserted
+    # is as it was)
+    def auto(dbv, *a, **kw):                 # the range from the probe too low: the square's peak passed what it read
         if sys._getframe(1).f_code.co_name == "acquire" and not first:
             first.append(dbv)
             return 0
-        return real(qa, dbv)
-    monkeypatch.setattr(E, "auto_range", auto)
+        return real(dbv, *a, **kw)
+    monkeypatch.setattr(WV.SW, "auto_range", auto)
     c = controller(tmp_path, dut_gain_db=20.0)
     c.patch_settings({"session": {"dut": "device", "device": "Amp", "load": 8.0, "loadWatts": 0.0},
                       "wave": {"shape": "Square", "freq": 1000.0, "vpp": 0.5, "range": "Auto"}})
