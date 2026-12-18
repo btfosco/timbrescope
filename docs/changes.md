@@ -3,6 +3,74 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.41.0, 18 December 2026: the inputs' protection with a gain before them, and no trip of the line unsaid
+
+**What changed.** Faults in how the program applies its line at the analyzer's inputs (±40 V peak, DC included) were
+cured. Every refusal, warning and automatic range that this version touches takes the exact figure at the analyzer's
+inputs, each input with its own Probe / preamp gain. It is stricter than 0.40.0 behind a preamp, and behind a divider
+it no longer refuses voltages the inputs take.
+
+Square & triangle response with a Probe / preamp gain entered: the flat top's peak held against the 40 V line and used
+to pick the automatic input range is worked out at the analyzer's inputs. With the device's gain not yet known it was
+taken in volts at the device, too small by a preamp's gain and too large by a divider's: a +10 or +20 dB preamp let a
+30 V flat top through as 9.5 V. With the gain known the range counted the gain before the inputs twice, and only the
+playing channels were held to the line; on this page an input that does not play but is fed is now held to it by what
+came back to it in the probe, and a return that cannot be established refuses the run. The refusal before anything
+plays, the settings' check, the run's own check and the window's box hold one rule and one figure.
+
+The overshoot allowance of that page is said as what it is, 30 % of a square's step (1.6 times the flat top, so a
+square is refused above 25 V flat top at the inputs, as before; the words gave twice that share). A triangle has no
+step and no allowance: its own peak is held to 40 V, and its automatic range follows that peak.
+
+The window's own figure for the peak at the inputs left out the gain before them: with +10 dB before both inputs and
+10 V RMS asked for it showed 14.14 V and said nothing where a run is refused at 44.72 V. It is now the application's
+calculation, and a test holds the two together over a grid of levels, ranges and gains on five kinds of page. The
+input range's hint works from the level at the inputs; a sequence step is checked into the load it or an earlier step
+connects.
+
+No trip of the line goes unsaid. A tone kept playing between runs that read past the limit silenced the outputs and
+nothing more: no warning, no log line, the hookup still confirmed. Neither was a trip said that came at the moment
+live mode was stopped, one latched when the analyzer was let go or reconnected, one in the 384 kHz check's part with a
+DAC, or one in a DAC run whose feed could not be put back; and a hookup confirmation given before a trip was said
+cleared it silently. Each now gives what a run's stop gives: the warning, one log line, the hookup confirmation
+withdrawn; nothing plays until the hookup is confirmed anew, and a confirmation over a trip not yet said is refused
+once (409 `input_limit`) and given again.
+
+A DAC run's input range from its pilot puts each input's gain back (behind a +20 dB preamp it was 20 dB low).
+
+**Why.** Found while 0.40.0's wording of the input limit was being checked against the code. The owner, 18 December
+2026, of the levels an entered divider makes safe: "Obviously don't refuse voltages that are fine."
+
+**How far readings move.** A run with no gain entered measures as before, and the stored presentations and CSVs are
+byte for byte as in 0.40.0, with one exception: a triangle on Square & triangle response now gets a lower automatic
+input range (+6, +18 and +30 dBV at 1.4, 5 and 20 V peak, where 0.40.0 picked +12, +24 and +36), so its noise floor is
+lower. With a gain entered, automatic ranges are exact: lower where 0.40.0 counted a preamp twice, higher behind a
+divider; a DAC run's pilot range is higher behind a preamp.
+
+**What it now allows that 0.40.0 refused or flagged** (each the true voltage at the inputs). Square & triangle
+response behind a divider: 1 Vpp into a device with 50 dB of gain and −20 dB before the inputs is 158 V at the device
+and 15.8 V at the inputs; it was refused and now plays (the line is 25 V flat top at the inputs, where it was 25 V at
+the device). A triangle up to 40 V peak at the inputs, where it was held to 25 V. In the window, a level set at the
+output behind a divider is no longer flagged where the inputs take it (50 V RMS behind −20 dB is 7.07 V at the
+inputs), and the range hint no longer says "it will clip" for a level that is 6 dB under the range at the inputs.
+**Stricter than 0.40.0:** every preamp case; a DUT output voltage from 50 Vpp is refused before anything plays (the
+probe played first); on Square & triangle response an input that does not play but takes more than the one that does.
+
+**What programs read now.** `409 input_limit` from POST /hookup/confirm; the `inputLimit` alert on the new paths;
+`live.error` and `liveFrozen.why` after a trip; a 384 kHz check that trips ends as a failed job; Square & triangle
+response's refusals' words and `inputRange`; a DAC record's `ranges` behind a gain; the help topics `range`,
+`hb_safety` and `wave_level` (docs/api.md, "Since 0.41.0"). `qa403/` is unchanged.
+
+**Not cured here.** Outside Square & triangle response, a level set at the device's output with one channel playing is
+still judged by the playing channel's return alone: an input that does not play but is fed more can pass the line
+before the driver's own stop reacts (shown on the simulated analyzer: 20 V RMS asked for at the left output, the right
+input wired across both legs, 56.6 V at that input). It is the next build.
+
+**Checked.** The whole check ran on the release's code: 9578 tests passed and 13 of 13 self-test shards; one test
+failed, a timing test of the stepped sweeps' page that is known to fail now and then, and its file passed when run
+again on its own. The change was examined twice before release, and each fault found was cured with a test that fails
+without the cure. Built and tested on the simulated analyzer: no analyzer and no DAC was used.
+
 ## Version 0.40.0, 18 December 2026: the window's frame and the parts every page shares, for a first-time reader
 
 **What changed.** The analyzer's input limit is said one way everywhere. Where the window instructs (the Guide, Signal

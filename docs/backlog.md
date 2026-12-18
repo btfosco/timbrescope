@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 18 December 2026, at version 0.40.0.
+Last updated: 18 December 2026, at version 0.41.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -27,7 +27,8 @@ Last updated: 18 December 2026, at version 0.40.0.
    cross-correlation averaging on Noise & hum (0.36.0); the characterisation at every sample rate in one run
    (0.37.0); "saved" in place of "kept", and the characterisation card said for a newcomer (0.38.0); the
    Mac-to-DAC path said for a first-time reader, with test conditions in the DAC's hookup check (0.39.0); the
-   frame and the parts every page shares said for a first-time reader, the input limit one statement (0.40.0).
+   frame and the parts every page shares said for a first-time reader, the input limit one statement (0.40.0);
+   the inputs' protection exact with a gain before them, and no trip of the line unsaid (0.41.0).
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. **Released in 0.22.0**, on the simulated analyzer only: its
    first bench run is the owner's. With it, the parts too weak to time themselves (Noise modulation's low levels
@@ -229,6 +230,9 @@ and feedback are queued in issue #6.
       program: the analyzer's input limit one statement everywhere; the ceiling said as the analyzer's outputs'
       peak with its dBV; the status bar's two ranges named; "Hookup confirmed" one name; a missing prerequisite
       said before Run; Stop and Cancel promise no outcome
+- [x] 0.41.0 the inputs' protection with a Probe / preamp gain entered is the exact figure at the analyzer's
+      inputs; Square & triangle response's one rule, its overshoot allowance 30 % of the step and none for a
+      triangle; the window's input-peak figure the application's; no trip of the input line unsaid
 
 ## 1. The plan of record (issue #5), in order
 
@@ -383,6 +387,17 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.41.0 (the inputs' protection with a gain before them; no trip unsaid):
+    - [ ] outside Square & triangle response, a level set at the device's output with one channel playing is
+          judged by the playing channel's return alone (Level & distortion, Frequency response, the stepped
+          sweeps, Crosstalk, Output & input impedance, IMD, live mode, the probe's ladder): an input that does
+          not play but is fed more can pass the line before the driver's own stop reacts; the next build
+    - [ ] the input check takes the highest captured sample, not an estimate of the peak between samples: the
+          owner's to decide (the two advisers differ)
+    - [ ] checks elsewhere take the larger of the two inputs' gains for both (never too small; up to the
+          difference between the gains too cautious)
+    - [ ] a DAC run whose check kept one level for both channels picks its first range from that one level
+    - [ ] the longer wait for a live reader to end has no test of its own
   - Left from 0.40.0 (the frame and the parts every page shares, for a first-time reader):
     - [ ] the hookup check's other tick sentences, the owner's to decide: a balanced loopback project is asked
           to tick two sentences about a device's wiring; "its common (-) side" for a balanced device; the DAC's
