@@ -2580,13 +2580,14 @@ class _FileListener:
         return _inputs_held(self.qa, self.qa.record(int(n)))
 
     @staticmethod
-    def _pilot_rms(left, right, fs: int) -> Optional[float]:
+    def _pilot_rms(left, right, fs: int, ext: Tuple[float, float] = (0.0, 0.0)) -> Optional[float]:
         """The pilot's RMS volts when a record holds it (PILOT_SEEN_SHARE of the band's power within
         PILOT_SEEN_HALF_HZ of it), else None. Averaged over the whole record: a pilot that fills only part of a probe
-        reads low there, so the level that sets the reading's range is read from the span's own pilot."""
+        reads low there, so the level that sets the reading's range is read from the span's own pilot. `ext`: the gain
+        before each input, put back on each before the larger is taken (volts at the analyzer, for a range)."""
         best = None
-        for x in (np.asarray(left, float), np.asarray(right, float)):
-            x = x - x.mean()
+        for x, e in ((np.asarray(left, float), ext[0]), (np.asarray(right, float), ext[1])):
+            x = (x - x.mean()) * 10 ** (float(e) / 20.0)
             if len(x) < 64:
                 continue
             w = np.hanning(len(x))
@@ -2613,8 +2614,17 @@ class _FileListener:
                 self._set_range(top, seq)
                 continue
             left, right = np.asarray(rec.left, float), np.asarray(rec.right, float)
-            peak = max(float(np.max(np.abs(left - left.mean()))), float(np.max(np.abs(right - right.mean()))))
+            # the peak on the analyzer's inputs (it sets a range): each input's own gain before it put back on its volts
+            # at the device before the larger is taken
+            g = self._ext()
+            peak = max(float(np.max(np.abs(left - left.mean()))) * 10 ** (g[0] / 20.0),
+                       float(np.max(np.abs(right - right.mean()))) * 10 ** (g[1] / 20.0))
             return self._pilot_rms(left, right, self.fs), peak, took
+
+    def _ext(self) -> Tuple[float, float]:
+        """The gain before IN L, IN R (Signal path), which the recordings were divided by: volts at the device."""
+        e = getattr(self.qa, "ext_db", None) or (0.0, 0.0)
+        return float(e[0] or 0.0), float(e[1] or 0.0)
 
     def _before(self, seq: List[int], sent: Any = None) -> Optional[float]:
         """What plays before the person is asked (the file before may play on): its 997 Hz level, or None. The file is
@@ -2639,13 +2649,14 @@ class _FileListener:
         if self._span_top:
             return None
         if self._pilot_seen is not None:
-            return float(self._pilot_seen) * math.sqrt(2.0)
+            return float(self._pilot_seen) * math.sqrt(2.0)        # (read at the analyzer: _span_pilot_rms)
         if isinstance(sent, _M.DsdStream):
             return None
         v, how = full_scale_volts(self.d or {}, self.levels if isinstance(self.levels, dict) else None)
         if v is None or how != "levels":
             return None
-        return float(v) * 10.0 ** (_T.PILOT_DBFS / 20.0) * math.sqrt(2.0)
+        # the DAC's full scale is at the device: on the analyzer's inputs behind the input with the most gain before it
+        return float(v) * 10.0 ** (_T.PILOT_DBFS / 20.0) * math.sqrt(2.0) * 10 ** (max(self._ext()) / 20.0)
 
     def _change_keeps_pilot(self, rng: int) -> bool:
         """Whether a change of range to rng between the onset's probe and the span leaves the span the pilot the
@@ -2981,7 +2992,7 @@ class _FileListener:
         a = max(0, int(float(hr.pilot_end) - (_T.PILOT_S - SPAN_PILOT_GUARD_S) * self.fs))
         if b - a < SPAN_PILOT_LEAST_S * self.fs:
             return None
-        return self._pilot_rms(np.asarray(rec.left, float)[a:b], np.asarray(rec.right, float)[a:b], self.fs)
+        return self._pilot_rms(np.asarray(rec.left, float)[a:b], np.asarray(rec.right, float)[a:b], self.fs, self._ext())
 
     def _range_for(self, pilot_peak: float, sent: Any, *, with_pilot: bool = True) -> int:
         """The lowest range that holds the signal's peak [design 7.2 item 1], and the pilot's too with_pilot (the span

@@ -1224,7 +1224,11 @@ class Runner:
         """(the signal's peak, the peak outside it: the pilots'), volts in the terms of _peak_v (the analyzer's
         reported peak scaled by the samples' own ratio, so what is above the band counts as it does there)."""
         whole = self._peak_v(rec)
-        x = np.maximum(np.abs(np.asarray(rec.left, float)), np.abs(np.asarray(rec.right, float)))
+        # each input's volts as on the analyzer (its gain before it put back) before the larger is taken: the ratio is
+        # of what the analyzer's peak reads
+        e = getattr(self.qa, "ext_db", None) or (0.0, 0.0)
+        x = np.maximum(np.abs(np.asarray(rec.left, float)) * 10 ** (float(e[0] or 0.0) / 20.0),
+                       np.abs(np.asarray(rec.right, float)) * 10 ** (float(e[1] or 0.0) / 20.0))
         top = float(x.max(initial=0.0))
         if span is None or top <= 0:
             return whole, whole
