@@ -151,8 +151,9 @@ def test_the_readme_no_longer_says_flatly_that_nothing_goes_through_core_audio()
     assert "so nothing goes through Core Audio" not in flat
     assert "the analyzer never goes through Core Audio" in flat
     assert "test files" in flat and "Playing to a device has not yet been tried on the bench with a real DAC." in flat
-    # and how standards are named [design 12.11; design 0, rule 3]
-    assert "a figure carries a standard's name only where every clause it rests on was met as written" in flat
+    # and how standards are named [design 12.11; design 0, rule 3] (since the README's second pass, in docs/measurements.md)
+    measurements = re.sub(r"\s+", " ", (ROOT / "docs" / "measurements.md").read_text(encoding="utf-8"))
+    assert "a figure carries a standard's name only where every clause it rests on was met as written" in measurements
     # the Listen button plays to whatever output macOS has selected, which on a DAC bench may be the DAC itself
     assert "on the Mac's speakers" not in flat
     assert "through the Mac's sound output (whatever device macOS has selected)" in flat
@@ -160,7 +161,7 @@ def test_the_readme_no_longer_says_flatly_that_nothing_goes_through_core_audio()
     # the only way to start it, and an open project's ceiling holds): the points above it dashes naming the level that
     # would let them play, range steps read at that level
     assert "raise the ceiling for it" not in flat
-    assert "Its own sheet's confirmation is the only way to start it" in flat
+    assert "Only the sheet's own confirmation starts it; the page's hookup confirmation never does." in flat
     assert "Inside a project, it never plays above the project's ceiling, and it never changes that ceiling." in flat
     assert "says the level that would let it play" in flat
     assert "A range step above the level is measured with the tone at that level instead." in flat
@@ -205,8 +206,8 @@ def test_the_path_sentence_follows_the_route():
         low = text.lower()
         assert direct in low and files in low, name
         assert "test files" in low and "audio device" in low, name
-    # the README doesn't give level and continuity to a run from test files
-    flat = re.sub(r"\s+", " ", (ROOT / "README.md").read_text(encoding="utf-8"))
+    # the README's catalogue of measurements (docs/measurements.md) doesn't give level and continuity to a run from test files
+    flat = re.sub(r"\s+", " ", (ROOT / "docs" / "measurements.md").read_text(encoding="utf-8"))
     bullet = flat[flat.index("- **DACs**"):flat.index("- **Test sequences**")]
     assert "rate and word length only" in bullet
     assert "(rate, level, word length, continuity" not in bullet
@@ -312,7 +313,7 @@ def test_the_smaller_wording_points():
     listed = after[after.index("("):after.index(")")]
     assert "ITU-R 468" not in listed and "IEC 60268-3" in listed
     assert "BS.468-4" in after
-    readme = re.sub(r"\s+", " ", (ROOT / "README.md").read_text(encoding="utf-8"))
+    readme = re.sub(r"\s+", " ", (ROOT / "docs" / "measurements.md").read_text(encoding="utf-8"))   # (moved from the README)
     elsewhere = readme[readme.index("Elsewhere, where the app names a standard"):]
     assert "ITU-R 468" not in elsewhere[:elsewhere.index(")")]
     proto = (ROOT / "docs" / "protocol.md").read_text(encoding="utf-8")
