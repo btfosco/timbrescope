@@ -18,6 +18,9 @@ from dac import capture  # noqa: E402
 from dac.meas import aes17 as A17  # noqa: E402
 
 KEYS = ("dac.supply", "dac.warmupMin", "dac.temperatureC", "dac.emphasis")
+# the part's opening sentence, whole
+LEAD = ("Optional. Each is saved as you enter it and recorded with the results. One left empty adds a note to the results "
+        "that they depart from AES17 there. These four are also on the DAC page (de-emphasis under DUT specifications).")
 
 
 def _js(c, ctl, tmp, body, ui=None):
@@ -61,7 +64,7 @@ def test_the_sheet_with_nothing_entered_shows_a_box_for_each_condition_and_gates
     assert hk["dac"] is True
     sheet = _sheet(c, ctl, tmp)
     part = _conds(sheet)
-    assert "Test conditions" in sheet and "each is saved as you enter it" in part and "(for de-emphasis, only the results AES17 asks for at each setting)" in part
+    assert "Test conditions" in sheet and LEAD in part
     assert "Under the checks: Test conditions, optional." in sheet
     for k in KEYS:
         assert f'data-set="{k}"' in part, k

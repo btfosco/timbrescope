@@ -312,4 +312,5 @@ def test_a_dac_page_before_its_dac_check_invites_no_run_and_its_ways_lead_where_
     assert got["page"] == "dac" and got["focused"] == "dac.emphasis", got
     sheet_js = "await open(); return document.querySelector('#sheet .conds').textContent;"
     part, ctl = _run(browser, tmp_path / "s", sheet_js)
-    assert "The four of the DAC page whose absence adds a departure from AES17 to the results" in part and "de-emphasis (from DUT specifications)" in part, part
+    assert ("Optional. Each is saved as you enter it and recorded with the results. One left empty adds a note to the results that they "
+            "depart from AES17 there. These four are also on the DAC page (de-emphasis under DUT specifications).") in part, part

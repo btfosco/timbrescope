@@ -1640,7 +1640,7 @@
     if (!QA.condList || !QA.condRows) return '';
     if (!sh.condOpen) sh.condOpen = QA.condList().reduce((o, c) => { if (!c.entered) o[c.key] = true; return o; }, {});
     return `<div class="conds" role="group" aria-label="Test conditions"><h3 class="char-h">Test conditions${QA.infoBtn('dac_conditions', 'About the test conditions')}</h3>`
-      + `<p class="muted cond-lead">The four of the DAC page whose absence adds a departure from AES17 to the results: its power supply, warm-up and room temperature (from its Test conditions) and its de-emphasis (from DUT specifications). Optional, recorded with the results; each is saved as you enter it. One left empty: the results note that departure (for de-emphasis, only the results AES17 asks for at each setting).</p>`
+      + `<p class="muted cond-lead">Optional. Each is saved as you enter it and recorded with the results. One left empty adds a note to the results that they depart from AES17 there. These four are also on the DAC page (de-emphasis under DUT specifications).</p>`
       + QA.condRows(sh.condOpen) + '</div>';
   }
   function sheet() {
