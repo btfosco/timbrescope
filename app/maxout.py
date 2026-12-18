@@ -20,6 +20,7 @@ The level at the device's input never passes the ceiling: a device that hasn't r
 """
 from __future__ import annotations
 
+import dataclasses
 import math
 from typing import Dict, List, Optional, Tuple
 
@@ -29,6 +30,7 @@ from qa403 import signals
 from qa403 import sweep as SW
 
 from . import engine as E
+from . import idle as _idle
 from . import words as W
 from .settings import CEILING_DBV, WINDOW_KEYS, ceiling, wiring
 
@@ -480,8 +482,12 @@ def read_burst(x: np.ndarray, s0: int, spc: int, delay: float) -> dict:
 
 
 def acquire(ctx: E.Ctx) -> E.Raw:
+    g, w = ctx.settings["maxout"], wiring(ctx.settings["path"])
+    # every trial the searches play (steady and burst, a confirmation, each frequency) is held first by what each input
+    # that doesn't play read at the trial before, the bound carried from one to the next (app.idle.Watch): a trial that
+    # would pass the line isn't played, and the search stops there for that reason ("unplayed")
+    ctx = dataclasses.replace(ctx, qa=_idle.Watch(ctx.qa, w["channels"]))
     s, qa = ctx.settings, ctx.qa
-    g, w = s["maxout"], wiring(s["path"])
     fs, n, chans = qa.sample_rate, int(g["fft"]), w["channels"]
     metric, target_db = g["metric"], 20 * math.log10(float(g["target"]) / 100.0)
     lo, hi = E.band_of(g, fs)
@@ -525,9 +531,12 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             other's search, once the first has crossed); None judges by the worse of the two."""
             if ctx.should_stop():
                 raise E.Cancelled("cancelled")
-            res = SW.level_sweep(qa, [lv], f, n=nf, channels=chans, input_range="auto" if g["range"] == "Auto" else int(g["range"]),
-                                 gain_guess_db=state["gain"], lo=lo, hi=hi, window_name=win, weighting=wt, keep_raw=True,
-                                 stop_level_dbv=limit, stop_level_why=E.limit_words(s)[1], dwell_s=float(g.get("hold", 0) or 0))     # the tone held before it is read (C6)
+            try:
+                res = SW.level_sweep(qa, [lv], f, n=nf, channels=chans, input_range="auto" if g["range"] == "Auto" else int(g["range"]),
+                                     gain_guess_db=state["gain"], lo=lo, hi=hi, window_name=win, weighting=wt, keep_raw=True,
+                                     stop_level_dbv=limit, stop_level_why=E.limit_words(s)[1], dwell_s=float(g.get("hold", 0) or 0))     # the tone held before it is read (C6)
+            except _idle.Held:
+                return None, None, "unplayed"      # an input that doesn't play would pass the line (app.idle)
             if not res.steps:
                 return None, None, "level"         # the next step would pass what the inputs may take
             st = res.steps[0]
@@ -615,9 +624,12 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                 ctx.progress(k, len(freqs), f"{f:g} Hz: confirming {found.level_dbv:+.1f} dBV")
                 hold0 = g.get("hold", 0)
                 g_conf = dict(g, hold=max(float(hold0 or 0), CONFIRM_HOLD_S))
-                res2 = SW.level_sweep(qa, [found.level_dbv], f, n=nf, channels=chans, input_range="auto" if g["range"] == "Auto" else int(g["range"]),
-                                      gain_guess_db=state["gain"], lo=lo, hi=hi, window_name=win, weighting=wt, keep_raw=False,
-                                      stop_level_dbv=limit, stop_level_why=E.limit_words(s)[1], dwell_s=float(g_conf["hold"]))
+                try:
+                    res2 = SW.level_sweep(qa, [found.level_dbv], f, n=nf, channels=chans, input_range="auto" if g["range"] == "Auto" else int(g["range"]),
+                                          gain_guess_db=state["gain"], lo=lo, hi=hi, window_name=win, weighting=wt, keep_raw=False,
+                                          stop_level_dbv=limit, stop_level_why=E.limit_words(s)[1], dwell_s=float(g_conf["hold"]))
+                except _idle.Held:                 # held for an input that doesn't play: not confirmed (app.idle)
+                    res2 = SW.SweepResult("level", [])
                 if res2.steps:
                     st2 = res2.steps[0]
                     confirms.append({"f": f, "level": found.level_dbv, "holdS": float(g_conf["hold"]),
@@ -633,7 +645,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         if steps and g["mode"] == "Across frequency":        # the next frequency starts a little under where this one ended
             under = [st.level_dbv for st in steps if _clean(st, metric, target_db)]
             start = max(FLOOR_DBV, (max(under) if under else min(st.level_dbv for st in steps)) - 2 * COARSE_DB)
-        if why in ("overload", "level") and not steps:
+        if why in ("overload", "level", "unplayed") and not steps:
             raise E.MeasureError("the first level already puts more on the inputs than they may take: start lower")
     if not all_steps:
         raise E.MeasureError("nothing measured")
@@ -687,7 +699,7 @@ def _others(measure, steps: List, chans: str, metric: str, target_db: float, top
     of its floor there climbs on to its own crossing."""
     more: List = []
     held = {} if held is None else held
-    if len(chans) < 2 or why in ("overload", "level", "ceiling", "floor") or not steps:
+    if len(chans) < 2 or why in ("overload", "level", "unplayed", "ceiling", "floor") or not steps:
         return more
 
     def crossed(c, st):
@@ -798,7 +810,10 @@ def _acquire_burst(ctx: E.Ctx, raw: E.Raw, gain: float, target_db: float, top: f
         rng = E.auto_range(qa, lv + gain + 1.0) if g["range"] == "Auto" else int(g["range"])
         while True:
             E._set_range(ctx, rng)
-            rec = qa.record_waveform(n, left=x if "L" in chans else None, right=x if "R" in chans else None)
+            try:
+                rec = qa.record_waveform(n, left=x if "L" in chans else None, right=x if "R" in chans else None)
+            except _idle.Held:
+                return None, None, "unplayed"      # an input that doesn't play would pass the line (app.idle)
             if not (rec.overloaded and g["range"] == "Auto" and rng < SW.P.INPUT_RANGES_DBV[-1]):
                 break
             rng = SW.P.INPUT_RANGES_DBV[SW.P.INPUT_RANGES_DBV.index(rng) + 1]
@@ -1113,6 +1128,11 @@ def _point(rows: List[dict], key: str, target_db: float, load: float, top: float
         why, more = (top_why.split(",")[0], top_why) if top_why else ("the top of the search", None)
     elif stop == "level":
         why = limit_why
+    elif stop == "unplayed":
+        # an input that doesn't play (0.42.0): the next level would have put it past the line, by what it read before
+        why = "the input that doesn't play"
+        more = (f"the next level would have put more than {E.INPUT_PEAK_LIMIT_V:g} V peak on the analyzer's input that doesn't "
+                "play, going by what it read at the level before, or what it read there could not be measured")
     elif stop == "held" and held:
         # both outputs play: the other channel's search had stopped on its THD floor, and this one went no higher (acquire)
         why = f"held where IN {held[0]}'s search stopped"

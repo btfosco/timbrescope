@@ -60,6 +60,7 @@ from qa403 import sweep as SW
 from qa403.errors import NotArmed
 
 from . import engine as E
+from . import idle as _idle
 from . import words as W
 from .settings import SCHEMA, wiring
 
@@ -2218,6 +2219,15 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         kept = [(t, h) for t, h in ((t, E.at_ceiling(lv, E.drive_ceiling(drive))) for t, lv in zip(targets, levels)) if h is not None]
         if not kept:
             E.drive_generator(drive, pr, targets[0])        # raises: above the ceiling
+        # each input that doesn't play, by what it read at the probe (app.idle): a first step that would pass the line is
+        # refused before the level is said to be found (by the probe's 1 kHz tone: see docs/api.md); every block after it
+        # is held by the one before (the Watch below)
+        try:
+            first = f"{E._out_value(kept[0][0], drive)} peak as a sine at the device's output"
+            E.idle_hold(ctx, ctx.idle.get("probe"), kept[0][1], first if len(kept) == 1 else f"the sweep's first step, {first},",
+                        "the probe")
+        except E.MeasureError as e:
+            raise E.probed(e, pr, drive.get("loadOhms")) from None
         E.level_found(ctx)
         if len(kept) < len(levels):
             note = (f"The sweep ends short of the target: the gain reads {gain:+.2f} dB, so the next step takes more than "
@@ -2254,14 +2264,27 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     missing: List[dict] = []
     worst_hist: List[Tuple[float, float]] = []     # (level, worst IMD) of each step kept since the last dash or step left out: the IMD stop's trend
     seen: List[dict] = []                          # each step kept, as read on the fly ({dbv, overloaded, L, R}): where 1 % is bracketed
+    # every block played is held first by what the inputs that don't play read in the block before (the probe's, at
+    # first), at each line of what plays (app.idle.Watch): one that would pass the line isn't played (Held)
+    watch = _idle.Watch(qa, chans, ctx.idle.get("probe") if drive is not None else None)
+    held_stop = False
+
+    def lines_of(f1, f2):
+        """What plays, line by line: the pair's two tones, a multitone's or NPR's bins; DIM's square and sine (None) by
+        the waveform's own spectrum."""
+        if pplan is not None:
+            return [k * fs / n for k in pplan["bins"]]
+        return None if dim_db is not None else [f1, f2]
 
     def take(x, pre):
         """The block, `pre` frames of the signal played ahead of it, the input range moved up while it overloads; None
-        when a Stop cut its tone short (the step is dropped, the sweep ends cancelled as a Stop between steps ends it)."""
+        when a Stop cut its tone short (the step is dropped, the sweep ends cancelled as a Stop between steps ends it).
+        Raises _idle.Held, nothing played, where an input that doesn't play would pass the line."""
         nonlocal rng
         while True:
             try:
-                rec = qa.record_waveform(n + pre, left=x if "L" in chans else None, right=x if "R" in chans else None)
+                rec = watch.record_waveform(n + pre, left=x if "L" in chans else None, right=x if "R" in chans else None,
+                                            lines=lines_of(f1, f2))
             except NotArmed:
                 if ctx.should_stop():
                     return None
@@ -2334,7 +2357,11 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         else:
             a1, a2 = amplitudes(lv, ratio)
             x = a1 * np.sin(2 * np.pi * f1 * t) + a2 * np.sin(2 * np.pi * f2 * t)
-        rec = take(x, pre)
+        try:
+            rec = take(x, pre)
+        except _idle.Held as h:
+            stopped, held_stop = _idle.stop_words(f"step {i + 1}" if len(levels) > 1 else "the level", h.c, h.v), True
+            break
         if rec is None:
             if len(steps) < E.KEEP_STEPS:
                 raise E.Cancelled("cancelled")
@@ -2347,7 +2374,11 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                 # holds them, or both takes read the tones alike (the device's own response), else left out
                 extra = int(math.ceil(SW.RETAKE_DWELL_S * fs / SW.P.CHUNK_FRAMES)) * SW.P.CHUNK_FRAMES
                 tr = (np.arange(len(t) + extra) - lead - extra) / fs
-                rec = take(a1 * np.sin(2 * np.pi * f1 * tr) + a2 * np.sin(2 * np.pi * f2 * tr), extra)
+                try:
+                    rec = take(a1 * np.sin(2 * np.pi * f1 * tr) + a2 * np.sin(2 * np.pi * f2 * tr), extra)
+                except _idle.Held as h:
+                    stopped, held_stop = _idle.stop_words(f"step {i + 1}" if len(levels) > 1 else "the level", h.c, h.v), True
+                    break
                 if rec is None:
                     if len(steps) < E.KEEP_STEPS:
                         raise E.Cancelled("cancelled")
@@ -2461,7 +2492,10 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                 else:
                     a1, a2 = amplitudes(mid, ratio)
                     x = a1 * np.sin(2 * np.pi * f1 * t) + a2 * np.sin(2 * np.pi * f2 * t)
-                rec = take(x, pre)
+                try:
+                    rec = take(x, pre)
+                except _idle.Held:
+                    break                          # held for an input that doesn't play: the bracket as the sweep gave it
                 if rec is None:
                     cancelled, stopped = True, stopped or "cancelled while refining where IMD reaches 1 %"
                     break

@@ -11,6 +11,7 @@ an output transformer with signal on it and no load is how valve amplifiers are 
 from __future__ import annotations
 
 import math
+import types
 from typing import List, Optional
 
 import numpy as np
@@ -19,6 +20,7 @@ from qa403 import sweep as SW
 from qa403.measure import window
 
 from . import engine as E
+from . import idle as _idle
 from . import speaker as SPK
 from . import words as W
 from .settings import wiring
@@ -351,6 +353,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     passes, retaken, missing = [], [], []
     for k, load in enumerate((r1, r2)):
         if k == 1:
+            _hold_second_pass(qa, passes[0], chans, gen, r1, r2, rin)
             # the highest level the first pass read, at any tone and on either output: the second pass plays the same
             # generator level, so where the response rises away from 1 kHz the second load takes more there than the
             # level read at 1 kHz would put into it
@@ -390,6 +393,28 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     return E.Raw("zout", fs, arrays, {"channels": chans, "dbv": gen, "load1": r1, "load2": r2, "drive": drive,
                                       "load_ohms": r1, "input_range": rng, "steps": steps, "out_wiring": w["out"],
                                       "in_wiring": w["in"], "retaken": retaken, "missing": missing})
+
+
+def _hold_second_pass(qa, first, chans: str, gen: float, r1: float, r2: float, rin: float) -> None:
+    """Before the load is swapped: each input that doesn't play held to the line (app.idle) by what it read at every tone
+    of the first pass, the output raised by the most the second load can raise it (the loads' true ratio against the
+    input's impedance, not the range's allowance). MeasureError where one would pass it, or a reading couldn't be read."""
+    rise = max(0.0, 20 * math.log10(_par(r2, rin) / _par(r1, rin)))
+    if not _idle.idle_of(chans):
+        return
+    peak = _idle.sine_peak(gen)
+    worst = None
+    for st in first.steps:
+        raw = st.raw if st.raw is not None else (None, None)
+        rec = types.SimpleNamespace(left=raw[0], right=raw[1], fs=qa.sample_rate, input_range=st.input_range,
+                                    overloaded=bool(st.overloaded))
+        hit = _idle.figure(_idle.look(qa, rec, chans, peak, [st.freq_hz]), peak * 10 ** (rise / 20))
+        if hit is not None and (hit[1] is None or worst is None or (worst[1] is not None and hit[1] > worst[1])):
+            worst = hit
+    if worst is not None:
+        into = "no load" if r2 <= 0 else W.ohms(r2)
+        raise E.MeasureError(_idle.refusal(f"the second pass, into {into}, which can raise the output by up to {rise:.1f} dB,",
+                                           *worst, quietest="the first pass"))
 
 
 def _over_rating_words(res, r1: float, r2: float, w2: float, first_dbv: float) -> str:

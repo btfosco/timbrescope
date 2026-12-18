@@ -752,9 +752,8 @@ class LiveBench:
 
         ctx = E.Ctx(self.qa, self.settings, should_stop=cancel.is_set, progress=note)
         try:
-            pr = E.probe_gain(ctx, drive["targetDbv"], kw["tone_hz"], kw["channels"])
-            gen = E.drive_generator(drive, pr)
-            gen, trim = E.trim_level(ctx, drive, gen, kw["tone_hz"], kw["channels"])
+            # as a run sets it: each input that doesn't play held to the line too (app.idle), before the level plays
+            pr, gen, trim = E.set_level(ctx, drive, kw["tone_hz"], kw["channels"])
         except E.Cancelled:
             return
         except Exception as e:

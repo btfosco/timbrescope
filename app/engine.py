@@ -19,6 +19,7 @@ from qa403 import signals
 from qa403 import sweep as SW
 from qa403.sweep import LOOPBACK_DELAY_FRAMES, phase_against_generator
 
+from . import idle as _idle
 from . import settings as ST
 from . import words as W
 from . import xcorr as XC
@@ -82,6 +83,9 @@ class Ctx:
     # app.dacsource opens one from the settings and closes it after the run. Further DAC attributes (dac_levels,
     # characterisation, dac_state_dir ...) are set on the Ctx as plain attributes and read with getattr.
     sink: Any = None
+    # What the inputs that don't play read (app.idle.look), for the holds that keep them to the line: "probe" (the
+    # probe's final reading), "last" (the last reading at the level set)
+    idle: dict = field(default_factory=dict)
 
     def check(self) -> None:
         if self.should_stop():
@@ -2142,6 +2146,40 @@ def _emphasis_top(ctx: Ctx, meas: str, dbv: float, f_top: float) -> None:
     if g.get("emph") == "RIAA inv" and top > arm_dbv(meas, ctx.settings) + 1e-9:
         raise MeasureError(f"Shaped by the inverse RIAA curve, the sweep plays {top:+.1f} dBV at {f_top:g} Hz ({top - dbv:+.1f} dB over its "
                            f"level at 1 kHz), above the {arm_dbv(meas, ctx.settings):+.1f} dBV ceiling at the device. Lower the level, or end the sweep lower.")
+    if g.get("emph") == "RIAA inv":
+        # and each input that doesn't play, by what it read as the level was set at 1 kHz (app.idle): the curve's loudest
+        # end plays louder than that
+        idle_hold(ctx, ctx.idle.get("last"), top, f"the sweep's {f_top:g} Hz end, shaped by the inverse RIAA curve "
+                  f"({top - dbv:+.1f} dB over its level at 1 kHz),", "the level set at 1 kHz")
+
+
+# -- the inputs that don't play (app.idle) ----------------------------------------------------------------------------------
+
+def idle_hold(ctx: Ctx, seen: Optional[dict], level_dbv: float, what: str, quietest: str) -> None:
+    """Refuse, before a tone of `level_dbv` (dBV at the device) plays, a level that would put an input that doesn't play
+    past the line by what it read in `seen` (app.idle.look), or that follows a reading of it that can't be read. `what`
+    names the level ("20 V RMS at the device's output"); `quietest`, the loudest thing played so far."""
+    hit = _idle.figure(seen, _idle.sine_peak(level_dbv))
+    if hit is not None:
+        raise MeasureError(_idle.refusal(what, *hit, quietest=quietest))
+
+
+def idle_read(ctx: Ctx, rec, chans: str, level_dbv: float, n: int, replay: Callable[[], Any]) -> Optional[dict]:
+    """What the inputs that don't play read in `rec`, a tone of `level_dbv` on `chans` (app.idle.look); one that can't be
+    read is read once more, the same level on the top input range (`replay()`), and left unknown if it still can't (the
+    hold refuses anything louder). None where every input plays or the holds are off."""
+    if not _idle.HOLDS or not _idle.idle_of(chans):
+        return None
+    seen = _idle.look(ctx.qa, rec, chans, _idle.sine_peak(level_dbv), [rec.tone_hz], n)
+    if _idle.unknown(seen) is not None:
+        was = ctx.qa.input_range
+        _set_range(ctx, SW.P.INPUT_RANGES_DBV[-1])
+        again = replay()
+        ctx.check()
+        seen = _idle.look(ctx.qa, again, chans, _idle.sine_peak(level_dbv), [again.tone_hz], n)
+        if was in SW.P.INPUT_RANGES_DBV:
+            _set_range(ctx, was)
+    return seen
 
 
 def probe_gain(ctx: Ctx, target_dbv: float, f: float, chans: str, exact: bool = False,
@@ -2156,10 +2194,12 @@ def probe_gain(ctx: Ctx, target_dbv: float, f: float, chans: str, exact: bool = 
     qa = ctx.qa
     _set_range(ctx, SW.P.INPUT_RANGES_DBV[-1])
     p, seen = None, None
+    ctx.idle.pop("probe", None)
     for i, below in enumerate(PROBE_RUNGS_DB):
         p = probe_level(target_dbv, below)
         ctx.progress(0, 2, f"Probing the gain: {p:+.1f} dBV at the device")
-        rec = _record_tone(ctx, tone_n(TRIM_FFT, f, qa.sample_rate), f, p, chans, exact)
+        n_rung = tone_n(TRIM_FFT, f, qa.sample_rate)
+        rec = _record_tone(ctx, n_rung, f, p, chans, exact)
         if rec.overloaded:
             raise MeasureError(f"At {p:+.1f} dBV in, the device's output overloaded the analyzer's +42 dBV range: far more "
                                "than the ±40 V (peak, DC included) the analyzer may be given. Nothing louder was played. Disconnect the inputs, then "
@@ -2172,6 +2212,11 @@ def probe_gain(ctx: Ctx, target_dbv: float, f: float, chans: str, exact: bool = 
             nxt = probe_level(target_dbv, PROBE_RUNGS_DB[i + 1])
             if math.isfinite(seen) and seen + (nxt - p) > target_dbv - 20.0:
                 break                          # the next rung could already be near the target
+            # or would put an input that doesn't play past the line, or follow a reading of it that can't be read
+            # (app.idle): the ladder stops here, and the level set from it is held after
+            look = idle_read(ctx, rec, chans, p, n_rung, lambda p=p: _record_tone(ctx, n_rung, f, p, chans, exact))
+            if _idle.figure(look, _idle.sine_peak(nxt)) is not None:
+                break
     _set_range(ctx, auto_range(ctx.qa, seen if math.isfinite(seen) else -100.0))
     ctx.progress(1, 2, f"Probing the gain: {p:+.1f} dBV at the device, input {qa.input_range:+d} dBV")
     n = tone_n(PROBE_FFT, f, qa.sample_rate)
@@ -2180,6 +2225,8 @@ def probe_gain(ctx: Ctx, target_dbv: float, f: float, chans: str, exact: bool = 
         _set_range(ctx, SW.P.INPUT_RANGES_DBV[SW.P.INPUT_RANGES_DBV.index(qa.input_range) + 1])
         rec = _record_tone(ctx, n, f, p, chans, exact)
     ctx.check()
+    # what the inputs that don't play took, for the holds of the level set from it (set_level)
+    ctx.idle["probe"] = idle_read(ctx, rec, chans, p, n, lambda: _record_tone(ctx, n, f, p, chans, exact))
     if returns is not None:
         for c in "LR":
             try:
@@ -2304,7 +2351,8 @@ def trim_lo(f: float) -> float:
     return min(20.0, 1.5 * float(f))
 
 
-def _trim_climb(ctx: Ctx, d: dict, f: float, chans: str, exact: bool, careful: dict, gen: float) -> Tuple[float, dict]:
+def _trim_climb(ctx: Ctx, d: dict, f: float, chans: str, exact: bool, careful: dict, gen: float,
+                seen: Optional[dict] = None) -> Tuple[float, dict]:
     """The careful way to the level set (a frequency sweep's Careful): up from the probe's level, careful["fromDbv"], whose
     output read careful["outDbv"], in moves of SW.REGULATE_CAREFUL_DB at most toward the target, less near
     careful["limitDbv"] (half the room left under it, divided by the output's rise per dB of the generator read over the
@@ -2317,7 +2365,9 @@ def _trim_climb(ctx: Ctx, d: dict, f: float, chans: str, exact: bool, careful: d
     a time to the project's ceiling before, 15 dB past where the trim without it stops. Returns (the level the trim reads first: the last move, played by the trim itself, where it reaches the
     target; else the level of the last block read), and how the climb went: {"moves": readings taken, "rise": the output's
     rise per dB read last, "outDbv" and "lvl": the output last read and the level it was read at, "top": the level
-    nothing of the trim's goes past, "clipping": a reading passed TRIM_CLIP_THDN_DB}."""
+    nothing of the trim's goes past, "clipping": a reading passed TRIM_CLIP_THDN_DB, "seen": what the inputs that don't
+    play read last}. `seen`: what they read at the probe's level (app.idle.look); no move up puts one past the line, each
+    held by what they read at the move before (idle_hold)."""
     lv, out, rise, moves = float(careful["fromDbv"]), float(careful["outDbv"]), 1.0, 0
     lim = float(careful["limitDbv"]) - SW.REGULATE_LIMIT_MARGIN_DB
     top = max(lv, min(drive_ceiling(d), float(gen) + TRIM_UP_DB * (TRIM_TRIES - 1)))
@@ -2326,16 +2376,19 @@ def _trim_climb(ctx: Ctx, d: dict, f: float, chans: str, exact: bool, careful: d
     while True:
         err = d["targetDbv"] - out
         step = min(err, SW.REGULATE_CAREFUL_DB, (lim - out) / (2 * rise), top - lv)
-        how = {"moves": moves, "rise": rise, "outDbv": out, "lvl": lv, "top": top, "clipping": clipping}
+        how = {"moves": moves, "rise": rise, "outDbv": out, "lvl": lv, "top": top, "clipping": clipping, "seen": seen}
         if (not math.isfinite(err) or err <= TRIM_TOL_DB or step < SW.REGULATE_LIMIT_MARGIN_DB / 2
                 or moves >= TRIM_CAREFUL_MOVES or clipping):
             return lv, how
-        if step >= err - 1e-9:
-            return round(lv + step, 4), how
         nxt = round(lv + step, 4)
+        idle_hold(ctx, seen, nxt, f"{d['text']} at the device's output, coming up to it at {nxt:+.2f} dBV from the generator,",
+                  f"{lv:+.2f} dBV from the generator" if moves else "the probe")
+        if step >= err - 1e-9:
+            return nxt, how
         ctx.progress(1, 2, f"Coming up to the level: {nxt:+.2f} dBV at the device for {d['text']}")
         rec = _record_tone(ctx, n, f, nxt, chans, exact)
         ctx.check()
+        seen = idle_read(ctx, rec, chans, nxt, n, lambda nxt=nxt: _record_tone(ctx, n, f, nxt, chans, exact)) if seen else seen
         if rec.overloaded:
             raise MeasureError(f"At {nxt:+.2f} dBV in, coming up to {d['text']} {SW.REGULATE_CAREFUL_DB:g} dB at a time, the output "
                                f"overloaded the {ctx.qa.input_range:+d} dBV range: more than 3 dB above it, so the device's "
@@ -2350,7 +2403,7 @@ def _trim_climb(ctx: Ctx, d: dict, f: float, chans: str, exact: bool, careful: d
 
 
 def trim_level(ctx: Ctx, d: dict, gen: float, f: float, chans: str, exact: bool = False,
-               careful: Optional[dict] = None) -> Tuple[float, float]:
+               careful: Optional[dict] = None, seen: Optional[dict] = None) -> Tuple[float, float]:
     """Short readings at `gen`, each followed by a correction towards the target (a gain that falls as the level
     rises, a device starting to compress, reads low otherwise), until the output is within TRIM_TOL_DB or TRIM_TRIES
     readings are spent; the last reading says what was reached. Fills d with achievedDbv, shortDb (target less
@@ -2360,17 +2413,23 @@ def trim_level(ctx: Ctx, d: dict, gen: float, f: float, chans: str, exact: bool 
     careful ({fromDbv, outDbv, limitDbv}: the probe's level, its output, and the level limit): the trim comes up from the
     probe's level as _trim_climb says rather than reading at `gen` first, and its corrections up are held to the same
     bound and to the climb's top; none is made up into an output already clipping (d's trimMoves: the climb's
-    readings)."""
+    readings).
+    seen: what the inputs that don't play read at the probe (app.idle.look); no correction up, and no move of the climb,
+    puts one past the line, each held by what they read last (idle_hold); `gen` itself is the caller's to hold. What
+    they read last is left in ctx.idle["last"]."""
     _set_range(ctx, auto_range(ctx.qa, d["targetDbv"]))
     total, out, thdn, err = 0.0, None, None, 0.0
     if careful is not None:
-        start, climb = _trim_climb(ctx, d, f, chans, exact, careful, gen)
+        start, climb = _trim_climb(ctx, d, f, chans, exact, careful, gen, seen)
+        seen = climb.pop("seen")
         total, gen = round(start - gen, 4), start
         d["trimMoves"] = climb["moves"]
     for k in range(TRIM_TRIES):
         ctx.progress(1, 2, f"Setting the level: {gen:+.2f} dBV at the device for {d['text']}")
-        rec = _record_tone(ctx, tone_n(TRIM_FFT, f, ctx.qa.sample_rate), f, gen, chans, exact)
+        n_t = tone_n(TRIM_FFT, f, ctx.qa.sample_rate)
+        rec = _record_tone(ctx, n_t, f, gen, chans, exact)
         ctx.check()
+        seen = idle_read(ctx, rec, chans, gen, n_t, lambda g_t=gen: _record_tone(ctx, n_t, f, g_t, chans, exact)) if seen else seen
         if rec.overloaded:
             raise MeasureError(f"At {gen:+.2f} dBV in, the output overloaded the {ctx.qa.input_range:+d} dBV range: more than "
                                f"3 dB above {d['text']}, so the device's gain rises with level. Stopped there.")
@@ -2411,6 +2470,9 @@ def trim_level(ctx: Ctx, d: dict, gen: float, f: float, chans: str, exact: bool 
                                f"at the device, above the {drive_ceiling(d):+.1f} dBV ceiling. Nothing louder was played.")
         if abs(held - gen) < 1e-9:                     # already at the ceiling: nothing more to gain by reading again
             break
+        # nor up past the line on an input that doesn't play (app.idle)
+        idle_hold(ctx, seen, held, f"{d['text']} at the device's output, reached at {held:+.2f} dBV from the generator,",
+                  f"{gen:+.2f} dBV from the generator")
         total += held - gen
         gen = round(float(held), 4)
     short = err if math.isfinite(err) else 0.0
@@ -2425,7 +2487,29 @@ def trim_level(ctx: Ctx, d: dict, gen: float, f: float, chans: str, exact: bool 
                            "clipping can't be told. Ask for less, a higher frequency or a lower sample rate.")
     d.update(achievedDbv=round(float(out), 4) if out is not None else None, shortDb=round(float(short), 4), thdnDb=round(float(thdn), 3) if thdn is not None else None,
              trimTries=k + 1)
+    ctx.idle["last"] = seen
     return gen, round(float(total), 4)
+
+
+def set_level(ctx: Ctx, d: dict, f: float, chans: str, exact: bool = False,
+              careful: bool = False) -> Tuple[dict, float, float]:
+    """The level set at the device's output for the drive record `d` (drive_of): the probe, the generator level from its
+    gain, and the trim; returns (the probe's findings, the generator level, the trim's corrections). Each input that
+    doesn't play is held to the line by what it read (app.idle) before the trim plays (the probe's reading) and at each
+    move up after (trim_level's seen). `careful`: trim_level's careful, under the level limit. A refusal after the probe
+    carries its reading (probed)."""
+    pr = probe_gain(ctx, d["targetDbv"], f, chans, exact)
+    try:
+        gen = drive_generator(d, pr)
+        seen = ctx.idle.get("probe")
+        if not careful:                               # (Careful: each of its moves up is held instead)
+            idle_hold(ctx, seen, gen, f"{d['text']} at the device's output", "the probe")
+        how = ({"fromDbv": pr["probeDbv"], "outDbv": max(pr["probeOutDbv"].values()), "limitDbv": input_limit_dbv(ctx.settings)}
+               if careful else None)
+        gen, trim = trim_level(ctx, d, gen, f, chans, exact, careful=how, seen=seen)
+    except MeasureError as e:                         # refused at the level: the probe's reading is still a gain read
+        raise probed(e, pr, d.get("loadOhms")) from None
+    return pr, gen, trim
 
 
 def _drive_and_level(ctx: Ctx, meas: str, f: float, chans: str, exact: bool = False, found: bool = True,
@@ -2437,14 +2521,7 @@ def _drive_and_level(ctx: Ctx, meas: str, f: float, chans: str, exact: bool = Fa
     d = drive_of(meas, ctx.settings)
     if d is None:
         return None, float(ctx.settings[meas]["level"]), 0.0
-    pr = probe_gain(ctx, d["targetDbv"], f, chans, exact)
-    try:
-        gen = drive_generator(d, pr)
-        how = ({"fromDbv": pr["probeDbv"], "outDbv": max(pr["probeOutDbv"].values()), "limitDbv": input_limit_dbv(ctx.settings)}
-               if careful else None)
-        gen, trim = trim_level(ctx, d, gen, f, chans, exact, careful=how)
-    except MeasureError as e:                         # refused at the level: the probe's reading is still a gain read
-        raise probed(e, pr, d.get("loadOhms")) from None
+    pr, gen, trim = set_level(ctx, d, f, chans, exact, careful)
     d.update(pr, generatorDbv=gen, trimDb=trim)
     if found:
         level_found(ctx)
@@ -7178,6 +7255,13 @@ def acquire_tvl(ctx: Ctx) -> Raw:
         kept = [(t, h) for t, h in ((t, at_ceiling(lv, drive_ceiling(drive))) for t, lv in zip(targets, levels)) if h is not None]
         if not kept:
             drive_generator(drive, pr, targets[0])              # raises: even the first step is above the ceiling
+        # each input that doesn't play, by what it read at the probe (app.idle): a first step that would pass the line is
+        # refused before the level is said to be found; every acquisition after it is held by the one before (Watch)
+        try:
+            idle_hold(ctx, ctx.idle.get("probe"), kept[0][1],
+                      f"the sweep's first step, {_out_value(kept[0][0], drive)} at the device's output,", "the probe")
+        except MeasureError as e:
+            raise probed(e, pr, drive.get("loadOhms")) from None
         level_found(ctx)
         if len(kept) < len(levels):
             top = kept[-1][0]
@@ -7192,10 +7276,24 @@ def acquire_tvl(ctx: Ctx) -> Raw:
     # (the defaults, 20 Hz-20 kHz unweighted, couldn't see a 10 kHz tone's H3 and let a sweep play on into clipping)
     lo, hi = band_of(g, qa.sample_rate)
     how = dict(lo=lo, hi=hi, weighting=weighting_of(g, s), window_name=WINDOW_KEYS[g["win"]])
-    res = SW.level_sweep(qa, levels, f, n=int(g["fft"]), channels=chans, averages=int(g.get("avg") or 1), **how,
+    # every acquisition the sweep makes (a sighting, a regulating try, a retake, a refining step) is held first by what the
+    # inputs that don't play read in the one before (app.idle.Watch); one held ends the sweep there, as its own stop at a
+    # level does, keeping what it measured
+    watch = _idle.Watch(qa, chans, ctx.idle.get("probe") if drive is not None else None, stop_exc=SW._StopNow)
+    step_no = [1]
+
+    def numbered(k, n, v):
+        step_no[0] = k + 1
+        label(k, n, v)
+    held_stop = lambda: ctx.should_stop() or watch.stop is not None          # noqa: E731
+    res = SW.level_sweep(watch, levels, f, n=int(g["fft"]), channels=chans, averages=int(g.get("avg") or 1), **how,
                          input_range="auto" if rng == "Auto" else int(rng), gain_guess_db=gain, dwell_s=float(g["dwell"]),
                          settle_db=g["settle"], settle_floor_dbv=g.get("settleFloor"), settle_pick="median" if g.get("settleOn", "Keep the last").startswith("Keep the median") else "last", stop_thdn_db=stop, stop_level_dbv=input_limit_dbv(s), stop_level_why=limit_words(s)[1], keep_raw=True,
-                         should_stop=ctx.should_stop, progress=label, on_step=step_feed(ctx, "dBV"), prove=prove_of(s, f if drive is not None else None))
+                         should_stop=held_stop, progress=numbered, on_step=step_feed(ctx, "dBV"), prove=prove_of(s, f if drive is not None else None))
+    if watch.stop is not None and not ctx.should_stop():
+        res.stopped, res.stop_reason = _idle.stop_words(f"step {step_no[0]}", *watch.stop), "level"
+        if not res.steps:
+            raise MeasureError(res.stopped[:1].upper() + res.stopped[1:] + ".")
     cancelled = bool(res.stopped and res.stopped.startswith("cancelled"))
     if cancelled and len(res.steps) < KEEP_STEPS:
         raise Cancelled(res.stopped)
@@ -7218,9 +7316,10 @@ def acquire_tvl(ctx: Ctx) -> Raw:
         # the optimistic side (hard clipping: +0.64 dB, 15.8 % in watts, at 1 %), yet quoted to three figures. Each
         # mark is refined by halving between the steps either side, to TVL_REFINE_DB, as maximum output does.
         def run_one(lv):
-            r1 = SW.level_sweep(qa, [lv], f, n=int(g["fft"]), channels=chans, averages=int(g.get("avg") or 1), **how,
+            watch.stop = None                        # each refining step held as the sweep's own are (Watch)
+            r1 = SW.level_sweep(watch, [lv], f, n=int(g["fft"]), channels=chans, averages=int(g.get("avg") or 1), **how,
                                 input_range="auto" if rng == "Auto" else int(rng), gain_guess_db=gain, dwell_s=float(g["dwell"]),
-                                settle_db=g["settle"], settle_floor_dbv=g.get("settleFloor"), settle_pick="median" if g.get("settleOn", "Keep the last").startswith("Keep the median") else "last", stop_level_dbv=input_limit_dbv(s), stop_level_why=limit_words(s)[1], keep_raw=True, should_stop=ctx.should_stop,
+                                settle_db=g["settle"], settle_floor_dbv=g.get("settleFloor"), settle_pick="median" if g.get("settleOn", "Keep the last").startswith("Keep the median") else "last", stop_level_dbv=input_limit_dbv(s), stop_level_why=limit_words(s)[1], keep_raw=True, should_stop=held_stop,
                                 prove=prove_of(s, f))
             res.retaken += r1.retaken                # a refining step proves its tone as the sweep's own steps do
             res.missing += r1.missing
