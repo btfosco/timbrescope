@@ -174,4 +174,5 @@ def test_the_dac_as_set_now_says_not_entered_for_each_empty_field(app):
         assert re.search(re.escape(name) + r'</th><td class="w"><span class="dash">not entered</span>', t), name
     for old in ("(not given)", "(not stated)", "(not known)", "not asked", "Not asked"):
         assert old not in t, old
-    assert "about the dac as set now" in t.lower()
+    # its (i) opens its own topic; its label stays "About the DAC", held at its name position (tests/test_name_positions.py)
+    assert 'data-topic="dac_set_now"' in t and 'aria-label="About the DAC"' in t

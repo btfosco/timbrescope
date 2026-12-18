@@ -960,7 +960,7 @@
     // (a result captured at 384 kHz: nothing characterises the analyzer there, so nothing to offer, and said why)
     else if (x.cause === 'characterisation' && resultRate(page) === 384000) x = Object.assign({}, x, { action: null, text: String(x.text).replace(/\.?$/, '.') + ' The analyzer is never characterised at 384 kHz: it does not play there.' });
     const act = x.action === 'signal' ? `<button type="button" class="small-btn" data-act="nav" data-page="signal" title="Signal path: the analyzer’s inputs, balanced or unbalanced">Open Signal path</button>`
-      : x.action === 'characterise' ? `<button type="button" class="small-btn" data-act="nav" data-page="analyzer" title="The Analyzer page’s characterisation card">Characterise the analyzer…</button>`
+      : x.action === 'characterise' ? `<button type="button" class="small-btn" data-act="nav" data-page="analyzer" aria-label="Characterise the analyzer…" title="The Analyzer page’s characterisation card">Characterise the analyzer…</button>`
       : x.action === 'again' ? `<button type="button" class="small-btn" data-act="present-mode" data-v="analysed again">Recalculate</button>`
       : x.action === 'steps' ? `<button type="button" class="small-btn" data-act="present-detail" data-fig="#steps" title="Sweep data: each step's margin over the analyzer's own in a column of its own: under 9.5 dB (three times) is not clear of it">Steps ▸</button>` : '';
     const open = noticeOpen(page, x);
@@ -1267,7 +1267,7 @@
       ['said', 'computer', 'Computer earthing'], ['said', 'warmupMin', 'Warm-up time'], ['said', 'temperatureC', 'Room temperature'], ['said', 'emphasis', 'DUT de-emphasis']]));
     const tr = (k) => { const now = setNow(k[1]); return now.t === null && !now.why ? '' : `<tr><th scope="row" class="what">${esc(k[2])}</th><td class="w">${now.t !== null ? escNb(now.t) : dash(now)}</td></tr>`; };
     const group = (g, title) => `<tr class="cs-group"><th scope="rowgroup" colspan="2">${esc(title)}</th></tr>` + keys.filter((k) => k[0] === g).map(tr).join('');
-    return `<section class="detail cs-played" aria-label="The DAC, as set now"><div class="card-head"><h2 class="hd"><b>The DAC, as set now</b></h2>${QA.infoBtn('dac_set_now', 'About the DAC as set now')}<span class="muted" style="font-size: 12px">${esc(QA.dacCheckRunning && QA.dacCheckRunning() ? 'the DAC check is running: its results show when it ends' : 'no DAC check yet: Run on this page makes the DAC check')}</span></div>`
+    return `<section class="detail cs-played" aria-label="The DAC, as set now"><div class="card-head"><h2 class="hd"><b>The DAC, as set now</b></h2>${QA.infoBtn('dac_set_now', 'About the DAC')}<span class="muted" style="font-size: 12px">${esc(QA.dacCheckRunning && QA.dacCheckRunning() ? 'the DAC check is running: its results show when it ends' : 'no DAC check yet: Run on this page makes the DAC check')}</span></div>`
       + `<table class="dt cs-played-t" aria-label="The DAC, as set now"><tbody>${group('device', 'The DAC and its route')}${group('said', 'What you entered')}</tbody></table>` + setNowNotes() + '</section>';
   };
 

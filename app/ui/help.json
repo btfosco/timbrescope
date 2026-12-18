@@ -3451,7 +3451,7 @@
   },
   "dac_gate": {
    "hover": "Two limits past which a result shows a dash, not a figure.",
-   "title": "Clock wander limit and clock error margin",
+   "title": "Clock wander limit, clock error margin",
    "paras": [
     "A DAC runs on its own clock, and the program fits the two clocks’ difference before reading anything. What the fit leaves is the scatter of the tone’s timing (σ); only its excess over what the tone’s own level and noise predict counts.",
     "Clock wander limit (100 ns by default): the most excess scatter a run may have. Past it, every gated result is a dash with the reason: a clock being steered, as adaptive USB or a wireless link does.",
