@@ -3042,7 +3042,7 @@
         // (fix 2, item 16: a DAC page whose DAC is not checked at this format invites no Run: the DAC check first, its way)
         : QA.dacUnchecked && QA.dacUnchecked(page) ? 'No run yet: the DAC check comes first. <button type="button" class="linkish" data-act="nav" data-page="dac">Open DAC: device and path</button>'
         // (a run that needs what the project does not give yet: said before Run, with the way to the Project page)
-        : QA.needs && QA.needs(page) ? 'No run yet. ' + QA.esc(QA.needs(page)) + ' <button type="button" class="linkish" data-act="nav" data-page="session">Open the Project page</button>'
+        : QA.needs && QA.needs(page) ? 'No run yet. ' + QA.esc(QA.needs(page)) + ' ' + QA.needsWay(QA.needsTo(page), page)
         : 'No run yet. Press Run' + (QA.runWays(page) ? (QA.runsUntilStopped(page) ? ': it runs until stopped (Continuous is on)' : ' for one run (Continuous is off)') : '') + '.');
       sayIt();
     },

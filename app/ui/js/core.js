@@ -1262,6 +1262,7 @@ window.QA = (() => {
     if (r.stamps) QA.S.server.stamps = r.stamps;
     if (r.history) QA.S.server.history = r.history;
     if (QA.S.server.dac) QA.S.server.dac.plan = r.dacPlan || {};
+    if (r.needs) QA.S.server.needs = r.needs;
   };
   // (fix 2, item 3) each field's latest edit by number: a write's answer decides its field's error only while no newer
   // edit of that field (sent, or refused in the window) has come since

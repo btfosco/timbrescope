@@ -2277,6 +2277,7 @@ class Controller:
             out = {"settings": copy.deepcopy(self.settings), "changes": self.all_changes(), "liveStopped": stop_reason, "stamps": dict(self._stamps)}
             # (the converter run's plan for these settings, so the window draws the reply with its own plan, 0.31.0)
             out["dacPlan"] = self._dac_plan_now(self.settings) if ST.dac_digital(self.settings) else {}
+            out["needs"] = self.needs_info()            # (what a run would be refused for, as the settings now stand)
             if renamed:
                 out["notes"] = renamed
             return out
@@ -3584,18 +3585,10 @@ class Controller:
                 raise ApiError(400, "above_output", f"Through the {pad:g} dB attenuator after the outputs the analyzer can give the device "
                                                     f"{E.output_limit_dbv(self.settings):+.1f} dBV at most; this asks {E.peak_level(meas, self.settings):+.1f} dBV. "
                                                     "Lower the level, or use a smaller attenuator.")
-            problem = E.drive_problem(meas, self.settings)
-            if problem:
-                raise ApiError(400, "drive_unmet", problem)
-            if meas == "zout":
-                problem = E._zout.problem(self.settings)
-                if problem:
-                    raise ApiError(400, "zout_setup", problem)
-            if meas == "imp":
-                problem = E._imp.problem(self.settings)
-                if problem:
-                    raise ApiError(400, "imp_setup", problem)
-            elif self.settings["session"]["dut"] == "jig":
+            found = self.setup_problem(meas, self.settings)
+            if found:
+                raise ApiError(400, found["code"], found["say"], to=found["to"])
+            if meas != "imp" and self.settings["session"]["dut"] == "jig":
                 raise ApiError(409, "jig_connected", "The Project page says the impedance jig is connected: only Impedance "
                                                      "plays into it. Change Test configuration first.")
 
@@ -15262,19 +15255,39 @@ class Controller:
                     if self.session else [],
                     "error": self.error}
 
-    def needs_info(self) -> Dict[str, Optional[str]]:
-        """What a page's run needs first that the project does not give it, in the words its refusal says, or None:
-        Output & input impedance a device named (and, for the output, its loads), Impedance the jig and its series
-        resistor. The window says it before Run is pressed; Run stays live and is refused with these words, as before.
-        Nothing here decides whether a run may start (that is _check_runnable's, unchanged)."""
+    @staticmethod
+    def setup_problem(meas: str, s: dict) -> Optional[Dict[str, str]]:
+        """Why a run of `meas` under settings s is refused for what it is set up with, before anything plays, or None:
+        the drive that can't be met (400 drive_unmet), and Output & input impedance's and Impedance's own rules (400
+        zout_setup, imp_setup), checked in the order the refusal checks them. `to` is where it is put right: the Project
+        page ("session"), Signal path ("signal") or the page itself. The refusal and GET /state's needs both come from
+        here, so they never differ."""
+        problem = E.drive_problem(meas, s)
+        if problem:
+            return {"code": "drive_unmet", "say": str(problem), "to": meas}
+        if meas == "zout":
+            problem = E._zout.problem(s)
+            if problem:
+                ses, g = s["session"], s["zout"]
+                first = E.load_ohms(s)
+                to = ("session" if ses["dut"] != "device" or (g.get("side") != "Input" and first <= 0 and not g.get("openOk"))
+                      else meas)
+                return {"code": "zout_setup", "say": str(problem), "to": to}
+        if meas == "imp":
+            problem = E._imp.problem(s)
+            if problem:
+                w = ST.wiring(s["path"])
+                to = "session" if s["session"]["dut"] != "jig" else "signal" if w["out"] != "unbalanced" or w["in"] != "unbalanced" else "session"
+                return {"code": "imp_setup", "say": str(problem), "to": to}
+        return None
+
+    def needs_info(self) -> Dict[str, Optional[Dict[str, str]]]:
+        """For Output & input impedance and Impedance: what their next run would be refused for (setup_problem, the
+        refusal's own rule: {code, say, to}), or None. The window says it before Run is pressed, with the way to where it
+        is put right; Run stays live and is refused with the same words. Nothing here decides whether a run may start."""
         if self.session is None:
             return {"zout": None, "imp": None}
-        s = self.settings
-        z = E._zout.problem(s) if s["session"]["dut"] != "device" or (s["zout"].get("side") != "Input"
-                                                                         and not s["zout"].get("openOk")
-                                                                         and min(E._zout.loads_of(s)) <= 0) else None
-        i = E._imp.problem(s) if s["session"]["dut"] != "jig" or not float(s["session"].get("rs") or 0) > 0 else None
-        return {"zout": z, "imp": i}
+        return {m: self.setup_problem(m, self.settings) for m in ("zout", "imp")}
 
     SHUTDOWN_WAIT_S = 10.0              # how long shutdown waits for the job and the relock measurement to end
 

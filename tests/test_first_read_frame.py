@@ -114,26 +114,52 @@ def test_the_graph_info_opens_the_graphs_help_on_every_measurement_page(app):
 
 # ---- 4. a prerequisite said before Run ------------------------------------------------------------------------------------
 
-def test_a_missing_prerequisite_is_said_before_run_with_the_way_to_the_project_page(app):
+def test_a_missing_prerequisite_is_said_before_run_with_the_way_to_where_it_is_put_right(app):
     c, ctl, tmp = app
     st = ctl.state()
     z, i = st["needs"]["zout"], st["needs"]["imp"]
-    assert z == "Output impedance measures a device: name it, and its load, on the Project page."
-    assert i.startswith("Impedance needs the jig")
-    for page, need in (("zout", z), ("imp", i)):
+    assert z == {"code": "zout_setup", "say": "Output impedance measures a device: name it, and its load, on the Project page.", "to": "session"}
+    assert i["code"] == "imp_setup" and i["say"].startswith("Impedance needs the jig") and i["to"] == "session"
+    for page, need in (("zout", z["say"]), ("imp", i["say"])):
         line = text(js(app, "QA.S.server.view.page = " + json.dumps(page) + "; return QA.pages.runLine(" + json.dumps(page) + ");"))
         assert line == "Not run yet · " + need, line
         empty = js(app, CANVAS + "QA.S.server.view.page = " + json.dumps(page) + "; QA.graph.invalidate(); QA.graph.render(" + json.dumps(page) + ");"
                         " return document.getElementById('plotEmpty').innerHTML;")
         assert text(empty).startswith("No run yet. " + need) and 'data-page="session"' in empty and "Open the Project page" in empty, empty
-    # Run is refused as before, with the same words
+    # the refusal is the same rule, with the same words and the same place to put it right
     c.confirm_hookup(key=c.hookup()["key"], by="the window test")
     with pytest.raises(ApiError) as e:
         ctl.run("zout")
-    assert e.value.code == "zout_setup" and str(e.value.message) == z
-    # given what it needs, nothing is said
-    c.set(session={"dut": "device", "device": "An amplifier", "load": 8.0}, zout={"load2": 4.0})
-    assert ctl.state()["needs"]["zout"] is None
+    assert (e.value.code, e.value.message, e.value.extra.get("to")) == (z["code"], z["say"], z["to"])
+    # two equal loads: put right on the page itself (no button); the settings' reply carries needs
+    out = ctl.patch_settings({"session": {"dut": "device", "device": "An amplifier", "load": 8.0}, "zout": {"load2": 8.0}})
+    assert out["needs"]["zout"]["code"] == "zout_setup" and out["needs"]["zout"]["to"] == "zout" and "same" in out["needs"]["zout"]["say"]
+    empty = js(app, CANVAS + "QA.S.server.view.page = 'zout'; QA.graph.invalidate(); QA.graph.render('zout'); return document.getElementById('plotEmpty').innerHTML;")
+    assert "data-page" not in empty, empty
+    assert ctl.patch_settings({"zout": {"load2": 4.0}})["needs"]["zout"] is None
+    # the jig on balanced wiring: put right on Signal path
+    ctl.patch_settings({"session": {"dut": "jig", "device": "A part", "rs": 1000}, "path": {"mode": "Balanced"}})
+    ji = ctl.state()["needs"]["imp"]
+    assert ji["to"] == "signal" and "Unbalanced" in ji["say"], ji
+    empty = js(app, CANVAS + "QA.S.server.view.page = 'imp'; QA.graph.invalidate(); QA.graph.render('imp'); return document.getElementById('plotEmpty').innerHTML;")
+    assert 'data-page="signal"' in empty and "Open Signal path" in empty, empty
+
+
+def test_a_refusal_message_goes_when_put_right_or_on_another_project(app):
+    c, ctl, tmp = app
+    st = ctl.state()
+    say = st["needs"]["zout"]["say"]
+    ui = {"refused": {"page": "zout", "setup": True, "to": "session", "text": say, "project": st["project"]["path"], "run": None}}
+    body = "QA.S.server.view.page = 'zout'; return [QA.pages.banners('zout'), QA.S.ui.refused ? 1 : 0];"
+    shown, kept = js(app, body, ui=ui)
+    assert say in text(shown) and "Open the Project page" in text(shown) and kept == 1
+    st["needs"]["zout"] = None                          # put right
+    shown, kept = js(app, body, ui=ui, state=st)
+    assert say not in text(shown) and kept == 0
+    st = ctl.state()
+    st["project"]["path"] = "/elsewhere/Another.qa403"   # another project
+    shown, kept = js(app, body, ui=ui, state=st)
+    assert kept == 0
 
 
 # ---- 5. Stop and Cancel say the outcome -----------------------------------------------------------------------------------

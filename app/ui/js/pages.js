@@ -348,7 +348,11 @@
   }
   // what a page's run needs first that the project does not give (GET /state's needs: a device for Output & input
   // impedance, the jig for Impedance), in the refusal's own words, or '' (since 0.40.0)
-  QA.needs = (page) => (((QA.S.server || {}).needs || {})[page]) || '';
+  QA.needs = (page) => ((((QA.S.server || {}).needs || {})[page]) || {}).say || '';
+  // where it is put right, as a button: the Project page, Signal path, or nothing (a control of the page itself)
+  QA.needsWay = (to, page) => (to === 'session' ? '<button type="button" class="linkish" data-act="nav" data-page="session">Open the Project page</button>'
+    : to === 'signal' ? '<button type="button" class="linkish" data-act="nav" data-page="signal">Open Signal path</button>' : '');
+  QA.needsTo = (page) => ((((QA.S.server || {}).needs || {})[page]) || {}).to || '';
   // (fix 2, item 14) a DAC's page with Generator chosen, said one way wherever it is said
   QA.GEN_CHOSEN = 'generator chosen under Signal source: the measurements play from the analyzer and this page is not in use; to measure a DAC, choose Audio device or File playback there';
   // the route a DAC is fed by, in the setting's own words (File playback, automatic or manual; Audio device)
@@ -563,6 +567,8 @@
     if (res.xcorr && res.xcorr.splitter) parts.push('both inputs on one output, by a splitter');
     if (run.live) parts.push('saved from live');
     if (run.sequence) parts.push('one of a batch, ' + run.sequence);
+    // (the run on show is an earlier one: what the next run needs first is still said)
+    if (need) parts.push('next run: ' + need);
     return parts.join(' · ');
   }
   function titlebar() {
@@ -766,7 +772,8 @@
     // a run of this page refused for want of the DAC check: the page's own message, the way there beside it
     const rf = QA.S.ui.refused;
     // (said while the page shows what it showed when refused: a run made since, from here or elsewhere, ends it)
-    if (rf && rf.page === page && (((st.current || {})[page] || null) === rf.run)) out.push(`<div class="banner bad refused" role="alert"><span class="grow">${esc(rf.text)}</span>${page === 'dac' ? '' : rf.to === 'session' ? '<button type="button" data-act="nav" data-page="session">Open the Project page</button>' : '<button type="button" data-act="nav" data-page="dac">Open DAC: device and path</button>'}<button type="button" data-act="refused-close" title="Close this message">Close</button></div>`);
+    if (rf && rf.setup && (rf.project !== (st.project ? st.project.path : null) || QA.needs(rf.page) !== rf.text)) QA.S.ui.refused = null;     // put right, or another project
+    if (QA.S.ui.refused && rf.page === page && (((st.current || {})[page] || null) === rf.run)) out.push(`<div class="banner bad refused" role="alert"><span class="grow">${esc(rf.text)}</span>${page === 'dac' ? '' : rf.setup ? QA.needsWay(rf.to, page).replace('class="linkish" ', '') : '<button type="button" data-act="nav" data-page="dac">Open DAC: device and path</button>'}<button type="button" data-act="refused-close" title="Close this message">Close</button></div>`);
     const stop = stopped(page);
     if (stop) out.push(stop);
     if (job && job.state === 'running') {

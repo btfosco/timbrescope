@@ -436,7 +436,7 @@
     const pid = (x) => (x && x.project ? x.project.path : null);
     const switched = prev && pid(prev) !== pid(st);
     if (prev && (prev.view.page !== page || switched)) { QA.S.ui.cur = null; QA.S.ui.mk = null; QA.S.ui.del = null; }
-    if (switched) { QA.S.log = []; QA.S.results = {}; QA.S.resultsKey = {}; QA.S.overlayData = {}; QA.S.ui.delArm = null; QA.S.ui.sName = undefined; QA.S.ui.emptyAsk = false; QA.S.ui.recipeAsk = null; if (QA.S.ui.creator) QA.S.ui.creator.cancelArm = false; }
+    if (switched) { QA.S.ui.refused = null; QA.S.log = []; QA.S.results = {}; QA.S.resultsKey = {}; QA.S.overlayData = {}; QA.S.ui.delArm = null; QA.S.ui.sName = undefined; QA.S.ui.emptyAsk = false; QA.S.ui.recipeAsk = null; if (QA.S.ui.creator) QA.S.ui.creator.cancelArm = false; }
     levelsKept(st, switched);
     charFollows(prev, st);
     if (!prev || switched || !QA.S.projects || JSON.stringify(prev.recent) !== JSON.stringify(st.recent)) fetchProjects();
@@ -1206,7 +1206,7 @@
       // a run refused for want of the DAC check: said as a message of the page, with the way to the DAC page (C1)
       if (e.code === 'dac_not_checked') { QA.S.ui.refused = { page, text: (e.detail && e.detail.say) || e.message, run: ((QA.S.server || {}).current || {})[page] || null }; QA.render(); return; }
       // (a run refused for what the Project page has not given it: the same, with the way to the Project page)
-      if (e.code === 'zout_setup' || e.code === 'imp_setup') { QA.S.ui.refused = { page, to: 'session', text: e.message, run: ((QA.S.server || {}).current || {})[page] || null }; QA.render(); return; }
+      if ((e.code === 'zout_setup' || e.code === 'imp_setup' || e.code === 'drive_unmet') && (page === 'zout' || page === 'imp')) { QA.S.ui.refused = { page, setup: true, to: (e.detail && e.detail.to) || '', text: e.message, project: QA.S.server.project ? QA.S.server.project.path : null, run: ((QA.S.server || {}).current || {})[page] || null }; QA.render(); return; }
       if (e.code !== 'hookup_not_confirmed' && e.code !== 'dac_hookup_not_confirmed') { QA.fail(e); return; }
       // the hookup as it now is: one that lapsed since it was read is asked again, the DAC's as the analyzer's [design 12.3]
       const hk = await call(() => QA.get('/api/v1/hookup'));
