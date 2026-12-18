@@ -3151,7 +3151,7 @@ class Controller:
                 return "a device chosen" if v else "none (macOS's own player)"
             if k == "fs":
                 try:
-                    return W.volts(float(v)) if v is not None else "not given"     # (the gate's lapse words: kept as its tests hold them, 0.39.0)
+                    return W.volts(float(v)) if v is not None else "not given"
                 except (TypeError, ValueError):
                     return str(v)
             if k == "ext":
@@ -3196,9 +3196,8 @@ class Controller:
             "nothing is connected to the analyzer's outputs.",
             *cls._ext_lines(s, f"{dev}'s outputs", f"{dev}'s outputs"),
             f"Nothing else is on {dev}'s outputs: no amplifier, loudspeakers or headphones, only a load you have described "
-            "with its rating. The program plays tones at full scale and signals that go past full scale between samples"
-            + (", and DSD streams that are a hiss near −50 dBFS where the DAC doesn't recognise them." if str(d.get("format") or "PCM") == "DSD"
-               else "."),
+            "with its rating. The program plays tones at full scale, signals that go past full scale between samples, and "
+            "DSD streams that are a hiss near −50 dBFS where the DAC doesn't recognise them.",
             (f"The program unmutes {pd} and sets its volume to full (0 dB) for each run, and puts both back as they "
              f"were found afterwards; {dev}'s own volume is at 0 dB for the session, and you put it back afterwards."
              if itself else
@@ -3218,8 +3217,9 @@ class Controller:
              "exact on a real DAC at the bench.)" if itself else
              f"The program may take sole use of {pd} and change its sample rate. (Not yet confirmed exact on a real "
              "DAC at the bench.)" if real else
-             f"{Dev} is this computer's sound output in Audio MIDI Setup, at the DAC page's rate and word length, with "
-             "no effects or other sounds between: each part plays to it as written." if computer
+             f"{Dev} is this computer's sound output, set (Audio MIDI Setup) to the rate and word length on the DAC "
+             "page, with no effects or other sounds between it and the DAC: the program's player plays each part to it "
+             "as written." if computer
              else
              "The player plays each file as written, at its own rate and word length, with no volume control, "
              "resampling or effects between it and the DAC." if files else
@@ -3346,8 +3346,8 @@ class Controller:
                 return {"key": self._hookup_key(), "confirmed": ok, "checks": checks, "ceilingDbv": top, "dac": True,
                         "drawing": self.hookup_drawing_of(s),
                         "confirmedAt": self.hookup["at"] if ok else None, "confirmedBy": self.hookup["by"] if ok else None,
-                        "lead": "Nothing plays to the DAC until every check is ticked; the analyzer's outputs stay silent "
-                                "while the DAC plays the test signals, at levels up to its full scale."}
+                        "lead": "Nothing plays to the DAC until every check is confirmed. The analyzer's outputs stay "
+                                "silent: the DAC plays the test signals, at levels up to its full scale."}
             return {"key": self._hookup_key(), "confirmed": ok, "checks": checks, "ceilingDbv": top,
                     "drawing": self.hookup_drawing_of(s), "drawings": self.hookup_drawings_of(s), "confirmedAt": self.hookup["at"] if ok else None, "confirmedBy": self.hookup["by"] if ok else None,
                     "lead": f"Tones play only after every check is confirmed, and never above {top:+.1f} dBV at the device, "

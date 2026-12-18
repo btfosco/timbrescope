@@ -1006,11 +1006,6 @@ while one runs, and the quarter of an hour counts from when a try can first be m
     device and path and press Run."; a sequence's is led by its step) and `page` ("dac"); `message` keeps its
     pointer for programs. The DAC check's words where a run's path is not known say "Run on DAC: device and path
     makes the DAC check (again)" where they said "Run the DAC check (again)".
-  - `GET /api/v1/hookup` for a DAC: `lead` is "Nothing plays to the DAC until every check is ticked; the analyzer's
-    outputs stay silent while the DAC plays the test signals, at levels up to its full scale."; the level check names
-    DSD streams only where DSD is set; the sound output's check reads "… is this computer's sound output in Audio MIDI
-    Setup, at the DAC page's rate and word length, with no effects or other sounds between: each part plays to it as
-    written."; the hookup's key is made as before, and confirming works as before.
   - The DAC plan for a sweep gains `firstHz` and `lastHz` (the first and last tone the run plays) wherever the plan is
     carried: `GET /api/v1/dac`'s `plan`, `GET /api/v1/state`'s `dac.plan`, and the `dacPlan` of the answer to
     `PATCH /api/v1/settings`. Data logging's hint says the samples' span from first to last, "longer than Measurement
