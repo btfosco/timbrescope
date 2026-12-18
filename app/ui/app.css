@@ -388,6 +388,8 @@ textarea { width: 100%; box-sizing: border-box; min-height: 54px; padding: 6px 1
 .plot-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--text-3); font-size: 12.5px; pointer-events: none; text-align: center; padding: 0 40px; }
 /* A measurement in progress: said in the graph's place with that measurement's own progress; a strip at the top over a sweep that draws itself */
 .plot-empty.top { inset: 6px 10px auto auto; padding: 0; }
+/* the way to where a run's prerequisite is put right, under the words that name it, and pressable (the empty graph takes no clicks) */
+.plot-empty:has(.linkish) { flex-direction: column; gap: 6px; } .plot-empty .linkish { align-self: center; pointer-events: auto; font-size: 12.5px; }
 .plot-busy { display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 520px; }
 .plot-busy b { font-size: 15px; font-weight: 600; color: var(--text); }
 .plot-busy .num { color: var(--text-2); }
