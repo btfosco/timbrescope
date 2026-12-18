@@ -5067,3 +5067,71 @@ def test_the_window_s_input_checks_are_the_application_s_on_the_other_pages(app)
         assert w["peakV"] == pytest.approx(E.input_peak_v(top, s), rel=1e-9), (k, w)
         why = refused("thd", s)
         assert (w["err"] is not None) == (why is not None), (k, w, why)
+
+
+def test_square_and_triangle_s_range_warning_holds_the_peak_its_run_provokes(app):
+    """The input range's warning on Square & triangle response held the level 3 dB up for both shapes: a square's
+    budgeted peak is 1.6 times its flat top (4.08 dB), a triangle's is its own peak. A 15 Vpp square on +18 dBV escaped
+    the clipping warning though its budgeted peak passes that range."""
+    from app import wave as WV
+    c, ctl, tmp = app
+    bench(c, ctl)
+    cases = [{"shape": sh, "vpp": v, "range": r} for sh in ("Square", "Triangle") for v in (2.0, 6.0, 15.0, 22.0, 30.0) for r in (6, 12, 18, 24)]
+    got = run(tmp, c, ctl, """
+      var S0 = QA.S.server.settings, out = [];
+      """ + json.dumps(cases) + """.forEach(function (k) {
+        var s = JSON.parse(JSON.stringify(S0)); s.wave.drive = 'Output volts'; s.wave.shape = k.shape; s.wave.outVpp = k.vpp;
+        s.wave.range = k.range; QA.S.server.settings = s;
+        var h = QA.panels('wave').replace(/<[^>]+>/g, ' '), f = /Too small for the\\s+(\\S+)\\s+dBV\\s+signal/.exec(h);
+        out.push(f ? f[1] : null);
+      });
+      QA.S.server.settings = S0;
+      return out;""")
+    for k, fig in zip(cases, got):
+        level = 20 * math.log10(k["vpp"] / 2 * WV.peak_factor(k["shape"]) / math.sqrt(2))     # the peak the run provokes, as a sine's dBV
+        assert (fig is not None) == (k["range"] < level), (k, fig, level)
+        if fig is not None:
+            assert float(fig.replace("−", "-")) == pytest.approx(level, abs=0.051), (k, fig)
+
+
+def test_the_creator_s_preview_carries_a_load_forward_as_the_run_does(app):
+    """A step that names no load runs into the load the latest earlier step connected (none after a step that takes
+    it off): with 4 Ω on the Project page, 16 Ω connected by the first step and 100 W asked by the next, the preview
+    said 28.3 V peak where the run works out 56.6 V and refuses it."""
+    import copy
+    from app import engine as E
+    from app import levels as LV
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(session={"load": 4.0})
+    drafts = [
+        [{"meas": "thd", "name": "A", "load": 16, "settings": {"thd": {"drive": "Output watts", "outW": 1}}},
+         {"meas": "thd", "name": "B", "settings": {"thd": {"drive": "Output watts", "outW": 100}}}],
+        [{"meas": "thd", "name": "A", "load": 16, "settings": {"thd": {"drive": "Output watts", "outW": 1}}},
+         {"meas": "thd", "name": "B", "noLoad": True, "settings": {"thd": {"drive": "Output watts", "outW": 100}}},
+         {"meas": "thd", "name": "C", "settings": {"thd": {"drive": "Output watts", "outW": 100}}}],
+        [{"meas": "thd", "name": "A", "settings": {"thd": {"drive": "Output watts", "outW": 100}}}],
+    ]
+    got = run(tmp, c, ctl, """
+      return """ + json.dumps(drafts) + """.map(function (steps) {
+        var cr = { draft: { steps: steps }, check: null };
+        return steps.map(function (st, i) { var S = QA.creator.merged(cr, i), d = QA.drive('thd', S); return { load: S.session.load, err: d.err, peakV: d.peakV }; });
+      });""")
+    want = [[16, 16], [16, 0, 0], [4]]
+    for steps, rows, loads in zip(drafts, got, want):
+        for st, w, load in zip(steps, rows, loads):
+            assert w["load"] == load, (steps, rows)
+            s = copy.deepcopy(ctl.settings)
+            s = LV.with_load(s, load) if load else dict(s, session=dict(s["session"], load=0.0, loadWatts=0.0))
+            s["thd"].update(drive="Output watts", outW=st["settings"]["thd"]["outW"])
+            if load:
+                top = 10 * math.log10(st["settings"]["thd"]["outW"] * load)
+                assert w["peakV"] == pytest.approx(E.input_peak_v(top, s), rel=1e-9)
+                try:
+                    E.drive_of("thd", s)
+                    refused = False
+                except E.MeasureError:
+                    refused = True
+                assert (w["err"] is not None) == refused, (st, w)
+            else:
+                assert w["err"] and "need the load" in w["err"]

@@ -265,10 +265,18 @@
   C.merged = (c, i) => {
     const step = c.draft.steps[i], m = step.meas, f = sch(m), S = clone(QA.S.server.settings);
     if (!S[m]) return S;
-    // the load the step connects, as the run connects it (the controller's LV.with_load): a level in watts is into it
-    if (step.load !== null && step.load !== undefined && +step.load > 0 && S.session && S.session.dut === 'device') {
-      if (!(+S.session.ratedLoad)) S.session.ratedLoad = +S.session.load > 0 ? +S.session.load : -1;
-      S.session.load = +step.load;
+    // the load connected when the step runs, as the run connects it (the controller's LV.with_load): the step's own, else
+    // the one the latest earlier step connected (none after a step that takes the load off); a level in watts is into it
+    if (S.session && S.session.dut === 'device') {
+      let load = null, cur = +S.session.load || 0;
+      c.draft.steps.slice(0, i + 1).forEach((st) => {
+        if (st.load !== null && st.load !== undefined && +st.load > 0) load = cur = +st.load;
+        else if (st.noLoad && cur > 0) load = cur = 0;
+      });
+      if (load !== null && load > 0) {
+        if (!(+S.session.ratedLoad)) S.session.ratedLoad = +S.session.load > 0 ? +S.session.load : -1;
+        S.session.load = load;
+      } else if (load === 0) { S.session.load = 0; S.session.loadWatts = 0; }
     }
     if ((step.base || 'page') === 'defaults') Object.keys(f).forEach((k) => { if (f[k].kind === 'run' || f[k].kind === 'analysis') S[m][k] = clone(f[k].default); });
     const pre = presetOf(step);

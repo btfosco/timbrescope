@@ -1472,7 +1472,7 @@
       const blockOpts = [16384, 32768, 65536, 131072, 262144].map((n) => ({ v: n, label: QA.kpts(n) + ' · ' + QA.secs(n / rate) }));
       return [
         panel('Generator', 'wave', sigRows.concat(c.outRows(NaN, by ? '' : (c.w.bal ? m(W.vpp / 2, 3) + ' V peak to peak on each leg, ' + m(W.vpp, 3) + ' V across ' + (c.w.outs.length === 2 ? 'each pair' : 'the pair') : m(W.vpp, 3) + ' V peak to peak on ' + (c.w.outs.length === 2 ? 'each OUT+' : 'OUT+') + '; OUT− open'))), [W.shape]),
-        c.inputPanel('wave', sig + 3),
+        c.inputPanel('wave', sig + 20 * Math.log10(QA.wavePeakFactor(W.shape))),   // the peak the run provokes, its range's (wave.peak_factor)
         panel('Averaging', 'avg', [R.sel('wave', 'fft', 'FFT size', blockOpts, 'fft', 'Each block holds whole periods; ' + Math.round(fsq * W.fft / rate) + ' of them here.'),
           R.sel('wave', 'avg', 'Averages', [1, 2, 4, 8, 16].map((v) => ({ v, label: String(v) })), 'avg', 'Every period in every block is averaged into one: noise and hum that aren’t locked to the generator drop out.')]),
         panel('Display', 'wave_view', [R.seg('wave', 'view', 'Graph', ['One period', 'Rising edge', 'Falling edge'], 'wave_view', { 'One period': 'The whole period, the stimulus dashed behind it.', 'Rising edge': 'Zoomed on the rising edge: rise time, overshoot and ringing.', 'Falling edge': 'Zoomed on the falling edge.' }[W.view])]),
