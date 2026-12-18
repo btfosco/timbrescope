@@ -1034,9 +1034,9 @@ while one runs, and the quarter of an hour counts from when a try can first be m
     (1.4 V peak on the inputs: +6 dBV, was +12; 5 V: +18, was +24; 20 V: +30, was +36). Runs already saved keep theirs.
   - A DAC run's input range read from the pilot (Test files) puts each input's gain before it back: with a preamp
     entered it is higher than in 0.40.0 (it was too low by the gain), with a divider lower; its first range is from each
-    channel's L2 (`l2VByChannel`) with that channel's gain, the larger taken (it was the quieter channel's `l2V`), and on
-    the highest range where the check kept no L2 by channel; a pilot that clipped gives no range. The ranges a DAC
-    record keeps (`ranges`) follow.
+    channel's L2 (`l2VByChannel`) with that channel's gain, the larger taken, where the check kept them (it was the
+    quieter channel's `l2V`); a pilot that clipped gives no level, and its reading goes on the highest range. The
+    ranges a DAC record keeps (`ranges`) follow.
   - `GET /help`: the topics `range` and `hb_safety` say that the tone left playing between runs is stopped as a run
     is, with the same warning, and the hookup asked for again.
   - The window only (no member changes): a level set at the output is flagged past the inputs with the gain before

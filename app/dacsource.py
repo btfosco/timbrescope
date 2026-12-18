@@ -3611,13 +3611,14 @@ class _FileListener:
                                 f"was due)")
         self.first = False
         level = self._span_pilot_rms(rec, hr)
-        if level is not None and self._pilot_clipped(rec, hr):
-            level = None                      # a clipped pilot read low: no level, for the range or for later spans
-        if level is not None:
+        clipped = level is not None and self._pilot_clipped(rec, hr)
+        if clipped:
+            level = None                      # a clipped pilot read low: no level, for later spans or for this reading,
+        if level is not None:                 # which goes on the highest range (its level isn't known)
             # (a record that clipped on the signal after the header still read its pilot whole: its level stands)
             self._pilot_seen, self._span_top = float(level), False
         read_rng = self._lift(self._range_for(level * math.sqrt(2.0), sent, with_pilot=False) if level is not None
-                              else read_fallback())
+                              else int(_T.RANGES_DBV[-1]) if clipped else read_fallback())
         whole = planned and read_rng == span_rng
         self._hr, self._entry, self._rate, self._at = hr, entry, rate, len(rec.left)
         self._steady = self._steady_frames(entry, sent)
