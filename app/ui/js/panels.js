@@ -576,6 +576,8 @@
       // a range's full scale is what the converter reads, not what the inputs may be driven with: 40 V RMS at most, on any range
       let t = (r === 0 ? '0' : '+' + r) + ' dBV reads up to ' + vt(r) + ' RMS' + (r >= 24 ? ', attenuator in' : '') + '.' + (r >= 30 ? ' Connect nothing over ±40 V (peak, DC included): this range reads further, as headroom for peaks, not room for more signal.' : '');
       let c = '';
+      // the signal (a level at the device) as it reaches the analyzer's inputs, after the gain before them: the range reads that
+      if (sig !== null && isFinite(sig)) sig += QA.extMaxDb(S);
       if (sig !== null && isFinite(sig)) {
         const room = r - sig;
         if (room < 0) { t += ' Too small for the ' + m(sig, 1) + ' dBV signal: it will clip.'; c = 'bad'; }
@@ -1461,7 +1463,7 @@
         W.shape === 'Square' ? 'Edges: rise time, overshoot, ringing, and tilt from the low end. Its edges are smoothed so they don’t ring on their own: ' + edgeUs.toFixed(1) + ' µs at this rate.' : 'Ramps: how straight they stay, and flat peaks where the device clips or runs out of slew rate.'),
         R.inp('wave', 'freq', 'Generator frequency', 'Hz', 'wave_freq', W.freq > top ? 'At most ' + top + ' Hz at this rate: a square needs its 9th harmonic.' : 'Plays ' + fsq.toFixed(fsq < 100 ? 2 : 1) + ' Hz. ' + (W.freq <= 100 ? 'Low: the tilt shows the bass corner.' : W.freq >= 1000 ? 'High: the edges show ringing and stability.' : ''), W.freq > top ? 'bad' : '', W.freq > top),
         R.seg('wave', 'drive', 'Level control', [{ v: 'Generator', label: 'Generator' }, { v: 'Output volts', label: 'DUT output voltage' }], 'drive', by ? 'Peak to peak at the device’s output, at the gain a sine probe reads first' + (W.shape === 'Square' ? ': the step between the flat tops comes near it, and overshoot and sag come on top.' : '.') : 'Peak to peak at the device’s input.')];
-      if (by) sigRows.push(R.inp('wave', 'outVpp', 'DUT output voltage (Vpp)', 'Vpp', 'drive', (W.outVpp / 2).toFixed(3) + ' V peak at the output; the probe starts at ' + m(QA.probeLevel(probeDbv, 80), 1) + ' dBV.', W.outVpp / 2 > 40 ? 'bad' : '', W.outVpp / 2 > 40));
+      if (by) sigRows.push(R.inp('wave', 'outVpp', 'DUT output voltage (Vpp)', 'Vpp', 'drive', (W.outVpp / 2).toFixed(3) + ' V peak at the output; the probe starts at ' + m(QA.probeLevel(probeDbv, 80), 1) + ' dBV.', W.outVpp / 2 * Math.pow(10, QA.extMaxDb(S) / 20) > 40 ? 'bad' : '', W.outVpp / 2 * Math.pow(10, QA.extMaxDb(S) / 20) > 40));
       else sigRows.push(R.inp('wave', 'vpp', 'Generator level (Vpp)', 'Vpp', 'wave_level', W.vpp > 2.8284 ? (QA.ceiling() > 0 ? 'Above 2.83 Vpp, the most a level typed here may be (1 V RMS as a sine; it’s a peak). Set Level control to DUT output voltage to go higher.' : 'Above the 2.83 Vpp the 0 dBV ceiling allows (it’s a peak).') : (W.vpp / 2).toFixed(3) + ' V peak' + (c.w.bal ? ', half of it on each leg.' : '.'), W.vpp > 2.8284 ? 'bad' : '', W.vpp > 2.8284));
       const blockOpts = [16384, 32768, 65536, 131072, 262144].map((n) => ({ v: n, label: QA.kpts(n) + ' · ' + QA.secs(n / rate) }));
       return [

@@ -4917,3 +4917,63 @@ def test_a_low_level_waveform_s_lsb_axis_says_its_word_length(app):
     src = (Path(__file__).resolve().parent.parent / "app" / "ui" / "js" / "graph.js").read_text(encoding="utf-8")
     assert _re.search(r"if \(yUnit === 'LSB' && bitsPlayed > 0\) M\.yUnit = 'LSB at ' \+ bitsPlayed \+ ' bits';", src)
     assert "const bitsPlayed = +((((res || {}).dac || {}).record || {}).bits) || 0;" in src      # (the run's own, as played)
+
+
+def test_the_window_s_peak_at_the_inputs_is_the_application_s_over_levels_ranges_and_gains(app):
+    """0.41.0: with +10 dB before both inputs and 10 V RMS asked for at the device's output, the window worked out 14.14 V
+    peak at the analyzer's inputs where the application's refusal works out 44.72 V: it left out the gain before the
+    inputs, and so did its range warning ("Too small for the ... dBV signal"). The window's figure is the application's
+    (engine.input_peak_v), its refusal the application's (engine.drive_of), and the signal its range hint holds against
+    a range is the level at the inputs, over a grid of levels, input ranges and gains (each channel's own)."""
+    import copy
+    from app import engine as E
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(session={"load": 8.0})
+    gains = [(0.0, 0.0), (10.0, 10.0), (20.0, 0.0), (0.0, 20.0), (-20.0, -20.0), (-20.0, 0.0), (6.0, -6.0)]
+    levels = [("Output volts", 0.5), ("Output volts", 2.0), ("Output volts", 10.0), ("Output volts", 28.0),
+              ("Output watts", 1.0), ("Output watts", 50.0), ("Output watts", 190.0)]
+    cases = [{"extL": gl, "extR": gr, "drive": by, "x": x, "range": rng}
+             for gl, gr in gains for by, x in levels for rng in (0, 12, 24, 36, 42)]
+    got = run(tmp, c, ctl, """
+      var cases = """ + json.dumps(cases) + """, out = [], S0 = QA.S.server.settings;
+      cases.forEach(function (k) {
+        var s = JSON.parse(JSON.stringify(S0));
+        s.path.extL = k.extL; s.path.extR = k.extR; s.thd.drive = k.drive; s.thd.range = k.range;
+        if (k.drive === 'Output volts') s.thd.outV = k.x; else s.thd.outW = k.x;
+        QA.S.server.settings = s;
+        var d = QA.drive('thd', s), h = QA.panels('thd').replace(/<[^>]+>/g, ' ');
+        var small = /Too small for the\\s+(\\S+)\\s+dBV\\s+signal/.exec(h), spare = /The\\s+(\\S+)\\s+dBV\\s+signal has/.exec(h);
+        out.push({ peakV: d ? d.peakV : null, err: d ? d.err : null, targetDbv: d ? d.targetDbv : null,
+                   small: small ? small[1] : null, spare: spare ? spare[1] : null });
+      });
+      QA.S.server.settings = S0;
+      return out;""")
+    assert len(got) == len(cases)
+
+    def settings_of(k):
+        s = copy.deepcopy(ctl.settings)
+        s["path"].update(extL=k["extL"], extR=k["extR"])
+        s["thd"].update(drive=k["drive"], range=k["range"], **({"outV": k["x"]} if k["drive"] == "Output volts" else {"outW": k["x"]}))
+        return s, E._out_dbv(k["x"], k["drive"], E.load_ohms(s))
+    for k, w in zip(cases, got):                                          # the refusal: the application's
+        s, top = settings_of(k)
+        assert w["targetDbv"] == pytest.approx(top, abs=1e-9), k
+        try:
+            E.drive_of("thd", s)
+            refused = None
+        except E.MeasureError as e:
+            refused = str(e)
+        assert (refused is not None) == (w["err"] is not None), (k, w, refused)
+        if refused:
+            said = float(w["err"].split(" is ")[1].split(" V peak")[0])
+            assert said == pytest.approx(float(refused.split(" is ")[1].split(" V peak")[0]), abs=0.051), (k, w, refused)
+    for k, w in zip(cases, got):                                          # the figure and the range hint's signal
+        s, top = settings_of(k)
+        app_peak = E.input_peak_v(top, s)
+        assert w["peakV"] == pytest.approx(app_peak, rel=1e-9), (k, w)
+        at_inputs = 20 * math.log10(app_peak / math.sqrt(2))           # the level the range reads, dBV
+        assert (w["small"] is not None) == (k["range"] < at_inputs), (k, w, at_inputs)   # "it will clip"
+        for fig in (w["small"], w["spare"]):                              # the signal's figure, where the hint gives it
+            if fig is not None:
+                assert float(fig.replace("−", "-")) == pytest.approx(at_inputs, abs=0.051), (k, w)

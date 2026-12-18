@@ -814,6 +814,11 @@ window.QA = (() => {
   };
   // -- the level set at the device's output (the same rules as app/engine.py drive_of) -----------------------------------
   QA.PROBE = { below: 40, max: -20, min: -100, peakV: 40 };
+  // The gain before the inputs (Signal path: a preamp positive, a divider or probe negative) of the input with the most:
+  // a level at the device reaches the analyzer's inputs this much up. The peak a sine of `dbv` (dBV RMS at the device)
+  // puts on the analyzer's inputs, after it: the same calculation as app/engine.py input_peak_v, which a run's refusal uses
+  QA.extMaxDb = (settings) => { const p = (settings || QA.settings() || {}).path || {}; return Math.max(+p.extL || 0, +p.extR || 0); };
+  QA.inputPeak = (dbv, settings) => Math.SQRT2 * Math.pow(10, (dbv + QA.extMaxDb(settings)) / 20);
   QA.loadOhms = () => { const s = QA.settings(); return s && s.session.dut === 'device' ? (+s.session.load || 0) : 0; };
   // a bound rounded away from what it bounds, at dp decimals: up for "<" (less than), down for ">" (more than)
   QA.roundOut = (v, dp, up) => { const k = Math.pow(10, dp); return (up ? Math.ceil(v * k - 1e-9) : Math.floor(v * k + 1e-9)) / k; };
@@ -833,8 +838,9 @@ window.QA = (() => {
     if (!V && !(R > 0)) { d.err = 'Watts need the load: name the device and its load on the Project page.'; return d; }
     const dbv = (x) => (V ? 20 * Math.log10(x) : 10 * Math.log10(x * R));
     d.fromDbv = dbv(lo); d.targetDbv = dbv(hi); d.text = QA.outText(hi, d);
-    const peak = Math.SQRT2 * Math.pow(10, d.targetDbv / 20);
-    if (peak > QA.PROBE.peakV) d.err = d.text + ' is ' + peak.toFixed(1) + ' V peak at the analyzer’s inputs, above the ' + QA.PROBE.peakV + ' V the app drives to.';
+    const peak = QA.inputPeak(d.targetDbv, s);           // at the analyzer's inputs, after whatever sits before them
+    d.peakV = peak;
+    if (peak > QA.PROBE.peakV + 1e-9) d.err = d.text + ' is ' + peak.toFixed(1) + ' V peak at the analyzer’s inputs, above the ' + QA.PROBE.peakV + ' V the app drives to.';
     return d;
   };
   // How a setting has changed since the run on show: 'run' (amber), 'applied' (blue) or null.

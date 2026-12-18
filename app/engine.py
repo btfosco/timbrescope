@@ -2010,6 +2010,13 @@ def drive_key(meas: str, s: dict) -> str:
     return "|".join(str(v) for v in vals)
 
 
+def input_peak_v(dbv_at_device: float, s: dict) -> float:
+    """The peak a sine of `dbv_at_device` (dBV RMS at the device's output) puts on the analyzer's inputs, after whatever
+    sits before them (Signal path: the input with the most gain before it). The window works it out the same way
+    (QA.inputPeak, app/ui/js/core.js) for what it says before Run."""
+    return math.sqrt(2) * 10 ** ((dbv_at_device + max(ext_db(s))) / 20)
+
+
 def drive_of(meas: str, s: dict) -> Optional[dict]:
     """The target at the device's output, or None when the generator level is set directly. Raises MeasureError, before
     anything plays, for watts with no load named, or a target above the inputs' limit."""
@@ -2042,7 +2049,7 @@ def drive_of(meas: str, s: dict) -> Optional[dict]:
             v = 10 ** (rms / 20)
             raise MeasureError(f"{text}: {v:.4g} V RMS in all" + (f", {W.power(v * v / load)}" if load > 0 else "")
                                + f", more than {why}. Nothing was played.")
-    peak = math.sqrt(2) * 10 ** ((top + max(ext_db(s))) / 20)          # at the analyzer, after whatever sits before it
+    peak = input_peak_v(top, s)                                       # at the analyzer, after whatever sits before it
     if peak > INPUT_PEAK_LIMIT_V + 1e-9:
         raise MeasureError(f"{text} is {peak:.1f} V peak at the analyzer's inputs, above the "
                            f"{INPUT_PEAK_LIMIT_V:g} V peak this app drives to (the hardware's own limits: 40 V RMS, 56 V of peak and DC together). "
