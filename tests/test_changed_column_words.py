@@ -17,8 +17,9 @@ from test_window_js import app, bench, window_js  # noqa: E402,F401  (skips off 
 from app import settings as ST  # noqa: E402
 
 PAGES = list(ST.MEASUREMENTS)
-# values that stand for none, in the words the window says them in (written here, not taken from the window)
-SENTINELS = {"session.load": {0: "none named"}, "dac.inputBits": {0: "not stated"}, "zout.load2": {0: "no load"}}
+# values that stand for none, in the words the window says them in (written here, not taken from the window); a DUT input
+# word length of 0 is a field of the person's left empty, whose box says "not entered" (0.39.0; it said "not stated")
+SENTINELS = {"session.load": {0: "none named"}, "dac.inputBits": {0: "not entered"}, "zout.load2": {0: "no load"}}
 
 
 def other(f, v):
