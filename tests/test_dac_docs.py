@@ -150,7 +150,7 @@ def test_the_readme_no_longer_says_flatly_that_nothing_goes_through_core_audio()
     flat = re.sub(r"\s+", " ", readme)
     assert "so nothing goes through Core Audio" not in flat
     assert "the analyzer never goes through Core Audio" in flat
-    assert "test files" in flat and "once its trial on the bench with a real DAC is done" in flat
+    assert "test files" in flat and "Playing to a device has not yet been tried on the bench with a real DAC." in flat
     # and how standards are named [design 12.11; design 0, rule 3]
     assert "a figure carries a standard's name only where every clause it rests on was met as written" in flat
     # the Listen button plays to whatever output macOS has selected, which on a DAC bench may be the DAC itself
@@ -161,9 +161,9 @@ def test_the_readme_no_longer_says_flatly_that_nothing_goes_through_core_audio()
     # would let them play, range steps read at that level
     assert "raise the ceiling for it" not in flat
     assert "Its own sheet's confirmation is the only way to start it" in flat
-    assert "inside a project, never above its ceiling, which it never changes" in flat
+    assert "Inside a project, it never plays above the project's ceiling, and it never changes that ceiling." in flat
     assert "says the level that would let it play" in flat
-    assert "a range step above it is read with the tone at that level instead" in flat
+    assert "A range step above the level is measured with the tone at that level instead." in flat
 
 
 def test_protocol_no_longer_says_the_capture_runs_at_382_7_khz():
