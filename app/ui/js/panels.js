@@ -886,11 +886,12 @@
   // The hookup sheet's part "Test conditions" (the owner, 17 December 2026): each condition entered as its value with
   // Change beside it, each other one (or one being changed: `open`) as the DAC page's own box, the same setting. It
   // gates nothing: no tick, and the sheet's confirm, depend on it
-  QA.condRows = (open) => {
+  // (keys: only those conditions, where given: a DAC sequence's warm-up asked beside its Done tick)
+  QA.condRows = (open, keys) => {
     const was = [page, S, cr, chg, idPre];
     page = 'dac'; S = QA.settings(); cr = null; chg = null; idPre = 'hk-';      // (ids of their own: the sheet may lie over the DAC page)
     try {
-      return QA.condList(S).map((c) => {
+      return QA.condList(S).filter((c) => !keys || keys.indexOf(c.key) >= 0).map((c) => {
         if (c.entered && !(open || {})[c.key]) return `<div class="row cond-line" data-cond="${c.key}"><span class="cond-name">${esc(c.name)}</span> <span class="cond-value">${esc(c.value)}</span> <button type="button" class="linkish" data-act="cond-change" data-k="${c.key}" title="Change the ${esc(c.name.toLowerCase())} entered">Change</button></div>`;
         const box = c.key === 'supply' ? R.inp('dac', 'supply', 'DUT power supply', '', 'dac_power')
           : c.key === 'warmupMin' ? R.inp('dac', 'warmupMin', 'Warm-up time', 'min', 'dac_warmup', warmupHint())

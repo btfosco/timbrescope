@@ -3431,7 +3431,7 @@
    "title": "Warm-up time",
    "paras": [
     "How long the DAC was on before measuring, in minutes, as you enter it: the program does not time it. AES17-2020 asks for the maker’s warm-up, or 5 minutes when none is given.",
-    "0 means not entered (the setting starts at 0): the results then say they depart from AES17 in that respect, as they do for a warm-up shorter than that period."
+    "0 means not entered (the setting starts at 0): the results then say they depart from AES17 in that respect, as they do for a warm-up shorter than that period.", "The test sequences “DAC: AES17” and “DAC: DSD” open with the warm-up, and ask for this time beside its Done tick. Leave it empty to run without it: the results then carry that note."
    ]
   },
   "dac_temperature": {

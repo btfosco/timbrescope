@@ -786,6 +786,7 @@ button.cr-chg-line:hover { background: var(--panel-2); color: var(--text); }
 .char-wiring { align-self: flex-start; margin-left: 36px; }
 .char-levels { align-self: flex-start; }
 .before-box { display: flex; flex-direction: column; gap: 8px; }
+.before-box .warm-cond { margin-left: 26px; }      /* a DAC sequence's warm-up time, under its Done tick */
 .banner.wait button.tool { height: 30px; padding: 0 14px; border-radius: 15px; font-size: 12.5px; }
 .check.off { opacity: .55; cursor: default; }
 .char-higher { font-size: 12.5px; }

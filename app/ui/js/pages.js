@@ -1676,12 +1676,28 @@
   // whose absence adds a departure from AES17, entered (its value, Change) or as its box, the DAC page's own setting.
   // Optional: it gates nothing (no tick, and not the confirm button). The conditions not entered when the sheet opened
   // stay boxes while it is open, so a value typed does not move the sheet under the pointer
+  const condOpenOf = (sh) => { if (!sh.condOpen) sh.condOpen = QA.condList().reduce((o, c) => { if (!c.entered) o[c.key] = true; return o; }, {}); return sh.condOpen; };
+  // the two DAC sequences whose first step is the warm-up (the owner and two outside engineers, 19 December 2026): its
+  // Warm-up time asked beside that step's Done tick, and so not again under Test conditions
+  const WARMUP_ASKED = ['dac-aes17', 'dac-dsd'];
+  const warmAsked = (sh) => !!(sh && sh.action === 'recipe' && sh.before && QA.condList && QA.condRows && WARMUP_ASKED.indexOf(QA.S.ui.pendingRecipe) >= 0);
   function condPart(sh) {
     if (!QA.condList || !QA.condRows) return '';
-    if (!sh.condOpen) sh.condOpen = QA.condList().reduce((o, c) => { if (!c.entered) o[c.key] = true; return o; }, {});
+    condOpenOf(sh);
+    const warm = warmAsked(sh), keys = warm ? QA.condList().map((c) => c.key).filter((k) => k !== 'warmupMin') : null;
     return `<div class="conds" role="group" aria-label="Test conditions"><h3 class="char-h">Test conditions${QA.infoBtn('dac_conditions', 'About the test conditions')}</h3>`
-      + `<p class="muted cond-lead">Optional. Each is saved as you enter it and recorded with the results. One left empty adds a note to the results that they depart from AES17 there. These four are also on the DAC page (de-emphasis under DUT specifications).</p>`
-      + QA.condRows(sh.condOpen) + '</div>';
+      + `<p class="muted cond-lead">Optional. Each is saved as you enter it and recorded with the results. One left empty adds a note to the results that they depart from AES17 there. These ${warm ? 'three' : 'four'} are also on the DAC page (de-emphasis under DUT specifications).${warm ? ' The warm-up time is asked under Before it starts.' : ''}</p>`
+      + QA.condRows(sh.condOpen, keys) + '</div>';
+  }
+  // beside the warm-up's Done tick: Warm-up time, the DAC page's own box while it is not entered, else its value with
+  // Change, as Test conditions shows it (its code and rules: saved when the box is left, the confirm waits for the save,
+  // a refused entry keeps the sheet open with the reason beside the box). Optional: never a gate, never filled in
+  function warmPart(sh) {
+    if (!warmAsked(sh)) return '';
+    condOpenOf(sh);
+    const part = `<div class="conds warm-cond" role="group" aria-label="Warm-up time">${QA.condRows(sh.condOpen, ['warmupMin'])}`
+      + `<p class="muted cond-lead">Optional. Type how long the DAC has been on, in minutes: it is saved as you enter it and recorded with the results. Left empty, the results carry a note that they depart from AES17 there.</p></div>`;
+    return sh.committing ? '<div inert aria-busy="true">' + part + '</div>' : part;
   }
   function sheet() {
     const qa = QA.S.server && QA.S.server.quitAsk;
@@ -1698,7 +1714,7 @@
     if (sh.hookupHeld && sh.before && hk.confirmed && sh.key === hk.key) {
       const T0 = QA.recipeOf(QA.S.ui.pendingRecipe);
       return `<div class="dialog hookup-dialog" role="dialog" aria-modal="true" aria-label="Before it starts"><h2>Before it starts</h2><p>${esc((T0 ? T0.name + ': ' : '') + 'the hookup is confirmed as it stands.')}</p>`
-        + `<div class="before-box"><p>${esc(sh.before)}</p><label class="check"><input type="checkbox" data-act="before-check"${sh.beforeOk ? ' checked' : ''}${sh.committing ? ' disabled' : ''}><span>Done: set as it says. The run stops after this only where the bench must change.</span></label></div>`
+        + `<div class="before-box"><p>${esc(sh.before)}</p><label class="check"><input type="checkbox" data-act="before-check"${sh.beforeOk ? ' checked' : ''}${sh.committing ? ' disabled' : ''}><span>Done: set as it says. The run stops after this only where the bench must change.</span></label>${warmPart(sh)}</div>`
         + `<div class="dialog-buttons"><button type="button" class="plain" data-act="hookup-cancel">Cancel</button><button type="button" class="primary" data-act="hookup-confirm" ${sh.beforeOk && !sh.committing ? '' : 'disabled'}>Run</button></div></div>`;
     }
     if (sh.hookupHeld) { sh.hookupHeld = false; }               // the hookup lapsed meanwhile: asked again, below
@@ -1717,7 +1733,7 @@
     const all = sh.checks.every(Boolean) && (!sh.before || sh.beforeOk);
     const T = QA.S.help.topics.hookup;
     // a recipe's own words for before it starts (a warm-up, the volume): on this sheet, confirmed once, never a stop later
-    const before = sh.before ? `<div class="before-box"><h3 class="char-h">Before it starts</h3><p>${esc(sh.before)}</p><label class="check"><input type="checkbox" data-act="before-check"${sh.beforeOk ? ' checked' : ''}${sh.committing ? ' disabled' : ''}><span>Done: set as it says. The run stops after this only where the bench must change.</span></label></div>` : '';
+    const before = sh.before ? `<div class="before-box"><h3 class="char-h">Before it starts</h3><p>${esc(sh.before)}</p><label class="check"><input type="checkbox" data-act="before-check"${sh.beforeOk ? ' checked' : ''}${sh.committing ? ' disabled' : ''}><span>Done: set as it says. The run stops after this only where the bench must change.</span></label>${warmPart(sh)}</div>` : '';
     // Noise & hum wires the device's input its own way (shorted, terminated): the hookup to confirm drawn first, then
     // the wiring of this reading under it, each said for what it is
     const own = sh.meas === 'noise' && !dacHk && hk.drawings && hk.drawings.noise ? hk.drawings.noise : null;
