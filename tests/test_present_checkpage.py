@@ -476,7 +476,7 @@ def test_the_line_and_found_claim_no_more_than_the_record():
     line = pres("dc_192k")["summary"]["line"]["text"]
     assert "image" not in line and "at least 19 of 24 bits" in line
     rows = {x["family"]: x for x in pres("dc_clean")["summary"]["rows"]}
-    assert rows["dither"]["found"] == "no rounding to 16 bits shown"
+    assert rows["dither"]["found"] == "No rounding to 16 bits detected"
     r = rec("dc_192k")                                 # (only the image past the capture's reach: never the tone)
     for p in r["results"]["dac"]["results"]:
         for k in p.get("checks") or []:
@@ -924,11 +924,11 @@ def test_a_check_named_for_a_fault_shows_its_finding_between_its_name_and_its_ve
     r = json.loads(gzip.open(HERE / "check_dc_clean.json.gz").read())
     p = PR.present("dac", {"results": r["results"], "verdict": None, "runId": None, "own": None, "appVersion": "x"})
     row = next(x for x in p["checkTable"]["run"] if x["family"] == "dither")
-    assert (row["name"], row["finding"], row["labelWord"]) == ("Word-length reduction", "no rounding to 16 bits shown", "confirmed")
+    assert (row["name"], row["finding"], row["labelWord"]) == ("Word-length reduction", "No rounding to 16 bits detected", "confirmed")
     f = tmp_path / "a.csv"
     RD.write_csv(f, r.get("meas") or "thd", r)
     heads = [ln.split(",", 1)[1] for ln in f.read_text(encoding="utf-8").splitlines() if ln.startswith("evidence,")]
-    assert "Word-length reduction: no rounding to 16 bits shown · confirmed" in heads, heads
+    assert "Word-length reduction: No rounding to 16 bits detected · confirmed" in heads, heads
     assert not any(h.startswith("Word-length reduction —") for h in heads)
     assert "Channel identification — confirmed" in heads and not any(x.get("finding") for x in p["checkTable"]["run"] if x["family"] == "channels")
     # a sweep's De-emphasis: "none found" where it passed, in the table's row, the CSV's checks and the report's line

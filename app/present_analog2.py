@@ -1013,7 +1013,7 @@ def _gen(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             if not _ok(x.get("compression")):
                 return dash("no reading")
             return PR.cell(float(x["compression"]), _m(x["compression"], 2), "dB", "db", standing="measured", alt="the burst as played: not overloaded")
-        figs.append(_fig("recovery", "Back within 1 dB after" if timed else "Burst squashed by", {c: _clip(rec(c)) if clipped else rec(c) for c in "LR"}, True, 5,
+        figs.append(_fig("recovery", "Back within 1 dB after" if timed else "Burst compression", {c: _clip(rec(c)) if clipped else rec(c) for c in "LR"}, True, 5,
                          detail=[["Read", "after the burst ends: the Recovery graph shows it" if timed else
                                   "raise the level until the burst is squashed to read its recovery"]]))
         if timed and any(_ok((chans.get(c) or {}).get("attackMs")) for c in "LR"):

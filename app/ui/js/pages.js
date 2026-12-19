@@ -170,10 +170,10 @@
     const canLive = (page === 'thd' || page === 'noise') && !QA.dacRun(page, QA.settings());   // no live for a DAC [design 12.4]
     let runBtn;
     if (job) runBtn = `<button type="button" class="run stop" data-act="stop" title="${esc(QA.stopSays(job))}">${svg(ICON.stop, 14, true)}Stop</button>`;
-    else if (live) runBtn = `<button type="button" class="run stop" data-act="stop" title="Stop live: the outputs go silent">${svg(ICON.stop, 14, true)}Stop</button>`;
+    else if (live) runBtn = `<button type="button" class="run stop" data-act="stop" title="Stop continuous mode: the outputs go silent">${svg(ICON.stop, 14, true)}Stop</button>`;
     else {
       const away = QA.present && QA.present.elsewhere ? QA.present.elsewhere(page) : '';
-      runBtn = `<button type="button" class="run" data-act="run" ${!a.connected || !isMeas || !proj || away ? 'disabled' : ''} title="${away ? esc(away) : !proj ? 'Open or make a project first' : !a.connected ? 'Connect the analyzer first' : !isMeas ? 'Pick a measurement on the left, Level & distortion say, then Run' : !QA.runsUntilStopped(page) ? 'Runs once; the run is saved' : QA.runWays(page) === 'live' ? 'Runs until stopped, live; Save appears beside it to save the readings' : 'Runs again and again until stopped; the last pass is saved'}">${svg(ICON.play, 14, true)}Run</button>`;
+      runBtn = `<button type="button" class="run" data-act="run" ${!a.connected || !isMeas || !proj || away ? 'disabled' : ''} title="${away ? esc(away) : !proj ? 'Open or make a project first' : !a.connected ? 'Connect the analyzer first' : !isMeas ? 'Pick a measurement on the left, Level & distortion say, then Run' : !QA.runsUntilStopped(page) ? 'Runs once; the run is saved' : QA.runWays(page) === 'live' ? 'Runs until stopped, in continuous mode; Save appears beside it to save the readings' : 'Runs again and again until stopped; the last pass is saved'}">${svg(ICON.play, 14, true)}Run</button>`;
     }
     const extra = [];
     if (live) extra.push(`<button type="button" class="tool" data-act="keep" title="Save what’s shown (its average) to the run history">Save</button>`);
@@ -243,7 +243,7 @@
     const status = (id) => {
       if (job && job.state === 'waiting' && job.progress.measurement === id) return ['Waiting', 'live'];
       if (job && job.state === 'running' && job.progress.measurement === id) return ['Running', 'live'];
-      if (st.live && st.live.measurement === id) return ['Live', 'live'];
+      if (st.live && st.live.measurement === id) return ['Continuous', 'live'];
       if (st.liveFrozen && st.liveFrozen.measurement === id) return ['Stopped', 'plain'];      // live's view held, not kept
       // Pass or Fail for the run on its page, as the page grades it (C2): the page's own verdict when its results are
       // fresh; else the runs list's, kept when the run was made, only while neither its analysis nor its limits have
@@ -469,14 +469,14 @@
     const st = QA.S.server;
     if (st.live && st.live.measurement === page) {
       const lv = st.live;
-      if (lv.probing) return 'Live · ' + lv.probing + ' · then ' + QA.playText(page);
-      return 'Live · ' + (lv.drive ? 'generator ' + sg(lv.drive.generatorDbv, 2) + ' dBV for ' + lv.drive.text + ' · ' : '') + (QA.left(lv.clockSettling) > 0 ? 'waiting ' + QA.leftSecs(lv.clockSettling) + ' s for the clock to settle after the rate change · ' : '') + lv.blocks + ' blocks · ' + lv.averaged + ' of ' + lv.of + ' averaged' + (lv.dropped ? ' · ' + lv.dropped + ' dropped' : '') + (lv.underruns ? ' · ' + lv.underruns + ' underruns' : '') + ' · ' + QA.playText(page);
+      if (lv.probing) return 'Continuous · ' + lv.probing + ' · then ' + QA.playText(page);
+      return 'Continuous · ' + (lv.drive ? 'generator ' + sg(lv.drive.generatorDbv, 2) + ' dBV for ' + lv.drive.text + ' · ' : '') + (QA.left(lv.clockSettling) > 0 ? 'waiting ' + QA.leftSecs(lv.clockSettling) + ' s for the clock to settle after the rate change · ' : '') + lv.blocks + ' blocks · ' + lv.averaged + ' of ' + lv.of + ' averaged' + (lv.dropped ? ' · ' + lv.dropped + ' dropped' : '') + (lv.underruns ? ' · ' + lv.underruns + ' underruns' : '') + ' · ' + QA.playText(page);
     }
     const fz = st.liveFrozen && st.liveFrozen.measurement === page ? st.liveFrozen : null;
     if (fz) {
       // live's view held after it stopped: when, why if the app stopped it, and that it isn't a run until kept
       const L = QA.S.live && QA.S.live.measurement === page && QA.S.live.live;
-      return 'Live view as it was when stopped at ' + QA.timeOfDay(fz.at) + (fz.why && fz.why !== 'Stopped' ? ' · ' + QA.lowerFirst(fz.why) : '') + ' · not saved yet: Save adds it to the run history'
+      return 'Continuous view as it was when stopped at ' + QA.timeOfDay(fz.at) + (fz.why && fz.why !== 'Stopped' ? ' · ' + QA.lowerFirst(fz.why) : '') + ' · not saved yet: Save adds it to the run history'
         + (L && L.of ? ' · ' + L.averaged + ' of ' + L.of + ' averaged' : '');
     }
     const r = QA.S.results[page];
@@ -538,7 +538,7 @@
       const route = D.route === 'Test files' ? 'File playback' + (pl === 'I play them' ? ', manual' : pl === 'This computer' ? ', automatic' : '')
         : D.route === 'Audio device' ? 'Audio device' + (dev ? ', ' + dev : '') : dev ? 'on ' + dev : D.route ? QA.termChoice('dac', 'source', D.route) : '';
       parts.push((D.format || 'a DAC run') + (route ? ', ' + route : ''));
-      if (run.live) parts.push('saved from live');
+      if (run.live) parts.push('saved from continuous mode');
       if (run.sequence) parts.push('one of a batch, ' + run.sequence);
       return parts.join(' · ');
     }
@@ -573,7 +573,7 @@
     if (res.averages > 1) parts.push(res.averages + ' averages');
     // (a run stamped as made with the splitter, as the report's line says it: app.runpage)
     if (res.xcorr && res.xcorr.splitter) parts.push('both inputs on one output, by a splitter');
-    if (run.live) parts.push('saved from live');
+    if (run.live) parts.push('saved from continuous mode');
     if (run.sequence) parts.push('one of a batch, ' + run.sequence);
     // (the run on show is an earlier one: what the next run needs first is still said)
     return parts.join(' · ');
@@ -787,7 +787,7 @@
       const p = job.progress, frac = QA.progressFrac(p);
       out.push(`<div class="progress"><span class="dot live pulse"></span><b style="font-weight: 600">${esc(QA.progressHead(job))}</b><span class="muted num">${esc(QA.progressWords(p))}${p.n > 1 ? ' · ' + p.k + ' of ' + p.n : ''}</span><span class="track"><span class="fill" style="display: block; width: ${(100 * frac).toFixed(1)}%"></span></span><button type="button" class="small-btn" data-act="stop" title="${esc(QA.stopSays(job, true))}">Cancel</button>${QA.infoBtn('job', 'About running')}</div>`);
     }
-    if (st.live && st.live.error) out.push(`<div class="banner bad"><span class="grow">Live stopped: ${esc(st.live.error)}</span></div>`);
+    if (st.live && st.live.error) out.push(`<div class="banner bad"><span class="grow">Continuous mode stopped: ${esc(st.live.error)}</span></div>`);
     // sticky warnings: they stay until cleared, so a clip or a drop between glances isn't missed
     const al = st.alerts || {};
     const times = (n) => (n === 1 ? 'once' : n === 2 ? 'twice' : n + ' times');
@@ -798,11 +798,11 @@
     // while it held one: said at once, with what to do by hand (the words are the program's own, from the log)
     if (al.dacNotPutBack) out.push(`<div class="banner bad"><span class="grow"><b>A playback device could not be put back whole</b>: ${esc(al.dacNotPutBack.where)}</span><button type="button" data-act="alert-clear" data-kind="dacNotPutBack">Clear</button>${QA.infoBtn('alerts', 'About these warnings')}</div>`);
     if (al.dacOutputMoved) out.push(`<div class="banner warn"><span class="grow">${esc(al.dacOutputMoved.where)}</span><button type="button" data-act="alert-clear" data-kind="dacOutputMoved">Clear</button>${QA.infoBtn('alerts', 'About these warnings')}</div>`);
-    if (al.glitch) out.push(`<div class="banner warn"><span class="grow"><b>Live mode caught a glitch</b> ${times(al.glitch.count)}, last at ${esc(when(al.glitch))}: ${esc(al.glitch.where)}. A sharp step that doesn’t repeat: a crackle, a dropout, a valve or a joint making intermittent contact. Tap things while you watch to find it.</span><button type="button" data-act="alert-clear" data-kind="glitch">Clear</button>${QA.infoBtn('glitches', 'About the glitch catcher')}</div>`);
+    if (al.glitch) out.push(`<div class="banner warn"><span class="grow"><b>Continuous mode caught a glitch</b> ${times(al.glitch.count)}, last at ${esc(when(al.glitch))}: ${esc(al.glitch.where)}. A sharp step that doesn’t repeat: a crackle, a dropout, a valve or a joint making intermittent contact. Tap things while you watch to find it.</span><button type="button" data-act="alert-clear" data-kind="glitch">Clear</button>${QA.infoBtn('glitches', 'About the glitch catcher')}</div>`);
     // the recorder: while live, what the inputs hear goes to a WAV file
     const rec = st.live && st.live.recording;
     if (rec) out.push(`<div class="banner ${rec.done ? 'ok' : 'warn'}"><span class="grow">${rec.done ? '<b>Recorded</b> ' + esc(QA.secs(rec.seconds)) + ' of the inputs to ' + esc(rec.path.split('/').slice(-2).join('/')) : '<span class="dot live pulse"></span> <b>Recording</b> the inputs: ' + esc(m(rec.seconds, 1)) + ' of ' + esc(m(rec.of, 0)) + ' s'}</span>${rec.done ? `<button type="button" data-act="reveal" data-path="${esc(rec.path)}">Show in Finder</button>` : '<button type="button" data-act="record-stop">Stop</button>'}${QA.infoBtn('recorder', 'About the recorder')}</div>`);
-    if (al.dropped) out.push(`<div class="banner warn"><span class="grow"><b>Live mode lost data</b> ${times(al.dropped.count)}, last in ${esc(al.dropped.where)} at ${esc(when(al.dropped))}: the Mac fell behind the analyzer for a moment. The averages started again; single runs aren’t affected.</span><button type="button" data-act="alert-clear" data-kind="dropped">Clear</button>${QA.infoBtn('alerts', 'About these warnings')}</div>`);
+    if (al.dropped) out.push(`<div class="banner warn"><span class="grow"><b>Continuous mode lost data</b> ${times(al.dropped.count)}, last in ${esc(al.dropped.where)} at ${esc(when(al.dropped))}: the Mac fell behind the analyzer for a moment. The averages started again; single runs aren’t affected.</span><button type="button" data-act="alert-clear" data-kind="dropped">Clear</button>${QA.infoBtn('alerts', 'About these warnings')}</div>`);
     if (al.ranged) out.push(`<div class="banner warn"><span class="grow"><b>A transient raised the input range</b> ${times(al.ranged.count)}, last at ${esc(when(al.ranged))}: ${esc(al.ranged.where)}. The average started again on the higher range, whose own floor is higher: until the range comes back down, the noise read may be the range’s rather than the device’s.</span><button type="button" data-act="alert-clear" data-kind="ranged">Clear</button>${QA.infoBtn('alerts', 'About these warnings')}</div>`);
     if (QA.isMeas(page)) {
       const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
@@ -1248,7 +1248,7 @@
       // the card keeps its width: a line too long for it ends in an ellipsis, its whole text in its title
       // (this run, saved by an earlier version: said, as its page's run line says it)
       const older = pr && pr.present && QA.olderVersion(pr.present.appVersion) ? ' · saved by ' + pr.present.appVersion : '';
-      const idLine = r.id + ' · ' + day(r.created) + ' ' + time(r.created) + (r.live ? ' · live' : '') + (r.sequence ? ' · batch' : '') + older;
+      const idLine = r.id + ' · ' + day(r.created) + ' ' + time(r.created) + (r.live ? ' · continuous' : '') + (r.sequence ? ' · batch' : '') + older;
       // (nothing named on the Project page: on a converter project the DAC played it, never a loopback)
       const dutLine = [r.dut === 'device' ? (r.device || 'device') : r.dut === 'jig' ? (r.device || 'part') + ' · jig' : QA.runDac(r, pr) === true ? 'the DAC' : QA.runDac(r, pr) === false ? 'loopback' : '',
         r.meas === 'imp' ? String(r.wiring || '').replace(/, (stereo|left only|right only)$/, '') : (r.wiring || '')].filter(Boolean).join(' · ');
@@ -1735,7 +1735,7 @@
       + (dacHk ? (sh.committing ? '<div inert aria-busy="true">' + condPart(sh) + '</div>' : condPart(sh)) : '')
       + `<button type="button" class="linkish" data-act="hookup-why">${sh.why ? 'Hide why' : 'Why this check?'}</button>`
       + (sh.why && T ? `<div class="why">${T.paras.map((p) => `<p style="margin: 0 0 6px">${esc(p)}</p>`).join('')}</div>` : '')
-      + `<div class="dialog-buttons"><button type="button" class="plain" data-act="hookup-cancel">Cancel</button><button type="button" class="primary" data-act="hookup-confirm" ${all && !sh.committing ? '' : 'disabled'}>${sh.action === 'check' ? 'Confirm' : sh.action === 'live' ? 'Confirm and go live' : 'Confirm and run'}</button></div></div>`;
+      + `<div class="dialog-buttons"><button type="button" class="plain" data-act="hookup-cancel">Cancel</button><button type="button" class="primary" data-act="hookup-confirm" ${all && !sh.committing ? '' : 'disabled'}>${sh.action === 'check' ? 'Confirm' : sh.action === 'live' ? 'Confirm and run continuously' : 'Confirm and run'}</button></div></div>`;
   }
 
   // -- the welcome screen: no project open ------------------------------------------------------------------------------------------

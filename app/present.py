@@ -996,7 +996,7 @@ def _analogue(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         if clipped:
             per[d] = dash(CLIPPED_WHY, "clipped")
         elif not isinstance(xt, dict):
-            per[d] = dash("not measured live" if res.get("live") else "not measured")
+            per[d] = dash("not measured in continuous mode" if res.get("live") else "not measured")
         elif _ok(xt.get(k)):
             per[d] = cell(xt[k], _m(xt[k], int(xt.get(dp)) if _ok(xt.get(dp)) else 1), "dB", "db", standing="measured")
         elif _ok(xt.get(fl)):
@@ -1025,7 +1025,7 @@ def _analogue(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     # the rest: in "All readings"
     rest = [("sinad", "SINAD", "sinad", "db", 1), ("enob", "ENOB", "enob", "bits", 2),
             ("noiseLevel", "Noise, at the analyzer's inputs", "noiseLevel", "dbv", 1),
-            ("thdnLevel", "THD+N as a level, at the analyzer's inputs", "thdnLevel", "dbv", 1), ("asym", "The two peaks", "asym", "db", 2),
+            ("thdnLevel", "THD+N as a level, at the analyzer's inputs", "thdnLevel", "dbv", 1), ("asym", "Peak asymmetry", "asym", "db", 2),
             ("rmsWide", "Wideband level, at the analyzer's inputs", "rmsWide", "dbv", 2), ("crest", "Crest factor", "crest", "db", 2),
             ("thdEven", "Even harmonics", "thdEven", "ratio", 1), ("thdOdd", "Odd harmonics", "thdOdd", "ratio", 1),
             ("thdGroup", "Harmonic group", "thdGroup", "ratio", 1),
@@ -1919,7 +1919,7 @@ def finding_of(r: Dict[str, Any]) -> Optional[str]:
     if r.get("family") not in NM.FAULT_NAMED:
         return None
     if r.get("label") == "confirmed":
-        return NM.NONE_FOUND
+        return NM.none_found(r.get("family"))
     if r.get("label") != "failed":
         return None
     fault = str(r.get("fault") or "")

@@ -30,9 +30,8 @@ SOFTWARE.
 ## Measuring DACs
 
 Nothing third-party new ships with the DAC measurements yet: they use NumPy and Python's standard library, as the rest
-of the program does. The audio-device route, which plays to the computer's audio output, will bring `sounddevice`
-(MIT), with the PortAudio library inside it (MIT-style) and `cffi` and `pycparser` (MIT, BSD) beside it, once its
-trial on the bench with a real DAC is done; their licences will be added here then.
+of the program does. The audio-device route, which plays to the computer's audio output, uses macOS's own Core Audio through Python's
+`ctypes` module, so it adds no third-party package.
 
 The compiled library under `dac/native/` (the DSD modulator's inner loop and the resampler's) is the program's own
 code, built from its one C source file with no third-party code in it.

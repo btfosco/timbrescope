@@ -690,6 +690,30 @@ stored before 0.38.0 are shown in today's words; nothing stored is rewritten, an
 | View the readout | View characterisation results | the card's button under the 48, 96 and 192 kHz lines, the ending's |
 | Your parts | Saved loads and dividers | the bench's loads and dividers, for every project ("part" names the 384 kHz check's two parts alone) |
 
+## The decided words (the owner, 19 December 2026; built in 0.43.0)
+
+The owner decided these names and words, some himself and some on the advice of the two engineers he asked. Names
+that programs read stay: `live` in the API, in settings and in stored runs, the `.qa403setup.json` file and its
+`format`, the channel key `LR`. Words an earlier version stored are shown in today's words (`app/shown.py`); nothing
+stored is rewritten. Industry terms are not renamed.
+
+| Before | Now | Where |
+|---|---|---|
+| Live, live mode | Continuous, continuous mode | the run line, the graph's tag, the banners, the Guide, the help, the log |
+| Live settling time | Continuous mode settling time | `thd.liveSettle` |
+| Live (the analyzer's chip, connected to a real unit) | Connected | the Analyzer page |
+| Presets and sharing; Preset (what it holds); Template | Templates and sharing; Template; Template name | the Project page |
+| Save as a template, Export setup…, Import setup… | Save template, Export template…, Import template… | the Project page |
+| setup (a project's whole settings, or one page's) | template (the whole project), preset (one page's) | the Guide, the help, messages and the log |
+| LR (a figure of both channels together) | Both | cards, tables, the report and the CSV |
+| Burst squashed by | Burst compression | Signal generator's recovery card |
+| The two peaks | Peak asymmetry | the peaks card, its help topic |
+| none found, no rounding to 16 bits shown (Word-length reduction, passed) | No rounding detected, No rounding to 16 bits detected | the DAC check's row, the run's line, the CSV |
+
+Kept as they are, by decision: "Word-length reduction" and "Lowest THD+N". A difference between the channels is marked
+"R−L"; the DAC's interchannel phase stays "L−R", because it is read left less right and marking it otherwise would
+need its sign turned.
+
 ## Names added in 0.30.0, not yet decided
 
 The program playing to a DAC itself added these; the two record rows are on the list (`app/ui/terms.json`, kind

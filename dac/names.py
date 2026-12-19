@@ -281,6 +281,14 @@ INFO = {
 # no signal", app.present.FAULT_SAID) is that finding; said where it passed or failed (app.present, a row's `finding`)
 FAULT_NAMED = ("maxgain", "dither", "mute", "oob", "deemphasis")
 NONE_FOUND = "none found"
+# Word-length reduction's own good outcome, its finding said first (the owner's decision for 0.43.0): "No rounding
+# detected · confirmed", and with the width where it is known, "No rounding to 16 bits detected · confirmed"
+DITHER_NONE = "No rounding detected"
+
+
+def none_found(family: Optional[str]) -> str:
+    """What a check named for the fault it looks for found where it passed with no words of its own."""
+    return DITHER_NONE if family == "dither" else NONE_FOUND
 # a failed one's finding where its reason gives no words of its own: its fault, as the check page names it
 # (app.present.PATH_FAULTS), else "found"
 FAULT_FOUND = {"deemphasis": "de-emphasis applied", "dither": "path shortens words"}
@@ -2274,7 +2282,7 @@ REASONS.update({
     "no-splitter": _r("missing", "no splitter at its start", "This run was not made with the splitter acknowledged.",
                       "This run was not made with the splitter acknowledged at its start.",
                       "Measure again with Cross-correlation chosen, and continue at the splitter's stop."),
-    "live": _r("noted", "read once the run ends", "Live mode shows the ordinary average alone."),
+    "live": _r("noted", "read once the run ends", "Continuous mode shows the ordinary average alone."),
     "wave-inverted": _r("noted", "inverted, or late", "The output falls where the stimulus rises."),
     "square-on-mains": _r("inconclusive", "harmonics on the mains", "Low harmonics of the square sit on mains multiples.",
                           "Hum on those harmonics is reduced by the averaging, not removed, and reads into the tilt.",

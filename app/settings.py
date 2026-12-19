@@ -299,7 +299,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "fft": E("run", 131072, "FFT size", FFT_ALL, "fft"),
         "avg": E("run", 1, "Averages", AVERAGES, "avg"),
         "liveHop": E("view", "Faster", "FFT overlap", ("Faster", "Every block"), "live_hop"),
-        "liveSettle": E("view", 0, "Live settling time", (0, 0.1, 0.25, 0.5, 1, 2, 5), "live_hop", "s"),
+        "liveSettle": E("view", 0, "Continuous mode settling time", (0, 0.1, 0.25, 0.5, 1, 2, 5), "live_hop", "s"),
         "avgType": E("analysis", "Power", "Averaging type", ("Power", "Synchronous", "Exponential"), "avg", relevant=lambda g: g["avg"] > 1),
         "xtalk": E("run", "On", "Crosstalk", ("On", "Off"), "xtalk"),
         "release": E("run", "Off", "Analyzer attenuator release measurement", ("Off", "Measure"), "range", relevant=lambda g: g["wave"] == "Sine"),

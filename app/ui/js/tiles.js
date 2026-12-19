@@ -320,7 +320,7 @@
     if (!rv) return '';
     const timed = rv.overloaded || rv.slowReturn;
     const rows = ['L', 'R'].filter((c) => rv.channels[c]).map((c) => { const x = rv.channels[c]; if (x.squashed) return row(c, DASH, '', 'squashed flat: the burst comes back ' + sg(x.stands, 1) + ' dB over the quiet tone, nothing to time'); return row(c, timed ? m(x.recoveryMs, x.recoveryMs < 10 ? 1 : 0) : m(x.compression, 2), timed ? 'ms' : 'dB', timed ? 'squashed ' + m(x.compression, 1) + ' dB · dip ' + sg(x.dip, 1) + ' dB' + (x.baselineMs ? ' · mean ' + m(1000 * Math.abs(x.baselineV), 1) + ' mV, ' + m(x.baselineMs, 0) + ' ms' : '') : 'the burst as played: not overloaded'); });
-    return tile(timed ? 'Back within 1 dB after' : 'Burst squashed by', 'recovery', rows, timed ? 'After the burst ends · the Recovery graph shows it' : 'Raise the level until the burst is squashed to read its recovery');
+    return tile(timed ? 'Back within 1 dB after' : 'Burst compression', 'recovery', rows, timed ? 'After the burst ends · the Recovery graph shows it' : 'Raise the level until the burst is squashed to read its recovery');
   };
   // A compressor's attack, from the same burst: the burst settling to where it holds
   const attackTile = (res) => {
@@ -408,7 +408,7 @@
         recoveryTile(res),
         attackTile(res),
         oobTile(res, C, S),
-        tile('The two peaks', 'peaks', lr((c) => (C[c].asym === null || C[c].asym === undefined ? DASH : sg(C[c].asym, 2)), 'dB', (c) => (C[c].peakPos !== undefined && C[c].peakPos !== null ? '+' + QA.vParts(C[c].peakPos).join(' ') + ' / −' + QA.vParts(-C[c].peakNeg).join(' ') : '')), atInputs(S, res ? 'Positive over negative: 0 for a wave treated alike both ways' : '')),
+        tile('Peak asymmetry', 'peaks', lr((c) => (C[c].asym === null || C[c].asym === undefined ? DASH : sg(C[c].asym, 2)), 'dB', (c) => (C[c].peakPos !== undefined && C[c].peakPos !== null ? '+' + QA.vParts(C[c].peakPos).join(' ') + ' / −' + QA.vParts(-C[c].peakNeg).join(' ') : '')), atInputs(S, res ? 'Positive over negative: 0 for a wave treated alike both ways' : '')),
         tile('Wideband level', 'wideband', lr((c) => m(C[c].rmsWide, 2), 'dBV', (c) => 'true peak ' + QA.vParts(C[c].peakV).join(' ') + ' · crest ' + m(C[c].crest, 2) + ' dB'), atInputs(S, res ? 'Everything, no band or weighting: RMS, the true peak between samples, crest factor' : '')),
         tile('SINAD and ENOB', 'sinad', lr((c) => m(C[c].sinad, 1), 'dB', (c) => (ok(C[c].sinad) ? m(C[c].enob, 2) + ' bits' : idle(c) ? 'not playing' : NT ? NT[2] : C[c].noSignal ? NOSIG : '')), res ? 'The tone against everything else · the bits that equals' : ''),
         costTile(res),
@@ -440,8 +440,8 @@
         // no match unless both channels played (the server gives none: the silent input holds only noise)
         tiles.push(tile('Gain matching', 'match', [row('R−L', res && res.match ? sg(res.match.db, 3) : DASH, 'dB', res && res.match && res.match.deg !== null ? sg(res.match.deg, 3) + '°' : '')], res ? (res.match ? 'At ' + QA.hzShort(res.fundamentalHz) : 'Needs both channels playing') : ''));
         const x = res && res.crosstalk;
-        tiles.push(tile('Crosstalk', 'xtalk', ['L→R', 'R→L'].map((lbl, i) => { const v = x ? (i ? x.RL : x.LR) : null, fl = x ? (i ? x.floorRL : x.floorLR) : null, dp = x ? (i ? x.dpRL : x.dpLR) : null; return row(lbl, x ? (ok(v) ? m(v, ok(dp) ? dp : 1) : ok(fl) ? lt(outward(fl, 0, true), 0) : DASH) : DASH, 'dB', x ? (ok(v) ? (i ? '' : 'at ' + QA.hzShort(res.fundamentalHz)) : 'below the listening input’s noise') : res ? (res.live ? 'not measured live' : tone.channels === 'LR' && S.xtalk === 'Off' ? 'disabled' : 'not measured') : ''); }),
-          x ? 'Each output alone; the other input listens' : res ? (res.live ? 'Not measured live: a single run plays each output alone for it' : tone.channels !== 'LR' ? 'Needs both channels playing' : S.xtalk === 'Off' ? 'Crosstalk is disabled under Analysis' : '') : ''));
+        tiles.push(tile('Crosstalk', 'xtalk', ['L→R', 'R→L'].map((lbl, i) => { const v = x ? (i ? x.RL : x.LR) : null, fl = x ? (i ? x.floorRL : x.floorLR) : null, dp = x ? (i ? x.dpRL : x.dpLR) : null; return row(lbl, x ? (ok(v) ? m(v, ok(dp) ? dp : 1) : ok(fl) ? lt(outward(fl, 0, true), 0) : DASH) : DASH, 'dB', x ? (ok(v) ? (i ? '' : 'at ' + QA.hzShort(res.fundamentalHz)) : 'below the listening input’s noise') : res ? (res.live ? 'not measured in continuous mode' : tone.channels === 'LR' && S.xtalk === 'Off' ? 'disabled' : 'not measured') : ''); }),
+          x ? 'Each output alone; the other input listens' : res ? (res.live ? 'Not measured in continuous mode: a single run plays each output alone for it' : tone.channels !== 'LR' ? 'Needs both channels playing' : S.xtalk === 'Off' ? 'Crosstalk is disabled under Analysis' : '') : ''));
       }
       return tiles;
     },

@@ -6,7 +6,9 @@ tests/name_positions.py. (0.38.0: four names left the table, "saved" for what wa
 2026: "Saved instead of kept. Period."; and "The analyzer’s characterisation", the results dialog titled as its button,
 "Characterisation results", decided for the owner the same day; in its fix round, "Your parts" (the saved loads and dividers, "Saved loads
 and dividers") and the results dialog's "Each part" (its steps, "Each step"), so that "part" names the 384 kHz check's
-two parts alone.)"""
+two parts alone.) (0.43.0: three names left the table, decided by the owner: the Guide's "Live", now "Continuous" (live
+mode is continuous mode wherever a person reads); "Setups, templates and sharing", now "Templates and sharing" (a template
+is the project-wide set of settings, a preset one page's); and "The two peaks", now "Peak asymmetry".)"""
 from __future__ import annotations
 
 import json

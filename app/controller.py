@@ -730,7 +730,7 @@ class LiveBench:
         except Exception as e:                         # noqa: BLE001
             self.reader = None
             self.stop_session()
-            raise ValueError(f"live mode's reader couldn't start: {e}") from None
+            raise ValueError(f"continuous mode's reader couldn't start: {e}") from None
 
     def _locked(self, cancel: threading.Event) -> bool:
         """Take the controller's lock unless this start is cancelled first: a restart or stop holds the lock while it
@@ -763,7 +763,7 @@ class LiveBench:
                 return                                 # stopped meanwhile: whoever stopped it owns the outputs now
             try:
                 self.error, self.probing = str(e), None
-                self.ctl._input_limit_hit(self.qa, f"live {ST.TITLES[self.meas]}")    # a probe block past the inputs' limit
+                self.ctl._input_limit_hit(self.qa, f"{ST.TITLES[self.meas]} in continuous mode")    # a probe block past the inputs' limit
                 if isinstance(e, Unplugged):
                     self.ctl._lost(self.qa)
                 try:
@@ -786,7 +786,7 @@ class LiveBench:
             except Exception as e:
                 self.error, self.probing = str(e), None
                 self.qa.disarm()
-                self.ctl._input_limit_hit(self.qa, f"live {ST.TITLES[self.meas]}")
+                self.ctl._input_limit_hit(self.qa, f"{ST.TITLES[self.meas]} in continuous mode")
                 self.ctl._bump()
                 return
             self.drive, self.probing, self.session = drive, None, session
@@ -829,7 +829,7 @@ class LiveBench:
                         # a block past the inputs' limit as the session failed (not the stop from before it): said, as when
                         # it stops for it, its words live's error
                         over = getattr(self.qa, "input_over", None)
-                        self.error = (self.ctl._input_limit_hit(self.qa, f"live {ST.TITLES[self.meas]}")
+                        self.error = (self.ctl._input_limit_hit(self.qa, f"{ST.TITLES[self.meas]} in continuous mode")
                                       if over is not None and over is not self._over_before else None) or str(e)
                         if isinstance(e, Unplugged) or isinstance(getattr(session, "error", None), Unplugged):
                             self.ctl._lost(self.qa)
@@ -850,7 +850,7 @@ class LiveBench:
                             session.stop()
                         except Exception:
                             pass
-                        self.error = self.ctl._input_limit_hit(self.qa, f"live {ST.TITLES[self.meas]}")
+                        self.error = self.ctl._input_limit_hit(self.qa, f"{ST.TITLES[self.meas]} in continuous mode")
                         self.ctl._bump()
                 finally:
                     self.ctl.lock.release()
@@ -872,7 +872,7 @@ class LiveBench:
                     continue                          # the range is changing: this block was read on the wrong one
                 self.blocks.append((blk.left.astype(np.float32), blk.right.astype(np.float32), blk.frame_start, blk.tone_phase, bool(blk.overloaded)))
                 if blk.overloaded:
-                    self.ctl._alert("clipped", f"live {ST.TITLES[self.meas]}")
+                    self.ctl._alert("clipped", f"{ST.TITLES[self.meas]} in continuous mode")
                 self._record(blk)
                 if not blk.overloaded:
                     for c, x in (("L", blk.left), ("R", blk.right)):
@@ -888,12 +888,12 @@ class LiveBench:
                             gl.update(channel=c, block=blk.index, when=_now())
                             self.glitch_log.append(gl)
                             del self.glitch_log[:-20]
-                            self.ctl._alert("glitch", f"live {ST.TITLES[self.meas]}, {('left', 'right')[c == 'R']} input, "
+                            self.ctl._alert("glitch", f"{ST.TITLES[self.meas]} in continuous mode, {('left', 'right')[c == 'R']} input, "
                                                       f"{gl['peakV'] * 1e3:.3g} mV, {gl['times']:.0f} x its noise")
                 st = getattr(session, "stats", None)
                 lost = (st.dropped + st.underruns) if st is not None else 0
                 if lost > self.lost:
-                    self.ctl._alert("dropped", f"live {ST.TITLES[self.meas]}", lost - self.lost)
+                    self.ctl._alert("dropped", f"{ST.TITLES[self.meas]} in continuous mode", lost - self.lost)
                     self.lost = lost
                 under = int(st.underruns) if st is not None else 0
                 if under > self.underruns:
@@ -961,7 +961,7 @@ class LiveBench:
                 return False                         # nothing higher: the alert says it clipped
             if self.meas == "noise":
                 # said, so a plug-in pop that raised the floor for the session isn't taken for the device's noise (C23)
-                self.ctl._alert("ranged", f"Noise & hum live: {cur:+d} to {ranges[ranges.index(cur) + 1]:+d} dBV after a block clipped")
+                self.ctl._alert("ranged", f"Noise & hum in continuous mode: {cur:+d} to {ranges[ranges.index(cur) + 1]:+d} dBV after a block clipped")
             return ask(ranges[ranges.index(cur) + 1] if self.meas == "noise" else ranges[-1])
         # Noise & hum used only to go up, so one plug-in pop raised the floor for the session (2-5 dB a range, 20 at
         # the attenuator): it now comes down as Level & distortion does, after the signal has sat a range lower for
@@ -1185,7 +1185,7 @@ class LiveBench:
         over = getattr(self.qa, "input_over", None)
         if over is None or over is self._over_before:
             return
-        said = self.ctl._input_limit_hit(self.qa, f"live {ST.TITLES[self.meas]}")
+        said = self.ctl._input_limit_hit(self.qa, f"{ST.TITLES[self.meas]} in continuous mode")
         if said and not self.error:
             self.error = said
 
@@ -1937,14 +1937,14 @@ class Controller:
         already handed to the analyzer plays to its end after a Stop or a withdrawal, armed or not)."""
         lv, qa = self.live, self.qa
         if lv is not None and lv.probing and qa is not None and (qa.armed or getattr(qa, "playing", False)):
-            return f"live · {lv.probing}"
+            return f"continuous mode · {lv.probing}"
         # lv.error is not asked: an analysis that failed leaves the stream, and so the tone, running
         if lv is not None and self._sounding(lv.session) and lv._tone(lv.settings):
             f, dbv, ch = lv._tone(lv.settings)
             drive = lv.drive                               # read once: quit_question comes here without the lock
             if drive:
                 dbv = drive["generatorDbv"]
-            return f"live · {f:g} Hz · {dbv:+.1f} dBV · {ch}"
+            return f"continuous mode · {f:g} Hz · {dbv:+.1f} dBV · {ch}"
         if self._sounding(self.idle):
             return "idle tone"
         job = self.job
@@ -2192,7 +2192,7 @@ class Controller:
             stop_reason = None
             if self.live is not None and reconnect:   # live isn't started again on the connection about to be let go of
                 stop_reason = ("the sample rate changed" if a0["rate"] != a1["rate"] else
-                               "the analyzer changed" if a0["demo"] != a1["demo"] else "the demo device changed") + ": start live again"
+                               "the analyzer changed" if a0["demo"] != a1["demo"] else "the demo device changed") + ": start continuous mode again"
                 self._stop_live_and_idle(stop_reason)
             elif self.live is not None:
                 try:
@@ -2201,7 +2201,7 @@ class Controller:
                     stop_reason = str(e)
                 if stop_reason:
                     self._stop_live_and_idle(stop_reason)
-                    self.error = "Live stopped: " + stop_reason
+                    self.error = "Continuous mode stopped: " + stop_reason
             by_recipe = self._setting_for is not None
             touched = self._undo_keys(old, new) if record and not by_recipe else []
             limit_was = None
@@ -2288,7 +2288,7 @@ class Controller:
                         raise
                     self.error = str(e)
                 if stop_reason:                        # said once connected again (connecting clears the error line)
-                    self.error = "Live stopped: " + stop_reason
+                    self.error = "Continuous mode stopped: " + stop_reason
                     self._log("live", self.error)
             for m in ST.MEASUREMENTS:                   # analysis settings: work the run on show out again
                 if self.current[m] and self._analysis_changed(m, old, new):
@@ -2504,7 +2504,7 @@ class Controller:
             raise ApiError(500, "not_saved", f"The change couldn't be saved in the project ({self._os_words(e)}): nothing "
                                              "was changed.") from None
 
-    ALERT_TEXT = {"clipped": "The input clipped", "dropped": "Live mode lost data", "glitch": "Live mode caught a glitch",
+    ALERT_TEXT = {"clipped": "The input clipped", "dropped": "Continuous mode lost data", "glitch": "Continuous mode caught a glitch",
                   "ranged": "A transient raised the input range",
                   "inputLimit": "The analyzer's inputs read more than they take",
                   "dacRestored": "A DAC's settings were put back as an earlier session found them",
@@ -2562,7 +2562,7 @@ class Controller:
                 gone.append(f"{self.ALERT_TEXT[kind]} {'once' if n == 1 else f'{n} times'}, last in {a.get('where')} at "
                             f"{str(a.get('last') or '')[11:16]}")
         for g in gone:
-            self._log("job", f"Cleared as {'job ' + jid if jid else 'live mode'} started: {g.rstrip('.')}.", job=jid)
+            self._log("job", f"Cleared as {'job ' + jid if jid else 'continuous mode'} started: {g.rstrip('.')}.", job=jid)
 
     def clear_alerts(self, kind: Optional[str] = None) -> dict:
         with self.lock:
@@ -3697,7 +3697,7 @@ class Controller:
         """Run one measurement again and again until the job is cancelled (which ends it "done"): each pass replaces the
         results on show; the last is saved as a run."""
         if meas not in self.REPEATABLE:
-            why = ("has Live for that" if meas in ("thd", "noise") else "waits for the person at the bench between passes" if meas in ("zout", "cmrr")
+            why = ("has continuous mode for that" if meas in ("thd", "noise") else "waits for the person at the bench between passes" if meas in ("zout", "cmrr")
                    else "runs for a set time" if meas in ("trend", "pop", "wf") else "isn't a measurement")
             raise ApiError(400, "not_repeatable", f"{ST.TITLES.get(meas, meas)} {why}: Repeat is for " + ", ".join(self.REPEATABLE) + ".")
         return self._start_job("repeat", [meas], show)
@@ -11587,16 +11587,16 @@ class Controller:
         shows = self._shows(show)
         with self.lock:
             if meas not in ("thd", "noise"):
-                raise ApiError(400, "not_live", "Live mode is for Level & distortion (thd) and Noise & hum (noise); run the others with POST /api/v1/run.")
-            self._need_project("go live")
+                raise ApiError(400, "not_live", "Continuous mode is for Level & distortion (thd) and Noise & hum (noise); run the others with POST /api/v1/run.")
+            self._need_project("start continuous mode")
             self._need_qa()
-            self._need_idle_analyzer("go live")   # busy first: nothing touched
+            self._need_idle_analyzer("start continuous mode")   # busy first: nothing touched
             self._need_rate_in_force()
             if E.live_digital_words(meas, self.settings):   # a DAC fed codes: no live mode [design 12.4], before anything plays
                 # (the words are E.LIVE_DIGITAL_WORDS', written out so the API reference lists them; a test holds them equal)
-                raise ApiError(409, "dac_live_not_offered", "Live mode isn't offered for a DAC fed from a digital source. "
+                raise ApiError(409, "dac_live_not_offered", "Continuous mode isn't offered for a DAC fed from a digital source. "
                                                             f"The Signal source is {TM.choice_label('dac', 'source', self.settings['dac']['source'])}: run the "
-                                                            "measurement once with Run, or choose Generator to go live.")
+                                                            "measurement once with Run, or choose Generator to use continuous mode.")
             self._need_tone_ok(meas)
             self._stop_live_and_idle(None)             # a view held from before goes: this one takes its place
             self._need_tone_ok(meas)                   # (stopping what played may have said a trip: the hookup withdrawn)
@@ -11611,7 +11611,7 @@ class Controller:
             self._clear_for_new_run(None)
             if shows:
                 self._show_page(meas)
-            self._log("live", f"Live: {ST.TITLES[meas]}")
+            self._log("live", f"Continuous mode: {ST.TITLES[meas]}")
             self._bump()
             return self.live.public()
 
@@ -11632,7 +11632,7 @@ class Controller:
                     self.qa.disarm()
             self._stop_live_and_idle("the outputs were turned off")
             if was_live or was_idle or job is not None or relock is not None:
-                self._log("outputs", "Outputs off: " + ", ".join(x for x, on in (("the run cancelled", job is not None), ("live stopped", was_live),
+                self._log("outputs", "Outputs off: " + ", ".join(x for x, on in (("the run cancelled", job is not None), ("continuous mode stopped", was_live),
                                                                                 ("the tone between runs stopped", was_idle),
                                                                                 ("the relock measurement stopped", relock is not None)) if on))
             self._bump()
@@ -11644,7 +11644,7 @@ class Controller:
             was = self.live is not None
             self._stop_live_and_idle("Stopped")
             if was:
-                self._log("live", "Live stopped")
+                self._log("live", "Continuous mode stopped")
             self._bump()
             return {"stopped": was}
 
@@ -11664,7 +11664,7 @@ class Controller:
         with self.lock:
             sess = self._need_project("record")
             if self.live is None or self.live.session is None:
-                raise ApiError(409, "not_live", "Start live mode first: the recorder takes what it hears.")
+                raise ApiError(409, "not_live", "Start continuous mode first: the recorder takes what it hears.")
             if self.live.rec is not None and not self.live.rec["done"]:
                 raise ApiError(409, "recording", "Already recording.")
             path = sess.path / "recordings" / f"{_dt.datetime.now().strftime('%Y-%m-%d_%H%M%S')}_{self.live.meas}.wav"
@@ -11893,7 +11893,7 @@ class Controller:
     def live_peak_reset(self) -> dict:
         with self.lock:
             if self.live is None:
-                raise ApiError(409, "not_live", "Live mode isn't running.")
+                raise ApiError(409, "not_live", "Continuous mode isn't running.")
             self.live.reset_peak()
             self._bump()
             return {"reset": True}
@@ -11943,7 +11943,7 @@ class Controller:
                 snap = copy.deepcopy(fz["settings"])
                 results = E.ANALYSE[meas](raw, snap)
             else:
-                raise ApiError(409, "nothing_live", "Nothing live to save.")
+                raise ApiError(409, "nothing_live", "Nothing from continuous mode to save.")
             verdict = LM.grade(meas, results, snap["limits"], snap.get("moreLimits"))
             info = self.session.add_run(meas, snap, raw, results, verdict, {"live": True, "analyzer": raw.meta["analyzer"]})
             self.current[meas] = info["id"]
@@ -11951,11 +11951,11 @@ class Controller:
                 self.frozen = None                     # kept: the run is what is on show now, and the blocks are let go of
                 self._results[meas] = (E.ANALYSE[meas](raw, self._analysis_settings(meas, info["id"]))
                                        if self._analysis_differs(meas, snap) else results)
-                self._log("run", f"Saved from live as it was when stopped at {fz['at'][11:19]}: {ST.TITLES[meas]}: "
+                self._log("run", f"Saved from continuous mode as it was when stopped at {fz['at'][11:19]}: {ST.TITLES[meas]}: "
                                  f"{results.get('summary', '')}", run=info["id"])
             else:
                 self._results[meas] = results
-                self._log("run", f"Saved from live: {ST.TITLES[meas]}: {results.get('summary', '')}", run=info["id"])
+                self._log("run", f"Saved from continuous mode: {ST.TITLES[meas]}: {results.get('summary', '')}", run=info["id"])
             self._bump()
             return info
 
@@ -13713,7 +13713,7 @@ class Controller:
             if self.live is not None and getattr(self.live, "meas", None) == m:
                 # ... and in place of live listening on its page: what is on show is the run chosen, never the live view
                 self._stop_live_and_idle(None)
-                self._log("live", f"Live stopped: run {rid} put on show")
+                self._log("live", f"Continuous mode stopped: run {rid} put on show")
             self.current[m] = rid
             self._results[m] = None
             self._set_mode(m, "as measured")           # a run put on show starts as it was measured
@@ -14547,7 +14547,7 @@ class Controller:
                     ignored.append(f"limits.{m}: {e}")
                     self.patch_settings({m: patch[m]})
                     patch.pop("limits")
-            self._log("project", f"{ST.TITLES[m]}: the setup {str(name)!r} applied")
+            self._log("project", f"{ST.TITLES[m]}: the preset {str(name)!r} applied")
             return {"measurement": m, "name": str(name), "changed": sum(len(v) for v in patch.values()), "ignored": ignored}
 
     def delete_preset(self, m: str, name: str) -> dict:
@@ -14898,9 +14898,9 @@ class Controller:
         recipe runs, one that would change what its run was checked against (_project_held) is refused as a whole, 409
         busy, nothing of it applied."""
         if not isinstance(setup, dict) or setup.get("format") != "qa403-setup":
-            raise ApiError(400, "not_a_setup", "That isn't a QA403 setup (format qa403-setup).")
+            raise ApiError(400, "not_a_setup", "That isn't a QA403 template file (format qa403-setup).")
         with self.lock:
-            self._need_no_check384("apply a setup")
+            self._need_no_check384("apply a template")
             new, applied, ignored = copy.deepcopy(self.settings), 0, []
             st384 = self.capture_384_state()           # whether this analyzer's 384 kHz check lets a setup ask for it
             cap384, why384 = bool(st384["available"]), st384["words"]
@@ -14960,7 +14960,7 @@ class Controller:
                         why.append(f"it holds {n_in}, more than the {LM.MAX_RULES} a list can")
                     if n_ok < min(n_in, LM.MAX_RULES):  # one of those checked was refused (and is named above)
                         why.append("one couldn't be used")
-                    ignored.append("limits on readings: the setup's limits on readings were not applied, as "
+                    ignored.append("limits on readings: the template's limits on readings were not applied, as "
                                    + " and ".join(why) + ": the ones in force stay")
             for k, v in checked.items():
                 self.settings[k] = v
@@ -14992,7 +14992,7 @@ class Controller:
                     self._restamp_limits(extras.get("moreLimits"), self.settings.get("moreLimits"), skip=stamps0)
                 self._save_settings()
                 self._bump()
-            self._log("project", f"Setup applied from {setup.get('from') or 'a file'}: {applied} settings"
+            self._log("project", f"Template applied from {setup.get('from') or 'a file'}: {applied} settings"
                                  + (f", {len(ignored)} left out" if ignored else ""))
             return {"applied": applied, "changed": sum(len(v) for v in patch.values()), "ignored": ignored}
 
@@ -15005,7 +15005,7 @@ class Controller:
         return Path(text).expanduser()
 
     def export_setup(self, path: str) -> dict:
-        p = self._written_path(path, "the setup")
+        p = self._written_path(path, "the template")
         if not p.name.endswith(".json"):
             p = p.with_name(p.name + ".qa403setup.json")
         data = self.setup()
@@ -15019,10 +15019,10 @@ class Controller:
         p = Path(str(path)).expanduser()
         try:
             if p.stat().st_size > 2_000_000:
-                raise ApiError(400, "too_big", "That file is too big to be a setup.")
+                raise ApiError(400, "too_big", "That file is too big to be a template.")
             data = json.loads(p.read_text(encoding="utf-8"))
         except (OSError, ValueError) as e:
-            raise ApiError(400, "bad_file", f"Couldn't read a setup from {p}: {e}")
+            raise ApiError(400, "bad_file", f"Couldn't read a template from {p}: {e}")
         return self.apply_setup(data)
 
     def apply_template(self, name: str) -> dict:

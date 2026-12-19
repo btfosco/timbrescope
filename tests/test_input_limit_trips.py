@@ -87,7 +87,7 @@ def test_live_stopped_just_as_it_trips_says_it(ctl, how):
              "setting": lambda: ctl.patch_settings({"thd": {"fft": 16384}}),      # live restarts for a new FFT size
              "connect": lambda: ctl.connect(demo=True)}
     trip_then(ctl, stops[how])
-    said_once(ctl, "live Level & distortion" if how != "connect" else "live Level & distortion")
+    said_once(ctl, "Level & distortion in continuous mode" if how != "connect" else "Level & distortion in continuous mode")
     confirm(ctl)
     assert ctl.qa.input_over is None
 
@@ -115,7 +115,7 @@ def test_a_run_started_just_as_live_trips_says_it_and_plays_nothing(ctl):
         assert voiced == []                                  # nothing played after the trip
     finally:
         fake._process = real
-    said_once(ctl, "live Level & distortion")
+    said_once(ctl, "Level & distortion in continuous mode")
 
 
 def test_a_trip_latched_while_a_confirmation_is_given_is_said_and_not_erased(ctl, monkeypatch):
@@ -148,7 +148,7 @@ def test_live_torn_down_by_a_failing_stop_still_says_the_trip_and_silences(ctl):
     s.stop = failing
     trip_then(ctl, ctl.live_stop)
     assert not ctl.qa.armed
-    said_once(ctl, "live Level & distortion")
+    said_once(ctl, "Level & distortion in continuous mode")
 
 
 def test_an_old_told_trip_is_not_said_again_by_listening_live(ctl):
@@ -207,7 +207,7 @@ def test_live_s_stream_failing_as_it_trips_says_it(ctl):
         raise RuntimeError("the stream failed")
     session.next_block = failing
     assert until(lambda: "inputLimit" in ctl.alerts)
-    said_once(ctl, "live Level & distortion")
+    said_once(ctl, "Level & distortion in continuous mode")
 
 
 def test_live_s_probe_cancelled_as_it_trips_says_it(ctl):
@@ -216,7 +216,7 @@ def test_live_s_probe_cancelled_as_it_trips_says_it(ctl):
     ctl.live_start("thd")
     assert until(lambda: ctl.live is not None and ctl.live.probing)
     trip_then(ctl, ctl.live_stop)
-    said_once(ctl, "live Level & distortion")
+    said_once(ctl, "Level & distortion in continuous mode")
 
 
 def test_the_analyzer_let_go_with_a_trip_not_yet_said_says_it(ctl):

@@ -157,7 +157,7 @@ def test_live_mode(ctl):
         got = ctl.live_latest(0)
         time.sleep(0.02)
     assert got and got["channels"]["L"]["fundamental"] == pytest.approx(-6.0, abs=0.05)
-    assert ctl.status()["armed"] and ctl.state()["analyzer"]["outputOn"].startswith("live")
+    assert ctl.status()["armed"] and ctl.state()["analyzer"]["outputOn"].startswith("continuous mode")
     ctl.patch_settings({"thd": {"level": -12.0}})                       # a live change: the generator follows
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline:
@@ -170,7 +170,7 @@ def test_live_mode(ctl):
     kept = ctl.live_keep()
     assert kept["id"].startswith("r") and ctl.results("thd")["runId"] == kept["id"]
     ctl.patch_settings({"path": {"chan": "Left"}})                      # a new hookup: live stops
-    assert ctl.live is None and not ctl.status()["armed"] and "Live stopped" in ctl.error
+    assert ctl.live is None and not ctl.status()["armed"] and "Continuous mode stopped" in ctl.error
     ctl.live_start("noise")                                             # no tone: no hookup needed
     ctl.live_stop()
 
@@ -211,7 +211,7 @@ def test_a_live_analysis_change_reaches_the_window_at_once(tmp_path):
     ctl.new_project("Live")
     try:
         ctl.connect()
-        ctl.confirm_hookup([True] * 5, by="test")
+        ctl.confirm_hookup([True] * 4, by="test")
         ctl.patch_settings({"thd": {"fft": 8192}})
         ctl.live_start("thd")
         end = _t.monotonic() + 10
@@ -242,7 +242,7 @@ def test_an_unplugged_analyzer_is_marked_gone_and_can_be_connected_again(tmp_pat
     try:
         ctl.connect()
         ctl.patch_settings({"thd": {"fft": 16384, "xtalk": "Off", "range": 6}})
-        ctl.confirm_hookup([True] * 5, by="test")
+        ctl.confirm_hookup([True] * 4, by="test")
         job = ctl.wait_job(ctl.run("thd")["id"], 30)
         assert job["state"] == "failed" and "unplugged" in job["error"]
         st = ctl.status()
@@ -255,7 +255,7 @@ def test_an_unplugged_analyzer_is_marked_gone_and_can_be_connected_again(tmp_pat
         with pytest.raises(ApiError) as e:               # unplugging it withdrew the hookup: the bench isn't as confirmed
             ctl.run("thd")
         assert e.value.code == "hookup_not_confirmed" and st["reconnecting"] is False        # (demo mode: nothing is looked for)
-        ctl.confirm_hookup([True] * 5, by="test")
+        ctl.confirm_hookup([True] * 4, by="test")
         assert ctl.wait_job(ctl.run("thd")["id"], 30)["state"] == "done"
     finally:
         ctl.shutdown()
@@ -281,7 +281,7 @@ def test_a_lost_analyzer_is_looked_for_and_comes_back_by_itself(tmp_path):
     try:
         ctl.connect()
         ctl.patch_settings({"thd": {"fft": 16384, "xtalk": "Off", "range": 6}})
-        ctl.confirm_hookup([True] * 5, by="test")
+        ctl.confirm_hookup([True] * 4, by="test")
         job = ctl.wait_job(ctl.run("thd")["id"], 30)
         assert job["state"] == "failed" and "unplugged" in job["error"]
         t0 = time.monotonic()
@@ -390,7 +390,7 @@ def test_a_clipped_run_raises_a_warning_that_stays_until_cleared_or_the_next_run
     while "clipped" not in ctl.state()["alerts"] and time.time() - t0 < 20:
         time.sleep(0.05)
     ctl.live_stop()
-    assert "live Level & distortion" in ctl.state()["alerts"]["clipped"]["where"]
+    assert "Level & distortion in continuous mode" in ctl.state()["alerts"]["clipped"]["where"]
     ctl.shutdown()
 
 
@@ -3947,7 +3947,7 @@ def test_opening_a_project_at_a_higher_rate_plays_its_tone_not_an_alias(tmp_path
         assert c.results("thd")["results"]["tone"]["hz"] == pytest.approx(30000.0, abs=5)
         assert c.run_record(j["runIds"][0])["analyzer"]["rate"] == 96000
         c.live_start("thd")
-        assert c.status()["outputOn"].startswith("live · 30000 Hz") and c.qa.sample_rate == 96000
+        assert c.status()["outputOn"].startswith("continuous mode · 30000 Hz") and c.qa.sample_rate == 96000
         c.live_stop()
     finally:
         c.shutdown()
@@ -4243,7 +4243,7 @@ def test_a_setup_with_too_many_limits_on_readings_says_none_were_kept(ctl):
     su = ctl.setup()
     su["moreLimits"] = {"rules": [g3] * 61, "curves": {}}
     ign = [x for x in ctl.apply_setup(su)["ignored"] if x.startswith("limits on readings")]
-    assert ign == ["limits on readings: the setup's limits on readings were not applied, as it holds 61, more than "
+    assert ign == ["limits on readings: the template's limits on readings were not applied, as it holds 61, more than "
                    "the 60 a list can: the ones in force stay"]
     assert [(x["min"], x["max"]) for x in ctl.settings["moreLimits"]["rules"]] == [(None, -200.0), (-400.0, None)]
     # too many and one of them refused: both reasons, the refused one named
@@ -4265,9 +4265,9 @@ def test_the_sample_rate_changed_while_live_stops_live_and_says_so(tmp_path):
         out = c.patch_settings({"analyzer": {"rate": 96000}})
         st = c.state()
         assert out["liveStopped"] and "sample rate" in out["liveStopped"]
-        assert st["live"] is None and st["error"].startswith("Live stopped:") and "sample rate" in st["error"]
+        assert st["live"] is None and st["error"].startswith("Continuous mode stopped:") and "sample rate" in st["error"]
         assert c.status()["rate"] == 96000 and c.status()["outputOn"] is None
-        assert any(e["text"].startswith("Live stopped:") for e in c.log())
+        assert any(e["text"].startswith("Continuous mode stopped:") for e in c.log())
     finally:
         c.shutdown()
 

@@ -650,7 +650,9 @@ window.QA = (() => {
   // A channel's chip as the page writes it ("L", "R"), said by the channels' names the settings give them (Left, Right,
   // Both): the letters seen, the names heard; what the chip holds
   QA.CH_SAID = { L: 'Left', R: 'Right', LR: 'Both', 'L×R': 'Both inputs, cross-correlated' };
-  QA.chSaid = (ch) => (QA.CH_SAID[ch] ? `<span aria-hidden="true">${QA.esc(ch)}</span><span class="sr">${QA.CH_SAID[ch]}</span>` : QA.esc(ch));
+  // a channel's mark as the window shows it: a reading of the two channels together is "Both" (it was "LR")
+  QA.chShown = (ch) => (ch === 'LR' ? 'Both' : ch);
+  QA.chSaid = (ch) => (QA.chShown(ch) === QA.CH_SAID[ch] ? QA.esc(QA.CH_SAID[ch]) : QA.CH_SAID[ch] ? `<span aria-hidden="true">${QA.esc(QA.chShown(ch))}</span><span class="sr">${QA.CH_SAID[ch]}</span>` : QA.esc(ch));
   // A line a screen reader reads as a thing's description (aria-describedby): kept once, in a hidden list of its own
   // (index.html #saidTips), by an id made of its words; the words are the hover line's, never other words
   QA.tipId = (text) => {
@@ -1299,7 +1301,7 @@ window.QA = (() => {
       if (mine !== QA._setSeq) { QA.render(); return r; }
       QA.S.ui.revertErr = {};                                    // (a refused Undo's reason: of the settings as they were)
       QA.takeSettings(r);
-      if (r.liveStopped) QA.toast('Live stopped: ' + r.liveStopped, 7000);
+      if (r.liveStopped) QA.toast('Continuous mode stopped: ' + r.liveStopped, 7000);
       QA.render();
       return r;
     } catch (e) {

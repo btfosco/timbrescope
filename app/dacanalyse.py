@@ -1795,7 +1795,7 @@ def _paths_words(paths: Sequence[_M.Check]) -> str:
         fam = _NM0.family(c.name)[0]
         if fam in _NM0.FAULT_NAMED and c.word in ("confirmed", "failed"):
             # (by the check and its word, never its name alone: one confirmed and one failed say each their own)
-            found.setdefault((c.name, word), _NM0.NONE_FOUND if c.word == "confirmed" else _NM0.finding_failed(fam, d.get("cell"), word))
+            found.setdefault((c.name, word), _NM0.none_found(fam) if c.word == "confirmed" else _NM0.finding_failed(fam, d.get("cell"), word))
     from dac import names as _NM
     bits = []
     for word in ["confirmed", "failed"] + [w for w in by if w not in ("confirmed", "failed")]:

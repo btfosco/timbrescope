@@ -233,8 +233,8 @@ def test_a_live_view_held_after_a_stop_is_what_the_changes_are_against(app):
     col = window_js(tmp, "return QA.panels('thd');", st, c.schema(), {})
     now(st, {"thd": {"freq": 2000.0, "win": "Flat top"}})
     col = window_js(tmp, "return QA.panels('thd');", st, c.schema(), {})
-    assert text(top(col)).startswith("2 settings changed since live stopped") and "this run" not in col.lower()
-    assert "When it stopped 1000 Hz → next run 2000 Hz" in text(col) and 'data-tip="Put back 1000 Hz, as the live view had it"' in col
+    assert text(top(col)).startswith("2 settings changed since continuous mode stopped") and "this run" not in col.lower()
+    assert "When it stopped 1000 Hz → next run 2000 Hz" in text(col) and 'data-tip="Put back 1000 Hz, as the continuous view had it"' in col
     assert col.count(">Next run</span>") == 2 and ">Applied<" not in col
 
 

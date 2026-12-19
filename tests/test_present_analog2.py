@@ -390,7 +390,7 @@ def test_the_generator_s_burst_and_noise_are_dashes_that_say_why():
     # the recovery after a burst: its own card, as the tile said it
     p = pres("an_gen_burst")
     f = fig(p, "recovery")
-    assert f["card"] and f["name"] == "Burst squashed by" and f["tile"] == "recovery" and "not overloaded" in cells(f)["L"]["alt"]
+    assert f["card"] and f["name"] == "Burst compression" and f["tile"] == "recovery" and "not overloaded" in cells(f)["L"]["alt"]
 
 
 def test_a_noise_from_the_generator_with_little_back_on_one_input_says_so_there():

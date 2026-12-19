@@ -588,7 +588,7 @@ def _draw_spectrogram(ax, t, m: str, results: dict, settings: dict, theme: str, 
                    "This run saved no recording of its inputs to work a spectrogram from" if "spectrogram" in graph else
                    "This run was made by a version that worked out no spectrogram: recalculate it")
         else:
-            why = "Needs 4 averages or more" if m == "noise" else "Needs a run (not a live block) of two frames or more"
+            why = "Needs 4 averages or more" if m == "noise" else "Needs a run (not a block from continuous mode) of two frames or more"
         ax.set_xticks([])
         ax.set_yticks([])
         ax.text(0.5, 0.5, why, transform=ax.transAxes, ha="center", va="center", color=t["muted"])

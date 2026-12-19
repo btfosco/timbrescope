@@ -718,10 +718,10 @@ def test_how_many_checks_a_hookup_has_as_the_docs_give_them(app):
         c.set(**patch)
         return len(c.hookup()["checks"])
     plain = dict(session={"dut": "none", "load": 0, "ceiling": 0}, path={"pad": 0, "extL": 0, "extR": 0, "mode": "Balanced"})
-    assert n(**plain) == 5
-    assert n(path={"pad": 20}) == 6
-    assert n(path={"pad": 0, "extL": -20, "extR": -20}) == 6
-    assert n(path={"extL": 0, "extR": 0}, session={"ceiling": 10}) == 6
+    assert n(**plain) == 4                                             # a loopback: its cables are one check (0.43.0)
+    assert n(path={"pad": 20}) == 5
+    assert n(path={"pad": 0, "extL": -20, "extR": -20}) == 5
+    assert n(path={"extL": 0, "extR": 0}, session={"ceiling": 10}) == 5
     assert n(session={"ceiling": 0, "dut": "device", "device": "Amp", "load": 8}) == 6
     assert n(path={"pad": 20}) == 7
     assert n(path={"pad": 0}, session={"load": 0}) == 5
@@ -732,7 +732,7 @@ def test_how_many_checks_a_hookup_has_as_the_docs_give_them(app):
     para = docs[docs.index("- `POST /api/v1/hookup/confirm`"):]
     para = para[:para.index("\n- `POST /api/v1/hookup/revoke`")]
     words = " ".join(para.split())
-    assert "five on a plain hookup" in words and "the impedance jig has five, whatever else is set" in words
+    assert "five on a plain hookup with a device, four on a plain loopback" in words and "the impedance jig has five, whatever else is set" in words
     assert "an attenuator after the outputs (`path.pad`)" in words and "unbalanced inputs" in words
 
 

@@ -623,6 +623,36 @@
    "file": "docs/api.md",
    "text": "(`Level, first` in",
    "reason": "the name a run kept by an earlier version stored in its verdict, quoted for programs"
+  },
+  {
+   "file": "app/shown.py",
+   "text": "(?<![\\w-])Burst squashed by\\b",
+   "reason": "a rule of app/shown.py that shows the words an earlier version stored in today's words (0.43.0); nothing stored is rewritten"
+  },
+  {
+   "file": "app/shown.py",
+   "text": "(?<![\\w-])The two peaks\\b",
+   "reason": "a rule of app/shown.py that shows the words an earlier version stored in today's words (0.43.0); nothing stored is rewritten"
+  },
+  {
+   "file": "app/shown.py",
+   "text": "^(Outputs off: (?:.*, )?)live stopped",
+   "reason": "a rule of app/shown.py that shows the words an earlier version stored in today's words (0.43.0); nothing stored is rewritten"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "(was \"Burst squashed by\")",
+   "reason": "the history of a renamed name, for programs (docs/api.md, Since 0.43.0)"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "(was \"The two peaks\")",
+   "reason": "the history of a renamed name, for programs (docs/api.md, Since 0.43.0)"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "\"Outputs off: …, continuous mode stopped, …\"",
+   "reason": "the history of a renamed name, for programs (docs/api.md, Since 0.43.0)"
   }
  ],
  "terms": [
@@ -5759,12 +5789,13 @@
    ]
   },
   {
-   "name": "Live settling time",
+   "name": "Continuous mode settling time",
    "kind": "setting",
-   "hint": "How long live results wait after a setting changes.",
-   "basis": "the owner, 13 December 2026",
+   "hint": "How long continuous mode waits after a setting changes.",
+   "basis": "the owner, 19 December 2026",
    "was": [
-    "Live: settle after a change"
+    "Live: settle after a change",
+    "Live settling time"
    ],
    "status": "decided",
    "built": true,
@@ -13725,6 +13756,15 @@
    ]
   },
   {
+   "name": "Template",
+   "kind": "setting",
+   "hint": "What a template holds.",
+   "basis": "the owner, 19 December 2026",
+   "was": [],
+   "status": "decided",
+   "built": true
+  },
+  {
    "name": "On startup",
    "kind": "setting",
    "hint": "What the window opens with.",
@@ -14475,12 +14515,13 @@
    ]
   },
   {
-   "name": "Presets and sharing",
+   "name": "Templates and sharing",
    "kind": "panel",
    "hint": "",
-   "basis": "the owner, 13 December 2026",
+   "basis": "the owner, 19 December 2026",
    "was": [
-    "Setups and sharing"
+    "Setups and sharing",
+    "Presets and sharing"
    ],
    "status": "decided",
    "built": true,
@@ -18399,13 +18440,15 @@
    ]
   },
   {
-   "name": "Burst squashed by",
+   "name": "Burst compression",
    "kind": "result",
-   "status": "not yet decided",
+   "status": "decided",
    "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
+   "hint": "How far the burst is compressed, in dB.",
+   "basis": "the owner, 19 December 2026",
+   "was": [
+    "Burst squashed by"
+   ],
    "where": [
     "the presentation of gen, result recovery"
    ]
@@ -19487,13 +19530,15 @@
    ]
   },
   {
-   "name": "The two peaks",
+   "name": "Peak asymmetry",
    "kind": "result",
-   "status": "not yet decided",
+   "status": "decided",
    "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
+   "hint": "The positive peak against the negative, in dB.",
+   "basis": "the owner, 19 December 2026",
+   "was": [
+    "The two peaks"
+   ],
    "where": [
     "the presentation of gen, result asym",
     "the presentation of thd, result asym"

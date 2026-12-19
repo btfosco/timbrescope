@@ -5222,7 +5222,7 @@ XCORR_WHY = {"levels differ": "the two inputs' levels differ", "phases differ": 
 XCORR_REASONS = {"levels differ": "levels-differ", "phases differ": "phases-differ", "reversed": "phases-differ",
                  "nothing on one input": "levels-differ", "nothing shared stands clear": "nothing-shared",
                  "too poor to compare": "nothing-shared", "no splitter": "no-splitter"}
-XCORR_LIVE_WORDS = "Cross-correlation is read when the run is made: live mode shows the ordinary average of each input."
+XCORR_LIVE_WORDS = "Cross-correlation is read when the run is made: continuous mode shows the ordinary average of each input."
 XCORR_STEPS = ("Connect one output of the device to IN L and to IN R, with a splitter.", "Leave nothing else on the inputs.")
 # what the splitter's stop leaves changed on the bench: a Test sequence asks for it back before its next ordinary step
 XCORR_BACK = {"kind": "splitter", "text": "Take the splitter out and put the inputs back as the hookup has them, then Continue.",
@@ -8476,8 +8476,8 @@ for _m in ST.DAC_ONLY:
 # Live mode is not offered for a digital source at first [design 12.4]: live plays the analyzer's own tone and
 # reads it block by block, which a DAC fed codes is not. The controller refuses it with these words (409
 # dac_live_not_offered).
-LIVE_DIGITAL_WORDS = ("Live mode isn't offered for a DAC fed from a digital source. The Signal source is {source}: "
-                      "run the measurement once with Run, or choose Generator to go live.")
+LIVE_DIGITAL_WORDS = ("Continuous mode isn't offered for a DAC fed from a digital source. The Signal source is {source}: "
+                      "run the measurement once with Run, or choose Generator to use continuous mode.")
 
 
 def live_digital_words(meas: str, settings: dict) -> Optional[str]:

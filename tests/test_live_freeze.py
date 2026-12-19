@@ -73,7 +73,7 @@ def test_a_stop_the_app_made_is_held_with_its_reason(ctl):
     fz = ctl.state()["liveFrozen"]
     assert ctl.live is None and not ctl.status()["armed"] and ctl.status()["outputOn"] is None
     assert fz["why"] == "the wiring, channels or device changed: confirm the hookup and start again"
-    assert ctl.live_latest(0)["live"]["why"] == fz["why"] and "Live stopped: " + fz["why"] == ctl.error
+    assert ctl.live_latest(0)["live"]["why"] == fz["why"] and "Continuous mode stopped: " + fz["why"] == ctl.error
     ctl.patch_settings({"path": {"chan": "Both"}})
     confirm(ctl)
     live_until(ctl, "thd")

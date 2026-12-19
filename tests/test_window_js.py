@@ -718,11 +718,11 @@ def test_live_s_view_held_after_a_stop_keeps_its_tiles_and_says_it_is_stopped_an
     figs = re.findall(r'class="tval[^"]*"[^>]*>([^<]+)<', ans["tiles"])
     assert figs and all(re.search(r"\d", f) or f.strip() == "—" for f in figs) and any(re.search(r"\d", f) for f in figs), figs
     line = ans["line"]
-    assert line.startswith("Live view as it was when stopped at " + fz["at"][11:19]) and "not saved yet: Save adds it to the run history" in line
+    assert line.startswith("Continuous view as it was when stopped at " + fz["at"][11:19]) and "not saved yet: Save adds it to the run history" in line
     assert "averaged" in line and "Run r" not in line
     assert 'data-act="keep"' in ans["bar"] and 'data-act="stop"' not in ans["bar"] and "Generator on" not in ans["bar"] and "Generator off" in ans["bar"]
     assert 'data-act="run"' in ans["bar"]                                                    # Run replaces it
-    assert ">Stopped</span>" in ans["nav"] and ">Live</span>" not in ans["nav"]
+    assert ">Stopped</span>" in ans["nav"] and ">Continuous</span>" not in ans["nav"]
     assert ans["otherDropped"] and ans["goneDropped"]
     ctl.live_start("noise")
     while ctl.live_latest(0) is None and _t.monotonic() < end + 20:
@@ -2117,7 +2117,7 @@ def test_in_live_mode_with_both_channels_playing_the_crosstalk_tile_says_live_do
     text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", ans))
     i = text.find("Crosstalk L→R")
     xt = text[i:i + 200]
-    assert "Needs both channels playing" not in xt and "L→R — not measured live" in xt and "Not measured live" in xt, xt
+    assert "Needs both channels playing" not in xt and "L→R — not measured in continuous mode" in xt and "Not measured in continuous mode" in xt, xt
 
 
 def test_the_maximum_against_frequency_graph_words_each_point_by_its_bound(app):
@@ -2633,7 +2633,7 @@ def test_with_an_external_gain_every_other_level_tile_says_it_is_at_the_analyzer
     c.run("thd", wait=True)
     c.run("noise", wait=True)
     AT = "at the analyzer’s inputs"
-    THD = ("Residual levels", "The two peaks", "Wideband level", "Out-of-band noise")
+    THD = ("Residual levels", "Peak asymmetry", "Wideband level", "Out-of-band noise")
     # (changed on purpose: Noise & hum's cards since 0.12.0 say it in their Detail: tests/test_present_pages.py)
     body = "QA.S.results.thd = %s; QA.S.results.noise = %s; return { thd: QA.tiles('thd'), noise: QA.tiles('noise') };"
     c.set(thd={"extGain": 20.0}, noise={"extGain": 20.0})
@@ -3497,7 +3497,7 @@ def test_the_recovery_tile_times_a_quiet_tone_slow_to_return_though_the_burst_is
     x = 0.4472 * g * np.sin(2 * np.pi * k / spc) + np.random.default_rng(1).normal(0, 2e-6, len(k))
     thd["results"]["recovery"] = RV.analyse({"L": x[None, :], "R": x[None, :]}, 48000, 1000.0, on, period, 20.0, "LR")
     t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; QA.S.ui.tilesAll = { thd: true }; return QA.tiles('thd');")))
-    assert "Back within 1 dB after" in t and "Burst squashed by" not in t and " 150 ms" in t and "dip −40.0 dB" in t.replace("-", "−"), t
+    assert "Back within 1 dB after" in t and "Burst compression" not in t and " 150 ms" in t and "dip −40.0 dB" in t.replace("-", "−"), t
 
 
 def test_a_figure_through_the_user_curve_names_it_wherever_its_weighting_is_named(app):
@@ -4156,7 +4156,7 @@ def test_smpte_s_low_tone_is_named_as_it_plays_and_the_analyzer_page_says_where_
     imd = run(tmp, c, ctl, "return QA.panels('imd');")
     assert "50 Hz and 7 kHz, 4:1" in imd and "60 Hz and 7 kHz, 4:1" not in imd, imd[:800]
     an = run(tmp, c, ctl, "return QA.panels('analyzer');")
-    assert "On Level &amp; distortion and Noise &amp; hum, while Run reads live" in an and "Record above their graph" in an, an[:400]
+    assert "On Level &amp; distortion and Noise &amp; hum, in continuous mode (Continuous pressed)" in an and "Record above their graph" in an, an[:400]
 
 
 def test_a_column_keeps_its_decimals_and_a_note_its_units(app):

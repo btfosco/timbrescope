@@ -246,7 +246,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `fft` | FFT size | 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576 | `131072` |  | run | always |
 | `avg` | Averages | 1, 2, 4, 8, 16, 32, 64, 100 | `1` |  | run | always |
 | `liveHop` | FFT overlap | "Faster", "Every block" | `"Faster"` |  | view | always |
-| `liveSettle` | Live settling time | 0, 0.1, 0.25, 0.5, 1, 2, 5 | `0` | s | view | always |
+| `liveSettle` | Continuous mode settling time | 0, 0.1, 0.25, 0.5, 1, 2, 5 | `0` | s | view | always |
 | `avgType` | Averaging type | "Power", "Synchronous", "Exponential" | `"Power"` |  | analysis | avg > 1 |
 | `xtalk` | Crosstalk | "On", "Off" | `"On"` |  | run | always |
 | `release` | Analyzer attenuator release measurement | "Off", "Measure" | `"Off"` |  | run | wave == "Sine" |
@@ -861,7 +861,7 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `dac_file_not_heard` | 409 | File …, …, was not heard: … |
 | `dac_format_not_offered` | 400 | … does not accept DSD over DoP: choose PCM, or a device that offers DSD. |
 | `dac_hookup_not_confirmed` | 409 | Confirm the DAC hookup before anything plays to the DAC: |
-| `dac_live_not_offered` | 409 | Live mode isn't offered for a DAC fed from a digital source. |
+| `dac_live_not_offered` | 409 | Continuous mode isn't offered for a DAC fed from a digital source. |
 | `dac_no_person` | 409 | Test files are played by someone at the bench, file by file, when asked: this run has no one to ask, so it can't use them. |
 | `dac_not_built` | 409 | Playing through the computer's audio output waits for its bench trial with a real DAC: it is not built yet. Test files work now. |
 | `dac_not_checked` | 409 | The DAC has not been checked: |
@@ -909,13 +909,13 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `no_window` | 409 | There is no window to show a dialog in (the app is headless): give the path. |
 | `not_a_pad` | 409 | The loop reads … dB of gain, not attenuation: is the attenuator in it? |
 | `not_a_self_test` | 409 | Only the self-test holds the reads of a recording (python -m app --smoke). |
-| `not_a_setup` | 400 | That isn't a QA403 setup (format qa403-setup). |
+| `not_a_setup` | 400 | That isn't a QA403 template file (format qa403-setup). |
 | `not_available` | 409 | The 384 kHz sample rate is greyed out: |
 | `not_connected` | 409 | Not connected to an analyzer: connect first (POST /api/v1/connect). |
 | `not_found` | 404 | No API endpoint …. GET /api/v1 lists them. |
 | `not_in_sequence` | 400 | … …: run it on its own |
 | `not_in_trash` | 404 | … isn't in the trash. |
-| `not_live` | 400, 409 | Live mode is for Level & distortion (thd) and Noise & hum (noise); run the others with POST /api/v1/run. |
+| `not_live` | 400, 409 | Continuous mode is for Level & distortion (thd) and Noise & hum (noise); run the others with POST /api/v1/run. |
 | `not_ltspice` | 400 | Couldn't read it as an LTspice AC analysis or transient: … |
 | `not_recording` | 409 | Nothing is recording. |
 | `not_repeatable` | 400 | … …: Repeat is for |
@@ -924,7 +924,7 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `not_supported` | 501 | Showing files works on macOS only. |
 | `not_waiting` | 409 | Job … isn't waiting for anything (it is …). |
 | `notes_in_the_way` | 409 | … beside … is not an export's notes, so it isn't written over: choose |
-| `nothing_live` | 409 | Nothing live to save. |
+| `nothing_live` | 409 | Nothing from continuous mode to save. |
 | `nothing_on_show` | 404, 409 | No … run is shown to go back to. |
 | `nothing_ticked` | 400 | Nothing to measure: tick a step of the characterisation (steps) |
 | `nothing_to_import` | 400 | There are no runs in …. |

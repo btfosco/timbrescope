@@ -754,7 +754,7 @@ def test_live_that_has_ended_by_itself_isnt_said_to_play(tmp_path, fault):
         confirm(c)
         c.live_start("thd")
         assert wait_live(c)
-        assert c.status()["outputOn"].startswith("live · 1000 Hz · -20.0 dBV") and c.quit_question() == c.QUIT_TONE_QUESTION
+        assert c.status()["outputOn"].startswith("continuous mode · 1000 Hz · -20.0 dBV") and c.quit_question() == c.QUIT_TONE_QUESTION
         fake = c.qa.transport
         if fault == "unplugged":
             fake.unplug_after_chunks = fake.stream_chunks + 3
@@ -793,7 +793,7 @@ def test_live_whose_analysis_failed_once_is_still_said_to_play(tmp_path):
             time.sleep(0.05)
         assert len(n) >= 3 and lv.error == "analysis failed: simulated analysis fault"
         assert lv.session.running and c.qa.armed                    # the tone plays on
-        assert c.status()["outputOn"].startswith("live · 1000 Hz · -20.0 dBV") and c.quit_question() == c.QUIT_TONE_QUESTION
+        assert c.status()["outputOn"].startswith("continuous mode · 1000 Hz · -20.0 dBV") and c.quit_question() == c.QUIT_TONE_QUESTION
     finally:
         c.shutdown()
 
@@ -866,7 +866,7 @@ def test_live_a_level_nudge_while_auto_range_waits_lets_the_range_change(tmp_pat
             time.sleep(0.02)
         assert lv.seq >= seq0 + 3 and c.qa.input_range > 0 and not lv.session._registers      # updates come again
         assert lv.meta["dbv"] == -17.5 and not lv.meta["overloaded"]
-        assert _plays_dbv(lv.session) == -17.5 and c.status()["outputOn"].startswith("live · 1000 Hz · -17.5 dBV")
+        assert _plays_dbv(lv.session) == -17.5 and c.status()["outputOn"].startswith("continuous mode · 1000 Hz · -17.5 dBV")
         _stop_fades_at_once(c, lv.session)
     finally:
         c.shutdown()
@@ -889,13 +889,13 @@ def test_live_two_quick_level_changes_play_the_second_as_the_status_says(tmp_pat
         while time.monotonic() < t and (sess.stats.segments < 2 or sess._ending or _plays_dbv(sess) != -20.0):
             time.sleep(0.02)
         assert _plays_dbv(sess) == -20.0 and c.qa.output_range == -12 and not sess._registers
-        assert c.status()["outputOn"].startswith("live · 1000 Hz · -20.0 dBV")
+        assert c.status()["outputOn"].startswith("continuous mode · 1000 Hz · -20.0 dBV")
         c.patch_settings({"thd": {"level": -5.0}})
         t = time.monotonic() + 3
         while time.monotonic() < t and (sess._ending or _plays_dbv(sess) != -5.0):
             time.sleep(0.02)
         assert _plays_dbv(sess) == -5.0 and c.qa.output_range == -2
-        assert c.status()["outputOn"].startswith("live · 1000 Hz · -5.0 dBV")
+        assert c.status()["outputOn"].startswith("continuous mode · 1000 Hz · -5.0 dBV")
         _stop_fades_at_once(c, sess)
     finally:
         c.shutdown()

@@ -537,7 +537,7 @@ def found(row: Dict[str, Any], checks: List[Dict[str, Any]], res: Dict[str, Any]
         if f.get("rule"):
             return "matches " + str(_D.RULE_WORDS.get(f["rule"], f["rule"]))
         m = re.search(r"No rounding to (\d+) bits shown", detail)
-        return f"no rounding to {m.group(1)} bits shown" if m and row.get("label") == "confirmed" else ""
+        return f"No rounding to {m.group(1)} bits detected" if m and row.get("label") == "confirmed" else ""
     if fam == "channels":
         sides = NM.channel_sides(f)
         said = []

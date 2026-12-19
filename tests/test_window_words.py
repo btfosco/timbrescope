@@ -538,7 +538,7 @@ def test_run_once_runs_once_and_repeat_repeats_whatever_until_stopped_says(tmp_p
 # The project's log as it was written: names and anything typed kept whole, brackets and figures and all; a run's line
 # without a standard's clause number; a refusal, a failure or a stop shown whole, never folded
 LOGGED = [("project", "The sequence “Trial (2)” runs at −10 dBV in this project"),
-          ("project", "Level & distortion: the setup 'Bench (7.3) AES17 6.3.1' applied"),
+          ("project", "Level & distortion: the preset 'Bench (7.3) AES17 6.3.1' applied"),
           ("project", "Saved as the template 'Valve (6.4.4)'"),
           ("project", "Exported to /Users/someone/Projects/Amp (2), rev 3.5:1.qa403"),
           ("run", "Level & distortion: THD+N −80.1 dB by the method of AES17 6.3.1"),

@@ -284,6 +284,7 @@
     [/\bit was kept before\b/g, 'it was saved before'],
     [/\bwasn't kept with it\b/g, 'wasn\'t saved with it'],
     [/^Kept from live\b/g, 'Saved from live'],
+    [/^Saved from live\b/g, 'Saved from continuous mode'],
     [/\bBaseline kept(?= for this analyzer|, flagged)/g, 'Baseline saved'],
     [/\b(No baseline could|The sequence run couldn't|the Repeat couldn't) be kept\b/g, '$1 be saved'],
     [/\bThe baseline wasn't kept\b/g, 'The baseline wasn\'t saved'],
@@ -294,12 +295,20 @@
     [/\bthe old file is kept as\b/g, 'the old file is saved as'],
     [/\b(restore record is|the record is|session are) kept\b/g, '$1 saved'],
     [/\. Kept for this analyzer\./g, '. Saved for this analyzer.'],
+    // (0.43.0, the owner's decided words: app/shown.py the same rules in the same order)
+    [/\blive mode shows the ordinary average of each input\b/g, 'continuous mode shows the ordinary average of each input'],
+    [/\bLive mode shows the ordinary average alone\b/g, 'Continuous mode shows the ordinary average alone'],
+    [/\bWord-length reduction \(none found\)/g, 'Word-length reduction (No rounding detected)'],
+    [/(?<![\w-])The two peaks\b/g, 'Peak asymmetry'],
+    [/(?<![\w-])Burst squashed by\b/g, 'Burst compression'],
   ];
-  P.savedWords = (t) => (typeof t === 'string' && t.indexOf('ept') >= 0 ? STORED_SAVED.reduce((a, [rx, put]) => a.replace(rx, put), t) : t);
+  const STORED_HINT = ['ept', 'from live', 'ive mode shows', 'none found', 'two peaks', 'squashed'];
+  P.savedWords = (t) => (typeof t === 'string' && STORED_HINT.some((h) => t.indexOf(h) >= 0) ? STORED_SAVED.reduce((a, [rx, put]) => a.replace(rx, put), t) : t);
   // The project's log as earlier versions wrote it (app/shown.py STORED_LOG, the same forms in the same order): each
   // sentence the program wrote for what was stored, held whole from the entry's start; any other entry as stored
   const STORED_LOG = [
     [/^Kept from live\b/, 'Saved from live'],
+    [/^Saved from live\b/, 'Saved from continuous mode'],
     [/^Baseline kept(?= for this analyzer at |, flagged: )/, 'Baseline saved'],
     [/^No baseline could be kept(?=: its noise or distortion reading is missing\.)/, 'No baseline could be saved'],
     [/^The baseline wasn't kept(?=: )/, 'The baseline wasn\'t saved'],
@@ -315,8 +324,20 @@
     [/^(.* given back \(.*\): its settings couldn't be put back; the restore record is) kept(?=, and the guard keeps trying\.)/, '$1 saved'],
     [/^(The 384 kHz check, .*\.) Kept for this analyzer\.(?![\s\S])/, '$1 Saved for this analyzer.'],
     [/^((?:Waiting: |Continued by [^:]*: ).*?\bType .+?) to keep with the run(?=\.|, then Continue\.)/, '$1 to save with the run'],
+    // (0.43.0, the owner's decided words: app/shown.py the same forms in the same order)
+    [/^Live: (?=\S)/, 'Continuous mode: '],
+    [/^Live stopped(?=: |(?![\s\S]))/, 'Continuous mode stopped'],
+    [/^(Continuous mode stopped: .*): start live again(?![\s\S])/, '$1: start continuous mode again'],
+    [/^(Outputs off: (?:.*, )?)live stopped(?=,|(?![\s\S]))/, '$1continuous mode stopped'],
+    [/^Cleared as live mode started: /, 'Cleared as continuous mode started: '],
+    [/^Live mode (lost data|caught a glitch): live (.+?)(?=, (?:left|right) input, |\.(?![\s\S]))/, 'Continuous mode $1: $2 in continuous mode'],
+    [/^(A transient raised the input range: Noise & hum) live: /, '$1 in continuous mode: '],
+    [/^(The analyzer's inputs read more than they take): live (.+?): /, '$1: $2 in continuous mode: '],
+    [/^([^:]+: )the setup ('.*') applied(?![\s\S])/, '$1the preset $2 applied'],
+    [/^Setup applied from (?=.*: \d+ settings)/, 'Template applied from '],
   ];
-  P.savedLog = (t) => (typeof t === 'string' && (t.indexOf('ept') >= 0 || t.indexOf('eep') >= 0) ? STORED_LOG.reduce((a, [rx, put]) => a.replace(rx, put), t) : t);
+  const LOG_HINT = ['ept', 'eep', 'ive', 'setup', 'Setup'];
+  P.savedLog = (t) => (typeof t === 'string' && LOG_HINT.some((h) => t.indexOf(h) >= 0) ? STORED_LOG.reduce((a, [rx, put]) => a.replace(rx, put), t) : t);
   const PLAIN = [...STORED_SAVED,
     // (a test condition a run had no entry for: said "not entered", with where it is entered; app/shown.py the same)
     [/(^|: |\. )([Tt])he room's temperature is not stated(?=$|[.,;:)])/g, "$1$2he room's temperature is not entered (Test conditions, DAC page)"],
@@ -505,7 +526,7 @@
     const where = c.where && v !== '—' ? `<span class="tsub${P.dacOnly(page) ? ' wrap' : ''}">${escNb(c.where)}</span>` : '';
     const one = ((p || {}).columns || []).length === 1 && ['L', 'R'].indexOf(p.columns[0][0]) < 0;     // (the part on the jig: no channel to badge)
     // (a channel's chip said by the channel's name: "L" read as a letter means nothing)
-    const badge = f.count || one ? '' : `<span class="ch ${ch === 'L' ? 'l' : ch === 'R' ? 'r' : 'n'}">${QA.chSaid(ch)}</span>`;
+    const badge = f.count || one ? '' : `<span class="ch ${ch === 'L' ? 'l' : ch === 'R' ? 'r' : ch === 'LR' ? 'n both' : 'n'}">${QA.chSaid(ch)}</span>`;
     return `<div class="trow">${badge}<span class="tfig nw"><span class="tval num${v === '—' ? ' dash' : ''}">${esc(v)}</span>${unit ? `<span class="tunit">${esc(unit)}</span>` : ''}</span>${c.alt ? `<span class="tsub num">${escNb(unsigned0(c.alt))}</span>` : ''}${where}${why}</div>`
       + (c.span && v !== '—' ? `<div class="pc-span num">${esc(QA.present.named(page, P.public(c.span)))}</div>` : '');
   }).join('');
@@ -780,7 +801,7 @@
   };
   // a figure's text with its unit, as its card draws it
   const figText = (c) => { const v = unsigned0(String((c || {}).text || '—')); return v + ((c || {}).unit && v !== '—' && v.indexOf(c.unit) < 0 && c.kind !== 'dac' && c.kind !== 'word' && c.kind !== 'count' ? (c.unit === '°' ? '' : ' ') + c.unit : ''); };
-  const chName = (ch) => (ch === 'LR' ? 'L and R' : ch);
+  const chName = (ch) => QA.chShown(ch);
   const standWords = (f, ch) => { const s = f.said || {}, c = (f.per || {})[ch] || {}; return c.standing ? ((s.perWords || {})[ch] || (s.standing === c.standing && s.words) || STAND_SAID[c.standing] || c.standing) : ''; };
   const sweepFigureHtml = (page, p, f) => {
     const keys = Object.keys(f.per || {});
@@ -832,7 +853,7 @@
       // (a count, words, or one figure of both channels that no channel reads apart, the clock's: once, across)
       const one = ks.length === 1 && cols.indexOf(ks[0]) < 0 && (ks[0] !== 'LR' || f.count || f.both);
       // (a figure of both channels, the clock's: centred across L and R, never right under R)
-      const cells = one ? `<td class="${f.both ? 'stream' : f.count && ks[0] === 'LR' && !/^\d+$/.test(String(per.LR.text)) ? 'w' : 'n'}" colspan="2">${escNb(figText(per[ks[0]]))}${f.count ? '' : ` <span class="muted">(${esc(ks[0])})</span>`}</td>`
+      const cells = one ? `<td class="${f.both ? 'stream' : f.count && ks[0] === 'LR' && !/^\d+$/.test(String(per.LR.text)) ? 'w' : 'n'}" colspan="2">${escNb(figText(per[ks[0]]))}${f.count ? '' : ` <span class="muted">(${esc(QA.chShown(ks[0]))})</span>`}</td>`
         : cols.map((c) => `<td class="n">${escNb(figText(per[c] || per.LR))}</td>`).join('');
       const ws = ks.map((k) => [k, String((per[k] || {}).where || '').replace(/^(read )?at /, '')]).filter((x) => x[1]);
       const where = new Set(ws.map((x) => x[1])).size > 1 ? ws.map((x) => x[0] + ' ' + x[1]) : ws.slice(0, 1).map((x) => x[1]);
@@ -1344,7 +1365,7 @@
     const coming = !live && !rdA && r && (r.reading || []).some((x) => x.for === 'analysis');
     const held = rdA && rdA.state === 'held';
     const failed = !live && !rdA && r && r.readFailed ? `<span class="mode-failed" role="status">${escNb(r.readFailed)} · ${before} is shown, without the last change</span>` : '';
-    const again = live ? (live.stopped ? '' : `<span class="muted">Live: the readings keep updating</span>`) : rdA
+    const again = live ? (live.stopped ? '' : `<span class="muted">Continuous: the readings keep updating</span>`) : rdA
       ? `<span class="mode-busy" role="status" aria-busy="true" tabindex="0" data-tip="${held ? 'Its recording is read once the measurement in progress ends' : 'Under today’s settings; what is shown stays until it is in'}" aria-describedby="${QA.tipId(held ? 'Its recording is read once the measurement in progress ends' : 'Under today’s settings; what is shown stays until it is in')}">${held ? 'Recalculated once the measurement ends' : 'Recalculating…'}</span><span class="muted">${before} is shown meanwhile</span><button type="button" class="small-btn" data-act="present-mode" data-v="as measured" title="Stop analysing it again and show the run as it was measured">Show as measured</button>`
       : coming ? `<span class="mode-busy" role="status" aria-busy="true">The new analysis is on its way…</span><span class="muted">${before} is shown meanwhile</span>`
       : p.mode.analysis === 'analysed again'
@@ -1406,7 +1427,7 @@
     let more = NEAREST[page] ? `<div class="elsewhere-act"><button type="button" class="small-btn" data-act="nav" data-page="${esc(NEAREST[page])}">Open ${esc(QA.titles[NEAREST[page]] || NEAREST[page])}</button></div>` : '';
     if (page === 'fr') {
       const r = ((QA.S.server || {}).dac || {}).response;
-      const ch = (c) => (c === 'LR' ? 'L and R' : c);
+      const ch = (c) => QA.chShown(c);
       const per = r && r.per ? Object.keys(r.per).map((c) => { const x = r.per[c] || {}, t = unsigned0(String(x.text || '—')); return ch(c) + ' ' + t + (x.unit && t !== '—' && t.indexOf(x.unit) < 0 ? (x.unit === '°' ? '' : ' ') + x.unit : '') + (x.where && t !== '—' ? ' ' + x.where : x.why ? ' (' + x.why + ')' : ''); }).join(', ') : '';
       more = r ? `<div class="elsewhere-sum"><b>Latest sweep, run ${esc(r.runId)}${r.format ? ' (' + esc(r.format) + ')' : ''}:</b> ${escNb((r.name || 'Response') + (per ? ': ' + per : ''))}</div>`
         : '<div class="elsewhere-sum">No frequency sweep in this project yet.</div>';

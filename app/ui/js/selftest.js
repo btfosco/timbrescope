@@ -613,9 +613,9 @@
       // the tiles as the last update drew them: figures, not the run before nor "not run"
       const vals = await until('the tiles still read', () => { const v = tileValues(); return v.length && v.some((x) => /\d/.test(x)) ? v : null; });
       const line = $('#titlebar .sub').textContent;
-      if (!/^Live view as it was when stopped at \d\d:\d\d:\d\d/.test(line) || !/not saved yet: Save adds it to the run history/.test(line)) throw new Error('the run line: ' + line);
+      if (!/^Continuous view as it was when stopped at \d\d:\d\d:\d\d/.test(line) || !/not saved yet: Save adds it to the run history/.test(line)) throw new Error('the run line: ' + line);
       const head = $('#graphHead').textContent;
-      if (!/Stopped \d\d:\d\d:\d\d · not saved/.test(head) || /Live ·/.test(head) || !QA.graph.model()) throw new Error('the graph after the stop: ' + head);
+      if (!/Stopped \d\d:\d\d:\d\d · not saved/.test(head) || /Continuous ·/.test(head) || !QA.graph.model()) throw new Error('the graph after the stop: ' + head);
       if ($('#bar [data-act="stop"]') || !$('#bar [data-act="run"]') || $('#graph details.menu > summary[title^="Record"]') || $('#graph [data-act="peak-reset"]')) throw new Error('Stop, Record or Reset peaks still shown as for live, or no Run');
       const bad = QA.unreadable();                                                     // the held view can be read as it stands
       if (bad.length) throw new Error('held, but not readable: ' + bad.slice(0, 4).join(' · '));

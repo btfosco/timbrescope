@@ -99,7 +99,7 @@ def test_the_generator_page_reads_recovery_from_its_burst():
     rv = r["recovery"]
     assert rv and not rv["overloaded"] and abs(rv["channels"]["L"]["compression"]) < 0.1 and rv["channels"]["L"]["recoveryMs"] == 0.0
     rows = {row[0]: row[1:] for row in readings_rows("gen", r)}
-    assert rows["Burst squashed by"][0].endswith("dB") and rows["Back within 1 dB after"] == ["0.0 ms", "0.0 ms"]
+    assert rows["Burst compression"][0].endswith("dB") and rows["Back within 1 dB after"] == ["0.0 ms", "0.0 ms"]
     # a device that clips at 0.2 V: the -10 dBV burst (0.45 V peak) is squashed, the quiet tone is untouched and back at once
     r = gen_run({"dut_clip_v": 0.2})
     rv = r["recovery"]

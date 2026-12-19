@@ -209,7 +209,7 @@
 },
 {
 "key": "peaks",
-"head": "The two peaks",
+"head": "Peak asymmetry",
 "rows": [
 {
 "ch": "L",
@@ -607,7 +607,7 @@
 },
 {
 "key": "peaks",
-"head": "The two peaks",
+"head": "Peak asymmetry",
 "rows": [
 {
 "ch": "L",
@@ -1005,7 +1005,7 @@
 },
 {
 "key": "peaks",
-"head": "The two peaks",
+"head": "Peak asymmetry",
 "rows": [
 {
 "ch": "L",
@@ -1403,7 +1403,7 @@
 },
 {
 "key": "peaks",
-"head": "The two peaks",
+"head": "Peak asymmetry",
 "rows": [
 {
 "ch": "L",

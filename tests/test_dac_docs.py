@@ -186,7 +186,8 @@ def test_the_bench_log_has_the_four_loopback_sessions_without_the_owner_s_paths(
 def test_the_notices_say_nothing_third_party_new_ships_and_the_specifications_are_cited():
     notice = re.sub(r"\s+", " ", (ROOT / "NOTICE.md").read_text(encoding="utf-8"))
     assert "Nothing third-party new ships with the DAC measurements yet" in notice
-    assert "`sounddevice`" in notice and "cited by clause, not included" in notice
+    assert "Core Audio through Python's `ctypes` module, so it adds no third-party package" in notice
+    assert "`sounddevice`" not in notice and "cited by clause, not included" in notice
     assert "program's own code" in notice and "dac/native/" in notice
     assert "MIT License" in notice                                            # PyQa40x's notice is kept
 
@@ -275,7 +276,7 @@ def test_the_glossary_has_the_rows_12_7_names_and_the_hookup_its_five_lines():
     assert len(items) == 5
     covers = (("analyzer’s inputs", "nothing is on the analyzer’s outputs"),
               ("Nothing else is on the DAC’s outputs",),
-              ("volume is at 0 dB",),
+              ("are at full (0 dB, or fixed line mode on the DAC) for the session",),
               ("analyzer’s inputs take", "nothing over ±40 V (peak, DC included) reaches the analyzer except through a divider rated for it"),
               ("sole use", "test files"))
     for item, words in zip(items, covers):

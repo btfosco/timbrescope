@@ -142,6 +142,7 @@ STORED_SAVED: List[tuple] = [
     (r'\bit was kept before\b', 'it was saved before'),
     (r"\bwasn't kept with it\b", "wasn't saved with it"),
     (r'^Kept from live\b', 'Saved from live'),
+    (r'^Saved from live\b', 'Saved from continuous mode'),
     (r'\bBaseline kept(?= for this analyzer|, flagged)', 'Baseline saved'),
     (r"\b(No baseline could|The sequence run couldn't|the Repeat couldn't) be kept\b", '\\1 be saved'),
     (r"\bThe baseline wasn't kept\b", "The baseline wasn't saved"),
@@ -152,13 +153,22 @@ STORED_SAVED: List[tuple] = [
     (r'\bthe old file is kept as\b', 'the old file is saved as'),
     (r'\b(restore record is|the record is|session are) kept\b', '\\1 saved'),
     (r'\. Kept for this analyzer\.', '. Saved for this analyzer.'),
+    # (0.43.0, the owner's decided words: live mode is continuous mode; two cards renamed; Word-length reduction's good
+    # outcome with its finding first. The window's STORED_SAVED holds the same rules in the same order)
+    (r'\blive mode shows the ordinary average of each input\b', 'continuous mode shows the ordinary average of each input'),
+    (r'\bLive mode shows the ordinary average alone\b', 'Continuous mode shows the ordinary average alone'),
+    (r'\bWord-length reduction \(none found\)', 'Word-length reduction (No rounding detected)'),
+    (r'(?<![\w-])The two peaks\b', 'Peak asymmetry'),
+    (r'(?<![\w-])Burst squashed by\b', 'Burst compression'),
 ]
+# (a text holds none of the words the rules above look for: shown as it is, without a pass)
+_STORED_HINT = ("ept", "from live", "ive mode shows", "none found", "two peaks", "squashed")
 _STORED_SAVED_RX = [(js(rx), put) for rx, put in STORED_SAVED]
 
 
 def saved_words(text: Any) -> Any:
     """Words a run, a record or the log stored before 0.38.0 in today's words (STORED_SAVED); anything else as it is."""
-    if not isinstance(text, str) or "ept" not in text:
+    if not isinstance(text, str) or not any(h in text for h in _STORED_HINT):
         return text
     for rx, put in _STORED_SAVED_RX:
         text = rx.sub(put, text)
@@ -170,6 +180,7 @@ def saved_words(text: Any) -> Any:
 # entry of any other form is shown as stored. The window's P.savedLog holds the same forms in the same order.
 STORED_LOG: List[tuple] = [
     (r'^Kept from live\b', 'Saved from live'),
+    (r'^Saved from live\b', 'Saved from continuous mode'),
     (r'^Baseline kept(?= for this analyzer at |, flagged: )', 'Baseline saved'),
     (r'^No baseline could be kept(?=: its noise or distortion reading is missing\.)', 'No baseline could be saved'),
     (r"^The baseline wasn't kept(?=: )", "The baseline wasn't saved"),
@@ -185,13 +196,25 @@ STORED_LOG: List[tuple] = [
     (r"^(.* given back \(.*\): its settings couldn't be put back; the restore record is) kept(?=, and the guard keeps trying\.)", '\\1 saved'),
     (r'^(The 384 kHz check, .*\.) Kept for this analyzer\.(?![\s\S])', '\\1 Saved for this analyzer.'),
     (r'^((?:Waiting: |Continued by [^:]*: ).*?\bType .+?) to keep with the run(?=\.|, then Continue\.)', '\\1 to save with the run'),
+    # (0.43.0, the owner's decided words: live mode is continuous mode; "setup" no longer names a preset or a template)
+    (r'^Live: (?=\S)', 'Continuous mode: '),
+    (r'^Live stopped(?=: |(?![\s\S]))', 'Continuous mode stopped'),
+    (r'^(Continuous mode stopped: .*): start live again(?![\s\S])', '\\1: start continuous mode again'),
+    (r'^(Outputs off: (?:.*, )?)live stopped(?=,|(?![\s\S]))', '\\1continuous mode stopped'),
+    (r'^Cleared as live mode started: ', 'Cleared as continuous mode started: '),
+    (r'^Live mode (lost data|caught a glitch): live (.+?)(?=, (?:left|right) input, |\.(?![\s\S]))', 'Continuous mode \\1: \\2 in continuous mode'),
+    (r'^(A transient raised the input range: Noise & hum) live: ', '\\1 in continuous mode: '),
+    (r"^(The analyzer's inputs read more than they take): live (.+?): ", '\\1: \\2 in continuous mode: '),
+    (r"^([^:]+: )the setup ('.*') applied(?![\s\S])", '\\1the preset \\2 applied'),
+    (r'^Setup applied from (?=.*: \d+ settings)', 'Template applied from '),
 ]
+_LOG_HINT = ("ept", "eep", "ive", "setup", "Setup")
 _STORED_LOG_RX = [(js(rx), put) for rx, put in STORED_LOG]
 
 
 def saved_log(text: Any) -> Any:
     """A log entry an earlier version wrote, in today's words where its whole form is the program's (STORED_LOG)."""
-    if not isinstance(text, str) or ("ept" not in text and "eep" not in text):
+    if not isinstance(text, str) or not any(h in text for h in _LOG_HINT):
         return text
     for rx, put in _STORED_LOG_RX:
         text = rx.sub(put, text, count=1)

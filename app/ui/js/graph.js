@@ -300,7 +300,7 @@
       // [design F4/F5 5]: the blocks' overlap and the averages in effect, worded alike for blocks that overlap (live,
       // Faster) and for a run's, each its own capture (QA.averagingText mirrors readings.averaging_text)
       + (ok(res.effectiveAverages) ? ' · blocks’ overlap ' + QA.averagingText(res.overlapPct, res.effectiveAverages, res.blocksAveraged !== undefined && res.blocksAveraged !== null ? res.blocksAveraged : res.averages, res.overlapRangePct) : '');
-    const peakNote = M.peak ? ' · thin line: peak hold, the loudest any block reached' + (live0 ? ' since live started' + (live0.live && live0.live.peakBlocks ? ' (' + live0.live.peakBlocks + ' blocks)' : '') : '') : '';
+    const peakNote = M.peak ? ' · thin line: peak hold, the loudest any block reached' + (live0 ? ' since continuous mode started' + (live0.live && live0.live.peakBlocks ? ' (' + live0.live.peakBlocks + ' blocks)' : '') : '') : '';
     // (the generator's signal that is not one tone has no harmonics to name: no empty "L · R" for it)
     M.chip = (QA.isThd(page) && page === 'gen' && res && (res.toneless || res.notOneTone) ? (S.markers === 'On' ? 'Click a marker for its details' : '')
       : QA.isThd(page) ? 'Harmonics H2 to H5, dBc' + ['L', 'R'].map((c) => (harm(c) ? ' · ' + c + ' ' + harm(c) : '')).join('') + (S.markers === 'On' ? ' · click a marker for its details' : '')
@@ -2800,8 +2800,8 @@
     const verdict = v && limitsShown() ? `<span class="verdict ${v.pass ? (v.marginal ? 'marginal' : 'pass') : 'fail'}" title="${esc(v.metric || '')}${v.limit !== null && v.limit !== undefined ? (v.atLeast ? ' at least ' : ' at most ') + esc(String(v.limit) + (limUnit ? ' ' + limUnit : '')) : ''}${vPart ? esc(' · ' + vPart.why) : ''}">${v.pass ? (v.marginal ? 'MARGINAL' : 'PASS') : 'FAIL'}${vPart ? ' on ' + vPart.on : ''}${esc(vText)}</span>`
       : unG ? `<span class="verdict ungraded" tabindex="0" data-tip="${esc(unG)}" aria-describedby="${QA.tipId(unG)}">Not judged</span>` : '';
     // a live view held after a stop: said stopped and not kept, nothing pulsing
-    const liveTag = live && live.stopped ? `<span class="verdict" style="background: var(--panel-2); color: var(--text-2)" title="Live mode as it was when it stopped; Save adds it to the run history">Stopped ${esc(QA.timeOfDay(live.stopped.at))} · not saved</span>`
-      : live ? `<span class="verdict" style="background: var(--accent-weak); color: var(--accent)"><span class="dot live pulse" style="margin-right: 6px"></span>Live · ${live.live ? live.live.averaged + ' of ' + live.live.of + ' averaged' : ''}</span>` : '';
+    const liveTag = live && live.stopped ? `<span class="verdict" style="background: var(--panel-2); color: var(--text-2)" title="Continuous mode as it was when it stopped; Save adds it to the run history">Stopped ${esc(QA.timeOfDay(live.stopped.at))} · not saved</span>`
+      : live ? `<span class="verdict" style="background: var(--accent-weak); color: var(--accent)"><span class="dot live pulse" style="margin-right: 6px"></span>Continuous · ${live.live ? live.live.averaged + ' of ' + live.live.of + ' averaged' : ''}</span>` : '';
     if (M && M.kind === 'spectrum' && (page === 'noise' || QA.isThd(page))) { const lin = QA.settings()[page].fscale === 'Linear'; legend.push(`<button type="button" class="legend${lin ? ' on' : ''}" data-set="${page}.fscale" data-v="${lin ? 'Log' : 'Linear'}" aria-pressed="${lin}" title="${lin ? 'The frequency axis is linear: each hertz the same width. Click for log' : 'A linear frequency axis: each hertz the same width, harmonics evenly spaced'}">Linear</button>`); }
     legend.push(`<button type="button" class="legend${QA.S.ui.mono ? ' on' : ''}" data-act="mono" aria-pressed="${!!QA.S.ui.mono}" title="Tell the traces apart by line, not colour: the left solid, the right dashed">Monochrome</button>`);
     const snapBtn = M && M.kind === 'spectrum' ? `<button type="button" class="legend${QA.S.ui.snap !== false ? ' on' : ''}" data-act="snap-toggle" aria-pressed="${QA.S.ui.snap !== false}" title="The cursor snaps to the nearest peak">Snap to peaks</button>` : '';
@@ -2889,7 +2889,7 @@
     if (page === 'zout' && QA.S.results.zout && QA.S.results.zout.results && QA.S.results.zout.results.side === 'input' && ['Into a loudspeaker', 'Damping factor'].indexOf((QA.settings().zout || {}).show) >= 0) return 'This view needs an output impedance: this run measured the input’s. Impedance, Phase and R and X show it.';
     if (page === 'zout' && (QA.settings().zout || {}).show === 'Into a loudspeaker') return (QA.settings().zout.spk === 'Imported' && !QA.settings().speaker) ? 'This needs your loudspeaker’s impedance, and none has been imported: import a file or use an Impedance run, under Results.' : 'This needs a loudspeaker chosen under Results (Loudspeaker load model): it is worked out from this run, nothing is played.';
     if (QA.isThd(page) && v === 'Spectrogram') {
-      if (QA.S.live && QA.S.live.measurement === page) return QA.S.live.stopped ? 'The spectrogram of a block is worked out for runs, not for live mode’s view: press Run, or Save.' : 'The spectrogram of a block is worked out for runs, not for live mode’s updates: press Save, or stop Live and press Run.';
+      if (QA.S.live && QA.S.live.measurement === page) return QA.S.live.stopped ? 'The spectrogram of a block is worked out for runs, not for continuous mode’s view: press Run, or Save.' : 'The spectrogram of a block is worked out for runs, not for continuous mode’s updates: press Save, or Stop and then Run.';
       // the block's frames, from the run itself (sample rate over bin width): the size is blamed only when it is the cause
       const R = QA.S.results[page] && QA.S.results[page].results;
       const sp = R && R.graph && R.graph.spectrum;
@@ -3037,7 +3037,7 @@
         sayIt();
         return;
       }
-      QA.setHTML(empty, M ? '' : live ? 'Live: waiting for the first block…' : QA.S.server.job && QA.S.server.job.state === 'waiting' ? 'Waiting for you: see the banner above.' : running ? 'Measuring…'
+      QA.setHTML(empty, M ? '' : live ? 'Continuous: waiting for the first block…' : QA.S.server.job && QA.S.server.job.state === 'waiting' ? 'Waiting for you: see the banner above.' : running ? 'Measuring…'
         : QA.S.results[page] ? needs(page) : QA.present && QA.present.converter(page) ? 'Not read on a DAC project: see above.'
         // (fix 2, item 16: a DAC page whose DAC is not checked at this format invites no Run: the DAC check first, its way)
         : QA.dacUnchecked && QA.dacUnchecked(page) ? 'No run yet: the DAC check comes first. <button type="button" class="linkish" data-act="nav" data-page="dac">Open DAC: device and path</button>'

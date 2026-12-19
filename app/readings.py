@@ -444,7 +444,7 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
             def rvc(key, dp, unit, scale=1.0):
                 return [_fmt(None if (rv["channels"].get(c) or {}).get(key) is None else rv["channels"][c][key] * scale, dp, unit) for c in "LR"]
             rows.append(["Burst over the quiet tone (played " + f"{rv['downDb']:g} dB)"] + rvc("stands", 2, "dB"))
-            rows.append(["Burst squashed by (negative: expanded)" if rv.get("expanded") else "Burst squashed by"] + rvc("compression", 2, "dB"))
+            rows.append(["Burst compression (negative: expanded)" if rv.get("expanded") else "Burst compression"] + rvc("compression", 2, "dB"))
             rows.append(["Back within 1 dB after"] + rvc("recoveryMs", 1, "ms")); rows.append(["Back within 0.1 dB after"] + rvc("settleMs", 1, "ms"))
             rule = rv.get("rule") or "Within 1 dB"
             rows.append([f"Attack, read as {rule}"] + rvc("attackMs", 1, "ms")); rows.append(["  the burst's overshoot first"] + rvc("overshootDb", 2, "dB"))
@@ -1737,7 +1737,10 @@ def _csv_checks(view: dict) -> List[List[str]]:
         s = summary.get(r.get("id"))
         if s is not None:                              # the DAC check page: what it found and why, as its table says them
             # (a check named for a fault that failed with no Found of its own: its finding first, never "a fault" alone)
-            lead = ("found " + pg.w.named(s["found"])) if s.get("found") else (r["finding"] if r.get("finding") and r.get("label") == "failed" else "")
+            found = pg.w.named(s["found"]) if s.get("found") else ""
+            # (Word-length reduction's finding starts a sentence where it stands first, "No rounding …"; after "found", not)
+            found = found[:1].lower() + found[1:] if found.startswith("No rounding") else found
+            lead = ("found " + found) if found else (r["finding"] if r.get("finding") and r.get("label") == "failed" else "")
             detail = "; ".join(x for x in (lead, pg.w.named(s.get("why") or "")) if x)
         else:
             detail = "; ".join(x for x in pg.run_check_said(r) if x)

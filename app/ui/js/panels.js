@@ -642,8 +642,8 @@
     const liveRow = (meas) => {
       const g = S[meas], fft = g.fft, hop = Math.max(256, Math.min(fft, Math.max(Math.floor(fft / 8), Math.floor(rate / 4))));
       return R.seg(meas, 'liveHop', 'FFT overlap', ['Faster', 'Every block'], 'live_hop', g.liveHop === 'Faster' && hop < fft
-        ? 'Live mode: a new result every ' + QA.secs(hop / rate) + ', each over the last ' + QA.secs(fft / rate) + ' (overlapping blocks).'
-        : 'Live mode: a new result every ' + QA.secs(fft / rate) + ', when each block is full.');
+        ? 'Continuous mode: a new result every ' + QA.secs(hop / rate) + ', each over the last ' + QA.secs(fft / rate) + ' (overlapping blocks).'
+        : 'Continuous mode: a new result every ' + QA.secs(fft / rate) + ', when each block is full.');
     };
     // cross-correlation: the choice's hint (app.xcorr): what it needs, and that its figures are added
     const xcorrHint = () => 'One device output to both inputs by a splitter: shared figures added.';
@@ -758,7 +758,7 @@
     const d = S.dac, st = dacState(), only = QA.DAC_ONLY.indexOf(pg) >= 0;
     const byMe = d.player === 'I play them';
     // (C5: how the two routes differ, and when to pick which: app/controller.py, the hookup's checks of each)
-    const h = d.source === 'Audio device' ? ['The program streams the codes live to the device you choose, with sole use, and reads back its rate and format: for a DAC on this computer. The analyzer’s outputs stay silent.', '']
+    const h = d.source === 'Audio device' ? ['The program streams the codes to the device you choose as they play, with sole use, and reads back its rate and format: for a DAC on this computer. The analyzer’s outputs stay silent.', '']
       : d.source === 'Test files' ? [byMe ? 'The program writes the signals as files, and you play them on the DAC when asked; the analyzer’s outputs stay silent.'
         : st.computerPlays === 'device' ? 'The program writes each signal as a file (WAV) and plays it itself, to the playback device below, recognising each by its header; Manual: you play them on any player. The analyzer’s outputs stay silent.'
           : 'The program writes each signal as a file (WAV) and plays it itself, through this computer’s sound output, recognising each by its header; Manual: you play them on any player. The analyzer’s outputs stay silent.', '']
@@ -766,7 +766,7 @@
         // (a page that plays nothing from them, Noise & hum: its outputs stay silent, as its Generator panel says)
         : QA.needsTone && !QA.needsTone(pg) ? ['Nothing is played: this page listens to what the device puts out.', ''] : ['The analyzer’s own outputs play the signal.', ''];
     const rows = [pg === 'tvf' && !cr ? sweepSource(h) : R.seg('dac', 'source', 'Signal source', [{ v: 'Analyzer outputs', label: QA.termChoice('dac', 'source', 'Analyzer outputs'), tip: 'The analyzer’s outputs play the signal; a DAC is not measured' },
-      { v: 'Audio device', label: 'Audio device', tip: 'Codes streamed live to a DAC on this computer' }, { v: 'Test files', label: QA.termChoice('dac', 'source', 'Test files'), tip: 'Test files, played by this computer or by you' }], 'dac_source', h[0], h[1])];
+      { v: 'Audio device', label: 'Audio device', tip: 'Codes streamed to a DAC on this computer as they play' }, { v: 'Test files', label: QA.termChoice('dac', 'source', 'Test files'), tip: 'Test files, played by this computer or by you' }], 'dac_source', h[0], h[1])];
     // (since 0.30.0) the program plays test files itself to a device of this computer's, with sole use of it, where it
     // has the computer's audio devices (state.dac.computerPlays "device"); macOS's own player elsewhere
     const itself = d.source === 'Test files' && !byMe && (st.computerPlays === 'device' || st.computerPlays === 'failed');
@@ -1083,14 +1083,14 @@
           c.winRow('thd', listen && T.fit !== 'Window' && T.win === 'Rectangle' ? 'No window at all: the inputs’ drift and hum then spread over the band. Hann leaks nothing of a tone on a bin.' : c.winHint(T.win), listen && T.fit !== 'Window' && T.win === 'Rectangle' ? 'warn' : ''),
           R.sel('thd', 'avg', 'Averages', c.avgOpts, 'avg', c.avgHint('thd')), c.liveRow('thd')]
           .concat(T.view === 'Spectrogram' ? [c.sgFrameRow('thd')] : [])
-          .concat(T.avg > 1 ? [R.seg('thd', 'avgType', 'Averaging type', ['Power', 'Synchronous', 'Exponential'], 'avg', T.avgType === 'Power' ? 'Spectra averaged: works on any signal.' : T.avgType === 'Exponential' ? 'A running average: each new block counts 1/' + T.avg + ', older ones fade. Smooth in live mode.' : 'Blocks averaged in time, each shifted into line with the first: needs the analyzer’s own generator with Round to FFT bin On.')] : [],
+          .concat(T.avg > 1 ? [R.seg('thd', 'avgType', 'Averaging type', ['Power', 'Synchronous', 'Exponential'], 'avg', T.avgType === 'Power' ? 'Spectra averaged: works on any signal.' : T.avgType === 'Exponential' ? 'A running average: each new block counts 1/' + T.avg + ', older ones fade. Smooth in continuous mode.' : 'Blocks averaged in time, each shifted into line with the first: needs the analyzer’s own generator with Round to FFT bin On.')] : [],
             [R.sel('thd', 'fund', 'Fundamental', ['Generator', 'Strongest peak', 'Typed'], 'fund', fundHint)],
             fund === 'Typed' ? [R.inp('thd', 'fundHz', 'Fundamental frequency', 'Hz', 'fund')] : [],
             [R.inp('thd', 'hFrom', 'Harmonic group minimum order', '', 'harm_groups'), R.inp('thd', 'hTo', 'Harmonic group maximum order', '', 'harm_groups', 'The Even, odd and group card sums H' + T.hFrom + ' to H' + T.hTo + ' as its group.'),
           R.seg('thd', 'harm', 'Maximum harmonic order', [{ v: 'Band', label: 'All in band', tip: 'Every harmonic below the top of the band' }, { v: 'H5', label: 'H2 – H5' }, { v: 'H10', label: 'H2 – H10' }], 'harm', harmHint),
               R.seg('thd', 'thdUnit', 'Distortion unit', ['dB', '%'], 'thdunit', ex === null ? 'Valve gear and loudspeakers are usually quoted in percent, solid-state electronics in dB.' : T.thdUnit === '%' ? m(ex, 1) + ' dB shows as ' + QA.pct(ex) + '.' : QA.pct(ex) + ' shows as ' + m(ex, 1) + ' dB.'),
               R.seg('thd', 'xtalk', 'Crosstalk', ['On', 'Off'], 'xtalk', !xt ? 'Measured when both channels play.' : T.xtalk === 'On' ? 'Two extra acquisitions, each output alone.' : 'Skipped: a little faster.'),
-              R.seg('thd', 'snr', 'SNR method', [{ v: 'Spectrum', label: 'From the spectrum' }, { v: 'Measured', label: 'Generator off' }], 'snr_measured', T.snr === 'Measured' ? 'Two extra acquisitions per run: the generator off (noise, SNR, input noise) and the tone 60 dB down (dynamic range). Not in live mode.' : 'The tone against the noise beside it, in the same spectrum.')]))),
+              R.seg('thd', 'snr', 'SNR method', [{ v: 'Spectrum', label: 'From the spectrum' }, { v: 'Measured', label: 'Generator off' }], 'snr_measured', T.snr === 'Measured' ? 'Two extra acquisitions per run: the generator off (noise, SNR, input noise) and the tone 60 dB down (dynamic range). Not in continuous mode.' : 'The tone against the noise beside it, in the same spectrum.')]))),
         // (a DAC run's tone is drawn in dBFS, one pane, no waveform: its markers and its frequency axis alone are read)
         panel('Display', 'display', digShown('thd', ['markers', 'fscale'], [R.seg('thd', 'units', 'Level unit', ['dBV', 'dBu', 'V', 'dBr', 'W'], 'units', unitsHint, T.units === 'W' && !ld ? 'warn' : ''),
           ...(T.view === 'Bands' ? [R.seg('thd', 'rta', 'Octave resolution', [{ v: '1', label: '1' }, { v: '3', label: '3' }, { v: '6', label: '6' }, { v: '12', label: '12' }], 'rta', T.rta === '1' ? 'Whole octaves.' : 'Each a 1/' + T.rta + ' octave wide.')] : [])]
@@ -1100,7 +1100,7 @@
               R.seg('thd', 'markers', 'Harmonic markers', ['On', 'Off'], 'markers', 'Click a marker on the spectrum for its details.'),
               ...c.scopeRows('thd'),
               ...(T.view === 'Spectrogram' ? c.sgRows('thd') : []),
-              R.seg('thd', 'peak', 'Peak hold', ['Off', 'On'], 'peak_hold', T.peak === 'On' ? 'A thin line: the loudest each frequency reached in any one block; in live mode, since it started.' : 'Off: the average alone.')]))),
+              R.seg('thd', 'peak', 'Peak hold', ['Off', 'On'], 'peak_hold', T.peak === 'On' ? 'A thin line: the loudest each frequency reached in any one block; in continuous mode, since it started.' : 'Off: the average alone.')]))),
         panel('LTspice', 'lt_tran', [R.txt('Simulated harmonics', 'A transient from LTspice (its .raw file, or exported as text) read for its harmonics: ticks on the spectrum and a column in the harmonics table.', 'var(--text-2)', 'lt_tran'),
           `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Import a transient…', 'lt-import', 'data-kind="tran" title="A transient analysis of a sine: the .raw file, or the waveform exported as text"')}</div></div>`]
           .concat((QA.S.server.references || []).filter((r) => r.kind === 'tran').map((r) => { const t = r.traces[0] || {}; return `<div class="row"><div class="trow2"><label class="rl" style="display: flex; gap: 6px; align-items: center"><input type="checkbox" data-act="lt-toggle" data-id="${esc(r.id)}" ${r.shown ? 'checked' : ''}> <b>${esc(r.name)}</b></label><small class="muted grow num">${esc((t.name || '') + ' · THD ' + m(t.thd, 1) + ' dB (' + QA.pct(t.thd) + ') at ' + QA.hzShort(t.f0) + ', ' + m(t.dbv, 1) + ' dBV')}</small><button type="button" class="tool" data-act="lt-delete" data-id="${esc(r.id)}" aria-label="Delete ${esc(r.name)}" title="Delete it">✕</button></div></div>`; })))];
@@ -1184,7 +1184,7 @@
           R.inp('noise', 'extGain', 'DUT gain (input-referred)', 'dB', 'extgain', N.extGain ? egHint('Noise', N.extGain, ': the device’s equivalent input noise.', false, N.units, 'noise') : 'Noise as the analyzer sees it.'),
           R.inp('noise', 'snrRef', 'SNR reference level', 'dBV', 'snrref', 'SNR is ' + QA.fig.level(N.snrRef, 1) + ' dBV minus the noise.', '', false, (v) => m(v, 1)),
           R.seg('noise', 'density', 'Spectral density', ['Off', 'On'], 'noise_density', N.density === 'On' ? 'dBV/√Hz, each column’s power mean: the noise floor reads the same whatever the FFT size; tones don’t.' : 'dBV per bin, as for tones: the floor falls 3 dB each time the FFT size doubles.'),
-          R.seg('noise', 'peak', 'Peak hold', ['Off', 'On'], 'peak_hold', N.peak === 'On' ? 'A thin line: the loudest each frequency reached in any one block; in live mode, since it started. Catches a crackle the average hides.' : 'Off: the average alone.')]
+          R.seg('noise', 'peak', 'Peak hold', ['Off', 'On'], 'peak_hold', N.peak === 'On' ? 'A thin line: the loudest each frequency reached in any one block; in continuous mode, since it started. Catches a crackle the average hides.' : 'Off: the average alone.')]
           .concat(N.view === 'Spectrogram' || N.panes === 'Spectrogram' ? c.sgRows('noise') : [])))];
     },
     zout(c) {
@@ -1538,10 +1538,10 @@
         panel('Runs between projects', 'runs_xfer', [
           R.txt('Runs', (QA.S.server.project ? QA.S.server.project.runs : 0) + ' in this project. Copies go out as one file, and come in from a file or another project’s folder.', 'var(--text-2)', 'runs_xfer'),
           `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Export runs…', 'xfer-export', 'title="Choose runs and write them, recordings and all, to one file"' + (QA.runs().length ? '' : ' disabled'))}${R.button('Import from a file…', 'xfer-import', 'title="A runs archive, or a project exported as a .zip"')}${R.button('Import from a project…', 'xfer-import-folder', 'title="A project folder (Name.qa403) on this Mac"')}</div></div>`]),
-        panel('Presets and sharing', 'project_setup', [
-          R.txt('Preset', 'Every setting, the device’s design and its load; not its name, serial, operator or notes.', 'var(--text-2)', 'project_setup'),
-          `<div class="row"><label class="rl" for="tName">Template</label><div class="field"><input type="text" id="tName" data-ui="tName" value="${esc(ui.tName === undefined ? (s.device || info.name || '') : ui.tName)}" placeholder="for example, EL84 push-pull" autocomplete="off" spellcheck="false"></div></div>`,
-          `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Save as a template', 'template-save', 'title="New projects can start from it, on the welcome screen"')}${R.button('Export setup…', 'setup-export', 'title="This project’s settings as a file, to share or save"')}${R.button('Import setup…', 'setup-import', 'title="Apply a .qa403setup.json file to this project"')}</div></div>`]
+        panel('Templates and sharing', 'project_setup', [
+          R.txt('Template', 'Every setting, the device’s design and its load; not its name, serial, operator or notes.', 'var(--text-2)', 'project_setup'),
+          `<div class="row"><label class="rl" for="tName">Template name</label><div class="field"><input type="text" id="tName" data-ui="tName" value="${esc(ui.tName === undefined ? (s.device || info.name || '') : ui.tName)}" placeholder="for example, EL84 push-pull" autocomplete="off" spellcheck="false"></div></div>`,
+          `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Save template', 'template-save', 'title="New projects can start from it, on the welcome screen"')}${R.button('Export template…', 'setup-export', 'title="This project’s settings as a template file, to share or save"')}${R.button('Import template…', 'setup-import', 'title="Apply a template file to this project"')}</div></div>`]
           .concat((QA.S.server.templates || []).map((x) => `<div class="row"><div class="trow2"><span class="grow"><b>${esc(x.name)}</b> <small class="muted">from ${esc(x.from || '—')} · ${esc((x.made || '').slice(0, 10))}</small></span><button type="button" class="tool" data-act="template-apply" data-name="${esc(x.name)}" title="Apply it to this project">Apply</button><button type="button" class="tool" data-act="template-delete" data-name="${esc(x.name)}" title="Delete the template" aria-label="Delete ${esc(x.name)}">✕</button></div></div>`))
           .concat([`<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Export the project (.zip)…', 'project-export', 'title="Everything, runs and reports, in one file: to share or back up"')}</div></div>`])),
         panel('Other projects', 'project', [R.txt('On startup', '', 'var(--text-2)', 'project'),
@@ -1567,7 +1567,7 @@
             R.txt('Temperature', st.telemetry ? st.telemetry.temperatureC.toFixed(1) + ' °C' + (st.demo ? ' (simulated)' : '') : '—', st.telemetry && st.telemetry.temperatureC >= 45 ? 'var(--warn)' : 'var(--text-2)', 'telemetry')] : []),
           `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${st.connected ? R.button('Disconnect', 'disconnect') : R.button('Connect', 'connect') + R.button('Use demo mode', 'connect-demo')}</div></div>`,
           R.seg('analyzer', 'reconnect', 'Automatic reconnection', [{ v: 'On', label: 'Reconnect automatically' }, { v: 'Off', label: 'Notify only' }], 'reconnect', A.reconnect === 'Off' ? 'A lost analyzer is reported; Connect brings it back.' : 'The app connects again by itself when the analyzer is back. The hookup has to be confirmed again.')],
-          [st.connected ? (st.demo ? 'Demo' : 'Live') : 'Offline', st.connected ? (st.demo ? 'var(--warn-weak)' : 'var(--ok-weak)') : 'var(--danger-weak)', st.connected ? (st.demo ? 'var(--warn)' : 'var(--ok)') : 'var(--danger)']),
+          [st.connected ? (st.demo ? 'Demo' : 'Connected') : 'Offline', st.connected ? (st.demo ? 'var(--warn-weak)' : 'var(--ok-weak)') : 'var(--danger-weak)', st.connected ? (st.demo ? 'var(--warn)' : 'var(--ok)') : 'var(--danger)']),
         panel('Analyzer sample rate', 'rate', [R.seg('analyzer', 'rate', 'Analyzer sample rate', [{ v: 48000, label: '48 kHz' }, { v: 96000, label: '96 kHz' }, { v: 192000, label: '192 kHz' }].concat(!c384.available ? [{ v: 384000, label: '384 kHz', off: QA.reDay(c384.words) }] : A.capture384 === 'On' ? [{ v: 384000, label: '384 kHz' }] : []), 'rate', rateHint, A.rate === 384000 ? 'warn' : ''),
           // greyed out until this analyzer's own 384 kHz check has passed (the owner, 15 December 2026): the case in a
           // few words, the way to the check beside it, the reason in the (i)
@@ -1592,8 +1592,8 @@
             { 'Loopback': 'The analyzer’s own results.', 'Line stage': 'A little second harmonic, a low hum, plenty of headroom.', 'Push-pull amp': '20 dB of gain, third harmonic first, about 0.1 % at 1 W and 1 % near 8 W, ripple hum at 120 Hz, an output impedance near 1.1 Ω.', 'Single-ended amp': 'Second harmonic first, about 1 % at 1 W, softer clipping from about 3 W, 3 Ω out, more hum.', 'Feedback loop': 'L over R is its loop gain: Frequency response, Right input as reference, Loop gain on.', 'Loudspeaker driver': 'A 6.5-inch woofer on the impedance jig, for the Impedance page: its |Z| peaks at its resonance, 42 Hz.' }[A.demoDevice] + ' The Project page’s device details follow.')] : [])),
         panel('Diagnostics', 'diagnostics', [R.txt('Diagnostic archive', 'One zip for someone helping: the logs, the settings, the last five runs’ results, the analyzer’s status and calibration, the app’s recent requests and versions. No recordings. Look inside before you send it: it holds your project’s names and notes.', 'var(--text-2)', 'diagnostics'),
           `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Make a diagnostics bundle', 'diag-bundle')}</div></div>`,
-          R.txt('Glitch detection', 'On Level & distortion and Noise & hum, while Run reads live (Continuous pressed), sharp steps that don’t repeat raise a warning that stays up.', 'var(--text-2)', 'glitches'),
-          R.txt('WAV recording', 'On those pages, while Run reads live, Record above their graph writes what the inputs hear to a WAV file.', 'var(--text-2)', 'recorder')]),
+          R.txt('Glitch detection', 'On Level & distortion and Noise & hum, in continuous mode (Continuous pressed), sharp steps that don’t repeat raise a warning that stays up.', 'var(--text-2)', 'glitches'),
+          R.txt('WAV recording', 'On those pages, in continuous mode, Record above their graph writes what the inputs hear to a WAV file.', 'var(--text-2)', 'recorder')]),
         panel('Scripts and the API', 'api_follow', [R.txt('API address', location.origin + '/api/v1', 'var(--text)', 'api', 'On this Mac only. Everything the window does, a script can: the (i) says how.'),
           R.txt('Projects folder', (QA.S.server.app || {}).dataDir || '', 'var(--text-2)', 'api'), R.txt('Version', ((QA.S.server.app || {}).version || '') + ((QA.S.apiInfo || {}).pid ? ' · pid ' + QA.S.apiInfo.pid : ''), 'var(--text-2)', 'api'),
           `<div class="row">${label('Script and sequence runs', 'api_follow', null)}<div class="segs" role="radiogroup" aria-label="Script and sequence runs">${[[true, 'Follow'], [false, 'Stay']].map(([v, l]) => `<button type="button" data-act="pref-follow" data-v="${v}" class="${follows === v ? 'on' : ''}" role="radio" aria-checked="${follows === v}" aria-describedby="s-h-pref-follow">${l}</button>`).join('')}</div><div class="hint" id="s-h-pref-follow">${follows ? 'The window goes to each measurement a script or a sequence starts: you see it run, and its results when it ends; a sequence ends on its last step’s page, its table on the Test sequences page.' : 'The window stays where you are; the progress line still says what runs, and a sequence’s card links each step’s run.'}</div></div>`],
@@ -1769,7 +1769,7 @@
     }
     // what the changes are against: the run on show, or a live view held after it stopped (not analysed again, never a run)
     const held = !st.live && st.liveFrozen && st.liveFrozen.measurement === pg;
-    const ref = held ? { since: 'live stopped', was: 'When it stopped', had: 'the live view had it', hadThem: 'the live view had them' }
+    const ref = held ? { since: 'continuous mode stopped', was: 'When it stopped', had: 'the continuous view had it', hadThem: 'the continuous view had them' }
       : { since: 'this run', was: 'This run', had: 'this run had it', hadThem: 'this run had them' };
     const fresh = (suppress) => {
       chg = { items: {}, list: items, claimed: {}, folded: {}, unusedIds: {}, suppress: suppress || {}, ref, busy: QA.jobActive(st.job) && st.job.kind === 'recipe' };

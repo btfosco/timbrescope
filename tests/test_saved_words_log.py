@@ -17,7 +17,13 @@ OLD = [("job", "Baseline kept for this analyzer at 48 kHz, unbalanced: noise −
         "Baseline saved for this analyzer at 48 kHz"),
        ("job", "Sequence done: Amplifier, 3 of 3 steps run, 3 passed, 0 failed; kept as q0002", "3 passed, 0 failed; saved as q0002"),
        ("job", "Sequence cancelled: Amplifier, nothing kept", "Sequence cancelled: Amplifier, nothing saved"),
-       ("run", "Kept from live: Noise & hum: noise −116.7 dBV", "Saved from live: Noise & hum"),
+       ("run", "Kept from live: Noise & hum: noise −116.7 dBV", "Saved from continuous mode: Noise & hum"),
+       # (0.43.0: the log's words for live mode, and "setup" for a preset or a template, as an earlier version wrote them)
+       ("live", "Live: Level & distortion", "Continuous mode: Level & distortion"),
+       ("live", "Live stopped: the sample rate changed: start live again", "Continuous mode stopped: the sample rate changed: start continuous mode again"),
+       ("alert", "Live mode caught a glitch: live Noise & hum, left input, 2.1 mV, 9 x its noise.", "Continuous mode caught a glitch: Noise & hum in continuous mode, left input"),
+       ("project", "Level & distortion: the setup 'Bench' applied", "Level & distortion: the preset 'Bench' applied"),
+       ("project", "Setup applied from Amp.qa403setup.json: 12 settings", "Template applied from Amp.qa403setup.json: 12 settings"),
        ("error", "The baseline wasn't kept: disk full", "The baseline wasn't saved: disk full")]
 TYPED = "Continued by test (this computer's user: someone): Type the mains volts. Noted: nothing was kept."
 

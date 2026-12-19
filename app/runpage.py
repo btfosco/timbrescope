@@ -218,7 +218,7 @@ class Page:
             if ((res.get("xcorr") or {}).get("splitter")):   # (a run stamped as made with the splitter: app.xcorr)
                 parts.append("both inputs on one output, by a splitter")
         if rec.get("live"):
-            parts.append("saved from live")
+            parts.append("saved from continuous mode")
         if rec.get("sequence"):
             parts.append(f"one of a batch, {rec['sequence']}")
         return FG.signed_levels(" · ".join(_s(x) for x in parts if _s(x)), self.w.typed)
@@ -560,7 +560,7 @@ class Page:
                 extra = ["; ".join(st1) + (((": " if st1 else "") + self.w.said("; ".join(why))) if why else "")]
             else:
                 extra = ["; ".join(where), "; ".join(st), self.w.said("; ".join(why))]
-            figure = [span(fig_text(per[ks[0]]) + ("" if f.get("count") else f" ({ks[0]})"), n)] if one else cells
+            figure = [span(fig_text(per[ks[0]]) + ("" if f.get("count") else f" ({'Both' if ks[0] == 'LR' else ks[0]})"), n)] if one else cells
             rows.append([_s(f.get("name"))] + figure + extra)
         if compact:
             head = ["Result"] + [self.col_name(c) for c in cols] + ["Status"]

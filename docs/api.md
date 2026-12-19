@@ -993,6 +993,33 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   …"). One thing stored changes: a baseline saved at a rate and wiring keeps the sample-rate settling wait timed there
   (`relock`, `relockReadings`, `relockAt`, from `POST /api/v1/analyzer/relock`), which was lost when the entry was
   written anew.
+  Since 0.43.0, what a program meets (every word a program could match that changed; no route, member, key, code,
+  value, figure or verdict moved):
+  - `GET /hookup` `checks`: a loopback (`session.dut` "none") has one tick fewer. Its first tick says "this project is
+    a loopback check" (was "this session"); the two ticks of a device's wiring are one tick of cables, as the drawing
+    shows them ("OUT L+ to IN L+, OUT L- to IN L-, OUT R+ to IN R+, OUT R- to IN R-: four cables, each output leg to the
+    input leg of the same name."; a mixed loopback's pin-by-pin sentences joined in one tick); the unbalanced
+    terminators' tick ends "that the readings then include". Every hookup: "Any unused input pair is terminated on both
+    legs; …" (was "An input pair with nothing on it is terminated; …"); a balanced device's inputs, "… hot (+) to IN+,
+    cold (−, or return if unbalanced) to IN−, with no terminators on connected inputs.". A DAC: "Nothing else is on …'s
+    outputs: no amplifier, loudspeakers or headphones (only the analyzer's inputs)."; the volume tick follows
+    `dac.control` ("No volume control": this computer's or the player's volume alone). The key is as it was:
+    `dac.control` is not in it, so a confirmation stands when DUT volume control changes. `confirm_hookup` takes as
+    many trues as the checks it read, as before.
+  - `state.analyzer.outputOn` in continuous mode: "continuous mode · …" (was "live · …"). `state.error` and the log:
+    "Continuous mode stopped: …" (was "Live stopped: …"), "Continuous mode: <page>" (was "Live: <page>"), "Saved from
+    continuous mode …" (was "Saved from live …"), "Outputs off: …, continuous mode stopped, …". Alerts: "Continuous mode
+    lost data", "Continuous mode caught a glitch", and a `where` of "<page> in continuous mode" (was "live <page>").
+    Messages of 400 `not_live`, 409 `nothing_live` and 409 `dac_live_not_offered` say "Continuous mode"; their codes stay.
+  - Templates: 400 `not_a_setup` says "That isn't a QA403 template file (format qa403-setup)."; the log says
+    "Template applied from …" (was "Setup applied from …") and "<page>: the preset '<name>' applied" (was "the setup").
+    The file's form, `.qa403setup.json` and `format` "qa403-setup" stay.
+  - The presentation: the cards `asym` and `recovery` are named "Peak asymmetry" (was "The two peaks") and "Burst
+    compression" (was "Burst squashed by"), the readings row and the CSV's row label too; a converter run's check row
+    of Word-length reduction (`family` "dither") has `finding` "No rounding detected", or "No rounding to 16 bits
+    detected" where the width is known (was "none found", "no rounding to 16 bits shown"), and the run's line of path
+    checks says it so; the setting `thd.liveSettle` is labelled "Continuous mode settling time".
+  - Words an earlier version stored with the old names are shown in today's (app/shown.py); nothing stored is rewritten.
   Since 0.42.0, what a program meets (every change a program can observe, by route and member):
   - With one channel playing (`path.chan` "Left" or "Right"), the input that doesn't play is checked before anything
     louder than the level played last plays. The check is a prediction on two assumptions: the device's path to that
@@ -1518,15 +1545,16 @@ All three are kind `run`.
   the analyzer's outputs then have to take). A confirmation belongs to the analyzer it was given on: Disconnect,
   an unplug, and turning demo mode on or off withdraw it (a rate change keeps it).
 - `POST /api/v1/hookup/confirm` `{checks: [true, true, ...], key: "…", by: "who confirmed it, and how"}`: one `true`
-  for each entry of `GET /hookup`'s `checks`, in order (five on a plain hookup; a load named, an attenuator after the
-  outputs (`path.pad`), a gain before the inputs, unbalanced inputs and a raised ceiling each add one; the impedance jig
+  for each entry of `GET /hookup`'s `checks`, in order (five on a plain hookup with a device, four on a plain loopback since 0.43.0, whose cables are one check; a
+  load named, an attenuator after the outputs (`path.pad`), a gain before the inputs, unbalanced inputs and a raised
+  ceiling each add one; the impedance jig
   has five, whatever else is set, since its ceiling is never raised and it takes no attenuator: send one per entry
   rather than counting). `key` is the `key` `GET /hookup` gave
   with the checks that were read out to the person: if the hookup has changed since (another caller, or the window,
   changed the wiring, channels, device, load, the load's rating, attenuator or ceiling), the confirmation is refused, 409
   `hookup_changed`, its message saying what differs, and nothing is recorded: read the checks out again and confirm
   those. Over HTTP `key` is required (400 `bad_request` without one). A block past the analyzer's inputs' limit latched
-  and not yet said (live or the tone between runs had just read it) is said first and the confirmation refused, 409
+  and not yet said (continuous mode or the tone between runs had just read it) is said first and the confirmation refused, 409
   `input_limit`, nothing recorded: confirm again. The Python client's `confirm_hookup(by, checks,
   key)` sends, when `key` is left out, the key of that client's own last `hookup()` read (the checks it was given to
   read out), never the hookup as it is when it sends: a client that has read no checks is refused before anything is
@@ -2596,7 +2624,7 @@ where that is a path on this computer (a template saves `gen.file` but not `dac.
 With a digital source the DAC's own measurements (`dac`, `nmod`, `oob`, `lowlevel`, `jtest`) run, and so do `thd`,
 `noise`, `tvf`, `tvl`, `xtalk`, `imd` and `trend`, as DAC measurements; the others play from the analyzer's outputs
 and are refused (409 `dac_source_set`) until `dac.source` is `"Analyzer outputs"` again. With the analyzer's outputs as
-the source the DAC's own five are refused, 400 `dac_source_needed`. Live mode isn't offered for a digital source (409
+the source the DAC's own five are refused, 400 `dac_source_needed`. Continuous mode (the routes under `live`) isn't offered for a digital source (409
 `dac_live_not_offered`). `state.dac.silent` lists the measurements in which the analyzer plays nothing under the
 settings in force; the window takes its list from there.
 
@@ -3349,7 +3377,8 @@ today's name. A run saved earlier is shown under the new names; its record is no
   compression, Word-length reduction, Zero-data auto-mute, Out-of-band energy or De-emphasis (dac/names.py
   `FAULT_NAMED`), carries `finding`: what it found, read beside `name` and `labelWord` ("Gain compression", "none
   found", "confirmed": no compression found), the check page's Found where it has one, its short reason or fault
-  where it failed, "none found" where it passed with no words of its own, absent otherwise),
+  where it failed, "none found" where it passed with no words of its own (since 0.43.0 Word-length reduction's is "No
+  rounding detected", or "No rounding to 16 bits detected" where the width is known), absent otherwise),
   notices [{id, level ("bad", "warn"), cause, text, head, count?, rows, action}] (one per cause, failed first, at most
   160 characters; `head` the few words its flag says), flags [{level, mark, text}] (the run's worst, then its first
   reservation: each the head of its notice), figures' `said {standing,
@@ -5486,7 +5515,7 @@ stops live, as does any other change the hookup check covers (the attenuator aft
 inputs, a raised ceiling); and live never starts a tone without the hookup confirmed for the settings it restarts with
 (a listen-only Level & distortion turned to a sine, say). A change that connects the analyzer again (`analyzer.rate`,
 `analyzer.demo`, `analyzer.demoDevice`) stops live too, and it isn't started again at the new rate: start it again.
-`liveStopped` in the PATCH reply says why, and so do the state's `error` (`Live stopped: …`) and the log. State's `live`
+`liveStopped` in the PATCH reply says why, and so do the state's `error` (`Continuous mode stopped: …`; before 0.43.0 `Live stopped: …`) and the log. State's `live`
 has `blocks`, `dropped` and `underruns`.
 
 Set at the output, live probes first (single acquisitions, a second or two) and then streams at the level it found:

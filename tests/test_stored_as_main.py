@@ -49,7 +49,11 @@ condition not stated says where to enter it ("… is not entered (Test condition
 the analyzer says which way the DAC's own lies only where its reading carries a bound ("DAC's own ≤ this, only 4.5 dB
 clear"), a balanced-input run's not-judged words end "Balanced inputs: set them unbalanced on Signal path."; and in the second
 fix round six more by words alone (the not-judged notice where characterising again gives no figure; a limited reading
-with no bound saying so); no flag and no number moved.)"""
+with no bound saying so); no flag and no number moved.)
+(Changed on purpose in 0.43.0, the owner's decided words: 18 CSV hashes move by words alone, in 66 rows of the same
+count and columns: a figure of both channels marked "(Both)" (was "(LR)"), the card "Peak asymmetry" (was "The two
+peaks"), and Word-length reduction's good outcome "no rounding to 16 bits detected" (was "… shown", its evidence head
+"No rounding to 16 bits detected · confirmed"); no flag, no record and no number moved.)"""
 from __future__ import annotations
 
 import json

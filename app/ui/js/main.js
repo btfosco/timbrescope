@@ -552,7 +552,7 @@
     }
     // (live readings started and stopped, by the page's name)
     const lv = (x) => (x && x.live && x.live.measurement ? x.live.measurement : null);
-    if (lv(st) && lv(st) !== lv(prev)) QA.say((QA.titles[lv(st)] || '') + ': Live');
+    if (lv(st) && lv(st) !== lv(prev)) QA.say((QA.titles[lv(st)] || '') + ': Continuous');
     if (!lv(st) && lv(prev)) QA.say((QA.titles[lv(prev)] || '') + ': Stopped');
     // (an error, once: not again where the failure that brought it was said)
     if (st.error && st.error !== prev.error && !(ended && j.state === 'failed' && String(st.error).indexOf(j.error || '\u0000') >= 0)) QA.say(st.error, true);
@@ -1278,7 +1278,7 @@
     }
     QA.takeSettings(r);
     (r.reverted || []).concat(r.with || []).forEach((x) => { delete QA.S.ui.fieldErr[x.group + '.' + x.key]; });
-    if (r.liveStopped) QA.toast('Live stopped: ' + r.liveStopped, 7000);
+    if (r.liveStopped) QA.toast('Continuous mode stopped: ' + r.liveStopped, 7000);
     else if ((r.with || []).length) QA.toast(r.with.map((x) => x.label + ' went with it, to ' + QA.valueWords(x.group, x.key, x.value)).join('; ') + '.', 7000);
     QA.render();
     return r;
@@ -1760,7 +1760,7 @@
     if (r) setupResult(r);
   });
   QA.on('setup-export', async () => {
-    const d = await dialog('save', ['QA403 setups (*.json)'], ((QA.S.server.settings.session.device || QA.S.server.project.name || 'setup') + '.qa403setup.json').replace(/[\/:]/g, '-'));
+    const d = await dialog('save', ['QA403 templates (*.json)'], ((QA.S.server.settings.session.device || QA.S.server.project.name || 'template') + '.qa403setup.json').replace(/[\/:]/g, '-'));
     if (!d || !d.path) return;
     const r = await call(() => QA.post('/api/v1/setup/export', { path: d.path }));
     if (r) QA.toast('Saved ' + r.path.split('/').pop(), 10000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: r.path })) }]);
@@ -1774,7 +1774,7 @@
     if (r) QA.toast('Saved ' + r.path.split('/').pop() + ': ' + r.tones + ' tones, ' + QA.clock(r.seconds) + (r.short ? '. Each tone is shorter than the ' + r.needS + ' s this sweep needs to record one.' : ''), 10000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: r.path })) }]);
   });
   QA.on('setup-import', async () => {
-    const d = await dialog('open', ['QA403 setups (*.json)']);
+    const d = await dialog('open', ['QA403 templates (*.json)']);
     if (!d || !d.path) return;
     const r = await call(() => QA.post('/api/v1/setup', { path: d.path }));
     if (r) setupResult(r);
