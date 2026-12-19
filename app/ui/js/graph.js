@@ -2791,8 +2791,12 @@
     const limField = ((QA.S.schema && QA.S.schema.groups && QA.S.schema.groups.limits) || {})[page] || {};
     // (from the run's own verdict: one graded as S/N is in dB whatever the page's setting is today)
     const limUnit = page === 'noise' && v && (/^S\/N\b/.test(String(v.metric || '')) || (r && /^S\/N/.test(String(r.grade || '')))) ? 'dB' : (limField.unit || '');
+    const curveNow = (page === 'fr' || page === 'tvf') && QA.curveNow ? QA.curveNow(page) : null;
     const vText = !v ? '' : (v.limit !== null && v.limit !== undefined ? ' · ' + v.metric + (v.qualifier ? ' (' + v.qualifier + ')' : '') + (v.atLeast ? ' ≥ ' : ' ≤ ') + (page === 'fr' ? String(+(+v.limit).toPrecision(3)) : m(v.limit, Math.abs(v.limit) < 1 ? 2 : 1)) + (limUnit ? '\u00a0' + limUnit : '') : '')
-      + (vMore.length ? ' · ' + vMore.filter((x) => x.state !== 'fail').length + ' of ' + vMore.length + ' limits on readings' : '') + (v.curve ? ' · curve ' + (v.curve.pass === true ? 'held' : v.curve.pass === false ? 'broken' : 'not read in full')
+      + (vMore.length ? ' · ' + vMore.filter((x) => x.state !== 'fail').length + ' of ' + vMore.length + ' limits on readings' : '')
+      // (a saved curve's outcome only beside the curve it was graded with, as the Limits card compares them)
+      + (v.curve && curveNow && !QA.savedCurveIs(r, curveNow) ? ' · the curve shown is not the one in its saved verdict'
+        : v.curve ? ' · curve ' + (v.curve.pass === true ? 'held' : v.curve.pass === false ? 'broken' : 'not read in full')
         // a step inside the curve's span with no THD+N figure: named, as the Limits line names it
         + (v.curve.ungraded && v.curve.ungraded.length ? ', not judged at ' + v.curve.ungraded.map((h) => QA.hzShort(h)).join(', ') : '') : '');
     // a pass on some channels only (IMD, Crosstalk: a channel whose range straddles the limit isn't graded): "PASS on L",

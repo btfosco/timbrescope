@@ -967,6 +967,10 @@
       + `<div class="table-scroll hand-table" data-name="All results"><div class="table-head num" style="${grid}"><span>${esc(H.what)}</span><span style="color: var(--trace-l)">L · dBV</span><span style="color: var(--trace-r-text)">R · dBV</span><span>R−L · dB</span>${tone ? '<span style="color: var(--trace-l)">L · THD+N dB</span><span style="color: var(--trace-r-text)">R · THD+N dB</span>' : ''}</div>${body}</div>`;
   }
 
+  // Whether results r's verdict may say its curve's outcome beside `curve`: a run shown as measured with its saved
+  // verdict, only beside the very curve it was graded with (its points, as the run saved them); any other, always
+  QA.savedCurveIs = (r, curve) => !(r && r.results && r.analysis === 'as measured' && !r.gradedNow) || !r.gradedWith
+    || JSON.stringify(((r.gradedWith || {}).curve || {}).points || null) === JSON.stringify((curve || {}).points || null);
   // Limits on other readings of this page, and (response, frequency sweep) a limit curve: shown with the limits.
   function moreLimits(page) {
     const st = QA.S.server;
@@ -1022,7 +1026,7 @@
     let cv = '';
     if (curved) {
       // (the saved curve's outcome only beside the very curve it was graded against: its points, as the run saved them)
-      const sameCurve = !savedShown || !r.gradedWith || JSON.stringify(((r.gradedWith || {}).curve || {}).points || null) === JSON.stringify((curve || {}).points || null);
+      const sameCurve = QA.savedCurveIs(r, curve);
       const cg = v && v.curve && sameCurve ? v.curve : null;
       const notSaved = savedShown && curve && !cg ? '<span class="muted">not in its saved verdict: Regrade against current limits grades it by this curve</span>' : '';
       const how = !curve ? 'none' : esc(curve.name) + ' · ' + curve.points.length + ' points, ' + esc(QA.hzShort(curve.points[0][0])) + ' to ' + esc(QA.hzShort(curve.points[curve.points.length - 1][0]))

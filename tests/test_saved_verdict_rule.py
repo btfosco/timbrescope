@@ -215,3 +215,27 @@ def test_an_older_run_saved_with_limits_off_whose_verdict_has_no_flag_shows_none
     finally:
         srv.stop()
     assert "limitsOn" not in json.loads(p.read_text(encoding="utf-8"))["verdict"]     # nothing stored is rewritten
+
+
+HEAD = """QA.S.results.fr = %s; QA.S.server.current.fr = QA.S.results.fr.runId; QA.S.server.view.page = 'fr';
+  QA.S.server.settings.fr.view = 'Gain'; document.getElementById('plot').clientWidth = 0; QA.graph.render('fr');
+  return document.getElementById('graphHead').innerHTML;"""
+
+
+def test_the_graph_says_the_saved_curve_outcome_only_beside_the_curve_it_was_graded_with(ctl, tmp_path):
+    ctl.set_limit_curve("fr", {"name": "Flat ±3", "points": [[20, -3, 3], [20000, -3, 3]]})
+    _run(ctl, "fr")                                                        # graded with Flat ±3: held
+    srv = AppServer(ctl, port=0, api_file=tmp_path / "api.json").start()
+    try:
+        cl = Client(api_file=tmp_path / "api.json")
+        res = cl.results("fr")
+        assert res["verdict"]["curve"]["pass"] is True
+        same = html.unescape(window_js(tmp_path, HEAD % json.dumps(res), ctl.state(), cl.schema()))
+        assert "curve held" in same and "not the one in its saved verdict" not in same
+        ctl.set_limit_curve("fr", {"name": "Tight", "points": [[20, -0.001, 0.001], [20000, -0.001, 0.001]]})
+        res = cl.results("fr")                                             # the saved verdict, beside today's (other) curve
+        other = html.unescape(window_js(tmp_path, HEAD % json.dumps(res), ctl.state(), cl.schema()))
+        assert "curve held" not in other and "curve broken" not in other
+        assert "the curve shown is not the one in its saved verdict" in other
+    finally:
+        srv.stop()
