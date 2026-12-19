@@ -79,5 +79,5 @@ def test_l1_under_the_ladder_s_lowest_step_is_a_bound_rounded_up(app):
     res["dac"].update(l1Dbfs=None, l2V=None)
     ans, p = _page(c, ctl, tmp, res)
     assert ans["errors"] == []
-    assert _cards(ans["html"])["l1Dbfs"] == [("LR", "< −20 dBFS", [])]           # (−20.06 rounded up: it holds)
+    assert _cards(ans["html"])["l1Dbfs"] == [("Both", "< −20 dBFS", [])]           # (−20.06 rounded up: it holds)
     assert "under the ladder's lowest step" in __import__("html").unescape(ans["html"])

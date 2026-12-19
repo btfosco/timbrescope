@@ -408,7 +408,9 @@ def test_with_one_channel_playing_crosstalk_is_refused_and_nothing_plays(tmp_pat
     c = _controller(tmp_path, fake, path={"chan": "Left"}, xtalk={"method": method, "pts": "1", "fft": 8192, "len": 65536})
     try:
         _confirm(c)
-        assert "OUT R" not in " ".join(c.hookup_info()["checks"])
+        said = " ".join(c.hookup_info()["checks"])
+        # (0.43.0: a one-channel loopback's tick names OUT R as left unconnected; it wires OUT R to nothing)
+        assert "OUT R+ to" not in said and "nothing on OUT R+ and OUT R-" in said
         with pytest.raises(ApiError) as e:
             c.run("xtalk")
         assert (e.value.status, e.value.code) == (400, "drive_unmet") and "set Generator channels to Both" in e.value.message

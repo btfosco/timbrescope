@@ -257,7 +257,7 @@ def test_the_dac_page_draws_the_run_on_show_and_a_dash_with_its_reason_where_l1_
     assert "Polarity" in ans["html"] and "not measured by the DAC check" in ans["html"]
     by = _cards(ans["html"])
     assert _readable(ans["html"]) == [], _readable(ans["html"])
-    assert by["l1Dbfs"] == [("LR", "< −20 dBFS", [])] and "under the ladder's lowest step" in page
+    assert by["l1Dbfs"] == [("Both", "< −20 dBFS", [])] and "under the ladder's lowest step" in page
     assert "l2V" not in by and "Maximum output level (not known while the maximum input level is not)" in page
     assert by["#fullScale"][0][2][0].startswith("+6.02 dBV")                   # from the gain the check read
     assert "As run r0009 played it" in page and "48.0 kHz" in page and "On battery" in page and "230 V" in page
@@ -737,8 +737,8 @@ def test_a_dsd_check_is_shown_in_db_sacd_with_its_output_at_0_db_sacd(app):
     assert ans["errors"] == []
     by = _cards(ans["html"])
     dbu = lambda v: DT.sig(20 * math.log10(v / math.sqrt(0.6)), signed=True)    # noqa: E731
-    assert by["#l1sacd"] == [("LR", "+2.5 dB SA-CD", [])]
-    assert by["sacdV"] == [("LR", "1 V", [f"0 dBV · {dbu(1.0)} dBu"])]
+    assert by["#l1sacd"] == [("Both", "+2.5 dB SA-CD", [])]
+    assert by["sacdV"] == [("Both", "1 V", [f"0 dBV · {dbu(1.0)} dBu"])]
     page = html.unescape(ans["html"])
     # (the PCM name and unit nowhere: a DSD run's is Maximum input level (DSD), in dB SA-CD, since 0.26.0)
     assert "Maximum input level" not in re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", page)).replace("Maximum input level (DSD)", "") and "dBFS: RMS" not in page
