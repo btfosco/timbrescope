@@ -3,6 +3,65 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.42.0, 18 December 2026: the idle input is checked before a level is raised
+
+**What changed.** When you set a level at the device's output and only one channel plays, Timbrescope used to raise
+the drive by looking at the playing channel's input alone (except on Square & triangle response, which 0.41.0 cured).
+An input that was not playing but received more signal than the playing one could be driven past the input limit (±40
+V peak, DC included) before the driver's own stop reacted. Examples are a bridged or split output, a path with more
+gain to that input, or a preamp before it. On the simulated analyzer, Level & distortion at 20 V RMS with IN R wired
+across both legs of the left output put 56.6 V peak on IN R.
+
+Timbrescope now checks the idle input before it plays any level louder than the last one. The check applies to the
+probe's next step, to setting the level and trimming it (Level & distortion, Frequency response, Stepped frequency
+sweep, Crosstalk sweep, Output & input impedance and live mode), to each move of the Careful approach, to the loudest
+end of an inverse-RIAA sweep, to every acquisition of a Stepped level sweep, to every step of IMD, to each trial of
+the Maximum output searches, and to the second pass of Output & input impedance before the load is changed. If the
+next level would exceed the limit, the run is refused, or a sweep or search ends at the level it reached and saves
+what it measured. The message names the input and gives the figure, for example: "20 V RMS at the device's output
+would put about 56.6 V peak on IN R. The limit is 40 V peak. OUT R is off, but the signal still reaches IN R."
+
+The check is a prediction, and it rests on two assumptions. The first is that the device's path to the idle input
+behaves the same at the next level as at the last one. The second is that nothing else is connected to that input at
+or right beside the test signal's frequencies. Within those assumptions the predicted figure is never below the true
+peak: it scales the test signal's part by the rise in level, takes every tone of a multi-tone signal as if all peaks
+coincided, judges bursts and other non-steady signals by the recording's own peak, estimates peaks between samples,
+and adds everything else on that input once. Outside those assumptions the driver's stop remains the protection, as
+before.
+
+A reading that cannot be used (empty, truncated or not finite) counts as unknown: the level is not raised, and the
+message names the input. A run that this check cuts short is saved without a verdict, and a test sequence set to stop
+at a failed step stops there.
+
+Nothing is relaxed. The existing checks and the quiet probe are exactly as in 0.41.0, and with the new check switched
+off a run plays the same levels on the same ranges as 0.41.0.
+
+**Why.** Found when 0.41.0's input protection was examined before release, and shown on the simulated analyzer.
+
+**How far readings move.** No reading moves. A run in which both inputs stay within the limit plays as in 0.41.0; the
+stored and presented fixture tables are unchanged. Refused or ended now where 0.41.0 played until the driver's stop: a
+run in which the idle input would exceed 40 V peak. With IN R bridged, a 1 dB move plays until IN R reads 35.7 V and
+the next move is refused; at 12 V RMS (33.9 V on IN R) everything plays as before.
+
+**Not covered.** In these cases the driver's stop is still the only protection: a foreign signal at or within about a
+bin of a test frequency, which can hide part of the test signal; a path whose gain to the idle input changes with
+frequency (an inverse-RIAA sweep beyond its 1 kHz gain, the later steps of a Stepped frequency sweep, the first block
+of IMD, the next frequency of a Maximum output search) or that distorts strongly; measurements that play at a
+generator level without a probe (Signal generator, Data logging, Wow & flutter, the impedance jig, live mode at a
+generator level); two outputs whose signals cancel at one input; DC. The check can also stop a safe run early:
+multi-tone signals stop sooner because their peaks are assumed to coincide, and with a very large rise from the quiet
+probe (80 dB) about 4 mV of hum beside the test frequency is enough to refuse a level. A safe run with unequal Probe /
+preamp gains is still refused by the existing pre-check; that needs a build of its own.
+
+**What programs read now.** The words of a refused job's `error` and of `live.error`; a sweep's `stopped`, with
+`heldShort` true where this check ended it; Maximum output's `stops` entry "unplayed" with the input and figure; no
+verdict on a run cut short (docs/api.md, "Since 0.42.0"). `qa403/` is unchanged.
+
+**Checked.** The whole check ran on the release's code: 9703 tests passed and 13 of 13 self-test shards; one test
+failed, a timing test of the stepped sweeps' page that is known to fail now and then, and its file passed when run
+again on its own. The change was examined three times before release, and each fault found was cured with a test that
+fails without the cure. Built and tested on the simulated analyzer: no analyzer and no device was used.
+
 ## Version 0.41.0, 18 December 2026: the inputs' protection with a gain before them, and no trip of the line unsaid
 
 **What changed.** Faults in how the program applies its line at the analyzer's inputs (±40 V peak, DC included) were
