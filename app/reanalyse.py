@@ -310,6 +310,10 @@ def _differ(a: Any, b: Any, path: str, out: List[str], rounding: bool = False) -
 # a check's or a flag's text, and a reading's or a result's own notes. Nothing else is read in today's words: what a
 # person typed (a hand reading's label, a name) is compared exactly as stored.
 PROGRAM_TEXT = (("checks", "text"), ("flags", "text"), ("notes", None))
+# (0.43.0: and the words the program renamed by the owner's decision, wherever a result or a verdict holds them: a
+# cross-correlation's words, a summary, a converter run's path checks, a renamed reading in a verdict. Both sides of a
+# comparison are read so, so a word is never a figure that moved, and a person's own words stay equal to themselves)
+PROGRAM_WORDS = ("words", "summary", "pathsWords", "sentence", "reading", "text", "name", "label")
 
 
 def saved_deep(x: Any, _key: str = "") -> Any:
@@ -325,6 +329,8 @@ def saved_deep(x: Any, _key: str = "") -> Any:
                      else dict(i, **{field: SH.saved_words(i[field])}) if field and isinstance(i, dict) and isinstance(i.get(field), str)
                      else saved_deep(i) for i in v]
                 out[k] = v
+            elif isinstance(v, str) and k in PROGRAM_WORDS:
+                out[k] = SH.saved_words(v)
             else:
                 out[k] = saved_deep(v, k)
         return out

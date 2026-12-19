@@ -1760,7 +1760,7 @@
     if (r) setupResult(r);
   });
   QA.on('setup-export', async () => {
-    const d = await dialog('save', ['QA403 templates (*.json)'], ((QA.S.server.settings.session.device || QA.S.server.project.name || 'template') + '.qa403setup.json').replace(/[\/:]/g, '-'));
+    const d = await dialog('save', ['QA403 templates (*.json)'], ((QA.S.server.settings.session.device || QA.S.server.project.name || 'setup') + '.qa403setup.json').replace(/[\/:]/g, '-'));
     if (!d || !d.path) return;
     const r = await call(() => QA.post('/api/v1/setup/export', { path: d.path }));
     if (r) QA.toast('Saved ' + r.path.split('/').pop(), 10000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: r.path })) }]);

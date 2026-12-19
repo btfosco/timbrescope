@@ -158,8 +158,8 @@ STORED_SAVED: List[tuple] = [
     (r'\blive mode shows the ordinary average of each input\b', 'continuous mode shows the ordinary average of each input'),
     (r'\bLive mode shows the ordinary average alone\b', 'Continuous mode shows the ordinary average alone'),
     (r'\bWord-length reduction \(none found\)', 'Word-length reduction (No rounding detected)'),
-    (r'(?<![\w-])The two peaks\b', 'Peak asymmetry'),
-    (r'(?<![\w-])Burst squashed by\b', 'Burst compression'),
+    (r'(?<![\w\u00c0-\u024f-])The two peaks(?![\w\u00c0-\u024f-])', 'Peak asymmetry'),
+    (r'(?<![\w\u00c0-\u024f-])Burst squashed by(?![\w\u00c0-\u024f-])', 'Burst compression'),
 ]
 # (a text holds none of the words the rules above look for: shown as it is, without a pass)
 _STORED_HINT = ("ept", "from live", "ive mode shows", "none found", "two peaks", "squashed")
@@ -204,11 +204,21 @@ STORED_LOG: List[tuple] = [
     (r'^Cleared as live mode started: ', 'Cleared as continuous mode started: '),
     (r'^Live mode (lost data|caught a glitch): live (.+?)(?=, (?:left|right) input, |\.(?![\s\S]))', 'Continuous mode \\1: \\2 in continuous mode'),
     (r'^(A transient raised the input range: Noise & hum) live: ', '\\1 in continuous mode: '),
-    (r"^(The analyzer's inputs read more than they take): live (.+?): ", '\\1: \\2 in continuous mode: '),
-    (r"^([^:]+: )the setup ('.*') applied(?![\s\S])", '\\1the preset \\2 applied'),
+    (r"^(The input clipped|The analyzer's inputs read more than they take): live (.+?)(?=: |\.(?![\s\S]))", '\\1: \\2 in continuous mode'),
+    (r'^(Cleared as .*? started: )Live mode (lost data|caught a glitch)\b', '\\1Continuous mode \\2'),
+    (r'^(Cleared as .*? started: .*?, last in )live (.+?)(?= at \d\d:\d\d)', '\\1\\2 in continuous mode'),
+    (r'^(Cleared as .*? started: )Live stopped\b', '\\1Continuous mode stopped'),
+    (r'^((?:Cleared as .*? started: )?(?:Continuous mode stopped: .*?)?)\bno live block within\b', '\\1no block from continuous mode within'),
+    (r"^([^:]+: )the setup ('.*'|\".*\") applied(?![\s\S])", '\\1the preset \\2 applied'),
     (r'^Setup applied from (?=.*: \d+ settings)', 'Template applied from '),
 ]
 _LOG_HINT = ("ept", "eep", "ive", "setup", "Setup")
+
+
+def log_kind(kind: Any) -> Any:
+    """A log entry's kind as the window and a report show it: "live", which programs read and earlier versions stored,
+    said "continuous" (the window's P.logKind the same)."""
+    return "continuous" if kind == "live" else kind
 _STORED_LOG_RX = [(js(rx), put) for rx, put in STORED_LOG]
 
 
@@ -293,13 +303,15 @@ def _check_plain0(text: Any) -> str:
 
 
 # -- the person's own words set aside (P.asTyped) ------------------------------------------------------------------------
+# A person's word a rule could change, held back where it stands whole (present.TYPED_HOLD)
+TYPED_HOLD = PR.TYPED_HOLD
 def typed_of(xs: Iterable[Any]) -> List[str]:
     """The words of a run a person typed or the system named that a rule could change (with a figure or a bracket, or
     a "keep" word an earlier version's stored sentence holds, STORED_SAVED), each once, longest first (P.typedNow's
     typedOf)."""
     out: List[str] = []
     for x in xs:
-        if isinstance(x, str) and re.search(r"[\d()\[\]]|\b(?:[Kk]ept|[Kk]eep)\b", x) and len(x.strip()) > 1 and x.strip() not in out:
+        if isinstance(x, str) and re.search(TYPED_HOLD, x) and len(x.strip()) > 1 and x.strip() not in out:
             out.append(x.strip())
     return sorted(out, key=len, reverse=True)
 

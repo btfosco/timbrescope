@@ -134,7 +134,8 @@
   // presentations carry their run's own (present.typed); the rest is the project's and the runs list's.
   let typedKey = null, typedList = [];
   // (each also as the program writes it inside a sentence, its first letter lower-cased: "against tap L2")
-  const typedOf = (x) => (typeof x === 'string' && /[\d()[\]]|\b(?:[Kk]ept|[Kk]eep)\b/.test(x) && x.trim().length > 1
+  // (app/shown.py TYPED_HOLD: a figure or a bracket, or a word an earlier version's stored sentence holds)
+  const typedOf = (x) => (typeof x === 'string' && /[\d()[\]]|\b(?:[Kk]ept|[Kk]eep|[Ll]ive|LR|[Ss]etup)\b|The two peaks|Burst squashed by|none found/.test(x) && x.trim().length > 1
     ? [x.trim()].concat(/^[A-Z]/.test(x.trim()) ? [x.trim().charAt(0).toLowerCase() + x.trim().slice(1)] : []) : []);
   P.typedNow = () => {
     const st = QA.S.server || {}, res = QA.S.results || {};
@@ -147,7 +148,7 @@
       (st.runs || []).reduce((a, r) => a.concat(typedOf(r.name), typedOf(r.note), typedOf(r.device), typedOf((r.recipe || {}).name)), []),
       // (the project's other fields and the names of what a run plays or reads, as present.own_words takes them)
       ['model', 'serial', 'tubes', 'operator', 'notes'].reduce((a, k) => a.concat(typedOf((S.session || {})[k])), []),
-      typedOf((S.gen || {}).file), typedOf(d.dsdFile), typedOf(d.profile), typedOf((S.trend || {}).what), typedOf((S.analyzer || {}).demoDevice));
+      typedOf((S.gen || {}).file), typedOf(String((S.gen || {}).file || '').split('/').pop()), typedOf(d.dsdFile), typedOf(String(d.dsdFile || '').split('/').pop()), typedOf(d.profile), typedOf((S.trend || {}).what), typedOf((S.analyzer || {}).demoDevice));
     Object.keys(res).forEach((k) => { const pr = res[k] && res[k].present; if (pr && Array.isArray(pr.typed)) pr.typed.forEach((x) => { if (typeof x === 'string' && x.trim().length > 1) xs.push(x.trim()); }); });    // (the run's own, typed by origin: fix 2, item 10)
     typedKey = key; typedList = xs.filter((x, i, a) => a.indexOf(x) === i).sort((a, b) => b.length - a.length);
     return typedList;
@@ -299,8 +300,8 @@
     [/\blive mode shows the ordinary average of each input\b/g, 'continuous mode shows the ordinary average of each input'],
     [/\bLive mode shows the ordinary average alone\b/g, 'Continuous mode shows the ordinary average alone'],
     [/\bWord-length reduction \(none found\)/g, 'Word-length reduction (No rounding detected)'],
-    [/(?<![\w-])The two peaks\b/g, 'Peak asymmetry'],
-    [/(?<![\w-])Burst squashed by\b/g, 'Burst compression'],
+    [/(?<![\w\u00c0-\u024f-])The two peaks(?![\w\u00c0-\u024f-])/g, 'Peak asymmetry'],
+    [/(?<![\w\u00c0-\u024f-])Burst squashed by(?![\w\u00c0-\u024f-])/g, 'Burst compression'],
   ];
   const STORED_HINT = ['ept', 'from live', 'ive mode shows', 'none found', 'two peaks', 'squashed'];
   P.savedWords = (t) => (typeof t === 'string' && STORED_HINT.some((h) => t.indexOf(h) >= 0) ? STORED_SAVED.reduce((a, [rx, put]) => a.replace(rx, put), t) : t);
@@ -332,11 +333,17 @@
     [/^Cleared as live mode started: /, 'Cleared as continuous mode started: '],
     [/^Live mode (lost data|caught a glitch): live (.+?)(?=, (?:left|right) input, |\.(?![\s\S]))/, 'Continuous mode $1: $2 in continuous mode'],
     [/^(A transient raised the input range: Noise & hum) live: /, '$1 in continuous mode: '],
-    [/^(The analyzer's inputs read more than they take): live (.+?): /, '$1: $2 in continuous mode: '],
-    [/^([^:]+: )the setup ('.*') applied(?![\s\S])/, '$1the preset $2 applied'],
+    [/^(The input clipped|The analyzer's inputs read more than they take): live (.+?)(?=: |\.(?![\s\S]))/, '$1: $2 in continuous mode'],
+    [/^(Cleared as .*? started: )Live mode (lost data|caught a glitch)\b/, '$1Continuous mode $2'],
+    [/^(Cleared as .*? started: .*?, last in )live (.+?)(?= at \d\d:\d\d)/, '$1$2 in continuous mode'],
+    [/^(Cleared as .*? started: )Live stopped\b/, '$1Continuous mode stopped'],
+    [/^((?:Cleared as .*? started: )?(?:Continuous mode stopped: .*?)?)\bno live block within\b/, '$1no block from continuous mode within'],
+    [/^([^:]+: )the setup ('.*'|".*") applied(?![\s\S])/, '$1the preset $2 applied'],
     [/^Setup applied from (?=.*: \d+ settings)/, 'Template applied from '],
   ];
   const LOG_HINT = ['ept', 'eep', 'ive', 'setup', 'Setup'];
+  // (a log entry's kind as shown: "live", which programs read and earlier versions stored, said "continuous": app/shown.py log_kind)
+  P.logKind = (k) => (k === 'live' ? 'continuous' : k);
   P.savedLog = (t) => (typeof t === 'string' && LOG_HINT.some((h) => t.indexOf(h) >= 0) ? STORED_LOG.reduce((a, [rx, put]) => a.replace(rx, put), t) : t);
   const PLAIN = [...STORED_SAVED,
     // (a test condition a run had no entry for: said "not entered", with where it is entered; app/shown.py the same)

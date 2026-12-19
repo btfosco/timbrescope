@@ -768,7 +768,7 @@
     if (!a.connected) {
       out.push(`<div class="banner warn"><span class="grow">${esc(a.error || 'The analyzer isn’t connected.')}${QA.infoBtn('reconnect', 'About a lost analyzer')}</span>${a.reconnecting ? '<span class="pulse">Looking for it…</span><button type="button" data-act="disconnect" title="Stop looking for the analyzer">Stop looking</button>' : QA.S.ui.connecting ? '<span>Connecting…</span>' : `<button type="button" data-act="connect">Connect</button><button type="button" data-act="connect-demo">Use demo mode</button>`}</div>`);
     }
-    if (st.error && st.error !== QA.S.ui.dismissed && (a.connected || st.error !== a.error)) out.push(`<div class="banner bad"><span class="grow">${esc(st.error)}</span><button type="button" data-act="dismiss">Dismiss</button></div>`);
+    if (st.error && st.error !== QA.S.ui.dismissed && (a.connected || st.error !== a.error)) out.push(`<div class="banner bad"><span class="grow">${esc(QA.present.savedLog(String(st.error)))}</span><button type="button" data-act="dismiss">Dismiss</button></div>`);
     const job = st.job;
     if (job && job.state === 'waiting' && job.prompt) out.push(QA.waitBanner(job));
     const chEnd = QA.charEnding();
@@ -787,7 +787,7 @@
       const p = job.progress, frac = QA.progressFrac(p);
       out.push(`<div class="progress"><span class="dot live pulse"></span><b style="font-weight: 600">${esc(QA.progressHead(job))}</b><span class="muted num">${esc(QA.progressWords(p))}${p.n > 1 ? ' · ' + p.k + ' of ' + p.n : ''}</span><span class="track"><span class="fill" style="display: block; width: ${(100 * frac).toFixed(1)}%"></span></span><button type="button" class="small-btn" data-act="stop" title="${esc(QA.stopSays(job, true))}">Cancel</button>${QA.infoBtn('job', 'About running')}</div>`);
     }
-    if (st.live && st.live.error) out.push(`<div class="banner bad"><span class="grow">Continuous mode stopped: ${esc(st.live.error)}</span></div>`);
+    if (st.live && st.live.error) out.push(`<div class="banner bad"><span class="grow">Continuous mode stopped: ${esc(QA.present.savedLog(String(st.live.error)))}</span></div>`);
     // sticky warnings: they stay until cleared, so a clip or a drop between glances isn't missed
     const al = st.alerts || {};
     const times = (n) => (n === 1 ? 'once' : n === 2 ? 'twice' : n + ' times');
@@ -1311,7 +1311,7 @@
           : e.kind === 'analyzer' ? t0.replace(/ \(the DAC['’]s capture rate, \d+(?:\.\d+)*\)\.$/, ' (the capture rate a DAC run needs).') : t0;
         return e.kind === 'error' || /\b(fail|refus|could ?n[o’']t|stopp|clipp)/i.test(t) ? esc(t) : QA.oneLine('log:' + (QA.S.server.project || {}).path + ':' + e.at + ':' + t.slice(0, 24), t, 90);
       };
-      return `<section class="card"><div class="card-head"><h2 class="hd"><b>What happened</b></h2><span class="muted" style="font-size: 12px">The project’s log: connections, hookup confirmations, runs, errors</span></div><div class="table-scroll" data-name="What happened" data-list>${log.length ? log.map((e, i) => `<div class="table-row num" style="grid-template-columns: 70px 90px minmax(0, 1fr)"><span class="muted">${esc(time(e.at))}</span><span class="muted2">${esc(e.kind)}</span><span style="color: ${e.kind === 'error' ? 'var(--danger)' : 'var(--text)'}">${logLine(e, i)}</span></div>`).join('') : '<div class="table-row muted">Nothing yet.</div>'}</div></section>`;
+      return `<section class="card"><div class="card-head"><h2 class="hd"><b>What happened</b></h2><span class="muted" style="font-size: 12px">The project’s log: connections, hookup confirmations, runs, errors</span></div><div class="table-scroll" data-name="What happened" data-list>${log.length ? log.map((e, i) => `<div class="table-row num" style="grid-template-columns: 70px 90px minmax(0, 1fr)"><span class="muted">${esc(time(e.at))}</span><span class="muted2">${esc(QA.present.logKind(e.kind))}</span><span style="color: ${e.kind === 'error' ? 'var(--danger)' : 'var(--text)'}">${logLine(e, i)}</span></div>`).join('') : '<div class="table-row muted">Nothing yet.</div>'}</div></section>`;
     }
     return '';
   }

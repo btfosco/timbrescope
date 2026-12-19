@@ -400,7 +400,7 @@ def test_live_is_refused_for_a_digital_source_and_plays_nothing(app):
         c.live_start("thd")
         assert ctl.live is not None
         c.set(dac={"source": "Test files"})
-        assert ctl.live is None and "Live mode isn" in (ctl.error or "")
+        assert ctl.live is None and "Continuous mode isn" in (ctl.error or "")
     finally:
         unspy()
         if ctl.live is not None:

@@ -626,12 +626,12 @@
   },
   {
    "file": "app/shown.py",
-   "text": "(?<![\\w-])Burst squashed by\\b",
+   "text": "(?<![\\w\\u00c0-\\u024f-])Burst squashed by(?![\\w\\u00c0-\\u024f-])",
    "reason": "a rule of app/shown.py that shows the words an earlier version stored in today's words (0.43.0); nothing stored is rewritten"
   },
   {
    "file": "app/shown.py",
-   "text": "(?<![\\w-])The two peaks\\b",
+   "text": "(?<![\\w\\u00c0-\\u024f-])The two peaks(?![\\w\\u00c0-\\u024f-])",
    "reason": "a rule of app/shown.py that shows the words an earlier version stored in today's words (0.43.0); nothing stored is rewritten"
   },
   {
@@ -653,6 +653,11 @@
    "file": "docs/api.md",
    "text": "\"Outputs off: …, continuous mode stopped, …\"",
    "reason": "the history of a renamed name, for programs (docs/api.md, Since 0.43.0)"
+  },
+  {
+   "file": "app/present.py",
+   "text": "|The two peaks|Burst squashed by|",
+   "reason": "the words a person's own text is held back for where it stands whole (present.TYPED_HOLD), since a rule of app/shown.py would show them in today's words (0.43.0)"
   }
  ],
  "terms": [
@@ -18451,7 +18456,29 @@
    ],
    "where": [
     "the presentation of gen, result recovery"
-   ]
+   ],
+   "readings": {
+    "gen": [
+     [
+      "Burst squashed by (negative: expanded)",
+      "Burst compression (negative: expanded)"
+     ],
+     [
+      "Burst squashed by",
+      "Burst compression"
+     ]
+    ],
+    "thd": [
+     [
+      "Burst squashed by (negative: expanded)",
+      "Burst compression (negative: expanded)"
+     ],
+     [
+      "Burst squashed by",
+      "Burst compression"
+     ]
+    ]
+   }
   },
   {
    "name": "Capacitance across it",

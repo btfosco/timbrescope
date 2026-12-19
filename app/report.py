@@ -1728,7 +1728,7 @@ def _log_line(e: dict, logins: Any = ()) -> str:
         head = head.replace(f"({who})", "(this computer's user)")
     head = _ABS_PATH.sub("…/", head)
     head = _SH.saved_log(head)                         # (a line an earlier version wrote: "saved" for what was "kept", its form whole)
-    return f"{e.get('at', '').replace('T', ' ')[:16]} · {e.get('kind', '')}: {head}{sep}{typed}"
+    return f"{e.get('at', '').replace('T', ' ')[:16]} · {_SH.log_kind(e.get('kind', ''))}: {head}{sep}{typed}"
 
 
 def _page_title(fig, text: str) -> None:

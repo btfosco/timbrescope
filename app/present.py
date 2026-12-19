@@ -259,6 +259,12 @@ def _where_after(w: Any) -> str:
 _TYPED_NOW: "contextvars.ContextVar" = contextvars.ContextVar("present_typed", default=())
 
 
+# A person's word a rule could change, held back where it stands whole (app.shown.typed_of and the window's typedOf take
+# the same): one with a figure or a bracket, or a word an earlier version's stored sentence holds ("kept", "live",
+# "setup", a renamed card's name: app.shown.STORED_SAVED and STORED_LOG)
+TYPED_HOLD = r"[\d()\[\]]|\b(?:[Kk]ept|[Kk]eep|[Ll]ive|LR|[Ss]etup)\b|The two peaks|Burst squashed by|none found"
+
+
 def typed_words(res: Optional[Dict[str, Any]], got: Optional[Dict[str, Any]] = None) -> List[str]:
     """The words of a run a person typed or the system named that a rule could change (each with a figure or a bracket
     in it): the device's and the DAC's names, what was said of the DAC (its filter, mode and firmware, its volume,
@@ -269,7 +275,7 @@ def typed_words(res: Optional[Dict[str, Any]], got: Optional[Dict[str, Any]] = N
 
     def add(x: Any) -> None:
         # (with a figure or a bracket; or a "keep" word an earlier version's stored sentence holds: app.shown.STORED_SAVED)
-        if isinstance(x, str) and len(x.strip()) > 1 and re.search(r"[\d()\[\]]|\b(?:[Kk]ept|[Kk]eep)\b", x):
+        if isinstance(x, str) and len(x.strip()) > 1 and re.search(TYPED_HOLD, x):
             out.append(x.strip())
     dev = d.get("device") if isinstance(d.get("device"), dict) else rec.get("device") if isinstance(rec.get("device"), dict) else {}
     add(dev.get("name"))
@@ -314,6 +320,8 @@ def own_words(res: Optional[Dict[str, Any]], got: Optional[Dict[str, Any]] = Non
     def add(x: Any) -> None:
         if isinstance(x, str) and len(x.strip()) > 1:
             out.append(x.strip())
+            if "/" in x and len(x.strip().rsplit("/", 1)[-1]) > 1:      # (a file's path: its name as a sentence says it too)
+                out.append(x.strip().rsplit("/", 1)[-1])
         elif isinstance(x, dict):
             for v in x.values():
                 add(v)
