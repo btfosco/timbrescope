@@ -52,6 +52,28 @@
     return `<div class="pc-missing pres-wait planned">No run yet. The next run reads ${plan.length} tones, its ends at ${esc(QA.hzShort(lo))} and ${esc(QA.hzShort(hi))}.</div>`;
   };
   P.dac = (page) => { const p = P.of(page); return !!p && p.source === 'dac'; };
+  // before a DAC project's first run of a page: the cards and graph views a DAC run of it gives, empty (the server's
+  // `planned`, from the lists its presentation takes them from: app/present.py dac_planned), never the analogue page's
+  P.dacPlanned = (page) => {
+    const st = QA.S.server || {}, r = QA.S.results[page];
+    if ((st.current || {})[page] || !r || r.runId || !r.planned || !QA.isDigital(QA.settings())) return null;
+    return r.planned;
+  };
+  P.plannedHtml = (page) => {
+    const pl = P.dacPlanned(page);
+    if (!pl || !(pl.figures || []).length) return '';
+    // (in the page's words for "not run yet", and where the DAC check must come first, what the run line says there)
+    const word = 'Not run yet' + (QA.dacUnchecked && page !== 'dac' && QA.dacUnchecked(page) ? ' · the DAC check comes first' : '');
+    const figs = pl.figures.slice().sort((a, b) => a.order - b.order).slice(0, CARDS);
+    return `<div class="cards-box"><div class="cards planned${figs.length === 4 ? ' four' : ''}${P.dacOnly(page) ? ' dac-only' : ''}">${figs.map((f) => `<div class="pc planned" data-fig="${esc(f.id)}" role="group" aria-label="${esc(f.name + ', ' + word)}"><div class="tile-head"><span class="pc-namebox"><span class="pc-name">${QA.keepUnits(esc(f.name))}</span></span></div>`
+      + `<div class="pc-figs"><span class="pc-empty" aria-hidden="true">—</span></div><div class="pc-foot"><span class="muted">${esc(word)}</span></div></div>`).join('')}</div></div>`;
+  };
+  P.plannedViewSeg = (page) => {
+    const pl = P.dacPlanned(page);
+    if (!pl || !(pl.views || []).length) return '';
+    const ids = pl.views.map((v) => v.id), chosen = ui('presentView', page), on = ids.indexOf(chosen) >= 0 ? chosen : ids[0];
+    return `<div class="seg seg-row" role="tablist" aria-label="Graph">${pl.views.map((v) => `<button type="button" data-act="present-view" data-v="${esc(v.id)}" id="view-${esc(v.id)}" class="${on === v.id ? 'on' : ''}" role="tab" aria-selected="${on === v.id}" aria-controls="plotBox">${esc(v.name)}</button>`).join('')}</div>`;
+  };
   // a view chosen on the graph: on a page only a DAC plays, a view its Graph setting names is that setting (the one
   // state the Display panel, a picture and the next run share); any other is this run's own choice while the setting
   // stays as it was, never carried to the next run

@@ -1212,6 +1212,7 @@ DAC_FIGS = {
     "lowlevel/dsd": (("h2:-60", True), ("h3:-60", True), ("whose:h2", True), ("whose:h3", True), ("whoseOffsets", False)),
 }
 DAC_NAMES = {
+    "#largestLine": "Largest mains line",
     "idleNoise": "Idle channel noise", "powerLine": "Mains hum, every line", "idleNoiseZeroCodes": "Idle noise on all-zero codes",
     "zeroCodesBetter": "All-zero codes against the −60 dBFS tone's noise", "ownNoise:zero": "The DAC's own noise, at digital zero",
     "ownNoise:t60": "The DAC's own noise, with the −60 dBFS tone", "ownNoiseModulation": "The DAC's own noise, with a tone against idle",
@@ -1659,7 +1660,7 @@ def _dac_largest_line(res: Dict[str, Any], out: Dict[str, Any]) -> Optional[Dict
             rows.append(int(str(r["key"]).split(":")[1]) - 1)
         except (ValueError, IndexError):
             pass
-    f = _fig("#largestLine", "Largest mains line", per, True, 3, table="lines", rows=rows)
+    f = _fig("#largestLine", DAC_NAMES["#largestLine"], per, True, 3, table="lines", rows=rows)
     return f
 
 

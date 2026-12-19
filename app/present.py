@@ -1382,6 +1382,35 @@ def _dac(res: Dict[str, Any], got: Dict[str, Any], page: str = "thd") -> Dict[st
             "checks": checks, "record": record, "recordShared": shared, "tones": _tones(results, tests, l1, levels, unverified)}
 
 
+# the views a DAC run's graph can give (_dac_views), in their order
+DAC_VIEW_NAMES = {"spectrum": "Spectrum", "density": "Spectral density", "checks": "Checks", "methods": "Methods",
+                  "clock": "Clock timing"}
+
+
+def dac_planned(m: str, dsd: bool = False) -> Optional[Dict[str, Any]]:
+    """Before a DAC project's first run of page m (0.44.0): the cards a DAC run of it gives, empty, named as such a run
+    names them and taken from the lists its presentation takes its cards from (_DAC_CARDS for Level & distortion,
+    present_pages.DAC_FIGS for the pages drawn as tables), so the empty set and the measured set cannot differ; and the
+    graph views it offers (Level & distortion's from DAC_VIEW_NAMES; the others' Spectrum, the one view every DAC run
+    of them draws). None for a page with no such list (the stepped sweeps, whose cards each run works out)."""
+    if m == "thd":
+        keys = list(_DAC_CARDS)
+        names = {k: "Polarity" if k in ("polarityTwoTone", "polarityBurst") else NM.reading_name(k) for k in keys}
+        views = [{"id": v, "name": n} for v, n in DAC_VIEW_NAMES.items()]
+    elif m in TABLED and m not in ANALOG2:
+        from . import present_pages as PP
+        figs = PP.DAC_FIGS.get(f"{m}/dsd") if dsd and f"{m}/dsd" in PP.DAC_FIGS else PP.DAC_FIGS.get(m)
+        if not figs:
+            return None
+        keys = [k for k, card in figs if card]
+        names = {k: PP.dac_name(k) for k in keys}
+        views = [{"id": "spectrum", "name": DAC_VIEW_NAMES["spectrum"]}]
+    else:
+        return None
+    return {"measurement": m, "source": "dac", "views": views,
+            "figures": [{"id": k, "name": names[k], "card": True, "order": i + 1} for i, k in enumerate(keys)]}
+
+
 def dac_checks_named(res: Dict[str, Any], got: Dict[str, Any], stimuli: List[Dict[str, Any]],
                      figures: List[Dict[str, Any]], page: Optional[str] = None) -> List[Dict[str, Any]]:
     """A DAC run's checks as a page shows them (_dac_checks), each with the figures on its page it bears on, whether it
@@ -1715,7 +1744,7 @@ def _dac_views(res: Dict[str, Any], stimuli: List[Dict[str, Any]], display: Opti
     views = ((res.get("graph") or {}).get("views")) or {}
     procs = (res.get("dac") or {}).get("results") or []
     shown = ((display or {}).get("spectrum")) or {}
-    names = {"spectrum": "Spectrum", "density": "Spectral density", "checks": "Checks", "methods": "Methods", "clock": "Clock timing"}
+    names = DAC_VIEW_NAMES
     out = []
     spectrum_keys: List[str] = []
     for vid, name in names.items():

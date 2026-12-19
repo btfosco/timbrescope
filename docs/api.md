@@ -1008,6 +1008,11 @@ while one runs, and the quarter of an hour counts from when a try can first be m
     or another run put on show, gives the saved verdict again; a `regrade` that is not true or false is a 400. A
     recalculation (`"analysed again"`) is graded against today's limits, as before. A sequence's stored step verdicts are
     untouched.
+  - `GET /api/v1/results/{m}` before the page's first run (`runId` null) carries `planned` `{measurement, source:
+    "dac", views: [{id, name}], figures: [{id, name, card, order}]}` for every page a DAC run draws from a list of cards
+    (Level & distortion, Noise & hum, Intermodulation, Data logging and the four pages only a DAC plays; not the
+    stepped sweeps): the cards a DAC run of that page gives, from the same lists (`app/present.py` `dac_planned`). The
+    window draws them, empty, on a project whose signal source is a DAC.
   Since 0.43.0, what a program meets (every word a program could match that changed; no route, member, key, code,
   value, figure or verdict moved):
   - `GET /hookup` `checks`: a loopback (`session.dut` "none") has one tick fewer. Its first tick says "this project is

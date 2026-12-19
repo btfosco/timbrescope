@@ -817,6 +817,13 @@
     // why they are not read there, and where instead)
     if (!settings) return '';
     const elsewhere = QA.present && QA.present.converter ? QA.present.converter(page) : '';
+    // a DAC project's page before its first run: the DAC run's own cards, empty (present.js plannedHtml)
+    const planned = QA.present && QA.present.plannedHtml && !(QA.S.live && QA.S.live.measurement === page) ? QA.present.plannedHtml(page) : '';
+    if (planned) {
+      const box = document.getElementById('tiles');
+      if (box) { box.classList.add('present-on'); box.classList.remove('clamped', 'stale'); }
+      return elsewhere + planned;
+    }
     if (!T[page] && !(QA.present && QA.present.of(page))) {
       const box = document.getElementById('tiles');
       if (box) box.classList.remove('present-on', 'clamped', 'stale');

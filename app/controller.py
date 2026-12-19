@@ -12948,7 +12948,9 @@ class Controller:
                 return self._read_said(m, rid, busy, reads, {"measurement": m, "runId": rid, "results": None, "verdict": None,
                                                              "analysis": "as measured", "noResults": True})
             if res is None:
-                return {"measurement": m, "runId": None, "results": None, "verdict": None}
+                # (before the first run: the cards and views a DAC run of this page gives, for a DAC project's page)
+                planned = PR.dac_planned(m, str((self.settings.get("dac") or {}).get("format") or "").upper().startswith("DSD")) if not rid else None
+                return dict({"measurement": m, "runId": None, "results": None, "verdict": None}, **({"planned": planned} if planned else {}))
             v = (measured["verdict"] if measured is not None else
                  _graded(m, res, self.settings["limits"], self.settings.get("moreLimits"), marginal=self._marginal_on(rid)))
             # (the limits the verdict shown was graded against: the run's own as measured, unless regraded on request)

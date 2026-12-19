@@ -932,6 +932,8 @@ td.stream { text-align: left; }
 .pc > .tile { border: 0; padding: 0; background: transparent; box-shadow: none; }
 .pc-v { white-space: nowrap; display: inline-flex; align-items: baseline; gap: 4px; }
 .pc-alt { font-size: 11px; color: var(--text-3); white-space: nowrap; }
+/* a DAC page's cards before its first run: the run's own, empty */
+.pc.planned .pc-empty { font-size: 20px; font-weight: 600; color: var(--text-3); }
 .stand.s-noise { background: transparent; color: var(--text-2); border: 1px dashed var(--line-strong); font-style: italic; }
 .pc .verdict { font-size: 10.5px; padding: 0 6px; line-height: 16px; }
 .pc.off { opacity: 0.55; }
