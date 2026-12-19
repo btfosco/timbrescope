@@ -11,7 +11,7 @@
     // an unbalanced DAC into balanced inputs: its signal on IN+ and its return (the shield) on IN−, never IN− left open
     return 'The DAC’s outputs go to the analyzer’s inputs, ' + (!w.balIn ? 'each on IN+ with a 50 Ω terminator on IN−. '
       : dacBal ? 'each across IN+ and IN−. ' : 'each signal on IN+ and its return (the shield) on IN−. ')
-      + 'Nothing else is on the DAC’s outputs: no amplifier, loudspeakers or headphones, only a load described with its rating. The analyzer’s outputs stay unconnected: it plays nothing in a DAC measurement.';
+      + 'Nothing else is on the DAC’s outputs: no amplifier, loudspeakers or headphones (only the analyzer’s inputs). The analyzer’s outputs stay unconnected: it plays nothing in a DAC measurement.';
   }
 
   // Noise & hum's sentence, from the very setting its drawing is made from (noise.input): one short or one resistor
@@ -33,13 +33,13 @@
     const none = s.dut === 'none';
     // Noise & hum's own wiring where there is a device: the device's input as that reading has it (noise.input)
     const drawn = page === 'noise' && hk.drawings && hk.drawings.noise ? hk.drawings.noise : hk.drawing;
-    const note = page === 'noise' && !none ? noiseNote(S) + ' Terminate any analyzer input pair with nothing on it.'
+    const note = page === 'noise' && !none ? noiseNote(S) + ' Terminate any unused analyzer input pair on both legs.'
       : none ? (w.bal ? 'OUT+ and OUT− carry the signal 180° apart. ' : '') + 'This project is a loopback, cables only: '
         + (drawn && drawn.notDrawn ? 'cabled as the words above say.' : (w.bal ? 'each output leg that plays to the input leg of the same name' : 'each output that plays, OUT+, to the IN+ of its own channel, the cable’s shell its return')
-          + (w.balIn ? '' : ', a 50 Ω terminator on IN−') + '; terminate an input pair with nothing on it.')
+          + (w.balIn ? '' : ', a 50 Ω terminator on IN−') + '; terminate any unused input pair on both legs.')
       : (w.bal ? 'OUT+ and OUT− carry the signal 180° apart; XLR: + to pin 2, − to pin 3, shells to pin 1. ' : 'OUT− stays open. ')
-        + (w.balIn ? 'Each input pair goes across one of the device’s outputs: its hot (+) side to IN+, its common (−) side to IN−, no terminators. ' : 'Each input takes the device’s output on IN+ (hot to the centre pin, common to the shell), with a 50 Ω terminator on IN−. ')
-        + 'Both inputs are measured; terminate a pair with nothing on it.';
+        + (w.balIn ? 'Each input pair goes across one of the device’s outputs: hot (+) to IN+, cold (−, or return if unbalanced) to IN−, with no terminators on connected inputs. ' : 'Each input takes the device’s output on IN+ (hot to the centre pin, common to the shell), with a 50 Ω terminator on IN−. ')
+        + 'Both inputs are measured; terminate any unused input pair on both legs.';
     // a page the analyzer plays, with a DAC as the source: the hookup confirmed now is the DAC's, which this page
     // doesn't use, so nothing is drawn, and that is said
     const why = hk.dac ? `<p class="hint">${esc('No drawing here: the hookup in force is the DAC’s, and this page plays from the analyzer’s outputs. Choose Generator under Signal source to have its hookup drawn.')}</p>` : '';

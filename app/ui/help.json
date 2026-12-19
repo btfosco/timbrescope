@@ -263,7 +263,7 @@
   "measures": {
    "title": "What the inputs measure",
    "paras": [
-    "Every QA403 input is differential: it reads IN+ minus IN−. Unbalanced means the signal on IN+ against ground, with a terminator (a shorting cap or 50 Ω) on IN−. Balanced means across IN+ and IN−, no terminators.",
+    "Every QA403 input is differential: it reads IN+ minus IN−. Unbalanced means the signal on IN+ against ground, with a terminator (a shorting cap or 50 Ω) on IN−. Balanced means across IN+ and IN− (no terminators on connected pairs; terminate any unused pair).",
     "An IN− left open in an unbalanced hookup picks up hum and noise, and what is recorded is then not the signal: terminate it. Taking IN− to the device’s own ground instead of terminating it can keep a hum loop out of the measurement."
    ]
   },
@@ -3630,8 +3630,8 @@
    ],
    "items": [
     "The DAC’s outputs go to the analyzer’s inputs as the Signal path has them, pin by pin as the drawing shows (on unbalanced inputs a 50 Ω terminator on IN L− and IN R−), and nothing is on the analyzer’s outputs: the measurement is of the DAC alone.",
-    "Nothing else is on the DAC’s outputs (no amplifier, loudspeakers or headphones; only a load you have described with its rating): the program plays tones at full scale, signals that go past full scale between samples, and DSD streams that play as a hiss near −50 dBFS when the DAC doesn’t recognise them.",
-    "The DAC’s volume is at 0 dB for the session and put back afterwards: any other setting changes every level, and a volume turned down in software shortens the word.",
+    "Nothing else is on the DAC’s outputs (no amplifier, loudspeakers or headphones; only the analyzer’s inputs): the program plays tones at full scale, signals that go past full scale between samples, and DSD streams that play as a hiss near −50 dBFS when the DAC doesn’t recognise them.",
+    "This computer’s volume, and the DAC’s where it has a volume control, are at full (0 dB, or fixed line mode on the DAC) for the session and put back as they were afterwards: any other setting changes every level, and a volume turned down in software shortens the word.",
     "The DAC’s stated output is within what the analyzer’s inputs take, and nothing over ±40 V (peak, DC included) reaches the analyzer except through a divider rated for it: the analyzer is protected only as far as its input limits.",
     "The program may take sole use of the device and change its sample rate (with test files: the player plays each file as written, with no volume control, resampling or effects): otherwise other sounds can be mixed in and the rate converted, and the measurement would be of the computer."
    ]
@@ -5589,7 +5589,7 @@
     "Confirm the hookup when a measurement starts"
    ],
    "reading": [
-    "Terminate any input pair with nothing on it."
+    "Terminate any unused input pair on both legs."
    ]
   },
   "session": {

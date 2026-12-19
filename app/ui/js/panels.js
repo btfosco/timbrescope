@@ -547,7 +547,7 @@
   function common() {
     const w = QA.wiring(S.path);
     const rate = QA.rate();
-    const inText = 'IN L and IN R, always both · ' + (w.balIn ? 'across IN+ and IN−, no terminators' : 'IN+ against ground, terminators on IN−');
+    const inText = 'IN L and IN R, always both · ' + (w.balIn ? 'across IN+ and IN− (no terminators on connected pairs; terminate any unused pair)' : 'IN+ against ground, terminators on IN−');
     // an attenuator after the outputs (Signal path): every level is the device's, and the outputs play that much more
     const pad = S.session.dut === 'jig' ? 0 : Math.max(0, +S.path.pad || 0);
     const padNote = (lv) => (pad ? '; ' + vt(lv) + ' at the device, after the ' + m(pad, pad % 1 ? 1 : 0) + ' dB attenuator' : '');

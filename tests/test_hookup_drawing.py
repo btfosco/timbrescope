@@ -107,7 +107,7 @@ def test_every_connection_drawn_is_one_the_checks_name(ctl, patch):
     for p in pins.values():
         if p["state"] == "cap" and p["id"].startswith("IN "):
             named = _norm(p["id"]) in said and "terminator" in said
-            assert named or "An input pair with nothing on it is terminated" in said, (p["id"], said)
+            assert named or "Any unused input pair is terminated on both legs" in said, (p["id"], said)
         if p["id"].startswith("IN ") and p["state"] in ("used", "listens"):
             assert any(x["to"] == p["id"] for x in d["leads"]), p          # used only where a lead reaches it
     loads = [b["sub"] for b in d["blocks"] if b["id"] == "dev" and "load on each output" in b["sub"]]

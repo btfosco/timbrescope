@@ -169,6 +169,40 @@ def mixed_loop_lines(out_bal: bool, plays: str, pad: float = 0.0, ext: Optional[
     return said
 
 
+def _say_pins(pins: Sequence[str], what: str, one: str) -> str:
+    """The pins something sits on, in a clause: "a 50 ohm terminator on IN L-", "... on IN L- and another on IN R-",
+    "50 ohm terminators on IN L-, IN R+ and IN R-" (`what` the thing, `one` its plural)."""
+    if len(pins) == 1:
+        return f"{what} on {pins[0]}"
+    if len(pins) == 2:
+        return f"{what} on {pins[0]} and another on {pins[1]}"
+    return f"{one} on {_and(pins)}"
+
+
+def same_loop_line(balanced: bool, plays: str) -> str:
+    """A loopback whose outputs and inputs are wired alike, as one tick of the hookup check: each cable the drawing
+    (analogue) shows, the outputs it leaves open and the 50 ohm caps it puts on the inputs (Controller.hookup_lines_of).
+    The attenuator and the gain before the inputs have ticks of their own."""
+    legs = ("+", "-") if balanced else ("+",)
+    cables = [f"OUT {c}{leg} to IN {c}{leg}" for c in plays for leg in legs]
+    count = {1: "one cable", 2: "two cables", 4: "four cables"}[len(cables)]
+    if balanced:
+        how = "each output leg to the input leg of the same name"
+    elif len(cables) == 1:
+        how = "its shell the return"
+    else:
+        how = "each output to the input of the same name, its shell the return"
+    line = f"{', '.join(cables)}: {count}, {how}"
+    opened = [f"OUT {c}{leg}" for c in "LR" for leg in ("+", "-") if f"OUT {c}{leg} to" not in line]
+    capped = [f"IN {c}{leg}" for c in "LR" for leg in ("+", "-") if f"to IN {c}{leg}" not in line]
+    rest = []
+    if opened:
+        rest.append("nothing on " + _and(opened))
+    if capped:
+        rest.append(_say_pins(capped, "a 50 ohm terminator", "50 ohm terminators"))
+    return line + ("; " + ", and ".join(rest) if rest else "") + "."
+
+
 def mixed_loop_words(out_bal: bool, plays: str, pad: float = 0.0, ext: Optional[Sequence[float]] = None,
                      swap: bool = False) -> str:
     """mixed_loop_lines as the drawing's words where it isn't drawn."""

@@ -3231,6 +3231,8 @@ class Controller:
         bal = str(d.get("output") or "Unbalanced") == "Balanced"
         w = ST.wiring(s["path"])
         stated = float(d.get("fullScaleV") or 0.0)
+        # (a DAC with no volume control of its own: the volume tick names only the one the person sets on this side)
+        novol = str(d.get("control") or "No volume control") == "No volume control"
         # the pins as the drawing has them (hookupdraw.dac): each lead, and the cap on each unused leg
         pins = ("left across IN L+ and IN L-, right across IN R+ and IN R-" if bal and w["in"] == "balanced" else
                 "left to IN L+ with its return (the shield) on IN L-, right to IN R+ with its return on IN R-"
@@ -3240,19 +3242,24 @@ class Controller:
             f"{Dev}'s {'balanced' if bal else 'unbalanced'} outputs go to the analyzer's {w['in']} inputs: {pins}; "
             "nothing is connected to the analyzer's outputs.",
             *cls._ext_lines(s, f"{dev}'s outputs", f"{dev}'s outputs"),
-            f"Nothing else is on {dev}'s outputs: no amplifier, loudspeakers or headphones, only a load you have described "
-            "with its rating. The program plays tones at full scale, signals that go past full scale between samples, and "
+            f"Nothing else is on {dev}'s outputs: no amplifier, loudspeakers or headphones (only the analyzer's inputs). "
+            "The program plays tones at full scale, signals that go past full scale between samples, and "
             "DSD streams that are a hiss near −50 dBFS where the DAC doesn't recognise them.",
             (f"The program unmutes {pd} and sets its volume to full (0 dB) for each run, and puts both back as they "
-             f"were found afterwards; {dev}'s own volume is at 0 dB for the session, and you put it back afterwards."
+             "were found afterwards" + ("." if novol else f"; {dev}'s own volume is at full (0 dB, or fixed line mode) for "
+                                        "the session, and you put it back as it was afterwards.")
              if itself else
              f"The program unmutes {pd} and sets its volume to full (0 dB) for the session, and puts both back as they "
              "were found afterwards (when it is released, when the program quits, or at its next start if it stops "
              "unexpectedly)." if real else
-             f"This computer's volume and {dev}'s are at full (0 dB) for the session, and you put them back as they were "
-             "afterwards." if computer else
-             f"The player's and {dev}'s volume are at 0 dB for the session, and you put them back as they were afterwards."
-             if files else
+             "This computer's volume is at full (0 dB) for the session, and you put it back as it was afterwards."
+             if computer and novol else
+             f"This computer's volume and {dev}'s are at full (0 dB, or fixed line mode) for the session, and you put them "
+             "back as they were afterwards." if computer else
+             "The player's volume is at full (0 dB) for the session, and you put it back as it was afterwards."
+             if files and novol else
+             f"The player's volume and {dev}'s are at full (0 dB, or fixed line mode) for the session, and you put them "
+             "back as they were afterwards." if files else
              f"{Dev}'s volume will be set to 0 dB for the session and put back as it was found afterwards (when it is "
              "released, when the program quits, or at its next start if it stops unexpectedly)."),
             f"{Dev}'s stated output" + (f" ({W.volts(stated)} RMS at full scale)" if stated > 0 else "")
@@ -3314,26 +3321,32 @@ class Controller:
         dut = s["session"]["dut"]
         dev = s["session"]["device"].strip() or "The device"
         checks = [
-            ("Only cables and the attenuator between the analyzer's outputs and its inputs: this session is a loopback check, "
+            ("Only cables and the attenuator between the analyzer's outputs and its inputs: this project is a loopback check, "
              "no device." if E.pad_db(s) else
-             "Nothing but cables between the analyzer's outputs and its inputs: this session is a loopback check, no device.")
+             "Nothing but cables between the analyzer's outputs and its inputs: this project is a loopback check, no device.")
             if dut == "none" else f"{dev} is the only thing between the outputs and the inputs, and it is powered and warmed up.",
             ("; ".join(f"OUT {c}+ and OUT {c}-" for c in outs) + " go to the device's balanced input" + ("s, left and right" if len(outs) == 2 else "")
              + " (XLR: + to pin 2, - to pin 3, the shells to pin 1).") if bal_out else
             ("; ".join(f"OUT {c}+" for c in outs) + (" go to the device's inputs, left and right" if len(outs) == 2 else " goes to the device's input") + "; OUT- stays open."),
             # said of any output, an XLR's pins or a speaker terminal's two posts alike: which side goes where
-            "The device's outputs go across IN L+ and IN L-, and IN R+ and IN R-: each output's hot (+) side to IN+, its "
-            "common (-) side to IN-, with no terminators." if bal_in
+            "The device's outputs go across IN L+ and IN L−, and IN R+ and IN R−: hot (+) to IN+, cold (−, or return if "
+            "unbalanced) to IN−, with no terminators on connected inputs." if bal_in
             else "The device's outputs go to IN L+ and IN R+: each output's hot side to the centre pin, its common side to the shell.",
-            "An input pair with nothing on it is terminated; nothing but the device is connected to an output.",
+            "Any unused input pair is terminated on both legs; nothing but "
+            + ("the device is connected to an output." if dut != "none" else
+               "these cables and the attenuator is connected to an output." if E.pad_db(s) else
+               "these cables is connected to an output."),
             "Nothing over ±40 V (peak, DC included) reaches the analyzer except through a divider rated for it.",
         ]
         if dut == "none" and bal_out != bal_in:
             # a loopback between balanced and unbalanced: pin by pin, as its drawing's words say it (one description)
             checks[1:3] = HD.mixed_loop_lines(bal_out, w["channels"], E.pad_db(s), E.ext_db(s))
+        # a loopback has no device: the two ticks of a device's wiring are one tick of cables (below), in their place
+        wiring = checks[1:3] if dut == "none" else []
         if not bal_in:                                # the unused half of each input pair: its own box to tick, and drawn
             checks.insert(3, "A 50 ohm terminator is on IN L- and another on IN R-: unbalanced, those two inputs have nothing else on "
-                             "them, and left open they pick up hum and noise that is read as the device's.")
+                             "them, and left open they pick up hum and noise that "
+                             + ("the readings then include." if dut == "none" else "is read as the device's."))
         pad = E.pad_db(s)
         if pad:
             gets = "the device" if dut != "none" else "the inputs"
@@ -3364,6 +3377,11 @@ class Controller:
                 *Controller._ext_lines(s, "the jig", "the jig"),
                 "Nothing over ±40 V (peak, DC included) reaches the analyzer except through a divider rated for it.",
             ]
+        if wiring:
+            # the cables, as the drawing has them: a mixed loopback's pin by pin (HD.mixed_loop_lines), else HD.same_loop_line
+            at = checks.index(wiring[0])
+            checks[at] = " ".join(wiring) if bal_out != bal_in else HD.same_loop_line(bal_out, w["channels"])
+            checks.remove(wiring[1])
         top = ST.ceiling(s)
         if top > ST.CEILING_DBV:
             volts = 10 ** (top / 20)
