@@ -2525,12 +2525,12 @@ def test_the_run_on_show_s_card_and_the_navigator_grade_it_as_the_page_does(app)
     cards, nav = _film_nav(tmp, c, ctl, {"thd": res})
     assert "Shown" in cards[0][0] and "FAIL" in cards[0][0] and "PASS" not in cards[0][0], cards[0][0]
     assert nav["thd"].endswith("Fail"), nav["thd"]
-    res = c.request("POST", "/api/v1/results/thd/analysis", {"mode": "as measured", "regrade": True})
+    res = c.request("POST", "/api/v1/results/thd/analysis", {"mode": "as measured", "regrade": True, "run": first})
     assert res["verdict"]["pass"] is True and res["gradedNow"] is True
     cards, nav = _film_nav(tmp, c, ctl, {"thd": res})
     assert "FAIL" in cards[0][0] and "PASS" not in cards[0][0], cards[0][0]          # the card: the saved verdict
     assert nav["thd"].endswith("Fail"), nav["thd"]                                  # the navigator too (the fix round)
-    res = c.request("POST", "/api/v1/results/thd/analysis", {"mode": "as measured", "regrade": False})
+    res = c.request("POST", "/api/v1/results/thd/analysis", {"mode": "as measured", "regrade": False, "run": first})
     # (iv) noise's limit moved since its run on show, its results not loaded: its saved verdict all the same
     c.set(limits={"noise": -40.0})
     _, nav = _film_nav(tmp, c, ctl, {"thd": res})

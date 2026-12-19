@@ -133,7 +133,7 @@ def test_a_sequence_with_verdicts(ctl):
     assert all(r["verdict"] is not None for r in j["results"]) and len(ctl.runs()) == 3
     ctl.patch_settings({"limits": {"thd": -200}})
     assert ctl.results("thd")["verdict"]["pass"] is True  # (changed on purpose, 0.44.0: the run on show keeps its saved verdict; today's limits grade it on request)
-    assert ctl.set_analysis("thd", "as measured", regrade=True)["verdict"]["pass"] is False
+    assert ctl.set_analysis("thd", "as measured", regrade=True, run=ctl.current["thd"])["verdict"]["pass"] is False
 
 
 def test_cancelling_a_sweep(ctl, monkeypatch):

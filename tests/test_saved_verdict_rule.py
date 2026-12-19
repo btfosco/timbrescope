@@ -61,10 +61,10 @@ def test_a_regrade_that_cannot_be_made_says_so_and_leaves_nothing_armed(ctl):
     ctl.patch_settings({"noise": {"snrRef": -6.0}})                        # unused while the grade is the level: no matter
     ctl.set_analysis("noise", "analysed again")                            # (the change's analysis, let land, then put back)
     ctl.set_analysis("noise", "as measured")
-    assert ctl.set_analysis("noise", "as measured", regrade=True)["gradedNow"] is True
+    assert ctl.set_analysis("noise", "as measured", regrade=True, run=ctl.current["noise"])["gradedNow"] is True
     ctl.patch_settings({"noise": {"grade": "S/N against the reference"}})
     with pytest.raises(ApiError) as e:
-        ctl.set_analysis("noise", "as measured", regrade=True)
+        ctl.set_analysis("noise", "as measured", regrade=True, run=ctl.current["noise"])
     assert e.value.status == 409 and e.value.code == "regrade_needs_recalculate" and "Recalculate" in e.value.message
     assert "noise" not in ctl._regrade_run and not ctl.results("noise").get("gradedNow")
 
@@ -239,3 +239,77 @@ def test_the_graph_says_the_saved_curve_outcome_only_beside_the_curve_it_was_gra
         assert "the curve shown is not the one in its saved verdict" in other
     finally:
         srv.stop()
+
+
+def test_a_regrade_ends_before_a_recalculation_s_read_starts_even_one_that_fails(ctl, monkeypatch):
+    a = _run(ctl)
+    ctl.patch_settings({"limits": {"thd": -150.0}})
+    assert ctl.set_analysis("thd", "as measured", regrade=True, run=a)["gradedNow"] is True
+
+    def unreadable(rid):
+        raise OSError("gone")
+    monkeypatch.setattr(ctl.session, "raw", unreadable)
+    with pytest.raises(ApiError) as e:                                     # Recalculate, its read failing
+        ctl.set_analysis("thd", "analysed again")
+    assert e.value.code == "no_recording"
+    got = ctl.results("thd")
+    assert got["analysis"] == "as measured" and got["gradedNow"] is False and not ctl._regrade_run
+
+
+def test_a_regrade_belongs_to_one_showing_also_in_the_project_opened_at_launch(tmp_path):
+    c = Controller(Store(tmp_path / "d", config_dir=tmp_path / "c"), demo=True, fake_realtime=False)
+    c.new_project("At launch", {"dut": "none"})
+    c.patch_settings({"analyzer": {"settle": 0.1}, "limits": {"on": True, "thd": -20.0}})
+    c.connect()
+    c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="the rule test")
+    a, b = _run(c), _run(c)
+    path = c.session.path
+    c.shutdown()
+    c = Controller(Store(tmp_path / "d", config_dir=tmp_path / "c"), demo=True, fake_realtime=False, project=str(path))
+    try:
+        c.patch_settings({"limits": {"thd": -150.0}})
+        assert c.current["thd"] == b
+        assert c.set_analysis("thd", "as measured", regrade=True, run=b)["gradedNow"] is True
+        c.connect()
+        c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="the rule test")
+        d = _run(c)                                                        # another run put on show, then deleted: b back
+        c.delete_run(d)
+        assert c.current["thd"] == b
+        assert c.results("thd")["gradedNow"] is False and not c._regrade_run
+    finally:
+        c.shutdown()
+
+
+def test_a_regrade_and_its_end_name_the_run_on_show_or_are_refused(ctl):
+    a = _run(ctl)
+    b = _run(ctl)
+    ctl.patch_settings({"limits": {"thd": -150.0}})
+    for on in (True, False):                                               # unnamed: refused, in plain words
+        with pytest.raises(ApiError) as e:
+            ctl.set_analysis("thd", "as measured", regrade=on)
+        assert e.value.status == 400 and e.value.code == "bad_request" and "names the run" in e.value.message
+    assert ctl.set_analysis("thd", "as measured", regrade=True, run=b)["gradedNow"] is True
+    ctl.set_analysis("thd", "analysed again", wait=True)                   # (a recalculation on show)
+    with pytest.raises(ApiError) as e:                                     # a stale end for another run: refused
+        ctl.set_analysis("thd", "as measured", regrade=False, run=a)
+    assert e.value.status == 409 and e.value.code == "not_on_show"
+    assert ctl.results("thd")["analysis"] == "analysed again"              # (the page on show is not reset by it)
+
+
+def test_a_refused_regrade_leaves_nothing_armed_and_a_dac_noise_run_ignores_the_analogue_grade(ctl):
+    a = _run(ctl)
+    b = _run(ctl)
+    ctl.patch_settings({"limits": {"thd": -150.0}})
+    assert ctl.set_analysis("thd", "as measured", regrade=True, run=b)["gradedNow"] is True
+    with pytest.raises(ApiError):
+        ctl.set_analysis("thd", "as measured", regrade=True, run=a)        # refused: the request cleared
+    assert not ctl._regrade_run and ctl.results("thd")["gradedNow"] is False
+    # a digital Noise & hum run does not read the analogue grade setting: changing it is no other rule for it
+    snap = ST.defaults()
+    snap["dac"]["source"] = next(iter(ST.DAC_DIGITAL))
+    snap["noise"]["grade"] = "Level"
+    ctl.patch_settings({"noise": {"grade": "S/N against the reference"}})
+    assert ctl._other_rule("noise", snap) is False
+    analogue = ST.defaults()
+    analogue["noise"]["grade"] = "Level"
+    assert ctl._other_rule("noise", analogue) is True

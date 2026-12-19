@@ -13228,8 +13228,8 @@ class Controller:
         its S/N against a reference, by a setting, so a run graded the other way (or its S/N against another reference)
         cannot be graded against today's limit from its saved figures: only Recalculate can. A key an older record lacks
         is the setting's default."""
-        if m != "noise":
-            return False
+        if m != "noise" or ST.dac_reads(m, snap):
+            return False                               # (a digital run does not read the analogue grade setting)
         dflt = {k: f.default for k, f in ST.SCHEMA["noise"].items() if k in ("grade", "snrRef")}
         then = dict(dflt, **{k: v for k, v in ((snap or {}).get("noise") or {}).items() if k in dflt})
         now = dict(dflt, **{k: v for k, v in (self.settings.get("noise") or {}).items() if k in dflt})
@@ -13450,19 +13450,30 @@ class Controller:
             if m not in PR.PAGES:
                 raise ApiError(400, "bad_measurement", f"{ST.TITLES.get(m, m)} doesn't show its runs both ways yet.")
             rid = self.current.get(m)
-            if regrade and run is not None and str(run) != str(rid):
-                raise ApiError(409, "not_on_show", f"Run {run} is not the run shown on {ST.TITLES.get(m, m)}"
-                                                   f"{' (' + str(rid) + ' is)' if rid else ''}: only the run shown there can be regraded.")
-            if regrade and rid:
+            refused = None
+            if regrade is not None and (run is None or str(run) == ""):
+                refused = ApiError(400, "bad_request", f"A regrade names the run it is for: give run, the id of the run "
+                                                       f"shown on {ST.TITLES.get(m, m)}.")
+            elif regrade is not None and str(run) != str(rid):
+                refused = ApiError(409, "not_on_show", f"Run {run} is not the run shown on {ST.TITLES.get(m, m)}"
+                                                       f"{' (' + str(rid) + ' is)' if rid else ''}: only the run shown there "
+                                                       "can be regraded or shown with its saved verdict.")
+            elif regrade and rid:
                 try:
                     snap = self.session.run_record(rid).get("settings") or {}
                 except (KeyError, AttributeError):
                     snap = {}
                 if self._other_rule(m, snap):
-                    raise ApiError(409, "regrade_needs_recalculate",
-                                   f"Run {rid} was graded by another rule than today's (its noise level or its S/N against "
-                                   "another reference): its saved figures can't be graded against today's limit. "
-                                   "Recalculate works them out again under today's settings and grades them.")
+                    refused = ApiError(409, "regrade_needs_recalculate",
+                                       f"Run {rid} was graded by another rule than today's (its noise level or its S/N against "
+                                       "another reference): its saved figures can't be graded against today's limit. "
+                                       "Recalculate works them out again under today's settings and grades them.")
+            if refused is not None:
+                # (a refused regrade leaves nothing armed: the run on show shows its saved verdict, fetched again)
+                if self._regrade_run.pop(m, None) is not None and self._mode_of(m, rid) == "as measured":
+                    self._results[m] = None
+                    self._bump()
+                raise refused
             if mode == "as measured" or not rid:
                 self._reads.drop(("analysis", m))      # (an analysis again under way: no longer wanted)
                 self._read_failed.pop(m, None)
@@ -13475,7 +13486,9 @@ class Controller:
                 self._results[m] = None                # the stamp moves: the window fetches the run again, in this mode
                 self._bump()
             else:
-                # analysed again: its recording analysed under today's settings, always (never its stored results)
+                # analysed again: its recording analysed under today's settings, always (never its stored results);
+                # a regrade ends before its read starts, so a read that fails does not bring it back
+                self._regrade_run.pop(m, None)
                 r = self._start_analysis(m)
                 self.analysis_mode[m], self._mode_run[m] = "analysed again", rid   # (the token stays the read's)
                 self._bump()

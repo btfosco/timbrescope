@@ -248,7 +248,7 @@ def test_an_analysis_setting_changed_shows_it_analysed_again_and_as_measured_put
     kept = ctl.session.run_record(ctl.current["thd"])["verdict"]
     assert got["analysis"] == "as measured" and got["gradedNow"] is False and got["verdict"]["limitsOn"] is False
     assert got["verdict"]["pass"] == kept["pass"] and not got["present"]["grade"]["inForce"]
-    got = ctl.set_analysis("thd", "as measured", regrade=True)
+    got = ctl.set_analysis("thd", "as measured", regrade=True, run=ctl.current["thd"])
     assert got["analysis"] == "as measured" and got["gradedNow"] is True and got["verdict"]["pass"] is False
     with pytest.raises(Exception):
         ctl.set_analysis("thd", "now")
@@ -528,7 +528,7 @@ def test_a_report_of_the_run_on_show_as_the_window_shows_it_uses_its_stored_read
     # (changed on purpose, 0.44.0: the page and the report give the verdict saved with the run (made with Limits off:
     # none in force), the page today's only on request, the report never)
     assert ctl.results("thd")["gradedNow"] is False and ctl.results("thd")["verdict"]["limitsOn"] is False
-    assert ctl.set_analysis("thd", "as measured", regrade=True)["verdict"]["pass"] is False
+    assert ctl.set_analysis("thd", "as measured", regrade=True, run=ctl.current["thd"])["verdict"]["pass"] is False
 
     def refuse(*a, **k):
         raise AssertionError("analysed again")

@@ -1012,10 +1012,12 @@ while one runs, and the quarter of an hour counts from when a try can first be m
     or another run put on show, gives the saved verdict again; a `regrade` that is not true or false is a 400. A
     recalculation (`"analysed again"`) is graded against today's limits, as before. A sequence's stored step verdicts are
     untouched. A regrade lasts for one showing of one run: putting another run on show (or the same again), deleting
-    or restoring it, a change of mode and another project end it. A request may name its `run`: 409 `not_on_show`
-    where that is not the run on show. A Noise & hum run graded by another rule than today's (its level against an
-    S/N, or its S/N against another reference; a key an older record lacks taken as the setting's default) can't be
-    regraded: 409 `regrade_needs_recalculate`, and nothing stays asked. A run shown as measured carries `gradedWith`
+    or restoring it, a change of mode (a recalculation ends it before its recording is read, even one that fails) and
+    another project end it. A request with `regrade`, true or false, names its `run`: without it, a 400 `bad_request`;
+    409 `not_on_show` where that is not the run on show. A Noise & hum run graded by another rule than today's (its
+    level against an S/N, or its S/N against another reference; a key an older record lacks taken as the setting's
+    default; a digital run, which does not read that setting, never) can't be regraded: 409
+    `regrade_needs_recalculate`. A refused request leaves no regrade asked for the page. A run shown as measured carries `gradedWith`
     `{curve}`: the limit curve its saved verdict was graded against, as the run saved it.
   - Every verdict says which case it is: `GET /results/{m}/readings` carries `analysis` and `gradedNow`, and the
     command line's `readings` prints the case under the verdict; `GET /runs/{id}/results` carries `analysis`
