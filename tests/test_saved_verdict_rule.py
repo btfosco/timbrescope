@@ -335,3 +335,23 @@ def test_the_navigator_s_channels_come_from_the_saved_verdict_as_its_pass_does(c
         assert got[0] is True and got[1]["on"] == "L"                      # the saved verdict's own, partly
     finally:
         srv.stop()
+
+
+def test_a_run_s_csv_never_joins_two_projects(ctl, monkeypatch):
+    a_path = ctl.session.path
+    rid = _run(ctl)                                                        # r0001 of the first project
+    ctl.new_project("Other", {"dut": "none"})
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the rule test")
+    assert _run(ctl) == rid                                                # the other project's own r0001
+    b_path = ctl.session.path
+    ctl.open_project(str(a_path))
+    real = ctl.run_results
+
+    def switching(*a, **k):                                                # another project opened between its reads
+        if ctl.session.path != b_path:
+            ctl.open_project(str(b_path))
+        return real(*a, **k)
+    monkeypatch.setattr(ctl, "run_results", switching)
+    with pytest.raises(ApiError) as e:
+        ctl.run_csv(rid)
+    assert e.value.status == 409 and e.value.code == "project_changed"

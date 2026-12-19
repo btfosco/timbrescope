@@ -13682,13 +13682,20 @@ class Controller:
             if analysis == "now":
                 settings = self._analysis_settings(rec["meas"], rid)
         mode = "as measured"
+
+        def same_project() -> None:                    # (results read from another project are never written under this one)
+            if self.session is not sess:
+                raise ApiError(409, "project_changed", "Another project was opened while this was read: nothing was "
+                                                       "written. Ask again for the project open now.")
         if analysis == "shown":
             try:
                 got = self.run_results(rid, "measured")
+                same_project()
                 if not got.get("noResults"):
                     rec.update(results=got["results"], verdict=got["verdict"])
-            except ApiError:
-                pass
+            except ApiError as e:
+                if e.code == "project_changed":
+                    raise
         if analysis == "now":
             try:
                 got = self.run_results(rid, own_settings=True)
@@ -13704,10 +13711,12 @@ class Controller:
                 rec["analysis"] = as_measured_words(rec.get("created"), f"it couldn't be recalculated: {e.message}")
                 try:                                   # (as the window shows a run as measured: its saved verdict)
                     got = self.run_results(rid, "measured")
+                    same_project()
                     if not got.get("noResults"):
                         rec.update(results=got["results"], verdict=got["verdict"])
-                except ApiError:
-                    pass
+                except ApiError as e2:
+                    if e2.code == "project_changed":
+                        raise
         rec["_mode"] = mode
         view = None
         try:                                           # its words its page's in the window (app.runpage)
