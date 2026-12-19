@@ -649,8 +649,8 @@
     Object.keys(st.settings[page]).forEach((k) => { if (!sch || !sch[k] || sch[k].kind !== 'view') g[k] = st.settings[page][k]; });
     const pass = st.job && st.job.kind === 'repeat' && st.job.measurements[0] === page ? st.job.cycle : 0;       // each pass of a repeat is new
     return JSON.stringify([st.project ? st.project.path : '', st.current[page], (st.stamps || {})[page] || 0, g, st.settings.limits, st.settings[page].fscale || 0, st.settings.moreLimits || 0, st.settings.speaker ? st.settings.speaker.name + st.settings.speaker.points.length : 0, st.settings.session.dut, (st.settings.noise || {}).mains || 0, pass, st.baseline ? st.baseline.at : 0, dacAnalysis(st, page), (st.analysisMode || {})[page] || 0,
-      // (before a first run: the empty cards a DAC run of the page gives follow the source and the format)
-      st.current[page] ? 0 : ((st.settings.dac || {}).source || '') + '|' + ((st.settings.dac || {}).format || '')]);
+      // (before a first run: the empty cards a DAC run of the page gives follow the source, the format and the capture)
+      st.current[page] ? 0 : ((st.settings.dac || {}).source || '') + '|' + ((st.settings.dac || {}).format || '') + '|' + ((st.settings.dac || {}).capture || '')]);
   };
   // A page that can show a DAC's generic result is analysed with the dac group's analysis settings too (its band edge
   // [AES17 4.3], the notch's Q [AES17 5.2.8; design Decision 8], the clock's gate [design 8.4]): a change to one of

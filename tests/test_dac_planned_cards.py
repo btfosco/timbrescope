@@ -25,11 +25,18 @@ def test_the_empty_set_is_the_measured_set_pcm_and_dsd():
     from test_present_dacpages import pres
     measured = {("thd", False): _got(load("dac_thd"))["present"]}
     for name, m, dsd in (("dc_oob", "oob", False), ("dc_lowlevel", "lowlevel", False), ("dc_jtest", "jtest", False),
-                         ("dc_nmod", "nmod", False), ("dc_oob_dsd", "oob", True), ("dc_lowlevel_dsd", "lowlevel", True)):
+                         ("dc_nmod", "nmod", False), ("dc_oob_dsd", "oob", True), ("dc_lowlevel_dsd", "lowlevel", True),
+                         ("dc_noise", "noise", False), ("dc_imd", "imd", False), ("dc_trend", "trend", False)):
         measured[(m, dsd)] = pres(name)
     for (m, dsd), p in measured.items():
         pl = PR.dac_planned(m, dsd=dsd)
         assert [f["name"] for f in pl["figures"]] == _shown(p), (m, dsd)
+    # (the PCM comparisons as first written, each against a measured run: Level & distortion's cards by id, Noise &
+    # hum's mains line, the views by name)
+    assert [f["id"] for f in PR.dac_planned("thd")["figures"]] == ["thdn", "dynamicRange", "enob", "gainMatching", "polarityTwoTone"]
+    assert [f["id"] for f in PR.dac_planned("thd")["figures"]] == [f["id"] for f in sorted(measured[("thd", False)]["figures"], key=lambda f: f["order"]) if f["card"]]
+    assert [f["name"] for f in PR.dac_planned("noise")["figures"]][3] == "Largest mains line"
+    assert [v["name"] for v in PR.dac_planned("thd")["views"]] == ["Spectrum", "Spectral density", "Checks", "Methods", "Clock timing"]
     # Level & distortion's views: those a measured run offers before anything of its own is kept
     assert [v["id"] for v in PR.dac_planned("thd")["views"]] == [v["id"] for v in measured[("thd", False)]["views"] if v["id"] != "kept"]
     # a page a format has no form of, and the stepped sweeps: none (the page's own words stand)
@@ -67,3 +74,12 @@ def test_a_dac_project_s_page_shows_the_dac_cards_empty_before_its_first_run_and
     c.set(dac={"source": "Analyzer outputs"})
     got = html.unescape(window_js(tmp, DRAW % (json.dumps(ctl.results("thd")), json.dumps(ctl.results("noise"))), ctl.state(), c.schema()))
     assert 'class="pc planned"' not in got["thd"] and 'class="pc planned"' not in got["noise"] and got["views"] == ""
+
+
+def test_the_planned_cards_are_fetched_again_when_the_dac_capture_changes(app):
+    c, ctl, tmp = app
+    c.set(dac={"source": "Test files", "player": "This computer"})
+    keys = window_js(tmp, "var st = QA.S.server; st.current.noise = null; var a = QA.resultsKey(st, 'noise');"
+                          " st.settings.dac.capture = st.settings.dac.capture === 96000 ? 192000 : 96000; return [a, QA.resultsKey(st, 'noise')];",
+                     ctl.state(), c.schema())
+    assert keys[0] != keys[1]                     # (its band's words follow the capture: the empty cards asked again)
