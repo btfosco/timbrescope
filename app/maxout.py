@@ -671,12 +671,12 @@ def acquire(ctx: E.Ctx) -> E.Raw:
 
 def _unplayed_named(whys: Dict[str, Optional[str]], qa) -> Dict[str, Optional[str]]:
     """A search's stops with "unplayed" (an input that doesn't play held it, app.idle) naming that input and the volts
-    it would have taken: "unplayed R 45.213", or "unplayed R" where its level couldn't be measured."""
+    it would have taken at full precision (rounded up only when said): "unplayed R 45.2130771", or "unplayed R" where its level couldn't be measured."""
     held = getattr(qa, "stop", None)
     if not held:
         return whys
     c, v = held
-    said = f"unplayed {c}" + (f" {v:.3f}" if v is not None else "")
+    said = f"unplayed {c}" + (f" {repr(float(v))}" if v is not None else "")     # full precision: rounded up when said
     return {k: (said if w == "unplayed" else w) for k, w in whys.items()}
 
 
@@ -1146,7 +1146,7 @@ def _point(rows: List[dict], key: str, target_db: float, load: float, top: float
     elif stop == "level":
         why = limit_why
     elif stop and stop.startswith("unplayed"):
-        # an input that doesn't play (0.42.0, app.idle): "unplayed R 45.213" or "unplayed R" (its level not measured)
+        # an input that doesn't play (0.42.0, app.idle): "unplayed R 45.2130771" (the figure at full precision) or "unplayed R" (its level not measured)
         bits = stop.split()
         c = bits[1] if len(bits) > 1 else "R"
         if len(bits) > 2:

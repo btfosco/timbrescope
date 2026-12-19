@@ -8098,13 +8098,17 @@ class Controller:
                             raw.meta.update(copy.deepcopy(job.step_meta))
                         results = E.ANALYSE[m](raw, snap)
                         cut = bool(raw.meta.get("cancelled"))
-                        # a sweep cancelled part-way is kept as it got, with no verdict: it never counts as passed
+                        # a sweep cancelled part-way is kept as it got, with no verdict: it never counts as passed; nor
+                        # does one the check of an input that doesn't play ended early (_cut_short, as reanalysis has it)
                         # a step marked marginal false is graded pass or fail only
-                        verdict = None if cut else LM.grade(m, results, snap["limits"], snap.get("moreLimits"),
-                                                            marginal=rstep is None or rstep.get("marginal") is not False)
+                        held = _idle.held_short(results.get("stopped"))
+                        verdict = None if cut or held else LM.grade(m, results, snap["limits"], snap.get("moreLimits"),
+                                                                    marginal=rstep is None or rstep.get("marginal") is not False)
                         # a failed verdict in force (graded with limits on) only: a stop is at a step that failed its limit
                         failed_any = failed_any or (LM.in_force(verdict) and not verdict["pass"])
-                        if not cut and verdict is None:
+                        if held:                   # not passed: a sequence that stops on a failure stops here too
+                            ungraded = ungraded or _idle.held_why(results.get("stopped"))
+                        elif not cut and verdict is None:
                             ungraded = ungraded or self._ungraded_why(m, results, snap["limits"], snap.get("moreLimits"))
                         with self.lock:
                             extra = {"analyzer": raw.meta["analyzer"]}

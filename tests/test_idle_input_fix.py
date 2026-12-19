@@ -222,3 +222,163 @@ def test_an_imd_sweep_cut_to_one_step_is_still_a_sweep():
     assert raw.meta["drive"]["generatorDbv"] == pytest.approx(raw.meta["steps"][0]["dbv"])
     res = E.ANALYSE["imd"](raw, s)
     assert res["mode"] == "Sweep" and C._cut_short(res)
+
+
+# -- the last round: unknown is unknown, nothing after a hold in refining, no verdict when held, rounded up --------------------
+
+class _Spoiled:
+    """A driver whose recordings from the `at`-th on are changed by `spoil(rec)`; `on()` (a callable) may switch it."""
+
+    def __init__(self, qa, spoil, at=1, on=None):
+        self._qa, self.spoil, self.at, self.on, self.count = qa, spoil, at, on, 0
+
+    def __getattr__(self, name):
+        return getattr(self._qa, name)
+
+    def _do(self, rec):
+        self.count += 1
+        if self.count >= self.at and (self.on is None or self.on()):
+            rec = self.spoil(rec)
+        return rec
+
+    def record(self, n, *a, **kw):
+        return self._do(self._qa.record(n, *a, **kw))
+
+    def record_waveform(self, n, *a, **kw):
+        return self._do(self._qa.record_waveform(n, *a, **kw))
+
+
+def _with(rec, **kw):
+    return type(rec)(**dict(vars(rec), **kw))
+
+
+@pytest.mark.parametrize("case", ["short", "no line"])
+def test_a_short_block_or_one_with_no_line_is_recorded_as_unreadable(case):
+    x = 0.1 * np.sin(2 * np.pi * 1000.0 * np.arange(N) / FS)
+    rec = rec_of(x[:32]) if case == "short" else rec_of(x)
+    seen = I.look(QA, rec, "L", 1.0, [1000.0] if case == "short" else [float("nan")])
+    assert seen["inputs"]["R"] is None and seen["bad"] == ["R"]
+
+
+def test_a_level_sweep_whose_recorded_frequency_isn_t_a_number_stops_without_a_crash():
+    """The 6th acquisition comes back with its frequency not a number: unknown for IN R, the sweep ends there, the block
+    isn't kept, and nothing raises."""
+    qa, s, played = bench("bridged", "tvl", TVL(12.0))
+    raw = E.ACQUIRE["tvl"](E.Ctx(_Spoiled(qa, lambda r: _with(r, tone_hz=float("nan")), at=6), s))
+    assert "could not be measured" in raw.meta["stopped"] and raw.meta.get("heldShort")
+    assert np.all(np.isfinite(raw.arrays["L"])) and np.all(np.isfinite(raw.arrays["R"]))
+
+
+def test_the_trim_s_block_with_a_frequency_that_isn_t_a_number_is_refused_naming_the_input():
+    qa, s, played = bench("bridged", "thd", DRIVEN["thd"](1.0))
+    with pytest.raises(E.MeasureError, match="could not measure the level at IN R"):
+        E.ACQUIRE["thd"](E.Ctx(_Spoiled(qa, lambda r: _with(r, tone_hz=float("nan")), at=3), s))
+
+
+def _clipping(hookup_wiring=None):
+    from qa403 import QA403
+    from app import settings as ST
+    fake = Bench({}, wiring={"IN L": "OUT L", "IN R": "OUT L"}, dut_gain_db=GAIN_DB, dut_clip_v=6.0)
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    return qa
+
+
+def test_a_hold_while_a_level_sweep_refines_is_what_it_says_and_nothing_follows(monkeypatch):
+    """IN R comes back unreadable once the sweep is refining its THD+N marks: no noise floor after it, nothing bad kept,
+    and the run says the hold."""
+    from qa403 import sweep as SW
+    from app import settings as ST
+    calls = []
+    real = SW.level_sweep
+
+    def counting(*a, **kw):
+        calls.append(1)
+        return real(*a, **kw)
+    monkeypatch.setattr(SW, "level_sweep", counting)
+    qa = _clipping()
+    s = ST.validate_patch(ST.defaults(), {"path": {"chan": "Left", "mode": "Unbalanced"},
+                                          "tvl": dict(TVL(9.0), fromV=2.0, floor="On")})
+    E.set_bench(qa, s)
+    qa.arm(E.arm_dbv("tvl", s), output="unbalanced", channels="L")
+    played = []
+    rec = qa.record
+
+    def record(n, *a, **kw):
+        played.append(kw.get("tone_dbv"))
+        return rec(n, *a, **kw)
+    qa.record = record
+    spoiled = _Spoiled(qa, lambda r: _with(r, right=np.full_like(r.right, np.nan)), on=lambda: len(calls) > 1)
+    raw = E.ACQUIRE["tvl"](E.Ctx(spoiled, s))
+    assert len(calls) > 1                                           # it refined
+    assert raw.meta.get("heldShort") and "could not be measured" in raw.meta["stopped"]
+    assert "fL" not in raw.arrays and all(v is not None for v in played)
+    assert np.all(np.isfinite(raw.arrays["R"]))
+
+
+def test_a_hold_while_imd_refines_is_what_it_says_and_nothing_follows(monkeypatch):
+    from app import imd as IM
+    from app import settings as ST
+    flag = []
+    real = IM._bracket_1pct
+
+    def bracket(*a, **kw):
+        flag.append(1)
+        return real(*a, **kw)
+    monkeypatch.setattr(IM, "_bracket_1pct", bracket)
+    qa = _clipping()
+    s = ST.validate_patch(ST.defaults(), {"path": {"chan": "Left", "mode": "Unbalanced"},
+                                          "imd": dict(IMD(12.0, fromV=0.2), floor="On")})
+    E.set_bench(qa, s)
+    qa.arm(E.arm_dbv("imd", s), output="unbalanced", channels="L")
+    played = []
+    rec = qa.record
+
+    def record(n, *a, **kw):
+        played.append(kw.get("tone_dbv"))
+        return rec(n, *a, **kw)
+    qa.record = record
+    spoiled = _Spoiled(qa, lambda r: _with(r, right=np.full_like(r.right, np.nan)), on=lambda: bool(flag))
+    raw = E.ACQUIRE["imd"](E.Ctx(spoiled, s))
+    assert flag and raw.meta.get("heldShort") and "could not be measured" in raw.meta["stopped"]
+    assert "fL" not in raw.arrays and all(v is not None for v in played)
+    assert np.all(np.isfinite(raw.arrays["R"]))
+
+
+def test_a_held_step_of_a_sequence_has_no_verdict_and_a_stop_on_failure_stops_there(tmp_path, monkeypatch):
+    """A step the check ended early is saved with no verdict (a PASS was saved before) and, where the sequence stops on a
+    failed step, the sequence stops there and says why; the step after it doesn't run."""
+    from app.controller import Controller
+    from app.store import Store
+    from tests.test_app_controller import QUICK, confirm
+    real = E.ANALYSE["thd"]
+
+    def held(raw, s):
+        out = real(raw, s)
+        return dict(out, stopped=I.stop_words("step 3", "R", 45.0))
+    monkeypatch.setitem(E.ANALYSE, "thd", held)
+    c = Controller(Store(tmp_path), demo=True, fake_realtime=False)
+    try:
+        c.new_project("Held")
+        c.patch_settings(QUICK)
+        c.connect()
+        steps = [{"meas": "thd", "name": "Distortion", "limit": -10, "onFail": "stop", "settings": {"thd": {"fft": 8192}}},
+                 {"meas": "noise", "name": "Noise", "settings": {"noise": {"fft": 8192}}}]
+        rid = c.save_recipe({"name": "Held", "steps": steps}, None, "replace")["id"]
+        confirm(c)
+        job = c.run_recipe(rid, show=False, every=False)
+        j = c.wait_job(job["id"], 120)
+        assert j["state"] == "done", j.get("error")
+        assert [r["step"] for r in j["results"]] == [0] and j["results"][0]["verdict"] is None
+        assert "it ended early to keep IN R within the 40 V peak limit" in (j["recipe"].get("note") or j.get("note") or str(j))
+    finally:
+        c.shutdown()
+
+
+def test_maximum_output_keeps_its_figure_whole_and_says_it_rounded_up():
+    from app import maxout as MO
+    whys = MO._unplayed_named({"L": "unplayed"}, types.SimpleNamespace(stop=("R", 40.0004)))
+    assert whys["L"] == "unplayed R 40.0004"
+    out = MO._point([{"thd": -60.0, "gen": -20.0, "out": 10.0, "compressed": False, "overloaded": False, "floor": None,
+                      "bound": None}], "thd", -40.0, 8.0, 0.0, stop=whys["L"], recorded=True)
+    assert "40.01 V peak on IN R" in out.get("whyMore", "")

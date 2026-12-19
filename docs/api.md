@@ -1035,8 +1035,11 @@ while one runs, and the quarter of an hour counts from when a try can first be m
     could not be measured, so nothing louder was played", with `stopReason` "level" and meta `heldShort` true. Its
     drive's `generatorDbv` is the level it reached, with no ceiling note; an IMD sweep cut to one step is still a sweep;
     and the run has no verdict, as a run a cancel cut short has none. Maximum output's search stops with `stops`
-    "unplayed R 45.213" ("unplayed R" where IN R couldn't be measured), its result's `why` "IN R could exceed 40 V peak"
-    or "IN R could not be measured"; held before its first level, the run is refused.
+    "unplayed R 45.2130771" (the figure in full; "unplayed R" where IN R couldn't be measured), its result's `why` "IN R could exceed 40 V peak"
+    or "IN R could not be measured"; held before its first level, the run is refused. A sequence's step so ended is saved
+    with no verdict; where the step stops the sequence on a failure, the sequence stops there, its note saying "…: it
+    ended early to keep IN R within the 40 V peak limit, so it couldn't be graded …", and the steps after it don't run.
+    A hold while a sweep refines its marks is what the run says, and no noise floor follows it.
   - A bridged input that doesn't play (twice the playing one) plays up to the line: a 1 dB move (a trim's correction
     up, a Careful move) plays until that input reads 35.7 V peak, and a 2 dB step of a level sweep or IMD until it
     reads 35.6 V (the next step would put 44.9 V there).

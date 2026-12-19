@@ -2496,8 +2496,11 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                     x = a1 * np.sin(2 * np.pi * f1 * t) + a2 * np.sin(2 * np.pi * f2 * t)
                 try:
                     rec = take(x, pre)
-                except _idle.Held:
-                    break                          # held for an input that doesn't play: the bracket as the sweep gave it
+                except _idle.Held as h:
+                    # held for an input that doesn't play: the bracket as the sweep gave it, the hold what the run
+                    # says, and nothing more acquired
+                    stopped, held_stop = _idle.stop_words("a refining step", h.c, h.v), True
+                    break
                 if rec is None:
                     cancelled, stopped = True, stopped or "cancelled while refining where IMD reaches 1 %"
                     break
@@ -2523,7 +2526,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                 ctx.point(dict({"trace": "", "x": E.num(mid, 4), "unit": "dBV"},
                                **{ch: {"imd": E.num(r["imd"], 2), "level": E.num(r["level"], 3)} for ch, r in zip([ch for ch in "LR" if ch in chans], reads)}))
                 refined += 1
-            if cancelled:
+            if cancelled or held_stop:
                 break
         if refined:
             # the table and the graph by level, the extra steps among the sweep's own; "at step 9" renumbered to match
@@ -2566,7 +2569,8 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         raw.arrays["qL"], raw.arrays["qR"] = rec.left.astype(np.float32), rec.right.astype(np.float32)
     if across:
         raw.meta["f1"], raw.meta["f2"] = tones(std, fs, n, dict(g, _mains=float(s["noise"]["mains"])))[:2]     # the pair as set; each step carries its own
-    return E.add_floor(ctx, raw, n) if g["mode"] != "Single" and g.get("floor", "On") == "On" and not cancelled else raw
+    return (E.add_floor(ctx, raw, n) if g["mode"] != "Single" and g.get("floor", "On") == "On" and not cancelled
+            and not held_stop else raw)
 
 
 def one_product_checks(std: str, f1: float, f2: float, fs: int, n: int, how: dict) -> List[dict]:

@@ -214,8 +214,12 @@ def look(qa, rec, chans: str, peak: float, lines: Optional[Iterable[float]], n: 
             bad.append(c)
             continue
         x_in = x * 10 ** (float(ext.get(c, 0.0)) / 20)
-        if _clipped(qa, rec, c, x_in) or (steady and not good) or x_in.size < 64:
-            inputs[c] = None                            # clipped, a stimulus of tones with no line to read them by, too short
+        if _clipped(qa, rec, c, x_in):
+            inputs[c] = None                            # clipped: kept as 0.41.0 keeps it, marked overloaded
+            continue
+        if (steady and not good) or x_in.size < 64:
+            inputs[c] = None                            # no line to read the tones by (a frequency not a number), too short
+            bad.append(c)
             continue
         fitted = fit_lines(x_in, fs, good) if steady else None
         a = w = None
@@ -313,6 +317,17 @@ def held_short(stopped) -> bool:
     doesn't play, and so has no verdict."""
     return isinstance(stopped, str) and (", but the signal still reaches IN " in stopped and "above the" in stopped
                                          or "could not be measured, so nothing louder was played" in stopped)
+
+
+def held_why(stopped) -> str:
+    """Why a run held_short has no verdict, for a sequence's note: "it ended early to keep IN R within the 40 V peak
+    limit", or "it ended early, as the level at IN R could not be measured"."""
+    import re
+    m = re.search(r"IN ([LR])", stopped or "")
+    c = m.group(1) if m else "R"
+    if "could not be measured" in (stopped or ""):
+        return f"it ended early, as the level at IN {c} could not be measured"
+    return f"it ended early to keep IN {c} within the {INPUT_PEAK_LIMIT_V:g} V peak limit"
 
 
 class Held(Exception):

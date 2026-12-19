@@ -2165,7 +2165,7 @@ def idle_hold(ctx: Ctx, seen: Optional[dict], level_dbv: float, what: str, quiet
 
 
 def idle_read(ctx: Ctx, rec, chans: str, level_dbv: float, n: int, replay: Callable[[], Any],
-              prev: Optional[dict] = None) -> Optional[dict]:
+              prev: Optional[dict] = None, quietest: Optional[str] = None) -> Optional[dict]:
     """What the inputs that don't play read in `rec`, a tone of `level_dbv` on `chans` (app.idle.look; `prev`, the reading
     before, for the rise per dB the input showed). Called only for a block the caller keeps (one that overloaded is
     refused first, as 0.41.0 refuses it). An input whose samples can't be read is read once more, the same level on the
@@ -2182,6 +2182,9 @@ def idle_read(ctx: Ctx, rec, chans: str, level_dbv: float, n: int, replay: Calla
         seen = _idle.look(ctx.qa, again, chans, _idle.sine_peak(level_dbv), [getattr(again, "tone_hz", None)], n, prev=prev)
         if was in SW.P.INPUT_RANGES_DBV:
             _set_range(ctx, was)
+    if seen["bad"] and quietest is not None:
+        # still not a reading: refused here, before anything reads the block, naming the input
+        raise MeasureError(_idle.unknown_words(seen["bad"][0], quietest))
     return seen
 
 
@@ -2219,7 +2222,7 @@ def probe_gain(ctx: Ctx, target_dbv: float, f: float, chans: str, exact: bool = 
             # or would put an input that doesn't play past the line, or follow a reading of it that can't be read
             # (app.idle): refused here, nothing louder played
             look = idle_read(ctx, rec, chans, p, n_rung, lambda p=p: _record_tone(ctx, n_rung, f, p, chans, exact),
-                             ctx.idle.get("rung"))
+                             ctx.idle.get("rung"), "the probe")
             ctx.idle["rung"] = look
             idle_hold(ctx, look, nxt, f"the probe's next step, {nxt:+.1f} dBV from the generator,", "the probe")
     _set_range(ctx, auto_range(ctx.qa, seen if math.isfinite(seen) else -100.0))
@@ -2234,7 +2237,7 @@ def probe_gain(ctx: Ctx, target_dbv: float, f: float, chans: str, exact: bool = 
     # overloaded is refused below, as 0.41.0 refuses it, and not read
     if not rec.overloaded:
         ctx.idle["probe"] = idle_read(ctx, rec, chans, p, n, lambda: _record_tone(ctx, n, f, p, chans, exact),
-                                      ctx.idle.pop("rung", None))
+                                      ctx.idle.pop("rung", None), "the probe")
     if returns is not None:
         for c in "LR":
             try:
@@ -2400,7 +2403,8 @@ def _trim_climb(ctx: Ctx, d: dict, f: float, chans: str, exact: bool, careful: d
             raise MeasureError(f"At {nxt:+.2f} dBV in, coming up to {d['text']} {SW.REGULATE_CAREFUL_DB:g} dB at a time, the output "
                                f"overloaded the {ctx.qa.input_range:+d} dBV range: more than 3 dB above it, so the device's "
                                "gain rises with level. Stopped there.")
-        seen = idle_read(ctx, rec, chans, nxt, n, lambda nxt=nxt: _record_tone(ctx, n, f, nxt, chans, exact), seen) if seen else seen
+        seen = idle_read(ctx, rec, chans, nxt, n, lambda nxt=nxt: _record_tone(ctx, n, f, nxt, chans, exact), seen,
+                         f"{nxt:+.2f} dBV from the generator") if seen else seen
         tones = [M.analyse_tone(rec.left if c == "L" else rec.right, ctx.qa.sample_rate, rec.tone_hz, lo=trim_lo(rec.tone_hz))
                  for c in chans]
         now = max(t.fundamental_dbv for t in tones)
@@ -2440,7 +2444,8 @@ def trim_level(ctx: Ctx, d: dict, gen: float, f: float, chans: str, exact: bool 
         if rec.overloaded:
             raise MeasureError(f"At {gen:+.2f} dBV in, the output overloaded the {ctx.qa.input_range:+d} dBV range: more than "
                                f"3 dB above {d['text']}, so the device's gain rises with level. Stopped there.")
-        seen = idle_read(ctx, rec, chans, gen, n_t, lambda g_t=gen: _record_tone(ctx, n_t, f, g_t, chans, exact), seen) if seen else seen
+        seen = idle_read(ctx, rec, chans, gen, n_t, lambda g_t=gen: _record_tone(ctx, n_t, f, g_t, chans, exact), seen,
+                         f"{gen:+.2f} dBV from the generator") if seen else seen
         # THD+N from below the tone's second harmonic where that lies under 20 Hz: a 2 to 4 Hz tone's clipping puts most
         # of its harmonics there, and from 20 Hz a device clipping hard read 1.2 % (-38.7 dB) at 2 Hz and ran on
         tones = [M.analyse_tone(rec.left if c == "L" else rec.right, ctx.qa.sample_rate, rec.tone_hz, lo=trim_lo(rec.tone_hz))
@@ -7392,6 +7397,12 @@ def acquire_tvl(ctx: Ctx) -> Raw:
                 # "at step 9" was the order played; the table shows the steps by level, refining steps among them
                 k = next(i for i, st in enumerate(res.steps) if st is stopper) + 1
                 res.stopped = re.sub(r"\bstep \d+\b", f"step {k}", res.stopped)
+        if watch.stop is not None and not ctx.should_stop():
+            # held while refining (an input that doesn't play, app.idle): that is what the run says, and nothing more
+            # is acquired (no noise floor)
+            held_short = True
+            res.stopped, res.stop_reason = _idle.stop_words("a refining step", *watch.stop), "level"
+            stopper = None
     if targets is not None:
         for m in res.missing:                        # a left-out level by the output it aimed at, as the page reads levels
             m["target"] = target_of.get(round(m["dbv"], 4), round(m["dbv"] + gain, 4))
