@@ -463,7 +463,7 @@ class Handler(BaseHTTPRequestHandler):
         recipes, unreadable = self.ctl._recipe_listing()
         self._json(200, {"recipes": recipes, "folder": self.ctl.recipe_folder(), "unreadable": unreadable})
 
-    @route("POST", r"/api/v1/recipes", "Save a sequence of your own, as a file in the sequence folder: {name, about?, needs?, before? (what to know or set before it starts: shown on the Run sheet, never a stop), device?, session?, levels?, every?, everyFormat?, steps: [{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, note?, limit?, onFail?, base?, series?, switch?}], from?, ifExists?: rename (the default: the first free id) | refuse (409 recipe_exists when the name is taken) | replace}. A sequence as GET gives it may be sent back as it is: the fields that are the app's own (id, kind, file, order, made, changed, format, version, builtin, picks, levelText, aboutTpl, needsTpl, beforeTpl) are taken and ignored.")
+    @route("POST", r"/api/v1/recipes", "Save a sequence of your own, as a file in the sequence folder: {name, about?, needs?, before? (what to know or set before it starts: shown on the Run sheet, never a stop), device?, session?, levels?, every?, everyFormat?, steps: [{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, note?, limit?, onFail?, base?, series?, switch?}], from?, ifExists?: rename (the default: the first free id) | refuse (409 recipe_exists when the name is taken) | replace}. A sequence as GET gives it may be sent back as it is: the fields that are the app's own (id, kind, file, order, made, changed, format, version, builtin, picks, beforeAsks, levelText, aboutTpl, needsTpl, beforeTpl) are taken and ignored.")
     def post_recipes(self):
         b = self._body()
         self._json(200, self.ctl.save_recipe(b, if_exists=b.get("ifExists")))
@@ -627,7 +627,7 @@ class Handler(BaseHTTPRequestHandler):
         picks = {k[len("pick."):]: v for k, v in self.query.items() if k.startswith("pick.") and len(k) > len("pick.")}
         self._json(200, self.ctl.recipe(rid, raw=raw, levels=None if raw or not picks else picks))
 
-    @route("PUT", r"/api/v1/recipes/([A-Za-z0-9_-]+)", "Replace one of your own sequences: the sequence, as POST /recipes takes it but without ifExists ({name, about?, needs?, before?, device?, session?, levels?, every?, everyFormat?, steps, from?}, and the app's own fields id, kind, file, order, made, changed, format, version, builtin, picks, levelText, aboutTpl, needsTpl, beforeTpl taken and ignored); its id and file stay what they are (a built-in one can't be changed: copy it).")
+    @route("PUT", r"/api/v1/recipes/([A-Za-z0-9_-]+)", "Replace one of your own sequences: the sequence, as POST /recipes takes it but without ifExists ({name, about?, needs?, before?, device?, session?, levels?, every?, everyFormat?, steps, from?}, and the app's own fields id, kind, file, order, made, changed, format, version, builtin, picks, beforeAsks, levelText, aboutTpl, needsTpl, beforeTpl taken and ignored); its id and file stay what they are (a built-in one can't be changed: copy it).")
     def put_recipe(self, rid):
         self._json(200, self.ctl.save_recipe(self._body(), rid))
 
@@ -1297,7 +1297,7 @@ def unknown_fields_words(what: str, unknown, allowed, tail: str = " Nothing was 
 # A recipe's own fields, as POST and PUT /recipes take it, and those GET adds that are the app's own: taken back and
 # ignored, so a recipe read can be sent back as it is (RC.check makes a public recipe the stored form again).
 RECIPE_FIELDS = ("name", "about", "needs", "before", "device", "session", "levels", "every", "everyFormat", "steps", "from")
-RECIPE_READ_BACK = ("id", "kind", "file", "order", "made", "changed", "format", "version", "builtin", "picks",
+RECIPE_READ_BACK = ("id", "kind", "file", "order", "made", "changed", "format", "version", "builtin", "picks", "beforeAsks",
                     "levelText") + RC.TPL_RECIPE_KEYS
 RECIPE_BODY = RECIPE_FIELDS + RECIPE_READ_BACK
 

@@ -686,6 +686,8 @@
       }
       // (a run that kept no results stays what is on show: the page says so and offers its recording to be read)
       QA.S.results[page] = r.results || (r.noResults && r.runId) ? r : null;
+      // (before the first run: the cards a DAC run of the page gives, kept apart from the results, which stay none)
+      (QA.S.planned || (QA.S.planned = {}))[page] = !r.runId && r.planned ? r.planned : null;
       QA.S.resultsKey[page] = key;
       delete failed[page];
       // (the readings' names, for the limits: the check page draws nothing of them, so it is not drawn again for them)

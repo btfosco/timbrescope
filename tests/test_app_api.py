@@ -787,6 +787,8 @@ def test_the_command_line_s_readings_say_what_passed_what_failed_and_a_marginal_
     c.set(limits={"on": True})
     # the own limit passes and a limit on Gain fails: the Gain rule is named as failed, THD+N's own limit as passed
     c.set_limit_rules([{"meas": "thd", "reading": "Gain", "min": 3}])
+    # (changed on purpose, 0.44.0: the run, saved with Limits off, keeps no verdict until it is regraded on request)
+    c.request("POST", "/api/v1/results/thd/analysis", {"mode": "as measured", "regrade": True})
     code, out = cli("readings", "thd")
     lines = [x.strip() for x in out.splitlines()]
     assert code == 0 and "FAIL" in lines, out

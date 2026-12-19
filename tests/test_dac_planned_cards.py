@@ -50,6 +50,10 @@ def test_a_dac_project_s_page_shows_the_dac_cards_empty_before_its_first_run_and
     assert "Fundamental" not in got["thd"] and "data-tile=" not in got["thd"]           # never the analogue page's tiles
     assert re.findall(r'<span class="pc-name">([^<]*)</span>', got["noise"]) == [PP.dac_name(k) for k, card in PP.DAC_FIGS["noise"] if card]
     assert re.findall(r'role="tab"[^>]*>([^<]*)</button>', got["views"]) == ["Spectrum", "Spectral density", "Checks", "Methods", "Clock timing"]
+    # as the window keeps it once fetched: the results none, the planned cards apart (main.js syncResults)
+    kept = html.unescape(window_js(tmp, "QA.S.results.thd = null; QA.S.planned = { thd: %s }; QA.S.server.current.thd = null; return QA.tiles('thd');"
+                                   % json.dumps(thd["planned"]), ctl.state(), c.schema()))
+    assert re.findall(r'<span class="pc-name">([^<]*)</span>', kept) == names
     # the same project with the analyzer's outputs as the source: the analogue page, as before
     c.set(dac={"source": "Analyzer outputs"})
     got = html.unescape(window_js(tmp, DRAW % (json.dumps(ctl.results("thd")), json.dumps(ctl.results("noise"))), ctl.state(), c.schema()))

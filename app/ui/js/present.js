@@ -55,9 +55,9 @@
   // before a DAC project's first run of a page: the cards and graph views a DAC run of it gives, empty (the server's
   // `planned`, from the lists its presentation takes them from: app/present.py dac_planned), never the analogue page's
   P.dacPlanned = (page) => {
-    const st = QA.S.server || {}, r = QA.S.results[page];
-    if ((st.current || {})[page] || !r || r.runId || !r.planned || !QA.isDigital(QA.settings())) return null;
-    return r.planned;
+    const st = QA.S.server || {}, r = QA.S.results[page], pl = (QA.S.planned || {})[page] || (r && !r.runId && r.planned) || null;
+    if ((st.current || {})[page] || !pl || (r && r.runId) || !QA.isDigital(QA.settings())) return null;
+    return pl;
   };
   P.plannedHtml = (page) => {
     const pl = P.dacPlanned(page);
