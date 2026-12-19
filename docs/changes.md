@@ -3,6 +3,56 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.43.0, 19 December 2026: the wording and names the owner decided
+
+**What changed.** This version puts in a set of sentences and names that the owner decided, some himself and some on
+the advice of two outside engineers. No reading, stored figure, verdict, CSV column, file form or rule changes.
+
+The hookup check. A loopback project no longer asks you to tick sentences about a device. Its first tick says "this
+project is a loopback check, no device", and one tick lists the cables as the hookup drawing shows them; for a
+balanced loopback it reads "OUT L+ to IN L+, OUT L- to IN L-, OUT R+ to IN R+, OUT R- to IN R-: four cables, each
+output leg to the input leg of the same name." Unbalanced and one-channel loopbacks also name the outputs left
+unconnected and the 50 ohm terminators. For a balanced device the tick reads "The device's outputs go across IN L+ and
+IN L−, and IN R+ and IN R−: hot (+) to IN+, cold (−, or return if unbalanced) to IN−, with no terminators on connected
+inputs." The tick about unused inputs reads "Any unused input pair is terminated on both legs; nothing but the device
+is connected to an output.", and the Signal path panel says the same. For a DAC: "Nothing else is on the DAC's
+outputs: no amplifier, loudspeakers or headphones (only the analyzer's inputs)."; its volume tick names only the
+computer's volume when the DAC is set to "No volume control". Which ticks a hookup shows, the lead, the key that
+identifies a confirmed hookup and what a run needs are unchanged; a loopback has one tick fewer because two became
+one.
+
+Names. Live mode is called Continuous wherever you read it: the window, the Guide and the help. The setting "Live
+settling time" is "Continuous mode settling time", and the analyzer indicator says "Connected". "Template" is the
+whole project's settings (Save template, Export template…, Import template…); "Preset" is one measurement page's
+settings under a name. A reading that belongs to both channels together is marked "Both" (it was "LR"). "Burst
+squashed by" is "Burst compression", and "The two peaks" is "Peak asymmetry". The DAC check "Word-length reduction"
+keeps its name, and its good outcome reads "No rounding detected · confirmed" (with the width where it is known).
+"Lowest THD+N" stays as it is.
+
+The help's examples no longer use a loudspeaker's distance, acoustic Doppler, loudspeaker crossovers, rooms or hearing
+aids; they use filters, DACs and amplifiers. NOTICE.md says how audio is played to a device (Core Audio, no
+third-party package). The README and docs/testing.md give the release check's measured time, about 50 minutes.
+
+**Why.** The owner's answers of 18 and 19 December 2026 to the open questions, and the advice he delegated: one name
+for one thing, hookup sentences that are true for the hookup shown, and industry terms kept.
+
+**How far readings move.** Not at all. Every saved fixture's presentation and CSV was compared with 0.42.0's: only
+words differ, and no number, flag or column moved. Sentences that earlier versions stored in runs and logs are shown
+in today's words; nothing stored is rewritten, and nothing you typed (a name, a note, a file name) is reworded.
+Recalculating an older run does not report a difference for a changed word.
+
+**What programs read now.** The text of the hookup's `checks`, and one tick fewer for a loopback; the words of
+messages, alerts, log lines and card names that said "live", "LR" or the two old result names; the CSV still answers
+to the old name of "Burst compression". No route, member, code or stored value was renamed: the API keeps `live`, and
+the export file is still `setup.qa403setup.json` (docs/api.md, "Since 0.43.0").
+
+**Checked.** The whole check ran on the release's code before its last change, which touches tests only: 9702 tests
+passed and 13 of 13 self-test shards; six failed. Five of them still expected the earlier words (a card's channel mark
+"LR", and a one-channel loopback's hookup sentences) and were brought to this version's; the sixth is a timing test
+that is known to fail now and then. Their four files were then run again and passed (115 tests). The hookup check's
+tick sentences were compared one by one with the wording decided. Built and tested on the simulated analyzer: no
+analyzer and no device was used.
+
 ## Version 0.42.0, 18 December 2026: the idle input is checked before a level is raised
 
 **What changed.** When you set a level at the device's output and only one channel plays, Timbrescope used to raise

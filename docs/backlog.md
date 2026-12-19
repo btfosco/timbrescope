@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 18 December 2026, at version 0.42.0.
+Last updated: 19 December 2026, at version 0.43.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -29,7 +29,7 @@ Last updated: 18 December 2026, at version 0.42.0.
    Mac-to-DAC path said for a first-time reader, with test conditions in the DAC's hookup check (0.39.0); the
    frame and the parts every page shares said for a first-time reader, the input limit one statement (0.40.0);
    the inputs' protection exact with a gain before them, and no trip of the line unsaid (0.41.0); the idle
-   input checked before a level is raised (0.42.0).
+   input checked before a level is raised (0.42.0); the wording and names the owner decided (0.43.0).
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. **Released in 0.22.0**, on the simulated analyzer only: its
    first bench run is the owner's. With it, the parts too weak to time themselves (Noise modulation's low levels
@@ -236,6 +236,8 @@ and feedback are queued in issue #6.
       triangle; the window's input-peak figure the application's; no trip of the input line unsaid
 - [x] 0.42.0 the input of a channel that does not play is checked against the input limit before a louder level
       is played; checks added, nothing relaxed; a run cut short is saved without a verdict
+- [x] 0.43.0 the wording and names the owner decided: the hookup check's tick sentences, "Continuous", "Template"
+      and "Preset", "Both", two result names, the word-length finding, the help's examples
 
 ## 1. The plan of record (issue #5), in order
 
@@ -390,6 +392,11 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.43.0 (the wording and names the owner decided):
+    - [ ] a change of "DUT volume control" changes the volume tick's words without withdrawing a confirmed hookup
+          (that setting is not part of the hookup's key): the owner's to decide
+    - [ ] a mixed loopback's tick keeps its earlier pin-by-pin sentences, joined into one
+    - [ ] the DAC's interchannel phase is still marked "L−R" (it is read left less right)
   - Left from 0.42.0 (the idle input checked before a level is raised):
     - [ ] the check is a prediction on two assumptions (a path that behaves the same at the next level; nothing
           else at or beside the test frequencies on the idle input): a foreign signal within about a bin of a
