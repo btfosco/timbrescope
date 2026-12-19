@@ -2504,17 +2504,13 @@
   // readOnly: another analyzer's (no buttons, no (i): nothing acts on it from here)
   const chItems = (C, label, readOnly) => `<ul class="char-list" aria-label="${esc(label)}">${CH_WIRINGS.map((w) => `<li class="char-wgroup"><h3 class="char-wgroup-head"><span data-term="name">${chW(w)} inputs</span>${readOnly ? '' : QA.infoBtn('char_wiring', 'About the input wiring')}</h3><ul class="char-items">`
     + chKind(C, w, 'analogue', readOnly) + chKind(C, w, 'dac', readOnly) + '</ul></li>').join('')}</ul>`;
-  // what a wiring lacks at some rate: its baseline, or (where built) its DAC characterisation, missing or out of date
-  const chMissing = (C, w) => {
-    const k = (C.chars || {})[w] || {};
-    return (k.analogue || []).some((x) => x.state === 'none') || (k.dac || []).some((x) => ['none', 'partial', 'outOfDate'].indexOf(x.state) >= 0);
-  };
-  // the wiring chosen: the person's choice for this unit (dropped when another is connected), else the first with
-  // something missing, else the first
-  QA.charPick = (C) => {
-    const p = QA.S.ui.charPick, unit = ((C || {}).unit || {}).label || '';
-    if (p && typeof p === 'object' && p.unit === unit && CH_WIRINGS.indexOf(p.v) >= 0) return p.v;
-    return CH_WIRINGS.find((w) => chMissing(C, w)) || CH_WIRINGS[0];
+  // which inputs Characterise… measures: the person's choice for this window session; else the open project's input
+  // wiring (Signal path), and unbalanced with no project open (the owner and two outside engineers, 19 December 2026)
+  QA.charPick = () => {
+    const p = QA.S.ui.charPick, st = QA.S.server || {};
+    if (p && typeof p === 'object' && CH_WIRINGS.indexOf(p.v) >= 0) return p.v;
+    const path = st.project && st.settings && st.settings.path;
+    return path && QA.wiring(path).balIn ? 'balanced' : 'unbalanced';
   };
   // the sheet's ticks for a wiring, from the app's own (a part greyed only for a DAC source keeps its tick, for when the
   // analyzer's outputs are chosen): unbalanced, the baseline and the DAC characterisation (or, with a DAC source, its

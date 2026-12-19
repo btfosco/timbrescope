@@ -5448,7 +5448,7 @@
    "title": "Characterise",
    "hover": "Which wiring the procedure measures and saves.",
    "paras": [
-    "Characterise… opens the procedure for the wiring chosen, with what it needs ticked. Every part is read at 48, 96 and 192 kHz and saved as it finishes; the lines above the button say, rate by rate, what it would replace, and the sheet says how long the whole run takes, its changes of rate included."
+    "Characterise… opens the procedure for the wiring chosen, with what it needs ticked. The choice starts at the open project’s input wiring, as Signal path sets it, and at Unbalanced inputs when no project is open. A choice you make is kept until the window is closed. Every part is read at 48, 96 and 192 kHz and saved as it finishes; the lines above the button say, rate by rate, what it would replace, and the sheet says how long the whole run takes, its changes of rate included."
    ]
   },
   "char_384": {

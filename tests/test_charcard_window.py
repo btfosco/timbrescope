@@ -179,17 +179,19 @@ def _select(tmp, ctl, char, pre=""):
 
 
 
-def test_the_selector_starts_on_the_first_wiring_with_something_missing_and_forgets_another_units_choice(app):
+def test_the_selector_starts_at_the_projects_wiring_and_keeps_the_persons_choice(app):
+    # (changed on purpose, 0.44.0: it starts at the open project's input wiring, unbalanced with none open, no longer
+    # at the first wiring with something missing; the person's choice is kept for the window session, whatever unit)
     c, ctl, tmp = app
     s = _select(tmp, ctl, _connected(c, ctl))
     assert s["on"] == "unbalanced" and s["group"] and s["go"] == "unbalanced" and s["line"] == ""
     char = _connected(c, ctl, bases=[_base(r, "unbalanced") for r in RATES], figs=[(r, _full(rate=r)) for r in RATES])
     s = _select(tmp, ctl, char)
+    assert s["on"] == "unbalanced" and s["go"] == "unbalanced" and not s["note"]
+    s = _select(tmp, ctl, char, "QA.S.ui.charPick = { v: 'balanced' };")
     assert s["on"] == "balanced" and s["go"] == "balanced" and s["note"] and s["line"] == ""
-    s = _select(tmp, ctl, char, "QA.S.ui.charPick = { unit: 'U-SOMEONE-ELSE', v: 'unbalanced' };")
+    s = _select(tmp, ctl, char, "QA.S.ui.charPick = { unit: 'U-SOMEONE-ELSE', v: 'balanced' };")
     assert s["on"] == "balanced"
-    s = _select(tmp, ctl, char, "QA.S.ui.charPick = { unit: QA.S.char.unit.label, v: 'unbalanced' };")
-    assert s["on"] == "unbalanced"
 
 
 def test_the_replace_line_names_per_rate_exactly_what_will_be_written_and_never_the_other_wirings(app):

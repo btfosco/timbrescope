@@ -1398,7 +1398,7 @@
     QA.S.ui.charSheet = { ticks: QA.charStartTicks(C, w), baselineWiring: w, level: lv.dbv, checks: lv.hookup.checks.map(() => false), key: lv.hookup.key };
     QA.render();
   });
-  // the choice is the person's for this unit: another analyzer connected starts again from what it lacks
+  // the choice is the person's, kept for this window session (QA.charPick)
   QA.on('char-pick', (t) => { QA.S.ui.charPick = { unit: ((QA.S.char || {}).unit || {}).label || '', v: t.dataset.v }; QA.render(); });
   QA.on('char-level', (t) => {
     const sh = QA.S.ui.charSheet, C = QA.S.char;
