@@ -313,3 +313,25 @@ def test_a_refused_regrade_leaves_nothing_armed_and_a_dac_noise_run_ignores_the_
     analogue = ST.defaults()
     analogue["noise"]["grade"] = "Level"
     assert ctl._other_rule("noise", analogue) is True
+
+
+NAV_ON = """var st = QA.S.server, rid = st.current.thd, row = st.runs.filter(function (x) { return x.id === rid; })[0];
+  row.verdict = true; row.limitsOn = true; delete row.passOn;
+  var p = %s; p.verdict = { pass: true, limitsOn: true, perChannel: { L: true }, unsure: { R: 'its range straddles the limit' } };
+  QA.S.results.thd = p; QA.S.resultsKey.thd = QA.resultsKey(st, 'thd');
+  return [QA.shownVerdict('thd'), QA.shownPassOn('thd')];"""
+
+
+def test_the_navigator_s_channels_come_from_the_saved_verdict_as_its_pass_does(ctl, tmp_path):
+    _run(ctl)
+    srv = AppServer(ctl, port=0, api_file=tmp_path / "api.json").start()
+    try:
+        cl = Client(api_file=tmp_path / "api.json")
+        res = cl.results("thd")
+        for how in ({"gradedNow": True}, {"analysis": "analysed again"}):  # a regrade's, a recalculation's: not the saved
+            got = window_js(tmp_path, NAV_ON % json.dumps(dict(res, **how)), ctl.state(), cl.schema())
+            assert got == [True, None], (how, got)                         # the runs list's pass, on both channels
+        got = window_js(tmp_path, NAV_ON % json.dumps(res), ctl.state(), cl.schema())
+        assert got[0] is True and got[1]["on"] == "L"                      # the saved verdict's own, partly
+    finally:
+        srv.stop()

@@ -1177,7 +1177,7 @@
   QA.shownPassOn = (m) => {
     if (QA.shownVerdict(m) !== true) return null;
     const st = QA.S.server, rid = st.current[m], p = QA.S.results[m];
-    if (QA.resultsFresh && QA.resultsFresh(m) && p.runId === rid) return QA.partlyGraded(p.verdict);
+    if (QA.resultsFresh && QA.resultsFresh(m) && p.runId === rid && p.analysis === 'as measured' && !p.gradedNow) return QA.partlyGraded(p.verdict);
     const r = (st.runs || []).find((x) => x.id === rid);
     return r && r.passOn ? { on: r.passOn, why: 'the other channel not judged' } : null;
   };
