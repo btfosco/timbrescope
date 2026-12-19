@@ -231,7 +231,10 @@ def test_the_csv_the_comparison_and_a_limit_carry_the_figures(tmp_path):
         assert row["deltaL"] is None                                       # two bounds: no change made
         # a limit over a bound: not judged, never a fail
         c.edit_limit_rule({"rule": {"meas": "noise", "reading": fg["name"], "channel": "LR", "min": None, "max": fg["value"] - 10.0, "margin": 0.0}})
-        more = [x for x in (c.results("noise")["verdict"] or {}).get("more") or [] if x.get("reading") == fg["name"]]
+        # (0.44.0: the run on show keeps its saved verdict, which has no such rule; today's limits grade it on request)
+        assert not [x for x in (c.results("noise")["verdict"] or {}).get("more") or [] if x.get("reading") == fg["name"]]
+        v = c.set_analysis("noise", "as measured", regrade=True, run=c.current["noise"])["verdict"]
+        more = [x for x in (v or {}).get("more") or [] if x.get("reading") == fg["name"]]
         assert more and more[0]["state"] == "not read"
     finally:
         c.shutdown()
