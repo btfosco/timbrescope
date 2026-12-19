@@ -2507,8 +2507,9 @@ def _film_nav(tmp, c, ctl, loaded):
 
 
 def test_the_run_on_show_s_card_and_the_navigator_grade_it_as_the_page_does(app):
-    # C2: the card marked Shown and the navigator's Pass or Fail follow the page (today's analysis and limits); the other
-    # cards say they are as measured; a verdict that can't be the page's is not said
+    # C2: the card marked Shown and the navigator's Pass or Fail follow the page; the other cards say they are as measured
+    # (changed on purpose, 0.44.0: the page shows the verdict saved with the run, today's limits only when a regrade is
+    # asked; every card keeps the saved verdict, the navigator says the page's)
     c, ctl, tmp = app
     bench(c, ctl)
     c.set(analyzer={"demoDevice": "Line stage"}, thd={"fft": 16384, "level": 0.0})
@@ -2517,17 +2518,24 @@ def test_the_run_on_show_s_card_and_the_navigator_grade_it_as_the_page_does(app)
     c.run("noise", wait=True)
     c.run("thd", wait=True)
     first = ctl.current["thd"]
-    # (i) the THD+N limit moved to -50 dB: the run kept FAIL against -100, the page passes it
+    # (i) the THD+N limit moved to -50 dB: the run saved FAIL against -100, and the page shows that until a regrade
     c.set(limits={"thd": -50.0})
     res = c.results("thd")
-    assert res["verdict"]["pass"] is True and [r for r in c.runs() if r["id"] == first][0]["verdict"] is False
+    assert res["verdict"]["pass"] is False and res["gradedNow"] is False and [r for r in c.runs() if r["id"] == first][0]["verdict"] is False
     cards, nav = _film_nav(tmp, c, ctl, {"thd": res})
-    assert "Shown" in cards[0][0] and "PASS" in cards[0][0] and "FAIL" not in cards[0][0], cards[0][0]
-    assert nav["thd"].endswith("Pass"), nav["thd"]
-    # (iv) noise's limit moved since its run on show, its results not loaded: no Pass or Fail for it
+    assert "Shown" in cards[0][0] and "FAIL" in cards[0][0] and "PASS" not in cards[0][0], cards[0][0]
+    assert nav["thd"].endswith("Fail"), nav["thd"]
+    res = c.request("POST", "/api/v1/results/thd/analysis", {"mode": "as measured", "regrade": True})
+    assert res["verdict"]["pass"] is True and res["gradedNow"] is True
+    cards, nav = _film_nav(tmp, c, ctl, {"thd": res})
+    assert "FAIL" in cards[0][0] and "PASS" not in cards[0][0], cards[0][0]          # the card: the saved verdict
+    assert nav["thd"].endswith("Pass"), nav["thd"]                                  # the navigator: the page's
+    res = c.request("POST", "/api/v1/results/thd/analysis", {"mode": "as measured", "regrade": False})
+    # (iv) noise's limit moved since its run on show, its results not loaded: its saved verdict all the same
     c.set(limits={"noise": -40.0})
     _, nav = _film_nav(tmp, c, ctl, {"thd": res})
-    assert not re.search(r"\b(Pass|Fail)$", nav["noise"]), nav["noise"]
+    saved = [r for r in c.runs() if r["id"] == ctl.current["noise"]][0]["verdict"]
+    assert nav["noise"].endswith("Pass" if saved else "Fail"), nav["noise"]
     # (ii) A-weighting and a 400 Hz to 20 kHz band: the card holds the page's line, not the one kept with the run (since
     # the figures-and-drawing build the line is made from the page's cards, its presentation's headline)
     c.set(thd={"weight": "A", "band": "Custom", "lo": 400.0, "hi": 20000.0})
@@ -2559,18 +2567,19 @@ def test_with_limits_turned_off_an_earlier_card_keeps_its_verdict_as_measured_an
     c.run("thd", wait=True)
     c.set(limits={"on": False})
     res = c.results("thd")
-    assert res["verdict"]["limitsOn"] is False
+    # (changed on purpose, 0.44.0: the run on show and its card show the verdict saved with it, Limits off now or not)
+    assert res["verdict"]["limitsOn"] is True and res["verdict"]["pass"] is False and res["gradedNow"] is False
     cards, nav = _film_nav(tmp, c, ctl, {"thd": res})
     shown = [x for x in cards if "Shown" in x[0]][0]
     old = [x for x in cards if first in x[0]][0]
-    assert "PASS" not in shown[0] and "FAIL" not in shown[0], shown[0]
+    assert "FAIL" in shown[0] and "PASS" not in shown[0], shown[0]
     assert re.search(r'<span class="fv fail" title="As measured, against the limits then">FAIL</span>', old[1]), old[1]
     assert not re.search(r"\b(Pass|Fail)$", nav["thd"]), nav["thd"]
     limits = " ".join(HELP["topics"]["limits"]["paras"])
     film = " ".join(HELP["topics"]["film"]["paras"])
-    assert "an earlier run’s card, and a report as measured, show the Pass or Fail it was given with Limits on" in limits
+    assert "A run’s Pass or Fail is the one saved when it was measured, against the limits then; a run saved with Limits off has none. Its page, its card in the run history and a report show that one." in limits
     assert "its Pass or Fail when limits are on" not in film                   # read as: only while Limits are on now
-    assert "which is saved with it and stays after Limits are turned off" in film
+    assert "Each card’s Pass or Fail is the one saved with its run (see Limits)" in film
 
 
 def test_the_navigator_gives_no_verdict_kept_with_a_run_after_a_change_to_what_its_page_analyses_with(app):
@@ -3416,7 +3425,8 @@ def test_a_limit_no_channel_could_be_graded_against_says_not_graded(app):
     chip = r'<span class="(?:fv|verdict) ungraded" tabindex="0" data-tip="L: [^"]*L is not judged\. R: [^"]*R is not judged\." aria-describedby="said-[^"]*">Not judged</span>'
     assert re.search(chip, ans["on"]["tiles"]), ans["on"]["tiles"]
     assert re.search(chip, ans["on"]["head"]), ans["on"]["head"]
-    assert "Not judged" not in ans["off"]["tiles"] and "Not judged" not in ans["off"]["head"]
+    # (changed on purpose, 0.44.0: with Limits off now, the run shown as measured still says what was saved with it)
+    assert re.search(chip, ans["off"]["tiles"]) and re.search(chip, ans["off"]["head"]), ans["off"]
 
 
 def QA_partly_none(tmp, c, ctl):

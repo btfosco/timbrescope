@@ -1013,6 +1013,9 @@ while one runs, and the quarter of an hour counts from when a try can first be m
     (Level & distortion, Noise & hum, Intermodulation, Data logging and the four pages only a DAC plays; not the
     stepped sweeps): the cards a DAC run of that page gives, from the same lists (`app/present.py` `dac_planned`). The
     window draws them, empty, on a project whose signal source is a DAC.
+  - The recipe list (`GET /state` `recipes`, `GET /api/v1/recipes/{id}`): the built-in sequences "DAC: AES17" and "DAC:
+    DSD" carry `beforeAsks: ["dac.warmupMin"]`, the setting the window asks for beside their warm-up step's Done tick
+    (saved as any setting, `PATCH /settings`).
   Since 0.43.0, what a program meets (every word a program could match that changed; no route, member, key, code,
   value, figure or verdict moved):
   - `GET /hookup` `checks`: a loopback (`session.dut` "none") has one tick fewer. Its first tick says "this project is

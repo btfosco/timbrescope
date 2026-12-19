@@ -2797,8 +2797,11 @@
     // the why in its title, as the tile says it
     const vPart = QA.partlyGraded(v);
     // a limit set and no channel graded (each one's range straddles it): said where the verdict would stand, with why
-    const unG = !v && !live && r && r.ungraded && limitsShown() ? ['L', 'R'].filter((c) => r.ungraded[c]).map((c) => r.ungraded[c]).join(' ') : '';
-    const verdict = v && limitsShown() ? `<span class="verdict ${v.pass ? (v.marginal ? 'marginal' : 'pass') : 'fail'}" title="${esc(v.metric || '')}${v.limit !== null && v.limit !== undefined ? (v.atLeast ? ' at least ' : ' at most ') + esc(String(v.limit) + (limUnit ? ' ' + limUnit : '')) : ''}${vPart ? esc(' · ' + vPart.why) : ''}">${v.pass ? (v.marginal ? 'MARGINAL' : 'PASS') : 'FAIL'}${vPart ? ' on ' + vPart.on : ''}${esc(vText)}</span>`
+    // (a run shown as measured: the verdict saved with it, whatever the limits are now (0.44.0); one graded with Limits
+    // off is none)
+    const savedR = !live && !!r && r.analysis === 'as measured' && !r.gradedNow;
+    const unG = !v && !live && r && r.ungraded && (limitsShown() || savedR) ? ['L', 'R'].filter((c) => r.ungraded[c]).map((c) => r.ungraded[c]).join(' ') : '';
+    const verdict = v && v.limitsOn !== false && (limitsShown() || savedR) ? `<span class="verdict ${v.pass ? (v.marginal ? 'marginal' : 'pass') : 'fail'}" title="${esc(v.metric || '')}${v.limit !== null && v.limit !== undefined ? (v.atLeast ? ' at least ' : ' at most ') + esc(QA.minus(String(v.limit)) + (limUnit ? '\u00a0' + limUnit : '')) : ''}${vPart ? esc(' · ' + vPart.why) : ''}">${v.pass ? (v.marginal ? 'MARGINAL' : 'PASS') : 'FAIL'}${vPart ? ' on ' + vPart.on : ''}${esc(vText)}</span>`
       : unG ? `<span class="verdict ungraded" tabindex="0" data-tip="${esc(unG)}" aria-describedby="${QA.tipId(unG)}">Not judged</span>` : '';
     // a live view held after a stop: said stopped and not kept, nothing pulsing
     const liveTag = live && live.stopped ? `<span class="verdict" style="background: var(--panel-2); color: var(--text-2)" title="Continuous mode as it was when it stopped; Save adds it to the run history">Stopped ${esc(QA.timeOfDay(live.stopped.at))} · not saved</span>`

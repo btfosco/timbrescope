@@ -1141,7 +1141,9 @@ def test_the_results_say_which_channels_were_not_graded(tmp_path):
         got = ctl.results("xtalk")
         assert got["verdict"] is None and set(got["ungraded"]) == {"L", "R"}, got.get("ungraded")
         ctl.patch_settings({"limits": {"on": False}})
-        assert "ungraded" not in ctl.results("xtalk")
+        # (changed on purpose, 0.44.0: the run shown as measured says what was saved with it; regraded with Limits off, none)
+        assert set(ctl.results("xtalk")["ungraded"]) == {"L", "R"}
+        assert "ungraded" not in ctl.set_analysis("xtalk", "as measured", regrade=True)
     finally:
         ctl.shutdown()
 

@@ -1305,7 +1305,7 @@ RECIPE_BODY = RECIPE_FIELDS + RECIPE_READ_BACK
 # refuses other fields by (Handler._check_fields: 400 bad_request naming them) and the reference lists them from
 # (scripts/gen_api_reference.py); tests/test_app_api.py holds it to what each handler reads and its description says.
 BODY: Dict[str, tuple] = {
-    "post_results_analysis": ("mode", "wait"),
+    "post_results_analysis": ("mode", "regrade", "wait"),
     "post_connect": ("demo", "rate"),
     "patch_settings": Family(ST.SCHEMA, "a settings group, {group: {key: value}} (see Settings)"),
     "post_revert": ("measurement", "kind", "group", "key"),

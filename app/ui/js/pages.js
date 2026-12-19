@@ -1005,7 +1005,9 @@
         .concat(places.map((p, j) => (p ? `<option value="${j}" data-place="${esc(JSON.stringify(p))}"${j === at ? ' selected' : ''}>${esc(QA.placeText(p))}</option>` : '')));
       const val = g && g.state !== 'not read' ? ['L', 'R'].filter((c) => g.values[c] !== undefined).map((c) => c + ' ' + (g.least && g.least[c] ? 'at least ' : '') + m(g.values[c], 3)).join(' · ') + (g.unit ? ' ' + g.unit : '') : '';
       // with no verdict for it (none at all when no rule's reading is in the run), a rule on a reading the run on show hasn't is not read
-      const badge = other ? `<span class="muted rule-other">${esc(other)}</span>` : !g ? (r && r.results && names.length && at < 0 ? '<span class="muted">not read</span>' : '') : g.state === 'pass' ? '<span class="verdict pass">PASS</span>' : g.state === 'marginal' ? '<span class="verdict marginal">MARGINAL</span>' : g.state === 'fail' ? '<span class="verdict fail">FAIL</span>' : '<span class="muted">not read</span>';
+      // (a limit set after the run on show, which its saved verdict does not hold: said, never a blank)
+      const saved = !!(r && r.results && r.analysis === 'as measured' && !r.gradedNow);
+      const badge = other ? `<span class="muted rule-other">${esc(other)}</span>` : !g ? (r && r.results && names.length && at < 0 ? '<span class="muted">not read</span>' : saved ? '<span class="muted">not in its saved verdict</span>' : '') : g.state === 'pass' ? '<span class="verdict pass">PASS</span>' : g.state === 'marginal' ? '<span class="verdict marginal">MARGINAL</span>' : g.state === 'fail' ? '<span class="verdict fail">FAIL</span>' : '<span class="muted">not read</span>';
       const num = (f, ph) => `<input type="text" inputmode="decimal" class="num" data-rule="${f}" data-i="${i}" value="${rule[f] === null || rule[f] === undefined || (f === 'margin' && !rule[f]) ? '' : esc(String(rule[f]))}" placeholder="${ph}" aria-label="${ph}">`;
       // (the row carries the rule it shows and the project it was drawn in, and how many of the window's own removals
       // its list had seen: an edit made on it is built against that rule, main.js, 0.31.0)
@@ -1680,10 +1682,10 @@
   // Optional: it gates nothing (no tick, and not the confirm button). The conditions not entered when the sheet opened
   // stay boxes while it is open, so a value typed does not move the sheet under the pointer
   const condOpenOf = (sh) => { if (!sh.condOpen) sh.condOpen = QA.condList().reduce((o, c) => { if (!c.entered) o[c.key] = true; return o; }, {}); return sh.condOpen; };
-  // the two DAC sequences whose first step is the warm-up (the owner and two outside engineers, 19 December 2026): its
-  // Warm-up time asked beside that step's Done tick, and so not again under Test conditions
-  const WARMUP_ASKED = ['dac-aes17', 'dac-dsd'];
-  const warmAsked = (sh) => !!(sh && sh.action === 'recipe' && sh.before && QA.condList && QA.condRows && WARMUP_ASKED.indexOf(QA.S.ui.pendingRecipe) >= 0);
+  // a sequence whose words before it starts ask for the warm-up time (the two DAC sequences, by the app's own list:
+  // beforeAsks): its Warm-up time asked beside that step's Done tick, and so not again under Test conditions
+  const warmAsked = (sh) => !!(sh && sh.action === 'recipe' && sh.before && QA.condList && QA.condRows
+    && ((QA.recipeOf(QA.S.ui.pendingRecipe) || {}).beforeAsks || []).indexOf('dac.warmupMin') >= 0);
   function condPart(sh) {
     if (!QA.condList || !QA.condRows) return '';
     condOpenOf(sh);

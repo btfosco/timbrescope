@@ -1135,6 +1135,11 @@ def defaults_patch(meas: str) -> Dict[str, dict]:
 
 
 # -- for the window and the API ------------------------------------------------------------------------------------------------
+# the settings a built-in sequence asks for beside its words before it starts (0.44.0: the two DAC sequences open with
+# the warm-up, and ask for Warm-up time beside its Done tick; optional, never filled in by the program)
+BEFORE_ASKS = {"dac-aes17": ("dac.warmupMin",), "dac-dsd": ("dac.warmupMin",)}
+
+
 def public(recipe: dict, asked: Optional[dict] = None) -> dict:
     """A recipe for the window and the API, from its stored form (canned_raw()'s, or a user's file, never one already
     bound): bound at `asked` (levels.picks; the defaults unless given), its steps with their measurement's title. A
@@ -1147,6 +1152,8 @@ def public(recipe: dict, asked: Optional[dict] = None) -> dict:
     out = {k: copy.deepcopy(bound.get(k)) for k in ("id", "name", "kind", "device", "about", "needs", "session", "from")}
     if bound.get("before"):
         out["before"] = copy.deepcopy(bound["before"])
+        if recipe.get("kind") == "builtin" and recipe.get("id") in BEFORE_ASKS:
+            out["beforeAsks"] = list(BEFORE_ASKS[recipe["id"]])
     if recipe.get("every"):
         out["every"] = recipe["every"]
     if recipe.get("everyFormat"):
