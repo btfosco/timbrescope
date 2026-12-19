@@ -355,3 +355,41 @@ def test_a_run_s_csv_never_joins_two_projects(ctl, monkeypatch):
     with pytest.raises(ApiError) as e:
         ctl.run_csv(rid)
     assert e.value.status == 409 and e.value.code == "project_changed"
+
+
+HOLD_PRE = ("var __ls = {}; document.addEventListener = function (k, f) { (__ls[k] = __ls[k] || []).push(f); };"
+            " var __timers = []; setTimeout = function (f) { __timers.push(f); return __timers.length; };")
+HOLD = """
+  var started = [], answer = null, out = {};
+  QA.post = function (p, b) { if (/hookup\\/confirm/.test(p)) return new Promise(function (r) { answer = r; }); started.push(p); return Promise.resolve({}); };
+  QA.settled = async function () {};
+  var hk = QA.S.server.hookup, onCancel = { closest: function (sel) { return /hookup-cancel/.test(sel) ? {} : null; } };
+  var fire = function (k, e) { (__ls[k] || []).forEach(function (f) { f(e); }); };
+  for (var k = 0; k < 2; k++) {
+    started = [];
+    QA.S.ui.sheet = { action: 'run', meas: 'thd', checks: hk.checks.map(function () { return true; }), why: false, key: hk.key };
+    var p = QA.actions['hookup-confirm']();
+    for (var i = 0; i < 5; i++) await Promise.resolve();
+    fire('mousedown', { target: onCancel, button: 0 });                    // the mouse down on Cancel ...
+    answer(Object.assign({}, hk, { confirmed: true }));                    // ... as the confirmation's answer comes
+    for (var i = 0; i < 10; i++) await Promise.resolve();
+    var waiting = started.length === 0 && !!QA.S.ui.sheet;                 // nothing starts while the press is held
+    var n = __timers.length;
+    fire('mouseup', {});
+    if (k === 0) QA.actions['hookup-cancel']();                            // let go on Cancel: its click
+    __timers.splice(n).forEach(function (f) { f(); });
+    await p;
+    out[k === 0 ? 'onCancel' : 'elsewhere'] = { waiting: waiting, started: started.length > 0, open: !!QA.S.ui.sheet };
+  }
+  done(out);"""
+
+
+def test_the_hookup_sheet_held_down_on_cancel_starts_nothing_until_the_press_resolves(ctl, tmp_path):
+    srv = AppServer(ctl, port=0, api_file=tmp_path / "api.json").start()
+    try:
+        cl = Client(api_file=tmp_path / "api.json")
+        got = window_js_async(tmp_path, HOLD, ctl.state(), cl.schema(), pre=HOLD_PRE)
+    finally:
+        srv.stop()
+    assert got["onCancel"] == {"waiting": True, "started": False, "open": False}, got      # released on Cancel: nothing runs
+    assert got["elsewhere"] == {"waiting": True, "started": True, "open": False}, got      # released elsewhere: it goes on

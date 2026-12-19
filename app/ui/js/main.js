@@ -1312,6 +1312,9 @@
       const held = QA.S.ui.heldEdit;
       QA.S.ui.heldEdit = null;
       if (held && sh && QA.S.ui.sheet === sh && QA.onFieldChange) QA.onFieldChange({ target: held });
+      const waits = QA.S.ui.cancelWaits || [];                  // (a confirmation answered meanwhile goes on now)
+      QA.S.ui.cancelWaits = [];
+      waits.forEach((f) => f());
     }, 0);
   }, true);
   QA.on('hookup-cancel', () => { QA.S.ui.dropCond = false; QA.S.ui.cancelHeld = false; QA.S.ui.heldEdit = null; QA.closeSheet(); QA.render(); });
@@ -1381,6 +1384,9 @@
     }
     if (!r) return;
     QA.S.server.hookup = r;
+    // (the mouse held down on Cancel as the answer came: nothing starts until the press resolves; let go on Cancel, its
+    // click closes the sheet below and nothing runs; let go elsewhere, it goes on as confirmed)
+    if (QA.S.ui.cancelHeld && QA.S.ui.sheet === sh) await new Promise((res) => { (QA.S.ui.cancelWaits || (QA.S.ui.cancelWaits = [])).push(res); });
     // (dismissed while the confirmation was sent, Cancel or Escape: the hookup stands confirmed, and nothing starts)
     if (QA.S.ui.sheet !== sh || !sheetReady(sh)) { QA.render(); return; }
     QA.closeSheet();
