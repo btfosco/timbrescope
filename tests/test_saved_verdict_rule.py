@@ -128,8 +128,9 @@ def test_the_limits_card_shows_no_saved_outcome_of_limits_off_nor_against_a_chan
 
 def test_384_capture_follows_the_rate_and_a_step_back_sends_both(tmp_path):
     s = ST.defaults()
-    out = ST.validate_patch(s, {"analyzer": {"rate": 384000}}, capture_384=True)
-    assert out["analyzer"]["capture384"] == "On"
+    with pytest.raises(ST.SettingsError):                                  # the rate alone, capture Off: refused, as on main
+        ST.validate_patch(s, {"analyzer": {"rate": 384000}}, capture_384=True)
+    out = ST.validate_patch(s, {"analyzer": {"rate": 384000, "capture384": "On"}}, capture_384=True)
     back = ST.validate_patch(out, {"analyzer": {"rate": 48000}}, capture_384=True)
     assert back["analyzer"]["capture384"] == "Off" and back["analyzer"]["rate"] == 48000
     with pytest.raises(ST.Refused384):                                     # where the choice is greyed: refused, as before

@@ -120,3 +120,31 @@ def test_once_passed_the_choice_writes_what_the_switch_did_and_the_analyzer_stil
     assert ctl.qa.transport.voiced_at_384 == 0
     ctl.patch_settings({"analyzer": {"rate": 192000}})                 # another choice: the analyzer plays again there
     assert ctl.qa.sample_rate == 192000 and not ctl.qa.capture_only
+
+
+def test_the_rate_alone_never_turns_384_capture_on_and_undo_redo_and_put_back_send_both(ctl):
+    _pass_both(ctl)
+    ctl.patch_settings({"dac": {"source": "Analyzer outputs"}})
+    # the refusal as it was: 384 kHz asked by its rate alone, with 384 kHz capture Off, even on a checked analyzer
+    with pytest.raises(ApiError):
+        ctl.patch_settings({"analyzer": {"rate": 384000}})
+    a = ctl.get_settings()["analyzer"]
+    assert a["rate"] != 384000 and a["capture384"] == "Off"
+    ctl.patch_settings(dict(BODY, noise={"fft": 16384}))               # the choice sends both
+    confirm(ctl)
+    assert ctl.wait_job(ctl.run("noise")["id"], 60)["state"] == "done"      # a run made at 384 kHz (it only listens)
+    # going down, the rate alone turns 384 kHz capture Off with it
+    ctl.patch_settings({"analyzer": {"rate": 192000}})
+    a = ctl.get_settings()["analyzer"]
+    assert a["rate"] == 192000 and a["capture384"] == "Off"
+    # Undo back to 384 kHz sends both; Redo down turns it Off again
+    ctl.undo()
+    a = ctl.get_settings()["analyzer"]
+    assert a["rate"] == 384000 and a["capture384"] == "On" and ctl.qa.sample_rate == 384000
+    ctl.redo()
+    a = ctl.get_settings()["analyzer"]
+    assert a["rate"] == 192000 and a["capture384"] == "Off"
+    # Put back the run's rate (its row's Undo) sends both too
+    ctl.revert("noise", group="analyzer", key="rate")
+    a = ctl.get_settings()["analyzer"]
+    assert a["rate"] == 384000 and a["capture384"] == "On" and ctl.qa.sample_rate == 384000

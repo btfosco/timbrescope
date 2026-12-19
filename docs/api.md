@@ -453,7 +453,7 @@ soon as something changes, or after `timeout` seconds (at most 60) with the same
   there) and refuses anything that would play (`CaptureOnly`); the app refuses a measurement that plays a signal with
   409 `capture_only`, so at this rate `noise`, `pop`, `thd` with `wave` `"Off: listen only"`, `trend` with no signal,
   `wf` from an outside source and live listening run. Setting `capture384` back to `"Off"` while the rate is 384000 returns the rate to 192000;
-  since 0.44.0 a change of `rate` that leaves `capture384` out sets it with the rate (`"On"` at 384000, `"Off"` below); `rate` 384000 with `capture384` `"Off"` in the same change is a 400.
+  setting the rate to 384000 while it is off is a 400. Since 0.44.0 a change of `rate` to 48000, 96000 or 192000 that leaves `capture384` out sets it `"Off"` with the rate.
 - The DAC measurements (`dac`, `nmod`, `oob`, `lowlevel`, `jtest`) play digital codes to a DAC and nothing from the
   analyzer's outputs; `thd`, `noise`, `tvf`, `tvl`, `xtalk`, `imd` and `trend` do the same when `dac.source` is `"Audio
   device"` or `"Test files"`. Such a run's results are the generic DAC result: `generic: "dac"`, `summary`, `checks`,
@@ -998,10 +998,11 @@ while one runs, and the quarter of an hour counts from when a try can first be m
     in place of the Off/On switch for `analyzer.capture384`. Chosen, it sends one `PATCH /api/v1/settings` of
     `{"analyzer": {"rate": 384000, "capture384": "On"}}`, the two writes the switch and the rate made before; 48, 96
     and 192 kHz send their rate with `capture384` `"Off"`. When it may be chosen is unchanged (`capture384.available`).
-    `analyzer.capture384` now follows the rate: a `PATCH /settings`, an Undo, a Redo or a revert that names `rate`
-    without `capture384` sets it `"On"` at 384000 and `"Off"` below (before, `rate` 384000 alone was a 400 while it was
-    `"Off"`, and it stayed `"On"` at a lower rate). An older project saved with it `"On"` at a lower rate opens at that
-    rate and asks for no 384 kHz.
+    `rate` 384000 alone is still a 400 while `capture384` is `"Off"`. Going down, a `PATCH /settings`, an Undo, a Redo
+    or a revert that names a rate of 48000, 96000 or 192000 without `capture384` sets it `"Off"` with the rate (before,
+    it stayed `"On"` at a lower rate). An Undo, a Redo or a revert that goes back to 384000 sends `capture384` `"On"`
+    with the rate, and is refused where the choice is greyed out. An older project saved with it `"On"` at a lower rate
+    opens at that rate and asks for no 384 kHz.
   - A run's verdict is the one saved with it. A run shown as measured (`GET /results/{m}`, `GET /runs/{id}/results?analysis=measured`,
     a report and a run's CSV as the window shows it) gives the verdict saved when it was measured, whatever the limits
     are now, and none where Limits were off then: `gradedNow` is false, `present.grade.inForce` and `ungraded` follow

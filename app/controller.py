@@ -2092,7 +2092,7 @@ class Controller:
                 self._noise_limit_as()
                 other["noiseLimitAs"] = dict((self.session.data if self.session is not None else self._no_project)["noiseLimitAs"])
             try:
-                r = self.patch_settings(entry["patch"], record=False, limit_as=entry.get("noiseLimitAs"))
+                r = self.patch_settings(self._with_384(entry["patch"]), record=False, limit_as=entry.get("noiseLimitAs"))
             except ApiError as e:
                 if e.code in ("busy", "not_saved"):    # passing: the step stays, to be tried again
                     then = "The step stays: try again when it ends." if e.code == "busy" else "The step stays: try again."
@@ -2105,6 +2105,15 @@ class Controller:
             dst.append(other)
             self._bump()
             return dict(r, did={"labels": entry["labels"], "where": entry["where"], "n": entry["n"]}, **self.undo_info())
+
+    @staticmethod
+    def _with_384(patch: dict) -> dict:
+        """A step back or a put back to the 384 kHz rate sends 384 kHz capture On with it, as the rate bar's choice does
+        (a rate alone never turns it on: 0.44.0)."""
+        a = patch.get("analyzer")
+        if isinstance(a, dict) and "capture384" not in a and str(a.get("rate")) == str(P.CAPTURE_RATE):
+            patch = dict(patch, analyzer=dict(a, capture384="On"))
+        return patch
 
     def undo(self) -> dict:
         """Take back the last change to the settings (one step of up to sixty; graph views aren't steps)."""
@@ -2903,6 +2912,7 @@ class Controller:
                 return {"settings": self.get_settings(), "changes": self.all_changes(), "reverted": [], "with": [],
                         "history": self.undo_info(), "needs": self.needs_info()}
             asked = {(g, k) for g, kv in patch.items() for k in kv}
+            patch = self._with_384(patch)
             try:
                 trial = self._vp(self.settings, patch, rate=None)
                 # by kind (Undo all, and the older kinds): nothing left behind. A setting `changes` skips today (not

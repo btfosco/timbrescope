@@ -1216,10 +1216,10 @@ def validate_patch(settings: dict, patch: dict, rate: Optional[int] = None, capt
     asked_dac = patch.get("dac") if isinstance(patch.get("dac"), dict) else {}
     asked_an = patch.get("analyzer") if isinstance(patch.get("analyzer"), dict) else {}
     allowed = bool(capture_384)
-    # (0.44.0) 384 kHz capture follows the rate it is chosen with, as the rate bar's fourth choice writes it: a rate
-    # named without it turns it On at 384 kHz and Off below (a step back, a revert, a program's change alike)
-    if "rate" in asked_an and "capture384" not in asked_an:
-        out["analyzer"]["capture384"] = "On" if int(out["analyzer"].get("rate") or 0) == 384000 else "Off"
+    # (0.44.0) a rate below 384 kHz named without 384 kHz capture turns it Off with it, as the rate bar's choices write
+    # it (that only switches off); 384 kHz itself is asked with capture On, or refused below (check_consistency)
+    if "rate" in asked_an and "capture384" not in asked_an and int(out["analyzer"].get("rate") or 0) != 384000:
+        out["analyzer"]["capture384"] = "Off"
     if not allowed:
         # the values as taken (coerced: "on", 384000.0), never the text as typed: the three keys that ask for 384 kHz
         for g, k, asks in (("analyzer", "capture384", out["analyzer"].get("capture384") == "On"),
@@ -1288,7 +1288,7 @@ def check_consistency(s: dict, rate: Optional[int] = None, patch: Optional[dict]
     (the program's own rule, as for 384 kHz capture in validate_patch). None checks every limit."""
     named = (lambda *gs: True) if patch is None else (lambda *gs: any(g in patch for g in gs))
     if s["analyzer"]["rate"] == 384000 and s["analyzer"].get("capture384") != "On":
-        raise SettingsError("analyzer", "rate", "384 kHz is capture only, and analyzer.capture384 goes On with it: leave capture384 out and it follows the rate")
+        raise SettingsError("analyzer", "rate", "384 kHz is capture only and off until 384 kHz sample rate is turned on (analyzer.capture384)")
     d = s.get("dac")
     if isinstance(d, dict):
         # (384 kHz itself is refused where it is asked for, in validate_patch: see there)
