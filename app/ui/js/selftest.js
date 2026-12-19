@@ -1790,7 +1790,10 @@
       QA.graph.invalidate(); QA.render();
       await until('the point taken out again', () => document.querySelectorAll('.curve-editor .table-row').length === n);
       await click('[data-act="curve-save"]');
-      await until('saved, and the response inside it', () => !QA.S.ui.curveEdit && ((QA.settings().moreLimits || {}).curves || {}).fr && QA.S.results.fr.verdict && QA.S.results.fr.verdict.curve && QA.S.results.fr.verdict.curve.pass, 15000);
+      // (0.44.0: the run keeps the verdict saved with it; a curve set since grades it on request, Regrade against current limits)
+      await until('saved, and the run still as it was graded', () => !QA.S.ui.curveEdit && ((QA.settings().moreLimits || {}).curves || {}).fr && QA.S.results.fr && !(QA.S.results.fr.verdict || {}).curve && $('[data-act="present-regrade"][data-v="on"]'), 15000);
+      await click('[data-act="present-regrade"][data-v="on"]');
+      await until('regraded, and the response inside it', () => QA.S.results.fr.gradedNow && QA.S.results.fr.verdict && QA.S.results.fr.verdict.curve && QA.S.results.fr.verdict.curve.pass && $('.regraded'), 15000);
       // a point asking for 3 dB of lift at 1 kHz's neighbour: the same run is now outside
       await click('#moreLimits [data-act="curve-edit"]');
       await until('the table again, with the saved points', () => $('.curve-editor') && QA.S.ui.curveEdit.points.length === n);
