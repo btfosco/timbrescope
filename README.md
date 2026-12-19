@@ -260,7 +260,7 @@ The figures come from one analyzer; [docs/bench-log.md](docs/bench-log.md) has e
 ## Tests
 
 ```sh
-.venv/bin/python scripts/check.py --jobs 8 --out /tmp/check   # the release check: the whole suite and the self-test, about half an hour; ends CHECK PASSED or CHECK FAILED
+.venv/bin/python scripts/check.py --jobs 8 --out /tmp/check   # the release check: the whole suite and the self-test, about 50 minutes; ends CHECK PASSED or CHECK FAILED
 .venv/bin/python -m pytest -q -n 8 tests/test_x.py  # the tests of one file (no hardware); the whole suite is some 9,500 tests
 .venv/bin/python -m app --smoke                      # the window clicks through every page by itself, on the demo, in shards at once: about a minute
 .venv/bin/python scripts/window_follows_api.py       # the real window, kept off screen, driven over HTTP
