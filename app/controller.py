@@ -3344,9 +3344,11 @@ class Controller:
         # a loopback has no device: the two ticks of a device's wiring are one tick of cables (below), in their place
         wiring = checks[1:3] if dut == "none" else []
         if not bal_in:                                # the unused half of each input pair: its own box to tick, and drawn
-            checks.insert(3, "A 50 ohm terminator is on IN L- and another on IN R-: unbalanced, those two inputs have nothing else on "
-                             "them, and left open they pick up hum and noise that "
-                             + ("the readings then include." if dut == "none" else "is read as the device's."))
+            checks.insert(3, "A 50 ohm terminator is on IN L- and another on IN R-. With unbalanced wiring nothing else is connected "
+                             "to those two inputs, and if they are left open they pick up hum and noise, which then appear in "
+                             "the readings." if dut == "none" else
+                             "A 50 ohm terminator is on IN L- and another on IN R-: unbalanced, those two inputs have nothing else on "
+                             "them, and left open they pick up hum and noise that is read as the device's.")
         pad = E.pad_db(s)
         if pad:
             gets = "the device" if dut != "none" else "the inputs"

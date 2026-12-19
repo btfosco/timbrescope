@@ -186,15 +186,21 @@ def same_loop_line(balanced: bool, plays: str) -> str:
     legs = ("+", "-") if balanced else ("+",)
     cables = [f"OUT {c}{leg} to IN {c}{leg}" for c in plays for leg in legs]
     count = {1: "one cable", 2: "two cables", 4: "four cables"}[len(cables)]
-    if balanced:
-        how = "each output leg to the input leg of the same name"
-    elif len(cables) == 1:
-        how = "its shell the return"
-    else:
-        how = "each output to the input of the same name, its shell the return"
-    line = f"{', '.join(cables)}: {count}, {how}"
-    opened = [f"OUT {c}{leg}" for c in "LR" for leg in ("+", "-") if f"OUT {c}{leg} to" not in line]
-    capped = [f"IN {c}{leg}" for c in "LR" for leg in ("+", "-") if f"to IN {c}{leg}" not in line]
+    joined = " ".join(cables)
+    opened = [f"OUT {c}{leg}" for c in "LR" for leg in ("+", "-") if f"OUT {c}{leg} to" not in joined]
+    capped = [f"IN {c}{leg}" for c in "LR" for leg in ("+", "-") if f"to IN {c}{leg}" not in joined]
+    if not balanced:
+        # (the owner's words for an unbalanced loopback, sentence by sentence)
+        line = (f"{_and(cables)}: {count}, " + ("with its shield as the return." if len(cables) == 1 else
+                                                "with each cable's shield as the return."))
+        if opened:
+            line += " Nothing is connected to " + (", ".join(opened[:-1]) + " or " + opened[-1] if len(opened) > 1 else opened[0]) + "."
+        if capped:
+            line += (f" A 50 ohm terminator is on {capped[0]}." if len(capped) == 1 else
+                     f" A 50 ohm terminator is on {capped[0]} and another on {capped[1]}." if len(capped) == 2 else
+                     f" 50 ohm terminators are on {_and(capped)}.")
+        return line
+    line = f"{', '.join(cables)}: {count}, each output leg to the input leg of the same name"
     rest = []
     if opened:
         rest.append("nothing on " + _and(opened))
