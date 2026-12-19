@@ -2685,6 +2685,19 @@
       QA.render();
     }
   });
+  // Regrade against current limits (0.44.0): the run on show graded against today's limits, said so, never saved;
+  // "Show the saved verdict" goes back to the verdict saved with it
+  QA.on('present-regrade', async (t) => {
+    const page = QA.page(), run = QA.S.server.current[page], on = t.dataset.v === 'on', proj = (QA.S.server.project || {}).path;
+    QA.present.focus(page, '[data-act="present-regrade"]');
+    const r = await call(() => QA.post('/api/v1/results/' + page + '/analysis', { mode: 'as measured', regrade: on, wait: false }));
+    if (r && (QA.S.server.project || {}).path === proj && r.runId === QA.S.server.current[page] && r.runId === run) {
+      QA.S.results[page] = r.results ? r : null;
+      QA.S.resultsKey[page] = null;
+      QA.graph.invalidate();
+      QA.render();
+    }
+  });
   QA.on('sort', (t) => {
     const s = QA.S.ui.sort || (QA.S.ui.sort = {}), cur = s[t.dataset.table];
     s[t.dataset.table] = { key: t.dataset.key, dir: cur && cur.key === t.dataset.key ? -cur.dir : (/^(dbc|thd|lvl|above|[LR]thdn$)/.test(t.dataset.key) ? -1 : 1) };

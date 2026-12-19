@@ -491,9 +491,13 @@
   const stimName = (p, id) => { const s = (p.stimuli || []).find((x) => x.id === id); return s ? s.name : ''; };
 
   // the verdict the page's own limit gave, for the chip on the figure it graded: never a rule's or the curve's
+  // (a run shown as measured shows the verdict saved with it, whatever the limits are now (0.44.0); a regrade on
+  // request and a recalculation are today's, and need today's limits on)
+  const savedShown = (r) => !!(r && r.analysis === 'as measured' && !r.gradedNow);
+  const limitsShown = (r, S) => savedShown(r) || !!(S.limits && S.limits.on);
   const ownVerdict = (p, r) => {
     const g = p.grade, v = r && r.verdict, S = QA.settings() || {};
-    if (!v || v.limitsOn === false || !(S.limits && S.limits.on)) return null;
+    if (!v || v.limitsOn === false || !limitsShown(r, S)) return null;
     if (!(v.more && v.more.length) && !v.curve) return v;                 // the page's own limit alone: its verdict as it is
     if (!g || !g.own) return null;
     return Object.assign({}, v, { pass: g.own !== 'fail', marginal: g.own === 'marginal', perChannel: g.channels || {}, more: undefined, curve: undefined });
@@ -510,7 +514,7 @@
     const g = p.grade, v = ownVerdict(p, r), S = QA.settings() || {};
     // a limit no channel could be graded against: said on the figure it grades, each channel's words in its title (as
     // every tile said it)
-    if (!(r && r.verdict) && r && r.ungraded && S.limits && S.limits.on && f.id === (p.gradeFigure || (g && g.figure))) {
+    if (!(r && r.verdict) && r && r.ungraded && limitsShown(r, S) && f.id === (p.gradeFigure || (g && g.figure))) {
       const why = ['L', 'R'].filter((c) => r.ungraded[c]).map((c) => r.ungraded[c]).join(' ');
       return why ? `<span class="fv ungraded" tabindex="0" data-tip="${esc(why)}" aria-describedby="${QA.tipId(why)}">Not judged</span>` : '';
     }
@@ -1339,6 +1343,8 @@
   // -- the page ------------------------------------------------------------------------------------------------------------
   // (parts: with the graph first, {head}: the run's notices go to its head, drawn over the graph, and are left out here;
   // the check page keeps its verdict and summary first, its notices after the cards, whatever the arrangement)
+  const REGRADE_TIP = 'Grade this run against the limits as they are now. The verdict saved with it stays as it is.';
+  const REGRADED_TIP = 'The verdict saved with this run, against the limits when it was measured, is unchanged.';
   P.page = (page, parts) => {
     const p = P.of(page);
     if (!p) return null;
@@ -1380,9 +1386,15 @@
       ? `${failed ? '' : '<span class="mode-on">Recalculated under today’s settings</span>' + takenOut(r)}${failed}<button type="button" class="small-btn" data-act="present-mode" data-v="as measured">Show as measured</button>`
       : (QA.S.ui.analysing || {})[page] === runOf(page) ? `<button type="button" class="small-btn" disabled aria-busy="true">Analysing its recording…</button>`
       : `${failed}<button type="button" class="small-btn" data-act="present-mode" data-v="analysed again" title="Analyse the run again from its recording under the page’s analysis settings of today">Recalculate</button>`;
+    // the verdict on show: the one saved with the run; graded against today's limits only when asked, said so, and
+    // never saved (0.44.0)
+    const S0 = QA.settings() || {};
+    const regrade = live || rdA || coming || p.mode.analysis !== 'as measured' || !runOf(page) || !r || !r.results ? ''
+      : r.gradedNow ? `<span class="mode-on regraded" tabindex="0" data-tip="${esc(REGRADED_TIP)}" aria-describedby="${QA.tipId(REGRADED_TIP)}">Graded against today’s limits</span><button type="button" class="small-btn" data-act="present-regrade" data-v="off">Show the saved verdict</button>`
+      : S0.limits && S0.limits.on ? `<button type="button" class="small-btn" data-act="present-regrade" data-v="on" title="${esc(REGRADE_TIP)}">Regrade against current limits</button>` : '';
     const stepsOn = p.kind === 'sweep' && P.stepsOpen(page);
     const steps = p.kind === 'sweep' ? `<button type="button" class="link" data-act="present-detail" data-fig="#steps" aria-expanded="${stepsOn}">${stepsOn ? 'Hide the ' + stepWord(p) + 's' : esc(stepsTitle(p))}</button>` : '';
-    const bar = `<div class="cards-bar"><button type="button" class="small-btn${editing ? ' on' : ''}" data-act="tiles-edit" aria-pressed="${editing}">${editing ? 'Done' : 'Cards…'}</button>${c.offs.length && !editing ? `<span class="muted">${c.offs.length} hidden</span>` : ''}${again}<span class="grow"></span><span class="cards-links">${steps}<button type="button" class="link" data-act="present-detail" data-fig="*" aria-expanded="${allOpen}">${allOpen ? 'Hide all results' : 'All results'}</button></span></div>`;
+    const bar = `<div class="cards-bar"><button type="button" class="small-btn${editing ? ' on' : ''}" data-act="tiles-edit" aria-pressed="${editing}">${editing ? 'Done' : 'Cards…'}</button>${c.offs.length && !editing ? `<span class="muted">${c.offs.length} hidden</span>` : ''}${again}${regrade}<span class="grow"></span><span class="cards-links">${steps}<button type="button" class="link" data-act="present-detail" data-fig="*" aria-expanded="${allOpen}">${allOpen ? 'Hide all results' : 'All results'}</button></span></div>`;
     // (the DAC check page: its verdict line and summary table first, open, in the checks' place; the DAC as the run
     // played it after the cards)
     // (its notices after the cards: a failed check is said by the verdict line and its row, its evidence and what to

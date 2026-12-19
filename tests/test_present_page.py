@@ -405,6 +405,11 @@ def _row_same(mine, main):
 @pytest.mark.parametrize("name", FIXTURES)
 def test_every_claim_main_s_page_made_is_said_as_main_said_it_where_it_now_stands(tmp_path, name, variant):
     p, main = _main_said(name, variant)
+    # (changed on purpose, 0.44.0: a run shown as measured shows the verdict saved with it whatever the limits are now,
+    # so with Limits off today a verdict saved with Limits on is said as main said it with Limits on)
+    if variant != "limits" and (load(name).get("verdict") or {}).get("limitsOn") and "limits" in VARIANTS:
+        on = {t["key"]: t for t in _main_said(name, "limits")[1]}
+        main = [dict(t, grade=on[t["key"]]["grade"], gradeWhy=on[t["key"]]["gradeWhy"]) if t["key"] in on else t for t in main]
     ans = _drawn(tmp_path, _got(load(name)), MINE + " return __mine('thd');", patch=VARIANTS[variant])
     cards = {c["key"]: c for c in ans["cards"]}
     figs = {f["tile"]: f for f in p["figures"] if f.get("tile")}

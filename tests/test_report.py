@@ -991,7 +991,9 @@ def test_with_limits_off_a_report_neither_grades_nor_counts_a_run_and_a_run_kept
     assert res["grades"] == [] and " pass, " not in text and "Against the limits" not in text and "FAIL" not in text
     ctl.patch_settings({"limits": {"on": True}})
     res = RP.make_report(ctl, "pdf", [a, b])
-    assert [g["grade"] for g in res["grades"]] == ["fail", "fail"]
+    # (changed on purpose, 0.44.0: b, on show as measured, keeps the verdict saved with it, made with Limits off: none;
+    # a, not on show, is recalculated under today's settings and limits, as before)
+    assert [(g["runId"], g["grade"]) for g in res["grades"]] == [(a, "fail")]
     res, got = pages(monkeypatch, ctl, "pdf", [a], analysis="measured")
     text = " ".join(t[2] for p in got for t in p[0])
     assert res["grades"] == [] and "Against the limits" not in text and "FAIL" not in text

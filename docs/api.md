@@ -999,6 +999,15 @@ while one runs, and the quarter of an hour counts from when a try can first be m
     `{"analyzer": {"rate": 384000, "capture384": "On"}}`, the two writes the switch and the rate made before. When it
     may be chosen is unchanged (`capture384.available`), and so are the settings' keys, values and refusals: a program
     may still set `capture384` on its own, and `rate` 384000 while it is `"Off"` is still a 400.
+  - A run's verdict is the one saved with it. A run shown as measured (`GET /results/{m}`, `GET /runs/{id}/results?analysis=measured`,
+    a report and a run's CSV as the window shows it) gives the verdict saved when it was measured, whatever the limits
+    are now, and none where Limits were off then: `gradedNow` is false, `present.grade.inForce` and `ungraded` follow
+    the run's own limits, and a report's run line no longer says "graded again … with the limits then in force".
+    `POST /api/v1/results/{m}/analysis` takes `regrade` with `mode` `"as measured"`: true grades the run on show
+    against today's limits (`gradedNow` true; nothing stored changes, and the report keeps the saved verdict); false,
+    or another run put on show, gives the saved verdict again; a `regrade` that is not true or false is a 400. A
+    recalculation (`"analysed again"`) is graded against today's limits, as before. A sequence's stored step verdicts are
+    untouched.
   Since 0.43.0, what a program meets (every word a program could match that changed; no route, member, key, code,
   value, figure or verdict moved):
   - `GET /hookup` `checks`: a loopback (`session.dut` "none") has one tick fewer. Its first tick says "this project is
@@ -3357,7 +3366,8 @@ today's name. A run saved earlier is shown under the new names; its record is no
   measured"` (the run's stored results and grade, never recalculated: the default for every run put on show) or
   `"analysed again"` (under today's analysis settings: so after an analysis setting is changed, or when asked; see
   "Opening a run" under `POST /runs/{id}/open`);
-  `gradedNow` is true where the limits changed since the run and its stored readings were graded against today's;
+  `gradedNow` is true where its stored readings were graded against today's limits: since 0.44.0 only on request
+  (`regrade`, below), before it whenever the limits had changed since the run;
   `drawnAgain` where only its spectrum, a display, was drawn again for today's frequency axis. `POST
   /api/v1/results/{m}/analysis {mode}` sets it for Level & distortion, the three stepped sweeps, Noise & hum,
   IMD and Data logging (`"as measured"` or

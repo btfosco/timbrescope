@@ -1155,7 +1155,7 @@
       return v && v.limitsOn !== false && typeof v.pass === 'boolean' ? v.pass : null;
     }
     const ch = (st.changes || {})[m];
-    if (!ch || (ch.applied || []).length || ch.limits || ch.extras) return null;
+    if (!ch || (ch.applied || []).length || ch.extras) return null;      // (limits moved since: the saved verdict all the same)
     if ((st.analysisMode || {})[m] === 'analysed again') return null;      // (recalculated: the stored verdict need not be the page's)
     const r = (st.runs || []).find((x) => x.id === rid);
     return r && typeof r.verdict === 'boolean' && (r.limitsOn === undefined ? S.limits.on : r.limitsOn) ? r.verdict : null;
@@ -1235,11 +1235,14 @@
       // (E, 0.39.0) the caveats badge's hover: a count and where to look, never the caveats themselves in a hover
       const cavSaid = (r) => { const n = fl(r).length; return n + (n === 1 ? ' caveat' : ' caveats') + ': show this run, then Show checks lists ' + (n === 1 ? 'it' : 'them') + '.'; };
       const fl = (x) => (x === r && pr && pr.noResults && page === 'dac' ? [] : x === r && pf ? pf : x.flags || []);
-      const verdict = pr ? (pv && pv.limitsOn !== false && S.limits.on && typeof pv.pass === 'boolean' ? pv.pass : null)
+      // (every card's verdict is the one saved with its run (0.44.0): the run on show's as its page shows it as measured,
+      // never a regrade against today's limits nor a recalculation)
+      const prSaved = !!(pr && pr.analysis === 'as measured' && !pr.gradedNow);
+      const verdict = prSaved ? (pv && pv.limitsOn !== false && typeof pv.pass === 'boolean' ? pv.pass : null)
         : (typeof r.verdict === 'boolean' && (r.limitsOn === undefined ? S.limits.on : r.limitsOn) ? r.verdict : null);
       // a pass on some channels only (IMD, Crosstalk): said, the why in its title where the page's verdict is to hand
-      const part = verdict !== true ? null : pr ? QA.partlyGraded(pv) : r.passOn ? { on: r.passOn, why: 'the other channel not judged' } : null;
-      const vTitle = (pr ? 'As the page grades it now' : 'As measured, against the limits then') + (part ? ' · ' + part.why : '');
+      const part = verdict !== true ? null : prSaved ? QA.partlyGraded(pv) : r.passOn ? { on: r.passOn, why: 'the other channel not judged' } : null;
+      const vTitle = 'As measured, against the limits then' + (part ? ' · ' + part.why : '');
       const ovOn = ovs.indexOf(r.id) >= 0;
       const k = ovs.indexOf(r.id);
       const noteOn = QA.S.ui.noteEdit && QA.S.ui.noteEdit.id === r.id;

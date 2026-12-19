@@ -244,6 +244,11 @@ def test_an_analysis_setting_changed_shows_it_analysed_again_and_as_measured_put
     assert back["analysis"] == "as measured"
     ctl.patch_settings({"limits": {"on": True, "thd": -150.0}})                # a limit is a grade, not a reading
     got = ctl.results("thd")
+    # (changed on purpose, 0.44.0: the verdict saved with the run, made with Limits off, until a regrade is asked)
+    kept = ctl.session.run_record(ctl.current["thd"])["verdict"]
+    assert got["analysis"] == "as measured" and got["gradedNow"] is False and got["verdict"]["limitsOn"] is False
+    assert got["verdict"]["pass"] == kept["pass"] and not got["present"]["grade"]["inForce"]
+    got = ctl.set_analysis("thd", "as measured", regrade=True)
     assert got["analysis"] == "as measured" and got["gradedNow"] is True and got["verdict"]["pass"] is False
     with pytest.raises(Exception):
         ctl.set_analysis("thd", "now")
@@ -513,22 +518,25 @@ def test_a_dsd_stream_check_names_its_level_in_db_sa_cd():
 
 # -- a report under today's settings: one path, its mode resolved once ------------------------------------------------------
 
-def test_a_report_of_the_run_on_show_as_the_window_shows_it_uses_its_stored_readings_under_today_s_limits(ctl, monkeypatch):
+def test_a_report_of_the_run_on_show_as_the_window_shows_it_uses_its_stored_readings_and_its_saved_verdict(ctl, monkeypatch):
     from pathlib import Path
     from app import engine as E
     from app.report import make_report
     rid = ctl.current["thd"]
     ctl.open_run(rid)
     ctl.patch_settings({"limits": {"on": True, "thd": -150.0}})
-    assert ctl.results("thd")["gradedNow"] is True and ctl.results("thd")["verdict"]["pass"] is False
+    # (changed on purpose, 0.44.0: the page and the report give the verdict saved with the run (made with Limits off:
+    # none in force), the page today's only on request, the report never)
+    assert ctl.results("thd")["gradedNow"] is False and ctl.results("thd")["verdict"]["limitsOn"] is False
+    assert ctl.set_analysis("thd", "as measured", regrade=True)["verdict"]["pass"] is False
 
     def refuse(*a, **k):
         raise AssertionError("analysed again")
     monkeypatch.setitem(E.ANALYSE, "thd", refuse)
     r = make_report(ctl, "csv", [rid], analysis="now")
-    assert r["grades"] and r["grades"][0]["runId"] == rid and r["grades"][0]["grade"] == "fail"
+    assert not r["grades"]
     text = Path(r["files"][0]).read_text(encoding="utf-8")
-    assert "As measured" in text and "graded again" in text and "Recalculated" not in text
+    assert "As measured" in text and "graded again" not in text and "Recalculated" not in text
 
 
 def test_a_report_under_today_s_settings_never_takes_the_controller_s_cached_result(ctl):

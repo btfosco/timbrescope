@@ -128,7 +128,7 @@ def test_a_real_run_s_sample_peak_takes_a_limit_of_its_own(tmp_path):
     place = LM.row_addresses(rows)[i]
     assert place == {"reading": "sample peak", "under": ["Peak, true (between samples)"]}
     c.edit_limit_rule({"rule": dict(place, meas="thd", channel="LR", min=None, max=100.0, margin=0.0)})
-    v = c.results("thd")["verdict"]
+    v = c.set_analysis("thd", "as measured", regrade=True)["verdict"]  # (changed on purpose, 0.44.0: the run on show keeps its saved verdict; today's limits grade it on request)
     assert v["more"][0]["state"] == "pass" and v["more"][0]["reading"] == "sample peak" and v["more"][0]["under"] == place["under"]
 
 

@@ -706,10 +706,10 @@ class Handler(BaseHTTPRequestHandler):
     def get_results(self, m):
         self._json(200, self._strip(self.ctl.results(m, wait=self.query.get("wait") != "0")))
 
-    @route("POST", r"/api/v1/results/" + M_RE + r"/analysis", "How a page built on its presentation (Level & distortion) shows its run on show: {mode: \"as measured\" (its stored results and grade) or \"analysed again\" (under today's analysis settings), wait?: false (answered at once while its recording is read, reading saying so; true, the default: once it is in)}; the results as GET gives them.")
+    @route("POST", r"/api/v1/results/" + M_RE + r"/analysis", "How a page built on its presentation (Level & distortion) shows its run on show: {mode: \"as measured\" (its stored results and the grade saved with it) or \"analysed again\" (under today's analysis settings), regrade?: with \"as measured\", true grades it against today's limits (gradedNow, never saved), false shows the saved grade again, wait?: false (answered at once while its recording is read, reading saying so; true, the default: once it is in)}; the results as GET gives them.")
     def post_results_analysis(self, m):
         b = self._body()
-        self._json(200, self._strip(self.ctl.set_analysis(m, b.get("mode"), wait=b.get("wait") is not False)))
+        self._json(200, self._strip(self.ctl.set_analysis(m, b.get("mode"), wait=b.get("wait") is not False, regrade=b.get("regrade"))))
 
     @route("GET", r"/api/v1/results/" + M_RE + r"/spectrum", "The spectrum of the run on show between ?fmin= and ?fmax= Hz (?wait=0: 409 still_reading or held_for_measurement at once while its recording is read), at the graph's full number of columns: every bin of a narrow stretch (thd, noise, gen, imd at one level). ?run= for another run; Level & distortion: ?analysis= (as measured, analysed again: the page's by default), and for a DAC run ?stimulus= (one tone, drawn from its raw capture for display).")
     def get_spectrum_zoom(self, m):

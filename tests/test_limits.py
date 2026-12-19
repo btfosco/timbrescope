@@ -64,7 +64,7 @@ def test_a_limit_on_any_reading_joins_the_verdict(tmp_path):
     assert e.value.code == "bad_limit"
     # the loopback's gain is -0.00x dB: inside ±0.1, and inside a margin of 0.2 of its edge
     c.set_limit_rules([{"meas": "thd", "reading": "Gain", "min": -0.1, "max": 0.1}])
-    v = c.results("thd")["verdict"]
+    v = c.set_analysis("thd", "as measured", regrade=True)["verdict"]  # (changed on purpose, 0.44.0: the run on show keeps its saved verdict; today's limits grade it on request)
     assert v["pass"] and v["own"] is True and not v["marginal"] and v["more"][0]["state"] == "pass" and v["more"][0]["unit"] == "dB"
     assert abs(v["more"][0]["values"]["L"]) < 0.02 and v["metric"] == v0["metric"] and v["limit"] == v0["limit"]
     c.set_limit_rules([{"meas": "thd", "reading": "Gain", "min": -0.1, "max": 0.1, "margin": 0.2}])
@@ -91,7 +91,7 @@ def test_a_limit_on_any_reading_joins_the_verdict(tmp_path):
     # kept with the project, and gone when emptied
     assert c.more_limits()["rules"][0]["meas"] == "gen"
     c.set_limit_rules([])
-    assert "moreLimits" not in c.get_settings() and c.results("gen")["verdict"] is None
+    assert "moreLimits" not in c.get_settings() and c.set_analysis("gen", "as measured", regrade=True)["verdict"] is None  # (changed on purpose, 0.44.0: the run on show keeps its saved verdict; today's limits grade it on request)
 
 
 def test_a_limit_curve_holds_the_response_between_two_lines(tmp_path):
@@ -99,7 +99,7 @@ def test_a_limit_curve_holds_the_response_between_two_lines(tmp_path):
     run(c, "fr")
     assert c.results("fr")["verdict"]["pass"]
     c.set_limit_curve("fr", {"name": "Flat ±0.5", "points": [[20, -0.5, 0.5], [20000, -0.5, 0.5]]})
-    v = c.results("fr")["verdict"]
+    v = c.set_analysis("fr", "as measured", regrade=True)["verdict"]  # (changed on purpose, 0.44.0: the run on show keeps its saved verdict; today's limits grade it on request)
     assert v["pass"] and v["curve"]["pass"] and v["curve"]["name"] == "Flat ±0.5" and 0.4 < v["curve"]["channels"]["L"]["by"] <= 0.5
     # a curve the loopback can't meet: it wants 3 dB of lift at 10 kHz
     c.set_limit_curve("fr", {"points": [[20, -0.5, 0.5], [1000, -0.5, 0.5], [10000, 2.5, 3.5], [20000, 2.5, 3.5]]})
@@ -120,7 +120,7 @@ def test_a_limit_curve_holds_the_response_between_two_lines(tmp_path):
     c.patch_settings({"tvf": {"pts": "1", "fft": 8192, "start": 100.0, "stop": 10000.0}})
     run(c, "tvf")
     c.set_limit_curve("tvf", {"points": [[100, -60], [10000, -60]]})
-    assert c.results("tvf")["verdict"]["curve"]["pass"]
+    assert c.set_analysis("tvf", "as measured", regrade=True)["verdict"]["curve"]["pass"]  # (changed on purpose, 0.44.0: the run on show keeps its saved verdict; today's limits grade it on request)
     c.set_limit_curve("tvf", {"points": [[100, -160], [10000, -160]]})
     v = c.results("tvf")["verdict"]
     assert not v["pass"] and not v["curve"]["pass"] and v["curve"]["channels"]["L"]["by"] < -20
@@ -302,6 +302,7 @@ def test_a_put_with_no_usable_points_is_refused_and_removes_nothing(tmp_path):
         run(c, "fr")
         tight = [[20, 0.5, 1.0], [20000, 0.5, 1.0]]
         cl.set_limit_curve("fr", tight, name="Tight")
+        c.set_analysis("fr", "as measured", regrade=True)  # (changed on purpose, 0.44.0: the run on show keeps its saved verdict; today's limits grade it on request)
         assert c.results("fr")["verdict"]["pass"] is False
         for body in ({"points": "20 0.5 1.0\n20000 0.5 1.0"}, {"points": {"20": [0.5, 1.0]}}, {"points": None}, {}, {"name": "Renamed"}):
             with pytest.raises(ClientError) as e:
@@ -336,7 +337,9 @@ def test_limits_on_readings_and_limit_curves_move_the_stamps_of_what_they_grade(
     s0 = st()
     c.set_limit_rules([{"meas": "thd", "reading": "Gain", "min": 5}])
     s1 = st()
-    assert c.results("thd")["verdict"]["pass"] is False and s1["thd"] > s0["thd"]
+    assert s1["thd"] > s0["thd"]
+    assert c.set_analysis("thd", "as measured", regrade=True)["verdict"]["pass"] is False  # (changed on purpose, 0.44.0: the run on show keeps its saved verdict; today's limits grade it on request)
+    s1 = st()                                                           # (the regrade moves the page's stamp too)
     assert s1["noise"] == s0["noise"]                                   # nothing on show there: nothing to fetch again
     c.set_limit_curve("fr", {"points": [[20, 0.5, 1.0], [20000, 0.5, 1.0]]})
     s2 = st()
@@ -415,7 +418,7 @@ def test_rules_whose_readings_a_run_has_not_give_no_verdict_never_a_pass_api2_11
     assert not [g for g in rep["grades"] if g["runId"] == rid and g["grade"] == "pass"]
     # one rule read beside them: graded on that one, the others not read
     c.set_limit_rules([{"meas": "gen", "reading": "Levl", "min": 10.0}, {"meas": "gen", "reading": "Level", "channel": "L", "min": -40.0}])
-    v = c.results("gen")["verdict"]
+    v = c.set_analysis("gen", "as measured", regrade=True)["verdict"]  # (changed on purpose, 0.44.0: the run on show keeps its saved verdict; today's limits grade it on request)
     assert v["pass"] and [x["state"] for x in v["more"]] == ["not read", "pass"]
 
 
@@ -435,7 +438,7 @@ def test_a_limit_curve_file_with_decimal_commas_is_read_as_written_or_refused_re
         run(c, "fr")
         typed = [[20, -0.5, 0.5], [1000, -0.5, 0.5], [10000, -1.5, -0.5], [20000, -1.5, -0.5]]
         c.set_limit_curve("fr", {"points": typed})
-        assert c.results("fr")["verdict"]["pass"] is False
+        assert c.set_analysis("fr", "as measured", regrade=True)["verdict"]["pass"] is False  # (changed on purpose, 0.44.0: the run on show keeps its saved verdict; today's limits grade it on request)
         f = tmp_path / "mask.csv"
         f.write_text("Hz;lowest;highest\n20;-0,5;0,5\n1000;-0,5;0,5\n10000;-1,5;-0,5\n20000;-1,5;-0,5\n")
         assert c.set_limit_curve("fr", path=str(f))["curves"]["fr"]["points"] == [[float(x) for x in p] for p in typed]

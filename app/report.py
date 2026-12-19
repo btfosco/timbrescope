@@ -1157,7 +1157,7 @@ def _page_of(ctl, rec: dict, how: str, typed=()) -> dict:
     if not LM.in_force(rec.get("verdict"), (rec.get("settings") or {}).get("limits")):
         rec["verdict"] = None
     mode = rec.get("_mode") or "as measured"
-    limits = None if how == "now" else (rec.get("settings") or {}).get("limits")
+    limits = None if how == "now" and mode != "as measured" else (rec.get("settings") or {}).get("limits")
     try:
         pres = ctl.present_of(rec, mode, limits)
     except Exception as e:                             # noqa: BLE001  (a record its page cannot present: said, not hidden)
@@ -1349,8 +1349,8 @@ _as_now_words = as_now_words
 
 def _as_shown(ctl, rec: dict, made) -> None:
     """A run the window shows as measured (_as_now marked it), its results fetched with the lock released: its stored
-    results, graded as kept or, the limits changed since, with today's, and said so; a record kept without results
-    analysed for the report, and said so."""
+    results and the verdict saved with it (0.44.0: a regrade against today's limits is the window's alone, never the
+    report's), with its own settings and limits; a record kept without results analysed for the report, and said so."""
     shown = rec.pop("_shown")
     m, rid, kept = rec["meas"], rec["id"], rec.get("settings")
     got = _fetched(ctl, rid, "measured")
@@ -1360,13 +1360,10 @@ def _as_shown(ctl, rec: dict, made) -> None:
         rec["results"], rec["verdict"], rec["_mode"] = got["results"], got["verdict"], "analysed again"
         rec["settings"], rec["analysis"] = shown["again"], _as_now_words(made)
         return
-    limits = shown["limits"]
-    graded_now = ((kept or {}).get("limits") or {}) != (limits["limits"] or {}) or \
-        ((kept or {}).get("moreLimits") or None) != (limits["moreLimits"] or None)     # Controller._as_measured's rule
     rec["results"] = copy.deepcopy(got["results"])
-    rec["verdict"] = _regraded(rec, rec["results"]) if graded_now else copy.deepcopy(rec.get("verdict"))     # (as kept, or
-    rec["settings"] = dict(kept or {}, **limits)          # with the limits taken with its settings) its own settings; the
-    rec["analysis"] = as_shown_measured_words(rec.get("created"), made, graded_now)      # limits it is graded with, today's
+    rec["verdict"] = copy.deepcopy(rec.get("verdict"))  # (as kept, with its own settings and the limits it was graded with)
+    rec["settings"] = kept
+    rec["analysis"] = as_shown_measured_words(rec.get("created"), made, False)
 
 
 def _regraded(rec: dict, results: dict) -> Optional[dict]:
