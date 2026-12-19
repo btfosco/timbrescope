@@ -192,3 +192,26 @@ def test_a_warm_up_entry_survives_a_press_on_cancel_let_go_elsewhere(ctl, tmp_pa
     finally:
         srv.stop()
     assert got["held"] and got["dropped"] and got["saved"] and got["saved"][-1][:2] == ["dac", "warmupMin"], got
+
+
+def test_an_older_run_saved_with_limits_off_whose_verdict_has_no_flag_shows_none(ctl, tmp_path):
+    ctl.patch_settings({"limits": {"on": False}})
+    rid = _run(ctl)                                                        # saved with Limits off
+    p = ctl.session.path / "runs" / f"{rid}.json"
+    rec = json.loads(p.read_text(encoding="utf-8"))
+    assert rec["verdict"] and rec["verdict"].pop("limitsOn") is False      # as an older version saved it: no flag
+    p.write_text(json.dumps(rec), encoding="utf-8")
+    ctl.patch_settings({"limits": {"on": True}})
+    ctl._measured_cache.clear()
+    srv = AppServer(ctl, port=0, api_file=tmp_path / "api.json").start()
+    try:
+        cl = Client(api_file=tmp_path / "api.json")
+        res = cl.results("thd")
+        assert res["verdict"]["limitsOn"] is False                         # the flag on the copy returned, from its saved limits
+        assert cl.request("GET", f"/api/v1/runs/{rid}/results", query={"analysis": "measured"})["verdict"]["limitsOn"] is False
+        nav = window_js(tmp_path, "QA.S.results.thd = %s; QA.S.resultsKey.thd = QA.resultsKey(QA.S.server, 'thd'); return QA.shownVerdict('thd');"
+                        % json.dumps(res), ctl.state(), cl.schema())
+        assert nav in (None, False)
+    finally:
+        srv.stop()
+    assert "limitsOn" not in json.loads(p.read_text(encoding="utf-8"))["verdict"]     # nothing stored is rewritten

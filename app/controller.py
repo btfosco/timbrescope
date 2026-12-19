@@ -13258,6 +13258,10 @@ class Controller:
         graded_now = bool(regrade) and not other_rule
         v = _graded(m, res, self.settings["limits"], self.settings.get("moreLimits"), marginal=self._marginal_on(rid)) if graded_now \
             else LM.verdict_now(m, rec.get("verdict"), res)
+        if not graded_now and isinstance(v, dict) and "limitsOn" not in v:
+            # (a verdict saved before it carried the flag: whether it was in force, from the run's own saved limits, on
+            # the copy returned, so every reader of it says the same; the record is not rewritten)
+            v = dict(v, limitsOn=LM.in_force(v, snap.get("limits")))
         drawn = False
         want = (self.settings.get(m) or {}).get("fscale")
         # (Noise & hum, Intermodulation and Readings over time: their analysis has no columns-only path, so their stored
