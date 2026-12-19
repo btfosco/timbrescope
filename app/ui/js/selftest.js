@@ -1531,7 +1531,8 @@
       const rate0 = QA.settings().analyzer.rate, words = QA.c384State().words;
       const grey = await until('384 kHz shown, greyed out', () => $('button.off[data-off="384000"]'));
       if (!grey.disabled || $('[data-set="analyzer.rate"][data-v="384000"]') || $('[data-set="analyzer.capture384"]')) throw new Error('384 kHz can be chosen');
-      if (grey.title !== words || words.split(/\s+/).length > 12 || $('#panels').textContent.indexOf(words) < 0) throw new Error('the greyed-out rate doesn’t say why: ' + grey.title);
+      if (grey.textContent !== '384 kHz · capture only') throw new Error('the fourth choice is not named as decided: ' + grey.textContent);
+      if (grey.title.indexOf(words) !== 0 || words.split(/\s+/).length > 12 || $('#panels').textContent.toLowerCase().indexOf(words.toLowerCase()) < 0) throw new Error('the greyed-out rate doesn’t say why: ' + grey.title);
       if (!$('[data-act="c384-go"]') || !$('[data-act="c384-run"][data-part="quiet"]') || !$('[data-act="c384-run"][data-part="dac"]')) throw new Error('no way to the 384 kHz check beside it');
       QA.S.ui.toast = null;
       await QA.set('analyzer', 'capture384', 'On');
@@ -1556,8 +1557,8 @@
       }
       if (!QA.S.server.capture384Available) return 'greyed out: not run';
       const rate0 = QA.settings().analyzer.rate;
-      if ($('[data-set="analyzer.rate"][data-v="384000"]')) throw new Error('384 kHz is offered before it is turned on');
-      await click('[data-set="analyzer.capture384"][data-v="On"]');
+      const cap0 = QA.settings().analyzer.capture384;
+      if ($('[data-set="analyzer.capture384"]') || $('button.off[data-off="384000"]')) throw new Error('the switch is still there, or the choice is greyed out once offered');
       await click('[data-set="analyzer.rate"][data-v="384000"]');
       await until('connected at 384 kHz', () => QA.settings().analyzer.rate === 384000 && QA.S.server.analyzer.connected && QA.S.server.analyzer.rate === 384000, 20000);
       await nav('noise');
@@ -1571,10 +1572,9 @@
       if ($('#sheet:not(.hidden) .dialog')) { await confirmSheet(); await until('the refusal', refused, 15000); }
       if (QA.S.server.job && QA.S.server.job.state === 'running') throw new Error('a measurement that plays started at 384 kHz');
       await nav('analyzer');
-      await click('[data-set="analyzer.capture384"][data-v="Off"]');
-      await until('back at 192 kHz, 384 no longer offered', () => QA.settings().analyzer.rate === 192000 && !$('[data-set="analyzer.rate"][data-v="384000"]'));
       await click('[data-set="analyzer.rate"][data-v="' + rate0 + '"]');
-      await until('the rate it had', () => QA.settings().analyzer.rate === rate0 && QA.S.server.analyzer.connected && QA.S.server.analyzer.rate === rate0, 20000);
+      await until('the rate it had, 384 kHz still offered', () => QA.settings().analyzer.rate === rate0 && QA.S.server.analyzer.connected && QA.S.server.analyzer.rate === rate0 && $('[data-set="analyzer.rate"][data-v="384000"]'), 20000);
+      if (QA.settings().analyzer.capture384 !== cap0) await QA.set('analyzer', 'capture384', cap0);     // (put back as it was found)
       return 'noise at 384 kHz: ' + r.results.summary;
     });
     def('a raised ceiling: on the Project page, asked about in the hookup check, where the search for maximum output stops', async () => {

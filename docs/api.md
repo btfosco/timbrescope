@@ -993,6 +993,12 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   …"). One thing stored changes: a baseline saved at a rate and wiring keeps the sample-rate settling wait timed there
   (`relock`, `relockReadings`, `relockAt`, from `POST /api/v1/analyzer/relock`), which was lost when the entry was
   written anew.
+  Since 0.44.0, what a program meets (every change a program can observe):
+  - The window's 384 kHz control: "384 kHz · capture only" is the fourth choice of the Analyzer page's sample-rate bar,
+    in place of the Off/On switch for `analyzer.capture384`. Chosen, it sends one `PATCH /api/v1/settings` of
+    `{"analyzer": {"rate": 384000, "capture384": "On"}}`, the two writes the switch and the rate made before. When it
+    may be chosen is unchanged (`capture384.available`), and so are the settings' keys, values and refusals: a program
+    may still set `capture384` on its own, and `rate` 384000 while it is `"Off"` is still a 400.
   Since 0.43.0, what a program meets (every word a program could match that changed; no route, member, key, code,
   value, figure or verdict moved):
   - `GET /hookup` `checks`: a loopback (`session.dut` "none") has one tick fewer. Its first tick says "this project is

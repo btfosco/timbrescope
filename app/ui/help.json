@@ -586,10 +586,11 @@
   },
   "rate": {
    "title": "Analyzer sample rate",
+   "hover": "The rate the analyzer records at; it captures up to half.",
    "paras": [
-    "48, 96 or 192 kHz. The analyzer captures up to half the rate: 24, 48 or 96 kHz.",
+    "48, 96 or 192 kHz, and a fourth choice, 384 kHz · capture only. The analyzer captures up to half the rate: 24, 48, 96 or 192 kHz.",
     "48 kHz covers the audio band and the second harmonic of a 10 kHz tone, with the most resolution per second. 96 kHz shows the harmonics of high tones, and ultrasonic junk from class-D amps and switching supplies. 192 kHz is for wide-band checks, such as an amplifier’s response to 80 kHz. If unsure, 48 kHz is right for nearly everything in the audio band.",
-    "Changing it resets the converters: a click on the outputs, and the inputs’ DC takes a few seconds to settle. The app writes it only when it changes. Changed while continuous mode runs, continuous mode stops and says so: start it again at the new rate. 384 kHz, capture only, is offered once this analyzer’s own 384 kHz check has passed: see 384 kHz sample rate."
+    "Changing it resets the converters: a click on the outputs, and the inputs’ DC takes a few seconds to settle. The app writes it only when it changes. Changed while continuous mode runs, continuous mode stops and says so: start it again at the new rate. The choice 384 kHz · capture only is greyed out until this analyzer’s own 384 kHz check has passed: see 384 kHz sample rate."
    ]
   },
   "idle": {
@@ -2110,8 +2111,8 @@
    "title": "384 kHz sample rate",
    "hover": "Frequencies up to 192 kHz, offered once both check parts pass.",
    "paras": [
-    "Capture at 384 kHz reaches 192 kHz, for a DAC’s output above the audio band. It is offered only for an analyzer whose own 384 kHz check has passed in both parts, with the firmware it runs now. Greyed out, the control says why: not checked on this analyzer, its check failed, or the check was made with other firmware.",
-    "Capture only: the analyzer’s outputs stay silent at 384 kHz, so only the measurements that listen run there (Noise & hum, Level & distortion with its signal off, Switching transients, and the DAC measurements, where this computer plays to the DAC). A measurement that plays is refused at that rate, and turned off the rate goes back to 192 kHz. A run made at 384 kHz is saved with the date of the check it rested on."
+    "Capture at 384 kHz reaches 192 kHz, for a DAC’s output above the audio band. It is the fourth choice of Analyzer sample rate, 384 kHz · capture only, and it is always shown. You can choose it only for an analyzer whose own 384 kHz check has passed in both parts, with the firmware it runs now. Until then it is greyed out, and its hover says why: not checked on this analyzer, its check failed, or the check was made with other firmware.",
+    "Capture only: the analyzer’s outputs stay silent at 384 kHz, so only the measurements that listen run there (Noise & hum, Level & distortion with its signal off, Switching transients, and the DAC measurements, where this computer plays to the DAC). A measurement that plays is refused at that rate; to play again, choose another rate. A run made at 384 kHz is saved with the date of the check it rested on."
    ]
   },
   "imd_sum": {

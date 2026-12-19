@@ -605,8 +605,9 @@ def test_the_sample_rate_card_names_both_parts_and_what_reaches_192_khz(app):
       QA.c384State = () => ({ available: true, case: 'passed', words: 'Both parts passed by 16 Dec 2026' }); out.offered = QA.panels('analyzer');
       return out;""", ctl.state(), c.schema())
     m, o = _text(got["missing"]), _text(got["offered"])
-    assert "Part 2 of 2 (with a DAC) not run yet" in m and "384 kHz becomes selectable once both parts of this analyzer’s 384 kHz check have passed." in m
-    assert "Off. On adds 384 kHz as a capture rate, for frequencies up to 192 kHz; nothing plays at it." in o
+    # (changed on purpose, 0.44.0: 384 kHz is the rate bar's fourth choice, greyed with its reason; the switch is gone)
+    assert "384 kHz · capture only is greyed out: part 2 of 2 (with a DAC) not run yet. It becomes selectable once both parts of this analyzer’s 384 kHz check have passed." in m
+    assert "384 kHz · capture only" in o and "Off. On adds 384 kHz" not in o
     assert "to 192 kHz." not in o.replace("up to 192 kHz", "")
 
 

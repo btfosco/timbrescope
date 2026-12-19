@@ -59,8 +59,9 @@ Timbrescope names standards. The README has the summary.
 ### The 384 kHz sample rate
 
 Capture at 384 kHz reaches 192 kHz, for a DAC's output above the audio band. It is capture only: the analyzer never
-plays at that rate. Timbrescope offers it for an analyzer only after both parts of that analyzer's own 384 kHz check
-pass on its current firmware.
+plays at that rate. It is the fourth choice in the Analyzer page's sample-rate bar, "384 kHz · capture only". The
+choice is always shown, and it is greyed out until both parts of that analyzer's own 384 kHz check pass on its current
+firmware.
 
 - The check is on the Analyzer page. Its first part runs with nothing playing and the inputs shorted. In its second
   part, this Mac plays tones through a DAC.

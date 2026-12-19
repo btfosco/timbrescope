@@ -260,6 +260,9 @@
   QA.c384State = () => (QA.S.server && QA.S.server.capture384) || { available: !!(QA.S.server && QA.S.server.capture384Available), case: 'notChecked', words: 'Not checked on this analyzer', why: '' };
   // the check's rows on the Analyzer page: each part, how it stands, its button; the figures folded until asked for,
   // a table per figure with its limit, the failed rows first; what the check does not measure, at the end
+  // the rate bar's fourth choice, and when it can be chosen (the same condition as the switch it replaced)
+  const C384_CHOICE = '384 kHz · capture only';
+  const C384_WHEN = 'It becomes selectable once both parts of this analyzer’s 384 kHz check have passed.';
   const C384_STATE = { passed: 'Passed', failed: 'Failed', otherFirmware: 'Made with other firmware: not counted', none: 'Not run' };
   const c384Unit = (u) => (u === 'ppm' ? 0 : u === 'Hz' ? 3 : u ? 2 : 0);
   const c384Num = (v, u, signed) => (v === null || v === undefined || !isFinite(+v) ? '—' : (signed && Math.round(+v * Math.pow(10, c384Unit(u))) > 0 ? '+' : '') + m(Math.round(+v * Math.pow(10, c384Unit(u))) === 0 ? 0 : +v, c384Unit(u)) + (u ? ' ' + u : ''));
@@ -342,9 +345,10 @@
       if (!h) h = QA.termHint(g, k);
       if (cr) { const tk = cr.token(g, k); if (tk) return crToken(g, k, lbl, '', topic, tk); const fe = cr.err(g, k); if (fe) { h = fe.text; hc = 'bad'; } }
       const v = S[g][k], st = markFor(g, k);
-      // an option with `off` (the reason) is shown greyed out: there, but not to be had
+      // an option with `off` (the reason) is shown greyed out: there, but not to be had; one with `patch` writes more
+      // than its own setting, all at once (the 384 kHz choice: the rate and the 384 kHz capture with it)
       const btns = opts.map((o) => { const on = String(optV(o)) === String(v); const dsc = ` aria-describedby="${[o && o.tip ? QA.tipId(o.tip) : ''].concat(told(g, k).replace(/^ aria-describedby="|"$/g, '').split(' ')).filter(Boolean).join(' ')}"`;
-        return o && o.off ? `<button type="button" class="off" disabled aria-disabled="true" role="radio" aria-checked="false" data-off="${esc(String(optV(o)))}" title="${esc(o.off)}">${esc(optLabel(g, k, o))}</button>` : `<button type="button" data-set="${g}.${k}" data-v="${esc(String(optV(o)))}" class="${on ? 'on' : ''}" role="radio" aria-checked="${on}"${dsc} ${o && o.tip ? `data-tip="${esc(o.tip)}"` : `title="${esc(optLabel(g, k, o))}"`}>${esc(optLabel(g, k, o))}</button>`; }).join('');
+        return o && o.off ? `<button type="button" class="off" disabled aria-disabled="true" role="radio" aria-checked="false" data-off="${esc(String(optV(o)))}" title="${esc(o.off)}">${esc(optLabel(g, k, o))}</button>` : `<button type="button" data-set="${g}.${k}" data-v="${esc(String(optV(o)))}"${o && o.patch ? ` data-patch="${esc(JSON.stringify(on ? {} : o.patch))}"` : ''} class="${on ? 'on' : ''}" role="radio" aria-checked="${on}"${dsc} ${o && o.tip ? `data-tip="${esc(o.tip)}"` : `title="${esc(optLabel(g, k, o))}"`}>${esc(optLabel(g, k, o))}</button>`; }).join('');
       return `${rowOpen(g, k, st)}${label(lbl, topic, st, g, k)}<div class="segs ${st || ''}" role="radiogroup" aria-label="${esc(lbl)}"${cols ? ` style="grid-auto-flow: row; grid-template-columns: ${cols}"` : ''}>${btns}</div>${wasLine(g, k, ...wasChoice(g, k, opts))}${hint(h, hc, tie('h', g, k))}${extra || ''}</div>`;
     },
     txt(lbl, text, color, topic, h) {
@@ -1568,11 +1572,13 @@
           `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${st.connected ? R.button('Disconnect', 'disconnect') : R.button('Connect', 'connect') + R.button('Use demo mode', 'connect-demo')}</div></div>`,
           R.seg('analyzer', 'reconnect', 'Automatic reconnection', [{ v: 'On', label: 'Reconnect automatically' }, { v: 'Off', label: 'Notify only' }], 'reconnect', A.reconnect === 'Off' ? 'A lost analyzer is reported; Connect brings it back.' : 'The app connects again by itself when the analyzer is back. The hookup has to be confirmed again.')],
           [st.connected ? (st.demo ? 'Demo' : 'Connected') : 'Offline', st.connected ? (st.demo ? 'var(--warn-weak)' : 'var(--ok-weak)') : 'var(--danger-weak)', st.connected ? (st.demo ? 'var(--warn)' : 'var(--ok)') : 'var(--danger)']),
-        panel('Analyzer sample rate', 'rate', [R.seg('analyzer', 'rate', 'Analyzer sample rate', [{ v: 48000, label: '48 kHz' }, { v: 96000, label: '96 kHz' }, { v: 192000, label: '192 kHz' }].concat(!c384.available ? [{ v: 384000, label: '384 kHz', off: QA.reDay(c384.words) }] : A.capture384 === 'On' ? [{ v: 384000, label: '384 kHz' }] : []), 'rate', rateHint, A.rate === 384000 ? 'warn' : ''),
-          // greyed out until this analyzer's own 384 kHz check has passed (the owner, 15 December 2026): the case in a
-          // few words, the way to the check beside it, the reason in the (i)
-          !c384.available ? `<div class="row c384-greyed">${label('384 kHz sample rate', 'capture384', null)}<div class="text" style="color: var(--text-3)">${esc(QA.reDay(c384.words))}</div>${c384.case === 'noAnalyzer' ? '' : R.button('Go to the 384 kHz check', 'c384-go', 'title="The check that makes the 384 kHz sample rate available"')}${hint('384 kHz becomes selectable once both parts of this analyzer’s 384 kHz check have passed.')}</div>`
-            : R.seg('analyzer', 'capture384', '384 kHz sample rate', ['Off', 'On'], 'capture384', A.capture384 === 'On' ? 'Capture only, frequencies up to 192 kHz: nothing plays at this rate.' : 'Off. On adds 384 kHz as a capture rate, for frequencies up to 192 kHz; nothing plays at it.', A.capture384 === 'On' ? 'warn' : ''),
+        // 384 kHz, capture only, is the bar's fourth choice (the owner, 19 December 2026), always there: greyed out with
+        // the reason until this analyzer's own 384 kHz check has passed in both parts, the way to the check beside it;
+        // chosen, it writes what the switch it replaced wrote: the rate, and 384 kHz capture on
+        panel('Analyzer sample rate', 'rate', [R.seg('analyzer', 'rate', 'Analyzer sample rate', [{ v: 48000, label: '48 kHz' }, { v: 96000, label: '96 kHz' }, { v: 192000, label: '192 kHz' },
+          c384.available ? { v: 384000, label: C384_CHOICE, patch: { analyzer: { rate: 384000, capture384: 'On' } } } : { v: 384000, label: C384_CHOICE, off: QA.reDay(c384.words) + '. ' + C384_WHEN }], 'rate',
+          c384.available ? rateHint : rateHint + ' ' + C384_CHOICE + ' is greyed out: ' + QA.lowerFirst(QA.reDay(c384.words)) + '. ' + C384_WHEN, A.rate === 384000 ? 'warn' : '', null,
+          c384.available || c384.case === 'noAnalyzer' ? '' : `<div class="c384-go-row">${R.button('Go to the 384 kHz check', 'c384-go', 'title="The check that makes 384 kHz selectable"')}</div>`),
           // Measured (the default): this unit's own time, timed by Measure the relock; a number only for the fixed choices
           R.sel('analyzer', 'relock', 'Sample-rate settling time', [{ v: 'Measured', label: 'Measured' }, { v: 0, label: 'Don’t wait' }, { v: 20, label: '20 s' }, { v: 45, label: '45 s' }, { v: 60, label: '60 s' }], 'relock',
             A.relock === 'Measured' ? 'This unit’s own relock at the rate in use, half again to spare and never under 45 s; 45 s until it has been timed.'
