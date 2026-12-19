@@ -1417,8 +1417,13 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(f"{r['measurement']} {r['runId']}: {r['summary']}")
             for row in r["rows"]:
                 print(f"  {row[0]:<{width}}  {row[1]:>16}  {row[2]:>16}")
-            for line in _verdict_lines(r["verdict"], r["rows"]):
+            lines = _verdict_lines(r["verdict"], r["rows"])
+            for line in lines:
                 print("  " + line)
+            if lines:                                  # (what the verdict was graded against: the one rule for a verdict)
+                print("  " + ("Graded against today's limits (a regrade, not saved)" if r.get("gradedNow") else
+                              "Recalculated: graded against today's limits" if r.get("analysis") == "analysed again" else
+                              "The verdict saved with the run"))
             for chk in r["checks"]:
                 print(f"  [{chk['level']}] {chk['text']}")
             return 0

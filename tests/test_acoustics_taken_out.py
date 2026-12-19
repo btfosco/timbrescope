@@ -654,17 +654,19 @@ def test_a_kept_grade_s_rule_on_a_driver_row_is_not_read_and_does_not_count(woof
     c.open_project(path)
     c.open_run(rid)
     v = c.results("imp")["verdict"]
-    assert v["pass"] is True and [x["state"] for x in v["more"]] == ["not read", "pass"] and v["perChannel"] == {"L": True}
+    # (changed on purpose, 0.44.0: the rule on the retired row is not read, and the saved outcome stands as recorded)
+    assert v["pass"] == json.loads(kept)["verdict"]["pass"] and [x["state"] for x in v["more"]] == ["not read", "pass"]
     assert not v["more"][0]["values"]
     assert _record(c, rid).read_bytes() == kept
     assert "Driver: fs" in ST.RETIRED_ROWS["imp"][1]
-    # with the driver's rule alone, no verdict
+    # with the driver's rule alone: the rule not read, the outcome as recorded (changed on purpose, 0.44.0)
     rec["verdict"]["more"] = rec["verdict"]["more"][:1]
     rec["settings"]["moreLimits"] = {"rules": [driver], "curves": {}}
     _record(c, rid).write_text(json.dumps(rec), encoding="utf-8")
     c.set_limit_rules([driver])
     c.open_run(rid)
-    assert c.results("imp")["verdict"] is None
+    v = c.results("imp")["verdict"]
+    assert v["pass"] is False and [x["state"] for x in v["more"]] == ["not read"]
 
 
 def test_the_runs_list_is_read_without_a_kept_run_s_driver_warnings(woofer):
@@ -736,4 +738,4 @@ def test_the_navigator_shows_no_stored_verdict_for_a_run_shown_recalculated_whil
     a = _drawn(tmp_path, got, setup + " st.analysisMode = Object.assign({}, st.analysisMode, { fr: 'as measured' }); return String(QA.shownVerdict('fr'));")
     assert a == "true"                                               # (as measured, nothing moved: the stored verdict is the page's)
     b = _drawn(tmp_path, got, setup + " st.analysisMode = Object.assign({}, st.analysisMode, { fr: 'analysed again' }); return String(QA.shownVerdict('fr'));")
-    assert b == "null"
+    assert b == "true"                               # (changed on purpose, 0.44.0: the navigator gives the saved verdict)

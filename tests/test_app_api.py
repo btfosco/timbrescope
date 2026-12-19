@@ -285,7 +285,8 @@ def test_a_run_s_csv_a_file_the_app_made_and_the_preferences_over_http(app):
         made = c.report("csv", run_ids=[rid])["files"][0]
         same = lambda t: [x for x in t.splitlines()[1:] if not x.startswith("analysis,")]      # noqa: E731  (its minute may differ)
         assert same(c.download(made, out=str(tmp / "copy.csv")).decode("utf-8")) == same(text)
-    assert [x for x in text.splitlines() if x.startswith("analysis,")][0].startswith('analysis,"Recalculated on ')
+    # (changed on purpose, 0.44.0: as the window shows it, a run is as measured with its saved verdict, as the report)
+    assert [x for x in text.splitlines() if x.startswith("analysis,")][0].startswith('analysis,"As measured: ')
     assert 'analysis,"As measured: ' in c.run_csv(rid, analysis="measured")
     assert c.set_prefs(openLastAtStart=True)["openLastAtStart"] is True and c.projects()["prefs"]["openLastAtStart"] is True
     here = c.project()["path"]

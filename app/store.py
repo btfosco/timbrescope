@@ -1168,10 +1168,10 @@ def _listed_part(verdict: Optional[dict], settings: dict) -> dict:
 
 
 def _limits_on(verdict: Optional[dict], settings: dict) -> bool:
-    """Whether limits were on when the run was graded: the verdict says, or the run's own settings."""
-    if isinstance(verdict, dict) and "limitsOn" in verdict:
-        return bool(verdict["limitsOn"])
-    return bool(((settings or {}).get("limits") or {}).get("on"))
+    """Whether limits were on when the run was graded: the verdict says, or the run's own settings, on where neither
+    says (limits.in_force's rule, the one rule for an older record everywhere)."""
+    from . import limits as LM
+    return LM.in_force(verdict if isinstance(verdict, dict) else {}, (settings or {}).get("limits"))
 
 
 def _wiring_text(settings: dict) -> str:

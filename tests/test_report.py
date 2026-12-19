@@ -964,10 +964,12 @@ def test_a_report_gives_its_runs_as_the_window_shows_them_or_as_measured_and_say
     assert "As measured: analysed and graded on " in text and "FAIL" not in text
     rows = dict((r[0], r[1]) for r in csv.reader(open(next(f for f in res["files"] if f.endswith(".csv")), encoding="utf-8")) if len(r) > 1)
     assert rows["analysis"].startswith("As measured") and rows["band"] == "20-20k, 20 Hz to 20 kHz"
-    # a run not on show is analysed again too, as the window shows it opened (or laid over its graph)
+    # (changed on purpose, 0.44.0) a run not on show is given as measured, with its saved verdict, as the window shows
+    # it opened; the run on show, recalculated there, is given recalculated and says so
     rid2 = ctl.wait_job(ctl.run("thd")["id"], 180)["runIds"][-1]
     res = RP.make_report(ctl, "pdf", [rid, rid2])
-    assert [x["limit"] for x in res["grades"]] == [-150.0, -150.0] and res["grades"][0]["values"] == ctl.run_results(rid)["verdict"]["values"]
+    assert [(x["limit"], x["basis"]) for x in res["grades"]] == [(0.0, "saved"), (-150.0, "saved")]
+    assert res["grades"][0]["values"] == made["verdict"]["values"]
     with pytest.raises(ApiError) as e:
         RP.make_report(ctl, "pdf", scope="shown", analysis="later")
     assert e.value.code == "bad_analysis"
@@ -991,9 +993,9 @@ def test_with_limits_off_a_report_neither_grades_nor_counts_a_run_and_a_run_kept
     assert res["grades"] == [] and " pass, " not in text and "Against the limits" not in text and "FAIL" not in text
     ctl.patch_settings({"limits": {"on": True}})
     res = RP.make_report(ctl, "pdf", [a, b])
-    # (changed on purpose, 0.44.0: b, on show as measured, keeps the verdict saved with it, made with Limits off: none;
-    # a, not on show, is recalculated under today's settings and limits, as before)
-    assert [(g["runId"], g["grade"]) for g in res["grades"]] == [(a, "fail")]
+    # (changed on purpose, 0.44.0: both are given as the window shows them opened, as measured with the verdict saved
+    # with each, made with Limits off: none)
+    assert res["grades"] == []
     res, got = pages(monkeypatch, ctl, "pdf", [a], analysis="measured")
     text = " ".join(t[2] for p in got for t in p[0])
     assert res["grades"] == [] and "Against the limits" not in text and "FAIL" not in text

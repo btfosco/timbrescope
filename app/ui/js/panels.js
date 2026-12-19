@@ -1576,10 +1576,11 @@
         // 384 kHz, capture only, is the bar's fourth choice (the owner, 19 December 2026), always there: greyed out with
         // the reason until this analyzer's own 384 kHz check has passed in both parts, the way to the check beside it;
         // chosen, it writes what the switch it replaced wrote: the rate, and 384 kHz capture on
-        panel('Analyzer sample rate', 'rate', [R.seg('analyzer', 'rate', 'Analyzer sample rate', [{ v: 48000, label: '48 kHz' }, { v: 96000, label: '96 kHz' }, { v: 192000, label: '192 kHz' },
-          c384.available ? { v: 384000, label: C384_CHOICE, patch: { analyzer: { rate: 384000, capture384: 'On' } } } : { v: 384000, label: C384_CHOICE, off: QA.reDay(c384.words) + '. ' + C384_WHEN }], 'rate',
-          c384.available ? rateHint : rateHint + ' ' + C384_CHOICE + ' is greyed out: ' + QA.lowerFirst(QA.reDay(c384.words)) + '. ' + C384_WHEN, A.rate === 384000 ? 'warn' : '', null,
-          c384.available || c384.case === 'noAnalyzer' ? '' : `<div class="c384-go-row">${R.button('Go to the 384 kHz check', 'c384-go', 'title="The check that makes 384 kHz selectable"')}</div>`),
+        panel('Analyzer sample rate', 'rate', [R.seg('analyzer', 'rate', 'Analyzer sample rate', [48000, 96000, 192000].map((r) => ({ v: r, label: r / 1000 + ' kHz', patch: { analyzer: { rate: r, capture384: 'Off' } } })).concat([
+          c384.available ? { v: 384000, label: C384_CHOICE, tip: 'Captures to 192 kHz, and only captures: nothing plays at this rate.', patch: { analyzer: { rate: 384000, capture384: 'On' } } } : { v: 384000, label: C384_CHOICE, off: QA.reDay(c384.words) + '. ' + C384_WHEN }]), 'rate',
+          rateHint, A.rate === 384000 ? 'warn' : '', 'repeat(3, minmax(0, 1fr))',
+          // (greyed: why, in view under the bar, one plain sentence, the way to the check beside it)
+          c384.available ? '' : `<div class="c384-why"><span class="hint">${esc(C384_CHOICE + ' is greyed out: ' + QA.lowerFirst(QA.reDay(c384.words)) + '. ' + C384_WHEN)}</span>${c384.case === 'noAnalyzer' ? '' : R.button('Go to the 384 kHz check', 'c384-go', 'title="The check that makes 384 kHz selectable"')}</div>`),
           // Measured (the default): this unit's own time, timed by Measure the relock; a number only for the fixed choices
           R.sel('analyzer', 'relock', 'Sample-rate settling time', [{ v: 'Measured', label: 'Measured' }, { v: 0, label: 'Don’t wait' }, { v: 20, label: '20 s' }, { v: 45, label: '45 s' }, { v: 60, label: '60 s' }], 'relock',
             A.relock === 'Measured' ? 'This unit’s own relock at the rate in use, half again to spare and never under 45 s; 45 s until it has been timed.'

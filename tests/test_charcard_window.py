@@ -610,6 +610,8 @@ def test_the_sample_rate_card_names_both_parts_and_what_reaches_192_khz(app):
     # (changed on purpose, 0.44.0: 384 kHz is the rate bar's fourth choice, greyed with its reason; the switch is gone)
     assert "384 kHz · capture only is greyed out: part 2 of 2 (with a DAC) not run yet. It becomes selectable once both parts of this analyzer’s 384 kHz check have passed." in m
     assert "384 kHz · capture only" in o and "Off. On adds 384 kHz" not in o
+    # (what the switch's line said, now the choice's own: what it reaches, and that nothing plays at it)
+    assert 'data-tip="Captures to 192 kHz, and only captures: nothing plays at this rate."' in got["offered"]
     assert "to 192 kHz." not in o.replace("up to 192 kHz", "")
 
 

@@ -2628,8 +2628,10 @@
     // the limit handle
     if (M.limit) {
       const x = X(M.limit.x), y = Y(M.limit.y);
-      const v = r && r.verdict;
-      parts.push(`<button type="button" class="handle${v && v.pass === false ? ' fail' : ''}" data-act="limit-handle" data-page="${esc(M.limit.page)}" style="left: ${x.toFixed(1)}px; top: ${y.toFixed(1)}px" title="Drag to move the limit" aria-label="Limit ${esc(M.limit.text)}: drag to move it"></button><div class="handle-label" style="left: ${x.toFixed(1)}px; top: ${y.toFixed(1)}px">${esc(M.limit.text)}</div>`);
+      // (red only for a failure of this very limit, by a verdict in force: never a saved one of Limits off, or of another limit)
+      const v = r && r.verdict, lim0 = ((QA.settings() || {}).limits || {})[M.limit.page];
+      const failed = !!v && v.limitsOn !== false && v.limit !== null && v.limit !== undefined && Math.abs(+v.limit - +lim0) < 1e-9 && (v.own !== undefined ? v.own : v.pass) === false;
+      parts.push(`<button type="button" class="handle${failed ? ' fail' : ''}" data-act="limit-handle" data-page="${esc(M.limit.page)}" style="left: ${x.toFixed(1)}px; top: ${y.toFixed(1)}px" title="Drag to move the limit" aria-label="Limit ${esc(M.limit.text)}: drag to move it"></button><div class="handle-label" style="left: ${x.toFixed(1)}px; top: ${y.toFixed(1)}px">${esc(M.limit.text)}</div>`);
     }
     // a limit curve being made by hand: a handle on every corner, to drag (main.js; a click on the plot adds a point)
     const ced = QA.S.ui.curveEdit;
@@ -2801,7 +2803,7 @@
     // off is none)
     const savedR = !live && !!r && r.analysis === 'as measured' && !r.gradedNow;
     const unG = !v && !live && r && r.ungraded && (limitsShown() || savedR) ? ['L', 'R'].filter((c) => r.ungraded[c]).map((c) => r.ungraded[c]).join(' ') : '';
-    const verdict = v && v.limitsOn !== false && (limitsShown() || savedR) ? `<span class="verdict ${v.pass ? (v.marginal ? 'marginal' : 'pass') : 'fail'}" title="${esc(v.metric || '')}${v.limit !== null && v.limit !== undefined ? (v.atLeast ? ' at least ' : ' at most ') + esc(QA.minus(String(v.limit)) + (limUnit ? '\u00a0' + limUnit : '')) : ''}${vPart ? esc(' · ' + vPart.why) : ''}">${v.pass ? (v.marginal ? 'MARGINAL' : 'PASS') : 'FAIL'}${vPart ? ' on ' + vPart.on : ''}${esc(vText)}</span>`
+    const verdict = v && v.limitsOn !== false && (limitsShown() || savedR) ? `<span class="verdict ${v.pass ? (v.marginal ? 'marginal' : 'pass') : 'fail'}" title="${esc(v.metric || '')}${v.limit !== null && v.limit !== undefined ? (v.atLeast ? ' at least ' : ' at most ') + esc(QA.minus(String(v.limit)) + (limUnit ? '\u00a0' + limUnit : '')) : ''}${vPart ? esc(' · ' + vPart.why) : ''}">${v.pass ? (v.marginal ? 'MARGINAL' : 'PASS') : 'FAIL'}${vPart ? ' on ' + vPart.on : ''}${esc(vText + (!live && r && r.gradedNow ? ' · graded against today’s limits' : ''))}</span>`
       : unG ? `<span class="verdict ungraded" tabindex="0" data-tip="${esc(unG)}" aria-describedby="${QA.tipId(unG)}">Not judged</span>` : '';
     // a live view held after a stop: said stopped and not kept, nothing pulsing
     const liveTag = live && live.stopped ? `<span class="verdict" style="background: var(--panel-2); color: var(--text-2)" title="Continuous mode as it was when it stopped; Save adds it to the run history">Stopped ${esc(QA.timeOfDay(live.stopped.at))} · not saved</span>`

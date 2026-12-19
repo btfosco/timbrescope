@@ -55,7 +55,9 @@
   // before a DAC project's first run of a page: the cards and graph views a DAC run of it gives, empty (the server's
   // `planned`, from the lists its presentation takes them from: app/present.py dac_planned), never the analogue page's
   P.dacPlanned = (page) => {
-    const st = QA.S.server || {}, r = QA.S.results[page], pl = (QA.S.planned || {})[page] || (r && !r.runId && r.planned) || null;
+    // (only those fetched for the selection now: another project, source or format fetches its own)
+    const st = QA.S.server || {}, r = QA.S.results[page], kept = (QA.S.planned || {})[page];
+    const pl = (kept && QA.resultsKey && kept.key === QA.resultsKey(st, page) ? kept.planned : null) || (r && !r.runId && r.planned) || null;
     if ((st.current || {})[page] || !pl || (r && r.runId) || !QA.isDigital(QA.settings())) return null;
     return pl;
   };
@@ -72,7 +74,8 @@
     const pl = P.dacPlanned(page);
     if (!pl || !(pl.views || []).length) return '';
     const ids = pl.views.map((v) => v.id), chosen = ui('presentView', page), on = ids.indexOf(chosen) >= 0 ? chosen : ids[0];
-    return `<div class="seg seg-row" role="tablist" aria-label="Graph">${pl.views.map((v) => `<button type="button" data-act="present-view" data-v="${esc(v.id)}" id="view-${esc(v.id)}" class="${on === v.id ? 'on' : ''}" role="tab" aria-selected="${on === v.id}" aria-controls="plotBox">${esc(v.name)}</button>`).join('')}</div>`;
+    // (nothing to show in them before a run: there, greyed, said why)
+    return `<div class="seg seg-row" role="tablist" aria-label="Graph">${pl.views.map((v) => `<button type="button" id="view-${esc(v.id)}" class="${on === v.id ? 'on' : ''}" role="tab" aria-selected="${on === v.id}" aria-disabled="true" disabled title="Shown once the page has a run">${esc(v.name)}</button>`).join('')}</div>`;
   };
   // a view chosen on the graph: on a page only a DAC plays, a view its Graph setting names is that setting (the one
   // state the Display panel, a picture and the next run share); any other is this run's own choice while the setting

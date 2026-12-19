@@ -87,7 +87,7 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | GET | `/api/v1/live/latest` |  | The newest live result: ?after=SEQ (null when nothing newer); after a stop, the view held from it, live.stopped true. |
 | POST | `/api/v1/live/keep` | none | Save the live view (its average) as a run; after a stop, the view held from it. |
 | GET | `/api/v1/results/{measurement}` |  | The run on show for a measurement, analysed with the current settings (?graph=0: readings only). It waits while its recording is being read (an analysis again, a DAC tone's spectrum, the spectrum's columns for another axis); ?wait=0 answers at once with what is to hand, reading: what is being read and for what. |
-| POST | `/api/v1/results/{measurement}/analysis` | `mode`, `regrade`, `wait` | How a page built on its presentation (Level & distortion) shows its run on show: {mode: "as measured" (its stored results and the grade saved with it) or "analysed again" (under today's analysis settings), regrade?: with "as measured", true grades it against today's limits (gradedNow, never saved), false shows the saved grade again, wait?: false (answered at once while its recording is read, reading saying so; true, the default: once it is in)}; the results as GET gives them. |
+| POST | `/api/v1/results/{measurement}/analysis` | `mode`, `regrade`, `run`, `wait` | How a page built on its presentation (Level & distortion) shows its run on show: {mode: "as measured" (its stored results and the grade saved with it) or "analysed again" (under today's analysis settings), regrade?: with "as measured", true grades it against today's limits (gradedNow, never saved; 409 regrade_needs_recalculate where it was graded by another rule), false shows the saved grade again, run?: the run it is for (409 not_on_show where that is not the run on show), wait?: false (answered at once while its recording is read, reading saying so; true, the default: once it is in)}; the results as GET gives them. |
 | GET | `/api/v1/results/{measurement}/spectrum` |  | The spectrum of the run on show between ?fmin= and ?fmax= Hz (?wait=0: 409 still_reading or held_for_measurement at once while its recording is read), at the graph's full number of columns: every bin of a narrow stretch (thd, noise, gen, imd at one level). ?run= for another run; Level & distortion: ?analysis= (as measured, analysed again: the page's by default), and for a DAC run ?stimulus= (one tone, drawn from its raw capture for display). |
 | GET | `/api/v1/results/{measurement}/readings` |  | The run on show's readings as rows of [reading, L, R] text, as the report prints them, and places: where a limit rule finds each row ({reading, under?, nth?}, or null) (?wait=0: at once, as GET /results?wait=0). |
 | GET | `/api/v1/compare/{measurement}` |  | Runs of one measurement side by side (?wait=0: 409 still_reading or held_for_measurement at once while a run's recording is read): every reading, a column per run, and their difference (?runs=r0001,r0002; left out: the runs laid over the graph and the run on show; ?analysis=now/measured: each run analysed as the page is set now, the default, or as it was made; ?format=csv: the same table, its names and cells in the page's words as the window's table says them, a minus sign the hyphen-minus and no cell beginning with a plus sign). |
@@ -917,6 +917,7 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `not_in_trash` | 404 | … isn't in the trash. |
 | `not_live` | 400, 409 | Continuous mode is for Level & distortion (thd) and Noise & hum (noise); run the others with POST /api/v1/run. |
 | `not_ltspice` | 400 | Couldn't read it as an LTspice AC analysis or transient: … |
+| `not_on_show` | 409 | Run … is not the run shown on … |
 | `not_recording` | 409 | Nothing is recording. |
 | `not_repeatable` | 400 | … …: Repeat is for |
 | `not_saved` | 500 | The change couldn't be saved in the project (…): nothing |
@@ -935,6 +936,7 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `rate_mismatch` | 409 | The analyzer runs at … kHz but the Analyzer page says |
 | `recipe_exists` | 409 | A sequence of yours is already called “…” (…). Change the name, or overwrite it. |
 | `recording` | 409 | Already recording. |
+| `regrade_needs_recalculate` | 409 | Run … was graded by another rule than today's (its noise level or its S/N against |
 | `relock_stopped` | 409 | The relock measurement was stopped (the outputs turned off, or the hookup |
 | `run_gone` | 409 | Run … was deleted while the report was made: nothing was written. |
 | `same_project` | 400 | That is the project that's open: its runs are here already. |

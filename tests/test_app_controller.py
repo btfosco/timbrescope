@@ -3176,8 +3176,9 @@ def ctl384(tmp_path):
 
 def test_384_khz_capture_listens_and_refuses_to_play(ctl384):
     ctl = ctl384
+    # (changed on purpose, 0.44.0: 384 kHz capture follows the rate; named at odds with it, still refused)
     with pytest.raises(ApiError):
-        ctl.patch_settings({"analyzer": {"rate": 384000}})                       # off until it is turned on
+        ctl.patch_settings({"analyzer": {"rate": 384000, "capture384": "Off"}})
     ctl.patch_settings({"analyzer": {"capture384": "On"}})
     ctl.patch_settings({"analyzer": {"rate": 384000}, "noise": {"fft": 16384}})
     assert ctl.status()["connected"] and ctl.qa.sample_rate == 384000 and ctl.qa.capture_only

@@ -217,7 +217,7 @@ def test_an_ended_recipe_is_drawn_from_its_kept_run_and_the_left_list_says_it_co
     card = ans["card"]
     assert "Couldn’t run" in card                                       # the step that couldn't run says so, as the kept run has it
     # the step that ran opens its run with its own analysis settings, not a later round's (the limits stay the project's)
-    assert f'data-act="step-open" data-id="{kept["steps"][0]["runId"]}" title="Show this step’s run, with its own analysis settings (the limits stay the project’s)"' in card
+    assert f'data-act="step-open" data-id="{kept["steps"][0]["runId"]}" title="Show this step’s run, with its own analysis settings and the grade it was given"' in card
     # a state, never a verdict (17 Nov, R5): done with a step that couldn't run reads "done, 1 of 2 ran", in amber, never a
     # plain green done; the step that couldn't run is amber too, not a Fail's red
     assert job["state"] == "done"
@@ -2529,7 +2529,7 @@ def test_the_run_on_show_s_card_and_the_navigator_grade_it_as_the_page_does(app)
     assert res["verdict"]["pass"] is True and res["gradedNow"] is True
     cards, nav = _film_nav(tmp, c, ctl, {"thd": res})
     assert "FAIL" in cards[0][0] and "PASS" not in cards[0][0], cards[0][0]          # the card: the saved verdict
-    assert nav["thd"].endswith("Pass"), nav["thd"]                                  # the navigator: the page's
+    assert nav["thd"].endswith("Fail"), nav["thd"]                                  # the navigator too (the fix round)
     res = c.request("POST", "/api/v1/results/thd/analysis", {"mode": "as measured", "regrade": False})
     # (iv) noise's limit moved since its run on show, its results not loaded: its saved verdict all the same
     c.set(limits={"noise": -40.0})
@@ -2574,7 +2574,7 @@ def test_with_limits_turned_off_an_earlier_card_keeps_its_verdict_as_measured_an
     old = [x for x in cards if first in x[0]][0]
     assert "FAIL" in shown[0] and "PASS" not in shown[0], shown[0]
     assert re.search(r'<span class="fv fail" title="As measured, against the limits then">FAIL</span>', old[1]), old[1]
-    assert not re.search(r"\b(Pass|Fail)$", nav["thd"]), nav["thd"]
+    assert nav["thd"].endswith("Fail"), nav["thd"]                     # (the navigator too, Limits off now: the fix round)
     limits = " ".join(HELP["topics"]["limits"]["paras"])
     film = " ".join(HELP["topics"]["film"]["paras"])
     assert "A run’s Pass or Fail is the one saved when it was measured, against the limits then; a run saved with Limits off has none. Its page, its card in the run history and a report show that one." in limits
@@ -2596,10 +2596,11 @@ def test_the_navigator_gives_no_verdict_kept_with_a_run_after_a_change_to_what_i
     assert nav["noise"].endswith("Pass"), nav["noise"]
     c.set_weighting(points=[[10, 80.0], [100000, 80.0]], name="Flat +80")
     assert c.results("noise")["verdict"]["pass"] is False and [r for r in c.runs() if r["meas"] == "noise"][-1]["verdict"] is True
+    # (changed on purpose, 0.44.0: the navigator gives the verdict saved with the run; its page, recalculated, says so)
     _, nav = _film_nav(tmp, c, ctl, {})
-    assert not re.search(r"\b(Pass|Fail)$", nav["noise"]), nav["noise"]
-    _, nav = _film_nav(tmp, c, ctl, {"noise": c.results("noise")})     # its page graded it again: the page's own
-    assert nav["noise"].endswith("Fail"), nav["noise"]
+    assert nav["noise"].endswith("Pass"), nav["noise"]
+    _, nav = _film_nav(tmp, c, ctl, {"noise": c.results("noise")})
+    assert nav["noise"].endswith("Pass") and c.results("noise")["analysis"] == "analysed again", nav["noise"]
 
 
 def test_runs_side_by_side_say_each_is_analysed_as_the_page_is_set_and_a_run_given_as_measured_says_so(app):

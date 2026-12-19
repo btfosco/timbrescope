@@ -41,7 +41,7 @@ DRAW = """
 
 def _bar(h):
     """The rate bar's buttons: [(value, label, enabled, title, patch)]."""
-    seg = re.search(r'role="radiogroup" aria-label="Analyzer sample rate">(.*?)</div>', h, re.S).group(1)
+    seg = re.search(r'role="radiogroup" aria-label="Analyzer sample rate"[^>]*>(.*?)</div>', h, re.S).group(1)
     out = []
     for b in re.findall(r"<button[^>]*>[^<]*</button>", seg):
         v = re.search(r'data-(?:v|off)="(\d+)"', b).group(1)
@@ -72,6 +72,8 @@ def test_the_choice_is_always_there_and_selectable_exactly_where_the_check_allow
         h = ans[case]
         bar = _bar(h)
         assert [b[0] for b in bar] == [48000, 96000, 192000, 384000], case
+        # (each rate writes 384 kHz capture with it: Off below, On at 384 kHz)
+        assert [b[4] for b in bar[:3]] == [{}] + [{"analyzer": {"rate": r, "capture384": "Off"}} for r in (96000, 192000)], case   # (48 kHz on)
         v, label, enabled, title, patch = bar[3]
         assert label == CHOICE and enabled is available, case
         # the switch is gone, whatever the case
@@ -82,7 +84,9 @@ def test_the_choice_is_always_there_and_selectable_exactly_where_the_check_allow
         else:
             # greyed: the reason in its hover and beside it, the way to the check (where there is an analyzer to check)
             assert title.startswith(words + ". ") and "both parts of this analyzer’s 384 kHz check have passed" in title, title
-            assert f"{CHOICE} is greyed out: " in h.replace("&#39;", "'"), case
+            # (its reason in view under the bar, one sentence, the way to the check beside it: the fix round)
+            why = re.search(r'<div class="c384-why"><span class="hint">([^<]*)</span>', h)
+            assert why and why.group(1).startswith(f"{CHOICE} is greyed out: ") and why.group(1).endswith("have passed."), case
             assert ('data-act="c384-go"' in h) is (case != "noAnalyzer"), case
     # chosen already: shown chosen, and pressed again it writes nothing
     on = _bar(window_js(tmp_path, DRAW % (json.dumps({"passed": CASES["passed"]}), 384000), ctl.state(), _schema(ctl, tmp_path))["passed"])[3]

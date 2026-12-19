@@ -1,0 +1,193 @@
+"""The one rule for a verdict (the fix round of 19 December 2026): saved results show the saved verdict, and none if
+Limits were off then, everywhere; recalculated results are graded against today's limits and say so; a regrade is for
+one showing of one run and never leaks. Also: 384 kHz capture follows the rate, and the hookup sheet starts nothing
+after a Cancel. Demo mode only: the simulated analyzer; nothing plays."""
+import html
+import json
+import re
+
+import pytest
+
+from app import limits as LM
+from app import settings as ST
+from app.client import Client
+from app.controller import ApiError, Controller
+from app.report import make_report
+from app.server import AppServer
+from app.store import Store
+from test_window_js import window_js, window_js_async
+
+
+@pytest.fixture
+def ctl(tmp_path):
+    c = Controller(Store(tmp_path / "d", config_dir=tmp_path / "c"), demo=True, fake_realtime=False)
+    c.new_project("Rule", {"dut": "none"})
+    c.patch_settings({"analyzer": {"settle": 0.1}, "limits": {"on": True, "thd": -20.0}})
+    c.connect()
+    c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="the rule test")
+    yield c
+    c.shutdown()
+
+
+def _run(c, m="thd"):
+    assert c.wait_job(c.run(m)["id"], 120)["state"] == "done"
+    return c.current[m]
+
+
+def test_a_regrade_belongs_to_one_showing_of_one_run(ctl):
+    a = _run(ctl)
+    b = _run(ctl)
+    ctl.patch_settings({"limits": {"thd": -150.0}})
+    with pytest.raises(ApiError) as e:                                     # a request for a run not on show: refused
+        ctl.set_analysis("thd", "as measured", regrade=True, run=a)
+    assert e.value.status == 409 and e.value.code == "not_on_show" and not ctl._regrade_run
+    assert ctl.set_analysis("thd", "as measured", regrade=True, run=b)["gradedNow"] is True
+    ctl.open_run(a)                                                        # another run on show, then back: ended
+    ctl.open_run(b)
+    assert ctl.results("thd")["gradedNow"] is False
+    ctl.set_analysis("thd", "as measured", regrade=True, run=b)
+    ctl.delete_run(b)
+    ctl.restore_run(b)
+    ctl.open_run(b)
+    assert ctl.results("thd")["gradedNow"] is False                        # deleted and restored: ended
+    ctl.set_analysis("thd", "as measured", regrade=True, run=b)
+    ctl.set_analysis("thd", "analysed again")
+    assert ctl.set_analysis("thd", "as measured")["gradedNow"] is False    # Recalculate, then Show as measured: ended
+
+
+def test_a_regrade_that_cannot_be_made_says_so_and_leaves_nothing_armed(ctl):
+    ctl.patch_settings({"noise": {"grade": "Level"}})
+    _run(ctl, "noise")
+    ctl.patch_settings({"noise": {"snrRef": -6.0}})                        # unused while the grade is the level: no matter
+    ctl.set_analysis("noise", "analysed again")                            # (the change's analysis, let land, then put back)
+    ctl.set_analysis("noise", "as measured")
+    assert ctl.set_analysis("noise", "as measured", regrade=True)["gradedNow"] is True
+    ctl.patch_settings({"noise": {"grade": "S/N against the reference"}})
+    with pytest.raises(ApiError) as e:
+        ctl.set_analysis("noise", "as measured", regrade=True)
+    assert e.value.status == 409 and e.value.code == "regrade_needs_recalculate" and "Recalculate" in e.value.message
+    assert "noise" not in ctl._regrade_run and not ctl.results("noise").get("gradedNow")
+
+
+def test_a_saved_fail_stays_a_fail_where_a_retired_row_is_dropped():
+    m = next(iter(ST.RETIRED_ROWS))
+    gone = ST.RETIRED_ROWS[m][1][0]
+    v = {"pass": False, "own": True, "perChannel": {"L": False}, "limitsOn": True,
+         "more": [{"reading": gone, "ok": False, "state": "fail", "passes": {"L": False}}]}
+    out = LM._without_retired_rows(m, v)
+    assert out["pass"] is False and out["perChannel"] == {"L": False} and out["more"][0]["state"] == "not read"
+
+
+def test_every_place_gives_the_saved_verdict_and_says_which_case(ctl, tmp_path):
+    a = _run(ctl)                                                          # PASS against -20 dB, saved
+    ctl.patch_settings({"limits": {"thd": -150.0}})
+    b = _run(ctl)                                                          # FAIL against -150 dB, saved
+    ctl.patch_settings({"limits": {"on": False}})
+    srv = AppServer(ctl, port=0, api_file=tmp_path / "api.json").start()
+    try:
+        cl = Client(api_file=tmp_path / "api.json")
+        rd = cl.readings("thd")
+        assert rd["verdict"]["pass"] is False and rd["gradedNow"] is False and rd["analysis"] == "as measured"
+        assert cl.request("GET", f"/api/v1/runs/{a}/results")["analysis"] == "analysed again"
+        assert cl.request("GET", f"/api/v1/runs/{a}/results", query={"analysis": "measured"})["verdict"]["pass"] is True
+        csv = cl.request("GET", f"/api/v1/runs/{a}/data.csv", raw=True).decode()
+        assert "Recalculated" not in csv                                   # (as the window shows it: as measured)
+        # the navigator: the saved verdict with Limits off now
+        st = ctl.state()
+        nav = window_js(tmp_path, "QA.S.results.thd = %s; QA.S.resultsKey.thd = QA.resultsKey(QA.S.server, 'thd'); return QA.shownVerdict('thd');"
+                        % json.dumps(cl.results("thd")), st, cl.schema())
+        assert nav is False
+    finally:
+        srv.stop()
+    # a report as the window shows each run: a run not on show, as measured with its saved verdict
+    ctl.patch_settings({"limits": {"on": True}})
+    r = make_report(ctl, "csv", [a, b], analysis="now")
+    assert sorted((g["runId"], g["grade"], g["basis"]) for g in r["grades"]) == [(a, "pass", "saved"), (b, "fail", "saved")]
+
+
+MORE = """QA.S.results.thd = %s; QA.S.server.current.thd = QA.S.results.thd.runId; QA.S.server.settings.limits.on = true;
+  QA.S.server.settings.moreLimits = %s; return QA.pages.moreLimits('thd');"""
+
+
+def test_the_limits_card_shows_no_saved_outcome_of_limits_off_nor_against_a_changed_rule(ctl, tmp_path):
+    ctl.patch_settings({"limits": {"on": False}})
+    ctl.set_limit_rules([{"meas": "thd", "reading": "Gain", "min": -0.1, "max": 0.1}])
+    _run(ctl)                                                              # saved with Limits off
+    ctl.patch_settings({"limits": {"on": True}})
+    srv = AppServer(ctl, port=0, api_file=tmp_path / "api.json").start()
+    try:
+        cl = Client(api_file=tmp_path / "api.json")
+        res = cl.results("thd")
+        assert res["verdict"]["limitsOn"] is False
+        h = html.unescape(window_js(tmp_path, MORE % (json.dumps(res), json.dumps(ctl.settings.get("moreLimits"))), ctl.state(), cl.schema()))
+        assert not re.search(r'class="verdict (pass|fail|marginal)"', h), h
+        assert "not in its saved verdict: Regrade against current limits grades it" in h
+    finally:
+        srv.stop()
+
+
+def test_384_capture_follows_the_rate_and_a_step_back_sends_both(tmp_path):
+    s = ST.defaults()
+    out = ST.validate_patch(s, {"analyzer": {"rate": 384000}}, capture_384=True)
+    assert out["analyzer"]["capture384"] == "On"
+    back = ST.validate_patch(out, {"analyzer": {"rate": 48000}}, capture_384=True)
+    assert back["analyzer"]["capture384"] == "Off" and back["analyzer"]["rate"] == 48000
+    with pytest.raises(ST.Refused384):                                     # where the choice is greyed: refused, as before
+        ST.validate_patch(back, {"analyzer": {"rate": 384000}}, capture_384=False)
+    with pytest.raises(ST.SettingsError):                                  # both named, at odds: still refused
+        ST.validate_patch(back, {"analyzer": {"rate": 384000, "capture384": "Off"}}, capture_384=True)
+
+
+SHEET = """
+  var started = []; var answer = null;
+  QA.post = function (p, b) { if (/hookup\\/confirm/.test(p)) return new Promise(function (r) { answer = r; }); started.push(p); return Promise.resolve({}); };
+  QA.settled = async function () {};
+  var hk = QA.S.server.hookup;
+  QA.S.ui.sheet = { action: 'run', meas: 'thd', checks: hk.checks.map(function () { return true; }), why: false, key: hk.key };
+  var sh = QA.S.ui.sheet;
+  var p = QA.actions['hookup-confirm']();
+  for (var i = 0; i < 5; i++) await Promise.resolve();
+  QA.actions['hookup-cancel']();                                           // dismissed while the confirmation is sent
+  answer(Object.assign({}, hk, { confirmed: true }));
+  await p;
+  done({ started: started, open: !!QA.S.ui.sheet });"""
+
+
+def test_the_hookup_sheet_starts_nothing_after_a_cancel(ctl, tmp_path):
+    srv = AppServer(ctl, port=0, api_file=tmp_path / "api.json").start()
+    try:
+        cl = Client(api_file=tmp_path / "api.json")
+        got = window_js_async(tmp_path, SHEET, ctl.state(), cl.schema())
+    finally:
+        srv.stop()
+    assert got == {"started": [], "open": False}, got
+
+
+HELD = """
+  var sent = [];
+  QA.set = function (g, k, v) { sent.push([g, k, v]); return Promise.resolve(true); };
+  var hk = QA.S.server.hookup;
+  QA.S.ui.sheet = { action: 'recipe', meas: 'thd', checks: hk.checks.map(function () { return false; }), why: false, key: hk.key, before: 'Warm it up.', beforeOk: false };
+  var box = { tagName: 'INPUT', type: 'text', value: '30', dataset: { set: 'dac.warmupMin', unit: 'min' },
+              closest: function (sel) { return /#sheet \\.conds/.test(sel) ? {} : null; } };
+  var out = {};
+  QA.S.ui.cancelHeld = Date.now(); QA.onFieldChange({ target: box });            // the mouse down on Cancel: the edit held
+  out.held = sent.length === 0 && QA.S.ui.heldEdit === box;
+  QA.actions['hookup-cancel']();                                           // Cancel clicked: dropped
+  out.dropped = sent.length === 0 && !QA.S.ui.heldEdit && !QA.S.ui.sheet;
+  QA.S.ui.sheet = { action: 'recipe', meas: 'thd', checks: [], why: false, key: hk.key, before: 'Warm it up.', beforeOk: false };
+  QA.S.ui.cancelHeld = Date.now(); QA.onFieldChange({ target: box });
+  QA.S.ui.cancelHeld = false; QA.onFieldChange({ target: QA.S.ui.heldEdit });   // let go elsewhere: saved after all
+  out.saved = sent;
+  done(out);"""
+
+
+def test_a_warm_up_entry_survives_a_press_on_cancel_let_go_elsewhere(ctl, tmp_path):
+    ctl.patch_settings({"dac": {"source": "Test files", "player": "This computer"}})
+    srv = AppServer(ctl, port=0, api_file=tmp_path / "api.json").start()
+    try:
+        cl = Client(api_file=tmp_path / "api.json")
+        got = window_js_async(tmp_path, HELD, ctl.state(), cl.schema())
+    finally:
+        srv.stop()
+    assert got["held"] and got["dropped"] and got["saved"] and got["saved"][-1][:2] == ["dac", "warmupMin"], got

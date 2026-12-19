@@ -706,10 +706,10 @@ class Handler(BaseHTTPRequestHandler):
     def get_results(self, m):
         self._json(200, self._strip(self.ctl.results(m, wait=self.query.get("wait") != "0")))
 
-    @route("POST", r"/api/v1/results/" + M_RE + r"/analysis", "How a page built on its presentation (Level & distortion) shows its run on show: {mode: \"as measured\" (its stored results and the grade saved with it) or \"analysed again\" (under today's analysis settings), regrade?: with \"as measured\", true grades it against today's limits (gradedNow, never saved), false shows the saved grade again, wait?: false (answered at once while its recording is read, reading saying so; true, the default: once it is in)}; the results as GET gives them.")
+    @route("POST", r"/api/v1/results/" + M_RE + r"/analysis", "How a page built on its presentation (Level & distortion) shows its run on show: {mode: \"as measured\" (its stored results and the grade saved with it) or \"analysed again\" (under today's analysis settings), regrade?: with \"as measured\", true grades it against today's limits (gradedNow, never saved; 409 regrade_needs_recalculate where it was graded by another rule), false shows the saved grade again, run?: the run it is for (409 not_on_show where that is not the run on show), wait?: false (answered at once while its recording is read, reading saying so; true, the default: once it is in)}; the results as GET gives them.")
     def post_results_analysis(self, m):
         b = self._body()
-        self._json(200, self._strip(self.ctl.set_analysis(m, b.get("mode"), wait=b.get("wait") is not False, regrade=b.get("regrade"))))
+        self._json(200, self._strip(self.ctl.set_analysis(m, b.get("mode"), wait=b.get("wait") is not False, regrade=b.get("regrade"), run=b.get("run"))))
 
     @route("GET", r"/api/v1/results/" + M_RE + r"/spectrum", "The spectrum of the run on show between ?fmin= and ?fmax= Hz (?wait=0: 409 still_reading or held_for_measurement at once while its recording is read), at the graph's full number of columns: every bin of a narrow stretch (thd, noise, gen, imd at one level). ?run= for another run; Level & distortion: ?analysis= (as measured, analysed again: the page's by default), and for a DAC run ?stimulus= (one tone, drawn from its raw capture for display).")
     def get_spectrum_zoom(self, m):
@@ -732,7 +732,8 @@ class Handler(BaseHTTPRequestHandler):
         rows = readings_rows(m, res["results"], g) if res["results"] else []
         # (where a limit rule finds each row: its name, and the rows it sits under or which of a repeated name it is)
         self._json(200, {"measurement": m, "runId": res["runId"], "summary": (res["results"] or {}).get("summary"),
-                         "verdict": res["verdict"], "checks": (res["results"] or {}).get("checks", []), "rows": rows,
+                         "verdict": res["verdict"], "analysis": res.get("analysis"), "gradedNow": bool(res.get("gradedNow")),
+                         "checks": (res["results"] or {}).get("checks", []), "rows": rows,
                          "places": offered_places(m, res["results"], rows) if res["results"] else []})
 
     @route("GET", r"/api/v1/compare/" + M_RE, "Runs of one measurement side by side (?wait=0: 409 still_reading or held_for_measurement at once while a run's recording is read): every reading, a column per run, and their difference (?runs=r0001,r0002; left out: the runs laid over the graph and the run on show; ?analysis=now|measured: each run analysed as the page is set now, the default, or as it was made; ?format=csv: the same table, its names and cells in the page's words as the window's table says them, a minus sign the hyphen-minus and no cell beginning with a plus sign).")
@@ -1305,7 +1306,7 @@ RECIPE_BODY = RECIPE_FIELDS + RECIPE_READ_BACK
 # refuses other fields by (Handler._check_fields: 400 bad_request naming them) and the reference lists them from
 # (scripts/gen_api_reference.py); tests/test_app_api.py holds it to what each handler reads and its description says.
 BODY: Dict[str, tuple] = {
-    "post_results_analysis": ("mode", "regrade", "wait"),
+    "post_results_analysis": ("mode", "regrade", "run", "wait"),
     "post_connect": ("demo", "rate"),
     "patch_settings": Family(ST.SCHEMA, "a settings group, {group: {key: value}} (see Settings)"),
     "post_revert": ("measurement", "kind", "group", "key"),

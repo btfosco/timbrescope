@@ -1387,24 +1387,35 @@ DAC_VIEW_NAMES = {"spectrum": "Spectrum", "density": "Spectral density", "checks
                   "clock": "Clock timing"}
 
 
-def dac_planned(m: str, dsd: bool = False) -> Optional[Dict[str, Any]]:
-    """Before a DAC project's first run of page m (0.44.0): the cards a DAC run of it gives, empty, named as such a run
-    names them and taken from the lists its presentation takes its cards from (_DAC_CARDS for Level & distortion,
-    present_pages.DAC_FIGS for the pages drawn as tables), so the empty set and the measured set cannot differ; and the
-    graph views it offers (Level & distortion's from DAC_VIEW_NAMES; the others' Spectrum, the one view every DAC run
-    of them draws). None for a page with no such list (the stepped sweeps, whose cards each run works out)."""
+def dac_planned(m: str, dsd: bool = False, reach: Optional[float] = None) -> Optional[Dict[str, Any]]:
+    """Before a DAC project's first run of page m (0.44.0): the cards a DAC run of it shows, empty, named as such a run
+    names them, by the selection its presentation makes (_DAC_CARDS for Level & distortion; present_pages.DAC_FIGS,
+    a format's own list, and at most CARDS_MOST cards on a page only a DAC plays); and the graph views it offers before
+    any series is kept (Level & distortion's from DAC_VIEW_NAMES; none on the other pages, whose views follow what the
+    run keeps). None for a page with no such selection: the stepped sweeps, a page a format has no form of, and the
+    DSD forms of Level & distortion, Noise & hum and Intermodulation (cards worked out from the run)."""
+    from . import present_pages as PP
+    if dsd and m not in ("oob", "lowlevel"):
+        return None
     if m == "thd":
         keys = list(_DAC_CARDS)
         names = {k: "Polarity" if k in ("polarityTwoTone", "polarityBurst") else NM.reading_name(k) for k in keys}
         views = [{"id": v, "name": n} for v, n in DAC_VIEW_NAMES.items()]
     elif m in TABLED and m not in ANALOG2:
-        from . import present_pages as PP
-        figs = PP.DAC_FIGS.get(f"{m}/dsd") if dsd and f"{m}/dsd" in PP.DAC_FIGS else PP.DAC_FIGS.get(m)
+        figs = PP.DAC_FIGS.get(f"{m}/dsd") if dsd else PP.DAC_FIGS.get(m)
         if not figs:
             return None
         keys = [k for k, card in figs if card]
+        if m in DAC_ONLY:
+            keys = keys[:PP.CARDS_MOST]
         names = {k: PP.dac_name(k) for k in keys}
-        views = [{"id": "spectrum", "name": DAC_VIEW_NAMES["spectrum"]}]
+        # (a DSD stream's noise above the band by the band it is read in, cut at the capture's reach, as a run names it)
+        top = float(reach) if reach else 0.45 * 192000.0
+        bands = {"ultra20to50k": (20000.0, 50000.0), "ultra40to100k": (40000.0, 100000.0), "ultraReach": (20000.0, top)}
+        for k, (lo, hi) in bands.items():
+            if k in names:
+                names[k] = "Noise above the band, " + PP._hz_name(lo) + " to " + PP._hz_name(min(hi, top))
+        views = []
     else:
         return None
     return {"measurement": m, "source": "dac", "views": views,

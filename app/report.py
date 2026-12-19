@@ -1260,7 +1260,9 @@ def _write_report(fmt, out_dir, recs, blocks, records, labels, entry_of, margin,
     for rec in recs:
         g = grade(rec["meas"], rec.get("verdict"), margin)
         if g is not None:
-            grades.append(dict(g, runId=rec["id"], measurement=rec["meas"]))
+            # (which verdict it is: the one saved with the run, or a recalculation's against today's limits)
+            grades.append(dict(g, runId=rec["id"], measurement=rec["meas"],
+                               basis="recalculated" if rec.get("_mode") == "analysed again" else "saved"))
     tables = {b["group"]: _series_table(b, records, margin) for b in blocks if b["kind"] == "series"}
     heads = {b["group"]: f"{_series_title(b['rounds'], labels[b['group']])} · {b['rounds'][0].get('job')}" for b in blocks if b["kind"] == "series"}
     files, pages = [], 0
@@ -1319,7 +1321,7 @@ def _as_now(ctl, recs: List[dict], made, sel_of=lambda rec: None) -> List[dict]:
         mode = "analysed again"
         if m in PR.PAGES:
             mode = sel.get("analysis") if sel.get("analysis") in PR.MODES else (
-                ctl._mode_of(m, rid) if ctl.current.get(m) == rid else "analysed again")
+                ctl._mode_of(m, rid) if ctl.current.get(m) == rid else "as measured")     # (0.44.0: as the window shows it opened)
         rec["_mode"] = mode
         kept = rec.get("settings")
         # (the limits it is graded with, taken once with its settings: a change made while the report is made never
@@ -1584,7 +1586,8 @@ def _write(book, job: dict, toc_in: Optional[list]) -> list:
 
         def run_line(rec, pad=""):
             v = rec.get("verdict")
-            verdict = "" if v is None else (" · PASS" if v["pass"] else " · FAIL") + _part_words(v) + f" ({_verdict_words(rec['meas'], v)})"
+            verdict = "" if v is None else (" · PASS" if v["pass"] else " · FAIL") + _part_words(v) + f" ({_verdict_words(rec['meas'], v)})" \
+                + (" · recalculated, against today's limits" if rec.get("_mode") == "analysed again" else "")
             head = _run_title(rec)
             what = head if _ref(rec) is None else f"{head} ({ST.TITLES[rec['meas']]})"
             origin = _origin_words(rec)
@@ -1618,7 +1621,10 @@ def _write(book, job: dict, toc_in: Optional[list]) -> list:
         gs = job["grades"]
         heads = {r["id"]: _run_title(r) for r in recs if _ref(r) is not None}
         tally = {k: sum(1 for g in gs if g["grade"] == k) for k in ("pass", "marginal", "fail")}
-        lines.append(f"**Against the limits: {tally['pass']} pass, {tally['marginal']} marginal, {tally['fail']} fail"
+        again = sum(1 for g in gs if g.get("basis") == "recalculated")
+        said = "" if not again else (f" ({again} of them recalculated against today's limits, the rest as saved with each run)"
+                                     if again < len(gs) else " (recalculated against today's limits)")
+        lines.append(f"**Against the limits: {tally['pass']} pass, {tally['marginal']} marginal, {tally['fail']} fail{said}"
                      f"  (marginal: passes by less than {job['margin']:g} dB, uses more than three quarters of a ± tolerance or of a "
                      f"response's limit curve, or passes a limit on a reading inside its own margin; a tolerance under "
                      f"±{LM.TOLERANCE_FLOOR:g} dB and a step graded pass or fail only are never marginal)")

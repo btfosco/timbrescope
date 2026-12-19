@@ -315,6 +315,10 @@ select.applied { border-color: var(--accent); color: var(--text); box-shadow: in
 .segs button { min-height: 24px; padding: 2px 3px; border: 0; border-radius: 6px; font-size: 12px; line-height: 1.15; font-weight: 500; background: transparent; color: var(--text-2); }   /* a long choice takes two lines */
 .segs button.on { background: var(--accent-fill); color: #FFF; }
 .segs button.off, .segs button.off:hover { color: var(--text-3); opacity: 0.55; text-decoration: line-through; cursor: not-allowed; background: transparent; }
+/* the rate bar: 384 kHz, capture only, on a row of its own under the three rates, never struck through; why it is greyed under it */
+[data-panel="rate"] .segs button[data-v="384000"], [data-panel="rate"] .segs button[data-off="384000"] { grid-column: 1 / -1; white-space: nowrap; }
+[data-panel="rate"] .segs button.off[data-off="384000"] { text-decoration: none; opacity: 0.7; }
+.c384-why { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .segs.run button.on { background: var(--warn); color: var(--bg); }
 .text { font-size: 12.5px; overflow-wrap: anywhere; }
 .hint { font-size: 11.5px; line-height: 1.45; color: var(--text-3); }

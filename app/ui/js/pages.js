@@ -972,7 +972,9 @@
     const st = QA.S.server;
     if (!QA.isMeas(page) || !st.settings.limits.on || (QA.S.live && QA.S.live.measurement === page)) return '';
     const ml = st.settings.moreLimits || {}, all = ml.rules || [], curved = page === 'fr' || page === 'tvf', curve = (ml.curves || {})[page];
-    const r = QA.resultsOn(page), v = r && r.verdict, graded = (v && v.more) || [];
+    // (a verdict saved with Limits off is none: no Pass or Fail for the run, its rules or its curve, Limits on now or not)
+    const r = QA.resultsOn(page), v0 = r && r.verdict, v = v0 && v0.limitsOn !== false ? v0 : null, graded = (v && v.more) || [];
+    const savedShown = !!(r && r.results && r.analysis === 'as measured' && !r.gradedNow);
     const rd = QA.S.readings[page] || {}, names = (rd.rows || []).map((row) => row[0]);
     // where a rule finds each row (the app's places: a sub-row by the rows above it, a repeated name by which it is)
     const places = rd.places || names.map((n) => ({ reading: String(n).trim() }));
@@ -1006,8 +1008,8 @@
       const val = g && g.state !== 'not read' ? ['L', 'R'].filter((c) => g.values[c] !== undefined).map((c) => c + ' ' + (g.least && g.least[c] ? 'at least ' : '') + m(g.values[c], 3)).join(' · ') + (g.unit ? ' ' + g.unit : '') : '';
       // with no verdict for it (none at all when no rule's reading is in the run), a rule on a reading the run on show hasn't is not read
       // (a limit set after the run on show, which its saved verdict does not hold: said, never a blank)
-      const saved = !!(r && r.results && r.analysis === 'as measured' && !r.gradedNow);
-      const badge = other ? `<span class="muted rule-other">${esc(other)}</span>` : !g ? (r && r.results && names.length && at < 0 ? '<span class="muted">not read</span>' : saved ? '<span class="muted">not in its saved verdict</span>' : '') : g.state === 'pass' ? '<span class="verdict pass">PASS</span>' : g.state === 'marginal' ? '<span class="verdict marginal">MARGINAL</span>' : g.state === 'fail' ? '<span class="verdict fail">FAIL</span>' : '<span class="muted">not read</span>';
+      const saved = savedShown;
+      const badge = other ? `<span class="muted rule-other">${esc(other)}</span>` : !g ? (r && r.results && names.length && at < 0 ? '<span class="muted">not read</span>' : saved ? '<span class="muted">not in its saved verdict: Regrade against current limits grades it</span>' : '') : g.state === 'pass' ? '<span class="verdict pass">PASS</span>' : g.state === 'marginal' ? '<span class="verdict marginal">MARGINAL</span>' : g.state === 'fail' ? '<span class="verdict fail">FAIL</span>' : '<span class="muted">not read</span>';
       const num = (f, ph) => `<input type="text" inputmode="decimal" class="num" data-rule="${f}" data-i="${i}" value="${rule[f] === null || rule[f] === undefined || (f === 'margin' && !rule[f]) ? '' : esc(String(rule[f]))}" placeholder="${ph}" aria-label="${ph}">`;
       // (the row carries the rule it shows and the project it was drawn in, and how many of the window's own removals
       // its list had seen: an edit made on it is built against that rule, main.js, 0.31.0)
@@ -1019,7 +1021,10 @@
     const mine = all.filter((x) => x.meas === page).length;
     let cv = '';
     if (curved) {
-      const cg = v && v.curve;
+      // (the saved curve's outcome only beside the very curve it was graded against: its points, as the run saved them)
+      const sameCurve = !savedShown || !r.gradedWith || JSON.stringify(((r.gradedWith || {}).curve || {}).points || null) === JSON.stringify((curve || {}).points || null);
+      const cg = v && v.curve && sameCurve ? v.curve : null;
+      const notSaved = savedShown && curve && !cg ? '<span class="muted">not in its saved verdict: Regrade against current limits grades it by this curve</span>' : '';
       const how = !curve ? 'none' : esc(curve.name) + ' · ' + curve.points.length + ' points, ' + esc(QA.hzShort(curve.points[0][0])) + ' to ' + esc(QA.hzShort(curve.points[curve.points.length - 1][0]))
         + (cg ? ' · ' + ['L', 'R'].filter((c) => cg.channels[c]).map((c) => { const ch = cg.channels[c], cov = ch.covered;
           // a run that doesn't reach the curve's ends was held to part of it only: the part it covered, and not read in full
@@ -1029,7 +1034,7 @@
             + (ch.by >= 0 ? ' inside by ' + m(ch.by, 2) : ' outside by ' + m(-ch.by, 2)) + ' dB at ' + esc(QA.hzShort(ch.at)); }).join(' · ')
           // a step inside the curve's span with no THD+N figure wasn't graded: said, so a pass isn't read as covering it
           + (cg.ungraded && cg.ungraded.length ? ' · not judged at ' + cg.ungraded.map((h) => esc(QA.hzShort(h))).join(', ') + ': no THD+N result there' : '') : '');
-      cv = `<div class="hrow" style="margin-top: 10px; gap: 10px"><b style="font-weight: 600">Limit curve</b>${QA.infoBtn('limit_curve', 'About limit curves')}<span class="num muted">${how}</span>${v && v.curve ? (v.curve.pass === null ? '<span class="muted">not read in full</span>' : `<span class="verdict ${v.curve.pass ? 'pass' : 'fail'}">${v.curve.pass ? 'PASS' : 'FAIL'}</span>`) : ''}<span class="grow"></span>`
+      cv = `<div class="hrow" style="margin-top: 10px; gap: 10px"><b style="font-weight: 600">Limit curve</b>${QA.infoBtn('limit_curve', 'About limit curves')}<span class="num muted">${how}</span>${cg ? (cg.pass === null ? '<span class="muted">not read in full</span>' : `<span class="verdict ${cg.pass ? 'pass' : 'fail'}">${cg.pass ? 'PASS' : 'FAIL'}</span>`) : notSaved}<span class="grow"></span>`
         + `<button type="button" class="tool" data-act="curve-edit" title="The curve as a table of points, to type or change by hand">${curve ? 'Edit points' : 'Make one by hand'}</button><button type="button" class="tool" data-act="curve-import" title="A text file: Hz, lowest, highest on each line">Import…</button>${curve ? '<button type="button" class="tool" data-act="curve-remove">Remove</button>' : ''}</div>`;
       const ed = QA.S.ui.curveEdit && QA.S.ui.curveEdit.page === page ? QA.S.ui.curveEdit : null;
       if (ed) {
@@ -1077,7 +1082,7 @@
       + (ownPass === true || ownPass === false ? `<span class="verdict ${ownPass ? 'pass' : 'fail'}">${esc(ownWord(ownPass))}</span>` : '') + `${r && r.results && ['fr', 'tvf', 'tvl', 'pop'].indexOf(page) >= 0 ? '<span class="muted" style="font-size: 12px">or drag its handle on the graph</span>' : ''}</div>`
       + (ownSpan ? `<div class="hrow own-limit-span"><span class="muted" style="font-size: 12px">${esc(ownSpan)}</span></div>` : '')
       + ownDefault
-      + (otherRule ? `<div class="hrow own-limit-other"><span class="muted" style="font-size: 12px">This run was graded by another rule: ${esc(otherRule)}: <span class="verdict ${ownPass0 ? 'pass' : 'fail'}">${ownPass0 ? 'PASS' : 'FAIL'}</span>. Recalculate grades it by this one.</span></div>` : '');
+      + (otherRule ? `<div class="hrow own-limit-other"><span class="muted" style="font-size: 12px">This run was graded by another rule: ${esc(otherRule)}: <span class="verdict ${ownPass0 ? 'pass' : 'fail'}">${ownPass0 ? 'PASS' : 'FAIL'}</span>. ${page === 'noise' && !!v.atLeast !== snrGrade ? 'Recalculate grades it by this one: its figures must be worked out again for this metric.' : 'Regrade against current limits grades it by this one.'}</span></div>` : '');
     return own + `<div class="card-head"><h2 class="hd"><b>Limits on other readings</b></h2>${QA.infoBtn('more_limits', 'About limits on other readings')}<span class="muted" style="font-size: 12px">${mine ? 'Beside the page’s own limit. Pass or Fail answers for all of them.' : 'None yet: any result of this measurement can have a least, a most, or both.'}</span><span class="grow"></span><button type="button" class="tool" data-act="rule-add" ${names.length ? '' : 'disabled title="Run the page first: the readings to choose from come from a run"'}>Add a limit</button></div>`
       + (mine ? `<div class="table-scroll" data-name="Limits on other readings"><div class="table-head" style="${grid}"><span>Result</span><span>Channels</span><span>At least</span><span>At most</span><span>Margin</span><span>This run</span><span></span></div>${rows}</div>` : '') + cv;
   }
@@ -1149,18 +1154,18 @@
   // kept, while nothing of its analysis (its page's settings, or what analysis takes beside them: changes[m].extras) and
   // none of its limits has moved since; else null (C2).
   QA.shownVerdict = (m) => {
-    const st = QA.S.server, S = st.settings, rid = st.current[m];
-    if (!rid || !S.limits.on) return null;
+    // (0.44.0) the verdict saved with the run on show, whether Limits are on now or not: the page's when its results are
+    // those of that run shown as measured, else the runs list's; never a regrade's or a recalculation's (one rule for
+    // a verdict: the run history's card says the same)
+    const st = QA.S.server, rid = st.current[m];
+    if (!rid) return null;
     const p = QA.S.results[m];
-    if (QA.resultsFresh && QA.resultsFresh(m) && p.runId === rid) {
+    if (QA.resultsFresh && QA.resultsFresh(m) && p.runId === rid && p.analysis === 'as measured' && !p.gradedNow) {
       const v = p.verdict;
       return v && v.limitsOn !== false && typeof v.pass === 'boolean' ? v.pass : null;
     }
-    const ch = (st.changes || {})[m];
-    if (!ch || (ch.applied || []).length || ch.extras) return null;      // (limits moved since: the saved verdict all the same)
-    if ((st.analysisMode || {})[m] === 'analysed again') return null;      // (recalculated: the stored verdict need not be the page's)
     const r = (st.runs || []).find((x) => x.id === rid);
-    return r && typeof r.verdict === 'boolean' && (r.limitsOn === undefined ? S.limits.on : r.limitsOn) ? r.verdict : null;
+    return r && typeof r.verdict === 'boolean' && r.limitsOn !== false ? r.verdict : null;
   };
 
   // Where the run on show's pass covers some channels only (IMD, Crosstalk: the other's range straddles the limit, not
@@ -1241,7 +1246,7 @@
       // never a regrade against today's limits nor a recalculation)
       const prSaved = !!(pr && pr.analysis === 'as measured' && !pr.gradedNow);
       const verdict = prSaved ? (pv && pv.limitsOn !== false && typeof pv.pass === 'boolean' ? pv.pass : null)
-        : (typeof r.verdict === 'boolean' && (r.limitsOn === undefined ? S.limits.on : r.limitsOn) ? r.verdict : null);
+        : (typeof r.verdict === 'boolean' && r.limitsOn !== false ? r.verdict : null);      // (on where an older record does not say)
       // a pass on some channels only (IMD, Crosstalk): said, the why in its title where the page's verdict is to hand
       const part = verdict !== true ? null : prSaved ? QA.partlyGraded(pv) : r.passOn ? { on: r.passOn, why: 'the other channel not judged' } : null;
       const vTitle = 'As measured, against the limits then' + (part ? ' · ' + part.why : '');
@@ -2241,13 +2246,13 @@
         : x.pass === true && x.marginal ? '<span class="status-tag" style="background: var(--warn-weak); color: var(--warn)" title="It passed, inside its margin">Marginal</span>'
         : x.pass === true && x.ungraded ? `<span class="status-tag" style="background: var(--ok-weak); color: var(--ok)" title="${esc(Object.keys(x.ungraded).sort().map((c) => x.ungraded[c]).join(' '))}">✓ Pass on ${['L', 'R'].filter((c) => !(c in x.ungraded)).join('')}, ${Object.keys(x.ungraded).sort().join(' and ')} not judged</span>`
         : x.pass === true ? '<span class="status-tag" style="background: var(--ok-weak); color: var(--ok)">✓ Pass</span>' : x.pass === false ? '<span class="status-tag" style="background: var(--danger-weak); color: var(--danger)">✕ Fail</span>'
-          : x.limitsOff && x.graded !== false ? '<span class="muted" title="Limits was off as the run started, or as this step ran, so this step wasn’t graded. Its page grades its run against the limits in force while they are on, as it does any run.">Limits off</span>'
+          : x.limitsOff && x.graded !== false ? '<span class="muted" title="Limits was off as the run started, or as this step ran, so this step wasn’t graded. Its page shows no Pass or Fail for it either; Regrade against current limits grades its run there.">Limits off</span>'
           : `<span class="muted">${x.graded === false ? 'Limit checking disabled' : 'No limit'}</span>`);
     // a step's name opens its run while the run is in the project; a run since put in the trash is said, not linked.
     // A number keeps its unit: a narrow cell wraps between words, never between "1" and "W".
     // It opens with the step's own analysis settings: the page's put to the run's own (a later round leaves its level on the
-    // page). The limits stay the project's, so a step with a limit of its own may show another grade than its card kept
-    const nameOf = (x) => (opens(x) ? `<button type="button" class="linklike" data-act="step-open" data-id="${esc(x.runId)}" title="Show this step’s run, with its own analysis settings (the limits stay the project’s)"><b>${esc(QA.unitsWhole(x.name))}</b></button>`
+    // page). Its page shows the grade saved with the run, as its card does (0.44.0); a regrade there is the page's alone
+    const nameOf = (x) => (opens(x) ? `<button type="button" class="linklike" data-act="step-open" data-id="${esc(x.runId)}" title="Show this step’s run, with its own analysis settings and the grade it was given"><b>${esc(QA.unitsWhole(x.name))}</b></button>`
       : `<b>${esc(QA.unitsWhole(x.name))}</b>` + (x.runId && (x.trashed || gone[x.runId]) ? ' <span class="muted">(its run is in the trash)</span>' : ''));
     // the warnings a step's run carries, as a tag after its result, their words in its title (open the run for them)
     const warned = (x) => {

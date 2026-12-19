@@ -453,7 +453,7 @@ soon as something changes, or after `timeout` seconds (at most 60) with the same
   there) and refuses anything that would play (`CaptureOnly`); the app refuses a measurement that plays a signal with
   409 `capture_only`, so at this rate `noise`, `pop`, `thd` with `wave` `"Off: listen only"`, `trend` with no signal,
   `wf` from an outside source and live listening run. Setting `capture384` back to `"Off"` while the rate is 384000 returns the rate to 192000;
-  setting the rate to 384000 while it is off is a 400.
+  since 0.44.0 a change of `rate` that leaves `capture384` out sets it with the rate (`"On"` at 384000, `"Off"` below); `rate` 384000 with `capture384` `"Off"` in the same change is a 400.
 - The DAC measurements (`dac`, `nmod`, `oob`, `lowlevel`, `jtest`) play digital codes to a DAC and nothing from the
   analyzer's outputs; `thd`, `noise`, `tvf`, `tvl`, `xtalk`, `imd` and `trend` do the same when `dac.source` is `"Audio
   device"` or `"Test files"`. Such a run's results are the generic DAC result: `generic: "dac"`, `summary`, `checks`,
@@ -996,9 +996,12 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   Since 0.44.0, what a program meets (every change a program can observe):
   - The window's 384 kHz control: "384 kHz · capture only" is the fourth choice of the Analyzer page's sample-rate bar,
     in place of the Off/On switch for `analyzer.capture384`. Chosen, it sends one `PATCH /api/v1/settings` of
-    `{"analyzer": {"rate": 384000, "capture384": "On"}}`, the two writes the switch and the rate made before. When it
-    may be chosen is unchanged (`capture384.available`), and so are the settings' keys, values and refusals: a program
-    may still set `capture384` on its own, and `rate` 384000 while it is `"Off"` is still a 400.
+    `{"analyzer": {"rate": 384000, "capture384": "On"}}`, the two writes the switch and the rate made before; 48, 96
+    and 192 kHz send their rate with `capture384` `"Off"`. When it may be chosen is unchanged (`capture384.available`).
+    `analyzer.capture384` now follows the rate: a `PATCH /settings`, an Undo, a Redo or a revert that names `rate`
+    without `capture384` sets it `"On"` at 384000 and `"Off"` below (before, `rate` 384000 alone was a 400 while it was
+    `"Off"`, and it stayed `"On"` at a lower rate). An older project saved with it `"On"` at a lower rate opens at that
+    rate and asks for no 384 kHz.
   - A run's verdict is the one saved with it. A run shown as measured (`GET /results/{m}`, `GET /runs/{id}/results?analysis=measured`,
     a report and a run's CSV as the window shows it) gives the verdict saved when it was measured, whatever the limits
     are now, and none where Limits were off then: `gradedNow` is false, `present.grade.inForce` and `ungraded` follow
@@ -1007,12 +1010,32 @@ while one runs, and the quarter of an hour counts from when a try can first be m
     against today's limits (`gradedNow` true; nothing stored changes, and the report keeps the saved verdict); false,
     or another run put on show, gives the saved verdict again; a `regrade` that is not true or false is a 400. A
     recalculation (`"analysed again"`) is graded against today's limits, as before. A sequence's stored step verdicts are
-    untouched.
+    untouched. A regrade lasts for one showing of one run: putting another run on show (or the same again), deleting
+    or restoring it, a change of mode and another project end it. A request may name its `run`: 409 `not_on_show`
+    where that is not the run on show. A Noise & hum run graded by another rule than today's (its level against an
+    S/N, or its S/N against another reference; a key an older record lacks taken as the setting's default) can't be
+    regraded: 409 `regrade_needs_recalculate`, and nothing stays asked. A run shown as measured carries `gradedWith`
+    `{curve}`: the limit curve its saved verdict was graded against, as the run saved it.
+  - Every verdict says which case it is: `GET /results/{m}/readings` carries `analysis` and `gradedNow`, and the
+    command line's `readings` prints the case under the verdict; `GET /runs/{id}/results` carries `analysis`
+    (`"analysed again"` by default: recalculated, graded against today's limits; `"as measured"` with
+    `?analysis=measured`). `GET /runs/{id}/data.csv` by default gives the run as the window shows it, as a report does:
+    as measured with its saved verdict and limits on a page with both modes, unless the run on show is recalculated
+    there. A report "as the window shows each run" gives a run not on show as measured with its saved verdict (0.43.0
+    recalculated it against today's limits); each grade carries `basis` (`"saved"` or `"recalculated"`), a
+    recalculated run's line says so, and the tally says how many were recalculated. A verdict saved with Limits off,
+    or by an older record whose settings say Limits were off, is none anywhere (`limits.in_force`, on where a record
+    does not say; the runs list follows it). A saved verdict whose rule was on a row this version took out keeps its
+    recorded outcome, the rule "not read".
   - `GET /api/v1/results/{m}` before the page's first run (`runId` null) carries `planned` `{measurement, source:
     "dac", views: [{id, name}], figures: [{id, name, card, order}]}` for every page a DAC run draws from a list of cards
     (Level & distortion, Noise & hum, Intermodulation, Data logging and the four pages only a DAC plays; not the
     stepped sweeps): the cards a DAC run of that page gives, from the same lists (`app/present.py` `dac_planned`). The
-    window draws them, empty, on a project whose signal source is a DAC.
+    window draws them, empty, on a project whose signal source is a DAC. It is given only on such a project, from the
+    selection a measured run's page makes (at most four on a page only a DAC plays; a DSD stream's own list on
+    Out-of-band and Low-level, its bands cut at the capture's reach), with the graph's views only on Level & distortion;
+    none for a format a page has no form of, nor for the DSD forms of Level & distortion, Noise & hum and
+    Intermodulation.
   - The recipe list (`GET /state` `recipes`, `GET /api/v1/recipes/{id}`): the built-in sequences "DAC: AES17" and "DAC:
     DSD" carry `beforeAsks: ["dac.warmupMin"]`, the setting the window asks for beside their warm-up step's Done tick
     (saved as any setting, `PATCH /settings`).

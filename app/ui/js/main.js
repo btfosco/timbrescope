@@ -648,7 +648,9 @@
     const g = {};
     Object.keys(st.settings[page]).forEach((k) => { if (!sch || !sch[k] || sch[k].kind !== 'view') g[k] = st.settings[page][k]; });
     const pass = st.job && st.job.kind === 'repeat' && st.job.measurements[0] === page ? st.job.cycle : 0;       // each pass of a repeat is new
-    return JSON.stringify([st.project ? st.project.path : '', st.current[page], (st.stamps || {})[page] || 0, g, st.settings.limits, st.settings[page].fscale || 0, st.settings.moreLimits || 0, st.settings.speaker ? st.settings.speaker.name + st.settings.speaker.points.length : 0, st.settings.session.dut, (st.settings.noise || {}).mains || 0, pass, st.baseline ? st.baseline.at : 0, dacAnalysis(st, page), (st.analysisMode || {})[page] || 0]);
+    return JSON.stringify([st.project ? st.project.path : '', st.current[page], (st.stamps || {})[page] || 0, g, st.settings.limits, st.settings[page].fscale || 0, st.settings.moreLimits || 0, st.settings.speaker ? st.settings.speaker.name + st.settings.speaker.points.length : 0, st.settings.session.dut, (st.settings.noise || {}).mains || 0, pass, st.baseline ? st.baseline.at : 0, dacAnalysis(st, page), (st.analysisMode || {})[page] || 0,
+      // (before a first run: the empty cards a DAC run of the page gives follow the source and the format)
+      st.current[page] ? 0 : ((st.settings.dac || {}).source || '') + '|' + ((st.settings.dac || {}).format || '')]);
   };
   // A page that can show a DAC's generic result is analysed with the dac group's analysis settings too (its band edge
   // [AES17 4.3], the notch's Q [AES17 5.2.8; design Decision 8], the clock's gate [design 8.4]): a change to one of
@@ -687,7 +689,7 @@
       // (a run that kept no results stays what is on show: the page says so and offers its recording to be read)
       QA.S.results[page] = r.results || (r.noResults && r.runId) ? r : null;
       // (before the first run: the cards a DAC run of the page gives, kept apart from the results, which stay none)
-      (QA.S.planned || (QA.S.planned = {}))[page] = !r.runId && r.planned ? r.planned : null;
+      (QA.S.planned || (QA.S.planned = {}))[page] = !r.runId && r.planned ? { key, planned: r.planned } : null;
       QA.S.resultsKey[page] = key;
       delete failed[page];
       // (the readings' names, for the limits: the check page draws nothing of them, so it is not drawn again for them)
@@ -1299,8 +1301,20 @@
     if (a && a.closest && a.closest('#sheet .conds') && a.blur) a.blur();          // (its change comes now, and is dropped)
     setTimeout(() => { QA.S.ui.dropCond = false; }, 600);
   };
-  document.addEventListener('mousedown', (e) => { if (e.target && e.target.closest && e.target.closest('#sheet [data-act="hookup-cancel"]')) { QA.S.ui.dropCond = true; setTimeout(() => { QA.S.ui.dropCond = false; }, 600); } }, true);
-  QA.on('hookup-cancel', () => { QA.S.ui.dropCond = false; QA.closeSheet(); QA.render(); });
+  // the mouse pressed on Cancel: an edit a box commits meanwhile is held, dropped if Cancel is clicked, and saved after
+  // all if the mouse is let go elsewhere and the sheet stays open
+  document.addEventListener('mousedown', (e) => { if (e.target && e.target.closest && e.target.closest('#sheet [data-act="hookup-cancel"]')) QA.S.ui.cancelHeld = Date.now(); }, true);
+  document.addEventListener('mouseup', () => {
+    if (!QA.S.ui.cancelHeld) return;
+    const sh = QA.S.ui.sheet;
+    setTimeout(() => {                                          // (after the click, if there is one)
+      QA.S.ui.cancelHeld = false;
+      const held = QA.S.ui.heldEdit;
+      QA.S.ui.heldEdit = null;
+      if (held && sh && QA.S.ui.sheet === sh && QA.onFieldChange) QA.onFieldChange({ target: held });
+    }, 0);
+  }, true);
+  QA.on('hookup-cancel', () => { QA.S.ui.dropCond = false; QA.S.ui.cancelHeld = false; QA.S.ui.heldEdit = null; QA.closeSheet(); QA.render(); });
   // (fix 2, items 1 and 4) a sheet dismissed (Cancel, Escape, Confirm, Change the wiring…): the drafts and errors of its
   // Test conditions go with it (a later write's answer for them no longer decides anything), and its drawing is
   // forgotten, so a sheet opened again shows the stored values, never a dropped edit
@@ -1367,7 +1381,9 @@
     }
     if (!r) return;
     QA.S.server.hookup = r;
-    if (QA.S.ui.sheet === sh) QA.closeSheet();
+    // (dismissed while the confirmation was sent, Cancel or Escape: the hookup stands confirmed, and nothing starts)
+    if (QA.S.ui.sheet !== sh || !sheetReady(sh)) { QA.render(); return; }
+    QA.closeSheet();
     QA.render();
     if (sh.action === 'check') { QA.toast('Hookup confirmed. Run goes straight ahead until the bench changes.'); return; }
     go(sh.action, sh.meas);
@@ -2357,7 +2373,7 @@
   // (panels.js QA.winSelectOpened); while it sits shut the app works out none but the chosen one's [design F4/F5 2]
   document.addEventListener('mousedown', (e) => { if (e.button === 0 && e.target && e.target.tagName === 'SELECT') QA.winSelectOpened(e.target); });
   document.addEventListener('keydown', (e) => { if (e.target && e.target.tagName === 'SELECT' && [' ', 'Enter', 'ArrowDown', 'ArrowUp'].indexOf(e.key) >= 0) QA.winSelectOpened(e.target); });
-  document.addEventListener('change', (e) => {
+  QA.onFieldChange = (e) => {
     const t = e.target;
     // (an edit begun in a project no longer open, a script having opened another meanwhile: dropped, never sent to this
     // one; its stamp gone either way, sent or dropped)
@@ -2430,6 +2446,8 @@
     if (t.dataset && t.dataset.uiSelect) { QA.S.ui[t.dataset.uiSelect] = t.value; QA.render(); return; }
     if (!t.dataset || !t.dataset.set) return;
     if (QA.S.ui.dropCond && t.closest && t.closest('#sheet .conds')) return;       // (Cancel or Escape: the edit dropped)
+    // (held while the mouse is down on Cancel, a moment at most: see mouseup)
+    if (QA.S.ui.cancelHeld && Date.now() - QA.S.ui.cancelHeld < 2000 && t.closest && t.closest('#sheet .conds')) { QA.S.ui.heldEdit = t; return; }
     const [g, k] = t.dataset.set.split('.');
     // (fix 2, item 3) each edit of a field is its latest: an earlier write's answer never decides over it
     QA.bumpRev(g + '.' + k);
@@ -2488,7 +2506,8 @@
       }
     }
     QA.set(g, k, t.type === 'checkbox' ? t.checked : typed);
-  });
+  };
+  document.addEventListener('change', QA.onFieldChange);
   // A group of choices, a row of views (tabs) or a menu's items: the arrows move the keyboard among its buttons (Home
   // and End to its ends), Enter and Space press the one it is on, as the pointer would; Tab leaves the group
   QA.groupKey = (e) => {
@@ -2692,7 +2711,7 @@
   QA.on('present-regrade', async (t) => {
     const page = QA.page(), run = QA.S.server.current[page], on = t.dataset.v === 'on', proj = (QA.S.server.project || {}).path;
     QA.present.focus(page, '[data-act="present-regrade"]');
-    const r = await call(() => QA.post('/api/v1/results/' + page + '/analysis', { mode: 'as measured', regrade: on, wait: false }));
+    const r = await call(() => QA.post('/api/v1/results/' + page + '/analysis', { mode: 'as measured', regrade: on, run, wait: false }));
     if (r && (QA.S.server.project || {}).path === proj && r.runId === QA.S.server.current[page] && r.runId === run) {
       QA.S.results[page] = r.results ? r : null;
       QA.S.resultsKey[page] = null;

@@ -129,6 +129,27 @@ class _Unread(Exception):
     """A run's recording that can't be read (its words say which and why), as an analysis again meets it."""
 
 
+class _OnShow(dict):
+    """The run on show of each page ({page: run id}): putting a run on show (another, the same again, one restored, none)
+    ends a regrade asked for the page's earlier showing (0.44.0: a regrade belongs to one showing of one run). Copied, a
+    plain dict."""
+
+    def __init__(self, *a, on_set=None, **k):
+        super().__init__(*a, **k)
+        self._on_set = on_set
+
+    def __setitem__(self, k, v):
+        super().__setitem__(k, v)
+        if self._on_set is not None:
+            self._on_set(k)
+
+    def __copy__(self):
+        return dict(self)
+
+    def __deepcopy__(self, memo):
+        return copy.deepcopy(dict(self), memo)
+
+
 class Shown(dict):
     """The results on show, by measurement, with a count beside each that goes up whenever they are replaced or set
     aside to be analysed again (a first analysis, filling an empty place, doesn't count: the run's own id says that).
@@ -1449,7 +1470,9 @@ class Controller:
         a DAC's capture and band edge), for the open project (in its file meanwhile: _kept_settings), and the settings
         shown at 192 kHz. Nothing is opened at 384 kHz on them until _honour_384."""
         a, d = s.get("analyzer") or {}, s.get("dac") or {}
-        asks = {"analyzer": a.get("capture384") == "On" or int(a.get("rate") or 0) == P.CAPTURE_RATE,
+        # (the analyzer's group asks for 384 kHz by its rate: 384 kHz capture left On at a lower rate by an older
+        # version's switch asks for nothing, 0.44.0)
+        asks = {"analyzer": int(a.get("rate") or 0) == P.CAPTURE_RATE,
                 "dac": str(d.get("capture")) == str(P.CAPTURE_RATE)}
         if any(asks.values()):
             w = dict(getattr(self, "_384_wanted", None) or {})
@@ -12660,6 +12683,7 @@ class Controller:
         return bool(rid) and (getattr(self, "_regrade_run", None) or {}).get(m) == rid
 
     def _set_mode(self, m: str, mode: str) -> None:
+        (getattr(self, "_regrade_run", None) or {}).pop(m, None)     # (a regrade ends with the mode it was asked in)
         if mode == "as measured" and getattr(self, "_reads", None) is not None:
             self._reads.drop(("analysis", m))          # (shown as measured: an analysis again under way is no longer wanted)
         self.analysis_mode[m] = mode
@@ -12949,7 +12973,10 @@ class Controller:
                                                              "analysis": "as measured", "noResults": True})
             if res is None:
                 # (before the first run: the cards and views a DAC run of this page gives, for a DAC project's page)
-                planned = PR.dac_planned(m, str((self.settings.get("dac") or {}).get("format") or "").upper().startswith("DSD")) if not rid else None
+                dac_s = self.settings.get("dac") or {}
+                planned = PR.dac_planned(m, str(dac_s.get("format") or "").upper().startswith("DSD"),
+                                         reach=ST.DAC_READ_SHARE * float(dac_s.get("capture") or 192000)) \
+                    if not rid and ST.dac_digital(self.settings) else None
                 return dict({"measurement": m, "runId": None, "results": None, "verdict": None}, **({"planned": planned} if planned else {}))
             v = (measured["verdict"] if measured is not None else
                  _graded(m, res, self.settings["limits"], self.settings.get("moreLimits"), marginal=self._marginal_on(rid)))
@@ -12962,6 +12989,9 @@ class Controller:
                 if rid and "extGain" in ST.SCHEMA.get(m, {}):
                     out["measuredWith"] = self._measured_with(m, rid)
                 out["_present"] = (m, got, out["analysis"], lim)
+                if measured is not None and not measured["gradedNow"]:
+                    # (what its saved verdict was graded against beside its own limit: the limit curve as the run saved it)
+                    out["gradedWith"] = {"curve": measured["curve"]}
                 self._read_said(m, rid, busy, reads, out)
             return out
 
@@ -13183,6 +13213,20 @@ class Controller:
                 "units": str((self.settings.get(m) or {}).get("units") or "dBV"),
                 "dut": sess.get("dut"), "load": float(sess.get("load") or 0.0) if sess.get("dut") == "device" else 0.0}
 
+    def _other_rule(self, m: str, snap: Optional[dict]) -> bool:
+        """Whether run settings `snap` grade page m by another kind of rule than today's: Noise & hum grades the noise, or
+        its S/N against a reference, by a setting, so a run graded the other way (or its S/N against another reference)
+        cannot be graded against today's limit from its saved figures: only Recalculate can. A key an older record lacks
+        is the setting's default."""
+        if m != "noise":
+            return False
+        dflt = {k: f.default for k, f in ST.SCHEMA["noise"].items() if k in ("grade", "snrRef")}
+        then = dict(dflt, **{k: v for k, v in ((snap or {}).get("noise") or {}).items() if k in dflt})
+        now = dict(dflt, **{k: v for k, v in (self.settings.get("noise") or {}).items() if k in dflt})
+        if then["grade"] != now["grade"]:
+            return True
+        return now["grade"] == "S/N against the reference" and float(then["snrRef"] or 0.0) != float(now["snrRef"] or 0.0)
+
     def _as_measured(self, m: str, rid: str, defer: Optional[list] = None, regrade: bool = False) -> Optional[dict]:
         """A run as it was measured (the lock held): its stored results and its stored grade, never analysed again. Its
         grade is the one saved with it (0.44.0), today's only where `regrade` asks for it ("Regrade against current
@@ -13199,10 +13243,7 @@ class Controller:
         if not isinstance(res, dict):
             return None
         snap = rec.get("settings") or {}
-        # (Noise & hum grades the noise or its S/N against a reference, by a setting: today's limit is a figure of today's
-        # rule, so a run graded by the other rule, or against another reference, keeps its own grade and its own rule,
-        # regraded or not)
-        other_rule = m == "noise" and any((snap.get("noise") or {}).get(k) != (self.settings.get("noise") or {}).get(k) for k in ("grade", "snrRef"))
+        other_rule = self._other_rule(m, snap)
         # (the saved verdict, whatever the limits are now; today's only on request, and then said: gradedNow)
         graded_now = bool(regrade) and not other_rule
         v = _graded(m, res, self.settings["limits"], self.settings.get("moreLimits"), marginal=self._marginal_on(rid)) if graded_now \
@@ -13247,7 +13288,8 @@ class Controller:
                 res = dict(res, graph=dict(res.get("graph") or {}, spectrum=sp))
                 drawn = True
         return {"results": res, "verdict": v, "gradedNow": graded_now, "drawnAgain": drawn,
-                "limits": copy.deepcopy(self.settings.get("limits")) if graded_now else copy.deepcopy(snap.get("limits") or {})}
+                "limits": copy.deepcopy(self.settings.get("limits")) if graded_now else copy.deepcopy(snap.get("limits") or {}),
+                "curve": None if graded_now else copy.deepcopy(((snap.get("moreLimits") or {}).get("curves") or {}).get(m))}
 
     def _display_settings(self, m: str, rid: str, mode: str) -> dict:
         """The settings a display of run `rid` is drawn under: as measured, the run's own with today's view settings
@@ -13376,7 +13418,7 @@ class Controller:
                 self._keep_display(key, out)
         return out
 
-    def set_analysis(self, m: str, mode: str, wait: bool = True, regrade: Optional[bool] = None) -> dict:
+    def set_analysis(self, m: str, mode: str, wait: bool = True, regrade: Optional[bool] = None, run: Optional[str] = None) -> dict:
         """Show the run on show of a page built on `present` as measured (its stored results and grade) or analysed
         again (under today's analysis settings): the page says which, and "Show as measured" puts it back. Analysed
         again, its recording is read off the window's path (app.reads): the page keeps what it showed meanwhile and
@@ -13394,6 +13436,19 @@ class Controller:
             if m not in PR.PAGES:
                 raise ApiError(400, "bad_measurement", f"{ST.TITLES.get(m, m)} doesn't show its runs both ways yet.")
             rid = self.current.get(m)
+            if regrade and run is not None and str(run) != str(rid):
+                raise ApiError(409, "not_on_show", f"Run {run} is not the run shown on {ST.TITLES.get(m, m)}"
+                                                   f"{' (' + str(rid) + ' is)' if rid else ''}: only the run shown there can be regraded.")
+            if regrade and rid:
+                try:
+                    snap = self.session.run_record(rid).get("settings") or {}
+                except (KeyError, AttributeError):
+                    snap = {}
+                if self._other_rule(m, snap):
+                    raise ApiError(409, "regrade_needs_recalculate",
+                                   f"Run {rid} was graded by another rule than today's (its noise level or its S/N against "
+                                   "another reference): its saved figures can't be graded against today's limit. "
+                                   "Recalculate works them out again under today's settings and grades them.")
             if mode == "as measured" or not rid:
                 self._reads.drop(("analysis", m))      # (an analysis again under way: no longer wanted)
                 self._read_failed.pop(m, None)
@@ -13582,8 +13637,9 @@ class Controller:
 
     def run_csv(self, rid: str, analysis: str = "now", stimulus: Optional[str] = None, fitted: bool = False) -> str:
         """A run's data as the report's CSV has it: its details, every reading, then every point of its graphs. analysis:
-        "now", as the window shows it (analysed again with the analysis settings and limits in force, as the report's
-        default), or "measured", as it was made; its `analysis` row says which. stimulus: a digital run's tone, whose
+        "now", as the window shows it, as the report's default (a page with both modes shows a run as measured, with the
+        verdict saved with it, unless it is on show recalculated; every other page's run analysed again with the analysis
+        settings and limits in force), or "measured", as it was made; its `analysis` row says which. stimulus: a digital run's tone, whose
         spectrum on show follows (drawn from the raw capture for display, or what the run kept of it, said so)."""
         import tempfile
         from .readings import as_measured_words, as_now_words, write_csv
@@ -13593,9 +13649,19 @@ class Controller:
             rec = self.run_record(rid)
             sess = self.session                        # (the record's project: the results must be the same one's)
             rec["analysis"] = as_measured_words(rec.get("created"))
+            if analysis == "now" and rec["meas"] in PR.PAGES and not (self.current.get(rec["meas"]) == rid
+                                                                     and self._mode_of(rec["meas"], rid) == "analysed again"):
+                analysis = "shown"                     # (as the window shows it: as measured, its saved verdict)
             if analysis == "now":
                 settings = self._analysis_settings(rec["meas"], rid)
         mode = "as measured"
+        if analysis == "shown":
+            try:
+                got = self.run_results(rid, "measured")
+                if not got.get("noResults"):
+                    rec.update(results=got["results"], verdict=got["verdict"])
+            except ApiError:
+                pass
         if analysis == "now":
             try:
                 got = self.run_results(rid, own_settings=True)
@@ -13609,8 +13675,8 @@ class Controller:
                 if e.code == "project_changed":
                     raise
                 rec["analysis"] = as_measured_words(rec.get("created"), f"it couldn't be recalculated: {e.message}")
-                try:                                   # (as the window shows a run as measured: graded with today's limits
-                    got = self.run_results(rid, "measured")       # where they have changed since)
+                try:                                   # (as the window shows a run as measured: its saved verdict)
+                    got = self.run_results(rid, "measured")
                     if not got.get("noResults"):
                         rec.update(results=got["results"], verdict=got["verdict"])
                 except ApiError:
@@ -13619,7 +13685,7 @@ class Controller:
         view = None
         try:                                           # its words its page's in the window (app.runpage)
             from . import runpage as RPG
-            pres = self.present_of(rec, mode, None if analysis == "now" else (rec.get("settings") or {}).get("limits"))
+            pres = self.present_of(rec, mode, None if mode == "analysed again" else (rec.get("settings") or {}).get("limits"))
             view = RPG.page(rec["meas"], rec, pres, self.typed_words()) if pres is not None else None
         except Exception:                              # noqa: BLE001  (a record its page cannot present: its readings as kept)
             view = None
@@ -13629,7 +13695,7 @@ class Controller:
         with tempfile.TemporaryDirectory(prefix="qa403-csv-") as d:
             p = Path(d) / f"{rid}.csv"
             stim = self.picture_stimulus(rec["meas"], rid, rec.get("results"), stimulus,
-                                         "as measured" if analysis == "measured" else "analysed again", fitted) if stimulus else None
+                                         mode, fitted) if stimulus else None
             write_csv(p, rec["meas"], rec, entry, stim, view=view)
             return p.read_text(encoding="utf-8")
 
@@ -13713,7 +13779,8 @@ class Controller:
         res, used, limits, more = self._read_here(("overlay", rid), json.dumps([settings, limits, more], sort_keys=True, default=str),
                                                   m, rid, "overlay", work, follow=True, sess=sess)
         out = {"runId": rid, "measurement": m, "created": rec["created"], "results": res,
-               "verdict": _graded(m, res, limits, more, marginal=((rec.get("recipe") or {}).get("marginal") is not False))}
+               "verdict": _graded(m, res, limits, more, marginal=((rec.get("recipe") or {}).get("marginal") is not False)),
+               "analysis": "analysed again"}             # (recalculated: its verdict against today's limits, said so)
         if "extGain" in (used.get(m) or {}):
             out["extGainShown"] = float(used[m].get("extGain") or 0.0)     # (the gain this analysis was made with)
         if own_settings:
@@ -14824,7 +14891,8 @@ class Controller:
             if self.qa is not None and self.qa.connected:
                 self._honour_384()                     # the analyzer is known already: honoured, or said why not
             left = self._left_out(sess.data.get("settings") or {})
-        self.current = {m: None for m in ST.MEASUREMENTS}
+        self._regrade_run = {}
+        self.current = _OnShow({m: None for m in ST.MEASUREMENTS}, on_set=lambda m: self._regrade_run.pop(m, None))
         for r in sess.runs if sess else []:
             self.current[r["meas"]] = r["id"]
         self._results = Shown(self._stamps, ST.MEASUREMENTS)
