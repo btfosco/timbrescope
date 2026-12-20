@@ -536,10 +536,35 @@ def _silenced_words(text):
                              r"take: the outputs were silenced\.", text or ""))
 
 
+def quiet_off(monkeypatch):
+    """The quiet first reading (0.45.0) switched off: the driver's own stop, behind it, is what these tests are about."""
+    from app import idle as I
+    monkeypatch.setattr(I, "QUIET", False)
+
+
+QUIET_WORDS = ("would put about 70.9 V peak on IN L. The limit is 40 V peak. Lower the level, or fit a divider before IN L "
+               "and enter its gain as Probe / preamp gain on the Signal path page. Nothing louder than the quiet first "
+               "reading was played.")
+
+
+@pytest.mark.parametrize("meas", ["gen", "wf"])
+def test_the_quiet_first_reading_refuses_what_the_driver_would_stop(amp34, meas):
+    """With the quiet first reading (0.45.0), the runs below are refused before their level plays: nothing reaches the
+    inputs' limit, so the hookup stands and the driver's stop is never needed."""
+    c = amp34
+    c.patch_settings({"gen": {"range": 42, "duration": 3.0, "level": 0.0, "fft": 8192},
+                      "wf": {"source": "The analyzer", "range": 42, "duration": 7.0, "level": 0.0}})
+    confirm(c)
+    j = c.wait_job(c.run(meas)["id"], 120)
+    assert j["state"] == "failed" and j["error"].endswith(QUIET_WORDS) and j["runIds"] == [], j["error"]
+    assert c.hookup_info()["confirmed"] and "inputLimit" not in c.alerts
+
+
 @pytest.mark.parametrize("rng", [42, 30])
-def test_the_signal_generator_past_the_inputs_limit_ends_failed_not_read_on_in_silence(amp34, rng):
+def test_the_signal_generator_past_the_inputs_limit_ends_failed_not_read_on_in_silence(amp34, rng, monkeypatch):
     # gate-b3-1: on a fixed range it read on to the end of its duration after the outputs were silenced, and was kept
     # as done with "back -77.1 dBV": the readings of that silence
+    quiet_off(monkeypatch)
     c = amp34
     c.patch_settings({"gen": {"range": rng, "duration": 3.0, "level": 0.0, "fft": 8192}})
     confirm(c)
@@ -551,8 +576,9 @@ def test_the_signal_generator_past_the_inputs_limit_ends_failed_not_read_on_in_s
 
 
 @pytest.mark.parametrize("rng", [42, 30])
-def test_wow_and_flutter_of_its_own_tone_past_the_inputs_limit_ends_failed(amp34, rng):
+def test_wow_and_flutter_of_its_own_tone_past_the_inputs_limit_ends_failed(amp34, rng, monkeypatch):
     # gate-b3-1: it read the speed of the silence after the outputs stopped and was kept as done ("W&F ±0.0077 %")
+    quiet_off(monkeypatch)
     c = amp34
     c.patch_settings({"wf": {"source": "The analyzer", "range": rng, "duration": 7.0, "level": 0.0}})
     confirm(c)
@@ -561,8 +587,9 @@ def test_wow_and_flutter_of_its_own_tone_past_the_inputs_limit_ends_failed(amp34
     assert not c.hookup_info()["confirmed"] and not c.qa.armed and "inputLimit" in c.alerts
 
 
-def test_a_repeat_of_the_signal_generator_keeps_no_pass_read_in_silence(amp34):
+def test_a_repeat_of_the_signal_generator_keeps_no_pass_read_in_silence(amp34, monkeypatch):
     # its first pass would take another block after the one past the limit: no pass before it, so none is kept
+    quiet_off(monkeypatch)
     c = amp34
     c.patch_settings({"gen": {"range": 42, "duration": 3.0, "level": 0.0, "fft": 8192}})
     confirm(c)

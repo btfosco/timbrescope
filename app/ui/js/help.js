@@ -82,7 +82,9 @@
     if (G) {
       parts.push(`<div class="gsec"><div class="ghead">${esc(QA.titles[page] || 'Guide')}</div><p>${esc(G.what)}</p></div>`);
       parts.push(`<div class="gsec"><div class="ghead">Hookup</div>${hookupBoxes(page)}</div>`);
-      parts.push(`<div class="gsec"><div class="ghead">Steps</div><ol class="steps-list">${G.steps.map((s, i) => `<li><span class="n">${i + 1}</span><span>${esc(s)}</span></li>`).join('')}</ol></div>`);
+      // (a page whose next run has a quiet first reading says so after its steps: app/ui/help.json, quiet_first)
+      const steps = G.steps.concat(QA.quietFirst(page) && QA.quietWords() ? [QA.quietWords()] : []);
+      parts.push(`<div class="gsec"><div class="ghead">Steps</div><ol class="steps-list">${steps.map((s, i) => `<li><span class="n">${i + 1}</span><span>${esc(s)}</span></li>`).join('')}</ol></div>`);
       parts.push(`<div class="gsec"><div class="ghead">Reading it</div>${G.reading.map((s) => `<p>${esc(s)}</p>`).join('')}</div>`);
     }
     parts.push(`<div class="gsec"><div class="ghead">Handbook</div><div class="hb-links">${[['tutorial', 'A first measurement, step by step'], ['glossary', 'Words used here'], ['keys', 'Keys'], ['keyboard', 'Keyboard and screen readers'], ['typing', 'Typing values'], ['arrange', 'Arranging the window'], ['hb_safety', 'Safety at the bench'], ['hb_amp', 'Testing a power amplifier'], ['hb_line', 'Testing a line stage or preamplifier'], ['hb_phono', 'Testing a phono stage'], ['hb_tone', 'Tone controls and equalisers'], ['hb_classd', 'Testing a Class D amplifier'], ['hb_unknown', 'A device you don’t know, step by step'], ['hb_source', 'The outputs, and gain into a low impedance'], ['hb_ground', 'Cabling and grounding an unbalanced device'], ['hb_trouble', 'Troubleshooting from the readings'], ['hb_notes', 'Two notes: SMPTE readings, the analyzer’s clock'], ['standards', 'Standards this app names']].map((x) => `<button type="button" data-topic="${x[0]}">${esc(x[1])}</button>`).join('')}</div></div>`);

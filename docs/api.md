@@ -993,6 +993,61 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   …"). One thing stored changes: a baseline saved at a rate and wiring keeps the sample-rate settling wait timed there
   (`relock`, `relockReadings`, `relockAt`, from `POST /api/v1/analyzer/relock`), which was lost when the entry was
   written anew.
+  Since 0.45.0, what a program meets (every change a program can observe): a quiet first reading on the four pages that
+  play at a generator level with no probe.
+  - The check. Signal generator (`gen`), Data logging (`trend`) with `signal` "Tone", Wow & flutter (`wf`) with `source`
+    "The analyzer" and Impedance (`imp`, the jig) play the level typed at the generator with no probe first. Before
+    anything plays at that level (the automatic range's own play included), the same signal plays 40 dB lower with both
+    inputs on the top input range (+42 dBV), and both inputs are read. Where either would get more than 40 V peak at the
+    full level, or a reading can't be used, the run is refused and nothing louder plays. Where 40 dB under the level is
+    below the lowest level the generator is set to (−120 dBV), the quiet first reading plays −120 dBV and the true rise
+    is used. It plays nothing where the run plays nothing: Data logging's Listen, Wow & flutter from an outside source,
+    a DAC run. It needs what the run needs (the hookup confirmed, the ceiling) and never plays above the level asked.
+  - Two assumptions. The figure is a prediction: the device's path to each input behaves linearly between the quiet
+    level and the full level, and nothing else reaches the inputs at or beside the signal's frequencies. Within them the
+    figure is never below the true peak (peaks between samples included); outside them the driver's own stop is the
+    protection, as before. The figure is app/idle.py's (0.42.0): a sine, two tones and an AM tone are recorded for 8192
+    frames, each line fitted at its frequency and scaled by the rise, the lines added as if their peaks met, and what
+    the fit leaves counted once at its true peak (hum and noise elsewhere are never scaled). A square, triangle or
+    sawtooth wave and an FM tone are recorded for one whole loop of what the outputs play, and their lines are charged
+    together at the true peak of what they put on each input, scaled, with the rest counted once. A noise, a burst, a
+    WAVE file (the whole file, in parts), the impedance sweep (the whole sweep) and Wow & flutter's tone with flutter
+    added (one whole 2 s loop, with the steady tone the automatic range plays first) are charged their whole true peak,
+    scaled. The figure is in volts at the analyzer's own inputs, so a Probe / preamp gain plays no part in it.
+  - Refusals. A refused run fails as any refused run does (`state` "failed", nothing saved), its `error`: "The Signal
+    generator at 0 dBV would put about 56.6 V peak on IN R. The limit is 40 V peak. Lower the level, or fit a divider
+    before IN R and enter its gain as Probe / preamp gain on the Signal path page. Nothing louder than the quiet first
+    reading was played." The same form for "Data logging at …", "Reading 3 at …" (Data logging's Manual trigger mode),
+    "Wow & flutter's test tone at …" and "The impedance sweep at …"; where the input's own channel doesn't play, "OUT R
+    is off, but the signal still reaches IN R." follows the limit, as in 0.42.0. A figure is rounded up, so it never
+    reads at the limit. A reading that can't be used (empty, cut short, not finite, or clipped on the top range):
+    "Timbrescope could not measure the level at IN R, so it cannot tell how much the test signal would put on that
+    input. Nothing louder than the quiet first reading was played." While it plays the job's progress says "The quiet
+    first reading, −50 dBV on the top input range".
+  - Where a level can rise during a run. Signal generator, Data logging by time, Wow & flutter and the jig play one
+    level for the whole run: a level changed meanwhile is a setting for the next run, which has its own quiet first
+    reading, as has each run of a sequence and each pass of a run repeated until stopped. Data logging's Manual trigger
+    mode plays the same level at each reading, but anything may be turned up while the outputs are off, so each reading
+    has its own quiet first reading, and a reading it refuses ends the run as refused (the readings before it are not
+    saved).
+  - The time it adds to a start, measured on the simulated analyzer playing in real time at 48 kHz: about 0.55 s for a
+    steady tone (Signal generator's sine, Data logging, Wow & flutter's steady tone); a whole loop or sweep adds its own
+    length and a little more (a 131072-point Signal generator square wave or 131072-frame impedance sweep about 3.2 s, a
+    32768-point pink noise about 1.1 s, Wow & flutter with flutter added about 2.7 s, a WAVE file its own length).
+  - Still not covered, and left to the driver's stop: live mode at a generator level (Level & distortion in continuous
+    mode); the first block of a sweep or search set at the generator; and 0.42.0's list: a foreign signal at or within
+    about a bin of a test frequency, a path that distorts strongly, two outputs whose signals cancel at one input, and
+    DC. The figure also rests on the analyzer's calibration of its output and input ranges, which the quiet first
+    reading and the full level may use differently.
+  - What the check costs on the safe side. Hum or noise beside the test frequency, within the fitted lines' bands, is
+    scaled with the signal; and a signal read by its peak (noise, a burst, a file, the sweep, a flutter tone) scales
+    everything on the input by the rise: at a 40 dB rise, 4 mV peak of hum beside the signal adds 0.4 V to the figure. A
+    noise loop is refused when its own loudest peak would pass the line, even where a shorter run would not reach it.
+  - Nothing else changes: a run that is not refused plays what 0.44.0 played after its quiet first reading, on the same
+    input ranges, and nothing measured, judged or stored moves. With the check off (a test's switch, `app.idle.QUIET`)
+    each of the four plays exactly what 0.44.0 played. The window says before each of the four plays (Run's hover, the
+    Guide's steps and the generator level's hint) that a quiet first reading comes first and why; the help topic
+    `quiet_first` holds the explanation.
   Since 0.44.0, what a program meets (every change a program can observe):
   - The window's 384 kHz control: "384 kHz · capture only" is the fourth choice of the Analyzer page's sample-rate bar,
     in place of the Off/On switch for `analyzer.capture384`. Chosen, it sends one `PATCH /api/v1/settings` of

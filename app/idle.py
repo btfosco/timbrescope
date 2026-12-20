@@ -335,20 +335,18 @@ def quiet_dbv(dbv: float) -> float:
     return min(dbv, max(QUIET_MIN_DBV, dbv - QUIET_DB))
 
 
-def quiet_look(qa, recs, peak: float, lines: Optional[Iterable[float]], whole: bool = False) -> dict:
-    """What both inputs took in the quiet first reading, `recs` its recordings as (recording, the frames asked of it),
-    played with a stimulus of `peak` volts peak at the device: as look reads them (`lines`, the frequencies of a steady
-    signal, fitted in its one recording; None, or a signal recorded in several parts, read by its true peak, the largest
-    of the parts; `whole`, look's: one recording of whole periods of every line). An input that can't be read in any
-    part is None; no recording at all, both are."""
+def quiet_look(qa, recs, peak: float) -> dict:
+    """What both inputs took in the quiet first reading, played with a stimulus of `peak` volts peak at the device. `recs`:
+    its recordings, each as (recording, the frames asked of it, lines, whole), each read as look reads it (`lines`, the
+    frequencies of a steady signal there, fitted; None, read by its true peak; `whole`, look's: whole periods of every
+    line), the largest over the recordings taken for each input. An input that can't be read in any recording is None;
+    no recording at all, both are."""
     recs = list(recs or [])
     seen = {"peak": float(peak), "inputs": {c: None for c in "LR"}, "bad": []}
     if not recs:
         return seen
-    if len(recs) > 1:
-        lines = None
     got: Dict[str, Optional[Tuple[float, float, float]]] = {}
-    for rec, n in recs:
+    for rec, n, lines, whole in recs:
         one = look(qa, rec, "LR", peak, lines, n, read="LR", whole=whole)
         for c in "LR":
             v = one["inputs"].get(c)

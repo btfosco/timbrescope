@@ -412,9 +412,9 @@ and feedback are queued in issue #6.
           else at or beside the test frequencies on the idle input): a foreign signal within about a bin of a
           test frequency, a gain that changes with frequency, strong distortion, cancelling outputs and DC are
           left to the driver's stop
-    - [ ] measurements that play at a generator level without a probe (Signal generator, Data logging, Wow &
-          flutter, the impedance jig, live mode at a generator level) have no check of either input before
-          they play; a quiet first reading on the top range would give one
+    - [ ] live mode at a generator level, and the first block of a sweep or search set at the generator, have
+          no check of either input before they play (Signal generator, Data logging, Wow & flutter and the
+          impedance jig have a quiet first reading since 0.45.0)
     - [ ] a safe run with unequal Probe / preamp gains is still refused by the pre-check (the larger gain is
           applied to the playing channel), and multi-tone signals stop early (peaks assumed to coincide): both
           need the actual waveform measured on both inputs, a build of its own, the owner's to place

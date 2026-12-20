@@ -274,7 +274,7 @@ def test_a_quiet_reading_that_can_t_be_read_lets_nothing_louder_play(page, spoil
 
 
 def test_no_recording_at_all_is_not_a_reading():
-    assert I.quiet_figure(I.quiet_look(None, [], 1.0, [1000.0]), 2.0) == ("L", None)
+    assert I.quiet_figure(I.quiet_look(None, [], 1.0), 2.0) == ("L", None)
     assert I.quiet_figure({"peak": 1.0, "inputs": {"L": (0.1, 0.0, 1.0), "R": None}}, 2.0) == ("R", None)
     assert I.quiet_figure({"peak": float("nan"), "inputs": {"L": (0.1, 0.0, 1.0), "R": (0.1, 0.0, 1.0)}}, 2.0) == ("L", None)
 
@@ -303,6 +303,16 @@ def test_hum_beside_the_tone_is_counted_once(page, monkeypatch):
     with pytest.raises(E.MeasureError) as e:
         run(qa, s, meas)
     assert said(e.value)[0] == "R" and 40.2 < said(e.value)[1] < 40.6 and loudest(played) == -40.0
+
+
+def test_hum_beside_a_square_wave_is_counted_once(monkeypatch):
+    """A square wave is recorded over one whole loop and its lines are fitted together: the hum beside it is counted
+    once, so 36.4 V of square wave with 3 V of hum plays."""
+    quiet(True, monkeypatch)
+    g = {"duration": 1.0, "fft": 32768, "level": 0.0, "signal": "Square"}
+    qa, s, played = bench("gen", g, before={"IN R": gain_for(36.4, 0.0)}, extra=hum(3.0))
+    run(qa, s, "gen")
+    assert loudest(played) == 0.0 and qa.reach_summary()["R"]["peakV"] < 40.0
 
 
 # -- signals other than one tone on the Signal generator -------------------------------------------------------------------

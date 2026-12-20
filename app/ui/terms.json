@@ -23038,6 +23038,19 @@
    }
   },
   {
+   "name": "Quiet first reading",
+   "kind": "name",
+   "hint": "The same signal 40 dB lower, played first to check both inputs.",
+   "basis": "the owner's decision, 19 December 2026: the check before the four pages that play with no probe",
+   "was": [],
+   "status": "decided",
+   "built": true,
+   "ids": [
+    "q-1"
+   ],
+   "note": "Signal generator, Data logging's tone, Wow & flutter's own tone and the Impedance page; its words in a refusal, \"Nothing louder than the quiet first reading was played.\", and the help topic quiet_first"
+  },
+  {
    "name": "Batch",
    "kind": "name",
    "hint": "Several measurements run as one job, which only a script starts.",

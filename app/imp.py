@@ -64,7 +64,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     # the quiet first reading (0.45.0, app.idle): the whole sweep 40 dB lower on the top range, both inputs read by
     # their peaks (IN R's share of the generator moves with frequency), before it plays at its level
     E.quiet_first(ctx, f"the impedance sweep at {W.minus(f'{dbv:g}')} dBV", dbv, "L",
-                  lambda gain: [(qa.record_waveform(n, left=full * gain, right=None), n)])
+                  lambda gain: [(qa.record_waveform(n, left=full * gain, right=None), n, None, False)])
     rng = E.auto_range(qa, dbv) if g["range"] == "Auto" else int(g["range"])     # IN L reads the generator: the larger
     while True:
         E._set_range(ctx, rng)

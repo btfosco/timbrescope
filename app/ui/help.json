@@ -205,6 +205,16 @@
     "Off: exactly the frequency typed. The tone then falls between bins, so the app resamples each block onto a bin at that frequency before reading it, as it reads a tone from outside (Resample to FFT bin, under Analysis, set to Window instead reads it through the window, which leaks: Hann at 1 kHz reads THD+N 20 to 30 dB worse than the device, flat top 50). Use Off when the frequency must be exact, for example to tune a notch."
    ]
   },
+  "quiet_first": {
+   "title": "Quiet first reading",
+   "hover": "The same signal 40 dB lower, played first to check both inputs.",
+   "paras": [
+    "Before the level plays, a quiet first reading 40 dB lower checks that neither input would get more than 40 V peak.",
+    "Signal generator, Data logging with its tone, Wow & flutter with the analyzer as the source, and the Impedance page play at the generator level you type, with no quiet probe first, so nothing tells Timbrescope beforehand how much of the signal reaches each input. So it first plays the same signal 40 dB lower, with both inputs on their top range, and works out from what each input reads how much it would get at the full level. If either input would get more than 40 V peak, or a reading can’t be used, the run is refused, the message names the input, and nothing louder is played.",
+    "The figure rests on two assumptions: the device behaves the same way at both levels, and nothing else reaches the inputs at or right beside the signal’s frequencies. Hum and noise elsewhere are counted once, not scaled up with the signal. A steady tone adds about half a second; a signal that changes over time plays once in full at the lower level: a sweep, a noise or burst loop, a square wave’s or FM tone’s loop, a WAVE file (up to two minutes), a test tone with flutter added.",
+    "In Data logging’s Manual trigger mode each reading has its own quiet first reading, because anything may have been turned up while the outputs were off."
+   ]
+  },
   "gen_level": {
    "hover": "How loud the signal is where the device sees it.",
    "title": "Generator level",

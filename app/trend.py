@@ -20,7 +20,6 @@ from qa403 import sweep as SW
 from qa403.errors import NotArmed
 
 from . import engine as E
-from . import idle as _idle
 from . import words as W
 from .settings import WINDOW_KEYS, wiring
 

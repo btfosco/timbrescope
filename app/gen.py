@@ -28,11 +28,10 @@ from . import words as W
 from .settings import wiring
 
 MAX_FILE_S = 120.0
-# the quiet first reading: a few steady tones are read in a short record, their lines' amplitudes added as if their peaks
-# met (exact for AM: carrier and sidebands meet at the envelope's peak); the other periodic signals whole, by what their
-# lines put on each input together; and these by their whole true peak
+# the quiet first reading: these few steady tones are read in a short record, their lines' amplitudes added as if their
+# peaks met (exact for AM: carrier and sidebands meet at the envelope's peak); every other signal is recorded whole (one
+# loop), read by what its lines put on each input together where they can be fitted, else by its true peak (a noise)
 QUIET_SHORT = ("Sine", "Two tones", "AM")
-QUIET_BY_PEAK = ("White noise", "Pink noise", "Burst", "File")
 REPEATS_LOW = 0.5              # a noise of which less than this share of the power back repeats with its loop: not come back
 
 
@@ -156,12 +155,9 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     dur = float(g["duration"])
     level = float(g["level"])
     # the quiet first reading (0.45.0, app.idle): the loop 40 dB lower on the top range, both inputs read, before
-    # anything plays at the level (the automatic range's play among it); a few steady tones are read in a short record,
-    # any other signal whole (one loop), by its lines where it has them, else by its peak
-    kind = g["signal"]
-    lines = None if kind in QUIET_BY_PEAK else _idle.loop_lines(left if "L" in chans else right, fs)
-    E.quiet_loop(ctx, f"the Signal generator at {W.minus(f'{level:g}')} dBV", level, chans, left, right, lines,
-                 whole=kind not in QUIET_SHORT)
+    # anything plays at the level (the automatic range's play among it)
+    E.quiet_loop(ctx, f"the Signal generator at {W.minus(f'{level:g}')} dBV", level, chans, left, right,
+                 _idle.loop_lines(left if "L" in chans else right, fs), whole=g["signal"] not in QUIET_SHORT)
     ctx.progress(0, 1, "Setting the input range")
     if g["range"] == "Auto":
         # one short play on the least sensitive range to see what comes back, then the range that takes it with room

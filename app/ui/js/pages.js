@@ -22,6 +22,16 @@
   const time = (iso) => (iso ? iso.slice(11, 16) : '');
   const day = (iso) => QA.fmtDay(iso);
 
+  // -- the quiet first reading (0.45.0): the four pages that play at a generator level with no probe play the same signal
+  // 40 dB lower first, both inputs read. Whether the page's next run has one, and the sentence that says so (the help
+  // topic quiet_first's first paragraph: said on Run's hover, in the Guide's steps and under the page's level)
+  QA.quietFirst = (page) => {
+    const S = QA.settings();
+    if (!S || !QA.isMeas(page) || QA.dacRun(page, S)) return false;
+    return page === 'gen' || page === 'imp' || (page === 'trend' && S.trend.signal === 'Tone') || (page === 'wf' && S.wf.source === 'The analyzer');
+  };
+  QA.quietWords = () => { const T = (((QA.S || {}).help || {}).topics || {}).quiet_first; return T && T.paras ? T.paras[0] : ''; };
+
   // -- what a measurement will play, in words (the hookup sheet, the navigator, the title bar) ------------------------------
   QA.playText = (meas) => {
     const S = QA.settings(), w = QA.wiring(S.path), where = 'on ' + (w.outs.length === 2 ? 'both channels' : 'the ' + chText(w));
@@ -173,7 +183,7 @@
     else if (live) runBtn = `<button type="button" class="run stop" data-act="stop" title="Stop continuous mode: the outputs go silent">${svg(ICON.stop, 14, true)}Stop</button>`;
     else {
       const away = QA.present && QA.present.elsewhere ? QA.present.elsewhere(page) : '';
-      runBtn = `<button type="button" class="run" data-act="run" ${!a.connected || !isMeas || !proj || away ? 'disabled' : ''} title="${away ? esc(away) : !proj ? 'Open or make a project first' : !a.connected ? 'Connect the analyzer first' : !isMeas ? 'Pick a measurement on the left, Level & distortion say, then Run' : !QA.runsUntilStopped(page) ? 'Runs once; the run is saved' : QA.runWays(page) === 'live' ? 'Runs until stopped, in continuous mode; Save appears beside it to save the readings' : 'Runs again and again until stopped; the last pass is saved'}">${svg(ICON.play, 14, true)}Run</button>`;
+      runBtn = `<button type="button" class="run" data-act="run" ${!a.connected || !isMeas || !proj || away ? 'disabled' : ''} title="${away ? esc(away) : !proj ? 'Open or make a project first' : !a.connected ? 'Connect the analyzer first' : !isMeas ? 'Pick a measurement on the left, Level & distortion say, then Run' : (!QA.runsUntilStopped(page) ? 'Runs once; the run is saved' : QA.runWays(page) === 'live' ? 'Runs until stopped, in continuous mode; Save appears beside it to save the readings' : 'Runs again and again until stopped; the last pass is saved') + (QA.quietFirst(page) ? '. ' + esc(QA.quietWords()) : '')}">${svg(ICON.play, 14, true)}Run</button>`;
     }
     const extra = [];
     if (live) extra.push(`<button type="button" class="tool" data-act="keep" title="Save what’s shown (its average) to the run history">Save</button>`);
