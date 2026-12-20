@@ -995,25 +995,34 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   written anew.
   Since 0.47.0, what a program meets (every word a program could match that changed; no route, member, key, code,
   value, figure, verdict or hookup sentence moved). `GET /api/v1/analyzer/characterisation`: a flagged baseline's
-  `words` say "measured worse than a healthy analyzer's figures" (was "read worse"), and a flagged rate's `why` in
-  `chars` adds "; analogue results are still set against it"; a standing's `short` (and the sheet's `beside` that
+  `words` say "failed its limit (or their limit) or a healthy analyzer's figures" (was "read worse than a healthy
+  analyzer's figures"), and a flagged rate's `why` in `chars` says the same and adds "; analogue results are still
+  set against it"; a standing's `short` (and the sheet's `beside` that
   quotes it) reads "Not measured: levels above 0 dBV, and channel polarity. In Characterise…, choose a louder level
   and tick Polarity to measure them." (was "…; channel polarity. Both are options in Characterise…."), with the
   sample-rate settling time named so where it said "the wait after a rate change"; `readout.notReadRows` names range
-  steps above the level played "range steps, measured with a quieter tone instead", the generator's own limit's `fix`
-  "Nothing: this analyzer cannot play them. Near a range's top, the nearest point measured stands in", and the wait
+  steps above the level played "range steps, tried with a quieter tone instead", the generator's own limit's `fix` "Nothing: the generator
+  cannot play these tones cleanly or loudly enough", followed, where its points include them, by "Nearer a range's
+  top, the nearest harmonics measured stand in, as context only" and "A clip point not reached keeps its starting
+  value, the range's name plus 0.5 dB", and the wait
   "the sample-rate settling time"; the sheet's `levels[].adds` for 0 dBV ("Points that need a tone above 0 dBV … are
   left out and listed in the results."), `levels[].why` ("Above this project's Generator level limit, 0 dBV. To play
   it, close the project or raise the limit on its Project page."), the balanced part's `beside` ("…: DAC results
   with balanced inputs run, but are not judged."), and the options' `label` and `beside` ("Polarity,
-  with a 1.5 V dry cell"; where part 2 of the 384 kHz check runs; what the settling time's timing is for).
+  with a 1.5 V dry cell" and when it makes polarity absolute: both inputs pass, for DAC results judged against this
+  characterisation; where part 2 of the 384 kHz check runs; the settling time's times "saved with the
+  characterisation").
   `GET /api/v1/analyzer/check384`: part 1's `hint` ("the largest line" for "stray lines"), `figureHints` ("minus" for
-  "less"; the true rate "a coarse guard"; the largest line "Largest spur, 20 kHz to 192 kHz, re the range's full
-  scale."), one `notMeasured` line ("beyond the two tones of part 2 (with a DAC)") and the CSV that repeats it, and the
+  "less"; the true rate "a coarse guard"; the largest line "Largest line, 20 kHz to 192 kHz, re the range's full
+  scale."), one `notMeasured` line ("The level calibration at 384 kHz, beyond the two tones of part 2 (with a DAC).")
+  and the CSV's matching row, and the
   passed case's `why` ("384 kHz · capture only can be chosen in the sample-rate bar", was "can be turned on"). The
   words of help topics `front` (a hover), `rate`, `relock`, `check384`, `check384_quiet`, `char_384`, `characterise`,
   `char_pick`, `char_analogue`, `conn`, `session`, `tutorial`, `reconnect`, `c384_noise`, `c384_line`, `c384_rate`, `c384_level` and `c384_thdn`.
-  The characterisation's ending, which the log keeps, is unchanged.
+  The characterisation's ending, which the log keeps, is unchanged. A part of the 384 kHz check saved from 0.47.0 on
+  keeps that new line in its own `notMeasured`; a part saved earlier keeps the earlier line ("…beyond the check's own
+  two tones."). No route, the window or the CSV reads a part's own `notMeasured`: each gives the program's present
+  list, so a part saved earlier is shown and exported in today's words, and nothing stored is rewritten.
   Since 0.46.0, what a program meets (every word a program could match that changed; no route, member, key, code,
   value, figure, verdict or hookup sentence moved): the words of six help topics in `GET /api/v1/help`, `film` (a run
   made with Run is saved, a page that repeats until stopped saves its last pass, a continuous reading is saved when

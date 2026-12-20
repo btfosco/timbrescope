@@ -934,7 +934,7 @@
    "title": "Sample-rate settling time",
    "paras": [
     "After a sample-rate change the QA403 re-locks its converters’ clock, in small steps of sampling phase, for up to about 40 seconds. Until it has, a tone grows a skirt of noise around it and THD+N reads high: on one QA403 measured, −95 dB instead of −107.5 dB, settling after 12 s at 96 kHz, 20 s at 192 kHz and 36 s at 48 kHz. THD itself doesn’t change.",
-    "So measurements wait this long after a rate change, with the time left counting down in the progress line, in continuous mode’s line and in the Analyzer page’s Clock row, and continuous mode starts its average only once the wait is over. Measured: 1.5 times this unit’s own settling at the rate in use, at least 45 s. It is timed by the option Sample-rate settling time in Characterise…; until it is timed, 45 s, which covers everything seen so far. In demo mode nothing waits: the simulated analyzer settles at once."
+    "So measurements wait this long after a rate change, with the time left counting down in the progress line, in continuous mode’s line and in the Analyzer page’s Clock row, and continuous mode starts its average only once the wait is over. Measured: 1.5 times this unit’s own relock at the rate in use, at least 45 s, once a script has timed it through the app’s API; until then, 45 s, which covers everything seen so far. In demo mode nothing waits: the simulated analyzer settles at once."
    ]
   },
   "telemetry": {
@@ -5381,9 +5381,9 @@
   },
   "c384_line": {
    "title": "Largest line, 20 to 192 kHz",
-   "hover": "Largest spur, 20 kHz to 192 kHz, re the range’s full scale.",
+   "hover": "Largest line, 20 kHz to 192 kHz, re the range’s full scale.",
    "paras": [
-    "The largest line (a spur: one frequency standing above the noise) from 20 kHz to 192 kHz, captured at 384 kHz with nothing playing: its level, its power summed over its own few bins, in dB re the full scale of the range it was read on, with its frequency. A line there is the analyzer’s own, a clock or a supply, and would be read as the device’s. The limit, −100 dB, is far under what a DAC’s out-of-band products read at."
+    "The largest line from 20 kHz to 192 kHz, captured at 384 kHz with nothing playing (with nothing standing out, it is the noise’s highest point): its level, its power summed over its own few bins, in dB re the full scale of the range it was read on, with its frequency. A line there is the analyzer’s own, a clock or a supply, and would be read as the device’s. The limit, −100 dB, is far under what a DAC’s out-of-band products read at."
    ]
   },
   "c384_blocks": {
@@ -5439,7 +5439,7 @@
    "title": "For analogue measurements: the baseline",
    "hover": "The baseline, from Check the analyzer, per sample rate.",
    "paras": [
-    "The analyzer’s own noise, distortion, response, low corner and crosstalk, saved per input wiring and sample rate. Analogue results say how far above it they stand, at their own rate. Characterise… saves it at 48, 96 and 192 kHz; the Check the analyzer sequence saves it at the sample rate in use. Either replaces what was saved before for that rate and wiring. Flagged: its noise or distortion measured worse than a healthy analyzer’s; analogue results are still set against it."
+    "The analyzer’s own noise, distortion, response, low corner and crosstalk, saved per input wiring and sample rate. Analogue results say how far above it they stand, at their own rate. Characterise… saves it at 48, 96 and 192 kHz; the Check the analyzer sequence saves it at the sample rate in use. Either replaces what was saved before for that rate and wiring. Flagged: its noise or distortion failed its limit or a healthy analyzer’s figures; analogue results are still set against it."
    ]
   },
   "char_dac": {

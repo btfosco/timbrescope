@@ -124,7 +124,7 @@ TOLERANCES: List[Dict[str, Any]] = [
 FIGURE_HINTS = {
     "Noise, 20 Hz to 20 kHz": "384 kHz noise minus 192 kHz noise, per range, inputs shorted.",
     "Noise, 20 Hz to 80 kHz": "384 kHz noise minus 192 kHz noise, per range, to 80 kHz.",
-    "Largest line, 20 to 192 kHz": "Largest spur, 20 kHz to 192 kHz, re the range’s full scale.",
+    "Largest line, 20 to 192 kHz": "Largest line, 20 kHz to 192 kHz, re the range’s full scale.",
     "Blocks lost or short": "Gaps in 20 s captured at 384 kHz without a break.",
     "True rate": "A coarse guard: how far the true rate is from 384 kHz.",
     "Tone level": "The DAC’s tone level at 384 kHz minus that at 192 kHz.",

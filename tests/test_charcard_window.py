@@ -130,8 +130,8 @@ def test_a_rate_out_of_date_or_flagged_says_so_with_its_reason_at_that_rate_only
     it = _items(_draw(tmp, ctl, _char(ctl))["page"])
     assert it["unbalanced|dac|96000"] == f"96 kHz Characterised {MADE}, out of date Made with firmware 59, and this unit now runs 60. DAC results at this rate are not judged until it is characterised again."
     assert it["unbalanced|dac|48000"] == f"48 kHz Characterised {MADE}"
-    assert it["unbalanced|analogue|192000"] == (f"192 kHz Characterised {DAY}, flagged Its noise and distortion measured worse "
-                                                "than a healthy analyzer’s figures; analogue results are still set against it.")
+    assert it["unbalanced|analogue|192000"] == (f"192 kHz Characterised {DAY}, flagged Its noise and distortion failed their "
+                                                "limit or a healthy analyzer’s figures; analogue results are still set against it.")
 
 
 def _with384(char, quiet=None, dac=None, available=False, failed=None):
@@ -171,7 +171,7 @@ SELECT = """
            group: /role="radiogroup" aria-label="Characterise"/.test(h), live: /class="char-replaces[^"]*" role="status" aria-live="polite"/.test(h),
            go: go[1], disabled: /disabled/.test(go[2] || ''), title: ((go[2] || '').match(/title="([^"]*)"/) || [])[1] || '',
            dac: ((h.match(/<div class="hint warn char-dac-source">([^<]*)<\\/div>/) || [])[1]) || '',
-           note: /With balanced inputs, Characterise… makes only the baseline for analogue measurements\./.test(h) };"""
+           note: /With balanced inputs, Characterise… makes only the baseline for analogue measurements\\./.test(h) };"""
 
 
 def _select(tmp, ctl, char, pre=""):
@@ -593,7 +593,7 @@ def test_the_results_dialog_says_which_set_each_rate_s_own_columns_and_every_das
     assert [_text(x) for x in re.findall(r"<span[^>]*>(.*?)</span>", heads)] == [
         "Range", "THD L, dBc", "THD R, dBc", "Below the range’s top", "Clip L", "Clip R", "Gain step to the next range"], heads
     note = _text(re.search(r'<div class="hint char-ro-note">(.*?)</div>', got, re.S).group(1))
-    assert "in dB relative to the tone (dBc)" in note and "the mean of L and R (+: the next range is higher)" in note
+    assert "in dB relative to the tone (dBc)" in note and "the mean of the channels measured (+: the next range is higher)" in note
     if "—" in _text(re.search(r'data-name="Distortion, clip points and range steps">(.*?)</div></div>', got, re.S).group(1)):
         assert "— : not measured" in note and "“Not read, and why” below says which" in note, note
     assert ">Each step<" in got and ">Each part<" not in got and "dB under" not in t and "Step up" not in t

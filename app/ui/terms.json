@@ -23443,7 +23443,7 @@
    "kind": "result",
    "status": "not yet decided",
    "built": true,
-   "hint": "Largest spur, 20 kHz to 192 kHz, re the range’s full scale.",
+   "hint": "Largest line, 20 kHz to 192 kHz, re the range’s full scale.",
    "basis": "",
    "was": [],
    "where": [

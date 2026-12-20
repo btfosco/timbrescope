@@ -11485,7 +11485,8 @@ class Controller:
                 return {"state": "flagged" if flags else "current", "at": b.get("at"), "rate": r, "wiring": w,
                         "flags": flags, "savedRates": saved, "words": f"{W}, {r / 1000:g} kHz: characterised "
                         f"{CH._day(b.get('at'))}" + (", flagged: its " + " and ".join(what)
-                                                     + " measured worse than a healthy analyzer's figures" if flags else "")
+                                                     + (" failed its" if len(what) == 1 else " failed their")
+                                                     + " limit or a healthy analyzer's figures" if flags else "")
                         + "."}
             others = [{"label": label(x), "wirings": standing_of(x, crate),
                        "chars": {w: {k: [self.char_state(x, w, r, k, allb=allb)[0] for r in CH.CHAR_RATES]
@@ -11573,15 +11574,16 @@ class Controller:
                     "options": [
                         {"key": "polarity", "label": "Polarity, with a 1.5 V dry cell", "enabled": True,
                          "ticked": not all((f or {}).get("polarityKnown") for f in figs_at.values()),
-                         "beside": "Needs a 1.5 V dry cell to hand. Run once, it makes DAC polarity readings "
-                                   "absolute, not relative to an unchecked input."},
+                         "beside": "Needs a 1.5 V dry cell to hand. Once both inputs pass it, DAC results judged "
+                                   "against this characterisation give absolute polarity, not polarity relative to an "
+                                   "unchecked input."},
                         {"key": "check384", "label": "384 kHz check, nothing playing", "enabled": True,
                          "ticked": True,
                          "beside": "Part 1 of 2: measured on the shorted inputs at 192 and 384 kHz; nothing plays. Part 2 "
                                    "(with a DAC) runs from the 384 kHz check on the Analyzer page."},
                         {"key": "rate-wait", "label": "Sample-rate settling time", "enabled": not blocked, "ticked": False,
                          "beside": "Takes a few minutes. It times how long readings take to settle after each change "
-                                   "of sample rate, for the Analyzer page's Sample-rate settling time, Measured."}],
+                                   "of sample rate, and saves those times with the characterisation."}],
                     # how loud this run may play, chosen here (0 dBV unless another is chosen): the louder points follow
                     # from it; inside an open project its ceiling holds (a level above it greyed, with why), and no
                     # ceiling is ever changed

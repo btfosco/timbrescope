@@ -2243,8 +2243,9 @@ def run_minutes(figs_at: Dict[int, Optional[Dict[str, Any]]], relock_s: float,
 KIND_WORDS = {"harmonics": "harmonics", "lowFreq": "low-frequency second harmonic", "imd": "modulation distortion",
               "rangeSteps": "range steps", "closeIn": "close-in skirt", "clip": "clip points", "swap": "the inputs' difference",
               "rateWait": "the sample-rate settling time"}
-# (a range step above the level played is measured with a quieter tone, not left out: said so where the table lists it)
-ABOVE_KIND_WORDS = dict(KIND_WORDS, rangeSteps="range steps, measured with a quieter tone instead")
+# (a range step above the level played is tried with a quieter tone, not left out: said so where the table lists it;
+# one that then overloaded is also a failure row of its own)
+ABOVE_KIND_WORDS = dict(KIND_WORDS, rangeSteps="range steps, tried with a quieter tone instead")
 
 
 def _above_groups(fig: Dict[str, Any]) -> List[Tuple[Optional[float], List[Dict[str, Any]]]]:
@@ -2271,6 +2272,18 @@ def _above_levels(fig: Dict[str, Any]) -> List[float]:
 FAIL_FIX = {"noise": "Check the shorting caps, then run the shorted inputs again",
             "swap": "Check the loopback cables, then run the swap again",
             "polarity": "Hold the cell on each input in turn, then run the polarity again"}
+
+
+def _gen_left_fix(kinds) -> str:
+    """What stands in for the points the generator's own limit leaves out: harmonics hold the nearest figure measured
+    (dac.capture._by_under, context only), a clip point not reached keeps its starting value."""
+    out = "Nothing: the generator cannot play these tones cleanly or loudly enough."
+    if "harmonics" in kinds:
+        out += " Nearer a range's top, the nearest harmonics measured stand in, as context only."
+    if "clip" in kinds:
+        out += (" A clip point not reached keeps its starting value, the range's name plus "
+                + _W.db(_T.RANGE_CLIP_ABOVE_NAME_DB) + ".")
+    return out.rstrip(".")
 
 
 def not_read_rows(fig: Optional[Dict[str, Any]]) -> List[Dict[str, str]]:
@@ -2313,7 +2326,7 @@ def not_read_rows(fig: Optional[Dict[str, Any]]) -> List[Dict[str, str]]:
         rows.append({"cause": "The generator's own limit",
                      "what": "; ".join(f"{KIND_WORDS.get(g['what'], g['what'])}: " + ", ".join(g.get("where") or [])
                                        for g in gen),
-                     "fix": "Nothing: this analyzer cannot play them. Near a range's top, the nearest point measured stands in"})
+                     "fix": _gen_left_fix({g.get("what") for g in gen})})
     asked = []
     if "polarity" not in ran and not fig.get("polarityKnown"):
         asked.append("the polarity")
@@ -2384,5 +2397,5 @@ def base_rate_state(entry: Optional[Dict[str, Any]], wiring: str, rate: int) -> 
     flags = list(entry.get("flags") or [])
     what = [{"noise": "noise", "thd": "distortion"}.get(f, f) for f in flags]
     return dict(out, state="flagged" if flags else "current", made=entry.get("at"), flags=flags,
-                why=([f"its {list_words(what)} measured worse than a healthy analyzer’s figures; analogue results are still "
-                      "set against it"] if flags else []))
+                why=([f"its {list_words(what)} failed {'its' if len(what) == 1 else 'their'} limit or a healthy analyzer’s "
+                      "figures; analogue results are still set against it"] if flags else []))

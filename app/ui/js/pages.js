@@ -2704,9 +2704,10 @@
     const mins = plan ? plan.minutes : 0, waits = plan ? plan.waitMinutes : 0;
     const nm = (x) => `${Math.max(1, Math.round(x))} minute${Math.max(1, Math.round(x)) === 1 ? '' : 's'}`;
     // (no wait after a change of rate only in demo mode or with Sample-rate settling time at Don't wait: said which)
-    const noWait = QA.S.server && QA.S.server.analyzer && QA.S.server.analyzer.demo ? 'demo mode does not wait' : 'Sample-rate settling time is Don’t wait';
+    // (the settling time's own changes are read straight after them, so with only that ticked none may wait either)
+    const noWait = QA.S.server && QA.S.server.analyzer && QA.S.server.analyzer.demo ? ': demo mode does not wait' : ((QA.settings() || {}).analyzer || {}).relock === 0 ? ': Sample-rate settling time is Don’t wait' : '';
     const waitWords = (x) => (x * 60 < 59.5 ? Math.round(x * 60) + ' s' : nm(x));
-    const time = plan ? `<p class="char-time">${plan.everyRate ? `Every part but the 384 kHz check is saved for each of ${chRates(chRatesOf(C))}. ` : ''}The ticked parts take about <b>${nm(mins)}</b> in all, with the rewiring${plan.changes ? (waits > 0 ? `, ${plan.changes} change${plan.changes === 1 ? '' : 's'} of rate and ${waitWords(waits)} of waiting for the analyzer to settle after them` : ` and ${plan.changes} change${plan.changes === 1 ? '' : 's'} of rate. No wait follows a change of rate: ${noWait}`) : ''}.</p><p class="muted">${plan.measured ? 'From this unit’s last run.' : 'An estimate: this unit’s own times are used once it has run each part.'}</p>` : '';
+    const time = plan ? `<p class="char-time">${plan.everyRate ? `Every part but the 384 kHz check is saved for each of ${chRates(chRatesOf(C))}. ` : ''}The ticked parts take about <b>${nm(mins)}</b> in all, with the rewiring${plan.changes ? (waits > 0 ? `, ${plan.changes} change${plan.changes === 1 ? '' : 's'} of rate and ${waitWords(waits)} of waiting for the analyzer to settle after them` : ` and ${plan.changes} change${plan.changes === 1 ? '' : 's'} of rate. No wait follows a change of rate${noWait}`) : ''}.</p><p class="muted">${plan.measured ? 'From this unit’s last run.' : 'An estimate: this unit’s own times are used once it has run each part.'}</p>` : '';
     const any = ticked.length > 0, all = sh.checks.every(Boolean);
     // the cabling the first of them asks for, drawn as its prompt will draw it (each step's own wiring, the app's)
     const firstDrawing = stages.length && stages[0].drawing ? `<h3 class="char-h">The first cabling</h3>${QA.hookupDraw(stages[0].drawing)}` : '';
@@ -2752,7 +2753,7 @@
     // what each column holds, and the cause of every dash, said once under the table
     const dash = (ro.ranges || []).some((r) => [r.thd.L, r.thd.R, r.thdUnderDb, r.clip.L, r.clip.R, r.stepDb].some((v) => v === null || v === undefined || !isFinite(v)));
     const causes = (ro.notReadRows || []).filter((x) => /harmonics|clip points|range steps/.test(String(x.what || ''))).map((x) => QA.lowerFirst(String(x.cause || ''))).filter(Boolean);   // (the causes of this table's dashes alone)
-    const rangesNote = `<div class="hint char-ro-note">THD: harmonics 2 to 20 of a 997 Hz tone, summed as powers, in dB relative to the tone (dBc); noise between them is not in it. It is measured with the tone the given distance below the range’s top. Gain step: the next range up minus this range, for the same tone, the mean of L and R (+: the next range is higher).`
+    const rangesNote = `<div class="hint char-ro-note">THD: harmonics 2 to 20 of a 997 Hz tone, summed as powers, in dB relative to the tone (dBc); noise between them is not in it. It is measured with the tone the given distance below the range’s top. Gain step: the next range up minus this range, for the same tone, the mean of the channels measured (+: the next range is higher).`
       + (dash ? ` — : not measured${causes.length ? ' (' + esc(causes.join('; ')) + ')' : ''}; “Not read, and why” below says which. THD is not measured on the ranges with the input attenuator in, by design, and the highest range has no next range to step to.` : '') + '</div>';
     const cd = ro.channelDiff, pd = (cd && cd.phaseDeg) || {};
     const kv = [['Channel difference, level', cd ? db2(cd.levelDb) + ' dB (L−R)' : '— (the swap was not measured)'],

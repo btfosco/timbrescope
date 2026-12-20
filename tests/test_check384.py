@@ -156,6 +156,19 @@ def test_what_was_not_measured_is_said_in_plain_words():
     assert "86" in text and "173 kHz" in text and "above 192 kHz" in text and "polarity" in text
 
 
+def test_a_part_saved_by_an_earlier_version_is_shown_and_exported_with_todays_not_measured_words():
+    # (0.47.0 reworded one line; a part keeps the list it was saved with, which nothing reads: the view and the CSV
+    # give the program's own list)
+    old = "The level calibration at 384 kHz beyond the check's own two tones."
+    rec = CK.record([], 60)
+    rec["notMeasured"] = [old if "level calibration" in x else x for x in rec["notMeasured"]]
+    v = CK.view({"quiet": rec}, CK.state({"quiet": rec}, connected=True, firmware=60), 60)
+    assert v["notMeasured"] == list(CK.NOT_MEASURED) and old not in v["notMeasured"]
+    assert "The level calibration at 384 kHz, beyond the two tones of part 2 (with a DAC)." in v["notMeasured"]
+    text = CK.csv_text(v)
+    assert old not in text and "beyond the two tones of part 2 (with a DAC)" in text
+
+
 def test_thd_n_leaves_out_the_slow_wander_round_the_tone_as_the_dac_tests_do():
     fs, n = 192000, 1 << 19
     t = np.arange(n) / fs
