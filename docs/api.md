@@ -1008,12 +1008,14 @@ while one runs, and the quarter of an hour counts from when a try can first be m
     figure is never below the true peak (peaks between samples included); outside them the driver's own stop is the
     protection, as before. The figure is app/idle.py's (0.42.0): a sine, two tones and an AM tone are recorded for 8192
     frames, each line fitted at its frequency and scaled by the rise, the lines added as if their peaks met, and what
-    the fit leaves counted once at its true peak (hum and noise elsewhere are never scaled). A square, triangle or
-    sawtooth wave and an FM tone are recorded for one whole loop of what the outputs play, and their lines are charged
-    together at the true peak of what they put on each input, scaled, with the rest counted once. A noise, a burst, a
-    WAVE file (the whole file, in parts), the impedance sweep (the whole sweep) and Wow & flutter's tone with flutter
-    added (one whole 2 s loop, with the steady tone the automatic range plays first) are charged their whole true peak,
-    scaled. The figure is in volts at the analyzer's own inputs, so a Probe / preamp gain plays no part in it.
+    the fit leaves counted once at its true peak (hum and noise elsewhere are never scaled). Every other Signal
+    generator signal, and Wow & flutter's tone with flutter added (with the steady tone the automatic range plays first,
+    read as a sine), is recorded for one whole loop of what the outputs play; where its lines can be fitted (a square,
+    triangle or sawtooth wave, most FM tones, a WAVE file of a few tones) they are charged together at the true peak of
+    what they put on each input, scaled, with the rest counted once. Where they can't (a noise, a burst, most music
+    files, a WAVE file too long for one recording of 262144 frames, then recorded in parts) and for the impedance sweep
+    (recorded whole), the recording's whole true peak is charged, scaled. The figure is in volts at the analyzer's own
+    inputs, so a Probe / preamp gain plays no part in it.
   - Refusals. A refused run fails as any refused run does (`state` "failed", nothing saved), its `error`: "The Signal
     generator at 0 dBV would put about 56.6 V peak on IN R. The limit is 40 V peak. Lower the level, or fit a divider
     before IN R and enter its gain as Probe / preamp gain on the Signal path page. Nothing louder than the quiet first
@@ -1040,9 +1042,10 @@ while one runs, and the quarter of an hour counts from when a try can first be m
     DC. The figure also rests on the analyzer's calibration of its output and input ranges, which the quiet first
     reading and the full level may use differently.
   - What the check costs on the safe side. Hum or noise beside the test frequency, within the fitted lines' bands, is
-    scaled with the signal; and a signal read by its peak (noise, a burst, a file, the sweep, a flutter tone) scales
-    everything on the input by the rise: at a 40 dB rise, 4 mV peak of hum beside the signal adds 0.4 V to the figure. A
-    noise loop is refused when its own loudest peak would pass the line, even where a shorter run would not reach it.
+    scaled with the signal; and a signal read by its peak (a noise, a burst, most music files, the impedance sweep)
+    scales everything on the input by the rise: at a 40 dB rise, 4 mV peak of hum adds 0.4 V to the figure, and 0.4 V
+    peak of hum alone refuses the run. A noise loop is refused when its own loudest peak would pass the line, even where
+    a shorter run would not reach it.
   - Nothing else changes: a run that is not refused plays what 0.44.0 played after its quiet first reading, on the same
     input ranges, and nothing measured, judged or stored moves. With the check off (a test's switch, `app.idle.QUIET`)
     each of the four plays exactly what 0.44.0 played. The window says before each of the four plays (Run's hover, the
