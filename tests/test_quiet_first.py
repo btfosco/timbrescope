@@ -27,14 +27,15 @@ JIG = {"session": {"dut": "jig", "device": "R", "rs": 1000}}
 JIG_SHARE = 0.4975124      # IN R's share of the generator on a 1 kΩ part behind 1 kΩ, the 100 kΩ input across it
 
 
-def bench(meas, group, before=None, extra=None, chan="Both", wiring=None, patch=None, **fake_kw):
+def bench(meas, group, before=None, extra=None, chan="Both", wiring=None, patch=None, cls=Bench, **fake_kw):
     """(qa, settings, played): every acquisition as made: (kind, dBV of a tone or of the sine with a waveform's peak,
-    the input range, frames); kind "tone" (record), "wave" (record_waveform) or "live" (a stream)."""
+    the input range, frames); kind "tone" (record), "wave" (record_waveform) or "live" (a stream). `cls`: the simulated
+    analyzer (Bench, or a device of a test's own made from it)."""
     if meas == "imp":
         fake_kw.setdefault("jig", Jig(1000.0, r=1000.0))
         patch = dict(JIG, **(patch or {}))
         chan = "Left"
-    fake = Bench(before, extra, wiring=wiring or {"IN L": "OUT L", "IN R": "OUT R"}, **fake_kw)
+    fake = cls(before, extra, wiring=wiring or {"IN L": "OUT L", "IN R": "OUT R"}, **fake_kw)
     qa = QA403(fake, relock_s=0)
     qa.connect()
     p = {"path": {"chan": chan, "mode": "Unbalanced"}, meas: group}
@@ -79,6 +80,11 @@ def quiet(on: bool, monkeypatch) -> None:
 
 def loudest(played) -> float:
     return max(lv for _, lv, _, _ in played if lv is not None)
+
+
+SILENT = ("tone", None, 42, I.QUIET_FRAMES)  # the silent reading that comes first: each input's background, on the top range
+PRE = I.quiet_pre_frames(48000) + 2048      # the frames a recording of the quiet first reading holds past its block at 48 kHz,
+EXTRA = PRE + I.quiet_pre_frames(48000)     # the pre-roll and the lead-in's frames of silence after it: in all, the frames past it
 
 
 def gain_for(volts: float, level: float, share: float = 1.0) -> float:
@@ -159,12 +165,12 @@ def test_the_quiet_first_reading_plays_40_db_lower(name, monkeypatch):
     if name in ("trend listen", "wf outside"):
         assert played == main
         return
-    q = [p for p in played if p not in main]
+    q = [p for p in played if p not in main and p != SILENT]
     assert all(k == "wave" and rng == 42 and abs(lv - (loudest(main) - 40.0)) < 0.01 for k, lv, rng, _ in q), played
     if name == "trend by hand":
-        assert played == [q[0]] + main[:2] + [q[0]] + main[2:4] + [q[0]] + main[4:]
+        assert played == [SILENT, q[0]] + main[:2] + [SILENT, q[0]] + main[2:4] + [SILENT, q[0]] + main[4:]
     else:
-        assert played == q[:1] + main and len(q) == 1
+        assert played == [SILENT] + q[:1] + main and len(q) == 1
     if level is not None and SCENES[name][1].get("signal") not in ("Pink noise",):
         assert abs(q[0][1] - (level - 40.0)) < 0.01
 
@@ -176,14 +182,15 @@ def test_a_steady_signal_takes_a_short_record_any_other_one_whole_loop(monkeypat
                       ({"signal": "Burst"}, 49152)):          # (a burst's loop: its period, 1000 cycles of 48 frames)
         qa, s, played = bench("gen", dict({"duration": 1.0, "fft": 32768, "level": -10.0, "range": 18}, **g))
         run(qa, s, "gen")
-        assert played[0][0] == "wave" and played[0][3] == frames and played[0][2] == 42, (g, played)
+        assert played[0] == SILENT and played[1][0] == "wave" and played[1][3] == frames + EXTRA and played[1][2] == 42, (g, played)
 
 
 def test_a_level_too_low_to_play_40_db_under_plays_the_generator_s_lowest(monkeypatch):
     quiet(True, monkeypatch)
     qa, s, played = bench("gen", {"duration": 1.0, "fft": 8192, "level": -100.0, "range": 0})
     run(qa, s, "gen")
-    assert played[0][:3] == ("wave", -120.0, 42) and played[1][1] == -100.0
+    # (at -120 dBV the tone is under the analyzer's noise: a reading may be unclear and taken again longer, at -120 dBV)
+    assert played[0] == SILENT and all(p[:3] == ("wave", -120.0, 42) for p in played[1:-1]) and played[-1][1] == -100.0
     assert I.quiet_dbv(-100.0) == -120.0 and I.quiet_dbv(-80.0) == -120.0 and I.quiet_dbv(-10.0) == -50.0
 
 
@@ -203,7 +210,7 @@ def test_unity_gain_plays(page, monkeypatch):
     meas, g, _, _ = PAGES[page]
     qa, s, played = bench(meas, g)
     run(qa, s, meas)
-    assert played[0][1] == -40.0 and loudest(played) == 0.0
+    assert played[0] == SILENT and played[1][1] == -40.0 and loudest(played) == 0.0
 
 
 @pytest.mark.parametrize("page", sorted(PAGES))
@@ -217,23 +224,30 @@ def test_just_under_the_line_plays(page, monkeypatch):
     assert 39.0 < qa.reach_summary()["R"]["peakV"] < 40.0
 
 
+# how far the figure may stand above the true peak: beside a tone, the analyzer's noise on the top range (0.15 mV RMS)
+# counted once; the impedance sweep, read by its peak, has its 0.1 % allowance for peaks between samples, and the noise
+# in its recording and in the silent reading beside it, each scaled by the rise (100)
+STEP = {"gen": 0.05, "trend": 0.05, "wf": 0.05, "imp": 0.2}
+
+
 @pytest.mark.parametrize("c", "LR")
 @pytest.mark.parametrize("page", sorted(PAGES))
 def test_just_over_the_line_is_refused(page, c, monkeypatch):
     """40.4 V peak on either input at the full level: refused, naming the input and the figure; nothing louder than the
     quiet first reading played."""
     quiet(True, monkeypatch)
+    figs = figures(monkeypatch)
     meas, g, share, what = PAGES[page]
     sh = share if c == "R" else 1.0
     qa, s, played = bench(meas, g, before={"IN " + c: gain_for(40.4, 0.0, sh)})
     with pytest.raises(E.MeasureError) as e:
         run(qa, s, meas)
     got, v = said(e.value)
-    assert got == c and 40.3 < v < 40.8, str(e.value)
+    assert got == c and 40.4 <= figs[-1][c] < 40.4 + STEP[meas] and v == float(I.volts(figs[-1][c])), (str(e.value), figs)
     assert str(e.value) == (f"{what} would put about {I.volts(v)} V peak on IN {c}. The limit is 40 V peak. Lower the "
                             f"level, or fit a divider before IN {c} and enter its gain as Probe / preamp gain on the Signal "
                             f"path page. {QUIETEST}")
-    assert played == [played[0]] and played[0][1] == -40.0 and played[0][2] == 42
+    assert played == [SILENT, played[1]] and played[1][1] == -40.0 and played[1][2] == 42
 
 
 def test_the_input_that_doesn_t_play_bridged_across_the_playing_one(monkeypatch):
@@ -303,7 +317,7 @@ def test_a_quiet_reading_that_isn_t_one_lets_nothing_louder_play(page, spoil, mo
         c = "L" if spoil in ("cut short", "none", "empty") else "R"
         assert str(e.value) == (f"Timbrescope could not measure the level at IN {c}, so it cannot tell how much the test "
                                 "signal would put on that input. " + QUIETEST)
-    assert loudest(played) == -50.0 and len(played) == 1
+    assert loudest(played) == -50.0 and len(played) == 2 and played[0] == SILENT
 
 
 def test_no_recording_at_all_is_not_a_reading():
@@ -358,11 +372,11 @@ def test_other_signals_play_up_to_the_line(signal, monkeypatch):
     g = {"duration": 1.0, "fft": 32768, "level": 0.0, "signal": signal}
     qa, s, played = bench("gen", g, before={"IN R": gain_for(39.6, 0.0)})
     run(qa, s, "gen")
-    assert played[1][0] == "wave" and played[1][2] == 42           # (the automatic range's play, after the quiet one)
+    assert played[2][0] == "wave" and played[2][2] == 42           # (the automatic range's play, after the quiet one)
     qa, s, played = bench("gen", g, before={"IN R": gain_for(40.4, 0.0)})
     with pytest.raises(E.MeasureError) as e:
         run(qa, s, "gen")
-    assert said(e.value)[0] == "R" and 40.3 < said(e.value)[1] < 40.8 and len(played) == 1
+    assert said(e.value)[0] == "R" and 40.3 < said(e.value)[1] < 40.8 and len(played) == 2
 
 
 def test_a_wave_file_is_read_whole(tmp_path, monkeypatch):
@@ -383,7 +397,7 @@ def test_a_wave_file_is_read_whole(tmp_path, monkeypatch):
     with pytest.raises(E.MeasureError) as e:
         run(qa, s, "gen")
     assert said(e.value)[0] == "L" and 40.3 < said(e.value)[1] < 40.8
-    assert [p[0] for p in played] == ["wave"] * 4 and sum(p[3] for p in played) >= len(x)
+    assert [p[0] for p in played] == ["tone"] + ["wave"] * 4 and sum(p[3] for p in played[1:]) >= len(x)
 
 
 # -- a level raised while a page plays -------------------------------------------------------------------------------------
@@ -403,7 +417,7 @@ def test_data_logging_by_hand_checks_each_reading(monkeypatch):
     with pytest.raises(E.MeasureError) as e:
         E.ACQUIRE["trend"](E.Ctx(qa, s, pause=pause))
     assert str(e.value).startswith("Reading 2 at 0 dBV would put about ") and said(e.value)[0] == "R"
-    assert [lv for _, lv, _, _ in played] == [-40.0, 0.0, 0.0, -40.0]
+    assert [lv for _, lv, _, _ in played] == [None, -40.0, 0.0, 0.0, None, -40.0]
 
 
 def test_an_outside_source_plays_nothing(monkeypatch):
@@ -505,8 +519,7 @@ def figures(monkeypatch):
     real = I.quiet_figure
 
     def keep(seen, peak):
-        k = peak / seen["peak"]
-        got.append({c: (None if v is None else k * v[0] + v[1]) for c, v in (seen.get("inputs") or {}).items()})
+        got.append(I.quiet_volts(seen, peak))
         return real(seen, peak)
     monkeypatch.setattr(I, "quiet_figure", keep)
     return got
@@ -531,7 +544,7 @@ def test_a_stereo_file_is_read_by_both_outputs_lines(tmp_path, monkeypatch):
     qa, s, played = bench("gen", g, before={"IN R": gain_for(40.4, 0.0)})
     with pytest.raises(E.MeasureError) as e:
         run(qa, s, "gen")
-    assert said(e.value)[0] == "R" and 40.3 < said(e.value)[1] < 40.8 and len(played) == 1
+    assert said(e.value)[0] == "R" and 40.3 < said(e.value)[1] < 40.8 and len(played) == 2
     r = wav(tmp_path / "r.wav", np.zeros(48000), 0.999 * np.sin(2 * np.pi * 5000 * t))
     qa, s, played = bench("gen", dict(g, file=r))
     run(qa, s, "gen")
@@ -573,7 +586,7 @@ def test_a_slow_sine_is_read_over_two_of_its_periods(volts, refused, monkeypatch
     else:
         run(qa, s, "gen")
     assert volts - 0.05 < figs[0]["R"] < volts * 1.01 + 0.1
-    assert played[0][3] >= 2 * 48000 / 1.0986
+    assert played[1][3] >= 2 * 48000 / 1.0986
 
 
 def test_slow_am_is_read_whole_and_its_lines_counted_once(monkeypatch):
@@ -628,16 +641,19 @@ def test_peaks_between_samples_are_found_anywhere_in_a_recording():
 
 
 def test_a_response_within_the_stated_time_is_read_and_a_later_one_is_unknown(monkeypatch):
-    """The device answers 20.8 ms late (under the stated 32.7 ms): the figure holds, on a steady tone and on the
-    impedance sweep (read with its tail). 62.5 ms late, the tone is still arriving in the reading: unknown."""
+    """The device answers 20.8 ms late (well under the stated 118 ms): the figure holds, on a steady tone and on the
+    impedance sweep (read with its tail). 166.7 ms late, the tone is still arriving in the reading at its longest:
+    unknown."""
     quiet(True, monkeypatch)
-    assert abs(I.quiet_response_s(48000) - 0.0327) < 0.0001 and abs(I.quiet_response_s(192000) - 0.0327) < 0.0001
+    for fs in (48000, 96000, 192000):
+        assert abs(I.quiet_response_s(fs) - 0.118) < 0.0001
     for meas, g, share in (("gen", PAGES["gen"][1], 1.0), ("imp", PAGES["imp"][1], JIG_SHARE)):
+        figs = figures(monkeypatch)
         qa, s, played = bench(meas, g, before={"IN R": gain_for(40.4, 0.0, share)}, latency=1000)
         with pytest.raises(E.MeasureError) as e:
             run(qa, s, meas)
-        assert said(e.value)[0] == "R" and 40.3 < said(e.value)[1] < 40.9
-    qa, s, played = bench("gen", PAGES["gen"][1], latency=3000)
+        assert said(e.value)[0] == "R" and 40.4 <= figs[-1]["R"] < 40.4 + STEP[meas]
+    qa, s, played = bench("gen", PAGES["gen"][1], latency=8000)
     with pytest.raises(E.MeasureError) as e:
         run(qa, s, "gen")
     assert "could not measure the level at IN" in str(e.value) and loudest(played) == -40.0
@@ -782,3 +798,169 @@ def test_the_quiet_reading_enters_nothing_saved_as_reached(monkeypatch):
     loop = np.sin(2 * np.pi * 1000 * np.arange(8192) / 48000) * math.sqrt(2) * 10 ** (-10 / 20)
     E.quiet_first(E.Ctx(qa, s), "the Signal generator at −10 dBV", -10.0, "LR", [E.loop_piece(loop, loop, 48000, short=True)])
     assert played and qa.reach_summary() == {}
+
+
+# -- closing round ---------------------------------------------------------------------------------------------------------
+
+def test_a_loop_the_driver_refuses_as_too_short_plays_nothing(monkeypatch):
+    """A 12 kHz burst at 48 kHz, one cycle on in two, on a fixed range: an eight-frame loop, which the driver refuses
+    to stream with nothing played. The quiet first reading plays nothing either, and the run ends in the same words."""
+    g = {"duration": 1.0, "fft": 8192, "level": 0.0, "signal": "Burst", "freq": 12000.0, "on": 1, "period": 2, "range": 18}
+    ends = []
+    for on in (False, True):
+        quiet(on, monkeypatch)
+        qa, s, played = bench("gen", g)
+        sent = QT.traced(qa.transport)
+        with pytest.raises(Exception) as e:
+            run(qa, s, "gen")
+        assert sent == [] and all(k == "live" for k, *_ in played), (sent, played)
+        ends.append((type(e.value), str(e.value)))
+    assert ends[0] == ends[1]
+
+
+@pytest.mark.parametrize("spoil", ["labelled 96 kHz", "rate not a number", "on another range"])
+@pytest.mark.parametrize("page", sorted(PAGES))
+def test_a_recording_s_own_description_is_checked(page, spoil, monkeypatch):
+    """A recording of the quiet first reading whose sample rate is not the rate the analyzer plays at, or not finite,
+    or whose input range is not the top one, is not a reading (a 48 kHz recording of 3 kHz labelled 96 kHz is fitted at
+    the wrong frequency, and what the signal put there is counted once, unscaled)."""
+    quiet(True, monkeypatch)
+    meas, g, _, _ = PAGES[page]
+    qa, s, played = bench(meas, {**g, "level": -10.0})
+    wave = qa.record_waveform
+
+    def spoilt(n, left=None, right=None, **kw):
+        rec = wave(n, left=left, right=right, **kw)
+        if spoil == "on another range":
+            return dataclasses.replace(rec, input_range=36)
+        return dataclasses.replace(rec, fs={"labelled 96 kHz": 96000, "rate not a number": float("nan")}[spoil])
+    qa.record_waveform = spoilt
+    with pytest.raises(E.MeasureError) as e:
+        run(qa, s, meas)
+    assert str(e.value).startswith("Timbrescope could not measure the level at IN ") and str(e.value).endswith(QUIETEST)
+    assert loudest(played) == -50.0
+
+
+def test_a_reading_by_hand_whose_first_quiet_pass_trips_the_driver_s_stop_is_held_at_once(monkeypatch):
+    """Data logging by hand, range Auto (two quiet passes: the reading's frequency and the automatic range's): before
+    reading 3 the gain is turned up so far that the first quiet pass itself reads 41 V and the driver disarms. The
+    reading is held there, the run ends as Stop would, the two readings saved; no second pass is tried."""
+    quiet(True, monkeypatch)
+    qa, s, played = bench("trend", {"by": "By hand", "what": "Volume", "fft": 32768, "level": 0.0, "range": "Auto"})
+    n = [0]
+
+    def pause(text, info):
+        n[0] += 1
+        if n[0] == 3:
+            qa.transport.before["IN R"] = gain_for(41.0, -40.0)
+            played.clear()
+        return str(n[0])
+    raw = E.ACQUIRE["trend"](E.Ctx(qa, s, pause=pause))
+    hand = raw.meta["hand"]
+    assert hand["labels"] == ["1", "2"] and hand["stopped"] and hand["held"].startswith("Reading 3 at 0 dBV would put about ")
+    assert said(hand["held"])[0] == "R" and said(hand["held"])[1] > 4000
+    assert [lv for _, lv, _, _ in played if lv is not None] == [-40.0]
+
+
+def test_a_signal_read_by_its_peak_charges_the_background_it_can_hide(tmp_path, monkeypatch):
+    """A six-second 375 Hz WAVE file (read in parts, by its peak) that puts 41 V on IN R at the full level, and 40 mV
+    of 1125 Hz interference at IN R, phased to oppose each crest: the quiet reading peaks at 0.370 V, which predicted
+    37.04 V for 40.96 V. The silent reading's 40 mV is charged beside it, so the run is refused."""
+    quiet(True, monkeypatch)
+    figs = figures(monkeypatch)
+    fs = 48000
+    t = np.arange(6 * fs) / fs
+    f = wav(tmp_path / "375.wav", 0.999 * np.sin(2 * np.pi * 375 * t), 0.999 * np.sin(2 * np.pi * 375 * t))
+    g = {"duration": 1.0, "fft": 8192, "level": 0.0, "signal": "File", "file": f, "range": 42}
+    qa, s, played = bench("gen", g, before={"IN R": gain_for(41.0, 0.0)}, latency=0,
+                          extra={"IN R": lambda tt: 0.040 * np.sin(2 * np.pi * 1125 * tt)})
+    with pytest.raises(E.MeasureError) as e:
+        run(qa, s, "gen")
+    assert said(e.value)[0] == "R" and figs[-1]["R"] >= 40.96
+    assert loudest(played) == -40.0
+
+
+def delayed(v, frames):
+    """v delayed by `frames` (any fraction), the frames before it silent: band-limited, through the frequency domain."""
+    m = 1 << int(math.ceil(math.log2(len(v) + frames + 256)))
+    k = np.fft.rfftfreq(m)
+    return np.fft.irfft(np.fft.rfft(v, m) * np.exp(-2j * np.pi * k * frames), m)[:len(v)]
+
+
+class Canceller(Bench):
+    """A linear path to IN R that adds an inverted copy of the signal `late` seconds later (a whole number of the
+    tone's periods: in the steady state the two cancel, and only the first and last `late` seconds pass)."""
+    late = 0.0
+
+    def _at_input(self, v, name, fs, *a, **kw):
+        if name == "IN R" and self.late:
+            v = v - delayed(v, self.late * fs)
+        return super()._at_input(v, name, fs, *a, **kw)
+
+
+def test_a_path_that_cancels_in_the_steady_state_is_charged_its_start_and_end(monkeypatch):
+    """3 kHz through a path that adds an inverted copy 20 ms late: the fitted window reads nothing in every quarter, but
+    the first 20 ms pass 0.45 V at the quiet level. 45 V at the full level is refused."""
+    quiet(True, monkeypatch)
+    figs = figures(monkeypatch)
+    g = {"duration": 1.0, "fft": 8192, "level": 0.0, "freq": 3000.0, "range": 42}
+    f = E.signals.bin_centred(3000.0, 48000, 8192)
+    Canceller.late = round(0.020 * f) / f
+    try:
+        qa, s, played = bench("gen", g, before={"IN R": gain_for(45.0, 0.0)}, cls=Canceller)
+        with pytest.raises(E.MeasureError) as e:
+            run(qa, s, "gen")
+    finally:
+        Canceller.late = 0.0
+    assert said(e.value)[0] == "R" and figs[-1]["R"] >= 45.0
+    assert loudest(played) == -40.0
+
+
+@pytest.mark.parametrize("device", ["unity", "amplifier", "20 ms late", "116 ms late", "20 Hz tone"])
+def test_an_ordinary_device_does_not_trip_the_guard_on_the_start_and_end(device, monkeypatch):
+    """39.6 V peak on IN R at the full level, through a plain path, an amplifier (34 dB of the device's own gain), a
+    delay within the stated time, or at 20 Hz: played, the figure at the true peak or a little above it."""
+    quiet(True, monkeypatch)
+    figs = figures(monkeypatch)
+    g = {"duration": 1.0, "fft": 8192, "level": 0.0, "range": 42}
+    kw = {"before": {"IN R": gain_for(39.6, 0.0)}}
+    if device == "amplifier":
+        g["level"] = -34.0
+        kw = {"before": {"IN R": gain_for(39.6, 0.0)}, "dut_gain_db": 34.0}
+    elif device.endswith("late"):
+        kw["latency"] = {"20 ms late": 960, "116 ms late": 5568}[device]
+    elif device == "20 Hz tone":
+        g["freq"] = 20.0
+    qa, s, played = bench("gen", g, **kw)
+    run(qa, s, "gen")
+    assert loudest(played) == g["level"]
+    assert 39.6 <= figs[-1]["R"] < 39.6 + 0.1, figs
+
+
+@pytest.mark.parametrize("volts,refused", [(41.0, True), (39.0, False)])
+def test_a_device_62_ms_late_is_read_from_its_settled_part(volts, refused, monkeypatch):
+    """The device answers 62.5 ms late, within the stated time now: the reading starts after it has settled. 0.41 V at
+    the quiet level is refused at 41 V; 0.39 V plays."""
+    quiet(True, monkeypatch)
+    figs = figures(monkeypatch)
+    qa, s, played = bench("gen", PAGES["gen"][1], before={"IN R": gain_for(volts, 0.0)}, latency=3000)
+    if refused:
+        with pytest.raises(E.MeasureError) as e:
+            run(qa, s, "gen")
+        assert said(e.value)[0] == "R"
+    else:
+        run(qa, s, "gen")
+        assert loudest(played) == 0.0
+    assert volts <= figs[-1]["R"] < volts + 0.1
+
+
+def test_a_residual_larger_than_the_fitted_lines_is_read_longer(monkeypatch):
+    """10 V at 46.875 Hz on IN R with 1 V peak of 60 Hz hum: in 8192 frames the hum leaks into the tone's bins and the
+    figure passed 50 V (103.8 V). The reading is taken again longer, as an unsettled one is, until it would no longer
+    refuse the run (13.6 V at 16384 frames), and the run plays."""
+    quiet(True, monkeypatch)
+    figs = figures(monkeypatch)
+    g = {"duration": 1.0, "fft": 8192, "level": 0.0, "freq": 46.875, "range": 42}
+    qa, s, played = bench("gen", g, before={"IN R": gain_for(10.0, 0.0)}, extra=hum(1.0, 60.0))
+    run(qa, s, "gen")
+    assert loudest(played) == 0.0 and 11.0 <= figs[-1]["R"] < 14.0, figs

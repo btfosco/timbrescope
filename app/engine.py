@@ -2194,14 +2194,18 @@ QUIET_PART = 1 << 18               # the most frames one recording of the quiet 
 
 
 def quiet_preflight(qa, left: Optional[np.ndarray], right: Optional[np.ndarray], periodic: bool) -> None:
-    """What the driver refuses before a signal plays (in the order it asks: nothing plays at 384 kHz, the ceiling, the
-    outputs the hookup names, an output range that can play it), asked of the run's own signal at its full level before
-    the quiet first reading plays anything: where the run would have been refused with nothing played, it still is."""
+    """What the driver refuses before a signal plays (in the order it asks: nothing plays at 384 kHz, a loop too short to
+    stream, the ceiling, the outputs the hookup names, an output range that can play it), asked of the run's own signal
+    at its full level before the quiet first reading plays anything: where the run would have been refused with nothing
+    played, it still is."""
     bufs = [np.asarray(b, dtype=float) for b in (left, right) if b is not None]
     l = np.asarray(left, dtype=float) if left is not None else np.zeros(1)
     r = np.asarray(right, dtype=float) if right is not None else np.zeros(1)
     if hasattr(qa, "_no_playing"):
         qa._no_playing()
+    if periodic and (len(l) != len(r) or len(l) < 16):
+        # (the live stream's own refusal, in its words: qa403.live)
+        raise ValueError("a looped waveform is the same length on both channels, 16 frames or more")
     if hasattr(qa, "_check_ceiling"):
         qa._check_ceiling(l, r, periodic=periodic)
     plays = ("L" if np.any(l) else "") + ("R" if np.any(r) else "")
@@ -2219,11 +2223,13 @@ def quiet_first(ctx: Ctx, what: str, dbv: float, chans: str, pieces: Sequence[di
     level, each a dict: "left", "right" (volts at the device: one loop of a signal played round and round, zeros on a
     silent output; or, with "once", a whole buffer, lead-in and tail included, played once), "lines" (a steady signal's
     frequencies, app.idle.quiet_lines; None: read by its peak) and "short" (a few steady tones, read in a short record).
-    Everything the driver would refuse at the full level is refused first, nothing played (quiet_preflight). Where
-    either input would pass the line at `dbv`, or a reading isn't one, the run is refused (MeasureError, its words ending
-    with `tail`) and nothing louder plays. `off`: what the refusal says of an output that doesn't play (None: IN c's own
-    output is off where c isn't in `chans`). What the quiet first reading reads enters nothing the run saves. Nothing at
-    all with app.idle.QUIET off."""
+    Everything the driver would refuse at the full level is refused first, nothing played (quiet_preflight). A silent
+    reading on the top range comes first, for each input's background (app.idle.quiet_background); every recording of
+    the signal plays app.idle.quiet_pre_frames longer before its block and runs on silent past the signal's end. Where
+    either input would pass the line at `dbv`, or a reading isn't one, or the driver's own stop trips during it, the run
+    is refused (MeasureError, its words ending with `tail`) and nothing louder plays. `off`: what the refusal says of an
+    output that doesn't play (None: IN c's own output is off where c isn't in `chans`). What the quiet first reading
+    reads enters nothing the run saves. Nothing at all with app.idle.QUIET off."""
     if not _idle.QUIET:
         return
     qa = ctx.qa
@@ -2233,6 +2239,7 @@ def quiet_first(ctx: Ctx, what: str, dbv: float, chans: str, pieces: Sequence[di
     gain = 10 ** ((q - float(dbv)) / 20)
     fs = qa.sample_rate
     lead = signals.lead_frames(fs)
+    pre = _idle.quiet_pre_frames(fs)
     chunk = SW.P.CHUNK_FRAMES
     longest = int(math.ceil(_idle.QUIET_LONGEST_S * fs / chunk)) * chunk
     ctx.check()
@@ -2245,41 +2252,90 @@ def quiet_first(ctx: Ctx, what: str, dbv: float, chans: str, pieces: Sequence[di
     def refuse(words):
         raise MeasureError(words)
 
+    def end_faded(x):
+        """x with the fade the driver gives a buffer's end (signals.fade_ends), its start left as it is."""
+        y = np.array(x, dtype=float)
+        k = min(int(signals.FADE_S * fs), lead // 2, len(y) // 2)
+        if k > 0:
+            y[-k:] *= (0.5 - 0.5 * np.cos(np.pi * np.arange(k) / k))[::-1]
+        return y
+
     def record(lp, rp, s0, m):
-        """m frames of a loop from frame s0 (or the buffer once), lead-in and tail of its own, the whole recording kept
-        and validated before anything is read."""
+        """m frames of a loop from frame s0, led in by the lead-in and `pre` frames of the loop before it and followed by
+        a lead-in's frames of it (or the buffer once, lead-in and tail of its own), faded at its end as the driver fades
+        it, then lead + pre silent frames for the device's answer to the end; the whole recording kept and validated
+        before anything is read."""
+        post = np.zeros(lead + pre)
         if s0 is None:
-            rec = qa.record_waveform(len(lp) - 2 * lead, left=lp * gain if np.any(lp) else None,
-                                     right=rp * gain if np.any(rp) else None, keep_all=True)
-            total = len(lp)
+            bl, br = lp, rp
         else:
-            idx = (np.arange(2 * lead + m) + s0 - lead) % len(lp)
-            rec = qa.record_waveform(m, left=lp[idx] * gain if np.any(lp) else None,
-                                     right=rp[idx] * gain if np.any(rp) else None, keep_all=True)
-            total = 2 * lead + m
+            idx = (np.arange(2 * lead + pre + m) + s0 - lead - pre) % len(lp)
+            bl, br = lp[idx], rp[idx]
+        bl = np.concatenate([end_faded(bl * gain), post]) if np.any(bl) else None
+        br = np.concatenate([end_faded(br * gain), post]) if np.any(br) else None
+        total = (len(lp) if s0 is None else 2 * lead + pre + m) + len(post)
+        rec = qa.record_waveform(total - 2 * lead, left=bl, right=br, keep_all=True)
         ctx.check()
+        valid(rec, total)
+        return rec
+
+    def valid(rec, total):
         bad = _idle.quiet_valid(qa, rec, total)
         if bad is not None:
             kind, c = bad
             refuse(_idle.quiet_overload(what, c, float(dbv) - q, q, tail) if kind == "over" else _idle.quiet_unknown(c, tail))
-        return rec
 
-    reads = []
+    def stopped(rec, got):
+        """The driver's own stop tripped in this recording (an input read past the line even at the quiet level): the run
+        is held here, by what was read so far, and nothing more is played on a driver no longer armed."""
+        over = getattr(qa, "input_over", None)
+        if not (getattr(rec, "over_input", False) or over is not None):
+            return
+        seen = _idle.quiet_combine(reads + [got], _idle.sine_peak(q))
+        hit = _idle.quiet_figure(seen, _idle.sine_peak(dbv))
+        c = hit[0] if hit is not None else str((over or {}).get("channel") or "L")
+        refuse(_idle.quiet_refusal(what, c, hit[1], said(c), tail) if hit is not None else _idle.quiet_unknown(c, tail))
+
+    reads: list = []
     try:
+        # the background: one silent reading on the top range, each input's true peak (what hum or noise there can hide
+        # of a crest of the quiet signal)
+        rec = qa.record(_idle.QUIET_FRAMES)
+        ctx.check()
+        bad = _idle.quiet_valid(qa, rec, _idle.QUIET_FRAMES)
+        if bad is not None:
+            refuse(_idle.quiet_unknown(bad[1], tail))
+        bg = _idle.quiet_background(qa, rec)
+        stopped(rec, {"inputs": {c: (0.0, bg[c], 0.0) for c in "LR"}})       # (what is there with nothing played)
         for pc in pieces:
             lp = np.asarray(pc["left"], dtype=float)
             rp = np.asarray(pc["right"], dtype=float)
             lines = pc.get("lines")
             if pc.get("once"):
-                reads.append(_idle.quiet_read(qa, record(lp, rp, None, 0), lead, 0, None))
+                rec = record(lp, rp, None, 0)
+                got = _idle.quiet_read(qa, rec, lead, 0, None, bg=bg)
+                stopped(rec, got)
+                reads.append(got)
                 continue
             size = len(lp)
             m = _idle.quiet_frames(lines, fs) if (lines and pc.get("short")) else None
+            prior: Dict[str, Tuple[float, float]] = {}
             while m is not None and m <= longest:
                 # a few steady tones: read for long enough (the loop round and round, as it plays), and longer while what
-                # they put there can't be told from the rest or is still changing
-                got = _idle.quiet_read(qa, record(lp, rp, 0, m), lead, m, lines)
-                if (got["unclear"] or got["unsettled"]) and 2 * m <= longest:
+                # they put there can't be told from the rest, is still changing or is outweighed by the rest; what each
+                # attempt left unexplained and its edges stay in the figure
+                rec = record(lp, rp, 0, m)
+                got = _idle.quiet_read(qa, rec, lead + pre, m, lines, bg=bg)
+                got["inputs"] = {c: (v[0], max(v[1], prior.get(c, (0.0, 0.0))[0]), max(v[2], prior.get(c, (0.0, 0.0))[1]))
+                                 for c, v in got["inputs"].items()}
+                stopped(rec, got)
+                if not got["unclear"]:
+                    prior = {c: (v[1], v[2]) for c, v in got["inputs"].items()}
+                # (a rest that outweighs the lines can only raise the figure through what leaks into their bins: read
+                # longer only where it would refuse the run)
+                dominant = got["dominant"] and _idle.quiet_figure(_idle.quiet_combine([got], _idle.sine_peak(q)),
+                                                                  _idle.sine_peak(dbv)) is not None
+                if (got["unclear"] or got["unsettled"] or dominant) and 2 * m <= longest:
                     m *= 2
                     continue
                 if got["unsettled"]:
@@ -2294,7 +2350,9 @@ def quiet_first(ctx: Ctx, what: str, dbv: float, chans: str, pieces: Sequence[di
                 for s0 in starts:
                     mm = min(QUIET_PART, total - s0)
                     one = len(starts) == 1 and lines
-                    got = _idle.quiet_read(qa, record(lp, rp, s0, mm), lead, mm, lines if one else None, size if one else 0)
+                    rec = record(lp, rp, s0, mm)
+                    got = _idle.quiet_read(qa, rec, lead + pre, mm, lines if one else None, size if one else 0, bg=bg)
+                    stopped(rec, got)
                     if got["unsettled"]:
                         refuse(_idle.quiet_unknown(got["unsettled"], tail))
                     reads.append(got)

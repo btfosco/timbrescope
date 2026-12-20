@@ -1,6 +1,7 @@
 """What plays, and when it stops: the hookup lapsing while live, while the tone between runs plays and between the
 measurements of a sequence; the path measured with nothing a run set left on the driver; Stop disarming at once; and
 the words that promise a limit saying only what the app keeps to."""
+import math
 import threading
 import time
 
@@ -556,7 +557,9 @@ def test_the_quiet_first_reading_refuses_what_the_driver_would_stop(amp34, meas)
     confirm(c)
     j = c.wait_job(c.run(meas)["id"], 120)
     assert j["state"] == "failed" and j["error"].endswith(QUIET_WORDS) and j["runIds"] == [], j["error"]
-    assert 70.8 < float(j["error"].split("would put about ")[1].split(" V")[0]) < 71.2
+    # the true peak, 70.88 V, at least; at most 0.1 V more (the figure is rounded up to a tenth) and 0.05 V for the reading
+    true = math.sqrt(2) * 10 ** (34.0 / 20)
+    assert true <= float(j["error"].split("would put about ")[1].split(" V")[0]) < true + 0.15
     assert c.hookup_info()["confirmed"] and "inputLimit" not in c.alerts
 
 
