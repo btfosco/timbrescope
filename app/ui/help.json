@@ -1119,6 +1119,14 @@
     "Low (20 to 100 Hz) for tilt, which shows the bass corner; 1 kHz for a general look; as high as the rate allows for ringing. The highest is a twentieth of the sample rate (2.4 kHz at 48 kHz, 9.6 kHz at 192 kHz): a square needs at least its 9th harmonic to look like one."
    ]
   },
+  "wave_drive": {
+   "hover": "Set the peak to peak at the device’s input, or at its output.",
+   "title": "Level control (Square & triangle response)",
+   "paras": [
+    "Generator: Generator level (Vpp) is the peak to peak the outputs play into the device’s input.",
+    "DUT output voltage: a sine probe reads the device’s gain first, and the generator is then set so that the device’s output swings the peak to peak typed in DUT output voltage (Vpp). For a square, that is the step between the flat tops; overshoot and sag come on top."
+   ]
+  },
   "wave_level": {
    "hover": "How large the square or triangle is, peak to peak.",
    "title": "Peak-to-peak level",
