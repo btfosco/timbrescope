@@ -786,7 +786,7 @@
   "best": {
    "title": "Best THD+N across the band",
    "paras": [
-    "The lowest THD+N of the steps, per channel, and where it is: from the steps whose second harmonic lies wholly inside the band. Above that, THD+N is the noise alone, which says nothing of the device’s distortion; where every step is so, the lowest is shown all the same and says “noise only”."
+    "The lowest THD+N of the steps, per channel, and where it is: from the steps whose second and third harmonics both lie wholly inside the band. Above that, THD+N leaves harmonics out, so it says too little of the device’s distortion. Where no step has both in the band, the card shows a dash and says so. The result Best THD+N, over every step, in All results of the run, takes every step."
    ]
   },
   "thd20": {
