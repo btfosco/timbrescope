@@ -244,7 +244,7 @@ def test_the_sheet_says_each_rates_state_beside_a_part_and_the_whole_runs_time(a
     # simulated unit's: none)
     plan = char["sheet"]["plans"]["unbalanced,baseline:unbalanced,polarity,check384"]
     m = re.search(r"Every part but the 384 kHz check is saved for each of 48, 96 and 192 kHz\. The ticked parts take about (\d+) "
-                  r"minutes? in all, with the rewiring and (\d+) changes of rate, with no wait after them: demo mode does not wait\.", t)
+                  r"minutes? in all, with the rewiring and (\d+) changes of rate\. No wait follows a change of rate: demo mode does not wait\.", t)
     assert m, t
     assert int(m.group(2)) == plan["changes"] and int(m.group(1)) == max(1, round(plan["minutes"])), (m.groups(), plan)
     assert "speaks for" not in t and "kept" not in t.lower()

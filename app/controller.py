@@ -11561,8 +11561,8 @@ class Controller:
                          "ticked": any(x["state"] not in ("current", "skipped") for x in by_rate["unbalanced"]["dac"]),
                          "beside": unb_st["words"] + (" " + unb_st["short"] if unb_st.get("short") else "")},
                         {"key": "balanced", "label": "For DAC measurements, balanced inputs", "enabled": False,
-                         "ticked": False, "beside": "Not supported in this version: DAC readings with balanced inputs run, "
-                                                    "but read 'not judged'."}]
+                         "ticked": False, "beside": "Not supported in this version: DAC results with balanced inputs run, "
+                                                    "but are not judged."}]
                     # with a DAC as the source the shorted inputs' noise is a part of its own (it plays nothing): the
                     # parts that play are greyed
                     + ([{"key": "shorted", "label": "For DAC measurements: the shorted inputs' noise only", "enabled": True,

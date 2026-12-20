@@ -1004,7 +1004,8 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   "Nothing: this analyzer cannot play them. Near a range's top, the nearest point measured stands in", and the wait
   "the sample-rate settling time"; the sheet's `levels[].adds` for 0 dBV ("Points that need a tone above 0 dBV … are
   left out and listed in the results."), `levels[].why` ("Above this project's Generator level limit, 0 dBV. To play
-  it, close the project or raise the limit on its Project page."), and the options' `label` and `beside` ("Polarity,
+  it, close the project or raise the limit on its Project page."), the balanced part's `beside` ("…: DAC results
+  with balanced inputs run, but are not judged."), and the options' `label` and `beside` ("Polarity,
   with a 1.5 V dry cell"; where part 2 of the 384 kHz check runs; what the settling time's timing is for).
   `GET /api/v1/analyzer/check384`: part 1's `hint` ("the largest line" for "stray lines"), `figureHints` ("minus" for
   "less"; the true rate "a coarse guard"; the largest line "Largest spur, 20 kHz to 192 kHz, re the range's full
