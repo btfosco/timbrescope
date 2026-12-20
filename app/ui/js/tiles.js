@@ -303,7 +303,7 @@
     const coarse = C && ['L', 'R'].some((c) => C[c] && C[c].made && C[c].made.humCoarse);
     // the mains read at the other nominal (none at the project's): hum and noise together, and why (made.humOther)
     const other = C ? ['L', 'R'].map((c) => (C[c] && C[c].made && C[c].made.humOther ? C[c].made : null)).find(Boolean) : null;
-    return tile('THD+N is made of', 'thdn_made', rows, res ? (other ? 'The mains reads ' + mainsNominal(other.humOther) + ' Hz, not the project’s ' + other.mains + ': hum is given with the noise' : kinds.length ? 'The hum: ' + kinds[0] : coarse ? 'The bins are too coarse to tell hum from noise: a larger FFT' : 'Shares of its power, in the band') : '');
+    return tile('THD+N breakdown', 'thdn_made', rows, res ? (other ? 'The mains reads ' + mainsNominal(other.humOther) + ' Hz, not the project’s ' + other.mains + ': hum is given with the noise' : kinds.length ? 'The hum: ' + kinds[0] : coarse ? 'The bins are too coarse to tell hum from noise: a larger FFT' : 'Shares of its power, in the band') : '');
   };
   // External gain is taken off the Level (or Noise) tile and the graph only: every other level on the page stays at the
   // analyzer's inputs, and with a gain typed its tile says so (never two references in one unit, unmarked)

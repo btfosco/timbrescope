@@ -37,7 +37,10 @@ in this range", and repeated by-tone heads numbered ("pair 1", "pair 2"). No key
 the only keys added are `whyWhole` and `finding`. The second fix round moved 90 more by words alone: a limited
 reading with no bound always "no bound can be given either way", its own reason in `whyWhole`; a characterisation
 saved and used that has no figure for some readings says characterising again gives none, with no button; a label
-typed by hand among `typed`.)"""
+typed by hand among `typed`.) (And in 0.48.0, the analogue pages for a first-time reader: 122 hashes moved by words
+alone; the proof against 0.47.0's words finds no structure and no non-string value moved, only the names decided
+("Wideband residual", "Sidebands", "Fitted signal and residual", "AM component", "FM component", "Multitone TD", "DC
+span"), "phase" before an angle, and IMD's low tone named "Away from mains".)"""
 from __future__ import annotations
 
 import json

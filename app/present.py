@@ -984,16 +984,16 @@ def _analogue(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             per[c] = dash("not playing" if tone and idle(c) else "no reading")
         elif clipped:
             per[c] = cell(x["gain"], ">" + _sg(_outward(x["gain"], 3, False), 3), "dB", "db", bound=">", standing="clipped",
-                          why="at least: " + CLIPPED_WHY, alt=f"{_sg(x['phase'], 2)}°" if _ok(x.get("phase")) else "")
+                          why="at least: " + CLIPPED_WHY, alt=f"phase {_sg(x['phase'], 2)}°" if _ok(x.get("phase")) else "")
         else:
-            ph = f"{_sg(x['phase'], 2)}°" if _ok(x.get("phase")) else ""
+            ph = f"phase {_sg(x['phase'], 2)}°" if _ok(x.get("phase")) else ""
             per[c] = cell(x["gain"], _sg(x["gain"], 3), "dB", "db", standing="measured", alt=ph)
     figures.append(_figure("gain", "Gain", per, True, 5, stim_id))
 
     # Gain matching: R−L, its own sign convention said
     mt = res.get("match")
     per = {"R−L": dash(CLIPPED_WHY, "clipped")} if clipped else {"R−L": cell(mt["db"], _sg(mt["db"], 3), "dB", "db", standing="measured",
-                       alt=f"{_sg(mt['deg'], 3)}°" if _ok(mt.get("deg")) else "", sign="right less left")
+                       alt=f"phase {_sg(mt['deg'], 3)}°" if _ok(mt.get("deg")) else "", sign="right less left")
            if isinstance(mt, dict) and _ok(mt.get("db")) else dash("needs both channels playing")}
     figures.append(_figure("match", "Gain matching", per, True, 6, stim_id))
 
@@ -1097,7 +1097,7 @@ def _analogue(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     out = {"source": "analogue", "stimuli": stimuli, "views": _analogue_views(res), "figures": figures,
            "missing": missing, "checks": checks}
     if eg:                                             # (what every level card is read against, said once above them)
-        out["pageNote"] = f"Levels are the device's: the analyzer's readings less the {_sg(eg, 1)} dB external gain."
+        out["pageNote"] = f"Levels are the device's: the analyzer's readings less the {_sg(eg, 1)} dB DUT gain."
     return out
 
 
@@ -1778,7 +1778,7 @@ def _dac_views(res: Dict[str, Any], stimuli: List[Dict[str, Any]], display: Opti
             out.append({"id": vid, "name": name, "trace": trace, "stimuli": have, "per": per,
                         "reduced": REDUCED if trace == "reduced" or (per and "reduced" in per.values()) else None})
             if vid == "spectrum" and kept:                 # what the run kept, always to be drawn under its own name
-                out.append({"id": "kept", "name": "Fitted tones and leftover noise", "trace": "reduced", "stimuli": kept,
+                out.append({"id": "kept", "name": "Fitted signal and residual", "trace": "reduced", "stimuli": kept,
                             "per": {s["id"]: ("reduced" if s["id"] in kept else "none") for s in stimuli}, "reduced": REDUCED})
     if page != "thd":
         # the other pages' own views, each of the run's series: a spectrum the run kept with no tone's raw capture to

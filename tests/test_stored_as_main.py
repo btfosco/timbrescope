@@ -53,7 +53,13 @@ with no bound saying so); no flag and no number moved.)
 (Changed on purpose in 0.43.0, the owner's decided words: 18 CSV hashes move by words alone, in 66 rows of the same
 count and columns: a figure of both channels marked "(Both)" (was "(LR)"), the card "Peak asymmetry" (was "The two
 peaks"), and Word-length reduction's good outcome "no rounding to 16 bits detected" (was "… shown", its evidence head
-"No rounding to 16 bits detected · confirmed"); no flag, no record and no number moved.)"""
+"No rounding to 16 bits detected · confirmed"); no flag, no record and no number moved.)
+(Changed on purpose in 0.48.0, the analogue pages for a first-time reader: 29 CSV hashes move by words alone: thirteen
+results and views by the names decided (THD+N breakdown, Parallel capacitance (Cp), Multitone TD, Wideband residual,
+Transient duration, Ramp asymmetry, Measured carrier frequency, Sidebands, AM component, FM component, DC span,
+Settling time (1 %), Fitted signal and residual), "DUT gain" for "external gain", "phase" before Gain's and Gain
+matching's angle, IMD's low tone named "Away from mains", and a Wow & flutter run line "listened for"; each readings
+row at full precision keeps its key; no flag, no record and no number moved.)"""
 from __future__ import annotations
 
 import json

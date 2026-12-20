@@ -1947,7 +1947,7 @@ def _graph_head(m: str, r: dict, s: dict, view: str, pres, ax, drawn_title: str)
             f"{unit} in each band · log frequency"
         eg = float(g.get("extGain") or 0.0)
         if eg and unit != "dBV":
-            what += f" · less {eg:g} dB external gain"
+            what += f" · less {eg:g} dB DUT gain"
     elif not plots.is_generic(r) and m == "fr" and view in ("gain", "bode"):
         rel = g.get("norm") == "1 kHz"
         what = ("dB relative to " + W.hz(float(g.get("normHz") or 1000.0)) if rel else "dB against the generator") + " · log frequency" \

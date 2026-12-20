@@ -250,7 +250,7 @@ def test_a_run_stopped_half_way_says_where_it_stopped_from_its_record():
 def test_the_low_tone_on_the_mains_is_a_notice_naming_the_control_only_where_the_control_cures_it():
     p = pres("an_imd_smpte")
     n = [x for x in p["notices"] if x["cause"] == "imd.low_on_mains"]
-    assert len(n) == 1 and "SMPTE low tone to Off the mains" in n[0]["text"]
+    assert len(n) == 1 and "SMPTE low tone to Away from mains" in n[0]["text"]
     # the same words from a pair the control does not reach: no action, so no notice, its row in the checks
     r = rec("an_imd_smpte")
     r["results"]["std"] = "DIN"

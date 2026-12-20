@@ -489,7 +489,7 @@ class Page:
     # tiles but no figure of its presentation stands for: kept in a table of their own, in the page's words, so nothing
     # the run read is lost from the report or the CSV (a figure's own rows are its figure's, never said twice)
     _FIGURED = {"RMS level", "Gain", "THD", "THD+N", "SNR", "SINAD", "ENOB", "Polarity", "Crest factor", "Wideband RMS",
-                "Noise alone", "THD+N as a level", "THD+N is made of: distortion", "The input clipped"}
+                "Noise alone", "THD+N as a level", "THD+N breakdown: distortion", "The input clipped"}
     _FIGURED_LEAD = ("Output power", "Noise spectral density at", "Gain matching", "Crosstalk", "THD, even", "THD, odd", "THD, H",
                      "Peaks, positive over negative", "in ")
 
@@ -892,7 +892,7 @@ def _played(m: str, res: Dict[str, Any]) -> List[str]:
         if m == "pop":
             return [f"listened for {_m(res.get('duration'), 1)} s"]
         if m == "wf":
-            return [("its own " if res.get("plays") else "listened to ") + f"{_m(res.get('carrier'), 0)} Hz"]
+            return [("its own " if res.get("plays") else "listened for ") + f"{_m(res.get('carrier'), 0)} Hz"]
         if m == "cmrr":
             return [f"{len(res['graph']['f'])} tones at {_m(res.get('level'), 1)} dBV, differential then common mode"]
         if m == "trend":

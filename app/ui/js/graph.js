@@ -296,7 +296,7 @@
     M.peak = S.peak === 'On' && (QA.isThd(page) || page === 'noise') && !!(sp.Lpk || sp.Rpk);
     // the external gain named only where the drawing takes it off (not in V, W with no load, IMD, or dBr against the measured left level)
     const egOff = !!S.extGain && !(imd || S.units === 'V' || (S.units === 'W' && !watts)) && QA.unitOff(Object.assign({}, S, { extGain: 0 }), res, page) !== QA.unitOff(S, res, page);
-    M.hint = unit + ' per bin' + (watts ? ' into ' + QA.loadOf(res) + ' Ω' : '') + (sp.lin ? ' · linear frequency · ' : ' · log frequency · ') + QA.termChoice('thd', 'win', win) + ' window' + (egOff ? ' · less ' + S.extGain + ' dB external gain' : '') + (res.averages > 1 ? ' · ' + res.averages + ' averages, ' + (res.averaging || 'power').toLowerCase() : '')
+    M.hint = unit + ' per bin' + (watts ? ' into ' + QA.loadOf(res) + ' Ω' : '') + (sp.lin ? ' · linear frequency · ' : ' · log frequency · ') + QA.termChoice('thd', 'win', win) + ' window' + (egOff ? ' · less ' + S.extGain + ' dB DUT gain' : '') + (res.averages > 1 ? ' · ' + res.averages + ' averages, ' + (res.averaging || 'power').toLowerCase() : '')
       // [design F4/F5 5]: the blocks' overlap and the averages in effect, worded alike for blocks that overlap (live,
       // Faster) and for a run's, each its own capture (QA.averagingText mirrors readings.averaging_text)
       + (ok(res.effectiveAverages) ? ' · blocks’ overlap ' + QA.averagingText(res.overlapPct, res.effectiveAverages, res.blocksAveraged !== undefined && res.blocksAveraged !== null ? res.blocksAveraged : res.averages, res.overlapRangePct) : '');
@@ -2058,7 +2058,7 @@
     if (QA.isThd(page) && S.view === 'X–Y') return xyModel(res, cvId);
     const M = dispatch(page, res, S, ovs, cvId);
     // the views drawn from the signal itself take no External gain off (only the spectrum and Bands do): with one typed, said
-    if (M && S.extGain && (QA.isThd(page) || page === 'noise') && ['wave', 'hum', 'residual', 'envelope', 'spectrogram'].indexOf(M.kind) >= 0) M.hint = (M.hint ? M.hint + ' · ' : '') + 'at the analyzer’s inputs, no external gain taken off';
+    if (M && S.extGain && (QA.isThd(page) || page === 'noise') && ['wave', 'hum', 'residual', 'envelope', 'spectrogram'].indexOf(M.kind) >= 0) M.hint = (M.hint ? M.hint + ' · ' : '') + 'at the analyzer’s inputs, no DUT gain taken off';
     // Graphs that don't draw overlays themselves take them here: the same model made from the other run, its data lines
     // laid under this one's in the overlay's colour and dashes. The scales stay this run's, and so do the units: a view
     // that picks its unit by size or length (mV or µV, seconds or minutes) may have picked another for the other run, so
@@ -2590,7 +2590,7 @@
         : k === 1 ? 'The mains frequency itself: usually magnetic pickup from a transformer nearby, or a ground loop.'
           : 'Three times the mains frequency: often magnetic pickup from a transformer, whose field is rich in odd harmonics, or a ground loop.';
       // drawn less the External gain on the spectrum, but read here as the tile reads it: at the analyzer's inputs, said so
-      if (S.extGain) note = 'Levels at the analyzer’s inputs, no external gain taken off. ' + note;
+      if (S.extGain) note = 'Levels at the analyzer’s inputs, no DUT gain taken off. ' + note;
     }
     const left = Math.min(Math.max(px.x - 150, 4), Math.max(4, box.w - 304));
     const top = px.y < box.h * 0.5 ? px.y + 12 : Math.max(4, px.y - 168);

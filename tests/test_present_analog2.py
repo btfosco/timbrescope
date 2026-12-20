@@ -160,7 +160,7 @@ def test_square_figures_as_the_tiles_gave_them():
         assert text(cells(fig(p, "gain"))[c]) == ("+" if x["gainDb"] > 0 else "") + f"{x['gainDb']:.2f} dB".replace("-", "−")
     # the stimulus's own edge: one value wherever the page says it (the card's note, the Detail, Every reading)
     edge = f"{st['riseUs']:.2f} µs"
-    assert fig(p, "rise")["note"].startswith(f"Stimulus rise time {edge}")
+    assert fig(p, "rise")["note"].startswith(f"The stimulus's own rise time is {edge}")
     assert text(fig(p, "stim:riseUs")["per"]["LR"]) == edge
     assert edge in dict(fig(p, "rise")["detail"])["The stimulus's own"] and edge in dict(fig(p, "overshoot")["detail"])["The edge"]
     # no ringing found: no card for it; the slew rate takes its place (four cards)

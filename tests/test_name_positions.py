@@ -8,7 +8,8 @@ tests/name_positions.py. (0.38.0: four names left the table, "saved" for what wa
 and dividers") and the results dialog's "Each part" (its steps, "Each step"), so that "part" names the 384 kHz check's
 two parts alone.) (0.43.0: three names left the table, decided by the owner: the Guide's "Live", now "Continuous" (live
 mode is continuous mode wherever a person reads); "Setups, templates and sharing", now "Templates and sharing" (a template
-is the project-wide set of settings, a preset one page's); and "The two peaks", now "Peak asymmetry".)"""
+is the project-wide set of settings, a preset one page's); and "The two peaks", now "Peak asymmetry".) (0.48.0: one name left the table, the Guide's "What THD+N is made of",
+now "THD+N breakdown", one of the names the owner's advisers proposed and he took, decided.md item 17.)"""
 from __future__ import annotations
 
 import json

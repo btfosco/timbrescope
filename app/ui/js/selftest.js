@@ -975,7 +975,7 @@
       await QA.post('/api/v1/run', { measurement: 'noise' });
       await until('the job', () => QA.S.server.job && QA.S.server.job.id !== job0 && QA.jobActive(QA.S.server.job));
       await until('said in the graph, with a bar of its own, and nothing of the run before drawn', () => /Measurement in progress/.test(box().textContent) && /Noise & hum/.test(box().textContent)
-        && box().querySelector('[role="progressbar"]') && QA.graph.model() === null && /put away/.test(box().textContent) && !/PASS|FAIL/.test($('#graphHead').textContent));
+        && box().querySelector('[role="progressbar"]') && QA.graph.model() === null && /is hidden until this one ends/.test(box().textContent) && !/PASS|FAIL/.test($('#graphHead').textContent));
       // (the page is its run's presentation: its cards say in a line of their own that they are the run before's)
       await until('the cards marked as the run before', () => $('#tiles .stale-note') && /from the run before/.test($('#tiles').textContent));
       const timed = await until('its own progress: the time it takes', () => { const mm = /about [\d.]+ s/.exec(box().textContent); return mm && box().querySelector('.fill.timed') ? mm[0] : null; });

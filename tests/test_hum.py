@@ -115,7 +115,7 @@ def test_thd_n_says_what_it_is_made_of():
     assert ch["thdn"] == pytest.approx(-70.0, abs=0.3) and m["most"] == "hum" and m["share"]["hum"] > 0.98 and m["hum"] == pytest.approx(-70.0, abs=0.3)
     assert m["humKind"]["name"] == "twice the mains: ripple" and [l["n"] for l in m["humLines"]] == [2]
     rows = {row[0]: row[1:] for row in readings_rows("thd", r)}
-    assert rows["THD+N is made of: hum"][0].startswith("100 % (-70.") or rows["THD+N is made of: hum"][0].startswith("99 % (-70.")
+    assert rows["THD+N breakdown: hum"][0].startswith("100 % (-70.") or rows["THD+N breakdown: hum"][0].startswith("99 % (-70.")
     # distortion: the simulator's second harmonic at -60 dB
     fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, distortion=(1e-3, 0.0))
     qa = QA403(fake, relock_s=0)
@@ -140,8 +140,8 @@ def test_made_of_gives_hum_and_noise_together_where_the_bins_are_too_coarse_to_s
     assert m["most"] == "humNoise" and m["share"]["humNoise"] > 0.99 and m["humNoise"] == pytest.approx(ch["thdn"], abs=0.1)
     assert sum(v for v in m["share"].values() if v is not None) == pytest.approx(1.0, abs=0.01)
     rows = {row[0]: row[1:] for row in readings_rows("thd", r)}
-    assert rows["THD+N is made of: hum"] == ["—", "—"] and rows["THD+N is made of: noise"] == ["—", "—"]
-    assert rows["THD+N is made of: hum and noise, not told apart"][0].startswith("100 %")
+    assert rows["THD+N breakdown: hum"] == ["—", "—"] and rows["THD+N breakdown: noise"] == ["—", "—"]
+    assert rows["THD+N breakdown: hum and noise, not told apart"][0].startswith("100 %")
     from app.headline import headline
     assert "hum and noise (the bins too coarse to tell them apart)" in headline("thd", r)["text"]
     m = measured(hum, "thd", fft=8192, avg=4, range=0, level=-6.0, xtalk="Off")["channels"]["L"]["made"]
@@ -341,7 +341,7 @@ def test_level_and_distortion_says_the_mains_reads_at_the_other_nominal():
     assert all(sp["what"] != "spur" for sp in r["channels"]["L"]["spurs"] if min(abs(sp["hz"] - k * 50.0) for k in (1, 2, 3)) < 1.0)
     assert "hum and noise (the mains reads 50 Hz, not the project’s 60)" in headline("thd", r)["text"]
     rows = {row[0]: row[1:] for row in readings_rows("thd", r)}
-    assert rows["THD+N is made of: noise"][0] == "—" and rows["THD+N is made of: hum and noise, not told apart"][0].startswith("100 %")
+    assert rows["THD+N breakdown: noise"][0] == "—" and rows["THD+N breakdown: hum and noise, not told apart"][0].startswith("100 %")
     # a tone of its own at 50 Hz (or 100) is the tone, not a mains: no check
     for f in (50.0, 100.0):
         r = measured(None, "thd", fft=32768, range=0, level=-6.0, xtalk="Off", freq=f)

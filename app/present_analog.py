@@ -790,7 +790,7 @@ def _zout(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                          detail=[["Through", through]], table="steps", rows=_rows_near(zf, 1000.0)))
         figs.append(_fig("rp", "Input resistance", per(lambda c, x: _ohm_cell(x.get("rp"), 4, True)), True, 2,
                          detail=[["Read as", "the best fit: a resistance with a capacitance in parallel"]]))
-        figs.append(_fig("cp", "Capacitance across it", per(lambda c, x: PR.cell(x["cpPf"], _m(x["cpPf"], 0), "pF", "pf", standing="measured")
+        figs.append(_fig("cp", "Parallel capacitance (Cp)", per(lambda c, x: PR.cell(x["cpPf"], _m(x["cpPf"], 0), "pF", "pf", standing="measured")
                                                              if _ok(x.get("cpPf")) else dash("no capacitance to read")), True, 3,
                          detail=[["Read as", "the best fit: a resistance with a capacitance in parallel"]]))
         figs.append(_fig("zLo", f"Input impedance at {_hz(lo_hz)}", per(lambda c, x: _ohm_cell(end(c, "z20", 0), 4, True)), False, 5,

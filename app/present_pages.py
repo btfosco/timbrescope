@@ -339,7 +339,7 @@ def _noise(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     if hiss_with:
         hd.append(["Hum and hiss together", "; ".join(hiss_with)])
     if eg:
-        hd.append(["Read at", "the analyzer's inputs: the external gain is taken off the noise alone"])
+        hd.append(["Read at", "the analyzer's inputs: the DUT gain is taken off the noise alone"])
     figs.append(_fig("hum", f"Hum, every mains line, {wt}", per, True, 3, table="lines", rows=range(len(lines["rows"])), detail=hd))
     per, at = {}, []
     for c in "LR":
@@ -435,7 +435,7 @@ def _noise(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                      {c: (dash(CLIP, "clipped") if clipped else PR.cell(float(C[c]["snr"]), _m(C[c]["snr"], 1), "dB", "db", standing="measured")
                           if _ok((C.get(c) or {}).get("snr")) else dash("no reading")) for c in "LR"}, True, 5, graded=True,
                      detail=[["Reference", f"{_sg(ref, 1)} dBV, set under Display"], ["Against", f"the noise, {wt}, {snr_det}"],
-                             ["Read at", "the analyzer's inputs: the reference and the noise alike, the external gain not taken off" if eg else "the analyzer's inputs"]]))
+                             ["Read at", "the analyzer's inputs: the reference and the noise alike, the DUT gain not taken off" if eg else "the analyzer's inputs"]]))
     if res.get("rated"):
         sr = res.get("snrRated") or {}
         figs.append(_fig("snrRated", "SNR re rated output",
@@ -464,7 +464,7 @@ def _noise(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         # inputs', and each says which it is, on its card and in its Detail)
         for f in figs:
             if f["id"] not in ("noise", "hum", "largestLine") and any((c or {}).get("unit") == "dBV" for c in f["per"].values()):
-                f["detail"] = list(f.get("detail") or []) + [["Read at", "the analyzer's inputs: the external gain is taken off the noise alone"]]
+                f["detail"] = list(f.get("detail") or []) + [["Read at", "the analyzer's inputs: the DUT gain is taken off the noise alone"]]
             if f["card"] and any((c or {}).get("unit") == "dBV" for c in f["per"].values()) or f["id"] == "noise":
                 f["note"] = "Referred to the device's input" if f["id"] == "noise" else "At the analyzer's inputs"
     if isinstance(res.get("xcorr"), dict):             # cross-correlation: its figures beside the ordinary ones
@@ -666,7 +666,7 @@ def _imd(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                                   + ": against the tones"]] + ([["Hum", "; ".join(hums)]] if hums else [])))
         figs.append(_fig("noiseOff", "Noise, with nothing playing", per(lambda x, c: lvl_cell(x.get("noiseOff"))), False, 19.6,
                          detail=[["Read", "the same bins with the outputs silent: noise above it comes with the signal"]]))
-        figs.append(_fig("td", "Distortion alone, the noise taken off", per(lambda x, c: PR.cell(float(x["td"]), _m(x["td"], 1), "dB", "ratio", standing="measured", alt=_pct_alt(x["td"]))
+        figs.append(_fig("td", "Multitone TD", per(lambda x, c: PR.cell(float(x["td"]), _m(x["td"], 1), "dB", "ratio", standing="measured", alt=_pct_alt(x["td"]))
                                                                              if _ok(x.get("td")) else dash("no product above the noise", "below the noise")), False, 19.7))
         xt = res.get("crosstalk") or {}
         if xt:
@@ -817,7 +817,7 @@ def _imd(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         figs.append(_fig("higher", "Largest higher order", per(higher), True, 4, table="products",
                          rows=[i for k in highs for i in rows_of(k)], detail=[["Orders", ", ".join(str(k) for k in highs)]]))
     if res.get("kind") == "Sidebands" and any(isinstance((C.get(c) or {}).get("amfm"), dict) for c in played):
-        for fid, key, bk, name in (("am", "am", "amBound", "AM part: the level moving"), ("fm", "fm", "fmBound", "FM part: the timing moving")):
+        for fid, key, bk, name in (("am", "am", "amBound", "AM component"), ("fm", "fm", "fmBound", "FM component")):
             def part(x, c, key=key, bk=bk):
                 s = x.get("amfm") or {}
                 if _ok(s.get(key)):
@@ -1116,7 +1116,7 @@ def _trend(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                            why=f"wandered {_m(ppm, 1)} ppm" if ppm is not None else "")
         figs.append(_fig("hz", "Frequency, the mean", per("hz", freq), True, 7))
     if not hand:
-        figs.append(_fig("dcSpan", "DC, highest less lowest", per("dc", lambda x, c: PR.cell(float(x["span"]) * 1e3, _m(float(x["span"]) * 1e3, 3), "mV", "dc", standing="measured")
+        figs.append(_fig("dcSpan", "DC span", per("dc", lambda x, c: PR.cell(float(x["span"]) * 1e3, _m(float(x["span"]) * 1e3, 3), "mV", "dc", standing="measured")
                                                                    if _ok(x.get("span")) else dash("no reading")), False, 8,
                          detail=[["Note", "the inputs are AC-coupled: only a change shows"]]))
     # each quantity's statistics, channel by channel: one row each in "All results"
@@ -1226,7 +1226,7 @@ DAC_NAMES = {
     "noiseModLowExpected": "Steady noise, the change it shows alone",
     "oobNoise": "Out-of-band noise, digital zero", "oobNoiseReL2": "Out-of-band noise re maximum output level",
     "images": "Image products, the worst tone", "wideImage": "Largest image above the band",
-    "wideHarmonic": "Largest harmonic above the band", "wideResidual": "Everything but the tone, to the reach",
+    "wideHarmonic": "Largest harmonic above the band", "wideResidual": "Wideband residual",
     "stopAtten:1": "Stop-band attenuation, the least", "passEdge": "Pass-band edge", "overloadLevel": "Output 3 dB over the maximum input level",
     "atHalfRate": "Attenuation at half the rate", "stopEdge": "Stop-band edge", "passDeviation": "Pass-band deviation against 1 kHz",
     "ripple": "Pass-band ripple, peak to peak", "stepOvershoot": "Step overshoot", "compression": "Compression at full scale, the largest",
@@ -2670,7 +2670,7 @@ def notices(m: str, table: Dict[str, Any], checks: List[Dict[str, Any]], p: Dict
         elif cid == "imd.low_on_mains":
             smpte = str(res.get("std")) == "SMPTE" and "Off the mains plays" in text
             head = "The low tone sits on the mains: hum and ripple read as IMD"
-            do = ("Set SMPTE low tone to Off the mains, then measure again." if smpte else
+            do = ("Set SMPTE low tone to Away from mains, then measure again." if smpte else
                   "Choose a low tone clear of the mains, then measure again." if str(res.get("std")) == "Custom" else None)
         elif cid == "imd.bins_coarse":
             head = "The multitone's lowest tones share coarse bins"
@@ -2705,7 +2705,7 @@ def notices(m: str, table: Dict[str, Any], checks: List[Dict[str, Any]], p: Dict
 # the card's own, above)
 CARD_TOPICS = {
     "card_noise": ("Noise", "The level at each input with nothing played, in the band, weighting and detector the run saved, "
-                   "which the card's name gives, in the units the Display panel chooses. With an external gain typed it is "
+                   "which the card's name gives, in the units the Display panel chooses. With a DUT gain typed it is "
                    "referred to the device's input, the figure beside it too; beside it, how far it stands above the "
                    "analyzer's own noise where Check the analyzer saved one for the same measurement."),
     "card_noise_own": ("Above the analyzer's own", "How far the noise stands above the analyzer's own noise on the same "
@@ -2725,14 +2725,14 @@ CARD_TOPICS = {
                          "clear of the noise taken out. Where the lines' skirts through the window cover the band, or the "
                          "bins are too coarse to tell the lines from the noise, no figure is given."),
     "card_noise_density": ("Noise spectral density", "The noise in one hertz at this frequency, in nV/√Hz, given no finer than it is "
-                           "known from the blocks read. With an external gain typed it is referred to the device's input."),
+                           "known from the blocks read. With a DUT gain typed it is referred to the device's input."),
     "card_noise_band": ("Noise in a band", "The noise unweighted in a band of its own: the audio band, from 400 Hz up clear "
                         "of the hum, and as wide as the sample rate reads. It is read from the same blocks as the noise."),
     "card_oob": ("Out-of-band noise", "What reaches the input above 20 kHz, as far as the sample rate shows, and its "
                  "strongest line. A strong line there can be an oscillation, a switching supply or a transmitter."),
     "card_snr": ("Signal-to-noise", "A reference level less the noise as the detector reads it, both at the analyzer's "
-                 "inputs: the level set under SNR reference level, or the rated output named on the Project page. An external "
-                 "gain is taken off neither."),
+                 "inputs: the level set under SNR reference level, or the rated output named on the Project page. A DUT gain "
+                 "is taken off neither."),
     "card_blocks": ("Across the blocks", "The noise read block by block: the loudest block, and how far the blocks spread "
                     "about their mean. Pops, crackle or a beating hum spread them; steady hiss does not."),
     "card_offset": ("DC at the analyzer's inputs", "The DC the analyzer's own inputs read. They are AC-coupled, so a "

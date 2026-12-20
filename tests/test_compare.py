@@ -180,7 +180,7 @@ def test_runs_side_by_side_carry_the_page_s_input_referred_row_as_the_tile_does(
             c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="probe")
             ids.append(c.wait_job(c.run("noise")["id"], 60)["runIds"][-1])
         c.patch_settings({"noise": {"extGain": 20.0}})
-        label = "  in dBV, input-referred (less the 20 dB external gain)"
+        label = "  in dBV, input-referred (less the 20 dB DUT gain)"
         rows = {r["reading"]: r for r in c.compare("noise", ids)["rows"]}
         at = float(rows["Noise (band, weighting)"]["L"][1].split()[0])
         assert label in rows and float(rows[label]["L"][1].split()[0]) == pytest.approx(at - 20.0, abs=0.11)
@@ -206,8 +206,8 @@ def test_a_raw_value_stands_behind_a_cell_only_in_the_cell_s_own_unit():
         if isinstance(ch, dict) and "carrierHz" in ch:
             ch["carrierHz"] = 3200.4
     rows = {r["reading"]: r for r in CP.table("wf", [a, b])["rows"]}
-    assert [c.split(",")[0] for c in rows["Tone heard at"]["L"]] == ["3150 Hz", "3200 Hz"]
-    assert rows["Tone heard at"]["deltaL"] == "+50 Hz (+1.6 % relative)" and "kHz" not in rows["Tone heard at"]["deltaL"]
+    assert [c.split(",")[0] for c in rows["Measured carrier frequency"]["L"]] == ["3150 Hz", "3200 Hz"]
+    assert rows["Measured carrier frequency"]["deltaL"] == "+50 Hz (+1.6 % relative)" and "kHz" not in rows["Measured carrier frequency"]["deltaL"]
     z = json.load(gzip.open(fx / "analog" / "zout.json.gz", "rt", encoding="utf-8"))
     z1, z2 = copy.deepcopy(z), copy.deepcopy(z)
     z1.update(id="r0003", created="2026-11-18T10:02:00")

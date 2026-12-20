@@ -141,7 +141,7 @@ def _noise(r: dict, own: Optional[dict], ext_db: float = 0.0) -> str:
     det = r.get("detector") if any(c.get("detected") is not None for c in ch) else None
     text = (f"Noise is {_both([read(c) for c in ch], lambda v: f'{v:.1f} dBV')} ({volts}), {wt}"
             + (f", {det.lower()}" + (", highest" if r.get("qpRead") == "Highest" else "") if det and det != "RMS" else "")
-            + (f", input-referred (less the {W.sig(ext_db, 4)} dB external gain)" if ext_db else ""))
+            + (f", input-referred (less the {W.sig(ext_db, 4)} dB DUT gain)" if ext_db else ""))
     share = worst.get("humShare")
     other = next((c.get("humOther") for c in ch if c.get("humOther")), None)
     if other:

@@ -2056,7 +2056,7 @@ def test_with_one_channel_playing_the_distortion_tiles_say_not_playing_reports_f
             continue
         ans = run(tmp, c, ctl, "QA.S.results." + m + " = " + json.dumps(c.results(m)) + "; return QA.tiles('" + m + "');")
         text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", ans))
-        for name in ("THD", "THD+N is made of", "THD+N", "SNR", "Even, odd and group", "SINAD and ENOB"):
+        for name in ("THD", "THD+N breakdown", "THD+N", "SNR", "Even, odd and group", "SINAD and ENOB"):
             i = text.find(" " + name + " L ")
             assert i >= 0, (m, name, text)
             assert re.match(r" R — not playing", text[text.find(" R ", i):]), (m, name, text[i:i + 160])
@@ -3255,7 +3255,7 @@ def test_a_run_whose_input_clipped_shows_the_analyzer_s_readings_as_such_never_t
             title = re.sub(r'<[^>]+>', '', re.search(r'<div class=\"tile-head\"><span>(.*?)<button', t).group(1))
             tiles.setdefault(title, [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", r)).replace("&gt;", ">").strip()
                                      for r in re.findall(r'<div class="trow[^"]*">(.*?)</div>', t, re.S)])
-        for name in ("THD", "THD+N", "THD+N is made of", "SNR", "SINAD and ENOB", "Residual levels"):
+        for name in ("THD", "THD+N", "THD+N breakdown", "SNR", "SINAD and ENOB", "Residual levels"):
             assert tiles[name] == ["L — the input clipped", "R — the input clipped"], (name, tiles[name])
         for name in ("RMS level", "Output power", "Gain and phase"):
             assert all(r[2] == ">" and "at least: the input clipped" in r for r in tiles[name]), (name, tiles[name])

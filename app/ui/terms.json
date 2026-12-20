@@ -658,6 +658,56 @@
    "file": "app/present.py",
    "text": "|The two peaks|Burst squashed by|",
    "reason": "the words a person's own text is held back for where it stands whole (present.TYPED_HOLD), since a rule of app/shown.py would show them in today's words (0.43.0)"
+  },
+  {
+   "file": "dac/meas/spectra.py",
+   "text": "Everything but the tone, to the reach",
+   "reason": "a label a converter run stores with its reading, as main stored it; shown under today's name, Wideband residual (app.terms.shown_label); nothing stored is rewritten (0.48.0)"
+  },
+  {
+   "file": "app/dacanalyse.py",
+   "text": "Lines beside the tone",
+   "reason": "a view title a converter run stores, as main stored it; shown under today's name, Sidebands (app.terms.shown_label) (0.48.0)"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "(was \"Everything but the tone, to the reach\")",
+   "reason": "the history of a renamed name, for programs (docs/api.md, Since 0.48.0)"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "(was \"Lasts\")",
+   "reason": "the history of a renamed name, for programs (docs/api.md, Since 0.48.0)"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "(was \"Rise against fall\")",
+   "reason": "the history of a renamed name, for programs (docs/api.md, Since 0.48.0)"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "(was \"Lines beside the tone\")",
+   "reason": "the history of a renamed name, for programs (docs/api.md, Since 0.48.0)"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "(was \"DC, highest less lowest\")",
+   "reason": "the history of a renamed name, for programs (docs/api.md, Since 0.48.0)"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "\"FM part: the timing moving\")",
+   "reason": "the history of a renamed name, for programs (docs/api.md, Since 0.48.0)"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "(was \"Fitted tones and leftover noise\")",
+   "reason": "the history of a renamed name, for programs (docs/api.md, Since 0.48.0)"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "(was \"Settling to 1 %\")",
+   "reason": "the history of a renamed name, for programs (docs/api.md, Since 0.48.0)"
   }
  ],
  "terms": [
@@ -800,7 +850,8 @@
    "hint": "Set by generator level, DUT output voltage or DUT output power.",
    "basis": "plain engineering wording",
    "was": [
-    "Set the level by"
+    "Set the level by",
+    "Set the levels by"
    ],
    "status": "decided",
    "built": true,
@@ -1088,7 +1139,8 @@
    "was": [
     "Signal from",
     "Where the signal comes from",
-    "The tones come from"
+    "The tones come from",
+    "The tone comes from"
    ],
    "status": "decided",
    "built": true,
@@ -2304,7 +2356,39 @@
     "gen.extGain",
     "noise.extGain",
     "thd.extGain"
-   ]
+   ],
+   "readings": {
+    "thd": [
+     [
+      "  in {unit}, input-referred (less the {gain} dB external gain)",
+      "  in {unit}, input-referred (less the {gain} dB DUT gain)"
+     ],
+     [
+      "  in {unit}, input-referred (less the {gain} dB external gain) (0 dBr is {ref})",
+      "  in {unit}, input-referred (less the {gain} dB DUT gain) (0 dBr is {ref})"
+     ]
+    ],
+    "gen": [
+     [
+      "  in {unit}, input-referred (less the {gain} dB external gain)",
+      "  in {unit}, input-referred (less the {gain} dB DUT gain)"
+     ],
+     [
+      "  in {unit}, input-referred (less the {gain} dB external gain) (0 dBr is {ref})",
+      "  in {unit}, input-referred (less the {gain} dB DUT gain) (0 dBr is {ref})"
+     ]
+    ],
+    "noise": [
+     [
+      "  in {unit}, input-referred (less the {gain} dB external gain)",
+      "  in {unit}, input-referred (less the {gain} dB DUT gain)"
+     ],
+     [
+      "  in {unit}, input-referred (less the {gain} dB external gain) (0 dBr is {ref})",
+      "  in {unit}, input-referred (less the {gain} dB DUT gain) (0 dBr is {ref})"
+     ]
+    ]
+   }
   },
   {
    "name": "Probe / preamp gain (L)",
@@ -9490,21 +9574,6 @@
    ]
   },
   {
-   "name": "Set the levels by",
-   "kind": "setting",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "app/settings.py tvl.drive"
-   ],
-   "keys": [
-    "tvl.drive"
-   ]
-  },
-  {
    "name": "Sweep levels",
    "kind": "setting",
    "hint": "Uniform steps, or a typed list of levels.",
@@ -10998,22 +11067,6 @@
     "cmrr.method"
    ],
    "value": "IEC 60268-3, 10 Ω imbalance"
-  },
-  {
-   "name": "The tone comes from",
-   "kind": "setting",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "where": [
-    "app/settings.py wf.source",
-    "app/ui/js/panels.js:1051 wf.source"
-   ],
-   "keys": [
-    "wf.source"
-   ]
   },
   {
    "name": "3150",
@@ -18481,13 +18534,15 @@
    }
   },
   {
-   "name": "Capacitance across it",
+   "name": "Parallel capacitance (Cp)",
    "kind": "result",
-   "status": "not yet decided",
+   "status": "decided",
    "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
+   "hint": "The capacitance across the input's resistance, from the best fit.",
+   "basis": "one adviser, 18 December 2026, uncontradicted; taken with the owner's other decided names (decided item 17)",
+   "was": [
+    "Capacitance across it"
+   ],
    "where": [
     "the presentation of zout, result cp"
    ]
@@ -18930,13 +18985,15 @@
    ]
   },
   {
-   "name": "Lasts",
+   "name": "Transient duration",
    "kind": "result",
-   "status": "not yet decided",
+   "status": "decided",
    "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
+   "hint": "How long the pop stands over a tenth of its peak.",
+   "basis": "one adviser, 18 December 2026, uncontradicted; taken with the owner's other decided names (decided item 17)",
+   "was": [
+    "Lasts"
+   ],
    "where": [
     "the presentation of pop, result width"
    ]
@@ -19295,16 +19352,26 @@
    ]
   },
   {
-   "name": "Rise against fall",
+   "name": "Ramp asymmetry",
    "kind": "result",
-   "status": "not yet decided",
+   "status": "decided",
    "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
+   "hint": "A ramp that takes longer one way than the other.",
+   "basis": "one adviser, 18 December 2026, uncontradicted; taken with the owner's other decided names (decided item 17)",
+   "was": [
+    "Rise against fall"
+   ],
    "where": [
     "the presentation of wave, result symmetry"
-   ]
+   ],
+   "readings": {
+    "wave": [
+     [
+      "Rise against fall",
+      "Ramp asymmetry"
+     ]
+    ]
+   }
   },
   {
    "name": "SFDR",
@@ -19461,16 +19528,56 @@
    ]
   },
   {
-   "name": "THD+N is made of",
+   "name": "THD+N breakdown",
    "kind": "result",
-   "status": "not yet decided",
+   "status": "decided",
    "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
+   "hint": "THD+N's power split into distortion, hum and noise.",
+   "basis": "one adviser, 18 December 2026, uncontradicted; taken with the owner's other decided names (decided item 17)",
+   "was": [
+    "THD+N is made of"
+   ],
    "where": [
     "the presentation of gen, result made"
-   ]
+   ],
+   "readings": {
+    "thd": [
+     [
+      "THD+N is made of: distortion",
+      "THD+N breakdown: distortion"
+     ],
+     [
+      "THD+N is made of: hum",
+      "THD+N breakdown: hum"
+     ],
+     [
+      "THD+N is made of: noise",
+      "THD+N breakdown: noise"
+     ],
+     [
+      "THD+N is made of: hum and noise, not told apart",
+      "THD+N breakdown: hum and noise, not told apart"
+     ]
+    ],
+    "gen": [
+     [
+      "THD+N is made of: distortion",
+      "THD+N breakdown: distortion"
+     ],
+     [
+      "THD+N is made of: hum",
+      "THD+N breakdown: hum"
+     ],
+     [
+      "THD+N is made of: noise",
+      "THD+N breakdown: noise"
+     ],
+     [
+      "THD+N is made of: hum and noise, not told apart",
+      "THD+N breakdown: hum and noise, not told apart"
+     ]
+    ]
+   }
   },
   {
    "name": "THD+N one range up",
@@ -19584,16 +19691,26 @@
    ]
   },
   {
-   "name": "Tone heard at",
+   "name": "Measured carrier frequency",
    "kind": "result",
-   "status": "not yet decided",
+   "status": "decided",
    "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
+   "hint": "The test tone's frequency as the analyzer measured it.",
+   "basis": "one adviser, 18 December 2026, uncontradicted; taken with the owner's other decided names (decided item 17)",
+   "was": [
+    "Tone heard at"
+   ],
    "where": [
     "the presentation of wf, result carrier"
-   ]
+   ],
+   "readings": {
+    "wf": [
+     [
+      "Tone heard at",
+      "Measured carrier frequency"
+     ]
+    ]
+   }
   },
   {
    "name": "Tones",
@@ -19810,13 +19927,15 @@
    ]
   },
   {
-   "name": "Fitted tones and leftover noise",
+   "name": "Fitted signal and residual",
    "kind": "view",
-   "status": "not yet decided",
+   "status": "decided",
    "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
+   "hint": "The tones the run fitted, and what was left over.",
+   "basis": "one adviser, 18 December 2026, uncontradicted; taken with the owner's other decided names (decided item 17)",
+   "was": [
+    "Fitted tones and leftover noise"
+   ],
    "where": [
     "the presentation of thd, view kept"
    ]
@@ -19942,13 +20061,15 @@
    ]
   },
   {
-   "name": "Lines beside the tone",
+   "name": "Sidebands",
    "kind": "view",
-   "status": "not yet decided",
+   "status": "decided",
    "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
+   "hint": "The lines either side of the tone: jitter or modulation.",
+   "basis": "one adviser, 18 December 2026, uncontradicted; taken with the owner's other decided names (decided item 17)",
+   "was": [
+    "Lines beside the tone"
+   ],
    "where": [
     "the presentation of jtest, view sidebands"
    ]
@@ -20228,13 +20349,15 @@
    ]
   },
   {
-   "name": "AM part: the level moving",
+   "name": "AM component",
    "kind": "result",
-   "status": "not yet decided",
+   "status": "decided",
    "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
+   "hint": "The part of the modulation that moves the level.",
+   "basis": "one adviser, 18 December 2026, uncontradicted; taken with the owner's other decided names (decided item 17)",
+   "was": [
+    "AM part: the level moving"
+   ],
    "where": [
     "the presentation of imd, result am"
    ]
@@ -20446,13 +20569,15 @@
    ]
   },
   {
-   "name": "DC, highest less lowest",
+   "name": "DC span",
    "kind": "result",
-   "status": "not yet decided",
+   "status": "decided",
    "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
+   "hint": "The DC's highest reading less its lowest.",
+   "basis": "one adviser, 18 December 2026, uncontradicted; taken with the owner's other decided names (decided item 17)",
+   "was": [
+    "DC, highest less lowest"
+   ],
    "where": [
     "the presentation of trend, result dcSpan"
    ]
@@ -20530,13 +20655,15 @@
    ]
   },
   {
-   "name": "Distortion alone, the noise taken off",
+   "name": "Multitone TD",
    "kind": "result",
-   "status": "not yet decided",
+   "status": "decided",
    "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
+   "hint": "Multitone distortion alone, with the noise taken off.",
+   "basis": "one adviser, 18 December 2026, uncontradicted; taken with the owner's other decided names (decided item 17)",
+   "was": [
+    "Distortion alone, the noise taken off"
+   ],
    "where": [
     "the presentation of imd, result td"
    ]
@@ -20554,25 +20681,29 @@
    ]
   },
   {
-   "name": "Everything but the tone, to the reach",
+   "name": "Wideband residual",
    "kind": "result",
-   "status": "not yet decided",
+   "status": "decided",
    "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
+   "hint": "Everything but the tone, as far up as the analyzer reaches.",
+   "basis": "one adviser, 18 December 2026, uncontradicted; taken with the owner's other decided names (decided item 17)",
+   "was": [
+    "Everything but the tone, to the reach"
+   ],
    "where": [
     "the presentation of oob, result wideResidual"
    ]
   },
   {
-   "name": "FM part: the timing moving",
+   "name": "FM component",
    "kind": "result",
-   "status": "not yet decided",
+   "status": "decided",
    "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
+   "hint": "The part of the modulation that moves the timing.",
+   "basis": "one adviser, 18 December 2026, uncontradicted; taken with the owner's other decided names (decided item 17)",
+   "was": [
+    "FM part: the timing moving"
+   ],
    "where": [
     "the presentation of imd, result fm"
    ]
@@ -21696,16 +21827,26 @@
    ]
   },
   {
-   "name": "Settling to 1 %",
+   "name": "Settling time (1 %)",
    "kind": "result",
-   "status": "not yet decided",
+   "status": "decided",
    "built": true,
-   "hint": "",
-   "basis": "",
-   "was": [],
+   "hint": "Time until the edge stays within 1 % of its step.",
+   "basis": "one adviser, 18 December 2026, uncontradicted; taken with the owner's other decided names (decided item 17)",
+   "was": [
+    "Settling to 1 %"
+   ],
    "where": [
     "the presentation of wave, result settle"
-   ]
+   ],
+   "readings": {
+    "wave": [
+     [
+      "Settling to 1 %",
+      "Settling time (1 %)"
+     ]
+    ]
+   }
   },
   {
    "name": "Sidebands as jitter, the largest",

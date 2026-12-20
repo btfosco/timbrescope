@@ -1048,7 +1048,7 @@ def test_with_external_gain_or_other_units_the_report_gives_the_window_s_level_t
     # volts, watts into the run's load (a dash without one) and dBr, as the tiles' QA.fmtLevel works them out
     r = {"channels": {"L": {"level": 20.0}, "R": {"level": 14.0}}, "loadOhms": 8.0}
     rows = {x[0]: x[1:] for x in readings_rows("thd", r, {"units": "V", "extGain": 20.0})}
-    assert rows["  in V, input-referred (less the 20 dB external gain)"] == ["1 V", "0.501 V"]
+    assert rows["  in V, input-referred (less the 20 dB DUT gain)"] == ["1 V", "0.501 V"]
     rows = {x[0]: x[1:] for x in readings_rows("thd", r, {"units": "W", "extGain": 0.0})}
     assert rows["  in W"] == ["12.5 W", "3.14 W"]
     rows = {x[0]: x[1:] for x in readings_rows("thd", dict(r, loadOhms=None), {"units": "W", "extGain": 0.0})}
@@ -1069,7 +1069,7 @@ def test_dbr_against_the_left_level_takes_no_external_gain_off_as_the_tile_does(
         assert not any("input-referred" in k for k in rows)
     # a typed reference is a level of its own: the gain still comes off the reading (the tile's -dbrVal - eg)
     rows = {x[0]: x[1:] for x in readings_rows("thd", r, {"units": "dBr", "dbrRef": "Typed", "dbrVal": -10.0, "extGain": 20.0})}
-    assert rows["  in dBr, input-referred (less the 20 dB external gain) (0 dBr is -10 dBV)"] == ["10.0 dBr", "4.0 dBr"]
+    assert rows["  in dBr, input-referred (less the 20 dB DUT gain) (0 dBr is -10 dBV)"] == ["10.0 dBr", "4.0 dBr"]
     confirm(ctl)
     ctl.patch_settings({"thd": {"fft": 8192, "xtalk": "Off", "extGain": 20.0, "units": "dBr", "dbrRef": "Left level"}})
     rid = ctl.wait_job(ctl.run("thd")["id"], 180)["runIds"][-1]
@@ -1088,7 +1088,7 @@ def test_dbr_against_the_left_level_takes_no_external_gain_off_as_the_level_tile
     assert rows["  in dBr (0 dBr is 20 dBV, the left channel's level)"] == ["0.0 dBr", "-6.0 dBr"]
     assert not any("input-referred" in k for k in rows)
     rows = {x[0]: x[1:] for x in readings_rows("thd", r, dict(g, dbrRef="Typed", dbrVal=-10.0))}
-    assert rows["  in dBr, input-referred (less the 20 dB external gain) (0 dBr is -10 dBV)"] == ["10.0 dBr", "4.0 dBr"]
+    assert rows["  in dBr, input-referred (less the 20 dB DUT gain) (0 dBr is -10 dBV)"] == ["10.0 dBr", "4.0 dBr"]
     confirm(ctl)
     ctl.patch_settings({"thd": dict(g)})
     rid = ctl.wait_job(ctl.run("thd")["id"], 180)["runIds"][-1]

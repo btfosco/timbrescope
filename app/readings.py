@@ -235,7 +235,7 @@ def _window_row(rows: list, m: str, r: dict, ch: dict, key: str, g: dict) -> Non
     # BS.468-4 section 3, as the tile: dBqps through its own weighting and quasi-peak meter alone; any other weighting, dBu
     unit = "dBqps" if (u == "dBu" and key == "detected" and r.get("detector") == "Quasi-peak" and r.get("weighting") == "468"
                        and r.get("weightingUser") is not True) else u
-    label = f"  in {unit}" + (f", input-referred (less the {W.sig(eg, 4).replace(W.MINUS, '-')} dB external gain)" if eg else "")
+    label = f"  in {unit}" + (f", input-referred (less the {W.sig(eg, 4).replace(W.MINUS, '-')} dB DUT gain)" if eg else "")
     load = r.get("loadOhms") if isinstance(r.get("loadOhms"), (int, float)) and r.get("loadOhms") > 0 else None
     if u == "dBr":
         typed = g.get("dbrRef") == "Typed" or m == "noise"
@@ -458,7 +458,7 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
             # (and so where the mains reads at the other nominal: humOther)
             coarse = any(made[c] and (made[c].get("humCoarse") or made[c].get("humOther")) for c in "LR")
             for key, label in (("thd", "distortion"), ("hum", "hum"), ("noise", "noise")) + ((("humNoise", "hum and noise, not told apart"),) if coarse else ()):
-                rows.append([f"THD+N is made of: {label}"] + [
+                rows.append([f"THD+N breakdown: {label}"] + [
                     "—" if not made[c] or made[c]["share"].get(key) is None else f"{100 * made[c]['share'][key]:.0f} %" + (f" ({made[c][key]:.1f} dB)" if made[c].get(key) is not None else "")
                     for c in "LR"])
         both("SINAD", "sinad", 1, "dB"); both("ENOB", "enob", 2, "bits"); both("Phase", "phase", 1, "°")
@@ -713,7 +713,7 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
         wp(f"Unweighted, {pw}", "unweightedPeak"); wp("Unweighted, RMS", "unweightedRms")
         wp("Wow, 0.5 to 6 Hz, RMS", "wowRms"); wp(f"Flutter, {fb[0]:g} to {fb[1]:g} Hz, RMS", "flutterRms")
         wp("Drift, 0.05 to 0.5 Hz, RMS", "driftRms")
-        both("Speed error", "speedErrorPct", 3, "%"); both("Tone heard at", "carrierHz", 2, "Hz"); both("  its level", "level", 1, "dBV")
+        both("Speed error", "speedErrorPct", 3, "%"); both("Measured carrier frequency", "carrierHz", 2, "Hz"); both("  its level", "level", 1, "dBV")
         for k in range(2):
             def line(c, k=k):
                 L = (ch.get(c) or {}).get("lines") or []
@@ -1108,12 +1108,12 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
             rows.append(["  the stimulus's own", _fmt(st.get("riseUs"), 2, "µs"), _fmt(st.get("riseUs"), 2, "µs")])
             both("Overshoot", "overshootPct", 2, "%"); both("Undershoot", "undershootPct", 2, "%")
             both("Ringing", "ringKhz", 2, "kHz")
-            rows.append(["Settling to 1 %"] + [(_fmt(x["settleUs"], 1, "µs") if x.get("settleUs") is not None else f"> {x['settleBeyondUs']:.0f} µs, not settled" if x.get("settleBeyondUs") else "—")
+            rows.append(["Settling time (1 %)"] + [(_fmt(x["settleUs"], 1, "µs") if x.get("settleUs") is not None else f"> {x['settleBeyondUs']:.0f} µs, not settled" if x.get("settleBeyondUs") else "—")
                                                 for x in ((ch.get(c) or {}) for c in "LR")])
             both("Tilt", "tiltPct", 3, "%"); both("  a low corner near", "lfCornerHz", 2, "Hz"); both("Slew rate", "slewVus", 3, "V/µs")
             both("  rising", "slewRiseVus", 3, "V/µs"); both("  falling", "slewFallVus", 3, "V/µs")
         else:
-            both("Linearity error", "linearityPct", 3, "%"); both("Rise against fall", "symmetryPct", 2, "%")
+            both("Linearity error", "linearityPct", 3, "%"); both("Ramp asymmetry", "symmetryPct", 2, "%")
             both("Flat at the peaks", "flatPct", 1, "%"); both("Slew rate", "slewVus", 4, "V/µs")
             both("  rising", "slewRiseVus", 4, "V/µs"); both("  falling", "slewFallVus", 4, "V/µs")
     elif m == "zout" and r.get("side") == "input":

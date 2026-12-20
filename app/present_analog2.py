@@ -211,7 +211,7 @@ def _wave(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                                  ["The edge", (f"the stimulus's own, {edge} at {fs_k}: " if edge else "the stimulus's own: ")
                                   + "a resonance above about 0.15 × the rate is barely excited by it"]]))
         figs.append(_fig("rise", "Rise time, 10 to 90 %", per(num("riseUs", 2, "µs", alt=lambda x: f"fall {_m(x['fallUs'], 2)} µs" if _ok(x.get("fallUs")) else "")),
-                         True, 2, note=f"Stimulus rise time {edge}: a rise near it is the stimulus's" if edge else "",
+                         True, 2, note=f"The stimulus's own rise time is {edge}: a rise near it is the stimulus's, not the device's" if edge else "",
                          detail=[["The stimulus's own", (edge + f" at {fs_k}") if edge else DASH],
                                  ["Read", "on the averaged period, lined up on its own rising edge"]]))
 
@@ -241,7 +241,7 @@ def _wave(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                                 PR.cell(float(x["settleBeyondUs"]), "> " + _beyond(x["settleBeyondUs"]), "µs", "plain", bound=">",
                                         standing="a bound", why="not settled before the next edge") if _ok(x.get("settleBeyondUs")) and x.get("settleBeyondUs")
                                 else dash("no reading"))
-        figs.append(_fig("settle", "Settling to 1 %", per(settle_), False, 21))
+        figs.append(_fig("settle", "Settling time (1 %)", per(settle_), False, 21))
         figs.append(_fig("undershoot", "Undershoot", per(num("undershootPct", 2, "%")), False, 22))
         figs.append(_fig("fall", "Fall time", per(num("fallUs", 2, "µs")), False, 23))
         figs.append(_fig("corner", "Low corner, from the tilt", per(num("lfCornerHz", 2, "Hz", why_none="none worked out")), False, 24))
@@ -252,7 +252,7 @@ def _wave(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         stim_flat = f"the stimulus's own {_m(st['flatPct'], 1)} %" if _ok(st.get("flatPct")) else ""
         figs.append(_fig("flat", "Flat at the peaks", per(num("flatPct", 1, "%", alt=stim_flat)), True, 2,
                          detail=[["What", "the share of the period the peaks stay flat: more than the stimulus's is clipping or slew limiting"]]))
-        figs.append(_fig("symmetry", "Rise against fall", per(num("symmetryPct", 2, "%", signed=True)), True, 4,
+        figs.append(_fig("symmetry", "Ramp asymmetry", per(num("symmetryPct", 2, "%", signed=True)), True, 4,
                          detail=[["What", "of the period: 0 is symmetrical"]]))
         slew_dp = 4
     figs.append(_fig("slew", "Slew rate", per(num("slewVus", slew_dp, "V/µs",
@@ -612,7 +612,7 @@ def _pop(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         if not _ok(x.get("widthMs")):
             return dash("no reading")
         return PR.cell(float(x["widthMs"]), _m(x["widthMs"], 2 if float(x["widthMs"]) < 10 else 1), "ms", "plain", standing="measured")
-    figs.append(_fig("width", "Lasts", per(width), not none, 3,
+    figs.append(_fig("width", "Transient duration", per(width), not none, 3,
                      detail=[["Read", "from the first sample to the last over a tenth of the peak"]]))
     if load:
         def energy(x, c):
@@ -739,7 +739,7 @@ def _wf(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             continue                                   # (the second card's own figure)
         figs.append(_fig("w:" + key, name, per(pc(key)), False, 10 + i,
                          detail=[["Read", "average-responding, RMS-calibrated: the meter NAB and JIS quote"]] if key == "weightedAvg" else None))
-    figs.append(_fig("carrier", "Tone heard at", per(lambda x, c: PR.cell(float(x["carrierHz"]), _m(x["carrierHz"], 2), "Hz", "hz", standing="measured")
+    figs.append(_fig("carrier", "Measured carrier frequency", per(lambda x, c: PR.cell(float(x["carrierHz"]), _m(x["carrierHz"], 2), "Hz", "hz", standing="measured")
                                                      if _ok(x.get("carrierHz")) else dash("no reading")), False, 20))
     figs.append(_fig("level", "The tone's level", per(lambda x, c: PR.cell(float(x["level"]), _dbv(x["level"], 1), "dBV", "level", standing="measured")
                                                       if _ok(x.get("level")) else dash("no reading")), False, 21))
@@ -934,7 +934,7 @@ def _gen(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                                 f"{other.get('mains')}: hum is given with the noise"]] if other and _ok(other.get("humOther")) else
                 [["The hum", str(kind)]] if kind else
                 [["The bins", "too coarse to tell hum from noise: a larger FFT size parts them"]] if any(d.get("humCoarse") for d in md) else [])
-        figs.append(_fig("made", "THD+N is made of", {c: made(c) for c in "LR"}, False, 18,
+        figs.append(_fig("made", "THD+N breakdown", {c: made(c) for c in "LR"}, False, 18,
                          detail=[["What", "the shares of THD+N's power in the band: distortion, hum and noise"]] + foot))
     # what lies above the audio band, as far as the rate shows (the tile's)
     if any(isinstance((C.get(c) or {}).get("oob"), dict) for c in "LR") or _ok(res.get("fs")):
@@ -1400,7 +1400,7 @@ CARD_TOPICS = {
     "card_pop_peak": ("The pop", "The largest excursion while it listened, the analyzer's resting level taken off, with its "
                       "sign and when it came; how long the disturbance lasted, and the same peak through A-weighting as "
                       "click-and-pop figures are quoted. A peak only where it stands ten times over the quietest stretch."),
-    "card_pop_energy": ("Energy into the load", "The pop's energy into the load the run named, over the time it lasts: what "
+    "card_pop_energy": ("Energy into the load", "The pop's energy into the load the run named, over the whole pop: what "
                         "a loudspeaker has to take. Without a load named it is not read."),
     "card_pop_quiet": ("The quiet round it", "The RMS of the quietest quarter second of the recording: what a pop has to stand "
                        "out of. The analyzer's own resting level there is taken off the recording first."),
