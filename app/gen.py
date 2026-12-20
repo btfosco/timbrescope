@@ -22,7 +22,6 @@ from qa403 import signals
 from qa403.errors import NotArmed
 
 from . import engine as E
-from . import idle as _idle
 from . import settings as ST
 from . import words as W
 from .settings import wiring
@@ -156,8 +155,8 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     level = float(g["level"])
     # the quiet first reading (0.45.0, app.idle): the loop 40 dB lower on the top range, both inputs read, before
     # anything plays at the level (the automatic range's play among it)
-    E.quiet_loop(ctx, f"the Signal generator at {W.minus(f'{level:g}')} dBV", level, chans, left, right,
-                 _idle.loop_lines(left if "L" in chans else right, fs), whole=g["signal"] not in QUIET_SHORT)
+    E.quiet_first(ctx, f"the Signal generator at {W.minus(f'{level:g}')} dBV", level, chans,
+                  [E.loop_piece(left, right, fs, short=g["signal"] in QUIET_SHORT)])
     ctx.progress(0, 1, "Setting the input range")
     if g["range"] == "Auto":
         # one short play on the least sensitive range to see what comes back, then the range that takes it with room

@@ -1,0 +1,291 @@
+{
+ "gen am right": {
+  "played": [
+   [
+    "block",
+    "e9b4101ad28c43e4",
+    98304,
+    null,
+    7,
+    1
+   ],
+   [
+    "stream",
+    "1e9138d3d06f61c2",
+    8,
+    null,
+    0,
+    1
+   ]
+  ],
+  "result": "done"
+ },
+ "gen noise 12": {
+  "played": [
+   [
+    "stream",
+    "a670b93594ca241e",
+    8,
+    null,
+    2,
+    1
+   ]
+  ],
+  "result": "done"
+ },
+ "gen sine auto": {
+  "played": [
+   [
+    "block",
+    "97b16e8256c1b3fa",
+    98304,
+    null,
+    7,
+    1
+   ],
+   [
+    "stream",
+    "95eb33936a661244",
+    8,
+    null,
+    0,
+    1
+   ]
+  ],
+  "result": "done"
+ },
+ "gen square left": {
+  "played": [
+   [
+    "block",
+    "1fa2cbdd2a169113",
+    98304,
+    null,
+    7,
+    1
+   ],
+   [
+    "stream",
+    "5167e827548146de",
+    8,
+    null,
+    1,
+    1
+   ]
+  ],
+  "result": "done"
+ },
+ "imp 6": {
+  "played": [
+   [
+    "block",
+    "172e2750d55814e8",
+    557056,
+    null,
+    1,
+    0
+   ]
+  ],
+  "result": "done"
+ },
+ "imp auto": {
+  "played": [
+   [
+    "block",
+    "d587cf5b74d0294f",
+    557056,
+    null,
+    0,
+    1
+   ]
+  ],
+  "result": "done"
+ },
+ "trend by hand": {
+  "played": [
+   [
+    "block",
+    "c2bb89302a6d6293",
+    98304,
+    null,
+    7,
+    1
+   ],
+   [
+    "block",
+    "821f0e7259df2686",
+    294912,
+    null,
+    0,
+    1
+   ],
+   [
+    "block",
+    "c2bb89302a6d6293",
+    98304,
+    null,
+    7,
+    1
+   ],
+   [
+    "block",
+    "821f0e7259df2686",
+    294912,
+    null,
+    0,
+    1
+   ],
+   [
+    "block",
+    "c2bb89302a6d6293",
+    98304,
+    null,
+    7,
+    1
+   ],
+   [
+    "block",
+    "821f0e7259df2686",
+    294912,
+    null,
+    0,
+    1
+   ]
+  ],
+  "result": "done"
+ },
+ "trend listen": {
+  "played": [
+   [
+    "block",
+    "9f13a523321c6620",
+    98304,
+    null,
+    0,
+    0
+   ],
+   [
+    "block",
+    "9f13a523321c6620",
+    98304,
+    null,
+    0,
+    0
+   ],
+   [
+    "stream",
+    "67dfd19f3eb3649d",
+    8,
+    null,
+    0,
+    0
+   ]
+  ],
+  "result": "done"
+ },
+ "trend time 18": {
+  "played": [
+   [
+    "block",
+    "c2bb89302a6d6293",
+    98304,
+    null,
+    3,
+    0
+   ],
+   [
+    "stream",
+    "c3e62f3ed8afa59b",
+    8,
+    null,
+    3,
+    0
+   ]
+  ],
+  "result": "done"
+ },
+ "trend time auto": {
+  "played": [
+   [
+    "block",
+    "c2bb89302a6d6293",
+    98304,
+    null,
+    0,
+    1
+   ],
+   [
+    "block",
+    "c2bb89302a6d6293",
+    98304,
+    null,
+    0,
+    1
+   ],
+   [
+    "stream",
+    "c3e62f3ed8afa59b",
+    8,
+    null,
+    0,
+    1
+   ]
+  ],
+  "result": "done"
+ },
+ "wf outside": {
+  "played": [
+   [
+    "block",
+    "9f13a523321c6620",
+    98304,
+    null,
+    7,
+    0
+   ],
+   [
+    "stream",
+    "67dfd19f3eb3649d",
+    8,
+    null,
+    0,
+    0
+   ]
+  ],
+  "result": "done"
+ },
+ "wf own auto": {
+  "played": [
+   [
+    "block",
+    "c713c79dbce524e2",
+    98304,
+    null,
+    7,
+    1
+   ],
+   [
+    "stream",
+    "a362e9cd128719c6",
+    8,
+    null,
+    0,
+    1
+   ]
+  ],
+  "result": "done"
+ },
+ "wf own swing 24": {
+  "played": [
+   [
+    "stream",
+    "420e46126d097c4f",
+    8,
+    null,
+    4,
+    1
+   ]
+  ],
+  "result": "done"
+ }
+}

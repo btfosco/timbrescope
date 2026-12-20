@@ -7,6 +7,7 @@ settings in, a JSON-able result out (readings per channel, graph data, a one-lin
 Levels are dBV at the device / at the inputs, gains dB, phases degrees, frequencies Hz, times seconds unless named."""
 from __future__ import annotations
 
+import copy
 import dataclasses
 import math
 from dataclasses import dataclass, field
@@ -2193,64 +2194,125 @@ QUIET_PART = 1 << 18               # the most frames one recording of the quiet 
                                    # recorded in parts of this, each led in by the loop's own frames before it)
 
 
-def quiet_first(ctx: Ctx, what: str, dbv: float, chans: str, play: Callable[[float], List[tuple]]) -> None:
+def quiet_preflight(qa, left: Optional[np.ndarray], right: Optional[np.ndarray], periodic: bool) -> None:
+    """What the driver refuses before a signal plays (in the order it asks: nothing plays at 384 kHz, the ceiling, the
+    outputs the hookup names, an output range that can play it), asked of the run's own signal at its full level before
+    the quiet first reading plays anything: where the run would have been refused with nothing played, it still is."""
+    bufs = [np.asarray(b, dtype=float) for b in (left, right) if b is not None]
+    l = np.asarray(left, dtype=float) if left is not None else np.zeros(1)
+    r = np.asarray(right, dtype=float) if right is not None else np.zeros(1)
+    if hasattr(qa, "_no_playing"):
+        qa._no_playing()
+    if hasattr(qa, "_check_ceiling"):
+        qa._check_ceiling(l, r, periodic=periodic)
+    plays = ("L" if np.any(l) else "") + ("R" if np.any(r) else "")
+    if hasattr(qa, "_need_outputs"):
+        qa._need_outputs(plays)
+    if hasattr(qa, "output_range_for") and bufs:
+        qa.output_range_for(max(float(signals.true_peak_of(b, periodic=periodic)) for b in bufs) * float(getattr(qa, "out_scale", 1.0)))
+
+
+def quiet_first(ctx: Ctx, what: str, dbv: float, chans: str, pieces: Sequence[dict], tail: str = "",
+                off: Optional[bool] = None) -> None:
     """The quiet first reading (0.45.0, app.idle): before a page that plays at a generator level with no probe plays its
-    signal at `dbv` (the level, as a sine's peak, at the device), the same signal plays app.idle.QUIET_DB lower with the
-    inputs on the top range. `play(gain)`: the signal scaled by `gain`, its recordings as (recording, frames asked,
-    lines, whole) (app.idle.quiet_look). Where either input would pass the line at `dbv`, or can't be read, the run is
-    refused (MeasureError) and nothing louder plays. `what` names the run's level ("the Signal generator at 0 dBV").
-    Nothing at all with app.idle.QUIET off."""
+    signal at `dbv` (dBV at the device, the level of the sine with the signal's peak), the same signal plays
+    app.idle.QUIET_DB lower with both inputs on the top range, and both are read. `pieces`: what the run plays at that
+    level, each a dict: "left", "right" (volts at the device: one loop of a signal played round and round, zeros on a
+    silent output; or, with "once", a whole buffer, lead-in and tail included, played once), "lines" (a steady signal's
+    frequencies, app.idle.quiet_lines; None: read by its peak) and "short" (a few steady tones, read in a short record).
+    Everything the driver would refuse at the full level is refused first, nothing played (quiet_preflight). Where
+    either input would pass the line at `dbv`, or a reading isn't one, the run is refused (MeasureError, its words ending
+    with `tail`) and nothing louder plays. `off`: what the refusal says of an output that doesn't play (None: IN c's own
+    output is off where c isn't in `chans`). What the quiet first reading reads enters nothing the run saves. Nothing at
+    all with app.idle.QUIET off."""
     if not _idle.QUIET:
         return
+    qa = ctx.qa
+    for pc in pieces:
+        quiet_preflight(qa, pc["left"], pc["right"], periodic=not pc.get("once"))
     q = _idle.quiet_dbv(dbv)
+    gain = 10 ** ((q - float(dbv)) / 20)
+    fs = qa.sample_rate
+    lead = signals.lead_frames(fs)
+    chunk = SW.P.CHUNK_FRAMES
+    longest = int(math.ceil(_idle.QUIET_LONGEST_S * fs / chunk)) * chunk
     ctx.check()
     ctx.progress(0, 1, f"The quiet first reading, {W.minus(f'{q:g}')} dBV on the top input range")
     _set_range(ctx, _idle.QUIET_RANGE)
-    recs = play(10 ** ((q - float(dbv)) / 20))
-    ctx.check()
-    seen = _idle.quiet_look(ctx.qa, recs, _idle.sine_peak(q))
+    lock = getattr(qa, "_reach_lock", None)
+    kept = copy.deepcopy(getattr(qa, "reach", None))
+    said = lambda c: c not in (chans or "LR") if off is None else off       # noqa: E731
+
+    def refuse(words):
+        raise MeasureError(words)
+
+    def record(lp, rp, s0, m):
+        """m frames of a loop from frame s0 (or the buffer once), lead-in and tail of its own, the whole recording kept
+        and validated before anything is read."""
+        if s0 is None:
+            rec = qa.record_waveform(len(lp) - 2 * lead, left=lp * gain if np.any(lp) else None,
+                                     right=rp * gain if np.any(rp) else None, keep_all=True)
+            total = len(lp)
+        else:
+            idx = (np.arange(2 * lead + m) + s0 - lead) % len(lp)
+            rec = qa.record_waveform(m, left=lp[idx] * gain if np.any(lp) else None,
+                                     right=rp[idx] * gain if np.any(rp) else None, keep_all=True)
+            total = 2 * lead + m
+        ctx.check()
+        bad = _idle.quiet_valid(qa, rec, total)
+        if bad is not None:
+            kind, c = bad
+            refuse(_idle.quiet_overload(what, c, float(dbv) - q, q, tail) if kind == "over" else _idle.quiet_unknown(c, tail))
+        return rec
+
+    reads = []
+    try:
+        for pc in pieces:
+            lp = np.asarray(pc["left"], dtype=float)
+            rp = np.asarray(pc["right"], dtype=float)
+            lines = pc.get("lines")
+            if pc.get("once"):
+                reads.append(_idle.quiet_read(qa, record(lp, rp, None, 0), lead, 0, None))
+                continue
+            size = len(lp)
+            m = _idle.quiet_frames(lines, fs) if (lines and pc.get("short")) else None
+            while m is not None and m <= longest:
+                # a few steady tones: read for long enough (the loop round and round, as it plays), and longer while what
+                # they put there can't be told from the rest or is still changing
+                got = _idle.quiet_read(qa, record(lp, rp, 0, m), lead, m, lines)
+                if (got["unclear"] or got["unsettled"]) and 2 * m <= longest:
+                    m *= 2
+                    continue
+                if got["unsettled"]:
+                    refuse(_idle.quiet_unknown(got["unsettled"], tail))
+                reads.append(got)
+                break
+            else:
+                # the whole loop, at least QUIET_FRAMES: in one part, read by its lines where they can be fitted; in
+                # several, each part (its lead-in and tail too) by its peak
+                total = max(_idle.QUIET_FRAMES, -(-size // chunk) * chunk)
+                starts = list(range(0, total, QUIET_PART))
+                for s0 in starts:
+                    mm = min(QUIET_PART, total - s0)
+                    one = len(starts) == 1 and lines
+                    got = _idle.quiet_read(qa, record(lp, rp, s0, mm), lead, mm, lines if one else None, size if one else 0)
+                    if got["unsettled"]:
+                        refuse(_idle.quiet_unknown(got["unsettled"], tail))
+                    reads.append(got)
+    finally:
+        if kept is not None and lock is not None:
+            with lock:
+                qa.reach = kept                          # the quiet first reading enters nothing the run saves as reached
+    seen = _idle.quiet_combine(reads, _idle.sine_peak(q))
     hit = _idle.quiet_figure(seen, _idle.sine_peak(dbv))
     if hit is not None:
-        raise MeasureError(_idle.quiet_refusal(what, hit[0], hit[1], chans))
+        refuse(_idle.quiet_refusal(what, hit[0], hit[1], said(hit[0]), tail))
 
 
-def quiet_loop(ctx: Ctx, what: str, dbv: float, chans: str, left: np.ndarray, right: np.ndarray,
-               lines: Optional[Sequence[float]] = None, whole: bool = False,
-               also: Sequence[Tuple[np.ndarray, np.ndarray, Optional[Sequence[float]]]] = ()) -> None:
-    """The quiet first reading of a signal the outputs play as a loop, round and round (`left`, `right`: one loop at the
-    run's level `dbv`, volts at the device; zeros on an output that doesn't play; `lines`, its frequencies, from
-    app.idle.loop_lines, or None). A few steady tones (not `whole`) are recorded for app.idle.QUIET_FRAMES frames and
-    read by their lines. Any other loop is recorded whole, at least that long, in parts each led in by the loop's own
-    frames before it, so that each part's block holds what the loop plays there. Recorded in one part, the whole loops
-    in it are read by their lines together, at the true peak of what they put on each input (a loop whose lines can't
-    be fitted so, by its true peak); recorded in several, each part by its true peak. `also`: other steady tones the run
-    plays at its level, (left, right, lines), each recorded for QUIET_FRAMES frames and read by its lines."""
-    fs = ctx.qa.sample_rate
-    lead = signals.lead_frames(fs)
-    chunk = SW.P.CHUNK_FRAMES
-
-    def parts(lp, rp, ln, short):
-        total = _idle.QUIET_FRAMES if short else max(_idle.QUIET_FRAMES, -(-len(lp) // chunk) * chunk)
-        starts = range(0, total, QUIET_PART)
-        loops = not short and len(starts) == 1          # one part holding the whole loop at least once
-        return [(lp, rp, s0, min(QUIET_PART, total - s0), ln if (short or loops) else None, loops) for s0 in starts]
-    todo = parts(left, right, lines, lines is not None and not whole) + [p for lp, rp, ln in also for p in parts(lp, rp, ln, True)]
-
-    def play(gain: float):
-        out = []
-        for lp, rp, s0, m, ln, loops in todo:
-            idx = (np.arange(2 * lead + m) + s0 - lead) % len(lp)
-            rec = ctx.qa.record_waveform(m, left=lp[idx] * gain if np.any(lp) else None,
-                                         right=rp[idx] * gain if np.any(rp) else None)
-            n = m
-            if loops and len(getattr(rec, "left", ())) == m and len(getattr(rec, "right", ())) == m:
-                # whole loops alone (their lines on its bins): the block cut to the most whole loops it holds
-                n = m // len(lp) * len(lp)
-                rec = dataclasses.replace(rec, left=rec.left[:n], right=rec.right[:n])
-            out.append((rec, n, ln, loops))
-            ctx.check()
-        return out
-    quiet_first(ctx, what, dbv, chans, play)
+def loop_piece(left: np.ndarray, right: np.ndarray, fs: float, short: bool = False) -> dict:
+    """A signal played as a loop round and round, as quiet_first takes it: its lines from both outputs (app.idle)."""
+    lines = _idle.quiet_lines([left, right], fs)
+    return {"left": left, "right": right, "lines": lines, "short": bool(short and lines)}
 
 
 def probe_gain(ctx: Ctx, target_dbv: float, f: float, chans: str, exact: bool = False,

@@ -59,15 +59,23 @@ def _read(x: np.ndarray, fs: int, f0: Optional[float], lo: float, hi: float, win
             "hz": float(hz), "dc": dc}
 
 
-def quiet_first(ctx: E.Ctx, f: float, dbv: float, n: int, chans: str, what: str = "Data logging") -> None:
-    """The quiet first reading (0.45.0, app.idle) before the tone plays at `dbv`: the same tone, at the frequency the run
-    plays it (on a bin of its n-frame blocks), 40 dB lower on the top range, both inputs read."""
+def quiet_first(ctx: E.Ctx, f: float, dbv: float, n: int, chans: str, what: str = "Data logging", auto_8k: bool = False,
+                tail: str = "") -> None:
+    """The quiet first reading (0.45.0, app.idle) before the tone plays at `dbv`: the same tone 40 dB lower on the top
+    range, both inputs read, at the frequency the run plays it (on a bin of its n-frame blocks) and, `auto_8k`, at the
+    one the automatic range's 8192-frame reading plays (on a bin of 8192 frames) too."""
     fs = ctx.qa.sample_rate
+
+    def piece(hz, size):
+        x = math.sqrt(2) * 10 ** (float(dbv) / 20) * np.sin(2 * np.pi * hz * np.arange(size) / fs)
+        z = np.zeros(size)
+        return {"left": x if "L" in chans else z, "right": x if "R" in chans else z, "lines": [hz], "short": True}
     hz = signals.bin_centred(float(f), fs, n)
-    loop = math.sqrt(2) * 10 ** (float(dbv) / 20) * np.sin(2 * np.pi * hz * np.arange(n) / fs)
-    z = np.zeros(n)
-    E.quiet_loop(ctx, f"{what} at {W.minus(f'{float(dbv):g}')} dBV", dbv, chans, loop if "L" in chans else z,
-                 loop if "R" in chans else z, [hz])
+    pieces = [piece(hz, n)]
+    hz8 = signals.bin_centred(float(f), fs, 8192)
+    if auto_8k and abs(hz8 - hz) > 1e-9:
+        pieces.append(piece(hz8, 8192))
+    E.quiet_first(ctx, f"{what} at {W.minus(f'{float(dbv):g}')} dBV", dbv, chans, pieces, tail=tail)
 
 
 FINISH = "finish"          # the choice that ends a run by hand (from the third reading's prompt on)
@@ -90,7 +98,7 @@ def acquire_by_hand(ctx: E.Ctx) -> E.Raw:
         raise E.MeasureError("Readings by hand need someone at the bench to say when: run it from the window or the API, as a job.")
     f, dbv = (float(g["freq"]), float(g["level"])) if tone else (None, None)
     labels, cols = [], {c + k: [] for c in "LR" for k in KEYS}
-    ranges, over, cancelled = [], 0, False
+    ranges, over, cancelled, held = [], 0, False, None
     while len(labels) < MAX_HAND:
         k = len(labels)
         ctx.progress(k, max(k + 1, 2), f"Reading {k + 1}: waiting for {what[0].lower() + what[1:]}")
@@ -125,8 +133,16 @@ def acquire_by_hand(ctx: E.Ctx) -> E.Raw:
         try:
             if tone:
                 # each reading after a silence in which the person may have turned anything up: its own quiet first
-                # reading before the tone plays at its level
-                quiet_first(ctx, f, dbv, n, chans, f"Reading {k + 1}")
+                # reading before the tone plays at its level. One it refuses ends the run as Stop would end it there:
+                # the readings so far are the run, where there are two (fewer: refused, as Stop saves nothing then)
+                try:
+                    quiet_first(ctx, f, dbv, n, chans, f"Reading {k + 1}", g["range"] == "Auto",
+                                " for this reading" if k else "")
+                except E.MeasureError as e:
+                    if len(labels) < 2:
+                        raise
+                    cancelled, held = True, str(e)
+                    break
                 if g["range"] == "Auto":
                     E._set_range(ctx, E._auto_measure_range(ctx, f, dbv, chans, False))
                 else:
@@ -160,8 +176,9 @@ def acquire_by_hand(ctx: E.Ctx) -> E.Raw:
                                        "duration": float(len(labels)), "input_range": max(ranges), "input_ranges": ranges,
                                        "overloaded": over, "cancelled": cancelled, "band": [lo, hi], "weighting": g["weight"],
                                        "window": g["win"], "out_wiring": w["out"], "in_wiring": w["in"],
-                                       "load_ohms": E.load_ohms(s), "hand": {"what": what, "labels": labels,
-                                                                             "stopped": cancelled}})
+                                       "load_ohms": E.load_ohms(s), "hand": dict({"what": what, "labels": labels,
+                                                                                  "stopped": cancelled},
+                                                                                 **({"held": held} if held else {}))})
 
 
 def hand_places(labels: List[str]) -> Optional[List[float]]:
@@ -205,7 +222,10 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     f = None
     ctx.progress(0, 1, "Setting the input range")
     if tone:
-        quiet_first(ctx, float(g["freq"]), float(g["level"]), n, chans)
+        # (a level over the inputs' or the parts' limit is refused by the first reading before anything plays: before
+        # the quiet first reading too, so that nothing plays where 0.44.0 played nothing)
+        if not float(g["level"]) > E.input_limit_dbv(s) + 1e-9:
+            quiet_first(ctx, float(g["freq"]), float(g["level"]), n, chans)
         # one reading first, to choose the input range: 3 dB to spare over what the tone reads, for what may drift up
         res = SW.level_sweep(qa, [float(g["level"])], float(g["freq"]), n=n, channels=chans,
                              input_range="auto" if g["range"] == "Auto" else int(g["range"]), stop_level_dbv=E.input_limit_dbv(s),
@@ -425,7 +445,10 @@ def _analyse_by_hand(raw, meta, t, chans, series, balance, worst, played, tone) 
     checks = []
     if meta.get("overloaded"):
         checks.append({"level": "bad", "text": f"The input clipped in {meta['overloaded']} reading(s): choose a higher input range."})
-    if hand.get("stopped"):
+    if hand.get("held"):
+        checks.append({"level": "warn", "text": f"Ended before reading {len(labels) + 1}, which was not played: {hand['held']} "
+                                                "The readings so far are saved."})
+    elif hand.get("stopped"):
         checks.append({"level": "warn", "text": "Stopped while it waited for the next reading: the readings so far are saved."})
     return {"meas": "trend", "fs": raw.fs, "signal": meta["signal"], "freq": E.num(meta.get("f"), 4), "level": meta.get("dbv"),
             "channelsPlayed": played, "inputRange": meta["input_range"], "inputRanges": meta.get("input_ranges"), "fft": meta["fft"],

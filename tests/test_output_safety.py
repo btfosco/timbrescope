@@ -542,9 +542,8 @@ def quiet_off(monkeypatch):
     monkeypatch.setattr(I, "QUIET", False)
 
 
-QUIET_WORDS = ("would put about 70.9 V peak on IN L. The limit is 40 V peak. Lower the level, or fit a divider before IN L "
-               "and enter its gain as Probe / preamp gain on the Signal path page. Nothing louder than the quiet first "
-               "reading was played.")
+QUIET_WORDS = (" V peak on IN L. The limit is 40 V peak. Lower the level, or fit a divider before IN L and enter its gain as "
+               "Probe / preamp gain on the Signal path page. Nothing louder than the quiet first reading was played.")
 
 
 @pytest.mark.parametrize("meas", ["gen", "wf"])
@@ -557,6 +556,7 @@ def test_the_quiet_first_reading_refuses_what_the_driver_would_stop(amp34, meas)
     confirm(c)
     j = c.wait_job(c.run(meas)["id"], 120)
     assert j["state"] == "failed" and j["error"].endswith(QUIET_WORDS) and j["runIds"] == [], j["error"]
+    assert 70.8 < float(j["error"].split("would put about ")[1].split(" V")[0]) < 71.2
     assert c.hookup_info()["confirmed"] and "inputLimit" not in c.alerts
 
 

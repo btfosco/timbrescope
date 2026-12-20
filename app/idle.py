@@ -27,13 +27,15 @@ off they play as 0.44.0 played them (docs/api.md, "Since 0.45.0")."""
 from __future__ import annotations
 
 import math
-from typing import Dict, Iterable, List, Optional, Tuple
+from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 import numpy as np
 
 from qa403 import protocol as P
 from qa403 import signals
 from qa403.analyzer import INPUT_PEAK_LIMIT_V, OVERLOAD_FRACTION
+
+from . import words as W
 
 HOLDS = True             # the holds on the inputs that don't play; False plays as 0.41.0 did (a test's switch)
 BAND_BINS = 4            # a line's band: its nearest bin and this many either side (Hann's main lobe and its neighbours)
@@ -187,22 +189,8 @@ def waveform_lines(block, fs: float) -> List[float]:
     return [float(i) * fs / b.size for i in k[peak]]
 
 
-def loop_lines(loop, fs: float) -> List[float]:
-    """The lines of a loop the outputs play round and round (one loop, as played): every bin of its spectrum down to
-    LINE_FLOOR under the strongest, read with no window, as the loop repeats exactly (each line on a bin of it)."""
-    b = np.asarray(loop, dtype=float)
-    if b.size < 8 or not np.all(np.isfinite(b)):
-        return []
-    X = np.abs(np.fft.rfft(b))
-    X[0] = 0.0
-    top = float(X.max()) if X.size else 0.0
-    if top <= 0:
-        return []
-    return [float(k) * fs / b.size for k in np.nonzero(X >= LINE_FLOOR * top)[0]]
-
-
 def look(qa, rec, chans: str, peak: float, lines: Optional[Iterable[float]], n: Optional[int] = None,
-         prev: Optional[dict] = None, read: Optional[str] = None, whole: bool = False) -> dict:
+         prev: Optional[dict] = None) -> dict:
     """What each input that doesn't play took in `rec`, played with a stimulus of `peak` volts peak at the device:
     {"peak", "inputs": {input: (what the stimulus put there, the peak of the rest, the rise per dB the input showed),
     volts at the analyzer's input; None where it can't be read}, "bad": the inputs whose samples can't be read at all
@@ -213,9 +201,7 @@ def look(qa, rec, chans: str, peak: float, lines: Optional[Iterable[float]], n: 
     at its true peak. Where the fit can't be made or leaves the lines' own bands unexplained, and for any other
     stimulus (`lines` None: a burst, noise, a square wave), the block's own true peak is charged whole, nothing left
     over (peak mode). `prev`: the reading before, for the rise per dB the input itself showed between the two (never
-    under 1). `read`: the inputs to read ("LR" for the quiet first reading); by default the ones that don't play. `whole`: the
-    recording holds whole periods of every line (a loop that plays round and round, recorded once whole), so the lines
-    are charged together at the true peak of what was fitted, not as if their peaks met."""
+    under 1)."""
     ext = dict(zip("LR", getattr(qa, "ext_db", (0.0, 0.0)) or (0.0, 0.0)))
     fs = getattr(rec, "fs", None)
     fs_ok = isinstance(fs, (int, float)) and math.isfinite(float(fs)) and float(fs) > 0
@@ -224,7 +210,7 @@ def look(qa, rec, chans: str, peak: float, lines: Optional[Iterable[float]], n: 
     inputs: Dict[str, Optional[Tuple[float, float, float]]] = {}
     bad: List[str] = []
     ok = math.isfinite(float(peak)) and float(peak) > 0
-    for c in (idle_of(chans) if read is None else read):
+    for c in idle_of(chans):
         x = _valid(getattr(rec, "left" if c == "L" else "right", None), n)
         other = getattr(rec, "right" if c == "L" else "left", None)
         if x is not None and other is not None and (np.ndim(other) != 1 or len(other) != x.size):
@@ -248,12 +234,7 @@ def look(qa, rec, chans: str, peak: float, lines: Optional[Iterable[float]], n: 
             res = x_in - y
             fp, rp = _band_power(y, fs, good), _band_power(res, fs, good)
             if not (fp > rp and rp > RESIDUE * fp):     # the lines stand clear and account for their bands
-                if whole:
-                    # whole periods of every line: what they put there together peaks, at most, where the fitted lines
-                    # do (a square's harmonics, an FM tone's sidebands never all meet at once)
-                    a = max(true_peak(y), float(signals.true_peak_of(y, periodic=True)))
-                else:
-                    a = float(np.sum(np.maximum(amps, line_amplitudes(x_in, fs, sorted(set(good))))))
+                a = float(np.sum(np.maximum(amps, line_amplitudes(x_in, fs, sorted(set(good))))))
                 w = true_peak(res)
         if a is None:                                   # peak mode
             a, w = true_peak(x_in), 0.0
@@ -313,19 +294,36 @@ def unknown(seen: Optional[dict]) -> Optional[str]:
 # -- the quiet first reading (0.45.0) -------------------------------------------------------------------------------------
 # Four pages play at a generator level with no probe at all (Signal generator, Data logging's tone, Wow & flutter's own
 # tone, the Impedance page's jig), so nothing is known of the device's gain to either input before that level plays.
-# Before it does, the same signal plays QUIET_DB lower with the inputs on the top range, and both inputs are read as
-# the inputs that don't play are read (look): each line of a steady signal fitted and scaled by the rise, what the fit
-# leaves counted once at its true peak; any other signal its whole true peak, scaled. Either input past the line at the
-# full level, or a reading that can't be read (empty, cut short, not finite, clipped on the top range), and the full
-# level isn't played. The same two assumptions as look's: the path is linear between the two levels, and nothing else
-# reaches the inputs at or beside the signal's frequencies.
+# Before it does, the same signal plays QUIET_DB lower with the inputs on the top range, and both inputs are read by the
+# figure of look above: each line of a steady signal fitted and scaled by the rise, what the fit leaves counted once at
+# its true peak; a loop recorded whole, its lines together at the true peak of what they put there; any other signal
+# its whole true peak, scaled. Either input past the line at the full level, or a reading that isn't one (missing, cut
+# short, not finite, overloaded, still changing), and the full level isn't played.
+# It is a prediction on three assumptions: the path is linear between the two levels; nothing else reaches the inputs at
+# or beside the signal's frequencies; and the device answers within quiet_response_s (32.7 ms at 48, 96 and 192 kHz).
+# Within them the figure is never under the true peak, peaks between samples included (true_peak_all's bound).
 
 QUIET = True             # the quiet first reading; False plays as 0.44.0 did (a test's switch)
 QUIET_DB = 40.0          # how far under the run's level it plays
-QUIET_FRAMES = 8192      # what it records of a steady signal (a signal read by its peak is recorded whole: one loop, a sweep)
+QUIET_FRAMES = 8192      # the shortest it records
+QUIET_LONGEST_S = 1.4    # a steady signal's reading, doubled while its lines can't be read clear of the rest, goes no longer
 QUIET_MIN_DBV = -120.0   # the lowest level the generator is set to (a generator level's floor in the settings)
 QUIET_RANGE = P.INPUT_RANGES_DBV[-1]                    # the top input range, +42 dBV
 QUIETEST = "the quiet first reading"
+LINE_APART = 6           # bins between two lines of a steady signal's reading: Hann's main lobes (two bins either side) and
+                         # the bins each line is read by (its core) stand clear of each other
+QUIET_UNEXPLAINED = 1e-4  # what the lines kept leave of the played waveform, as a share of its peak, past which it is read by its peak
+SETTLE_PARTS = 4         # a fitted reading is steady where what the fit leaves is as large in each quarter of it,
+SETTLE_RATIO = 1.5       # within this ratio of the quarters' median,
+SETTLE_FLOOR = 1e-3      # and this share of the fitted lines' RMS
+UP = 32                  # the true peak: every interval between two samples read at this many points,
+UP_TAPS = 32             # each by a Kaiser-windowed sinc reaching this many samples either side,
+UP_BETA = 8.0
+UP_BAND = 0.45           # for what lies below this share of the rate (the inputs' own filter takes away what is above)
+# the error of that reading, bounded, for what lies below UP_BAND of the rate: under 0.08 % from the windowed sinc and
+# the points read together (tests/test_quiet_first.py checks it on sines up to UP_BAND); added to every true peak the
+# quiet first reading takes
+UP_ERROR = 0.001
 
 
 def quiet_dbv(dbv: float) -> float:
@@ -335,39 +333,213 @@ def quiet_dbv(dbv: float) -> float:
     return min(dbv, max(QUIET_MIN_DBV, dbv - QUIET_DB))
 
 
-def quiet_look(qa, recs, peak: float) -> dict:
-    """What both inputs took in the quiet first reading, played with a stimulus of `peak` volts peak at the device. `recs`:
-    its recordings, each as (recording, the frames asked of it, lines, whole), each read as look reads it (`lines`, the
-    frequencies of a steady signal there, fitted; None, read by its true peak; `whole`, look's: whole periods of every
-    line), the largest over the recordings taken for each input. An input that can't be read in any recording is None;
-    no recording at all, both are."""
-    recs = list(recs or [])
-    seen = {"peak": float(peak), "inputs": {c: None for c in "LR"}, "bad": []}
-    if not recs:
-        return seen
-    got: Dict[str, Optional[Tuple[float, float, float]]] = {}
-    for rec, n, lines, whole in recs:
-        one = look(qa, rec, "LR", peak, lines, n, read="LR", whole=whole)
-        for c in "LR":
-            v = one["inputs"].get(c)
-            if v is None or (c in got and got[c] is None):
-                got[c] = None
-            else:
-                was = got.get(c)
-                got[c] = v if was is None else (max(was[0], v[0]), max(was[1], v[1]), 1.0)
-        seen["peak"] = one["peak"]
-    seen["inputs"] = got
-    return seen
+def quiet_response_s(fs: float) -> float:
+    """The third assumption: the device answers within this many seconds. A fitted reading starts this long after the
+    signal reaches full amplitude (the lead-in less its fade), and a one-shot signal is recorded this long and more past
+    its end: 32.7 ms at 48, 96 and 192 kHz."""
+    lead = signals.lead_frames(int(fs))
+    return (lead - min(int(signals.FADE_S * fs), lead // 2)) / float(fs)
+
+
+_UPF: Dict[str, np.ndarray] = {}
+
+
+def _up_filters() -> np.ndarray:
+    """The UP phases of the interpolating filter: row p gives the point p / UP of the way from sample k to k + 1 from
+    samples k - UP_TAPS + 1 to k + UP_TAPS."""
+    if "h" not in _UPF:
+        j = np.arange(-UP_TAPS + 1, UP_TAPS + 1)
+        t = j[None, :] - (np.arange(UP) / UP)[:, None]
+        h = np.sinc(t) * np.i0(UP_BETA * np.sqrt(np.clip(1 - (t / UP_TAPS) ** 2, 0.0, None))) / np.i0(UP_BETA)
+        _UPF["h"] = h / h.sum(axis=1, keepdims=True)
+    return _UPF["h"]
+
+
+def true_peak_all(x, lo: int = 0, hi: Optional[int] = None) -> float:
+    """The largest |x| between samples lo and hi (every interval from sample lo up to sample hi, read at UP points each
+    from the samples around it, those outside lo..hi included), never under the largest sample there; NaN for nothing."""
+    x = np.asarray(x, dtype=float)
+    hi = x.size if hi is None else int(hi)
+    lo = max(0, int(lo))
+    if hi <= lo:
+        return float("nan")
+    top = float(np.max(np.abs(x[lo:hi])))
+    h = _up_filters()
+    a, b = max(0, lo - UP_TAPS), min(x.size, hi + UP_TAPS)
+    seg = np.concatenate([np.zeros(UP_TAPS), x[a:b], np.zeros(UP_TAPS)])
+    nfft = 1 << int(math.ceil(math.log2(seg.size + 2 * UP_TAPS)))
+    X = np.fft.rfft(seg, nfft)
+    k0, k1 = lo - a, hi - a                              # (the point p / UP past sample k is y[k - a + 2 UP_TAPS])
+    for p in range(1, UP):
+        y = np.fft.irfft(X * np.fft.rfft(h[p][::-1], nfft), nfft)
+        top = max(top, float(np.max(np.abs(y[k0 + 2 * UP_TAPS:k1 + 2 * UP_TAPS]))))
+    return top
+
+
+def bounded_peak(x, lo: int = 0, hi: Optional[int] = None) -> float:
+    """true_peak_all raised by its bound, UP_ERROR: never under the peak between samples."""
+    return true_peak_all(x, lo, hi) * (1.0 + UP_ERROR)
+
+
+def quiet_lines(loops, fs: float) -> Optional[List[float]]:
+    """The lines of a signal the outputs play as loops round and round (each output's one loop; a silent one adds
+    nothing): every bin of each loop's spectrum down to LINE_FLOOR under its strongest (no window: the loop repeats
+    exactly), both outputs' together. None, read by its peak, where the lines kept leave more of a loop than
+    QUIET_UNEXPLAINED of its peak (an impulse, bins under the floor, the bin at half the rate), or there are none."""
+    got = set()
+    for b in loops:
+        b = np.asarray(b, dtype=float)
+        if not b.size or not np.any(b):
+            continue
+        if b.size < 8 or not np.all(np.isfinite(b)):
+            return None
+        b = b - float(np.mean(b))                       # (DC: the inputs don't pass it)
+        X = np.fft.rfft(b)
+        mag = np.abs(X)
+        mag[0] = 0.0
+        top = float(mag.max())
+        if top <= 0:
+            continue
+        keep = mag >= LINE_FLOOR * top
+        keep[0] = False
+        if b.size % 2 == 0:
+            keep[-1] = False                            # half the rate: no line look can fit
+        rest = np.fft.irfft(np.where(keep, 0, X), b.size)
+        if float(np.max(np.abs(rest))) > QUIET_UNEXPLAINED * float(np.max(np.abs(b))):
+            return None
+        got.update(float(k) * fs / b.size for k in np.nonzero(keep)[0])
+    return sorted(got) or None
+
+
+def quiet_frames(lines: Sequence[float], fs: float) -> int:
+    """How long a steady signal's reading is: QUIET_FRAMES at least, two periods of its lowest line and of the slowest
+    beat between two of its lines, and its lines LINE_APART bins apart (each line's lobe read clear of its neighbours'); a
+    whole number of 2048-frame chunks."""
+    f = np.unique(np.asarray([x for x in lines if x and x > 0], dtype=float))
+    need = float(QUIET_FRAMES)
+    if f.size:
+        need = max(need, 2 * fs / float(f[0]))
+        if f.size > 1:
+            need = max(need, LINE_APART * fs / float(np.min(np.diff(f))))
+    return int(-(-math.ceil(need) // P.CHUNK_FRAMES) * P.CHUNK_FRAMES)
+
+
+def quiet_valid(qa, rec, total: int) -> Optional[Tuple[str, str]]:
+    """A recording of the quiet first reading, whole, before anything of it is read or left out: None where both inputs
+    hold `total` finite samples and neither overloaded; else ("bad", input) or ("over", input)."""
+    xs = {}
+    for c in "LR":
+        x = getattr(rec, "left" if c == "L" else "right", None)
+        if not isinstance(x, np.ndarray) or x.ndim != 1 or x.size != int(total) or not bool(np.all(np.isfinite(x))):
+            return "bad", c
+        xs[c] = x
+    if not isinstance(getattr(rec, "fs", None), (int, float)) or not getattr(rec, "fs", 0) > 0:
+        return "bad", "L"
+    ext = dict(zip("LR", getattr(qa, "ext_db", (0.0, 0.0)) or (0.0, 0.0)))
+    for c in "LR":
+        if _clipped(qa, rec, c, xs[c] * 10 ** (float(ext.get(c, 0.0)) / 20)):
+            return "over", c
+    if getattr(rec, "overloaded", False):
+        return "over", max("LR", key=lambda c: float(np.max(np.abs(xs[c]))) if xs[c].size else 0.0)
+    return None
+
+
+def _fit_model(x: np.ndarray, fs: float, lines: Sequence[float]):
+    """fit_lines's fit (the same Hann-weighted least squares at the frequencies played), with the fitted lines as a
+    function of the frame (from the block's first): (amplitudes, model), or None where it can't be made."""
+    m = x.size
+    if m < 64 or not lines:
+        return None
+    f = np.unique(np.asarray(lines, dtype=float))
+    pos = f * m / float(fs)
+    if np.any(pos < 2) or np.any(pos > m / 2 - 2):
+        return None
+    k = np.round(pos).astype(int)
+    w = np.hanning(m)
+    if np.all(np.abs(pos - k) < 1e-6) and (k.size == 1 or np.min(np.diff(k)) >= 3):
+        c = 2 * np.fft.rfft(w * x)[k] / w.sum()
+        Y = np.zeros(m // 2 + 1, dtype=complex)
+        Y[k] = c * m / 2
+        per = np.fft.irfft(Y, m)                        # the lines repeat every m frames
+        return np.abs(c), (lambda t: per[np.mod(np.asarray(t), m)])
+    if f.size > MAX_FREE_LINES:
+        return None
+
+    def basis(t):
+        tt = np.asarray(t, dtype=float)[:, None] / float(fs)
+        return np.concatenate([np.cos(2 * np.pi * f[None, :] * tt), np.sin(2 * np.pi * f[None, :] * tt)], axis=1)
+    sw = np.sqrt(w)
+    coef, *_ = np.linalg.lstsq(basis(np.arange(m)) * sw[:, None], x * sw, rcond=None)
+    if not np.all(np.isfinite(coef)):
+        return None
+    L = f.size
+    return np.hypot(coef[:L], coef[L:]), (lambda t: basis(t) @ coef)
+
+
+def quiet_read(qa, rec, lead: int, m: int, lines: Optional[Sequence[float]], loop: int = 0) -> dict:
+    """What each input took in one recording of the quiet first reading (validated whole: quiet_valid), as (what the
+    signal put there, the rest), volts at the analyzer's input. `lead`, `m`: where the block of a fitted reading starts
+    and how long it is; `lines`: the frequencies of a steady signal (None: the whole recording read by its true peak);
+    `loop`: the frames of a loop the block holds whole (its lines then charged together, at the true peak of what they
+    put there). {"inputs", "unclear": the fit couldn't be made or left the lines' bands unexplained (read by the
+    peak), "unsettled": the input whose fit left more in some quarter than the others (the response still changing)}."""
+    fs = float(rec.fs)
+    ext = dict(zip("LR", getattr(qa, "ext_db", (0.0, 0.0)) or (0.0, 0.0)))
+    out = {"inputs": {}, "unclear": False, "unsettled": None}
+    for c in "LR":
+        x = np.asarray(rec.left if c == "L" else rec.right, dtype=float) * 10 ** (float(ext.get(c, 0.0)) / 20)
+        good = [float(f) for f in (lines or []) if f and 0 < float(f) < fs / 2]
+        if not good:
+            out["inputs"][c] = (bounded_peak(x), 0.0)
+            continue
+        n = (m // loop) * loop if loop else m
+        blk = x[lead:lead + n]
+        fit = _fit_model(blk, fs, good) if n and blk.size == n else None
+        if fit is not None:
+            amps, model = fit
+            y = model(np.arange(n))
+            res = blk - y
+            fp, rp = _band_power(y, fs, good), _band_power(res, fs, good)
+            if fp > rp and rp > RESIDUE * fp:
+                fit = None
+        if fit is None:
+            out["unclear"] = True
+            out["inputs"][c] = (bounded_peak(x), 0.0)
+            continue
+        q = n // SETTLE_PARTS
+        rq = [float(np.sqrt(np.mean(res[i * q:(i + 1) * q] ** 2))) for i in range(SETTLE_PARTS)]
+        if max(rq) > SETTLE_RATIO * float(np.median(rq)) + SETTLE_FLOOR * float(np.sqrt(np.mean(y ** 2))):
+            out["unsettled"] = out["unsettled"] or c
+        t = np.arange(-UP_TAPS, n + UP_TAPS)
+        res_ext = x[lead - UP_TAPS:lead + n + UP_TAPS] - model(t)
+        w = bounded_peak(res_ext, UP_TAPS, UP_TAPS + n)
+        if loop:
+            a = bounded_peak(model(t), UP_TAPS, UP_TAPS + n)
+        else:
+            a = float(np.sum(np.maximum(amps, line_amplitudes(blk, fs, sorted(set(good))))))
+        out["inputs"][c] = (a, w)
+    return out
+
+
+def quiet_combine(reads: Sequence[dict], peak: float) -> dict:
+    """The quiet first reading's recordings together, each at a stimulus of `peak` volts peak at the device: for each
+    input, the largest of what the signal put there and of the rest, over them all; {"peak", "inputs"}."""
+    got: Dict[str, Tuple[float, float, float]] = {}
+    for r in reads:
+        for c, v in r["inputs"].items():
+            was = got.get(c)
+            got[c] = (v[0], v[1], 1.0) if was is None else (max(was[0], v[0]), max(was[1], v[1]), 1.0)
+    return {"peak": float(peak), "inputs": got}
 
 
 def quiet_figure(seen: Optional[dict], peak: float) -> Optional[Tuple[str, Optional[float]]]:
-    """Before a stimulus of `peak` volts peak plays, by the quiet first reading `seen` (quiet_look): the first input it
+    """Before a stimulus of `peak` volts peak plays, by the quiet first reading `seen` (quiet_combine): the first input it
     would put past the line, with the predicted volts there (None: not measured), or None where neither would."""
     if not QUIET:
         return None
     inputs = (seen or {}).get("inputs") or {}
-    if not inputs:
-        return "L", None
+    if set(inputs) != {"L", "R"}:
+        return ("L" if "L" not in inputs else "R"), None
     try:
         k = float(peak) / float(seen["peak"])
     except (TypeError, ValueError, ZeroDivisionError):
@@ -377,10 +549,25 @@ def quiet_figure(seen: Optional[dict], peak: float) -> Optional[Tuple[str, Optio
     return _first_past(inputs, k)
 
 
-def quiet_refusal(what: str, c: str, v: Optional[float], chans: str) -> str:
+def quiet_refusal(what: str, c: str, v: Optional[float], off: bool, tail: str = "") -> str:
     """The refusal of a run its quiet first reading held: `what` ("the Signal generator at 0 dBV") would put `v` volts
-    peak on IN c (None: not measured); `chans` the channels that play."""
-    return refusal(what, c, v, QUIETEST, off=c not in (chans or "LR"))
+    peak on IN c (None: not measured). `off`: OUT c doesn't play and the signal reaches IN c all the same. `tail`: after
+    "was played" (" for this reading")."""
+    w = refusal(what, c, v, QUIETEST, off=off)
+    return w[:-1] + tail + "." if tail else w
+
+
+def quiet_overload(what: str, c: str, below_db: float, at_dbv: float, tail: str = "") -> str:
+    """The refusal where the quiet first reading itself overloaded an input on the top range."""
+    return (f"{what[:1].upper()}{what[1:]} would overload IN {c}: even the quiet first reading, {below_db:.0f} dB lower at "
+            f"{W.minus(f'{at_dbv:g}')} dBV, overloaded that input on the analyzer's top input range. Lower the level, or fit "
+            f"a divider before IN {c} and enter its gain as Probe / preamp gain on the Signal path page. Nothing louder "
+            f"than {QUIETEST} was played{tail}.")
+
+
+def quiet_unknown(c: str, tail: str = "") -> str:
+    w = unknown_words(c, QUIETEST)
+    return w[:-1] + tail + "." if tail else w
 
 
 # -- words ---------------------------------------------------------------------------------------------------------------

@@ -30,7 +30,6 @@ from typing import Dict, List, Optional
 import numpy as np
 
 from . import engine as E
-from . import idle as _idle
 from . import words as W
 from .settings import wiring
 from qa403 import measure as M
@@ -101,17 +100,19 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         raise E.MeasureError(f"{dur:g} s at {fs // 1000} kHz is more than the {E.MAX_FRAMES} frames a run may hold: listen for less")
     if plays:
         # the quiet first reading (0.45.0, app.idle): the test tone 40 dB lower on the top range, both inputs read,
-        # before anything plays at its level; a steady tone in a short record, a swinging one whole (one loop), with the
-        # steady tone the automatic range plays first
+        # before anything plays at its level; a steady tone in a short record, one with flutter whole (one loop), with
+        # the steady tone the automatic range plays first
         lv = float(g["level"])
-        loop = test_tone(fs, carrier, lv, float(g["rate"]), float(g["depth"]))
-        z = np.zeros_like(loop)
-        lr = (loop if "L" in w["channels"] else z, loop if "R" in w["channels"] else z)
-        swings = float(g["depth"]) > 0
-        sine = test_tone(fs, carrier, lv, float(g["rate"]), 0.0)
-        also = [(sine if "L" in w["channels"] else z, sine if "R" in w["channels"] else z, [carrier])] if swings and g["range"] == "Auto" else []
-        E.quiet_loop(ctx, f"Wow & flutter's test tone at {W.minus(f'{lv:g}')} dBV", lv, w["channels"], lr[0], lr[1],
-                     _idle.loop_lines(loop, fs) if swings else [carrier], whole=swings, also=also)
+        ch = w["channels"]
+        lr = lambda x: (x if "L" in ch else np.zeros_like(x), x if "R" in ch else np.zeros_like(x))       # noqa: E731
+        sine = lr(test_tone(fs, carrier, lv, float(g["rate"]), 0.0))
+        steady = {"left": sine[0], "right": sine[1], "lines": [carrier], "short": True}
+        if float(g["depth"]) > 0:
+            loop = lr(test_tone(fs, carrier, lv, float(g["rate"]), float(g["depth"])))
+            pieces = [E.loop_piece(loop[0], loop[1], fs)] + ([steady] if g["range"] == "Auto" else [])
+        else:
+            pieces = [steady]
+        E.quiet_first(ctx, f"Wow & flutter's test tone at {W.minus(f'{lv:g}')} dBV", lv, ch, pieces)
     ctx.progress(0, need, "Finding the input range")
     if g["range"] == "Auto":                          # by the peaks of what arrives, or of the analyzer's own tone
         rng = E._auto_measure_range(ctx, carrier if plays else None, float(g["level"]) if plays else None, w["channels"], True)
