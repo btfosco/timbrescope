@@ -2012,7 +2012,7 @@
   {
    "name": "Number of tones",
    "kind": "choice",
-   "hint": "A number of tones, spread evenly over the octaves.",
+   "hint": "A number of tones, logarithmically spaced.",
    "basis": "the owner's brief for a multitone of a number of tones (20 December 2026): plain engineering wording, beside Tones per octave",
    "was": [],
    "status": "decided",

@@ -188,6 +188,14 @@ def _npr_line_words(r: dict, c: str) -> str:
     return "a line in a notch" if alone else "a hum line in a notch"
 
 
+def _mt_ref_hz(r: dict) -> Optional[float]:
+    """A multitone's response reference as played: the tone nearest 1 kHz (app.imd analyse_periodic's gain1k), None where
+    the run kept no tones."""
+    hz = [t.get("hz") for c in "LR" for t in (((r.get("channels") or {}).get(c) or {}).get("tones") or []) if isinstance(t, dict)]
+    hz = [float(f) for f in hz if isinstance(f, (int, float))]
+    return min(hz, key=lambda f: abs(f - 1000.0)) if hz else None
+
+
 def _keep(rows: list, label: str, c: str, v) -> None:
     """The raw value behind the next row's cell for channel c, for rules and runs side by side."""
     if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and isinstance(rows, _Rows):
@@ -961,7 +969,7 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
                 # from the lowest tone to the highest
                 band = f", {_hz(r['f1'])} to {_hz(r['f2'])}" if r.get("f1") is not None and r.get("f2") is not None else ""
                 # (imd.mtCount: a number typed, spread on a log scale)
-                how = "typed, spread evenly over the octaves" if r.get("mtCount") else f"{r.get('mtDensity') or 3} to an octave"
+                how = "typed, logarithmically spaced" if r.get("mtCount") else f"{r.get('mtDensity') or 3} to an octave"
                 rows.append(["  tones played", f"{r['tonesN']}, {how}{band}", ""])
             if r.get("humInTdn") is not None:
                 # imd.mtHum: the hum counted in TD+N, the noise and the SNR, or left out of them; both TD+N figures given
@@ -1002,7 +1010,9 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
                     # within this of the figure 19 times in 20, the fit's own uncertainty (the frequency and level go together)
                     return _fmt(h["dbv"], 1, "dBV") + (" ± " + _fmt(h["pm"], 1, "dB") if (h.get("pm") or 0) >= 0.1 else "")
                 rows.append(["Hum, the mains' multiples (taken out of the gaps)", hum("L"), hum("R")])
-            both("Response, lowest against 1 kHz", "flatMin", 3, "dB"); both("Response, highest", "flatMax", 3, "dB")
+            # (a typed number of tones: the tone nearest 1 kHz may lie far from it, 20.5 Hz of two tones: named as played)
+            ref_hz = _mt_ref_hz(r) if r.get("mtCount") else None
+            both("Response, lowest against " + (_hz(ref_hz) if ref_hz else "1 kHz"), "flatMin", 3, "dB"); both("Response, highest", "flatMax", 3, "dB")
             both("RMS level", "rms", 1, "dBV")
             if any((ch.get(c) or {}).get("snr") is not None for c in "LR"):
                 both("SNR, the tones over the noise with nothing playing", "snr", 1, "dB"); both("  that noise", "noiseOff", 1, "dBV")

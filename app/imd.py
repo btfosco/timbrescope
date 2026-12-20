@@ -182,11 +182,18 @@ def _mt_fits(fs: int, n: int, count: int) -> bool:
     return periodic_plan("Multitone", fs, n, count=count)["bins"][-1] <= _mt_top_bin(fs, n)
 
 
+MT_SHARE = 10                    # a typed multitone takes at most one in this many of the bins a tone may take in the band
+
+
 @functools.lru_cache(maxsize=32)
 def mt_most(fs: int, n: int) -> int:
-    """The most tones a typed multitone fits at this rate and FFT size: tones on bins twice an odd number, 4 bins apart
-    at the least, from the sixth bin, the last at or under the band's top."""
-    lo, hi = 2, max(2, (_mt_top_bin(fs, n) - 6) // 4 + 1)
+    """The most tones a typed multitone fits at this rate and FFT size: one in MT_SHARE of the bins a tone may take in
+    the band (twice an odd number, from the sixth bin to the band's top: 3413 at 48 kHz on 32k, so 341), and no more than
+    periodic_plan places with the last at or under the band's top. Every such bin taken (3411 tones), the odd-order
+    products land on tones: a purely cubic device read Odd orders and TD tens of dB low; at one in ten it reads within
+    0.2 dB of the same device with 31 tones (tests/test_imd_mtcount_fix.py)."""
+    slots = (_mt_top_bin(fs, n) - 6) // 4 + 1
+    lo, hi = 2, max(2, slots // MT_SHARE)
     if not _mt_fits(fs, n, lo):
         return 0
     while lo < hi:                      # (the fit only fails past a count: more tones push the last one further up)
@@ -198,9 +205,9 @@ def mt_most(fs: int, n: int) -> int:
     return lo
 
 
-MT_TOO_MANY_WORDS = ("{count} tones don't fit between 20 Hz and {top} at this FFT size and rate: at most {most} do, each "
-                     "on a bin of its own 4 bins from the next so that the products fall clear of the tones. Choose a "
-                     "larger FFT size for more, or type {most} or fewer.")
+MT_TOO_MANY_WORDS = ("{count} tones don't fit between 20 Hz and {top} at this FFT size and rate: at most {most} do. More "
+                     "would leave too few gaps between the tones for the distortion to be read. Choose a larger FFT size "
+                     "for more, or type {most} or fewer.")
 
 
 def mt_refusal(fs: int, n: int, count: Optional[int]) -> Optional[str]:
@@ -3308,7 +3315,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             ks = meta["plan"]["bins"]
             pushed = meta["plan"].get("pushedTo") or 0
             upto = f" up to {W.hz(pushed * bin_hz)}" if (dens != 3 or cnt) and pushed else ""
-            apart = "spread evenly over the octaves" if cnt else f"{MT_OCTAVE_WORDS[dens]} of an octave apart"
+            apart = "logarithmically spaced" if cnt else f"{MT_OCTAVE_WORDS[dens]} of an octave apart"
             checks.append({"level": "warn", "text": f"The bins are {bin_hz:.{1 if bin_hz >= 1 else 2}f} Hz wide at this FFT size and rate, and the tones must sit on bins twice an odd number "
                                                     f"({4 * bin_hz:.1f} Hz apart at the least, the lowest on the sixth bin): the lowest tones then fall in equal steps{upto} rather than {apart}, "
                                                     f"the band starts at {ks[0] * bin_hz:.1f} Hz rather than 20 Hz, some targets share a bin, "
@@ -3468,7 +3475,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             "summing": None if std in PERIODIC else SUM_TEXT["power" if how["sum"] == "am" and how["kind"] != "Sidebands" else how["sum"]],
             "crestDb": E.num(meta.get("crestDb"), 2), "tonesN": len(meta["plan"]["bins"]) if std == "Multitone" and meta.get("plan") else None,
             "mtDensity": int(meta["plan"].get("density") or 3) if std == "Multitone" and meta.get("plan") and not meta["plan"].get("count") else None,
-            "mtCount": int(meta["plan"]["count"]) if std == "Multitone" and meta.get("plan") and meta["plan"].get("count") else None,
+            # (a typed number of tones: a key of that result alone, no other result gains one)
+            **({"mtCount": int(meta["plan"]["count"])} if std == "Multitone" and meta.get("plan") and meta["plan"].get("count") else {}),
             "humInTdn": how["hum_in"] if std == "Multitone" else None,
             "mode": "Single" if single else meta["mode"], "channelsPlayed": played, "drive": meta.get("drive"),
             "loadOhms": load or None, "level": steps[0]["dbv"] if steps else None, "steps": steps, "channels": chans,

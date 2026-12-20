@@ -746,7 +746,7 @@ def _imd(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         return _imd_sweep(res, figs, tables, per)
     if std == "Multitone":
         figs.append(_fig("imd", "TD+N, multitone", per(lambda x, c: _imd_cell(x)), True, 1, graded=True,
-                         detail=[["Tones", f"{res.get('tonesN')} tones, " + ("the number typed, spread evenly over the octaves" if res.get("mtCount") else f"{res.get('mtDensity') or 3} to an octave")
+                         detail=[["Tones", f"{res.get('tonesN')} tones, " + ("the number typed, logarithmically spaced" if res.get("mtCount") else f"{res.get('mtDensity') or 3} to an octave")
                                   + f", {_hz(res.get('f1'))} to {_hz(res.get('f2'))}"],
                                  ["Hum", "counted in TD+N" if res.get("humInTdn") is True else "left out" if res.get("humInTdn") is False else DASH]]))
         for fid, key, name in (("even", "even", "Even orders"), ("odd", "odd", "Odd orders")):
@@ -793,10 +793,12 @@ def _imd(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                                                                                                where=("as a sine of the same peak " + _m(x["snrSine"], 1) + " dB") if _ok(x.get("snrSine")) else "")
                                                                           if _ok(x.get("snr")) else dash("no signal on this input" if x.get("noSignal") else "no reading")), True, 6,
                              detail=[["Against", "the noise with nothing playing" + (", its hum counted" if res.get("humInTdn") is True else ", the hum left out" if res.get("humInTdn") is False else "")]]))
+        from . import readings as RD                         # (the reference tone as played, as the readings name it)
         for fid, key, name in (("flatMin", "flatMin", "Response across the tones, lowest"), ("flatMax", "flatMax", "Response across the tones, highest")):
             figs.append(_fig(fid, name, per(lambda x, c, key=key: PR.cell(float(x[key]), _sg(x[key], 1), "dB", "db", standing="measured")
                                             if _ok(x.get(key)) else dash("no reading")), False, 20 if fid == "flatMin" else 21,
-                             detail=[["Against", "the tone nearest 1 kHz"]]))
+                             detail=[["Against", ("the tone at " + _hz(RD._mt_ref_hz(res)) + ", the nearest 1 kHz") if res.get("mtCount") and RD._mt_ref_hz(res)
+                                      else "the tone nearest 1 kHz"]]))
         figs.append(_fig("gain1k", "Gain at the tone nearest 1 kHz", per(lambda x, c: PR.cell(float(x["gain1k"]), _sg(x["gain1k"], 2), "dB", "db", standing="measured")
                                                                           if _ok(x.get("gain1k")) else dash("no reading")), False, 22))
         for f in figs:

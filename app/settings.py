@@ -1046,6 +1046,15 @@ def without_retired(s: Any) -> Any:
             for g, kv in s.items()}
 
 
+def older_multitone(g: Any, grp: Any) -> Any:
+    """A group of settings as kept before Multitone spacing (imd.mtSpacing, 0.49.0) existed, holding a multitone (its
+    type, or its tones per octave) but no spacing: it meant Tones per octave, the only spacing there was, so it is given
+    that spacing, not left to inherit a typed number of tones in force (a preset, a template, a sequence step)."""
+    if g == "imd" and isinstance(grp, dict) and "mtSpacing" not in grp and (grp.get("std") == "Multitone" or "mtDensity" in grp):
+        return dict(grp, mtSpacing="Tones per octave")
+    return grp
+
+
 def renamed_keys(s: Any, notes: Optional[List[str]] = None) -> Any:
     """`s` ({group: {key: value}}) with every key renamed since an earlier version under its new name (the new key wins
     where both are given); `s` itself where it holds none. Each rename made is said in `notes` when one is given."""

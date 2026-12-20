@@ -54,3 +54,30 @@ def test_a_three_tone_level_sweep_draws_the_triple_beats(app):
     assert ans["kind"] == "imdsweep" and ans["dashes"].count("10,3,2,3") == 2, ans["dashes"]
     assert "long dash-dot: triple beat" in ans["chip"] and ans["hint"].startswith("dB against the three tones, their RMS sum")
     assert any("· triple beat " in t for t in ans["cur"]), ans["cur"]
+
+
+def test_a_typed_count_s_field_card_and_hint_say_what_is_true(app):
+    c, ctl, tmp = app
+    bench(c, ctl)
+    h = text(panel(c, ctl, tmp, std="Multitone", fft=32768, mtSpacing="Number of tones", mtCount=3412.0))
+    assert "At most 341 fit at this FFT size and rate: more would leave too few gaps between the tones for the distortion to be read." in h
+    assert "Crest factor about" not in h and "logarithmically spaced" in h
+    card = run(tmp, c, ctl, "return QA.playText('imd');")
+    assert card.startswith("3412 tones asked, but at most 341 fit at this FFT size and rate"), card
+    h = text(panel(c, ctl, tmp, mtCount=31.0))
+    assert "From 2 to 341 at this FFT size and rate" in h
+    assert run(tmp, c, ctl, "return QA.playText('imd');").startswith("31 tones at once, logarithmically spaced")
+
+
+def test_each_tone_says_why_it_has_nothing_to_draw_for_two_tones(app):
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(imd={"std": "Multitone", "fft": 32768, "mtSpacing": "Number of tones", "mtCount": 2.0, "mtExtra": "Off"})
+    c.run("imd", wait=True)
+    c.set(imd={"view": "Distortion against frequency", "mtRef": "Each tone"})
+    got = c.results("imd")
+    body = """QA.S.results.imd = %s; QA.S.server.view.page = 'imd'; QA.report = function (where, e) { throw e; };
+      document.getElementById('plot').clientWidth = 0; QA.graph.render('imd');
+      return [QA.graph.model() === null, document.getElementById('plotEmpty').innerHTML];"""
+    none, words = run(tmp, c, ctl, body % json.dumps(got))
+    assert none and words.startswith("Each tone needs a tone with a neighbour on either side, and this run played 2 tones"), words

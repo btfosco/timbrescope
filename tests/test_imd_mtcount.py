@@ -71,7 +71,7 @@ def test_a_number_typed_spreads_that_many_tones_by_today_s_rules_and_every_readi
     assert L["imd"] is not None and L["td"] is not None and len(L["tones"]) == count
     assert r["crosstalk"] is not None and L["snr"] is not None
     rows = {row[0]: row for row in readings_rows("imd", r)}
-    assert rows["  tones played"][1].startswith(f"{count}, typed, spread evenly over the octaves")
+    assert rows["  tones played"][1].startswith(f"{count}, typed, logarithmically spaced")
     figs = {f["id"]: f for f in PP.analogue("imd", r, {})["figures"]}
     assert dict(figs["imd"]["detail"])["Tones"].startswith(f"{count} tones, the number typed")
 
@@ -79,9 +79,8 @@ def test_a_number_typed_spreads_that_many_tones_by_today_s_rules_and_every_readi
 def test_the_most_that_fits_plays_and_one_more_is_refused_before_it_plays_with_the_words():
     fs, n = 48000, 32768
     most = I.mt_most(fs, n)
-    assert most == 3411
+    assert most == 341                     # one in ten of the 3413 bins a tone may take (tests/test_imd_mtcount_fix.py)
     plan_rules(I.periodic_plan("Multitone", fs, n, count=most), fs, n)
-    assert I.periodic_plan("Multitone", fs, n, count=most + 1)["bins"][-1] > I._mt_top_bin(fs, n)
     r, _ = run(most)
     assert r["tonesN"] == most and r["channels"]["L"]["imd"] is not None
     played = []
@@ -93,8 +92,8 @@ def test_the_most_that_fits_plays_and_one_more_is_refused_before_it_plays_with_t
     with pytest.raises(E.MeasureError) as e:
         I.acquire(E.Ctx(qa, s))
     assert str(e.value) == (f"{most + 1} tones don't fit between 20 Hz and 20 kHz at this FFT size and rate: at most {most} "
-                            "do, each on a bin of its own 4 bins from the next so that the products fall clear of the "
-                            f"tones. Choose a larger FFT size for more, or type {most} or fewer.")
+                            "do. More would leave too few gaps between the tones for the distortion to be read. Choose a "
+                            f"larger FFT size for more, or type {most} or fewer.")
     assert not played
     assert I.mt_most(fs, 2 * n) > most                                 # a longer FFT fits more
     with pytest.raises(E.MeasureError):

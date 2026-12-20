@@ -14654,6 +14654,7 @@ class Controller:
             # applies whole as it did, and listed)
             ignored += [ST.retired_words(m, k, v) for k, v in (p.get("settings") or {}).items() if k in ST.SCHEMA[m] and ST.retired_choice(m, k, v)]
             grp = {k: v for k, v in (p.get("settings") or {}).items() if k in ST.SCHEMA[m] and not ST.retired_choice(m, k, v)}
+            grp = ST.older_multitone(m, grp)            # (a multitone kept before Multitone spacing: Tones per octave)
             st384 = self.capture_384_state()           # (a DAC page's preset may hold its capture rate: 384 kHz only where offered)
             cap = {"capture_384": bool(st384["available"]), "why_384": st384["words"]}
             try:
@@ -15042,6 +15043,7 @@ class Controller:
                 if g not in ST.SCHEMA or not isinstance(grp, dict):
                     ignored.append(str(g))
                     continue
+                grp = ST.older_multitone(g, grp)        # (a multitone kept before Multitone spacing: Tones per octave)
                 for k, v in grp.items():
                     if (g, k) in self.SETUP_SKIP or (g, k) == ("session", "loadList"):
                         continue

@@ -1059,6 +1059,8 @@ def step_patch(step: dict, settings: dict, prior: Optional[dict] = None, keep: I
         settings = dict(settings, dac=dict(settings.get("dac") or {}, **{k: v for k, v in own_dac.items() if not isinstance(v, dict)}))
     out = {g: {k: resolve(v, settings, prior, LV.setting_unit(g, k), setting_label(g, k)) for k, v in kv.items()}
            for g, kv in (step.get("settings") or {}).items()}
+    if "imd" in out:
+        out["imd"] = ST.older_multitone("imd", out["imd"])     # (a multitone step from before Multitone spacing: Tones per octave)
     extra = alone(step, keep)
     if extra:
         out[step["meas"]] = dict(extra, **out.get(step["meas"], {}))
