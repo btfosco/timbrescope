@@ -431,6 +431,9 @@ and feedback are queued in issue #6.
   - Left from 0.47.0 (the Analyzer page, for a first-time reader); behaviour, or the owner's word:
     - [ ] Sample-rate settling time, Measured: only a script can time the figure it uses, and the times that
           Characterise…'s settling option saves are read by no run; the window should time what Measured uses
+          (20 December 2026: the two do not time the same thing. The script's figure waits for a tone's THD+N to
+          hold steady after a change of rate; Characterise…'s waits for the block timing to stop stepping. Which
+          of them Measured should use is the owner's to say)
     - [ ] no view of the baseline's own figures for analogue measurements
     - [ ] the characterisation's ending has no "Run part 2" button, and its sentence, which the log stores, still
           says "the waits after a rate change" and "read worse"
@@ -452,8 +455,10 @@ and feedback are queued in issue #6.
     - [ ] a start takes about 1.1 s longer for a steady tone, and the whole loop's length for other signals: a
           square, triangle or sawtooth wave could be read for a few of its own periods (about 3.7 s now at the
           largest sizes), and a WAVE file adds its own length
-    - [ ] tones at harmonically related frequencies are charged as if their peaks met (the cure is the build
-          that measures the actual waveform with phase)
+    - [ ] tones at harmonically related frequencies are charged as if their peaks met. Tried on 20 December 2026
+          (branch `exactpeaks`, not released): a figure from the tones' real peak let through peaks at a run's
+          start and at its fade-out, which the sum of the tones covers. A cure has to count every frame played,
+          the frames the driver drops at a start and the fade at a stop included: a design of its own, not placed
     - [ ] a signal judged by its peak has hum scaled up with it: about 0.2 V of hum alone refuses the run
     - [ ] never run on a real analyzer: the first quiet first reading at the bench is the owner's
   - Left from 0.44.0 (five agreed changes of behaviour):
@@ -475,9 +480,13 @@ and feedback are queued in issue #6.
     - [ ] live mode at a generator level, and the first block of a sweep or search set at the generator, have
           no check of either input before they play (Signal generator, Data logging, Wow & flutter and the
           impedance jig have a quiet first reading since 0.45.0)
-    - [ ] a safe run with unequal Probe / preamp gains is still refused by the pre-check (the larger gain is
-          applied to the playing channel), and multi-tone signals stop early (peaks assumed to coincide): both
-          need the actual waveform measured on both inputs, a build of its own, the owner's to place
+    - [ ] with unequal Probe / preamp gains the larger gain judges every input, so some safe runs are refused:
+          DEFERRED by the owner, 20 December 2026 ("No immediate need for unequal preamp/probe gains. Mark it as
+          deferred and we can revisit if and when there is nothing else left to do in the entire backlog."). It
+          was built twice on 20 December and taken out: unsafe at a run's first acquisition, in live mode and
+          where the device's gain changes with frequency. It is the last item of this backlog
+    - [ ] multi-tone signals stop early (their peaks are assumed to coincide): see "Left from 0.45.0", the entry
+          on tones at harmonically related frequencies
     - [ ] the retry of an unreadable idle reading plays the same level once more on the top range; in the
           probe's ladder a recording with no valid frequency can still fail as it did in 0.41.0
     - [ ] no test drives a level change in live mode through the window; the regulated Stepped frequency sweep
@@ -1144,3 +1153,5 @@ and feedback are queued in issue #6.
 - [ ] Dockable panels (asked 13 December): settings panels that pin beside the graph or move to a window of their own
 - [ ] A full oscilloscope (asked 13 December): triggers beyond an edge (pulse width, window, dropout, runt),
       persistence, a math channel, a simulated transient as a reference trace
+- [ ] Each analyzer input judged by its own Probe / preamp gain (deferred by the owner, 20 December 2026, until
+      nothing else is left in this backlog; see "Left from 0.42.0")
