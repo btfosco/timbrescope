@@ -574,6 +574,7 @@
    ]
   },
   "st_freq": {
+   "hover": "The frequency of the test tone.",
    "title": "Generator frequency",
    "paras": [
     "The frequency of the test tone: every step of a level sweep plays at it, as does Data logging’s tone. 1 kHz is usual; repeat low in the band and at 10 kHz to see an output transformer saturate at the bottom or a stage slew at the top. Low, keep the tone clear of the mains and its first few multiples (50, 100, 150 Hz, or 60, 120, 180 Hz): a tone there takes any hum out with it in THD+N’s notch, and the result is low (Metzler, Audio Measurement Handbook). 35 Hz is clear of both mains, and so are its second and third harmonics; the app warns when a tone isn’t.",
@@ -1996,7 +1997,7 @@
    "hover": "How far the right channel leads the left, and whether it is inverted.",
    "title": "Interchannel phase and Right channel",
    "paras": [
-    "Interchannel phase: the right channel leads the left by this many degrees, exactly; 0 keeps them in step. Right channel Inverted turns the right channel upside down as well, which for a sine adds 180° to the phase typed."
+    "Interchannel phase: the right channel leads the left by this many degrees, exactly; at 0 they are in step. Right channel Inverted turns the right channel upside down as well, which for a sine adds 180° to the phase typed."
    ]
   },
   "sig_gen_duration": {

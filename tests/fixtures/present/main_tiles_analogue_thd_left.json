@@ -140,7 +140,7 @@
 "ch": "L",
 "val": "—",
 "unit": "",
-"sub": "both below the noise"
+"sub": "even and odd below the noise"
 },
 {
 "ch": "R",
@@ -532,7 +532,7 @@
 "ch": "L",
 "val": "—",
 "unit": "",
-"sub": "both below the noise"
+"sub": "even and odd below the noise"
 },
 {
 "ch": "R",
@@ -924,7 +924,7 @@
 "ch": "L",
 "val": "—",
 "unit": "",
-"sub": "both below the noise"
+"sub": "even and odd below the noise"
 },
 {
 "ch": "R",
@@ -1316,7 +1316,7 @@
 "ch": "L",
 "val": "—",
 "unit": "",
-"sub": "both below the noise"
+"sub": "even and odd below the noise"
 },
 {
 "ch": "R",
