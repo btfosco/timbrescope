@@ -566,7 +566,7 @@
     if (page === 'imp') parts.push((res.part || 'the part') + ' through ' + res.rs + ' Ω at ' + m(res.level, 1) + ' dBV');
     if (page === 'gen') parts.push('played ' + res.signal.text + ' at ' + m(res.signal.dbv, 1) + ' dBV for ' + QA.clock(res.signal.playedS));
     if (page === 'pop') parts.push('listened for ' + m(res.duration, 1) + ' s');
-    if (page === 'wf') parts.push((res.plays ? 'its own ' : 'listened to ') + m(res.carrier, 0) + ' Hz');
+    if (page === 'wf') parts.push((res.plays ? 'its own ' : 'listened for ') + m(res.carrier, 0) + ' Hz');
     if (page === 'cmrr') parts.push(res.graph.f.length + ' tones at ' + m(res.level, 1) + ' dBV, differential then common mode');
     // (readings taken by hand keep no time between them: their count and what they were read against)
     if (page === 'trend') parts.push((res.hand ? res.points + (res.points === 1 ? ' logged sample by hand' : ' logged samples by hand') + (res.hand.what ? ' against ' + QA.lowerFirst(String(res.hand.what)) : '') : res.points + (res.points === 1 ? ' logged sample over ' : ' logged samples over ') + QA.clock(res.duration)) + ' · ' + (res.signal === 'Tone' ? QA.hzShort(res.freq) + ' at ' + m(res.level, 1) + ' dBV' : 'listening'));

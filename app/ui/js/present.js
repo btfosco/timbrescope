@@ -634,7 +634,7 @@
   // every one (the names in the hover), with any left out for a reason of its own named with it
   const notRunHtml = (page, xs, said, one) => {
     const S = QA.settings() || {}, all = page === 'nmod' ? 'Both' : 'All', test = ['oob', 'lowlevel', 'nmod'].indexOf(page) >= 0 && S[page] && S[page].what !== all;
-    if (!test) return `<div><b>Not measured in this run:</b> ${escNb(P.dacOnly(page) ? said(xs) : one(xs))}</div>`;
+    if (!test) return `<div><b>Not measured in this run:</b> ${escNb(said(xs))}</div>`;
     const plain = xs.filter((x) => !x.why || /^not measured in this run$/i.test(x.why)), own = xs.filter((x) => plain.indexOf(x) < 0);
     const names = plain.map((x) => x.name || x).join(', ');
     return (plain.length ? `<div><b>Not measured in this run:</b> ${plain.length} result${plain.length === 1 ? '' : 's'}; Test: ${esc(all)} measures ${plain.length === 1 ? 'it' : 'them'}. ${QA.fold('notrun:' + page, 'Which', '<span class="fold-rest">' + escNb(names) + '</span>', 'inline')}</div>` : '')
@@ -1387,7 +1387,7 @@
     const said = (xs) => {
       const by = [];
       xs.forEach((x) => { const w = x.why && !/^not measured in this run$/i.test(x.why) ? QA.present.named(page, P.public(x.why)) : '', g = by.find((b) => b.w === w); if (g) g.n.push(x.name || x); else by.push({ w, n: [x.name || x] }); });
-      return by.map((g) => g.n.join(g.n.length === 2 ? ' and ' : ', ') + (g.w ? ' (' + g.w + ')' : '')).join('; ');
+      return by.map((g) => g.n.join(g.n.some((n) => String(n).indexOf(',') >= 0) ? ' · ' : g.n.length === 2 ? ' and ' : ', ') + (g.w ? ' (' + g.w + ')' : '')).join('; ');
     };
     const one = (xs) => xs.map((x) => (x.name || x) + (x.why && !/^not measured in this run$/i.test(x.why) ? ' (' + QA.present.named(page, P.public(x.why)) + ')' : '')).join(', ');
     const noFig = gone.filter((x) => x.measured === true), notRun = gone.filter((x) => x.measured !== true);
