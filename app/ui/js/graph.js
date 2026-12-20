@@ -1821,7 +1821,7 @@
         : '<span class="fill" style="width: 30%"></span>';
     const bar = waiting ? '' : `<span class="track${frac === null && !timed ? ' indet' : ''}" role="progressbar" aria-label="This measurement’s progress"${frac === null ? '' : ` aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(100 * frac)}"`}>${fill}</span>`;
     return `<div class="plot-busy${growing ? ' strip' : ''}"><b>${waiting ? 'Measurement waiting for you' : 'Measurement in progress'}</b><span class="num">${QA.esc(said)}</span>${bar}`
-      + (growing ? '' : `<span class="muted">${waiting ? 'See the banner above. ' : ''}The run before is put away until this one ends; if it is cancelled, it comes back.</span>`) + `</div>`;
+      + (growing ? '' : `<span class="muted">${waiting ? 'See the banner above. ' : ''}Any earlier run of this page is hidden until this one ends, and comes back if this one is cancelled.</span>`) + `</div>`;
   }
 
   // A DAC run's page drawn from its presentation: one tone per graph. Its spectrum drawn from the raw capture (a display,
