@@ -19,6 +19,10 @@ tables and words are what these fixtures test):
       shown in dBu, and on 50 Hz mains with its hum there; Intermodulation by DIM30 at 96 kHz and a multitone whose
       channels read apart; Readings over time taken by hand, three readings against a volume control
 
+pages_ax_imd_three (0.49.0) is a three-tone run at Cordell's defaults through the simulated analyzer with a device
+y = x + 1e-3 x^2 + 1e-3 x^3 (tests/test_imd_three.py's), its spectrum left out, the record's other fields taken from
+pages_ax_imd_dim.
+
 The fixtures an, dc and dx beside this file were made by version 0.11.1, from its tag; ax by 0.12.0 as it was built
 (its analysis of these pages is 0.11.1's).
 

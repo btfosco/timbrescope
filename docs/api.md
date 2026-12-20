@@ -993,6 +993,29 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   …"). One thing stored changes: a baseline saved at a rate and wiring keeps the sample-rate settling wait timed there
   (`relock`, `relockReadings`, `relockAt`, from `POST /api/v1/analyzer/relock`), which was lost when the entry was
   written anew.
+  Since 0.49.0, Intermodulation has a type "Three-tone" (`imd.std`; on an analogue device, played by the analyzer's
+  generator). New settings, each an addition: `imd.tf1`, `imd.tf2`, `imd.tf3` (Tone 1, 2 and 3 frequency, Hz; 9000,
+  10050 and 20000 by default, rising, under 0.9 of half the rate), `imd.tl2`, `imd.tl3` (Tone 2 and 3 level, dB
+  against tone 1, −40 to +20, 0 by default). `imd.maxOrder` applies ("Standard" and 3: orders 2 and 3; 2: the
+  second order alone); `imd.ccifRef` applies ("Both, RMS": the three tones' RMS sum; "One tone": the loudest, tone 3
+  when they are equal; "Both tones": their voltages summed, kept for a stored value and not offered); `imd.sum` does
+  not (every product adds as a power). Refused, `PATCH` (400): "Tone 2 must be above Tone 1", "Tone 3 must be above
+  Tone 2", "Three tones have no rule for moving together across the band: at one level, or against level" (Frequency
+  mode). Refused at Run (409, the words as given): "Tones 1 and 2 lie closer than 9 bins (…): move them apart, or
+  choose a larger FFT size.", "Tone 3 (…) lies above what … reads (0.45 of the rate): …", "None of these three tones'
+  products can be read alone: …". A three-tone result adds `f3`, `tones3` `{hz: [3], relDb: [3]}`, `refTone` (1 to 3
+  with "One tone", else null) and per channel `tone3`, `refDb`, `beat`, and `totals` `{imd, d2, d3, beat}`, each
+  `{imd, imdMax, bound, productsRead, productsSeen}` as a two-tone channel gives them (`imd`, `d2`, `d3` are the
+  totals' figures; `d3` holds every third-order product, the triple beats among them). Each `products[]` row adds
+  `formula` (as `name`, "f3 − f2 − f1"), `cls` ("d2", "d3", "beat"), `coeff` `[a, b, c]`, `on` (null where read
+  alone, else "band", "tone", "harmonic", "product" or "mains") and `why` (its words, "on tone 3's 2nd harmonic").
+  `kind` is "Three-tone"; `summing` "every product added as a power". The presentation's figures `imd` ("Three-tone
+  IMD", graded by `limits.imd`), `d2` ("Second-order IMD"), `d3` ("Third-order IMD"), `beat` ("Triple beat"),
+  `tone1`, `tone2`, `tone3` ("Lower tone", "Middle tone", "Upper tone"); its products table has the columns Product, Group, Frequency, dB and dBV per channel, "Left
+  out of the totals". The readings table's rows "Three-tone IMD", "Second-order IMD", "Third-order IMD" and "Triple
+  beat" take limit rules. New help topics `imd_three`, `card_imd3`, `card_imd3_orders`, `card_imd3_beat`,
+  `card_imd3_tones`. Nothing a run of another type stores, reads or shows changed. A converter project's
+  Intermodulation page plays AES17's pairs and multitone as before: it does not offer Three-tone.
   Since 0.48.0, what a program meets (every word a program could match that changed; no route, member, key, code,
   value, figure, verdict or hookup sentence moved). The names of thirteen results and views in a presentation's
   `figures[].name` and `views[].name`, in a report and in the CSV's text column: "THD+N breakdown" (was "THD+N is

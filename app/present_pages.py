@@ -533,7 +533,7 @@ def _floors_table(res: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 
 # -- Intermodulation ------------------------------------------------------------------------------------------------------
 
-STD_WORDS = {"Custom": "your pair", "Multitone": "multitone", "NPR": "noise power ratio"}
+STD_WORDS = {"Custom": "your pair", "Multitone": "multitone", "NPR": "noise power ratio", "Three-tone": "three tones"}
 
 
 def _pct_alt(v: float, b: str = "") -> str:
@@ -613,6 +613,101 @@ def _products_table(res: Dict[str, Any], x_of=None) -> Dict[str, Any]:
             "top": [["", 3], ["Against " + str(res.get("reference") or "the tones"), 2]], "numeric": [2, 3, 4], "rows": rows,
             "note": "<: under the noise there, the bound it lies below." if any("<" in str(x) for r in rows for x in r) else "",
             "empty": "No product was read one by one in this run."}
+
+
+THREE_GROUP = {"d2": "Second order", "d3": "Third order", "beat": "Triple beat"}
+
+
+def _three_products_table(res: Dict[str, Any]) -> Dict[str, Any]:
+    """Three-tone: every product of the orders read, one a row: its formula, its group, where it fell, its level against
+    the reference and in dBV per channel, and why it was left out of the totals where it can't be read alone."""
+    C = res.get("channels") or {}
+    by: Dict[str, Dict[str, Any]] = {}
+    for c in _played(res):
+        for p in (C.get(c) or {}).get("products") or []:
+            if isinstance(p, dict):
+                r = by.setdefault(str(p.get("name")), {"p": p})
+                r[c] = p
+    order = {"d2": 0, "d3": 1, "beat": 2}
+    rows = []
+    for nm, r in sorted(by.items(), key=lambda t: (order.get(str(t[1]["p"].get("cls")), 3), float(t[1]["p"].get("hz") or 0))):
+        p = r["p"]
+        dbc, dbv = [], []
+        for c in "LR":
+            q = r.get(c)
+            if not q or q.get("on"):
+                dbc.append(DASH)
+                dbv.append(DASH)
+            elif _ok(q.get("dbc")):
+                dbc.append(_db(q["dbc"], 1))
+                dbv.append(_db(q.get("dbv"), 1, unit="dBV") if _ok(q.get("dbv")) else DASH)
+            elif _ok(q.get("floorDbc")):
+                dbc.append("< " + _db(PR._outward(float(q["floorDbc"]), 0, True), 0))
+                dbv.append(DASH)
+            else:
+                dbc.append(DASH)
+                dbv.append(DASH)
+        why = str(p.get("why") or "")
+        rows.append([nm, THREE_GROUP.get(str(p.get("cls")), DASH), SW._hz_col(p.get("hz"))] + [dbc[0], dbv[0], dbc[1], dbv[1]]
+                    + [why[:1].upper() + why[1:] if why else ""])
+    return {"id": "products", "title": "The products, one by one", "head": ["Product", "Group", "Frequency", "dB", "dBV", "dB", "dBV", "Left out of the totals"],
+            "top": [["", 3], ["L", 2], ["R", 2], ["", 1]], "numeric": [2, 3, 4, 5, 6], "rows": rows,
+            "note": ("dB against " + str(res.get("reference") or "the tones") + "; dBV as read."
+                     + (" <: under the noise there, the bound it lies below." if any("<" in str(x) for r in rows for x in r) else "")),
+            "empty": "No product was read in this run."}
+
+
+def _imd_three(res: Dict[str, Any], per, level_fig: Dict[str, Any]) -> Dict[str, Any]:
+    """Three-tone: the total, each order's and the triple beats', every product a row, each tone's level."""
+    C = res.get("channels") or {}
+    t3 = res.get("tones3") or {}
+    hz = list(t3.get("hz") or [res.get("f1"), res.get("f2"), res.get("f3")])
+    rel = list(t3.get("relDb") or [0.0, 0.0, 0.0])
+    tones = ", ".join(_hz(f) for f in hz[:2]) + " and " + _hz(hz[2]) if len(hz) == 3 else DASH
+    levels = ("equal" if all(_ok(v) and abs(float(v)) < 0.005 for v in rel)
+              else f"tone 2 {_sg(rel[1], 1)} dB, tone 3 {_sg(rel[2], 1)} dB against tone 1")
+    ref = str(res.get("reference") or DASH)
+    top = int(res["maxOrder"]) if _ok(res.get("maxOrder")) else 3
+    prod = _three_products_table(res)
+    rows_of = lambda grp: [i for i, r in enumerate(prod["rows"]) if r[1] in grp]           # noqa: E731
+
+    def total(k: str):
+        def fn(x, c):
+            t = dict((x.get("totals") or {}).get(k) or {}, noSignal=x.get("noSignal"))
+            if k == "d3" and top < 3:
+                return dash("not read: up to order 2 chosen")
+            if not t.get("productsRead") and not x.get("noSignal"):
+                return dash("no product of it can be read alone")
+            return _imd_cell(t)
+        return fn
+
+    def read_words(k: str) -> str:
+        p0 = next(((C.get(c) or {}).get("products") for c in _played(res) if isinstance((C.get(c) or {}).get("products"), list)), None) or []
+        grp = {"imd": ("d2", "d3", "beat"), "d2": ("d2",), "d3": ("d3", "beat"), "beat": ("beat",)}[k]
+        ps = [p for p in p0 if isinstance(p, dict) and p.get("cls") in grp]
+        n_read = sum(1 for p in ps if not p.get("on"))
+        return f"{n_read} of {len(ps)} read alone" if ps else DASH
+    figs = [_fig("imd", "Three-tone IMD", per(total("imd")), True, 1, graded=True, table="products", rows=rows_of(("Second order", "Third order", "Triple beat")),
+                 detail=[["Tones", f"{tones}, {levels}"], ["Against", ref], ["Products added", "every product added as a power"],
+                         ["Orders read", "2 and 3" if top >= 3 else "2"], ["Products", read_words("imd")]]),
+            _fig("d2", "Second-order IMD", per(total("d2")), True, 2, table="products", rows=rows_of(("Second order",)),
+                 detail=[["Products", "sums and differences of two tones: " + read_words("d2")], ["Against", ref]]),
+            _fig("d3", "Third-order IMD", per(total("d3")), True, 3, table="products", rows=rows_of(("Third order", "Triple beat")),
+                 detail=[["Products", "2 f1 − f2 and the like, and the triple beats: " + (read_words("d3") if top >= 3 else "not read: up to order 2 chosen")],
+                         ["Against", ref]]),
+            _fig("beat", "Triple beat", per(total("beat")), True, 4, table="products", rows=rows_of(("Triple beat",)),
+                 detail=[["Products", "f1 ± f2 ± f3: " + (read_words("beat") if top >= 3 else "not read: up to order 2 chosen")], ["Against", ref]])]
+    figs[0].update(hover="Every product of the three tones against the reference, added as powers.", topic="card_imd3")
+    figs[1].update(hover="The sums and differences of two tones alone, against the reference.", topic="card_imd3_orders")
+    figs[2].update(hover="Every third-order product, triple beats included, against the reference.", topic="card_imd3_orders")
+    figs[3].update(hover="The products f1 ± f2 ± f3 alone, against the reference.", topic="card_imd3_beat")
+    for i, fid in enumerate(("tone1", "tone2", "tone3")):
+        figs.append(_fig(fid, ("Lower tone", "Middle tone", "Upper tone")[i], per(lambda x, c, fid=fid: PR.cell(float(x[fid]), _m(x[fid], 1), "dBV", "level", standing="measured")
+                                                   if _ok(x.get(fid)) else dash("no reading")), False, 30 + i,
+                         detail=[["Frequency", _hz(hz[i]) if i < len(hz) else DASH]]))
+        figs[-1].update(hover=f"Tone {i + 1}'s level as it came back.", topic="card_imd3_tones")
+    figs.append(level_fig)
+    return {"figures": figs, "tables": [prod], "gradeFigure": "imd", "views": [{"id": "graph", "name": "Graph", "stimuli": None, "trace": "full"}]}
 
 
 def _imd(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
@@ -722,6 +817,8 @@ def _imd(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         figs.append(level_fig)
         tables.append(_notches_table(res))
         return {"figures": figs, "tables": tables, "gradeFigure": "npr", "views": [{"id": "graph", "name": "Graph", "stimuli": None, "trace": "full"}]}
+    if std == "Three-tone" and not sweep:
+        return _imd_three(res, per, level_fig)
     # a pair of tones: its IMD, its orders, the largest higher order; the products one by one
     sums = {"am": "AM only, each pair as a demodulator reads it", "power": "every product added as powers",
             "volts": "an order's products added as voltages, the orders as powers"}
@@ -2750,6 +2847,15 @@ CARD_TOPICS = {
                       "and the part that moves its timing (FM), each against the high tone."),
     "card_imd_tones": ("The two tones", "Each tone's level as it came back at the analyzer's inputs, the ratio between "
                        "them as the standard sets it."),
+    "card_imd3": ("Three-tone IMD", "Every product of the three tones that can be read alone, added as powers, against the "
+                  "reference the card's Detail names, in dB and per cent. Each product is a row under All results, with why where "
+                  "it is left out."),
+    "card_imd3_orders": ("An order's products, three tones", "Second-order IMD holds the sums and differences of two tones; "
+                         "Third-order IMD every third-order product, the triple beats among them. Under the noise, the bound it "
+                         "lies below."),
+    "card_imd3_beat": ("Triple beat", "The products f1 ± f2 ± f3 alone, against the reference: those of the three tones "
+                       "together, which no pair of them makes."),
+    "card_imd3_tones": ("The three tones", "Each tone's level as it came back at the analyzer's inputs."),
     "card_imd_level": ("Level (equivalent sine)", "The output level given as the sine with the same peak, in watts into the "
                        "load the run named or else in dBV. A two-tone or multitone signal is set by its peak."),
     "card_mt": ("Multitone TD+N", "Distortion and noise read in the gaps between the multitone's tones, against the tones. "
@@ -2914,6 +3020,8 @@ def card_topic(f: Dict[str, Any], m: str, dac: bool) -> Optional[str]:
         return "card_mt"
     if m == "imd" and fid == "snr":
         return "card_mt_snr"
+    if m == "imd" and str(f.get("topic") or "").startswith("card_imd3"):
+        return f["topic"]                                  # (Three-tone's figures name their own: _imd_three)
     return CARD_TOPIC_OF.get(fid) or CARD_TOPIC_OF.get(base)
 
 

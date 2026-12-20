@@ -22,7 +22,9 @@ HERE = Path(__file__).resolve().parent / "fixtures" / "present"
 ANALOGUE = ("an_noise", "an_noise_hum", "an_noise_c", "an_noise_qp", "an_imd_smpte", "an_imd_ccif", "an_imd_din",
             "an_imd_multitone", "an_imd_npr", "an_imd_sweep", "an_imd_freq", "an_trend", "an_trend_stopped",
             # (made in the fix round: an external gain, dBu, 50 Hz mains, a multitone whose channels read apart, DIM, by hand)
-            "ax_noise_eg", "ax_noise_dbu", "ax_noise_50", "ax_imd_multitone_lr", "ax_imd_dim", "ax_trend_hand")
+            "ax_noise_eg", "ax_noise_dbu", "ax_noise_50", "ax_imd_multitone_lr", "ax_imd_dim", "ax_trend_hand",
+            # (0.49.0: three tones, Cordell's defaults, through a device of known second- and third-order terms)
+            "ax_imd_three")
 DAC = ("dc_noise", "dc_imd", "dc_trend", "dx_noise", "dx_imd", "dx_trend")
 ALL = ANALOGUE + DAC
 HELP = json.loads((Path(__file__).resolve().parents[1] / "app" / "ui" / "help.json").read_text(encoding="utf-8"))["topics"]

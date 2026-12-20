@@ -258,6 +258,7 @@
         });
       } else if (ch && res.std !== 'Multitone') {
         M.markers.push({ id: 't1', x: res.f1, y: ch.tone1 + off, name: QA.hzShort(res.f1), prio: 2 }, { id: 't2', x: res.f2, y: ch.tone2 + off, name: QA.hzShort(res.f2), prio: 2 });
+        if (res.std === 'Three-tone' && ok(res.f3) && ok(ch.tone3)) M.markers.push({ id: 't3', x: res.f3, y: ch.tone3 + off, name: QA.hzShort(res.f3), prio: 2 });
         (ch.products || []).forEach((p, i) => {
           const pr = C.R && C.R.products ? C.R.products[i] : null;
           const v = Math.max(ok(p.dbv) ? p.dbv : -999, pr && ok(pr.dbv) ? pr.dbv : -999);
@@ -306,6 +307,7 @@
       : QA.isThd(page) ? 'Harmonics H2 to H5, dBc' + ['L', 'R'].map((c) => (harm(c) ? ' · ' + c + ' ' + harm(c) : '')).join('') + (S.markers === 'On' ? ' · click a marker for its details' : '')
       : imd && res.std === 'Multitone' ? res.tonesN + ' tones, ' + (res.mtDensity || 3) + ' to an octave, on bins twice an odd number: the gaps between them hold the distortion and noise'
       : imd && res.std === 'NPR' ? 'Pink noise with notches at ' + (((C.L || C.R || {}).notches) || []).map((x) => QA.hzShort(x.hz)).join(', ') + ': what fills them is distortion · click a notch for its details'
+      : imd && res.std === 'Three-tone' ? 'Three-tone: ' + QA.hzShort(res.f1) + ', ' + QA.hzShort(res.f2) + ' and ' + QA.hzShort(res.f3) + ' · each product read alone and clear of the floor is marked dN (its order) · click one for its details'
       : imd ? res.std + ': ' + QA.hzShort(res.f1) + ' and ' + QA.hzShort(res.f2) + ', ' + res.ratio + ':1 · each product clear of the floor is marked dN (its order) · click one for its details'
       // (the mains the run looked for, as it kept it: never today's setting over an earlier run)
       : 'Hum lines at ' + (res && isFinite(+res.mains) && +res.mains > 0 ? +res.mains : S.mains) + ' Hz and its harmonics are marked when they stand 3 dB or more above the noise around them') + peakNote;
@@ -2536,7 +2538,13 @@
       }
     } else if (page === 'imd') {
       const k = parseInt(mk.id.slice(1), 10);
-      if (mk.id === 't1' || mk.id === 't2') {
+      if (res.std === 'Three-tone' && (mk.id === 't1' || mk.id === 't2' || mk.id === 't3')) {
+        const j = +mk.id[1];
+        title = 'Tone ' + j;
+        sub = QA.hz(res['f' + j]);
+        rows = ['L', 'R'].filter((c) => C[c]).map((c) => ({ c, t: m(C[c]['tone' + j], 2) + ' dBV' }));
+        note = 'The products are read against ' + (res.reference || 'the three tones') + (res.summing ? ', ' + res.summing + '.' : '.');
+      } else if (mk.id === 't1' || mk.id === 't2') {
         const one = mk.id === 't1';
         title = one ? 'The lower tone' : 'The upper tone';
         sub = QA.hz(one ? res.f1 : res.f2);

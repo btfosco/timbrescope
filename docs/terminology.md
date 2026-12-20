@@ -714,6 +714,16 @@ Kept as they are, by decision: "Word-length reduction" and "Lowest THD+N". A dif
 "R−L"; the DAC's interchannel phase stays "L−R", because it is read left less right and marking it otherwise would
 need its sign turned.
 
+## Three-tone intermodulation (built in 0.49.0)
+
+Industry terms, after R. Cordell's in-band three-tone test (J. Audio Eng. Soc., 1981), on the list as decided by the
+owner's brief of 20 December 2026: the IMD type **Three-tone** (`imd.std`); the settings **Tone 1 frequency**,
+**Tone 2 frequency**, **Tone 3 frequency** (`imd.tf1` to `imd.tf3`), **Tone 2 level** and **Tone 3 level**
+(`imd.tl2`, `imd.tl3`, in dB against tone 1); the results **Three-tone IMD** (every product read alone, as powers),
+**Second-order IMD** (f2 − f1 and the like), **Third-order IMD** (every third-order product, the triple beats among
+them), **Triple beat** (f1 ± f2 ± f3 alone) and **Middle tone** (beside the two-tone results Lower tone and Upper
+tone, which name tones 1 and 3 of three). A product is named by its formula in the tones' names ("f3 − f2 − f1").
+
 ## Names added in 0.30.0, not yet decided
 
 The program playing to a DAC itself added these; the two record rows are on the list (`app/ui/terms.json`, kind

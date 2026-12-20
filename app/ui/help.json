@@ -3492,7 +3492,8 @@
    "title": "Warm-up time",
    "paras": [
     "How long the DAC was on before measuring, in minutes, as you enter it: the program does not time it. AES17-2020 asks for the maker’s warm-up, or 5 minutes when none is given.",
-    "0 means not entered (the setting starts at 0): the results then say they depart from AES17 in that respect, as they do for a warm-up shorter than that period.", "The test sequences “DAC: AES17” and “DAC: DSD” open with the warm-up, and ask for this time beside its Done tick. Leave it empty to run without it: the results then carry that note."
+    "0 means not entered (the setting starts at 0): the results then say they depart from AES17 in that respect, as they do for a warm-up shorter than that period.",
+    "The test sequences “DAC: AES17” and “DAC: DSD” open with the warm-up, and ask for this time beside its Done tick. Leave it empty to run without it: the results then carry that note."
    ]
   },
   "dac_temperature": {
@@ -5562,6 +5563,41 @@
    "paras": [
     "The route, the format and what you have entered of the DAC on this page, as the next run takes them, and what the last DAC check found that later runs use (the maximum input level, the output there, the gain). A field left empty says not entered."
    ]
+  },
+  "imd_three": {
+   "title": "Three-tone intermodulation",
+   "paras": [
+    "Three sine tones at once, every product of second and third order read on its own. The defaults are R. Cordell’s in-band test (“A Fully In-Band Multitone Test for Transient Intermodulation Distortion”, J. Audio Eng. Soc., 1981): 9 kHz, 10.05 kHz and 20 kHz. Tones high in the band put products in the audible midrange, near 1 kHz, where a filter can’t hide them: f2 − f1 at 1.05 kHz and the triple beat f3 − f2 − f1 at 950 Hz. So the test shows second- and third-order nonlinearity at high frequencies, a stage running out of slew rate or loop gain, with products a listener hears and a two-tone test at the top of the band can miss.",
+    "Tone 1, Tone 2 and Tone 3 frequency are typed in rising order; Tone 2 level and Tone 3 level are in dB against tone 1, equal by default. The level is the composite’s peak, given as the sine with the same peak, as for every IMD signal. The tones move to the FFT’s bins as every IMD tone does.",
+    "Each product is a row: its formula in the tones’ names (f3 − f2 − f1), its group, where it fell, its level against the reference and in dBV. A product that falls on a tone, on a tone’s harmonic, on another product or on a mains multiple, or outside the band, can’t be read alone: its row says why and it is left out of every total.",
+    "Three-tone IMD adds every product read alone, as powers. Second-order IMD holds the sums and differences of two tones (f2 − f1 and the like). Third-order IMD holds every third-order product: twice one tone plus or minus another (2 f1 − f2 and the like) and the triple beats. Triple beat holds f1 ± f2 ± f3 alone. Maximum IMD order 2 reads the second order alone. The summation method is for pairs of sidebands round a carrier, which three tones don’t make, so it doesn’t apply here.",
+    "No standard fixes a reference for three tones. IMD reference gives two: the three tones together, the root of the sum of their squares (the default, as CCIF’s pair is read), or one tone, the loudest (tone 3 when they are equal), which reads 4.8 dB higher for three equal tones. The cards and the report say which is in use.",
+    "Measurement mode: at one level, or against level. There is no frequency sweep: three tones have no rule for moving together across the band."
+   ]
+  },
+  "card_imd3": {
+   "title": "IMD: Three-tone IMD",
+   "paras": [
+    "Every product of the three tones that can be read alone, added as powers, against the reference the card's Detail names, in dB and per cent. Each product is a row under All results, with why where it is left out."
+   ]
+  },
+  "card_imd3_orders": {
+   "title": "IMD: An order's products, three tones",
+   "paras": [
+    "Second-order IMD holds the sums and differences of two tones; Third-order IMD every third-order product, the triple beats among them. Under the noise, the bound it lies below."
+   ]
+  },
+  "card_imd3_beat": {
+   "title": "IMD: Triple beat",
+   "paras": [
+    "The products f1 ± f2 ± f3 alone, against the reference: those of the three tones together, which no pair of them makes."
+   ]
+  },
+  "card_imd3_tones": {
+   "title": "IMD: The three tones",
+   "paras": [
+    "Each tone's level as it came back at the analyzer's inputs."
+   ]
   }
  },
  "guides": {
@@ -5696,9 +5732,9 @@
    ]
   },
   "imd": {
-   "what": "Plays two tones at once, or a multitone or notched noise, and measures the products a nonlinear device makes between them: at one level, against level, or against frequency. Fed from a DAC (Audio device or File playback), it plays AES17-2020’s two pairs with their peak that of a sine at the maximum input level, three other pairs at the DAC page’s level, and the multitone 20 dB under the maximum input level.",
+   "what": "Plays two tones at once, three tones, or a multitone or notched noise, and measures the products a nonlinear device makes between them: at one level, against level, or against frequency. Fed from a DAC (Audio device or File playback), it plays AES17-2020’s two pairs with their peak that of a sine at the maximum input level, three other pairs at the DAC page’s level, and the multitone 20 dB under the maximum input level.",
    "steps": [
-    "Choose the standard: SMPTE for an amplifier, CCIF for the top of the band, DIM for slewing, Multitone or NPR for a load like music",
+    "Choose the standard: SMPTE for an amplifier, CCIF for the top of the band, DIM for slewing, Three-tone for products in the midrange from tones high in the band, Multitone or NPR for a load like music",
     "At one level for the spectrum, against level or against frequency for a curve",
     "Press Run and confirm the hookup"
    ],

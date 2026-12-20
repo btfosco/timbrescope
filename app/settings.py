@@ -566,19 +566,25 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "view": E("view", "One period", "Graph", ("One period", "Rising edge", "Falling edge"), "wave_view"),
     },
     "imd": {
-        "std": E("run", "SMPTE", "IMD type", ("SMPTE", "DIN", "CCIF", "DIM30", "DIM100", "Custom", "Multitone", "NPR"), "imd_std"),
+        "std": E("run", "SMPTE", "IMD type", ("SMPTE", "DIN", "CCIF", "DIM30", "DIM100", "Custom", "Multitone", "NPR", "Three-tone"), "imd_std"),
         "f1": N("run", 60.0, "Lower tone frequency", 10.0, 96000.0, "Hz", "imd_std", relevant=cond('std == "Custom"', lambda g: g["std"] == "Custom")),
         "f2": N("run", 7000.0, "Upper tone frequency", 20.0, 96000.0, "Hz", "imd_std", relevant=cond('std == "Custom"', lambda g: g["std"] == "Custom")),
         "ratio": N("run", 4.0, "Amplitude ratio", 0.1, 20.0, ":1", "imd_std", relevant=cond('std == "Custom"', lambda g: g["std"] == "Custom")),
         "kind": E("run", "Sidebands", "IMD products", ("Sidebands", "Difference"), "imd_std", relevant=cond('std == "Custom"', lambda g: g["std"] == "Custom")),
+        # (0.49.0) Three-tone: three typed tones, R. Cordell's in-band test by default; tones 2 and 3 in dB against tone 1
+        "tf1": N("run", 9000.0, "Tone 1 frequency", 10.0, 96000.0, "Hz", "imd_three", relevant=cond('std == "Three-tone"', lambda g: g["std"] == "Three-tone")),
+        "tf2": N("run", 10050.0, "Tone 2 frequency", 10.0, 96000.0, "Hz", "imd_three", relevant=cond('std == "Three-tone"', lambda g: g["std"] == "Three-tone")),
+        "tf3": N("run", 20000.0, "Tone 3 frequency", 10.0, 96000.0, "Hz", "imd_three", relevant=cond('std == "Three-tone"', lambda g: g["std"] == "Three-tone")),
+        "tl2": N("run", 0.0, "Tone 2 level", -40.0, 20.0, "dB", "imd_three", relevant=cond('std == "Three-tone"', lambda g: g["std"] == "Three-tone")),
+        "tl3": N("run", 0.0, "Tone 3 level", -40.0, 20.0, "dB", "imd_three", relevant=cond('std == "Three-tone"', lambda g: g["std"] == "Three-tone")),
         "lowTone": E("run", "As the standard", "SMPTE low tone", ("As the standard", "Off the mains"), "imd_std", relevant=cond('std == "SMPTE"', lambda g: g["std"] == "SMPTE")),
         "maxOrder": E("analysis", "Standard", "Maximum IMD order", ("Standard", "RP 120 (to 400 Hz)", "4 pairs (orders 2–5)", 2, 3, 5, 7, 9), "imd_orders",
-                      relevant=cond('std in ("SMPTE", "DIN", "CCIF", "Custom")', lambda g: g["std"] in ("SMPTE", "DIN", "CCIF", "Custom"))),
+                      relevant=cond('std in ("SMPTE", "DIN", "CCIF", "Custom", "Three-tone")', lambda g: g["std"] in ("SMPTE", "DIN", "CCIF", "Custom", "Three-tone"))),
         "sum": E("analysis", "Voltages", "IMD summation method", ("Voltages", "Powers", "AM only (RP120)"), "imd_sum",
                  relevant=cond('std in ("SMPTE", "DIN", "CCIF", "Custom")', lambda g: g["std"] in ("SMPTE", "DIN", "CCIF", "Custom"))),
         "ccifRef": E("analysis", "Both, RMS", "IMD reference", ("Both, RMS", "Both tones", "One tone"), "imd_ref",
-                     relevant=cond('std == "CCIF" or (std == "Custom" and kind == "Difference")',
-                                   lambda g: g["std"] == "CCIF" or (g["std"] == "Custom" and g.get("kind") == "Difference"))),
+                     relevant=cond('std in ("CCIF", "Three-tone") or (std == "Custom" and kind == "Difference")',
+                                   lambda g: g["std"] in ("CCIF", "Three-tone") or (g["std"] == "Custom" and g.get("kind") == "Difference"))),
         "mtHum": E("analysis", "Included", "Multitone hum inclusion", ("Included", "Left out"), "imd_mthum",
                    relevant=cond('std == "Multitone"', lambda g: g["std"] == "Multitone")),
         "mtDensity": E("run", 3, "Tones per octave", (3, 6, 12), "imd_mtdensity",
@@ -1365,6 +1371,8 @@ def check_consistency(s: dict, rate: Optional[int] = None, patch: Optional[dict]
             raise SettingsError("imd", "mode", "Multitone and NPR fill the band already: against frequency is for two tones")
         if m["std"] in ("DIM30", "DIM100"):
             raise SettingsError("imd", "mode", "DIM's two frequencies are fixed: at one level, or against level")
+        if m["std"] == "Three-tone":
+            raise SettingsError("imd", "mode", "Three tones have no rule for moving together across the band: at one level, or against level")
         if not m["fStart"] < m["fStop"]:
             raise SettingsError("imd", "fStop", "'Stop frequency' must be above 'Start frequency'")
     if m["std"] == "Custom":
@@ -1372,6 +1380,13 @@ def check_consistency(s: dict, rate: Optional[int] = None, patch: Optional[dict]
             raise SettingsError("imd", "f2", "the upper tone must be above the lower one")
         if m["f2"] >= nyq * 0.9:
             raise SettingsError("imd", "f2", f"below {nyq * 0.9:g} Hz at this sample rate")
+    if m["std"] == "Three-tone":
+        if not m["tf1"] < m["tf2"]:
+            raise SettingsError("imd", "tf2", "Tone 2 must be above Tone 1")
+        if not m["tf2"] < m["tf3"]:
+            raise SettingsError("imd", "tf3", "Tone 3 must be above Tone 2")
+        if m["tf3"] >= nyq * 0.9:
+            raise SettingsError("imd", "tf3", f"below {nyq * 0.9:g} Hz at this sample rate")
     if m["mode"] == "Sweep":
         for a, b in (("from", "to"), ("fromV", "toV"), ("fromW", "toW")):
             if not m[a] < m[b]:

@@ -1040,50 +1040,70 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
         else:
             # a reading below the noise is "<" the bound it is under, as the tiles show it: the IMD under its bound, and
             # each order under its own (one "<" an order), never a bare dash
-            def under(label, v, bound, dp, top=None):
+            def under(label, v, bound, dp, top=None, tot=None):
                 rows_c = []
                 for c in "LR":
                     x = ch.get(c) or {}
                     if top is not None and top(x):
                         # products under the noise can add 0.5 dB or more: the seen sum to the most they can make,
-                        # kept as no single figure for rules
-                        rows_c.append(f"{_fmt(v(x), dp)} to {_fmt(_outward(x['imdMax'], dp, True), dp, 'dB')} ({x['productsRead'] - x['productsSeen']} of {x['productsRead']} products under the noise)")
+                        # kept as no single figure for rules (tot: where a total's own figures are, Three-tone's)
+                        y = tot(x) if tot is not None else x
+                        rows_c.append(f"{_fmt(v(x), dp)} to {_fmt(_outward(y['imdMax'], dp, True), dp, 'dB')} ({y['productsRead'] - y['productsSeen']} of {y['productsRead']} products under the noise)")
                         continue
                     _keep(rows, label, c, v(x))
                     rows_c.append(_fmt(v(x), dp, "dB") if v(x) is not None else ("< " + _fmt(bound(x), 1, "dB")) if bound(x) is not None else "—")
                 rows.append([label] + rows_c)
+            if std == "Three-tone" and r.get("mode") == "Single":
+                # three tones: the total, each order's and the triple beats', each a reading of its own (a rule can hold
+                # any of them), "<" its bound below the noise, a range where its products under the noise can add 0.5 dB
+                for label, k in (("Three-tone IMD", "imd"), ("Second-order IMD", "d2"), ("Third-order IMD", "d3"), ("Triple beat", "beat")):
+                    t = lambda x, k=k: (x.get("totals") or {}).get(k) or {}              # noqa: E731
+                    under(label, lambda x, t=t: t(x).get("imd"), lambda x, t=t: t(x).get("bound"), 1,
+                          lambda x, t=t: t(x).get("imd") is not None and t(x).get("imdMax") is not None and t(x).get("productsRead") is not None
+                          and t(x).get("productsSeen") is not None and t(x)["imdMax"] - t(x)["imd"] >= 0.5, tot=t)
+                both("  the noise in the products' lobes", "floor", 1, "dB")
+                if r.get("reference"):
+                    rows.append(["  read against", str(r["reference"]), ""])
+                if r.get("summing"):
+                    rows.append(["  summed", str(r["summing"]), ""])
+                for i, f in enumerate(((r.get("tones3") or {}).get("hz") or [r.get("f1"), r.get("f2"), r.get("f3")])[:3]):
+                    both(f"Tone {i + 1}, {_hz(f or 0)}", f"tone{i + 1}", 1, "dBV")
+                three_done = True
+            else:
+                three_done = False
             # to 1 decimal: a product near its gate scatters by about 1.5 dB either way
-            under("IMD" + (" at the last step" if r.get("mode") in ("Sweep", "Frequency") else ""), lambda x: x.get("imd"),
-                  lambda x: x.get("bound") if x.get("bound") is not None else x.get("floor"), 1,
-                  lambda x: x.get("imd") is not None and x.get("imdMax") is not None and x.get("productsRead") is not None
-                  and x.get("productsSeen") is not None and x["imdMax"] - x["imd"] >= 0.5)
-            both("  the noise in the products' lobes", "floor", 1, "dB")
-            both("  below this when nothing is seen (a bound)", "bound", 1, "dB")
-            # every order read (the tile's Higher orders too); DIM's are its nine products, which the tile lists instead
-            orders = sorted({int(o) for c in "LR" for o in ((ch.get(c) or {}).get("orders") or {})} | {2, 3}) if r.get("kind") != "DIM" else [2, 3]
-            for o in orders:
-                key = f"d{o}"
-                under(key, lambda x, o=o, key=key: x.get(key) if o in (2, 3) else (x.get("orders") or {}).get(str(o)),
-                      lambda x, o=o: (x.get("orderBounds") or {}).get(str(o)), 1)
-            if any((ch.get(c) or {}).get("amfm") for c in "LR"):
-                def part(x, k):
-                    # a part under the noise in its two bins is given as "<" its bound, not the noise as a figure
-                    if x.get(k) is not None or x.get(k + "Bound") is None:
-                        return _fmt(x.get(k), 1, "dB")
-                    return "< " + _fmt(_outward(x[k + "Bound"], 1, True), 1, "dB") + ", below noise floor (a bound)"
-                for k, label in (("am", "  AM component"), ("fm", "  FM component")):
-                    rows.append([label] + [part(((ch.get(c) or {}).get("amfm") or {}), k) for c in "LR"])
-            if r.get("reference"):
-                rows.append(["  read against", str(r["reference"]), ""])
-            if r.get("summing"):
-                rows.append(["  summed", str(r["summing"]), ""])
-            # against frequency the levels are the last step's, its own pair (results f1, f2 are the pair as set)
-            last_st = (r.get("steps") or [{}])[-1] if r.get("mode") == "Frequency" else {}
-            at_last = ", at the last step" if last_st.get("f1") is not None and last_st.get("f2") is not None else ""
-            tf1, tf2 = (last_st["f1"], last_st["f2"]) if at_last else (r.get("f1", 0), r.get("f2", 0))
-            both(f"Tone 1, {_hz(tf1)}{at_last}", "tone1", 1, "dBV"); both(f"Tone 2, {_hz(tf2)}{at_last}", "tone2", 1, "dBV")
+            if not three_done:
+                under("IMD" + (" at the last step" if r.get("mode") in ("Sweep", "Frequency") else ""), lambda x: x.get("imd"),
+                      lambda x: x.get("bound") if x.get("bound") is not None else x.get("floor"), 1,
+                      lambda x: x.get("imd") is not None and x.get("imdMax") is not None and x.get("productsRead") is not None
+                      and x.get("productsSeen") is not None and x["imdMax"] - x["imd"] >= 0.5)
+                both("  the noise in the products' lobes", "floor", 1, "dB")
+                both("  below this when nothing is seen (a bound)", "bound", 1, "dB")
+                # every order read (the tile's Higher orders too); DIM's are its nine products, which the tile lists instead
+                orders = sorted({int(o) for c in "LR" for o in ((ch.get(c) or {}).get("orders") or {})} | {2, 3}) if r.get("kind") != "DIM" else [2, 3]
+                for o in orders:
+                    key = f"d{o}"
+                    under(key, lambda x, o=o, key=key: x.get(key) if o in (2, 3) else (x.get("orders") or {}).get(str(o)),
+                          lambda x, o=o: (x.get("orderBounds") or {}).get(str(o)), 1)
+                if any((ch.get(c) or {}).get("amfm") for c in "LR"):
+                    def part(x, k):
+                        # a part under the noise in its two bins is given as "<" its bound, not the noise as a figure
+                        if x.get(k) is not None or x.get(k + "Bound") is None:
+                            return _fmt(x.get(k), 1, "dB")
+                        return "< " + _fmt(_outward(x[k + "Bound"], 1, True), 1, "dB") + ", below noise floor (a bound)"
+                    for k, label in (("am", "  AM component"), ("fm", "  FM component")):
+                        rows.append([label] + [part(((ch.get(c) or {}).get("amfm") or {}), k) for c in "LR"])
+                if r.get("reference"):
+                    rows.append(["  read against", str(r["reference"]), ""])
+                if r.get("summing"):
+                    rows.append(["  summed", str(r["summing"]), ""])
+                # against frequency the levels are the last step's, its own pair (results f1, f2 are the pair as set)
+                last_st = (r.get("steps") or [{}])[-1] if r.get("mode") == "Frequency" else {}
+                at_last = ", at the last step" if last_st.get("f1") is not None and last_st.get("f2") is not None else ""
+                tf1, tf2 = (last_st["f1"], last_st["f2"]) if at_last else (r.get("f1", 0), r.get("f2", 0))
+                both(f"Tone 1, {_hz(tf1)}{at_last}", "tone1", 1, "dBV"); both(f"Tone 2, {_hz(tf2)}{at_last}", "tone2", 1, "dBV")
         # an input with none of the signal played on it (noSignal): its headline readings are dashes, and say why
-        heads = ("IMD", "IMD at the last step", "TD+N", "TD+N at the last step", "NPR, worst notch", "Worst IMD", "Best IMD")
+        heads = ("IMD", "IMD at the last step", "TD+N", "TD+N at the last step", "NPR, worst notch", "Worst IMD", "Best IMD", "Three-tone IMD")
         for row in rows:
             if row[0] in heads and len(row) == 3:
                 for i, c in enumerate("LR"):

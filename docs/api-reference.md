@@ -531,15 +531,20 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 
 | Key | Label | Values | Default | Unit | Kind | Matters when |
 |---|---|---|---|---|---|---|
-| `std` | IMD type | "SMPTE", "DIN", "CCIF", "DIM30", "DIM100", "Custom", "Multitone", "NPR" | `"SMPTE"` |  | run | always |
+| `std` | IMD type | "SMPTE", "DIN", "CCIF", "DIM30", "DIM100", "Custom", "Multitone", "NPR", "Three-tone" | `"SMPTE"` |  | run | always |
 | `f1` | Lower tone frequency | 10 … 96000 | `60.0` | Hz | run | std == "Custom" |
 | `f2` | Upper tone frequency | 20 … 96000 | `7000.0` | Hz | run | std == "Custom" |
 | `ratio` | Amplitude ratio | 0.1 … 20 | `4.0` | :1 | run | std == "Custom" |
 | `kind` | IMD products | "Sidebands", "Difference" | `"Sidebands"` |  | run | std == "Custom" |
+| `tf1` | Tone 1 frequency | 10 … 96000 | `9000.0` | Hz | run | std == "Three-tone" |
+| `tf2` | Tone 2 frequency | 10 … 96000 | `10050.0` | Hz | run | std == "Three-tone" |
+| `tf3` | Tone 3 frequency | 10 … 96000 | `20000.0` | Hz | run | std == "Three-tone" |
+| `tl2` | Tone 2 level | -40 … 20 | `0.0` | dB | run | std == "Three-tone" |
+| `tl3` | Tone 3 level | -40 … 20 | `0.0` | dB | run | std == "Three-tone" |
 | `lowTone` | SMPTE low tone | "As the standard", "Off the mains" | `"As the standard"` |  | run | std == "SMPTE" |
-| `maxOrder` | Maximum IMD order | "Standard", "RP 120 (to 400 Hz)", "4 pairs (orders 2\u20135)", 2, 3, 5, 7, 9 | `"Standard"` |  | analysis | std in ("SMPTE", "DIN", "CCIF", "Custom") |
+| `maxOrder` | Maximum IMD order | "Standard", "RP 120 (to 400 Hz)", "4 pairs (orders 2\u20135)", 2, 3, 5, 7, 9 | `"Standard"` |  | analysis | std in ("SMPTE", "DIN", "CCIF", "Custom", "Three-tone") |
 | `sum` | IMD summation method | "Voltages", "Powers", "AM only (RP120)" | `"Voltages"` |  | analysis | std in ("SMPTE", "DIN", "CCIF", "Custom") |
-| `ccifRef` | IMD reference | "Both, RMS", "Both tones", "One tone" | `"Both, RMS"` |  | analysis | std == "CCIF" or (std == "Custom" and kind == "Difference") |
+| `ccifRef` | IMD reference | "Both, RMS", "Both tones", "One tone" | `"Both, RMS"` |  | analysis | std in ("CCIF", "Three-tone") or (std == "Custom" and kind == "Difference") |
 | `mtHum` | Multitone hum inclusion | "Included", "Left out" | `"Included"` |  | analysis | std == "Multitone" |
 | `mtDensity` | Tones per octave | 3, 6, 12 | `3` |  | run | std == "Multitone" |
 | `mtExtra` | Multitone crosstalk and SNR | "On", "Off" | `"On"` |  | run | std == "Multitone" and mode == "Single" |

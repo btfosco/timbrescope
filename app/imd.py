@@ -1298,6 +1298,9 @@ def multitone_extras(raw: E.Raw, plan: dict, played: str, mains: float = 0.0, hu
 def tones(std: str, fs: int, n: int, g: Optional[dict] = None) -> Tuple[float, float, float]:
     if std in PERIODIC:
         return BAND[0], _top(fs), 1.0
+    if std == THREE:                              # the first two of three (three_tones gives all three)
+        hz, _rel = three_tones(fs, n, g)
+        return hz[0], hz[1], 1.0
     f1, f2, ratio = (float(g["f1"]), float(g["f2"]), float(g["ratio"])) if std == "Custom" and g else STANDARDS[std]
     if std == "SMPTE" and g and g.get("lowTone") == "Off the mains" and g.get("_mains"):
         # SMPTE's 60 Hz sits on 60 Hz mains: the device's own supply ripple on the high tone lands exactly on the
@@ -1336,6 +1339,8 @@ def spec(std: str, g: Optional[dict] = None, kind: Optional[str] = None, f1: Opt
     g = g or {}
     if std in DIM:
         return {"kind": "DIM", "max_order": 3, "ref": "one", "sum": "power"}
+    if std == THREE:                              # every product as a power, against the RMS sum or the loudest tone
+        return {"kind": THREE, "max_order": three_max_order(g), "ref": REFS.get(g.get("ccifRef", "Both, RMS"), "rms"), "sum": "power"}
     kind = kind or ("Difference" if std == "CCIF" else g.get("kind", "Sidebands") if std == "Custom" else "Sidebands")
     mo = g.get("maxOrder", "Standard")
     if mo in ("Standard", None):
@@ -1392,6 +1397,9 @@ def rms_ratio(g: dict, fs: int) -> float:
     std = g["std"]
     if std in PERIODIC or std in DIM:
         return _signal_rms_ratio(std, int(fs), int(g["fft"]), mt_density(g) if std == "Multitone" else 3)
+    if std == THREE:                              # three tones: sqrt(sum a_i^2) / sum a_i (equal: 0.577, 4.77 dB under)
+        rel = three_tones(int(fs), int(g.get("fft") or 65536), g)[1]
+        return math.sqrt(sum(r * r for r in rel)) / sum(rel)
     r = float(g["ratio"]) if std == "Custom" else STANDARDS[std][2]
     return math.sqrt(r * r + 1) / (r + 1)
 
@@ -1573,6 +1581,271 @@ def products_on_mains(std: str, pairs: List[Tuple[float, float]], fs: int, n: in
                 seen.add((nm, m))
                 out.append((nm, f, m))
     return out
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Three-tone intermodulation (imd.std "Three-tone")
+# ---------------------------------------------------------------------------------------------------------------------
+# Three sine tones at once, typed (imd.tf1, tf2, tf3), equal by default (imd.tl2, tl3: tones 2 and 3 in dB against tone
+# 1). The defaults are R. Cordell's in-band three-tone test ("A Fully In-Band Multitone Test for Transient
+# Intermodulation Distortion", J. Audio Eng. Soc., 1981): 9 kHz, 10.05 kHz and 20 kHz, whose low products fall near
+# 1 kHz. Every product of orders 2 and 3 is read on its own: second order f_i + f_j and f_i - f_j; third order 2 f_i + f_j
+# and 2 f_i - f_j, and the triple beats f_1 + f_2 + f_3, f_3 - f_2 - f_1 and the like. A product that lies on a tone, a
+# tone's harmonic, another product or a mains multiple, or outside the band, can't be read alone: it is listed with the
+# reason and left out of every total. The totals add their products as powers (the summation setting is for pairs of
+# sidebands round a carrier, which three tones don't make). No standard fixes a reference for three tones: the three
+# tones' RMS sum (imd.ccifRef "Both, RMS", the default) or one tone, the loudest (tone 3 when they are equal).
+THREE = "Three-tone"
+THREE_DEFAULT = (9000.0, 10050.0, 20000.0)          # Cordell (1981): the products f2 - f1 and f3 - f2 - f1 near 1 kHz
+THREE_KEYS = ("tf1", "tf2", "tf3")
+THREE_CLASSES = ("d2", "d3", "beat")                 # second order; third order (2 f_i +/- f_j and the beats); the beats
+THREE_TOTALS = ("imd", "d2", "d3", "beat")           # the totals: every product read, each order, the triple beats alone
+REF3_TEXT = {"rms": "the three tones, their RMS sum", "both": "the three tones, their voltages summed"}
+
+
+def three_tones(fs: int, n: int, g: Optional[dict] = None) -> Tuple[List[float], List[float]]:
+    """([f1, f2, f3] as played, bin-centred for the block as every IMD tone is; [1, r2, r3] the tones' amplitudes
+    against tone 1's, from imd.tl2 and imd.tl3 in dB)."""
+    g = g or {}
+    hz = [signals.bin_centred(float(g.get(k, d) if g.get(k) is not None else d), fs, n) for k, d in zip(THREE_KEYS, THREE_DEFAULT)]
+    rel = [1.0] + [10 ** (float(g.get(k) or 0.0) / 20) for k in ("tl2", "tl3")]
+    return hz, rel
+
+
+def three_amplitudes(level_dbv: float, rel: List[float]) -> List[float]:
+    """Each tone's peak volts for a composite peaking where a sine of level_dbv does (the level as every IMD signal's:
+    the sine with the same peak)."""
+    peak = math.sqrt(2) * 10 ** (level_dbv / 20)
+    tot = float(sum(rel))
+    return [peak * r / tot for r in rel]
+
+
+def three_max_order(g: Optional[dict]) -> int:
+    """The highest order read: 2 where Maximum IMD order says 2, else 3 (Standard: orders 2 and 3; three tones' higher
+    orders aren't read)."""
+    mo = (g or {}).get("maxOrder", "Standard")
+    return 2 if str(mo) == "2" else 3
+
+
+def three_ref_tone(rel: List[float]) -> int:
+    """The index of the tone a one-tone reference reads against: the loudest, tone 3 where they are equal."""
+    top = max(rel)
+    return max(i for i, r in enumerate(rel) if r >= top * (1 - 1e-9))
+
+
+def three_ref_text(ref: str, rel: List[float]) -> str:
+    """The reference in words, as the cards' sub-line and the report say it."""
+    if ref == "one":
+        k = three_ref_tone(rel)
+        return f"tone {k + 1}" + (", the loudest" if max(rel) > min(rel) * (1 + 1e-9) else "")
+    return REF3_TEXT.get(ref, REF3_TEXT["rms"])
+
+
+def three_formula(c: Tuple[int, int, int]) -> str:
+    """a f1 + b f2 + c f3 as written: the positive terms first, the higher tone first ("f3 − f2 − f1", "2 f1 − f2")."""
+    terms = [(c[i], f"f{i + 1}") for i in (2, 1, 0) if c[i]]
+    terms.sort(key=lambda t: t[0] < 0)
+    out = []
+    for i, (k, nm) in enumerate(terms):
+        t = nm if abs(k) == 1 else f"{abs(k)} {nm}"
+        out.append((t if k > 0 else "−" + t) if i == 0 else (" + " if k > 0 else " − ") + t)
+    return "".join(out)
+
+
+def _three_all(hz: List[float], top: int) -> List[Tuple[str, float, int, str, Tuple[int, int, int]]]:
+    """(formula, Hz, order, class, coefficients) of every product of orders 2 to `top` of three tones: each combination
+    a f1 + b f2 + c f3 with |a| + |b| + |c| the order and two tones or more in it (one tone alone is its harmonic), taken
+    at its positive frequency. Class: "d2" (second order), "beat" (f1 +/- f2 +/- f3), "d3" (any other third order and
+    above)."""
+    out, seen = [], set()
+    for order in range(2, top + 1):
+        for a in range(-order, order + 1):
+            for b in range(-(order - abs(a)), order - abs(a) + 1):
+                for c in {order - abs(a) - abs(b), -(order - abs(a) - abs(b))}:
+                    co = (a, b, c)
+                    if sum(1 for v in co if v) < 2:
+                        continue
+                    f = a * hz[0] + b * hz[1] + c * hz[2]
+                    if f < 0 or (f == 0 and next(v for v in co if v) < 0):
+                        co, f = (-a, -b, -c), -f
+                    if co in seen:
+                        continue
+                    seen.add(co)
+                    cls = "d2" if order == 2 else "beat" if order == 3 and all(co) else "d3"
+                    out.append((three_formula(co), f, order, cls, co))
+    return sorted(out, key=lambda p: (p[2], p[1]))
+
+
+THREE_ON = {"band": "outside the band", "tone": "on a tone", "harmonic": "on a tone's harmonic", "product": "on another product",
+            "mains": "on a mains multiple"}
+
+
+def three_products(hz: List[float], fs: int, n: int, top: int = 3, mains: float = 0.0) -> List[dict]:
+    """[{name, formula, hz, order, cls, on, why}] of every product of orders 2 to `top` (three_tones' frequencies, as
+    played, so a product is checked where it falls after the tones move to their bins): `on` None for one read alone,
+    else what keeps it from being read alone, checked in this order: "band" (within CLEAR_BINS bins of 0 Hz or at 0.45
+    of the rate and above), "tone" (within CLEAR_BINS bins of a tone), "harmonic" (of a tone's 2nd to
+    HARMONICS_AVOIDED-th harmonic), "product" (of another product's in the band), "mains" (within a lobe and a bin of a
+    multiple of the mains up to E.HUM_TOP_HZ, where a hum or buzz line reads as the product); `why` the same in words."""
+    b = fs / n
+    clear = (CLEAR_BINS - 0.5) * b
+    tol = (M._LOBE[WINDOW] + 1) * b
+    allp = _three_all(hz, top)
+    inband = [p for p in allp if clear <= p[1] < 0.45 * fs]
+    out = []
+    for nm, f, o, cls, co in allp:
+        on, why = None, None
+        if not (clear <= f < 0.45 * fs):
+            on, why = "band", "outside the band"
+        else:
+            near = [i for i, t in enumerate(hz) if abs(f - t) < clear]
+            if near:
+                on, why = "tone", f"on tone {near[0] + 1}"
+            else:
+                hit = next(((i, m) for m in range(2, HARMONICS_AVOIDED + 1) for i, t in enumerate(hz) if abs(f - m * t) < clear), None)
+                if hit:
+                    on, why = "harmonic", f"on tone {hit[0] + 1}'s {E._ordinal(hit[1])} harmonic"
+                else:
+                    other = [q for q in inband if q[0] != nm and abs(q[1] - f) < clear]
+                    if other:
+                        on, why = "product", "on " + min(other, key=lambda q: (abs(q[1] - f), q[2]))[0]
+                    elif mains and f <= E.HUM_TOP_HZ and round(f / mains) >= 1 and abs(f - round(f / mains) * mains) <= tol:
+                        on, why = "mains", f"on the {_nth(int(round(f / mains)))} multiple of the {mains:g} Hz mains"
+        out.append({"name": nm, "formula": nm, "hz": f, "order": o, "cls": cls, "coeff": list(co), "on": on, "why": why})
+    return out
+
+
+def _three_mask(sp: M.Spectrum, hz: List[float], top: int) -> np.ndarray:
+    """The bins holding a known component of three tones: the tones, every product MASK_ORDERS_OVER orders past the
+    highest read (9 at least), the tones' harmonics, each with its lobe and a bin either side (_known_mask's rule for
+    tones that aren't sidebands)."""
+    half = M._LOBE[WINDOW] + 1
+    mask = np.zeros(len(sp.pwr), dtype=bool)
+    fr = list(hz) + [p[1] for p in _three_all(hz, max(9, top + MASK_ORDERS_OVER))]
+    fr += [m * t for t in hz for m in range(2, HARMONICS_AVOIDED + 1)]
+    fr = np.asarray(fr, dtype=float)
+    ks = np.rint(fr[(fr > 0) & (fr < sp.f[-1])] / sp.bin_hz).astype(int)
+    for d in range(-half, half + 1):
+        idx = ks + d
+        mask[idx[(idx >= 0) & (idx < len(mask))]] = True
+    return mask
+
+
+def three_lines(hz: List[float], top: int = 3) -> List[float]:
+    """Where a three-tone signal and its products put lines (for the mains check's avoid list): the tones, their
+    harmonics and every product read or past it."""
+    return list(hz) + [m * t for t in hz for m in range(2, HARMONICS_AVOIDED + 1)] + [p[1] for p in _three_all(hz, max(9, top + MASK_ORDERS_OVER))]
+
+
+def analyse_three_block(x: np.ndarray, fs: int, hz: List[float], rel: List[float], how: Optional[dict] = None) -> dict:
+    """One block's three-tone reading. how: max_order (2 or 3), ref ("rms": the three tones' RMS sum, "both": their
+    voltages summed, "one": the loudest tone, three_ref_tone), mains (products on its multiples aren't read alone), family
+    (the blocks the measurement reads in all, for seen_gate). Each total ("imd": every product read; "d2", "d3": an
+    order's; "beat": the triple beats) is the power sum of its products seen, with imdMax (those under the noise each at
+    its detection threshold) and bound (every product's threshold: what a total of nothing is under), as the two-tone
+    reading gives them."""
+    how = how or {}
+    top = 2 if int(how.get("max_order") or 3) <= 2 else 3
+    ref_kind = how.get("ref", "rms")
+    sp = M.spectrum(x, fs, WINDOW)
+    mask = _three_mask(sp, hz, top)
+    reads = [_read(sp, f, mask) for f in hz]
+    pw = [r[0] for r in reads]
+    no_signal = any(not (p > seen_gate(3, sp.averages, sp.window, u) * nz) for p, nz, u in reads)
+    if ref_kind == "one":
+        ref = pw[three_ref_tone(rel)]
+    elif ref_kind == "both":
+        ref = sum(math.sqrt(p) for p in pw) ** 2
+    else:
+        ref = sum(pw)
+    prods = three_products(hz, fs, len(x), top, float(how.get("mains") or 0.0))
+    readable = [p for p in prods if p["on"] is None]
+    n_tests = len(readable) * max(1, int(how.get("family") or 1))
+    acc = {k: {"seen": 0.0, "top": 0.0, "bound": 0.0, "read": 0, "unseen": 0} for k in THREE_TOTALS}
+    rows, floor, gate_top = [], 0.0, 0.0
+
+    def db(p):
+        return E.num(M.db_power(p / ref), 3) if ref > 0 and p > 0 else None
+    for p in prods:
+        row = {k: p[k] for k in ("name", "formula", "order", "cls", "coeff", "on", "why")}
+        row["hz"] = E.num(p["hz"], 3)
+        if p["on"] is not None:
+            rows.append(dict(row, dbc=None, dbv=None, floorDbc=None, seenDb=None))
+            continue
+        pn, noise, used = _read(sp, p["hz"], mask)
+        g = seen_gate(n_tests, sp.averages, sp.window, used)
+        gate_top = max(gate_top, g)
+        seen = pn > g * noise
+        floor += noise
+        for k in ("imd", "d2" if p["order"] == 2 else "d3") + (("beat",) if p["cls"] == "beat" else ()):
+            a = acc[k]
+            a["read"] += 1
+            a["bound"] += g * noise
+            if seen:
+                a["seen"] += pn
+                a["top"] += pn
+            else:
+                a["unseen"] += 1
+                a["top"] += g * noise
+        rows.append(dict(row, dbc=E.num(M.db_power(pn / ref), 2) if seen and ref > 0 else None,
+                         dbv=E.num(M.db_power(pn), 2) if seen else None,
+                         floorDbc=E.num(M.db_power(noise / ref), 1) if ref > 0 and noise > 0 else None,
+                         seenDb=E.num(10 * math.log10(1 + g), 1)))
+    totals = {}
+    for k, a in acc.items():
+        totals[k] = {"imd": db(a["seen"]), "imdMax": db(a["top"]) if a["unseen"] and a["read"] else None,
+                     "bound": db(a["bound"]), "productsRead": a["read"], "productsSeen": a["read"] - a["unseen"]}
+    level = M.dbv(sum(math.sqrt(2 * p) for p in pw)) - M.dbv(math.sqrt(2)) if all(p > 0 for p in pw) else None
+    out = {"imd": totals["imd"]["imd"], "imdMax": totals["imd"]["imdMax"], "bound": totals["imd"]["bound"], "floor": db(floor),
+           "productsRead": totals["imd"]["productsRead"], "productsSeen": totals["imd"]["productsSeen"],
+           "d2": totals["d2"]["imd"], "d3": totals["d3"]["imd"], "beat": totals["beat"]["imd"], "totals": totals,
+           "orders": {str(o): totals[f"d{o}"]["imd"] for o in range(2, top + 1)},
+           "orderBounds": {str(o): totals[f"d{o}"]["bound"] for o in range(2, top + 1)},
+           "summing": "power", "seenDb": E.num(10 * math.log10(1 + gate_top), 1) if readable else None, "amfm": None,
+           "tone1": E.num(M.db_power(pw[0]), 3) if pw[0] > 0 else None, "tone2": E.num(M.db_power(pw[1]), 3) if pw[1] > 0 else None,
+           "tone3": E.num(M.db_power(pw[2]), 3) if pw[2] > 0 else None, "refDb": E.num(M.db_power(ref), 3) if ref > 0 else None,
+           "level": E.num(level, 3), "products": rows, "noSignal": no_signal}
+    if no_signal:
+        # a tone missing on this input: every ratio would be noise against noise
+        blank = {"imd": None, "imdMax": None, "bound": None, "productsSeen": 0}
+        out.update(imd=None, imdMax=None, bound=None, floor=None, d2=None, d3=None, beat=None, productsSeen=0,
+                   totals={k: dict(v, **blank) for k, v in totals.items()},
+                   orders={o: None for o in out["orders"]}, orderBounds={o: None for o in out["orderBounds"]},
+                   products=[dict(r, dbc=None, dbv=None, floorDbc=None) for r in rows])
+    return out
+
+
+def three_floor_power(x: np.ndarray, fs: int, hz: List[float], top: int = 3, mains: float = 0.0) -> float:
+    """From a block recorded with the generator off: the noise power (volts squared) in the lobes of the products a
+    three-tone reading counts, summed (floor_power's rule for a pair)."""
+    x = np.asarray(x, dtype=float)
+    sp = M.spectrum(x - x.mean(), fs, WINDOW)
+    lobe = M._LOBE[WINDOW]
+    tot = 0.0
+    for p in three_products(hz, fs, len(x), top, mains):
+        if p["on"] is None:
+            k = int(round(p["hz"] / sp.bin_hz))
+            tot += float(sp.pwr[max(k - lobe, 1):k + lobe + 1].sum())
+    return tot
+
+
+def three_refusal(hz: List[float], fs: int, n: int, top: int = 3, mains: float = 0.0) -> Optional[str]:
+    """Why three tones can't be measured as typed (None: they can), before anything plays: a tone at 0.45 of the rate or
+    above, two tones closer than CLEAR_BINS bins (their lobes would overlap), or no product that can be read alone."""
+    for i, f in enumerate(hz):
+        if f >= 0.45 * fs:
+            return (f"Tone {i + 1} ({W.hz(f)}) lies above what {W.hz(fs)} reads (0.45 of the rate): choose a lower frequency, "
+                    "or a higher sample rate on the Analyzer page.")
+    b = fs / n
+    for i in range(3):
+        for j in range(i + 1, 3):
+            if abs(hz[i] - hz[j]) < (CLEAR_BINS - 0.5) * b:
+                return (f"Tones {i + 1} and {j + 1} lie closer than {CLEAR_BINS} bins ({W.hz(CLEAR_BINS * b)} at this FFT size): "
+                        "move them apart, or choose a larger FFT size.")
+    if not any(p["on"] is None for p in three_products(hz, fs, n, top, mains)):
+        return ("None of these three tones' products can be read alone: each falls on a tone, a harmonic, another product "
+                "or a mains multiple, or outside the band. Move the tones.")
+    return None
 
 
 OTHER_FAMILY_ORDERS = 6          # the other mains nominal's family is looked for at its multiples 1 to this
@@ -1974,7 +2247,7 @@ def am_fm(x: np.ndarray, fs: int, f1: float, f2: float, orders: List[int], mask:
 
 
 def floor_power(x: np.ndarray, fs: int, std: str, f1: float, f2: float, pplan: Optional[dict], kind: Optional[str] = None,
-                max_order: Optional[int] = None, mains: Optional[float] = None, hum_in: bool = True) -> float:
+                max_order: Optional[int] = None, mains: Optional[float] = None, hum_in: bool = True, tones3: Optional[list] = None) -> float:
     """From a block recorded with the generator off: the noise power (volts squared) a reading would count as
     products. Two tones: the lobes at the product frequencies, summed. Multitone: the gaps' mean, scaled to the band,
     as TD+N is. NPR: the fullest notch's mean, scaled to the bins the noise plays in. Both read the block through Hann. Against the step's reference
@@ -1982,6 +2255,8 @@ def floor_power(x: np.ndarray, fs: int, std: str, f1: float, f2: float, pplan: O
     its multiples left out of the gaps first, and their total counted back with `hum_in`, as the reading
     takes them (a line on a tone's bin was missed by the gaps and the line sat under the reading)."""
     x = np.asarray(x, dtype=float)
+    if std == THREE and tones3:
+        return three_floor_power(x, fs, list(tones3), int(max_order or 3), float(mains or 0.0))
     if pplan is None:
         sp = M.spectrum(x - x.mean(), fs, WINDOW)
         lobe = M._LOBE[WINDOW]
@@ -2045,6 +2320,8 @@ def read_block(x, fs, std, f1, f2, pplan, played_rms, crest, how: Optional[dict]
         return analyse_periodic(x, fs, std, pplan, played_rms, crest, (how or {}).get("mains"), (how or {}).get("channels", 2),
                                 (how or {}).get("hum_in", True))
     how = how or {}
+    if std == THREE:
+        return analyse_three_block(x, fs, list(how["tones3"][0]), list(how["tones3"][1]), how)
     return analyse_block(x, fs, std, f1, f2, how.get("kind"), how.get("max_order"), how.get("ref", "one"), how.get("peak_db"),
                          how.get("sum", "volts"), how.get("family", 1))
 
@@ -2189,13 +2466,22 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     if std == "Multitone":
         # the steps read as the sweep runs (its stop) take the hum as analyse() does
         how.update(mains=float(s["noise"]["mains"]), hum_in=hum_in_tdn(g))
+    three = None                                         # Three-tone: ([f1, f2, f3] as played, [1, r2, r3])
+    if std == THREE:
+        three = three_tones(fs, n, g)
+        how.update(tones3=three, mains=float(s["noise"]["mains"]))
+        if g["mode"] == "Frequency":
+            raise E.MeasureError("Three tones have no rule for moving together across the band: measure at one level, or against level.")
+        why3 = three_refusal(three[0], fs, n, how["max_order"], how["mains"])
+        if why3:
+            raise E.MeasureError(why3)
     pplan, unit, unit_rms, crest = None, None, None, None
     pre_rolls: List[float] = []
     if std in PERIODIC:
         pplan = periodic_plan(std, fs, n, mt_density(g) if std == "Multitone" else 3)
         unit, unit_rms = periodic_wave(std, pplan, n)
         crest = 20 * math.log10(1.0 / float(np.sqrt(np.mean(unit ** 2))))
-    if std not in PERIODIC and std not in DIM:
+    if std not in PERIODIC and std not in DIM and std != THREE:
         _refuse_unreadable_pair(std, g, f1, f2, how, fs, n, float(s["noise"]["mains"]))
     if std == "CCIF" and len(products(std, f1, f2, fs, n=n)) < 3:
         raise E.MeasureError(f"CCIF's 21 kHz product needs a higher sample rate than {fs // 1000} kHz.")
@@ -2259,9 +2545,10 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     # multitone, NPR and DIM's square aren't a pair of tones to prove. ref: per (input, tone) the gain and where read;
     # floor: the noise beside that tone at the last step kept; before: the pair played last (the probe's tone at first).
     prove = E.prove_of(s, E.PROBE_HZ if drive is not None else None) if g["mode"] != "Single" and pplan is None and dim_db is None else None
-    ref: Dict[tuple, Tuple[float, float]] = {(c, j): (gain, E.PROBE_HZ) for c in chans for j in (0, 1)} if prove and prove["gainHz"] else {}
+    n_tones = 3 if three else 2                    # the tones each block proves (Three-tone: each of the three)
+    ref: Dict[tuple, Tuple[float, float]] = {(c, j): (gain, E.PROBE_HZ) for c in chans for j in range(n_tones)} if prove and prove["gainHz"] else {}
     floor: Dict[tuple, float] = {}
-    before = (E.PROBE_HZ, E.PROBE_HZ) if prove and prove["gainHz"] else (None, None)
+    before = (E.PROBE_HZ,) * n_tones if prove and prove["gainHz"] else (None,) * n_tones
     retaken: List[float] = []
     missing: List[dict] = []
     worst_hist: List[Tuple[float, float]] = []     # (level, worst IMD) of each step kept since the last dash or step left out: the IMD stop's trend
@@ -2276,7 +2563,20 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         are read by the block's own peak (app.idle.look's peak mode)."""
         if pplan is not None:
             return [k * fs / n for k in pplan["bins"]] if std == "Multitone" else None
+        if three:
+            return list(three[0])                  # three steady tones, charged as a pair's are: their peaks summed
         return None if dim_db is not None else [f1, f2]
+
+    def tone_list(lv, f1, f2):
+        """[(Hz, peak volts)] of the tones played at level lv: the pair's two, or the three."""
+        if three:
+            return list(zip(three[0], three_amplitudes(lv, three[1])))
+        a1, a2 = amplitudes(lv, ratio)
+        return [(f1, a1), (f2, a2)]
+
+    def wave(lv, f1, f2, tt):
+        """The tones at level lv, sample by sample at the times tt."""
+        return sum(a * np.sin(2 * np.pi * f * tt) for f, a in tone_list(lv, f1, f2))
 
     def take(x, pre):
         """The block, `pre` frames of the signal played ahead of it, the input range moved up while it overloads; None
@@ -2301,15 +2601,16 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     def pair_proof(rec, lv, f1, f2):
         """Why the block doesn't hold both tones (None: it does, or can't be told), and each (input, tone)'s proof."""
         why, proofs = None, {}
-        a1, a2 = amplitudes(lv, ratio)
+        tl = tone_list(lv, f1, f2)
         for c in chans:
             sp = M.spectrum(rec.left if c == "L" else rec.right, fs, WINDOW)
-            for j, (f, a, other) in enumerate(((f1, a1, f2), (f2, a2, f1))):
+            for j, (f, a) in enumerate(tl):
+                other = tuple(h for k, (h, _a) in enumerate(tl) if k != j)
                 dbv = M.dbv(a / math.sqrt(2))
                 r = ref.get((c, j))
                 octs = abs(math.log2(f / r[1])) if r is not None and across else 0.0
                 p = SW.prove_tone(sp, f, None if r is None else dbv + r[0], SW.PROVE_TOL_DB + SW.PROVE_SLOPE_DB_OCT * octs,
-                                  prove["mains"], level_test=bool(across), others=(other,),
+                                  prove["mains"], level_test=bool(across), others=other,
                                   heard_tol_db=SW.PROVE_TOL_DB + SW.PROVE_SLOPE_DB_OCT * min(octs, SW.PROVE_HEARD_OCT),
                                   floor=floor.get((c, j)), before=before[j])
                 proofs[(c, j)] = p
@@ -2357,8 +2658,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             pre_rolls.append(round(pre / fs, 2))
             x = np.resize(unit * math.sqrt(2) * 10 ** (lv / 20), len(t) + pre)
         else:
-            a1, a2 = amplitudes(lv, ratio)
-            x = a1 * np.sin(2 * np.pi * f1 * t) + a2 * np.sin(2 * np.pi * f2 * t)
+            x = wave(lv, f1, f2, t)
         try:
             rec = take(x, pre)
         except _idle.Held as h:
@@ -2377,7 +2677,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                 extra = int(math.ceil(SW.RETAKE_DWELL_S * fs / SW.P.CHUNK_FRAMES)) * SW.P.CHUNK_FRAMES
                 tr = (np.arange(len(t) + extra) - lead - extra) / fs
                 try:
-                    rec = take(a1 * np.sin(2 * np.pi * f1 * tr) + a2 * np.sin(2 * np.pi * f2 * tr), extra)
+                    rec = take(wave(lv, f1, f2, tr), extra)
                 except _idle.Held as h:
                     stopped, held_stop = _idle.stop_words(f"step {i + 1}" if len(levels) > 1 else "the level", h.c, h.v), True
                     break
@@ -2391,16 +2691,17 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                 if why is not None and not SW.takes_agree(first, proofs):
                     missing.append({"f": float(across[i][0] if across else f2), "dbv": float(lv), "why": W.minus(why),
                                     **({"target": targets[i]} if drive else {})})
-                    before = (f1, f2)
+                    before = tuple(f for f, _a in tone_list(lv, f1, f2))
                     worst_hist.clear()         # nor is a step kept after it compared with one kept before it
                     continue                   # left out: not in the curve, nor the stops that follow it
                 retaken.append(float(across[i][0]) if across else float(lv))
+            tl = tone_list(lv, f1, f2)
             for (c, j), p in proofs.items():
                 if p.heard:
-                    ref[(c, j)] = (p.dbv - M.dbv((a1 if j == 0 else a2) / math.sqrt(2)), f1 if j == 0 else f2)
+                    ref[(c, j)] = (p.dbv - M.dbv(tl[j][1] / math.sqrt(2)), tl[j][0])
                 if p.why is None or p.kind == "level":
                     floor[(c, j)] = p.noise
-            before = (f1, f2)
+            before = tuple(f for f, _a in tl)
         blocks_l.append(rec.left.astype(np.float32))
         blocks_r.append(rec.right.astype(np.float32))
         steps.append({"dbv": lv, "target": targets[i] if drive else None, "input_range": qa.input_range,
@@ -2492,8 +2793,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                     pre = int(math.ceil(pre_s * fs / n)) * n if pplan is not None else 0
                     x = np.resize(unit * math.sqrt(2) * 10 ** (mid / 20), len(t) + pre)
                 else:
-                    a1, a2 = amplitudes(mid, ratio)
-                    x = a1 * np.sin(2 * np.pi * f1 * t) + a2 * np.sin(2 * np.pi * f2 * t)
+                    x = wave(mid, f1, f2, t)
                 try:
                     rec = take(x, pre)
                 except _idle.Held as h:
@@ -2553,7 +2853,8 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                  "preRollS": max(pre_rolls) if pre_rolls else None,
                  "drive": drive, "load_ohms": E.load_ohms(s), "stopped": stopped, "note": note,
                  "out_wiring": w["out"], "in_wiring": w["in"], "cancelled": cancelled, "retaken": retaken, "missing": missing,
-                 "refined": refined, **({"heldShort": True} if held_stop else {})})
+                 "refined": refined, **({"heldShort": True} if held_stop else {}),
+                 **({"tones3": {"hz": [float(f) for f in three[0]], "rel": [float(r) for r in three[1]]}} if three else {})})
     if std == "Multitone" and g["mode"] == "Single" and g.get("mtExtra", "On") == "On" and not cancelled and not stopped:
         # crosstalk at every tone, from the multitone on one output alone, each way; and the noise with nothing playing
         x = np.resize(unit * math.sqrt(2) * 10 ** (levels[-1] / 20), len(t))
@@ -2692,6 +2993,9 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     how = spec(std, s["imd"], meta.get("kind"), f1)      # the kind as measured; the order and reference as set now
     how["mains"] = float((s.get("noise") or {}).get("mains") or 0.0)      # NPR: the mains' multiples are left out of a notch
     how["hum_in"] = hum_in_tdn(s["imd"])                                    # Multitone: the hum counted in TD+N and the noise
+    t3 = meta.get("tones3") if std == THREE else None                       # Three-tone: the tones as played, their levels
+    if t3:
+        how["tones3"] = (list(t3["hz"]), list(t3["rel"]))
     if meta.get("dimPeakDb") is not None:
         how["peak_db"] = float(meta["dimPeakDb"])
     played = meta.get("channels") or "LR"
@@ -2708,7 +3012,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         key = (rng, c, a, b)
         if key not in off:
             off[key] = floor_power(raw.arrays["f" + c][franges.index(rng)].astype(float), fs, std, a, b, meta.get("plan"), how["kind"], how["max_order"],
-                                   how["mains"], how["hum_in"])
+                                   how["mains"], how["hum_in"], tones3=t3["hz"] if t3 else None)
         return off[key]
     steps = []
     f1_set, f2_set = f1, f2
@@ -2725,7 +3029,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             r = read_block(raw.arrays[c][i].astype(float), fs, std, f1, f2, pp,
                            np.asarray(meta["unitRms"]) * math.sqrt(2) * 10 ** (st["dbv"] / 20) if pp else None, meta.get("crestDb"), how)
             r["volts"], r["watts"] = E.output_power(r["level"], load)
-            ref = r["rms"] if pp else r["tone1"] if how["kind"] == "Difference" else r["tone2"]
+            ref = r["rms"] if pp else r.get("refDb") if t3 else r["tone1"] if how["kind"] == "Difference" else r["tone2"]
             if not pp and how["kind"] == "Difference" and r["tone1"] is not None and r["tone2"] is not None:
                 # the floor line against the same reference as the reading (it sat 3 dB high under 'Both, RMS': referred
                 # to one tone while the IMD was referred to both)
@@ -2767,7 +3071,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         every = [st for st in every if not st[c].get("noSignal")]
         rows = [st for st in every if st[c]["imd"] is not None and st[c]["level"] is not None]
         extra = {k: last[k] for k in ("even", "odd", "noise", "noiseDbv", "td", "tones", "segments", "gain1k", "flatMin", "flatMax", "npr", "nprAtLeast", "humOtherMains", "notches", "rms", "orders", "orderBounds", "hum", "humLeft",
-                                      "imdHum", "imdNoHum", "humOnTone", "imdNotGiven", "bands") if k in last}
+                                      "imdHum", "imdNoHum", "humOnTone", "imdNotGiven", "bands",
+                                      "totals", "beat", "tone3", "refDb") if k in last}
         chans[c] = {**extra, "amfm": last.get("amfm"), "imd": last["imd"], "floor": last["floor"], "bound": last.get("bound"), "d2": last["d2"], "d3": last["d3"], "tone1": last["tone1"],
                     "summing": last.get("summing"), "seenDb": last.get("seenDb"), "productsRead": last.get("productsRead"),
                     "imdMax": last.get("imdMax"), "productsSeen": last.get("productsSeen"),
@@ -2959,7 +3264,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                                 "set it under Noise & hum.", []).append(c)
         checks += [{"level": "warn", "text": " and ".join(cs) + ": " + t} for t, cs in said.items()]
     n_blk = raw.arrays["L"].shape[-1]
-    on_m = low_tone_on_mains(float(f1), fs, n_blk, how["kind"], mains) if std not in PERIODIC else None
+    on_m = low_tone_on_mains(float(f1), fs, n_blk, how["kind"], mains) if std not in PERIODIC and not t3 else None
     if on_m:
         # every pair read by its sidebands (SMPTE, DIN, a Custom pair: the headphone recipe's 50 Hz + 7 kHz on 50 Hz mains)
         where = "the mains frequency" if on_m == 1 else f"the {_nth(on_m)} multiple of the {mains:g} Hz mains"
@@ -2968,7 +3273,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         checks.append({"level": "warn", "text": f"The low tone ({float(f1):.1f} Hz) sits on {where}: the device's own supply ripple on the high tone "
                                                 f"lands exactly on the sidebands and reads as IMD, and hum adds to the low tone. {cure[0].upper() + cure[1:]}; "
                                                 "Level & distortion at the high tone's frequency shows the ripple sidebands by themselves."})
-    if mains and std not in PERIODIC and n_blk > 0:
+    if mains and std not in PERIODIC and not t3 and n_blk > 0:
         pairs = list(dict.fromkeys((float(st.get("f1", f1_set)), float(st.get("f2", f2_set))) for st in meta["steps"])) or [(float(f1), float(f2))]
         for nm, f, m in products_on_mains(std, pairs, fs, n_blk, how["kind"], how["max_order"], mains):
             what = _product_words(nm)
@@ -2981,7 +3286,9 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         blocks = []
         for i, st in enumerate(meta["steps"]):
             a, b = float(st.get("f1", f1_set)), float(st.get("f2", f2_set))
-            if std not in PERIODIC:
+            if t3:
+                blocks += [(raw.arrays[c][i], three_lines(list(t3["hz"]), how["max_order"])) for c in on]
+            elif std not in PERIODIC:
                 avoid = [m * a for m in range(1, HARMONICS_AVOIDED + 1)] + [m * b for m in range(1, HARMONICS_AVOIDED + 1)]
                 avoid += [p[1] for p in _all_products(std, a, b, how["kind"], how["max_order"])]
                 blocks += [(raw.arrays[c][i], avoid) for c in on]
@@ -2992,7 +3299,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         found = other_family(blocks, fs, mains)
         if found:
             checks.append({"level": "warn", "text": other_family_text(found, mains, std)})
-    if not on_m and mains and std not in PERIODIC and n_blk > 0:      # Multitone and NPR have no sidebands
+    if not on_m and mains and std not in PERIODIC and not t3 and n_blk > 0:      # Multitone and NPR have no sidebands
         hit = mains_orders(std, float(f1), float(f2), fs, raw.arrays["L"].shape[-1], how["kind"], how["max_order"], mains)
         if hit:
             ords = ", ".join(str(o) for o, _ in hit[:-1]) + (" and " if len(hit) > 1 else "") + str(hit[-1][0])
@@ -3001,7 +3308,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                                                     f"{'lie' if len(hit) > 1 else 'lies'} on a multiple of the {mains:g} Hz mains: the device's own supply "
                                                     "ripple or hum on the high tone lands there and reads as IMD. A pass with the high tone alone shows "
                                                     "the ripple sidebands by themselves."})
-    if std not in PERIODIC and meta["mode"] != "Frequency" and raw.arrays["L"].shape[-1] > 0:
+    if std not in PERIODIC and not t3 and meta["mode"] != "Frequency" and raw.arrays["L"].shape[-1] > 0:
         checks += one_product_checks(std, float(f1), float(f2), fs, raw.arrays["L"].shape[-1], how)
     for c in on:
         # an input with none of the signal played on it: its readings would be noise against noise
@@ -3037,7 +3344,9 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     return {"meas": "imd", "fs": fs, "std": std, "f1": E.num(f1, 4), "f2": E.num(f2, 4), "ratio": meta["ratio"], "preRollS": meta.get("preRollS"),
             "crosstalk": extras.get("crosstalk"), "offMains": off_mains,
             "kind": None if std in PERIODIC else how["kind"], "maxOrder": None if std in PERIODIC else how["max_order"],
-            "reference": None if std in PERIODIC else (REF_TEXT[how["ref"]] if how["kind"] == "Difference"
+            **({"f3": E.num(t3["hz"][2], 4), "tones3": {"hz": [E.num(f, 4) for f in t3["hz"]], "relDb": [E.num(20 * math.log10(r), 2) for r in t3["rel"]]},
+                "refTone": three_ref_tone(list(t3["rel"])) + 1 if how["ref"] == "one" else None} if t3 else {}),
+            "reference": None if std in PERIODIC else three_ref_text(how["ref"], list(t3["rel"])) if t3 else (REF_TEXT[how["ref"]] if how["kind"] == "Difference"
                                                        else "the 15 kHz sine" if how["kind"] == "DIM" else "the upper tone"),
             "summing": None if std in PERIODIC else SUM_TEXT["power" if how["sum"] == "am" and how["kind"] != "Sidebands" else how["sum"]],
             "crestDb": E.num(meta.get("crestDb"), 2), "tonesN": len(meta["plan"]["bins"]) if std == "Multitone" and meta.get("plan") else None,

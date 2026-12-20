@@ -6324,6 +6324,139 @@
    ]
   },
   {
+   "name": "Three-tone",
+   "kind": "choice",
+   "hint": "Three tones at once; every product of orders 2 and 3 read alone.",
+   "basis": "the owner's brief for three-tone intermodulation (20 December 2026): the industry's terms, after R. Cordell's in-band three-tone test (J. Audio Eng. Soc., 1981)",
+   "was": [],
+   "status": "decided",
+   "built": true,
+   "of": [
+    "imd.std"
+   ],
+   "value": "Three-tone"
+  },
+  {
+   "name": "Tone 1 frequency",
+   "kind": "setting",
+   "hint": "The lowest of the three tones.",
+   "basis": "the owner's brief for three-tone intermodulation (20 December 2026): the industry's terms, after R. Cordell's in-band three-tone test (J. Audio Eng. Soc., 1981)",
+   "was": [],
+   "status": "decided",
+   "built": true,
+   "keys": [
+    "imd.tf1"
+   ]
+  },
+  {
+   "name": "Tone 2 frequency",
+   "kind": "setting",
+   "hint": "The middle tone, above tone 1.",
+   "basis": "the owner's brief for three-tone intermodulation (20 December 2026): the industry's terms, after R. Cordell's in-band three-tone test (J. Audio Eng. Soc., 1981)",
+   "was": [],
+   "status": "decided",
+   "built": true,
+   "keys": [
+    "imd.tf2"
+   ]
+  },
+  {
+   "name": "Tone 3 frequency",
+   "kind": "setting",
+   "hint": "The highest of the three tones.",
+   "basis": "the owner's brief for three-tone intermodulation (20 December 2026): the industry's terms, after R. Cordell's in-band three-tone test (J. Audio Eng. Soc., 1981)",
+   "was": [],
+   "status": "decided",
+   "built": true,
+   "keys": [
+    "imd.tf3"
+   ]
+  },
+  {
+   "name": "Tone 2 level",
+   "kind": "setting",
+   "hint": "Tone 2's level against tone 1's, in dB.",
+   "basis": "the owner's brief for three-tone intermodulation (20 December 2026): the industry's terms, after R. Cordell's in-band three-tone test (J. Audio Eng. Soc., 1981)",
+   "was": [],
+   "status": "decided",
+   "built": true,
+   "keys": [
+    "imd.tl2"
+   ]
+  },
+  {
+   "name": "Tone 3 level",
+   "kind": "setting",
+   "hint": "Tone 3's level against tone 1's, in dB.",
+   "basis": "the owner's brief for three-tone intermodulation (20 December 2026): the industry's terms, after R. Cordell's in-band three-tone test (J. Audio Eng. Soc., 1981)",
+   "was": [],
+   "status": "decided",
+   "built": true,
+   "keys": [
+    "imd.tl3"
+   ]
+  },
+  {
+   "name": "Three-tone IMD",
+   "kind": "result",
+   "hint": "Every product of the three tones against the reference, as powers.",
+   "basis": "the owner's brief for three-tone intermodulation (20 December 2026): the industry's terms, after R. Cordell's in-band three-tone test (J. Audio Eng. Soc., 1981)",
+   "was": [],
+   "status": "decided",
+   "built": true,
+   "where": [
+    "the presentation of imd, result imd (Three-tone)"
+   ]
+  },
+  {
+   "name": "Second-order IMD",
+   "kind": "result",
+   "hint": "The sums and differences of two tones alone, against the reference.",
+   "basis": "the owner's brief for three-tone intermodulation (20 December 2026): the industry's terms, after R. Cordell's in-band three-tone test (J. Audio Eng. Soc., 1981)",
+   "was": [],
+   "status": "decided",
+   "built": true,
+   "where": [
+    "the presentation of imd, result d2 (Three-tone)"
+   ]
+  },
+  {
+   "name": "Third-order IMD",
+   "kind": "result",
+   "hint": "Every third-order product, triple beats included, against the reference.",
+   "basis": "the owner's brief for three-tone intermodulation (20 December 2026): the industry's terms, after R. Cordell's in-band three-tone test (J. Audio Eng. Soc., 1981)",
+   "was": [],
+   "status": "decided",
+   "built": true,
+   "where": [
+    "the presentation of imd, result d3 (Three-tone)"
+   ]
+  },
+  {
+   "name": "Triple beat",
+   "kind": "result",
+   "hint": "The products f1 ± f2 ± f3 alone, against the reference.",
+   "basis": "the owner's brief for three-tone intermodulation (20 December 2026): the industry's terms, after R. Cordell's in-band three-tone test (J. Audio Eng. Soc., 1981)",
+   "was": [],
+   "status": "decided",
+   "built": true,
+   "where": [
+    "the presentation of imd, result beat"
+   ]
+  },
+  {
+   "name": "Middle tone",
+   "kind": "result",
+   "hint": "Tone 2's level as it came back.",
+   "basis": "the owner's brief for three-tone intermodulation (20 December 2026): beside the two-tone results Lower tone and Upper tone",
+   "was": [],
+   "status": "decided",
+   "built": true,
+   "where": [
+    "the presentation of imd, result tone2 (Three-tone)"
+   ]
+  },
+  {
    "name": "Weighting",
    "kind": "setting",
    "status": "not yet decided",
