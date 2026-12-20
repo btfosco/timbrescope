@@ -364,7 +364,7 @@ def test_a_waiting_series_says_its_round_in_the_left_list_and_its_card(app):
     assert "A stage at every level." in page and "further over, it is saved as couldn’t run and the rest still run, in each round." in page
     assert "<option selected>every level in turn</option>" in page and ">Run all 2 levels</button>" in page
     page = run(tmp, c, ctl, "return QA.pages.recipes();", ui={"recipeEvery": {rid: ""}})
-    assert "A stage at 0.1 V." in page and "A step up to 0.1 dB over the ceiling plays at the ceiling; further over, it is saved as couldn’t run and the rest still run." in page
+    assert "A stage at 0.1 V." in page and "A step up to 0.1 dB over the Generator level limit (0 dBV) plays at that limit; further over, it is saved as couldn’t run and the rest still run." in page
     c.request("POST", f"/api/v1/jobs/{job['id']}/cancel", {})
 
 
@@ -2245,8 +2245,10 @@ def test_the_ceiling_is_shown_as_a_peak_and_the_load_rating_hint_says_what_is_ke
     assert "The analyzer’s outputs play no signal past 2.822 V peak at the device (the peak of a +6 dBV sine)" in ans["se"]
     c.set(session={"ceiling": 0, "dut": "device", "device": "Amp", "load": 8, "loadWatts": 1})
     se = run(tmp, c, ctl, "return QA.panels('session');")
-    assert ("A level set at the output beyond 2.83 V RMS is refused; a sweep stops before a step that would pass it or once "
-            "one has; a level set at the generator that passes it shows in red after the run.") in se
+    # (0.46.0: three sentences, the first on show and the others under its More)
+    assert "A level set at the output above 2.83 V RMS is refused. <details" in se
+    assert ("A sweep stops before a step that would exceed it, or right after one that does. A level set at the generator that "
+            "exceeds it shows in red after the run.") in se
     assert "Sweeps stop short" not in se
 
 
@@ -2615,7 +2617,9 @@ def test_runs_side_by_side_say_each_is_analysed_as_the_page_is_set_and_a_run_giv
     t["runs"][0]["note"] = "As measured: analysed and graded on 19 Nov 2026 10:00, with the analysis settings and limits then in force"
     out = run(tmp, c, ctl, "QA.S.server.view.page = 'noise'; QA.S.compare.noise = { t: " + json.dumps(t) + " }; return QA.pages.compare('noise');")
     head = re.sub(r"<[^>]+>", " ", re.search(r'<div class="card-head">.*?</div>', out, re.S).group(0))
-    assert "then this run, each analysed as the page is set now" in head          # (changed on purpose: "this run", 0.17.1)
+    # (changed on purpose: "this run", 0.17.1; each run named by its id, 0.46.0)
+    assert f"then this run, {t['runs'][1]['id']}, each recalculated with the page’s current settings" in head
+    assert f"change: {t['runs'][1]['id']} minus {t['runs'][0]['id']}" in head
     assert f"L · {t['runs'][0]['label']} (as measured)" in out and f"L · {t['runs'][1]['label']} (as measured)" not in out
     assert "the analysis settings and limits then in force" in out                 # the note, on its column's head
 
@@ -4028,7 +4032,7 @@ def test_a_recipe_choice_that_is_not_a_level_has_no_level_badge_and_no_run_at_ev
     i = page.index("Gain stability")
     card = page[page.rfind("recipe-card", 0, i):]
     card = card[:card.find("recipe-card", 20) if "recipe-card" in card[20:] else len(card)]
-    assert "rc-side" not in card and "Run at all" not in card and "over the ceiling" not in card, card[:1500]
+    assert "rc-side" not in card and "Run at all" not in card and "over the Generator level limit" not in card, card[:1500]
     # a level at the device's input over the ceiling is refused by the check before the run: the card says the recipe
     # doesn't start (it said the step is skipped and the rest run); one at its output, worked out as it runs, is skipped
     bench(c, ctl)
@@ -4038,7 +4042,7 @@ def test_a_recipe_choice_that_is_not_a_level_has_no_level_badge_and_no_run_at_ev
             "steps": [{"meas": "thd", "name": "Distortion at {level}", "settings": {"thd": {"drive": "Generator", "level": {"level": "dBV"}, "fft": 8192}}}]}
     rid = c.save_recipe(loud)["id"]
     page = run(tmp, c, ctl, "return QA.pages.recipes();", ui={"recipeFocus": rid})
-    assert "A step up to 0.1 dB over the ceiling plays at the ceiling; one further over stops the sequence before it starts, naming the step." in page
+    assert "A step up to 0.1 dB over the Generator level limit (0 dBV) plays at that limit; one further over stops the sequence before it starts, naming the step." in page
 
 
 def test_what_the_path_was_checked_for_follows_what_the_checks_read_and_the_device_held_says_what_is_known(app):

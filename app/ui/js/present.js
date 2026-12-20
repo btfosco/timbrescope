@@ -1410,7 +1410,7 @@
       // (after a failure the figures are an earlier analysis: never said to be today's)
       ? `${failed ? '' : '<span class="mode-on">Recalculated under today’s settings</span>' + takenOut(r)}${failed}<button type="button" class="small-btn" data-act="present-mode" data-v="as measured">Show as measured</button>`
       : (QA.S.ui.analysing || {})[page] === runOf(page) ? `<button type="button" class="small-btn" disabled aria-busy="true">Analysing its recording…</button>`
-      : `${failed}<button type="button" class="small-btn" data-act="present-mode" data-v="analysed again" title="Analyse the run again from its recording under the page’s analysis settings of today">Recalculate</button>`;
+      : `${failed}<button type="button" class="small-btn" data-act="present-mode" data-v="analysed again" title="Analyse its recording again with today’s settings and limits">Recalculate</button>`;
     // the verdict on show: the one saved with the run; graded against today's limits only when asked, said so, and
     // never saved (0.44.0)
     const S0 = QA.settings() || {};

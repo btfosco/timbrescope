@@ -1688,7 +1688,7 @@
       await QA.set('session', 'load', 8);
       await QA.set('session', 'loadWatts', 2);
       await nav('session');
-      await until('the rating and what it means', () => /beyond 4\.00 V RMS is refused/.test($('#panels').textContent) && $('[data-act="part-keep"][data-kind="loads"]:not([disabled])'));
+      await until('the rating and what it means', () => /above 4\.00 V RMS is refused/.test($('#panels').textContent) && $('[data-act="part-keep"][data-kind="loads"]:not([disabled])'));
       await click('[data-act="part-keep"][data-kind="loads"]');
       const kept = await until('saved in the parts', () => { const l = (QA.S.server.parts || {}).loads || []; return l.find((p) => p.ohms === 8 && p.watts === 2); });
       await QA.set('session', 'load', 4);

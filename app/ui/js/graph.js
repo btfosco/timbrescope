@@ -2746,8 +2746,10 @@
       const st = QA.overlayState ? QA.overlayState(page, id, M) : { state: 'drawn' };
       const words = st.state === 'drawn' ? '' : st.state === 'held' ? ' · waits for the measurement to finish' : st.state === 'reading' ? ' · reading its recording…' : st.state === 'fetching' ? ' · on its way…'
         : st.state === 'failed' ? ' · couldn’t be read: ' + st.why : ' · nothing to draw in this view: ' + st.why;
-      const tip = st.state === 'reading' ? 'Analysed from its recording as the page is set; drawn when in' : st.state === 'drawn' ? 'Remove this overlay' : 'Not drawn; click to remove this overlay';
-      legend.push(`<button type="button" class="legend on${st.state === 'drawn' ? '' : ' ov-' + st.state}" data-act="overlay-remove" data-id="${esc(id)}" data-ov="${esc(st.state)}" title="${esc(tip)}"><span class="swatch" style="border-color: var(${OVC[k % 4]})${st.state === 'drawn' ? '' : '; opacity: .35'}"></span>${esc(ovLabel(run))}${esc(((QA.S.overlayData[id] || {}).under || []).map((w) => ' · ' + w).join(''))}${esc(words)} ✕</button>`);
+      // (an overlay of the run now shown, opened after it was laid over: said so, never a second run in the legend)
+      const isShown = id === (QA.S.server.current || {})[page];
+      const tip = st.state === 'reading' ? 'Analysed from its recording as the page is set; drawn when in' : st.state === 'drawn' ? (isShown ? 'This run is now the one shown: remove it as an overlay' : 'Remove this overlay') : 'Not drawn; click to remove this overlay';
+      legend.push(`<button type="button" class="legend on${st.state === 'drawn' ? '' : ' ov-' + st.state}" data-act="overlay-remove" data-id="${esc(id)}" data-ov="${esc(st.state)}" title="${esc(tip)}"><span class="swatch" style="border-color: var(${OVC[k % 4]})${st.state === 'drawn' ? '' : '; opacity: .35'}"></span>${esc(ovLabel(run))}${isShown ? ' · now shown' : ''}${esc(((QA.S.overlayData[id] || {}).under || []).map((w) => ' · ' + w).join(''))}${esc(words)} ✕</button>`);
     });
     // what the graph waits for from the run's recording, said in place (read off the window's path)
     const rdNote = !live && r && r.runId ? QA.graphReading(page, M) : '';

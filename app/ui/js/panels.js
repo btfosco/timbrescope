@@ -543,7 +543,7 @@
     const can = kind === 'loads' ? s.session.load > 0 : (s.path.extL !== 0 && s.path.extL === s.path.extR);
     const opts = `<option value=""${now < 0 ? ' selected' : ''}>${list.length ? 'Choose one…' : 'None saved yet'}</option>` + list.map((p, i) => `<option value="${i}"${i === now ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
     return `<div class="row"><div class="row-label"><span>${kind === 'loads' ? 'Saved loads' : 'Saved dividers'}</span>${QA.infoBtn('parts', QA.topicHover('parts') || 'About your parts')}</div><div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap"><select data-part="${kind}" aria-label="${kind === 'loads' ? 'Saved loads' : 'Saved dividers'}" style="flex: 1 1 150px; min-width: 150px">${opts}</select>`
-      + `<button type="button" class="tool" data-act="part-keep" data-kind="${kind}" ${can && now < 0 ? '' : 'disabled'} title="Save the values on this page to the list">Save</button><button type="button" class="tool" data-act="part-remove" data-kind="${kind}" data-i="${now}" ${now >= 0 ? '' : 'disabled'} title="Take the chosen one off the list">Remove</button></div></div>`;
+      + `<button type="button" class="tool" data-act="part-keep" data-kind="${kind}" ${can && now < 0 ? '' : 'disabled'} title="Save the values on this page to the list">Save</button><button type="button" class="tool" data-act="part-remove" data-kind="${kind}" data-i="${now}" ${now >= 0 ? '' : 'disabled'} title="Take the chosen one off the saved list, for every project">Remove</button></div></div>`;
   };
   const ceilRow = () => { const top = +QA.settings().session.ceiling || 0; return R.inp('session', 'ceiling', 'Generator level limit', 'dBV', 'ceiling',
     top > 0 ? 'The analyzer’s outputs play no signal past ' + vt(top + PEAK_DB) + ' peak at the device (the peak of a +' + top + ' dBV sine). Above 0 dBV the app goes only where it has measured the gain first: a level set at the device’s output, or the Maximum output search. The hookup check asks about it.'
@@ -571,7 +571,8 @@
       { v: 'Balanced', label: 'Balanced', tip: 'The device’s + and − to IN+ and IN−' }, modeOpts[2]];
     const wiringRows = (listen) => [R.seg('path', 'mode', 'Signal path configuration', listen ? listenOpts : modeOpts, 'wiring', listen ? listenHint : wiringHint)];
     const chanHint = w.outs.length === 2 ? 'Both outputs play; both inputs are measured.' : 'Only the ' + (w.outs[0] === 'L' ? 'left' : 'right') + ' output plays; the other input shows crosstalk.';
-    const outRows = (lv, text) => wiringRows().concat([R.seg('path', 'chan', 'Generator channels', ['Left', 'Right', 'Both'], 'channels', chanHint), R.txt('Generator output', text || legText(lv), 'var(--text-2)', 'legs')]);
+    // (upTo: a page that steps its level up, whose line gives the top step's: said so)
+    const outRows = (lv, text, upTo) => wiringRows().concat([R.seg('path', 'chan', 'Generator channels', ['Left', 'Right', 'Both'], 'channels', chanHint), R.txt('Generator output', text || (upTo && isFinite(lv) ? 'Up to ' : '') + legText(lv), 'var(--text-2)', 'legs')]);
     const rangeOpts = (auto) => (auto ? [{ v: 'Auto', label: 'Auto', tip: 'Measure first, then pick the range' }] : []).concat(RANGES.map((r) => ({ v: r, label: r === 0 ? '0' : '+' + r, tip: (r === 0 ? '0' : '+' + r) + ' dBV' + (r >= 24 ? ', attenuator in' : '') })));
     const rangeHint = (meas, sig) => {
       const rv = S[meas].range;
@@ -595,7 +596,7 @@
             : r >= top ? ' This run clipped the input on the highest range.' : ' This run clipped the input: a higher range reads it.';
           c = 'warn';
         }
-        else if (room > 12) { t += ' ' + Math.round(room) + ' dB above the signal: a lower range would read less noise.'; c = 'warn'; }
+        else if (room > 12) { t += ' ' + Math.round(room) + ' dB above the ' + m(sig, 1) + ' dBV signal set here: a lower range has a lower noise floor.'; c = 'warn'; }
         else t += ' The ' + m(sig, 1) + ' dBV signal has ' + Math.round(room) + ' dB to spare.';
       }
       return [t, c];
@@ -670,7 +671,7 @@
     const driveRows = (meas) => {
       const d = QA.drive(meas), tvl = QA.swept(meas, S[meas]);
       const rows = [R.seg(meas, 'drive', 'Level control', driveOpts, 'drive',
-        !d ? 'The level the analyzer plays, at the device’s input.' : 'At the device’s output: a quiet probe measures the gain first, and the generator is set from it, never above ' + QA.ceilingText() + (QA.ceiling() > 0 ? ', this project’s ceiling.' : '.'))];
+        !d ? (((QA.settings() || {}).session || {}).dut === 'none' ? 'The level the analyzer plays at its outputs (a loopback: no device).' : 'The level the analyzer plays, at the device’s input.') : 'At the device’s output: a quiet probe measures the gain first, and the generator is set from it, never above ' + QA.ceilingText() + (QA.ceiling() > 0 ? ', this project’s ceiling.' : '.'))];
       if (!d) return rows;
       const U = d.unit, at = (dbv) => (U === 'W' ? QA.volts(dbv) + ' RMS across ' + d.R + ' Ω' : m(dbv, 2) + ' dBV');
       const p0 = isFinite(d.targetDbv) ? QA.probeLevel(d.targetDbv, 80) : NaN, p1 = isFinite(d.targetDbv) ? QA.probeLevel(d.targetDbv, 40) : NaN;
@@ -1370,7 +1371,7 @@
           R.inp('maxout', 'startLevel', 'Start generator level', 'dBV', 'maxout_target', 'The search climbs from here, 3 dB at a time.', '', false, (v) => m(v, 1)),
           R.inp('maxout', 'top', 'Stop generator level', 'dBV', 'maxout_target', X.top < X.startLevel ? 'At least the Start generator level, or the search has nowhere to go.' : X.top > QA.ceiling() ? 'Above this project’s ' + QA.ceilingText() + ' ceiling: the search stops there. For a device that needs more, raise the ceiling on the Project page.' : 'The generator goes no higher: ' + QA.volts(X.top) + ' RMS.', X.top < X.startLevel ? 'bad' : X.top > QA.ceiling() ? 'warn' : '', X.top < X.startLevel, (v) => m(v, 1))]);
       return [
-        panel('Search', 'maxout', rows.concat(c.outRows(X.top)), ['≈ ' + QA.secs(QA.estimate('maxout'))]),
+        panel('Search', 'maxout', rows.concat(c.outRows(X.top, '', true)), ['≈ ' + QA.secs(QA.estimate('maxout'))]),
         panel('Each step', 'stepped', [c.rangeRow('maxout', NaN),
           R.sel('maxout', 'fft', 'FFT size', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft', c.fftHint(X.fft)),
           c.winRow('maxout', c.winHint(X.win)), R.txt('Analyzer input connections', c.inText, 'var(--text-2)', 'measures')]),
@@ -1450,7 +1451,7 @@
       if (sweep) rows.push(R.inp('imd', 'step', 'Step size', 'dB', 'st_step'), R.seg('imd', 'stopAt', 'IMD stop threshold', [{ v: 'Off', label: 'Off' }, { v: 1, label: '1 %' }, { v: 3, label: '3 %' }, { v: 10, label: '10 %' }], 'st_stop', I.stopAt === 'Off' ? 'Runs to the end.' : 'Stops at the first step above ' + I.stopAt + ' % whose result isn’t falling.'),
         R.seg('imd', 'floor', 'Noise-floor trace', ['On', 'Off'], 'imd_mode', I.floor === 'On' ? 'After the sweep the generator goes silent and the noise is read where the products fall: the grey dots.' : 'Skipped.'));
       return [
-        panel('Generator', 'imd', rows.concat(c.outRows(d ? NaN : top)), [I.std]),
+        panel('Generator', 'imd', rows.concat(c.outRows(d ? NaN : top, '', sweep)), [I.std]),
         c.inputPanel('imd', sig),
         panel('Analysis', 'analysis', ([R.sel('imd', 'fft', 'FFT size', c.fftOpts([32768, 65536, 131072, 262144]), 'fft', c.fftHint(I.fft) + (periodic ? ' Rectangular: the signal repeats exactly once a block, so each bin holds only its own frequency.' : ' Blackman-Harris: the products sit close to strong tones.'))]
           .concat(periodic || I.std === 'DIM30' || I.std === 'DIM100' ? [] : [R.sel('imd', 'maxOrder', 'Maximum IMD order', [{ v: 'Standard', label: I.std === 'SMPTE' && !diff ? 'Audio Precision’s: ' + smpteOrder + 'th, to ±750 Hz' : 'The standard’s: ' + (diff || I.std === 'DIN' ? '3rd' : '5th') }].concat(I.std === 'SMPTE' ? [{ v: 'RP 120 (to 400 Hz)', label: 'SMPTE RP 120’s: ' + rp120Order + 'th, to ±400 Hz' }] : [], [{ v: 2, label: '2nd' }, { v: 3, label: '3rd' }, { v: 5, label: '5th' }, { v: 7, label: '7th' }, { v: 9, label: '9th' }]), 'imd_orders', 'How far up the products are looked for; each order is reported on its own.')])
@@ -1526,8 +1527,8 @@
             : s.dut === 'jig' ? [R.inp('session', 'device', 'DUT name', '', 'session_device'), R.inp('session', 'rs', 'Jig series resistance', 'Ω', 'imp_rs', 'OUT L+ through it to the part; IN L+ before it, IN R+ after it. Choose it near the impedances you want to read.')]
             : [R.inp('session', 'device', 'DUT name', '', 'session_device'), R.inp('session', 'model', 'Model or build', '', 'session_model'), R.inp('session', 'serial', 'Serial number', '', 'session_serial'), R.inp('session', 'tubes', 'Valve or op-amp types', '', 'session_tubes'),
               held(R.inp('session', 'load', 'Load impedance', 'Ω', 'load_ohms', s.load > 0 ? 'Output power is worked out across it (V² ÷ ' + s.load + ' Ω), and the hookup check asks for it.' : 'None named: the analyzer’s input is the only load. Output power, and setting the level in watts, need one.', '', false, (v) => (v > 0 ? String(v) : '0'))),
-              R.inp('session', 'loadWatts', 'Load power rating', 'W', 'load_rating', s.load > 0 && s.loadWatts > 0 ? 'A level set at the output beyond ' + m(Math.sqrt(s.loadWatts * s.load), 2) + ' V RMS is refused; a sweep stops before a step that would pass it or once one has; a level set at the generator that passes it shows in red after the run.' : s.load > 0 ? 'With a rating, the app checks the output against it and stops on an overload it finds; the load can still be overdriven.' : 'Name the load first.', '', false, (v) => (v > 0 ? String(v) : '0')),
-              R.inp('session', 'loadTol', 'Load impedance tolerance', '%', 'load_ohms', !(s.load > 0) ? 'Name the load first.' : +s.loadTol > 0 ? 'The output power is given with what ±' + m(+s.loadTol, +s.loadTol % 1 ? 1 : 0) + ' % of the load makes it: ±' + m(Math.abs(10 * Math.log10(1 + s.loadTol / 100)), 2) + ' dB.' : '0: the load is taken as exactly what is typed.'),
+              R.inp('session', 'loadWatts', 'Load power rating', 'W', 'load_rating', s.load > 0 && s.loadWatts > 0 ? 'A level set at the output above ' + m(Math.sqrt(s.loadWatts * s.load), 2) + ' V RMS is refused. A sweep stops before a step that would exceed it, or right after one that does. A level set at the generator that exceeds it shows in red after the run.' : s.load > 0 ? 'With a rating, the app checks the output against it and stops on an overload it finds; the load can still be overdriven.' : 'Name the load first.', '', false, (v) => (v > 0 ? String(v) : '0')),
+              R.inp('session', 'loadTol', 'Load impedance tolerance', '%', 'load_ohms', !(s.load > 0) ? 'Name the load first.' : +s.loadTol > 0 ? '±' + m(+s.loadTol, +s.loadTol % 1 ? 1 : 0) + ' % on the load makes the output power uncertain by ±' + m(Math.abs(10 * Math.log10(1 + s.loadTol / 100)), 2) + ' dB.' : '0: the load is taken as exactly what is typed.'),
               // the device's rated output, as its maker states it: results are stated against it (SNR, maximum output, power bandwidth, headroom).
               // A rating in watts with no load to put them into: none named, or none named when a recipe's step connected the
               // one above (ratedLoad -1), which never stands in for it; a button names that one as the rating's, as it does
@@ -1647,7 +1648,7 @@
         panel('Analyzer inputs', 'input', [w.mixed ? R.seg('path', 'in', 'Analyzer input configuration', ['Unbalanced', 'Balanced'], 'measures') : R.txt('Analyzer input configuration', (w.balIn ? 'Balanced' : 'Unbalanced') + ', from Wiring', 'var(--text-2)', 'measures'),
           R.txt('Analyzer input connections', c.inText, 'var(--text-2)', 'measures'),
           R.txt('Analyzer input impedance', w.balIn ? '200 kΩ across IN+ and IN−, each channel' : '100 kΩ to ground, each channel', 'var(--text-3)', 'load'),
-          R.inp('path', 'extMaxV', 'Divider voltage rating (RMS)', 'V', 'ext_max', S.path.extMaxV > 0 ? (S.path.extL < 0 || S.path.extR < 0 ? 'A level set at the output beyond ' + S.path.extMaxV + ' V RMS is refused; a sweep stops before a step that would pass it or once one has; a level set at the generator that passes it shows in red after the run.' : 'Counts once a gain before the inputs is negative.') : 'Counts once a gain before the inputs is negative.', '', false, (v) => (v > 0 ? String(v) : '0')),
+          R.inp('path', 'extMaxV', 'Divider voltage rating (RMS)', 'V', 'ext_max', S.path.extMaxV > 0 ? (S.path.extL < 0 || S.path.extR < 0 ? 'A level set at the output above ' + S.path.extMaxV + ' V RMS is refused. A sweep stops before a step that would exceed it, or right after one that does. A level set at the generator that exceeds it shows in red after the run.' : 'Counts once a gain before the inputs is negative.') : 'Counts once a gain before the inputs is negative.', '', false, (v) => (v > 0 ? String(v) : '0')),
           partsRow('dividers'),
           R.inp('path', 'extL', 'Probe / preamp gain (L)', 'dB', 'ext_in'), R.inp('path', 'extR', 'Probe / preamp gain (R)', 'dB', 'ext_in',
             S.path.extL || S.path.extR ? 'Results are given at the device: IN L ' + QA.sg(-S.path.extL, 1) + ' dB, IN R ' + QA.sg(-S.path.extR, 1) + ' dB from what the analyzer sees.' : '0: the device connects straight to the inputs. A 10:1 probe or divider is −20; a preamp is positive.')], [w.balIn ? 'Balanced' : 'Unbalanced', w.balIn ? 'var(--accent-weak)' : 'transparent', w.balIn ? 'var(--accent)' : 'var(--text-3)']),
@@ -1719,7 +1720,7 @@
         return R.inp(kind, 'nest', tvf ? 'Nested sweep levels' : 'Nested sweep frequencies', unit, 'st_nest',
           !l ? 'Something in the list isn’t a number.' : k > 4 ? 'Four at most.' : k ? (k + 1) + ' sweeps from one Run: ' + (k > 1 ? 'these' : 'this one') + ' first, then the one above; the earlier ones are overlaid on the last.' : 'Empty: one sweep. A list (' + (tvf ? (dr ? (dr.unit === 'W' ? '1, 10, 50' : '1, 2.83, 10') : '-20, -10') : '100, 10k') + ') runs a family of them.',
           !l || k > 4 ? 'bad' : '', !l || k > 4);
-      })()], c.outRows(top)), time ? [time] : null),
+      })()], c.outRows(top, '', !tvf)), time ? [time] : null),
       panel('Each step', 'stepped', [c.rangeRow(kind, sig), c.dwellRow(kind), c.settleRow(kind),
         R.seg(kind, 'floor', 'Noise-floor trace', ['On', 'Off'], 'sweep_floor', F.floor === 'On' ? 'After the sweep the generator goes silent and the noise is read on each range used: the grey dots.' : 'Skipped.'),
         R.sel(kind, 'fft', 'FFT size', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft', c.fftHint(F.fft)),

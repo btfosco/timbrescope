@@ -993,6 +993,13 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   …"). One thing stored changes: a baseline saved at a rate and wiring keeps the sample-rate settling wait timed there
   (`relock`, `relockReadings`, `relockAt`, from `POST /api/v1/analyzer/relock`), which was lost when the entry was
   written anew.
+  Since 0.46.0, what a program meets (every word a program could match that changed; no route, member, key, code,
+  value, figure, verdict or hookup sentence moved): the words of six help topics in `GET /api/v1/help`, `film` (a run
+  made with Run is saved, a continuous reading when you press Save), `compare` (the table follows the way the page
+  shows its run: as measured, or recalculated), `report_builder` ("the run each page shows", "the newest run of each
+  measurement", a cover with the project), `more_limits` ("a minimum, a maximum or both"), `dac_source` (all four
+  signal sources named) and `ext_max` ("exceed" for "pass"). Everything else this version rewords is the window's own
+  text, which no route returns.
   Since 0.45.0, what a program meets (every change a program can observe): a quiet first reading on the four pages that
   play at a generator level with no probe.
   - The check. Signal generator (`gen`), Data logging (`trend`) with `signal` "Tone", Wow & flutter (`wf`) with `source`

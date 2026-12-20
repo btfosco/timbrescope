@@ -415,7 +415,7 @@ def test_sentences_hold_for_the_run_and_the_route_that_show_them(pages):
     # (a check of that name, "Products clear of the mains", said with its notice's Evidence button, is a name, no promise)
     assert not [t for n in pages for t in _all(pages, n) if "clear of the mains" in t and not t.startswith("Evidence, ")]
     # the ceiling as a recipe step meets it: a hair over plays at the ceiling, further over is kept as couldn't run
-    assert [t for t in _all(pages, "x", "recipes") if "plays at the ceiling" in t]
+    assert [t for t in _all(pages, "x", "recipes") if "plays at that limit" in t]          # (0.46.0: the Generator level limit named)
     # the second load's rating and what to do with it, before Run, never folded
     loads = [h for h in pages["x"]["zout"]["hints"] if "first pass for you to" in h]
     assert loads and all("More" not in h and ("into it at this drive" in h or "Rate it" in h) for h in loads), loads

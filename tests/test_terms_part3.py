@@ -70,7 +70,7 @@ def test_the_dac_page_with_no_run_lists_the_three_and_names_the_earthing_and_the
     assert "Mains, earth pin" in h and "Earthed" not in h and "Slow filter" in h
 
 
-@pytest.mark.parametrize("grade,label,line", [("Level", "Noise limit", None), ("S/N against the reference", "SNR limit", "SNR re +6.0 dBV: at least this.")])
+@pytest.mark.parametrize("grade,label,line", [("Level", "Noise limit", "A run passes at or below this."), ("S/N against the reference", "SNR limit", "SNR re +6.0 dBV: at least this.")])
 def test_the_noise_limit_is_named_for_its_metric_and_a_floor_says_so(app, grade, label, line):
     c, ctl, tmp = app
     c.set(noise={"grade": grade, "snrRef": 6.0}, limits={"on": True})

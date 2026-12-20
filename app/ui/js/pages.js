@@ -183,7 +183,7 @@
     else if (live) runBtn = `<button type="button" class="run stop" data-act="stop" title="Stop continuous mode: the outputs go silent">${svg(ICON.stop, 14, true)}Stop</button>`;
     else {
       const away = QA.present && QA.present.elsewhere ? QA.present.elsewhere(page) : '';
-      runBtn = `<button type="button" class="run" data-act="run" ${!a.connected || !isMeas || !proj || away ? 'disabled' : ''} title="${away ? esc(away) : !proj ? 'Open or make a project first' : !a.connected ? 'Connect the analyzer first' : !isMeas ? 'Pick a measurement on the left, Level & distortion say, then Run' : (!QA.runsUntilStopped(page) ? 'Runs once; the run is saved' : QA.runWays(page) === 'live' ? 'Runs until stopped, in continuous mode; Save appears beside it to save the readings' : 'Runs again and again until stopped; the last pass is saved') + (QA.quietFirst(page) ? '. ' + esc(QA.quietWords()) : '')}">${svg(ICON.play, 14, true)}Run</button>`;
+      runBtn = `<button type="button" class="run" data-act="run" ${!a.connected || !isMeas || !proj || away ? 'disabled' : ''} title="${away ? esc(away) : !proj ? 'Open or make a project first' : !a.connected ? 'Connect the analyzer first' : !isMeas ? (page === 'recipes' ? 'Runs a measurement page; each sequence has its own Run' : 'Pick a measurement on the left, Level & distortion say, then Run') : (!QA.runsUntilStopped(page) ? 'Runs once; the run is saved' : QA.runWays(page) === 'live' ? 'Runs until stopped, in continuous mode; Save appears beside it to save the readings' : 'Runs again and again until stopped; the last pass is saved') + (QA.quietFirst(page) ? '. ' + esc(QA.quietWords()) : '')}">${svg(ICON.play, 14, true)}Run</button>`;
     }
     const extra = [];
     if (live) extra.push(`<button type="button" class="tool" data-act="keep" title="Save what’s shown (its average) to the run history">Save</button>`);
@@ -259,7 +259,9 @@
       // fresh; else the runs list's, kept when the run was made, only while neither its analysis nor its limits have
       // moved since; else nothing
       const v = QA.shownVerdict(id), on = v === true ? QA.shownPassOn(id) : null;
-      return v === true ? ['Pass' + (on ? ' on ' + on.on : ''), 'ok', on ? on.why : ''] : v === false ? ['Fail', 'bad'] : null;
+      // (whose verdict it is, in its hover: the run on show, never the next run the line beside it describes)
+      const of = (st.current || {})[id] ? 'Run ' + st.current[id] + '’s verdict; the line beside it is the next run' : '';
+      return v === true ? ['Pass' + (on ? ' on ' + on.on : ''), 'ok', [of, on ? on.why : ''].filter(Boolean).join(' · ')] : v === false ? ['Fail', 'bad', of] : null;
     };
     const tagCss = { ok: 'background: var(--ok-weak); color: var(--ok)', bad: 'background: var(--danger-weak); color: var(--danger)', live: 'background: var(--accent-weak); color: var(--accent)', plain: 'color: var(--text-3)' };
     // Find: a measurement stays in the list when its name, its line, or the name of one of its settings has what was typed
@@ -300,7 +302,7 @@
     const fits = (st.recipes || []).filter((r) => r.kind !== 'planned' && (r.kind === 'user' || !(r.session || {}).dut || (r.session || {}).dut === want));
     const kind = sess.kind || '';
     fits.sort((a, b) => (b.id === kind) - (a.id === kind) || (b.kind === 'user') - (a.kind === 'user'));
-    const recipeList = fits.slice(0, 4).map((r) => `<button type="button" class="nav-sub${QA.S.ui.recipeFocus === r.id && page === 'recipes' ? ' current' : ''}" data-act="recipe-open" data-id="${esc(r.id)}" title="${esc(r.about || r.name)}">${esc(r.name)}${r.id === kind ? '<span class="later-tag">for this project</span>' : ''}</button>`).join('');
+    const recipeList = fits.slice(0, 4).map((r) => `<button type="button" class="nav-sub${QA.S.ui.recipeFocus === r.id && page === 'recipes' ? ' current' : ''}" data-act="recipe-open" data-id="${esc(r.id)}" title="Opens this sequence; nothing plays until you press its Run">${esc(r.name)}${r.id === kind ? '<span class="later-tag">for this project</span>' : ''}</button>`).join('');
     const measList = [
       meas('thd', 'Level & distortion', thdSub) + meas('fr', 'Frequency response', viaDac ? 'For a DAC: Stepped frequency sweep' : frSub) + meas('noise', 'Noise & hum', viaDac ? dacLine : 'No signal · ' + rangeText(S.noise.range)),
       meas('tvf', 'Stepped frequency sweep', viaDac ? (dacTones ? dacTones + ' frequencies · ' : '') + dacLine : QA.tvfListens(S) ? QA.termChoice('tvf', 'source', 'Outside source') + ' · up to ' + QA.secs(+S.tvf.listen) : nf + ' frequencies · ≈ ' + QA.secs(QA.estimate('tvf'))) + meas('tvl', 'Stepped level sweep', viaDac ? dacLine : nl + ' levels · ≈ ' + QA.secs(QA.estimate('tvl')))
@@ -812,7 +814,7 @@
     // the recorder: while live, what the inputs hear goes to a WAV file
     const rec = st.live && st.live.recording;
     if (rec) out.push(`<div class="banner ${rec.done ? 'ok' : 'warn'}"><span class="grow">${rec.done ? '<b>Recorded</b> ' + esc(QA.secs(rec.seconds)) + ' of the inputs to ' + esc(rec.path.split('/').slice(-2).join('/')) : '<span class="dot live pulse"></span> <b>Recording</b> the inputs: ' + esc(m(rec.seconds, 1)) + ' of ' + esc(m(rec.of, 0)) + ' s'}</span>${rec.done ? `<button type="button" data-act="reveal" data-path="${esc(rec.path)}">Show in Finder</button>` : '<button type="button" data-act="record-stop">Stop</button>'}${QA.infoBtn('recorder', 'About the recorder')}</div>`);
-    if (al.dropped) out.push(`<div class="banner warn"><span class="grow"><b>Continuous mode lost data</b> ${times(al.dropped.count)}, last in ${esc(al.dropped.where)} at ${esc(when(al.dropped))}: the Mac fell behind the analyzer for a moment. The averages started again; single runs aren’t affected.</span><button type="button" data-act="alert-clear" data-kind="dropped">Clear</button>${QA.infoBtn('alerts', 'About these warnings')}</div>`);
+    if (al.dropped) out.push(`<div class="banner warn"><span class="grow"><b>Continuous mode lost ${al.dropped.count === 1 ? 'a block' : al.dropped.count + ' blocks'}</b>, the last in ${esc(al.dropped.where)} at ${esc(when(al.dropped))}: the Mac fell behind the analyzer, or the stream to its outputs had a gap. Lost blocks are left out of the average, and a gap in the output stream starts the average again. Runs made with Continuous off are not affected.</span><button type="button" data-act="alert-clear" data-kind="dropped">Clear</button>${QA.infoBtn('alerts', 'About these warnings')}</div>`);
     if (al.ranged) out.push(`<div class="banner warn"><span class="grow"><b>A transient raised the input range</b> ${times(al.ranged.count)}, last at ${esc(when(al.ranged))}: ${esc(al.ranged.where)}. The average started again on the higher range, whose own floor is higher: until the range comes back down, the noise read may be the range’s rather than the device’s.</span><button type="button" data-act="alert-clear" data-kind="ranged">Clear</button>${QA.infoBtn('alerts', 'About these warnings')}</div>`);
     if (QA.isMeas(page)) {
       const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
@@ -1071,7 +1073,9 @@
     const ownLabel = { thd: 'THD+N limit', fr: 'Response tolerance (±)', noise: snrGrade ? 'SNR limit' : 'Noise limit', tvf: 'Frequency sweep THD+N limit', tvl: 'Level sweep THD+N limit', wave: 'Overshoot limit', imd: 'IMD limit', xtalk: 'Crosstalk limit', pop: 'Transient peak limit', wf: 'Wow & flutter limit' }[page];
     // (no verdict yet: what the engine will grade, every step where the level is set at the output, else −20 to 0 dBV)
     const ownSpan = page === 'tvl' ? 'Judged on ' + QA.lowerFirst(v && v.metric ? v.metric : (((st.settings.tvl || {}).drive || 'Generator') !== 'Generator' ? 'Worst THD+N, every step' : 'Worst THD+N, −20 to 0 dBV')) + ': at most this.'
-      : snrGrade ? QA.fig.signedLevels('SNR re ' + m((st.settings.noise || {}).snrRef || 0, 1) + ' dBV: at least this.') : '';
+      : snrGrade ? QA.fig.signedLevels('SNR re ' + m((st.settings.noise || {}).snrRef || 0, 1) + ' dBV: at least this.')
+      // (which way passes, said beside the box: the engine's rule, at most the limit; the response within ± it)
+      : page === 'fr' ? 'A run passes while the response stays within ± this of its level at the reference frequency.' : 'A run passes at or below this.';
     const ownUnit = { thd: 'dB', fr: 'dB', noise: snrGrade ? 'dB' : 'dBV', tvf: 'dB', tvl: 'dB', wave: '%', imd: 'dB', xtalk: 'dB', pop: 'V', wf: '%' }[page];
     // the run on show's grade beside this row only where this row's rule graded it (the same quantity, inequality and
     // limit); a grade by another rule is said with its own rule, never beside today's limit as if that had judged it
@@ -1097,7 +1101,7 @@
       + (ownSpan ? `<div class="hrow own-limit-span"><span class="muted" style="font-size: 12px">${esc(ownSpan)}</span></div>` : '')
       + ownDefault
       + (otherRule ? `<div class="hrow own-limit-other"><span class="muted" style="font-size: 12px">This run was graded by another rule: ${esc(otherRule)}: <span class="verdict ${ownPass0 ? 'pass' : 'fail'}">${ownPass0 ? 'PASS' : 'FAIL'}</span>. ${page === 'noise' && !!v.atLeast !== snrGrade ? 'Recalculate grades it by this one: its figures must be worked out again for this metric.' : 'Regrade against current limits grades it by this one.'}</span></div>` : '');
-    return own + `<div class="card-head"><h2 class="hd"><b>Limits on other readings</b></h2>${QA.infoBtn('more_limits', 'About limits on other readings')}<span class="muted" style="font-size: 12px">${mine ? 'Beside the page’s own limit. Pass or Fail answers for all of them.' : 'None yet: any result of this measurement can have a least, a most, or both.'}</span><span class="grow"></span><button type="button" class="tool" data-act="rule-add" ${names.length ? '' : 'disabled title="Run the page first: the readings to choose from come from a run"'}>Add a limit</button></div>`
+    return own + `<div class="card-head"><h2 class="hd"><b>Limits on other readings</b></h2>${QA.infoBtn('more_limits', 'About limits on other readings')}<span class="muted" style="font-size: 12px">${mine ? 'Beside the page’s own limit. The run passes only if every limit passes.' : 'None yet. Any result of this measurement can be given a minimum, a maximum or both.'}</span><span class="grow"></span><button type="button" class="tool" data-act="rule-add" ${names.length ? '' : 'disabled title="Run the page first: the readings to choose from come from a run"'}>Add a limit</button></div>`
       + (mine ? `<div class="table-scroll" data-name="Limits on other readings"><div class="table-head" style="${grid}"><span>Result</span><span>Channels</span><span>At least</span><span>At most</span><span>Margin</span><span>This run</span><span></span></div>${rows}</div>` : '') + cv;
   }
 
@@ -1121,7 +1125,7 @@
     const body = t.rows.filter((r) => r.L.concat(r.R).some((x) => x && x !== '—')).map((r) => `<div class="table-row num" style="${grid}"><span style="white-space: normal">${QA.keepUnits(esc(said(r.shown || r.reading)))}</span>`
       // (each run's own stored words through the page's rules, as every page says them: no clause numbers, no codes)
       + r.L.map((x) => `<span>${cellT(x, r.typed)}</span>`).join('') + cellD(r.deltaL) + r.R.map((x) => `<span>${cellT(x, r.typed)}</span>`).join('') + cellD(r.deltaR) + '</div>').join('');
-    return `<div class="card-head"><h2 class="hd"><b>Runs side by side</b></h2>${QA.infoBtn('compare', 'About runs side by side')}<span class="muted num" style="font-size: 12px">${n} runs: the ${n > 2 ? n - 1 + ' laid over the graph' : 'one laid over the graph'}, then this run, ${t && t.analysis === 'measured' ? 'each as it was measured' : 'each analysed as the page is set now'} · ${two ? 'change: the second less the first' : 'spread: the most less the least'}</span><span class="grow"></span><button type="button" class="tool" data-act="compare-save" title="Write this table as a CSV into the project’s reports folder">Save as CSV</button></div>`
+    return `<div class="card-head"><h2 class="hd"><b>Runs side by side</b></h2>${QA.infoBtn('compare', 'About runs side by side')}<span class="muted num" style="font-size: 12px">${n} runs: ${n > 2 ? n - 1 + ' laid over the graph' : esc(t.runs[0].id) + ' laid over the graph'}, then this run, ${esc(t.runs[n - 1].id)}, ${t && t.analysis === 'measured' ? 'each as it was measured' : 'each recalculated with the page’s current settings'} · ${two ? 'change: ' + esc(t.runs[1].id) + ' minus ' + esc(t.runs[0].id) : 'spread: the highest minus the lowest'}</span><span class="grow"></span><button type="button" class="tool" data-act="compare-save" title="Write this table as a CSV into the project’s reports folder">Save as CSV</button></div>`
       // (what differs between the runs, the server's names: one line under the head, the server's whole words in its hint)
       + ((t.differs || []).length ? `<p class="muted compare-differs" tabindex="0" data-tip="${esc(t.analysisWords || '')}" aria-describedby="${QA.tipId(t.analysisWords || '')}">Differs between the runs: ${esc(t.differs.join(', '))}.</p>` : '')
       + `<div class="table-scroll compare-table" data-name="Runs side by side">${head}${body}</div>`;
@@ -1289,7 +1293,7 @@
     const tCards = tOpen ? trash.slice().reverse().map((r) => `<div class="fcard trashed"><div class="fopen"><b>${esc(QA.titles[r.meas] || r.meas)}</b><small class="num">${esc(r.id)} · ${esc(day(r.created) + ' ' + time(r.created))}</small><small class="num" style="color: var(--text-2)" title="${esc(QA.keptWords(r.summary || ''))}">${esc(QA.keptWords(r.summary || ''))}</small><small class="num">deleted ${esc(day(r.deletedAt) + ' ' + time(r.deletedAt))}</small></div><div class="fbtns"><span class="grow"></span><button type="button" class="fbtn on" data-act="trash-restore" data-id="${esc(r.id)}" aria-label="${esc('Restore, ' + r.id)}">Restore</button></div></div>`) : [];
     const emptyAsk = QA.S.ui.emptyAsk;
     return badge(7, 'top: -8px; left: -8px')
-      + `<div class="film-head"><h2 class="hd"><b style="font-weight: 600">Run history</b></h2>${QA.infoBtn('film', 'About the run history')}<span class="muted num" style="font-size: 12px">${every.length} run${every.length === 1 ? '' : 's'}${all ? ' in this project' : ' of ' + esc(QA.titles[page])}${every.length > runs.length ? ', the newest ' + runs.length + ' shown' : ''}</span><span class="grow"></span>${trash.length ? `<button type="button" class="toggle${tOpen ? ' on' : ''}" data-act="trash-toggle" aria-pressed="${!!tOpen}" title="Runs you deleted: they can come back">Trash (${trash.length})</button>` : ''}<button type="button" class="toggle${all ? ' on' : ''}" data-act="film-all" aria-pressed="${!!all}">All measurements</button></div>`
+      + `<div class="film-head"><h2 class="hd"><b style="font-weight: 600">Run history</b></h2>${QA.infoBtn('film', 'About the run history')}<span class="muted num" style="font-size: 12px">${every.length} run${every.length === 1 ? '' : 's'}${all ? ' in this project' : ' of ' + esc(QA.titles[page])}${every.length > runs.length ? ', the newest ' + runs.length + ' shown' : ''}</span><span class="grow"></span>${trash.length ? `<button type="button" class="toggle${tOpen ? ' on' : ''}" data-act="trash-toggle" aria-pressed="${!!tOpen}" title="Runs you deleted: they can come back">Trash (${trash.length})</button>` : ''}<button type="button" class="toggle${all ? ' on' : ''}" data-act="film-all" aria-pressed="${!!all}" title="List every measurement’s runs here, not only this page’s">All measurements</button></div>`
       + `<div class="film-row"${cards.length ? ' role="list" aria-label="Run history"' : ''}>${cards.length ? cards.join('') : '<span class="muted" style="font-size: 12px">Runs appear here as you make them, and stay with the project.</span>'}${every.length > runs.length ? `<div class="film-more" role="listitem"><button type="button" class="tool" data-act="film-more" title="Show the ${Math.min(60, every.length - runs.length)} runs before these">Earlier runs (${every.length - runs.length})…</button></div>` : ''}</div>`
       + (tOpen ? `<div class="film-head" style="margin-top: 12px"><b style="font-weight: 600">Trash</b><span class="muted" style="font-size: 12px">${trash.length} run${trash.length === 1 ? '' : 's'}: restore one to put it back with the others</span><span class="grow"></span><button type="button" class="toggle" data-act="trash-empty" style="${emptyAsk ? 'color: var(--danger); border-color: var(--danger)' : ''}" title="Delete these for good">${emptyAsk ? 'Delete ' + trash.length + ' for good?' : 'Empty the trash'}</button></div><div class="film-row">${tCards.join('')}</div>` : '');
   }
@@ -1363,11 +1367,11 @@
 
   // -- the hookup sheet -------------------------------------------------------------------------------------------------------------
   // -- the report builder: which runs, which sections, colour or black and white ------------------------------------------------------
-  const RS_SECTIONS = [['cover', 'A cover: the session, the device, the analyzer'], ['summary', 'A summary of the runs and their verdicts'],
-    ['grades', 'Against the limits: pass, marginal or fail, and by how much'], ['contents', 'A contents page'],
+  const RS_SECTIONS = [['cover', 'A cover: the project, the device, the analyzer'], ['summary', 'A summary of the runs and their verdicts'],
+    ['grades', 'Against the limits: pass, fail or marginal, with the margin', 'marginal: a pass close to its limit'], ['contents', 'A contents page'],
     ['graph', 'Each run’s graph'], ['harmonics', 'Its harmonics: a chart and the table'], ['readings', 'Its readings'], ['checks', 'Its checks'], ['settings', 'Its settings and wiring'],
     ['notes', 'Its note, and the notes on its graph'], ['combined', 'The runs of a measurement together on one chart'], ['log', 'The project’s log'],
-    ['record', 'The full record', 'All results, and confirmed checks’ evidence; the CSV always has them']];
+    ['record', 'The full record', 'every reading and each confirmed check’s evidence; the CSV always has them']];
   // A recipe's step run, which it is: " · Iteration check, round 2 at 0.3 V, step 1" ('' for a run of its own)
   const recipeOfRun = (r) => {
     const x = r && r.recipe;
@@ -1383,18 +1387,20 @@
     const n = { shown, latest, all: st.project ? st.project.runs : runs.length, pick: picked, recipeRun: rs.nRun || 0, series: rs.nSeries || 0 }[rs.scope];
     const radio = (k, v, label, extra) => `<label class="check"><input type="radio" name="rs-${k}" data-act="rs-set" data-k="${k}" data-v="${v}" ${rs[k] === v ? 'checked' : ''}><span>${esc(label)}${extra ? ' <span class="muted num">' + esc(extra) + '</span>' : ''}</span></label>`;
     const pick = rs.scope === 'pick' ? `<div class="rs-pick">${runs.slice().reverse().map((r) => `<label class="check"><input type="checkbox" data-act="rs-pick" data-id="${esc(r.id)}" ${rs.pick[r.id] ? 'checked' : ''}><span class="num">${esc(r.id)} · ${esc(QA.titles[r.meas] || r.meas)} · ${esc((r.created || '').slice(5, 16).replace('T', ' '))}${esc(recipeOfRun(r))} · ${esc(r.summary || '')}</span></label>`).join('')}</div>` : '';
+    // (a sequence run by its sequence's name, never its id alone)
+    const rrName = rs.recipeRun ? (((st.recipeRuns || []).find((x) => x.id === rs.recipeRun)) || {}).name || '' : '';
     const pdf = rs.format !== 'csv', anySec = RS_SECTIONS.some((s) => rs.sections[s[0]]);
     const ok = n > 0 && (!pdf || anySec);
     return `<div class="dialog wide report-dialog" role="dialog" aria-modal="true" aria-label="Make a report"><h2>Make a report${QA.infoBtn('report_builder', 'About reports')}</h2>`
       + `<div class="row"><label class="rl" for="rsTitle">Title</label><div class="field"><input type="text" id="rsTitle" data-rs-title="1" value="${esc(rs.title)}" placeholder="QA403 measurement report" maxlength="120" autocomplete="off"></div></div>`
-      + `<div class="rs-grid"><div><h3>Runs</h3>${rs.recipeRun ? radio('scope', 'recipeRun', rs.series ? 'This round, ' + rs.recipeRun : 'This sequence run, ' + rs.recipeRun, '(' + (rs.nRun || 0) + ')') : ''}${rs.series ? radio('scope', 'series', 'Its whole series: ' + rs.rounds + ' round' + (rs.rounds === 1 ? '' : 's'), '(' + (rs.nSeries || 0) + ')') : ''}${radio('scope', 'shown', 'The runs shown on their pages', '(' + shown + ')')}${radio('scope', 'latest', 'The latest of each measurement', '(' + latest + ')')}${radio('scope', 'all', 'Every run in the project', '(' + (st.project ? st.project.runs : runs.length) + ')')}${radio('scope', 'pick', 'Runs I pick', rs.scope === 'pick' ? '(' + picked + ')' : '')}${pick}`
+      + `<div class="rs-grid"><div><h3>Runs</h3>${rs.recipeRun ? radio('scope', 'recipeRun', rs.series ? 'This round, ' + rs.recipeRun : rrName ? 'This sequence run: ' + rrName : 'This sequence run, ' + rs.recipeRun, '(' + (rs.nRun || 0) + ')') : ''}${rs.series ? radio('scope', 'series', 'Its whole series: ' + rs.rounds + ' round' + (rs.rounds === 1 ? '' : 's'), '(' + (rs.nSeries || 0) + ')') : ''}${radio('scope', 'shown', 'The run each page shows', '(' + shown + ')')}${radio('scope', 'latest', 'The newest run of each measurement', '(' + latest + ')')}${radio('scope', 'all', 'Every run in the project', '(' + (st.project ? st.project.runs : runs.length) + ')')}${radio('scope', 'pick', 'Runs I pick', rs.scope === 'pick' ? '(' + picked + ')' : '')}${pick}`
       + `<h3>Files</h3>${radio('format', 'pdf', 'PDF')}${radio('format', 'both', 'PDF and a CSV per run')}${radio('format', 'csv', 'CSV per run only')}`
-      + `<h3>Figures and verdicts</h3>${rs.scope === 'recipeRun' || rs.scope === 'series' ? '<div class="muted" style="font-size: 12px">As measured: each step’s results and verdict as it was measured</div>' : radio('analysis', 'now', 'As the window shows them now', '· the analysis settings and limits in force') + radio('analysis', 'measured', 'As measured', '· with the settings and limits of their time')}</div>`
+      + `<h3>Figures and verdicts</h3>${rs.scope === 'recipeRun' || rs.scope === 'series' ? '<div class="muted" style="font-size: 12px">Each step’s results and verdict as they were saved</div>' : radio('analysis', 'now', 'As the window shows them now', '· as measured, unless a run’s page shows it recalculated') + radio('analysis', 'measured', 'As measured', '· each run’s figures and saved verdict, with the settings of its time')}</div>`
       + `<div><h3>In the PDF</h3>${RS_SECTIONS.map((s) => `<label class="check"><input type="checkbox" data-act="rs-sec" data-k="${s[0]}" ${rs.sections[s[0]] ? 'checked' : ''} ${pdf ? '' : 'disabled'}><span>${esc(s[1])}${s[2] ? ` <span class="muted">· ${esc(s[2])}</span>` : ''}</span></label>`).join('')}`
-      + `<h3>Graphs</h3>${radio('views', 'shown', rs.scope === 'recipeRun' || rs.scope === 'series' || rs.analysis === 'measured' ? 'The view each run was measured with' : 'The view the window shows, drawn whole')}${radio('views', 'all', 'Every view of each run', '· two to a page')}`
-        + `<h3>Graphs of a run with several tones</h3>${radio('tones', 'default', 'The default tone, the others in a table')}${radio('tones', 'shown', 'The tone on screen')}${radio('tones', 'every', 'Every tone', '· a graph each')}`
+      + `<h3>Graphs</h3>${radio('views', 'shown', rs.scope === 'recipeRun' || rs.scope === 'series' || rs.analysis === 'measured' ? 'The view each run was measured with' : 'The view each run’s page shows')}${radio('views', 'all', 'Every view of each run', '· two to a page')}`
+        + `<h3>Graphs of a run with several tones</h3><div class="muted" style="font-size: 12px">For a DAC’s Level &amp; distortion run, which plays several test tones.</div>${radio('tones', 'default', 'The default tone, the others in a table')}${radio('tones', 'shown', 'The tone on screen')}${radio('tones', 'every', 'Every tone', '· a graph each')}`
       + `<h3>Look</h3>${radio('theme', 'light', 'Colour')}${radio('theme', 'bw', 'Black and white, for print', '· the right channel dashed')}</div></div>`
-      + `<div class="dialog-buttons"><span class="grow" style="font-size: 12px; color: var(${ok ? '--text-3' : '--warn'})">${ok ? n + ' run' + (n === 1 ? '' : 's') + ' · saved in the project’s reports folder' : n <= 0 ? 'No run to put in it: choose which runs above' + (rs.scope === 'pick' ? ' (none is ticked)' : '') + '.' : 'Nothing to put in the PDF: tick at least one part under What goes in.'}</span><button type="button" class="plain" data-act="rs-cancel">Cancel</button><button type="button" class="primary" data-act="rs-make" ${ok ? '' : 'disabled'} title="${ok ? 'Make the report as chosen' : 'See the line at the left for what is missing'}">Make the report</button></div></div>`;
+      + `<div class="dialog-buttons"><span class="grow" style="font-size: 12px; color: var(${ok ? '--text-3' : '--warn'})">${ok ? n + ' run' + (n === 1 ? '' : 's') + ' · saved in the project’s reports folder' : n <= 0 ? 'No run to put in it: choose which runs above' + (rs.scope === 'pick' ? ' (none is ticked)' : '') + '.' : 'Nothing to put in the PDF: tick at least one part under In the PDF.'}</span><button type="button" class="plain" data-act="rs-cancel">Cancel</button><button type="button" class="primary" data-act="rs-make" ${ok ? '' : 'disabled'} title="${ok ? 'Make the report as chosen' : 'See the line at the left for what is missing'}">Make the report</button></div></div>`;
   }
 
   // Runs out to a file, or in from one: tick which
@@ -2052,7 +2058,7 @@
     const lvs = names.filter((n) => !L[n].switch), levelled = lvs.length > 0;
     const atIn = lvs.some((n) => L[n].side === 'input'), atOut = lvs.some((n) => L[n].side !== 'input');
     const refused = 'stops the sequence before it starts, naming the step' + (everyOn ? ' and the round' : ''), skipped = 'is saved as couldn’t run and the rest still run' + (everyOn ? ', in each round' : '');
-    const ceil = 'A step up to 0.1 dB over the ceiling plays at the ceiling; ' + (atIn && atOut ? 'further over, a level at the device’s input ' + refused + ', and one at its output ' + skipped + '.'
+    const ceil = 'A step up to 0.1 dB over the Generator level limit (' + QA.ceilingText() + ') plays at that limit; ' + (atIn && atOut ? 'further over, a level at the device’s input ' + refused + ', and one at its output ' + skipped + '.'
       : atIn ? 'one further over ' + refused + '.' : 'further over, it ' + skipped.replace(/^is/, 'is') + '.');
     return `<div class="rc-levels">${rows}${every}${err}${levelled ? `<p class="muted rc-ceil">${ceil} ${QA.infoBtn('recipe_level', 'About the level a sequence runs at')}</p>` : ''}</div>`;
   }
@@ -2117,8 +2123,11 @@
   const verdictWords = (steps) => {
     const marginal = steps.filter((x) => x.pass === true && x.marginal).length, passed = steps.filter((x) => x.pass === true).length - marginal;
     const failed = steps.filter((x) => x.pass === false).length, part = steps.filter((x) => x.pass === true && !x.marginal && x.ungraded).length;
+    // (a step that ran and was not graded, its limit check off or no limit in force, counted too: never left out of a
+    // tally that would read as all passed)
+    const notGraded = steps.filter((x) => x.state === 'done' && typeof x.pass !== 'boolean').length;
     // a pass on one channel only (the other not graded: IMD, Crosstalk) is counted apart, as the report's tally does
-    return passed || failed || marginal ? passed + ' passed' + (part ? ' (' + part + ' on one channel only)' : '') + ', ' + (marginal ? marginal + ' marginal, ' : '') + failed + ' failed' : '';
+    return passed || failed || marginal ? passed + ' passed' + (part ? ' (' + part + ' on one channel only)' : '') + ', ' + (marginal ? marginal + ' marginal, ' : '') + failed + ' failed' + (notGraded ? ', ' + notGraded + ' not graded' : '') : '';
   };
   // A step of the run, whichever it is drawn from: its name and measurement, the load, the result, its outcome, its run
   const shownSteps = (job, kept) => {
@@ -2356,7 +2365,7 @@
         return !!(c && c.same === ev);
       });
       const roundTpl = (tpl) => ev && typeof tpl === 'string' && [ev].concat(heldTo).some((n) => tpl.indexOf('{' + n + '}') >= 0);
-      const why = planned ? 'Not built yet' : !st.analyzer.connected ? 'Connect the analyzer first' : busy ? 'Something is running' : wrong ? (want === 'none' ? 'For cables only: the Project page says a device is connected' : 'For a device: the Project page says none is connected')
+      const why = planned ? 'Not built yet' : !st.analyzer.connected ? 'Connect the analyzer first' : busy ? 'Something is running' : wrong ? (want === 'none' ? 'For cables only: set Test configuration to Loopback on the Project page' : 'Needs a device: set Test configuration to DUT on the Project page')
         : bound.ask === null ? 'Type the level first' : bound.err ? 'Choose a level the sequence can take' : '';
       // a built-in recipe with a help topic of its own (recipe_<its id>) has its (i) beside its name
       const topic = r.kind === 'builtin' ? 'recipe_' + r.id.replace(/-/g, '_') : '', info = topic && ((QA.S.help || {}).topics || {})[topic] ? QA.infoBtn(topic, 'About ' + r.name) : '';
