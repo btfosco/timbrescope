@@ -428,7 +428,7 @@ def test_a_past_run_is_drawn_with_the_external_gain_it_was_measured_through_and_
     got = c.results("thd")
     card = next(f for f in got["present"]["figures"] if f["id"] == "level")
     assert got["extGainShown"] == 6.0 and abs(card["per"]["L"]["value"] - (got["results"]["channels"]["L"]["level"] - 6.0)) < 1e-9
-    assert "less the +6.0 dB external gain" in got["present"]["pageNote"]
+    assert "less the +6.0 dB DUT gain" in got["present"]["pageNote"]
     rec = c.session.run_record(ids[1])
     rec["settings"]["thd"].pop("extGain")                        # a run saved before the setting existed
     c.session.update_run(ids[1], settings=rec["settings"])

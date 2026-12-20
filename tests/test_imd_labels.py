@@ -61,7 +61,7 @@ def test_multitone_readings_give_distortion_alone_once_and_the_csv_heads_the_ban
     'tone 1 Hz / tone 2 Hz'."""
     r = {"meas": "imd", "std": "Multitone", "mode": "Single", "f1": 19.04, "f2": 19999.5,
          "channels": {c: {"imd": -69.0, "td": -80.0, "noise": -69.2, "noiseDbv": -79.0} for c in "LR"}}
-    assert sum("distortion alone" in row[0] for row in readings_rows("imd", r)) == 1
+    assert sum("Multitone TD" in row[0] for row in readings_rows("imd", r)) == 1    # "distortion alone" until 0.48.0
 
 
 def test_a_periodic_run_s_csv_heads_its_band_and_a_pair_s_its_tones(tmp_path):

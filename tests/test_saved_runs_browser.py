@@ -260,7 +260,7 @@ def test_a_past_run_and_its_overlay_are_drawn_with_the_external_gain_their_figur
     assert abs(got["main"] - (lvA - 6.0)) < 0.5, (got, lvA)                # the spectrum less its own +6 dB
     assert abs(got["ov"] - lvB) < 0.5, (got, lvB)                          # the overlay with ITS 0 dB, not the run's 6
     assert ("−" if lvA - 6 < 0 else "") + f"{abs(lvA - 6.0):.3f}" in got["card"], (got, lvA)     # the card says the same
-    assert "less the +6.0 dB external gain" in got["note"] and "less 6" in got["hint"], got
+    assert "less the +6.0 dB DUT gain" in got["note"] and "less 6" in got["hint"], got
     # a run that kept no gain: drawn at the analyzer's inputs (nothing was taken off), and said so
     rec["settings"]["thd"].pop("extGain")
     ctl.session.update_run(main, settings=rec["settings"])
