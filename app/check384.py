@@ -44,7 +44,7 @@ from . import baseline as BL
 KEY = "check384"                       # its place under the unit's entry in the characterisation's part of the file
 PARTS = ("quiet", "dac")
 PART_NAMES = {"quiet": "Part 1 of 2 (nothing playing)", "dac": "Part 2 of 2 (with a DAC)"}
-PART_HINTS = {"quiet": "Inputs shorted: noise, stray lines, lost blocks and the true rate.",
+PART_HINTS = {"quiet": "Inputs shorted: noise, the largest line, lost blocks and the true rate.",
               "dac": "A DAC’s tone read at 192 and 384 kHz: they must agree."}
 RATE = _P.CAPTURE_RATE                 # 384 kHz
 BESIDE = 192000                        # the rate each figure is read against
@@ -122,14 +122,14 @@ TOLERANCES: List[Dict[str, Any]] = [
 
 # Each figure's hint, twelve words at most, shown under its name in the window
 FIGURE_HINTS = {
-    "Noise, 20 Hz to 20 kHz": "Each range’s noise at 384 kHz less at 192 kHz, inputs shorted.",
-    "Noise, 20 Hz to 80 kHz": "Each range’s noise at 384 kHz less at 192 kHz, to 80 kHz.",
-    "Largest line, 20 to 192 kHz": "The largest line’s level, in dB re the range’s full scale.",
+    "Noise, 20 Hz to 20 kHz": "384 kHz noise minus 192 kHz noise, per range, inputs shorted.",
+    "Noise, 20 Hz to 80 kHz": "384 kHz noise minus 192 kHz noise, per range, to 80 kHz.",
+    "Largest line, 20 to 192 kHz": "Largest spur, 20 kHz to 192 kHz, re the range’s full scale.",
     "Blocks lost or short": "Gaps in 20 s captured at 384 kHz without a break.",
-    "True rate": "The rate the blocks arrived at, from 384 kHz.",
-    "Tone level": "The DAC’s tone read at 384 kHz less at 192 kHz.",
+    "True rate": "A coarse guard: how far the true rate is from 384 kHz.",
+    "Tone level": "The DAC’s tone level at 384 kHz minus that at 192 kHz.",
     "Tone frequency": "The tone’s frequency at 384 kHz against 192 kHz.",
-    "THD+N to 20 kHz": "The 997 Hz tone’s THD+N at 384 kHz less at 192 kHz.",
+    "THD+N to 20 kHz": "997 Hz THD+N at 384 kHz minus that at 192 kHz.",
     "Left channel alone": "IN R with the left channel played alone, re IN L.",
 }
 
@@ -137,7 +137,7 @@ FIGURE_HINTS = {
 # results, in its report and in its CSV.
 NOT_MEASURED = (
     "The response from 86 to 173 kHz: no source here plays a known level there.",
-    "The level calibration at 384 kHz beyond the check's own two tones.",
+    "The level calibration at 384 kHz, beyond the two tones of part 2 (with a DAC).",
     "How well anything above 192 kHz is kept out (the rejection above half the rate).",
     "The inputs' absolute polarity at 384 kHz.",
 )
@@ -533,8 +533,8 @@ WHY = {
               "again once the cause is found.",
     "otherFirmware": "This analyzer's 384 kHz check was made with other firmware than it runs now (or its firmware "
                      "can't be read), so it counts as not made. Run the check again.",
-    "passed": "This analyzer's 384 kHz check passed in both parts with the firmware it runs now: the 384 kHz sample rate can "
-              "be turned on. It captures only; nothing plays at that rate.",
+    "passed": "This analyzer's 384 kHz check passed in both parts with the firmware it runs now: 384 kHz · capture only can "
+              "be chosen in the sample-rate bar. It captures only; nothing plays at that rate.",
     "forced": "The 384 kHz sample rate is on offer for this run of the program without a check (for tests only).",
 }
 

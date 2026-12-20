@@ -67,7 +67,7 @@ def test_other_analyzers_rows_act_on_nothing_and_the_readout_is_tables_without_c
       QA.S.char = %s;
       var card = QA.charCard('welcome'), others = card.split('char-others')[1] || '';
       var ro = QA.charReadoutHtml(QA.S.char.readout);
-      return { othersActs: (others.match(/data-act=/g) || []).length, sense: ro.indexOf('L less R') >= 0,
+      return { othersActs: (others.match(/data-act=/g) || []).length, sense: ro.indexOf('(L−R)') >= 0,
                table: ro.indexOf('Not read, and why') >= 0 && ro.indexOf('The level this run played to') >= 0
                       && /The generator.{1,6}s own limit/.test(ro),
                clause: /\\(\\d+\\.\\d+( item \\d+)?\\)/.test(ro) };""" % __import__("json").dumps(char), st, c.schema())

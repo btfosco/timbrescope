@@ -266,14 +266,16 @@
   const C384_STATE = { passed: 'Passed', failed: 'Failed', otherFirmware: 'Made with other firmware: not counted', none: 'Not run' };
   const c384Unit = (u) => (u === 'ppm' ? 0 : u === 'Hz' ? 3 : u ? 2 : 0);
   const c384Num = (v, u, signed) => (v === null || v === undefined || !isFinite(+v) ? '—' : (signed && Math.round(+v * Math.pow(10, c384Unit(u))) > 0 ? '+' : '') + m(Math.round(+v * Math.pow(10, c384Unit(u))) === 0 ? 0 : +v, c384Unit(u)) + (u ? ' ' + u : ''));
+  // (a part's button names the part it runs: "Run part 1", "Run part 2 again")
+  const c384RunWords = (p) => 'Run part ' + (p.key === 'dac' ? '2' : '1') + (p.state === 'none' ? '' : ' again');
   function c384Rows() {
     const V = QA.S.c384, busy = QA.jobActive(QA.S.server.job) ? ' disabled title="Wait for the job running now"' : '';
     if (!V) return ['<div class="row"><span class="muted">Reading what is saved…</span></div>'];
     if (!V.connected) return [`<div class="row"><span class="muted">${esc(V.words)}</span></div>`];
-    const rows = [`<div class="row c384-head"><div class="text"><b>${esc(V.available ? 'The 384 kHz sample rate is offered' : 'The 384 kHz sample rate is greyed out')}</b> <span class="muted">· ${esc(QA.reDay(V.words))}</span></div></div>`];
+    const rows = [`<div class="row c384-head"><div class="text"><b>${esc(V.available ? C384_CHOICE + ' can be chosen in the sample-rate bar' : C384_CHOICE + ' is greyed out in the sample-rate bar')}</b> <span class="muted">· ${esc(QA.reDay(V.words))}</span></div></div>`];
     (V.parts || []).forEach((p) => {
       const col = p.state === 'passed' ? 'var(--ok)' : p.state === 'failed' ? 'var(--danger)' : 'var(--text-2)';
-      rows.push(`<div class="row c384-part c384-${esc(p.state)}">${label(p.name, 'check384_' + p.key, null)}<div class="text" style="color: ${col}">${esc((C384_STATE[p.state] || p.state) + (p.state === 'passed' || p.state === 'failed' ? (p.made ? ', ' + QA.fmtDay(p.made, true) : p.madeWords ? ', ' + QA.reDay(p.madeWords) : '') : ''))}</div>${R.button(p.state === 'none' ? 'Run' : 'Run again', 'c384-run', 'data-part="' + esc(p.key) + '" aria-label="' + esc((p.state === 'none' ? 'Run' : 'Run again') + ' the 384 kHz check, ' + QA.lowerFirst(p.name)) + '"' + busy)}${hint(p.hint)}</div>`);
+      rows.push(`<div class="row c384-part c384-${esc(p.state)}">${label(p.name, 'check384_' + p.key, null)}<div class="text" style="color: ${col}">${esc((C384_STATE[p.state] || p.state) + (p.state === 'passed' || p.state === 'failed' ? (p.made ? ', ' + QA.fmtDay(p.made, true) : p.madeWords ? ', ' + QA.reDay(p.madeWords) : '') : ''))}</div>${R.button(c384RunWords(p), 'c384-run', 'data-part="' + esc(p.key) + '" aria-label="' + esc(c384RunWords(p) + ' of the 384 kHz check, ' + (p.key === 'dac' ? 'with a DAC' : 'nothing playing')) + '"' + busy)}${hint(p.hint)}</div>`);
     });
     const open = !!QA.S.ui.c384Open, any = (V.parts || []).some((p) => (p.rows || []).length);
     if (any) rows.push(`<div class="row">${R.button('View 384 kHz check results', 'c384-view', 'aria-haspopup="dialog" aria-expanded="' + open + '" title="The capture check’s figures, each with its limit and verdict"')}</div>`);
@@ -282,7 +284,7 @@
   // the figures in a sheet of their own, wide enough for a table per figure (as the characterisation's readout)
   QA.c384Sheet = () => {
     const V = QA.S.c384 || {}, parts = (V.parts || []).filter((p) => (p.rows || []).length);
-    return `<div class="dialog char-dialog c384-dialog" role="dialog" aria-modal="true" aria-label="384 kHz check results"><h2>384 kHz check results${QA.infoBtn('check384', QA.topicHover('check384') || 'About the 384 kHz check')}</h2><p><b>${esc(V.available ? 'The 384 kHz sample rate is offered' : 'The 384 kHz sample rate is greyed out')}</b> <span class="muted">· ${esc(QA.reDay(V.words || ''))}</span></p>`
+    return `<div class="dialog char-dialog c384-dialog" role="dialog" aria-modal="true" aria-label="384 kHz check results"><h2>384 kHz check results${QA.infoBtn('check384', QA.topicHover('check384') || 'About the 384 kHz check')}</h2><p><b>${esc(V.available ? C384_CHOICE + ' can be chosen in the sample-rate bar' : C384_CHOICE + ' is greyed out in the sample-rate bar')}</b> <span class="muted">· ${esc(QA.reDay(V.words || ''))}</span></p>`
       + `<div class="c384-figs">${parts.length ? parts.map(c384Part).join('') : '<p class="muted">No part has been run on this analyzer.</p>'}<div class="c384-not"><b>Not measured</b><ul>${(V.notMeasured || []).map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div></div>`
       + `<div class="dialog-buttons"><button type="button" class="plain" data-act="c384-csv" title="The figures as a CSV file, with what was not measured">Export CSV…</button><button type="button" class="primary" data-act="c384-view">Close</button></div></div>`;
   };
@@ -298,7 +300,8 @@
       // the figure judged under a head that says what it is: the difference, the line's level re full scale, or the
       // reading at 384 kHz itself (the left channel alone); none where it is the reading already shown
       const judgedHead = { difference: 'Difference', reFullScale: 'Re full scale', at384: 'Judged' }[vis] || '';
-      const where = g.rows.every((r) => /range$/.test(r.where || '')) ? 'Range' : g.rows.every((r) => /Hz$/.test(r.where || '')) ? 'Tone' : 'Where';
+      const where = g.rows.every((r) => /Hz on the .* range$/.test(r.where || '')) ? 'Frequency and range' : g.rows.every((r) => /range$/.test(r.where || '')) ? 'Range' : g.rows.every((r) => /Hz$/.test(r.where || '')) ? 'Tone'
+        : g.rows.every((r) => /^to within /.test(r.where || '')) ? 'Uncertainty' : g.rows.every((r) => /captured/.test(r.where || '')) ? 'Counted' : 'Where';
       const head = `<div class="table-head num" style="${gc}"><span>${where}</span><span>Input</span><span>${two ? 'At 384 kHz' : 'Read'}</span><span>${two ? 'At 192 kHz' : ''}</span><span>${esc(judgedHead)}</span><span>Verdict</span></div>`;
       const body = g.rows.slice().sort((a, b) => bad(a) - bad(b)).map((r) => `<div class="table-row num c384-${esc(String(r.verdict).replace(' ', '-'))}" style="${gc}"><span>${esc(r.where || '—')}</span><span>${esc(r.input)}</span><span>${esc(c384Num(r.at384, r.readUnit || ru, r.readUnit === 'dB' || r.readUnit === 'ppm'))}</span><span>${two ? esc(c384Num(r.at192, r.readUnit || ru, false)) : ''}</span><span>${judgedHead ? esc(c384Num(r.value, r.unit, true)) : ''}</span><span class="${r.verdict === 'pass' ? 'ok' : 'bad'}">${esc(r.verdict === 'pass' ? '✓ Pass' : r.verdict === 'fail' ? '✗ Fail' : '— Not read')}</span></div>`).join('');
       const gh = ((QA.S.c384 || {}).figureHints || {})[g.figure];
@@ -1563,31 +1566,32 @@
     analyzer(c) {
       const A = S.analyzer, st = QA.S.server.analyzer, c384 = QA.c384State();
       const follows = (QA.S.server.prefs || {}).followRuns !== false;
-      const rateHint = { 48000: 'Captures to 24 kHz: the audio band, with the most resolution per second.', 96000: 'Captures to 48 kHz: harmonics of high tones, ultrasonic junk from class-D and switching supplies.', 192000: 'Captures to 96 kHz: wide-band checks, such as an amplifier to 80 kHz.', 384000: 'Captures to 192 kHz, and only captures: the generator is silent at this rate, so only the measurements that listen run.' }[A.rate] + ' A change clicks the outputs and the inputs’ DC settles for a few seconds.';
+      const rateHint = { 48000: 'Measurements reach 21.6 kHz: the audio band.', 96000: 'Measurements reach 43.2 kHz: harmonics of high tones, ultrasonic junk from class-D and switching supplies.', 192000: 'Measurements reach 86.4 kHz: wide-band checks, such as an amplifier to 80 kHz.', 384000: 'Measurements reach 172.8 kHz. The generator is silent at this rate, so only the measurements that listen run.' }[A.rate] + ' A change clicks the outputs and the inputs’ DC settles for a few seconds.';
       return [
         // this unit's own figures, the baseline beside the characterisation so they can't be mistaken for each other
         // (the owner, 25 November): per unit, not per project, so here under Hardware
         panel('Analyzer characterisation', 'characterise', [QA.charRows()]),
         panel('Connection', 'analyzer', [R.txt('Analyzer', st.connected ? (st.demo ? 'Demo mode (simulated)' : 'QuantAsylum QA403 · serial ' + st.serial) : 'Not connected', st.connected ? 'var(--text)' : 'var(--danger)', 'analyzer'),
-          R.txt('USB link', st.connected ? (st.demo ? 'Nothing: everything is simulated' : 'USB high speed, straight from the Mac' + (st.linkError ? ' · ' + st.linkError : '')) : (st.error || 'Plug in the QA403, then Connect'), st.linkError ? 'var(--warn)' : 'var(--text-2)', 'link'),
+          R.txt('USB link', st.connected ? (st.demo ? 'Nothing: everything is simulated' : 'USB high speed, straight from the Mac' + (st.linkError ? ' · ' + st.linkError : '')) : (st.error || 'Plug in the QA403, then press Connect the QA403.'), st.linkError ? 'var(--warn)' : 'var(--text-2)', 'link'),
           ...(st.connected ? [R.txt('Firmware', st.firmware != null ? String(st.firmware) + (st.demo ? ' (simulated)' : '') : '—', 'var(--text-2)', 'telemetry'),
             R.txt('USB supply', st.telemetry ? st.telemetry.usbVolts.toFixed(2) + ' V · ' + st.telemetry.usbMilliamps + ' mA' + (st.demo ? ' (simulated)' : '') : '—', 'var(--text-2)', 'telemetry'),
             R.txt('Temperature', st.telemetry ? st.telemetry.temperatureC.toFixed(1) + ' °C' + (st.demo ? ' (simulated)' : '') : '—', st.telemetry && st.telemetry.temperatureC >= 45 ? 'var(--warn)' : 'var(--text-2)', 'telemetry')] : []),
-          `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${st.connected ? R.button('Disconnect', 'disconnect') : R.button('Connect', 'connect') + R.button('Use demo mode', 'connect-demo')}</div></div>`,
+          `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${st.connected ? R.button('Disconnect', 'disconnect') : R.button('Connect the QA403', 'connect', 'title="Opens the QA403 on USB; Demo mode turns off"') + R.button('Connect in demo mode', 'connect-demo', 'title="Opens the simulated analyzer; Demo mode turns on"')}</div></div>`,
           R.seg('analyzer', 'reconnect', 'Automatic reconnection', [{ v: 'On', label: 'Reconnect automatically' }, { v: 'Off', label: 'Notify only' }], 'reconnect', A.reconnect === 'Off' ? 'A lost analyzer is reported; Connect brings it back.' : 'The app connects again by itself when the analyzer is back. The hookup has to be confirmed again.')],
-          [st.connected ? (st.demo ? 'Demo' : 'Connected') : 'Offline', st.connected ? (st.demo ? 'var(--warn-weak)' : 'var(--ok-weak)') : 'var(--danger-weak)', st.connected ? (st.demo ? 'var(--warn)' : 'var(--ok)') : 'var(--danger)']),
+          [st.connected ? (st.demo ? 'Demo' : 'Connected') : 'Not connected', st.connected ? (st.demo ? 'var(--warn-weak)' : 'var(--ok-weak)') : 'var(--danger-weak)', st.connected ? (st.demo ? 'var(--warn)' : 'var(--ok)') : 'var(--danger)']),
         // 384 kHz, capture only, is the bar's fourth choice (the owner, 19 December 2026), always there: greyed out with
         // the reason until this analyzer's own 384 kHz check has passed in both parts, the way to the check beside it;
         // chosen, it writes what the switch it replaced wrote: the rate, and 384 kHz capture on
         panel('Analyzer sample rate', 'rate', [R.seg('analyzer', 'rate', 'Analyzer sample rate', [48000, 96000, 192000].map((r) => ({ v: r, label: r / 1000 + ' kHz', patch: { analyzer: { rate: r, capture384: 'Off' } } })).concat([
-          c384.available ? { v: 384000, label: C384_CHOICE, tip: 'Captures to 192 kHz, and only captures: nothing plays at this rate.', patch: { analyzer: { rate: 384000, capture384: 'On' } } } : { v: 384000, label: C384_CHOICE, off: QA.reDay(c384.words) + '. ' + C384_WHEN }]), 'rate',
+          c384.available ? { v: 384000, label: C384_CHOICE, tip: 'Measurements reach 172.8 kHz; nothing plays at this rate.', patch: { analyzer: { rate: 384000, capture384: 'On' } } } : { v: 384000, label: C384_CHOICE, off: QA.reDay(c384.words) + '. ' + C384_WHEN }]), 'rate',
           rateHint, A.rate === 384000 ? 'warn' : '', 'repeat(3, minmax(0, 1fr))',
           // (greyed: why, in view under the bar, one plain sentence, the way to the check beside it)
           c384.available ? '' : `<div class="c384-why"><span class="hint">${esc(C384_CHOICE + ' is greyed out: ' + QA.lowerFirst(QA.reDay(c384.words)) + '. ' + C384_WHEN)}</span>${c384.case === 'noAnalyzer' ? '' : R.button('Go to the 384 kHz check', 'c384-go', 'title="The check that makes 384 kHz selectable"')}</div>`),
           // Measured (the default): this unit's own time, timed by Measure the relock; a number only for the fixed choices
           R.sel('analyzer', 'relock', 'Sample-rate settling time', [{ v: 'Measured', label: 'Measured' }, { v: 0, label: 'Don’t wait' }, { v: 20, label: '20 s' }, { v: 45, label: '45 s' }, { v: 60, label: '60 s' }], 'relock',
-            A.relock === 'Measured' ? 'This unit’s own relock at the rate in use, half again to spare and never under 45 s; 45 s until it has been timed.'
-              : A.relock >= 45 ? 'Measurements wait until the analyzer’s clock has re-locked: THD+N reads up to 15 dB high before then.' : A.relock > 0 ? 'Shorter than the 36 s one QA403 took once: THD+N may still read high.' : 'Measures at once: THD+N can read up to 15 dB high for the first ~40 s.', A.relock === 'Measured' || A.relock >= 45 ? '' : 'warn')]
+            A.demo ? 'Not used in demo mode: the simulated analyzer settles at once.'
+              : A.relock === 'Measured' ? '1.5 × this unit’s timed settling at the rate in use, at least 45 s. Until it is timed (an option in Characterise…), 45 s.'
+              : A.relock >= 45 ? 'Measurements wait until the analyzer’s clock has re-locked: THD+N reads up to 15 dB high before then.' : A.relock > 0 ? 'Shorter than the 36 s one QA403 took once: THD+N may still read high.' : 'Measures at once: THD+N can read up to 15 dB high for the first ~40 s.', A.demo || A.relock === 'Measured' || A.relock >= 45 ? '' : 'warn')]
           .concat(st.connected && QA.left(st.clockSettling) > 0 ? [R.txt('Sample clock', 'Settling after the rate change: ' + QA.leftSecs(st.clockSettling) + ' s to go', 'var(--warn)', 'relock')] : [])),
         panel('384 kHz check', 'check384', c384Rows()),
         panel('Generator safety', 'ceiling', [R.txt('Generator level limit', ceilLine(), QA.ceiling() > 0 ? 'var(--warn)' : 'var(--text)', 'ceiling'),

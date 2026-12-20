@@ -206,7 +206,7 @@ def test_the_standing_reads_out_of_date_skipped_and_current_from_the_figures_the
     st = CH.standing(_fig(aboveCeiling=[{"step": "clip", "what": "+6 dBV", "toneDbv": 6.6}], ceilingDbv=0.0,
                           polarityKnown=False, rate=48000), "unbalanced")
     assert st["state"] == "skipped" and st["action"] == "view"
-    assert st["short"] == "Not measured: levels above 0 dBV; channel polarity. Both are options in Characterise…."
+    assert st["short"] == "Not measured: levels above 0 dBV, and channel polarity. In Characterise…, choose a louder level and tick Polarity to measure them."
     # the loopback's figures are held at the rate the record was made at; only its noise covers the others
     assert "characterised 25 Nov 2026, at 48 kHz (its noise at 48, 96 and 192 kHz)" in st["words"]
 

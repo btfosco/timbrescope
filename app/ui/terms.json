@@ -23385,7 +23385,7 @@
    "kind": "setting",
    "status": "not yet decided",
    "built": true,
-   "hint": "Inputs shorted: noise, stray lines, lost blocks and the true rate.",
+   "hint": "Inputs shorted: noise, the largest line, lost blocks and the true rate.",
    "basis": "",
    "was": [
     "Nothing playing"
@@ -23419,7 +23419,7 @@
    "kind": "result",
    "status": "not yet decided",
    "built": true,
-   "hint": "Each range’s noise at 384 kHz less at 192 kHz, inputs shorted.",
+   "hint": "384 kHz noise minus 192 kHz noise, per range, inputs shorted.",
    "basis": "",
    "was": [],
    "where": [
@@ -23431,7 +23431,7 @@
    "kind": "result",
    "status": "not yet decided",
    "built": true,
-   "hint": "The same, to 80 kHz: above the audio band.",
+   "hint": "384 kHz noise minus 192 kHz noise, per range, to 80 kHz.",
    "basis": "",
    "was": [],
    "where": [
@@ -23443,7 +23443,7 @@
    "kind": "result",
    "status": "not yet decided",
    "built": true,
-   "hint": "The largest line’s level, in dB re the range’s full scale.",
+   "hint": "Largest spur, 20 kHz to 192 kHz, re the range’s full scale.",
    "basis": "",
    "was": [],
    "where": [
@@ -23467,7 +23467,7 @@
    "kind": "result",
    "status": "not yet decided",
    "built": true,
-   "hint": "The rate the blocks arrived at, from 384 kHz.",
+   "hint": "A coarse guard: how far the true rate is from 384 kHz.",
    "basis": "",
    "was": [],
    "where": [
@@ -23479,7 +23479,7 @@
    "kind": "result",
    "status": "not yet decided",
    "built": true,
-   "hint": "The DAC’s tone read at 384 kHz less at 192 kHz.",
+   "hint": "The DAC’s tone level at 384 kHz minus that at 192 kHz.",
    "basis": "",
    "was": [],
    "where": [
@@ -23503,7 +23503,7 @@
    "kind": "result",
    "status": "not yet decided",
    "built": true,
-   "hint": "The 997 Hz tone’s THD+N at 384 kHz less at 192 kHz.",
+   "hint": "997 Hz THD+N at 384 kHz minus that at 192 kHz.",
    "basis": "",
    "was": [],
    "where": [

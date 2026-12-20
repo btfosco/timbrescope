@@ -9873,8 +9873,8 @@ class Controller:
     # design): 0 dBV unless another is chosen. With no project open it is capped only by the
     # analyzer's own limit (char_arm_dbv); inside an open project its ceiling still holds, and a level above it is greyed
     # and refused. The program never changes a ceiling.
-    CHAR_LEVELS = ((0.0, "The lower ranges only: the points whose tone would pass 0 dBV (the clip points, the harmonics "
-                         "nearest the tops of the +6 dBV range and up) are left out, each said."),
+    CHAR_LEVELS = ((0.0, "The lower ranges only. Points that need a tone above 0 dBV (the clip points, and the harmonics "
+                         "nearest the tops of the +6 dBV range and up) are left out and listed in the results."),
                    (10.0, "The +6 dBV range in full (its harmonics and clip point), and the +12 dBV range's points up to "
                           "+10 dBV: its clip point, above that, is not read."),
                    (16.5, "Everything: every point the generator can play."))
@@ -11485,7 +11485,7 @@ class Controller:
                 return {"state": "flagged" if flags else "current", "at": b.get("at"), "rate": r, "wiring": w,
                         "flags": flags, "savedRates": saved, "words": f"{W}, {r / 1000:g} kHz: characterised "
                         f"{CH._day(b.get('at'))}" + (", flagged: its " + " and ".join(what)
-                                                     + " read worse than a healthy analyzer's figures" if flags else "")
+                                                     + " measured worse than a healthy analyzer's figures" if flags else "")
                         + "."}
             others = [{"label": label(x), "wirings": standing_of(x, crate),
                        "chars": {w: {k: [self.char_state(x, w, r, k, allb=allb)[0] for r in CH.CHAR_RATES]
@@ -11534,8 +11534,8 @@ class Controller:
 
             def level_of(lv, adds):
                 ok = lv <= top + 1e-9
-                why = None if ok else (f"Above this project's ceiling, {self.char_level_words(top)}: close the project to "
-                                       "characterise at this level, or raise its ceiling on its Project page.")
+                why = None if ok else (f"Above this project's Generator level limit, {self.char_level_words(top)}. To play "
+                                       "it, close the project or raise the limit on its Project page.")
                 return {"dbv": lv, "label": self.char_level_words(lv), "adds": adds, "enabled": ok, "why": why,
                         "hookup": self._char_hookup(lv)}
             out.update({
@@ -11571,17 +11571,17 @@ class Controller:
                                    "read while the signal comes from a DAC. The rest of the characterisation waits for "
                                    "the analyzer's outputs."}] if blocked else []),
                     "options": [
-                        {"key": "polarity", "label": "Polarity, with a 1.5 V battery", "enabled": True,
+                        {"key": "polarity", "label": "Polarity, with a 1.5 V dry cell", "enabled": True,
                          "ticked": not all((f or {}).get("polarityKnown") for f in figs_at.values()),
-                         "beside": "Needs a 1.5 V dry cell to hand. Checked once: DAC polarity readings are then "
-                                   "absolute, not relative to an unverified input."},
+                         "beside": "Needs a 1.5 V dry cell to hand. Run once, it makes DAC polarity readings "
+                                   "absolute, not relative to an unchecked input."},
                         {"key": "check384", "label": "384 kHz check, nothing playing", "enabled": True,
                          "ticked": True,
-                         "beside": "Read on the shorted inputs at 192 and 384 kHz; nothing plays. The part with a DAC is "
-                                   "run from the card."},
+                         "beside": "Part 1 of 2: measured on the shorted inputs at 192 and 384 kHz; nothing plays. Part 2 "
+                                   "(with a DAC) runs from the 384 kHz check on the Analyzer page."},
                         {"key": "rate-wait", "label": "Sample-rate settling time", "enabled": not blocked, "ticked": False,
-                         "beside": "A few minutes: times how long readings take to come right after each change of "
-                                   "capture rate, so DAC runs wait no longer than they need."}],
+                         "beside": "Takes a few minutes. It times how long readings take to settle after each change "
+                                   "of sample rate, for the Analyzer page's Sample-rate settling time, Measured."}],
                     # how loud this run may play, chosen here (0 dBV unless another is chosen): the louder points follow
                     # from it; inside an open project its ceiling holds (a level above it greyed, with why), and no
                     # ceiling is ever changed

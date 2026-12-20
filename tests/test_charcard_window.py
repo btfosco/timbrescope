@@ -74,8 +74,8 @@ def test_with_nothing_saved_every_rate_says_not_characterised_on_its_own_line(ap
                 assert it[f"{w}|analogue|{r}"] == f"{r // 1000} kHz Not characterised", (where, it)
         for r in RATES:
             assert it[f"unbalanced|dac|{r}"] == f"{r // 1000} kHz Not characterised", (where, it)
-        assert it["balanced|dac"] == "48, 96 and 192 kHz Not supported in this version"
-        assert it["unbalanced|dac|384000"] == f"384 kHz Not checked Characterise… runs part 1 of 2 (nothing playing), the inputs shorted; part 2 runs here with a DAC. {AT384}"
+        assert it["balanced|dac"] == "48, 96 and 192 kHz Not supported in this version DAC results with balanced inputs are shown but not judged."
+        assert it["unbalanced|dac|384000"] == f"384 kHz Not checked Part 1 of 2 (nothing playing) is a tick in Characterise…, with the inputs shorted. Part 2 of 2 (with a DAC) runs from the 384 kHz check on the Analyzer page. {AT384}"
         # one line per row, grouped by wiring and kind under real heads; no table, nothing hyphenated
         assert "<table" not in h and "hyphens" not in h
         assert [_text(x) for x in re.findall(r'<h3 class="char-wgroup-head">(.*?)</h3>', h, re.S)] == ["Unbalanced inputs", "Balanced inputs"]
@@ -116,7 +116,7 @@ def test_every_rate_characterised_and_a_reason_the_same_at_each_said_once(app):
         assert it[f"unbalanced|analogue|{r}"] == f"{r // 1000} kHz Characterised {DAY}"
         assert it[f"unbalanced|dac|{r}"] == f"{r // 1000} kHz Characterised {MADE}"
     assert _text(h).count("channel polarity") == 1
-    assert "At 48, 96 and 192 kHz, not measured: channel polarity. It is an option in Characterise…." in _text(h)
+    assert "At 48, 96 and 192 kHz, not measured: channel polarity. In Characterise…, tick Polarity to measure it." in _text(h)
 
 
 def test_a_rate_out_of_date_or_flagged_says_so_with_its_reason_at_that_rate_only(app):
@@ -128,10 +128,10 @@ def test_a_rate_out_of_date_or_flagged_says_so_with_its_reason_at_that_rate_only
                       figs=[(48000, _full()), (192000, _full(rate=192000))])
     BL.keep_characterisation(ctl.store, 96000, "unbalanced", old, unit=ctl.qa.info.serial)
     it = _items(_draw(tmp, ctl, _char(ctl))["page"])
-    assert it["unbalanced|dac|96000"] == f"96 kHz Characterised {MADE}, out of date Made with firmware 59, and this unit now runs 60."
+    assert it["unbalanced|dac|96000"] == f"96 kHz Characterised {MADE}, out of date Made with firmware 59, and this unit now runs 60. DAC results at this rate are not judged until it is characterised again."
     assert it["unbalanced|dac|48000"] == f"48 kHz Characterised {MADE}"
-    assert it["unbalanced|analogue|192000"] == (f"192 kHz Characterised {DAY}, flagged Its noise and distortion read worse "
-                                                "than a healthy analyzer’s figures.")
+    assert it["unbalanced|analogue|192000"] == (f"192 kHz Characterised {DAY}, flagged Its noise and distortion measured worse "
+                                                "than a healthy analyzer’s figures; analogue results are still set against it.")
 
 
 def _with384(char, quiet=None, dac=None, available=False, failed=None):
@@ -149,7 +149,7 @@ def test_the_384_khz_line_says_the_capture_checks_state_and_offers_its_part_with
     assert line(_with384(char, quiet="passed")) == f"384 kHz Part 2 not run Part 1 of 2 (nothing playing) passed 16 Dec 2026. Part 2 needs a DAC attached and set up. {AT384} Run part 2 (with a DAC) {V384}"
     h = _draw(tmp, ctl, _with384(char, quiet="passed"))["page"]
     assert re.search(r'data-act="c384-run" data-part="dac"', h)
-    assert line(_with384(char, quiet="passed", dac="passed", available=True)) == f"384 kHz Check passed 16 Dec 2026 384 kHz is offered as a capture rate. The analyzer does not play at this rate, so it cannot be characterised at it. {V384}"
+    assert line(_with384(char, quiet="passed", dac="passed", available=True)) == f"384 kHz Check passed 16 Dec 2026 384 kHz · capture only can be chosen in the sample-rate bar. DAC results captured there are not judged: the analyzer does not play at 384 kHz, so it cannot be characterised there. {V384}"
     failed = {"part": "quiet", "words": "Noise, 20 Hz to 80 kHz, +6 dBV range, IN L: +2.31 dB, limit ±1 dB"}
     assert line(_with384(char, quiet="failed", failed=failed)) == (
         f"384 kHz Failed 16 Dec 2026 Part 1 of 2 (nothing playing): Noise, 20 Hz to 80 kHz, +6 dBV range, IN L: +2.31 dB, limit ±1 dB. {AT384} {V384}")
@@ -171,7 +171,7 @@ SELECT = """
            group: /role="radiogroup" aria-label="Characterise"/.test(h), live: /class="char-replaces[^"]*" role="status" aria-live="polite"/.test(h),
            go: go[1], disabled: /disabled/.test(go[2] || ''), title: ((go[2] || '').match(/title="([^"]*)"/) || [])[1] || '',
            dac: ((h.match(/<div class="hint warn char-dac-source">([^<]*)<\\/div>/) || [])[1]) || '',
-           note: /With balanced inputs, Characterise… measures the figures for analogue measurements only: this version cannot measure those for DAC measurements\\./.test(h) };"""
+           note: /With balanced inputs, Characterise… makes only the baseline for analogue measurements\./.test(h) };"""
 
 
 def _select(tmp, ctl, char, pre=""):
@@ -200,18 +200,18 @@ def test_the_replace_line_names_per_rate_exactly_what_will_be_written_and_never_
     mine = "QA.S.ui.charPick = { unit: QA.S.char.unit.label, v: '%s' };"
     s = _select(tmp, ctl, char, mine % "unbalanced")
     # a line per rate, each part with its own date (the polarity ticked: 96 and 192 kHz lack it)
-    assert s["line"] == ("Replaces:\n"
+    assert s["line"] == ("As first ticked, Characterise… replaces:\n"
                          f"At 48 kHz: the unbalanced baseline of {DAY} and the DAC characterisation with the polarity of {MADE}.\n"
                          f"At 96 kHz: the DAC characterisation’s shorted inputs’ noise of {MADE}.\n"
                          f"At 192 kHz: the DAC characterisation’s shorted inputs’ noise of {MADE}."), s["line"]
     assert s["live"] and s["welcomeLine"] == s["line"] and ";" not in s["line"]
     char = _connected(c, ctl, bases=[_base(96000, "balanced", at="2026-12-14T10:00:00Z")])
-    assert _select(tmp, ctl, char, mine % "balanced")["line"] == "Replaces:\nAt 96 kHz: the balanced baseline of 14 Dec 2026."
+    assert _select(tmp, ctl, char, mine % "balanced")["line"] == "As first ticked, Characterise… replaces:\nAt 96 kHz: the balanced baseline of 14 Dec 2026."
     # the same at every rate: one line
     for r in (48000, 192000):
         _put(ctl, ctl.qa.info.serial, [_base(r, "balanced", at="2026-12-14T10:00:00Z")])
     assert _select(tmp, ctl, _char(ctl), mine % "balanced")["line"] == (
-        "Replaces:\nAt 48, 96 and 192 kHz: the balanced baseline of 14 Dec 2026.")
+        "As first ticked, Characterise… replaces:\nAt 48, 96 and 192 kHz: the balanced baseline of 14 Dec 2026.")
 
 
 def test_characterise_opens_the_sheet_with_that_wiring_its_steps_ticked_and_the_line_follows_the_ticks(app):
@@ -243,8 +243,8 @@ def test_the_sheet_says_each_rates_state_beside_a_part_and_the_whole_runs_time(a
     # as the app plans it (CH.run_plan): the changes of rate the run makes from 48 kHz, each with its own wait (the
     # simulated unit's: none)
     plan = char["sheet"]["plans"]["unbalanced,baseline:unbalanced,polarity,check384"]
-    m = re.search(r"Every part is read at 48, 96 and 192 kHz\. The ticked parts take about (\d+) minutes? in all, with the "
-                  r"rewiring and (\d+) changes of rate \(no settling wait after them\)\.", t)
+    m = re.search(r"Every part but the 384 kHz check is saved for each of 48, 96 and 192 kHz\. The ticked parts take about (\d+) "
+                  r"minutes? in all, with the rewiring and (\d+) changes of rate, with no wait after them: demo mode does not wait\.", t)
     assert m, t
     assert int(m.group(2)) == plan["changes"] and int(m.group(1)) == max(1, round(plan["minutes"])), (m.groups(), plan)
     assert "speaks for" not in t and "kept" not in t.lower()
@@ -508,7 +508,7 @@ def test_the_384_khz_line_says_capture_only_in_every_state_and_nothing_about_the
         assert _text(re.search(r'<span class="char-item-state">(.*?)</span>', line, re.S).group(1)) == state, (name, line)
         # the one line, last under the state, in every state; nothing about a loopback or a reading "read"
         # (once both parts have passed, what the check got the person in its place: the closing round, D1)
-        last = "384 kHz is offered as a capture rate. The analyzer does not play at this rate, so it cannot be characterised at it." if name == "verified" else AT384
+        last = "384 kHz · capture only can be chosen in the sample-rate bar. DAC results captured there are not judged: the analyzer does not play at 384 kHz, so it cannot be characterised there." if name == "verified" else AT384
         assert subs[-1] == last and subs.count(last) == 1, (name, subs)
         t = _text(line)
         assert "loopback" not in t and "read “not judged”" not in t and "Capture checked" not in t, (name, t)
@@ -593,7 +593,7 @@ def test_the_results_dialog_says_which_set_each_rate_s_own_columns_and_every_das
     assert [_text(x) for x in re.findall(r"<span[^>]*>(.*?)</span>", heads)] == [
         "Range", "THD L, dBc", "THD R, dBc", "Below the range’s top", "Clip L", "Clip R", "Gain step to the next range"], heads
     note = _text(re.search(r'<div class="hint char-ro-note">(.*?)</div>', got, re.S).group(1))
-    assert "in dB relative to the tone (dBc)" in note and "(+: the next range reads higher)" in note
+    assert "in dB relative to the tone (dBc)" in note and "the mean of L and R (+: the next range is higher)" in note
     if "—" in _text(re.search(r'data-name="Distortion, clip points and range steps">(.*?)</div></div>', got, re.S).group(1)):
         assert "— : not measured" in note and "“Not read, and why” below says which" in note, note
     assert ">Each step<" in got and ">Each part<" not in got and "dB under" not in t and "Step up" not in t
@@ -611,7 +611,7 @@ def test_the_sample_rate_card_names_both_parts_and_what_reaches_192_khz(app):
     assert "384 kHz · capture only is greyed out: part 2 of 2 (with a DAC) not run yet. It becomes selectable once both parts of this analyzer’s 384 kHz check have passed." in m
     assert "384 kHz · capture only" in o and "Off. On adds 384 kHz" not in o
     # (what the switch's line said, now the choice's own: what it reaches, and that nothing plays at it)
-    assert 'data-tip="Captures to 192 kHz, and only captures: nothing plays at this rate."' in got["offered"]
+    assert 'data-tip="Measurements reach 172.8 kHz; nothing plays at this rate."' in got["offered"]
     assert "to 192 kHz." not in o.replace("up to 192 kHz", "")
 
 

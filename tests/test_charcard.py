@@ -74,10 +74,10 @@ def test_a_saved_baseline_says_characterised_on_its_day_and_a_flagged_one_what_f
     assert b["unbalanced"]["words"] == f"Unbalanced, 48 kHz: characterised {CH._day('2026-12-12T10:00:00Z')}."
     assert b["balanced"]["state"] == "flagged" and b["balanced"]["flags"] == ["noise", "thd"]
     assert b["balanced"]["words"] == (f"Balanced, 48 kHz: characterised {CH._day('2026-12-12T10:00:00Z')}, flagged: its noise "
-                                      "and distortion read worse than a healthy analyzer's figures.")
+                                      "and distortion measured worse than a healthy analyzer's figures.")
     _put(ctl, serial, [_base(48000, "balanced", flags=["thd"])])
     assert _bases(ctl.characterisation())["balanced"]["words"].endswith(
-        "flagged: its distortion read worse than a healthy analyzer's figures.")
+        "flagged: its distortion measured worse than a healthy analyzer's figures.")
 
 
 def test_a_baseline_saved_only_at_another_rate_is_said_with_that_rate(ctl):

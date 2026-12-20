@@ -10,7 +10,7 @@
   "conn": {
    "title": "Connection",
    "paras": [
-    "The analyzer this window is using: green when a QA403 answers on USB, amber in demo mode (the simulated analyzer), red when none is connected. Click it for the Analyzer page: Connect, the sample rate and the calibration."
+    "The analyzer this window is using: green when a QA403 answers on USB, amber in demo mode (the simulated analyzer), red when none is connected. Click it for the Analyzer page: Connect the QA403, the sample rate and the calibration."
    ]
   },
   "mode": {
@@ -99,7 +99,7 @@
    "paras": [
     "This page describes the open project: its name, who is measuring and notes, and what’s connected between the analyzer’s outputs and inputs, which goes on every run and into the report. It also saves a copy, closes the project, deletes it, and opens another.",
     "A project is a folder (Name.qa403) holding everything about one device: settings, runs with their raw recordings, reports and the log. Everything is saved as it happens.",
-    "Opening a project brings its settings with it, the Analyzer page’s included: a connected analyzer is put on the project’s output range and waits, and is connected again at the project’s sample rate when that differs. If it can’t be opened at that rate it is left disconnected, the line at the top saying why: press Connect."
+    "Opening a project brings its settings with it, the Analyzer page’s included: a connected analyzer is put on the project’s output range and waits, and is connected again at the project’s sample rate when that differs. If it can’t be opened at that rate it is left disconnected, the line at the top saying why: press Connect the QA403."
    ]
   },
   "session_name": {
@@ -599,8 +599,8 @@
    "title": "Analyzer sample rate",
    "hover": "The rate the analyzer records at; it captures up to half.",
    "paras": [
-    "48, 96 or 192 kHz, and a fourth choice, 384 kHz · capture only. The analyzer captures up to half the rate: 24, 48, 96 or 192 kHz.",
-    "48 kHz covers the audio band and the second harmonic of a 10 kHz tone, with the most resolution per second. 96 kHz shows the harmonics of high tones, and ultrasonic junk from class-D amps and switching supplies. 192 kHz is for wide-band checks, such as an amplifier’s response to 80 kHz. If unsure, 48 kHz is right for nearly everything in the audio band.",
+    "48, 96 or 192 kHz, and a fourth choice, 384 kHz · capture only. The analyzer captures up to half the rate (24, 48, 96 or 192 kHz), and measurements reach 0.45 of the rate: 21.6, 43.2, 86.4 or 172.8 kHz.",
+    "48 kHz covers the audio band and the second harmonic of a 10 kHz tone. 96 kHz shows the harmonics of high tones, and ultrasonic junk from class-D amps and switching supplies. 192 kHz is for wide-band checks, such as an amplifier’s response to 80 kHz. If unsure, 48 kHz is right for nearly everything in the audio band.",
     "Changing it resets the converters: a click on the outputs, and the inputs’ DC takes a few seconds to settle. The app writes it only when it changes. Changed while continuous mode runs, continuous mode stops and says so: start it again at the new rate. The choice 384 kHz · capture only is greyed out until this analyzer’s own 384 kHz check has passed: see 384 kHz sample rate."
    ]
   },
@@ -637,6 +637,7 @@
   },
   "front": {
    "title": "Front-panel lights",
+   "hover": "What the analyzer’s three front-panel lights mean.",
    "paras": [
     "Run: on while the analyzer streams. Atten: on when the input attenuator is in, +24 dBV and up.",
     "Link: on from Connect until the app lets go of the analyzer (Disconnect, quitting, or the analyzer unplugged). The analyzer lights it for a moment each time its scratch register is written, which is what QuantAsylum’s application does (found in qa40x-rs’s recordings of its USB traffic); this app writes and reads it back every quarter of a second, during measurements too, so it stays on."
@@ -933,7 +934,7 @@
    "title": "Sample-rate settling time",
    "paras": [
     "After a sample-rate change the QA403 re-locks its converters’ clock, in small steps of sampling phase, for up to about 40 seconds. Until it has, a tone grows a skirt of noise around it and THD+N reads high: on one QA403 measured, −95 dB instead of −107.5 dB, settling after 12 s at 96 kHz, 20 s at 192 kHz and 36 s at 48 kHz. THD itself doesn’t change.",
-    "So measurements wait this long after a rate change, with the time left counting down in the progress line, in continuous mode’s line and in the Analyzer page’s Clock row, and continuous mode starts its average only once the wait is over. Measured: this unit’s own relock at the rate in use, as Measure the relock timed it (half again to spare, never under 45 s); until it is timed, 45 s, which covers everything seen so far."
+    "So measurements wait this long after a rate change, with the time left counting down in the progress line, in continuous mode’s line and in the Analyzer page’s Clock row, and continuous mode starts its average only once the wait is over. Measured: 1.5 times this unit’s own settling at the rate in use, at least 45 s. It is timed by the option Sample-rate settling time in Characterise…; until it is timed, 45 s, which covers everything seen so far. In demo mode nothing waits: the simulated analyzer settles at once."
    ]
   },
   "telemetry": {
@@ -1070,7 +1071,7 @@
   "characterise": {
    "title": "The analyzer’s own figures",
    "paras": [
-    "Two sets of figures belong to the analyzer itself, saved for the unit, not a project: the baseline, for analogue measurements, and the characterisation, for DAC measurements. One run reads both at 48, 96 and 192 kHz, and, when ticked, the 384 kHz check with the inputs shorted; the card gives each rate a line of its own. A result is set against what was saved at its own rate, never another’s."
+    "Two sets of figures belong to the analyzer itself, saved for the unit, not a project: the baseline, for analogue measurements, and the characterisation, for DAC measurements. With unbalanced inputs one run can make both at 48, 96 and 192 kHz, and, when ticked, part 1 of the 384 kHz check; with balanced inputs it makes the baseline alone. The card gives each rate a line of its own. A result is set against what was saved at its own rate, never another’s."
    ]
   },
   "job_wait": {
@@ -2403,7 +2404,7 @@
     "When this passes, make a project for a real device: choose what it is on the welcome screen and its sequence is put forward, with limits that fit."
    ],
    "items": [
-    "Plug the QA403 into the Mac. The chip in the top bar turns green and says QA403 when it is connected, with the sample rate where the bar has room (pointing at the chip shows it). No analyzer to hand: carry on, and once the project is made press Use demo mode in the banner that says no analyzer is connected (or start the app with --demo). The simulated one is wired as a loopback already.",
+    "Plug the QA403 into the Mac. The chip in the top bar turns green and says QA403 when it is connected, with the sample rate where the bar has room (pointing at the chip shows it). No analyzer to hand: carry on, and once the project is made press Connect in demo mode in the banner that says no analyzer is connected (or start the app with --demo). The simulated one is wired as a loopback already.",
     "Connect each output to its own input with nothing between. Balanced: two leads a channel, OUT L+ to IN L+ and OUT L− to IN L−, the same for R. Unbalanced: one lead a channel, OUT L+ to IN L+ and OUT R+ to IN R+, with a terminator (a shorting cap will do) on each IN−.",
     "On the welcome screen, name a project (Bench check will do), choose Check the analyzer under Test sequence, and press Make the project.",
     "Open Signal path in the list and set Wiring to match the cables: Balanced for two leads a channel, Unbalanced for one.",
@@ -2795,7 +2796,7 @@
    "title": "Automatic reconnection",
    "paras": [
     "When the analyzer stops answering (a cable pulled, a hub switched off, the Mac asleep) whatever was running ends, the banner at the top says why, and the hookup’s confirmation is withdrawn: the app can’t know the cables are as they were.",
-    "Reconnect automatically (as it comes): the app tries to connect again every two seconds for a quarter of an hour, and connects by itself when the analyzer is back; Stop looking, in the banner, ends that. Notify only: it stays disconnected until you press Connect.",
+    "Reconnect automatically (as it comes): the app tries to connect again every two seconds for a quarter of an hour, and connects by itself when the analyzer is back; Stop looking, in the banner, ends that. Notify only: it stays disconnected until you press Connect the QA403.",
     "Either way nothing plays again until you confirm the hookup and press Run. The simulated analyzer of demo mode is never lost.",
     "Disconnect withdraws the confirmation too, for the same reason: the cables may be changed before you connect again."
    ]
@@ -5350,16 +5351,16 @@
    "title": "384 kHz check",
    "hover": "The analyzer’s own check that makes the 384 kHz sample rate available.",
    "paras": [
-    "The analyzer’s own check of capture at 384 kHz, saved for the unit, not for a project. Two parts, each run on its own: with nothing playing, and with a DAC this computer plays to. Once both have passed with the firmware it runs, the 384 kHz sample rate is offered for it.",
+    "The analyzer’s own check of capture at 384 kHz, saved for the unit, not for a project. Two parts, each run on its own: with nothing playing, and with a DAC this computer plays to. Once both have passed with the firmware it runs, 384 kHz · capture only can be chosen in the sample-rate bar.",
     "What the 384 kHz sample rate is for: a DAC’s output above 96 kHz, which 192 kHz cannot reach. There sit its reconstruction filter’s images round twice its rate and the noise its modulator shapes out of the audio band, up to 192 kHz; a capture at 192 kHz is read to 86.4 kHz, one at 384 kHz to 172.8 kHz.",
     "The analyzer never plays at 384 kHz: on the bench its outputs gave garbage there that tripped their protection relay. So the check’s tones come from a DAC, by the DAC’s own route (the test files, played by this computer or by you, or the audio device), each read first at 192 kHz and then at 384 kHz, and the two readings must agree. Agreement shows that capture at 384 kHz reads as capture at 192 kHz does; an error common to both rates (a gain, the analyzer’s clock) cancels in it and is not seen: the true rate and the tone’s expected level catch only a gross one.",
     "Nothing playing, the inputs shorted: each input range’s noise at 384 kHz against its noise at 192 kHz, to 20 kHz and to 80 kHz, within 1 dB; the largest line from 20 to 192 kHz at most −100 dB re the full scale of the range it was read on; 20 s captured with no block lost or short; and the true rate, from when the blocks arrived, within 1000 ppm of 384 kHz (a coarse guard: a wrong rate is out by thousands). With a DAC, once each input’s 997 Hz tone is found where it was asked, at about the level the DAC’s check gives, clear of the rest: its level within 0.3 dB, its frequency within 100 ppm (the precise proof of the rate) and its THD+N to 20 kHz within 1 dB, the 19.1 kHz tone’s level within 0.3 dB, and the left channel played alone at least 40 dB under on IN R, so channels swapped at 384 kHz fail. Each limit is a starting value, which the owner may change.",
-    "Not measured: the response from 86 to 173 kHz (no source here plays a known level there), the level calibration at 384 kHz beyond the check’s own two tones, how well anything above 192 kHz is kept out, and the inputs’ absolute polarity at 384 kHz. A figure read above 86 kHz at 384 kHz rests on these unmeasured. A part that is read and fails is saved with its figures; a tone heard at 192 kHz and not at 384 kHz (a DAC muted meanwhile) is such a failure: run it again. A part that could not be read (stopped, unplugged, a tone missing at 192 kHz, an overload) saves nothing, and what was saved before stands. While a part runs, the settings can’t be changed."
+    "Not measured: the response from 86 to 173 kHz (no source here plays a known level there), the level calibration at 384 kHz beyond the two tones of part 2 (with a DAC), how well anything above 192 kHz is kept out, and the inputs’ absolute polarity at 384 kHz. A figure read above 86 kHz at 384 kHz rests on these unmeasured. A part that is read and fails is saved with its figures; a tone heard at 192 kHz and not at 384 kHz (a DAC muted meanwhile) is such a failure: run it again. A part that could not be read (stopped, unplugged, a tone missing at 192 kHz, an overload) saves nothing, and what was saved before stands. While a part runs, the settings can’t be changed."
    ]
   },
   "check384_quiet": {
    "title": "Part 1 of 2 (nothing playing)",
-   "hover": "Inputs shorted: noise, stray lines, lost blocks and the true rate.",
+   "hover": "Inputs shorted: noise, the largest line, lost blocks and the true rate.",
    "paras": [
     "The 384 kHz check’s first part, with the inputs shorted and nothing playing. Each input range’s noise is read at 192 and at 384 kHz, then 20 s are captured at 384 kHz without a break, for lost blocks and the true rate. It needs no project, and takes about a minute plus the analyzer’s settling after each change of rate."
    ]
@@ -5373,16 +5374,16 @@
   },
   "c384_noise": {
    "title": "Noise at 384 and 192 kHz",
-   "hover": "Each range’s noise at 384 kHz less at 192 kHz.",
+   "hover": "Each range’s noise at 384 kHz minus its noise at 192 kHz.",
    "paras": [
-    "Each input range’s noise with the inputs shorted, read at 384 kHz and at 192 kHz over the same band, and the difference. Read in two bands: the audio band, to 20 kHz, and to 80 kHz. More than the limit apart, the converter or its filter behaves differently at 384 kHz."
+    "Each input range’s noise with the inputs shorted, read at 384 kHz and at 192 kHz over the same band, and the difference: 384 kHz minus 192 kHz, worked out before rounding, so it can differ by 0.01 dB from the two figures as shown. Read in two bands: the audio band, to 20 kHz, and to 80 kHz. More than the limit apart, the converter or its filter behaves differently at 384 kHz."
    ]
   },
   "c384_line": {
    "title": "Largest line, 20 to 192 kHz",
-   "hover": "The largest line’s level, in dB re the range’s full scale.",
+   "hover": "Largest spur, 20 kHz to 192 kHz, re the range’s full scale.",
    "paras": [
-    "The largest line from 20 to 192 kHz at 384 kHz with nothing playing: its level, its power summed over its own few bins, in dB re the full scale of the range it was read on, with its frequency. A line there is the analyzer’s own, a clock or a supply, and would be read as the device’s. The limit, −100 dB, is far under what a DAC’s out-of-band products read at."
+    "The largest line (a spur: one frequency standing above the noise) from 20 kHz to 192 kHz, captured at 384 kHz with nothing playing: its level, its power summed over its own few bins, in dB re the full scale of the range it was read on, with its frequency. A line there is the analyzer’s own, a clock or a supply, and would be read as the device’s. The limit, −100 dB, is far under what a DAC’s out-of-band products read at."
    ]
   },
   "c384_blocks": {
@@ -5394,16 +5395,16 @@
   },
   "c384_rate": {
    "title": "True rate",
-   "hover": "The rate the blocks arrived at, from 384 kHz, in ppm.",
+   "hover": "A coarse guard: how far the true rate is from 384 kHz.",
    "paras": [
     "The rate the samples really came at, from when each block arrived against the frames it held, in parts per million from 384 kHz. A coarse guard, judged within 1000 ppm where it is known that well: a wrong rate is out by thousands or by half. The precise proof of the rate is the DAC tone’s frequency."
    ]
   },
   "c384_level": {
    "title": "Tone level at 384 and 192 kHz",
-   "hover": "The DAC’s tone read at 384 kHz less at 192 kHz.",
+   "hover": "The DAC’s tone level at 384 kHz minus that at 192 kHz.",
    "paras": [
-    "A tone’s level from the DAC read at 384 kHz less its level read at 192 kHz: the 997 Hz tone and the 19.1 kHz tone. The two must agree within three times a level’s repeatability over minutes. It checks the level at 384 kHz at those two frequencies only."
+    "A tone’s level from the DAC at 384 kHz minus its level at 192 kHz, worked out before rounding: the 997 Hz tone and the 19.1 kHz tone. The two must agree within three times a level’s repeatability over minutes. It checks the level at 384 kHz at those two frequencies only."
    ]
   },
   "c384_hz": {
@@ -5415,9 +5416,9 @@
   },
   "c384_thdn": {
    "title": "THD+N to 20 kHz at 384 and 192 kHz",
-   "hover": "THD+N at 384 kHz less at 192 kHz, to 20 kHz.",
+   "hover": "THD+N at 384 kHz minus that at 192 kHz, to 20 kHz.",
    "paras": [
-    "THD+N to 20 kHz of the 997 Hz tone read at 384 kHz less the same read at 192 kHz: what is left once the tone is taken away, ±12 Hz round it left out as the DAC tests leave it. A converter noisier or less linear at 384 kHz shows here. The limit is the characterisation’s own tolerance of a loopback figure."
+    "THD+N to 20 kHz of the 997 Hz tone at 384 kHz minus the same at 192 kHz: what is left once the tone is taken away, ±12 Hz round it left out as the DAC tests leave it. A converter noisier or less linear at 384 kHz shows here. The limit is the characterisation’s own tolerance of a loopback figure."
    ]
   },
   "c384_apart": {
@@ -5438,7 +5439,7 @@
    "title": "For analogue measurements: the baseline",
    "hover": "The baseline, from Check the analyzer, per sample rate.",
    "paras": [
-    "The analyzer’s own noise, distortion, response, low corner and crosstalk, saved per input wiring and sample rate. Analogue results say how far above it they stand, at their own rate. Flagged: its noise or distortion read worse than a healthy analyzer’s."
+    "The analyzer’s own noise, distortion, response, low corner and crosstalk, saved per input wiring and sample rate. Analogue results say how far above it they stand, at their own rate. Characterise… saves it at 48, 96 and 192 kHz; the Check the analyzer sequence saves it at the sample rate in use. Either replaces what was saved before for that rate and wiring. Flagged: its noise or distortion measured worse than a healthy analyzer’s; analogue results are still set against it."
    ]
   },
   "char_dac": {
@@ -5459,14 +5460,14 @@
    "title": "Characterise",
    "hover": "Which wiring the procedure measures and saves.",
    "paras": [
-    "Characterise… opens the procedure for the wiring chosen, with what it needs ticked. The choice starts at the open project’s input wiring, as Signal path sets it, and at Unbalanced inputs when no project is open. A choice you make stays until the window is closed. Every part is read at 48, 96 and 192 kHz and saved as it finishes; the lines above the button say, rate by rate, what it would replace, and the sheet says how long the whole run takes, its changes of rate included."
+    "Characterise… opens the procedure for the wiring chosen, with what it needs ticked. The choice starts at the open project’s input wiring, as Signal path sets it, and at Unbalanced inputs when no project is open. A choice you make stays until the window is closed. Every part but the 384 kHz check is saved for each of 48, 96 and 192 kHz, as it finishes; the lines above the button say, rate by rate, what it would replace, and the sheet says how long the whole run takes, its changes of rate included."
    ]
   },
   "char_384": {
    "title": "384 kHz",
    "hover": "Capture only: the analyzer cannot be characterised at 384 kHz.",
    "paras": [
-    "Characterising needs the analyzer to play into its own inputs, and it does not play at 384 kHz. DAC results captured at 384 kHz are shown in full but marked “not judged”: the program cannot say whether a reading is limited by the DAC or by the analyzer itself. 384 kHz becomes selectable once both parts of its check are within their limits: part 1 of 2 (nothing playing, the inputs shorted, a tick in Characterise…) and part 2 of 2 (with a DAC, run from this line, since the analyzer cannot play the check’s tones at 384 kHz: a DAC plays them, read at 192 and then at 384 kHz, and the two readings must agree)."
+    "Characterising needs the analyzer to play into its own inputs, and it does not play at 384 kHz. DAC results captured at 384 kHz are shown in full but marked “not judged”: the program cannot say whether a reading is limited by the DAC or by the analyzer itself. 384 kHz becomes selectable once both parts of its check are within their limits: part 1 of 2 (nothing playing, the inputs shorted, a tick in Characterise… or its Run in the 384 kHz check on the Analyzer page) and part 2 of 2 (with a DAC, run from the 384 kHz check on the Analyzer page, since the analyzer cannot play the check’s tones at 384 kHz: a DAC plays them, read at 192 and then at 384 kHz, and the two readings must agree)."
    ]
   },
   "dac_conditions": {

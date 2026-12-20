@@ -2061,14 +2061,15 @@ def standing(fig: Optional[Dict[str, Any]], wiring: str, firmware: Any = None) -
     if not fig.get("polarityKnown") and not inv and not unseen:
         missing.append("channel polarity")
     if missing:
-        skipped.append("Not measured: " + "; ".join(missing) + ". " + ("Both are options" if len(missing) > 1 else "It is an option")
-                       + " in Characterise…")
+        how = (["choose a louder level"] if levels else []) + (["tick Polarity"] if "channel polarity" in missing else [])
+        skipped.append("Not measured: " + ", and ".join(missing) + ". In Characterise…, " + " and ".join(how)
+                       + (" to measure them" if len(missing) > 1 or levels else " to measure it"))
     if inv:
         skipped.append("Polarity: " + " and ".join("IN " + c for c in inv) + " read inverted; check the cell's wiring and "
                        "characterise again")
     if unseen:
         skipped.append("Polarity: " + " and ".join("IN " + c for c in unseen) + " saw no cell; characterise again")
-    names = {"rate-wait": "the wait after a rate change", "polarity": "the polarity"}
+    names = {"rate-wait": "the sample-rate settling time", "polarity": "the polarity"}
     for k, fw in opt_fw.items():
         skipped.append(f"{names[k]} left out: made with firmware {fw}, and this unit now runs {firmware}")
     # the loopback's figures are held at the rate the record was made at; only its noise covers the others
@@ -2241,7 +2242,9 @@ def run_minutes(figs_at: Dict[int, Optional[Dict[str, Any]]], relock_s: float,
 # What the readout's "Not read, and why" table calls each kind of point (the window has no codes or clause numbers).
 KIND_WORDS = {"harmonics": "harmonics", "lowFreq": "low-frequency second harmonic", "imd": "modulation distortion",
               "rangeSteps": "range steps", "closeIn": "close-in skirt", "clip": "clip points", "swap": "the inputs' difference",
-              "rateWait": "the wait after a rate change"}
+              "rateWait": "the sample-rate settling time"}
+# (a range step above the level played is measured with a quieter tone, not left out: said so where the table lists it)
+ABOVE_KIND_WORDS = dict(KIND_WORDS, rangeSteps="range steps, measured with a quieter tone instead")
 
 
 def _above_groups(fig: Dict[str, Any]) -> List[Tuple[Optional[float], List[Dict[str, Any]]]]:
@@ -2282,7 +2285,7 @@ def not_read_rows(fig: Optional[Dict[str, Any]]) -> List[Dict[str, str]]:
             kinds[a.get("step") or "?"] = kinds.get(a.get("step") or "?", 0) + 1
         need = _ceiling_to(max(float(a["toneDbv"]) for a in above))
         rows.append({"cause": "The level this run played to" + (f", {_dbv_words(lvl)}" if lvl is not None else ""),
-                     "what": "; ".join(f"{KIND_WORDS.get(k, k)}: {n} point{'s' if n != 1 else ''}" for k, n in kinds.items()),
+                     "what": "; ".join(f"{ABOVE_KIND_WORDS.get(k, k)}: {n} point{'s' if n != 1 else ''}" for k, n in kinds.items()),
                      "fix": _sheet_level_words(min(need, SHEET_LEVELS_DBV[-1])).replace(", chosen on the sheet, reads "
                                                                                        "them", " in Characterise…")})
     # the points that failed to read, each cause its own row: never "not asked for"
@@ -2310,15 +2313,15 @@ def not_read_rows(fig: Optional[Dict[str, Any]]) -> List[Dict[str, str]]:
         rows.append({"cause": "The generator's own limit",
                      "what": "; ".join(f"{KIND_WORDS.get(g['what'], g['what'])}: " + ", ".join(g.get("where") or [])
                                        for g in gen),
-                     "fix": "Nothing on this analyzer: nearer a range's top the nearest figure read is held"})
+                     "fix": "Nothing: this analyzer cannot play them. Near a range's top, the nearest point measured stands in"})
     asked = []
     if "polarity" not in ran and not fig.get("polarityKnown"):
         asked.append("the polarity")
     if "rate-wait" not in ran and not fig.get("waitsS"):
-        asked.append("the wait after a rate change")
+        asked.append("the sample-rate settling time")
     elif "rate-wait" in ran and not fig.get("waitsS"):
-        rows.append({"cause": "The wait couldn't be timed", "what": "the wait after a rate change",
-                     "fix": "Run the wait after a rate change again"})
+        rows.append({"cause": "The sample-rate settling time couldn't be timed", "what": "the sample-rate settling time",
+                     "fix": "Tick Sample-rate settling time in Characterise… again"})
     missing = list(fig.get("missingRates") or [])
     if missing and "shorted" in ran:
         rows.append({"cause": "This run couldn't change the analyzer's rate", "what": f"noise at {_rates_words(missing)}",
@@ -2381,4 +2384,5 @@ def base_rate_state(entry: Optional[Dict[str, Any]], wiring: str, rate: int) -> 
     flags = list(entry.get("flags") or [])
     what = [{"noise": "noise", "thd": "distortion"}.get(f, f) for f in flags]
     return dict(out, state="flagged" if flags else "current", made=entry.get("at"), flags=flags,
-                why=([f"its {list_words(what)} read worse than a healthy analyzer’s figures"] if flags else []))
+                why=([f"its {list_words(what)} measured worse than a healthy analyzer’s figures; analogue results are still "
+                      "set against it"] if flags else []))
