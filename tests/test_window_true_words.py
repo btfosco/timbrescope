@@ -220,13 +220,13 @@ def test_the_spectrum_hint_names_the_axis_drawn_and_the_external_gain_only_where
     assert "linear frequency" in g["hint"] and "log frequency" not in g["hint"]
     c.set(thd={"fscale": "Log", "units": "V", "extGain": 20})
     g = run(tmp, c, ctl, GRAPH % json.dumps(c.results("thd")))
-    assert g["off"] == 0 and "external gain" not in g["hint"] and "log frequency" in g["hint"]
+    assert g["off"] == 0 and "DUT gain" not in g["hint"] and "log frequency" in g["hint"]
     c.set(thd={"units": "dBV", "extGain": 20})
     g = run(tmp, c, ctl, GRAPH % json.dumps(c.results("thd")))
-    assert g["off"] == -20 and "less 20 dB external gain" in g["hint"]
+    assert g["off"] == -20 and "less 20 dB DUT gain" in g["hint"]
     c.set(thd={"units": "dBr", "dbrRef": "Left level", "extGain": 20})       # a ratio to the measured left level: no gain taken off
     g = run(tmp, c, ctl, GRAPH % json.dumps(c.results("thd")))
-    assert "external gain" not in g["hint"]
+    assert "DUT gain" not in g["hint"]
 
 
 def test_a_level_s_small_figure_is_the_same_level_as_the_large_one(app):

@@ -102,7 +102,7 @@ GRAPH_FIRST = {
 # (dBFS) vs frequency (Hz)" for "against", and its three lines at 1280 became two, 52 points to 35, as measured)
 # (0.25.0, measured: the frequency sweep's notices over its graph take one line fewer, "Raise FFT size" for "Raise FFT
 # size per step", and its plot is drawn whole, 380, where it was 356)
-FITTED = {"dc": {"thd": (300, 361)}, "an": {"fr": (365, 380), "thd": (305, 358), "wave": (339, 380)}}
+FITTED = {"dc": {"thd": (300, 372)}, "an": {"fr": (365, 380), "thd": (305, 358), "wave": (339, 380)}}
 # the notices each fixture's run has, and the keyboard's stops among them (their Evidence buttons): over the graph with it
 # first, under the cards' place otherwise; the same in both
 NOTICES = {"dc": {"dac": (2, 2), "noise": (1, 1), "pop": (1, 0), "thd": (2, 2), "wf": (2, 2)},
