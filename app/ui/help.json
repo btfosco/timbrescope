@@ -881,7 +881,7 @@
   "plot_spectrum": {
    "title": "Reading the spectrum",
    "paras": [
-    "Across: frequency on a log scale. Up: the level in each FFT bin, left channel in blue and right in amber. The tall line is the tone; the smaller lines at twice, three times and four times its frequency are harmonics (2, 3 and 4 kHz for a 1 kHz tone); the grass along the bottom is noise. On Noise & hum nothing plays, so there is no tone: the lines are mains hum, its multiples and other spurs. Click a marker (Tone, H2, H3 and on) for its details; harmonics not counted in THD are marked faintly.",
+    "Across: frequency on a log scale. Up: the level in each FFT bin, left channel in blue and right in amber. The tall line is the tone; the smaller lines at twice, three times and four times its frequency are harmonics (2, 3 and 4 kHz for a 1 kHz tone); the grass along the bottom is noise. On Noise & hum nothing plays, so there is no tone: the lines are mains hum, its multiples and other spurs. On IMD the tall lines are the test tones, and each intermodulation product that stands clear of the floor is marked dN, N being its order. Click a marker (Tone, H2, H3 and on) for its details; harmonics not counted in THD are marked faintly.",
     "The window, units and external gain change the picture at once. Point at the graph to read both channels at any frequency; overlay an earlier run from the run history to compare."
    ]
   },
