@@ -1416,7 +1416,7 @@
       const sig = d ? d.targetDbv : top;
       const lowHz = I.lowTone === 'Off the mains' && S.noise && +S.noise.mains === 60 ? 50 : 60;      // SMPTE's low tone as it plays here
       const stdTip = { SMPTE: lowHz + ' Hz and 7 kHz, 4:1: the sidebands round 7 kHz. The classic test for amplifiers.', DIN: '250 Hz and 8 kHz, 4:1: the same idea with a higher low tone.', CCIF: '19 and 20 kHz, equal: the 1 kHz difference tone and 18 and 21 kHz. Shows high-frequency nonlinearity in the audio band.',
-        Multitone: { 3: '31', 6: '61', 12: '121' }[I.mtDensity || 3] + ' tones across the band at once, like music: the distortion fills the gaps between them (TD+N), and each tone’s level gives the response. Crest factor about 10 to 15 dB.',
+        Multitone: (I.mtSpacing === 'Number of tones' ? String(I.mtCount) : { 3: '31', 6: '61', 12: '121' }[I.mtDensity || 3]) + ' tones across the band at once, like music: the distortion fills the gaps between them (TD+N), and each tone’s level gives the response. Crest factor about 10 to 15 dB.',
         NPR: 'Pink noise with three notches (250 Hz, 1 and 4 kHz): how far the distortion fills them, the noise power ratio. Crest factor about 13 dB.',
         'Three-tone': 'Three tones at once: their second- and third-order products, the triple beats among them, each read on its own.' }[I.std];
       const periodic = I.std === 'Multitone' || I.std === 'NPR';
@@ -1445,10 +1445,19 @@
       if (I.std === 'Multitone') {
         // the tones' spacing: three to an octave (the usual minimum for a sparse multitone) as before, or denser; on coarse bins the lowest fall in equal steps of 4 bins
         // as app/imd.py periodic_plan places them: does any tone land at or below the one before (pushed up 4 bins)?
-        const hz = c.rate / I.fft, nT = I.mtDensity === 3 ? 31 : Math.round(I.mtDensity * Math.log2(1000)) + 1;
-        let last = 0, coarse = false;
-        for (let i = 0; i < nT; i++) { const f = 20 * Math.pow(1000, i / (nT - 1)); const k = Math.max(6, 4 * Math.round((f / hz - 2) / 4) + 2); if (last && k <= last) { coarse = true; last += 4; } else last = k; }
-        rows.push(R.seg('imd', 'mtDensity', 'Tones per octave', [{ v: 3, label: '3' }, { v: 6, label: '6' }, { v: 12, label: '12' }], 'imd_mtdensity',
+        // (0.49.0) or a number of tones typed: spread on a log scale over the same band, refused before it plays where the
+        // last would be pushed past the band's top (app/imd.py mt_most)
+        const byCount = I.mtSpacing === 'Number of tones';
+        const top = Math.min(20000, 0.45 * c.rate), span = byCount ? top / 20 : 1000, hz = c.rate / I.fft, topK = Math.max(6, 4 * Math.round((top / hz - 2) / 4) + 2);
+        const lastOf = (nT) => { let last = 0, co = false; for (let i = 0; i < nT; i++) { const f = 20 * Math.pow(span, i / (nT - 1)); const k = Math.max(6, 4 * Math.round((f / hz - 2) / 4) + 2); if (last && k <= last) { co = true; last += 4; } else last = k; } return [last, co]; };
+        const nT = byCount ? Math.max(2, Math.round(+I.mtCount || 31)) : I.mtDensity === 3 ? 31 : Math.round(I.mtDensity * Math.log2(1000)) + 1;
+        const coarse = lastOf(nT)[1];
+        let most = 0;
+        if (byCount) { let lo = 2, hi = Math.max(2, Math.floor((topK - 6) / 4) + 1); if (lastOf(2)[0] <= topK) { while (lo < hi) { const mid = Math.floor((lo + hi + 1) / 2); if (lastOf(mid)[0] <= topK) lo = mid; else hi = mid - 1; } most = lo; } }
+        rows.push(R.seg('imd', 'mtSpacing', 'Multitone spacing', [{ v: 'Tones per octave', label: 'Tones per octave' }, { v: 'Number of tones', label: 'Number of tones' }], 'imd_mtdensity',
+          byCount ? 'A number of tones, spread evenly over the octaves from 20 Hz to ' + QA.hzShort(top) + '.' : 'Three, six or twelve tones to an octave.'));
+        if (byCount) rows.push(R.inp('imd', 'mtCount', 'Number of tones', '', 'imd_mtdensity', nT > most ? 'At most ' + most + ' fit at this FFT size and rate: choose a larger FFT size, or fewer tones.' : (coarse ? 'The lowest fall in equal steps: the bins are too coarse for their spacing. ' : '') + 'From 2 to ' + most + ' at this FFT size and rate.', nT > most ? 'bad' : coarse ? 'warn' : '', nT > most));
+        if (!byCount) rows.push(R.seg('imd', 'mtDensity', 'Tones per octave', [{ v: 3, label: '3' }, { v: 6, label: '6' }, { v: 12, label: '12' }], 'imd_mtdensity',
           (coarse ? 'The bins are too coarse here for the lowest tones to keep the spacing: they fall in equal steps. A larger FFT keeps it. ' : '')
           + (I.mtDensity === 3 ? 'A third of an octave apart, the usual minimum for a sparse multitone.' : 'A ' + (I.mtDensity === 6 ? 'sixth' : 'twelfth') + ' of an octave apart: narrower gaps, each read with its neighbours’ noise bins.'), coarse ? 'warn' : ''));
       }

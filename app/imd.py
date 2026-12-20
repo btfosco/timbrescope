@@ -111,24 +111,42 @@ def mt_density(g: Optional[dict]) -> int:
     return d if d in MT_DENSITIES else 3
 
 
-def mt_tone_count(fs: int, density: int = 3) -> int:
-    """How many tones the multitone's targets hold: `density` to an octave from 20 Hz to the top of the band, both ends
-    in (31 at three to an octave, 61 at six, 121 at twelve over 20 Hz to 20 kHz)."""
+MT_BY_COUNT = "Number of tones"      # imd.mtSpacing: the tones' number typed (imd.mtCount), not their density
+
+
+def mt_count(g: Optional[dict]) -> Optional[int]:
+    """Multitone: the number of tones imd.mtCount asks for where imd.mtSpacing is "Number of tones"; None where the
+    tones are set by Tones per octave (the default, and a run from before the setting)."""
+    g = g or {}
+    if g.get("mtSpacing") != MT_BY_COUNT:
+        return None
+    try:
+        return max(2, int(round(float(g.get("mtCount") or 31))))
+    except (TypeError, ValueError):
+        return None
+
+
+def mt_tone_count(fs: int, density: int = 3, count: Optional[int] = None) -> int:
+    """How many tones the multitone's targets hold: `count` where typed; else `density` to an octave from 20 Hz to the
+    top of the band, both ends in (31 at three to an octave, 61 at six, 121 at twelve over 20 Hz to 20 kHz)."""
+    if count:
+        return int(count)
     if density == 3:
         return MULTI_TONES
     return int(round(density * math.log2(_top(fs) / BAND[0]))) + 1
 
 
-def periodic_plan(std: str, fs: int, n: int, density: int = 3) -> dict:
+def periodic_plan(std: str, fs: int, n: int, density: int = 3, count: Optional[int] = None) -> dict:
     """The bins the signal fills, and for NPR the notches: {"bins", "notches": [[centre Hz, first bin, last bin]]}.
     Multitone: `density` tones to an octave (imd.mtDensity), also given as "density". Each tone is on a bin twice an odd
     number, so two neighbours are 4 bins apart at the least: where the bins are coarser than the spacing asks (the low
     end, on a small FFT or a high rate) the lowest tones fall in equal steps of 4 bins from the sixth bin up, and the
-    count stays."""
+    count stays. `count` (imd.mtCount): that many tones spread on a log scale over the same band, by the same rules, the
+    plan then also given "count" (whether they fit the band: mt_most)."""
     hz = fs / n
     if std == "Multitone":
         ks, pushed = [], 0
-        for f in np.geomspace(BAND[0], _top(fs), mt_tone_count(fs, density)):
+        for f in np.geomspace(BAND[0], _top(fs), mt_tone_count(fs, density, count)):
             k = 4 * int(round((f / hz - 2) / 4)) + 2      # twice an odd number: no product of any order lands on an odd bin
             k = max(k, 6)
             if not ks or k > ks[-1]:
@@ -137,6 +155,8 @@ def periodic_plan(std: str, fs: int, n: int, density: int = 3) -> dict:
                 ks.append(ks[-1] + 4)
                 pushed = ks[-1]
         # "pushedTo": the highest tone the coarse bins put off its own target (0 with none)
+        if count:
+            return {"bins": ks, "notches": [], "count": int(count), "pushedTo": pushed}
         return {"bins": ks, "notches": [], "density": int(density), "pushedTo": pushed}
     k0, k1 = int(math.ceil(BAND[0] / hz)), int(math.floor(_top(fs) / hz))
     notches = []
@@ -149,6 +169,48 @@ def periodic_plan(std: str, fs: int, n: int, density: int = 3) -> dict:
         notches.append([fc, a, b])
         out[a:b + 1] = False
     return {"bins": [int(k) for k in np.nonzero(out)[0]], "notches": notches}
+
+
+def _mt_top_bin(fs: int, n: int) -> int:
+    """The bin the band's top tone takes (periodic_plan's rule: the nearest bin twice an odd number)."""
+    return max(6, 4 * int(round((_top(fs) / (fs / n) - 2) / 4)) + 2)
+
+
+def _mt_fits(fs: int, n: int, count: int) -> bool:
+    """Whether `count` tones placed as periodic_plan places them stay within the band: none pushed past the bin the
+    band's top takes."""
+    return periodic_plan("Multitone", fs, n, count=count)["bins"][-1] <= _mt_top_bin(fs, n)
+
+
+@functools.lru_cache(maxsize=32)
+def mt_most(fs: int, n: int) -> int:
+    """The most tones a typed multitone fits at this rate and FFT size: tones on bins twice an odd number, 4 bins apart
+    at the least, from the sixth bin, the last at or under the band's top."""
+    lo, hi = 2, max(2, (_mt_top_bin(fs, n) - 6) // 4 + 1)
+    if not _mt_fits(fs, n, lo):
+        return 0
+    while lo < hi:                      # (the fit only fails past a count: more tones push the last one further up)
+        mid = (lo + hi + 1) // 2
+        if _mt_fits(fs, n, mid):
+            lo = mid
+        else:
+            hi = mid - 1
+    return lo
+
+
+MT_TOO_MANY_WORDS = ("{count} tones don't fit between 20 Hz and {top} at this FFT size and rate: at most {most} do, each "
+                     "on a bin of its own 4 bins from the next so that the products fall clear of the tones. Choose a "
+                     "larger FFT size for more, or type {most} or fewer.")
+
+
+def mt_refusal(fs: int, n: int, count: Optional[int]) -> Optional[str]:
+    """Why a typed number of tones can't be played (None: it can): more than mt_most fit."""
+    if not count:
+        return None
+    most = mt_most(int(fs), int(n))
+    if count <= most:
+        return None
+    return MT_TOO_MANY_WORDS.format(count=int(count), top=W.hz(_top(fs)), most=most)
 
 
 def periodic_wave(std: str, plan: dict, n: int, seed: int = 7) -> Tuple[np.ndarray, np.ndarray]:
@@ -1396,7 +1458,8 @@ def rms_ratio(g: dict, fs: int) -> float:
     would (NPR's notches on too short an FFT)."""
     std = g["std"]
     if std in PERIODIC or std in DIM:
-        return _signal_rms_ratio(std, int(fs), int(g["fft"]), mt_density(g) if std == "Multitone" else 3)
+        return _signal_rms_ratio(std, int(fs), int(g["fft"]), mt_density(g) if std == "Multitone" else 3,
+                                 mt_count(g) if std == "Multitone" else None)
     if std == THREE:                              # three tones: sqrt(sum a_i^2) / sum a_i (equal: 0.577, 4.77 dB under)
         rel = three_tones(int(fs), int(g.get("fft") or 65536), g)[1]
         return math.sqrt(sum(r * r for r in rel)) / sum(rel)
@@ -1405,13 +1468,15 @@ def rms_ratio(g: dict, fs: int) -> float:
 
 
 @functools.lru_cache(maxsize=16)
-def _signal_rms_ratio(std: str, fs: int, n: int, density: int = 3) -> float:
+def _signal_rms_ratio(std: str, fs: int, n: int, density: int = 3, count: Optional[int] = None) -> float:
     if std in DIM:
         f1, f2, _ = STANDARDS[std]
         fs = max(fs, DIM_MIN_RATE)                # a lower rate is refused before it plays: the figure at the least it takes
         unit, _ = dim_unit(fs, n, signals.bin_centred(f1, fs, n), signals.bin_centred(f2, fs, n), DIM[std])
     else:
-        unit, _ = periodic_wave(std, periodic_plan(std, fs, n, density), n)
+        if count and mt_refusal(fs, n, count):
+            raise E.MeasureError(mt_refusal(fs, n, count))
+        unit, _ = periodic_wave(std, periodic_plan(std, fs, n, density, count), n)
     return float(np.sqrt(np.mean(np.asarray(unit) ** 2)) * math.sqrt(2) / signals.true_peak_of(unit))
 
 
@@ -2478,7 +2543,10 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     pplan, unit, unit_rms, crest = None, None, None, None
     pre_rolls: List[float] = []
     if std in PERIODIC:
-        pplan = periodic_plan(std, fs, n, mt_density(g) if std == "Multitone" else 3)
+        cnt = mt_count(g) if std == "Multitone" else None
+        if cnt and mt_refusal(fs, n, cnt):
+            raise E.MeasureError(mt_refusal(fs, n, cnt))           # before anything plays
+        pplan = periodic_plan(std, fs, n, mt_density(g) if std == "Multitone" else 3, cnt)
         unit, unit_rms = periodic_wave(std, pplan, n)
         crest = 20 * math.log10(1.0 / float(np.sqrt(np.mean(unit ** 2))))
     if std not in PERIODIC and std not in DIM and std != THREE:
@@ -3190,12 +3258,16 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     if std == "Multitone" and meta.get("plan") and raw.arrays["L"].shape[-1] > 0:
         bin_hz = fs / raw.arrays["L"].shape[-1]
         dens = int(meta["plan"].get("density") or 3)
+        cnt = meta["plan"].get("count")                 # a typed number of tones (imd.mtCount), not a density
         # a tone the coarse bins put off its own target (a plan from before pushedTo was kept: by the bin width, as then)
         coarse = meta["plan"]["pushedTo"] > 0 if "pushedTo" in meta["plan"] else bin_hz > MAX_TONE_BIN_HZ
         if coarse:
             # the FFT size that keeps the spacing at this rate (the smallest offered), or none of them
-            fit = next((m for m in SCHEMA["imd"]["fft"].choices if not periodic_plan("Multitone", fs, int(m), dens)["pushedTo"]), None)
-            if dens == 3:
+            fit = next((m for m in SCHEMA["imd"]["fft"].choices if not periodic_plan("Multitone", fs, int(m), dens, cnt)["pushedTo"]), None)
+            if cnt:
+                how_fine = (f"{fit // 1024}k at {W.hz(fs)}." if fit else
+                            f"no FFT size offered does at {W.hz(fs)}: a lower rate does, or fewer tones.")
+            elif dens == 3:
                 how_fine = "1.5 Hz bins or finer, as 32k at 48 kHz gives."
             elif fit:
                 how_fine = f"{fit // 1024}k at {W.hz(fs)}."
@@ -3203,10 +3275,11 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                 how_fine = f"no FFT size offered does at {W.hz(fs)}: a lower rate does, or fewer tones to an octave."
             ks = meta["plan"]["bins"]
             pushed = meta["plan"].get("pushedTo") or 0
-            upto = f" up to {W.hz(pushed * bin_hz)}" if dens != 3 and pushed else ""
+            upto = f" up to {W.hz(pushed * bin_hz)}" if (dens != 3 or cnt) and pushed else ""
+            apart = "spread evenly over the octaves" if cnt else f"{MT_OCTAVE_WORDS[dens]} of an octave apart"
             checks.append({"level": "warn", "text": f"The bins are {bin_hz:.{1 if bin_hz >= 1 else 2}f} Hz wide at this FFT size and rate, and the tones must sit on bins twice an odd number "
-                                                    f"({4 * bin_hz:.1f} Hz apart at the least, the lowest on the sixth bin): the lowest tones then fall in equal steps{upto} rather than {MT_OCTAVE_WORDS[dens]} of an "
-                                                    f"octave apart, the band starts at {ks[0] * bin_hz:.1f} Hz rather than 20 Hz, some targets share a bin, "
+                                                    f"({4 * bin_hz:.1f} Hz apart at the least, the lowest on the sixth bin): the lowest tones then fall in equal steps{upto} rather than {apart}, "
+                                                    f"the band starts at {ks[0] * bin_hz:.1f} Hz rather than 20 Hz, some targets share a bin, "
                                                     "and the response and the products read coarsely there. A larger FFT "
                                                     "(or a lower rate) spaces them: " + how_fine})
     mains = float((s.get("noise") or {}).get("mains") or 0.0)
@@ -3350,7 +3423,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                                                        else "the 15 kHz sine" if how["kind"] == "DIM" else "the upper tone"),
             "summing": None if std in PERIODIC else SUM_TEXT["power" if how["sum"] == "am" and how["kind"] != "Sidebands" else how["sum"]],
             "crestDb": E.num(meta.get("crestDb"), 2), "tonesN": len(meta["plan"]["bins"]) if std == "Multitone" and meta.get("plan") else None,
-            "mtDensity": int(meta["plan"].get("density") or 3) if std == "Multitone" and meta.get("plan") else None,
+            "mtDensity": int(meta["plan"].get("density") or 3) if std == "Multitone" and meta.get("plan") and not meta["plan"].get("count") else None,
+            "mtCount": int(meta["plan"]["count"]) if std == "Multitone" and meta.get("plan") and meta["plan"].get("count") else None,
             "humInTdn": how["hum_in"] if std == "Multitone" else None,
             "mode": "Single" if single else meta["mode"], "channelsPlayed": played, "drive": meta.get("drive"),
             "loadOhms": load or None, "level": steps[0]["dbv"] if steps else None, "steps": steps, "channels": chans,

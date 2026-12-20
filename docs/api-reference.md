@@ -546,7 +546,9 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `sum` | IMD summation method | "Voltages", "Powers", "AM only (RP120)" | `"Voltages"` |  | analysis | std in ("SMPTE", "DIN", "CCIF", "Custom") |
 | `ccifRef` | IMD reference | "Both, RMS", "Both tones", "One tone" | `"Both, RMS"` |  | analysis | std in ("CCIF", "Three-tone") or (std == "Custom" and kind == "Difference") |
 | `mtHum` | Multitone hum inclusion | "Included", "Left out" | `"Included"` |  | analysis | std == "Multitone" |
-| `mtDensity` | Tones per octave | 3, 6, 12 | `3` |  | run | std == "Multitone" |
+| `mtDensity` | Tones per octave | 3, 6, 12 | `3` |  | run | std == "Multitone" and mtSpacing != "Number of tones" |
+| `mtSpacing` | Multitone spacing | "Tones per octave", "Number of tones" | `"Tones per octave"` |  | run | std == "Multitone" |
+| `mtCount` | Number of tones | 2 … 20000 | `31.0` |  | run | std == "Multitone" and mtSpacing == "Number of tones" |
 | `mtExtra` | Multitone crosstalk and SNR | "On", "Off" | `"On"` |  | run | std == "Multitone" and mode == "Single" |
 | `mode` | Measurement mode | "Single", "Sweep", "Frequency" | `"Single"` |  | run | always |
 | `fStart` | Start frequency | 20 … 96000 | `1000.0` | Hz | run | mode == "Frequency" |

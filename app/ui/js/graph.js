@@ -305,7 +305,7 @@
     // (the generator's signal that is not one tone has no harmonics to name: no empty "L · R" for it)
     M.chip = (QA.isThd(page) && page === 'gen' && res && (res.toneless || res.notOneTone) ? (S.markers === 'On' ? 'Click a marker for its details' : '')
       : QA.isThd(page) ? 'Harmonics H2 to H5, dBc' + ['L', 'R'].map((c) => (harm(c) ? ' · ' + c + ' ' + harm(c) : '')).join('') + (S.markers === 'On' ? ' · click a marker for its details' : '')
-      : imd && res.std === 'Multitone' ? res.tonesN + ' tones, ' + (res.mtDensity || 3) + ' to an octave, on bins twice an odd number: the gaps between them hold the distortion and noise'
+      : imd && res.std === 'Multitone' ? res.tonesN + ' tones, ' + (res.mtCount ? 'spread evenly over the octaves' : (res.mtDensity || 3) + ' to an octave') + ', on bins twice an odd number: the gaps between them hold the distortion and noise'
       : imd && res.std === 'NPR' ? 'Pink noise with notches at ' + (((C.L || C.R || {}).notches) || []).map((x) => QA.hzShort(x.hz)).join(', ') + ': what fills them is distortion · click a notch for its details'
       : imd && res.std === 'Three-tone' ? 'Three-tone: ' + QA.hzShort(res.f1) + ', ' + QA.hzShort(res.f2) + ' and ' + QA.hzShort(res.f3) + ' · each product read alone and clear of the floor is marked dN (its order) · click one for its details'
       : imd ? res.std + ': ' + QA.hzShort(res.f1) + ' and ' + QA.hzShort(res.f2) + ', ' + res.ratio + ':1 · each product clear of the floor is marked dN (its order) · click one for its details'

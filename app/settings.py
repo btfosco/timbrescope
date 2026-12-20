@@ -588,7 +588,14 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "mtHum": E("analysis", "Included", "Multitone hum inclusion", ("Included", "Left out"), "imd_mthum",
                    relevant=cond('std == "Multitone"', lambda g: g["std"] == "Multitone")),
         "mtDensity": E("run", 3, "Tones per octave", (3, 6, 12), "imd_mtdensity",
+                       relevant=cond('std == "Multitone" and mtSpacing != "Number of tones"',
+                                     lambda g: g["std"] == "Multitone" and g.get("mtSpacing") != "Number of tones")),
+        # (0.49.0) or a number of tones typed, spread on a log scale over the same band by the same rules
+        "mtSpacing": E("run", "Tones per octave", "Multitone spacing", ("Tones per octave", "Number of tones"), "imd_mtdensity",
                        relevant=cond('std == "Multitone"', lambda g: g["std"] == "Multitone")),
+        "mtCount": N("run", 31.0, "Number of tones", 2.0, 20000.0, "", "imd_mtdensity",
+                     relevant=cond('std == "Multitone" and mtSpacing == "Number of tones"',
+                                   lambda g: g["std"] == "Multitone" and g.get("mtSpacing") == "Number of tones")),
         "mtExtra": E("run", "On", "Multitone crosstalk and SNR", ("On", "Off"), "imd_multi",
                      relevant=cond('std == "Multitone" and mode == "Single"', lambda g: g["std"] == "Multitone" and g["mode"] == "Single")),
         "mode": E("run", "Single", "Measurement mode", ("Single", "Sweep", "Frequency"), "imd_mode"),
@@ -1380,6 +1387,8 @@ def check_consistency(s: dict, rate: Optional[int] = None, patch: Optional[dict]
             raise SettingsError("imd", "f2", "the upper tone must be above the lower one")
         if m["f2"] >= nyq * 0.9:
             raise SettingsError("imd", "f2", f"below {nyq * 0.9:g} Hz at this sample rate")
+    if m["std"] == "Multitone" and m.get("mtSpacing") == "Number of tones" and float(m["mtCount"]) != int(m["mtCount"]):
+        raise SettingsError("imd", "mtCount", "a whole number of tones")
     if m["std"] == "Three-tone":
         if not m["tf1"] < m["tf2"]:
             raise SettingsError("imd", "tf2", "Tone 2 must be above Tone 1")

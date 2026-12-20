@@ -742,7 +742,8 @@ def _imd(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         return _imd_sweep(res, figs, tables, per)
     if std == "Multitone":
         figs.append(_fig("imd", "TD+N, multitone", per(lambda x, c: _imd_cell(x)), True, 1, graded=True,
-                         detail=[["Tones", f"{res.get('tonesN')} tones, {res.get('mtDensity') or 3} to an octave, {_hz(res.get('f1'))} to {_hz(res.get('f2'))}"],
+                         detail=[["Tones", f"{res.get('tonesN')} tones, " + ("the number typed, spread evenly over the octaves" if res.get("mtCount") else f"{res.get('mtDensity') or 3} to an octave")
+                                  + f", {_hz(res.get('f1'))} to {_hz(res.get('f2'))}"],
                                  ["Hum", "counted in TD+N" if res.get("humInTdn") is True else "left out" if res.get("humInTdn") is False else DASH]]))
         for fid, key, name in (("even", "even", "Even orders"), ("odd", "odd", "Odd orders")):
             figs.append(_fig(fid, name, per(lambda x, c, key=key: PR.cell(float(x[key]), _m(x[key], 1), "dB", "ratio", standing="measured", alt=_pct_alt(x[key]))

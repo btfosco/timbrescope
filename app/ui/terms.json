@@ -1985,6 +1985,56 @@
    ]
   },
   {
+   "name": "Multitone spacing",
+   "kind": "setting",
+   "hint": "Whether the multitone is set by tones per octave or a number.",
+   "basis": "the owner's brief for a multitone of a number of tones (20 December 2026): plain engineering wording, beside Tones per octave",
+   "was": [],
+   "status": "decided",
+   "built": true,
+   "keys": [
+    "imd.mtSpacing"
+   ]
+  },
+  {
+   "name": "Tones per octave",
+   "kind": "choice",
+   "hint": "Three, six or twelve tones to an octave.",
+   "basis": "the owner's brief for a multitone of a number of tones (20 December 2026): plain engineering wording, beside Tones per octave",
+   "was": [],
+   "status": "decided",
+   "built": true,
+   "of": [
+    "imd.mtSpacing"
+   ],
+   "value": "Tones per octave"
+  },
+  {
+   "name": "Number of tones",
+   "kind": "choice",
+   "hint": "A number of tones, spread evenly over the octaves.",
+   "basis": "the owner's brief for a multitone of a number of tones (20 December 2026): plain engineering wording, beside Tones per octave",
+   "was": [],
+   "status": "decided",
+   "built": true,
+   "of": [
+    "imd.mtSpacing"
+   ],
+   "value": "Number of tones"
+  },
+  {
+   "name": "Number of tones",
+   "kind": "setting",
+   "hint": "How many tones the multitone plays, two up to what fits.",
+   "basis": "the owner's brief for a multitone of a number of tones (20 December 2026): plain engineering wording, beside Tones per octave",
+   "was": [],
+   "status": "decided",
+   "built": true,
+   "keys": [
+    "imd.mtCount"
+   ]
+  },
+  {
    "name": "Target metric",
    "kind": "setting",
    "hint": "Whether the search reads THD or THD+N.",

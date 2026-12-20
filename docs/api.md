@@ -1016,6 +1016,15 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   beat" take limit rules. New help topics `imd_three`, `card_imd3`, `card_imd3_orders`, `card_imd3_beat`,
   `card_imd3_tones`. Nothing a run of another type stores, reads or shows changed. A converter project's
   Intermodulation page plays AES17's pairs and multitone as before: it does not offer Three-tone.
+  Since 0.49.0 too, a multitone's number of tones can be typed: `imd.mtSpacing` ("Tones per octave", the default, as
+  before; "Number of tones") and `imd.mtCount` (2 to 20000, a whole number, 31 by default; read only with "Number of
+  tones"). The tones are spread on a log scale over the band the multitone covers, by the same rules (each on a bin twice
+  an odd number, 4 bins apart at the least, from the sixth bin). Refused, `PATCH` (400): "a whole number of tones".
+  Refused at Run (409), before anything plays: "N tones don't fit between 20 Hz and 20 kHz at this FFT size and rate: at
+  most M do, each on a bin of its own 4 bins from the next so that the products fall clear of the tones. Choose a larger
+  FFT size for more, or type M or fewer." A multitone result adds `mtCount` (the number typed, else null; `mtDensity`
+  is then null); its stored plan holds `count` in place of `density`. Tones per octave plays, reads and stores what it
+  did, bit for bit.
   Since 0.48.0, what a program meets (every word a program could match that changed; no route, member, key, code,
   value, figure, verdict or hookup sentence moved). The names of thirteen results and views in a presentation's
   `figures[].name` and `views[].name`, in a report and in the CSV's text column: "THD+N breakdown" (was "THD+N is

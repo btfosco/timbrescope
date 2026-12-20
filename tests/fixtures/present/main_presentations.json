@@ -63,6 +63,7 @@
 "pages_an_trend_stopped.json.gz|trend": "3d1f3b689fe019604f82aa08d59f8b0d0a0324ccb9efa3782283e3a799a9e1f6",
 "pages_ax_imd_dim.json.gz|imd": "5dc8b875ded663637c725e130f124ee785ad0c7b7ed33e535c5e4743c10ec30b",
 "pages_ax_imd_multitone_lr.json.gz|imd": "44c3b4122bb7d0f32d159e76cf327091101def5982dbab46faab4abb25661ba1",
+"pages_ax_imd_three.json.gz|imd": "a2cc31d8d5b24de0877b14bdebf4e8d3f1267f12497b1c3aecf5833b0f9f6588",
 "pages_ax_noise_50.json.gz|noise": "1b2cc0d339b7928afafb279bddadd1dce8193752d614c2c4c827583844ddcf1e",
 "pages_ax_noise_dbu.json.gz|noise": "b673312411a832626aa9d97b8f08041578b7c79349287a8383bc3f9c40aff504",
 "pages_ax_noise_eg.json.gz|noise": "69f70a55db3280e85eed75f6233e3bb0564cf4367477547b02115b8c974cb425",
