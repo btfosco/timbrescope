@@ -51,8 +51,8 @@ def test_a_three_tone_level_sweep_draws_the_triple_beats(app):
       return { kind: M.kind, dashes: M.series.map(function (s) { return String(s.dash || ''); }), chip: M.chip, hint: M.hint,
                cur: M.cursor(0).parts.map(function (p) { return p.t; }) };"""
     ans = run(tmp, c, ctl, body % json.dumps(got))
-    assert ans["kind"] == "imdsweep" and ans["dashes"].count("10,3,2,3") == 2, ans["dashes"]
-    assert "long dash-dot: triple beat" in ans["chip"] and ans["hint"].startswith("dB against the three tones, their RMS sum")
+    assert ans["kind"] == "imdsweep" and ans["dashes"].count("10,3,2,3,2,3") == 2, ans["dashes"]
+    assert "dash-dot-dot: triple beat" in ans["chip"] and ans["hint"].startswith("dB against the three tones, their RMS sum")
     assert any("· triple beat " in t for t in ans["cur"]), ans["cur"]
 
 
@@ -63,7 +63,7 @@ def test_a_typed_count_s_field_card_and_hint_say_what_is_true(app):
     assert "At most 341 fit at this FFT size and rate: more would leave too few gaps between the tones for the distortion to be read." in h
     assert "Crest factor about" not in h and "logarithmically spaced" in h
     card = run(tmp, c, ctl, "return QA.playText('imd');")
-    assert card.startswith("3412 tones asked, but at most 341 fit at this FFT size and rate"), card
+    assert card == "nothing: 3412 tones asked, and at most 341 fit at this FFT size and rate", card
     h = text(panel(c, ctl, tmp, mtCount=31.0))
     assert "From 2 to 341 at this FFT size and rate" in h
     assert run(tmp, c, ctl, "return QA.playText('imd');").startswith("31 tones at once, logarithmically spaced")

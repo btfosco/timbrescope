@@ -1567,7 +1567,7 @@
       M.series.push({ type: 'line', pts: pts('floorOff'), color: '--text-3', width: 1.2, dash: [1, 3], alpha: 0.8 });
       M.series.push({ type: 'line', pts: pts('d3'), color: chColor(c), width: 1, dash: [2, 3] });
       M.series.push({ type: 'line', pts: pts('d2'), color: chColor(c), width: 1.2, dash: [5, 4] });
-      if (three) M.series.push({ type: 'line', pts: pts('beat'), color: chColor(c), width: 1, dash: [10, 3, 2, 3] });
+      if (three) M.series.push({ type: 'line', pts: pts('beat'), color: chColor(c), width: 1.2, dash: [10, 3, 2, 3, 2, 3] });
       if (ranged) M.series.push({ type: 'line', pts: rows.filter((r) => r[c] && (ok(r[c].imdMax) || ok(r[c].imd)) && ok(xOf(r, c))).map((r) => [xOf(r, c), ok(r[c].imdMax) ? r[c].imdMax : r[c].imd]), color: chColor(c), width: 1, alpha: 0.45, dash: [6, 2, 1, 2] });
       M.series.push({ type: 'line', pts: pts('imd'), color: chColor(c), width: 1.9, dots: true });
     });
@@ -1582,7 +1582,7 @@
     };
     M.title = res.std + ' IMD vs ' + (across ? 'frequency' : d ? (d.unit === 'W' ? 'output power' : 'output level') : 'level');
     M.hint = (three && res.reference ? (pct ? 'percent of ' + res.reference + ', log' : 'dB against ' + res.reference) : pct ? 'percent of the reference tone, log' : 'dB against the reference tone') + (across ? ' · ' + (res.kind === 'Difference' ? 'the pair ' + QA.hzShort(res.f2 - res.f1) + ' apart, drawn at its centre' : 'the upper tone stepped, over ' + QA.hzShort(res.f1)) + ' · ' + m(res.level, 1) + ' dBV' : '') + (d ? ' · log ' + (d.unit === 'W' ? 'watts' : 'volts') : '');
-    M.chip = 'Solid: IMD' + (ranged ? ', of the products seen · faint dash-dot: the most it can be with those under the noise' : '') + ' · dashed: d2 · dotted: d3 · ' + (three ? 'long dash-dot: triple beat · ' : '') + (rows.some((r) => chans.some((c) => r[c] && ok(r[c].floorOff))) ? 'grey dots: the noise in the products’ lobes, generator off · ' : '') + rows.length + (across ? ' frequencies' : ' levels') + (res.stopped ? ' · stopped: ' + res.stopped : '');
+    M.chip = 'Solid: IMD' + (ranged ? ', of the products seen · faint dash-dot: the most it can be with those under the noise' : '') + ' · dashed: d2 · dotted: d3 · ' + (three ? 'dash-dot-dot: triple beat · ' : '') + (rows.some((r) => chans.some((c) => r[c] && ok(r[c].floorOff))) ? 'grey dots: the noise in the products’ lobes, generator off · ' : '') + rows.length + (across ? ' frequencies' : ' levels') + (res.stopped ? ' · stopped: ' + res.stopped : '');
     return M;
   }
 
