@@ -3,6 +3,68 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.48.0, 20 December 2026: the analogue measurement pages, for a first-time reader
+
+**What changed.** Words and names, on the sixteen analogue measurement pages. Sixteen readers who had never seen the
+program read pictures of the window, and this version rewrites what they found unclear, untrue or contradictory there.
+It is the last of these wording builds.
+
+Names. Thirteen results and views have the names decided on 19 December 2026: THD+N breakdown, Parallel capacitance
+(Cp), Fitted signal and residual, Multitone TD, Wideband residual, Transient duration, Ramp asymmetry, Measured
+carrier frequency, Sidebands, AM component, FM component, DC span and Settling time (1 %). "External gain" is called
+by the setting's name, DUT gain, in graph notes, cards, reports and the CSV. The help names the Generator level limit
+where it said "the ceiling".
+
+Level & distortion. Crosstalk has an (i) of its own. SNR method's hover and (i) cover both choices. Next run, the
+page's line and the hookup sheet's line give the frequency as it plays after Round to FFT bin ("1000.12 Hz"). Next run
+says "unweighted" when nothing weights the reading, and "through your curve" when only a user curve does. The THD+N
+(i) names Measurement bandwidth and Weighting. The group of harmonics is explained, and Gain and Gain matching say
+"phase" beside their angle.
+
+Noise & hum. The spectrum's and the spurs' (i) say what a page with no tone shows. The mains hint says which lines the
+hum card counts: "the multiples of 60 Hz, up to 3 kHz, that stand clear of the noise". Input termination says
+"terminated" and "a noise reading".
+
+The sweeps. Best THD+N's (i) gives the card's own rule: the second and third harmonics both in the band. Worst THD+N's
+(i) says that a level sweep's card is taken over the levels the limit grades. Crosstalk sweep's row for the undriven
+input says "Left on the analyzer's silent output, 100 Ω a leg", which is how the run is wired and what the page's (i)
+already said; it had said "Shorted or terminated at the device". The Guide's first step says to wire it as the Hookup
+section shows.
+
+Output & input impedance. A load of 0 is shown as "not entered" where Open-circuit measurement is Off, since the run
+is then refused, and as "no load" only where a pass with none is allowed. The empty graph says "The next run plays up
+to 15 tones." and where its end results are given. Impedance measured's hover and (i) cover both choices.
+
+The other pages. CMRR's time pill says "≈ 27.1 s + rewiring". Square & triangle response's Level control has an (i) in
+peak to peak. IMD names the low tone's choice as its button does ("Away from mains"). Maximum output's Start and Stop
+generator level have an (i) of their own, and its search line says "3 dB steps, then halving to 0.1 dB where the
+target was crossed". Signal generator's level, phase and duration each have their own hover and (i). Switching
+transients says that it listens to the end of a whole block. Wow & flutter's run line says "listened for 3150 Hz". The
+Impedance page gives its level at OUT L, before the series resistor, and Next run names the one output it plays.
+
+Two small corrections came with the words. A limit saved on a row under a renamed result still finds its row. The
+window now moves a tone onto the same FFT bin as the analyzer plays, when the tone lies exactly half way between two
+bins too; before, the frequency shown in a hint could differ from the one played in that case.
+
+**Why.** The owner, 16 to 19 December 2026: "No reader should see conflicting info.", and the window should be
+"crystal clear to someone who knows his way around an audio analyzer, with enough help for someone who is less savvy."
+
+**How far readings move.** Not at all. No reading, stored figure, verdict, CSV column, file form or rule changes. The
+hookup sheets' tick sentences, leads and keys, and the refusals' conditions and figures, are unchanged. No cabling
+changes. Runs saved earlier show the new names; what they stored is not rewritten.
+
+**What programs read now.** The names of the thirteen results and views in presentations and in the CSV's text column;
+the CSV's readings at full precision keep each row's former key. "DUT gain" where notes and labels said "external
+gain". The words of a few help topics, and six new topics, which the settings' schema now names as the `topic` of
+eight settings (docs/api.md, "Since 0.48.0"). No route, member, key, code or stored value changed.
+
+**Checked.** Built and tested on the simulated analyzer: no analyzer and no DAC was used. The whole check ran on this
+version's code: 9,903 tests passed and five failed, each because its expectation still held a name that this version
+changes. Those five were moved to the new names and pass, and all 13 parts of the window's self-test passed. The
+change was examined once for anything other than words: no tick sentence, lead, refusal or stored form was found
+changed. Seventeen points were corrected before release: renames that were not carried through everywhere, among them
+the saved limit above, and new sentences that were not exactly true of the program.
+
 ## Version 0.47.0, 20 December 2026: the Analyzer page, for a first-time reader
 
 **What changed.** Words only, on the Analyzer page: the connection, the sample rate, the characterisation card and its

@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 20 December 2026, at version 0.47.0.
+Last updated: 20 December 2026, at version 0.48.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -31,7 +31,8 @@ Last updated: 20 December 2026, at version 0.47.0.
    the inputs' protection exact with a gain before them, and no trip of the line unsaid (0.41.0); the idle
    input checked before a level is raised (0.42.0); the wording and names the owner decided (0.43.0); five
    agreed changes of behaviour (0.44.0); a quiet first reading on the pages that play with no probe (0.45.0);
-   the parts the pages share, for a first-time reader (0.46.0); the Analyzer page, for a first-time reader (0.47.0).
+   the parts the pages share, for a first-time reader (0.46.0); the Analyzer page, for a first-time reader (0.47.0);
+   the analogue measurement pages, for a first-time reader, with the names decided (0.48.0).
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. **Released in 0.22.0**, on the simulated analyzer only: its
    first bench run is the owner's. With it, the parts too weak to time themselves (Noise modulation's low levels
@@ -92,13 +93,14 @@ Last updated: 20 December 2026, at version 0.47.0.
          with the 384 kHz check's part with nothing playing; the card a line per rate.)
    - [x] **"Saved" instead of "kept", everywhere** (the owner, 16 December: "Saved instead of kept. Period.").
          (0.38.0: every word a person reads; the names programs read are listed, not renamed.)
-   - [ ] **A first-time reader's pass over the whole window** (the owner, 16 December, of the characterisation
+   - [x] **A first-time reader's pass over the whole window** (the owner, 16 December, of the characterisation
          card: "you're still struggling mightily with creating intuitive messages and controls in the app"):
          each screen read from its picture alone by someone who has never seen the program; what that reader
          cannot say the meaning of is reworded or rearranged. Placed here by the session, the owner's to move.
          (0.39.0: the Mac-to-DAC path, read three times. 0.40.0: the frame, the hookup and signal path, and
-         the parts every measurement page shares. Open: live mode, run history, saved loads, limits, report,
-         generator panels and test sequences; the Analyzer page; the analogue pages' own words.)
+         the parts every measurement page shares. 0.46.0: live mode, run history, saved loads, limits, report,
+         generator panels and test sequences. 0.47.0: the Analyzer page. 0.48.0: the analogue pages' own words.
+         What these passes left is listed under "Left from" each version.)
    - [ ] **Cross-correlation for a DAC's measurements** (converter projects, whose analysis is a path of its own),
          and **for Level & distortion** (its figures need definitions of their own): not yet placed in the order.
    - [ ] **Three-tone intermodulation**, and **a number of multitone tones set freely** beside Tones per octave,
@@ -249,6 +251,8 @@ and feedback are queued in issue #6.
       load fields, Limits, the report dialog, the generator and input panels, Test sequences): words only
 - [x] 0.47.0 the Analyzer page reworded for a first-time reader (connection, sample rate, the characterisation card
       and its sheet, the 384 kHz check, the results dialogs): words only
+- [x] 0.48.0 the sixteen analogue measurement pages reworded for a first-time reader, and thirteen results and
+      views given the names decided: words and names only
 
 ## 1. The plan of record (issue #5), in order
 
@@ -403,6 +407,27 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.48.0 (the analogue pages, for a first-time reader); behaviour, layout, or the owner's word:
+    - [ ] Level & distortion: the chosen cards and the THD+N menus give way to the result's cards after a run
+    - [ ] Stepped sweeps: Spacing stays live with an ISO list, which is log-spaced already
+    - [ ] Output & input impedance: Analyzer input impedance does not follow the Signal path page
+    - [ ] CMRR: while it waits for the rewiring the badge says "Measuring", and the progress counts the tone
+          being played, one ahead of the points drawn
+    - [ ] Data logging: Recalculate is offered on a run that saves readings and no recording
+    - [ ] Signal generator: two progress bars start at different moments, and three durations are shown (the
+          play time, the estimate with the quiet first reading, the summary's clock)
+    - [ ] presentation words shared by every page: "measured" on a figure under the resolution, between tones or
+          at a search stopped at the limit; "< at most this" with "beyond the sweep" on the cut-off cards
+    - [ ] names for the owner: Data logging's cards ("RMS level, first to last", "Balance R−L, largest",
+          "Frequency, the mean", "wandered"); "How loud it may play" was not renamed Generator level limit (the
+          same sheet names the project's Generator level limit: two things would share a name); the Quick
+          check's steps keep their names (a typed step name cannot be told from a built-in one)
+    - [ ] Wow & flutter: a run with no tone stores the summary "No test tone found"
+    - [ ] layout: All results cuts its second row of cards; Gain at 1 kHz's table clips its last row; Frequency
+          response shows four pairs of end frequencies with no label for each pair's role; in Monochrome the
+          right channel's dashes and THD's dashes look alike
+    - [ ] proposed, not changed (cabling words change only on the owner's word): CMRR's common-mode prompt; one
+          statement for the Impedance jig's IN− wiring in the hookup and the input panel
   - Left from 0.47.0 (the Analyzer page, for a first-time reader); behaviour, or the owner's word:
     - [ ] Sample-rate settling time, Measured: only a script can time the figure it uses, and the times that
           Characterise…'s settling option saves are read by no run; the window should time what Measured uses
@@ -418,9 +443,9 @@ and feedback are queued in issue #6.
     - [ ] the report's "Against the limits" stays ticked when Limits is off
     - [ ] the report's group of graphs for runs with several tones shows for runs with one tone too
     - [ ] the sequence editor's "Runs with" starts at its own default, not the project's hookup
-    - [ ] names for the last wording build: the help says "ceiling" in about a dozen places for the setting named
-          Generator level limit; graph notes, reports and CSV say "external gain" for Probe / preamp gain; the
-          Quick check's steps are named unlike their pages
+    - [x] names for the last wording build: the help says "ceiling" in about a dozen places for the setting named
+          Generator level limit; graph notes, reports and CSV say "external gain" for the setting named DUT gain
+          (0.48.0: both done). The Quick check's steps are still named unlike their pages: see "Left from 0.48.0"
     - [ ] layout seen in the pictures: one ✕ mark both deletes a run and removes an overlay; run cards' lines are
           cut where status marks push the buttons to a second row; Add a step sits under the steps list
   - Left from 0.45.0 (a quiet first reading on the pages that play with no probe):
