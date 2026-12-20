@@ -3,6 +3,84 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.45.0, 19 December 2026: a quiet first reading on the pages that play with no probe
+
+**What changed.** Four pages play at the generator level you enter without measuring the device's gain first: Signal
+generator, Data logging with its tone, Wow & flutter with the analyzer as the source, and the Impedance page. Until
+now nothing told Timbrescope, before that level played, how much of the signal would reach either input, so an input
+could be driven past its limit (±40 V peak, DC included) before the analyzer's own stop reacted. These four pages now
+take a quiet first reading. Timbrescope first takes a short silent reading of what is already on each input. Then the
+same signal plays 40 dB lower, with both inputs on their top range, and Timbrescope works out from what each input
+reads how much it would get at the full level. If either input would get more than 40 V peak, or a reading cannot be
+used, the run is refused and nothing louder is played.
+
+The figure is a prediction, and it rests on three assumptions. The device behaves linearly between the quiet level and
+the full level. Nothing else reaches the inputs at or right beside the signal's frequencies. The device answers within
+118 ms. Outside these assumptions the analyzer's own stop, which silences the outputs once an input reads past 40 V,
+is still the protection.
+
+How the figure is made. For a sine, two tones or an AM tone, each tone is measured and scaled up by the rise in level,
+the tones are added as if their peaks met, and hum or noise on the input is counted once at its own peak. These
+signals are read for at least two of their slowest cycles, and for longer while the reading is unclear or still
+changing. The start and the end of the signal are checked too: if the device answers the signal starting or stopping
+with more than its steady level, the figure is based on that larger answer. Every other signal is played once in full
+at the lower level. Where its tones can be picked out, as for a square wave, most FM tones or a WAVE file of a few
+tones, they are scaled up together and hum is still counted once. Where they cannot, as for noise, a burst, most music
+files and the impedance sweep, the recording is judged by its own peak, scaled up, with what the silent reading found
+added, because hum or noise can cancel part of a crest. Peaks between samples are counted. The figure is in volts at
+the analyzer's inputs, so an entered Probe / preamp gain plays no part in it.
+
+What a refusal says: "The Signal generator at 0 dBV would put about 56.6 V peak on IN R. The limit is 40 V peak. Lower
+the level, or fit a divider before IN R and enter its gain as Probe / preamp gain on the Signal path page. Nothing
+louder than the quiet first reading was played." A reading that is missing, cut short, not finite, or made at another
+sample rate or input range counts as unknown, never as safe: "Timbrescope could not measure the level at IN R, so it
+cannot tell how much the test signal would put on that input. Nothing louder than the quiet first reading was played."
+If the quiet first reading itself overloads an input, the message says so.
+
+What stays as it was. Anything the run would have refused before playing is still refused first, with nothing played:
+the ceiling, an output range that cannot play the level, a loop too short to play, and Data logging's limit from the
+entered gains and the load's power rating. The quiet first reading plays nothing where the run plays nothing (Data
+logging's Listen, an outside source, a DAC as the source). It needs a confirmed hookup as the run does, never plays
+above the level asked for, and leaves no trace in what the run saves. In Data logging's Manual trigger mode each
+reading has its own quiet first reading; a reading it refuses ends the run as Stop would at that moment, so the
+readings before it are saved with the reason.
+
+Not covered, and so left to the analyzer's own stop: live mode at a generator level; the first block of a sweep or
+search set at the generator; a foreign signal at or within about a bin of a test frequency; a device that distorts
+strongly; two outputs whose signals cancel at one input; DC; a device that answers later than 118 ms. The figure
+relies on the analyzer's calibration between its ranges, and its own error is within the 0.1 dB tolerance of the
+analyzer's stop. A part of a file's signal more than 100 dB below its strongest part is not counted on its own. At the
+start and end of a steady signal, hum or noise that hides a crest can hide a larger answer than the check on the start
+and end allows for.
+
+What it costs. A start takes longer: about 1.1 s for a steady tone, about 1.6 s for noise, about 3.7 s for the
+impedance sweep or a long square wave, and a WAVE file's own length for a file. Tones whose frequencies are
+harmonically related are charged as if their peaks met, as 0.42.0's check charges them. A signal judged by its peak
+has hum and noise scaled up with it, so about 0.2 V of hum alone refuses such a run, and a burst that puts 36 V on an
+input with 30 mV of hum is refused at 42.1 V.
+
+Run's hover, the Guide's steps and the hint under the generator level on each of the four pages say that a quiet first
+reading comes first. "Quiet first reading" is on the list of names, and the help has a topic of that name.
+
+**Why.** The owner decided it on 19 December: 0.42.0 left these four pages with no check of either input before they
+play.
+
+**How far readings move.** No reading moves. A run in which both inputs stay within the limit plays exactly what
+0.44.0 played, on the same ranges, after the quiet first reading, and nothing measured, judged or saved changes. With
+the check switched off in a test, each page plays what 0.44.0 played, buffer for buffer. Refused now, where 0.44.0
+played until the analyzer's stop: a run in which either input would get more than 40 V peak. On the simulated analyzer
+an input at 39.6 V peak plays and one at 40.4 V peak is refused, on each of the four pages.
+
+**What programs read now.** The words of a refused job's `error`; a progress line while the quiet first reading plays;
+`hand.held` on a Data logging run by hand that the check ended (docs/api.md, "Since 0.45.0"). No route or setting
+changes.
+
+**Checked.** Everything ran on the simulated analyzer; no real analyzer has taken a quiet first reading yet. The whole
+check passed on this version's code: 9,904 tests, none failed, and all 13 parts of the window's self-test. The check
+was examined twice against its rules, once after the build and once after its corrections, and each point raised was
+cured with a test that failed before its cure, with the cases' own figures in volts. With the check switched off, what
+the four pages play was compared with a recording made from 0.44.0's code, buffer for buffer, and is the same.
+
 ## Version 0.44.0, 19 December 2026: five agreed changes to how the window behaves
 
 **What changed.** Five changes the owner agreed on 18 and 19 December, each small and separate.

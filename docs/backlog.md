@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 19 December 2026, at version 0.44.0.
+Last updated: 19 December 2026, at version 0.45.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -30,7 +30,7 @@ Last updated: 19 December 2026, at version 0.44.0.
    frame and the parts every page shares said for a first-time reader, the input limit one statement (0.40.0);
    the inputs' protection exact with a gain before them, and no trip of the line unsaid (0.41.0); the idle
    input checked before a level is raised (0.42.0); the wording and names the owner decided (0.43.0); five
-   agreed changes of behaviour (0.44.0).
+   agreed changes of behaviour (0.44.0); a quiet first reading on the pages that play with no probe (0.45.0).
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. **Released in 0.22.0**, on the simulated analyzer only: its
    first bench run is the owner's. With it, the parts too weak to time themselves (Noise modulation's low levels
@@ -242,6 +242,8 @@ and feedback are queued in issue #6.
 - [x] 0.44.0 five agreed changes of behaviour: 384 kHz as a choice in the sample-rate bar; Characterise… starts at
       the project's wiring; a run shows its saved verdict, with a regrade on request; the two DAC sequences ask
       for the warm-up time; a DAC page's own empty cards before its first run
+- [x] 0.45.0 a quiet first reading before Signal generator, Data logging's tone, Wow & flutter's own tone and the
+      Impedance page play: the run is refused where either input would get more than 40 V peak at the full level
 
 ## 1. The plan of record (issue #5), in order
 
@@ -396,6 +398,14 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.45.0 (a quiet first reading on the pages that play with no probe):
+    - [ ] a start takes about 1.1 s longer for a steady tone, and the whole loop's length for other signals: a
+          square, triangle or sawtooth wave could be read for a few of its own periods (about 3.7 s now at the
+          largest sizes), and a WAVE file adds its own length
+    - [ ] tones at harmonically related frequencies are charged as if their peaks met (the cure is the build
+          that measures the actual waveform with phase)
+    - [ ] a signal judged by its peak has hum scaled up with it: about 0.2 V of hum alone refuses the run
+    - [ ] never run on a real analyzer: the first quiet first reading at the bench is the owner's
   - Left from 0.44.0 (five agreed changes of behaviour):
     - [ ] the empty DAC cards before a first run: not yet on the stepped sweeps, nor for a DSD project on Level &
           distortion, Noise & hum and Intermodulation; only Level & distortion shows the greyed graph views
