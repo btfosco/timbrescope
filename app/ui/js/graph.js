@@ -2550,6 +2550,13 @@
         sub = QA.hz(one ? res.f1 : res.f2);
         rows = ['L', 'R'].filter((c) => C[c]).map((c) => ({ c, t: m(one ? C[c].tone1 : C[c].tone2, 2) + ' dBV' }));
         note = (res.kind === 'Difference' ? 'The products are read against ' + (res.reference || 'one tone') : 'The ' + res.ratio + ':1 pair: the products are read against the upper tone') + (res.summing ? ', ' + res.summing + '.' : '.');
+      } else if (mk.id[0] === 'p' && res.std === 'Three-tone') {
+        // (Three-tone: dB against the reference the run names; under the noise, below the detection threshold)
+        const p0 = (C.L || C.R).products[k];
+        title = 'Product ' + p0.name + ', order ' + p0.order;
+        sub = QA.hz(p0.hz);
+        rows = ['L', 'R'].filter((c) => C[c]).map((c) => { const p = C[c].products[k], b = p && ok(p.boundDbc) ? p.boundDbc : p && p.floorDbc; return { c, t: p && ok(p.dbc) ? m(p.dbc, 1) + ' dB · ' + QA.fig.level(p.dbv, 1) + ' dBV' : 'below the noise' + (ok(b) ? ', <\u2009' + m(QA.roundOut(b, 0, true), 0) + ' dB' : '') }; });
+        note = 'f1, f2 and f3 are the lower, middle and upper tone; dB against ' + (res.reference || 'the three tones') + '. ' + (p0.order === 2 ? 'Second order: it rises 1 dB per dB of level.' : 'Third order: it rises 2 dB per dB of level.') + (p0.hum ? ' ' + p0.hum[0].toUpperCase() + p0.hum.slice(1) + ': it may include hum.' : '');
       } else if (mk.id[0] === 'p') {
         const p0 = (C.L || C.R).products[k];
         title = 'Product ' + p0.name + ', order ' + p0.order;

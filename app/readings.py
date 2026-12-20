@@ -1048,9 +1048,17 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
                     x = ch.get(c) or {}
                     if top is not None and top(x):
                         # products under the noise can add 0.5 dB or more: the seen sum to the most they can make,
-                        # kept as no single figure for rules (tot: where a total's own figures are, Three-tone's)
+                        # kept as no single figure for rules (tot: where a total's own figures are, Three-tone's: a rule
+                        # grades its upper end, unrounded, the most the products can make)
                         y = tot(x) if tot is not None else x
+                        if tot is not None:
+                            _keep(rows, label, c, y["imdMax"])
                         rows_c.append(f"{_fmt(v(x), dp)} to {_fmt(_outward(y['imdMax'], dp, True), dp, 'dB')} ({y['productsRead'] - y['productsSeen']} of {y['productsRead']} products under the noise)")
+                        continue
+                    if tot is not None and v(x) is None and bound(x) is not None:
+                        # (Three-tone: under the noise, "<" its bound rounded up, and a rule grades the bound unrounded)
+                        _keep(rows, label, c, bound(x))
+                        rows_c.append("< " + _fmt(_outward(bound(x), 1, True), 1, "dB"))
                         continue
                     _keep(rows, label, c, v(x))
                     rows_c.append(_fmt(v(x), dp, "dB") if v(x) is not None else ("< " + _fmt(bound(x), 1, "dB")) if bound(x) is not None else "—")

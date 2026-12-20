@@ -166,8 +166,8 @@ def test_products_that_fall_together_or_on_a_tone_are_marked_and_left_out():
     rows = {p["name"]: p for p in L["products"]}
     assert rows["f2 − f1"]["on"] == "product" and rows["f3 − f2"]["on"] == "product"
     assert rows["f2 − f1"]["why"] == "on f3 − f2" and rows["f3 − f2"]["why"] == "on f2 − f1"
-    assert rows["2 f2 − f1"]["on"] == "tone" and rows["2 f2 − f1"]["why"] == "on tone 3"
-    assert rows["2 f2 − f3"]["on"] == "tone" and rows["2 f2 − f3"]["why"] == "on tone 1"
+    assert rows["2 f2 − f1"]["on"] == "tone" and rows["2 f2 − f1"]["why"] == "on the upper tone"
+    assert rows["2 f2 − f3"]["on"] == "tone" and rows["2 f2 − f3"]["why"] == "on the lower tone"
     hz, rel = I.three_tones(qa.sample_rate, 65536, s["imd"])
     exp, tones = expected(hz, I.three_amplitudes(-6.0, rel))
     ref = sum(t * t / 2 for t in tones)
@@ -177,25 +177,26 @@ def test_products_that_fall_together_or_on_a_tone_are_marked_and_left_out():
     # the table says why, and the products left out show no level
     t = PP.analogue("imd", r, {})["tables"][0]
     row = next(x for x in t["rows"] if x[0] == "f2 − f1")
-    assert row[-1] == "On f3 − f2" and row[3] == "—"
+    assert row[-1] == "Left out: on f3 − f2" and row[3] == "—"
 
 
-def test_a_product_on_a_mains_multiple_is_marked_and_left_out():
+def test_a_product_on_a_mains_multiple_is_read_and_marked():
     """On 50 Hz mains Cordell's f2 - f1 (1050 Hz, the 21st multiple) and f3 - f2 - f1 (950 Hz, the 19th) lie where a hum
-    line reads as them: marked and left out; on 60 Hz mains they are read."""
+    line reads as them: read, counted and marked, as CCIF's 1 kHz product is (tests/test_imd_three_screen.py has the
+    rest); on 60 Hz mains nothing is marked."""
     r50, _, _ = run(qa_with(distortion=(A2, A3)), mains=50)
     rows = {p["name"]: p for p in r50["channels"]["L"]["products"]}
-    assert rows["f2 − f1"]["on"] == "mains" and rows["f2 − f1"]["why"] == "on the 21st multiple of the 50 Hz mains"
-    assert rows["f3 − f2 − f1"]["on"] == "mains"
+    assert rows["f2 − f1"]["on"] is None and rows["f2 − f1"]["hum"] == "on the 21st multiple of the 50 Hz mains"
+    assert rows["f3 − f2 − f1"]["on"] is None and rows["f3 − f2 − f1"]["mains"] == 19
     r60, _, _ = run(qa_with(distortion=(A2, A3)), mains=60)
     rows = {p["name"]: p for p in r60["channels"]["L"]["products"]}
-    assert rows["f2 − f1"]["on"] is None and rows["f3 − f2 − f1"]["on"] is None
-    assert r50["channels"]["L"]["totals"]["beat"]["productsRead"] == r60["channels"]["L"]["totals"]["beat"]["productsRead"] - 1
+    assert rows["f2 − f1"]["on"] is None and rows["f3 − f2 − f1"]["on"] is None and not rows["f2 − f1"]["mains"]
+    assert r50["channels"]["L"]["totals"]["beat"]["productsRead"] == r60["channels"]["L"]["totals"]["beat"]["productsRead"]
 
 
 def test_three_tones_that_cannot_be_read_are_refused_before_anything_plays():
     qa = qa_with()
-    with pytest.raises(E.MeasureError, match="Tones 1 and 2 lie closer than"):
+    with pytest.raises(E.MeasureError, match="The lower tone and the middle tone lie closer than"):
         run(qa, tf1=9000.0, tf2=9002.0, tf3=20000.0)
     with pytest.raises(ST.SettingsError):
         ST.validate_patch(ST.defaults(), {"imd": {"std": "Three-tone", "tf2": 8000.0}})

@@ -620,7 +620,9 @@ THREE_GROUP = {"d2": "Second order", "d3": "Third order", "beat": "Triple beat"}
 
 def _three_products_table(res: Dict[str, Any]) -> Dict[str, Any]:
     """Three-tone: every product of the orders read, one a row: its formula, its group, where it fell, its level against
-    the reference and in dBV per channel, and why it was left out of the totals where it can't be read alone."""
+    the reference and in dBV per channel, and a note: why it was left out of the totals where it can't be read alone, or
+    that it lies on a mains multiple (read and counted, as CCIF's 1 kHz product is, but a hum line there adds to it).
+    Under the noise a product lies below its detection threshold (boundDbc; a run from before it was kept: the noise)."""
     C = res.get("channels") or {}
     by: Dict[str, Dict[str, Any]] = {}
     for c in _played(res):
@@ -635,25 +637,27 @@ def _three_products_table(res: Dict[str, Any]) -> Dict[str, Any]:
         dbc, dbv = [], []
         for c in "LR":
             q = r.get(c)
+            bound = (q or {}).get("boundDbc") if _ok((q or {}).get("boundDbc")) else (q or {}).get("floorDbc")
             if not q or q.get("on"):
                 dbc.append(DASH)
                 dbv.append(DASH)
             elif _ok(q.get("dbc")):
                 dbc.append(_db(q["dbc"], 1))
                 dbv.append(_db(q.get("dbv"), 1, unit="dBV") if _ok(q.get("dbv")) else DASH)
-            elif _ok(q.get("floorDbc")):
-                dbc.append("< " + _db(PR._outward(float(q["floorDbc"]), 0, True), 0))
+            elif _ok(bound):
+                dbc.append("< " + _db(PR._outward(float(bound), 0, True), 0))
                 dbv.append(DASH)
             else:
                 dbc.append(DASH)
                 dbv.append(DASH)
         why = str(p.get("why") or "")
-        rows.append([nm, THREE_GROUP.get(str(p.get("cls")), DASH), SW._hz_col(p.get("hz"))] + [dbc[0], dbv[0], dbc[1], dbv[1]]
-                    + [why[:1].upper() + why[1:] if why else ""])
-    return {"id": "products", "title": "The products, one by one", "head": ["Product", "Group", "Frequency", "dB", "dBV", "dB", "dBV", "Left out of the totals"],
+        note = ("Left out: " + why) if why else (str(p["hum"])[:1].upper() + str(p["hum"])[1:] + ": may include hum") if p.get("hum") else ""
+        rows.append([nm, THREE_GROUP.get(str(p.get("cls")), DASH), SW._hz_col(p.get("hz"))] + [dbc[0], dbv[0], dbc[1], dbv[1]] + [note])
+    names = "f1, f2 and f3 are the lower, middle and upper tone"
+    return {"id": "products", "title": "The products, one by one", "head": ["Product", "Group", "Frequency", "dB", "dBV", "dB", "dBV", "Note"],
             "top": [["", 3], ["L", 2], ["R", 2], ["", 1]], "numeric": [2, 3, 4, 5, 6], "rows": rows,
-            "note": ("dB against " + str(res.get("reference") or "the tones") + "; dBV as read."
-                     + (" <: under the noise there, the bound it lies below." if any("<" in str(x) for r in rows for x in r) else "")),
+            "note": (names + ". dB against " + str(res.get("reference") or "the tones") + "; dBV as read. Left out: not in the totals."
+                     + (" <: under the noise there, below the level a product must pass to be seen." if any("<" in str(x) for r in rows for x in r) else "")),
             "empty": "No product was read in this run."}
 
 
@@ -674,7 +678,7 @@ def _imd_three(res: Dict[str, Any], per, level_fig: Dict[str, Any]) -> Dict[str,
     def total(k: str):
         def fn(x, c):
             t = dict((x.get("totals") or {}).get(k) or {}, noSignal=x.get("noSignal"))
-            if k == "d3" and top < 3:
+            if k in ("d3", "beat") and top < 3:
                 return dash("not read: up to order 2 chosen")
             if not t.get("productsRead") and not x.get("noSignal"):
                 return dash("no product of it can be read alone")
