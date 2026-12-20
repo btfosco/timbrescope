@@ -1004,7 +1004,7 @@
       + `<button type="button" class="tool" data-act="creator-step-move" data-i="${i}" data-d="1" ${i < d.steps.length - 1 ? '' : 'disabled'} title="Later" aria-label="Move the step later">↓</button>`
       + `<button type="button" class="tool" data-act="creator-step-dup" data-i="${i}" title="The same step again, to change" ${d.steps.length >= MAX_STEPS ? 'disabled' : ''}>Duplicate</button>`
       + `<button type="button" class="tool" data-act="creator-step-del" data-i="${i}" ${d.steps.length > 1 ? '' : 'disabled'}>Remove</button>`
-      + `<span class="muted">Step name</span><span class="field"><input id="crStepName" data-cs="name" data-i="${i}" data-live value="${esc(s.name || '')}" placeholder="${esc(title(m))}" maxlength="80" aria-label="The step’s name" spellcheck="false"></span></div>`
+      + `<span class="muted" style="order: 1; flex: 1 1 100%; margin-bottom: -4px">Step name</span><span class="field"><input id="crStepName" data-cs="name" data-i="${i}" data-live value="${esc(s.name || '')}" placeholder="${esc(title(m))}" maxlength="80" aria-label="The step’s name" spellcheck="false"></span></div>`
       + (words && words.name && words.name !== s.name ? `<p class="cr-note">Named “${esc(words.name)}” in a run${Object.keys(d.levels || {}).length ? ', at the level shown' : ''}.</p>` : '')
       + box
       + (f && Object.keys(f).length ? `<div class="panels cr-panels" data-creator-step="${i}">${panels}</div>` : '') + '</div>';
