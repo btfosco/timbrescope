@@ -2771,9 +2771,10 @@
    ]
   },
   "zin": {
-   "hover": "Read the impedance of a source driving the input.",
+   "hover": "The device’s output impedance from two loads, or its input impedance.",
    "title": "A device’s input impedance",
    "paras": [
+    "Impedance measured chooses which: DUT output measures the device’s output impedance from the change in level between two loads (the Loads panel); DUT input measures its input impedance, as the rest of this help says.",
     "What a source driving the device’s input sees: a resistance, with a capacitance across it that takes over at high frequencies. It decides how much a source with output impedance of its own loses into this input, and where the two together roll the treble off.",
     "It is measured from the device’s output, with nothing probing its input. The same sweep is run twice: once directly, once with a resistor of known value in series with the generator. The input and the resistor form a divider, so the output falls, by a ratio that gives the input’s impedance at each frequency. The device’s own gain and response are the same both times and cancel.",
     "Choose a resistor near the impedance you expect, so the output falls by about half (6 dB): 10 kΩ to 100 kΩ for line and valve inputs, 1 kΩ for a low-impedance input. One in the signal conductor of each channel for an unbalanced connection; one in each leg, + and −, for a balanced one (the app counts both). The app waits, outputs off, while you put them in. The analyzer’s own 100 Ω a leg is allowed for.",

@@ -49,7 +49,7 @@
     try { plan = QA.stepPoints({ start: S.zout.start, stop: S.zout.stop, pts: S.zout.pts, spacing: 'Log' }, 'tvf') || []; } catch (e) { plan = []; }
     if (!plan.length) return '';
     const lo = plan[0] > 20 * 1.05 ? plan[0] : 20, hi = plan[plan.length - 1] < 20000 / 1.05 ? plan[plan.length - 1] : 20000;
-    return `<div class="pc-missing pres-wait planned">No run yet. The next run reads ${plan.length} tones, its ends at ${esc(QA.hzShort(lo))} and ${esc(QA.hzShort(hi))}.</div>`;
+    return `<div class="pc-missing pres-wait planned">No run yet. The next run plays ${plan.length} tones, ${esc(QA.hzShort(lo))} to ${esc(QA.hzShort(hi))}.</div>`;
   };
   P.dac = (page) => { const p = P.of(page); return !!p && p.source === 'dac'; };
   // before a DAC project's first run of a page: the cards and graph views a DAC run of it gives, empty (the server's

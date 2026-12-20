@@ -1204,7 +1204,7 @@
       const np = QA.stepPoints(zg, 'tvf').length, d = QA.drive('zout');
       const lv = Z.level, lh = c.levelHint(lv);
       const sig = d ? d.targetDbv : lv;
-      const ld = (r) => (r > 0 ? r + ' Ω' : 'no load (the analyzer’s input only)');
+      const ld = (r) => (r > 0 ? r + ' Ω' : Z.openOk ? 'no load (the analyzer’s input only)' : 'not entered (the run is refused while Open-circuit measurement is Off)');
       const open = R1 <= 0 || R2 <= 0;
       // The same drive into the second load: (R1 / R2) times the power into the first, the output's own impedance
       // aside. Into a smaller load that impedance only lowers it, so that is the most; into a larger one it raises the
@@ -1217,7 +1217,7 @@
         + QA.wParts(p2 * (R2 / R1) * (R2 / R1)).join(' ') + '): the run stops if it passes the rating Saved loads gives it.'
         : 'About ' + QA.wParts(p2).join(' ') + ' into it at this drive: rate it for twice that.';
       const loads = [R.txt('First load', dut ? ld(R1) : 'Name the device first', dut ? 'var(--text)' : 'var(--danger)', 'zout_loads', 'Set on the Project page, with the device: the hookup check confirms it.'),
-        R.inp('zout', 'load2', 'Second load', 'Ω', 'zout_loads', R2 === R1 ? 'The same as the first: it must differ.' : (R2 > 0 ? 'The run stops after the first pass for you to ' + (R1 > 0 ? 'swap to it' : 'connect it') + ', on its own wires. ' + (isFinite(p2) ? p2hint : 'Rate it for the power the drive puts into it.') : 'No load: the analyzer’s input only.') + (R1 > 0 && R2 > 0 && R2 < R1 ? ' A smaller load takes more power at the same drive.' : ''), R2 === R1 ? 'bad' : 'whole', R2 === R1, (v) => (v > 0 ? String(v) : '0')),
+        R.inp('zout', 'load2', 'Second load', 'Ω', 'zout_loads', R2 === R1 ? 'The same as the first: it must differ.' : (R2 > 0 ? 'The run pauses after the first pass for you to ' + (R1 > 0 ? 'take the first load off and connect this one in its place' : 'connect it') + ', on its own wires from the device. ' + (isFinite(p2) ? p2hint : 'Rate it for the power the drive puts into it.') : 'No load: the analyzer’s input only.') + (R1 > 0 && R2 > 0 && R2 < R1 ? ' A smaller load takes more power at the same drive.' : ''), R2 === R1 ? 'bad' : 'whole', R2 === R1, (v) => (v > 0 ? String(v) : '0')),
         R.seg('zout', 'openOk', 'Open-circuit measurement', [{ v: false, label: 'Off' }, { v: true, label: 'On (line stages only)' }], 'zout_open',
           Z.openOk ? 'Allowed: never with a valve amplifier’s output transformer, which can flash over unloaded.' : 'A load on both passes: the safe choice for amplifiers.', Z.openOk ? 'warn' : (open ? 'bad' : ''))];
       const sweep = [R.inp('zout', 'start', 'Start frequency', 'Hz', 'fr_range'), R.inp('zout', 'stop', 'Stop frequency', 'Hz', 'fr_range'),
@@ -1245,7 +1245,7 @@
           R.txt('Both passes', 'The same level, on the same input range: only the load changes', 'var(--text-2)', 'zout')]),
         panel('Results', 'zout_show', [R.inp('zout', 'nominal', 'Nominal load impedance', 'Ω', 'zout_df', 'Damping factor = ' + Z.nominal + ' Ω ÷ the output impedance: the speaker it drives.'),
           R.seg('zout', 'rin', 'Analyzer input impedance', [{ v: 100000, label: '100 kΩ' }, { v: 200000, label: '200 kΩ' }], 'zout_rin',
-            +Z.rin === 100000 ? 'A single-ended output (one side grounded): IN+ alone loads it. Most valve gear.' : 'A floating or balanced output across IN+ and IN−.'),
+            +Z.rin === 100000 ? 'A single-ended output (one side grounded): IN+ alone loads it. Most valve gear.' + (c.w.in === 'balanced' ? ' Signal path has balanced inputs: choose 200 kΩ if the output drives both IN+ and IN−.' : '') : 'A floating or balanced output across IN+ and IN−.'),
           R.sel('zout', 'spk', 'Loudspeaker load model', [{ v: 'Off', label: 'Off' }, { v: 'Simulated 8 Ω', label: 'Simulated 8 Ω two-way' }, { v: 'Simulated 4 Ω', label: 'Simulated 4 Ω two-way' }, { v: 'Imported', label: S.speaker ? 'Imported: ' + S.speaker.name : 'Imported' }], 'zout_spk',
             Z.spk === 'Off' ? 'From the impedance measured, what this output would do into a loudspeaker’s swinging impedance.' : Z.spk === 'Imported' && !S.speaker ? 'None imported yet: a ZMA text file, or an Impedance run of this project.' : spkSaid(), Z.spk === 'Imported' && !S.speaker ? 'bad' : ''),
           `<div class="row"><div class="row-label"><span>Loudspeaker impedance</span>${QA.infoBtn('zout_spk', QA.topicHover('zout_spk') || 'About your loudspeaker')}</div><div style="display: flex; gap: 6px; flex-wrap: wrap"><button type="button" class="tool" data-act="speaker-import" title="A text file: frequency, ohms, degrees on each line (ZMA)">Import a file…</button><button type="button" class="tool" data-act="speaker-run" ${QA.S.server.current.imp ? '' : 'disabled'} title="${QA.S.server.current.imp ? 'Take the Impedance page’s run, ' + QA.S.server.current.imp + ', as the loudspeaker' : 'Run Impedance on the loudspeaker first, with the impedance jig'}">Use a run of the Impedance page</button>${S.speaker ? '<button type="button" class="tool" data-act="speaker-remove">Remove</button>' : ''}</div></div>`,
