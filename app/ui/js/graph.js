@@ -1444,7 +1444,8 @@
     };
     M.title = res.metric + ' vs output level: the search';
     M.hint = 'dB relative to the tone · ' + QA.hzShort(res.freq) + ' · dashed: the target, ' + res.target + ' %' + (pct ? '' : ' (' + m(res.targetDb, 1) + ' dB)');
-    M.chip = rows.length + ' levels tried: up in 3 dB steps until the target is passed, then halving to 0.1 dB';
+    const reached = chans.some((c) => ((res.channels || {})[c] || {}).reached);
+    M.chip = rows.length + ' levels tried' + (reached ? ': up in 3 dB steps until the target is passed, then halving to 0.1 dB' : '; the target was not reached (the search goes up in 3 dB steps until the target is passed, then halves to 0.1 dB)');
     return M;
   }
 

@@ -576,7 +576,7 @@
   "st_freq": {
    "title": "Generator frequency",
    "paras": [
-    "The frequency of every step of a level sweep. 1 kHz is usual; repeat low in the band and at 10 kHz to see an output transformer saturate at the bottom or a stage slew at the top. Low, keep the tone clear of the mains and its first few multiples (50, 100, 150 Hz, or 60, 120, 180 Hz): a tone there takes any hum out with it in THD+N’s notch, and the result is low (Metzler, Audio Measurement Handbook). 35 Hz is clear of both mains, and so are its second and third harmonics; the app warns when a tone isn’t.",
+    "The frequency of the test tone: every step of a level sweep plays at it, as does Data logging’s tone. 1 kHz is usual; repeat low in the band and at 10 kHz to see an output transformer saturate at the bottom or a stage slew at the top. Low, keep the tone clear of the mains and its first few multiples (50, 100, 150 Hz, or 60, 120, 180 Hz): a tone there takes any hum out with it in THD+N’s notch, and the result is low (Metzler, Audio Measurement Handbook). 35 Hz is clear of both mains, and so are its second and third harmonics; the app warns when a tone isn’t.",
     "High in the band the harmonics leave the reach of the distortion figure: with THD+N over 20 Hz–20 kHz, the third harmonic is out above 6.7 kHz and the second above 10 kHz, so distortion there reads as noise alone. The sweep warns when its tone’s harmonics lie there, and says which figure leaves them out (THD reaches to 0.45 × the sample rate, THD+N to the band’s top); 96 or 192 kHz with the 20–30k or 20–80k band reaches them. The tone is played on the FFT bin nearest the frequency set, and the cards name it where it differs: low, at a high sample rate on a small FFT, a tone too few bins up has no THD or SNR (and no THD+N either where its second harmonic’s lobe overlaps its own), and the sweep says so.",
     "On Maximum output it is the frequency the search plays at, as one tone or, in Burst, inside each burst."
    ]
@@ -1891,6 +1891,13 @@
    "paras": [
     "The figure the search aims at. 1 % THD+N is the common definition of an amplifier’s rated power; 0.1 % suits a line stage or a clean solid-state amplifier; 3 %, 5 % or 10 % are used for single-ended valve amplifiers, whose distortion climbs gently instead of hitting a wall. THD+N counts the noise too; THD counts the harmonics alone, which matters at low targets on a noisy device.",
     "Start generator level is the generator level the search begins from, and Stop generator level the highest it may reach: lower both for a device with a lot of gain."
+   ]
+  },
+  "maxout_levels": {
+   "hover": "Where the search starts, and the highest generator level it may reach.",
+   "title": "Start and Stop generator level",
+   "paras": [
+    "Start generator level is the generator level the search begins from; it climbs from there 3 dB at a time. Stop generator level is the highest it may reach, and the search never goes above this project’s Generator level limit either. Lower both for a device with a lot of gain."
    ]
   },
   "maxout_view": {

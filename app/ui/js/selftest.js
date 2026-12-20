@@ -1585,7 +1585,7 @@
       await nav('maxout');
       await type('input[data-set="maxout.startLevel"]', '-6');
       await type('input[data-set="maxout.top"]', '12');
-      await until('At most says where the search will stop', () => /Above this project’s \+6 dBV ceiling/.test($('#panels').textContent));
+      await until('At most says where the search will stop', () => /Above this project’s Generator level limit, \+6 dBV/.test($('#panels').textContent));
       const before = QA.S.server.job ? QA.S.server.job.id : null;
       await click('[data-act="run"]');
       await until('the hookup sheet, asking about the ceiling', () => $('#sheet:not(.hidden) .dialog') && /raised to \+6 dBV/.test($('#sheet').textContent) && /never above \+6\.0 dBV/.test($('#sheet').textContent));
