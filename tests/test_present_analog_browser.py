@@ -219,7 +219,7 @@ def test_before_the_impedance_s_first_run_its_planned_ends_are_said(browser, tmp
     finally:
         ctl.shutdown()
         srv.stop()
-    assert got and got[0] == "No run yet. The next run plays up to 15 tones; its results at the ends are named 25 Hz and 16 kHz.", got
+    assert got and got[0] == "No run yet. The next run plays up to 15 tones. Its low and high end results are given at 25 Hz and 16 kHz.", got
 
 
 EVERY_TEXT = "(function () { var d = document.querySelector('#tiles section.detail[aria-label=\"All results\"]'); return d ? d.innerText : ''; })()"
