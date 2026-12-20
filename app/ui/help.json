@@ -773,7 +773,7 @@
   "worst": {
    "title": "Worst THD+N across the band",
    "paras": [
-    "The highest THD+N of the steps, per channel, and the frequency where it is. Compare it with a 1 kHz result: a rise at the ends usually comes from coupling capacitors or an output transformer; on the analyzer’s own loopback THD+N stays between about −105 and −109 dB."
+    "The highest THD+N of the steps, per channel, and where it is: the frequency on a frequency sweep, the level on a level sweep. On a level sweep it is read over the levels the limit grades, which the card names (over −20 to 0 dBV, for example), so a quieter step outside them can read worse. On a frequency sweep, compare it with a 1 kHz result: a rise at the ends usually comes from coupling capacitors or an output transformer; on the analyzer’s own loopback THD+N stays between about −105 and −109 dB."
    ]
   },
   "phband": {
