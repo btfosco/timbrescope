@@ -3,6 +3,74 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.44.0, 19 December 2026: five agreed changes to how the window behaves
+
+**What changed.** Five changes the owner agreed on 18 and 19 December, each small and separate.
+
+384 kHz is a choice in the sample-rate bar. The Analyzer page's rate bar has a fourth choice, "384 kHz · capture
+only", on a line of its own under the other three. It replaces the separate Off/On switch. The choice is always shown.
+Until both parts of this analyzer's 384 kHz check have passed it is greyed out, and a sentence under the bar says why,
+with "Go to the 384 kHz check" beside it. When 384 kHz may be used has not changed: the choice can be made in exactly
+the cases in which the switch could be turned on, and the analyzer still never plays at that rate. Choosing 48, 96 or
+192 kHz now turns 384 kHz capture off with the rate. Undo, Redo and Put back to 384 kHz turn it on with the rate, and
+are refused where the choice is greyed out. A project saved at 384 kHz opens with 384 kHz chosen. A project saved by
+an earlier version with the switch on at a lower rate opens at that lower rate.
+
+"Characterise…" starts at the project's own wiring. The choice between Unbalanced inputs and Balanced inputs starts at
+the open project's input wiring, as Signal path sets it, and at Unbalanced inputs when no project is open. A choice
+you make stays until the window is closed. Nothing else about the characterisation has changed.
+
+A run's verdict is the one saved with it. A run's page, its graph, its Limits card, its card in the run history, the
+navigator, its CSV and a report show the Pass or Fail the run was given when it was measured, whatever the limits are
+now. A run saved with Limits off shows no Pass or Fail anywhere, also after Limits are turned on. A limit or curve set
+since then says "not in its saved verdict". To see a run against today's limits, press "Regrade against current
+limits" on its page. The page and the graph then say "Graded against today's limits", and "Show the saved verdict"
+brings the saved one back. A regrade is never saved. It ends when you open another run, recalculate, or change the
+project. Where a Noise & hum run was graded by another rule than today's, the regrade is refused and says that
+Recalculate is needed. Recalculate still analyses a run again under today's settings and limits, and says so. A
+sequence's stored step verdicts are untouched.
+
+The two DAC sequences ask for the warm-up time. "DAC: AES17" and "DAC: DSD" open with the warm-up step. Beside its
+Done tick there is a "Warm-up time" box, in minutes, while the setting is not entered, and the time with "Change" once
+it is. The entry is saved as you make it. It is optional: left empty, the sequence runs and its results carry the note
+that they depart from AES17 there. The program never fills it in.
+
+A DAC page shows the DAC's own cards before its first run. On a project whose signal source is a DAC, Level &
+distortion, Noise & hum, Intermodulation, Data logging and the four pages only a DAC plays show, before their first
+run, the cards a DAC run of that page gives, empty and marked "Not run yet" or "Not run yet · the DAC check comes
+first". Level & distortion also shows the DAC run's graph views, greyed until there is a run. An analogue project's
+pages are unchanged.
+
+The hookup sheet. If you press Cancel in the moment after Confirm, while the confirmation is still being sent, nothing
+starts. Earlier versions could start the run all the same. The ticks, the sentences beside them, when the sheet
+appears and what a run needs are unchanged.
+
+**Why.** Each of these was a question a first-time reader's pass left open: a rate that was offered by a switch beside
+the bar, a characterisation that began at a wiring the project does not use, a run whose Pass or Fail could differ
+between its page and its card, two sequences that asked for a warm-up and recorded none, and DAC pages that showed an
+amplifier's cards until their first run.
+
+**How far readings move.** No reading, stored figure or file form changes, and nothing stored is rewritten. What a
+saved run shows can differ in two ways. A run whose limits were changed after it was measured shows its saved Pass or
+Fail until you ask for a regrade; 0.43.0 graded the run on show against today's limits. A report "as the window shows
+each run" gives a run that is not on show as measured, with its saved verdict; 0.43.0 recalculated it under today's
+settings and limits. A run recalculated by request is said so, in its line and in the report's tally.
+
+**What programs read now.** See "Since 0.44.0" in docs/api.md. A change of `analyzer.rate` to 48000, 96000 or 192000
+that leaves `analyzer.capture384` out sets it "Off"; a rate of 384000 with capture off is refused as before. `POST
+/results/{m}/analysis` takes `regrade` with `run`, the run it is for: 400 without `run`, 409 `not_on_show` for a run
+that is not on show, 409 `regrade_needs_recalculate` where the saved grade is of another kind. `gradedNow` is true
+only after a regrade. A run shown as measured gives its saved verdict, with `gradedWith` for the curve it was graded
+against. `GET /results/{m}/readings` carries `analysis` and `gradedNow`; `GET /runs/{id}/results` carries `analysis`;
+a report's grades carry `basis`. A run's CSV is as measured by default. `GET /results/{m}` on a DAC project before a
+first run carries `planned`. The two built-in DAC sequences carry `beforeAsks`.
+
+**Checked.** Everything ran on the simulated analyzer. The whole check passed on this version's code: 9,742 tests,
+none failed, and all 13 parts of the window's self-test. The changes were examined twice against the five requests,
+once after the build and once after its corrections, and each point raised was cured with a test that failed before
+its cure. The refusal of 384 kHz was compared with 0.43.0's and is the same. Not checked on hardware: the 384 kHz
+choice on an analyzer whose check has passed, and the two DAC sequences with a real DAC.
+
 ## Version 0.43.0, 19 December 2026: the wording and names the owner decided
 
 **What changed.** This version puts in a set of sentences and names that the owner decided, some himself and some on

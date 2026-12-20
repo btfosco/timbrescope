@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 19 December 2026, at version 0.43.0.
+Last updated: 19 December 2026, at version 0.44.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -29,7 +29,8 @@ Last updated: 19 December 2026, at version 0.43.0.
    Mac-to-DAC path said for a first-time reader, with test conditions in the DAC's hookup check (0.39.0); the
    frame and the parts every page shares said for a first-time reader, the input limit one statement (0.40.0);
    the inputs' protection exact with a gain before them, and no trip of the line unsaid (0.41.0); the idle
-   input checked before a level is raised (0.42.0); the wording and names the owner decided (0.43.0).
+   input checked before a level is raised (0.42.0); the wording and names the owner decided (0.43.0); five
+   agreed changes of behaviour (0.44.0).
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. **Released in 0.22.0**, on the simulated analyzer only: its
    first bench run is the owner's. With it, the parts too weak to time themselves (Noise modulation's low levels
@@ -238,6 +239,9 @@ and feedback are queued in issue #6.
       is played; checks added, nothing relaxed; a run cut short is saved without a verdict
 - [x] 0.43.0 the wording and names the owner decided: the hookup check's tick sentences, "Continuous", "Template"
       and "Preset", "Both", two result names, the word-length finding, the help's examples
+- [x] 0.44.0 five agreed changes of behaviour: 384 kHz as a choice in the sample-rate bar; Characterise… starts at
+      the project's wiring; a run shows its saved verdict, with a regrade on request; the two DAC sequences ask
+      for the warm-up time; a DAC page's own empty cards before its first run
 
 ## 1. The plan of record (issue #5), in order
 
@@ -392,6 +396,12 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.44.0 (five agreed changes of behaviour):
+    - [ ] the empty DAC cards before a first run: not yet on the stepped sweeps, nor for a DSD project on Level &
+          distortion, Noise & hum and Intermodulation; only Level & distortion shows the greyed graph views
+    - [ ] the warm-up box in the two DAC sequences has no tests of its own for its saving and its refusal (it
+          shares the Test conditions code and that code's tests)
+    - [ ] a regrade request refused for another run also ends a regrade standing on the run on show
   - Left from 0.43.0 (the wording and names the owner decided):
     - [ ] a change of "DUT volume control" changes the volume tick's words without withdrawing a confirmed hookup
           (that setting is not part of the hookup's key): the owner's to decide
@@ -434,10 +444,10 @@ and feedback are queued in issue #6.
           runs that trips the input limit is silenced without an alert and with the hookup still confirmed
     - [ ] a stepped level sweep stopped during its refinement discards a sweep fully measured; a run saved
           just before its id is registered can be missing from the line after a Stop
-    - [ ] not decided, left as they are: live mode's name ("Continuous" on the button, "Live" on the pages);
-          384 kHz in the rate bar; Characterise's default wiring; older runs graded against today's limits;
-          duplicate controls (Display's Graph, the read-only Signal path configuration); choices that do not
-          apply left live; the cards Level & distortion shows after a run
+    - [ ] not decided, left as they are: duplicate controls (Display's Graph, the read-only Signal path
+          configuration); choices that do not apply left live; the cards Level & distortion shows after a run
+          (decided and built since: live mode's name, 0.43.0; 384 kHz in the rate bar, Characterise's default
+          wiring and the saved verdict, 0.44.0)
     - [ ] the frame, left: "Find a page or setting" does not lead to the setting; Preset, Template and setup
           for one thing; "Confirmed by" with the project's operator; Explain's badges clipping; long hovers
           and (i)s; the path breaking inside ".qa403"; Run dimmed on the Project page with its reason only in
@@ -449,8 +459,9 @@ and feedback are queued in issue #6.
     - [ ] the DAC hookup check's five tick sentences are not reworded (the load "you have described", the input
           limit without its figure's kind, the volume tick where "No volume control" is set): they are the gate's
           own words, and go with the next part of the pass, where the analyzer's input limit is said one way
-    - [ ] a DAC measurement page before its first DAC run shows the analogue page's cards and graph views, which
-          a DAC run then replaces with its own: a DAC's own cards before a run are a change of their own
+    - [x] a DAC measurement page before its first DAC run shows the analogue page's cards and graph views, which
+          a DAC run then replaces with its own: a DAC's own cards before a run are a change of their own (0.44.0;
+          what is not yet covered is under "Left from 0.44.0")
     - [ ] hovers longer than 12 words and (i)s longer than three sentences on the DAC pages; DAC result cards
           with no (i) of their own; the graph's (i) opening the cards' help
     - [ ] counts a reader cannot trace: the Checks line against the table's rows, a run card's "6 caveats"; one
@@ -459,8 +470,9 @@ and feedback are queued in issue #6.
           named after a fault), the run history's lines without their weighting ("CCIR-RMS")
     - [ ] "Output level vs maker and past runs" is one name for two holdings (against the maker's figure, against
           an earlier run); the not-judged notice does not say which kinds or levels the characterisation lacks
-    - [ ] the two DAC sequences ask for a warm-up in their "before" step but enter no Warm-up time, so their runs
+    - [x] the two DAC sequences ask for a warm-up in their "before" step but enter no Warm-up time, so their runs
           record it as not entered: whether a ticked warm-up should enter the setting is the owner's to decide
+          (0.44.0: a Warm-up time box beside the tick, optional, never filled in by the program)
     - [ ] "0: not given" on Load power rating and Divider voltage rating (Project, Signal path), and "Not read on
           a DAC project" on the analogue-only pages: outside the DAC path, with the next part of the pass
     - [ ] the by-tone table's sideways scroll; Evidence opening a second fold; a margin's decimals ("4.57 dB
@@ -566,8 +578,9 @@ and feedback are queued in issue #6.
     - [ ] another program that sends the whole list of limits (`PUT /limits/rules`) from an old copy, or a setup
           applied meanwhile, replaces an edit made in the window: only the one-edit route checks what it changes
     - [ ] a request of the limits editor that is never answered holds the edits waiting behind it
-    - [ ] a noise run shown as measured keeps its first verdict where the limit's metric or reference was changed
-          since, while the report grades it again with today's limit
+    - [x] a noise run shown as measured keeps its first verdict where the limit's metric or reference was changed
+          since, while the report grades it again with today's limit (0.44.0: the report shows the saved verdict
+          too; a regrade there is refused and says that Recalculate is needed)
     - [ ] the names of the computer's audio devices are still shared by the process in places beyond the two
           carried into the controller in 0.31.0
     - [ ] what a settings change does after it is saved (a job stopped, the analysis started again, the analyzer
