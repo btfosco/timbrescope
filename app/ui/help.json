@@ -934,7 +934,7 @@
    "title": "Sample-rate settling time",
    "paras": [
     "After a sample-rate change the QA403 re-locks its converters’ clock, in small steps of sampling phase, for up to about 40 seconds. Until it has, a tone grows a skirt of noise around it and THD+N reads high: on one QA403 measured, −95 dB instead of −107.5 dB, settling after 12 s at 96 kHz, 20 s at 192 kHz and 36 s at 48 kHz. THD itself doesn’t change.",
-    "So measurements wait this long after a rate change, with the time left counting down in the progress line, in continuous mode’s line and in the Analyzer page’s Clock row, and continuous mode starts its average only once the wait is over. Measured: 1.5 times this unit’s own relock at the rate in use, at least 45 s, once a script has timed it through the app’s API; until then, 45 s, which covers everything seen so far. In demo mode nothing waits: the simulated analyzer settles at once."
+    "So measurements wait this long after a rate change, with the time left counting down in the progress line, in continuous mode’s line and in the Analyzer page’s Clock row, and continuous mode starts its average only once the wait is over. Measured: 45 s, which covers everything seen so far. Once a script has timed this unit’s own settling through the app’s API, the wait is 1.5 times that time at the rate in use, and at least 45 s. In demo mode nothing waits: the simulated analyzer settles at once."
    ]
   },
   "telemetry": {

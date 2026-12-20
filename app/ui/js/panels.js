@@ -1590,7 +1590,7 @@
           // Measured (the default): this unit's own time, timed by Measure the relock; a number only for the fixed choices
           R.sel('analyzer', 'relock', 'Sample-rate settling time', [{ v: 'Measured', label: 'Measured' }, { v: 0, label: 'Don’t wait' }, { v: 20, label: '20 s' }, { v: 45, label: '45 s' }, { v: 60, label: '60 s' }], 'relock',
             A.demo ? 'Not used in demo mode: the simulated analyzer settles at once.'
-              : A.relock === 'Measured' ? '1.5 × this unit’s timed relock at the rate in use, at least 45 s. Until it is timed, 45 s.'
+              : A.relock === 'Measured' ? 'Waits 45 s. Once a script has timed this unit’s own settling, it waits 1.5 × that time at the rate in use, at least 45 s.'
               : A.relock >= 45 ? 'Measurements wait until the analyzer’s clock has re-locked: THD+N reads up to 15 dB high before then.' : A.relock > 0 ? 'Shorter than the 36 s one QA403 took once: THD+N may still read high.' : 'Measures at once: THD+N can read up to 15 dB high for the first ~40 s.', A.demo || A.relock === 'Measured' || A.relock >= 45 ? '' : 'warn')]
           .concat(st.connected && QA.left(st.clockSettling) > 0 ? [R.txt('Sample clock', 'Settling after the rate change: ' + QA.leftSecs(st.clockSettling) + ' s to go', 'var(--warn)', 'relock')] : [])),
         panel('384 kHz check', 'check384', c384Rows()),
