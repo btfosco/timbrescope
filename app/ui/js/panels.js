@@ -1333,7 +1333,7 @@
       return [
         panel('Sweep', 'cmrr', [R.inp('cmrr', 'start', 'Start frequency', 'Hz', 'fr_range'), R.inp('cmrr', 'stop', 'Stop frequency', 'Hz', 'fr_range'),
           R.sel('cmrr', 'pts', 'Sweep points', [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }], 'points', np + ' tones, ' + (String(X.method || '').indexOf('IEC') === 0 ? 'four passes: across the legs, on both together, then with 10 Ω in each leg in turn.' : 'twice: across the legs, then on both together.')),
-          R.inp('cmrr', 'level', 'Generator level', 'dBV', 'gen_level', lh[0], lh[1], X.level > 0, (v) => m(v, 1))].concat(c.outRows(X.level)), ['≈ ' + QA.secs(QA.estimate('cmrr')) + ' and your rewiring']),
+          R.inp('cmrr', 'level', 'Generator level', 'dBV', 'gen_level', lh[0], lh[1], X.level > 0, (v) => m(v, 1))].concat(c.outRows(X.level)), ['≈ ' + QA.secs(QA.estimate('cmrr')) + ' + rewiring']),
         panel('Each step', 'stepped', [c.rangeRow('cmrr', X.level), c.dwellRow('cmrr'),
           R.sel('cmrr', 'fft', 'FFT size', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft', c.fftHint(X.fft) + ' Larger reads deeper rejection: the floor falls 3 dB each doubling.')]),
         panel('Differential and common-mode passes', 'cmrr', [R.txt('Differential pass', 'Wired as usual: the tones across the two legs of the device’s input', 'var(--text)', 'cmrr'),

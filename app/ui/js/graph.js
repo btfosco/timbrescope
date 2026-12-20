@@ -1267,7 +1267,7 @@
       return { x: f[i], parts };
     };
     M.title = 'Common-mode rejection vs frequency';
-    M.hint = 'dB: how much less comes out for a voltage on both legs than for the same across them · higher is better · log frequency';
+    M.hint = 'dB · higher is better · log frequency';
     M.chip = 'Solid: CMRR · dotted: the most the floor lets it read' + (res.cmDriveDb ? ' · one generator leg carries ' + m(-res.cmDriveDb, 0) + ' dB less than the pair: allowed for' : '');
     return M;
   }
