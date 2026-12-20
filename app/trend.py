@@ -15,10 +15,12 @@ from typing import Dict, List, Optional
 import numpy as np
 
 from qa403 import measure as M
+from qa403 import signals
 from qa403 import sweep as SW
 from qa403.errors import NotArmed
 
 from . import engine as E
+from . import idle as _idle
 from . import words as W
 from .settings import WINDOW_KEYS, wiring
 
@@ -56,6 +58,17 @@ def _read(x: np.ndarray, fs: int, f0: Optional[float], lo: float, hi: float, win
     return {"level": fin(E._band_rms(sp, lo, hi, wt)), "fund": fin(r.fundamental_dbv), "thdn": fin(r.thdn_db),
             "thd": float("-inf") if floor else fin(r.thd_db),
             "hz": float(hz), "dc": dc}
+
+
+def quiet_first(ctx: E.Ctx, f: float, dbv: float, n: int, chans: str, what: str = "Data logging") -> None:
+    """The quiet first reading (0.45.0, app.idle) before the tone plays at `dbv`: the same tone, at the frequency the run
+    plays it (on a bin of its n-frame blocks), 40 dB lower on the top range, both inputs read."""
+    fs = ctx.qa.sample_rate
+    hz = signals.bin_centred(float(f), fs, n)
+    loop = math.sqrt(2) * 10 ** (float(dbv) / 20) * np.sin(2 * np.pi * hz * np.arange(n) / fs)
+    z = np.zeros(n)
+    E.quiet_loop(ctx, f"{what} at {W.minus(f'{float(dbv):g}')} dBV", dbv, chans, loop if "L" in chans else z,
+                 loop if "R" in chans else z, [hz])
 
 
 FINISH = "finish"          # the choice that ends a run by hand (from the third reading's prompt on)
@@ -112,6 +125,9 @@ def acquire_by_hand(ctx: E.Ctx) -> E.Raw:
                                  + ": a run by hand needs at least two, each with what it was set to.")
         try:
             if tone:
+                # each reading after a silence in which the person may have turned anything up: its own quiet first
+                # reading before the tone plays at its level
+                quiet_first(ctx, f, dbv, n, chans, f"Reading {k + 1}")
                 if g["range"] == "Auto":
                     E._set_range(ctx, E._auto_measure_range(ctx, f, dbv, chans, False))
                 else:
@@ -190,6 +206,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     f = None
     ctx.progress(0, 1, "Setting the input range")
     if tone:
+        quiet_first(ctx, float(g["freq"]), float(g["level"]), n, chans)
         # one reading first, to choose the input range: 3 dB to spare over what the tone reads, for what may drift up
         res = SW.level_sweep(qa, [float(g["level"])], float(g["freq"]), n=n, channels=chans,
                              input_range="auto" if g["range"] == "Auto" else int(g["range"]), stop_level_dbv=E.input_limit_dbv(s),
