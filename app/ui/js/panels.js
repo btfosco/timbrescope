@@ -1399,13 +1399,13 @@
           R.txt('Levels', 'Set by this test, from the maximum input level', 'var(--text-2)', 'stepped'),
           R.txt('Driven channel', 'Each channel alone, the other at digital zero (dither alone)', 'var(--text-2)', 'xtalk')], isFinite(QA.estimate('xtalk')) ? ['≈ ' + QA.secs(QA.estimate('xtalk'))] : null),
         panel('Each step', 'stepped', [c.rangeRow('xtalk', sig), c.dwellRow('xtalk')]),
-        panel('Undriven channel', 'xtalk', [R.txt('Undriven DUT input', 'Shorted or terminated at the device: nothing drives it', 'var(--text)', 'xtalk')])];
+        panel('Undriven channel', 'xtalk', [R.txt('Undriven DUT input', 'At digital zero (dither alone): nothing else drives it', 'var(--text)', 'xtalk')])];
       }
       return [
         panel('Sweep', 'xtalk', rows.concat([c.wiringRows()[0], R.txt('Driven channel', 'Each output alone, the other input listening', 'var(--text-2)', 'xtalk')]), ['≈ ' + QA.secs(QA.estimate('xtalk'))]),
         panel(swept ? 'Analyzer input' : 'Each step', 'stepped', swept ? [c.rangeRow('xtalk', sig)] : [c.rangeRow('xtalk', sig), c.dwellRow('xtalk'),
           R.sel('xtalk', 'fft', 'FFT size', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft', c.fftHint(X.fft) + ' Larger reads further down: the floor falls 3 dB each doubling.')]),
-        panel('Undriven channel', 'xtalk', [R.txt('Undriven DUT input', 'Shorted or terminated at the device: nothing drives it', 'var(--text)', 'xtalk'),
+        panel('Undriven channel', 'xtalk', [R.txt('Undriven DUT input', 'Left on the analyzer’s silent output, 100 Ω a leg: nothing is played into it', 'var(--text)', 'xtalk'),
           R.txt('DUT outputs', 'Loaded as in use', 'var(--text-2)', 'xtalk')]),
       ];
     },

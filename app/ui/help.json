@@ -5708,7 +5708,7 @@
   "xtalk": {
    "what": "Plays each output alone through the band and measures how much reaches the other channel: crosstalk against frequency, both ways. Fed from a DAC, each channel plays alone from 20 Hz to the band-edge, at 20 dB under the maximum input level, as AES17 asks, and at that level, the other channel carrying dither.",
    "steps": [
-    "Short or terminate the device’s inputs on the channel that listens (both, really: each listens in turn)",
+    "Leave both of the device’s inputs on the analyzer’s outputs: each channel listens in turn while its own output stays silent",
     "Load both outputs as in use",
     "Choose the method: stepped tones to read deepest, a log sweep each way for a quick look",
     "Press Run and confirm the hookup"
