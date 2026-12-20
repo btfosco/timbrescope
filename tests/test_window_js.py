@@ -2060,7 +2060,7 @@ def test_with_one_channel_playing_the_distortion_tiles_say_not_playing_reports_f
             i = text.find(" " + name + " L ")
             assert i >= 0, (m, name, text)
             assert re.match(r" R — not playing", text[text.find(" R ", i):]), (m, name, text[i:i + 160])
-        for words in ("no harmonic above the noise", "nothing to count in the band", "both below the noise", "— bits"):
+        for words in ("no harmonic above the noise", "nothing to count in the band", "even and odd below the noise", "— bits"):
             assert "R — " + words not in text, (m, words)
 
 
@@ -3576,7 +3576,7 @@ def test_a_noise_from_the_generator_and_a_run_with_no_signal_give_each_dash_its_
             cells = [per.get("L") or per.get("LR"), per.get("R") or per.get("LR")]
             assert all(x["text"] == "—" and x["why"] == "no tone in this signal" for x in cells), (fid, per)
         said = json.dumps(p)
-        for words in ("nothing to count in the band", "both below the noise", "no harmonic above the noise", "No harmonic in the band",
+        for words in ("nothing to count in the band", "even and odd below the noise", "no harmonic above the noise", "No harmonic in the band",
                       "the strongest line", "no reading", BELOW_FOOT):
             assert words not in said, words
         lv = figs["level"]["per"]
@@ -3591,7 +3591,7 @@ def test_a_noise_from_the_generator_and_a_run_with_no_signal_give_each_dash_its_
         ans = run(tmp_path, c, ctl, "QA.S.results.thd = " + json.dumps(res) + "; QA.S.ui.tilesAll = { thd: true }; return QA.tiles('thd');")
         text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", ans))
         eo = text[text.find("Even, odd and group"):text.find("Residual levels")]
-        assert eo.count("— no signal found") == 2 and "both below the noise" not in text and BELOW_FOOT not in eo, eo[:200]
+        assert eo.count("— no signal found") == 2 and "even and odd below the noise" not in text and BELOW_FOOT not in eo, eo[:200]
         assert "No harmonic in the band" not in text and "No signal found: no harmonics to count" in text
     finally:
         ctl.shutdown()
