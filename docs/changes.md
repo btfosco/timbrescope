@@ -3,6 +3,69 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.46.0, 20 December 2026: the parts the measurement pages share, for a first-time reader
+
+**What changed.** Words only, in the parts every measurement page shares: Continuous mode, the run history, the load
+fields, Limits, the report dialog, the generator and input panels, and Test sequences. Sixteen readers who had never
+seen the program read pictures of the window, and this version rewrites what they found unclear, untrue or
+contradictory in those parts.
+
+Continuous mode. The warning about lost data counts the times data was lost, gives both causes (the Mac fell behind
+the analyzer, or the stream to its outputs had a gap) and says what follows: "Lost blocks are left out of the average,
+and a gap in the output stream starts the average again. Runs made with Continuous off are not affected." The Run
+history's (i) says that a run made with Run is saved, that a page which runs again and again until stopped saves its
+last pass by itself, and that a continuous reading is saved only when you press Save.
+
+Run history and comparing runs. Runs side by side names its runs and says which is subtracted from which: "2 runs:
+r0003 laid over the graph, then this run, r0004, each as it was measured · change: r0004 minus r0003". Its (i) now
+says what the window does: the table shows each run as measured while the page shows its run as measured, and
+recalculated after Recalculate. An overlay of the run that the page now shows says "now shown". Recalculate's hover
+reads "Analyse its recording again with today's settings and limits". All measurements has a hover.
+
+Load fields. The load's power rating and the divider's voltage rating say "above" and "exceed" where they said
+"beyond" and "pass", in short sentences: "A level set at the output above 4.00 V RMS is refused. A sweep stops before
+a step that would exceed it, or right after one that does." The tolerance reads "±5 % on the load makes the output
+power uncertain by ±0.21 dB." Remove's hover says that it takes the load off the saved list.
+
+Limits. Under each page's limit a line says which way passes: "A run passes at or below this." Limits on other
+readings says "Any result of this measurement can be given a minimum, a maximum or both." and "The run fails if any
+limit fails." The navigator's Pass or Fail says in its hover whose verdict it is.
+
+Report. The choices say what the program has done since 0.44.0: "As the window shows them now" gives a run as measured
+unless its page shows it recalculated. The runs to choose are "The run each page shows" and "The newest run of each
+measurement", and a sequence run is named by its sequence. The cover names the project, "marginal" is explained as a
+pass close to its limit, the full record says what it adds, and the graphs of a run with several tones say which runs
+have them.
+
+Generator and input panels. The Signal source (i) explains all four choices. In a loopback project, Level control says
+that the level is the one that reaches the analyzer's inputs through the cables. The input range's note calls its
+level "the signal expected at the inputs". On Maximum output, a swept IMD and the Stepped level sweep, the Generator
+output line begins "Up to".
+
+Test sequences. A sequence's tally counts the steps that ran without a grade: "1 passed, 0 failed, 1 not graded". The
+cards name the figure a level is held to where they said "the ceiling": 0 dBV for a level set at the device's input,
+and "the Generator level limit (0 dBV)" for one set at its output. A sequence that cannot run in this project says
+what to set: "Needs a device: set Test configuration to DUT on the Project page". In the navigator, a sequence's hover
+says that a click opens it and plays nothing. On that page the top bar's Run says that each sequence has its own Run.
+In the sequence editor the step name has a label above its box, the Limit line says which way passes, "Before it
+starts" says that its text is shown with a Done tick when you press Run, and an empty load box shows "No change".
+
+**Why.** The owner, 16 to 19 December 2026: "No reader should see conflicting info.", and the window should be
+"crystal clear to someone who knows his way around an audio analyzer, with enough help for someone who is less savvy."
+
+**How far readings move.** Not at all. No reading, stored figure, verdict, CSV column, file form or rule changes. The
+saved fixtures' presentation and CSV did not move. The hookup check's tick sentences are unchanged.
+
+**What programs read now.** The words of six help topics from `GET /api/v1/help`: Run history, Runs side by side,
+Reports, Limits on other readings, Signal source and The most a divider takes. No route, member, key, code or stored
+value changed (docs/api.md, "Since 0.46.0").
+
+**Checked.** Built and tested on the simulated analyzer: no analyzer and no DAC was used. The whole check passed on
+this version's code: 9,905 tests, of which one that depends on timing failed in the run and passed when run again by
+itself, and all 13 parts of the window's self-test. The change was examined once for anything other than words: no
+control, rule or test was found changed, and eight new sentences that were not exactly true of the program were
+corrected before release.
+
 ## Version 0.45.0, 19 December 2026: a quiet first reading on the pages that play with no probe
 
 **What changed.** Four pages play at the generator level you enter without measuring the device's gain first: Signal

@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 19 December 2026, at version 0.45.0.
+Last updated: 20 December 2026, at version 0.46.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -30,7 +30,8 @@ Last updated: 19 December 2026, at version 0.45.0.
    frame and the parts every page shares said for a first-time reader, the input limit one statement (0.40.0);
    the inputs' protection exact with a gain before them, and no trip of the line unsaid (0.41.0); the idle
    input checked before a level is raised (0.42.0); the wording and names the owner decided (0.43.0); five
-   agreed changes of behaviour (0.44.0); a quiet first reading on the pages that play with no probe (0.45.0).
+   agreed changes of behaviour (0.44.0); a quiet first reading on the pages that play with no probe (0.45.0);
+   the parts the pages share, for a first-time reader (0.46.0).
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. **Released in 0.22.0**, on the simulated analyzer only: its
    first bench run is the owner's. With it, the parts too weak to time themselves (Noise modulation's low levels
@@ -244,6 +245,8 @@ and feedback are queued in issue #6.
       for the warm-up time; a DAC page's own empty cards before its first run
 - [x] 0.45.0 a quiet first reading before Signal generator, Data logging's tone, Wow & flutter's own tone and the
       Impedance page play: the run is refused where either input would get more than 40 V peak at the full level
+- [x] 0.46.0 the parts the measurement pages share reworded for a first-time reader (Continuous mode, run history,
+      load fields, Limits, the report dialog, the generator and input panels, Test sequences): words only
 
 ## 1. The plan of record (issue #5), in order
 
@@ -398,6 +401,16 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.46.0 (the parts the pages share, for a first-time reader); the first four need a change of behaviour:
+    - [ ] an overlay stays when its run becomes the run shown (it now says "now shown")
+    - [ ] the report's "Against the limits" stays ticked when Limits is off
+    - [ ] the report's group of graphs for runs with several tones shows for runs with one tone too
+    - [ ] the sequence editor's "Runs with" starts at its own default, not the project's hookup
+    - [ ] names for the last wording build: the help says "ceiling" in about a dozen places for the setting named
+          Generator level limit; graph notes, reports and CSV say "external gain" for Probe / preamp gain; the
+          Quick check's steps are named unlike their pages
+    - [ ] layout seen in the pictures: one ✕ mark both deletes a run and removes an overlay; run cards' lines are
+          cut where status marks push the buttons to a second row; Add a step sits under the steps list
   - Left from 0.45.0 (a quiet first reading on the pages that play with no probe):
     - [ ] a start takes about 1.1 s longer for a steady tone, and the whole loop's length for other signals: a
           square, triangle or sawtooth wave could be read for a few of its own periods (about 3.7 s now at the
