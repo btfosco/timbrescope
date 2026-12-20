@@ -1007,11 +1007,17 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   shown under today's names; nothing stored is rewritten. "DUT gain" where a page note, a detail, a card's help, a
   headline, a report's graph note and the CSV's level row named the gain otherwise ("less the 20 dB DUT gain"; the
   CSV's full-precision key of that row is unchanged). Gain's and Gain matching's `alt` say "phase +0.00°". Square &
-  triangle response's rise-time note ("The stimulus's own rise time is 47.07 µs: a rise near it is the stimulus's,
-  not the device's"); IMD's low-tone notice says "Set SMPTE low tone to Away from mains"; a Wow & flutter run line in
+  triangle response's rise-time note ("The stimulus's own rise time is 47.07 µs: a rise near it is the
+  stimulus's"); IMD's low-tone notice says "Set SMPTE low tone to Away from mains"; a Wow & flutter run line in
   a report and the CSV says "listened for 3150 Hz". Six new help topics in `GET /api/v1/help`: `thd_xtalk`,
   `wave_drive`, `maxout_levels`, `sig_gen_level`, `sig_gen_phase`, `sig_gen_duration`; and the words of many topics of
-  the analogue pages, the Generator level limit named where they said the ceiling.
+  the analogue pages, the Generator level limit named where they said the ceiling. `GET /api/v1/schema` names those
+  topics as each setting's `topic`: `thd.xtalk` `thd_xtalk`, `wave.drive` `wave_drive`, `maxout.startLevel` and `maxout.top`
+  `maxout_levels`, `gen.level` `sig_gen_level`, `gen.phaseR` and `gen.polR` `sig_gen_phase`, `gen.duration`
+  `sig_gen_duration`. Readings rows renamed too, each keeping its full-precision key: Switching transients' "transient
+  duration", Data logging's "DC span", IMD's "Multitone TD", "AM component" and "FM component", the input
+  impedance's "Parallel capacitance (Cp)". A limit rule saved on a row under a renamed row (Wow & flutter's "its
+  level") still grades that row.
   Since 0.47.0, what a program meets (every word a program could match that changed; no route, member, key, code,
   value, figure, verdict or hookup sentence moved). `GET /api/v1/analyzer/characterisation`: a flagged baseline's
   `words` say "failed its limit (or their limit) or a healthy analyzer's figures" (was "read worse than a healthy

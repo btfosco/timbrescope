@@ -691,7 +691,7 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
         rows.append(["  between the samples", pk("L", "truePeakV"), pk("R", "truePeakV")])
         rows.append(["  A-weighted, 20 Hz–20 kHz", _fmt((ch.get("L") or {}).get("peakADbv"), 1, "dBV"), _fmt((ch.get("R") or {}).get("peakADbv"), 1, "dBV")])
         rows.append(["  at", pk("L", "atS", "s", 3), pk("R", "atS", "s", 3)])
-        rows.append(["  lasts", pk("L", "widthMs", "ms", 2), pk("R", "widthMs", "ms", 2)])
+        rows.append(["  transient duration", pk("L", "widthMs", "ms", 2), pk("R", "widthMs", "ms", 2)])
         if r.get("loadOhms"):
             rows.append([f"  energy into a resistor of {W.ohms(r['loadOhms'])} (the nominal load)", pk("L", "energyJ", "mJ", 4, 1000.0), pk("R", "energyJ", "mJ", 4, 1000.0)])
         rows.append(["Quietest quarter second", pk("L", "quietDbv", "dBV", 1), pk("R", "quietDbv", "dBV", 1)])
@@ -785,7 +785,7 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
                     x = ((ch.get(c) or {}).get(key) or {}).get(stat)
                     return _fmt(None if x is None else x * scale, dp, unit if stat not in ("span", "step") or unit != "dBV" else "dB")
                 # (the level's span is the card's RMS level, highest less lowest: one figure, one name)
-                rows.append([f"{label}, {'highest less lowest' if key == 'level' and stat == 'span' else what}", v("L"), v("R")])
+                rows.append(["DC span" if key == "dc" and stat == "span" else f"{label}, {'highest less lowest' if key == 'level' and stat == 'span' else what}", v("L"), v("R")])
             if key == "thd":                        # the readings with nothing above the floor, left out of the figures above
                 rows.append(["THD, readings below the floor"] + [str(((ch.get(c) or {}).get(key) or {}).get("belowFloor", 0))
                                                                  if (ch.get(c) or {}).get(key) else "—" for c in "LR"])
@@ -966,7 +966,7 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
                 rows.append(["  the hum in TD+N, the noise and the SNR", "counted" if r["humInTdn"] else "left out", ""])
                 if any((ch.get(c) or {}).get("imdHum") is not None for c in "LR"):
                     both("  TD+N with the hum", "imdHum", 2, "dB"); both("  TD+N with the hum left out", "imdNoHum", 2, "dB")
-            both("  distortion alone (TD, the noise taken off)", "td", 1, "dB")
+            both("  Multitone TD", "td", 1, "dB")
             both("  even orders (the gaps on multiples of 4)", "even", 1, "dB"); both("  odd orders (the gaps between the tones)", "odd", 1, "dB")
             if any((ch.get(c) or {}).get("noise") is not None for c in "LR"):
                 both("  noise, with the tones playing (the odd bins)", "noise", 1, "dB"); both("    as a level", "noiseDbv", 1, "dBV")
@@ -1071,7 +1071,7 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
                     if x.get(k) is not None or x.get(k + "Bound") is None:
                         return _fmt(x.get(k), 1, "dB")
                     return "< " + _fmt(_outward(x[k + "Bound"], 1, True), 1, "dB") + ", below noise floor (a bound)"
-                for k, label in (("am", "  AM part (the level moving)"), ("fm", "  FM part (the timing moving)")):
+                for k, label in (("am", "  AM component"), ("fm", "  FM component")):
                     rows.append([label] + [part(((ch.get(c) or {}).get("amfm") or {}), k) for c in "LR"])
             if r.get("reference"):
                 rows.append(["  read against", str(r["reference"]), ""])
@@ -1122,7 +1122,7 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
         lo, hi = _ends(r)
         both(lo[1], lo[0], 0, "Ω"); both("|Z| at 1 kHz", "z1k", 0, "Ω"); both(hi[1], hi[0], 0, "Ω")
         both("Lowest |Z|", "worst", 0, "Ω"); both("  at", "worstAt", 0, "Hz")
-        both("As a resistance", "rp", 0, "Ω"); both("  with across it", "cpPf", 0, "pF")
+        both("As a resistance", "rp", 0, "Ω"); both("  Parallel capacitance (Cp)", "cpPf", 0, "pF")
         both("Level change at 1 kHz, resistor in", "change1k", 3, "dB")
     elif m == "zout":
         lo, hi = _ends(r)

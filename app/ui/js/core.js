@@ -291,7 +291,8 @@ window.QA = (() => {
   // nth of them, else the last; a rule without one the row of its name at the top level, the last where several are.
   // -1: none. The same rule as app/limits.py rule_row and the grading (tests/test_window_js.py feeds both the same cases)
   QA.ruleRowIndex = (meas, rule, places) => {
-    const under = JSON.stringify((rule && rule.under) || []), same = (p) => p && JSON.stringify(p.under || []) === under;
+    // (the rows above it as today's table names them, as app/limits.py rule_row: a parent saved under an earlier name)
+    const under = JSON.stringify(((rule && rule.under) || []).map((u) => QA.termReading(meas, u))), same = (p) => p && JSON.stringify(p.under || []) === under;
     const placed = !!(rule && ((rule.under && rule.under.length) || (rule.nth !== undefined && rule.nth !== null)));
     const names = (places || []).filter(same).map((p) => p.reading);
     const name = QA.termReading(meas, rule && rule.reading, placed ? names : (places || []).map((p) => (p && !(p.under || []).length ? p.reading : null)).filter((x) => x !== null));
@@ -799,7 +800,10 @@ window.QA = (() => {
   };
   QA.binCentred = (f, rate, n) => {
     const step = rate / n, gcd = (a, b) => (b ? gcd(b, a % b) : a), period = (kk) => n / gcd(n, kk);
-    let k = Math.max(1, Math.round(f / step));
+    // (a half-bin tie to the even bin, as Python's round in qa403/signals.py: 1054.6875 Hz at 48 kHz on 1024 points plays
+    // 1031.25 Hz, bin 22)
+    const x = f / step, fl = Math.floor(x), fr = x - fl;
+    let k = Math.max(1, fr > 0.5 ? fl + 1 : fr < 0.5 ? fl : (fl % 2 === 0 ? fl : fl + 1));
     if (period(k) < Math.min(256, n)) {
       const near = [k - 1, k + 1].filter((kk) => kk >= 1);
       near.sort((a, b) => period(b) - period(a) || Math.abs(a * step - f) - Math.abs(b * step - f));

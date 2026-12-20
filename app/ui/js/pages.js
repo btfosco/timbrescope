@@ -428,7 +428,7 @@
     const range = g.range === undefined ? '' : g.range === 'Auto' ? ', range automatic' : ', ' + (+g.range ? '+' + g.range : '0') + ' dBV range';
     const ins = 'IN L, R ' + (w.in === 'balanced' ? 'balanced' : 'unbalanced') + ext + range;
     const n = g.fft || g.len;
-    const read = [n ? QA.kpts(n) + ' points' : '', g.win ? QA.termChoice('thd', 'win', g.win) : '', g.band ? (g.band === 'Custom' ? QA.hzShort(g.lo) + ' – ' + QA.hzShort(g.hi) : g.band.replace('-', ' Hz – ').replace(/k$/, ' kHz')) : '', g.weight ? (g.weight === 'None' ? 'unweighted' : g.weight + '-weighted') : ''].filter(Boolean).join(', ');
+    const read = [n ? QA.kpts(n) + ' points' : '', g.win ? QA.termChoice('thd', 'win', g.win) : '', g.band ? (g.band === 'Custom' ? QA.hzShort(g.lo) + ' – ' + QA.hzShort(g.hi) : g.band.replace('-', ' Hz – ').replace(/k$/, ' kHz')) : '', g.weight ? (g.weight === 'None' ? (g.weightUser === 'On' ? 'through your curve' : 'unweighted') : g.weight + '-weighted') : ''].filter(Boolean).join(', ');
     const padDb = ss.dut === 'jig' ? 0 : Math.max(0, +S.path.pad || 0);
     const pad = outs && padDb ? 'a ' + sg(padDb, padDb % 1 ? 1 : 0).replace(/^\+/, '') + ' dB attenuator' : null;
     return [plays, outs, pad, through, ins, read].filter(Boolean);

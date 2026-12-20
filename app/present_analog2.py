@@ -211,7 +211,7 @@ def _wave(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                                  ["The edge", (f"the stimulus's own, {edge} at {fs_k}: " if edge else "the stimulus's own: ")
                                   + "a resonance above about 0.15 × the rate is barely excited by it"]]))
         figs.append(_fig("rise", "Rise time, 10 to 90 %", per(num("riseUs", 2, "µs", alt=lambda x: f"fall {_m(x['fallUs'], 2)} µs" if _ok(x.get("fallUs")) else "")),
-                         True, 2, note=f"The stimulus's own rise time is {edge}: a rise near it is the stimulus's, not the device's" if edge else "",
+                         True, 2, note=f"The stimulus's own rise time is {edge}: a rise near it is the stimulus's" if edge else "",
                          detail=[["The stimulus's own", (edge + f" at {fs_k}") if edge else DASH],
                                  ["Read", "on the averaged period, lined up on its own rising edge"]]))
 
@@ -1400,7 +1400,7 @@ CARD_TOPICS = {
     "card_pop_peak": ("The pop", "The largest excursion while it listened, the analyzer's resting level taken off, with its "
                       "sign and when it came; how long the disturbance lasted, and the same peak through A-weighting as "
                       "click-and-pop figures are quoted. A peak only where it stands ten times over the quietest stretch."),
-    "card_pop_energy": ("Energy into the load", "The pop's energy into the load the run named, over the whole pop: what "
+    "card_pop_energy": ("Energy into the load", "The pop's energy into the load the run named, over its Transient duration: what "
                         "a loudspeaker has to take. Without a load named it is not read."),
     "card_pop_quiet": ("The quiet round it", "The RMS of the quietest quarter second of the recording: what a pop has to stand "
                        "out of. The analyzer's own resting level there is taken off the recording first."),

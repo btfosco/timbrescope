@@ -2366,6 +2366,14 @@
      [
       "  in {unit}, input-referred (less the {gain} dB external gain) (0 dBr is {ref})",
       "  in {unit}, input-referred (less the {gain} dB DUT gain) (0 dBr is {ref})"
+     ],
+     [
+      "in {unit}, input-referred (less the {gain} dB external gain)",
+      "in {unit}, input-referred (less the {gain} dB DUT gain)"
+     ],
+     [
+      "in {unit}, input-referred (less the {gain} dB external gain) (0 dBr is {ref})",
+      "in {unit}, input-referred (less the {gain} dB DUT gain) (0 dBr is {ref})"
      ]
     ],
     "gen": [
@@ -2376,6 +2384,14 @@
      [
       "  in {unit}, input-referred (less the {gain} dB external gain) (0 dBr is {ref})",
       "  in {unit}, input-referred (less the {gain} dB DUT gain) (0 dBr is {ref})"
+     ],
+     [
+      "in {unit}, input-referred (less the {gain} dB external gain)",
+      "in {unit}, input-referred (less the {gain} dB DUT gain)"
+     ],
+     [
+      "in {unit}, input-referred (less the {gain} dB external gain) (0 dBr is {ref})",
+      "in {unit}, input-referred (less the {gain} dB DUT gain) (0 dBr is {ref})"
      ]
     ],
     "noise": [
@@ -2386,6 +2402,14 @@
      [
       "  in {unit}, input-referred (less the {gain} dB external gain) (0 dBr is {ref})",
       "  in {unit}, input-referred (less the {gain} dB DUT gain) (0 dBr is {ref})"
+     ],
+     [
+      "in {unit}, input-referred (less the {gain} dB external gain)",
+      "in {unit}, input-referred (less the {gain} dB DUT gain)"
+     ],
+     [
+      "in {unit}, input-referred (less the {gain} dB external gain) (0 dBr is {ref})",
+      "in {unit}, input-referred (less the {gain} dB DUT gain) (0 dBr is {ref})"
      ]
     ]
    }
@@ -18545,7 +18569,19 @@
    ],
    "where": [
     "the presentation of zout, result cp"
-   ]
+   ],
+   "readings": {
+    "zout": [
+     [
+      "  with across it",
+      "  Parallel capacitance (Cp)"
+     ],
+     [
+      "with across it",
+      "Parallel capacitance (Cp)"
+     ]
+    ]
+   }
   },
   {
    "name": "Clock drift within a record",
@@ -18996,7 +19032,19 @@
    ],
    "where": [
     "the presentation of pop, result width"
-   ]
+   ],
+   "readings": {
+    "pop": [
+     [
+      "  lasts",
+      "  transient duration"
+     ],
+     [
+      "lasts",
+      "transient duration"
+     ]
+    ]
+   }
   },
   {
    "name": "Levels",
@@ -20065,7 +20113,7 @@
    "kind": "view",
    "status": "decided",
    "built": true,
-   "hint": "The lines either side of the tone: jitter or modulation.",
+   "hint": "J-test's lines either side of its tone; not IMD's Sidebands choice.",
    "basis": "one adviser, 18 December 2026, uncontradicted; taken with the owner's other decided names (decided item 17)",
    "was": [
     "Lines beside the tone"
@@ -20360,7 +20408,19 @@
    ],
    "where": [
     "the presentation of imd, result am"
-   ]
+   ],
+   "readings": {
+    "imd": [
+     [
+      "  AM part (the level moving)",
+      "  AM component"
+     ],
+     [
+      "AM part (the level moving)",
+      "AM component"
+     ]
+    ]
+   }
   },
   {
    "name": "Attenuation at half the rate",
@@ -20580,7 +20640,15 @@
    ],
    "where": [
     "the presentation of trend, result dcSpan"
-   ]
+   ],
+   "readings": {
+    "trend": [
+     [
+      "DC, span",
+      "DC span"
+     ]
+    ]
+   }
   },
   {
    "name": "DC, last",
@@ -20666,7 +20734,19 @@
    ],
    "where": [
     "the presentation of imd, result td"
-   ]
+   ],
+   "readings": {
+    "imd": [
+     [
+      "  distortion alone (TD, the noise taken off)",
+      "  Multitone TD"
+     ],
+     [
+      "distortion alone (TD, the noise taken off)",
+      "Multitone TD"
+     ]
+    ]
+   }
   },
   {
    "name": "Drift, 0.05 to 0.5 Hz, RMS",
@@ -20706,7 +20786,19 @@
    ],
    "where": [
     "the presentation of imd, result fm"
-   ]
+   ],
+   "readings": {
+    "imd": [
+     [
+      "  FM part (the timing moving)",
+      "  FM component"
+     ],
+     [
+      "FM part (the timing moving)",
+      "FM component"
+     ]
+    ]
+   }
   },
   {
    "name": "Feedback at 1 kHz",

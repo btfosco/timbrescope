@@ -54,7 +54,9 @@ with no bound saying so); no flag and no number moved.)
 count and columns: a figure of both channels marked "(Both)" (was "(LR)"), the card "Peak asymmetry" (was "The two
 peaks"), and Word-length reduction's good outcome "no rounding to 16 bits detected" (was "… shown", its evidence head
 "No rounding to 16 bits detected · confirmed"); no flag, no record and no number moved.)
-(Changed on purpose in 0.48.0, the analogue pages for a first-time reader: 29 CSV hashes move by words alone: thirteen
+(Changed on purpose in 0.48.0, the analogue pages for a first-time reader: 29 CSV hashes move by words alone, and in
+its fix round 13 more, the readings rows under those names (transient duration, DC span, Multitone TD, AM component, FM
+component, Parallel capacitance (Cp)): thirteen
 results and views by the names decided (THD+N breakdown, Parallel capacitance (Cp), Multitone TD, Wideband residual,
 Transient duration, Ramp asymmetry, Measured carrier frequency, Sidebands, AM component, FM component, DC span,
 Settling time (1 %), Fitted signal and residual), "DUT gain" for "external gain", "phase" before Gain's and Gain

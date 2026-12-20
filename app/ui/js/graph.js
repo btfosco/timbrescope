@@ -1444,8 +1444,7 @@
     };
     M.title = res.metric + ' vs output level: the search';
     M.hint = 'dB relative to the tone · ' + QA.hzShort(res.freq) + ' · dashed: the target, ' + res.target + ' %' + (pct ? '' : ' (' + m(res.targetDb, 1) + ' dB)');
-    const reached = chans.some((c) => ((res.channels || {})[c] || {}).reached);
-    M.chip = rows.length + ' levels tried' + (reached ? ': up in 3 dB steps until the target is passed, then halving to 0.1 dB' : '; the target was not reached (the search goes up in 3 dB steps until the target is passed, then halves to 0.1 dB)');
+    M.chip = rows.length + ' levels tried: 3 dB steps, then halving to 0.1 dB where the target was crossed';
     return M;
   }
 
@@ -1935,7 +1934,7 @@
     // (a tone whose raw capture is being read: what the run kept meanwhile, never "not kept")
     const why = v !== 'spectrum' ? ', as the run saved them' : QA.readingOf(page, 'spectrum') ? ', drawn until its raw capture is read'
       : ': the raw capture was not saved, so the noise left after the fitted tones is drawn, each tone a stem';
-    M.hint = st.name + ' · fitted tones and leftover noise' + why + ' · ' + M.hint;
+    M.hint = st.name + ' · fitted signal and residual' + why + ' · ' + M.hint;
     if (zk) {
       let n = 0;
       M.series.forEach((s) => (s.pts || []).forEach((pt) => { if (pt && ok(pt[0]) && ok(pt[1]) && pt[0] >= zk.x0 && pt[0] <= zk.x1) n++; }));

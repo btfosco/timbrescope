@@ -9,7 +9,8 @@ and dividers") and the results dialog's "Each part" (its steps, "Each step"), so
 two parts alone.) (0.43.0: three names left the table, decided by the owner: the Guide's "Live", now "Continuous" (live
 mode is continuous mode wherever a person reads); "Setups, templates and sharing", now "Templates and sharing" (a template
 is the project-wide set of settings, a preset one page's); and "The two peaks", now "Peak asymmetry".) (0.48.0: one name left the table, the Guide's "What THD+N is made of",
-now "THD+N breakdown", one of the names the owner's advisers proposed and he took, decided.md item 17.)"""
+now "THD+N breakdown", one of the names the owner's advisers proposed and he took (19 December 2026); the new title
+holds its place in the table.)"""
 from __future__ import annotations
 
 import json

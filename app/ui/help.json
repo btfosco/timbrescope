@@ -719,8 +719,8 @@
    "hover": "Each output plays the tone alone; the other input measures the leak.",
    "title": "Crosstalk at the tone",
    "paras": [
-    "On: after the main acquisition, each output plays the tone alone while the other channel’s input listens, then the other way round. That takes two extra acquisitions at the generator frequency. The cards give L→R and R→L, each in dB against the channel that plays.",
-    "Off skips them, which is a little faster. Continuous mode does not measure crosstalk. The page Crosstalk vs frequency measures it across the band, by the same rule for when a leak counts over the noise."
+    "On, with a sine playing on both channels: after the main acquisition, each output plays the tone alone while the other channel’s input listens, then the other way round. That takes two extra acquisitions at the generator frequency. The cards give L→R and R→L, each in dB against the channel that plays.",
+    "Off skips them, which is a little faster. Continuous mode does not measure crosstalk. The page Crosstalk sweep measures it across the band, by the same rule for when a leak counts over the noise."
    ]
   },
   "xtalk": {
@@ -774,7 +774,7 @@
   "worst": {
    "title": "Worst THD+N across the band",
    "paras": [
-    "The highest THD+N of the steps, per channel, and where it is: the frequency on a frequency sweep, the level on a level sweep. On a level sweep it is read over the levels the limit grades, which the card names (over −20 to 0 dBV, for example), so a quieter step outside them can read worse. On a frequency sweep, compare it with a 1 kHz result: a rise at the ends usually comes from coupling capacitors or an output transformer; on the analyzer’s own loopback THD+N stays between about −105 and −109 dB."
+    "The highest THD+N of the steps, per channel, and a step that reads it: its frequency on a frequency sweep, its level on a level sweep. On a level sweep the figure is read over the levels the limit grades, which the card names (over −20 to 0 dBV, for example), so a quieter step outside them can read worse. On a frequency sweep, compare it with a 1 kHz result: a rise at the ends usually comes from coupling capacitors or an output transformer; on the analyzer’s own loopback THD+N stays between about −105 and −109 dB."
    ]
   },
   "phband": {
@@ -787,7 +787,7 @@
   "best": {
    "title": "Best THD+N across the band",
    "paras": [
-    "The lowest THD+N of the steps, per channel, and where it is: from the steps whose second and third harmonics both lie wholly inside the band. Above that, THD+N leaves harmonics out, so it says too little of the device’s distortion. Where no step has both in the band, the card shows a dash and says so. The result Best THD+N, over every step, in All results of the run, takes every step."
+    "The lowest THD+N of the steps, per channel, and where it is: from the steps whose second and third harmonics both lie wholly inside the band. Above that, THD+N leaves harmonics out, so it says too little of the device’s distortion. Where no step has both in the band, the card shows a dash and says so. The result Best THD+N, over every step, in All results of the run, takes the steps whose second harmonic is in the band, or every step where none is."
    ]
   },
   "thd20": {
@@ -1125,7 +1125,7 @@
    "title": "Level control (Square & triangle response)",
    "paras": [
     "Generator: Generator level (Vpp) is the peak to peak the outputs play into the device’s input.",
-    "DUT output voltage: a sine probe reads the device’s gain first, and the generator is then set so that the device’s output swings the peak to peak typed in DUT output voltage (Vpp). For a square, that is the step between the flat tops; overshoot and sag come on top."
+    "DUT output voltage: a sine probe reads the device’s gain first, and the generator is set from the highest gain it reads, so that the output with the most gain swings about the peak to peak typed in DUT output voltage (Vpp). For a square, the step between the flat tops comes near it; overshoot and sag come on top."
    ]
   },
   "wave_level": {
@@ -1898,7 +1898,7 @@
    "hover": "Where the search starts, and the highest generator level it may reach.",
    "title": "Start and Stop generator level",
    "paras": [
-    "Start generator level is the generator level the search begins from; it climbs from there 3 dB at a time. Stop generator level is the highest it may reach, and the search never goes above this project’s Generator level limit either. Lower both for a device with a lot of gain."
+    "Start generator level is the generator level the search begins from. It moves from there in 3 dB steps: up, or down where the device is already over the target. Later frequencies of a search across frequency may start elsewhere. Stop generator level is the highest it may reach, and the search never goes above this project’s Generator level limit either. Lower both for a device with a lot of gain."
    ]
   },
   "maxout_view": {
@@ -1990,14 +1990,14 @@
    "hover": "The RMS of a sine with the same peak, whatever the signal.",
    "title": "Generator level (equivalent sine)",
    "paras": [
-    "The level is the RMS of the sine with the same peak, whatever the signal: the Generator level limit at the device is a peak, and this holds every signal to it alike. So noise at 0 dBV reads about 10 dB lower on an RMS meter, a square about 1.5 dB higher (its 18 % overshoot sets the peak; an ideal square would read 3 dB), two tones and 50 % AM about 3 dB lower, a sawtooth 3 dB lower, a triangle 1.6 dB lower (its band-limited edges overshoot, which costs a little more). The summary and the results give the signal’s own RMS beside the setting."
+    "The level is the RMS of the sine with the same peak, whatever the signal: the Generator level limit at the device is a peak, and this holds every signal to it alike. So noise at 0 dBV reads about 10 dB lower on an RMS meter, a square about 1.5 dB higher (its 18 % overshoot sets the peak; an ideal square would read 3 dB), two equal tones and 50 % AM about 3 dB lower, a sawtooth 3 dB lower, a triangle 1.6 dB lower (its band-limited edges overshoot, which costs a little more). The summary and the results give the signal’s own RMS beside the setting."
    ]
   },
   "sig_gen_phase": {
    "hover": "How far the right channel leads the left, and whether it is inverted.",
    "title": "Interchannel phase and Right channel",
    "paras": [
-    "Interchannel phase: the right channel leads the left by this many degrees, exactly; at 0 they are in step. Right channel Inverted turns the right channel upside down as well, which for a sine adds 180° to the phase typed."
+    "Interchannel phase: the right channel leads the left by this many degrees of the signal’s fundamental, as a shift in time; at 0 they are in step. Right channel Inverted turns the right channel upside down as well, which for a sine adds 180° to the phase typed."
    ]
   },
   "sig_gen_duration": {
@@ -2014,7 +2014,7 @@
    "paras": [
     "Plays any signal for as long as you ask, without a break, and shows what comes back while it does: for driving a device you want to listen to or probe, and for looking at how it treats signals other than a sine. Press Run to play; Stop ends it early and saves the last blocks. Generator duration is the least it plays: the inputs are read in whole blocks of the FFT size, so it plays until Generator duration has been read and at least Averages blocks, after a short lead-in, and on for a fifth of a second after the last block while the output queued ahead of the inputs drains (Generator duration 3 s with a 128k block at 48 kHz plays about 5.9 s). The hint under Generator duration gives the time it will play, and the summary the time it played. When the time is up the graph and cards show the spectrum, waveform and levels of what returned, as Level & distortion shows a signal it listens to.",
     "The signals: a sine, square, triangle or sawtooth (built from their harmonics below 0.45 of the sample rate, so they don’t alias); two tones at any ratio; white or pink noise (every frequency from 20 Hz up with random phases, the same each time round, so its spectrum is steady); a tone burst (so many cycles on in every so many, silent or a fixed amount down between); a tone amplitude- or frequency-modulated by another; or a WAVE file, looped, which must be at the analyzer’s sample rate. A file is scaled by the peak of the loop as it plays round and round, between the samples too: a square or a hard-limited master overshoots at the ends of its flat tops, and the step from the file’s end back to its start can overshoot too, so it plays at the level’s peak and never over it.",
-    "The level is the RMS of the sine with the same peak, whatever the signal: the Generator level limit at the device is a peak, and this holds every signal to it alike. So noise at 0 dBV reads about 10 dB lower on an RMS meter, a square about 1.5 dB higher (its 18 % overshoot sets the peak; an ideal square would read 3 dB), two tones and 50 % AM about 3 dB lower, a sawtooth 3 dB lower, a triangle 1.6 dB lower (its band-limited edges overshoot, which costs a little more). The summary and the results give the signal’s own RMS beside the setting.",
+    "The level is the RMS of the sine with the same peak, whatever the signal: the Generator level limit at the device is a peak, and this holds every signal to it alike. So noise at 0 dBV reads about 10 dB lower on an RMS meter, a square about 1.5 dB higher (its 18 % overshoot sets the peak; an ideal square would read 3 dB), two equal tones and 50 % AM about 3 dB lower, a sawtooth 3 dB lower, a triangle 1.6 dB lower (its band-limited edges overshoot, which costs a little more). The summary and the results give the signal’s own RMS beside the setting.",
     "What the cards read depends on the signal. A sine and the shaped waves (square, triangle, sawtooth) are one steady tone, and get every result Level & distortion gives. Two tones, AM, FM and a burst are not: the second tone would read as a harmonic, the modulation’s sidebands as hum, a burst’s quiet part as the noise, so THD, THD+N, SNR, SINAD, the noise and its make-up are a dash marked not one steady tone (and for a burst or AM Peak asymmetry, which is read from one middle cycle), and nothing is said of the mains frequency, since the signal’s own lines stand where hum would; the level, the wideband result, the true peak, the crest factor, the spectrum and the frequency stand, with a burst’s recovery. Noise and a file have no tone at all: they get the level, the wideband result, the crest factor and the spectrum, and no strongest line is named.",
     "Interchannel phase sets how far the right channel leads the left, in degrees of the signal’s fundamental (90 for quadrature; for sines of opposite polarity, 180 with Normal, or 0 with Inverted); it is exact, a fraction of a sample where it needs one. It applies to signals that have a fundamental.",
     "The signal repeats once an FFT block, so an AM or FM tone’s modulation makes a whole number of cycles in the block: it plays at a multiple of the sample rate over the FFT size (1 Hz asked plays 5.86 Hz with an 8k block at 48 kHz, 1.1 Hz with 128k). The panel, the text and the summary give the rate it plays, and the result says when it is more than 1 % off; a larger FFT size brings it nearer. Two tones are each moved onto a bin of the FFT block in the same way (7 kHz plays 6984 Hz at 192 kHz with a 4k block): the panel, the text and the summary give both as played, and the result says when the second is more than 1 % off. A burst’s cycle is a whole number of frames, so its frequency can be well off the one typed (7 kHz plays 6857 Hz at 48 kHz; 15 and 20 kHz both 12 kHz): the result says when it is more than 1 % off. A frequency the sample rate divides evenly plays as typed.",
@@ -4625,7 +4625,7 @@
   "card_pop_energy": {
    "title": "Switching transients: Energy into the load",
    "paras": [
-    "The pop's energy into the load the run named, over the whole pop: what a loudspeaker has to take. Without a load named it is not read."
+    "The pop's energy into the load the run named, over its Transient duration: what a loudspeaker has to take. Without a load named it is not read."
    ]
   },
   "card_pop_quiet": {
@@ -5710,7 +5710,7 @@
   "xtalk": {
    "what": "Plays each output alone through the band and measures how much reaches the other channel: crosstalk against frequency, both ways. Fed from a DAC, each channel plays alone from 20 Hz to the band-edge, at 20 dB under the maximum input level, as AES17 asks, and at that level, the other channel carrying dither.",
    "steps": [
-    "Leave both of the device’s inputs on the analyzer’s outputs: each channel listens in turn while its own output stays silent",
+    "Wire it as the Hookup section above shows: each channel plays alone in turn while the other listens",
     "Load both outputs as in use",
     "Choose the method: stepped tones to read deepest, a log sweep each way for a quick look",
     "Press Run and confirm the hookup"

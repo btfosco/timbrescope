@@ -49,7 +49,7 @@
     try { plan = QA.stepPoints({ start: S.zout.start, stop: S.zout.stop, pts: S.zout.pts, spacing: 'Log' }, 'tvf') || []; } catch (e) { plan = []; }
     if (!plan.length) return '';
     const lo = plan[0] > 20 * 1.05 ? plan[0] : 20, hi = plan[plan.length - 1] < 20000 / 1.05 ? plan[plan.length - 1] : 20000;
-    return `<div class="pc-missing pres-wait planned">No run yet. The next run plays ${plan.length} tones, ${esc(QA.hzShort(lo))} to ${esc(QA.hzShort(hi))}.</div>`;
+    return `<div class="pc-missing pres-wait planned">No run yet. The next run plays up to ${plan.length} tones; its results at the ends are named ${esc(QA.hzShort(lo))} and ${esc(QA.hzShort(hi))}.</div>`;
   };
   P.dac = (page) => { const p = P.of(page); return !!p && p.source === 'dac'; };
   // before a DAC project's first run of a page: the cards and graph views a DAC run of it gives, empty (the server's
@@ -1491,7 +1491,7 @@
     const trace = P.trace(page);
     const tone = p.source === 'dac' && (P.view(page) === 'spectrum' || P.view(page) === 'kept');
     // (its raw capture being read: said so, what the run kept drawn meanwhile)
-    const tr = tone ? (trace === 'full' ? 'drawn from the raw capture' : trace === 'reduced' ? 'fitted tones and leftover noise' + (P.view(page) !== 'spectrum' ? ', as the run saved them' : QA.readingOf(page, 'spectrum') ? ' for now; the tones its raw capture holds are offered once it is read' : ': the raw capture was not saved') : 'no trace saved of this tone') : '';
+    const tr = tone ? (trace === 'full' ? 'drawn from the raw capture' : trace === 'reduced' ? 'fitted signal and residual' + (P.view(page) !== 'spectrum' ? ', as the run saved them' : QA.readingOf(page, 'spectrum') ? ' for now; the tones its raw capture holds are offered once it is read' : ': the raw capture was not saved') : 'no trace saved of this tone') : '';
     const fit = tone && trace === 'full' ? `<button type="button" class="legend${P.fitted(page) ? ' on' : ''}" data-act="present-fitted" aria-pressed="${P.fitted(page)}" title="The fitted level of each tone and harmonic, as stems">Fitted tones</button>` : '';
     // overlays and a second pane are drawn on the analogue spectrum; on one tone of a DAC run they are not offered
     const S = (QA.settings() || {})[page] || {};

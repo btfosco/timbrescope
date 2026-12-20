@@ -291,7 +291,7 @@
 "analog/zout_empty.json.gz|tvl|flags": [],
 "analog/zout_empty.json.gz|xtalk|flags": [],
 "analog/zout_empty.json.gz|zout|flags": [],
-"analog/zout_input.json.gz|csv": "dc61ad3ea695227a700424d1b0a1967d50a6e4a8f01a234f138bde62d4b72116",
+"analog/zout_input.json.gz|csv": "341fcbc0c88c66f037f41a23ab434390cd5b1531aa80d821d992ec23ba4a0fc0",
 "analog/zout_input.json.gz|imd|flags": [],
 "analog/zout_input.json.gz|noise|flags": [],
 "analog/zout_input.json.gz|numbers": {
@@ -2911,7 +2911,7 @@
 "present/pages_an_imd_ccif.json.gz|tvf|flags": [],
 "present/pages_an_imd_ccif.json.gz|tvl|flags": [],
 "present/pages_an_imd_ccif.json.gz|xtalk|flags": [],
-"present/pages_an_imd_din.json.gz|csv": "e0af72b4bdf8d654b3fe3e3fd68aa49b8b0e88f3278d0396898d4b2dfe39a43c",
+"present/pages_an_imd_din.json.gz|csv": "24d20be0a0a20fc3ddc4795ae1abbee98ce16f98c5b85f9602cf722cbe859e8b",
 "present/pages_an_imd_din.json.gz|imd|flags": [],
 "present/pages_an_imd_din.json.gz|noise|flags": [],
 "present/pages_an_imd_din.json.gz|numbers": {
@@ -2935,7 +2935,7 @@
 "present/pages_an_imd_freq.json.gz|tvf|flags": [],
 "present/pages_an_imd_freq.json.gz|tvl|flags": [],
 "present/pages_an_imd_freq.json.gz|xtalk|flags": [],
-"present/pages_an_imd_multitone.json.gz|csv": "23c03eb35a4b2f1ded29c43bb36179ce63d763b5956603dd368ad9ff94760c53",
+"present/pages_an_imd_multitone.json.gz|csv": "c921552683bf94d2c0916cc14d7993553ec15f3d4b8d55d910a488c86a72ae8a",
 "present/pages_an_imd_multitone.json.gz|imd|flags": [
 {
 "code": "check",
@@ -3001,7 +3001,7 @@
 "present/pages_an_imd_npr.json.gz|tvf|flags": [],
 "present/pages_an_imd_npr.json.gz|tvl|flags": [],
 "present/pages_an_imd_npr.json.gz|xtalk|flags": [],
-"present/pages_an_imd_smpte.json.gz|csv": "c77f8cf712655b8531608c52715ecce070ebdff179e0f13d594558d86521be31",
+"present/pages_an_imd_smpte.json.gz|csv": "e7ade6524af58d729cac9aebf50e151a3b955de5c1fbcfe55483cb0aeed0a10a",
 "present/pages_an_imd_smpte.json.gz|imd|flags": [
 {
 "code": "check",
@@ -3055,7 +3055,7 @@
 "text": "The low tone (60.1 Hz) sits on the mains frequency: the device's own supply ripple on the high tone lands exactly on the sidebands and reads as IMD, and hum adds to the low tone. SMPTE low tone: Off the mains plays 50 Hz instead; Level & distortion at the high tone's frequency shows the ripple sidebands by themselves."
 }
 ],
-"present/pages_an_imd_sweep.json.gz|csv": "df99fd73f50a7bc29da0805b827ad058019cb1f41fad964ae4e968a31dd11748",
+"present/pages_an_imd_sweep.json.gz|csv": "bccb4f3a29c397c2d19f80326d3359a2e9b35ea8f5c3e259cf45074ad269c80e",
 "present/pages_an_imd_sweep.json.gz|imd|flags": [
 {
 "code": "check",
@@ -3145,7 +3145,7 @@
 "present/pages_an_noise_qp.json.gz|tvf|flags": [],
 "present/pages_an_noise_qp.json.gz|tvl|flags": [],
 "present/pages_an_noise_qp.json.gz|xtalk|flags": [],
-"present/pages_an_trend.json.gz|csv": "79fb3e966d11e1a78b185171647ec62d3414aac694ab983c6bff02644565b191",
+"present/pages_an_trend.json.gz|csv": "3c2ef6d5e3962764a9c36b4f750769cd1ad554f651ee75265d97b22ae6a410bc",
 "present/pages_an_trend.json.gz|imd|flags": [],
 "present/pages_an_trend.json.gz|noise|flags": [],
 "present/pages_an_trend.json.gz|numbers": {
@@ -3156,7 +3156,7 @@
 "present/pages_an_trend.json.gz|tvf|flags": [],
 "present/pages_an_trend.json.gz|tvl|flags": [],
 "present/pages_an_trend.json.gz|xtalk|flags": [],
-"present/pages_an_trend_stopped.json.gz|csv": "fe6f9d487f3ffc93ca06a9d47458603a9336049757edfc0e16aaedc81679e25a",
+"present/pages_an_trend_stopped.json.gz|csv": "84f54ffb8535d880f28b090f9285d17b7c7e626d807067e2d283e329ab9ea5ba",
 "present/pages_an_trend_stopped.json.gz|imd|flags": [
 {
 "code": "stopped",
@@ -3263,7 +3263,7 @@
 "text": "DIM30's the product sine − 4× square (2399.4 Hz) lies on the 40th multiple of the 60 Hz mains: a hum or buzz line there reads as that product."
 }
 ],
-"present/pages_ax_imd_multitone_lr.json.gz|csv": "01d827775ba4cfef8dd616e4b262f8ffffd61602d2ac0663598ef5a139f56ce9",
+"present/pages_ax_imd_multitone_lr.json.gz|csv": "471f27693f5735222f6795a2c5ab5390d41859606634af2b5a021dd1d4bed7ef",
 "present/pages_ax_imd_multitone_lr.json.gz|imd|flags": [
 {
 "code": "check",
@@ -5594,7 +5594,7 @@
 "present/words_wa_gen.json.gz|tvf|flags": [],
 "present/words_wa_gen.json.gz|tvl|flags": [],
 "present/words_wa_gen.json.gz|xtalk|flags": [],
-"present/words_wa_imd.json.gz|csv": "6eb3af6c9950eba28b89330959f21acf4dec5f2721fb62d83fba1a5c3ef38dd8",
+"present/words_wa_imd.json.gz|csv": "0ee1d61b2b2460a103b23dd4a4b5a5e29c2db7ae6c7ee3bef672dfc0ee98eaab",
 "present/words_wa_imd.json.gz|imd|flags": [
 {
 "code": "check",
@@ -5729,7 +5729,7 @@
 "present/words_wa_noise.json.gz|tvf|flags": [],
 "present/words_wa_noise.json.gz|tvl|flags": [],
 "present/words_wa_noise.json.gz|xtalk|flags": [],
-"present/words_wa_pop.json.gz|csv": "6825d7bd4764f02b48dc0fefd7daeba6cba6b4aa7a6387aed4d90283076e216a",
+"present/words_wa_pop.json.gz|csv": "10e1fd81a901545d0c2e26ce6be06c289580c908545f8f0f72f66c83f0fbb255",
 "present/words_wa_pop.json.gz|imd|flags": [],
 "present/words_wa_pop.json.gz|noise|flags": [],
 "present/words_wa_pop.json.gz|numbers": {
@@ -5792,7 +5792,7 @@
 "text": "The input clipped: choose a higher input range."
 }
 ],
-"present/words_wa_trend.json.gz|csv": "ffc58f16fb3d76af408018ae2e9ea741956886c4769bb356c92faf91c677114e",
+"present/words_wa_trend.json.gz|csv": "46136f5d3e90b08b89fd2cbe09d20c6b03afc9631612a2146bc1e2dc3f9f2d9b",
 "present/words_wa_trend.json.gz|imd|flags": [],
 "present/words_wa_trend.json.gz|noise|flags": [],
 "present/words_wa_trend.json.gz|numbers": {
@@ -6688,7 +6688,7 @@
 "present/words_wc_oob.json.gz|tvf|flags": [],
 "present/words_wc_oob.json.gz|tvl|flags": [],
 "present/words_wc_oob.json.gz|xtalk|flags": [],
-"present/words_wc_pop.json.gz|csv": "14aad66e46d78ff5e7137bfbbbc9b63a24271f654acc0aa3f5e896fddbac43df",
+"present/words_wc_pop.json.gz|csv": "c2c8017ead2a33544a50697e21d0c2b66b8bcb9dd5397cd3cd7a82e9e9dee748",
 "present/words_wc_pop.json.gz|imd|flags": [],
 "present/words_wc_pop.json.gz|noise|flags": [],
 "present/words_wc_pop.json.gz|numbers": {
@@ -7673,7 +7673,7 @@
 "present/words_wd_oob.json.gz|tvf|flags": [],
 "present/words_wd_oob.json.gz|tvl|flags": [],
 "present/words_wd_oob.json.gz|xtalk|flags": [],
-"present/words_wd_pop.json.gz|csv": "db2a314450ae38ca56d7b1c26f72338e98b66a41cc25c0f57ecb329714bd4b1f",
+"present/words_wd_pop.json.gz|csv": "3c3289c0ba12b5634c48706e484ea346f3ca99801407874a55aa2937d7ecaecb",
 "present/words_wd_pop.json.gz|imd|flags": [],
 "present/words_wd_pop.json.gz|noise|flags": [],
 "present/words_wd_pop.json.gz|numbers": {

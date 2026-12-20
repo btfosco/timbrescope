@@ -4690,6 +4690,38 @@ def test_the_window_finds_a_limit_rule_s_row_as_the_program_does(tmp_path):
     assert want[-6] is None and want[-5] is None and want[-4] == 8   # a stripped sub-row reads none; the last of two
 
 
+def test_the_window_moves_a_tone_onto_the_bin_the_analyzer_plays(tmp_path):
+    """(0.48.0) QA.binCentred gives what qa403/signals.py bin_centred plays, half-bin ties included (Python rounds them to
+    the even bin: 1054.6875 Hz at 48 kHz on 1024 points is 1031.25 Hz, where the window said 1078.13 Hz), and a bin that
+    repeats too soon is left for the same neighbour."""
+    from qa403 import signals as SG
+    cases = [(1054.6875, 48000, 1024), (1078.125, 48000, 1024), (1000, 48000, 131072), (3000, 48000, 16384), (6000, 96000, 16384),
+             (23.4375, 48000, 2048), (46.875, 48000, 2048), (12000, 48000, 4096), (1, 48000, 1024), (997, 192000, 65536),
+             (2.9296875, 48000, 16384), (750, 48000, 1024)]
+    want = [SG.bin_centred(f, fs, n) for f, fs, n in cases]
+    assert want[0] == 1031.25, want
+    got = window_js(tmp_path, "return " + json.dumps(cases) + ".map(function (c) { return QA.binCentred(c[0], c[1], c[2]); });", {}, {}, {})
+    assert got == want, list(zip(cases, got, want))
+
+
+def test_a_rule_saved_under_a_parent_s_earlier_name_finds_its_row_in_both_places(tmp_path):
+    """(0.48.0) A rule saved on a row under a parent the list has since renamed ("its level" under "Tone heard at", now
+    "Measured carrier frequency") finds the same row as before, in the grading (app/limits.py) and in the window's
+    QA.ruleRowIndex alike; nothing stored is rewritten."""
+    from app import limits as LM
+    rows = [["Speed error", "0.1 %", "0.1 %"], ["Measured carrier frequency", "3150 Hz", "3150 Hz"], ["  its level", "-10 dBV", "-10 dBV"]]
+    places = LM.row_addresses(rows)
+    rules = [{"meas": "wf", "reading": "its level", "under": ["Tone heard at"]},
+             {"meas": "wf", "reading": "its level", "under": ["Measured carrier frequency"]},
+             {"meas": "wf", "reading": "its level", "under": ["Speed error"]}]
+    want = [LM.rule_row("wf", rows, r) for r in rules]
+    assert want == [2, 2, None], want
+    terms = (ROOT / "app" / "ui" / "terms.json").read_text(encoding="utf-8")
+    got = window_js(tmp_path, "QA.setTerms(" + terms + "); var places = " + json.dumps(places) + "; return " + json.dumps(rules)
+                    + ".map(function (r) { var i = QA.ruleRowIndex('wf', r, places); return i < 0 ? null : i; });", {}, {}, {})
+    assert got == want, (got, want)
+
+
 def test_the_limits_editor_shows_no_grade_beside_a_rule_moved_to_another_place(tmp_path):
     """(review F5) the editor matched a graded rule to its row by reading, channels and bounds, not by the place: a rule
     moved from the steady "re rated output" to the burst one kept the steady one's PASS until the next results."""

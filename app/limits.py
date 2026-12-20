@@ -210,7 +210,8 @@ def rule_row(m: str, rows: List[list], rule: dict) -> Optional[int]:
     """The index of the row a rule with a place (placed) reads in a readings table, or None: the row of its name (today's,
     app.terms.rule_reading) under the rows it names, the nth of them, else the last."""
     addrs = row_addresses(rows)
-    under = list(rule.get("under") or [])
+    # (the rows above it as today's table names them: a rule saved under a parent's earlier name finds the same row)
+    under = [TM.rule_reading(m, u) for u in (rule.get("under") or [])]
     names = {a["reading"] for a in addrs if a and (a.get("under") or []) == under}
     name = TM.rule_reading(m, rule.get("reading"), names)
     hits = [i for i, a in enumerate(addrs) if a and a["reading"] == name and (a.get("under") or []) == under]

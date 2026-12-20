@@ -629,6 +629,7 @@
 "help topic thd20: THD at the first step",
 "help topic thd: THD, total harmonic distortion",
 "help topic thdn: THD+N, distortion plus noise",
+"help topic thdn_made: THD+N breakdown",
 "help topic thdnone: THD+N at 1 W or 1 V",
 "help topic thdunit: dB or percent",
 "help topic tiles_choose: Choosing which cards show",
