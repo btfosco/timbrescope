@@ -2292,9 +2292,10 @@
    ]
   },
   "trend_hand": {
-   "hover": "Take a reading each time you change something by hand.",
+   "hover": "Timed samples at steady intervals; Manual takes one reading per press.",
    "title": "Readings by hand",
    "paras": [
+    "Trigger mode Timed logs samples at steady intervals, for as long as set. Manual is readings by hand, as below.",
     "A sweep of something the analyzer can’t set: you set it, type what it now is, and Take the reading takes one reading. Then the next. Finish, offered from the third reading on, ends the run (Take the reading stays greyed until something is typed); Stop ends it too and saves what there is.",
     "What it is for: a volume control’s tracking (type the position, 7 to 5 o’clock or the dial’s numbers, and read the Balance graph: the right channel’s level less the left’s at each position); the bias or the heater voltage against distortion (type the milliamps or volts, read THD+N); a batch of valves in one socket (type each one’s name, read the table for level and distortion, valve by valve).",
     "Where every entry begins with a number the graph puts each reading at that number (a unit after it is let be: 9 o’clock, 35 mA). Where they are names, or two are the same, the graph goes by reading, 1, 2, 3, and the table under it carries the names.",
