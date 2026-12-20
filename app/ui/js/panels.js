@@ -1258,11 +1258,11 @@
       const lh = c.levelHint(I.level);
       return [
         panel('Impedance jig', 'imp', [R.txt('Jig series resistance', jig ? S.session.rs + ' Ω' : 'Choose Test configuration: Impedance jig on the Project page', jig ? 'var(--text)' : 'var(--danger)', 'imp_rs'),
-          R.txt('DUT name', jig ? (S.session.device || 'not named') : '—', 'var(--text-2)', 'imp'),
+          R.txt('DUT name', jig ? (S.session.device || 'not named') : '— (no jig chosen)', 'var(--text-2)', 'imp'),
           R.seg('path', 'mode', 'Signal path configuration', c.modeOpts, 'wiring', ub ? 'Unbalanced: as the jig needs.' : 'The jig is wired unbalanced at both ends: choose Unbalanced.', ub ? '' : 'bad'),
           R.txt('Jig wiring', 'OUT L+ → resistor → node → part → ground. IN L+ at OUT L+, IN R+ at the node; IN L− and IN R− to ground', 'var(--text-2)', 'imp')], [jig ? 'Jig ' + S.session.rs + ' Ω' : 'No jig', jig ? 'var(--accent-weak)' : 'var(--danger-weak)', jig ? 'var(--accent)' : 'var(--danger)']),
         panel('Sweep', 'fr_method', [R.inp('imp', 'start', 'Start frequency', 'Hz', 'fr_range'), R.inp('imp', 'stop', 'Stop frequency', 'Hz', 'fr_range'),
-          R.inp('imp', 'level', 'Generator level', 'dBV', 'gen_level', c.quiet('imp', lh[0] + (jig && S.session.rs > 0 && isFinite(I.level) ? ' At most ' + QA.si(Math.pow(10, I.level / 20) / S.session.rs, 'A') + ' through the part.' : '')), lh[1], I.level > 0, (v) => m(v, 1)),
+          R.inp('imp', 'level', 'Generator level', 'dBV', 'gen_level', c.quiet('imp', (jig ? lh[0].replace(' RMS at the device', ' RMS at OUT L, before the series resistor') : lh[0]) + (jig && S.session.rs > 0 && isFinite(I.level) ? ' At most ' + QA.si(Math.pow(10, I.level / 20) / S.session.rs, 'A') + ' through the part, the current when the part is a short.' : '')), lh[1], I.level > 0, (v) => m(v, 1)),
           R.sel('imp', 'len', 'Sweep length', [65536, 131072, 262144, 524288, 1048576].map((n) => ({ v: n, label: QA.kpts(n) + ' · ' + QA.secs(n / c.rate) })), 'fr_len', 'Longer: less noise.')]),
         c.inputPanel('imp', I.level),
         panel('Display', 'display', [R.seg('imp', 'view', 'Graph', ['Impedance', 'Phase', 'R and X'], 'imp_view', { Impedance: '|Z| in ohms, log scale.', Phase: 'Positive: inductive. Negative: capacitive.', 'R and X': 'Resistance solid, reactance dashed.' }[I.view]),

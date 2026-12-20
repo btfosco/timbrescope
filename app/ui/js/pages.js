@@ -420,7 +420,7 @@
     // pair's ratio, "60 Hz and 7 kHz (4:1)", keeps its level after it)
     const pt = QA.needsTone(page) ? QA.playText(page) : '', peakAt = pt.indexOf(' (a peak as a sine’s)');
     const plays = QA.needsTone(page) ? (peakAt >= 0 ? pt.slice(0, peakAt) : pt.replace(/ \(.*$/, '')) : 'Nothing played' + (listens ? ': ' + listens[1] : '');
-    const outs = QA.needsTone(page) ? 'OUT ' + (S.path.chan === 'Both' ? 'L, R' : S.path.chan === 'Left' ? 'L' : 'R') + ' ' + (w.out === 'balanced' ? 'balanced' : 'unbalanced') : null;
+    const outs = QA.needsTone(page) ? 'OUT ' + (page === 'imp' ? 'L' : S.path.chan === 'Both' ? 'L, R' : S.path.chan === 'Left' ? 'L' : 'R') + ' ' + (w.out === 'balanced' ? 'balanced' : 'unbalanced') : null;
     // (a page that only listens, on a converter project with nothing else named: what it hears is the DAC's output)
     const hearsDac = QA.isDigital(S) && ss.dut === 'none' && !QA.needsTone(page);
     const through = ss.dut === 'device' ? (ss.device || 'the device') + (+ss.load > 0 ? ' into ' + ss.load + ' Ω' : '') : ss.dut === 'jig' ? 'the jig, ' + ss.rs + ' Ω' : hearsDac ? 'the DAC' : 'cables only';
