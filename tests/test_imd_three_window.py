@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_window_js import app, bench, run        # noqa: E402,F401  (app: the fixture)
+from test_window_js import app, bench, run, window_js        # noqa: E402,F401  (app: the fixture)
 
 
 def panel(c, ctl, tmp, **imd):
@@ -81,3 +81,36 @@ def test_each_tone_says_why_it_has_nothing_to_draw_for_two_tones(app):
       return [QA.graph.model() === null, document.getElementById('plotEmpty').innerHTML];"""
     none, words = run(tmp, c, ctl, body % json.dumps(got))
     assert none and words.startswith("Each tone needs a tone with a neighbour on either side, and this run played 2 tones"), words
+
+
+def test_the_tone_fields_quote_the_tones_as_played_the_right_triple_beat_and_a_refusal(app):
+    c, ctl, tmp = app
+    bench(c, ctl)
+    h = text(panel(c, ctl, tmp, std="Three-tone", fft=65536, tf1=9000.0, tf2=10050.0, tf3=20000.0))
+    # the tones as they play on their bins (app/imd.py three_tones): the triple beat at 950.7 Hz, as the run reads it
+    assert "Plays 9 kHz." in h and "Plays 10.05 kHz; f2 − f1 lands at 1.05 kHz." in h, h
+    assert "Plays 20 kHz; the triple beat f3 − f2 − f1 lands at 950.7 Hz." in h, h
+    h = text(panel(c, ctl, tmp, tf1=9000.0, tf2=12000.0, tf3=15000.0))
+    assert "the triple beat f2 + f1 − f3 lands at 6 kHz." in h, h
+    h = text(panel(c, ctl, tmp, tf1=5000.0, tf2=7000.0, tf3=12000.0))
+    assert "Plays 12 kHz." in h and "triple beat" not in h.split("Upper tone frequency")[1].split("Middle tone level")[0]
+    # a tone at 0.45 of the rate or above (the settings refuse one; the state as a window would hold it otherwise): the
+    # field says the run's refusal
+    st = ctl.state()
+    st["settings"]["imd"].update(tf1=9000.0, tf2=10050.0, tf3=30000.0)
+    h = text(html.unescape(window_js(tmp, "return QA.panels('imd');", st, c.schema())))
+    assert "Above what 48 kHz reads (0.45 of the rate)" in h
+    h = text(panel(c, ctl, tmp, tf1=15.0, tf2=10050.0, tf3=20000.0))
+    assert "At least 20 Hz at this FFT size and rate: nearer 0 Hz its lobe meets its own image" in h
+
+
+def test_the_reference_hints_say_what_each_reference_is(app):
+    c, ctl, tmp = app
+    bench(c, ctl)
+    h = text(panel(c, ctl, tmp, std="Three-tone", ccifRef="Both, RMS"))
+    assert "No standard fixes a reference for three tones." in h and "This one takes all three together, the root of the sum of their squares." in h
+    assert "as CCIF’s pair is read" not in h
+    h = text(panel(c, ctl, tmp, ccifRef="Both tones"))
+    assert "The three voltages added, as set for CCIF: 4.8 dB below the RMS reference for equal tones." in h
+    h = text(panel(c, ctl, tmp, ccifRef="One tone"))
+    assert "One tone: the loudest as played (the upper if equal)" in h

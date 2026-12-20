@@ -994,37 +994,57 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   (`relock`, `relockReadings`, `relockAt`, from `POST /api/v1/analyzer/relock`), which was lost when the entry was
   written anew.
   Since 0.49.0, Intermodulation has a type "Three-tone" (`imd.std`; on an analogue device, played by the analyzer's
-  generator). New settings, each an addition: `imd.tf1`, `imd.tf2`, `imd.tf3` (Tone 1, 2 and 3 frequency, Hz; 9000,
-  10050 and 20000 by default, rising, under 0.9 of half the rate), `imd.tl2`, `imd.tl3` (Tone 2 and 3 level, dB
-  against tone 1, −40 to +20, 0 by default). `imd.maxOrder` applies ("Standard" and 3: orders 2 and 3; 2: the
-  second order alone); `imd.ccifRef` applies ("Both, RMS": the three tones' RMS sum; "One tone": the loudest, tone 3
-  when they are equal; "Both tones": their voltages summed, kept for a stored value and not offered); `imd.sum` does
-  not (every product adds as a power). Refused, `PATCH` (400): "Tone 2 must be above Tone 1", "Tone 3 must be above
-  Tone 2", "Three tones have no rule for moving together across the band: at one level, or against level" (Frequency
-  mode). Refused at Run (409, the words as given): "Tones 1 and 2 lie closer than 9 bins (…): move them apart, or
-  choose a larger FFT size.", "Tone 3 (…) lies above what … reads (0.45 of the rate): …", "None of these three tones'
-  products can be read alone: …". A three-tone result adds `f3`, `tones3` `{hz: [3], relDb: [3]}`, `refTone` (1 to 3
-  with "One tone", else null) and per channel `tone3`, `refDb`, `beat`, and `totals` `{imd, d2, d3, beat}`, each
-  `{imd, imdMax, bound, productsRead, productsSeen}` as a two-tone channel gives them (`imd`, `d2`, `d3` are the
-  totals' figures; `d3` holds every third-order product, the triple beats among them). Each `products[]` row adds
-  `formula` (as `name`, "f3 − f2 − f1"), `cls` ("d2", "d3", "beat"), `coeff` `[a, b, c]`, `on` (null where read
-  alone, else "band", "tone", "harmonic", "product" or "mains") and `why` (its words, "on tone 3's 2nd harmonic").
-  `kind` is "Three-tone"; `summing` "every product added as a power". The presentation's figures `imd` ("Three-tone
-  IMD", graded by `limits.imd`), `d2` ("Second-order IMD"), `d3` ("Third-order IMD"), `beat` ("Triple beat"),
-  `tone1`, `tone2`, `tone3` ("Lower tone", "Middle tone", "Upper tone"); its products table has the columns Product, Group, Frequency, dB and dBV per channel, "Left
-  out of the totals". The readings table's rows "Three-tone IMD", "Second-order IMD", "Third-order IMD" and "Triple
-  beat" take limit rules. New help topics `imd_three`, `card_imd3`, `card_imd3_orders`, `card_imd3_beat`,
-  `card_imd3_tones`. Nothing a run of another type stores, reads or shows changed. A converter project's
-  Intermodulation page plays AES17's pairs and multitone as before: it does not offer Three-tone.
+  generator). New settings, each an addition: `imd.tf1`, `imd.tf2`, `imd.tf3` (Lower, Middle and Upper tone
+  frequency, Hz; 9000, 10050 and 20000 by default, rising, under 0.9 of half the rate), `imd.tl2`, `imd.tl3` (Middle
+  and Upper tone level, dB against the lower tone, −40 to +20, 0 by default). The level is the sine's with the same
+  peak, as for every IMD signal: the three tones' peaks added equal that sine's peak. `imd.maxOrder` applies
+  ("Standard": orders 2 and 3; 2: the second order alone; any other order, set for another type, is read as
+  "Standard"); `imd.ccifRef` applies ("Both, RMS": the three tones' RMS sum; "One tone": the loudest as played, the
+  upper when they are equal; "Both tones": their voltages summed, read where saved and not offered); `imd.sum`
+  does not (every product adds as a power). Refused, `PATCH` (400): "the middle tone must be above the lower one",
+  "the upper tone must be above the middle one", "below … Hz at this sample rate", "Three tones have no rule for moving
+  together across the band: at one level, or against level" (Frequency mode). Refused before anything plays, as
+  `POST /api/v1/run` answers 202 with the job and the job then fails (`state` "failed", `error` the words as given):
+  "The lower tone (…) lies too near 0 Hz to be read whole: it must be at least 20 Hz and 9 bins up (…). …", "The
+  lower tone and the middle tone lie closer than 9 bins (…): move them apart, or choose a larger FFT size.", "The
+  upper tone (…) lies above what … reads (0.45 of the rate): …", "None of these three tones' products can be read
+  alone: …". A three-tone result adds `f3`, `tones3` `{hz: [3], relDb: [3]}`, `refTone` (1 to 3 with "One tone", else
+  null) and per channel `tone3`, `refDb`, `beat`, and `totals` `{imd, d2, d3, beat}`, each `{imd, imdMax, bound,
+  productsRead, productsSeen}` as a two-tone channel gives them (`imd`, `d2`, `d3` are the totals' figures; `d3` holds
+  every third-order product, the triple beats among them). Each `products[]` row adds `formula` (as `name`, "f3 − f2
+  − f1"; f1, f2 and f3 are the lower, middle and upper tone), `cls` ("d2", "d3", "beat"), `coeff` `[a, b, c]`, `on`
+  (null where read alone, else "band", "tone", "harmonic" or "product"), `why` (its words, "on the lower tone's 2nd
+  harmonic"), `mains` and `hum` (the multiple of the mains a product read alone lies on and that in words, "on the
+  21st multiple of the 50 Hz mains", else null: it is read and counted, as CCIF's 1 kHz product is, and the run's
+  checks warn) and `boundDbc` (under the noise: the level it lies below, its detection threshold). A product is
+  screened against every product of orders 2 and 3, whatever order is read, from 0 Hz to half the rate, and against
+  every harmonic of each tone below half the rate. `kind` is "Three-tone"; `summing` "every product added as a power".
+  A level sweep's steps each hold the same per-channel figures. The presentation's figures `imd` ("Three-tone IMD",
+  graded by `limits.imd`), `d2` ("Second-order IMD"), `d3` ("Third-order IMD"), `beat` ("Triple beat"), `tone1`,
+  `tone2`, `tone3` ("Lower tone", "Middle tone", "Upper tone"); its products table has the columns Product, Group,
+  Frequency, dB and dBV per channel, and Note; a sweep's steps table adds a Triple beat column. The readings table's
+  rows "Three-tone IMD", "Second-order IMD", "Third-order IMD" and "Triple beat" (a level sweep's each "… at the last
+  step", beside "Worst IMD" and "Best IMD") take limit rules; a total given as a range is graded by its upper end and a
+  bound by its unrounded value. A three-tone run's CSV adds, after every column a pair's has, "tone 3 Hz" and each
+  input's "triple beat dB" and "tone 3 dBV", and its products section has the columns "L dB", "R dB", "group" and
+  "note". New help topics `imd_three`, `card_imd3`, `card_imd3_orders`, `card_imd3_beat`, `card_imd3_tones`. A run of
+  any other type stores, reads and shows what it did before. A converter project's Intermodulation page plays AES17's
+  pairs and multitone as before: it does not offer Three-tone.
   Since 0.49.0 too, a multitone's number of tones can be typed: `imd.mtSpacing` ("Tones per octave", the default, as
   before; "Number of tones") and `imd.mtCount` (2 to 20000, a whole number, 31 by default; read only with "Number of
-  tones"). The tones are spread on a log scale over the band the multitone covers, by the same rules (each on a bin twice
-  an odd number, 4 bins apart at the least, from the sixth bin). Refused, `PATCH` (400): "a whole number of tones".
-  Refused at Run (409), before anything plays: "N tones don't fit between 20 Hz and 20 kHz at this FFT size and rate: at
-  most M do, each on a bin of its own 4 bins from the next so that the products fall clear of the tones. Choose a larger
-  FFT size for more, or type M or fewer." A multitone result adds `mtCount` (the number typed, else null; `mtDensity`
-  is then null); its stored plan holds `count` in place of `density`. Tones per octave plays, reads and stores what it
-  did, bit for bit.
+  tones"). The tones are logarithmically spaced over the band the multitone covers, placed by the same rules (each on a
+  bin twice an odd number, 4 bins apart at the least, from the sixth bin), and at most one in ten of the bins a tone
+  may take is used (341 at 48 kHz on 32k points): more would leave too few gaps for the odd-order products to be read.
+  Refused, `PATCH` (400): "a whole number of tones". Refused before anything plays: "N tones don't fit between 20 Hz
+  and 20 kHz at this FFT size and rate: at most M do. More would leave too few gaps between the tones for the
+  distortion to be read. Choose a larger FFT size for more, or type M or fewer." `POST /api/v1/run` answers 202 and
+  the job fails with those words; where the level is set as an output target held to a part's rating at one level,
+  the run is refused at once, 400 `drive_unmet`, with the same words. A typed multitone's result adds `mtCount` (the
+  number typed; `mtDensity` is then null) and its stored plan holds `count` in place of `density`; no other result
+  gains a key. A preset, template or sequence step saved before 0.49.0 that holds a multitone gives Tones per octave.
+  Tones per octave plays, reads and stores what it did, bit for bit. What does change for every run is the settings
+  snapshot a run, a preset and a template save: it holds the new settings' keys (`imd.tf1` to `imd.tl3`,
+  `imd.mtSpacing`, `imd.mtCount`) beside the others, at their defaults unless set.
   Since 0.48.0, what a program meets (every word a program could match that changed; no route, member, key, code,
   value, figure, verdict or hookup sentence moved). The names of thirteen results and views in a presentation's
   `figures[].name` and `views[].name`, in a report and in the CSV's text column: "THD+N breakdown" (was "THD+N is

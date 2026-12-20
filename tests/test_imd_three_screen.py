@@ -170,3 +170,12 @@ def test_a_rule_grades_a_range_by_its_upper_end_and_a_bound_unrounded():
     assert row[1].replace("-", "−") == "< −79.9 dB"
     assert _rule(r, "Triple beat", -80.0)["more"][0]["state"] == "not read"      # (a bound settles a rule on its passing side alone)
     assert _rule(r, "Triple beat", -79.0)["pass"] is True
+
+
+def test_the_help_says_what_the_level_means_for_three_tones():
+    """D5: the three peaks added equal the peak of a sine at the level set."""
+    import json as _json
+    from pathlib import Path
+    topic = _json.loads((Path(__file__).resolve().parent.parent / "app" / "ui" / "help.json").read_text(encoding="utf-8"))
+    paras = " ".join(topic["topics"]["imd_three"]["paras"])
+    assert "the three tones’ peaks added equal the peak of a sine at the level set" in paras

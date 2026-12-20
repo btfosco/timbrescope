@@ -536,11 +536,11 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `f2` | Upper tone frequency | 20 … 96000 | `7000.0` | Hz | run | std == "Custom" |
 | `ratio` | Amplitude ratio | 0.1 … 20 | `4.0` | :1 | run | std == "Custom" |
 | `kind` | IMD products | "Sidebands", "Difference" | `"Sidebands"` |  | run | std == "Custom" |
-| `tf1` | Tone 1 frequency | 10 … 96000 | `9000.0` | Hz | run | std == "Three-tone" |
-| `tf2` | Tone 2 frequency | 10 … 96000 | `10050.0` | Hz | run | std == "Three-tone" |
-| `tf3` | Tone 3 frequency | 10 … 96000 | `20000.0` | Hz | run | std == "Three-tone" |
-| `tl2` | Tone 2 level | -40 … 20 | `0.0` | dB | run | std == "Three-tone" |
-| `tl3` | Tone 3 level | -40 … 20 | `0.0` | dB | run | std == "Three-tone" |
+| `tf1` | Lower tone frequency | 10 … 96000 | `9000.0` | Hz | run | std == "Three-tone" |
+| `tf2` | Middle tone frequency | 10 … 96000 | `10050.0` | Hz | run | std == "Three-tone" |
+| `tf3` | Upper tone frequency | 10 … 96000 | `20000.0` | Hz | run | std == "Three-tone" |
+| `tl2` | Middle tone level | -40 … 20 | `0.0` | dB | run | std == "Three-tone" |
+| `tl3` | Upper tone level | -40 … 20 | `0.0` | dB | run | std == "Three-tone" |
 | `lowTone` | SMPTE low tone | "As the standard", "Off the mains" | `"As the standard"` |  | run | std == "SMPTE" |
 | `maxOrder` | Maximum IMD order | "Standard", "RP 120 (to 400 Hz)", "4 pairs (orders 2\u20135)", 2, 3, 5, 7, 9 | `"Standard"` |  | analysis | std in ("SMPTE", "DIN", "CCIF", "Custom", "Three-tone") |
 | `sum` | IMD summation method | "Voltages", "Powers", "AM only (RP120)" | `"Voltages"` |  | analysis | std in ("SMPTE", "DIN", "CCIF", "Custom") |
