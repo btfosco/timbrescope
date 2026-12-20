@@ -998,59 +998,74 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   - The check. Signal generator (`gen`), Data logging (`trend`) with `signal` "Tone", Wow & flutter (`wf`) with `source`
     "The analyzer" and Impedance (`imp`, the jig) play the level typed at the generator with no probe first. Before
     anything plays at that level (the automatic range's own play included), the same signal plays 40 dB lower with both
-    inputs on the top input range (+42 dBV), and both inputs are read. Where either would get more than 40 V peak at the
-    full level, or a reading can't be used, the run is refused and nothing louder plays. Where 40 dB under the level is
-    below the lowest level the generator is set to (−120 dBV), the quiet first reading plays −120 dBV and the true rise
-    is used. It plays nothing where the run plays nothing: Data logging's Listen, Wow & flutter from an outside source,
-    a DAC run. It needs what the run needs (the hookup confirmed, the ceiling) and never plays above the level asked.
-  - Two assumptions. The figure is a prediction: the device's path to each input behaves linearly between the quiet
-    level and the full level, and nothing else reaches the inputs at or beside the signal's frequencies. Within them the
-    figure is never below the true peak (peaks between samples included); outside them the driver's own stop is the
-    protection, as before. The figure is app/idle.py's (0.42.0): a sine, two tones and an AM tone are recorded for 8192
-    frames, each line fitted at its frequency and scaled by the rise, the lines added as if their peaks met, and what
-    the fit leaves counted once at its true peak (hum and noise elsewhere are never scaled). Every other Signal
-    generator signal, and Wow & flutter's tone with flutter added (with the steady tone the automatic range plays first,
-    read as a sine), is recorded for one whole loop of what the outputs play; where its lines can be fitted (a square,
-    triangle or sawtooth wave, most FM tones, a WAVE file of a few tones) they are charged together at the true peak of
-    what they put on each input, scaled, with the rest counted once. Where they can't (a noise, a burst, most music
-    files, a WAVE file too long for one recording of 262144 frames, then recorded in parts) and for the impedance sweep
-    (recorded whole), the recording's whole true peak is charged, scaled. The figure is in volts at the analyzer's own
-    inputs, so a Probe / preamp gain plays no part in it.
+    inputs on the top input range (+42 dBV), and both inputs are read. Where 40 dB under the level is below the lowest
+    level the generator is set to (−120 dBV), it plays −120 dBV and the true rise is used. Where either input would get
+    more than 40 V peak at the full level, or a reading isn't one, the run is refused and nothing louder plays.
+    Everything the run would have refused with nothing played is refused first, still with nothing played: the
+    analyzer's ceiling, an output the hookup doesn't name, an output range that can't play the level (a pinned one among
+    them), and Data logging's limit from the entered gains and the load's power rating. It plays nothing where the run
+    plays nothing (Data logging's Listen, Wow & flutter from an outside source, a DAC run), needs what the run needs
+    (the hookup confirmed), never plays above the level asked, and enters nothing the run saves (the run's reached
+    levels are its own).
+  - Three assumptions. The figure is a prediction: the device's path to each input behaves linearly between the quiet
+    level and the full level; nothing else reaches the inputs at or beside the signal's frequencies; and the device
+    answers within 32.7 ms (at 48, 96 and 192 kHz alike). Within them the figure is never below the true peak; outside
+    them the analyzer's own stop, which silences the outputs once an input reads past 40 V, is still the protection. A
+    device that answers later than 32.7 ms can't be seen by any quiet reading.
+  - The figure. A sine, two tones and an AM tone are recorded for at least 8192 frames, two periods of the lowest tone
+    and of the slowest beat between two tones, and long enough that the tones stand six bins apart; longer, doubling up
+    to 1.4 s, while what the tones put on an input can't be told from the rest or is still changing (a reading still
+    changing at its longest is unknown). Each tone is fitted at its frequency and scaled by the rise, the tones added as
+    if their peaks met, and what the fit leaves counted once at its true peak. Every other signal is recorded for one
+    whole loop of what the outputs play (with the steady tone the automatic range plays first, for Wow & flutter with
+    flutter added, and the automatic range's own 8192-point tone for Data logging by hand): where both outputs' lines
+    explain the waveform (all but 0.01 % of its peak) and can be fitted, they are charged together at the true peak of
+    what they put on each input, scaled, the rest once; otherwise (noise, a burst, most music files, a file too long for
+    one recording of 262144 frames, then recorded in parts that overlap) and for the impedance sweep, the whole
+    recording, lead-in and tail included, is charged its true peak, scaled. Every recording is judged whole before
+    anything of it is read. True peaks are read at 32 points in every interval between samples, and 0.1 % is added for
+    the reading's own error. The figure is in volts at the analyzer's own inputs, so a Probe / preamp gain plays no part
+    in it.
   - Refusals. A refused run fails as any refused run does (`state` "failed", nothing saved), its `error`: "The Signal
     generator at 0 dBV would put about 56.6 V peak on IN R. The limit is 40 V peak. Lower the level, or fit a divider
     before IN R and enter its gain as Probe / preamp gain on the Signal path page. Nothing louder than the quiet first
-    reading was played." The same form for "Data logging at …", "Reading 3 at …" (Data logging's Manual trigger mode),
-    "Wow & flutter's test tone at …" and "The impedance sweep at …"; where the input's own channel doesn't play, "OUT R
-    is off, but the signal still reaches IN R." follows the limit, as in 0.42.0. A figure is rounded up, so it never
-    reads at the limit. A reading that can't be used (empty, cut short, not finite, or clipped on the top range):
-    "Timbrescope could not measure the level at IN R, so it cannot tell how much the test signal would put on that
-    input. Nothing louder than the quiet first reading was played." While it plays the job's progress says "The quiet
-    first reading, −50 dBV on the top input range".
+    reading was played." The same form for "Data logging at …", "Reading 3 at …" (Data logging's Manual trigger mode,
+    where the last sentence ends "… was played for this reading." after the first reading), "Wow & flutter's test tone
+    at …" and "The impedance sweep at …"; where the input's own output doesn't play (not on the jig, which plays OUT L
+    alone by design), "OUT R is off, but the signal still reaches IN R." follows the limit. A figure is rounded up, so
+    it never reads at the limit. A reading that isn't one (missing, empty, cut short, not finite anywhere in the
+    recording, still changing): "Timbrescope could not measure the level at IN R, so it cannot tell how much the test
+    signal would put on that input. Nothing louder than the quiet first reading was played." An input the quiet first
+    reading itself overloaded: "The Signal generator at 0 dBV would overload IN R: even the quiet first reading, 40 dB
+    lower at −40 dBV, overloaded that input on the analyzer's top input range. Lower the level, or fit a divider …".
+    While it plays the job's progress says "The quiet first reading, −50 dBV on the top input range".
   - Where a level can rise during a run. Signal generator, Data logging by time, Wow & flutter and the jig play one
     level for the whole run: a level changed meanwhile is a setting for the next run, which has its own quiet first
-    reading, as has each run of a sequence and each pass of a run repeated until stopped. Data logging's Manual trigger
+    reading, as has each step of a sequence and each pass of a run repeated until stopped. Data logging's Manual trigger
     mode plays the same level at each reading, but anything may be turned up while the outputs are off, so each reading
-    has its own quiet first reading, and a reading it refuses ends the run as refused (the readings before it are not
-    saved).
+    has its own quiet first reading. A reading it refuses ends the run as Stop would end it there: with two readings or
+    more they are saved, `hand.held` holding the refusal and a check saying the next reading was not played; with fewer,
+    the run is refused.
   - The time it adds to a start, measured on the simulated analyzer playing in real time at 48 kHz: about 0.55 s for a
-    steady tone (Signal generator's sine, Data logging, Wow & flutter's steady tone); a whole loop or sweep adds its own
-    length and a little more (a 131072-point Signal generator square wave or 131072-frame impedance sweep about 3.2 s, a
-    32768-point pink noise about 1.1 s, Wow & flutter with flutter added about 2.7 s, a WAVE file its own length).
-  - Still not covered, and left to the driver's stop: live mode at a generator level (Level & distortion in continuous
-    mode); the first block of a sweep or search set at the generator; and 0.42.0's list: a foreign signal at or within
-    about a bin of a test frequency, a path that distorts strongly, two outputs whose signals cancel at one input, and
-    DC. The figure also rests on the analyzer's calibration of its output and input ranges, which the quiet first
-    reading and the full level may use differently.
-  - What the check costs on the safe side. Hum or noise beside the test frequency, within the fitted lines' bands, is
-    scaled with the signal; and a signal read by its peak (a noise, a burst, most music files, the impedance sweep)
-    scales everything on the input by the rise: at a 40 dB rise, 4 mV peak of hum adds 0.4 V to the figure, and 0.4 V
-    peak of hum alone refuses the run. A noise loop is refused when its own loudest peak would pass the line, even where
-    a shorter run would not reach it.
+    steady tone (Signal generator's sine, Data logging, Wow & flutter's steady tone), more where its tones are slow or
+    close together; a whole loop or sweep adds its own length and a little more (a 131072-point Signal generator square
+    wave or 131072-frame impedance sweep about 3.3 s, a 32768-point pink noise about 1.2 s, Wow & flutter with flutter
+    added about 3 s, a WAVE file its own length).
+  - Still not covered, and left to the analyzer's own stop: live mode at a generator level (Level & distortion in
+    continuous mode); the first block of a sweep or search set at the generator; and 0.42.0's list: a foreign signal at
+    or within about a bin of a test frequency, a path that distorts strongly (it is taken as linear), two outputs whose
+    signals cancel at one input, and DC. The figure also rests on the analyzer's own calibration between its output and
+    input ranges, which the quiet first reading and the full level may use differently.
+  - What the check costs on the safe side. Tones whose frequencies are related (a harmonic pair) are charged as if their
+    peaks met, as 0.42.0's check charges them; measuring the waveform with its phase would cure it. A signal read by its
+    peak has hum and noise scaled with it: at a 40 dB rise, 4 mV peak of hum adds 0.4 V to the figure, and about 0.4 V
+    of hum on its own refuses the run. A noise loop is refused when its own loudest peak would pass the line, even where
+    a shorter run would not reach it. The 0.1 % added for the true peak's reading refuses a figure from 39.96 V.
   - Nothing else changes: a run that is not refused plays what 0.44.0 played after its quiet first reading, on the same
     input ranges, and nothing measured, judged or stored moves. With the check off (a test's switch, `app.idle.QUIET`)
-    each of the four plays exactly what 0.44.0 played. The window says before each of the four plays (Run's hover, the
-    Guide's steps and the generator level's hint) that a quiet first reading comes first and why; the help topic
-    `quiet_first` holds the explanation.
+    each of the four plays exactly what 0.44.0 played, buffer for buffer. The window says before each of the four plays
+    (Run's hover, the Guide's steps and the generator level's hint) that a quiet first reading comes first and why; the
+    help topic `quiet_first` holds the explanation.
   Since 0.44.0, what a program meets (every change a program can observe):
   - The window's 384 kHz control: "384 kHz · capture only" is the fourth choice of the Analyzer page's sample-rate bar,
     in place of the Off/On switch for `analyzer.capture384`. Chosen, it sends one `PATCH /api/v1/settings` of

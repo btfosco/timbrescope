@@ -8,7 +8,6 @@ Levels are dBV at the device / at the inputs, gains dB, phases degrees, frequenc
 from __future__ import annotations
 
 import copy
-import dataclasses
 import math
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple

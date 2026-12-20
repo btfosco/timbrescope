@@ -21,9 +21,9 @@ level played last:
 The holds only add refusals and stops: with HOLDS off, every run plays as 0.41.0 played it. What they leave to the
 driver's own stop is said in docs/api.md ("Since 0.42.0").
 
-The quiet first reading (0.45.0) reads both inputs the same way, before the four pages that play at a generator level
-with no probe play that level: the same signal 40 dB lower on the top input range (quiet_look, quiet_figure). With QUIET
-off they play as 0.44.0 played them (docs/api.md, "Since 0.45.0")."""
+The quiet first reading (0.45.0) reads both inputs by the same figure, before the four pages that play at a generator
+level with no probe play that level: the same signal 40 dB lower on the top input range (quiet_read, quiet_figure). With
+QUIET off they play as 0.44.0 played them (docs/api.md, "Since 0.45.0")."""
 from __future__ import annotations
 
 import math
