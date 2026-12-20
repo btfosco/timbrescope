@@ -571,12 +571,12 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "f2": N("run", 7000.0, "Upper tone frequency", 20.0, 96000.0, "Hz", "imd_std", relevant=cond('std == "Custom"', lambda g: g["std"] == "Custom")),
         "ratio": N("run", 4.0, "Amplitude ratio", 0.1, 20.0, ":1", "imd_std", relevant=cond('std == "Custom"', lambda g: g["std"] == "Custom")),
         "kind": E("run", "Sidebands", "IMD products", ("Sidebands", "Difference"), "imd_std", relevant=cond('std == "Custom"', lambda g: g["std"] == "Custom")),
-        # (0.49.0) Three-tone: three typed tones, R. Cordell's in-band test by default; tones 2 and 3 in dB against tone 1
-        "tf1": N("run", 9000.0, "Tone 1 frequency", 10.0, 96000.0, "Hz", "imd_three", relevant=cond('std == "Three-tone"', lambda g: g["std"] == "Three-tone")),
-        "tf2": N("run", 10050.0, "Tone 2 frequency", 10.0, 96000.0, "Hz", "imd_three", relevant=cond('std == "Three-tone"', lambda g: g["std"] == "Three-tone")),
-        "tf3": N("run", 20000.0, "Tone 3 frequency", 10.0, 96000.0, "Hz", "imd_three", relevant=cond('std == "Three-tone"', lambda g: g["std"] == "Three-tone")),
-        "tl2": N("run", 0.0, "Tone 2 level", -40.0, 20.0, "dB", "imd_three", relevant=cond('std == "Three-tone"', lambda g: g["std"] == "Three-tone")),
-        "tl3": N("run", 0.0, "Tone 3 level", -40.0, 20.0, "dB", "imd_three", relevant=cond('std == "Three-tone"', lambda g: g["std"] == "Three-tone")),
+        # (0.49.0) Three-tone: three typed tones, R. Cordell's in-band test by default; the middle and upper in dB against the lower
+        "tf1": N("run", 9000.0, "Lower tone frequency", 10.0, 96000.0, "Hz", "imd_three", relevant=cond('std == "Three-tone"', lambda g: g["std"] == "Three-tone")),
+        "tf2": N("run", 10050.0, "Middle tone frequency", 10.0, 96000.0, "Hz", "imd_three", relevant=cond('std == "Three-tone"', lambda g: g["std"] == "Three-tone")),
+        "tf3": N("run", 20000.0, "Upper tone frequency", 10.0, 96000.0, "Hz", "imd_three", relevant=cond('std == "Three-tone"', lambda g: g["std"] == "Three-tone")),
+        "tl2": N("run", 0.0, "Middle tone level", -40.0, 20.0, "dB", "imd_three", relevant=cond('std == "Three-tone"', lambda g: g["std"] == "Three-tone")),
+        "tl3": N("run", 0.0, "Upper tone level", -40.0, 20.0, "dB", "imd_three", relevant=cond('std == "Three-tone"', lambda g: g["std"] == "Three-tone")),
         "lowTone": E("run", "As the standard", "SMPTE low tone", ("As the standard", "Off the mains"), "imd_std", relevant=cond('std == "SMPTE"', lambda g: g["std"] == "SMPTE")),
         "maxOrder": E("analysis", "Standard", "Maximum IMD order", ("Standard", "RP 120 (to 400 Hz)", "4 pairs (orders 2–5)", 2, 3, 5, 7, 9), "imd_orders",
                       relevant=cond('std in ("SMPTE", "DIN", "CCIF", "Custom", "Three-tone")', lambda g: g["std"] in ("SMPTE", "DIN", "CCIF", "Custom", "Three-tone"))),
@@ -1391,9 +1391,9 @@ def check_consistency(s: dict, rate: Optional[int] = None, patch: Optional[dict]
         raise SettingsError("imd", "mtCount", "a whole number of tones")
     if m["std"] == "Three-tone":
         if not m["tf1"] < m["tf2"]:
-            raise SettingsError("imd", "tf2", "Tone 2 must be above Tone 1")
+            raise SettingsError("imd", "tf2", "the middle tone must be above the lower one")
         if not m["tf2"] < m["tf3"]:
-            raise SettingsError("imd", "tf3", "Tone 3 must be above Tone 2")
+            raise SettingsError("imd", "tf3", "the upper tone must be above the middle one")
         if m["tf3"] >= nyq * 0.9:
             raise SettingsError("imd", "tf3", f"below {nyq * 0.9:g} Hz at this sample rate")
     if m["mode"] == "Sweep":

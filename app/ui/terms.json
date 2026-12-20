@@ -6387,21 +6387,9 @@
    "value": "Three-tone"
   },
   {
-   "name": "Tone 1 frequency",
+   "name": "Middle tone frequency",
    "kind": "setting",
-   "hint": "The lowest of the three tones.",
-   "basis": "the owner's brief for three-tone intermodulation (20 December 2026): the industry's terms, after R. Cordell's in-band three-tone test (J. Audio Eng. Soc., 1981)",
-   "was": [],
-   "status": "decided",
-   "built": true,
-   "keys": [
-    "imd.tf1"
-   ]
-  },
-  {
-   "name": "Tone 2 frequency",
-   "kind": "setting",
-   "hint": "The middle tone, above tone 1.",
+   "hint": "The frequency of the middle of three IMD tones.",
    "basis": "the owner's brief for three-tone intermodulation (20 December 2026): the industry's terms, after R. Cordell's in-band three-tone test (J. Audio Eng. Soc., 1981)",
    "was": [],
    "status": "decided",
@@ -6411,21 +6399,9 @@
    ]
   },
   {
-   "name": "Tone 3 frequency",
+   "name": "Middle tone level",
    "kind": "setting",
-   "hint": "The highest of the three tones.",
-   "basis": "the owner's brief for three-tone intermodulation (20 December 2026): the industry's terms, after R. Cordell's in-band three-tone test (J. Audio Eng. Soc., 1981)",
-   "was": [],
-   "status": "decided",
-   "built": true,
-   "keys": [
-    "imd.tf3"
-   ]
-  },
-  {
-   "name": "Tone 2 level",
-   "kind": "setting",
-   "hint": "Tone 2's level against tone 1's, in dB.",
+   "hint": "The middle tone's level against the lower tone's, in dB.",
    "basis": "the owner's brief for three-tone intermodulation (20 December 2026): the industry's terms, after R. Cordell's in-band three-tone test (J. Audio Eng. Soc., 1981)",
    "was": [],
    "status": "decided",
@@ -6435,9 +6411,9 @@
    ]
   },
   {
-   "name": "Tone 3 level",
+   "name": "Upper tone level",
    "kind": "setting",
-   "hint": "Tone 3's level against tone 1's, in dB.",
+   "hint": "The upper tone's level against the lower tone's, in dB.",
    "basis": "the owner's brief for three-tone intermodulation (20 December 2026): the industry's terms, after R. Cordell's in-band three-tone test (J. Audio Eng. Soc., 1981)",
    "was": [],
    "status": "decided",
@@ -6497,7 +6473,7 @@
   {
    "name": "Middle tone",
    "kind": "result",
-   "hint": "Tone 2's level as it came back.",
+   "hint": "The middle of three tones' level as it came back.",
    "basis": "the owner's brief for three-tone intermodulation (20 December 2026): beside the two-tone results Lower tone and Upper tone",
    "was": [],
    "status": "decided",
@@ -10593,7 +10569,8 @@
    "status": "decided",
    "built": true,
    "keys": [
-    "imd.f1"
+    "imd.f1",
+    "imd.tf1"
    ],
    "labelOnlyWas": [
     "Lower tone"
@@ -10613,7 +10590,8 @@
    "status": "decided",
    "built": true,
    "keys": [
-    "imd.f2"
+    "imd.f2",
+    "imd.tf3"
    ],
    "labelOnlyWas": [
     "Upper tone"

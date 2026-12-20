@@ -148,12 +148,12 @@ def test_one_tone_reference_is_the_loudest_and_reads_higher_by_the_power_ratio()
     r_rms, _, raw = run(qa)
     s1 = settings(ccifRef="One tone")
     r_one = I.analyse(raw, s1)
-    assert r_one["reference"] == "tone 3" and r_one["refTone"] == 3
+    assert r_one["reference"] == "the upper tone (the three equal as played)" and r_one["refTone"] == 3
     L0, L1 = r_rms["channels"]["L"], r_one["channels"]["L"]
     for k in I.THREE_TOTALS:
         assert L1["totals"][k]["imd"] - L0["totals"][k]["imd"] == pytest.approx(10 * math.log10(3), abs=0.02)
     r_l, _, _ = run(qa_with(distortion=(A2, A3)), tl2=4.0, ccifRef="One tone")
-    assert r_l["reference"] == "tone 2, the loudest" and r_l["refTone"] == 2
+    assert r_l["reference"] == "the middle tone, the loudest as played" and r_l["refTone"] == 2
 
 
 def test_products_that_fall_together_or_on_a_tone_are_marked_and_left_out():
@@ -177,7 +177,7 @@ def test_products_that_fall_together_or_on_a_tone_are_marked_and_left_out():
     # the table says why, and the products left out show no level
     t = PP.analogue("imd", r, {})["tables"][0]
     row = next(x for x in t["rows"] if x[0] == "f2 − f1")
-    assert row[-1] == "Left out: on f3 − f2" and row[3] == "—"
+    assert row[-1] == "Excluded: on f3 − f2" and row[3] == "—"
 
 
 def test_a_product_on_a_mains_multiple_is_read_and_marked():

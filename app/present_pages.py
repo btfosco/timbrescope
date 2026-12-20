@@ -651,12 +651,12 @@ def _three_products_table(res: Dict[str, Any]) -> Dict[str, Any]:
                 dbc.append(DASH)
                 dbv.append(DASH)
         why = str(p.get("why") or "")
-        note = ("Left out: " + why) if why else (str(p["hum"])[:1].upper() + str(p["hum"])[1:] + ": may include hum") if p.get("hum") else ""
+        note = ("Excluded: " + why) if why else (str(p["hum"])[:1].upper() + str(p["hum"])[1:] + ": may include hum") if p.get("hum") else ""
         rows.append([nm, THREE_GROUP.get(str(p.get("cls")), DASH), SW._hz_col(p.get("hz"))] + [dbc[0], dbv[0], dbc[1], dbv[1]] + [note])
     names = "f1, f2 and f3 are the lower, middle and upper tone"
     return {"id": "products", "title": "The products, one by one", "head": ["Product", "Group", "Frequency", "dB", "dBV", "dB", "dBV", "Note"],
             "top": [["", 3], ["L", 2], ["R", 2], ["", 1]], "numeric": [2, 3, 4, 5, 6], "rows": rows,
-            "note": (names + ". dB against " + str(res.get("reference") or "the tones") + "; dBV as read. Left out: not in the totals."
+            "note": (names + ". dB against " + str(res.get("reference") or "the tones") + "; dBV as read. Excluded: not in the totals."
                      + (" <: under the noise there, below the level a product must pass to be seen." if any("<" in str(x) for r in rows for x in r) else "")),
             "empty": "No product was read in this run."}
 
@@ -669,7 +669,7 @@ def _imd_three(res: Dict[str, Any], per, level_fig: Dict[str, Any]) -> Dict[str,
     rel = list(t3.get("relDb") or [0.0, 0.0, 0.0])
     tones = ", ".join(_hz(f) for f in hz[:2]) + " and " + _hz(hz[2]) if len(hz) == 3 else DASH
     levels = ("equal" if all(_ok(v) and abs(float(v)) < 0.005 for v in rel)
-              else f"tone 2 {_sg(rel[1], 1)} dB, tone 3 {_sg(rel[2], 1)} dB against tone 1")
+              else f"middle tone {_sg(rel[1], 1)} dB, upper tone {_sg(rel[2], 1)} dB against the lower")
     ref = str(res.get("reference") or DASH)
     top = int(res["maxOrder"]) if _ok(res.get("maxOrder")) else 3
     prod = _three_products_table(res)
@@ -709,7 +709,7 @@ def _imd_three(res: Dict[str, Any], per, level_fig: Dict[str, Any]) -> Dict[str,
         figs.append(_fig(fid, ("Lower tone", "Middle tone", "Upper tone")[i], per(lambda x, c, fid=fid: PR.cell(float(x[fid]), _m(x[fid], 1), "dBV", "level", standing="measured")
                                                    if _ok(x.get(fid)) else dash("no reading")), False, 30 + i,
                          detail=[["Frequency", _hz(hz[i]) if i < len(hz) else DASH]]))
-        figs[-1].update(hover=f"Tone {i + 1}'s level as it came back.", topic="card_imd3_tones")
+        figs[-1].update(hover=f"The {('lower', 'middle', 'upper')[i]} tone's level as it came back.", topic="card_imd3_tones")
     figs.append(level_fig)
     return {"figures": figs, "tables": [prod], "gradeFigure": "imd", "views": [{"id": "graph", "name": "Graph", "stimuli": None, "trace": "full"}]}
 
@@ -996,6 +996,8 @@ def _imd_sweep(res, figs, tables, per) -> Dict[str, Any]:
     # (the orders' columns where a step read one: a multitone's or a noise power ratio's steps have none)
     keys = ["imd"] + [k for k in ("d2", "d3") if any(isinstance(st.get(c), dict) and (_ok(st[c].get(k)) or _ok((st[c].get("orderBounds") or {}).get(k[1])))
                                                    for st in steps for c in played)]
+    if res.get("std") == "Three-tone":            # (three tones: the triple beats' column too)
+        keys.append("beat")
     for i, st in enumerate(steps):
         r = [said[i]]
         for key in keys:
@@ -1008,7 +1010,7 @@ def _imd_sweep(res, figs, tables, per) -> Dict[str, Any]:
                     cl = _imd_cell(x, key)
                     r.append(DASH if cl.get("value") is None else (cl["text"] if cl["text"].startswith("<") else cl["text"] + " dB"))
                     continue
-                b = (x.get("orderBounds") or {}).get(key[1])
+                b = ((x.get("totals") or {}).get("beat") or {}).get("bound") if key == "beat" else (x.get("orderBounds") or {}).get(key[1])
                 r.append(_db(x[key], 1) if _ok(x.get(key)) else ("< " + _db(PR._outward(float(b), 0, True), 0)) if _ok(b) else DASH)
         note = []
         if st.get("overloaded"):
@@ -1022,7 +1024,7 @@ def _imd_sweep(res, figs, tables, per) -> Dict[str, Any]:
         flags.append(note)
     table = {"id": "steps", "title": "Sweep data" + ("" if across else ", by the level at the device's input"),
              "head": ["Tones" if across else "Level"] + ["L", "R"] * len(keys) + ["Note"],
-             "top": [["", 1]] + [[{"imd": "IMD", "d2": "d2", "d3": "d3"}[k], 2] for k in keys] + [["", 1]],
+             "top": [["", 1]] + [[{"imd": "IMD", "d2": "d2", "d3": "d3", "beat": "Triple beat"}[k], 2] for k in keys] + [["", 1]],
              "numeric": list(range(1, 1 + 2 * len(keys))), "rows": rows, "empty": "No step was read."}
     unit = "Hz" if across else "dBV"
 

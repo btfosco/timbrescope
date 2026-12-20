@@ -1063,10 +1063,12 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
                     _keep(rows, label, c, v(x))
                     rows_c.append(_fmt(v(x), dp, "dB") if v(x) is not None else ("< " + _fmt(bound(x), 1, "dB")) if bound(x) is not None else "—")
                 rows.append([label] + rows_c)
-            if std == "Three-tone" and r.get("mode") == "Single":
+            if std == "Three-tone" and r.get("mode") in ("Single", "Sweep"):
                 # three tones: the total, each order's and the triple beats', each a reading of its own (a rule can hold
-                # any of them), "<" its bound below the noise, a range where its products under the noise can add 0.5 dB
-                for label, k in (("Three-tone IMD", "imd"), ("Second-order IMD", "d2"), ("Third-order IMD", "d3"), ("Triple beat", "beat")):
+                # any of them), "<" its bound below the noise, a range where its products under the noise can add 0.5 dB;
+                # a level sweep's at its last step, as a pair's IMD is (the worst and best above)
+                last = " at the last step" if r.get("mode") == "Sweep" else ""
+                for label, k in (("Three-tone IMD" + last, "imd"), ("Second-order IMD" + last, "d2"), ("Third-order IMD" + last, "d3"), ("Triple beat" + last, "beat")):
                     t = lambda x, k=k: (x.get("totals") or {}).get(k) or {}              # noqa: E731
                     under(label, lambda x, t=t: t(x).get("imd"), lambda x, t=t: t(x).get("bound"), 1,
                           lambda x, t=t: t(x).get("imd") is not None and t(x).get("imdMax") is not None and t(x).get("productsRead") is not None
@@ -1077,7 +1079,7 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
                 if r.get("summing"):
                     rows.append(["  summed", str(r["summing"]), ""])
                 for i, f in enumerate(((r.get("tones3") or {}).get("hz") or [r.get("f1"), r.get("f2"), r.get("f3")])[:3]):
-                    both(f"Tone {i + 1}, {_hz(f or 0)}", f"tone{i + 1}", 1, "dBV")
+                    both(f"{('Lower', 'Middle', 'Upper')[i]} tone, {_hz(f or 0)}", f"tone{i + 1}", 1, "dBV")
                 three_done = True
             else:
                 three_done = False
@@ -1113,7 +1115,7 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
                 tf1, tf2 = (last_st["f1"], last_st["f2"]) if at_last else (r.get("f1", 0), r.get("f2", 0))
                 both(f"Tone 1, {_hz(tf1)}{at_last}", "tone1", 1, "dBV"); both(f"Tone 2, {_hz(tf2)}{at_last}", "tone2", 1, "dBV")
         # an input with none of the signal played on it (noSignal): its headline readings are dashes, and say why
-        heads = ("IMD", "IMD at the last step", "TD+N", "TD+N at the last step", "NPR, worst notch", "Worst IMD", "Best IMD", "Three-tone IMD")
+        heads = ("IMD", "IMD at the last step", "TD+N", "TD+N at the last step", "NPR, worst notch", "Worst IMD", "Best IMD", "Three-tone IMD", "Three-tone IMD at the last step")
         for row in rows:
             if row[0] in heads and len(row) == 3:
                 for i, c in enumerate("LR"):
@@ -1941,9 +1943,13 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None, 
             # the levels are those of the sine with the same peak (as the readings say): a multitone's true RMS is less
             # Multitone and NPR: the band played, from its lowest tone (or bin) to its highest, not a pair of tones
             band = r.get("std") in ("Multitone", "NPR")
+            # Three-tone: its own columns after every other (the upper tone's frequency, each input's triple beat and
+            # upper tone), nothing else moved
+            three = r.get("std") == "Three-tone"
+            t3hz = ((r.get("tones3") or {}).get("hz") or [None] * 3)[2] if three else None
             w.writerow(["step", "generator level dBV (equivalent sine)", "target at output dBV", "drawn at Hz"] + (["band from Hz", "band to Hz"] if band else ["tone 1 Hz", "tone 2 Hz"]) + [f"{c} {k}" for c in "LR" for k in
                        ("level dBV, peak as a sine", "volts, peak as a sine", "watts, peak as a sine", "IMD dB", "IMD at most dB", "d2 dB", "d3 dB", "tone 1 dBV", "tone 2 dBV",
-                        "floor, generator off dB")])
+                        "floor, generator off dB")] + (["tone 3 Hz"] + [f"{c} {k}" for c in "LR" for k in ("triple beat dB", "tone 3 dBV")] if three else []))
             for i, st in enumerate(r["steps"], 1):
                 row = [i, st["dbv"], st.get("target"), st.get("f"), st.get("f1", r.get("f1")), st.get("f2", r.get("f2"))]
                 for c in "LR":
@@ -1957,6 +1963,8 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None, 
                         from . import imd as I
                         ng = "not given (" + I.not_given_words(ng) + ")"
                     row += [x.get(k) for k in ("level", "volts", "watts")] + [ng or x.get("imd")] + [ng or top] + [x.get(k) for k in ("d2", "d3", "tone1", "tone2", "floorOff")]
+                if three:
+                    row += [t3hz] + [(st[c] or {}).get(k) for c in "LR" for k in ("beat", "tone3")]
                 w.writerow(row)
             last = r["steps"][-1] if r["steps"] else {}
             segs = {c: ((r.get("channels") or {}).get(c) or {}).get("segments") for c in "LR"}
@@ -1978,9 +1986,18 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None, 
                 for i, s in enumerate(b0):
                     w.writerow([s["hz"], s["lo"], s["hi"]] + [((bands[c] or [{}] * (i + 1))[i]).get(k) for c in "LR" for k in ("tone", "tdn", "td", "even", "odd", "noise")])
             w.writerow([])
-            w.writerow(["product (last step)", "Hz", "L dBc", "R dBc"])
-            for i, p in enumerate((last.get("L") or last.get("R") or {}).get("products", [])):
-                w.writerow([p["name"], p["hz"]] + [((last.get(c) or {}).get("products") or [{}] * (i + 1))[i].get("dbc") for c in "LR"])
+            if three:
+                # every product of three tones: dB against the reference the run names, its group, and why it was left out
+                # of the totals or that it lies on a mains multiple
+                w.writerow(["product (last step)", "Hz", "L dB", "R dB", "group", "note"])
+                for i, p in enumerate((last.get("L") or last.get("R") or {}).get("products", [])):
+                    note = ("excluded: " + p["why"]) if p.get("why") else (p["hum"] + ": may include hum") if p.get("hum") else ""
+                    w.writerow([p["name"], p["hz"]] + [((last.get(c) or {}).get("products") or [{}] * (i + 1))[i].get("dbc") for c in "LR"]
+                               + [{"d2": "second order", "d3": "third order", "beat": "triple beat"}.get(p.get("cls"), ""), note])
+            else:
+                w.writerow(["product (last step)", "Hz", "L dBc", "R dBc"])
+                for i, p in enumerate((last.get("L") or last.get("R") or {}).get("products", [])):
+                    w.writerow([p["name"], p["hz"]] + [((last.get(c) or {}).get("products") or [{}] * (i + 1))[i].get("dbc") for c in "LR"])
         elif m == "wave":
             g = r["graph"]
             w.writerow(["time us", "stimulus V", "L V", "R V"])

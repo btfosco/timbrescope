@@ -1651,20 +1651,21 @@ def products_on_mains(std: str, pairs: List[Tuple[float, float]], fs: int, n: in
 # ---------------------------------------------------------------------------------------------------------------------
 # Three-tone intermodulation (imd.std "Three-tone")
 # ---------------------------------------------------------------------------------------------------------------------
-# Three sine tones at once, typed (imd.tf1, tf2, tf3), equal by default (imd.tl2, tl3: tones 2 and 3 in dB against tone
-# 1). The defaults are R. Cordell's in-band three-tone test ("A Fully In-Band Multitone Test for Transient
+# Three sine tones at once, typed in rising order (imd.tf1, tf2, tf3: the lower, middle and upper tone, f1, f2 and f3),
+# equal by default (imd.tl2, tl3: the middle and upper tone in dB against the lower). The defaults are R. Cordell's in-band three-tone test ("A Fully In-Band Multitone Test for Transient
 # Intermodulation Distortion", J. Audio Eng. Soc., 1981): 9 kHz, 10.05 kHz and 20 kHz, whose low products fall near
 # 1 kHz. Every product of orders 2 and 3 is read on its own: second order f_i + f_j and f_i - f_j; third order 2 f_i + f_j
 # and 2 f_i - f_j, and the triple beats f_1 + f_2 + f_3, f_3 - f_2 - f_1 and the like. A product that lies on a tone, a
 # tone's harmonic, another product or a mains multiple, or outside the band, can't be read alone: it is listed with the
 # reason and left out of every total. The totals add their products as powers (the summation setting is for pairs of
 # sidebands round a carrier, which three tones don't make). No standard fixes a reference for three tones: the three
-# tones' RMS sum (imd.ccifRef "Both, RMS", the default) or one tone, the loudest (tone 3 when they are equal).
+# tones' RMS sum (imd.ccifRef "Both, RMS", the default) or one tone, the loudest as played (the upper when they are equal).
 THREE = "Three-tone"
 THREE_DEFAULT = (9000.0, 10050.0, 20000.0)          # Cordell (1981): the products f2 - f1 and f3 - f2 - f1 near 1 kHz
 THREE_KEYS = ("tf1", "tf2", "tf3")
 THREE_CLASSES = ("d2", "d3", "beat")                 # second order; third order (2 f_i +/- f_j and the beats); the beats
 THREE_TOTALS = ("imd", "d2", "d3", "beat")           # the totals: every product read, each order, the triple beats alone
+THREE_TONE_NAMES = ("the lower tone", "the middle tone", "the upper tone")      # f1, f2, f3 as the page names them
 REF3_TEXT = {"rms": "the three tones, their RMS sum", "both": "the three tones, their voltages summed"}
 
 
@@ -1693,7 +1694,7 @@ def three_max_order(g: Optional[dict]) -> int:
 
 
 def three_ref_tone(rel: List[float]) -> int:
-    """The index of the tone a one-tone reference reads against: the loudest, tone 3 where they are equal."""
+    """The index of the tone a one-tone reference reads against: the loudest as played, the upper where they are equal."""
     top = max(rel)
     return max(i for i, r in enumerate(rel) if r >= top * (1 - 1e-9))
 
@@ -1702,7 +1703,7 @@ def three_ref_text(ref: str, rel: List[float]) -> str:
     """The reference in words, as the cards' sub-line and the report say it."""
     if ref == "one":
         k = three_ref_tone(rel)
-        return f"tone {k + 1}" + (", the loudest" if max(rel) > min(rel) * (1 + 1e-9) else "")
+        return THREE_TONE_NAMES[k] + (", the loudest as played" if max(rel) > min(rel) * (1 + 1e-9) else " (the three equal as played)")
     return REF3_TEXT.get(ref, REF3_TEXT["rms"])
 
 
@@ -1742,7 +1743,6 @@ def _three_all(hz: List[float], top: int) -> List[Tuple[str, float, int, str, Tu
 
 
 THREE_ON = {"band": "outside the band", "tone": "on a tone", "harmonic": "on a tone's harmonic", "product": "on another product"}
-THREE_TONE_NAMES = ("the lower tone", "the middle tone", "the upper tone")      # f1, f2, f3 as the page names them
 THREE_SCREEN_ORDER = 3           # every product of orders 2 and 3 is screened for, whatever order is read
 
 
