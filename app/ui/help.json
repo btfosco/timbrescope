@@ -62,7 +62,7 @@
   "film": {
    "title": "Run history",
    "paras": [
-    "Every run made with Run is saved with its time, wiring and project. A continuous reading is saved only when you press Save. Open a run to see it, or overlay an earlier spectrum on the current one: balanced against unbalanced, before and after warm-up, one valve against another.",
+    "Every run made with Run is saved with its time, wiring and project. A page that runs again and again until stopped saves its last pass by itself. A continuous reading is saved only when you press Save. Open a run to see it, or overlay an earlier spectrum on the current one: balanced against unbalanced, before and after warm-up, one valve against another.",
     "The card of this run (marked Shown) gives its figure as the page shows it now. Every other card is as measured. Each card’s Pass or Fail is the one saved with its run (see Limits); point at one to see it said.",
     "✎ writes a note on a run, on its card: what you changed before it, what you heard, why it matters. Notes go into the report and the run’s CSV. ✕ moves a run to the trash, with Undo for a few seconds; Trash, above the strip, lists what you deleted, and Restore puts one back where it was, notes and all. Only Empty the trash deletes them for good, and it asks twice."
    ]

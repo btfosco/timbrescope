@@ -361,10 +361,10 @@ def test_a_waiting_series_says_its_round_in_the_left_list_and_its_card(app):
     page = run(tmp, c, ctl, "return QA.pages.recipes();", ui={"recipeEvery": {rid: "level"}})
     assert "Run at all 2 levels in “Into 33 Ω”" in page and "into 33 ω" not in page               # a person reads level on the card (R4)
     assert "2 rounds, each saved as a run of its own; steps that don’t follow the level run once" in page
-    assert "A stage at every level." in page and "further over, it is saved as couldn’t run and the rest still run, in each round." in page
+    assert "A stage at every level." in page and "A level up to 0.1 dB over the Generator level limit (0 dBV) plays at that limit; further over, the step is saved as couldn’t run and the rest still run, in each round." in page
     assert "<option selected>every level in turn</option>" in page and ">Run all 2 levels</button>" in page
     page = run(tmp, c, ctl, "return QA.pages.recipes();", ui={"recipeEvery": {rid: ""}})
-    assert "A stage at 0.1 V." in page and "A step up to 0.1 dB over the Generator level limit (0 dBV) plays at that limit; further over, it is saved as couldn’t run and the rest still run." in page
+    assert "A stage at 0.1 V." in page and "A level up to 0.1 dB over the Generator level limit (0 dBV) plays at that limit; further over, the step is saved as couldn’t run and the rest still run." in page
     c.request("POST", f"/api/v1/jobs/{job['id']}/cancel", {})
 
 
@@ -4032,7 +4032,7 @@ def test_a_recipe_choice_that_is_not_a_level_has_no_level_badge_and_no_run_at_ev
     i = page.index("Gain stability")
     card = page[page.rfind("recipe-card", 0, i):]
     card = card[:card.find("recipe-card", 20) if "recipe-card" in card[20:] else len(card)]
-    assert "rc-side" not in card and "Run at all" not in card and "over the Generator level limit" not in card, card[:1500]
+    assert "rc-side" not in card and "Run at all" not in card and "0.1 dB" not in card, card[:1500]
     # a level at the device's input over the ceiling is refused by the check before the run: the card says the recipe
     # doesn't start (it said the step is skipped and the rest run); one at its output, worked out as it runs, is skipped
     bench(c, ctl)
@@ -4042,7 +4042,7 @@ def test_a_recipe_choice_that_is_not_a_level_has_no_level_badge_and_no_run_at_ev
             "steps": [{"meas": "thd", "name": "Distortion at {level}", "settings": {"thd": {"drive": "Generator", "level": {"level": "dBV"}, "fft": 8192}}}]}
     rid = c.save_recipe(loud)["id"]
     page = run(tmp, c, ctl, "return QA.pages.recipes();", ui={"recipeFocus": rid})
-    assert "A step up to 0.1 dB over the Generator level limit (0 dBV) plays at that limit; one further over stops the sequence before it starts, naming the step." in page
+    assert "A level up to 0.1 dB over 0 dBV, the most at the device’s input, plays at 0 dBV; one further over stops the sequence before it starts, naming the step." in page
 
 
 def test_what_the_path_was_checked_for_follows_what_the_checks_read_and_the_device_held_says_what_is_known(app):

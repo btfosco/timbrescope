@@ -596,7 +596,7 @@
             : r >= top ? ' This run clipped the input on the highest range.' : ' This run clipped the input: a higher range reads it.';
           c = 'warn';
         }
-        else if (room > 12) { t += ' ' + Math.round(room) + ' dB above the ' + m(sig, 1) + ' dBV signal set here: a lower range has a lower noise floor.'; c = 'warn'; }
+        else if (room > 12) { t += ' ' + Math.round(room) + ' dB above the ' + m(sig, 1) + ' dBV signal expected at the inputs: a lower range has a lower noise floor.'; c = 'warn'; }
         else t += ' The ' + m(sig, 1) + ' dBV signal has ' + Math.round(room) + ' dB to spare.';
       }
       return [t, c];
@@ -671,7 +671,7 @@
     const driveRows = (meas) => {
       const d = QA.drive(meas), tvl = QA.swept(meas, S[meas]);
       const rows = [R.seg(meas, 'drive', 'Level control', driveOpts, 'drive',
-        !d ? (((QA.settings() || {}).session || {}).dut === 'none' ? 'The level the analyzer plays at its outputs (a loopback: no device).' : 'The level the analyzer plays, at the device’s input.') : 'At the device’s output: a quiet probe measures the gain first, and the generator is set from it, never above ' + QA.ceilingText() + (QA.ceiling() > 0 ? ', this project’s ceiling.' : '.'))];
+        !d ? (((QA.settings() || {}).session || {}).dut === 'none' ? 'The level that reaches the analyzer’s inputs through the cables (a loopback: no device).' : 'The level the analyzer plays, at the device’s input.') : 'At the device’s output: a quiet probe measures the gain first, and the generator is set from it, never above ' + QA.ceilingText() + (QA.ceiling() > 0 ? ', this project’s ceiling.' : '.'))];
       if (!d) return rows;
       const U = d.unit, at = (dbv) => (U === 'W' ? QA.volts(dbv) + ' RMS across ' + d.R + ' Ω' : m(dbv, 2) + ' dBV');
       const p0 = isFinite(d.targetDbv) ? QA.probeLevel(d.targetDbv, 80) : NaN, p1 = isFinite(d.targetDbv) ? QA.probeLevel(d.targetDbv, 40) : NaN;

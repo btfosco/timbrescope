@@ -260,7 +260,7 @@
       // moved since; else nothing
       const v = QA.shownVerdict(id), on = v === true ? QA.shownPassOn(id) : null;
       // (whose verdict it is, in its hover: the run on show, never the next run the line beside it describes)
-      const of = (st.current || {})[id] ? 'Run ' + st.current[id] + '’s verdict; the line beside it is the next run' : '';
+      const of = (st.current || {})[id] ? 'Run ' + st.current[id] + '’s verdict' : '';
       return v === true ? ['Pass' + (on ? ' on ' + on.on : ''), 'ok', [of, on ? on.why : ''].filter(Boolean).join(' · ')] : v === false ? ['Fail', 'bad', of] : null;
     };
     const tagCss = { ok: 'background: var(--ok-weak); color: var(--ok)', bad: 'background: var(--danger-weak); color: var(--danger)', live: 'background: var(--accent-weak); color: var(--accent)', plain: 'color: var(--text-3)' };
@@ -814,7 +814,7 @@
     // the recorder: while live, what the inputs hear goes to a WAV file
     const rec = st.live && st.live.recording;
     if (rec) out.push(`<div class="banner ${rec.done ? 'ok' : 'warn'}"><span class="grow">${rec.done ? '<b>Recorded</b> ' + esc(QA.secs(rec.seconds)) + ' of the inputs to ' + esc(rec.path.split('/').slice(-2).join('/')) : '<span class="dot live pulse"></span> <b>Recording</b> the inputs: ' + esc(m(rec.seconds, 1)) + ' of ' + esc(m(rec.of, 0)) + ' s'}</span>${rec.done ? `<button type="button" data-act="reveal" data-path="${esc(rec.path)}">Show in Finder</button>` : '<button type="button" data-act="record-stop">Stop</button>'}${QA.infoBtn('recorder', 'About the recorder')}</div>`);
-    if (al.dropped) out.push(`<div class="banner warn"><span class="grow"><b>Continuous mode lost ${al.dropped.count === 1 ? 'a block' : al.dropped.count + ' blocks'}</b>, the last in ${esc(al.dropped.where)} at ${esc(when(al.dropped))}: the Mac fell behind the analyzer, or the stream to its outputs had a gap. Lost blocks are left out of the average, and a gap in the output stream starts the average again. Runs made with Continuous off are not affected.</span><button type="button" data-act="alert-clear" data-kind="dropped">Clear</button>${QA.infoBtn('alerts', 'About these warnings')}</div>`);
+    if (al.dropped) out.push(`<div class="banner warn"><span class="grow"><b>Continuous mode lost data</b> ${times(al.dropped.count)}, the last time in ${esc(al.dropped.where)} at ${esc(when(al.dropped))}: the Mac fell behind the analyzer, or the stream to its outputs had a gap. Lost blocks are left out of the average, and a gap in the output stream starts the average again. Runs made with Continuous off are not affected.</span><button type="button" data-act="alert-clear" data-kind="dropped">Clear</button>${QA.infoBtn('alerts', 'About these warnings')}</div>`);
     if (al.ranged) out.push(`<div class="banner warn"><span class="grow"><b>A transient raised the input range</b> ${times(al.ranged.count)}, last at ${esc(when(al.ranged))}: ${esc(al.ranged.where)}. The average started again on the higher range, whose own floor is higher: until the range comes back down, the noise read may be the range’s rather than the device’s.</span><button type="button" data-act="alert-clear" data-kind="ranged">Clear</button>${QA.infoBtn('alerts', 'About these warnings')}</div>`);
     if (QA.isMeas(page)) {
       const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
@@ -1101,7 +1101,7 @@
       + (ownSpan ? `<div class="hrow own-limit-span"><span class="muted" style="font-size: 12px">${esc(ownSpan)}</span></div>` : '')
       + ownDefault
       + (otherRule ? `<div class="hrow own-limit-other"><span class="muted" style="font-size: 12px">This run was graded by another rule: ${esc(otherRule)}: <span class="verdict ${ownPass0 ? 'pass' : 'fail'}">${ownPass0 ? 'PASS' : 'FAIL'}</span>. ${page === 'noise' && !!v.atLeast !== snrGrade ? 'Recalculate grades it by this one: its figures must be worked out again for this metric.' : 'Regrade against current limits grades it by this one.'}</span></div>` : '');
-    return own + `<div class="card-head"><h2 class="hd"><b>Limits on other readings</b></h2>${QA.infoBtn('more_limits', 'About limits on other readings')}<span class="muted" style="font-size: 12px">${mine ? 'Beside the page’s own limit. The run passes only if every limit passes.' : 'None yet. Any result of this measurement can be given a minimum, a maximum or both.'}</span><span class="grow"></span><button type="button" class="tool" data-act="rule-add" ${names.length ? '' : 'disabled title="Run the page first: the readings to choose from come from a run"'}>Add a limit</button></div>`
+    return own + `<div class="card-head"><h2 class="hd"><b>Limits on other readings</b></h2>${QA.infoBtn('more_limits', 'About limits on other readings')}<span class="muted" style="font-size: 12px">${mine ? 'Beside the page’s own limit. The run fails if any limit fails.' : 'None yet. Any result of this measurement can be given a minimum, a maximum or both.'}</span><span class="grow"></span><button type="button" class="tool" data-act="rule-add" ${names.length ? '' : 'disabled title="Run the page first: the readings to choose from come from a run"'}>Add a limit</button></div>`
       + (mine ? `<div class="table-scroll" data-name="Limits on other readings"><div class="table-head" style="${grid}"><span>Result</span><span>Channels</span><span>At least</span><span>At most</span><span>Margin</span><span>This run</span><span></span></div>${rows}</div>` : '') + cv;
   }
 
@@ -2058,8 +2058,12 @@
     const lvs = names.filter((n) => !L[n].switch), levelled = lvs.length > 0;
     const atIn = lvs.some((n) => L[n].side === 'input'), atOut = lvs.some((n) => L[n].side !== 'input');
     const refused = 'stops the sequence before it starts, naming the step' + (everyOn ? ' and the round' : ''), skipped = 'is saved as couldn’t run and the rest still run' + (everyOn ? ', in each round' : '');
-    const ceil = 'A step up to 0.1 dB over the Generator level limit (' + QA.ceilingText() + ') plays at that limit; ' + (atIn && atOut ? 'further over, a level at the device’s input ' + refused + ', and one at its output ' + skipped + '.'
-      : atIn ? 'one further over ' + refused + '.' : 'further over, it ' + skipped.replace(/^is/, 'is') + '.');
+    // (the figure each kind is held to: a level typed at the device's input, the generator's own 0 dBV whatever the
+    // project allows (settings.CEILING_DBV, the setting's top); one set at its output, the project's Generator level limit)
+    const lim = 'the Generator level limit (' + QA.ceilingText() + ')';
+    const ceil = atIn && atOut ? 'A level up to 0.1 dB over its limit plays at that limit: 0 dBV at the device’s input, ' + lim + ' at its output. Further over, a level at the input ' + refused + ', and one at the output ' + skipped + '.'
+      : atIn ? 'A level up to 0.1 dB over 0 dBV, the most at the device’s input, plays at 0 dBV; one further over ' + refused + '.'
+      : 'A level up to 0.1 dB over ' + lim + ' plays at that limit; further over, the step ' + skipped + '.';
     return `<div class="rc-levels">${rows}${every}${err}${levelled ? `<p class="muted rc-ceil">${ceil} ${QA.infoBtn('recipe_level', 'About the level a sequence runs at')}</p>` : ''}</div>`;
   }
   // -- a recipe's run, as the Recipes page and the left list show it ----------------------------------------------------------
