@@ -3,6 +3,74 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.47.0, 20 December 2026: the Analyzer page, for a first-time reader
+
+**What changed.** Words only, on the Analyzer page: the connection, the sample rate, the characterisation card and its
+sheet, the 384 kHz check, and the two results dialogs. Sixteen readers who had never seen the program read pictures of
+the window, and this version rewrites what they found unclear, untrue or contradictory there.
+
+Connection. With no analyzer connected, the two buttons say what they open: "Connect the QA403" and "Connect in demo
+mode". Their hovers say that the first turns Demo mode off and the second turns it on. The panel's badge says "Not
+connected", as the top bar does.
+
+Sample rate. Each rate says how far its measurements reach: "Measurements reach 21.6 kHz: the audio band." (43.2, 86.4
+and 172.8 kHz for the others). Sample-rate settling time set to Measured now says what it waits: "Waits 45 s. Once a
+script has timed this unit's own settling, it waits 1.5 × that time at the rate in use, at least 45 s." In demo mode
+it says "Not used in demo mode: the simulated analyzer settles at once.", which is what the program does. The
+front-panel lights' (i) has a hover of its own.
+
+The characterisation card. The 384 kHz line says where each part of the check runs: part 1 is a tick in Characterise…,
+part 2 runs from the 384 kHz check on the Analyzer page. Once both parts have passed it says that 384 kHz can be
+chosen in the sample-rate bar, and that DAC results captured there are not judged. A rate that is out of date says
+that DAC results at that rate are not judged until it is characterised again. Balanced inputs for DAC measurements say
+that their results are shown but not judged. A flagged baseline says that its noise or distortion failed its limit or
+a healthy analyzer's figures, and that analogue results are still set against it. What a characterisation did not
+measure says how to add it: "Not measured: levels above 0 dBV, and channel polarity. In Characterise…, choose a louder
+level and tick Polarity to measure them." The line of what would be replaced begins "As first ticked, Characterise…
+replaces:", since the sheet's ticks can still change it. The card says that a project can be made without the
+characterisation, but that DAC results are judged only against it. The baseline's (i) says how Characterise… and the
+Check the analyzer sequence share it: either replaces what was saved for that rate and wiring.
+
+The sheet. Its time line says "Every part but the 384 kHz check is saved for each of 48, 96 and 192 kHz", and, where
+no wait follows a change of rate, says so, with the cause where it is demo mode or Sample-rate settling time set to
+Don't wait. A wait under a minute is given in seconds. A level above the project's limit is named with the limit:
+"+10.0 dBV and +16.5 dBV are above this project's Generator level limit, 0 dBV." The baseline's wiring switch has a
+visible label. The polarity option is "Polarity, with a 1.5 V dry cell", and says that polarity becomes absolute once
+both inputs pass. The settling-time option says that it saves its times with the characterisation. Start and Cancel
+stay in view while the sheet scrolls, as Close and Export CSV… do in the two results dialogs.
+
+The 384 kHz check. Its panel and its results say "384 kHz · capture only can be chosen in the sample-rate bar" or "is
+greyed out in the sample-rate bar", as the bar says it. Each part's button names its part: "Run part 1", "Run part 2
+again". Differences say "minus", and the help says they are worked out before rounding. The largest line's hint reads
+"Largest line, 20 kHz to 192 kHz, re the range's full scale.", its help says that with nothing standing out it is the
+noise's highest point, and its column is headed "Frequency and range"; the true rate is called a coarse guard, with
+its column headed "Uncertainty".
+
+Characterisation results. The channel difference says "(L−R)" for its level and its phase. The gain step is "the next
+range up minus this range, for the same tone, the mean of the channels measured". Range steps above the level played
+are listed as "tried with a quieter tone instead". The figures the tables do not show are named under "Not read, and
+why". The generator's own limit reads "Nothing: the generator cannot play these tones cleanly or loudly enough.", with
+what stands in: the nearest harmonics measured, as context only, and for a clip point not reached its starting value.
+
+**Why.** The owner, 16 to 19 December 2026: "No reader should see conflicting info.", and the window should be
+"crystal clear to someone who knows his way around an audio analyzer, with enough help for someone who is less savvy."
+
+**How far readings move.** Not at all. No reading, stored figure, verdict, CSV column, file form or rule changes. The
+hookup sheets' tick sentences and leads, and the cabling each step asks for, are unchanged. The characterisation's
+ending, which the log keeps, is unchanged.
+
+**What programs read now.** The words of the characterisation's `GET /api/v1/analyzer/characterisation` (a flagged
+baseline, the skipped line, the not-read table, the sheet's levels and options), of `GET /api/v1/analyzer/check384`
+(part 1's hint, the figure hints, one line of what is not measured and the CSV row that repeats it, the passed case's
+why). A part of the 384 kHz check saved earlier keeps its own copy of the earlier line, which nothing reads: the
+window and the CSV give today's list. The words of a few help topics changed too. No route, member, key, code or
+stored value changed (docs/api.md, "Since 0.47.0").
+
+**Checked.** Built and tested on the simulated analyzer: no analyzer and no DAC was used. The whole check passed on
+this version's code: 9,906 tests, none failed, and all 13 parts of the window's self-test. The change was examined
+once for anything other than words: no tick sentence, cabling step, rule or stored form was found changed, and ten new
+sentences that were not exactly true of the program were corrected before release.
+
 ## Version 0.46.0, 20 December 2026: the parts the measurement pages share, for a first-time reader
 
 **What changed.** Words only, in the parts every measurement page shares: Continuous mode, the run history, the load

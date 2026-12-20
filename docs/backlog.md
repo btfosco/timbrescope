@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 20 December 2026, at version 0.46.0.
+Last updated: 20 December 2026, at version 0.47.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -31,7 +31,7 @@ Last updated: 20 December 2026, at version 0.46.0.
    the inputs' protection exact with a gain before them, and no trip of the line unsaid (0.41.0); the idle
    input checked before a level is raised (0.42.0); the wording and names the owner decided (0.43.0); five
    agreed changes of behaviour (0.44.0); a quiet first reading on the pages that play with no probe (0.45.0);
-   the parts the pages share, for a first-time reader (0.46.0).
+   the parts the pages share, for a first-time reader (0.46.0); the Analyzer page, for a first-time reader (0.47.0).
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. **Released in 0.22.0**, on the simulated analyzer only: its
    first bench run is the owner's. With it, the parts too weak to time themselves (Noise modulation's low levels
@@ -247,6 +247,8 @@ and feedback are queued in issue #6.
       Impedance page play: the run is refused where either input would get more than 40 V peak at the full level
 - [x] 0.46.0 the parts the measurement pages share reworded for a first-time reader (Continuous mode, run history,
       load fields, Limits, the report dialog, the generator and input panels, Test sequences): words only
+- [x] 0.47.0 the Analyzer page reworded for a first-time reader (connection, sample rate, the characterisation card
+      and its sheet, the 384 kHz check, the results dialogs): words only
 
 ## 1. The plan of record (issue #5), in order
 
@@ -401,6 +403,16 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.47.0 (the Analyzer page, for a first-time reader); behaviour, or the owner's word:
+    - [ ] Sample-rate settling time, Measured: only a script can time the figure it uses, and the times that
+          Characterise…'s settling option saves are read by no run; the window should time what Measured uses
+    - [ ] no view of the baseline's own figures for analogue measurements
+    - [ ] the characterisation's ending has no "Run part 2" button, and its sentence, which the log stores, still
+          says "the waits after a rate change" and "read worse"
+    - [ ] two sentences of the characterisation's hookup were proposed for plainer words and not changed (the
+          gate changes only on the owner's word): its lead, and the shorting prompt's two lines
+    - [ ] "The generator's own limit" lists points at +11.5, +17.5 and +16 dBV: which range and margin leave them
+          out was not traced
   - Left from 0.46.0 (the parts the pages share, for a first-time reader); the first four need a change of behaviour:
     - [ ] an overlay stays when its run becomes the run shown (it now says "now shown")
     - [ ] the report's "Against the limits" stays ticked when Limits is off
