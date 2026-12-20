@@ -121,7 +121,7 @@ def test_with_an_attenuator_the_volts_on_the_outputs_are_what_they_play(app):
     bench(c, ctl, wiring={"IN L": "OUT L", "IN R": "OUT R"})
     c.set(path={"pad": 20.0, "mode": "Unbalanced"}, thd={"level": -6.0})
     t = run(tmp, c, ctl, "return QA.playText('thd');")
-    assert t.startswith("1.000 kHz at −6.0 dBV at the device") and "5.01 V on each OUT+ that plays" in t and "attenuator" in t, t
+    assert t.startswith("1000.12 Hz at −6.0 dBV at the device") and "5.01 V on each OUT+ that plays" in t and "attenuator" in t, t
     c.set(path={"pad": 20.0, "mode": "Balanced"})
     t = run(tmp, c, ctl, "return QA.playText('thd');")
     assert "5.01 V across each OUT+ and OUT− pair, 2.51 V on each leg" in t, t

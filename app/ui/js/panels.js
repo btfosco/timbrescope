@@ -1074,7 +1074,7 @@
       const fundHint = fund === 'Generator' ? 'The tone the outputs play' + (f0 ? ', ' + QA.hz(f0) : '') + '.' : fund === 'Strongest peak' ? 'Whatever is largest in the band' + (res ? (res.noSignal ? ': nothing stood clear of the noise' : ': ' + QA.hz(res.fundamentalHz)) : '') + '.' : 'Uses ' + QA.hzShort(T.fundHz) + '.';
       const topHere = QA.harmTopOf(T.harm, bandTop, c.rate, f0 || fr), hHere = hText(topHere);
       const harmHint = (T.harm === 'Band' ? 'Every harmonic below the top of the band: ' + hHere + ' here.'
-        : (topHere >= 2 ? hHere : 'To ' + T.harm + ' (here nothing: H2 is above ' + hStop + ')') + (T.harm === 'H5' ? ', as some datasheets do, wherever they fall.' : ', as far as the analyzer captures, whatever the band.')) + ' Noise in a harmonic’s bins isn’t counted.';
+        : (topHere >= 2 ? hHere : 'To ' + T.harm + ' (here nothing: H2 is above ' + hStop + ')') + (T.harm === 'H5' ? ', as some datasheets do, wherever they fall.' : ', as far as the analyzer captures, whatever the band.')) + ' The noise under each harmonic is subtracted from it.';
       // a run whose input clipped gives no figure of the device's to quote (its THD+N and level are the analyzer's clipping)
       const unclipped = res && res.channels && res.overloaded !== true;
       const ex = unclipped ? res.channels.L.thdn : null;
@@ -1100,7 +1100,7 @@
             [R.inp('thd', 'hFrom', 'Harmonic group minimum order', '', 'harm_groups'), R.inp('thd', 'hTo', 'Harmonic group maximum order', '', 'harm_groups', 'The Even, odd and group card sums H' + T.hFrom + ' to H' + T.hTo + ' as its group.'),
           R.seg('thd', 'harm', 'Maximum harmonic order', [{ v: 'Band', label: 'All in band', tip: 'Every harmonic below the top of the band' }, { v: 'H5', label: 'H2 – H5' }, { v: 'H10', label: 'H2 – H10' }], 'harm', harmHint),
               R.seg('thd', 'thdUnit', 'Distortion unit', ['dB', '%'], 'thdunit', ex === null ? 'Valve gear and loudspeakers are usually quoted in percent, solid-state electronics in dB.' : T.thdUnit === '%' ? m(ex, 1) + ' dB shows as ' + QA.pct(ex) + '.' : QA.pct(ex) + ' shows as ' + m(ex, 1) + ' dB.'),
-              R.seg('thd', 'xtalk', 'Crosstalk', ['On', 'Off'], 'xtalk', !xt ? 'Measured when both channels play.' : T.xtalk === 'On' ? 'Two extra acquisitions, each output alone.' : 'Skipped: a little faster.'),
+              R.seg('thd', 'xtalk', 'Crosstalk', ['On', 'Off'], 'thd_xtalk', !xt ? 'Measured when both channels play.' : T.xtalk === 'On' ? 'Two extra acquisitions, each output alone.' : 'Skipped: a little faster.'),
               R.seg('thd', 'snr', 'SNR method', [{ v: 'Spectrum', label: 'From the spectrum' }, { v: 'Measured', label: 'Generator off' }], 'snr_measured', T.snr === 'Measured' ? 'Two extra acquisitions per run: the generator off (noise, SNR, input noise) and the tone 60 dB down (dynamic range). Not in continuous mode.' : 'The tone against the noise beside it, in the same spectrum.')]))),
         // (a DAC run's tone is drawn in dBFS, one pane, no waveform: its markers and its frequency axis alone are read)
         panel('Display', 'display', digShown('thd', ['markers', 'fscale'], [R.seg('thd', 'units', 'Level unit', ['dBV', 'dBu', 'V', 'dBr', 'W'], 'units', unitsHint, T.units === 'W' && !ld ? 'warn' : ''),

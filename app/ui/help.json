@@ -197,11 +197,11 @@
    ]
   },
   "gen_round": {
-   "hover": "Move the tone onto an FFT bin, so nothing leaks.",
+   "hover": "Move the tone onto an FFT bin, so little or nothing leaks.",
    "title": "Round to FFT bin",
    "paras": [
     "The analysis cuts the recording into blocks and sorts each into narrow slots of frequency, called bins. A tone that does not fit a whole number of cycles in the block smears into the bins beside it: leakage.",
-    "On: the tone moves to the nearest FFT bin, so the block holds a whole number of cycles. Its energy lands in one bin and nothing leaks: 1000 Hz plays as 1000.12 Hz with the 128k FFT. A bin whose tone would repeat within a few hundred samples (3 kHz at 48 kHz on the 32k FFT, 16 samples a cycle, so the converters rest on a handful of codes) is passed over for the bin beside it, as AES17 picks 997 Hz rather than 1 kHz. A move of more than half a percent is said in the result. QuantAsylum calls this Round frequencies.",
+    "On: the tone moves to the nearest FFT bin, so the block holds a whole number of cycles. Its energy lands on its own bin and, with most windows, nothing leaks: 1000 Hz plays as 1000.12 Hz with the 128k FFT. A bin whose tone would repeat within a few hundred samples (3 kHz at 48 kHz on the 32k FFT, 16 samples a cycle, so the converters rest on a handful of codes) is passed over for the bin beside it, as AES17 picks 997 Hz rather than 1 kHz. A move of more than half a percent is said in the result. QuantAsylum calls this Round frequencies.",
     "Off: exactly the frequency typed. The tone then falls between bins, so the app resamples each block onto a bin at that frequency before reading it, as it reads a tone from outside (Resample to FFT bin, under Analysis, set to Window instead reads it through the window, which leaks: Hann at 1 kHz reads THD+N 20 to 30 dB worse than the device, flat top 50). Use Off when the frequency must be exact, for example to tune a notch."
    ]
   },
@@ -685,7 +685,7 @@
   "thd": {
    "title": "THD, total harmonic distortion",
    "paras": [
-    "The harmonics added at 2, 3, 4 … times the tone frequency, as far as the Harmonics setting allows, compared with the tone. More negative is cleaner: −60 dB is 0.1 %, −80 dB 0.01 %.",
+    "The harmonics added at 2, 3, 4 … times the tone frequency, as far as Maximum harmonic order allows, compared with the tone. More negative is cleaner: −60 dB is 0.1 %, −80 dB 0.01 %.",
     "Typical at 1 V: good solid-state line gear −90 to −110 dB; a valve line stage −50 to −70 dB (0.03 to 0.3 %); a power amplifier is usually rated where it reaches 1 %. Measuring itself through cables, one QA403 read about −114 to −117 dB balanced and −122 dB unbalanced: its own limit, which Check the analyzer reads for yours.",
     "If it reads high, lower the level and look at which harmonics lead: click a harmonic’s marker on the spectrum for its share of THD and what it usually points to.",
     "How it is read: each harmonic is summed over the window’s main lobe at its multiple of the fundamental (exactly on the bin for the analyzer’s own tone; within two bins of it for a tone from outside; for a tone that wanders within the block, as a record’s wow makes it, h times the width it spreads over, and a check says so; the harmonics tell it from a steady tone with a separate line beside it, since a wandering tone’s harmonics spread with it, and at a small FFT they show the wandering before the fundamental does), less the noise expected there (the median of the bins either side). One that doesn’t stand clear of that noise counts as nothing: clear means more than noise alone would show in about 1 measurement in 1000, every harmonic sought and both channels counted together, worked out for the averages, the window and the scatter of the noise estimate itself (about 9.8 dB over the floor on one Hann spectrum, 5.2 dB with four averaged, 2.8 dB with sixteen, for the analyzer’s own tone; checked on synthetic noise, where 14 single spectra of 30000 showed noise as a harmonic, under 1 measurement in 1000 with both channels read). With no harmonic clear, THD reads ‘<’ a bound: the most the harmonics could hold and still read as they did, each one’s lobe as read with room for the most noise the gate allows there, all of them summed. It sits about 12 dB over their floors summed on one Hann spectrum, 9 dB with four averaged, 7.5 dB with sixteen: a harmonic a little over its floor but short of the gate isn’t counted, and the floors alone put the bound under it. The sum is set against the fundamental alone (THD-F) and is never weighted.",
@@ -695,7 +695,7 @@
   "thdn": {
    "title": "THD+N, distortion plus noise",
    "paras": [
-    "Everything at the input that isn’t the tone (harmonics, hum and hiss) in the band, compared with the tone. The menus under the card pick the band and the weighting.",
+    "Everything at the input that isn’t the tone (harmonics, hum and hiss) in the band, compared with the tone. Measurement bandwidth and Weighting, in the Bandwidth & weighting panel, set the band and the weighting for THD+N, SNR and the noise. Before a run, the two menus under this card set the same two settings.",
     "When THD+N is well above THD, noise dominates, not distortion: on one QA403’s own loopback, THD+N read about −107 dB while THD read about −115 dB (Check the analyzer saves your unit’s own). If it reads worse than you expect, the card What THD+N is made of says which of the three it is (distortion, hum or noise), and each has its own cure.",
     "How it is read: all the power in the band outside a notch round the fundamental (±10 Hz or the window’s main lobe, whichever is wider, or wider still where a tone between bins read through the window leaks over the noise beyond it, at most a quarter octave: the result says how wide, and the card’s foot names the notch), weighted if a weighting is chosen, against the fundamental. The band’s edges are sharp cuts, not a standard’s filters, so figures can differ slightly from a meter built to AES17.",
     "THD+N notch: ±10 Hz (QA40x) notches the fundamental over ±10 Hz or the window’s main lobe, whichever is wider, as QuantAsylum’s software does. One octave (AES17-2015) takes everything within an octave round the fundamental as the signal, as QuantAsylum and REW describe the AES17-2015 method: on white noise it reads 0.16 dB lower at 1 kHz, 0.85 at 5 kHz and 1.9 dB at 10 kHz, and close sidebands (hum at ±100 or 120 Hz, jitter) are counted as the signal, not the residual, so the two can part by many dB on a device with them. AES17-2020, second-order removes the fundamental’s own lobe alone (its main lobe and a bin, not ±10 Hz) and weights every other bin of the residual by a second-order notch of Q 3, so a line a few hertz from a low tone, once past that lobe and bin, is weighted by that response, not removed (AES17-2020; the shape the standard leaves open, chosen for the program’s DAC work): a second harmonic reads 0.21 dB lower through it, noise close to the tone a good deal lower (2.6 dB at 1.2 kHz beside a 1 kHz tone), and the THD+N with it is the one to compare with an AES17 meter’s. Here its Q is always 3; the DAC measurements’ own Notch Q chooses 1.2, 1.41 or 3 for theirs. Like ±10 Hz, it widens the lobe it removes where a tone between bins leaks over the noise, and says so. A line inside that lobe and bin is removed with the tone, and the warning for a tone on the mains says so; one past it is weighted, and where the response takes 3 dB or more off it the warning gives by how many dB. The lobe removed is part of the notch’s response, and AES17-2020 judges a notch by its whole response (5.2.8: its Q no lower than 1.2): where the lobe and a bin is wider than that allows, for a tone only a few bins up (20 Hz at an FFT of 16,384 through Hann), the result says it departs from the standard’s notch, and a larger FFT narrows the lobe. The run and its results say which was used, with the second-order notch’s Q and shape."
@@ -712,6 +712,14 @@
    "title": "Gain matching",
    "paras": [
     "The right channel against the left at the tone, in level and phase. On a loopback it is the analyzer’s own: about −0.008 dB and −0.002° on one QA403 measured. With a device in the loop it is the device’s channel balance. Stereo gear is usually within 0.5 dB; a ganged volume control can be 1 to 2 dB out at low settings."
+   ]
+  },
+  "thd_xtalk": {
+   "hover": "Each output plays the tone alone; the other input measures the leak.",
+   "title": "Crosstalk at the tone",
+   "paras": [
+    "On: after the main acquisition, each output plays the tone alone while the other channel’s input listens, then the other way round. That takes two extra acquisitions at the generator frequency. The cards give L→R and R→L, each in dB against the channel that plays.",
+    "Off skips them, which is a little faster. Continuous mode does not measure crosstalk. The page Crosstalk vs frequency measures it across the band, by the same rule for when a leak counts over the noise."
    ]
   },
   "xtalk": {
@@ -1705,7 +1713,7 @@
    "title": "Even, odd and a group of harmonics",
    "paras": [
     "The harmonics summed by kind, in dB against the tone. Even ones (H2, H4…) come from asymmetry, the two halves of the wave treated differently, as in a single-ended triode stage. Odd ones (H3, H5…) come from symmetric bending: push-pull stages, transformer cores, clipping on both sides. Which is larger says what kind of stage dominates; a push-pull amp whose even harmonics rise has lost its balance (a tired valve, a drifting bias).",
-    "The group is the sum from one order to another, H2 to H5 unless you change it under Analysis: the the low orders, which are usually heard as less harsh than the high ones, or with H6 and up, the high ones it doesn’t. ‘under’: nothing of that kind stands above the noise.",
+    "The group is the sum of the harmonics from one order to another: H2 to H5 unless you change Harmonic group minimum order and Harmonic group maximum order under Analysis. H2 to H5 are the low orders, which are usually heard as less harsh than the higher ones. A dash with “below the noise” means that nothing of that kind stands above the noise.",
     "The stepped sweeps have the same as a view, Even and odd, against frequency or level.",
     "Even and odd sum the harmonics THD counts (Maximum harmonic order: H2 – H5, H2 – H10 or All in band), so the two add up to THD (with THD against the fundamental; against the whole signal THD reads a little lower near clipping); the group below is its own range, whatever THD counts."
    ]
@@ -1735,9 +1743,10 @@
    ]
   },
   "snr_measured": {
-   "hover": "Read signal to noise with the generator silent, then playing.",
+   "hover": "From the tone’s own spectrum, or measured with the generator off.",
    "title": "Signal to noise, measured",
    "paras": [
+    "With SNR method set to From the spectrum, SNR is the tone against the noise in the tone’s own spectrum, harmonics left out, and no extra acquisition is taken.",
     "With SNR method set to Generator off, a run takes two more acquisitions after the tone. First the generator goes silent (its outputs stay connected, so the device’s input still sees its source) and the noise is read in the same band and weighting, on the most sensitive input range that takes it when the range is Auto. SNR is the tone’s level over that noise: the figure on a specification sheet, where the result from the tone’s own spectrum also counts whatever the signal stirs up.",
     "The noise, less the gain measured with the tone, is the equivalent input noise (EIN): what the device’s own noise would be as a signal at its input.",
     "Then the tone plays 60 dB lower and THD+N is read there; the dynamic range is how far the full-level tone stands above that residual (after AES17’s dynamic-range method, though with the band, weighting and level chosen here, where the standard fixes its own): unlike SNR it keeps a signal present, so noise that only appears with a signal counts. For an amplifier, set the level for 1 W to compare SNR with other amplifiers, or for rated power to quote the larger figure. It is measured from the tone’s own level, which you choose, and the card says which (re −6.0 dBV, say). The handbook’s dynamic range is measured from the largest signal the device handles cleanly: run the tone at the device’s maximum output, or add the gap between the two, to quote it that way."

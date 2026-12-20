@@ -87,13 +87,16 @@
     }
     if (meas === 'tvl') return QA.hzShort(S.tvl.freq) + ', stepping from ' + (dr ? (dr.err ? '—' : QA.outText(dr.lo, dr)) + ' up to ' + out(dr) : m(S.tvl.from, 1) + ' to ' + at(S.tvl.to)) + ', ' + where;
     if (S.thd.wave !== 'Sine') return 'nothing: listen only';
-    if (dr) return QA.hz(S.thd.freq) + ' at ' + out(dr) + ' ' + where;
+    // the frequency as it plays: Round to FFT bin moves it to a bin (the Generator frequency's hint says the same)
+    const f0 = +S.thd.freq, fr0 = S.thd.round === 'On' ? QA.binCentred(f0, QA.rate(), +S.thd.fft) : f0;
+    const thdHz = Math.abs(fr0 - f0) < 0.0005 ? QA.hz(f0) : fr0.toFixed(fr0 < 100 ? 3 : 2) + ' Hz';
+    if (dr) return thdHz + ' at ' + out(dr) + ' ' + where;
     // the volts on the analyzer's terminals: with an attenuator after the outputs they play that much more than the device gets
     const padDb = S.session.dut === 'jig' ? 0 : Math.max(0, +S.path.pad || 0);
     const v = Math.pow(10, (S.thd.level + padDb) / 20);
     const vt = (x) => (x >= 1 ? x.toFixed(2) + ' V' : (x * 1000).toFixed(0) + ' mV');
     const padT = padDb ? ', ' + m(padDb, padDb % 1 ? 1 : 0) + ' dB more than the device gets, for the attenuator to take off' : '';
-    return QA.hz(S.thd.freq) + ' at ' + at(S.thd.level) + ' ' + where + ': ' + (w.bal ? vt(v) + ' across each OUT+ and OUT− pair, ' + vt(v / 2) + ' on each leg' : vt(v) + ' on each OUT+ that plays') + padT;
+    return thdHz + ' at ' + at(S.thd.level) + ' ' + where + ': ' + (w.bal ? vt(v) + ' across each OUT+ and OUT− pair, ' + vt(v / 2) + ' on each leg' : vt(v) + ' on each OUT+ that plays') + padT;
   };
   QA.genText = (G) => ({ Sine: 'a sine at ' + QA.hzShort(G.freq), 'Two tones': QA.hzShort(QA.binCentred(G.freq, QA.rate(), G.fft)) + ' and ' + QA.hzShort(QA.binCentred(G.f2, QA.rate(), G.fft)) + ', ' + G.ratio + ':1', 'White noise': 'white noise', 'Pink noise': 'pink noise',
     Burst: 'a ' + QA.hzShort(G.freq) + ' burst, ' + G.on + ' cycles in ' + G.period, AM: QA.hzShort(G.freq) + ' with ' + G.depth + ' % AM at ' + QA.hzShort(QA.binCentred(G.modHz, QA.rate(), G.fft)), FM: QA.hzShort(G.freq) + ' with ±' + G.deviation + ' Hz FM at ' + QA.hzShort(QA.binCentred(G.modHz, QA.rate(), G.fft)),
@@ -425,7 +428,7 @@
     const range = g.range === undefined ? '' : g.range === 'Auto' ? ', range automatic' : ', ' + (+g.range ? '+' + g.range : '0') + ' dBV range';
     const ins = 'IN L, R ' + (w.in === 'balanced' ? 'balanced' : 'unbalanced') + ext + range;
     const n = g.fft || g.len;
-    const read = [n ? QA.kpts(n) + ' points' : '', g.win ? QA.termChoice('thd', 'win', g.win) : '', g.band ? (g.band === 'Custom' ? QA.hzShort(g.lo) + ' – ' + QA.hzShort(g.hi) : g.band.replace('-', ' Hz – ').replace(/k$/, ' kHz')) : '', g.weight && g.weight !== 'None' ? g.weight + '-weighted' : ''].filter(Boolean).join(', ');
+    const read = [n ? QA.kpts(n) + ' points' : '', g.win ? QA.termChoice('thd', 'win', g.win) : '', g.band ? (g.band === 'Custom' ? QA.hzShort(g.lo) + ' – ' + QA.hzShort(g.hi) : g.band.replace('-', ' Hz – ').replace(/k$/, ' kHz')) : '', g.weight ? (g.weight === 'None' ? 'unweighted' : g.weight + '-weighted') : ''].filter(Boolean).join(', ');
     const padDb = ss.dut === 'jig' ? 0 : Math.max(0, +S.path.pad || 0);
     const pad = outs && padDb ? 'a ' + sg(padDb, padDb % 1 ? 1 : 0).replace(/^\+/, '') + ' dB attenuator' : null;
     return [plays, outs, pad, through, ins, read].filter(Boolean);
