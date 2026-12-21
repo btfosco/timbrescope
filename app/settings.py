@@ -788,7 +788,7 @@ DAC_INPUT_BITS_MOST = 32
 DAC_EMPHASIS = ("Not stated", "No emphasis control", "Off, as the maker recommends", "On, as the maker recommends",
                 "Off (supplementary)", "On (supplementary)")
 DAC_TEMPERATURE_MOST_C = 60.0       # a room's temperature as stated, 0 to 60 °C ([AES17 4.1] asks for 23 ± 5 °C)
-DAC_THREE_TONES = ("9, 10.05 and 20 kHz", "8.5, 9.57 and 19.03 kHz")     # dac.signals.THREE_TONES's keys, in its order
+DAC_THREE_TONES = ("9, 10.05 and 20 kHz", "8.6, 9.725 and 19.313 kHz")     # dac.signals.THREE_TONES's keys, in its order
 _pcm = cond('format == "PCM"', lambda g: g.get("format", "PCM") == "PCM")
 _dsd = cond('format == "DSD"', lambda g: g.get("format") == "DSD")
 _digital = cond('source in ("Audio device", "Test files")', lambda g: g.get("source") in DAC_DIGITAL)
@@ -821,7 +821,8 @@ SCHEMA["dac"] = {
     "seed": N("run", 1, "Random seed", 0, SEED_MOST, "", "dac_seed"),
     "level": N("run", DAC_LEVEL_DBFS, "Generator level", -140.0, 0.0, "dBFS", "dac_level"),   # [design Decision 7]
     # (0.50.0) the three tones the Intermodulation set's Three-tone plays (dac.signals.THREE_TONES): R. Cordell's in-band
-    # test, the analogue page's tones, or a set wholly under 0.45 of 44.1 kHz; PCM only (the DSD set has no Three-tone)
+    # test, the analogue page's tones, or a set wholly under 0.45 of 44.1 kHz with its low products clear of the mains'
+    # multiples; PCM only (the DSD set has no Three-tone)
     "threeTones": E("run", DAC_THREE_TONES[0], "Three-tone frequencies", DAC_THREE_TONES, "dac_three_tones", relevant=_pcm),
     "bandEdge": N("analysis", _DT.UPPER_BAND_EDGE_HZ, "Upper band-edge frequency", 10000.0, 96000.0, "Hz", "dac_band_edge"),     # [AES17 4.3]
     "capture": E("run", _DT.CAPTURE_RATE_DEFAULT, "Analyzer sample rate", DAC_CAPTURE, "dac_capture", "Hz"),

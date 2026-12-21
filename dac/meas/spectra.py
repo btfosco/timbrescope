@@ -2947,6 +2947,45 @@ THREE_NOT_IN_SET = ("not in these test files, which were written before Three-to
                     "again to measure it")
 
 
+THREE_OTHER_WORDS = ("the test files played hold other Three-tone frequencies, {played}, than the setting, {asked}: write "
+                     "the test files again, or set Three-tone frequencies back to {played}")
+THREE_NOT_FOUND = "the three tones were not found in the capture"
+THREE_STAND_DB = 30.0           # a tone stands this far over the capture's median bin to count as played (_three_played)
+
+
+def _three_played(part: Part) -> Optional[Tuple[str, str]]:
+    """Where the capture holds another set of dac.signals.THREE_TONES than the one asked and not the one asked (test
+    files written under another Three-tone frequencies, played after the setting changed): (the set played, the set
+    asked), by the words the setting gives them; else None. Read on the raw capture, both channels summed, by a Hann
+    spectrum of the whole record: each tone counts as played where a bin within four of it stands THREE_STAND_DB over
+    the median bin of the band."""
+    from dac.signals import THREE_TONES
+    asked = tuple(float(part.spec.p(k, d)) for k, d in zip(("f1", "f2", "f3"), next(iter(THREE_TONES.values()))))
+    x = np.asarray(part.capture.left, dtype=float) + np.asarray(part.capture.right, dtype=float)
+    fs = float(part.capture.fs)
+    if len(x) < 4096 or not np.any(x):
+        return None
+    pw = np.abs(np.fft.rfft((x - x.mean()) * np.hanning(len(x)))) ** 2
+    bin_hz = fs / len(x)
+    band = pw[int(100.0 / bin_hz):int(0.45 * fs / bin_hz)]
+    floor = float(np.median(band)) if len(band) else 0.0
+
+    def stands(f: float) -> bool:
+        k = int(round(f / bin_hz))
+        seg = pw[max(0, k - 4):k + 5]
+        return len(seg) > 0 and floor > 0 and float(seg.max()) > floor * 10.0 ** (THREE_STAND_DB / 10.0)
+    if all(stands(f) for f in asked):
+        return None
+
+    def name_of(hz: Sequence[float]) -> str:
+        return next((k for k, v in THREE_TONES.items() if all(abs(a - b) < 1.0 for a, b in zip(v, hz))),
+                    ", ".join(f"{f / 1000:.5g}" for f in hz[:2]) + f" and {hz[2] / 1000:.5g} kHz")
+    for name, hz in THREE_TONES.items():
+        if not all(abs(a - b) < 1.0 for a, b in zip(hz, asked)) and all(stands(f) for f in hz):
+            return name, name_of(asked)
+    return None
+
+
 def _app_imd():
     """app.imd, the analogue page's own three-tone code, loaded through app.engine as the program loads it."""
     from app import engine as _AE  # noqa: F401  (app.imd's own imports run through it)
@@ -2985,6 +3024,16 @@ def three_tone(inp: MeasInput) -> Result:
         for key, _k, label in THREE_TOTAL_KEYS:
             res.readings += _absent(key, label, "dB", why)
         res.record = {"three": None, "absent": why}
+        res.summary = f"Three-tone: {why}."
+        return res
+    played = None if part.capture.overloaded else _three_played(part)
+    if played is not None:
+        # (test files written under the other Three-tone frequencies, played after the setting changed: nothing of
+        # them is read against tones that were not played, and no frequency of the setting is given as played)
+        why = THREE_OTHER_WORDS.format(played=played[0], asked=played[1])
+        for key, _k, label in THREE_TOTAL_KEYS:
+            res.readings += _absent(key, label, "dB", why, _channels(part))
+        res.record = _record(inp, {THREE_PART: part}, three=None, absent=why, playedOther=played[0])
         res.summary = f"Three-tone: {why}."
         return res
     mains = float((inp.settings or {}).get("mainsHz") or 0.0)
@@ -3067,6 +3116,15 @@ def three_tone(inp: MeasInput) -> Result:
         if xs:
             res.series.append(Series(key=f"{THREE_PART}:{ch}", label="Products of the three tones", view="imd", x=xs, y=ys,
                                      x_unit="Hz", y_unit="dB", channel=ch, kind="stem"))
+    if not chans or all(c.get("noSignal") for c in chans.values()):
+        # (no channel read, or no tone found on any: no frequency of the setting is given as played, and the card says
+        # why)
+        why = next((str(r.reason) for r in res.readings if r.key == "threeImd" and r.reason), THREE_NOT_FOUND)
+        res.record = _record(inp, {THREE_PART: part}, three=None,
+                             absent=THREE_NOT_FOUND if why == "a tone was not found" else why)
+        res.series = []
+        res.summary = f"Three-tone: {res.record['absent']}."
+        return res
     seen = {}
     for p in hits:
         seen.setdefault(p["name"], p)

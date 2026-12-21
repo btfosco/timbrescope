@@ -66,7 +66,7 @@
     if (!pl || !(pl.figures || []).length) return '';
     // (in the page's words for "not run yet", and where the DAC check must come first, what the run line says there)
     const word = 'Not run yet' + (QA.dacUnchecked && page !== 'dac' && QA.dacUnchecked(page) ? ' · the DAC check comes first' : '');
-    const figs = pl.figures.slice().sort((a, b) => a.order - b.order).slice(0, CARDS);
+    const figs = pl.figures.slice().sort((a, b) => a.order - b.order).slice(0, pl.cardsMost || CARDS);
     return `<div class="cards-box"><div class="cards planned${figs.length === 4 ? ' four' : ''}${P.dacOnly(page) ? ' dac-only' : ''}">${figs.map((f) => `<div class="pc planned" data-fig="${esc(f.id)}" role="group" aria-label="${esc(f.name + ', ' + word)}"><div class="tile-head"><span class="pc-namebox"><span class="pc-name">${QA.keepUnits(esc(f.name))}</span></span></div>`
       + `<div class="pc-figs"><span class="pc-empty" aria-hidden="true">—</span></div><div class="pc-foot"><span class="muted">${esc(word)}</span></div></div>`).join('')}</div></div>`;
   };
@@ -646,7 +646,8 @@
     const all = (p.figures || []).filter((f) => f.card && none.indexOf(f.id) < 0).sort((a, b) => a.order - b.order);
     // (a card hidden once and since taken out of the page, or one this run has not: not counted as hidden)
     const have = (p.figures || []).map((f) => f.id);
-    return { all, shown: all.filter((f) => offs.indexOf(f.id) < 0).slice(0, CARDS), offs: offs.filter((id) => have.indexOf(id) >= 0) };
+    // (at most CARDS, or the page's own cardsMost where one measurement's set needs more: a DAC run's IMD page, 0.50.0)
+    return { all, shown: all.filter((f) => offs.indexOf(f.id) < 0).slice(0, p.cardsMost || CARDS), offs: offs.filter((id) => have.indexOf(id) >= 0) };
   };
 
   // -- the detail of one figure, and every reading (the record) ----------------------------------------------------------------

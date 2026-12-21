@@ -272,9 +272,10 @@ class Page:
         return table("", head, rows, numeric=list(range(1, len(cols) + 1)), kind="cards")
 
     def card_figures(self) -> List[Dict[str, Any]]:
-        """The figures the page shows as cards, in their order (present.js P.cards: at most CARDS)."""
+        """The figures the page shows as cards, in their order (present.js P.cards: at most CARDS, or the page's own
+        cardsMost where its set needs more)."""
         figs = [f for f in self.p.get("figures") or [] if f.get("card") and f.get("id") not in self._missing_ids()]
-        return sorted(figs, key=lambda f: f.get("order") or 0)[:CARDS]
+        return sorted(figs, key=lambda f: f.get("order") or 0)[:int(self.p.get("cardsMost") or CARDS)]
 
     def _card_cell(self, f: Dict[str, Any], ch: str) -> str:
         c = (f.get("per") or {}).get(ch) or {}

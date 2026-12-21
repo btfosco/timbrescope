@@ -406,7 +406,10 @@ def describe(spec: _M.SignalSpec) -> str:
         bits.append(_hz_words(float(spec.freq)))
     if spec.level is not None:
         bits.append("at " + _W.db(float(spec.level), "dB SA-CD" if spec.fmt == "dsd" else "dBFS"))
-    if spec.params:
+    if spec.params and spec.kind == "three-tone":
+        # (0.50.0: each tone asked in hertz, whole: 10050 Hz, never rounded to 10000)
+        bits.append("(" + ", ".join(f"{k} {float(v):g} Hz" for k, v in spec.params) + ")")
+    elif spec.params:
         bits.append("(" + ", ".join(f"{k} {_param_words(v)}" for k, v in spec.params) + ")")
     if spec.fmt == "dsd":
         bits.append(f"DSD at {_W.num(spec.rate / 1e6, 'MHz')}, profile {spec.profile or 'chosen by level'}")

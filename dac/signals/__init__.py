@@ -36,13 +36,14 @@ AES17_PAIRS = {"hf": (18000.0, 20000.0, 1.0), "mod": (41.0, 7993.0, 4.0), "60-7k
                "19-20k": (19000.0, 20000.0, 1.0), "700-1700": (700.0, 1700.0, 1.0)}
 
 # Three equal tones (the kind "three-tone", 0.50.0), the two sets a DAC project chooses between (the setting "Three-tone
-# frequencies"), by the words the setting shows: R. Cordell's in-band test ("A Fully In-Band Multitone Test for
-# Transient Intermodulation Distortion", J. Audio Eng. Soc., 1981), the analogue page's default, first; then a set
-# with all three under 0.45 of 44.1 kHz (19.845 kHz), where a slow or non-oversampling filter rolls off, its
-# principal products near 960 and 1070 Hz, clear of the multiples of 50 Hz (960 Hz is the 16th of 60 Hz: on 60 Hz mains
-# that product is marked and warned, as any product on a mains multiple is).
+# frequencies"), by the words the setting shows. First the tones Robert Cordell proposed in "A Fully In-Band Multitone
+# Test for Transient Intermodulation Distortion" (J. Audio Eng. Soc., 1981), the analogue page's default: clear of the
+# multiples of 60 Hz, four of its low products (2 f2 - f3, f3 - f2 - f1, f2 - f1, f3 - 2 f1: 100, 950, 1050 and 2000 Hz)
+# on multiples of 50 Hz. Then a set with all three under 0.45 of 44.1 kHz (19.845 kHz), f2 - f1 = 1125 Hz and
+# f3 - f2 - f1 = 988 Hz, so the four low products, 137, 988, 1125 and 2113 Hz, each lie 12 Hz or more from every multiple
+# of 50 Hz and of 60 Hz as asked (11.3 Hz or more as played, the tones on their bins, at every PCM rate).
 THREE_TONES = {"9, 10.05 and 20 kHz": (9000.0, 10050.0, 20000.0),
-               "8.5, 9.57 and 19.03 kHz": (8500.0, 9570.0, 19030.0)}
+               "8.6, 9.725 and 19.313 kHz": (8600.0, 9725.0, 19313.0)}
 
 # Every PCM kind of [design 5.3] and the module of this package that makes it.
 KINDS: Dict[str, str] = {

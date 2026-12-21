@@ -1419,8 +1419,10 @@ def dac_planned(m: str, dsd: bool = False, reach: Optional[float] = None) -> Opt
         views = []
     else:
         return None
-    return {"measurement": m, "source": "dac", "views": views,
-            "figures": [{"id": k, "name": names[k], "card": True, "order": i + 1} for i, k in enumerate(keys)]}
+    from .runpage import CARDS
+    return dict({"measurement": m, "source": "dac", "views": views,
+                 "figures": [{"id": k, "name": names[k], "card": True, "order": i + 1} for i, k in enumerate(keys)]},
+                **({"cardsMost": len(keys)} if len(keys) > CARDS else {}))    # (every card of the set: the IMD page's)
 
 
 def dac_checks_named(res: Dict[str, Any], got: Dict[str, Any], stimuli: List[Dict[str, Any]],

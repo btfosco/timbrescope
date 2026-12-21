@@ -1326,7 +1326,7 @@ _PARAM_WORDS = {"offset_lsb": lambda v: f"offset {v} LSB", "record_s": lambda v:
                 "name": lambda v: __import__("app.dacsource", fromlist=["part_words"]).part_words("pair:" + v)[len("Two tones, "):]}
 _SIGNAL_KINDS = {"lowbits": "low bits", "pair": "two tones", "lowtone": "low-level tone", "sublsb": "tone under one LSB",
                  "ratecheck": "rate check", "jtest": "J-test", "sigmod": "signal modulation tone", "staircase": "staircase",
-                 "toggle": "toggled bits", "multitone": "multitone", "polarity": "polarity"}
+                 "toggle": "toggled bits", "multitone": "multitone", "polarity": "polarity", "three-tone": "three tones"}
 
 
 def _signal_words(desc: str, notes: Sequence[str]) -> str:
@@ -1348,7 +1348,7 @@ def _signal_words(desc: str, notes: Sequence[str]) -> str:
     desc = re.sub(r"\(((?:[a-z]+(?:_[a-z]+)* [^(),]*)(?:, [a-z]+(?:_[a-z]+)* [^(),]*)*)\)",
                   lambda m: one(m) if "_" in m.group(1) or re.match(r"(?:hi_hz|lo_hz|periodic|name|offset) ", m.group(1)) else m.group(0), desc)
     # (a signal's kind by its name, never the generator's code: "lowbits" is low bits, "pair" two tones)
-    desc = re.sub(r"^([a-z]+)(?=,)", lambda m: _SIGNAL_KINDS.get(m.group(1), m.group(1)), desc)
+    desc = re.sub(r"^([a-z]+(?:-[a-z]+)*)(?=,)", lambda m: _SIGNAL_KINDS.get(m.group(1), m.group(1)), desc)
     if any(str(x).startswith("Undithered whatever the spec asks") for x in notes):
         desc = desc.replace(", TPDF dither,", ", undithered,")
     return desc

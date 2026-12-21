@@ -34,12 +34,85 @@ def _three(rate, bits, hz, level=-1.0, **kw):
 # The signal as written into the file
 # ---------------------------------------------------------------------------------------------------------------------
 
+SECOND = "8.6, 9.725 and 19.313 kHz"
+
+
 def test_the_two_sets_are_the_briefed_tones_and_the_kind_is_a_tonal_one():
-    assert S.THREE_TONES == {"9, 10.05 and 20 kHz": (9000.0, 10050.0, 20000.0),
-                             "8.5, 9.57 and 19.03 kHz": (8500.0, 9570.0, 19030.0)}
+    assert S.THREE_TONES == {"9, 10.05 and 20 kHz": (9000.0, 10050.0, 20000.0), SECOND: (8600.0, 9725.0, 19313.0)}
     assert S.KINDS["three-tone"] == "tones" and "three-tone" in model.KINDS_PCM
-    # the second set lies wholly under 0.45 of 44.1 kHz, where a slow filter rolls off; the first does not
-    assert max(S.THREE_TONES["8.5, 9.57 and 19.03 kHz"]) < 0.45 * 44100 < max(S.THREE_TONES["9, 10.05 and 20 kHz"])
+    # the second set lies wholly under 0.45 of 44.1 kHz; the first does not
+    assert max(S.THREE_TONES[SECOND]) < 0.45 * 44100 < max(S.THREE_TONES["9, 10.05 and 20 kHz"])
+    # as asked: f2 − f1 = 1125 Hz, f3 − f2 − f1 = 988 Hz, and the four low products 12 Hz or more from every multiple of
+    # 50 Hz and of 60 Hz
+    f1, f2, f3 = S.THREE_TONES[SECOND]
+    lows = sorted((2 * f2 - f3, f3 - f2 - f1, f2 - f1, f3 - 2 * f1))
+    assert lows == [137.0, 988.0, 1125.0, 2113.0]
+    assert min(abs(f - m * mains) for f in lows for mains in (50, 60) for m in range(1, 50)) == 12.0
+
+
+def _as_run(name, rate, dither="tpdf", seconds=1.4, capture=192000):
+    """A set's tones as played at `rate`, and the grid the run reads them on: the fewest whole periods of the signal
+    lasting `seconds` (dac.run.reading_periods; 1.4 s, the default Acquisition length), on the grid for the capture rate.
+    (hz, grid rate, grid length, band top, the tones' images to the top and the screen's clearance past it)."""
+    from app import engine  # noqa: F401
+    from app import imd as I
+    from dac import run as RUN
+    from dac.clock import resample as RS
+    from dac.meas import spectra as SP
+    S.clear_cache()
+    sig = S.make(spec("three-tone", rate, bits=24, level=-1.0, dither=dither,
+                      params=dict(zip(("f1", "f2", "f3"), S.THREE_TONES[name]))))
+    hz = sorted(ln.freq for ln in sig.lines if ln.channel == "L")
+    k, _ = RUN.reading_periods(seconds, sig)
+    gfs = RS.grid_rate(rate, capture)
+    n = k * RS.grid_period(sig.period, rate, gfs)
+    top = min(0.45 * capture, gfs / 2)
+    images = [(im[0], "an image") for im in SP._tone_images(hz, rate, top + (I.CLEAR_BINS - 0.5) * gfs / n)]
+    return hz, gfs, n, top, images
+
+
+DAC_RATES = (44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000, 705600, 768000)
+
+
+def test_the_rates_are_every_pcm_rate_the_dac_page_offers():
+    from app import settings as ST
+    assert ST.DAC_RATES == DAC_RATES
+
+
+@pytest.mark.parametrize("mains", (50.0, 60.0))
+@pytest.mark.parametrize("rate", DAC_RATES)
+def test_the_second_set_marks_no_product_on_the_mains_and_leaves_none_out_but_for_the_band(rate, mains):
+    from app import imd as I
+    hz, gfs, n, top, images = _as_run(SECOND, rate)
+    ps = I.three_products(hz, gfs, n, 3, mains, top, images)
+    assert not [p["name"] for p in ps if p["mains"]]
+    assert not [(p["name"], p["why"]) for p in ps if p["on"] not in (None, "band")]       # no image, tone or product
+    assert max(hz) < 0.45 * 44100                                                         # every tone, as played
+
+
+@pytest.mark.parametrize("rate", DAC_RATES)
+def test_the_default_set_marks_four_products_on_50_hz_mains_and_none_on_60_hz(rate):
+    from app import imd as I
+    hz, gfs, n, top, images = _as_run("9, 10.05 and 20 kHz", rate)
+    on50 = {p["name"]: p["mains"] for p in I.three_products(hz, gfs, n, 3, 50.0, top, images) if p["mains"]}
+    assert on50 == {"2 f2 − f3": 2, "f3 − f2 − f1": 19, "f2 − f1": 21, "f3 − 2 f1": 40}
+    assert not [p for p in I.three_products(hz, gfs, n, 3, 60.0, top, images) if p["mains"]]
+
+
+@pytest.mark.parametrize("rate", (352800, 384000, 705600, 768000))
+@pytest.mark.parametrize("name", tuple(S.THREE_TONES))
+def test_both_sets_are_made_undithered_at_the_highest_rates_and_peak_on_frame_0(rate, name):
+    """With dither off at 352.8 kHz and above, each set is made (no tone a submultiple of the rate), each tone a number at
+    −10.54 dBFS, the three peaks meeting on frame 0 at −1 dBFS before rounding."""
+    S.clear_cache()
+    sig = S.make(spec("three-tone", rate, bits=24, level=-1.0, dither="off",
+                      params=dict(zip(("f1", "f2", "f3"), S.THREE_TONES[name]))))
+    lines = sorted((ln for ln in sig.lines if ln.channel == "L"), key=lambda ln: ln.freq)
+    assert [round(20 * math.log10(ln.amp), 4) for ln in lines] == [-10.5424] * 3
+    assert EACH_DBFS == pytest.approx(-10.5424, abs=1e-4)
+    top = L.full_scale(24) * 10 ** (-1 / 20)
+    frame0 = int(abs(sig.frames(0, 1)[0, 0]))
+    assert abs(frame0 - top) <= 0.5 and frame0 == int(np.abs(sig.frames(0, sig.period)).max())
 
 
 @pytest.mark.parametrize("rate", RATES)
@@ -274,17 +347,19 @@ def test_a_product_on_a_mains_multiple_is_counted_marked_and_warned(_native, tmp
     assert "lie on multiples of the 50 Hz mains" in warn[0]["text"] and "f2 − f1 (1049." in warn[0]["text"]
     # counted: Three-tone IMD holds every product read alone, those on the mains among them
     assert c["totals"]["imd"]["productsRead"] == 22 and c["totals"]["imd"]["productsSeen"] == 22
-    # the second set is clear of every multiple of 50 Hz read; at 60 Hz its triple beat f3 − f2 − f1 lies at 960 Hz,
-    # the 16th multiple, and is marked and warned the same way
-    res50, got50, _ = _three_run(tmp_path / "b", S.THREE_TONES["8.5, 9.57 and 19.03 kHz"], mains=50, a2=0.01)
-    assert not any(p["mains"] for p in got50.record["three"]["channels"]["L"]["products"])
-    assert not [k for k in res50["checks"] if k.get("id") == "three.mains"]
-    res60, got60, _ = _three_run(tmp_path / "c", S.THREE_TONES["8.5, 9.57 and 19.03 kHz"], mains=60, a2=0.01)
+    # the second set is clear of every multiple of 50 Hz and of 60 Hz read: nothing marked, no warning
+    for mains in (50, 60):
+        resm, gotm, _ = _three_run(tmp_path / f"m{mains}", S.THREE_TONES[SECOND], mains=mains, a2=0.01, seconds=1.4)
+        assert not any(p["mains"] for p in gotm.record["three"]["channels"]["L"]["products"])
+        assert not [k for k in resm["checks"] if k.get("id") == "three.mains"]
+    # one product alone on a mains multiple: its warning in the singular (on 60 Hz mains, the middle tone moved so that
+    # f2 − f1 lies at 1080 Hz, the 18th multiple)
+    res60, got60, _ = _three_run(tmp_path / "c", (9000.0, 10080.0, 20000.0), mains=60, a2=0.01)
     on60 = {p["name"]: p["mains"] for p in got60.record["three"]["channels"]["L"]["products"] if p["mains"]}
-    assert on60 == {"f3 − f2 − f1": 16}
+    assert on60 == {"f2 − f1": 18}
     assert [k["text"] for k in res60["checks"] if k.get("id") == "three.mains"] == [
-        "Three-tone's f3 − f2 − f1 (" + f"{next(p['hz'] for p in got60.record['three']['channels']['L']['products'] if p['mains']):.1f}"
-        + " Hz, the 16th multiple) lies on a multiple of the 60 Hz mains: a hum or buzz line there reads as the product. "
+        "Three-tone's f2 − f1 (" + f"{next(p['hz'] for p in got60.record['three']['channels']['L']['products'] if p['mains']):.1f}"
+        + " Hz, the 18th multiple) lies on a multiple of the 60 Hz mains: a hum or buzz line there reads as the product. "
         "It is read and counted in the totals; the page marks it in its products table."]
 
 
@@ -758,3 +833,58 @@ def test_test_files_written_before_three_tone_are_played_without_it_and_the_page
         assert [f["name"] for f in man2["files"]][-1] == "threetone"
     finally:
         ctl.shutdown()
+
+
+def test_old_test_files_played_by_hand_after_the_setting_changed_name_no_tone_that_was_not_played(_native, tmp_path,
+                                                                                                    monkeypatch):
+    """Test files written with the default tones; the setting is then changed to the second set; the person plays the old
+    files on a player ("I play them": the demo's person here plays from the old folder). The old track is accepted, as
+    every track of a set is (its header holds its number alone), but no total is read against tones that were not
+    played, and nothing names the setting's frequencies as played: the card says the files hold the other set and what
+    to do."""
+    from app import dacsource as DS
+    from app import present as PR
+    from dac.meas import spectra as SP
+    ctl = _controller(tmp_path, source="Test files", player="I play them")
+    try:
+        old = tmp_path / "old set"
+        ctl.dac_testfiles(str(old), ["imd"])
+        ctl.patch_settings({"dac": {"threeTones": SECOND}})
+        real = DS.demo_player
+        monkeypatch.setattr(DS, "demo_player", lambda folder, sim, **kw: (lambda play: (lambda n, where=None: play(n, old)))(
+            real(folder, sim, **kw)))
+        res = _run(ctl)
+        why = SP.THREE_OTHER_WORDS.format(played="9, 10.05 and 20 kHz", asked=SECOND)
+        assert why == ("the test files played hold other Three-tone frequencies, 9, 10.05 and 20 kHz, than the setting, "
+                       "8.6, 9.725 and 19.313 kHz: write the test files again, or set Three-tone frequencies back to 9, "
+                       "10.05 and 20 kHz")
+        three = _procs(res)["spectra.three_tone"]
+        assert three["record"]["three"] is None and three["record"]["playedOther"] == "9, 10.05 and 20 kHz"
+        assert all(r["value"] is None and r["reason"] == why for r in three["readings"]) and not three["series"]
+        p = PR.present("imd", res)
+        card = next(f for f in p["figures"] if f["id"] == "threeImd")
+        assert all(c["why"] == why for c in card["per"].values())
+        assert "three" not in p and not [t for t in p["tables"] if t["id"] == "products3"]
+        assert next(x for x in p["stimuli"] if x["id"] == "threetone")["name"] == "three tones at −1 dBFS"
+        words = json.dumps({k: p[k] for k in ("figures", "stimuli", "tables", "missing")}, ensure_ascii=False)
+        assert "8.6, 9.725 and 19.313 kHz" not in words.replace(why, "")
+        # the pairs and the multitone, the same on both sets of files, are read
+        assert any(r["value"] is not None for r in _procs(res)["spectra.x17_multitone"]["readings"])
+    finally:
+        ctl.shutdown()
+
+
+def test_a_stored_run_read_back_after_the_setting_changed_keeps_its_own_tones(runs):
+    from app import present as PR
+    ctl, now, before, rid = runs
+    was = ctl.settings["dac"].get("threeTones")
+    ctl.patch_settings({"dac": {"threeTones": SECOND}})
+    try:
+        stored = ctl.run_results(rid)
+        p = PR.present("imd", stored)
+        assert dict(next(f for f in p["figures"] if f["id"] == "threeImd")["detail"])["Tones"] == "9, 10.05 and 20 kHz, equal"
+        assert next(x for x in p["stimuli"] if x["id"] == "threetone")["name"] == "9, 10.05 and 20 kHz at −1 dBFS"
+        assert _procs(stored)["spectra.three_tone"]["readings"] == _procs(now)["spectra.three_tone"]["readings"]
+    finally:
+        ctl.patch_settings({"dac": {"threeTones": was}})
+

@@ -1298,7 +1298,10 @@ DAC_FIGS = {
     "imd": (("diffFreq", True), ("modDist", True), ("pairProducts:60-7k", True), ("pairProducts:19-20k", True),
             ("pairProducts:700-1700", True), ("multitoneResidue", True), ("multitoneGapWorst", False), ("pairProducts:hf", False),
             ("pairProducts:mod", False), ("modDistAnalyzer", False), ("iecDiffFreq:hf", False), ("phaseLinearity", False),
-            ("groupDelayVariation", False)),            # (the notched noise's depth: not measured in this version, in its record)
+            ("groupDelayVariation", False),            # (the notched noise's depth: not measured in this version, in its record)
+            # (0.50.0) Three-tone's four totals, last: made by the analogue result's presentation (_dac_three), listed
+            # here so a page before its first run and the Next run card name them
+            ("threeImd", True), ("threeD2", True), ("threeD3", True), ("threeBeat", True)),
     "trend": (("gainStability", True), ("clockPpm", True), ("clockDriftOverTime", True), ("clockSigma", True),
               ("clockDrift", False)),
     "nmod": (("sigModNoise", True), ("noiseModLow", True), ("noiseModLowExpected", True)),
@@ -1326,6 +1329,7 @@ DAC_NAMES = {
     "modDist": "Modulation distortion, 41 Hz and 7.993 kHz", "multitoneResidue": "Multitone TD+N", "multitoneGapWorst": "Multitone, the worst gap",
     "modDistAnalyzer": "Modulation distortion, the analyzer's own", "phaseLinearity": "Deviation from linear phase, largest",
     "groupDelayVariation": "Group delay, its spread", "notchDepth": "Notched noise, the notch's depth",
+    "threeImd": "Three-tone IMD", "threeD2": "Second-order IMD", "threeD3": "Third-order IMD", "threeBeat": "Triple beat",
     "gainStability": "Gain stability", "clockPpm": "Clock offset", "clockDriftOverTime": "Clock drift over the run",
     "clockSigma": "Clock timing scatter", "clockDrift": "Clock drift within a record",
     "sigModNoise": "Signal modulation noise, the loudest band", "noiseModLow": "Low-level noise modulation, the largest change",
@@ -1577,6 +1581,8 @@ def dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     for i, (want, card) in enumerate(DAC_FIGS.get(f"{m}/dsd") if dsd and f"{m}/dsd" in DAC_FIGS else DAC_FIGS[m]):
         # (a key whose part is named by the run, "jitterSkirt:hi:*": the first reading of it the run kept at one level)
         key = next((k for k in by if re.fullmatch(re.escape(want[:-1]) + r"[^:]+", k)), want) if want.endswith("*") else want
+        if m == "imd" and key in THREE_IDS.values():
+            continue                                   # (Three-tone's: the analogue result's presentation makes them)
         if key == "#largestLine":
             f = _dac_largest_line(res, out)
         elif key == "#ownMargin":
@@ -1634,6 +1640,12 @@ def dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         # (0.50.0) Three-tone: the analogue result's own presentation, its figures after the pairs' and the multitone's
         tf, three_tables, marks = _dac_three(res, by, dsd)
         figs += tf
+        from .runpage import CARDS
+        n_cards = sum(1 for f in figs if f.get("card"))
+        if tf and n_cards > CARDS:
+            # (0.50.0) every card of the set at once: AES17's two pairs, the other three pairs and the multitone, and
+            # Three-tone's four totals, one measurement's set never cut in two (present.js and the report read it)
+            out["cardsMost"] = n_cards
         if marks:
             out["three"] = dict(marks, stimulus="threetone")
     # the idle noise's margin over the analyzer's own, said on its card (beside it where it is clear of it; its
