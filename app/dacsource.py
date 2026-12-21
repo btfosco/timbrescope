@@ -3406,10 +3406,13 @@ class _FileListener:
         except (ValueError, ArithmeticError, AttributeError, TypeError):
             return
         g = self._ext()
+        # a DSD part shows the volts of a sine at full modulation; a DSD part's peak is charged in dB SA-CD, whose 0 dB
+        # is a sine of half that peak (dac.levels.SACD_REF_AMP), as on the audio-device route
+        ref = _LV.SACD_REF_AMP if str(getattr(getattr(part, "spec", None), "fmt", "pcm")) == "dsd" else 1.0
         for c, v in (by or {}).items():
             if c not in ("L", "R") or not (isinstance(v, (int, float)) and math.isfinite(v) and v > 0):
                 continue
-            peak = float(v) * math.sqrt(2.0) * 10 ** (g[0 if c == "L" else 1] / 20.0)
+            peak = float(v) * ref * math.sqrt(2.0) * 10 ** (g[0 if c == "L" else 1] / 20.0)
             was = self._pilot_fs.get(c)
             if was is None or was[2] != "pilot-clipped" or peak >= was[0]:
                 self._pilot_fs[c] = (peak, name, "signal")

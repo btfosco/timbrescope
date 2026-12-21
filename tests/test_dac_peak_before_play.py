@@ -854,6 +854,21 @@ def test_the_pilots_figure_for_the_prediction_is_its_own_line_not_the_records_br
     assert lst._span_pilot_rms(rec, hr) == pytest.approx(3.0, rel=0.01)        # the broadband level, for the range
 
 
+def test_dsd_files_a_parts_own_reading_after_a_clipped_pilot_gives_the_full_scale_at_0_db_sacd(monkeypatch):
+    """A DSD test file whose pilot clipped: the part's own reading, a clean -60 dB SA-CD tone of 35 mV peak, shows 70 V
+    peak at full modulation; 0 dB SA-CD is half of that, as on the audio-device route, so the 0 dB SA-CD tone to come is
+    worked out at 35 V, not 70 V."""
+    from types import SimpleNamespace
+    from dac import pathcheck as PC
+    lst = _listener()
+    lst._pilot_fs = {"L": (1.0, "dsd:t20", "pilot-clipped")}
+    monkeypatch.setattr(PC, "full_scale_per_channel", lambda part: {"L": 0.035 / 0.0005 / math.sqrt(2.0)})
+    lst._learn_from_signal(SimpleNamespace(spec=SimpleNamespace(fmt="dsd")), "dsd:t60")
+    assert lst._pilot_fs["L"] == (pytest.approx(35.0), "dsd:t60", "signal")
+    lst._learn_from_signal(SimpleNamespace(spec=SimpleNamespace(fmt="pcm")), "t60")     # PCM: full scale as read
+    assert lst._pilot_fs["L"][0] == pytest.approx(70.0)
+
+
 class _Q:
     """An analyzer as limit_look sees it: each record clipped or not as told, its range changes kept."""
 
