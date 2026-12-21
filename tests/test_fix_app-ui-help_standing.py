@@ -106,14 +106,14 @@ def test_the_help_names_the_balanced_characterisation_truly():
     text = _standing()
     assert "for outputs of 2 to 5 V" not in text, text
     v_bal = 10 ** (_top_dbv(0.5) / 20)
-    assert f"+{_top_dbv(0.5):.0f} dBV ({v_bal:.1f} V) with balanced ones" in text, text
+    assert f"+{_top_dbv(0.5):.0f} dBV ({v_bal:.1f} V RMS) with balanced inputs" in text, text
     assert "wired balanced" not in text, text
 
 
 def test_the_help_says_what_a_louder_output_and_a_balanced_run_get():
     text = _standing()
     v_unbal = 10 ** (_top_dbv(1.0) / 20)
-    assert f"+{_top_dbv(1.0):.0f} dBV ({v_unbal:.1f} V)" in text, text
+    assert f"+{_top_dbv(1.0):.0f} dBV ({v_unbal:.1f} V RMS) with unbalanced inputs" in text, text
     # (changed on purpose, 0.51.0: each wiring its own characterisation, a run judged against its wiring's alone)
     assert "made on that wiring’s own loopback" in text, text
     assert "ceiling" in text

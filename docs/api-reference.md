@@ -874,7 +874,7 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `dac_not_built` | 409 | Playing through the computer's audio output waits for its bench trial with a real DAC: it is not built yet. Test files work now. |
 | `dac_not_checked` | 409 | The DAC has not been checked: |
 | `dac_path_not_exact` | 409 | The path to the DAC can't be made exact: … (condition names the one that failed: rate, format, volume, sole_use or transport). |
-| `dac_peak_over_limit` | 409 | … would put … V peak on IN …, more than the 40 V peak this app lets the analyzer's inputs take (worked out from the DAC's full scale as … measured it): …. Lower the DAC's output level, or put an attenuator after the DAC and enter its loss under Probe / preamp gain on the Signal path page, then run the DAC check again. |
+| `dac_peak_over_limit` | 409 | … would put … V peak on IN …. The limit is 40 V peak. The figure comes from the DAC's full-scale voltage as … measured it. … Lower the DAC's output level, or put an attenuator after the DAC and enter its loss under Probe / preamp gain on the Signal path page. Then run the DAC check again. |
 | `dac_refused` | 409 | The DAC's path refused: … (condition is the refusal behind it, one with no code of its own here). |
 | `dac_source_needed` | 400 | … measures a DAC fed a digital signal: under Signal source, choose Audio device or File playback (the analyzer's own outputs play nothing in it). |
 | `dac_source_set` | 409 | … plays from the analyzer's outputs, which the DAC hookup leaves |

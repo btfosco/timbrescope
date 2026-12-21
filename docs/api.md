@@ -264,7 +264,7 @@ The app enforces these; a script must also respect them in what it asks for.
    never DC or a voltage common to both input legs (the inputs are AC-coupled and read the difference). The inputs' own
    limits, the hardware's, are 40 V RMS, ±40 V DC and ±56 V of peak and DC together, on every range. The app keeps them to 40 V peak: levels set at the output, sweeps and searches stay under it from the gain they
    read, but a level given at the generator into a gain not yet measured can't be checked before it plays. The first
-   block that reads more than 40.5 V peak on an input (40 V and 0.1 dB for the reading, so a level
+   block that reads past 40.46 V peak on an input (40 V and 0.1 dB for the reading, so a level
    held at 40 V isn't stopped; the run's red check below uses the same figure) silences the outputs as soon as it is read and withdraws the hookup ("Hookup withdrawn: IN L read
    70.9 V peak, more than the analyzer's inputs take (40 V peak). Lower the level, or put a divider before them
    (Signal path), then confirm the hookup again." in the log, and `alerts.inputLimit`). A run of that one block is
@@ -280,25 +280,38 @@ The app enforces these; a script must also respect them in what it asks for.
    plays to it." on Audio device; on Test files the error ends "stop the player now; no other file is asked for.", or,
    where this computer plays them, "the player was stopped, and nothing more plays."). Since 0.51.0 a DAC run also
    works out, before each part plays, the peak the part will put on each input: the DAC's full-scale peak as best
-   known then (an earlier part of the run, or the header's pilot of a test file, where the run has measured it; else
-   the saved DAC check's L2 raised by L1; never the maker's stated figure, and for the DAC check itself only its own
-   parts), times the gain before the input (`path.extL`, `extR`), times the part's peak against full scale (the larger
-   of its true peak and its peak by formula, and the pilot's −20 dBFS where one plays). A part past the stop point
-   above (more than 40.5 V: the same test, unrounded) is not played, and the run ends `failed` with the error
-   `dac_peak_over_limit`'s words ("Tone at −1 dB would put 45.2 V peak on IN L, more than the 40 V peak this app lets
-   the analyzer's inputs take (worked out from the DAC's full scale as the DAC check of 21 Dec 2026, 14:05 measured
-   it): the run was refused before anything played. Lower the DAC's output level, or put an attenuator after the DAC
-   and enter its loss under Probe / preamp gain on the Signal path page, then run the DAC check again."). Before the
-   first part, every part is judged from the saved check, so a run is refused whole rather than half played (the part
-   named is the one with the highest peak); then each part again before it plays; on Test files once more as soon as
-   the file's pilot has been read, which is only after the span that holds it has ended, a quarter of a second or more
-   into the signal: this computer's player is stopped at once ("the player was stopped, and nothing more plays"), and
-   a person playing the files is told "stop the player now; no other file is asked for". Nothing reached the inputs past
-   the limit, so the hookup is not withdrawn. Where no figure is known yet (no saved check, a DSD run before a test
-   file's pilot has been read), nothing is refused on that ground and the stop after the record stands alone. Nothing
+   known then (on each input, the larger of the run's own figure, from an earlier part or a test file's header pilot,
+   and the saved DAC check's L2 raised by L1, each channel's own where the check kept one; never the maker's stated
+   figure; for the DAC check itself only its own parts; a check made with the other input wiring is never used: the run
+   asks for the DAC check again), times the gain before the input (`path.extL`, `extR`), times the part's peak against
+   full scale (the larger of its true peak and its peak by formula, on the inputs its channels play) or the pilot's
+   −20 dBFS, on both inputs wherever a pilot plays, whatever the part's channels or level. A part past the stop point
+   above (past 40.46 V peak: 40 V and 0.1 dB, the same test, unrounded) is not played, and the whole job ends `failed`
+   (a sequence or recipe goes no further, and the 384 kHz check keeps nothing) with the error `dac_peak_over_limit`'s
+   words ("The 997 Hz tone at −1 dBFS would put 45.2 V peak on IN L. The limit is 40 V peak. The figure comes from the
+   DAC's full-scale voltage as the DAC check of 21 Dec 2026, 14:05 measured it. Nothing played. Lower the DAC's output
+   level, or put an attenuator after the DAC and enter its loss under Probe / preamp gain on the Signal path page. Then
+   run the DAC check again."). Before the first part, every part is judged from the saved check, so a run is refused
+   whole rather than half played (the part named is the one with the highest peak); then each part again before it
+   plays ("The signal was not played, and the stream to the DAC was stopped." on Audio device; "The file was not
+   played, and no other file plays." where this computer plays the files; "Do not play this file or any file after
+   it." for a person); on Test files once more as soon as the file's pilot has been read, which is only after the span
+   that holds it has ended, a quarter of a second or more into the signal. Then the file has started: this computer's
+   player is stopped at once ("The file had started to play, and the player was stopped at once. The inputs may have
+   had more than the limit on them."), a person is told "Stop your player now: the file has started to play. The inputs
+   may have had more than the limit on them.", and, as after the stop, the hookup is withdrawn ("Hookup withdrawn: IN L
+   was due 45.2 V peak from a file that had started to play, ..." in the log) and `alerts.inputLimit` is set. A pilot
+   that clipped the input range gives a lower bound of the full scale (the range's clip over the pilot's −20 dB), which
+   judges that part and every part still to come at once ("would put at least ... V peak", "as this file's pilot tone,
+   which clipped the input range, measured it"); the part's own reading, taken on a range that holds it, then gives the
+   full scale for the files after it. A refusal before anything played leaves the hookup as it was. Where no figure is
+   known yet (no saved check, a DSD run before a test file's pilot or an earlier DSD part has shown one), nothing is
+   refused on that ground and the stop after the record stands alone. Nothing
    plays again until the hookup is confirmed afresh after a stop. Only the +30 dBV input range and up read that far: on +24 dBV and lower the input clips
    first (at about 22 V peak on +24 dBV), and then nothing is stopped for it: the run's `overloaded` and its check say
-   only that the input clipped, `alerts.clipped` is set, and live mode on a fixed range plays on.
+   only that the input clipped, `alerts.clipped` is set, and live mode on a fixed range plays on. A DAC run takes a
+   short record on +30 dBV straight after any record that clipped on +24 dBV or lower, before anything else, so its stop
+   sees an excess there too; a run that did not clip records nothing more.
 4. **The outputs are silent unless something is measuring.** After every job, when live mode stops, on any error, and
    when the app quits, the outputs go silent and are disarmed. The only exception is `analyzer.idle = "Keep playing"`,
    which keeps the Level & distortion tone going between runs; leave it `"Off"` in scripts. It starts only after a job
@@ -392,7 +405,7 @@ The app enforces these; a script must also respect them in what it asks for.
 | `liveFrozen` | Live mode's last view, held after it stopped: `{measurement, id, seq, at, why, canKeep}`, or `null`. See [Live mode](#live-mode) |
 | `hookup` | As `GET /hookup` |
 | `runs` | The project's last 60 runs (the film strip); since 0.27.0 a run's `flags` as shown, without a quiet check's |
-| `alerts` | Sticky warnings until cleared: `clipped` (a run's or a live block's input overloaded), `dropped` (live mode lost blocks or the output ran dry), `glitch` (a crackle or dropout caught in live mode) `ranged` (Noise & hum live raised its input range after a clipped block, its average started again) and `inputLimit` (a block read more than 40.5 V peak on an analyzer input, on an input range of +30 dBV and up: the outputs were silenced and the hookup withdrawn) and `dacRestored` (a DAC's settings were put back at the start as a session that ended without giving the device back had found them; `where` names the device), `dacNotPutBack` (a playback device could not be put back whole: `where` names it, each setting left and what to do by hand) and `dacOutputMoved` (this computer's default or alert-sound output moved while the program held a device: `where` says from what to what), each `{count, first, last, where}` when set. `POST /api/v1/alerts/clear` `{kind?}` clears one, or all. A run starting (a measurement, a `/sequence` job, a Repeat, a sequence, the characterisation, live mode) clears those a run raises (all but `dacRestored`, and `inputLimit` while the driver's stop for it is still latched) and `error`, unless it says why the analyzer isn't connected: what the run before left is never read as the new run's. Each goes into the log first, under the new job ("Cleared as job j0007 started: The input clipped twice, last in Level & distortion, r0012 at 14:02."), and its checks stay saved in the run's own record. Opening, making, copying or closing a project clears them all (they name the last project's runs), and `error` with them unless it says why the analyzer isn't connected (a Connect that failed, or one lost and looked for): a job's failure, live mode's stop or an analysis that failed goes with its project, whether the analyzer is connected or not |
+| `alerts` | Sticky warnings until cleared: `clipped` (a run's or a live block's input overloaded), `dropped` (live mode lost blocks or the output ran dry), `glitch` (a crackle or dropout caught in live mode) `ranged` (Noise & hum live raised its input range after a clipped block, its average started again) and `inputLimit` (a block read past 40.46 V peak on an analyzer input, on an input range of +30 dBV and up, or a DAC run's test file had started that its own pilot then showed would pass it: the outputs were silenced and the hookup withdrawn) and `dacRestored` (a DAC's settings were put back at the start as a session that ended without giving the device back had found them; `where` names the device), `dacNotPutBack` (a playback device could not be put back whole: `where` names it, each setting left and what to do by hand) and `dacOutputMoved` (this computer's default or alert-sound output moved while the program held a device: `where` says from what to what), each `{count, first, last, where}` when set. `POST /api/v1/alerts/clear` `{kind?}` clears one, or all. A run starting (a measurement, a `/sequence` job, a Repeat, a sequence, the characterisation, live mode) clears those a run raises (all but `dacRestored`, and `inputLimit` while the driver's stop for it is still latched) and `error`, unless it says why the analyzer isn't connected: what the run before left is never read as the new run's. Each goes into the log first, under the new job ("Cleared as job j0007 started: The input clipped twice, last in Level & distortion, r0012 at 14:02."), and its checks stay saved in the run's own record. Opening, making, copying or closing a project clears them all (they name the last project's runs), and `error` with them unless it says why the analyzer isn't connected (a Connect that failed, or one lost and looked for): a job's failure, live mode's stop or an analysis that failed goes with its project, whether the analyzer is connected or not |
 | `dac` | The DAC as set up, as `GET /api/v1/dac`: the source, the device and whether it is held, the last DAC check's path checks, L1, L2, the gain, the clock, `restorePending` and `silent` (see [The DAC check, and what GET /dac says](#the-dac-check-and-what-get-dac-says)) |
 | `error` | The last error worth showing, or `null` |
 | `prefs` | The app's preferences: `{openLastAtStart, followRuns}` |
@@ -1032,7 +1045,8 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   inputs: …"); the window's banner names the inputs ("The analyzer is not characterised for unbalanced inputs at
   192 kHz, …"); a balanced-input DAC run's notice and "What to do" are the check's own (they redirected to unbalanced
   inputs); a balanced record's clip point not reached reads "the balanced procedure plays at most +16.5 dBV across the
-  inputs, as the unbalanced one does" and its `notReadRows` row has that cause. The CLI's `characterise` takes
+  inputs, as the unbalanced one does" and its `notReadRows` row "Not reached: the balanced procedure plays no more than
+  +16.5 dBV across the inputs, as the unbalanced one does". The CLI's `characterise` takes
   `--wiring`, the Python client's `characterise(wiring=...)`. Everything for unbalanced inputs (its steps, prompts,
   levels, records and the judging of every DAC result) is as in 0.50.0, and a record saved by an earlier version reads
   as it did.
@@ -1042,9 +1056,14 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   new code `409 dac_peak_over_limit` (the part, the peak and the input, the limit, where the full scale came from, what
   to do), said the same in the log. It acts before the first part plays (every part, from the saved DAC check; the DAC
   check itself is judged by its own parts only), before each part plays (this run's own figure where it has one), and
-  on Test files as soon as a file's pilot has been read, when this computer's player is stopped at once and a person is
-  told to stop theirs (see the rules, item 3). A run it passes plays, ranges, reads and is stored exactly as in 0.50.0;
-  the stop after a record past the limit is unchanged on every route.
+  on Test files as soon as a file's pilot has been read, when the file has started: this computer's player is stopped
+  at once, a person is told to stop theirs, the hookup is withdrawn and `alerts.inputLimit` set (see the rules, item
+  3). Every such refusal ends the whole job. After a record that clipped on +24 dBV or lower, a DAC run's next record is
+  a short look on +30 dBV. A DAC check counts for the analyzer's input wiring it was made with: a balanced run takes
+  nothing from a check made with unbalanced inputs ("... was made with unbalanced inputs, so its maximum input level
+  and the path aren't known for the DAC as set up now. Run the DAC check again ..."), nor the reverse; a check saved
+  before then counts as made with unbalanced inputs. A run it passes and that clipped nowhere plays, ranges, reads and
+  is stored exactly as in 0.50.0; the stop after a record past the limit is unchanged on every route.
   Since 0.50.0, a converter project's Intermodulation run plays Three-tone too: one more fixed signal of its set, the
   part `threetone` (kind `three-tone`), played last in a PCM run's set, after the multitone, its three equal tones'
   peaks meeting at −1 dBFS before dither (each tone −10.54 dBFS; dither adds at most 1.5 LSB). PCM only: a DSD run
@@ -1793,7 +1812,7 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   at once instead (whether it stayed within can't be told). A run that ends with an input clipped carries
   `overloaded` (Crosstalk and IMD too) and, under the limit, a `warn` check that whether it stayed inside can't be told. A stepped Frequency response stopped short gives `stopped` and a `warn` check saying why. The
   hookup's check of the load names the rating.
-- The analyzer's inputs: a run (or live) whose inputs read more than 40.5 V peak (40 V and 0.1 dB, the figure the
+- The analyzer's inputs: a run (or live) whose inputs read past 40.46 V peak (40 V and 0.1 dB, the figure the
   outputs stop at), DC included, carries a `bad` check
   whether or not a rating is given: "IN L read 70.9 V peak, more than the 40 V peak this app lets the analyzer's inputs
   take (they are rated 40 V RMS and 56 V of peak and DC together): lower the level, or put a divider before them
@@ -3444,12 +3463,19 @@ same rates, on the balanced loopback: OUT L+ to IN L+ and OUT L− to IN L−, t
 crossed, OUT L± to IN R± and OUT R± to IN L± (`swap-balanced`). The shorted inputs (all four capped) and the polarity
 (the cell on IN+) are the same steps, `shorted` and `polarity`: the analyzer reads IN+ less IN− either way. The outputs
 are armed `balanced`, each leg playing half the voltage, and every tone is played at the same level across the input
-pair as the unbalanced procedure plays it, so it reads at the same distance under the same input range; each output
-leg then plays 6.02 dB less than the unbalanced OUT+, and no tone across the inputs is louder than the unbalanced
-procedure's loudest (+16.5 dBV), so the clip points above it stay unread for the same cause (`notReadRows`: "The most
-the balanced procedure plays, +16.5 dBV across the inputs, as the unbalanced one does"). The generator is held 8 to 18
-dB under its output range's full scale judged on each leg, so a balanced run reads some harmonics nearer the tops of
-the +12 and +18 dBV ranges than the unbalanced generator plays cleanly. The level chosen on the sheet is the ceiling
+pair as the unbalanced procedure plays it. The two procedures play the same levels across the inputs; with balanced
+inputs each output leg plays half the voltage, so a few more points near the tops of the +12 and +18 dBV ranges can be
+measured. No tone across the inputs is louder than +16.5 dBV, so the clip points above it stay unread (`notReadRows`:
+"Not reached: the balanced procedure plays no more than +16.5 dBV across the inputs, as the unbalanced one does"). DAC
+results with balanced inputs are judged up to about +16 dBV (6.3 V RMS) when +16.5 dBV is chosen on the sheet. Before
+the balanced loopback's figures, and again before the balanced swap's, the left pair and then the right pair play
+alone at −8 dBV: each input must read its tone where the cabling puts it, within 1.5 dB of the level sent, not
+inverted, the other input quiet; else nothing is saved for that step and the prompt is asked again with what was found
+first in its `caution` ("IN L reads 6 dB low: one of its two cables is off or on the wrong connector", "IN R is
+inverted: its + and − cables are crossed", "The left output arrives on IN R: the cables are swapped"); with no one to
+ask, the run ends in those words. The sheet's `options` polarity and the `shorted` part carry `tickedBy`
+`{unbalanced, balanced}`, each wiring's own; `minutesBalanced` and `plansBalanced` time a balanced run's shorted inputs,
+rate waits and polarity from the balanced records. The level chosen on the sheet is the ceiling
 across the pair, as for unbalanced inputs; nothing about the inputs' protection changes. Each part is saved per rate
 for balanced inputs alone: a DAC run read with balanced inputs is judged against it, never against the unbalanced
 record, nor the other way round.
@@ -6666,7 +6692,7 @@ shown to a person.
 | 409 | `dac_not_built` | the computer's audio output on a real analyzer (not built yet: use test files), or a DSD form not built yet |
 | 409 | `dac_source_set`, `dac_live_not_offered` | with a digital source: a measurement that plays from the analyzer's outputs; live mode |
 | 409 | `dac_file_not_heard`, `dac_no_person` | (test files, inside a job: the job fails with these words) nothing heard from the DAC in the run's first parts (a part not heard otherwise is left out, said in `checks`); with `dac.player` `"I play them"`, nobody to ask to play the files |
-| 409 | `dac_peak_over_limit` | (a DAC run, inside a job: the job fails with these words) a part would put more than 40.5 V peak on an analyzer input, worked out before it plays from the DAC's full scale (rule 3): it is not played, and the run ends |
+| 409 | `dac_peak_over_limit` | (a DAC run, inside a job: the job fails with these words) a part would put past 40.46 V peak (40 V and 0.1 dB) on an analyzer input, worked out before it plays from the DAC's full scale (rule 3): it is not played, and the whole job ends |
 | 409 | `dac_refused` | the DAC's path refused with a reason that has no code of its own above: the message gives it, `condition` the refusal behind it |
 | 400 | `bad_part` | `POST /api/v1/runs/{id}/audio`, `GET .../audio.wav`: a `part` the run doesn't offer (see `parts`), or one whose name no file can take; `POST /api/v1/path/measure`: a `what` other than `pad` or `divider` |
 | 400 | `bad_plan` | `POST /dac/testfiles`: the files of a measurement can't be planned under the `dac` settings in force (the message names the measurement and why) |
@@ -6809,7 +6835,7 @@ runs | open RUN | view [--page P] | window COMMAND [key=value ...] | front | rep
 projects | project | new-project NAME [--location P] | open-project PATH | close-project | selftest | quit
 audio-devices | dac | dac-check [--wait] [--no-show] | dac-release | dac-dismiss [--device ID]
 dac-testfiles [--path DIR] [--measurement M ...] | dac-signal kind=sine rate=48000 bits=24 level=-1
-characterise [--by "who"] [--step KEY ...] [--baseline unbalanced|balanced] --confirm [--key KEY] [--level 0|10|16.5] | characterisation
+characterise [--by "who"] [--step KEY ...] [--baseline unbalanced|balanced] [--wiring unbalanced|balanced] [--check384] --confirm [--key KEY] [--level 0|10|16.5] | characterisation
 ```
 
 Each prints JSON (readings prints a table, then the run's grade, PASS, MARGINAL or FAIL, and what decided it: the
