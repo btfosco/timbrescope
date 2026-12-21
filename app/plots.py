@@ -1394,7 +1394,7 @@ GENERIC_EMPTY = "Nothing to draw in this view for this run"
 REDUCED_NOTE = "remainder floor and fitted lines (the raw capture was not saved)"
 
 
-def _draw_display(ax, t, m: str, results: dict, stimulus: dict, theme: str = "light") -> None:
+def _draw_display(ax, t, m: str, results: dict, stimulus: dict, theme: str = "light", title: str = "spectrum") -> None:
     """One tone of a digital run drawn from its raw capture for display (app.dacdisplay's columns, dBFS), as the
     analogue spectrum is drawn (its theme, the right channel dashed in black and white, its legend); its fitted tones
     as stems over it where asked (stimulus["fitted"])."""
@@ -1434,7 +1434,7 @@ def _draw_display(ax, t, m: str, results: dict, stimulus: dict, theme: str = "li
         leg = ax.legend(loc="upper right", fontsize=8, frameon=False)
         for txt in leg.get_texts():
             txt.set_color(t["muted"])
-    ax.set_title(f"{ST.TITLES[m]} · spectrum · {stimulus.get('name') or ''}, drawn from the raw capture"
+    ax.set_title(f"{ST.TITLES[m]} · {title} · {stimulus.get('name') or ''}, drawn from the raw capture"
                  + (" · fitted tones as stems" if stimulus.get("fitted") else ""), color=t["text"], fontsize=10, loc="left")
 
 
@@ -1448,10 +1448,15 @@ def _draw_generic(ax, m: str, results: dict, settings: dict, view: Optional[str]
     from . import dacviews
     t = THEMES.get(theme, THEMES["light"])
     view = view or default_view(m, settings)
-    if view not in views_of(m, results):
+    # (0.50.0) the IMD page's three tones drawn from their capture, in the view Three-tone spectrum, though no product
+    # was saved as a stem in it
+    three = bool(stimulus and stimulus.get("three") and stimulus.get("spectrum") and view == "three")
+    if view not in views_of(m, results) and not three:
         raise ValueError(f"view for {m} is one of {', '.join(views_of(m, results))}")
     gv = generic_view(m, results, view)
-    if stimulus and stimulus.get("sweepLevel") and gv is not None:
+    if three:
+        _draw_display(ax, t, m, results, stimulus, theme, title="Three-tone spectrum")
+    elif stimulus and stimulus.get("sweepLevel") and gv is not None:
         # a DAC sweep at one level: that level's series, the channels on show
         dacviews.draw(ax, results, gv, theme, note=str(stimulus.get("name") or ""), channels=stimulus.get("channels"),
                       level=None if stimulus.get("id") is None else str(stimulus.get("id")))

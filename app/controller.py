@@ -383,6 +383,8 @@ class Job:
 TOGGLE_CHECK = "word length (toggle)"       # dac.pathcheck.wordlength_toggle's name for path.toggle's check [design 6.2]
 TOGGLE_WORD_FOUND = ("confirmed", "failed")  # its words whose bitsInUse is the word length found, not a lower bound
 DAC_WORD_LENGTH_CHECKS = "word length"        # the start of the names of [design 6.2]'s three word-length checks
+# (0.50.0) the IMD page's three tones: their part (app.dacsource.THREE_PART), and the view their capture is drawn in
+THREE_STIMULUS, THREE_VIEW = "threetone", "three"
 # a recording's part name that may name a file (_audio_parts): a DAC run's are its parts' ("toggle:12:", "ladder:-10:")
 # and their second-range and repeated captures' ("t1@up:", "t1@again:", app.dacsource._raw)
 _PART_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:+@-]*")
@@ -12308,6 +12310,8 @@ class Controller:
             if stim is None and meas in PR.SWEEPS and E.is_generic(res) and channels in ("L", "R"):
                 stim = {"id": None, "name": "", "sweepLevel": True}        # (a DAC sweep: the channels on show alone)
             have = views_of(meas, res)                 # a DAC run's generic result: its own views by name too
+            if stim is not None and stim.get("three") and THREE_VIEW not in have and stim.get("spectrum"):
+                have = have + [THREE_VIEW]             # (its capture drawn though no product was saved as a stem)
             key = view if view in have else VIEW_MAP[meas].get(view or "")
             if view and key is None:                   # never another graph in its place
                 raise ApiError(400, "bad_view", f"{ST.TITLES[meas]} has no view {view!r}: one of {', '.join(have)} "
@@ -12316,7 +12320,8 @@ class Controller:
             ov_ids = list(self.overlays.get(meas) or []) if overlays is True else [str(x) for x in (overlays or [])][:4]
             if stim is not None:                       # the graph of one tone: its view and channels, and no overlay
                 from .plots import generic_view
-                stim.update(view=generic_view(meas, res, key or "spectrum") or "spectrum", channels=channels or "LR")
+                stim.update(view=THREE_VIEW if stim.get("three") and key == THREE_VIEW
+                            else generic_view(meas, res, key or "spectrum") or "spectrum", channels=channels or "LR")
             ovs = []
             for oid in ov_ids:
                 if oid == rid:
@@ -13396,7 +13401,10 @@ class Controller:
                 raise ApiError(400, "bad_stimulus", f"Run {rid} has no level {stimulus!r}"
                                                     + (f": one of {', '.join(x['id'] for x in levels)}." if levels else ": it reads one."))
             return {"id": pick["id"], "name": pick["name"], "sweepLevel": True} if pick else None
-        if not (rid and E.is_generic(res) and m in PR.PAGES and m not in PR.TONELESS):
+        # (0.50.0) the IMD page draws one part's capture of its own, the three tones' (its view Three-tone spectrum): a
+        # picture of it names that part, as a tone's picture names its tone
+        three = bool(rid and E.is_generic(res) and m == "imd" and stimulus == THREE_STIMULUS)
+        if not (rid and E.is_generic(res) and m in PR.PAGES and (m not in PR.TONELESS or three)):
             if stimulus:
                 raise ApiError(400, "bad_stimulus", "This run plays one tone: no stimulus to choose.")
             return None
@@ -13414,7 +13422,10 @@ class Controller:
         if isinstance(zoom, dict) and all(isinstance(zoom.get(k), (int, float)) for k in ("x0", "x1")) and 0 < zoom["x0"] < zoom["x1"]:
             box = (float(zoom["x0"]), float(zoom["x1"]))
         sp = None if kept else self._display_here(m, rid, res, mode, part, box)
-        return {"id": part, "name": pick["name"], "spectrum": sp, "fitted": bool(fitted), "kept": bool(kept), "mode": mode}
+        out = {"id": part, "name": pick["name"], "spectrum": sp, "fitted": bool(fitted), "kept": bool(kept), "mode": mode}
+        if three:
+            out["three"] = True                        # (drawn in the view Three-tone spectrum: app.plots)
+        return out
 
     def _display_here(self, m: str, rid: str, res: dict, mode: str, part: Optional[str], box) -> Optional[dict]:
         """A DAC tone's display for a picture or an export: what is made already, else made here from the raw capture

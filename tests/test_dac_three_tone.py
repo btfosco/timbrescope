@@ -1135,6 +1135,26 @@ def test_n2_and_the_steered_clock_withholds_the_products_table_and_the_markers_t
                 assert m[f"tone{i}"] is None and m["tonesWithheld"][f"tone{i}"] == tc["why"]
 
 
+def test_n3_the_three_tone_spectrum_s_picture_through_the_api(runs, tmp_path):
+    """"PNG" on the view Three-tone spectrum sends the part threetone as the stimulus: the picture is drawn from its
+    capture, as a tone's is on the other DAC pages, through the API route."""
+    from tests.test_api_edges import req
+    from app.server import AppServer
+    ctl, now, before, rid = runs
+    srv = AppServer(ctl, port=0, api_file=tmp_path / "api.json").start()
+    try:
+        assert srv.port != 8403
+        st, b = req(srv, "POST", "/api/v1/export/png", {"runId": rid, "view": "three", "stimulus": "threetone"})
+        assert st == 200, b
+        assert b["bytes"] > 1000 and "_three_" in b["path"] and "threetone" in b["path"]
+        from pathlib import Path
+        assert Path(b["path"]).read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+        st, b = req(srv, "POST", "/api/v1/export/png", {"runId": rid, "view": "three", "stimulus": "pair:hf"})
+        assert st == 400, b                      # (the page's other parts draw no picture of their own here)
+    finally:
+        srv.stop()
+
+
 def test_n4_files_missed_before_the_new_part_are_refused_in_the_words_used_before(_native, tmp_path, monkeypatch):
     """On the test-file route, the six files before the three tones played, each missed with its pilot heard: the run is
     refused before the seventh plays, in the words a set without it was refused with, whatever the seventh would give."""

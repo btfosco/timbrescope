@@ -1216,7 +1216,9 @@ class Handler(BaseHTTPRequestHandler):
                                          self.query.get("fitted", "") not in ("", "0", "false"))
         view = self.query.get("view") or None
         # (a DAC run's generic result is drawn in its own views by name too: views_of)
-        if view is not None and view not in views_of(m, results):  # the setting's label (Spectrum) is taken for the view's name, as export/png takes it
+        # (the IMD page's three tones: their capture drawn in the view Three-tone spectrum, as export/png draws it)
+        three = view == "three" and bool(stim and stim.get("three") and stim.get("spectrum"))
+        if view is not None and view not in views_of(m, results) and not three:  # the setting's label (Spectrum) is taken for the view's name, as export/png takes it
             if VIEW_MAP[m].get(view) is None:
                 raise ApiError(400, "bad_view", f"view for {m} is one of {', '.join(views_of(m, results))} (or the setting's label: "
                                                 f"{', '.join(VIEW_MAP[m])}).")
