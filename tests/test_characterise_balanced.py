@@ -117,6 +117,27 @@ def test_the_unbalanced_record_and_a_dac_runs_whole_result_are_those_0_50_0_made
     assert got["dac"] == want["dac"]
 
 
+def test_a_dac_runs_level_and_distortion_and_intermodulation_are_those_0_50_0_made():
+    """A DAC at 48 kHz (captured at 192 kHz) read with unbalanced inputs against the same record: its Level & distortion
+    and Intermodulation results, figure for figure (each long list by its digest) as version 0.50.0 made them
+    (tests/data/char_golden_unbalanced.json's thd48 and imd48, written by d21e3db0 from the same module)."""
+    want = json.loads(G.GOLDEN.read_text(encoding="utf-8"))
+    got = json.loads(json.dumps(G.make_more(), sort_keys=True, ensure_ascii=False))
+    assert got["thd48"] == want["thd48"]
+    assert got["imd48"] == want["imd48"]
+
+
+def test_a_whole_dac_run_with_balanced_inputs_is_judged_against_the_balanced_record_as_written():
+    """The balanced procedure's record at 192 kHz, and a whole Level & distortion run of a DAC at 48 kHz with balanced
+    inputs judged against it (never against an unbalanced one), as the commit that added
+    tests/data/char_golden_balanced.json made them."""
+    want = json.loads(G.GOLDEN_BALANCED.read_text(encoding="utf-8"))
+    got = json.loads(json.dumps(G.make_balanced(), sort_keys=True, ensure_ascii=False))
+    assert got["record"]["wiring"] == "balanced"
+    assert got["record"] == want["record"]
+    assert got["thd48"] == want["thd48"]
+
+
 def test_the_unbalanced_plans_of_every_set_of_ticks_are_those_0_50_0_made():
     """Every change of rate the sheet counts for a run with unbalanced ticks, from every rate, as in 0.50.0 (the digest
     of CH.plan_changes over every set of ticks, taken from 0.50.0)."""
