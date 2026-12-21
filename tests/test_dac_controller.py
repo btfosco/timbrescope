@@ -271,11 +271,11 @@ def test_a_dac_run_switches_the_capture_rate_holds_the_device_and_release_puts_i
     # DAC's capture rate
     sess = ctl.session
     digital(ctl, device=SLOW, acquisitionS=0.25)
-    checked(ctl)
     serial = ctl.qa.info.serial if ctl.qa.info else ""
     # unbalanced inputs: the wiring characterisations are made for in this version (a balanced one is "not built",
     # and none is handed to a DAC run)
     ctl.patch_settings({"path": {"mode": "Unbalanced"}})
+    checked(ctl)                       # (since 0.51.0 a DAC check is its input wiring's own: made with the inputs the run reads)
     wiring = ST.wiring(ctl.settings["path"])["in"]                 # kept by the input wiring the run reads with
     # (a whole one, current for this unit's firmware: one out of date is not handed to a DAC run)
     kept = whole_characterisation(192000, wiring, ctl.qa.firmware)

@@ -568,6 +568,47 @@ def test_the_384_khz_checks_dac_part_ends_on_a_peak_refusal_and_keeps_nothing(tm
         c.shutdown()
 
 
+# ---- B5: the DAC check belongs to the analyzer's input wiring --------------------------------------------------------
+
+def test_a_dac_check_made_with_unbalanced_inputs_is_not_a_balanced_runs_and_it_asks_for_the_check_again(ctl):
+    """A check made with unbalanced inputs (one leg of a balanced DAC reads half of what balanced inputs then see): with
+    the inputs balanced, nothing of it is taken, not its levels nor the prediction from them, and the run asks for the
+    DAC check again in the program's own words; the same check stands again once the inputs are unbalanced. A check
+    whose record says no wiring counts as made with unbalanced inputs."""
+    from app.controller import ApiError
+    ctl.patch_settings({"dac": {"source": "Audio device", "device": "sim-slow-filter"}, "path": {"mode": "Unbalanced"}})
+    _checked_at(ctl, 30.0)
+    with ctl.lock:
+        assert ctl._dac_levels(ctl.settings)["l2V"] == 30.0
+    ctl.patch_settings({"path": {"mode": "Balanced"}})
+    with ctl.lock:
+        assert ctl._dac_levels(ctl.settings) is None and ctl._dac_last(ctl.settings) is None
+        why = ctl._dac_not_checked("thd", ctl.settings)
+        say = ctl._dac_not_checked_say(ctl.settings)
+    assert "was made with unbalanced inputs, so its maximum input level and the path aren't known for the DAC as set up " \
+           "now. Run the DAC check again as it is set up" in why
+    assert say.startswith("Not run: this DAC has not been checked as it is set up now, at ")
+    dac = ctl.state()["dac"]
+    assert dac["checkedWords"].startswith("Not checked as set up now: this project's DAC check for “")
+    assert "was made with unbalanced inputs, so the path and the maximum input level are not known here." in dac["checkedWords"]
+    _confirmed(ctl)
+    with pytest.raises(ApiError) as e:
+        ctl.run("thd", show=False)
+    assert e.value.code == "dac_not_checked"
+    # a check made with balanced inputs is the balanced runs' own, and not the unbalanced ones'
+    _checked_at(ctl, 15.0)
+    with ctl.lock:
+        assert ctl._dac_levels(ctl.settings)["l2V"] == 15.0
+    ctl.patch_settings({"path": {"mode": "Unbalanced"}})
+    with ctl.lock:
+        assert ctl._dac_levels(ctl.settings)["l2V"] == 30.0
+    # a saved check whose settings say no input wiring: unbalanced
+    s = json.loads(json.dumps(ctl.settings))
+    s["path"].pop("mode", None)
+    with ctl.lock:
+        assert ctl._dac_key(s) == ctl._dac_key(ctl.settings)
+
+
 # ---- B2: the pilot is charged where it plays ---------------------------------------------------------------------------
 
 def test_the_pilot_is_charged_on_both_inputs_with_each_inputs_own_gain():

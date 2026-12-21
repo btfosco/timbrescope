@@ -8761,6 +8761,15 @@ class Controller:
             from dac.sim.presets import DEMO_DACS
             want = str(d.get("device") or "")
             rig += "|" + next((dev.id for dev, _ in DEMO_DACS if dev.id == want), DEMO_DACS[0][0].id)
+        try:
+            ins = ST.wiring(s["path"])["in"]
+        except (KeyError, TypeError):
+            ins = "unbalanced"                         # (a record that says no wiring: made with unbalanced inputs)
+        if ins == "balanced":
+            # the analyzer's input wiring the check read the DAC with: a check made on one leg of a balanced DAC with
+            # unbalanced inputs reads half of what balanced inputs see, so its levels are never another wiring's. Said only
+            # for balanced inputs, so a check made before the wiring was part of the key stands for unbalanced ones
+            rig += "|in balanced"
         player = self._dac_player_of(s)
         if player:
             # [design 4.3]: who played the files: a check made with the other player is not this one's (another
@@ -9307,6 +9316,12 @@ class Controller:
                 continue
             was, now = got[2][2].split("|"), want[2].split("|")
             said = []
+            iw = "balanced" if "in balanced" in was else "unbalanced"
+            inn = "balanced" if "in balanced" in now else "unbalanced"
+            was = [x for x in was if x != "in balanced"]
+            now = [x for x in now if x != "in balanced"]
+            if iw != inn:
+                said.append(f"with {iw} inputs")
             pw = next((x[7:] for x in was if x.startswith("player ")), None)
             pn = next((x[7:] for x in now if x.startswith("player ")), None)
             tw = next((x[3:] for x in was if x.startswith("to ")), None)
@@ -9429,12 +9444,13 @@ class Controller:
         from dac.meas import dsd as DSDM
         dsd_meas = {k.split("/")[0] for k in DA.PROCEDURES if k.endswith("/dsd")}
         dev, _, rig = self._dac_key(s)
+        rig = str(rig).replace("|in balanced", "")    # (the readings of any input wiring, as before the wiring was keyed)
         figs = []
         for r in sess.runs:
             if r.get("meas") not in dsd_meas:
                 continue
             got = self._dac_run_read(sess, r["id"])
-            if got is None or (got[2][0], got[2][2]) != (dev, rig):
+            if got is None or (got[2][0], str(got[2][2]).replace("|in balanced", "")) != (dev, rig):
                 continue
             rec = ((got[1].get("dac") or {}).get("record") or {})
             if isinstance(rec.get("dsdRateFigures"), dict):
