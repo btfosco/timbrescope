@@ -944,6 +944,7 @@ def test_without_the_dac_s_full_scale_the_three_tones_spectrum_and_its_markers_a
         three["channels"]["L"]["products"], p["three"]["channels"]["L"]["products"]) if q.get("dbv") is not None)
 
 
+
 # ---------------------------------------------------------------------------------------------------------------------
 # The closing read's points: one scale for one part, withheld everywhere, the picture, nothing decided for the rest,
 # the set heard told soundly, a range without an upper end
@@ -1295,3 +1296,21 @@ def test_n5_where_the_other_set_is_confirmed_the_record_the_display_and_the_desc
         assert [x["id"] for x in p["missing"] if x["id"].startswith("three")] == ["threeImd"]
     finally:
         ctl.shutdown()
+
+
+def test_n6_a_range_without_an_upper_end_is_not_judged_by_a_maximum(runs):
+    from app import limits as LM
+    from app.readings import readings_rows
+    ctl, now, before, rid = runs
+    seen = json.loads(json.dumps(now["results"]))
+    for r in _procs({"results": seen})["spectra.three_tone"]["readings"]:
+        if r["key"] == "threeImd":
+            r.update(value=-81.0, bound=None, interval=[-81.0, None],
+                     standing={"word": "interval", "marginDb": None, "ownDb": None, "text": "products under the noise"})
+    row = next(r for r in readings_rows("imd", seen) if r[0] == "Three-tone IMD")
+    assert row[1] == "> −81 dB (its range has no upper end, so it is not judged against a maximum)", row
+    rule = [{"meas": "imd", "reading": "Three-tone IMD", "channel": "LR", "min": None, "max": -80.0, "margin": 0.0}]
+    g = LM.grade_rules("imd", seen, rule)[0]
+    assert g["state"] == "not read" and not g["values"], g
+    # an "at least" is met by what the range is at least, as any ">" bound meets one
+    assert LM.grade_rules("imd", seen, [dict(rule[0], min=-90.0, max=None)])[0]["state"] == "pass"

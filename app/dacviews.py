@@ -320,6 +320,11 @@ def cell(r: Any, levels: Optional[_Levels] = None) -> str:
     if _is_dash(r):
         return T.dash(r.get("reason") or NO_REASON)
     v, unit = float(r["value"]), str(r.get("unit") or "")
+    lo = three_open_range(r)
+    if lo is not None:
+        # (0.50.0) a Three-tone total whose range has no upper end: at least its lower end, the most it could be not
+        # known, so a rule's maximum does not judge it (app.limits reads a ">" bound only on its passing side)
+        return f"{T.bound('>', lo, unit)} ({THREE_OPEN_WORDS})"
     b = r.get("bound")
     word = A17.reading_word(r)
     if word is not None:
@@ -1507,7 +1512,9 @@ def graded_raw(res: dict, rows: Sequence[Sequence[str]]) -> Tuple[Dict[Tuple[str
             lab = label(r)
             at = next((i for i, row in enumerate(rows) if row and row[0] == lab), None)
             iv = r.get("interval")
-            v = _finite(iv[1]) if iv and len(iv) > 1 and iv[1] is not None else _finite(r.get("value"))
+            # (a range with no upper end: its lower end, which its cell gives as a ">" bound: never a maximum's pass)
+            lo = three_open_range(r)
+            v = lo if lo is not None else _finite(iv[1]) if iv and len(iv) > 1 and iv[1] is not None else _finite(r.get("value"))
             if at is None or v is None:
                 continue
             raw[(lab, r["channel"])] = v
