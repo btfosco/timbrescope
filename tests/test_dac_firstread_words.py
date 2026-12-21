@@ -64,11 +64,15 @@ def test_the_dac_check_running_is_said_so_and_its_progress_named_the_dac_check(a
 # -- C3: the balanced inputs' banner ---------------------------------------------------------------------------------
 def test_the_balanced_inputs_banner_says_what_is_so_and_what_to_do(app):
     c, ctl, tmp = app
-    words = _js(c, ctl, tmp, "return QA.charJudgedWords({ state: 'notBuilt', wiring: 'balanced', rate: 192000 });")
-    assert words.startswith("The signal path uses the balanced inputs.") and "the DAC can be measured as wired now, its results shown but not judged" in words
-    # (fix 2, item 15: what is set now and that it can be measured so, then the way to judged results, in that order)
-    assert words.index("measured as wired now") < words.index("set the inputs unbalanced on Signal path, rewire as the hookup check then draws it, and characterise the analyzer if it is not yet")
-    assert "not judged against the analyzer’s own noise and distortion" in words
+    # (since 0.51.0 balanced inputs are characterised: "notBuilt" is kept for a wiring this version cannot characterise,
+    # said without sending the person to another wiring; a balanced project without a record is told it is not
+    # characterised for balanced inputs, as an unbalanced one is)
+    words = _js(c, ctl, tmp, "return QA.charJudgedWords({ state: 'notBuilt', wiring: 'mixed', rate: 192000 });")
+    assert words.startswith("The signal path uses the mixed inputs.") and "the DAC can be measured as wired now, its results shown but not judged" in words
+    assert "cannot characterise the analyzer for DAC measurements with mixed inputs" in words
+    assert "not judged against the analyzer’s own noise and distortion" in words and "unbalanced" not in words
+    none = _js(c, ctl, tmp, "return QA.charJudgedWords({ state: 'none', wiring: 'balanced', rate: 192000 });")
+    assert none == "The analyzer is not characterised for balanced inputs at 192 kHz, the rate DAC measurements capture at: their results are marked “not judged”.", none
 
 
 # -- A2: each (i) its own ----------------------------------------------------------------------------------------------

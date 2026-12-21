@@ -61,7 +61,11 @@ results and views by the names decided (THD+N breakdown, Parallel capacitance (C
 Transient duration, Ramp asymmetry, Measured carrier frequency, Sidebands, AM component, FM component, DC span,
 Settling time (1 %), Fitted signal and residual), "DUT gain" for "external gain", "phase" before Gain's and Gain
 matching's angle, IMD's low tone named "Away from mains", and a Wow & flutter run line "listened for"; each readings
-row at full precision keeps its key; no flag, no record and no number moved.)"""
+row at full precision keeps its key; no flag, no record and no number moved.)
+(Changed on purpose in 0.51.0, balanced inputs characterised for DAC measurements: 4 CSV hashes move by words alone,
+the balanced-input runs present/words_wc_noise, words_wc_thd, words_wd_noise and words_wd_thd, whose not-judged notice
+no longer ends "Balanced inputs: set them unbalanced on Signal path." and whose "What to do" is the check's own
+("Characterise the analyzer for these inputs, then measure again."); no flag, no record and no number moved.)"""
 from __future__ import annotations
 
 import json

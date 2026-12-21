@@ -76,12 +76,14 @@ def test_the_standing_per_wiring_names_the_unit_by_label_and_offers_the_sheet(ct
     assert not serial or serial not in json.dumps(got)
     st = {w["wiring"]: w for w in got["wirings"]}
     assert st["unbalanced"]["state"] == "none" and st["unbalanced"]["action"] == "characterise"
-    assert st["balanced"]["state"] == "notBuilt" and "not supported in this version" in st["balanced"]["words"]
+    # (since 0.51.0 balanced inputs are characterised too: not characterised yet, with what to do)
+    assert st["balanced"]["state"] == "none" and st["balanced"]["action"] == "characterise"
     assert got["baseline"]["state"] == "none"
     sheet = {p["key"]: p for p in got["sheet"]["parts"]}
-    # pre-ticked: what is missing; balanced greyed, not supported in this version
+    # pre-ticked: what is missing, for each wiring (the window offers the one chosen on the card)
     assert sheet["baseline"]["ticked"] and sheet["unbalanced"]["ticked"]
-    assert sheet["balanced"]["enabled"] is False and "not supported in this version" in sheet["balanced"]["beside"].lower()
+    assert sheet["balanced"]["enabled"] is True and sheet["balanced"]["ticked"]
+    assert sheet["balanced"]["beside"].startswith("Balanced: not characterised.")
     opts = {o["key"]: o for o in got["sheet"]["options"]}
     # the louder points follow from the level chosen on the sheet (0, +10 or +16.5 dBV), not from a project's ceiling
     assert set(opts) == {"polarity", "rate-wait", "check384"}          # (the 384 kHz check with nothing playing: 0.37.0)

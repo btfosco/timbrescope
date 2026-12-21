@@ -212,13 +212,24 @@ TAKE_OFF = {None: "Take whatever is on the inputs off them: cables or caps.",
             "shorted": "Take the four shorting caps off the inputs.",
             "loopback": "Take the loopback cables and the shorting caps off the inputs.",
             "swap": "Take the loopback cables and the shorting caps off the inputs.",
-            "balanced": "Take the four loopback cables off the inputs."}
+            "balanced": "Take the four loopback cables off the inputs.",
+            "swap-balanced": "Take the four loopback cables off the inputs."}
 
 
-def bench_do(key: str, before: Optional[str]) -> List[str]:
+def bench_do(key: str, before: Optional[str], wiring: str = "unbalanced") -> List[str]:
     """What a step asks to be done at the bench, from the bench as the steps run before it left it (`before`: a key
     of TAKE_OFF), so that nothing is said to be left or taken off that no step put there: the step's own list where
-    the plan ran the step before it as the guided order has it."""
+    the plan ran the step before it as the guided order has it. wiring: the inputs the procedure is for; "balanced"
+    asks for the balanced loopback and the balanced swap (BALANCED_PROMPT) where the unbalanced procedure asks for its
+    own, and a balanced prompt's own id may be given as the key."""
+    if wiring == "balanced" and key in BALANCED_PROMPT:
+        key = BALANCED_PROMPT[key]
+    if key == "loopback-balanced":
+        return [TAKE_OFF.get(before, TAKE_OFF[None])] + BALANCED_DO[1:]
+    if key == "rate-wait-balanced":
+        return list(_step_of("rate-wait")["do"])
+    if key == "swap-balanced":
+        return [TAKE_OFF.get(before, TAKE_OFF[None])] + list(BALANCED_SWAP_DO)
     st = _step_of(key) if key in STEP_KEYS else None
     if key == "loopback":
         if before == "shorted":
@@ -242,16 +253,42 @@ BALANCED_DO = ["Take the loopback cables and the shorting caps off the inputs.",
                "Connect OUT R+ to IN R+ and OUT R− to IN R−."]
 BALANCED_HEAD = "connect the loopback balanced, four connections"
 BALANCED_DONE = "Done: connected balanced"
+# The procedure for balanced inputs (0.51.0): the same steps, read by the same method, on the balanced loopback (the
+# four connections above) and with the same swap, both legs of each input swapped. The shorted inputs and the polarity
+# are the unbalanced procedure's own steps: the analyzer reads IN+ less IN− either way, and the cell goes on IN+. Each
+# prompt whose cabling differs has an id of its own (BALANCED_PROMPT), so it is drawn, wired in demo mode and armed for
+# as what it is; its words where they differ from the unbalanced step's (BALANCED_STEPS: head, Done, what to do in the
+# guided order).
+BALANCED_SWAP_DO = ["Connect OUT L+ to IN R+ and OUT L− to IN R−.", "Connect OUT R+ to IN L+ and OUT R− to IN L−."]
+BALANCED_PROMPT = {"loopback": "loopback-balanced", "rate-wait": "rate-wait-balanced", "swap": "swap-balanced"}
+BALANCED_STEPS = {"loopback": {"head": BALANCED_HEAD, "done": BALANCED_DONE,
+                               "do": [TAKE_OFF["shorted"]] + BALANCED_DO[1:]},
+                  "swap": {"do": [TAKE_OFF["balanced"]] + BALANCED_SWAP_DO},
+                  "polarity": {"do": [TAKE_OFF["swap-balanced"], "Have a 1.5 V dry cell to hand."]}}
 # what the loopback prompt reads next where the loopback's own readings aren't asked for, as the plan has it
 LOOPBACK_READS = {"swap": "The straight reading for the swap: each input's level and phase as the cables now are.",
                   "rate-wait": "The waits after a rate change, read next on this loopback."}
 # The prompts after which the analyzer's outputs play (the loopback's tones, the rate waits' tone, the swap's): the
 # controller arms the outputs after these only. The shorted inputs' noise and the polarity check play nothing, so they
 # are read with the outputs disarmed (docs/api.md: armed only while something is allowed to play; the program's own).
-TONE_PROMPTS = ("loopback", "rate-wait", "swap")
+TONE_PROMPTS = ("loopback", "rate-wait", "swap") + tuple(BALANCED_PROMPT.values())
 # the bench as each prompt leaves it (bench_do's `before` for the next)
 BENCH_AFTER = {"shorted": "shorted", "loopback": "loopback", "swap": "swap", "baseline": "loopback",
-               "baseline-balanced": "balanced", "polarity": None}
+               "baseline-balanced": "balanced", "polarity": None, "loopback-balanced": "balanced",
+               "swap-balanced": "swap-balanced"}
+
+
+def steps_for(wiring: str = "unbalanced") -> List[Dict[str, Any]]:
+    """The guided steps as the procedure for `wiring` asks for them (STEPS, with BALANCED_STEPS' words for balanced
+    inputs), each with its `ask` and the id its prompt carries (`prompt`)."""
+    out = []
+    for st in STEPS:
+        s = dict(st, **(BALANCED_STEPS.get(st["key"], {}) if wiring == "balanced" else {}))
+        s["do"] = list(s["do"])
+        s["ask"] = " ".join(list(s.get("caution") or []) + s["do"]) + " " + s["reads"]
+        s["prompt"] = BALANCED_PROMPT.get(st["key"], st["key"]) if wiring == "balanced" else st["key"]
+        out.append(s)
+    return out
 
 # The figures (Characterisation JSON keys) each step makes: kept from an earlier record when a run leaves the step out.
 STEP_FIGURES = {"shorted": ("noiseDbv", "mainsDbv"),
@@ -311,26 +348,29 @@ def _pause(ctx, step: str, text: str, **info) -> Optional[str]:
     return pause(text, dict(info, measurement=PROMPT, step=step))
 
 
-def _ask(ctx, key: str, reads: Optional[str] = None) -> Optional[str]:
+def _ask(ctx, key: str, reads: Optional[str] = None, wiring: str = "unbalanced") -> Optional[str]:
     """A guided step's own prompt: its words, its list of things to do (bench_do: from the bench the steps run before
     it left, ctx.char_bench), what is read next (`reads`, where the plan reads something else next than the step's
-    own), what to know first, and its choices. Its one line (the API's and the log's) is the same words in order."""
+    own), what to know first, and its choices. Its one line (the API's and the log's) is the same words in order.
+    wiring "balanced": the balanced procedure's own prompt where its cabling differs (BALANCED_PROMPT's id, its words)."""
     st = _step_of(key)
-    do = bench_do(key, getattr(ctx, "char_bench", None))
-    extra = {"head": st["head"], "steps": do, "reads": reads or st["reads"]}
+    own = BALANCED_STEPS.get(key, {}) if wiring == "balanced" else {}
+    pid = BALANCED_PROMPT.get(key, key) if wiring == "balanced" else key
+    do = bench_do(key, getattr(ctx, "char_bench", None), wiring)
+    extra = {"head": own.get("head", st["head"]), "steps": do, "reads": reads or st["reads"]}
     if st.get("caution"):
         extra["caution"] = list(st["caution"])
-    if st.get("done"):
-        extra["continueLabel"] = st["done"]
+    if own.get("done", st.get("done")):
+        extra["continueLabel"] = own.get("done", st.get("done"))
     if st.get("choices"):
         extra["choices"] = [dict(c) for c in st["choices"]]
     text = " ".join(list(st.get("caution") or []) + do + [reads or st["reads"]])
-    if key in BENCH_AFTER:
+    if pid in BENCH_AFTER:
         try:
-            ctx.char_bench = BENCH_AFTER[key]
+            ctx.char_bench = BENCH_AFTER[pid]
         except AttributeError:
             pass
-    return _pause(ctx, key, text, **extra)
+    return _pause(ctx, pid, text, **extra)
 
 
 def _step_of(key: str) -> Dict[str, Any]:
@@ -462,6 +502,14 @@ def _gen_top_dbv(out_scale: float) -> float:
     return (_P.OUTPUT_RANGES_DBV[-1] - _QA.OUTPUT_MARGIN_DB - GEN_TOP_SPARE_DB) - 20.0 * math.log10(out_scale)
 
 
+def _gen_top_of(qa) -> float:
+    """The loudest tone (dBV at the device) the procedure plays on the wiring armed: the generator's top as one
+    unbalanced output plays it. A balanced pair, each leg at half the voltage, could put 6 dB more across the inputs; it
+    is held to the same, so no tone at the inputs is louder than the unbalanced procedure plays it, and every point is
+    read, or left unread, at the same place of the input range for the same cause (the program's own rule)."""
+    return _gen_top_dbv(qa.out_scale / float(getattr(qa, "leg_scale", 1.0) or 1.0))
+
+
 def ceiling_dbv(qa) -> float:
     """The most a tone may be at the device in this run, dBV: the level the controller armed the outputs to (the
     project's ceiling, never above the characterisation's own loudest tone). Unarmed, no limit is known here (the
@@ -476,7 +524,7 @@ def _fits(job: "_Job", tone_dbv: float) -> bool:
 
 def _top_dbv(job: "_Job") -> float:
     """The loudest tone a step may play: the generator's top (_gen_top_dbv), or the ceiling where that is lower."""
-    return min(_gen_top_dbv(job.qa.out_scale), ceiling_dbv(job.qa))
+    return min(_gen_top_of(job.qa), ceiling_dbv(job.qa))
 
 
 def _dbv_words(dbv: float) -> str:
@@ -764,7 +812,7 @@ def _range_steps(job: _Job) -> None:
     [design 7.3]; the level on the upper less that on the lower, a drift across the reads taken out (_step_of_reads).
     Beside each step, its repeatability: the larger difference between the two reads on the same range."""
     qa = job.qa
-    gen_top = _gen_top_dbv(qa.out_scale)
+    gen_top = _gen_top_of(qa)
     top = _top_dbv(job)
     lowered = []
     for lo, hi in zip(_C.RANGES_DBV, _C.RANGES_DBV[1:]):
@@ -889,7 +937,7 @@ def _clip_points(job: _Job) -> None:
     compared in [design 7.2 item 1]), plus half the last step. A range the generator can't drive into clip is left at its
     starting value, and the notes say so."""
     qa = job.qa
-    top = _gen_top_dbv(qa.out_scale)
+    top = _gen_top_of(qa)
     ceiling = ceiling_dbv(qa)
     blk = _block(qa.sample_rate)
     not_reached: List[str] = []
@@ -949,10 +997,16 @@ def _clip_points(job: _Job) -> None:
         if any(c in row for c in CHANNELS):
             job.readings["clip"].append(row)
     if not_reached:
-        job.gen_left.append({"what": "clip", "where": list(not_reached), "topDbv": float(top)})
-        job.note("Clip point not found on " + ", ".join(not_reached) + ": the generator plays at most "
-                 + _W.num(top, "dBV", signed=True) + " here, short of the clip. Those ranges keep the starting value, "
-                 "their name plus " + _W.db(_T.RANGE_CLIP_ABOVE_NAME_DB) + ".")
+        # (balanced: not the generator's own limit but the hold of _gen_top_of, said as that)
+        held = float(getattr(qa, "leg_scale", 1.0) or 1.0) < 1.0
+        job.gen_left.append(dict({"what": "clip", "where": list(not_reached), "topDbv": float(top)},
+                                 **({"held": True} if held else {})))
+        job.note("Clip point not found on " + ", ".join(not_reached) + ": "
+                 + ("the balanced procedure plays at most " + _W.num(top, "dBV", signed=True) + " across the inputs, "
+                    "as the unbalanced one does" if held else
+                    "the generator plays at most " + _W.num(top, "dBV", signed=True) + " here")
+                 + ", short of the clip. Those ranges keep the starting value, their name plus "
+                 + _W.db(_T.RANGE_CLIP_ABOVE_NAME_DB) + ".")
     if any(a["step"] == "clip" for a in job.above):
         _note_above(job, "clip", "Clip points")
         job.note("Those ranges keep the starting value, their name plus " + _W.db(_T.RANGE_CLIP_ABOVE_NAME_DB) + ".")
@@ -1286,8 +1340,15 @@ def run(ctx, steps=None, rates=None) -> Dict[str, Any]:
     loopback and swap, the run's noise, waits and polarity); the figures at the top level are the first rate's (the
     rate the run was started at, 192 kHz when started at 384), as before. "ratesUnread" {"<rate>": why} names a rate
     the analyzer could not be put at. ctx.between(phase, wired, rate) is the controller's turn: "shorted" after the
-    shorted inputs' noise (the inputs still shorted), "loopback" at each rate on the unbalanced loopback, "swap"
-    after the swap.
+    shorted inputs' noise (the inputs still shorted), "loopback" at each rate on the loopback of the wiring the run is
+    for, "swap" after the swap.
+
+    The wiring the figures are for: ctx.char_wiring ("unbalanced" or "balanced"), else the driver's input_wiring. For
+    balanced inputs every step is read by the same method on the balanced loopback (OUT L+ and L− to IN L+ and L−, the
+    same for R) and the balanced swap, the outputs armed balanced: each tone is played at the same level across the
+    input pair as the unbalanced procedure plays it, so it reads at the same place of the same input range, each output
+    leg at half the voltage (6 dB less than the unbalanced OUT+); no tone across the inputs is louder than the
+    unbalanced procedure's loudest (_gen_top_of). The shorted inputs and the polarity are the same steps.
 
     steps: step keys (or STEPS entries) to run; None runs every step marked default (all but the rate wait, which
     takes minutes). ctx.qa must be armed for the loopback (the controller's hookup): the steps want up to the loudest
@@ -1300,7 +1361,10 @@ def run(ctx, steps=None, rates=None) -> Dict[str, Any]:
     keys = _selected(steps)
     job = _Job(ctx, keys)
     qa = job.qa
-    rate0, wiring = int(qa.sample_rate), getattr(qa, "input_wiring", "unbalanced")
+    rate0 = int(qa.sample_rate)
+    wiring = getattr(ctx, "char_wiring", None) or getattr(qa, "input_wiring", "unbalanced")
+    if wiring not in WIRINGS:
+        raise ValueError(f"a characterisation is for unbalanced or balanced inputs, not {wiring!r}")
     if rate0 not in CHAR_RATES:
         # started at 384 kHz: the characterisation reads the three rates that play and nothing else, and plays at
         # 192 kHz, which the page's rate then is, as after any change of rate inside the job
@@ -1433,9 +1497,9 @@ def run(ctx, steps=None, rates=None) -> Dict[str, Any]:
                 done("shorted", carries=list(job.read_rates))
                 if c384 or not getattr(ctx, "char_c384", False):
                     _between(ctx, "shorted", True)
-            wired = False                              # the bench in unbalanced loopback, straight, after its prompt
+            wired = False                              # the bench in its loopback (the run's wiring), straight, after its prompt
             plays = any(k in keys for k in ("loopback", "rate-wait", "swap"))
-            base_here = getattr(ctx, "char_baseline", None) == "unbalanced"
+            base_here = getattr(ctx, "char_baseline", None) == wiring      # the baseline on this loopback
             if plays or base_here:
                 first = True
                 for r in order_from(loop_rates, job.qa.sample_rate):
@@ -1445,7 +1509,7 @@ def run(ctx, steps=None, rates=None) -> Dict[str, Any]:
                         (own.begin("loopback") if "loopback" in keys else own.begin("swap") if "swap" in keys
                          else job.begin("rate-wait"))
                         _ask(ctx, "loopback", None if "loopback" in keys else
-                             LOOPBACK_READS["swap" if "swap" in keys else "rate-wait"])
+                             LOOPBACK_READS["swap" if "swap" in keys else "rate-wait"], wiring)
                         wired = True
                         job.ceiling = ceiling_dbv(job.qa)      # armed now for the tones (a silent step after it is not)
                     first = False
@@ -1477,7 +1541,7 @@ def run(ctx, steps=None, rates=None) -> Dict[str, Any]:
                 if "rate-wait" in keys:
                     job.begin("rate-wait")
                     if plays:
-                        _ask(ctx, "rate-wait")
+                        _ask(ctx, "rate-wait", None, wiring)
                     _rate_waits(job, on_rate=wait_read)
                     settle()
                     if job.readings["waits"]:
@@ -1497,7 +1561,7 @@ def run(ctx, steps=None, rates=None) -> Dict[str, Any]:
                     own.__dict__.setdefault("waited0", {})["swap"] = float(getattr(ctx, "char_waited", 0.0) or 0.0)
                     own.cur = "swap"
                     if first:
-                        _ask(ctx, "swap")
+                        _ask(ctx, "swap", None, wiring)
                         first = False
                     disarm()
                     if not at(r):
@@ -1542,7 +1606,7 @@ def run(ctx, steps=None, rates=None) -> Dict[str, Any]:
 
 def _between(ctx, phase: str, wired: bool, rate: Optional[int] = None) -> None:
     """The controller's turn between the characterisation's parts (ctx.between, when it gives one): after the shorted
-    inputs' noise ("shorted": the inputs still shorted), at each rate on the unbalanced loopback ("loopback", with that
+    inputs' noise ("shorted": the inputs still shorted), at each rate on the run's own loopback ("loopback", with that
     `rate`; wired: the bench is in it now) and after the swap ("swap"), so another part that reads the same cabling
     (the 384 kHz check with nothing playing, the analyzer's baseline) runs where it rewires least [the owner, 25
     November: shorted first, then loopback, then the swap, then the battery]."""
@@ -1787,10 +1851,12 @@ def kept(store_or_path, rate, wiring, *, unit: str = "") -> Optional[dict]:
 
 # --- What the person is shown: the readout and the standing of what is kept (the owner, 25 November) ------------------
 
-# The wirings a characterisation is kept for, in the order the window lists them: unbalanced inputs are built;
-# balanced ones are not yet (their DAC readings run, and read "not judged").
+# The wirings a characterisation is kept for, in the order the window lists them, and those this version makes one
+# for: both since 0.51.0 (balanced inputs by the balanced procedure, run()). Each wiring's record is its own: a DAC run
+# is judged against the record of the wiring it reads with, never the other's. A wiring outside BUILT_WIRINGS would
+# read "notBuilt" (none is, now).
 WIRINGS = ("unbalanced", "balanced")
-BUILT_WIRINGS = ("unbalanced",)
+BUILT_WIRINGS = ("unbalanced", "balanced")
 # What a characterisation made now holds that one kept by an earlier version may not: each with what is not judged
 # until it is made again. Read from the figures themselves, so a record kept before a figure existed says so.
 CURRENT_FIGURES = (
@@ -1993,8 +2059,8 @@ def standing(fig: Optional[Dict[str, Any]], wiring: str, firmware: Any = None) -
     state, made, rates, words, short, action}. state: "current" (every required part kept, by this version, with this
     firmware, covering every range, rate and channel), "outOfDate" (made by a version that read less, a part not run, a
     range, rate or channel missing, or made with another firmware than `firmware`, the unit's now), "skipped" (made,
-    with points left out: above the level played to, the polarity), "none" or "notBuilt" (balanced inputs, in this
-    version). words: the whole standing in one line (a DAC run's note quotes it); short: the one line of what was
+    with points left out: above the level played to, the polarity), "none" or "notBuilt" (a wiring this version
+    cannot characterise: none since 0.51.0). words: the whole standing in one line (a DAC run's note quotes it); short: the one line of what was
     skipped; why: each reason it is out of date, apart (the card's cell; [] otherwise); action: what it offers ("view",
     "again", "characterise" or None)."""
     W = wiring[0].upper() + wiring[1:]
@@ -2086,9 +2152,9 @@ def standing(fig: Optional[Dict[str, Any]], wiring: str, firmware: Any = None) -
 
 # Plain estimates of how long each part of the sheet takes with its rewiring, minutes (the program's own figures, said
 # as estimates): replaced by this unit's own once a run has kept the part's time (its `parts` record, seconds).
-PART_MINUTES = {"unbalanced": 6.0, "shorted": 2.0, "baseline": 3.0, "rate-wait": 5.0, "polarity": 1.0}
-PART_STEPS = {"unbalanced": ("shorted", "loopback", "swap"), "shorted": ("shorted",), "rate-wait": ("rate-wait",),
-              "polarity": ("polarity",)}
+PART_MINUTES = {"unbalanced": 6.0, "balanced": 6.0, "shorted": 2.0, "baseline": 3.0, "rate-wait": 5.0, "polarity": 1.0}
+PART_STEPS = {"unbalanced": ("shorted", "loopback", "swap"), "balanced": ("shorted", "loopback", "swap"),
+              "shorted": ("shorted",), "rate-wait": ("rate-wait",), "polarity": ("polarity",)}
 
 
 def part_minutes(fig: Optional[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
@@ -2125,13 +2191,18 @@ def plan_changes(ticked: Sequence[str], start: int) -> List[Tuple[int, bool]]:
     destination), as run() and the controller make them: the shorted inputs' noise (ending at 192 kHz before the
     384 kHz check's part, or that part first at 192 kHz), the 384 kHz part (to 384 kHz and back), the loopback stop
     (the loopback, the swap's straight reading, the unbalanced baseline), the settling times, the swap, the balanced
-    baseline, the way back, and back to 384 kHz for a run started there. ticked: the sheet's keys ("unbalanced",
-    "shorted", "baseline:<wiring>", "rate-wait", "polarity", "check384")."""
+    baseline, the way back, and back to 384 kHz for a run started there. ticked: the sheet's keys ("unbalanced" or
+    "balanced", "shorted", "baseline:<wiring>", "rate-wait", "polarity", "check384"). A balanced run's stops are the
+    same, on its balanced loopback, with an unbalanced baseline read after its swap."""
     t = set(ticked)
-    shorted = "unbalanced" in t or "shorted" in t
-    loopback = swap = "unbalanced" in t
+    # the wiring the DAC characterisation is for ("balanced" ticked: the balanced procedure, on its own loopback), and
+    # the baseline read on that loopback (`here`) or, for the other wiring, on its own after the swap
+    wiring = "balanced" if "balanced" in t else "unbalanced"
+    shorted = wiring in t or "shorted" in t
+    loopback = swap = wiring in t
     wait = "rate-wait" in t
     base = next((k.split(":", 1)[1] for k in t if k.startswith("baseline:")), None)
+    here = base == wiring
     c384 = "check384" in t and shorted
     seq: List[Tuple[int, bool]] = []
     cur = int(start)
@@ -2155,8 +2226,8 @@ def plan_changes(ticked: Sequence[str], start: int) -> List[Tuple[int, bool]]:
             go(192000)
             go(384000)
             go(192000)
-    if loopback or swap or wait or base == "unbalanced":
-        if loopback or swap or base == "unbalanced":
+    if loopback or swap or wait or here:
+        if loopback or swap or here:
             for r in order_from(CHAR_RATES, cur):
                 go(r)
         if wait:
@@ -2170,7 +2241,7 @@ def plan_changes(ticked: Sequence[str], start: int) -> List[Tuple[int, bool]]:
     if swap:
         for r in order_from(CHAR_RATES, cur):
             go(r)
-    if base == "balanced":
+    if base is not None and not here:
         for r in order_from(CHAR_RATES, cur):
             go(r)
     go(rate0)
@@ -2190,19 +2261,25 @@ def run_plan(ticked: Sequence[str], start: int, part_min: Dict[str, Dict[str, An
     wait = sum(float(waits_s.get(int(r), waits_s.get(0, 0.0)) or 0.0) for r, waited in seq if waited) / 60.0
     keys = [k.split(":", 1)[0] for k in ticked]
     parts = [part_min[k] for k in keys if k in part_min]
-    every = any(k in ("unbalanced", "shorted", "baseline", "rate-wait") for k in keys)
+    every = any(k in ("unbalanced", "balanced", "shorted", "baseline", "rate-wait") for k in keys)
     return {"changes": len(seq), "waitMinutes": round(wait, 1), "minutes": round(sum(p["minutes"] for p in parts) + wait, 1),
             "measured": bool(parts) and all(p["measured"] for p in parts), "everyRate": every}
 
 
 def run_minutes(figs_at: Dict[int, Optional[Dict[str, Any]]], relock_s: float,
                 base_s: Optional[Dict[str, List[Optional[float]]]] = None,
-                c384_s: Optional[float] = None) -> Dict[str, Dict[str, Any]]:
+                c384_s: Optional[float] = None,
+                figs_bal: Optional[Dict[int, Optional[Dict[str, Any]]]] = None) -> Dict[str, Dict[str, Any]]:
     """{part: {minutes, measured}} for the sheet, each the whole run's at every rate (CHAR_RATES): "unbalanced" (the
     shorted inputs once, the loopback and the swap at each rate), "shorted", "baseline" (at each rate), "rate-wait",
     "polarity", "check384" (the 384 kHz check with nothing playing); and "rateChange" {minutes}: each change of rate's
     wait (the driver's relock wait, relock_s), which the sheet counts for the stages ticked. figs_at: each rate's record
-    (its parts' seconds, where saved)."""
+    (its parts' seconds, where saved). figs_bal: each rate's record for balanced inputs, which gives "balanced" (the
+    balanced procedure, timed as "unbalanced" is from its own records)."""
+    if figs_bal is not None:
+        out_b = run_minutes(figs_at, relock_s, base_s, c384_s)
+        out_b["balanced"] = run_minutes(figs_bal, relock_s, base_s, c384_s)["unbalanced"]
+        return out_b
     def secs(step: str, rate: Optional[int] = None) -> Optional[float]:
         for r, f in figs_at.items():
             if rate is not None and r != rate:
@@ -2321,7 +2398,14 @@ def not_read_rows(fig: Optional[Dict[str, Any]]) -> List[Dict[str, str]]:
                 for c in CHANNELS if pol.get(c) != "non-inverting"]
         rows.append({"cause": "The polarity check didn't read the cell as it should",
                      "what": "the polarity: " + "; ".join(said), "fix": FAIL_FIX["polarity"]})
-    gen = [g for p in (fig.get("parts") or {}).values() for g in (p.get("genLeft") or [])]
+    every = [g for p in (fig.get("parts") or {}).values() for g in (p.get("genLeft") or [])]
+    gen = [g for g in every if not g.get("held")]
+    for g in (g for g in every if g.get("held")):      # (balanced inputs: the procedure's own hold, _gen_top_of)
+        rows.append({"cause": "The most the balanced procedure plays, " + _dbv_words(float(g.get("topDbv") or 0.0))
+                     + " across the inputs, as the unbalanced one does",
+                     "what": f"{KIND_WORDS.get(g['what'], g['what'])}: " + ", ".join(g.get("where") or []),
+                     "fix": "Nothing: a clip point not reached keeps its starting value, the range's name plus "
+                            + _W.db(_T.RANGE_CLIP_ABOVE_NAME_DB)})
     if gen:
         rows.append({"cause": "The generator's own limit",
                      "what": "; ".join(f"{KIND_WORDS.get(g['what'], g['what'])}: " + ", ".join(g.get("where") or [])
@@ -2360,7 +2444,8 @@ def dac_rate_state(fig: Optional[Dict[str, Any]], wiring: str, rate: int, firmwa
     rate's): {kind "dac", wiring, rate, state, made, why [reasons apart], short (what was skipped), words}. state:
     "current", "skipped" (current, with points left out), "outOfDate", "partial" (only the shorted inputs' noise or
     the waits, another rate's run or a run stopped before the loopback: not characterised), "none", "notBuilt"
-    (balanced, in this version) or "notSupported" (a rate the analyzer does not play at: 384 kHz)."""
+    (a wiring this version cannot characterise: none since 0.51.0) or "notSupported" (a rate the analyzer does not play
+    at: 384 kHz)."""
     out = {"kind": "dac", "wiring": wiring, "rate": int(rate), "made": None, "why": [], "short": None}
     # the rate first: at 384 kHz nothing is ever characterised, whatever the wiring
     if int(rate) not in CHAR_RATES:

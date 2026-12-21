@@ -1010,13 +1010,9 @@
   };
   const noticeHtml = (page, x) => {
     const mark = x.level === 'bad' ? '✗' : '!';
-    // (a run read on balanced inputs: this version makes no characterisation for them, so nothing is offered that cannot be done)
-    const entry = (QA.S.server.runs || []).find((y) => y.id === runOf(page)), bal = x.action === 'characterise' && /^balanced\b/i.test(String((entry || {}).wiring || ''));
-    // (what to do, said as an action: the inputs unbalanced on Signal path, then the characterisation; the page's
-    // banner above carries the button to Signal path)
-    if (bal) x = Object.assign({}, x, { action: null, text: String(x.text).replace(/\.?$/, '.') + ' Balanced inputs: set them unbalanced on Signal path.' });
+    // (a run read on balanced inputs is offered the characterisation as any other, since 0.51.0: each wiring its own)
     // (a result captured at 384 kHz: nothing characterises the analyzer there, so nothing to offer, and said why)
-    else if (x.cause === 'characterisation' && resultRate(page) === 384000) x = Object.assign({}, x, { action: null, text: String(x.text).replace(/\.?$/, '.') + ' The analyzer is never characterised at 384 kHz: it does not play there.' });
+    if (x.cause === 'characterisation' && resultRate(page) === 384000) x = Object.assign({}, x, { action: null, text: String(x.text).replace(/\.?$/, '.') + ' The analyzer is never characterised at 384 kHz: it does not play there.' });
     const act = x.action === 'signal' ? `<button type="button" class="small-btn" data-act="nav" data-page="signal" title="Signal path: the analyzer’s inputs, balanced or unbalanced">Open Signal path</button>`
       : x.action === 'characterise' ? `<button type="button" class="small-btn" data-act="nav" data-page="analyzer" aria-label="Characterise the analyzer…" title="The Analyzer page’s characterisation card">Characterise the analyzer…</button>`
       : x.action === 'again' ? `<button type="button" class="small-btn" data-act="present-mode" data-v="analysed again">Recalculate</button>`
@@ -1091,16 +1087,12 @@
   // a check's evidence, opened under its row: why and what to do, what it compared, then its rows (a table that
   // scrolls inside its own box where long), its short words, and a run kept before: its stored words behind a
   // control, in a bounded box
-  // a run read on balanced inputs, by its own entry in the runs list: this version makes no characterisation for them, so
-  // nothing tells the person to make one
-  const balancedRun = (page) => { const e = (QA.S.server.runs || []).find((y) => y.id === runOf(page)); return /^balanced\b/i.test(String((e || {}).wiring || '')); };
-  const doWords = (page, d) => (d && /^Characterise the analyzer\b/.test(String(d)) && balancedRun(page) ? 'Balanced inputs are not characterised for DAC runs: set them unbalanced on Signal path, then characterise.' : d);
   const evidenceHtml = (page, p, r, member) => {
     const ev = (member ? member.evidence : r.evidence) || {};
     const x = member || r;
     const lines = [x.whyWords ? `<span><b>Why:</b> ${escNb(QA.present.named(page, x.whyWords))}</span>` : '',
       (x.compared || r.compared) ? `<span><b>Compared:</b> ${escNb(QA.present.named(page, x.compared || r.compared))}</span>` : '',
-      x.do ? `<span><b>What to do:</b> ${escNb(doWords(page, x.do))}</span>` : ''].filter(Boolean).join('');
+      x.do ? `<span><b>What to do:</b> ${escNb(x.do)}</span>` : ''].filter(Boolean).join('');
     const tb = ev.shown && (ev.shown.rows || []).length ? ev.shown : ev;
     const rows = (tb.rows || []).map((row) => row.map((c) => (typeof c === 'string' ? QA.present.named(page, P.plain(P.public(c))) : c)));
     const more = (tb.more || []).map((m) => (m ? QA.present.named(page, P.plain(P.public(m))) : m));

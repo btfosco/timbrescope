@@ -72,17 +72,18 @@ def test_with_nothing_saved_every_rate_says_not_characterised_on_its_own_line(ap
         for w in ("unbalanced", "balanced"):
             for r in RATES:
                 assert it[f"{w}|analogue|{r}"] == f"{r // 1000} kHz Not characterised", (where, it)
-        for r in RATES:
-            assert it[f"unbalanced|dac|{r}"] == f"{r // 1000} kHz Not characterised", (where, it)
-        assert it["balanced|dac"] == "48, 96 and 192 kHz Not supported in this version DAC results with balanced inputs are shown but not judged."
+        # (since 0.51.0 balanced inputs are characterised for DAC measurements too: a line per rate, as unbalanced)
+        for w in ("unbalanced", "balanced"):
+            for r in RATES:
+                assert it[f"{w}|dac|{r}"] == f"{r // 1000} kHz Not characterised", (where, it)
+        assert "balanced|dac" not in it and "Not supported in this version" not in _text(h)
         assert it["unbalanced|dac|384000"] == f"384 kHz Not checked Part 1 of 2 (nothing playing) is a tick in Characterise…, with the inputs shorted. Part 2 of 2 (with a DAC) runs from the 384 kHz check on the Analyzer page. {AT384}"
         # one line per row, grouped by wiring and kind under real heads; no table, nothing hyphenated
         assert "<table" not in h and "hyphens" not in h
         assert [_text(x) for x in re.findall(r'<h3 class="char-wgroup-head">(.*?)</h3>', h, re.S)] == ["Unbalanced inputs", "Balanced inputs"]
         assert [_text(x) for x in re.findall(r'<div class="char-kind-head">(.*?)</div>', h, re.S)] == [
             "For analogue measurements", "For DAC measurements"] * 2
-        assert re.search(r'data-item="balanced\|dac">.*data-topic="char_balanced"', h, re.S)
-        assert "data-act" not in re.search(r'data-item="balanced\|dac">(.*?)</li>', h, re.S).group(1)
+        assert 'data-topic="char_balanced"' not in h
         assert len(re.findall(r'data-act="char-open"', h)) == 1
         assert re.search(r'>Characterise…</button><span class="hint">Saves each step’s figures as soon as they are measured\.</span>', h)
         for gone in GONE:
@@ -189,7 +190,8 @@ def test_the_selector_starts_at_the_projects_wiring_and_keeps_the_persons_choice
     s = _select(tmp, ctl, char)
     assert s["on"] == "unbalanced" and s["go"] == "unbalanced" and not s["note"]
     s = _select(tmp, ctl, char, "QA.S.ui.charPick = { v: 'balanced' };")
-    assert s["on"] == "balanced" and s["go"] == "balanced" and s["note"] and s["line"] == ""
+    # (since 0.51.0 no note that balanced inputs get the baseline alone: they get the whole procedure)
+    assert s["on"] == "balanced" and s["go"] == "balanced" and not s["note"] and s["line"] == ""
     s = _select(tmp, ctl, char, "QA.S.ui.charPick = { unit: 'U-SOMEONE-ELSE', v: 'balanced' };")
     assert s["on"] == "balanced"
 
@@ -224,7 +226,10 @@ def test_characterise_opens_the_sheet_with_that_wiring_its_steps_ticked_and_the_
     assert u["line"].startswith(f"Replaces:\nAt 48 kHz: the unbalanced baseline of {DAY} and the DAC characterisation")
     assert got["untick"] == f"Replaces:\nAt 48 kHz: the unbalanced baseline of {DAY} and the DAC characterisation’s polarity of {MADE}."
     assert got["none"] == ""                             # every part unticked: nothing replaced, nothing said
-    assert got["balanced"]["wiring"] == "balanced" and got["balanced"]["ticked"] == ["baseline"] and got["balanced"]["line"] == ""
+    # (since 0.51.0 balanced inputs get the DAC characterisation too, ticked with the options as the app ticks them;
+    # nothing balanced is saved yet, so nothing is replaced)
+    assert got["balanced"]["wiring"] == "balanced" and got["balanced"]["ticked"] == ["balanced", "baseline", "check384", "polarity"]
+    assert got["balanced"]["line"] == ""
 
 
 SHEET = """
@@ -290,7 +295,8 @@ JUDGED = """
 def test_the_banner_names_the_rate_dac_measurements_capture_at(app):
     c, ctl, tmp = app
     char = _connected(c, ctl, figs=[(48000, _full())])
-    for state, rate, want in (("partial", 192000, "The analyzer is not characterised at 192 kHz, the rate DAC measurements capture at: their results are marked “not judged”."),
+    # (since 0.51.0 the words name the inputs the record is for: each wiring has its own)
+    for state, rate, want in (("partial", 192000, "The analyzer is not characterised for unbalanced inputs at 192 kHz, the rate DAC measurements capture at: their results are marked “not judged”."),
                               ("notSupported", 384000, "DAC capture rate is 384 kHz (DAC: device and path): the analyzer cannot be characterised at that rate, so DAC results are not judged against its own noise and distortion."),
                               ("current", 48000, "")):
         ch = dict(char, dacJudged={"kind": "dac", "wiring": "unbalanced", "rate": rate, "state": state})
@@ -362,9 +368,9 @@ def test_a_dac_as_the_source_is_said_before_the_button_and_with_nothing_to_tick_
     u = _select(tmp, ctl, char, mine % "unbalanced")
     assert u["dac"].startswith("The Signal source is ") and "only the shorted inputs and the polarity can be read" in u["dac"]
     assert not u["disabled"]
+    # (since 0.51.0 balanced inputs are offered what unbalanced ones are: the shorted inputs' noise still reads)
     b = _select(tmp, ctl, char, mine % "balanced")
-    assert b["disabled"] and "nothing can be characterised for balanced inputs now" in b["title"]
-    assert b["dac"] == b["title"]
+    assert not b["disabled"] and b["dac"] == u["dac"]
 
 
 LATE = """

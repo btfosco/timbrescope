@@ -1370,14 +1370,16 @@
       if (!label) throw new Error('the unit has no label to be named by');
       const card = await until('the card on the welcome screen, naming the unit by its label', () => { const c = $('#welcome .char-card'); return c && c.textContent.indexOf(label) >= 0 && $('#welcome .char-card [data-act="char-open"]') ? c : null; });
       if (QA.S.server.analyzer.serial && card.textContent.indexOf(QA.S.server.analyzer.serial) >= 0) throw new Error('the welcome card shows the serial');
-      const balDac = $('#welcome .char-card [data-item="balanced|dac"] .char-item-state');
-      if (!balDac || !/^Not supported in this version/.test(balDac.textContent.trim())) throw new Error('balanced not said: ' + card.textContent.slice(0, 200));
+      // balanced inputs are characterised too (0.51.0): each of their rates says its own state, never "not supported"
+      const balDac = Array.from(document.querySelectorAll('#welcome .char-card [data-item^="balanced|dac|"] .char-item-state'));
+      if (balDac.length !== 3 || balDac.some((e) => /Not supported/.test(e.textContent))) throw new Error('balanced not said: ' + card.textContent.slice(0, 200));
       // the one choice of wiring, then the one button
       await click('#welcome [data-act="char-pick"][data-v="unbalanced"]');
       await until('unbalanced inputs chosen', () => $('#welcome [data-act="char-pick"][data-v="unbalanced"][aria-checked="true"]') && $('#welcome .wbuttons [data-act="char-open"][data-wiring="unbalanced"]'));
       await click('#welcome .wbuttons [data-act="char-open"]');
       await until('the sheet', () => $('#sheet:not(.hidden) .char-dialog'));
-      if (!$('#sheet [data-act="char-tick"][data-key="balanced"]:disabled')) throw new Error('balanced inputs not greyed on the sheet');
+      // (the sheet for unbalanced inputs: the balanced characterisation is a run of its own, not offered here)
+      if ($('#sheet [data-act="char-tick"][data-key="balanced"]')) throw new Error('balanced inputs offered on the sheet for unbalanced inputs');
       // the characterisation for unbalanced inputs and the polarity: the baseline and the wait after a rate change unticked
       for (const k of ['baseline', 'rate-wait']) if (QA.S.ui.charSheet.ticks[k]) await click(`#sheet [data-act="char-tick"][data-key="${k}"]`);
       for (const k of ['unbalanced', 'polarity']) if (!QA.S.ui.charSheet.ticks[k]) await click(`#sheet [data-act="char-tick"][data-key="${k}"]`);

@@ -10014,7 +10014,8 @@ class Controller:
         return self.characterisation()
 
     def characterise(self, by: Any = None, steps: Optional[List[str]] = None, baseline: Optional[str] = None,
-                     confirm: Optional[dict] = None, level: Any = None, check384: Any = None) -> dict:
+                     confirm: Optional[dict] = None, level: Any = None, check384: Any = None,
+                     wiring: Optional[str] = None) -> dict:
         """Characterise the analyzer [design 7.6, 7.5] as a job: app.characterise.run, its prompts through the job's
         waiting state (Continue, and a choice for the polarity), the capture rate changed inside the job for the noise
         of each rate, the figures kept beside the unit's baselines. It plays from the analyzer's own outputs in
@@ -10023,7 +10024,9 @@ class Controller:
         readings in the same job ("Check the analyzer"'s readings). Every part is read at each of the three rates that
         play, 48, 96 and 192 kHz, in one run (the owner, 16 December 2026), each hookup asked for once. `check384`
         (true to read it; left out, false): the 384 kHz check with nothing playing read on the shorted inputs, by the
-        check's own code and rules, where the shorted inputs are read. No setting may change while it runs or waits
+        check's own code and rules, where the shorted inputs are read. `wiring` (since 0.51.0; left out, unbalanced):
+        the inputs the DAC characterisation is for, "unbalanced" or "balanced", each step then read on that wiring's
+        loopback and swap and saved for it alone (app.characterise.run). No setting may change while it runs or waits
         (409 busy). `confirm` {key, checks}, always needed: the
         characterisation's own hookup at `level` (0, 10 or 16.5 dBV, 0 left out) as GET
         /analyzer/characterisation's sheet.levels gives it, bound to the analyzer connected and the level. In order:
@@ -10044,6 +10047,9 @@ class Controller:
             if baseline is not None and baseline not in self.BASELINE_WIRINGS:
                 raise ApiError(400, "bad_request", "baseline: unbalanced or balanced (the wiring the baseline is saved "
                                                    "for), or left out.")
+            if wiring is not None and wiring not in CH.BUILT_WIRINGS:
+                raise ApiError(400, "bad_request", "wiring: unbalanced or balanced (the inputs the DAC characterisation "
+                                                   "is for), or left out for unbalanced.")
             self._need_qa()
             self._need_idle_analyzer("characterise the analyzer")   # busy first: nothing touched
             self._need_rate_in_force()
@@ -10104,6 +10110,7 @@ class Controller:
             job.own_hookup = True
             job.hookup_key = hk["key"]
             job.char_baseline = baseline
+            job.char_wiring = wiring or "unbalanced"   # the inputs its DAC figures are for: each step cabled for them
             # what it was started with, taken under the lock it was checked under: a change made after never reaches
             # what it plays; the unit that owns it
             job.char_settings = copy.deepcopy(cs)
@@ -10124,7 +10131,8 @@ class Controller:
             more = ("" if armed >= self.char_arm_dbv() else
                     " Points whose tone would pass it are left out, each saying so: a level of "
                     f"{self.char_level_words(self.char_arm_dbv())} chosen on the sheet lets every step play.")
-            self._log("job", "Characterisation started: " + (", ".join(keys) or "no step of its own")
+            self._log("job", "Characterisation started" + (" for balanced inputs" if job.char_wiring == "balanced" else "")
+                      + ": " + (", ".join(keys) or "no step of its own")
                       + (f", and the baseline ({baseline})" if baseline else "") + (f" (by {who})" if who else "")
                       + f", its own hookup confirmed on its sheet. It plays tones up to {self.char_level_words(armed)}, "
                         "the level chosen on its sheet, from the analyzer's outputs into its own inputs (loopback): "
@@ -10138,7 +10146,11 @@ class Controller:
     _CHAR_DEMO_WIRING = {"shorted": {"IN L": None, "IN R": None}, "loopback": {"IN L": "OUT L", "IN R": "OUT R"},
                          "rate-wait": {"IN L": "OUT L", "IN R": "OUT R"}, "swap": {"IN L": "OUT R", "IN R": "OUT L"},
                          "polarity": {"IN L": None, "IN R": None}, "baseline": {"IN L": "OUT L", "IN R": "OUT R"},
-                         "baseline-balanced": {"IN L": "OUT L±", "IN R": "OUT R±"}}
+                         "baseline-balanced": {"IN L": "OUT L±", "IN R": "OUT R±"},
+                         # the balanced procedure's own prompts (CH.BALANCED_PROMPT)
+                         "loopback-balanced": {"IN L": "OUT L±", "IN R": "OUT R±"},
+                         "rate-wait-balanced": {"IN L": "OUT L±", "IN R": "OUT R±"},
+                         "swap-balanced": {"IN L": "OUT R±", "IN R": "OUT L±"}}
 
     def _rate_in_job(self, ctx, rate: int, capture384: Optional[str] = None, force: bool = False) -> None:
         """ctx.set_rate for the characterisation [design 7.6] and the 384 kHz check: the analyzer at another capture
@@ -10645,7 +10657,8 @@ class Controller:
                     if step in CH.TONE_PROMPTS:        # armed under the lock a withdrawal takes, after the look above
                         if job.cancel.is_set():
                             raise E.Cancelled("cancelled at the prompt")
-                        ctx.qa.arm(self._char_level_of(job, ctx.settings), output="unbalanced", channels="LR")
+                        # (for the wiring the run is for: balanced, each leg plays half the level at the inputs)
+                        ctx.qa.arm(self._char_level_of(job, ctx.settings), output=job.char_wiring, channels="LR")
                 if fake is not None and step in self._CHAR_DEMO_WIRING:
                     fake.wiring = dict(self._CHAR_DEMO_WIRING[step])    # demo: the bench as the person leaves it
                 return E.Choice(job.choice) if job.choice is not None else job.answer
@@ -10673,7 +10686,7 @@ class Controller:
                         raise E.Cancelled(str(e)) from None
                     if job.cancel.is_set():
                         raise E.Cancelled(getattr(job, "cancel_why", None) or "cancelled")
-                    ctx.qa.arm(self._char_level_of(job, ctx.settings), output="unbalanced", channels="LR")
+                    ctx.qa.arm(self._char_level_of(job, ctx.settings), output=job.char_wiring, channels="LR")
             ctx.char_arm = char_arm
             ctx.char_settle = lambda: self._char_settle(job, ctx)    # what is left of a wait after a change, seen
 
@@ -10722,7 +10735,9 @@ class Controller:
             if getattr(job, "char_c384", False):           # what the shorted inputs' prompt says is read next
                 ctx.char_reads = {"shorted": "The noise of every input range is read next, at 48, 96 and 192 kHz, then "
                                              "the 384 kHz check. Nothing plays."}
-            qa.input_wiring = "unbalanced"             # the steps' cabling: OUT+ to IN+, shorting caps on IN−
+            # the steps' cabling: unbalanced, OUT+ to IN+ with shorting caps on IN−; balanced, each leg to its own
+            ctx.char_wiring = job.char_wiring
+            qa.input_wiring = job.char_wiring
             with self.lock:                            # bare loopback [design 7.6]: no attenuator or gain a run before set
                 self._bench_bare(qa)
                 # a last look at the stop and the hookup before the first prompt. Nothing is armed here: every step
@@ -10739,28 +10754,38 @@ class Controller:
                 # the battery; 16 December: every rate in one run); the 384 kHz check with nothing playing where the
                 # inputs are already shorted
                 want = getattr(job, "char_baseline", None)
+                run_w = getattr(job, "char_wiring", "unbalanced")     # the wiring the run's own loopback is for
+
+                def ask_loop(w):
+                    # the baseline's own prompt for its wiring's loopback, from the bench as it is (arming nothing:
+                    # each baseline step arms itself)
+                    if w == "balanced":
+                        do = CH.bench_do("baseline-balanced", getattr(ctx, "char_bench", None))
+                        pause(" ".join(do) + " " + CH.BASELINE_READS,
+                              {"measurement": CH.PROMPT, "step": "baseline-balanced", "head": CH.BALANCED_HEAD,
+                               "steps": do, "reads": CH.BASELINE_READS, "continueLabel": CH.BALANCED_DONE})
+                        ctx.char_bench = CH.BENCH_AFTER["baseline-balanced"]
+                        return
+                    st = CH._step_of("loopback")
+                    do = CH.bench_do("loopback", getattr(ctx, "char_bench", None))     # from the bench as it is
+                    pause(" ".join(do) + " " + CH.BASELINE_READS,
+                          {"measurement": CH.PROMPT, "step": "baseline", "head": st["head"], "steps": do,
+                           "reads": CH.BASELINE_READS, "continueLabel": st["done"]})
+                    ctx.char_bench = CH.BENCH_AFTER["baseline"]
                 if phase == "shorted" and getattr(job, "char_c384", False):
                     self._char_c384(job, ctx)
-                elif want == "unbalanced" and phase == "loopback":
+                elif want == run_w and phase == "loopback":
+                    # the baseline of the wiring the run is for, on the run's own loopback, at each rate
                     if not wired and not getattr(job, "char_bl_wired", False):
-                        # (its own step: its prompt arms nothing, each baseline step arms itself)
-                        st = CH._step_of("loopback")
-                        do = CH.bench_do("loopback", getattr(ctx, "char_bench", None))     # from the bench as it is
-                        pause(" ".join(do) + " " + CH.BASELINE_READS,
-                              {"measurement": CH.PROMPT, "step": "baseline", "head": st["head"], "steps": do,
-                               "reads": CH.BASELINE_READS, "continueLabel": st["done"]})
-                        ctx.char_bench = CH.BENCH_AFTER["baseline"]
+                        ask_loop(want)
                         job.char_bl_wired = True
                     if rate is not None and int(ctx.qa.sample_rate) != int(rate):
                         ctx.set_rate(int(rate))
-                    self._char_baseline(job, ctx, "unbalanced", progress)
+                    self._char_baseline(job, ctx, want, progress)
                     # (nothing armed again here: the run arms the outputs for its next part that plays)
-                elif want == "balanced" and phase == "swap":
-                    do = CH.bench_do("baseline-balanced", getattr(ctx, "char_bench", None))
-                    pause(" ".join(do) + " " + CH.BASELINE_READS,
-                          {"measurement": CH.PROMPT, "step": "baseline-balanced", "head": CH.BALANCED_HEAD,
-                           "steps": do, "reads": CH.BASELINE_READS, "continueLabel": CH.BALANCED_DONE})
-                    ctx.char_bench = CH.BENCH_AFTER["baseline-balanced"]
+                elif want is not None and want != run_w and phase == "swap":
+                    # the other wiring's baseline: its own loopback after the swap, every rate in turn
+                    ask_loop(want)
                     for r in CH.order_from(CH.CHAR_RATES, int(ctx.qa.sample_rate)):
                         if int(ctx.qa.sample_rate) != r:
                             try:
@@ -10770,10 +10795,10 @@ class Controller:
                             except Exception as e:     # noqa: BLE001  a rate refused: that rate skipped and said
                                 if not (ctx.qa is not None and ctx.qa.connected):
                                     raise
-                                self._char_led(job, "baseline:balanced", r, "notRead",
+                                self._char_led(job, f"baseline:{want}", r, "notRead",
                                                f"the analyzer could not be put at {r / 1000:g} kHz ({e or type(e).__name__})")
                                 continue
-                        self._char_baseline(job, ctx, "balanced", progress)
+                        self._char_baseline(job, ctx, want, progress)
             ctx.between = between
             try:
                 out = CH.run(ctx, keys) if keys or getattr(job, "char_baseline", None) else None
@@ -11010,7 +11035,7 @@ class Controller:
                             if stopped is None:
                                 stopped = save_failed
                             break
-            wiring = (out or {}).get("wiring") or "unbalanced"
+            wiring = (out or {}).get("wiring") or getattr(job, "char_wiring", "unbalanced")
             if getattr(self, "_baselines", None) is not None:
                 self._baselines = None                 # read again: the characterisation sits beside the baselines
             ended_at = _now()
@@ -11341,7 +11366,7 @@ class Controller:
             results[m] = res
             v = LM.grade(m, res, snap["limits"], snap.get("moreLimits"))
             passed[m] = bool((v or {}).get("pass", True))
-        qa.input_wiring = "unbalanced"                 # back to the characterisation's own cabling, bare
+        qa.input_wiring = getattr(job, "char_wiring", "unbalanced")    # back to the characterisation's own wiring, bare
         with self.lock:
             self._bench_bare(qa)
             r_now = int(qa.sample_rate)
@@ -11362,7 +11387,8 @@ class Controller:
             if kept:                                   # each rate's, as it was saved
                 job.char_bases = list(getattr(job, "char_bases", None) or []) + [kept]
 
-    def _char_plans(self, serial: str, allb: dict, figs_at: dict, start: int) -> Tuple[dict, dict]:
+    def _char_plans(self, serial: str, allb: dict, figs_at: dict, start: int,
+                    figs_bal: Optional[dict] = None) -> Tuple[dict, dict]:
         """(the lock held) The sheet's times: each part's (CH.run_minutes, this unit's own where saved) and, for each set
         of ticks, the whole run from `start` (CH.run_plan), each change of rate with its destination's own wait: the
         driver's (BL.relock_wait, this unit's timed one at that rate, else its least) on a real unit; the simulated
@@ -11380,9 +11406,11 @@ class Controller:
                 waits[r] = float(BL.relock_wait(a.get("relock", "Measured"), BL.unit_of(mine_b, r, "unbalanced")))
         base_s = {w: [(mine_b.get(BL.key(r, w)) or {}).get("seconds") for r in CH.CHAR_RATES] for w in self.BASELINE_WIRINGS}
         q = (CK.kept_in(allb, self._c384_key((bool(a.get("demo")), serial))) or {}).get("quiet") or {}
-        minutes = CH.run_minutes(figs_at, waits.get(192000, 0.0), base_s, q.get("seconds"))
+        # (the balanced procedure timed from its own records, figs_bal: the waits after a change of rate are the
+        # driver's, whatever the inputs' wiring)
+        minutes = CH.run_minutes(figs_at, waits.get(192000, 0.0), base_s, q.get("seconds"), figs_bal=figs_bal or {})
         plans = {}
-        opts = [("shorted",), ("unbalanced",), ("baseline:unbalanced", "baseline:balanced"), ("rate-wait",),
+        opts = [("shorted",), ("unbalanced", "balanced"), ("baseline:unbalanced", "baseline:balanced"), ("rate-wait",),
                 ("polarity",), ("check384",)]
         for pick in itertools.product(*[[None] + list(o) for o in opts]):
             ticked = [k for k in pick if k]
@@ -11432,6 +11460,10 @@ class Controller:
             steps = [{"key": st["key"], "ask": st["ask"], "needs": st["needs"], "default": st["default"],
                       "do": list(st["do"]), "reads": st["reads"], "drawing": HD.characterisation(st["key"])}
                      for st in CH.STEPS]
+            # (since 0.51.0) the same steps as the balanced procedure asks for them: its own words and drawings
+            steps_bal = [{"key": st["key"], "ask": st["ask"], "needs": st["needs"], "default": st["default"],
+                          "do": list(st["do"]), "reads": st["reads"], "prompt": st["prompt"],
+                          "drawing": HD.characterisation(st["prompt"])} for st in CH.steps_for("balanced")]
             allb = self.store.baselines()
             serials = sorted({k for k in allb if k != BL.CHARACTERISATIONS}
                              | set((allb.get(BL.CHARACTERISATIONS) or {}).keys()))
@@ -11497,15 +11529,18 @@ class Controller:
                        "baselines": [base_of(x, crate, w) for w in self.BASELINE_WIRINGS]} for x in serials if x and x != mine]
             others = [o for o in others if o["label"]]
             if not connected:
-                return {"rate": rate, "cardRate": crate, "wiring": wiring, "figures": None, "steps": steps, "connected": False,
+                return {"rate": rate, "cardRate": crate, "wiring": wiring, "figures": None, "steps": steps,
+                        "stepsBalanced": steps_bal, "connected": False,
                         "words": "No analyzer is connected: its own figures are saved for the unit. Connect it to see "
                                  "them, or to make them.",
                         "unit": None, "wirings": [], "readout": None, "baseline": None, "baselines": [], "others": others,
                         "hookup": None, "sheet": None,
                         # (since 0.37.0, empty with no analyzer: what a program reads is always there)
-                        "charRates": list(CH.CHAR_RATES), "chars": {}, "check384": None, "dacJudged": None, "readouts": {}}
+                        "charRates": list(CH.CHAR_RATES), "chars": {}, "check384": None, "dacJudged": None, "readouts": {},
+                        "readoutsByWiring": {}}
             figures = CH.kept(self.store, rate, wiring, unit=mine)
-            out = {"rate": rate, "wiring": wiring, "figures": figures, "steps": steps, "connected": True}
+            out = {"rate": rate, "wiring": wiring, "figures": figures, "steps": steps, "stepsBalanced": steps_bal,
+                   "connected": True}
             if figures is None:
                 # about the DAC characterisation alone (a baseline may be saved beside it)
                 out["words"] = ((f"No DAC characterisation is saved for this analyzer at {rate / 1000:g} kHz with "
@@ -11520,16 +11555,21 @@ class Controller:
             by_rate = {w: {k: [self.char_state(mine, w, r, k, firmware=fw, allb=allb)[0] for r in CH.CHAR_RATES]
                            for k in CH.KINDS} for w in self.BASELINE_WIRINGS}
             figs_at = {r: CH.kept(self.store, r, "unbalanced", unit=mine) for r in CH.CHAR_RATES}
+            figs_bal = {r: CH.kept(self.store, r, "balanced", unit=mine) for r in CH.CHAR_RATES}
             readouts = {str(r): CH.readout(f) for r, f in figs_at.items() if f and "loopback" in (f.get("stepsRun") or [])}
+            # (since 0.51.0) each wiring's own records' readouts, by rate: a wiring's figures are never shown as the other's
+            readouts_by = {"unbalanced": readouts,
+                           "balanced": {str(r): CH.readout(f) for r, f in figs_bal.items()
+                                        if f and "loopback" in (f.get("stepsRun") or [])}}
             base = base_of(mine, crate, wiring)
             from . import dacsource as DS
             cap = int(DS.dac_settings(cs).get("capture") or 192000)
-            unb_st = wirings[0]
+            unb_st, bal_st = wirings[0], wirings[1]
             # the rate DAC measurements capture at, for the wiring in use: what the banner and a DAC result's notice say
             # (each naming that rate), as the judging reads it
             dj = self.char_state(mine, wiring, cap, "dac", firmware=fw)[0]
             c384 = self._char_384_row(mine, fw)
-            minutes, plans = self._char_plans(mine, allb, figs_at, rate)
+            minutes, plans = self._char_plans(mine, allb, figs_at, rate, figs_bal)
             blocked = (f"The Signal source is {TM.choice_label('dac', 'source', cs['dac']['source'])}: the analyzer's outputs are not "
                        "to play, so only the shorted inputs and the polarity can be read. Choose Generator first "
                        "for the rest." if ST.dac_digital(cs) else None)
@@ -11551,7 +11591,7 @@ class Controller:
                 # per rate of CH.CHAR_RATES), the 384 kHz row (the capture check), the rate DAC measurements are judged
                 # at for the wiring in use, and each rate's readout
                 "chars": by_rate, "charRates": list(CH.CHAR_RATES), "check384": c384, "dacJudged": dj,
-                "readouts": readouts,
+                "readouts": readouts, "readoutsByWiring": readouts_by,
                 "others": others, "hookup": self._char_hookup(self.CHAR_LEVELS[0][0]),
                 "sheet": {
                     "parts": [
@@ -11563,9 +11603,9 @@ class Controller:
                         {"key": "unbalanced", "label": "For DAC measurements, unbalanced inputs", "enabled": not blocked,
                          "ticked": any(x["state"] not in ("current", "skipped") for x in by_rate["unbalanced"]["dac"]),
                          "beside": unb_st["words"] + (" " + unb_st["short"] if unb_st.get("short") else "")},
-                        {"key": "balanced", "label": "For DAC measurements, balanced inputs", "enabled": False,
-                         "ticked": False, "beside": "Not supported in this version: DAC results with balanced inputs run, "
-                                                    "but are not judged."}]
+                        {"key": "balanced", "label": "For DAC measurements, balanced inputs", "enabled": not blocked,
+                         "ticked": any(x["state"] not in ("current", "skipped") for x in by_rate["balanced"]["dac"]),
+                         "beside": bal_st["words"] + (" " + bal_st["short"] if bal_st.get("short") else "")}]
                     # with a DAC as the source the shorted inputs' noise is a part of its own (it plays nothing): the
                     # parts that play are greyed
                     + ([{"key": "shorted", "label": "For DAC measurements: the shorted inputs' noise only", "enabled": True,
@@ -11616,8 +11656,27 @@ class Controller:
                          "words": "The loopback balanced, four connections: OUT L+ to IN L+, OUT L− to IN L−, OUT R+ to "
                                   "IN R+ and OUT R− to IN R− (the shorting caps off)"},
                         {"stage": "polarity", "for": ["polarity"], "words": "Nothing on the inputs, and a 1.5 V dry "
+                                                                            "cell held on each in turn"}],
+                    # (since 0.51.0) the cabling a balanced run asks for, in its order: shorted, the balanced loopback
+                    # (its own figures, the swap's straight reading, the balanced baseline), the swap balanced, an
+                    # unbalanced baseline's own loopback, the cell
+                    "stagesBalanced": [
+                        {"stage": "shorted", "for": ["balanced", "shorted"], "words": "Four shorting caps, on IN L+, IN R+, "
+                                                                                    "IN L− and IN R− (whatever is on the "
+                                                                                    "inputs off first)"},
+                        {"stage": "loopback-balanced", "for": ["balanced", "rate-wait", "baseline:balanced"],
+                         "words": "The loopback balanced, four connections: OUT L+ to IN L+, OUT L− to IN L−, OUT R+ to "
+                                  "IN R+ and OUT R− to IN R− (the shorting caps off)"},
+                        {"stage": "rate-wait-balanced", "for": ["rate-wait"], "words": "The loopback left as it is for a "
+                                                                                       "few minutes"},
+                        {"stage": "swap-balanced", "for": ["balanced"], "words": "The cables swapped left for right at "
+                                                                                 "the inputs, both legs of each"},
+                        {"stage": "baseline", "for": ["baseline:unbalanced"],
+                         "words": "Two loopback cables, unbalanced: OUT L+ to IN L+ and OUT R+ to IN R+, shorting caps "
+                                  "on IN L− and IN R−"},
+                        {"stage": "polarity", "for": ["polarity"], "words": "Nothing on the inputs, and a 1.5 V dry "
                                                                             "cell held on each in turn"}]}})
-            for stage in (out.get("sheet") or {}).get("stages") or []:
+            for stage in ((out.get("sheet") or {}).get("stages") or []) + ((out.get("sheet") or {}).get("stagesBalanced") or []):
                 stage["drawing"] = HD.characterisation(stage["stage"])      # drawn as its prompt will draw it
             return out
 

@@ -120,7 +120,8 @@ def test_the_characterisation_says_before_what_the_hookup_check_left_and_what_th
     assert asked[0]["reads"].startswith("The straight reading for the swap") and asked[0]["continueLabel"] == "Done: loopback connected"
     assert asked[0]["steps"][-1] == "Fit shorting caps on IN L− and IN R−."                     # nothing shorted them before
     src = " ".join(open(CH.__file__, encoding="utf-8").read().split())       # (the call may run over two lines)
-    assert '_ask(ctx, "loopback", None if "loopback" in keys else LOOPBACK_READS["swap" if "swap" in keys else "rate-wait"])' in src
+    # (since 0.51.0 the call names the wiring the run is for: its balanced prompt where it is for balanced inputs)
+    assert '_ask(ctx, "loopback", None if "loopback" in keys else LOOPBACK_READS["swap" if "swap" in keys else "rate-wait"], wiring)' in src
 
 
 def test_the_file_a_person_plays_stays_in_the_live_prompt_and_never_reaches_the_log(ctl):

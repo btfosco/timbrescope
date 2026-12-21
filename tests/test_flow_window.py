@@ -101,7 +101,8 @@ def test_a_dac_project_whose_wiring_has_no_characterisation_says_so_and_links_to
     st = ctl.state()
     # (since 0.37.0 the banner reads the one answer for the rate DAC measurements capture at and the wiring in use)
     judged = ctl.characterisation()["dacJudged"]
-    assert judged["state"] == "notBuilt" and judged["wiring"] == "balanced", judged
+    # (since 0.51.0 balanced inputs are characterised: none saved yet, said as for unbalanced inputs)
+    assert judged["state"] == "none" and judged["wiring"] == "balanced", judged
     js = __import__("json").dumps
     char = {"connected": True, "dacJudged": judged}
     ok = {"connected": True, "dacJudged": dict(judged, wiring="unbalanced", state="current")}
@@ -110,8 +111,8 @@ def test_a_dac_project_whose_wiring_has_no_characterisation_says_so_and_links_to
       var b = QA.pages.banners();
       QA.S.char = %s;
       var ok = QA.pages.banners();
-      return { says: /The signal path uses the balanced inputs\\. This version characterises the analyzer for DAC measurements with unbalanced inputs only/.test(b)
-                     && /data-act="nav" data-page="signal"[^>]*>Open Signal path</.test(b),     // (0.39.0: where the cure is)
+      return { says: /The analyzer is not characterised for balanced inputs at 192 kHz, the rate DAC measurements capture at/.test(b)
+                     && /data-act="nav" data-page="analyzer"[^>]*>Characterise the analyzer…</.test(b),     // (where the cure is: 0.51.0)
                none: ok.indexOf('data-page="analyzer"') < 0 };""" % (js(char), js(ok)), st, c.schema())
     assert ans == {"says": True, "none": True}, ans
 

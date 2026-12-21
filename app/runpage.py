@@ -229,16 +229,13 @@ class Page:
 
     def notices(self) -> List[Dict[str, str]]:
         """The run's notices (present.js noticeHtml): one a cause, its text in the page's words; a run read on balanced
-        inputs is told no characterisation is made for them, never to make one. (The next run's notice, of the
-        analyzer as it stands now, is no word of this run's and is left out.)"""
+        inputs is told to characterise them as any other (since 0.51.0: each wiring its own record). (The next run's
+        notice, of the analyzer as it stands now, is no word of this run's and is left out.)"""
         out = []
-        bal = _wiring(self.rec.get("settings") or {}).lower().startswith("balanced")
         for x in self.p.get("notices") or []:
             if self.p.get("summary") and x.get("cause") == "failed":
                 continue                                 # (the check page: a failed check is its row's, said there)
             text = _s(x.get("text"))
-            if x.get("action") == "characterise" and bal:
-                text = re.sub(r"\.?$", ".", text, count=1) + " Balanced inputs: set them unbalanced on Signal path."
             out.append({"level": _s(x.get("level")), "mark": "✗" if x.get("level") == "bad" else "!", "text": self.w.named(text)})
         return out
 
@@ -750,8 +747,6 @@ class Page:
             lines.append("Compared: " + self.w.named(x.get("compared") or r.get("compared")))
         if x.get("do"):
             d = _s(x["do"])
-            if d.startswith("Characterise the analyzer") and _wiring(self.rec.get("settings") or {}).lower().startswith("balanced"):
-                d = "Balanced inputs are not characterised for DAC runs: set them unbalanced on Signal path, then characterise."
             lines.append("What to do: " + d)
         tb = ev.get("shown") if (ev.get("shown") or {}).get("rows") else ev
         rows = [[self.w.shown(c) if isinstance(c, str) else _s(c) for c in row] for row in tb.get("rows") or []]

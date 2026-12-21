@@ -464,7 +464,8 @@ class Client:
         return self.request("POST", "/api/v1/dac/signal", {"spec": spec}, timeout=120)
 
     def characterise(self, by: Optional[str] = None, steps: Optional[List[str]] = None, baseline: Optional[str] = None,
-                     confirm: Any = None, level: Optional[float] = None, check384: Optional[bool] = None):
+                     confirm: Any = None, level: Optional[float] = None, check384: Optional[bool] = None,
+                     wiring: Optional[str] = None):
         """Characterise the analyzer for DAC work [design 7.6, 7.5], as a job that stops at each step to have the bench
         rewired (shorting caps, loopback, the cables swapped, a dry cell for the polarity): continue_job at each prompt,
         once done (the polarity's with choice="check" or "skip"). by: who started it; steps: the step keys
@@ -474,7 +475,8 @@ class Client:
         the person at the bench has read them), sent as it was shown: always needed (without it, 400 confirm_needed),
         and no project is needed. level: 0, 10 or 16.5 dBV, what the run may play up to (0 left out), never above an
         open project's ceiling. Every part is read at 48, 96 and 192 kHz in the one job. check384: True to read the 384 kHz
-        check with nothing playing on the shorted inputs (left out: not read; read only where the steps hold them)."""
+        check with nothing playing on the shorted inputs (left out: not read; read only where the steps hold them).
+        wiring: "unbalanced" (left out) or "balanced", the inputs the DAC characterisation is for (since 0.51.0)."""
         body: Dict[str, Any] = {}
         if by:
             body["by"] = by
@@ -482,6 +484,8 @@ class Client:
             body["steps"] = list(steps)
         if baseline is not None:
             body["baseline"] = baseline
+        if wiring is not None:
+            body["wiring"] = wiring
         if confirm is not None:
             if not isinstance(confirm, dict):
                 raise ClientError(400, "bad_request", "confirm: the {key, checks} of the hookup shown to the person at the "
@@ -1342,6 +1346,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                         "often as wanted; left out: those marked default")
     p.add_argument("--baseline", choices=["unbalanced", "balanced"],
                    help="also save the analyzer's baseline for analogue readings, for this wiring, in the same job")
+    p.add_argument("--wiring", choices=["unbalanced", "balanced"],
+                   help="the inputs the DAC characterisation is for, each step cabled for them (left out: unbalanced)")
     p.add_argument("--check384", action="store_true",
                    help="also read the 384 kHz check with nothing playing on the shorted inputs (left out: not read); "
                         "every part is read at 48, 96 and 192 kHz in the one job")
@@ -1487,7 +1493,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                                                             "the bench, from characterisation) or a terminal to answer at: "
                                                             "nothing is ticked unseen, and nothing was started.")
             out = c.characterise(by=a.by, steps=a.step, baseline=a.baseline, confirm=conf, level=a.level,
-                                 check384=True if a.check384 else None)
+                                 check384=True if a.check384 else None, wiring=a.wiring)
         elif a.cmd == "windows":
             out = c.windows(a.n, rate=a.rate, name=a.name)
         else:

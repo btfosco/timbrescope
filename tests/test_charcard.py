@@ -57,9 +57,9 @@ def test_nothing_saved_says_not_characterised_and_never_kept(ctl):
     assert b["balanced"]["words"] == "Balanced, 48 kHz: not characterised."
     assert b["unbalanced"]["savedRates"] == [] and b["balanced"]["savedRates"] == []
     # about the DAC characterisation alone, never "nothing" beside a baseline that may be saved
-    assert got["words"] == ("No DAC characterisation for balanced inputs: this version cannot characterise balanced "
-                            "inputs for DAC measurements.") if got["wiring"] == "balanced" else got["words"].startswith(
-        "No DAC characterisation is saved for this analyzer at 48 kHz with unbalanced inputs")
+    # (since 0.51.0 both wirings are characterised: the same words for each, naming it)
+    assert got["words"].startswith(f"No DAC characterisation is saved for this analyzer at 48 kHz with {got['wiring']} "
+                                   "inputs"), got["words"]
     beside = {p["key"]: p for p in got["sheet"]["parts"]}["baseline"]["beside"]
     assert beside == "Not characterised for this wiring and rate."
     said = [got["words"], beside] + [x["words"] for x in got["baselines"]]
@@ -127,9 +127,14 @@ def test_the_standing_gives_its_reasons_apart_and_its_words_as_before():
     bare = CH.standing(_full(harmonics={}), "unbalanced", firmware=60)
     assert "no harmonics saved" in bare["words"] and "no harmonics saved" in bare["why"]
     assert CH.standing(None, "unbalanced")["why"] == [] and CH.standing(None, "balanced")["why"] == []
-    assert CH.standing(None, "balanced")["words"] == ("Balanced: not supported in this version, which cannot characterise "
-                                                       "balanced inputs for DAC measurements. DAC readings with balanced "
-                                                       "inputs run, but read 'not judged'.")
+    # (since 0.51.0 balanced inputs are characterised: their standing reads as the unbalanced one's; a wiring this
+    # version does not know is still "not supported", in the same words as before)
+    assert CH.standing(None, "balanced")["words"] == ("Balanced: not characterised. DAC readings with balanced inputs will "
+                                                       "read 'not judged' until it is.")
+    other = CH.standing(None, "mixed")
+    assert other["state"] == "notBuilt" and other["words"] == ("Mixed: not supported in this version, which cannot "
+                                                               "characterise mixed inputs for DAC measurements. DAC readings "
+                                                               "with mixed inputs run, but read 'not judged'.")
     none = CH.standing(None, "unbalanced")
     assert none["words"] == "Unbalanced: not characterised. DAC readings with unbalanced inputs will read 'not judged' until it is."
 

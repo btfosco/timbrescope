@@ -428,12 +428,16 @@ def moves(before: Dict[str, Any], after: Dict[str, Any], what: str = "") -> List
 
 
 # The characterisation's wirings, step by step (app/characterise.py STEPS): the analyzer alone, in its own loopback,
-# whatever the project's wiring. Its loopback cables are unbalanced; its balanced baseline is the four legs each to its own.
+# whatever the project's wiring. The unbalanced procedure's loopback cables are unbalanced; the balanced loopback (the
+# balanced procedure's, and the balanced baseline's) is the four legs each to its own, and its swap both legs of each
+# input crossed.
 LOOP = {"out": "unbalanced", "in": "unbalanced", "channels": "LR", "dut": "none", "device": "", "load": 0.0, "watts": None,
         "rs": None, "ext": None, "ceiling": None, "pad": None, "demo": False}
 CHAR_BENCH = {"shorted": {"shorted": True}, "loopback": {}, "rate-wait": {}, "baseline": {}, "swap": {"swap": True},
-              "polarity": {"off": True}, "polarity:L": "cell", "polarity:R": "cell", "baseline-balanced": "balanced"}
-CHAR_CHANGES = ("loopback", "baseline", "swap", "baseline-balanced")          # the steps whose leads are the change
+              "polarity": {"off": True}, "polarity:L": "cell", "polarity:R": "cell", "baseline-balanced": "balanced",
+              "loopback-balanced": "balanced", "rate-wait-balanced": "balanced", "swap-balanced": "balanced-swap"}
+CHAR_CHANGES = ("loopback", "baseline", "swap", "baseline-balanced", "loopback-balanced",
+                "swap-balanced")                   # the steps whose leads are the change
 
 
 def characterisation(step: str) -> Optional[Dict[str, Any]]:
@@ -445,8 +449,8 @@ def characterisation(step: str) -> Optional[Dict[str, Any]]:
         c = step[-1]
         return _not_drawn(f"once Continue is pressed, the cell is held on IN {c}+, its + end on the centre and its − end "
                           "on the shell, for a second or two; nothing else is on the inputs")
-    if bench == "balanced":
-        d = analogue(dict(LOOP, out="balanced", **{"in": "balanced"}))
+    if bench in ("balanced", "balanced-swap"):
+        d = analogue(dict(LOOP, out="balanced", **{"in": "balanced"}), {"swap": True} if bench == "balanced-swap" else None)
     else:
         d = analogue(LOOP, bench)
     for x in d["leads"]:

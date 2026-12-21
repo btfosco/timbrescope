@@ -557,7 +557,7 @@ WINDOW_BODIES_BY_HAND = {
     ("selftest.js", "body"): "outside(body): {measurement, show} as a script would send",
     ("selftest.js", "patch"): "settings(patch): a shard's setup, settings groups as PATCH /settings takes them",
     ("main.js", "p"): "partsNow(): a copy of the state's parts, {loads, dividers}",
-    ("main.js", "req"): "the characterisation's sheet: {steps, baseline?} (QA.charBody), its own hookup as confirm, by?",
+    ("main.js", "req"): "the characterisation's sheet: {steps, baseline?, check384?, wiring?} (QA.charBody), its own hookup as confirm, by?",
 }
 
 

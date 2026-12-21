@@ -1419,7 +1419,7 @@
     if (!C.sheet) { QA.toast(C.words || 'Connect the analyzer first.'); return; }
     const w = ['unbalanced', 'balanced'].indexOf(t.dataset.wiring) >= 0 ? t.dataset.wiring : QA.charPick(C);
     const lv = C.sheet.levels.find((x) => x.dbv === C.sheet.level && x.enabled !== false) || C.sheet.levels.find((x) => x.enabled !== false) || C.sheet.levels[0];
-    QA.S.ui.charSheet = { ticks: QA.charStartTicks(C, w), baselineWiring: w, level: lv.dbv, checks: lv.hookup.checks.map(() => false), key: lv.hookup.key };
+    QA.S.ui.charSheet = { ticks: QA.charStartTicks(C, w), baselineWiring: w, wiring: w, level: lv.dbv, checks: lv.hookup.checks.map(() => false), key: lv.hookup.key };
     QA.render();
   });
   // the choice is the person's, kept for this window session (QA.charPick)
@@ -1443,7 +1443,7 @@
     const r = await call(() => QA.post('/api/v1/analyzer/characterise', req));
     if (r) { QA.S.ui.charSheet = null; QA.render(); }
   });
-  QA.on('char-view', async (t) => { if (!t.dataset.job) await fetchChar(); QA.S.ui.charView = { job: t.dataset.job || null }; QA.render(); });
+  QA.on('char-view', async (t) => { if (!t.dataset.job) await fetchChar(); QA.S.ui.charView = { job: t.dataset.job || null, wiring: t.dataset.wiring || null }; QA.render(); });
   QA.on('char-view-close', () => { QA.S.ui.charView = null; QA.render(); });
   QA.on('char-view-rate', (t) => { if (QA.S.ui.charView) { QA.S.ui.charView.rate = +t.dataset.v; QA.render(); } });
   // the 384 kHz check: a part run (its prompt then says what to connect), its figures shown, the way to it from the
