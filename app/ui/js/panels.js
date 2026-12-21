@@ -972,11 +972,18 @@
     // (the DAC check page: what the check does not read, kept, folded under one line that says so: the level the other
     // pages play outside the AES17 set, and DSD's file kind off the test-file route)
     const level = R.inp('dac', 'level', 'Generator level', 'dBFS', 'dac_level', lw[0], lw[1], lw[1] === 'bad');
+    // (0.50.0) the three tones the Intermodulation set's Three-tone plays: a DAC run's setting, so it lives here, PCM only
+    const THREE_SAID = { '9, 10.05 and 20 kHz': 'R. Cordell’s in-band test, as on the analogue Intermodulation page: its products land near 1 kHz.',
+      '8.5, 9.57 and 19.03 kHz': 'All three under 0.45 of 44.1 kHz, below where a slow or non-oversampling filter rolls off.' };
+    // (shown, not folded: the Intermodulation page takes it from here)
+    const three = dsd ? null : R.seg('dac', 'threeTones', 'Three-tone frequencies', choicesOf('dac', 'threeTones').map((v) => ({ v, label: v, tip: THREE_SAID[v] || v })), 'dac_three_tones',
+      (THREE_SAID[d.threeTones] || '') + ' Played at −1 dBFS on the Intermodulation page.');
     const unread = page === 'dac' ? [level].concat(dsd && d.source !== 'Test files' ? [R.seg('dac', 'dsdFile', 'DSD file format', choicesOf('dac', 'dsdFile'), 'dac_dsd_file', 'For test files written for a player.')] : []) : [];
     const inIds = [];
     if (chg) unread.join('').replace(/ data-chg="([^"]+)"/g, (a, id) => { if (inIds.indexOf(id) < 0) inIds.push(id); chg.folded[id] = 1; return a; });
     if (unread.length) rows.push(`<details class="row-unused"${QA.foldAttrs('row-unused:' + page)}><summary>Not used by the DAC check: ${unread.length > 1 ? 'Generator level; DSD file format' : 'Generator level'}${inIds.length ? ' ' + foldCount(inIds, 'under it') : ''}</summary>${unread.join('')}</details>`);
     else rows.push(level);
+    if (three) rows.push(three);
     return rows;
   };
   // How it is captured and read: the capture rate (384 kHz greyed out until the app allows it
@@ -1000,6 +1007,8 @@
     return [R.txt('Format', QA.dacFormat(d), 'var(--text-2)', 'dac_format',
       (S.dac.format === 'DSD' && (pg === 'nmod' || pg === 'jtest') ? 'This page has no DSD form: choose PCM on the DAC page to run it.'
         : S.dac.format === 'DSD' && (pg === 'oob' || pg === 'lowlevel') ? 'A DSD run plays a set of its own here: it reads nothing from this page, its format and level from the DAC page.'
+        // (0.50.0: Three-tone is made for PCM test files; the DSD set reads its two pairs by a procedure of its own)
+        : S.dac.format === 'DSD' && pg === 'imd' ? 'A DSD run plays AES17’s two pairs alone, without Three-tone, which is made for PCM: it reads nothing from this page, its format and level from the DAC page.'
         // (A5: one sentence form on every page: which of this page's settings a DAC run takes)
         : OWN_READS[pg] ? 'A DAC run takes ' + (typeof OWN_READS[pg] === 'function' ? OWN_READS[pg]() : OWN_READS[pg]) + ' from this page; everything else from the DAC page.' : 'A DAC run takes nothing from this page: its settings are the DAC page’s.')),
     `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Format and level on the DAC page', 'nav', 'data-page="dac" title="The DAC page: its format, level, capture and what you say of it"')}</div></div>`];

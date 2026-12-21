@@ -6435,6 +6435,44 @@
    ]
   },
   {
+   "name": "Three-tone frequencies",
+   "kind": "setting",
+   "hint": "The three tones a DAC project's Intermodulation set plays as Three-tone.",
+   "basis": "the owner's brief for three-tone intermodulation on a DAC project (20 December 2026): the analogue page's Three-tone, after R. Cordell's in-band three-tone test (J. Audio Eng. Soc., 1981)",
+   "was": [],
+   "status": "decided",
+   "built": true,
+   "keys": [
+    "dac.threeTones"
+   ]
+  },
+  {
+   "name": "9, 10.05 and 20 kHz",
+   "kind": "choice",
+   "hint": "R. Cordell's in-band test, the analogue page's tones: products near 1 kHz.",
+   "basis": "the owner's brief for three-tone intermodulation on a DAC project (20 December 2026): the analogue page's Three-tone, after R. Cordell's in-band three-tone test (J. Audio Eng. Soc., 1981)",
+   "was": [],
+   "status": "decided",
+   "built": true,
+   "of": [
+    "dac.threeTones"
+   ],
+   "value": "9, 10.05 and 20 kHz"
+  },
+  {
+   "name": "8.5, 9.57 and 19.03 kHz",
+   "kind": "choice",
+   "hint": "All three under 0.45 of 44.1 kHz, where a slow filter rolls off.",
+   "basis": "the owner's brief for three-tone intermodulation on a DAC project (20 December 2026): the analogue page's Three-tone, after R. Cordell's in-band three-tone test (J. Audio Eng. Soc., 1981); the set the brief names for a filter that rolls off early",
+   "was": [],
+   "status": "decided",
+   "built": true,
+   "of": [
+    "dac.threeTones"
+   ],
+   "value": "8.5, 9.57 and 19.03 kHz"
+  },
+  {
    "name": "Second-order IMD",
    "kind": "result",
    "hint": "The sums and differences of two tones alone, against the reference.",

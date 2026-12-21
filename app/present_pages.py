@@ -1390,6 +1390,8 @@ def dac_stimulus_names(stimuli: List[Dict[str, Any]]) -> None:
             s["name"] = pair_words(i.split(":", 1)[1]) + (f" at {s['name'].split(',')[0]}" if s.get("name") else "")
         elif i == "multitone":
             s["name"] = "multitone" + (f" at {s['name'].split(',')[0]}" if s.get("name") else "")
+        elif i == "three":                   # (three tones by their frequencies as played, and the level written)
+            s["name"] = three_words(s.get("_hz")) + (f" at {s['name'].split(',')[0]}" if s.get("name") else "")
         elif i.startswith("stab:"):
             s["name"] = f"reading {int(i.split(':')[1]) + 1}"
 
@@ -1447,11 +1449,106 @@ def dac_only_names(stimuli: List[Dict[str, Any]], res: Dict[str, Any]) -> None:
             s["name"] += ", " + role
 
 
+THREE_IDS = {"imd": "threeImd", "d2": "threeD2", "d3": "threeD3", "beat": "threeBeat", "tone1": "threeTone1",
+             "tone2": "threeTone2", "tone3": "threeTone3"}           # the analogue result's figures, by the DAC reading's key
+
+
+def _hz4(f: float) -> str:
+    return f"{float(f) / 1000:.4g} kHz" if float(f) >= 1000 else f"{float(f):.4g} Hz"
+
+
+def three_words(hz: Any) -> str:
+    """Three tones by their frequencies as played, "9, 10.05 and 20 kHz" (a frequency moved onto the loop's bin said to
+    the figures it moved by); "three tones" where the run kept none."""
+    if not isinstance(hz, (list, tuple)) or len(hz) != 3 or not all(_ok(f) for f in hz):
+        return "three tones"
+    if all(float(f) >= 1000 for f in hz):
+        k = [f"{float(f) / 1000:.4g}" for f in hz]
+        return f"{k[0]}, {k[1]} and {k[2]} kHz"
+    return ", ".join(_hz4(f) for f in hz[:2]) + " and " + _hz4(hz[2])
+
+
+def _dac_three(res: Dict[str, Any], by: Dict[str, Dict[str, Any]], dsd: bool) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], Optional[Dict[str, Any]]]:
+    """(0.50.0) A DAC run's Three-tone, presented by the analogue result's own code (_imd_three): its four cards, the three
+    tones' levels and the products table with its note, made from the analogue-shaped result the DAC's procedure
+    (spectra.three_tone) kept; the tones' levels in dBFS where the run knew the DAC's full scale. A figure the DAC's
+    gate or a broken record withheld keeps the DAC's cell. A run whose set lacked the three tones (test files written
+    before them) gives one card saying why and what to do; a run made before them, or a DSD run, nothing. Also what the
+    window's markers on the tone's spectrum need: {hz, channels {c: {tone1..3, products [{hz, order, dbfs}]}}}."""
+    p = next((x for x in (res.get("dac") or {}).get("results") or [] if x.get("procedure") == "spectra.three_tone"), None)
+    three = ((p or {}).get("record") or {}).get("three")
+    if not isinstance(three, dict) or not isinstance(three.get("channels"), dict) or not three["channels"]:
+        if p is None or dsd:
+            # (a run made before Three-tone, or a DSD run, whose set has none: shown as it was; the Intermodulation
+            # page's Signal source line says why a DSD run has none)
+            return [], [], None
+        why = str(((p or {}).get("record") or {}).get("absent") or "not measured in this run")
+        f = _fig("threeImd", "Three-tone IMD", {c: dash(why) for c in "LR"}, True, 40)
+        f.update(topic="card_imd3", hover="Every product of the three tones against the reference, added as powers.", short=why)
+        return [f], [], None
+    chans = {c: dict(x) for c, x in three["channels"].items() if isinstance(x, dict)}
+    fsv = three.get("fullScaleV") or {}
+    dbfs = {c: (20 * math.log10(float(fsv[c])) if _ok(fsv.get(c)) and float(fsv[c]) > 0 else None) for c in chans}
+    hz = list(three.get("hz") or [])
+    sub = {"std": "Three-tone", "kind": "Three-tone", "channels": chans, "channelsPlayed": "".join(c for c in "LR" if c in chans),
+           "tones3": {"hz": hz, "relDb": list(three.get("relDb") or [0.0, 0.0, 0.0])}, "reference": three.get("reference"),
+           "maxOrder": three.get("maxOrder") or 3}
+    if len(hz) == 3:
+        sub.update(f1=hz[0], f2=hz[1], f3=hz[2])
+
+    def per(fn):
+        return {c: fn(chans[c], c) if c in chans else dash("not playing") for c in "LR"}
+    got = _imd_three(sub, per, {})
+    figs = [f for f in got["figures"] if f.get("id") in THREE_IDS]
+    prod = dict(got["tables"][0], id="products3", title="Three tones: the products, one by one")
+    for f in figs:
+        k = f["id"]
+        f["id"] = THREE_IDS[k]
+        f["order"] = 40 + float(f.get("order") or 0)
+        if f.get("table") == "products":
+            f["table"] = "products3"
+        if k.startswith("tone") and len(hz) == 3:    # (each tone said to the figures the loop's bin moved it by)
+            f["detail"] = [["Frequency", _hz4(hz[int(k[-1]) - 1]) + " as played"]]
+        if k.startswith("tone"):                     # (a tone's level as the DAC pages give levels: dBFS, its volts beside)
+            f["per"].pop("LR", None)
+            for c, x in chans.items():
+                v = x.get(k)
+                if _ok(v) and dbfs.get(c) is not None:
+                    f["per"][c] = PR.cell(float(v) - dbfs[c], _m(float(v) - dbfs[c], 1), "dBFS", "level", standing="measured",
+                                          alt=_db(v, 1, unit="dBV"))
+        dacf = by.get(f["id"]) or {}
+        for c, x in (dacf.get("per") or {}).items():  # (gated by the clock or withheld for a broken record: the DAC's cell)
+            if c in f["per"] and isinstance(x, dict) and x.get("value") is None and (
+                    x.get("standing") == "withheld" or "clock" in str(x.get("why") or "")):
+                f["per"][c] = x
+    if len(hz) == 3:
+        figs[0]["detail"] = [["Tones", f"{three_words(hz)}, equal"] if d[0] == "Tones" else d for d in figs[0]["detail"]]
+    level = three.get("levelDbfs")
+    if _ok(level):
+        figs[0]["detail"] = [d for d in figs[0]["detail"]] + [["Level", f"{NM.level_name(float(level))}, the sine with the same peak, as written in the file"]]
+    marks = {"hz": hz, "channels": {c: {"tone1": (x.get("tone1") - dbfs[c]) if _ok(x.get("tone1")) and dbfs.get(c) is not None else None,
+                                        "tone2": (x.get("tone2") - dbfs[c]) if _ok(x.get("tone2")) and dbfs.get(c) is not None else None,
+                                        "tone3": (x.get("tone3") - dbfs[c]) if _ok(x.get("tone3")) and dbfs.get(c) is not None else None,
+                                        "products": [{"hz": q.get("hz"), "order": q.get("order"), "name": q.get("name"), "dbc": q.get("dbc"),
+                                                      "boundDbc": q.get("boundDbc"), "why": q.get("why"), "hum": q.get("hum"),
+                                                      "dbv": (float(q["dbv"]) - dbfs[c]) if _ok(q.get("dbv")) and dbfs.get(c) is not None else None}
+                                                     for q in x.get("products") or []]}
+                                    for c, x in chans.items()},
+             "reference": three.get("reference")}
+    return figs, [prod], marks
+
+
 def dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     from . import dacviews as DV
     out = PR._dac(res, got, page=m)
     if m not in PR.DAC_ONLY:                           # (a page only a DAC plays has its parts named in app.present._dac)
+        p3 = next((x for x in (res.get("dac") or {}).get("results") or [] if x.get("procedure") == "spectra.three_tone"), None)
+        for x in out["stimuli"]:
+            if x["id"] == "three":
+                x["_hz"] = (((p3 or {}).get("record") or {}).get("three") or {}).get("hz")
         dac_stimulus_names(out["stimuli"])
+        for x in out["stimuli"]:
+            x.pop("_hz", None)
     by = {f["id"]: f for f in out["figures"]}
     levels = DV._Levels(res)
     unverified = any((p.get("record") or {}).get("polarityRelativeToUnverifiedInput") for p in (res.get("dac") or {}).get("results") or [])
@@ -1518,6 +1615,13 @@ def dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             _same_decimals(f)
         else:
             _same_place(f)
+    three_tables: List[Dict[str, Any]] = []
+    if m == "imd":
+        # (0.50.0) Three-tone: the analogue result's own presentation, its figures after the pairs' and the multitone's
+        tf, three_tables, marks = _dac_three(res, by, dsd)
+        figs += tf
+        if marks:
+            out["three"] = dict(marks, stimulus="three")
     # the idle noise's margin over the analyzer's own, said on its card (beside it where it is clear of it; its
     # standing's reason says it where it is not), never on a card of its own
     marg = next((f for f in figs if f["id"] == "#ownMargin"), None)
@@ -1531,7 +1635,7 @@ def dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     tables = ({"noise": _dac_lines, "imd": _dac_products, "trend": _dac_readings}[m](res, out) if m in PAGES
               else _family_tables(m, res, {s["id"]: s["name"] for s in out["stimuli"]}) + _own_tables(m, res, out))
     if m == "imd":
-        tables += _dac_bands(res)
+        tables += _dac_bands(res) + three_tables
     if m == "trend":
         _said_once(out)
     for f in figs:

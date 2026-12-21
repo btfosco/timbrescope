@@ -7,6 +7,7 @@ takes the level of a sine with the same peak, so three equal tones meeting at �
 it, −10.54 dBFS); the two sets of tones of the setting "Three-tone frequencies"; and, for the products, the simulated
 DAC's own polynomial (dac.sim.dac: y = v + a2 v^2 / P + a3 v^3 / P^2), whose products are worked out here by the
 trigonometric identities, independently of the program's analysis."""
+import json
 import math
 
 import numpy as np
@@ -317,3 +318,190 @@ def test_a_product_on_an_image_or_on_another_product_is_marked_and_left_out_of_t
     plain = I.three_products(hz, fs, n, 3, 0.0)
     assert not any(p["on"] == "image" for p in plain)
     assert I.three_products(hz, fs, n, 3, 0.0) == I.three_products(hz, fs, n, 3, 0.0, None, None)
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# A whole run on a simulated DAC project: the page, the stored run, the limits, the set made before, the rest unchanged
+# ---------------------------------------------------------------------------------------------------------------------
+
+def _controller(root, **dac):
+    from app.controller import Controller
+    from app.store import Store
+    from tests.test_dac_window_pages import dac_checked
+    ctl = Controller(Store(root / "d", config_dir=root / "c"), demo=True, fake_realtime=False)
+    ctl.new_project("Three tones")
+    ctl.connect()
+    ctl.patch_settings({"analyzer": {"settle": 0.1}, "noise": {"mains": 50},
+                        "dac": dict({"source": "Audio device", "checks": "Rate, level and continuity", "acquisitionS": 0.5}, **dac)})
+    info = ctl.hookup_info()
+    ctl.confirm_hookup([True] * len(info["checks"]), by="the three-tone test", key=info.get("key"))
+    dac_checked(ctl)
+    return ctl
+
+
+def _run(ctl, m="imd"):
+    job = ctl.run(m)
+    for _ in range(8):
+        job = ctl.wait_job(job["id"], 600)
+        if job["state"] != "waiting":
+            break
+        ctl.continue_job(job["id"], by="the three-tone test")
+    assert job["state"] == "done", job
+    return ctl.results(m)
+
+
+@pytest.fixture(scope="module")
+def runs(_native, tmp_path_factory):
+    """Two fresh projects on the same simulated DAC: a run with the three tones, and the same run with the plan as it
+    was before them (the part left out of the plan). (ctl, now, before, the run's id in ctl.)"""
+    from app import dacsource as DS
+    ctl = _controller(tmp_path_factory.mktemp("three_now"))
+    old = _controller(tmp_path_factory.mktemp("three_before"))
+    try:
+        now = _run(ctl)
+        rid = ctl.current["imd"]
+        real = DS.plans
+        mp = pytest.MonkeyPatch()
+        mp.setattr(DS, "plans", lambda meas, s, **kw: [p for p in real(meas, s, **kw) if p.name != "three"])
+        try:
+            before = _run(old)
+        finally:
+            mp.undo()
+        yield ctl, now, before, rid
+    finally:
+        ctl.shutdown()
+        old.shutdown()
+
+
+def _procs(res):
+    return {p["procedure"]: p for p in res["results"]["dac"]["results"]}
+
+
+def test_every_result_the_set_gave_before_is_unchanged_bit_for_bit(runs):
+    ctl, now, before, rid = runs
+    a, b = _procs(before), _procs(now)
+    assert set(b) == set(a)
+    # before the part was played, Three-tone is a dash, not measured; every other result as before
+    assert all(r["value"] is None and r["reason"] == "not measured in this run" for r in a["spectra.three_tone"]["readings"])
+    for name, p in a.items():
+        if name == "spectra.three_tone":
+            continue
+        q = b[name]
+        if name in ("turnback.k5_methods", "path.continuity"):
+            # (the two that read every part: the new part's readings and records added, every other as before)
+            assert [r for r in q["readings"] if ":three" not in str(r["key"])] == p["readings"], name
+            continue
+        assert q["readings"] == p["readings"] and q["series"] == p["series"], name
+    parts = [x["name"] for x in ctl.session.raw(rid).meta["parts"]]
+    assert parts[-1] == "three" and parts[:-1] == ["pair:hf", "pair:mod", "pair:60-7k", "pair:19-20k", "pair:700-1700",
+                                                   "multitone"]
+
+
+def test_the_three_tones_are_played_on_the_range_a_pair_at_the_same_peak_takes(runs):
+    ctl, now, before, rid = runs
+    parts = {x["name"]: x for x in ctl.session.raw(rid).meta["parts"]}
+    # the same −1 dBFS peak as the 19 and 20 kHz pair: the inputs' protection picks the same range for it
+    assert parts["three"]["range"] == parts["pair:19-20k"]["range"] and not parts["three"]["overloaded"]
+    assert parts["three"]["spec"]["level"] == -1.0
+
+
+def test_the_page_shows_the_analogue_cards_tones_products_table_and_markers(runs):
+    from app import present as PR
+    ctl, now, before, rid = runs
+    p = PR.present("imd", now)
+    by = {f["id"]: f for f in p["figures"]}
+    cards = [f["name"] for f in p["figures"] if f["card"] and f["id"].startswith("three")]
+    assert cards == ["Three-tone IMD", "Second-order IMD", "Third-order IMD", "Triple beat"]
+    assert [by[k]["name"] for k in ("threeTone1", "threeTone2", "threeTone3")] == ["Lower tone", "Middle tone", "Upper tone"]
+    assert by["threeImd"]["topic"] == "card_imd3" and by["threeBeat"]["topic"] == "card_imd3_beat"
+    assert dict(by["threeImd"]["detail"])["Tones"] == "9, 10.05 and 20 kHz, equal"
+    assert dict(by["threeImd"]["detail"])["Level"].startswith("−1 dBFS")
+    for k in ("threeTone1", "threeTone2", "threeTone3"):
+        assert all(c["unit"] == "dBFS" for c in by[k]["per"].values())
+    t = next(x for x in p["tables"] if x["id"] == "products3")
+    assert t["head"] == ["Product", "Group", "Frequency", "dB", "dBV", "dB", "dBV", "Note"] and len(t["rows"]) == 22
+    assert t["note"].startswith("f1, f2 and f3 are the lower, middle and upper tone. dB against the three tones, their RMS sum")
+    assert by["threeImd"]["table"] == "products3" and by["threeImd"]["rows"] == list(range(22))
+    # the pairs' table is the page's first, as before
+    assert p["tables"][0]["id"] == "products"
+    # a product on the 50 Hz mains: marked in its row, and the run warns
+    row = next(r for r in t["rows"] if r[0] == "f2 − f1")
+    assert row[-1] == "On the 21st multiple of the 50 Hz mains: may include hum"
+    assert any(c.get("id") == "three.mains" for c in now["results"]["checks"])
+    # the signal named by its tones as played and its level; the markers' data for the tone's spectrum
+    st = next(x for x in p["stimuli"] if x["id"] == "three")
+    assert st["name"] == "9, 10.05 and 20 kHz at −1 dBFS"
+    assert p["three"]["stimulus"] == "three" and len(p["three"]["hz"]) == 3
+    assert len(p["three"]["channels"]["L"]["products"]) == 22 and p["three"]["channels"]["L"]["tone1"] is not None
+
+
+def test_a_limit_grades_each_total_and_the_stored_run_reads_back_and_regrades(runs):
+    from app import limits as LM
+    ctl, now, before, rid = runs
+    stored = ctl.run_results(rid)
+    rule = lambda name, mx: [{"meas": "imd", "reading": name, "channel": "LR", "min": None, "max": mx, "margin": 0.0}]  # noqa: E731
+    seen = json.loads(json.dumps(stored["results"]))
+    for r in _procs({"results": seen})["spectra.three_tone"]["readings"]:
+        if r["key"].startswith("three") and r["unit"] == "dB":
+            r.update(value=-50.0, bound=None)              # (a total read over the noise, for the rule to fail)
+    for name in ("Three-tone IMD", "Second-order IMD", "Third-order IMD", "Triple beat"):
+        # the clean simulated DAC: every total a bound under the noise, which meets a rule of −60 dB
+        assert LM.grade_rules("imd", stored["results"], rule(name, -60.0))[0]["state"] == "pass", name
+        g = LM.grade_rules("imd", seen, rule(name, -60.0))[0]
+        assert g["state"] == "fail" and g["values"]["L"] == -50.0, (name, g)
+        assert LM.grade_rules("imd", seen, rule(name, -40.0))[0]["state"] == "pass", name
+    # read back from the project as stored: the same readings and the same page
+    from app import present as PR
+    assert _procs(stored)["spectra.three_tone"]["readings"] == _procs(now)["spectra.three_tone"]["readings"]
+    assert [f["id"] for f in PR.present("imd", stored)["figures"]] == [f["id"] for f in PR.present("imd", now)["figures"]]
+
+
+def test_a_run_made_before_three_tone_is_shown_as_it_was(runs):
+    from app import present as PR
+    ctl, now, before, rid = runs
+    old = json.loads(json.dumps(before))
+    old["results"]["dac"]["results"] = [p for p in old["results"]["dac"]["results"] if p["procedure"] != "spectra.three_tone"]
+    p = PR.present("imd", old)
+    assert not [f for f in p["figures"] if f["id"].startswith("three")]
+    assert not [t for t in p["tables"] if t["id"] == "products3"] and "three" not in p
+
+
+def test_test_files_written_before_three_tone_are_played_without_it_and_the_page_says_so(_native, tmp_path):
+    """A set written for a player by a version before Three-tone (here: the plan without its part) holds every other
+    part: the run plays that set, nothing forces new files, every other result is read, and the page says Three-tone
+    is not in these files and what to do."""
+    from app import dacsource as DS
+    from app import present as PR
+    ctl = _controller(tmp_path, source="Test files", player="This computer")
+    try:
+        real = DS.plans
+        mp = pytest.MonkeyPatch()
+        mp.setattr(DS, "plans", lambda meas, s, **kw: [p for p in real(meas, s, **kw) if p.name != "three"])
+        try:
+            man = ctl.dac_testfiles(str(tmp_path / "older set"), ["imd"])
+        finally:
+            mp.undo()
+        names = [f["name"] for f in man["files"]]
+        assert "three" not in names and "pair:700-1700" in names
+        res = _run(ctl)
+        raw = ctl.session.raw(ctl.current["imd"])
+        assert [x["name"] for x in raw.meta["notInSet"]] == ["three"]
+        assert [x["name"] for x in raw.meta["parts"]] == names                 # the older set's own files, played
+        p = PR.present("imd", res)
+        card = next(f for f in p["figures"] if f["id"] == "threeImd")
+        assert card["card"] and all(c["value"] is None for c in card["per"].values())
+        words = ("not in these test files, which were written before Three-tone was added: write the test files again "
+                 "to measure it")
+        assert all(c["why"] == words for c in card["per"].values())
+        assert {"id": "threeImd", "name": "Three-tone IMD", "why": words} in [
+            {k: x[k] for k in ("id", "name", "why")} for x in p["missing"]]
+        # everything else works as before: the pairs and the multitone read
+        assert [f for f in p["figures"] if f["id"] == "pairProducts:60-7k"][0]["per"]
+        assert not [f for f in p["figures"] if f["id"] in ("threeD2", "threeTone1")]
+        procs = _procs(res)
+        assert any(r["value"] is not None for r in procs["spectra.x17_multitone"]["readings"])
+        # a set written now holds the three tones, and a run plays them
+        man2 = ctl.dac_testfiles(str(tmp_path / "new set"), ["imd"])
+        assert [f["name"] for f in man2["files"]][-1] == "three"
+    finally:
+        ctl.shutdown()

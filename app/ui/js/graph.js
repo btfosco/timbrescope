@@ -1895,7 +1895,14 @@
         }
         chans[c] = { fundamental: st.level ? st.level.value : null, harmonics: hs };
       });
-      const pseudo = { graph: { spectrum: disp }, channels: chans, fundamentalHz: disp.toneHz, window: disp.window, averages: disp.averages };
+      // (0.50.0) the three tones of a DAC's Intermodulation run: each tone and each product read alone marked as the
+      // analogue Three-tone result marks them, at their levels in dBFS (present's `three`)
+      const T3 = page === 'imd' && st.id === 'three' && p.three && p.three.channels && (p.three.hz || []).length === 3 ? p.three : null;
+      if (T3) ['L', 'R'].forEach((c) => { const x = T3.channels[c]; chans[c] = x ? { tone1: x.tone1, tone2: x.tone2, tone3: x.tone3, products: x.products, harmonics: [] } : null; });
+      if (T3 && !chans.L) delete chans.L;
+      if (T3 && !chans.R) delete chans.R;
+      const pseudo = Object.assign({ graph: { spectrum: disp }, channels: chans, fundamentalHz: disp.toneHz, window: disp.window, averages: disp.averages },
+        T3 ? { std: 'Three-tone', f1: T3.hz[0], f2: T3.hz[1], f3: T3.hz[2] } : {});
       const M = spectrumModel(page, pseudo, Object.assign({}, S, { peak: 'Off', units: 'V' }), []);
       // (titled as the analogue spectrum is: one zoom for the page's spectrum, kept from tone to tone)
       M.hint = st.name + ' · dBFS per bin, for display only · ' + (disp.lin ? 'linear frequency · ' : 'log frequency · ') + QA.termChoice('thd', 'win', disp.window) + ' window · ' + disp.points + ' points' + (disp.averages > 1 ? ', ' + disp.averages + ' averages, power' : '');
@@ -1906,7 +1913,8 @@
       // a channel's four said once where they are all the same ("H2 to H5 < −151"), and both channels once where alike
       const hsOf = (c) => { const v = [2, 3, 4, 5].map((n) => ht(n, c)).filter((x) => x !== null); return !v.length ? '—' : v.every((x) => x === v[0]) ? 'each ' + v[0] : v.join(', '); };
       const hsText = hsOf('L') === hsOf('R') ? 'L and R ' + hsOf('L') : ['L', 'R'].map((c) => c + ' ' + hsOf(c)).join(' · ');
-      M.chip = st.name + (thText ? ' · ' + thText : '') + (chans.L.harmonics.length ? ' · harmonics H2 to H5, dBc · ' + hsText : ' · its harmonics not read on their own at this tone');
+      M.chip = T3 ? st.name + ' · each product read alone and clear of the floor is marked dN (its order) · click one for its details'
+        : st.name + (thText ? ' · ' + thText : '') + (chans.L.harmonics.length ? ' · harmonics H2 to H5, dBc · ' + hsText : ' · its harmonics not read on their own at this tone');
       if (P.fitted(page)) {
         const V = viewOf('spectrum');
         ((V && V.series) || []).filter((s) => s.kind === 'stem' && PART_OF(s, st.id, codes) && (!(s.channel === 'L' || s.channel === 'R') || chOn(s.channel))).forEach((s) => {
@@ -1919,6 +1927,18 @@
       // a marker's card: the tone's own figure cells (bounds and reasons as the run gave them), never the run's first tone
       const cellText = (f, c) => { const x = f ? f.per[c] || f.per.LR : null; return !x ? 'not read at this tone' : (x.text || '—') + (x.why ? ' (' + x.why + ')' : ''); };
       M.markerWords = (mk) => {
+        if (T3 && /^t[123]$/.test(mk.id)) {
+          const j = +mk.id[1];
+          return { title: ['The lower tone', 'The middle tone', 'The upper tone'][j - 1], sub: QA.hz(T3.hz[j - 1]),
+            rows: ['L', 'R'].filter((c) => T3.channels[c]).map((c) => ({ c, t: ok(T3.channels[c]['tone' + j]) ? m(T3.channels[c]['tone' + j], 1) + ' dBFS' : 'not read' })),
+            note: 'Its level as it came back, against the DAC’s full scale. The products are read against ' + (T3.reference || 'the three tones') + '.' };
+        }
+        if (T3 && mk.id[0] === 'p') {
+          const k = parseInt(mk.id.slice(1), 10), p0 = (T3.channels.L || T3.channels.R).products[k];
+          return { title: 'Product ' + p0.name + ', order ' + p0.order, sub: QA.hz(p0.hz),
+            rows: ['L', 'R'].filter((c) => T3.channels[c]).map((c) => { const q = T3.channels[c].products[k]; return { c, t: q && ok(q.dbc) ? m(q.dbc, 1) + ' dB' + (ok(q.dbv) ? ' · ' + m(q.dbv, 1) + ' dBFS' : '') : 'below the noise' + (q && ok(q.boundDbc) ? ', <\u2009' + m(QA.roundOut(q.boundDbc, 0, true), 0) + ' dB' : '') }; }),
+            note: 'f1, f2 and f3 are the lower, middle and upper tone; dB against ' + (T3.reference || 'the three tones') + '.' + (p0.hum ? ' ' + p0.hum[0].toUpperCase() + p0.hum.slice(1) + ': it may include hum.' : '') };
+        }
         if (mk.id === 'tone') {
           const tn = fig('thdn');
           return { title: 'The tone', sub: st.name + (disp.toneHz ? ' · ' + QA.hz(disp.toneHz) : ''), rows: ['L', 'R'].map((c) => ({ c, t: tn ? 'THD+N ' + cellText(tn, c) : 'THD+N not read at this tone' })), note: 'The tone played from the DAC, its spectrum drawn from the raw capture.' + (tn ? ' THD+N as ' + tn.procedure + ' read it.' : '') };
