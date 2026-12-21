@@ -361,6 +361,9 @@ PEAK_THEN_WORDS = {"before": "Nothing played.",
 # hookup withdrawn, the input-limit alert, the job ended), as the analyzer's latch (qa.input_over) carries it
 PEAK_STARTED = ("computer-pilot", "person-pilot")
 PEAK_STARTED_READ = "IN {channel} was due {least}{volts} V peak from a file that had started to play"
+# the input-limit alert's heading for such a refusal (worked out, not read; the file that started may be a quieter part
+# than the one refused)
+PEAK_STARTED_HEAD = "Playback had started. The pilot tone shows that {part} would exceed the input limit."
 STAB_PLAYED_TIME_WORDS = ("Its time from the first reading is from the computer's clock, as each reading was taken: no "
                           "stream counts the time between the parts' plays.")
 # A play that gave no reading, by what went wrong: its words in the run's record
@@ -1890,6 +1893,8 @@ def peak_refusal(plan: Plan, got: Tuple[Any, ...], then: str, when: Optional[str
                 limitV=E.INPUT_PEAK_LIMIT_V, started=then in PEAK_STARTED, atLeast=bool(least))
     if then in PEAK_STARTED:
         r.read = PEAK_STARTED_READ.format(channel=c, least=least, volts=volts)
+        part = peak_part_words(plan, by_pilot)
+        r.head = PEAK_STARTED_HEAD.format(part=part[:1].lower() + part[1:])
     return r
 
 
@@ -1907,6 +1912,8 @@ def latch_started(qa: Any, refusal: Refusal) -> None:
         pass
     qa.input_over = {"channel": det.get("channel"), "peakV": det.get("peakV"), "predicted": True,
                      "read": getattr(refusal, "read", "") or refusal.words, "words": refusal.words}
+    if getattr(refusal, "head", None):
+        qa.input_over["head"] = refusal.head          # (the input-limit alert's heading)
 
 
 def _merged(measured: Dict[str, Tuple[float, str]], check: Optional[Dict[str, float]]) -> Dict[str, Tuple[float, str]]:

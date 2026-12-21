@@ -550,11 +550,30 @@ def test_a_refusal_once_the_file_had_started_withdraws_the_hookup_alerts_and_end
                for e in ctl.log())
     played = [e for e in ctl.log() if "simulated player plays" in e["text"] or "plays file" in e["text"]]
     assert len(played) <= 1                        # file 2 never played
-    # the window's banner heads it as worked out, not read: the inputs did not read it (pictured in this round's run)
+    # the window's banner heads it as worked out, not read, naming the part refused (the file that started may be a
+    # quieter one): its head comes with the alert
     from pathlib import Path
+    assert ctl.alerts["inputLimit"]["head"] == ("Playback had started. The pilot tone shows that the 997 Hz tone at "
+                                                "−1.5 dBFS would exceed the input limit.")
     pages = (Path(__file__).resolve().parent.parent / "app" / "ui" / "js" / "pages.js").read_text(encoding="utf-8")
-    assert "/ was due /.test(al.inputLimit.where" in pages
-    assert "A file that had started to play would pass the analyzer’s input limit" in pages
+    assert "al.inputLimit.head" in pages and "A file that had started to play would pass" not in pages
+
+
+def test_the_words_about_the_peak_before_play_say_what_happens():
+    """The API's errors table: a test file may already have started when its pilot is judged; the help says how the
+    full scale is taken, what the record after a clip is for, and when a wrong cabling is said."""
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    api = (root / "docs" / "api.md").read_text(encoding="utf-8")
+    row = next(ln for ln in api.splitlines() if ln.startswith("| 409 | `dac_peak_over_limit`"))
+    assert "it is not played" not in row and "may already have started when its pilot is judged" in row
+    help_ = (root / "app" / "ui" / "help.json").read_text(encoding="utf-8")
+    for gone in ("as this run, or else the DAC check, measured it", "so its stop sees an excess there too",
+                 "before anything is saved"):
+        assert gone not in help_, gone
+    for said in ("the larger of the two figures on each input", "so that an excess that lasts is seen",
+                 "before this step is saved"):
+        assert said in help_, said
 
 
 def test_a_refusal_before_anything_played_keeps_the_hookup_and_ends_a_recipe_at_its_step(ctl, monkeypatch):

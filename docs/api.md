@@ -300,8 +300,10 @@ The app enforces these; a script must also respect them in what it asks for.
    player is stopped at once ("The file had started to play, and the player was stopped at once. The inputs may have
    had more than the limit on them."), a person is told "Stop your player now: the file has started to play. The inputs
    may have had more than the limit on them.", and, as after the stop, the hookup is withdrawn ("Hookup withdrawn: IN L
-   was due 45.2 V peak from a file that had started to play, ..." in the log) and `alerts.inputLimit` is set. A pilot
-   that clipped the input range gives a lower bound of the full scale (the range's clip over the pilot's −20 dB), which
+   was due 45.2 V peak from a file that had started to play, ..." in the log) and `alerts.inputLimit` is set, with its
+   `head` ("Playback had started. The pilot tone shows that the 997 Hz tone at −1 dBFS would exceed the input limit.").
+   A pilot that clipped the input range on both polarities in most of its cycles gives, on that input, a lower bound of
+   the full scale (the range's clip over the pilot's −20 dB), which
    judges that part and every part still to come at once ("would put at least ... V peak", "as this file's pilot tone,
    which clipped the input range, measured it"); the part's own reading, taken on a range that holds it, then gives the
    full scale for the files after it. A refusal before anything played leaves the hookup as it was. Where no figure is
@@ -309,9 +311,10 @@ The app enforces these; a script must also respect them in what it asks for.
    refused on that ground and the stop after the record stands alone. Nothing
    plays again until the hookup is confirmed afresh after a stop. Only the +30 dBV input range and up read that far: on +24 dBV and lower the input clips
    first (at about 22 V peak on +24 dBV), and then nothing is stopped for it: the run's `overloaded` and its check say
-   only that the input clipped, `alerts.clipped` is set, and live mode on a fixed range plays on. A DAC run takes a
-   short record on +30 dBV straight after any record that clipped on +24 dBV or lower, before anything else, so its stop
-   sees an excess there too; a run that did not clip records nothing more.
+   only that the input clipped, `alerts.clipped` is set, and live mode on a fixed range plays on. After any record that
+   clipped on +24 dBV or lower, a DAC run's next record is on +30 dBV or higher: the record it takes next where that is
+   on such a range, else a short record on +30 dBV first, so that an excess that lasts is seen; a run that did not clip
+   records nothing more.
 4. **The outputs are silent unless something is measuring.** After every job, when live mode stops, on any error, and
    when the app quits, the outputs go silent and are disarmed. The only exception is `analyzer.idle = "Keep playing"`,
    which keeps the Level & distortion tone going between runs; leave it `"Off"` in scripts. It starts only after a job
@@ -1059,7 +1062,9 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   on Test files as soon as a file's pilot has been read, when the file has started: this computer's player is stopped
   at once, a person is told to stop theirs, the hookup is withdrawn and `alerts.inputLimit` set (see the rules, item
   3). Every such refusal ends the whole job. After a record that clipped on +24 dBV or lower, a DAC run's next record is
-  a short look on +30 dBV. A DAC check counts for the analyzer's input wiring it was made with: a balanced run takes
+  on +30 dBV or higher (a short look on +30 dBV first where the record it takes next would be lower). A DAC check's
+  levels count for the analyzer's input wiring it was made with (a newer check that failed, with either wiring, still
+  refuses the run, as before): a balanced run takes
   nothing from a check made with unbalanced inputs ("... was made with unbalanced inputs, so its maximum input level
   and the path aren't known for the DAC as set up now. Run the DAC check again ..."), nor the reverse; a check saved
   before then counts as made with unbalanced inputs. A run it passes and that clipped nowhere plays, ranges, reads and
@@ -6692,7 +6697,7 @@ shown to a person.
 | 409 | `dac_not_built` | the computer's audio output on a real analyzer (not built yet: use test files), or a DSD form not built yet |
 | 409 | `dac_source_set`, `dac_live_not_offered` | with a digital source: a measurement that plays from the analyzer's outputs; live mode |
 | 409 | `dac_file_not_heard`, `dac_no_person` | (test files, inside a job: the job fails with these words) nothing heard from the DAC in the run's first parts (a part not heard otherwise is left out, said in `checks`); with `dac.player` `"I play them"`, nobody to ask to play the files |
-| 409 | `dac_peak_over_limit` | (a DAC run, inside a job: the job fails with these words) a part would put past 40.46 V peak (40 V and 0.1 dB) on an analyzer input, worked out before it plays from the DAC's full scale (rule 3): it is not played, and the whole job ends |
+| 409 | `dac_peak_over_limit` | (a DAC run, inside a job: the job fails with these words) a part would put past 40.46 V peak (40 V and 0.1 dB) on an analyzer input, worked out from the DAC's full scale before it plays (rule 3), though a test file may already have started when its pilot is judged; the whole job ends |
 | 409 | `dac_refused` | the DAC's path refused with a reason that has no code of its own above: the message gives it, `condition` the refusal behind it |
 | 400 | `bad_part` | `POST /api/v1/runs/{id}/audio`, `GET .../audio.wav`: a `part` the run doesn't offer (see `parts`), or one whose name no file can take; `POST /api/v1/path/measure`: a `what` other than `pad` or `divider` |
 | 400 | `bad_plan` | `POST /dac/testfiles`: the files of a measurement can't be planned under the `dac` settings in force (the message names the measurement and why) |

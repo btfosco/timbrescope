@@ -2561,6 +2561,11 @@ class Controller:
         if not over.get("told"):
             over["told"] = True
             self._alert("inputLimit", f"{where}: {over['read']}")
+            # (a refusal worked out once a file had started: its own heading, naming the part refused)
+            if over.get("head"):
+                self.alerts["inputLimit"]["head"] = str(over["head"])
+            else:
+                self.alerts["inputLimit"].pop("head", None)
             self.hookup = None
             self._log("hookup", f"Hookup withdrawn: {over['read']}, more than the analyzer's inputs take "
                                 f"({E.INPUT_PEAK_LIMIT_V:g} V peak). Lower the level, or put a divider before them "
