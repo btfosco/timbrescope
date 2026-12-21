@@ -3008,8 +3008,11 @@ def three_tone(inp: MeasInput) -> Result:
         fs = _fs(part)
         x = np.asarray(part.grid.left if ch == "L" else part.grid.right, dtype=float)
         images = [(im[0], _three_image_words(im, hz, rate)) for im in _tone_images(hz, rate, reach)]
+        # family: the products are tested on every channel played, so each product's threshold is set for that many
+        # trials, as the analogue page sets it for a run at one level (app.imd.analyse: steps times channels)
         got = _IMD.analyse_three_block(x, fs, hz, rel, {"max_order": 3, "ref": "rms", "mains": mains,
-                                                        "band_hz": reach, "images": images})
+                                                        "family": len(_channels(part)), "band_hz": reach,
+                                                        "images": images})
         chans[ch] = got
         hits += [p for p in got["products"] if p.get("on") is None and p.get("mains")]
         meta = part.capture.meta or {}

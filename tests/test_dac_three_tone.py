@@ -288,6 +288,35 @@ def test_a_product_on_a_mains_multiple_is_counted_marked_and_warned(_native, tmp
         "It is read and counted in the totals; the page marks it in its products table."]
 
 
+def test_each_product_s_threshold_is_set_for_both_inputs_as_the_analogue_page_sets_it(_native, tmp_path, monkeypatch):
+    """A stereo run tests each product on two channels: its detection threshold is set for twice the products read
+    alone, on the analogue page (a run at one level, both channels) and on a DAC's alike."""
+    from app import engine  # noqa: F401
+    from app import imd as I
+    from tests import test_imd_three as T3
+    seen = []
+    real = I.analyse_three_block
+
+    def spy(x, fs, hz, rel, how=None):
+        seen.append((np.array(x), fs, list(hz), list(rel), dict(how or {})))
+        return real(x, fs, hz, rel, how)
+    monkeypatch.setattr(I, "analyse_three_block", spy)
+    T3.run(T3.qa_with(distortion=(T3.A2, T3.A3)))
+    analogue = [h for *_x, h in seen]
+    assert analogue and all(h["family"] == 2 for h in analogue)
+    seen.clear()
+    res, got, dac = _three_run(tmp_path, S.THREE_TONES["9, 10.05 and 20 kHz"])      # (a clean DAC: bounds alone)
+    assert [h["family"] for *_x, h in seen] == [2, 2]
+    # the same capture read with the analogue page's family: every product's threshold the DAC's
+    x, fs, hz, rel, how = seen[0]
+    same = real(x, fs, hz, rel, dict(how, family=analogue[0]["family"]))
+    lone = real(x, fs, hz, rel, dict(how, family=1))
+    mine = got.record["three"]["channels"]["L"]["products"]
+    assert [p.get("boundDbc") for p in mine] == [p.get("boundDbc") for p in same["products"]]
+    assert sum(p.get("boundDbc") is not None for p in mine) > 10
+    assert [p.get("boundDbc") for p in mine] != [p.get("boundDbc") for p in lone["products"]]
+
+
 def test_a_product_on_an_image_or_on_another_product_is_marked_and_left_out_of_the_totals():
     """The DAC's own treatment of images through the analogue screen (app.imd.three_products' images), and one product
     on another (tones equally spaced, so f2 − f1 and f3 − f2 fall together): each marked, its why said, not counted."""
