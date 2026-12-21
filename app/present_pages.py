@@ -1509,7 +1509,13 @@ def _dac_three(res: Dict[str, Any], by: Dict[str, Dict[str, Any]], dsd: bool) ->
         # none, every level is in dBV, as measured
         dbfs = {c: None for c in chans}
     hz = list(three.get("hz") or [])
-    sub = {"std": "Three-tone", "kind": "Three-tone", "channels": chans, "channelsPlayed": "".join(c for c in "LR" if c in chans),
+    # a channel whose totals the run withheld (the clock's gate, a break in the stream): its products give no figure in
+    # the table or on the markers either, the cause the cards give said in their place
+    held = {c: str(x.get("why") or "withheld") for c, x in _channel_cells((by.get("threeImd") or {}).get("per") or {}).items()
+            if c in chans and _withheld_cell(x)}
+    shown = {c: (dict(x, products=[dict(q, dbc=None, dbv=None, boundDbc=None, floorDbc=None) if isinstance(q, dict) else q
+                                   for q in x.get("products") or []]) if c in held else x) for c, x in chans.items()}
+    sub = {"std": "Three-tone", "kind": "Three-tone", "channels": shown, "channelsPlayed": "".join(c for c in "LR" if c in chans),
            "tones3": {"hz": hz, "relDb": list(three.get("relDb") or [0.0, 0.0, 0.0])}, "reference": three.get("reference"),
            "maxOrder": three.get("maxOrder") or 3}
     if len(hz) == 3:
@@ -1520,6 +1526,17 @@ def _dac_three(res: Dict[str, Any], by: Dict[str, Dict[str, Any]], dsd: bool) ->
     got = _imd_three(sub, per, {})
     figs = [f for f in got["figures"] if f.get("id") in THREE_IDS]
     prod = dict(got["tables"][0], id="products3", title="Three tones: the products, one by one")
+    if held and set(held) == set(chans):
+        # (no channel's products given: the table's place says why, in the cards' words)
+        why = next(iter(held.values()))
+        prod.update(rows=[], note="", empty=why[:1].upper() + why[1:].rstrip(".") + ".")
+        for f in figs:
+            if f.get("rows"):
+                f["rows"] = []
+    elif held:
+        prod["note"] = str(prod.get("note") or "").rstrip() + "".join(
+            f" {c}: no figure given, {w.rstrip('.')}." for c, w in sorted(held.items()))
+    tone_held: Dict[Tuple[str, str], str] = {}
     for f in figs:
         k = f["id"]
         f["id"] = THREE_IDS[k]
@@ -1539,9 +1556,11 @@ def _dac_three(res: Dict[str, Any], by: Dict[str, Dict[str, Any]], dsd: bool) ->
                                        alt=_db(v, 1, unit="dBV"))
         for c, x in _channel_cells((by.get(f["id"]) or {}).get("per") or {}).items():
             # (gated by the clock or withheld for a broken record: the DAC's cell)
-            if c in cells and isinstance(x, dict) and x.get("value") is None and (
-                    x.get("standing") == "withheld" or "clock" in str(x.get("why") or "")):
+            if c in cells and _withheld_cell(x):
                 cells[c] = x
+        if k.startswith("tone"):
+            gone = {c: str(x.get("why") or "withheld") for c, x in cells.items() if _withheld_cell(x)}
+            tone_held.update({(c, k): w for c, w in gone.items()})
         f["per"] = PR._merge(cells)
     if len(hz) == 3:
         figs[0]["detail"] = [["Tones", f"{three_words(hz)}, equal"] if d[0] == "Tones" else d for d in figs[0]["detail"]]
@@ -1564,14 +1583,28 @@ def _dac_three(res: Dict[str, Any], by: Dict[str, Dict[str, Any]], dsd: bool) ->
 
     def lv(v, c):
         return None if not _ok(v) else float(v) - (dbfs[c] if unit == "dBFS" else 0.0)
-    marks = {"hz": hz, "unit": unit, "reference": three.get("reference"),
-             "channels": {c: {"tone1": lv(x.get("tone1"), c), "tone2": lv(x.get("tone2"), c), "tone3": lv(x.get("tone3"), c),
-                              "products": [{"hz": q.get("hz"), "order": q.get("order"), "name": q.get("name"),
-                                            "dbc": q.get("dbc"), "boundDbc": q.get("boundDbc"), "why": q.get("why"),
-                                            "hum": q.get("hum"), "level": lv(q.get("dbv"), c)}
-                                           for q in x.get("products") or []]}
-                          for c, x in chans.items()}}
+
+    def mark(c, x):
+        # (a tone whose card the run withheld, and every product of a channel whose totals it withheld: no figure, the
+        # cause beside it, as the cards give it)
+        m = {k: None if (c, k) in tone_held else lv(x.get(k), c) for k in ("tone1", "tone2", "tone3")}
+        m["products"] = [{"hz": q.get("hz"), "order": q.get("order"), "name": q.get("name"), "dbc": q.get("dbc"),
+                          "boundDbc": q.get("boundDbc"), "why": q.get("why"), "hum": q.get("hum"), "level": lv(q.get("dbv"), c)}
+                         for q in shown[c].get("products") or []]
+        why = {k: tone_held[(c, k)] for k in ("tone1", "tone2", "tone3") if (c, k) in tone_held}
+        if c in held:
+            m["withheld"] = held[c]
+        if why:
+            m["tonesWithheld"] = why
+        return m
+    marks = {"hz": hz, "unit": unit, "reference": three.get("reference"), "channels": {c: mark(c, x) for c, x in chans.items()}}
     return figs, [prod], marks
+
+
+def _withheld_cell(x: Any) -> bool:
+    """A DAC cell the run withheld: no figure, withheld for a broken record or gated by the clock."""
+    return isinstance(x, dict) and x.get("value") is None and (
+        x.get("standing") == "withheld" or "clock" in str(x.get("why") or ""))
 
 
 def dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:

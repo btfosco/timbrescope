@@ -1939,13 +1939,16 @@
         if (T3 && /^t[123]$/.test(mk.id)) {
           const j = +mk.id[1];
           return { title: ['The lower tone', 'The middle tone', 'The upper tone'][j - 1], sub: QA.hz(T3.hz[j - 1]),
-            rows: ['L', 'R'].filter((c) => T3.channels[c]).map((c) => ({ c, t: ok(T3.channels[c]['tone' + j]) ? m(T3.channels[c]['tone' + j], 1) + ' ' + U3 : 'not read' })),
+            // (a tone whose card the run withheld: no figure, the card's cause)
+            rows: ['L', 'R'].filter((c) => T3.channels[c]).map((c) => { const x = T3.channels[c], held = (x.tonesWithheld || {})['tone' + j];
+              return { c, t: held ? held : ok(x['tone' + j]) ? m(x['tone' + j], 1) + ' ' + U3 : 'not read' }; }),
             note: 'Its level as it came back' + (U3 === 'dBFS' ? ', against the DAC’s full scale' : ', in dBV: the run did not find the DAC’s full scale') + '. The products are read against ' + (T3.reference || 'the three tones') + '.' };
         }
         if (T3 && mk.id[0] === 'p') {
           const k = parseInt(mk.id.slice(1), 10), p0 = (T3.channels.L || T3.channels.R).products[k];
           return { title: 'Product ' + p0.name + ', order ' + p0.order, sub: QA.hz(p0.hz),
-            rows: ['L', 'R'].filter((c) => T3.channels[c]).map((c) => { const q = T3.channels[c].products[k]; return { c, t: q && ok(q.dbc) ? m(q.dbc, 1) + ' dB' + (ok(q.level) ? ' · ' + m(q.level, 1) + ' ' + U3 : '') : 'below the noise' + (q && ok(q.boundDbc) ? ', <\u2009' + m(QA.roundOut(q.boundDbc, 0, true), 0) + ' dB' : '') }; }),
+            // (a channel whose totals the run withheld: no product's figure, the cards' cause)
+            rows: ['L', 'R'].filter((c) => T3.channels[c]).map((c) => { const q = T3.channels[c].products[k]; return { c, t: T3.channels[c].withheld ? T3.channels[c].withheld : q && ok(q.dbc) ? m(q.dbc, 1) + ' dB' + (ok(q.level) ? ' · ' + m(q.level, 1) + ' ' + U3 : '') : 'below the noise' + (q && ok(q.boundDbc) ? ', <\u2009' + m(QA.roundOut(q.boundDbc, 0, true), 0) + ' dB' : '') }; }),
             note: 'f1, f2 and f3 are the lower, middle and upper tone; dB against ' + (T3.reference || 'the three tones') + '.' + (p0.hum ? ' ' + p0.hum[0].toUpperCase() + p0.hum.slice(1) + ': it may include hum.' : '') };
         }
         if (mk.id === 'tone') {

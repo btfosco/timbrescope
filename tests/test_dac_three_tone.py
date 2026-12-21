@@ -1105,6 +1105,36 @@ def test_n4_a_steered_three_tone_part_never_times_the_run(steered, monkeypatch):
     assert any(r["value"] is not None for r in b["spectra.three_tone"]["readings"])
 
 
+def test_n2_and_the_steered_clock_withholds_the_products_table_and_the_markers_too(steered):
+    """Where the run withholds the three tones' totals (the clock's gate, the run's clock steered), the products table
+    gives no figure (its place says the cause the cards give) and the markers give none either."""
+    from app import dacanalyse as DA
+    from app import present as PR
+    s, raw = steered
+    DA.clear_cache()
+    try:
+        res = DA.analyse(raw, s)
+    finally:
+        DA.clear_cache()
+    three = next(p for p in res["dac"]["results"] if p["procedure"] == "spectra.three_tone")
+    gated = [r for r in three["readings"] if r["key"] == "threeImd"]
+    assert gated and all(r["value"] is None and "clock" in r["reason"] for r in gated), gated
+    p = PR.present("imd", {"meas": "imd", "results": res, "settings": s})
+    card = _cells(next(f for f in p["figures"] if f["id"] == "threeImd"))
+    why = card["L"]["why"]
+    assert "clock" in why
+    t = next(x for x in p["tables"] if x["id"] == "products3")
+    assert t["rows"] == [] and t["empty"].lower().startswith(why[:40].lower()), t
+    for c in "LR":
+        m = p["three"]["channels"][c]
+        assert m["withheld"] == card[c]["why"]
+        assert all(q["dbc"] is None and q["level"] is None and q["boundDbc"] is None for q in m["products"])
+        for i in (1, 2, 3):
+            tc = _cells(next(f for f in p["figures"] if f["id"] == f"threeTone{i}"))[c]
+            if tc["value"] is None:
+                assert m[f"tone{i}"] is None and m["tonesWithheld"][f"tone{i}"] == tc["why"]
+
+
 def test_n4_files_missed_before_the_new_part_are_refused_in_the_words_used_before(_native, tmp_path, monkeypatch):
     """On the test-file route, the six files before the three tones played, each missed with its pilot heard: the run is
     refused before the seventh plays, in the words a set without it was refused with, whatever the seventh would give."""
