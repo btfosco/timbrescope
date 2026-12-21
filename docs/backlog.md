@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 20 December 2026, at version 0.48.0.
+Last updated: 20 December 2026, at version 0.49.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -32,7 +32,8 @@ Last updated: 20 December 2026, at version 0.48.0.
    input checked before a level is raised (0.42.0); the wording and names the owner decided (0.43.0); five
    agreed changes of behaviour (0.44.0); a quiet first reading on the pages that play with no probe (0.45.0);
    the parts the pages share, for a first-time reader (0.46.0); the Analyzer page, for a first-time reader (0.47.0);
-   the analogue measurement pages, for a first-time reader, with the names decided (0.48.0).
+   the analogue measurement pages, for a first-time reader, with the names decided (0.48.0);
+   three-tone intermodulation and a typed number of multitone tones, for analogue devices (0.49.0).
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. **Released in 0.22.0**, on the simulated analyzer only: its
    first bench run is the owner's. With it, the parts too weak to time themselves (Noise modulation's low levels
@@ -104,7 +105,8 @@ Last updated: 20 December 2026, at version 0.48.0.
    - [ ] **Cross-correlation for a DAC's measurements** (converter projects, whose analysis is a path of its own),
          and **for Level & distortion** (its figures need definitions of their own): not yet placed in the order.
    - [ ] **Three-tone intermodulation**, and **a number of multitone tones set freely** beside Tones per octave,
-         which stays as it is.
+         which stays as it is. (0.49.0: both built for an analogue device. Open: the same for a DAC project, see
+         "Left from 0.49.0".)
    - [ ] **Then the characterisation for DAC measurements with balanced inputs** (item 9 of the plan of record).
          The owner, 16 December, shown the next five items: "Put balanced DAC char between 4 and 5", that is
          after the three above and before the Test sequence table's Status and Enable columns (item 5 of the
@@ -253,6 +255,7 @@ and feedback are queued in issue #6.
       and its sheet, the 384 kHz check, the results dialogs): words only
 - [x] 0.48.0 the sixteen analogue measurement pages reworded for a first-time reader, and thirteen results and
       views given the names decided: words and names only
+- [x] 0.49.0 three-tone intermodulation and a multitone with a typed number of tones, for analogue devices
 
 ## 1. The plan of record (issue #5), in order
 
@@ -407,6 +410,20 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.49.0 (three-tone intermodulation, a typed number of multitone tones); for later builds:
+    - [ ] **the same two things for a DAC project** (next): its Intermodulation page plays a fixed set from the
+          test file and takes no setting from the page. Planned: one more fixed signal, three equal tones with a
+          combined peak of −1 dBFS; the AES17 multitone stays. Open for the owner: which tones at 44.1 kHz
+          (9, 10.05 and 20 kHz, or a set that keeps the upper tone below 0.45 of the rate), and whether a typed
+          number of tones is wanted for a DAC at all
+    - [ ] the two-tone types (SMPTE, DIN, CCIF, Custom) keep three small faults that Three-tone does not have: a
+          product under the noise is printed below the noise, not below the level at which it would be seen; a
+          total shown as a range is graded by its lower end; a bound is graded after rounding. A level sweep's
+          Worst IMD and Best IMD rows, which Three-tone shares, grade a range by its lower end too
+    - [ ] the multitone's input protection, to be examined with tests at unequal Probe / preamp gains: the
+          crosstalk passes record with one output silent and no hold of their own
+    - [ ] Multitone crosstalk and SNR: its noise bins include bins where even-order distortion can fall
+    - [ ] Three-tone has no step of its own in the window's self-test
   - Left from 0.48.0 (the analogue pages, for a first-time reader); behaviour, layout, or the owner's word:
     - [ ] Level & distortion: the chosen cards and the THD+N menus give way to the result's cards after a run
     - [ ] Stepped sweeps: Spacing stays live with an ISO list, which is log-spaced already

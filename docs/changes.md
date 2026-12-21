@@ -3,6 +3,73 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.49.0, 20 December 2026: three-tone intermodulation, and a multitone with a number of tones you type
+
+**What changed.** Two additions to the Intermodulation page, for an analogue device driven by the analyzer's
+generator. A DAC project's Intermodulation page is unchanged in this version; the same two things for a DAC come next.
+
+Three-tone. A new IMD type plays three sine tones at once: by default 9 kHz, 10.05 kHz and 20 kHz, from R. Cordell's
+in-band test (1981), whose main products fall near 1 kHz. You type the lower, middle and upper tone's frequencies, and
+can set the middle and upper tones in dB against the lower one. The three tones' peaks add up to the peak of a sine at
+the level you set, as for the page's other signals. The tones are typed in rising order, at least 9 FFT bins apart,
+the lowest at 20 Hz or more and the highest below 0.45 of the sample rate; otherwise the run is refused before it
+plays.
+
+The products. Each second- and third-order product has a row of its own: its formula ("f3 − f2 − f1", where f1, f2 and
+f3 are the lower, middle and upper tone), its group, its frequency, and its level in dB against the reference and in
+dBV. A product that lands on a tone, on a harmonic of a tone, beside another second- or third-order product, or
+outside the band cannot be read on its own: its row says why, and it is excluded from the totals. A product on a
+multiple of the mains frequency is read and counted, as CCIF's 1 kHz product is; its row is marked and the run warns
+that hum there would add to it. A product under the noise is shown as below the level at which it would have been
+seen.
+
+The results. Four cards: Three-tone IMD (every product read on its own), Second-order IMD, Third-order IMD (the triple
+beats included) and Triple beat (f1 ± f2 ± f3 alone), in dB and per cent for each channel, with each tone's level
+beside them. The totals add by power. The IMD limit grades Three-tone IMD, and a limit on a reading can grade any of
+the four. The reference is the three tones together (their RMS sum, the default) or the loudest tone as played, chosen
+under IMD reference. Maximum IMD order offers orders 2 and 3, or the second order alone.
+
+Modes. Three-tone runs at one level or as a level sweep. The sweep shows the four totals, a Triple beat column in its
+table and a triple-beat line on its graph, and its CSV has columns for the upper tone and the triple beat. A frequency
+sweep is not offered, because three tones have no rule for moving across the band together.
+
+Multitone. The new setting Multitone spacing has two choices: Tones per octave (as before, and the default) and Number
+of tones. With Number of tones you type how many, from 2 to the most that fit: one in ten of the bins a tone may use,
+which is 341 at 48 kHz on 32k points. More than that would leave too few gaps between the tones to read the
+distortion. The tones are logarithmically spaced over the same band and placed by the same rules as before. If you ask
+for more than fit, the run is refused before anything plays, and the refusal gives the most that fit and says that a
+larger FFT size fits more. A preset, a template or a test-sequence step saved before this version that holds a
+multitone still plays Tones per octave.
+
+**Why.** The owner asked for three-tone intermodulation and for a number of multitone tones set freely, with Tones per
+octave left as it is.
+
+**How far readings move.** Not at all for anything that existed. Tones per octave plays, reads and stores what it did,
+bit for bit, and every other IMD type is unchanged. The inputs' protection and the Generator level limit treat the new
+signals as they treat every signal of several tones.
+
+**What programs read now.** New settings `imd.tf1`, `imd.tf2`, `imd.tf3`, `imd.tl2`, `imd.tl3`, `imd.mtSpacing` and
+`imd.mtCount`, and "Three-tone" as a value of `imd.std`; the settings saved with a run, a preset and a template
+include the new keys. A three-tone result has `f3`, `tones3` and `refTone`, and for each channel `totals`, `beat`,
+`tone3` and `refDb`; each product row also has `formula`, `cls`, `coeff`, `on`, `why`, `mains`, `hum` and `boundDbc`.
+A typed multitone's result has `mtCount`; no other result gains a key. No existing key, value or CSV column changes. A
+run refused before it plays answers `POST /api/v1/run` with 202 as before, and the job then fails with the refusal's
+words (docs/api.md, "Since 0.49.0").
+
+**Checked.** Built and tested on the simulated analyzer: no analyzer and no DAC was used. The products' levels were
+compared with an independent calculation for a device with known second- and third-order curvature, with equal and
+unequal tones: every product and total agreed within 0.1 dB. The change was examined twice before release. The first
+examination found the 22 products and their sums right, and led to these corrections: products on mains multiples are
+counted and marked (they had been left out, which removed the default tones' two main products on 50 Hz mains);
+products that fall together are found in every case; the largest number of tones came down from 3411 to 341 at 48 kHz
+on 32k points, because odd-order distortion could not be read with every place taken; a level sweep gained the triple
+beat. The second examination, after those corrections, found no wrong figure and no existing IMD type changed. Four
+small points from it were corrected: the lower tone cannot be typed under 20 Hz, a product just above the last mains
+multiple read is marked, a multitone saved earlier is recognised however its type is written, and four sentences. The
+whole check ran on this version's code: 9,974 tests passed and one failed, because its record of the settings' schema
+did not yet name the new IMD type. That record was brought up to date and the test passes. All 13 parts of the
+window's self-test passed.
+
 ## Version 0.48.0, 20 December 2026: the analogue measurement pages, for a first-time reader
 
 **What changed.** Words and names, on the sixteen analogue measurement pages. Sixteen readers who had never seen the
