@@ -3563,7 +3563,12 @@ alone at −8 dBV: each input must read its tone where the cabling puts it, with
 inverted, the other input quiet; else nothing is saved for that step and the prompt is asked again with what was found
 first in its `caution` ("IN L reads 6 dB low: one of its two cables is off or on the wrong connector", "IN R is
 inverted: its + and − cables are crossed", "The left output arrives on IN R: the cables are swapped"); with no one to
-ask, the run ends in those words. The sheet's `options` polarity and the `shorted` part carry `tickedBy`
+ask, the run ends in those words. Since 0.52.0 the unbalanced procedure checks its cabling the same way, after the
+loopback's and the swap's own readings and before either is saved (the loopback judged on the tones its clip points
+play on each output alone, the swap by each output alone at −8 dBV after its reading), so a correct cabling's record is
+the one it was; its prompt `loopback` or `swap` returns with `caution` ("IN L shows no tone: its cable is off", "IN R
+is inverted: check its cable and any adapter on it", "The left output arrives on IN R: the cables are swapped") and
+the step is read again. The sheet's `options` polarity and the `shorted` part carry `tickedBy`
 `{unbalanced, balanced}`, each wiring's own; `minutesBalanced` and `plansBalanced` time a balanced run's shorted inputs,
 rate waits and polarity from the balanced records. The level chosen on the sheet is the ceiling
 across the pair, as for unbalanced inputs; nothing about the inputs' protection changes. Each part is saved per rate

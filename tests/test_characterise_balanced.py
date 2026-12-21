@@ -651,11 +651,14 @@ def test_a_correct_cabling_passes_and_its_record_is_the_one_read_without_the_che
     assert strip(with_check) == strip(without)
 
 
-def test_the_unbalanced_procedure_has_no_cabling_check(monkeypatch):
+def test_the_unbalanced_procedure_checks_its_cabling_after_each_steps_own_readings(monkeypatch):
+    """(0.52.0, was: the unbalanced procedure has no cabling check) its loopback judged on the tones the step itself
+    played on each output alone, its swap on two tones of its own after the swapped reading: no tone of its own before
+    any reading, so the record stays the one 0.50.0 made (tests/test_small_points_052.py has the rest)."""
     calls = []
     monkeypatch.setattr(CH, "_cabling_check", lambda job, swapped: calls.append(swapped))
     _run("unbalanced", ["loopback", "swap"])
-    assert calls == []
+    assert calls == [True]
 
 
 # -- the rate waits alone: the cabling checked first, and a wait timed only on a tone that is there ------------------------
