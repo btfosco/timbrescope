@@ -82,6 +82,7 @@ def test_the_rates_are_every_pcm_rate_the_dac_page_offers():
 @pytest.mark.parametrize("mains", (50.0, 60.0))
 @pytest.mark.parametrize("rate", DAC_RATES)
 def test_the_second_set_marks_no_product_on_the_mains_and_leaves_none_out_but_for_the_band(rate, mains):
+    from app import engine  # noqa: F401
     from app import imd as I
     hz, gfs, n, top, images = _as_run(SECOND, rate)
     ps = I.three_products(hz, gfs, n, 3, mains, top, images)
@@ -92,6 +93,7 @@ def test_the_second_set_marks_no_product_on_the_mains_and_leaves_none_out_but_fo
 
 @pytest.mark.parametrize("rate", DAC_RATES)
 def test_the_default_set_marks_four_products_on_50_hz_mains_and_none_on_60_hz(rate):
+    from app import engine  # noqa: F401
     from app import imd as I
     hz, gfs, n, top, images = _as_run("9, 10.05 and 20 kHz", rate)
     on50 = {p["name"]: p["mains"] for p in I.three_products(hz, gfs, n, 3, 50.0, top, images) if p["mains"]}

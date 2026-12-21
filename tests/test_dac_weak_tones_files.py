@@ -125,6 +125,9 @@ MEAS = ("dac", "nmod", "oob", "lowlevel", "jtest", "thd", "noise", "tvf", "tvl",
 # both kinds, every part of out-of-band and low-level): [its fileDigest's first 16 hex digits, frames, closingPilotAt],
 # from version 0.19.1's source by app.dacsource._write_files
 MAIN_FILES = json.loads((Path(__file__).resolve().parent / "fixtures" / "settle" / "main_files.json").read_text())
+# a part added to a set since (0.50.0: Three-tone, the last of the Intermodulation set, the default tones): its file as
+# first written, the same whoever plays it, its tones being strong enough to time it
+MAIN_FILES["imd"] = {**MAIN_FILES["imd"], "threetone": ["2e43a62875e2f3cc", 289280, None]}
 
 
 def _files(tmp_path, meas, player):
