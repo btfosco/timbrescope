@@ -909,6 +909,65 @@ def test_direct_a_retake_on_30_dbv_after_a_reading_clipped_on_24_dbv_is_the_look
     assert b.qa.input_over is not None and b.qa.input_over["peakV"] > STOP and log[-1][0] == 30
 
 
+# ---- a look is a disturbance of the wait to settle ---------------------------------------------------------------------
+
+class _Clocked(_Q):
+    """_Q on a clock of its own: a record takes its length, a change of range the relays' 0.3 s; every record and change
+    kept with the clock as it began ("record", range, frames, t) and ("range", range, t)."""
+
+    def __init__(self, rng, clip):
+        super().__init__(rng, clip)
+        self.t, self.log, self.k = 0.0, [], 0
+
+    def set_input_range(self, r):
+        super().set_input_range(r)
+        self.t += 0.3
+        self.log.append(("range", int(r), self.t))
+
+    def record(self, n):
+        from types import SimpleNamespace
+        got = SimpleNamespace(left=np.zeros(n), right=np.zeros(n), overloaded=self.clip(self.input_range, self.k),
+                              input_range=self.input_range, over_input=False)
+        self.log.append(("record", int(self.input_range), int(n), self.t))
+        self.k += 1
+        self.t += n / self.sample_rate
+        return got
+
+
+def _waiting(clip, n=48000):
+    from dac import run as R
+    q = _Clocked(12, clip)
+    runner = R.Runner(q, object(), settle_s=1.0, clock=lambda: q.t)
+    runner._disturbed_at = 0.0                      # a signal started (or the range changed) at 0
+    rec, said = runner._reading_record(n)
+    reading = next(x for x in q.log if x[0] == "record" and x[2] == n)
+    changed = max([x[2] for x in q.log if x[0] == "range" and x[2] <= reading[3]], default=0.0)
+    return q, said, reading, changed
+
+
+def test_a_look_during_the_wait_to_settle_starts_the_wait_again():
+    """The wait's last piece clips on +12 dBV, a range that can't show the limit: the look on +30 dBV comes before the
+    reading, and the reading's record starts the whole wait after the range is put back, as after any change of range;
+    the reading's time (acquiredS) and its age (sinceS) are its own, the look in neither."""
+    q, said, reading, changed = _waiting(lambda rng, k: rng < 30 and k == 1)
+    assert [x[1] for x in q.log if x[0] == "range"] == [30, 12]          # the look, the range put back
+    assert reading[3] - changed >= 1.0 - 1e-9, q.log
+    assert said["sinceS"] >= 1.0 - 1e-9 and said["acquiredS"] == pytest.approx(reading[3])
+    # the reading itself clipped: its time is still its own (the look it owes comes after it)
+    q, said, reading, _ = _waiting(lambda rng, k: rng < 30 and k == 2)
+    assert said["acquiredS"] == pytest.approx(reading[3])
+
+
+def test_the_wait_starts_again_after_a_look_a_bounded_number_of_times():
+    """Every piece clips where the limit can't be seen: the wait starts again after a look at most SETTLE_LOOKS_MOST
+    times, then the reading is taken, its age said as it is."""
+    from dac import run as R
+    q, said, reading, changed = _waiting(lambda rng, k: rng < 30)
+    looks = len([x for x in q.log if x[0] == "range" and x[1] == 30])
+    assert R.SETTLE_LOOKS_MOST <= looks <= 4 * (R.SETTLE_LOOKS_MOST + 1)
+    assert said["sinceS"] == pytest.approx(reading[3] - changed, abs=1e-6)
+
+
 # ---- B4: the larger figure, per channel ----------------------------------------------------------------------------------
 
 def test_the_larger_of_the_runs_own_figure_and_the_checks_for_each_channel(tmp_path):

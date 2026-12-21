@@ -164,6 +164,10 @@ class InputOver(DacError):
 # held to the stop as every record is, and the run goes on as it would have (the program's own rule; a clip on a range
 # that shows the point needs none).
 LIMIT_LOOK_S = 0.05
+# After a look the wait for the input to settle starts again, as after any change of range, at most this many times for
+# one reading (Runner._reading_record): past them the reading is taken, its settle meta saying how long it waited.
+# The program's own bound.
+SETTLE_LOOKS_MOST = 3
 
 
 def range_clip_v(qa: Any, rng: int) -> float:
@@ -836,23 +840,25 @@ class Runner:
     def _reading_record(self, n: int, wait: bool = True) -> Tuple[Any, Dict[str, Any]]:
         """A reading's record of n frames, every one goes through here: first, unless `wait` is False (a DSD stream,
         played once for a time set before it starts), what is left of settle_s since the last disturbance is spent
-        recording and discarding (SETTLE_CHUNK_S at most at a time). (the record, {"limitS", "waitedS" (the time
-        waited here), "sinceS" (from the last disturbance to the record's start), "acquiredS" (the clock at the
-        record's first frame, None without a clock)})."""
+        recording and discarding (SETTLE_CHUNK_S at most at a time: _settle_wait); a look after a piece that clipped
+        disturbs the input, and the wait starts again from it (SETTLE_LOOKS_MOST times at most). (the record,
+        {"limitS", "waitedS" (the time waited here), "sinceS" (from the last disturbance to the record's start),
+        "acquiredS" (the clock at the record's first frame, None without a clock: the reading's alone, any look it
+        owes taken after it)})."""
         fs = int(self.qa.sample_rate)
         self._look_before()                      # (a look owed: before the wait, which then counts from it)
-        t, recorded = self._now(), self._recorded_s
-        if wait and self.settle_s > 0 and self._disturbed_at is not None:
-            before = t - self._disturbed_at
-            while True:
-                # the larger of the clock's time and the seconds recorded while waiting: a clock that stands still
-                # costs at most the setting in recorded time
-                left = self.settle_s - before - max(self._now() - t, self._recorded_s - recorded)
-                if left <= 0:
-                    break
-                self._check_stop()
-                self._record(_chunks(min(left, SETTLE_CHUNK_S) * fs))
-        self._check_stop()                       # a stop heard while the last piece was recorded starts no reading
+        t = self._now()
+        looks = 0                                # the waits started again after a look (SETTLE_LOOKS_MOST)
+        while True:
+            if wait and self.settle_s > 0 and self._disturbed_at is not None:
+                looks = self._settle_wait(fs, looks)
+            self._check_stop()                   # a stop heard while the last piece was recorded starts no reading
+            # a look owed (the last piece clipped where the limit can't be seen) is taken before the reading, and the
+            # wait then starts again from it, as after any change of range
+            if self._look_before() and wait and self.settle_s > 0 and looks < SETTLE_LOOKS_MOST:
+                looks += 1
+                continue
+            break
         start = self._now()
         since = None if self._disturbed_at is None else start - self._disturbed_at
         self._before = self._frames_now()
@@ -860,6 +866,27 @@ class Runner:
         acquired = float(self.clock()) - n / float(fs) if self.clock is not None else None
         return rec, {"limitS": self.settle_s if wait else 0.0, "waitedS": start - t, "sinceS": since,
                      "acquiredS": acquired}
+
+    def _settle_wait(self, fs: int, looks: int) -> int:
+        """What is left of settle_s since the last disturbance, spent recording and discarding (SETTLE_CHUNK_S at most
+        at a time); a look in it (a piece that clipped where the limit can't be seen) disturbs the input, and the wait
+        starts again from it, at most SETTLE_LOOKS_MOST times in all for the reading (`looks`: how many so far, returned
+        with those here)."""
+        while True:
+            base = self._disturbed_at
+            t, recorded = self._now(), self._recorded_s
+            before = t - float(base)
+            while True:
+                # the larger of the clock's time and the seconds recorded while waiting: a clock that stands still
+                # costs at most the setting in recorded time
+                left = self.settle_s - before - max(self._now() - t, self._recorded_s - recorded)
+                if left <= 0:
+                    return looks
+                self._check_stop()
+                self._record(_chunks(min(left, SETTLE_CHUNK_S) * fs))
+                if self._disturbed_at != base and looks < SETTLE_LOOKS_MOST:
+                    looks += 1
+                    break                        # disturbed by a look: from it again
 
     def stop(self) -> None:
         """Stop the stream (the device's settings stay as they are until the stream is closed)."""
