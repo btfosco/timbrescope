@@ -159,8 +159,10 @@ class InputOver(DacError):
 
 # A record that clipped on a range whose clip is under the point where a record is stopped (qa403.analyzer.input_over_of:
 # 40 V and 0.1 dB; +24 dBV and lower) can hide a peak past it: the input clips first. The very next record of a DAC run
-# is then a short look on the lowest range that shows that point (+30 dBV), held to the stop as every record is, before
-# the run goes on as it would have (the program's own rule; a clip on a range that shows the point needs none).
+# is then on a range that shows that point (+30 dBV or higher): where the run's own next record is on one already, that
+# record is the look, taken when it would have been; else a short look on the lowest such range (+30 dBV) comes first,
+# held to the stop as every record is, and the run goes on as it would have (the program's own rule; a clip on a range
+# that shows the point needs none).
 LIMIT_LOOK_S = 0.05
 
 
@@ -181,15 +183,21 @@ def shows_limit(qa: Any, rng: int) -> bool:
     return range_clip_v(qa, int(rng)) > INPUT_PEAK_LIMIT_V * INPUT_OVER_MARGIN
 
 
-def limit_look(qa: Any, rec: Any, held: Callable[[Any], Any], changed: Optional[Callable[[], None]] = None) -> None:
+def clipped_blind(qa: Any, rec: Any) -> bool:
+    """Whether record rec clipped on a range that can't show the stop point (a look is owed after it)."""
+    return (rec is not None and bool(getattr(rec, "overloaded", False))
+            and not shows_limit(qa, int(getattr(rec, "input_range", getattr(qa, "input_range", 0)))))
+
+
+def limit_look(qa: Any, rec: Any, held: Callable[[Any], Any], changed: Optional[Callable[[], None]] = None,
+               back: Optional[int] = None) -> None:
     """After record rec: where it clipped on a range that can't show the stop point, one short record on the lowest range
-    that can (held(record) holds it to the stop, and raises where it read past it), then the range put back as it was
-    (changed(), where given, is told the input was disturbed). Nothing where rec did not clip, or its range shows it."""
-    if rec is None or not getattr(rec, "overloaded", False):
+    that can (held(record) holds it to the stop, and raises where it read past it), then the range put back as it was, or
+    to `back` where given (the range the next record is on; changed(), where given, is told the input was disturbed).
+    Nothing where rec did not clip, or its range shows it."""
+    if not clipped_blind(qa, rec):
         return
-    rng0 = int(getattr(rec, "input_range", getattr(qa, "input_range", 0)))
-    if shows_limit(qa, rng0):
-        return
+    rng0 = int(getattr(rec, "input_range", getattr(qa, "input_range", 0))) if back is None else int(back)
     show = next((r for r in _T.RANGES_DBV if shows_limit(qa, r)), int(_T.RANGES_DBV[-1]))
     qa.set_input_range(int(show))
     try:
@@ -708,6 +716,7 @@ class Runner:
         self.clock = clock
         self._recorded_s = 0.0                   # seconds recorded so far: the clock where none is given
         self._disturbed_at: Optional[float] = None   # the clock at the last signal start or range change
+        self._look_due: Any = None               # a record that clipped where the limit can't be seen: a look owed
         self._fs_read: Dict[str, Tuple[float, Dict[str, float]]] = {}   # per format: (the level sent, {channel: V})
         # per format and channel: (the level sent, V), from the loudest part each channel has shown so far (the peak a
         # part will put on the inputs is worked out from it before the part plays: before_play)
@@ -779,23 +788,43 @@ class Runner:
 
     def _record(self, n: int) -> Any:
         """The analyzer's record of n frames, then _check_inputs: a record past the inputs' limit ends the run. One that
-        clipped on a range that can't show the limit is followed by a look on one that can (limit_look), unless the
-        caller has said it looks itself (_looks_after: its next record may be on such a range anyway)."""
+        clipped on a range that can't show the limit owes a look on one that can (limit_look): the next record is it
+        where that is on such a range (taken when it would have been, with nothing before it), else the look comes
+        first (_look_before); a capture that ends owing one takes it then (_look_owed)."""
+        self._look_before()
+        self._look_due = None                    # (none owed, or this record, on a range that shows the limit, is it)
         got = self.qa.record(n)
         self._recorded_s += n / float(self.qa.sample_rate)
         if getattr(got, "over_input", False):
             self._check_inputs()
-        if not getattr(self, "_looks_after", False):
-            self._look(got)
+        if clipped_blind(self.qa, got):
+            self._look_due = got
         return got
 
-    def _look(self, rec: Any) -> None:
+    def _look(self, rec: Any, back: Optional[int] = None) -> None:
         def held(got: Any) -> Any:
             self._recorded_s += len(getattr(got, "left", ())) / float(self.qa.sample_rate)
             if getattr(got, "over_input", False):
                 self._check_inputs()
             return got
-        limit_look(self.qa, rec, held, self._disturbed)
+        limit_look(self.qa, rec, held, self._disturbed, back)
+
+    def _look_before(self) -> bool:
+        """The look owed (_record), taken now where the range set can't show the limit, the range then put back to it
+        (the input disturbed: _disturbed); kept owed where it can (the next record is the look). Whether one was
+        taken."""
+        rec = getattr(self, "_look_due", None)
+        if rec is None or shows_limit(self.qa, int(self.qa.input_range)):
+            return False
+        self._look_due = None
+        self._look(rec, back=int(self.qa.input_range))
+        return True
+
+    def _look_owed(self) -> None:
+        """A capture that ends owing a look (no record of its own came after the clip): the look, now."""
+        rec, self._look_due = getattr(self, "_look_due", None), None
+        if rec is not None:
+            self._look(rec, back=int(self.qa.input_range))
 
     def _now(self) -> float:
         return float(self.clock()) if self.clock is not None else self._recorded_s
@@ -811,6 +840,7 @@ class Runner:
         waited here), "sinceS" (from the last disturbance to the record's start), "acquiredS" (the clock at the
         record's first frame, None without a clock)})."""
         fs = int(self.qa.sample_rate)
+        self._look_before()                      # (a look owed: before the wait, which then counts from it)
         t, recorded = self._now(), self._recorded_s
         if wait and self.settle_s > 0 and self._disturbed_at is not None:
             before = t - self._disturbed_at
@@ -973,18 +1003,11 @@ class Runner:
         seen = False          # whether any probe held a line over the noise
         while True:
             self._check_stop()
-            self._looks_after = True             # (the look below, where the probe's next record needs one)
-            try:
-                rec = self._record(n_probe)
-            finally:
-                self._looks_after = False
+            rec = self._record(n_probe)
             probes += 1
             waited += n_probe / fs
             peak = self._peak_v(rec)
-            free = not fixed and changes <= 2 * len(_T.RANGES_DBV)
-            if not (free and rec.overloaded and int(self.qa.input_range) != top):
-                self._look(rec)                 # (where it goes to the highest range next, that shows the limit)
-            if free:
+            if not fixed and changes <= 2 * len(_T.RANGES_DBV):
                 if rec.overloaded and int(self.qa.input_range) != top:
                     self._set_range(top, seq)
                     changes += 1
@@ -1049,11 +1072,20 @@ class Runner:
         sent = self.sent(plan.spec)
         if self.before_play is not None:
             self.before_play(plan, sent, self.measured_full_scale(str(plan.spec.fmt)))
-        if plan.pilots:
-            if isinstance(sent, _M.DsdStream):
-                raise NotBuilt("Pilots around a DSD stream are not built yet: DSD parts are timed by their own lines.")
-            return self._capture_pilots(plan, sent, range_dbv)
-        return self._capture_plain(plan, sent, range_dbv)
+        self._look_due = None
+        try:
+            if plan.pilots:
+                if isinstance(sent, _M.DsdStream):
+                    raise NotBuilt("Pilots around a DSD stream are not built yet: DSD parts are timed by their own "
+                                   "lines.")
+                cap = self._capture_pilots(plan, sent, range_dbv)
+            else:
+                cap = self._capture_plain(plan, sent, range_dbv)
+        except BaseException:
+            self._look_due = None                # the run ends here: no look after it
+            raise
+        self._look_owed()                        # its last record clipped where the limit can't be seen: the look now
+        return cap
 
     def _play(self, plan: Plan, sent: Any) -> None:
         key = plan.spec.key()
@@ -1236,6 +1268,7 @@ class Runner:
         feed_s = len(codes) / rate
         n = _within(_chunks((feed_s + PILOT_TAIL_S + late_s) * fs * (1.0 + _FIT.OFFSET_SEARCH_PPM * 1e-6)), fs, read_s)
         self._check_stop()
+        self._look_before()                      # (a look owed is taken before the feed starts again, not in it)
         self._say(0, 1, f"Capturing {plan.name} between two pilots on the "
                         f"{_W.num(int(self.qa.input_range), 'dBV', signed=True)} range")
         self._start(array_feed(codes, int(sent.spec.bits), loop=False))

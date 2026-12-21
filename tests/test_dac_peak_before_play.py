@@ -258,17 +258,47 @@ def test_direct_an_earlier_part_shows_a_larger_full_scale_and_the_louder_part_is
 
 
 @pytest.mark.parametrize("route", ("computer", "person"))
-def test_files_a_span_that_clipped_on_24_dbv_is_followed_at_once_by_a_look_on_30_dbv_that_stops_it(monkeypatch, tmp_path,
-                                                                                                   route):
-    """The check's L2 passes (the span is on the range it predicts, +24 dBV, where the input clips first and a record
-    past 40 V can't be seen); the DAC was turned up since. The very next record after the span that clipped is a short
-    look on +30 dBV, the lowest range that shows the stop point: it reads past it, and the record's own stop ends the run
-    there (the hookup's latch set), before the file's pilot is even judged. On the branch's head the run went on to the
-    pilot's refusal, and on main to a further record on +36 dBV."""
+def test_files_a_span_that_clipped_on_24_dbv_its_pilot_whole_is_refused_by_the_pilot_before_any_record_more(
+        monkeypatch, tmp_path, route):
+    """The check's L2 passes (the span is on the range it predicts, +24 dBV, where the input clips first and a record past
+    40 V can't be seen); the DAC was turned up since. The span clipped on the signal after the header, its pilot read
+    whole: the pilot's figure refuses the part (the hookup's latch set) before any record more. main's next record, on
+    +36 dBV, would have stopped it; the look the record owes is never taken before the pilot is judged."""
     ps = _parts(monkeypatch, ("t1",))
     l2 = _rms_for(STOP + 0.5, ps[0])
     # on the person's route the analyzer's relays take long enough that the span stays where the onset was heard
     b = Bench(monkeypatch, tmp_path, route, actual=l2, check=l2 / 2.2, settle_s=0.02 if route == "computer" else 0.3)
+    ranges = []
+    was = b.qa.set_input_range
+
+    def spy(r):
+        ranges.append(int(r))
+        return was(r)
+    monkeypatch.setattr(b.qa, "set_input_range", spy)
+    with pytest.raises(DS.Refusal) as e:
+        b.run()
+    assert e.value.details["source"] == "pilot" and e.value.details["started"] is True
+    assert b.qa.input_over is not None and b.qa.input_over["predicted"] is True
+    assert ranges[-1] == 24 and 30 not in ranges and 36 not in ranges
+    if route == "computer":
+        assert b.halts == [1] and not b.player._running         # halted at once, after its one play
+    else:
+        assert b.asked == [1]
+
+
+@pytest.mark.parametrize("route", ("computer", "person"))
+def test_files_a_span_that_clipped_on_24_dbv_owes_a_look_on_30_dbv_before_a_further_record_on_24_dbv(monkeypatch,
+                                                                                                      tmp_path, route):
+    """As above, the pilot read 20 % low (its figure passes, and the reading's range from it is +24 dBV again): main's next
+    record, the reading on +24 dBV, can't show the limit, so the look on +30 dBV comes first; it reads past the limit,
+    and the record's own stop ends the run there."""
+    ps = _parts(monkeypatch, ("t1",))
+    l2 = _rms_for(STOP + 0.5, ps[0])
+    b = Bench(monkeypatch, tmp_path, route, actual=l2, check=l2 / 2.2, settle_s=0.02 if route == "computer" else 0.3)
+    _pilot_reads_high(monkeypatch, k=0.8)
+    span = DS._FileListener._span_pilot_rms
+    monkeypatch.setattr(DS._FileListener, "_span_pilot_rms",
+                        lambda self, rec, hr: (lambda v: None if v is None else 0.8 * v)(span(self, rec, hr)))
     ranges = []
     was = b.qa.set_input_range
 
@@ -281,9 +311,9 @@ def test_files_a_span_that_clipped_on_24_dbv_is_followed_at_once_by_a_look_on_30
     assert not isinstance(e.value, DS.Refusal)
     assert "more than the 40 V peak this app lets the analyzer's inputs take" in str(e.value)
     assert b.qa.input_over is not None and b.qa.input_over["peakV"] > STOP
-    assert ranges[-1] == 30 and 24 in ranges[:-1]          # the look on +30 dBV, straight after the span on +24 dBV
+    assert ranges[-1] == 30 and 24 in ranges[:-1]          # the look on +30 dBV, after the span on +24 dBV
     if route == "computer":
-        assert b.halts == [1] and not b.player._running         # halted at once, after its one play
+        assert b.halts == [1] and not b.player._running
     else:
         assert b.asked == [1]
 
@@ -731,15 +761,16 @@ def test_the_look_after_a_clip_on_a_range_that_cannot_show_the_limit():
 
 def test_the_runner_looks_after_a_reading_that_clipped_before_its_retake_one_range_up(monkeypatch):
     """The audio-device route: a reading that clipped on +18 dBV is retaken one range up, on +24 dBV, which can't show the
-    limit either: the very next record after the clip is a look on +30 dBV."""
+    limit either: a look on +30 dBV comes before the retake, the range then put back to +24 dBV. Where the retake is on
+    a range that shows the limit, it is the look: nothing before it."""
     from dac import run as R
     looks = []
     real = R.limit_look
 
-    def spy(qa, rec, held, changed=None):
+    def spy(qa, rec, held, changed=None, back=None):
         if getattr(rec, "overloaded", False) and int(rec.input_range) < 30:
             looks.append(int(rec.input_range))
-        return real(qa, rec, held, changed)
+        return real(qa, rec, held, changed, back)
     monkeypatch.setattr(R, "limit_look", spy)
     fake = FakeAnalyzer(realtime=False, seed=5)
     qa = QA403(fake, sample_rate=FS, settle_s=0.0, relock_s=0.0)
@@ -749,11 +780,132 @@ def test_the_runner_looks_after_a_reading_that_clipped_before_its_retake_one_ran
     monkeypatch.setattr(qa, "set_input_range", lambda r: (seq.append(int(r)), was(r))[1])
     runner = R.Runner(qa, object())
     rec = type("Rec", (), {"overloaded": True, "input_range": 18, "left": np.zeros(8), "right": np.zeros(8)})()
-    qa.set_input_range(18)
+    qa.set_input_range(24)
     seq.clear()
-    runner._look(rec)
-    assert looks == [18] and seq == [30, 18]
+    runner._look_due = rec
+    assert runner._look_before() and looks == [18] and seq == [30, 24] and runner._look_due is None
+    qa.set_input_range(30)
+    seq.clear()
+    runner._look_due = rec
+    assert not runner._look_before() and seq == [] and runner._look_due is rec     # the record on +30 dBV is the look
+    runner._record(4096)
+    assert seq == [] and looks == [18] and runner._look_due is None
     qa.close()
+
+
+# ---- the look never delays a record that already shows the limit -------------------------------------------------------
+
+def _played_on(mp, step=None, burst=None):
+    """The simulated DAC as the test hears it: each render's first frame on the DAC's time base (the list returned), its
+    level stepped up step = (from when, by how much), and a 45 V peak burst of 20 ms at `burst` (seconds on that base)."""
+    from dac.sim.dac import SimulatedDac
+    first = []
+    real = SimulatedDac.volts
+
+    def volts(self, ch, fs, t0, n):
+        v = np.asarray(real(self, ch, fs, t0, n), float)
+        t = float(t0) + np.arange(n) / fs
+        if ch == "L":
+            first.append(float(t0))
+        if step is not None:
+            v = v * np.where(t >= step[0], step[1], 1.0)
+        if burst is not None:
+            v = v + ((t >= burst) & (t < burst + 0.02)) * 45.0 * np.sin(2 * np.pi * 1000.0 * t)
+        return v
+    mp.setattr(SimulatedDac, "volts", volts)
+    return first
+
+
+def _records(mp, b, first):
+    """Each record of the run: (range, frames, clipped, its first frame on the DAC's time base). The DAC plays on while
+    the analyzer waits for its relays (300 ms here), as a real one does: the simulated source's time runs on through
+    the wait."""
+    fake, qa = b.fake, b.qa
+    sleep, rec = qa._sleep, qa.record
+
+    def waits(s):
+        if s > 0:
+            fake.source_time_s += s
+        sleep(s)
+
+    def record(n, *a, **k):
+        k0 = len(first)
+        r = rec(n, *a, **k)
+        log.append((int(r.input_range), int(n), bool(r.overloaded), first[k0] if len(first) > k0 else None))
+        return r
+    log = []
+    mp.setattr(qa, "_sleep", waits)
+    mp.setattr(qa, "record", record)
+    return log
+
+
+def _timed_run(tmp, route, names, actual, check, *, main=False, step=None, burst=None, settle=0.0):
+    """One run on a fresh bench: (its records, the Raw or the error it ended with, the bench). main: as main took its
+    records (no look after a clip: none of them can see one)."""
+    from dac import run as R
+    with pytest.MonkeyPatch.context() as mp:
+        _parts(mp, names)
+        first = _played_on(mp, step, burst)
+        b = Bench(mp, tmp, route, actual=actual, check=check, settle_s=0.3)
+        if settle is not None:
+            b.s["dac"]["settleS"] = float(settle)
+        log = _records(mp, b, first)
+        if main:
+            mp.setattr(R, "shows_limit", lambda qa, rng: True)
+        try:
+            got = b.run()
+        except E.MeasureError as e:
+            got = e
+        return log, got, b
+
+
+def _same_records(got, want):
+    assert [r[:3] for r in got] == [r[:3] for r in want]
+    assert all(abs(g[3] - w[3]) < 0.01 for g, w in zip(got, want)), (got, want)
+
+
+def test_files_a_reading_on_42_dbv_after_a_clipped_pilot_is_the_look_taken_when_main_took_it(tmp_path):
+    """This computer plays t20; its span, on +6 dBV as the check (14 V) predicts, clips on its pilot (the DAC is at 40 V).
+    main's next record was the reading on +42 dBV, a range that shows the limit: it is the look, taken exactly when main
+    took it, nothing before it. A 45 V burst 200 ms into that record stops the run as on main; before, a look on +30 dBV
+    and two waits for the relays came first and the burst fell between records, unseen."""
+    want, got, _ = _timed_run(tmp_path / "main", "computer", ("t20",), 40.0, 14.0, main=True)
+    assert not isinstance(got, Exception) and want[0][0] == 6 and want[0][2] and want[1][0] == 42
+    log, got, _ = _timed_run(tmp_path / "now", "computer", ("t20",), 40.0, 14.0)
+    assert not isinstance(got, Exception)
+    _same_records(log, want)                          # no record more, none later
+    log, got, b = _timed_run(tmp_path / "burst", "computer", ("t20",), 40.0, 14.0, burst=want[1][3] + 0.2)
+    assert isinstance(got, E.MeasureError) and not isinstance(got, DS.Refusal), got
+    assert "more than the 40 V peak this app lets the analyzer's inputs take" in str(got)
+    assert b.qa.input_over is not None and b.qa.input_over["peakV"] > STOP and log[-1][0] == 42
+
+
+def test_files_with_the_wait_to_settle_the_reading_after_a_clipped_pilot_still_fits_its_file(tmp_path):
+    """As above with the wait for the input to settle (the file holds that much more signal): the play's records are
+    main's, one play, the reading taken whole in it."""
+    want, _, _ = _timed_run(tmp_path / "main", "computer", ("t20",), 40.0, 14.0, main=True, settle=None)
+    log, got, b = _timed_run(tmp_path / "now", "computer", ("t20",), 40.0, 14.0, settle=None)
+    assert not isinstance(got, Exception) and len(b.plays) == 1
+    assert b.s["dac"]["settleS"] > 0 and got.meta.get("settleS", 0) > 0
+    _same_records(log, want)
+
+
+def test_direct_a_retake_on_30_dbv_after_a_reading_clipped_on_24_dbv_is_the_look_taken_when_main_took_it(tmp_path):
+    """The audio-device route: t1's range is +24 dBV; the DAC's level rises 3.5 dB just before the reading, which clips, and
+    is taken again one range up, on +30 dBV, a range that shows the limit: that retake is the look, taken when main took
+    it. A 45 V burst 200 ms into it stops the run as on main."""
+    plain, _, _ = _timed_run(tmp_path / "plain", "direct", ("t1",), 13.0, 13.0, main=True)
+    assert plain[-1][0] == 24
+    step = (plain[-1][3] - 0.05, 1.5)                  # just before the reading's record
+    want, got, _ = _timed_run(tmp_path / "main", "direct", ("t1",), 13.0, 13.0, main=True, step=step)
+    assert not isinstance(got, Exception)
+    assert [r[0] for r in want[-2:]] == [24, 30] and want[-2][2] and not want[-1][2]
+    log, got, _ = _timed_run(tmp_path / "now", "direct", ("t1",), 13.0, 13.0, step=step)
+    assert not isinstance(got, Exception)
+    _same_records(log, want)
+    log, got, b = _timed_run(tmp_path / "burst", "direct", ("t1",), 13.0, 13.0, step=step, burst=want[-1][3] + 0.2)
+    assert isinstance(got, E.MeasureError) and not isinstance(got, DS.Refusal), got
+    assert b.qa.input_over is not None and b.qa.input_over["peakV"] > STOP and log[-1][0] == 30
 
 
 # ---- B4: the larger figure, per channel ----------------------------------------------------------------------------------
@@ -808,10 +960,11 @@ def test_direct_dsd_a_louder_part_is_judged_by_an_earlier_dsd_parts_figure(monke
 # ---- a run the prediction passes: as on the branch's head ------------------------------------------------------------
 
 # The one fixed run whose span clipped on a range that can't show the limit (0 dBV: the check, L2 1.88 V, under-reads the
-# simulated DAC by about 2 dB, and the gain before the inputs is -6 dB): since the look after such a record (B3) it takes
-# one more short record, on +30 dBV, straight after that span, so its later records are of other samples and start later
-# in their files. It is held to the head's by its whole structure and every figure within what other samples of the same
-# noise give, not by its samples' digests.
+# simulated DAC by about 2 dB, and the gain before the inputs is -6 dB; its pilot read whole): its next record, the
+# reading on +6 dBV, can't show the limit either, so since the look after such a record (B3) it takes one more short
+# record, on +30 dBV, before that reading, so its later records are of other samples and start later in their files. It
+# is held to the head's by its whole structure and every figure within what other samples of the same noise give, not
+# by its samples' digests.
 LOOKED = {"thd|computer|levels|-6.0"}
 TIMING = {"playedFrom", "signalS", "digest"}
 
@@ -852,10 +1005,10 @@ def test_a_run_not_refused_is_the_heads_own(case, tmp_path, monkeypatch):
     looks = []
     real = R.limit_look
 
-    def spy(qa, rec, held, changed=None):
+    def spy(qa, rec, held, changed=None, back=None):
         if getattr(rec, "overloaded", False) and not R.shows_limit(qa, int(rec.input_range)):
             looks.append(int(rec.input_range))
-        return real(qa, rec, held, changed)
+        return real(qa, rec, held, changed, back)
     monkeypatch.setattr(R, "limit_look", spy)
     want = json.loads(G.GOLDEN.read_text(encoding="utf-8"))[G.key(*case)]
     route, levels, ext, meas = case

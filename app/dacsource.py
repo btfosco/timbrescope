@@ -2835,6 +2835,7 @@ class _FileListener:
         self._pilot_fs: Dict[str, Tuple[float, str, str]] = {}
         self.to_play: List[Tuple[Plan, Any]] = []   # every part of the run, in order, with its signal as sent
         self._learn_signal = False               # the part under way's pilot clipped: its reading gives the full scale
+        self._look_due: Any = None               # a record that clipped where the limit can't be seen: a look owed
 
     # -- the analyzer
     def _set_range(self, rng: int, seq: List[int]) -> None:
@@ -2845,19 +2846,39 @@ class _FileListener:
             seq.append(int(rng))
 
     def _record(self, n: int):
-        """A record held to the inputs' limit (_inputs_held); one that clipped on a range that can't show the limit is
-        followed at once, while the file plays on, by a look on one that can (dac.run.limit_look), unless the caller
-        has said its next record is on such a range anyway (_looks_after)."""
+        """A record held to the inputs' limit (_inputs_held). One that clipped on a range that can't show the limit owes
+        a look on one that can (dac.run.limit_look), while the file plays on: the play's next record is it where that is
+        on such a range (taken when it would have been, with nothing before it), else the look comes first
+        (_look_before); a play that ends owing one takes it then (_look_owed)."""
         self.ctx.check()
+        self._look_before()
+        self._look_due = None                    # (none owed, or this record, on a range that shows the limit, is it)
         rec = _inputs_held(self.qa, self.qa.record(int(n)))
-        if not getattr(self, "_looks_after", False):
-            self._look(rec)
+        if _RUN.clipped_blind(self.qa, rec):
+            self._look_due = rec
         return rec
 
-    def _look(self, rec: Any) -> None:
+    def _look(self, rec: Any, back: Optional[int] = None) -> None:
         def changed() -> None:
             self._changed_at = self._clock_now()
-        _RUN.limit_look(self.qa, rec, lambda got: _inputs_held(self.qa, got), changed)
+        _RUN.limit_look(self.qa, rec, lambda got: _inputs_held(self.qa, got), changed, back)
+
+    def _look_before(self) -> bool:
+        """The look owed (_record), taken now where the range set can't show the limit, the range then put back to it
+        (a change of range: the wait to settle counts from it); kept owed where it can (the next record is the look).
+        Whether one was taken."""
+        rec = getattr(self, "_look_due", None)
+        if rec is None or _RUN.shows_limit(self.qa, int(self.qa.input_range)):
+            return False
+        self._look_due = None
+        self._look(rec, back=int(self.qa.input_range))
+        return True
+
+    def _look_owed(self) -> None:
+        """A play that ends owing a look (no record of it came after the clip): the look, now, while it plays on."""
+        rec, self._look_due = getattr(self, "_look_due", None), None
+        if rec is not None:
+            self._look(rec, back=int(self.qa.input_range))
 
     @staticmethod
     def _pilot_rms(left, right, fs: int, ext: Tuple[float, float] = (0.0, 0.0)) -> Optional[float]:
@@ -2888,14 +2909,10 @@ class _FileListener:
         n = _chunks(LISTEN_PROBE_S * self.fs)
         took = 0.0
         while True:
-            self._looks_after = True             # (an overload here steps to the highest range, which shows it)
-            try:
-                rec = self._record(n)
-            finally:
-                self._looks_after = False
+            rec = self._record(n)
             took += n / self.fs
             if rec.overloaded and int(self.qa.input_range) != top:
-                self._set_range(top, seq)       # (the highest range shows the limit: no look first)
+                self._set_range(top, seq)       # (the highest range shows the limit: the next probe is the look)
                 continue
             left, right = np.asarray(rec.left, float), np.asarray(rec.right, float)
             # the peak on the analyzer's inputs (it sets a range): each input's own gain before it put back on its volts
@@ -3028,6 +3045,8 @@ class _FileListener:
         (qa.on_started: after its relays have settled and the transport has begun), so what it starts plays into the
         record; it must not block. The last is None for an analyzer that can't say when its samples flow."""
         qa = self.qa
+        # a look owed is taken first, where it is not this record (whose start is what is timed here)
+        self._look_before()
         began: List[Tuple[float, Optional[float], float]] = []
 
         def flowing(frames_before: int = 0, at: Optional[float] = None) -> None:
@@ -3137,6 +3156,9 @@ class _FileListener:
         (the record holds the wait before it: nothing is recorded twice)."""
         from qa403 import signals as _QS
         self._set_range(int(rng), seq)
+        # a look owed on a range that can't show the limit is taken now, before the wait is counted (it changes the
+        # range); on one that can, the record below is the look
+        self._look_before()
         if getattr(self, "_untimed", False):
             return None                          # a record of this play was not timed: none is placed by estimate
         if getattr(self, "_t_span", None) is None:
@@ -3175,6 +3197,7 @@ class _FileListener:
             lead_f = _QS.lead_frames(self.fs)
             piece = int(WAIT_PIECE_S * self.fs)
             for _ in range(100000):
+                self._look_before()              # (a piece that clipped: its look, the wait counted from it)
                 now = self._clock_now()
                 left = max(need - (int(self.qa.frames_since_change) + lead_f),
                            k_due + slack - self._k_of(now + lead_s))
@@ -3202,6 +3225,7 @@ class _FileListener:
         k_settled = (self._due_k() if self._settle > 0 else
                      float(self._hr.capture_frame(float(self._entry.signal_at) + self._read_lead_s * self._rate)))
         if self._settle > 0:                     # (an analyzer that does not count its frames: its clock instead)
+            k_due = k_settled
             changed = self._last_change_at()
             if changed is not None:
                 # the reading starts the wait after the last change of range as well as after the signal's start
@@ -3211,6 +3235,10 @@ class _FileListener:
             # analyzer's wait for its relays
             piece = WAIT_PIECE_S * self.fs
             for _ in range(100000):
+                if self._look_before():          # (a piece that clipped: its look, a change of range the wait counts from)
+                    changed = self._last_change_at()
+                    if changed is not None:
+                        k_settled = max(k_due, self._k_of(float(changed) + self._settle))
                 now = self._clock_now()
                 left = k_settled - (self._k_of(now + self._settle_left_s() + lead_s) - slack)
                 if left <= piece:
@@ -3560,6 +3588,7 @@ class _FileListener:
             used = min(self._lead_from + attempt, len(LEAD_INS) - 1)
             lead = LEAD_INS[used] if played else ("", 0.0)
             self._last_rec = None
+            self._look_due = None
             # before it is asked for or played, the peak it will put on the inputs, from the best figure known now
             self._peak_check(plan, sent, "computer" if played else "person", pilot=True)
             if not played:
@@ -3664,6 +3693,7 @@ class _FileListener:
                     self._closing_pilot()
                     self._still_playing(entry, closing=True)
             except _Again as e:
+                self._look_owed()                # (a record of this play clipped where the limit can't be seen)
                 last_again = e
                 if played:
                     lead = getattr(self, "_lead_played", lead)      # the lead-in it really played
@@ -3676,6 +3706,10 @@ class _FileListener:
                 self._keep_failed(plan, entry, missed[-1])
                 self._log_miss(plan, missed[-1])
                 continue
+            except BaseException:
+                self._look_due = None            # the run ends here: no look after it
+                raise
+            self._look_owed()                    # (the play's last record clipped where the limit can't be seen)
             break
         else:
             raise _NotHeard(why, missed)
