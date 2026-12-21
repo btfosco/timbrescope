@@ -43,6 +43,8 @@ DAC = {
     "modDither": ("enum", "run", "As profiled", ("As profiled", "Off"), "dac_profile"),
     "seed": ("number", "run", 1, (0, 2147483647), "dac_seed"),
     "level": ("number", "run", -1.0, (-140, 0), "dac_level"),
+    # (0.50.0) the three tones the Intermodulation set's Three-tone plays
+    "threeTones": ("enum", "run", "9, 10.05 and 20 kHz", ("9, 10.05 and 20 kHz", "8.5, 9.57 and 19.03 kHz"), "dac_three_tones"),
     "bandEdge": ("number", "analysis", 20000.0, (10000, 96000), "dac_band_edge"),
     "capture": ("enum", "run", 192000, (192000, 384000), "dac_capture"),
     "acquisitionS": ("number", "run", 1.4, (0.25, 60), "dac_read"),
