@@ -1629,6 +1629,51 @@ def _dac_three(res: Dict[str, Any], by: Dict[str, Dict[str, Any]], dsd: bool) ->
     return figs, [prod], marks
 
 
+_PAIR_PRODUCT = re.compile(r"^pairProduct:([^:]+):([+-]?\d+)f1([+-]\d+)f2$")
+
+
+def _pair_name(a: int, b: int) -> str:
+    """A product's name as the analogue page writes them: "f2 − f1", "2f1 − f2", "f1 + f2"."""
+    terms = [(a, "f1"), (b, "f2")]
+    terms.sort(key=lambda t: -t[0])                   # (the positive term first)
+    out = ""
+    for i, (k, f) in enumerate(terms):
+        if k == 0:
+            continue
+        mag = "" if abs(k) == 1 else str(abs(k))
+        if not out:
+            out = ("−" if k < 0 else "") + mag + f
+        else:
+            out += (" − " if k < 0 else " + ") + mag + f
+    return out
+
+
+def _dac_pairs(res: Dict[str, Any]) -> Dict[str, Any]:
+    """(0.52.0) What the Intermodulation page's Spectrum view marks on each pair's capture (app/ui/js/graph.js, by the
+    analogue painter, as Three-tone spectrum marks its tones): {part: {hz: [f1, f2], reference, channels {c: {products
+    [{hz, order, name, db, bound, why}]}}}}, each product as spectra.x16_pairs read it (dB re the higher-frequency tone;
+    a bound under the noise), the tones' frequencies from the pair's definition (dac.signals.AES17_PAIRS)."""
+    from dac.signals import AES17_PAIRS
+    p = next((x for x in (res.get("dac") or {}).get("results") or [] if x.get("procedure") == "spectra.x16_pairs"), None)
+    if p is None:
+        return {}
+    out: Dict[str, Any] = {}
+    for r in p.get("readings") or []:
+        m = _PAIR_PRODUCT.match(str(r.get("key") or ""))
+        if not m or m.group(1) not in AES17_PAIRS:
+            continue
+        code, a, b = m.group(1), int(m.group(2)), int(m.group(3))
+        f1, f2, _ratio = AES17_PAIRS[code]
+        one = out.setdefault(f"pair:{code}", {"hz": [float(f1), float(f2)],
+                                               "reference": "the higher-frequency tone", "channels": {}})
+        ch = str(r.get("channel") or "L")
+        v = r.get("value")
+        one["channels"].setdefault(ch, {"products": []})["products"].append(
+            {"hz": abs(a * float(f1) + b * float(f2)), "order": abs(a) + abs(b), "name": _pair_name(a, b),
+             "db": float(v) if _ok(v) else None, "bound": r.get("bound"), "why": r.get("reason")})
+    return out
+
+
 def _withheld_cell(x: Any) -> bool:
     """A DAC cell the run withheld: no figure, withheld for a broken record or gated by the clock."""
     return isinstance(x, dict) and x.get("value") is None and (
@@ -1727,6 +1772,10 @@ def dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             out["cardsMost"] = n_cards
         if marks:
             out["three"] = dict(marks, stimulus="threetone")
+        # (0.52.0) what the Spectrum view marks on each pair's capture
+        pairs = _dac_pairs(res)
+        if pairs:
+            out["pairs"] = pairs
     # the idle noise's margin over the analyzer's own, said on its card (beside it where it is clear of it; its
     # standing's reason says it where it is not), never on a card of its own
     marg = next((f for f in figs if f["id"] == "#ownMargin"), None)

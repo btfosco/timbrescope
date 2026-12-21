@@ -1910,11 +1910,23 @@
         products: (x.products || []).map((q) => Object.assign({}, q, { dbv: q.level })) } : null; });
       if (T3 && !chans.L) delete chans.L;
       if (T3 && !chans.R) delete chans.R;
+      // (0.52.0) each other signal of a DAC's Intermodulation run, in its Spectrum view, by the same painter: a pair's two
+      // tones and each product read clear of the floor marked as the analogue two-tone result marks them (present's
+      // `pairs`: the products as the run read them, in dB against the higher-frequency tone), at their place on the
+      // drawn columns; the multitone drawn whole, its tones too many to mark
+      const PR2 = page === 'imd' && v === 'spectrum' && p.pairs && p.pairs[st.id] && (p.pairs[st.id].hz || []).length === 2 ? p.pairs[st.id] : null;
+      const MT = page === 'imd' && v === 'spectrum' && st.kind === 'multitone';
+      const atCol = (c, f) => { const j = colOf(disp, f); return ok(f) && j >= 0 && j < disp.cols ? disp[c + 'mx'][j] / 10 : null; };
+      if (PR2) ['L', 'R'].forEach((c) => { const x = PR2.channels[c]; chans[c] = x ? { tone1: atCol(c, PR2.hz[0]), tone2: atCol(c, PR2.hz[1]), harmonics: [],
+        products: (x.products || []).map((q) => Object.assign({}, q, { dbv: ok(q.db) && !q.bound ? atCol(c, q.hz) : null })) } : null; });
+      if (PR2 && !chans.L) delete chans.L;
+      if (PR2 && !chans.R) delete chans.R;
+      if (MT) ['L', 'R'].forEach((c) => { chans[c] = { harmonics: [] }; });
       const pseudo = Object.assign({ graph: { spectrum: disp }, channels: chans, fundamentalHz: disp.toneHz, window: disp.window, averages: disp.averages },
-        T3 ? { std: 'Three-tone', f1: T3.hz[0], f2: T3.hz[1], f3: T3.hz[2] } : {});
-      const M = spectrumModel(page, pseudo, Object.assign({}, S, { peak: 'Off', units: 'V' }), []);
+        T3 ? { std: 'Three-tone', f1: T3.hz[0], f2: T3.hz[1], f3: T3.hz[2] } : PR2 ? { std: 'Pair', f1: PR2.hz[0], f2: PR2.hz[1] } : MT ? { std: 'Multitone' } : {});
+      const M = spectrumModel(PR2 || MT ? 'imd' : page, pseudo, Object.assign({}, S, { peak: 'Off', units: 'V' }), []);
       // (titled as the analogue spectrum is: one zoom for the page's spectrum, kept from tone to tone)
-      M.hint = st.name + ' · ' + (T3 ? U3 : 'dBFS') + ' per bin, for display only · ' + (disp.lin ? 'linear frequency · ' : 'log frequency · ') + QA.termChoice('thd', 'win', disp.window) + ' window · ' + disp.points + ' points' + (disp.averages > 1 ? ', ' + disp.averages + ' averages, power' : '');
+      M.hint = st.name + ' · ' + (T3 ? U3 : disp.unit || 'dBFS') + ' per bin, for display only · ' + (disp.lin ? 'linear frequency · ' : 'log frequency · ') + QA.termChoice('thd', 'win', disp.window) + ' window · ' + disp.points + ' points' + (disp.averages > 1 ? ', ' + disp.averages + ' averages, power' : '');
       const th = fig('thdn');
       const thText = th ? th.name + ' ' + Object.keys(th.per).map((c) => (c === 'LR' ? '' : c + ' ') + th.per[c].text).join(', ') : '';
       // each harmonic as its cell says it (a bound rounded outward, as the run gave it), never rounded again here
@@ -1923,6 +1935,8 @@
       const hsOf = (c) => { const v = [2, 3, 4, 5].map((n) => ht(n, c)).filter((x) => x !== null); return !v.length ? '—' : v.every((x) => x === v[0]) ? 'each ' + v[0] : v.join(', '); };
       const hsText = hsOf('L') === hsOf('R') ? 'L and R ' + hsOf('L') : ['L', 'R'].map((c) => c + ' ' + hsOf(c)).join(' · ');
       M.chip = T3 ? st.name + ' · each product read alone and clear of the floor is marked dN (its order) · click one for its details'
+        : PR2 ? st.name + ' · the two tones marked · each product clear of the floor is marked dN (its order) · click one for its details'
+        : MT ? st.name + ' · drawn from the raw capture; its tones are too many to mark · Multitone TD+N vs frequency reads the gaps between them'
         : st.name + (thText ? ' · ' + thText : '') + (chans.L.harmonics.length ? ' · harmonics H2 to H5, dBc · ' + hsText : ' · its harmonics not read on their own at this tone');
       if (P.fitted(page)) {
         const V = viewOf('spectrum');
@@ -1936,6 +1950,18 @@
       // a marker's card: the tone's own figure cells (bounds and reasons as the run gave them), never the run's first tone
       const cellText = (f, c) => { const x = f ? f.per[c] || f.per.LR : null; return !x ? 'not read at this tone' : (x.text || '—') + (x.why ? ' (' + x.why + ')' : ''); };
       M.markerWords = (mk) => {
+        if (PR2 && /^t[12]$/.test(mk.id)) {
+          const j = +mk.id[1], U2 = disp.unit || 'dBFS';
+          return { title: j === 1 ? 'The lower tone' : 'The upper tone', sub: QA.hz(PR2.hz[j - 1]),
+            rows: ['L', 'R'].filter((c) => chans[c]).map((c) => ({ c, t: ok(chans[c]['tone' + j]) ? m(chans[c]['tone' + j], 1) + ' ' + U2 : 'not drawn here' })),
+            note: 'Its level as drawn from the raw capture' + (U2 === 'dBFS' ? ', against the DAC’s full scale' : ', in dBV: the run did not find the DAC’s full scale') + '. The products are read against ' + PR2.reference + '.' };
+        }
+        if (PR2 && mk.id[0] === 'p') {
+          const k = parseInt(mk.id.slice(1), 10), p0 = (chans.L || chans.R).products[k];
+          return { title: 'Product ' + p0.name + ', order ' + p0.order, sub: QA.hz(p0.hz),
+            rows: ['L', 'R'].filter((c) => chans[c]).map((c) => { const q = chans[c].products[k]; return { c, t: !q ? 'not read' : ok(q.db) && !q.bound ? m(q.db, 1) + ' dB' : ok(q.db) ? 'below the noise, <\u2009' + m(QA.roundOut(q.db, 0, true), 0) + ' dB' : q.why || 'not read' }; }),
+            note: 'f1 and f2 are the lower and upper tone; dB against ' + PR2.reference + ', as Products, pair by pair gives it.' };
+        }
         if (T3 && /^t[123]$/.test(mk.id)) {
           const j = +mk.id[1];
           return { title: ['The lower tone', 'The middle tone', 'The upper tone'][j - 1], sub: QA.hz(T3.hz[j - 1]),

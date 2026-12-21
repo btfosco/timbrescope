@@ -1761,9 +1761,9 @@ def _dac_views(res: Dict[str, Any], stimuli: List[Dict[str, Any]], display: Opti
     shown = ((display or {}).get("spectrum")) or {}
     three_full = False
     if page == "imd":
-        # (0.50.0) the IMD page's Spectrum is drawn as the run kept it, as before; the three tones' capture is drawn in a
-        # view of its own, Three-tone spectrum
-        three_full, shown = bool(shown.get("threetone")), {}
+        # (0.50.0) the three tones' capture is drawn in a view of its own, Three-tone spectrum; (0.52.0) the Spectrum view
+        # draws each other signal of the set from its raw capture, as Three-tone spectrum draws the three tones
+        three_full, shown = bool(shown.get("threetone")), {k: v for k, v in shown.items() if k != "threetone"}
     names = DAC_VIEW_NAMES
     out = []
     spectrum_keys: List[str] = []

@@ -218,3 +218,72 @@ def test_t1_a_change_the_capture_cannot_show_is_said_and_the_readings_stand(_nat
         assert "can’t show which set was played" in checks or "can't show which set was played" in checks
     finally:
         ctl.shutdown()
+
+
+# -- T2: the Spectrum view of a DAC project's Intermodulation page ----------------------------------------------------------
+
+@pytest.fixture(scope="module")
+def imd_run(_native, tmp_path_factory):
+    ctl = _dac_controller(tmp_path_factory.mktemp("imd_spectrum"))
+    try:
+        res = _dac_run(ctl)
+        yield ctl, res
+    finally:
+        ctl.shutdown()
+
+
+def test_t2_every_other_signal_of_the_set_is_drawn_from_its_raw_capture(imd_run):
+    from app import present as PR
+    ctl, res = imd_run
+    disp = (res.get("display") or {}).get("spectrum") or {}
+    pairs = ["pair:hf", "pair:mod"] + list(X16)
+    assert set(pairs + ["multitone", "threetone"]) <= set(disp), sorted(disp)
+    assert disp["pair:60-7k"]["hz"] == [60.0, 7000.0] and disp["pair:60-7k"]["unit"] in ("dBFS", "dBV")
+    p = PR.present("imd", res)
+    sp = next(v for v in p["views"] if v["id"] == "spectrum")
+    assert sp["trace"] == "full" and all(sp["per"][s] == "full" for s in pairs + ["multitone"]), sp
+    assert sp["per"]["threetone"] == "none"                 # (its own view, Three-tone spectrum)
+    assert next(v for v in p["views"] if v["id"] == "three")["trace"] == "full"
+
+
+def test_t2_each_pairs_tones_and_products_are_given_for_its_markers(imd_run):
+    from app import present as PR
+    ctl, res = imd_run
+    p = PR.present("imd", res)
+    one = p["pairs"]["pair:60-7k"]
+    assert one["hz"] == [60.0, 7000.0] and one["reference"] == "the higher-frequency tone"
+    prods = one["channels"]["L"]["products"]
+    assert prods and {q["name"] for q in prods} >= {"f2 − f1", "f1 + f2"} and all(q["order"] in (2, 3, 4) for q in prods)
+    assert all(abs(q["hz"] - abs(q["hz"])) == 0 and q["hz"] > 0 for q in prods)
+    # each product as the pairs' procedure read it, dB against the higher-frequency tone
+    reads = {r["key"]: r for x in res["results"]["dac"]["results"] if x["procedure"] == "spectra.x16_pairs"
+             for r in x["readings"] if r["channel"] == "L"}
+    q = next(q for q in prods if q["name"] == "f2 − f1")
+    assert q["db"] == reads["pairProduct:60-7k:-1f1+1f2"]["value"]
+
+
+def test_t2_a_picture_of_a_pairs_spectrum_is_drawn_from_its_raw_capture(imd_run):
+    ctl, res = imd_run
+    rid = ctl.current["imd"]
+    got = ctl.picture_stimulus("imd", rid, res["results"], stimulus="pair:60-7k")
+    assert got["id"] == "pair:60-7k" and got["spectrum"] and got["spectrum"]["hz"] == [60.0, 7000.0]
+    assert "three" not in got
+
+
+def test_t2_the_dac_imd_presentations_of_main_move_only_by_the_pairs_markers():
+    """The two stored DAC Intermodulation fixtures: with `pairs` taken out the presentation is main's, hash for hash."""
+    import sys
+    from pathlib import Path
+    from app import present as PR
+    here = Path(__file__).resolve().parent / "fixtures" / "present"
+    sys.path.insert(0, str(here))
+    import make_main_presentations as MK
+    main = json.loads((here / "main_presentations.json").read_text(encoding="utf-8"))
+    seen = 0
+    for n, r in MK.fixtures():
+        if n in ("pages_dc_imd.json.gz", "pages_dx_imd.json.gz"):
+            pr = PR.present("imd", MK.got_of(r))
+            assert pr.pop("pairs")
+            assert MK.digest(pr) == main[f"{n}|imd"]
+            seen += 1
+    assert seen == 2

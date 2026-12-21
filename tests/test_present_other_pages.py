@@ -61,6 +61,9 @@ MEANT: dict = {                                      # "<fixture>|<page>": what 
     # (0.52.0, how a reading is graded, G3) a two-tone product under the noise is given in the products table below the
     # level it would be seen at, as Three-tone's are, with Three-tone's note: no other string, number or id moves
     **{f"pages_{n}.json.gz|imd": "a product under the noise at its threshold" for n in ("an_imd_ccif", "an_imd_din", "an_imd_smpte", "ax_imd_dim")},
+    # (0.52.0, small points T2) a DAC's Intermodulation presentation gains `pairs`, each pair's products for the markers of
+    # its Spectrum view; with that key taken out the hash is main's (tests/test_small_points_052.py)
+    **{f"pages_{n}.json.gz|imd": "the pairs' products for the Spectrum view's markers" for n in ("dc_imd", "dx_imd")},
 }
 
 

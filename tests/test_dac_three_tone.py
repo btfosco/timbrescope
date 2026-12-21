@@ -894,18 +894,20 @@ def test_a_stored_run_read_back_after_the_setting_changed_keeps_its_own_tones(ru
 def test_the_three_tones_spectrum_is_a_view_of_its_own_drawn_from_the_capture_with_its_markers(runs, unequal_runs):
     """The view Three-tone spectrum: the three tones' capture drawn for display (app.dacdisplay), in dBFS where the run
     fitted the DAC's full scale, its tones' and products' levels for the markers in the same unit; the pairs' view
-    holds the pairs alone, and the page's Spectrum is drawn as the run kept it, as before."""
+    holds the pairs alone, and (0.52.0) the page's Spectrum draws each other signal of the set from its capture."""
     from app import present as PR
     ctl, now, before, rid = runs
     got = ctl.results("imd")
     disp = got["display"]["spectrum"]
-    assert list(disp) == ["threetone"] and disp["threetone"]["unit"] == "dBFS"
+    # (0.52.0: each other signal of the set drawn too, in the Spectrum view: tests/test_small_points_052.py)
+    assert "threetone" in disp and disp["threetone"]["unit"] == "dBFS"
     assert disp["threetone"]["hz"] == [9000.0, 10050.0, 20000.0] and disp["threetone"]["toneHz"] is None
     p = PR.present("imd", got)
     views = {v["id"]: v for v in p["views"]}
     assert views["three"]["name"] == "Three-tone spectrum" and views["three"]["trace"] == "full"
-    assert views["spectrum"] == {"id": "spectrum", "name": "Spectrum", "trace": "reduced", "stimuli": None, "per": None,
-                                 "reduced": None}
+    # (0.52.0: the Spectrum view draws each other signal of the set from its raw capture, Three-tone in a view of its own;
+    # it was drawn as the run kept it, the stems of a narrow scale: tests/test_small_points_052.py)
+    assert views["spectrum"]["trace"] == "full" and views["spectrum"]["per"]["threetone"] == "none"
     assert p["three"]["unit"] == "dBFS"
     for c in "LR":
         ch = p["three"]["channels"][c]

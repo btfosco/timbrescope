@@ -2835,6 +2835,11 @@ Since 0.52.0:
   (the new file was played: nothing changes) or `cannot tell` (the capture can't tell the two apart: dither, word
   length or the seed alone, or a level in between; the readings stand). Each `other` and `cannot tell` is a warning
   among the run's checks (`id` `part.olderFiles`).
+- A DAC project's Intermodulation page: `display.spectrum` holds each pair and the multitone as well as the three tones
+  (a pair's `hz` its two tones, the multitone's null), the Spectrum view's `per` gives them `full` (`threetone` `none`:
+  it has its own view), and `present.pairs` `{part: {hz, reference, channels: {L, R: {products: [{hz, order, name, db,
+  bound, why}]}}}}` gives each pair's products as `spectra.x16_pairs` read them, for the view's markers. A picture
+  (`/export/png`) of the Spectrum view takes `stimulus` a pair or `multitone`.
 
 ### The sequence folder
 

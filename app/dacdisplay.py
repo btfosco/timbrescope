@@ -76,17 +76,20 @@ def _full_scale_v(raw: Any, entry: Dict[str, Any], c: str) -> Optional[float]:
 
 
 THREE_KIND = "three-tone"        # (0.50.0) a DAC IMD run's three tones: in dBFS against the part's fit, else in dBV
+# (0.52.0) every signal of a DAC IMD run is drawn as the three tones are: the pairs and the multitone too
+SET_KINDS = (THREE_KIND, "pair", "multitone")
 
 
 def kept(raw: Any) -> list:
-    """The parts of a run that a picture can be drawn of: a tone captured on both channels, with a full scale; and the
-    three tones of an Intermodulation run (THREE_KIND), with or without one."""
+    """The parts of a run that a picture can be drawn of: a tone captured on both channels, with a full scale; and each
+    signal of an Intermodulation run (SET_KINDS: the three tones, since 0.52.0 the pairs and the multitone), with or
+    without one."""
     out = []
     if raw is None:
         return out
     for name, entry in _parts(raw).items():
         spec = entry.get("spec") or {}
-        three = spec.get("kind") == THREE_KIND
+        three = spec.get("kind") in SET_KINDS
         if not three and (spec.get("kind") != "sine" or spec.get("freq") is None):
             continue
         if all(f"{name}:{c}" in raw.arrays and (three or _full_scale_v(raw, entry, c)) for c in "LR"):
@@ -109,8 +112,8 @@ def part_spectrum(raw: Any, part: str, settings: Dict[str, Any], zoom: Optional[
     fs = int(((entry.get("meta") or {}).get("fsCapture")) or raw.fs)
     sps, n_used, blocks_used = {}, None, None
     spec = entry.get("spec") or {}
-    three = spec.get("kind") == THREE_KIND
-    # three tones: in dBFS against the run's fit alone, the one full scale their readings, cards and marks take
+    three = spec.get("kind") in SET_KINDS
+    # three tones (and, since 0.52.0, the IMD set's other signals): in dBFS against the run's fit alone, the one full scale their readings, cards and marks take
     # (dac.meas.spectra.three_tone, app.present_pages), never the gain; with no fit on a channel, both drawn in dBV, as read
     volts = three and not all(_fit_v(entry, c) for c in "LR")
     for c in "LR":
@@ -129,10 +132,18 @@ def part_spectrum(raw: Any, part: str, settings: Dict[str, Any], zoom: Optional[
     out = E.spectrum_graph(sps, fs, zoom, linear)
     if three:
         params = spec.get("params") or {}
-        out.update(unit="dBV" if volts else "dBFS", toneHz=None,
-                   hz=None if played_other else [float(params[k]) for k in ("f1", "f2", "f3") if k in params],
+        if spec.get("kind") == THREE_KIND:
+            hz = None if played_other else [float(params[k]) for k in ("f1", "f2", "f3") if k in params]
+        elif spec.get("kind") == "pair":
+            from dac.signals import AES17_PAIRS          # (a pair by its name, or its two tones given)
+            pair = AES17_PAIRS.get(str(params.get("name")))
+            hz = ([float(pair[0]), float(pair[1])] if pair else
+                  [float(params[k]) for k in ("f1", "f2") if k in params] or None)
+        else:
+            hz = None                                    # (the multitone: its tones are many)
+        out.update(unit="dBV" if volts else "dBFS", toneHz=None, hz=hz,
                    window=g.get("win") or "Hann", points=n_used, averages=blocks_used, display=True)
-        if played_other:
+        if played_other and spec.get("kind") == THREE_KIND:
             out["playedOther"] = str(played_other)
         return out
     out.update(unit="dBFS", toneHz=float((entry.get("spec") or {}).get("freq")), window=g.get("win") or "Hann",

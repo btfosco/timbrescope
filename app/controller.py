@@ -14064,7 +14064,9 @@ class Controller:
         # (0.50.0) the IMD page draws one part's capture of its own, the three tones' (its view Three-tone spectrum): a
         # picture of it names that part, as a tone's picture names its tone
         three = bool(rid and E.is_generic(res) and m == "imd" and stimulus == THREE_STIMULUS)
-        if not (rid and E.is_generic(res) and m in PR.PAGES and (m not in PR.TONELESS or three)):
+        # (0.52.0) and each other signal of the set, named, drawn in its Spectrum view
+        named_imd = bool(rid and E.is_generic(res) and m == "imd" and stimulus)
+        if not (rid and E.is_generic(res) and m in PR.PAGES and (m not in PR.TONELESS or three or named_imd)):
             if stimulus:
                 raise ApiError(400, "bad_stimulus", "This run plays one tone: no stimulus to choose.")
             return None
