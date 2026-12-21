@@ -52,7 +52,7 @@
           : 'codes to ' + (dev ? dev.name : 'the audio device, once one is chosen under Signal source') + ', ' + QA.dacFormat(d)) + '; the analyzer’s outputs stay silent';
     }
     if (meas === 'noise') return 'nothing: the outputs stay off';
-    if (meas === 'gen') return QA.genText(S.gen) + ' at ' + m(S.gen.level, 1) + ' dBV (a peak as a sine’s) for about ' + QA.secs(QA.genPlays(S.gen).s) + ' (whole blocks), without a break, ' + where;
+    if (meas === 'gen') return QA.genText(S.gen) + ' at ' + m(S.gen.level, 1) + ' dBV (a peak as a sine’s), play time about ' + QA.secs(QA.genPlays(S.gen).s) + ' (whole blocks), without a break, ' + where;
     if (meas === 'pop') return 'nothing: it listens for ' + S.pop.duration + ' s while you switch the device';
     if (meas === 'wf') return S.wf.source === 'The analyzer' ? S.wf.carrier + ' Hz at ' + m(S.wf.level, 1) + ' dBV' + (+S.wf.depth > 0 ? ', its speed swinging ±' + S.wf.depth + ' % at ' + S.wf.rate + ' Hz' : '') + ' for ' + S.wf.duration + ' s, ' + where
       : 'nothing: it listens for ' + S.wf.duration + ' s to ' + (QA.isDigital(S) ? 'a steady ' + S.wf.carrier + ' Hz tone played to the converter' : 'the test record or tape playing its ' + S.wf.carrier + ' Hz');
@@ -574,7 +574,7 @@
     if (page === 'tvf') parts.push(res.outside ? res.steps.length + ' tones heard from an outside source' : res.steps.length + ' tones at ' + lvText(res.level));
     if (page === 'tvl') parts.push(res.steps.length + ' levels at ' + QA.hzShort(res.freq) + (rd ? ', set at the output' : ''));
     if (page === 'imp') parts.push((res.part || 'the part') + ' through ' + res.rs + ' Ω at ' + m(res.level, 1) + ' dBV');
-    if (page === 'gen') parts.push('played ' + res.signal.text + ' at ' + m(res.signal.dbv, 1) + ' dBV for ' + QA.clock(res.signal.playedS));
+    if (page === 'gen') parts.push('played ' + res.signal.text + ' at ' + m(res.signal.dbv, 1) + ' dBV · play time ' + QA.secs(res.signal.playedS));
     if (page === 'pop') parts.push('listened for ' + m(res.duration, 1) + ' s');
     if (page === 'wf') parts.push((res.plays ? 'its own ' : 'listened for ') + m(res.carrier, 0) + ' Hz');
     if (page === 'cmrr') parts.push(res.graph.f.length + ' tones at ' + m(res.level, 1) + ' dBV, differential then common mode');
@@ -669,9 +669,12 @@
   // -- banners: not connected, errors, the job, the after-run checks ----------------------------------------------------------
   // How far a job is: its step, the step's part, and inside a block being recorded how far along it is (the capture the
   // analyzer reports: "Acquiring 1–4 of 4 · 38 s of 90 s"), so a long capture visibly moves instead of looking hung
+  // (0.52.0) a sweep's steps counted as the points it has measured (the curve drawn so far), never the step being played:
+  // the sweep reports a step before it plays it, so its own count ran one ahead of the points drawn
+  QA.progressCount = (p) => (p && p.points > 0 && p.n > 1 ? Math.min(p.points, p.n) : (p || {}).k);
   QA.progressFrac = (p) => {
     const cap = p.capture, sub = cap && cap.of ? Math.min(cap.s / cap.of, 1) : 0;
-    return p.of ? (p.index + (p.n ? Math.min(p.k + sub, p.n) / p.n : 0)) / p.of : 0;
+    return p.of ? (p.index + (p.n ? Math.min(QA.progressCount(p) + sub, p.n) / p.n : 0)) / p.of : 0;
   };
   QA.progressWords = (p) => {
     const cap = p.capture;
@@ -825,7 +828,7 @@
     if (stop) out.push(stop);
     if (job && job.state === 'running') {
       const p = job.progress, frac = QA.progressFrac(p);
-      out.push(`<div class="progress"><span class="dot live pulse"></span><b style="font-weight: 600">${esc(QA.progressHead(job))}</b><span class="muted num">${esc(QA.progressWords(p))}${p.n > 1 && p.measurement !== 'rest' ? ' · ' + p.k + ' of ' + p.n : ''}</span><span class="track"><span class="fill" style="display: block; width: ${(100 * frac).toFixed(1)}%"></span></span>${QA.seqButtons(job, false)}${QA.infoBtn('job', 'About running')}</div>`);
+      out.push(`<div class="progress"><span class="dot live pulse"></span><b style="font-weight: 600">${esc(QA.progressHead(job))}</b><span class="muted num">${esc(QA.progressWords(p))}${p.n > 1 && p.measurement !== 'rest' && !new RegExp(' of ' + p.n + '\\b').test(p.message || '') ? ' · ' + QA.progressCount(p) + ' of ' + p.n : ''}</span><span class="track"><span class="fill" style="display: block; width: ${(100 * frac).toFixed(1)}%"></span></span>${QA.seqButtons(job, false)}${QA.infoBtn('job', 'About running')}</div>`);
     }
     if (st.live && st.live.error) out.push(`<div class="banner bad"><span class="grow">Continuous mode stopped: ${esc(QA.present.savedLog(String(st.live.error)))}</span></div>`);
     // sticky warnings: they stay until cleared, so a clip or a drop between glances isn't missed

@@ -206,7 +206,10 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                 prev = blk
             over = over or bool(blk.overloaded)
             rms = float(np.sqrt(np.mean((blk.left - blk.left.mean()) ** 2)))
-            ctx.progress(min(int(el), int(dur)), max(1, int(dur)), f"Playing {text}: {el:.0f} of {dur:.0f} s · IN L {20 * math.log10(max(rms, 1e-12)):+.1f} dBV")
+            # (0.52.0) the seconds measured, counted against the generator duration and named so: the play time in all
+            # (the lead-in and whole blocks) is the panel's and the result's, said once each
+            ctx.progress(min(int(el), int(dur)), max(1, int(dur)), W.minus(
+                f"Playing {text} · {el:.0f} of {dur:.0f} s measured · IN L {20 * math.log10(max(rms, 1e-12)):+.1f} dBV"))
             if el >= dur - 1e-9 and len(blocks) >= n_avg:
                 break
     # what the outputs carried, from the fade in to the end of the fade out: the lead-in, any block not kept and the

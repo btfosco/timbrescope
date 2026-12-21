@@ -2679,13 +2679,20 @@
   QA.on('tiles-more', () => { const pg = QA.page(); QA.S.ui.tilesAll = QA.S.ui.tilesAll || {}; QA.S.ui.tilesAll[pg] = !QA.S.ui.tilesAll[pg]; QA.render(); });
   QA.on('tiles-edit', () => { QA.S.ui.tilesEdit = QA.S.ui.tilesEdit === QA.page() ? null : QA.page(); QA.render(); });
   QA.on('tile-toggle', (t) => {
-    const pg = QA.page(), cur = (QA.S.ui.tilesOff[pg] || []).slice(), i = cur.indexOf(t.dataset.key);
-    if (i >= 0) cur.splice(i, 1); else cur.push(t.dataset.key);
+    const pg = QA.page(), k = t.dataset.key, cur = (QA.S.ui.tilesOff[pg] || []).slice();
+    // (0.52.0) a tile hidden by its cards (QA.tilesOffOf) shown again shows those cards too: one choice for both
+    if (QA.tilesOffOf(pg).indexOf(k) >= 0) {
+      const i = cur.indexOf(k);
+      if (i >= 0) cur.splice(i, 1);
+      const u = QA.S.ui.cardsOff || (QA.S.ui.cardsOff = {}), p = QA.present && QA.present.of(pg);
+      const ids = ((p && p.figures) || []).filter((f) => f.tile === k).map((f) => f.id).concat([k]);
+      if (u[pg]) u[pg] = u[pg].filter((id) => ids.indexOf(id) < 0);
+    } else cur.push(k);
     if (cur.length) QA.S.ui.tilesOff[pg] = cur; else delete QA.S.ui.tilesOff[pg];
     QA.saveUi();
     QA.render();
   });
-  QA.on('tiles-all', () => { delete QA.S.ui.tilesOff[QA.page()]; QA.saveUi(); QA.render(); });
+  QA.on('tiles-all', () => { delete QA.S.ui.tilesOff[QA.page()]; if (QA.S.ui.cardsOff) delete QA.S.ui.cardsOff[QA.page()]; QA.saveUi(); QA.render(); });
   // a page drawn from its run's presentation (present.js): each selection kept for its page and run
   const presentToggle = (k, page, val) => { const u = QA.S.ui[k] || (QA.S.ui[k] = {}); const cur = u[page]; u[page] = cur && cur.run === val.run && cur[val.f] === val[val.f] ? null : val; };
   // each opener of the page drawn from its presentation: its state, then the page drawn again with the focus put back
@@ -2709,9 +2716,26 @@
   // that is not confirmed is chosen)
   QA.on('present-notice', (t) => { QA.present.openNotice(QA.page(), t.dataset.id); QA.render(); });
   QA.on('present-card', (t) => {
-    const pg = QA.page(), u = QA.S.ui.cardsOff || (QA.S.ui.cardsOff = {}), cur = (u[pg] || []).slice(), i = cur.indexOf(t.dataset.fig);
-    if (i >= 0) cur.splice(i, 1); else cur.push(t.dataset.fig);
-    u[pg] = cur; QA.saveUi(); QA.present.focus(pg, '[data-act="present-card"][data-fig="' + CSS.escape(t.dataset.fig) + '"]'); QA.render();
+    const pg = QA.page(), u = QA.S.ui.cardsOff || (QA.S.ui.cardsOff = {}), cur = (u[pg] || []).slice(), id = t.dataset.fig;
+    // (0.52.0) one choice for the run's cards and the live tiles: what is off is either's, and a change is made in both
+    const p = QA.present.of(pg), figs = ((p && p.figures) || []).filter((f) => f.card), f = figs.find((x) => x.id === id);
+    const toff = (QA.S.ui.tilesOff[pg] || []).slice(), tile = f && f.tile;
+    if (QA.present.cardsOff(pg).indexOf(id) >= 0) {
+      const i = cur.indexOf(id);
+      if (i >= 0) cur.splice(i, 1);
+      if (tile && toff.indexOf(tile) >= 0) {
+        // the tile shown again: the other cards it hid stay hidden, as cards of their own
+        toff.splice(toff.indexOf(tile), 1);
+        figs.forEach((x) => { if (x.tile === tile && x.id !== id && cur.indexOf(x.id) < 0) cur.push(x.id); });
+      }
+    } else {
+      cur.push(id);
+      // the tile hidden too where every card it stands for is
+      if (tile && toff.indexOf(tile) < 0 && figs.filter((x) => x.tile === tile).every((x) => cur.indexOf(x.id) >= 0)) toff.push(tile);
+    }
+    u[pg] = cur;
+    if (toff.length) QA.S.ui.tilesOff[pg] = toff; else delete QA.S.ui.tilesOff[pg];
+    QA.saveUi(); QA.present.focus(pg, '[data-act="present-card"][data-fig="' + CSS.escape(id) + '"]'); QA.render();
   });
   // another tone or view: the open marker is that selection's, and closes
   QA.on('present-stim', (t) => { QA.present.pickStim(QA.page(), t.dataset.v); QA.S.ui.mk = null; QA.graph.invalidate(); QA.render(); syncZoom(QA.page()); });

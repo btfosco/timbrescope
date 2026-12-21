@@ -48,6 +48,8 @@ STANDINGS = ("verified", "measured", "between", "a bound", "below the noise", "l
 # and claims nothing either way (an analogue check's "ok" is never read as "confirmed")
 VERDICTS = {"confirmed": "✓", "not shown": "○", "cannot tell": "?", "failed": "✗", "noted": "•", "not applicable": "–"}
 MODES = ("as measured", "analysed again")
+# (0.52.0) why Recalculate is off on a run it can't act on (present's mode.recalcWhy)
+RECALC_NONE_WHY = "This run saved its readings, not a recording of its inputs: there is nothing to read again."
 FAULT_NAMES = {"continuity": "Dropouts"}               # a failed check's fault, as the checks line names it
 # (a check whose name already says the fault, "Input clipped": named alone, never "Input clipped failed")
 FAULT_SAID = set(NM.FAULT_IS_NAME)              # (a name that says its fault: the one list, dac.names)
@@ -125,6 +127,10 @@ def _present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Opt
                      f.get("tile", f.get("topic")) if m in TABLED else FIGURE_TILE.get(f["id"]))
     out.update(v=V, measurement=m, mode={"analysis": mode if mode in MODES else MODES[0], "runId": got.get("runId"),
                                          "created": got.get("created")})
+    if m == "trend" and not dac:
+        # (0.52.0) Data logging from the analyzer saves its readings, never a recording of its inputs, and its page has no
+        # setting that reads them another way: Recalculate would give the same figures, so it is offered off, with why
+        out["mode"].update(recalc=False, recalcWhy=RECALC_NONE_WHY)
     out["grade"] = _grade(got.get("verdict"), got.get("ungraded"), out, limits)
     if m in ANALOG2 and (out["grade"] or {}).get("own") == "partial":
         # (a pass of some channels only, named by them wherever it is said: "PASS on L", as the graph says it)

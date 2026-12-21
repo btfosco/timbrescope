@@ -1814,15 +1814,16 @@
     const key = job.id + '/' + p.index + '/' + p.measurement + '/' + (job.cycle || 0);
     if (!busySince || busySince.key !== key || waiting) busySince = { key, at: Date.now() };
     // counted steps where the measurement has them (a stepped sweep, a search); otherwise the time it is expected to take, as its panel says
-    const frac = p.n > 1 ? Math.min(p.k, p.n) / p.n : null;
+    const frac = p.n > 1 ? Math.min(QA.progressCount(p), p.n) / p.n : null;
     let est = null;
     try { est = frac === null ? QA.estimate(p.measurement) : null; } catch (e) { est = null; }
     const timed = frac === null && isFinite(est) && est > 0;
-    const said = (QA.titles[p.measurement] || 'This measurement') + (p.message ? ' · ' + p.message : '') + (p.n > 1 ? (new RegExp(' of ' + p.n + '\\b').test(p.message || '') ? '' : ' · ' + p.k + ' of ' + p.n) : timed ? ' · about ' + QA.secs(est) : '');     // (a message that counts for itself isn't counted twice)
+    const said = (QA.titles[p.measurement] || 'This measurement') + (p.message ? ' · ' + p.message : '') + (p.n > 1 ? (new RegExp(' of ' + p.n + '\\b').test(p.message || '') ? '' : ' · ' + QA.progressCount(p) + ' of ' + p.n) : timed ? ' · about ' + QA.secs(est) : '');     // (a message that counts for itself isn't counted twice)
     const fill = frac !== null ? `<span class="fill" style="width: ${(100 * frac).toFixed(1)}%"></span>`
       : timed ? `<span class="fill timed" style="animation-duration: ${est.toFixed(2)}s; animation-delay: -${((Date.now() - busySince.at) / 1000).toFixed(2)}s"></span>`
         : '<span class="fill" style="width: 30%"></span>';
-    const bar = waiting ? '' : `<span class="track${frac === null && !timed ? ' indet' : ''}" role="progressbar" aria-label="This measurement’s progress"${frac === null ? '' : ` aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(100 * frac)}"`}>${fill}</span>`;
+    // (0.52.0) the Signal generator's one bar is the progress line's: the graph says what plays, without a second bar
+    const bar = waiting || p.measurement === 'gen' ? '' : `<span class="track${frac === null && !timed ? ' indet' : ''}" role="progressbar" aria-label="This measurement’s progress"${frac === null ? '' : ` aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(100 * frac)}"`}>${fill}</span>`;
     return `<div class="plot-busy${growing ? ' strip' : ''}"><b>${waiting ? 'Measurement waiting for you' : 'Measurement in progress'}</b><span class="num">${QA.esc(said)}</span>${bar}`
       + (growing ? '' : `<span class="muted">${waiting ? 'See the banner above. ' : ''}Any earlier run of this page is hidden until this one ends, and comes back if this one is cancelled.</span>`) + `</div>`;
   }
@@ -2885,6 +2886,8 @@
     // (a run shown as measured: the verdict saved with it, whatever the limits are now (0.44.0); one graded with Limits
     // off is none)
     const savedR = !live && !!r && r.analysis === 'as measured' && !r.gradedNow;
+    // (0.52.0) a run of this page that waits for the person at the bench: its badge says so, never Measuring
+    const jw = QA.S.server.job, waitingHere = !!(jw && jw.state === 'waiting' && (jw.progress || {}).measurement === page);
     const unG = !v && !live && r && r.ungraded && (limitsShown() || savedR) ? ['L', 'R'].filter((c) => r.ungraded[c]).map((c) => r.ungraded[c]).join(' ') : '';
     const verdict = v && v.limitsOn !== false && (limitsShown() || savedR) ? `<span class="verdict ${v.pass ? (v.marginal ? 'marginal' : 'pass') : 'fail'}" title="${esc(v.metric || '')}${v.limit !== null && v.limit !== undefined ? (v.atLeast ? ' at least ' : ' at most ') + esc(QA.minus(String(v.limit)) + (limUnit ? '\u00a0' + limUnit : '')) : ''}${vPart ? esc(' · ' + vPart.why) : ''}">${v.pass ? (v.marginal ? 'MARGINAL' : 'PASS') : 'FAIL'}${vPart ? ' on ' + vPart.on : ''}${esc(vText + (!live && r && r.gradedNow ? ' · graded against today’s limits' : ''))}</span>`
       : unG ? `<span class="verdict ungraded" tabindex="0" data-tip="${esc(unG)}" aria-describedby="${QA.tipId(unG)}">Not judged</span>` : '';
@@ -2919,7 +2922,7 @@
       + `<button type="button" class="small-btn" data-act="listen-save" title="Write what’s left (the residual) to a WAV file in the project’s recordings folder">Residual as WAV</button>` : '';
     // the graph's actions together, never one of them alone on the summary's line (at 1280 wide the last dropped onto it)
     legend.push(zoomBtns + peakBtn + `<span class="grow"></span><span class="graph-acts">` + recBtn + stretchBtn + listenBtn + axesBtn + noteBtn + pngBtn + wavBtn + '</span>');
-    return QA.badge(6, 'top: -9px; left: -9px') + `<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%"><h2 class="hd" style="font-size: 14px"><b class="graph-title">${esc(M ? M.title : QA.measuring(page) ? 'Measuring' : 'Graph')}</b></h2>${QA.infoBtn(M ? plotTopic(page, M) : 'graph', 'About this graph')}<span class="sub" id="graphHint">${QA.keepUnits(esc(M ? M.hint : ''))}</span><span class="grow"></span>${liveTag}${M && M.growing ? '<span class="verdict" style="background: var(--accent-weak); color: var(--accent)"><span class="dot live pulse" style="margin-right: 6px"></span>Measuring</span>' : verdict}${views}</div>`
+    return QA.badge(6, 'top: -9px; left: -9px') + `<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%"><h2 class="hd" style="font-size: 14px"><b class="graph-title">${esc(M ? M.title : QA.measuring(page) ? 'Measuring' : 'Graph')}</b></h2>${QA.infoBtn(M ? plotTopic(page, M) : 'graph', 'About this graph')}<span class="sub" id="graphHint">${QA.keepUnits(esc(M ? M.hint : ''))}</span><span class="grow"></span>${liveTag}${M && M.growing ? (waitingHere ? '<span class="verdict" style="background: var(--warn-weak); color: var(--warn)" title="The outputs are silent until you carry on: see the banner above">Waiting for you</span>' : '<span class="verdict" style="background: var(--accent-weak); color: var(--accent)"><span class="dot live pulse" style="margin-right: 6px"></span>Measuring</span>') : verdict}${views}</div>`
       + (QA.present && QA.present.of(page) && !live ? QA.present.stimBar(page) : '')
       // (what counts and explains the traces: under the controls; from 1240 to 1439 wide under the plot instead, in
       // #plotCaption, where a legend's explanation belongs)

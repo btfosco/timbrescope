@@ -2203,11 +2203,12 @@ def test_the_play_for_hint_says_how_long_the_generator_really_plays(app):
     c, ctl, tmp = app
     c.set(analyzer={"settle": 0.1}, gen={"signal": "Sine", "duration": 3.0, "fft": 131072, "avg": 1})
     ans = run(tmp, c, ctl, "return { g: QA.panels('gen'), run: QA.pages.runLine('gen'), est: QA.estimate('gen') };")
-    said = float(re.search(r"Plays about ([0-9.]+) s, without a break: 2 whole blocks of 2\.73 s \(at least 0:03 and 1 average\)", ans["g"]).group(1))
+    # (0.52.0: the whole time named the play time wherever it is said, the generator duration named as what it is)
+    said = float(re.search(r"Play time about ([0-9.]+) s, without a break: 2 whole blocks of 2\.73 s measured \(at least the generator duration, 0:03, and 1 average\)", ans["g"]).group(1))
     assert said == pytest.approx(5.86, abs=0.1) and "0:03, without a break" not in ans["g"]
-    assert f"for about {said:.2f} s (whole blocks)" in ans["run"] and ans["est"] > said
+    assert f"play time about {said:.2f} s (whole blocks)" in ans["run"] and ans["est"] > said
     c.set(gen={"avg": 4, "duration": 1.0})
-    assert "4 whole blocks of 2.73 s (at least 0:01 and 4 averages)" in run(tmp, c, ctl, "return QA.panels('gen');")
+    assert "4 whole blocks of 2.73 s measured (at least the generator duration, 0:01, and 4 averages)" in run(tmp, c, ctl, "return QA.panels('gen');")
     c.set(gen={"signal": "Two tones", "freq": 100.0, "f2": 150.0, "fft": 4096, "avg": 1})
     ans = run(tmp, c, ctl, "return { g: QA.panels('gen'), run: QA.pages.runLine('gen') };")
     assert "Plays 152.3 Hz: on a bin of the FFT block" in ans["g"] and "152.3 Hz" in ans["run"] and "150 Hz" not in ans["run"]

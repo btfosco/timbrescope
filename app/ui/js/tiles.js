@@ -354,6 +354,17 @@
   // from its presentation say them as the tiles do)
   QA.bandWords = (res) => (res && res.band ? bandText(res.band) + wtOf(res) : '');
   QA.tileMenus = (meas, S) => menus(meas, S);
+  // (0.52.0) the tiles hidden on a page: those hidden on the live tiles, and those whose every card is hidden on the
+  // run's cards (the run's presentation says which figures a tile stands for; with none, a card of the tile's own key)
+  QA.tilesOffOf = (page) => {
+    const own = (QA.S.ui.tilesOff || {})[page] || [], cards = ((QA.S.ui.cardsOff || {})[page]) || [];
+    const p = QA.present && QA.present.of ? QA.present.of(page) : null, figs = ((p && p.figures) || []).filter((f) => f.card && f.tile);
+    const tiles = {};
+    figs.forEach((f) => { (tiles[f.tile] = tiles[f.tile] || []).push(f.id); });
+    const byCards = Object.keys(tiles).filter((k) => tiles[k].every((id) => cards.indexOf(id) >= 0));
+    cards.forEach((id) => { if (!figs.length && byCards.indexOf(id) < 0) byCards.push(id); });
+    return own.concat(byCards.filter((k) => own.indexOf(k) < 0));
+  };
   // THD+N's notch where it was widened past the one stated (a tone between bins whose leakage stands over the noise): what
   // the figure leaves out is named with it
   const notchText = (res) => {
@@ -853,7 +864,7 @@
     const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
     const r = live ? { results: live.results, verdict: live.verdict } : QA.S.results[page];
     const res = r ? r.results : null;
-    const offList = QA.S.ui.tilesOff[page] || [];
+    const offList = QA.tilesOffOf(page);
     tileEdit = QA.S.ui.tilesEdit === page;
     tileOff = {};
     offList.forEach((k) => { tileOff[k] = 1; });

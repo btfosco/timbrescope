@@ -1090,6 +1090,8 @@ window.QA = (() => {
   // are alike, the same of as many); where none or several unlike are left, a stated successor (QA.SUCCESSOR, Run for
   // Stop; a row gone, the same control of the row now in its place, else the head of what held it); never another
   // control of the region, never nothing said. True when the keyboard is there.
+  // (0.52.0) the analyzer's input impedance as the impedance measurements take it off, in one set of words wherever it is said
+  QA.rinWords = (v) => (+v === 200000 ? '200 kΩ across IN+ and IN−' : '100 kΩ from IN+ to ground');
   QA.SUCCESSOR = { run: 'stop', stop: 'run', 'outputs-off': 'run', 'tiles-edit': 'tiles-edit', 'settings-undo': 'settings-redo' };
   const usable = (x) => !x.disabled && x.getClientRects().length && (x.tabIndex >= 0 || x.matches('summary'));
   const headOf = (from) => {

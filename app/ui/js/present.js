@@ -591,6 +591,7 @@
       : `<span class="pc-namebox"><span class="nw"><span class="pc-name"${tip}>${QA.keepUnits(esc(last))}</span>${info}</span></span>`;
     return `<div class="pc${on ? ' on' : ''}${off ? ' off' : ''}${bad ? ' bad' : ''}" data-fig="${esc(f.id)}" data-tile="${esc(f.tile || '')}" role="group" aria-label="${esc(f.name + (sn ? ', ' + sn : ''))}"><div class="tile-head">${name}${sn ? `<span class="pc-stim">· ${esc(sn)}</span>` : ''}<span class="grow"></span>${gradeChip(p, f, r)}</div>`
       + `<div class="pc-figs">${cellHtml(page, f, p)}</div>`
+
       + (gradeChip(p, f, r) && (p.grade || {}).rule && !/ungraded/.test(gradeChip(p, f, r)) ? `<div class="pc-rule muted">Limit check: ${escNb(p.grade.rule)}</div>` : '')
       // (where its figure is read, said on the card where the page's figures are of two planes: an external gain typed)
       + (f.note ? `<div class="pc-rule muted pc-note">${escNb(f.note)}</div>` : '')
@@ -631,7 +632,13 @@
       return { text: name + ': ' + fig, title: whole };
     });
   };
-  P.cardsOff = (page) => ui('cardsOff', page) || [];
+  // (0.52.0) one choice of what shows, page by page, kept through a run: a card hidden with Cards… on the run's cards, or
+  // its tile hidden on the live tiles (continuous mode), is hidden on both
+  P.offsOf = (page, p) => {
+    const own = ui('cardsOff', page) || [], toff = ((QA.S.ui.tilesOff || {})[page]) || [];
+    return own.concat(((p && p.figures) || []).filter((f) => f.card && f.tile && toff.indexOf(f.tile) >= 0 && own.indexOf(f.id) < 0).map((f) => f.id));
+  };
+  P.cardsOff = (page) => P.offsOf(page, P.of(page));
   // (E, 0.39.0) what a run did not measure: on a page whose Test chooses it, the count and the choice that measures
   // every one (the names in the hover), with any left out for a reason of its own named with it
   const notRunHtml = (page, xs, said, one) => {
@@ -643,7 +650,7 @@
       + (own.length ? `<div><b>Not measured:</b> ${escNb(said(own))}</div>` : '');
   };
   P.cards = (page, p, tiles) => {
-    const offs = ui('cardsOff', page) || [];
+    const offs = P.offsOf(page, p);
     const none = P.missing(p, tiles).map((x) => x.id);
     const all = (p.figures || []).filter((f) => f.card && none.indexOf(f.id) < 0).sort((a, b) => a.order - b.order);
     // (a card hidden once and since taken out of the page, or one this run has not: not counted as hidden)
@@ -1405,6 +1412,8 @@
       // (after a failure the figures are an earlier analysis: never said to be today's)
       ? `${failed ? '' : '<span class="mode-on">Recalculated under today’s settings</span>' + takenOut(r)}${failed}<button type="button" class="small-btn" data-act="present-mode" data-v="as measured">Show as measured</button>`
       : (QA.S.ui.analysing || {})[page] === runOf(page) ? `<button type="button" class="small-btn" disabled aria-busy="true">Analysing its recording…</button>`
+      // (0.52.0) a run with nothing to read again (its readings saved, no recording): the button off, the cause beside it
+      : p.mode.recalc === false ? `${failed}<button type="button" class="small-btn" disabled aria-disabled="true" aria-describedby="recalcWhy">Recalculate</button><span class="muted" id="recalcWhy">${esc(p.mode.recalcWhy || '')}</span>`
       : `${failed}<button type="button" class="small-btn" data-act="present-mode" data-v="analysed again" title="Analyse its recording again with today’s settings and limits">Recalculate</button>`;
     // the verdict on show: the one saved with the run; graded against today's limits only when asked, said so, and
     // never saved (0.44.0)
@@ -1414,7 +1423,10 @@
       : S0.limits && S0.limits.on ? `<button type="button" class="small-btn" data-act="present-regrade" data-v="on" title="${esc(REGRADE_TIP)}">Regrade against current limits</button>` : '';
     const stepsOn = p.kind === 'sweep' && P.stepsOpen(page);
     const steps = p.kind === 'sweep' ? `<button type="button" class="link" data-act="present-detail" data-fig="#steps" aria-expanded="${stepsOn}">${stepsOn ? 'Hide the ' + stepWord(p) + 's' : esc(stepsTitle(p))}</button>` : '';
-    const bar = `<div class="cards-bar"><button type="button" class="small-btn${editing ? ' on' : ''}" data-act="tiles-edit" aria-pressed="${editing}">${editing ? 'Done' : 'Cards…'}</button>${c.offs.length && !editing ? `<span class="muted">${c.offs.length} hidden</span>` : ''}${again}${regrade}<span class="grow"></span><span class="cards-links">${steps}<button type="button" class="link" data-act="present-detail" data-fig="*" aria-expanded="${allOpen}">${allOpen ? 'Hide all results' : 'All results'}</button></span></div>`;
+    // (0.52.0) the band and weighting menus THD+N and SNR are read in, as the live THD+N tile has them: they stay after a
+    // run, in the cards' bar
+    const menus = page === 'thd' && p.source !== 'dac' && !editing && !QA.isDigital(QA.settings()) && QA.tileMenus ? QA.tileMenus('thd', QA.settings().thd) : '';
+    const bar = `<div class="cards-bar"><button type="button" class="small-btn${editing ? ' on' : ''}" data-act="tiles-edit" aria-pressed="${editing}">${editing ? 'Done' : 'Cards…'}</button>${c.offs.length && !editing ? `<span class="muted">${c.offs.length} hidden</span>` : ''}${again}${regrade}${menus}<span class="grow"></span><span class="cards-links">${steps}<button type="button" class="link" data-act="present-detail" data-fig="*" aria-expanded="${allOpen}">${allOpen ? 'Hide all results' : 'All results'}</button></span></div>`;
     // (the DAC check page: its verdict line and summary table first, open, in the checks' place; the DAC as the run
     // played it after the cards)
     // (its notices after the cards: a failed check is said by the verdict line and its row, its evidence and what to

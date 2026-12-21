@@ -2840,6 +2840,10 @@ Since 0.52.0:
   it has its own view), and `present.pairs` `{part: {hz, reference, channels: {L, R: {products: [{hz, order, name, db,
   bound, why}]}}}}` gives each pair's products as `spectra.x16_pairs` read them, for the view's markers. A picture
   (`/export/png`) of the Spectrum view takes `stimulus` a pair or `multitone`.
+- A presentation's `mode` gains `recalc` false and `recalcWhy` where analysing the run again can change nothing (an
+  analogue Data logging run saves its readings, never a recording); `POST /results/{m}/analysis` still answers as before.
+- The Signal generator's progress `message` counts the seconds measured against Generator duration ("Playing sine,
+  1000.12 Hz · 3 of 12 s measured · IN L −10.0 dBV"); the play time in all stays the result's `signal.playedS`.
 
 ### The sequence folder
 
