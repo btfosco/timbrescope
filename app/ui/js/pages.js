@@ -212,7 +212,7 @@
     const seqChip = job && job.kind === 'recipe' && job.recipe ? (() => {
       const p = job.progress || {}, at = QA.stepOf(job), rest = p.measurement === 'rest';
       const S = QA.STEP_STATUS[job.state === 'waiting' ? 'waiting for you' : 'running'];
-      const words = rest ? 'Resting before step ' + at.k + ' of ' + at.n : 'Step ' + at.k + ' of ' + at.n;
+      const words = 'Step ' + at.k + ' of ' + at.n + (rest ? ', resting' : '');
       return `<button type="button" class="seq-chip num" data-act="nav" data-page="recipes" title="${esc(job.recipe.name + ' · ' + QA.liveStep(job) + '. Opens the Test sequences page')}"><span class="status-tag st st-${S.tone}${S.pulse ? ' st-pulse' : ''}">${esc(S.word)}</span><b>${esc(words)}</b></button>`;
     })() : '';
     return brand + projChip + anaChip + seqChip
@@ -689,13 +689,21 @@
     return 'round ' + (se.index + 1) + ' of ' + se.of + (lv ? ' at ' + lv : '');
   };
   // (0.52.0) the buttons that end a run where it is shown: Cancel for a measurement; for a test sequence each says what it
-  // acts on, Abort this step (a rest: Skip the rest) beside Stop the sequence
+  // acts on, Abort this step (a rest: Skip this rest) beside Stop the sequence
   QA.seqButtons = (job, waiting) => {
     const p = job.progress || {};
     if (job.kind !== 'recipe' || !job.recipe) return `<button type="button" class="small-btn" data-act="stop"${waiting ? ` data-job="${esc(job.id)}"` : ''} title="${esc(QA.stopSays(job, true))}">Cancel</button>`;
-    const one = p.measurement === 'rest' ? `<button type="button" class="small-btn" data-act="rest-skip" data-job="${esc(job.id)}" data-i="${esc(String(p.index))}" title="Ends the rest now: the next step starts">Skip the rest</button>`
-      : `<button type="button" class="small-btn" data-act="step-abort" data-job="${esc(job.id)}" data-i="${esc(String(p.index))}" title="Ends this step alone, the outputs silent: it is saved as Stop would save it (cut short, not graded), and the sequence goes on with the next step">Abort this step</button>`;
-    return one + `<button type="button" class="small-btn" data-act="stop" data-job="${esc(job.id)}" title="Ends the whole sequence, the outputs silent; the page then says what was saved">Stop the sequence</button>`;
+    // (each shows once on the page: on the Test sequences page they are in the head of its table, not here too)
+    if (QA.page && QA.page() === 'recipes') return '';
+    return QA.stepButtons(job) + `<button type="button" class="small-btn" data-act="stop" data-job="${esc(job.id)}" title="Ends the whole sequence, the outputs silent; the page then says what was saved">Stop the sequence</button>`;
+  };
+  // Abort this step, or Skip this rest, for the step running (its round named, for a run at every level)
+  QA.stepButtons = (job) => {
+    const p = job.progress || {}, rd = ((p.recipe || {}).round);
+    const at = ` data-job="${esc(job.id)}" data-i="${esc(String(p.index))}"` + (rd !== null && rd !== undefined ? ` data-round="${esc(String(rd))}"` : '');
+    if (!p.measurement) return '';
+    return p.measurement === 'rest' ? `<button type="button" class="small-btn" data-act="rest-skip"${at} title="Ends this rest now: the next step starts">Skip this rest</button>`
+      : `<button type="button" class="small-btn" data-act="step-abort"${at} title="Ends this step alone, the outputs silent: a sweep is saved as far as it got, without a verdict, and the sequence goes on with the next step">Abort this step</button>`;
   };
   QA.progressHead = (job) => {
     // (the DAC page's measurement by its one name, the DAC check: C1)
@@ -706,7 +714,8 @@
     if (pr && pr.name) {                     // the app's own words for a recipe's step: its name, its round and level, the step
       const rd = pr.round !== null && pr.round !== undefined && pr.rounds ? 'round ' + (pr.round + 1) + ' of ' + pr.rounds + (pr.level ? ' at ' + pr.level : '') : '';
       if (p.measurement === 'rest') return pr.name + (rd ? ', ' + rd : '') + ' · ' + QA.liveStep(job, true);
-      return pr.name + (rd ? ', ' + rd : '') + ' · step ' + QA.stepOf(job).k + ' of ' + QA.stepOf(job).n + ' · ' + t;
+      // (the step by its name, as the left list and the table name it: never its measurement's title in its place)
+      return pr.name + (rd ? ', ' + rd : '') + ' · step ' + QA.stepOf(job).k + ' of ' + QA.stepOf(job).n + ' · ' + (pr.stepName || t);
     }
     if (job.kind !== 'recipe' || !job.recipe) return t;
     const rd = QA.roundText(job);
@@ -1675,7 +1684,13 @@
     if (!r) return 'The sequence plays each step at its own level.';
     const b = QA.boundFor ? QA.boundFor(r).recipe : null, steps = ((b || r).steps || []);
     const dacs = [], tones = QA.stepTones(steps, dacs);
-    const out = [], n = steps.length;
+    // (the rows that will run, a rest among them where the step after it runs: a step turned off by its tick, or left
+    // out of a run of some steps again, doesn't, nor does a rest before it)
+    const only = QA.S.ui.pendingOnly ? QA.S.ui.pendingOnly.slice() : null, offT = (((QA.S.server || {}).recipeOff || {})[r.id] || []);
+    for (let k = 0; only && k < only.length; k++) (((r.steps || [])[only[k]] || {}).uses || []).forEach((u) => { if (only.indexOf(u) < 0) only.push(u); });   // with the steps whose results they use
+    const runs = (i) => { const x = steps[i] || {}; return !x.off && (only ? only.indexOf(i) >= 0 : offT.indexOf(i) < 0); };
+    const rowRuns = (i) => { if ((steps[i] || {}).meas !== 'rest') return runs(i); for (let k = i + 1; k < steps.length; k++) if (steps[k].meas !== 'rest') return runs(k); return false; };
+    const out = [], n = steps.filter((x, i) => rowRuns(i)).length;
     // with the card's tick on, the level it steps through is said as the series the run is (R4), never as the one pick
     const ev = QA.everyOf(r), lvE = ev ? (r.levels || {})[ev] : null;
     const rn = lvE ? QA.seriesPreview(r, ev).rounds : 0;           // one round: the level it plays, as one run's
@@ -2112,10 +2127,22 @@
   // Pass and Fail are the limits' word). Done with every step it was to run run through: a plain green "done"; done with
   // some that couldn't run: "done, 6 of 8 ran", amber; stopped (at a failed step, as the recipe says), cancelled, or
   // couldn't run through (not one step could): amber. `ran` and `of` count the steps it was to run. {words, tone}
+  // (the fix round: the tag carries no count, so nothing in it can disagree with the table and its end line; amber
+  // says that not every step it was to run ran to its end)
   QA.runEnd = (state, ran, of) => {
-    if (state === 'done') return ran >= of ? { words: 'done', tone: 'ok' } : { words: 'done, ' + ran + ' of ' + of + ' ran', tone: 'warn' };
+    if (state === 'done') return { words: 'done', tone: ran >= of ? 'ok' : 'warn' };
     return { words: STATE_WORDS[state] || String(state || ''), tone: 'warn' };
   };
+  // Every row of a run's table counted once by its status, a rest and a step turned off among them: {n, words}
+  // ("3 passed, 1 failed, 1 rested, 1 turned off"); the counts add up to n
+  QA.stepTotals = (steps) => {
+    const n = {};
+    let all = 0;
+    (steps || []).filter((x) => x.state !== 'once').forEach((x) => { const s = QA.statusOf(x); if (s) { n[s] = (n[s] || 0) + 1; all += 1; } });
+    const marg = (steps || []).filter((x) => x.state !== 'once' && QA.statusOf(x) === 'passed' && x.marginal).length;
+    return { n: all, words: QA.STATUS_ORDER.filter((k) => n[k]).map((k) => n[k] + ' ' + QA.STEP_STATUS[k].word.toLowerCase() + (k === 'passed' && marg ? ' (' + marg + ' marginal)' : '')).join(', ') };
+  };
+  QA.totalsLine = (steps) => { const T = QA.stepTotals(steps); return T.n + ' step' + (T.n === 1 ? '' : 's') + (T.words ? ': ' + T.words : ''); };
   QA.endTag = (e) => (e && e.words ? `<span class="status-tag rr-end" style="background: var(--${e.tone}-weak); color: var(--${e.tone})">${esc(e.words.charAt(0).toUpperCase() + e.words.slice(1))}</span>` : '');
   // A recipe run's steps counted: those it was to run (a step run once in another round of its series isn't one), those
   // that ran (a cancelled sweep too: it ran as far as it got), and those that couldn't run
@@ -2157,15 +2184,17 @@
     'waiting for you': { word: 'Waiting for you', tone: 'warn', tip: 'It waits for you at the bench: the outputs are silent until you carry on.' },
     passed: { word: 'Passed', tone: 'ok', tip: 'It ran and passed its limit.' },
     failed: { word: 'Failed', tone: 'danger', tip: 'It ran and failed its limit.' },
-    measured: { word: 'Measured', tone: 'plain', tip: 'It ran, with no verdict: the result column says why.' },
-    done: { word: 'Done', tone: 'plain', tip: 'The rest ran its time, the outputs silent.' },
+    'not judged': { word: 'Not judged', tone: 'warn', tip: 'It ran under a limit that could not judge it: the result column says why.' },
+    measured: { word: 'Measured', tone: 'plain', tip: 'It ran with no verdict, nothing to grade it by: the result column says why.' },
+    rested: { word: 'Rested', tone: 'plain', tip: 'The rest ran its time, the outputs silent.' },
     "couldn't run": { word: 'Couldn’t run', tone: 'warn', tip: 'It could not be measured: the result column says why.' },
     skipped: { word: 'Skipped', tone: 'muted', tip: 'It did not run: the result column says why.' },
-    aborted: { word: 'Aborted', tone: 'warn', tip: 'It was ended before it finished: what it measured is saved, cut short and not graded.' },
+    aborted: { word: 'Aborted', tone: 'warn', tip: 'It was ended before it finished, with no verdict: the result column says what was saved.' },
     'turned off': { word: 'Turned off', tone: 'muted', tip: 'It doesn’t run: its tick is off, or a choice of the sequence turns it off.' },
   };
-  QA.STATUS_ORDER = ['passed', 'failed', 'measured', 'done', "couldn't run", 'aborted', 'skipped', 'turned off', 'not run yet', 'running', 'waiting for you'];
+  QA.STATUS_ORDER = ['passed', 'failed', 'not judged', 'measured', 'rested', "couldn't run", 'aborted', 'skipped', 'turned off', 'not run yet', 'running', 'waiting for you'];
   QA.statusOf = (x) => {
+    if (x.status === 'done' && x.rest) return 'rested';
     if (x.status) return x.status;
     if (x.state === 'once') return '';
     if (x.state === 'failed') return "couldn't run";
@@ -2187,8 +2216,8 @@
     if (parts.length > 1 && out.length < 45 && out.length + 3 + parts[1].length <= 90) out += ' · ' + parts[1];
     return out.length > 90 ? out.slice(0, 88).replace(/\s+\S*$/, '') + '…' : out;
   };
-  // where a step stands among the steps a run runs: "step 4 of 10" (the job's own count, turned-off steps and rests
-  // left out; a rest counts as before the step after it); else the recipe's place
+  // where a step stands: its row in the Test sequences page's table of the table's rows ("step 5 of 9": a rest and a
+  // step turned off are rows too), as the job's progress.recipe gives it; else the recipe's place
   QA.stepOf = (job) => {
     const p = (job && job.progress) || {}, r = p.recipe || {};
     return r.step ? { k: r.step, n: r.steps } : { k: (p.index || 0) + 1, n: p.of };
@@ -2242,8 +2271,10 @@
       const now = QA.jobActive(job) && job.progress.index === i;
       const failed = !r && job.state === 'failed' && job.progress.index === i;
       return { i, name: x.name, meas: x.meas, load: r && r.load ? r.load : x.load, summary: out.summary, runId: r ? r.runId : null,
-               pass: out.pass, marginal: out.marginal, checks: out.checks, ungraded: out.ungraded, graded: r ? r.graded : undefined, limitsOff: !!(r && r.limitsOff), state: r ? 'done' : failed ? 'failed' : 'not run', now,
-               status: r && !rs.some((y) => y.cancelled) ? (out.pass === true ? 'passed' : out.pass === false ? 'failed' : 'measured') : x.status || '',
+               pass: x.incomplete ? (out.pass === false ? false : null) : out.pass, marginal: out.marginal && !x.incomplete, checks: out.checks, ungraded: out.ungraded, graded: r ? r.graded : undefined, limitsOff: !!(r && r.limitsOff), state: r ? (x.incomplete ? 'cancelled' : 'done') : failed ? 'failed' : 'not run', now,
+               // (from its rows while they are whole; the job's own word for a step ended before its end, and for one its
+               // limit couldn't judge)
+               status: r && !rs.some((y) => y.cancelled) && !x.incomplete ? (out.pass === true ? 'passed' : out.pass === false ? 'failed' : x.status === 'not judged' ? 'not judged' : 'measured') : x.status || '',
                why: x.why || '', headline: x.headline || '', off: !!x.off, rest: x.rest || null, enabled: x.enabled, aborted: !!x.aborted };
     });
   };
@@ -2300,11 +2331,11 @@
   // The left list's line for Recipes: the recipe, its round while a series runs, the step; once ended a series' summary,
   // led by how it ended when that isn't a plain done ("done, 5 of 6 ran · 3 rounds: …"), a single run's state when it
   // didn't run through, else its verdicts
-  // (0.52.0) the step running, in words: "step 4 of 10, Response at 1 W: Running"; a rest "resting before step 7 of 10,
-  // 1 min 20 s left"
+  // (0.52.0) the step running, in words: "step 4 of 10, Response at 1 W: Running"; a rest "step 7 of 10, Rest, the outputs
+  // silent: resting, 1 min 20 s left"
   QA.liveStep = (job, noTime) => {
     const p = job.progress || {}, at = QA.stepOf(job), pr = p.recipe || {};
-    if (p.measurement === 'rest') return 'resting before step ' + at.k + ' of ' + at.n + (p.rest && !noTime ? ', ' + QA.restLeft(p.rest.left) + ' left' : '');
+    if (p.measurement === 'rest') return 'step ' + at.k + ' of ' + at.n + (pr.stepName ? ', ' + pr.stepName : '') + ': resting' + (p.rest && !noTime ? ', ' + QA.restLeft(p.rest.left) + ' left' : '');
     const S = QA.STEP_STATUS[job.state === 'waiting' ? 'waiting for you' : 'running'];
     return 'step ' + at.k + ' of ' + at.n + (pr.stepName ? ', ' + pr.stepName : '') + ': ' + S.word;
   };
@@ -2317,12 +2348,11 @@
     const name = kept ? kept.name : job.recipe.name, state = kept ? kept.state : job.state;
     const se = seriesOf(st, job, kept);
     if (se && se.rounds.length) { const e = se.active ? null : seriesEnd(se); return name + ' · ' + (e && e.tone !== 'ok' ? e.words + ' · ' : '') + QA.seriesWords(se.rounds, se.of); }
-    const steps = shownSteps(job, kept), { ran, of, couldnt } = counted(steps);
-    if (state && state !== 'done') return name + ' · ' + (STATE_WORDS[state] || state) + ', ' + ran + ' of ' + of + ' steps run';
-    const verdicts = verdictWords(steps);
-    // done with steps that couldn't run reads "done, 6 of 8 ran" (R5), never as if it ran through
-    if (ran < of) return name + ' · done, ' + ran + ' of ' + of + ' ran' + (couldnt ? ', ' + couldnt + ' couldn’t run' : '') + (verdicts ? ' · ' + verdicts : '');
-    return name + ' · ' + (verdicts || ran + ' of ' + of + ' steps run');
+    // (the fix round) a run whose every ticked step ran to its end: its verdicts; else how it ended and the table's end
+    // line, every row counted once (never a count of the steps the table doesn't show as rows)
+    const steps = shownSteps(job, kept), { ran, of } = counted(steps), verdicts = verdictWords(steps);
+    if (state === 'done' && ran >= of) return name + ' · ' + (verdicts || QA.totalsLine(steps));
+    return name + ' · ' + (STATE_WORDS[state] || state || 'done') + ' · ' + QA.totalsLine(steps);
   };
   // The left list's mark beside Recipes for the run on show once it ended: green Done only when every step it was to run
   // ran, else amber (done with some that couldn't run, stopped, cancelled, couldn't run through); none while it runs
@@ -2364,7 +2394,7 @@
   // status. It shows the sequence running; with none running, the sequence last opened (a card's Steps, the left list)
   // when another's run is on show, else the last run. The ticks are the project's for the next run, taken while
   // nothing runs (PUT /recipes/{id}/steps); a step that uses a step turned off is turned off with it, said in a notice
-  // with Undo. While a step runs: Abort this step (a rest: Skip the rest) beside Stop the sequence. Once it ended: its
+  // with Undo. While a step runs: Abort this step (a rest: Skip this rest) beside Stop the sequence. Once it ended: its
   // total in a line, why it ended early, and Run again what failed.
   const tickNotice = (rid) => {
     const n = QA.S.ui.tickNotice;
@@ -2410,23 +2440,30 @@
       return ` <span class="status-tag" style="background: var(--${bad ? 'danger' : 'warn'}-weak); color: var(--${bad ? 'danger' : 'warn'})" title="${esc(cs.map((c) => c.text).join(' '))}">${cs.length} warning${cs.length === 1 ? '' : 's'}</span>`;
     };
     const uo = fresh ? stepOffNow(st, fresh.id) : [];
+    // (a rest runs before the next step that runs, and not at all where that step is turned off)
+    const offF = (i) => { const x = (fresh.steps || [])[i] || {}; return !!x.off || uo.indexOf(i) >= 0; };
+    const nextOff = (i) => { const fs = fresh.steps || []; for (let k = i + 1; k < fs.length; k++) if (fs[k].meas !== 'rest') return offF(k); return true; };
     const steps = fresh ? (fresh.steps || []).map((x, i) => ({ i, name: x.name, meas: x.meas, load: x.load, rest: x.meas === 'rest' ? (x.seconds || 120) : null,
-      status: x.meas === 'rest' || (!x.off && uo.indexOf(i) < 0) ? 'not run yet' : 'turned off', why: x.off ? 'Turned off by a choice of the sequence, on its card.' : uo.indexOf(i) >= 0 ? 'You turned it off.' : '', off: !!x.off }))
+      status: x.meas === 'rest' ? (nextOff(i) ? 'turned off' : 'not run yet') : !offF(i) ? 'not run yet' : 'turned off',
+      why: x.meas === 'rest' ? (nextOff(i) ? 'The step after it is turned off.' : '') : x.off ? 'Turned off by a choice of the sequence, on its card.' : uo.indexOf(i) >= 0 ? 'You turned it off.' : '', off: !!x.off }))
       : shownSteps(job, kept);
     const restNow = live && job.progress && job.progress.measurement === 'rest' ? job.progress.rest : null;
     // the result: the step's headline only (its whole result is a click away, on its page); why, where it didn't run
     // through; the step running, how far it is; a rest counting down, with Skip
     const result = (x) => {
-      if (x.rest && restNow && restNow.step === x.i) return `<span class="num">${esc(QA.restLeft(restNow.left))} left of ${esc(QA.restLeft(restNow.seconds))}, the outputs silent</span>`;     // (Skip the rest: in the card's head)
-      if (x.rest) return esc((x.status === 'done' ? 'Rested ' : 'Rests ') + QA.restLeft(x.rest) + ', the outputs silent' + (x.why && x.status !== 'done' ? ' · ' + x.why : ''));
+      if (x.rest && restNow && restNow.step === x.i) return `<span class="num">${esc(QA.restLeft(restNow.left))} left of ${esc(QA.restLeft(restNow.seconds))}, the outputs silent</span>`;     // (Skip this rest: in the card's head)
+      if (x.rest) { const rs = QA.statusOf(x) === 'rested'; return esc((rs ? 'Rested ' : 'Rests ') + QA.restLeft(x.rest) + ', the outputs silent' + (x.why && !rs ? ' · ' + x.why : '')); }
       if (x.now) return esc(job.state === 'waiting' ? 'Waiting for you at the bench' : QA.progressWords(job.progress) || 'Running');
       if (x.state === 'once') return esc(QA.unitsWhole(stepResult(x, se)));
       const s = QA.statusOf(x), head = x.summary ? QA.headlineOf(x.summary) : x.headline || '';
-      if (s === 'aborted') return esc(QA.unitsWhole([head, x.why || 'The sequence was stopped during it: what it measured is saved, cut short and not graded.'].filter(Boolean).join(' · ')));
+      if (s === 'aborted') return esc(QA.unitsWhole([head, x.why || 'The sequence was stopped during this step.'].filter(Boolean).join(' · ')));
       if (s === "couldn't run" || s === 'skipped' || s === 'turned off') return `<span class="${s === "couldn't run" ? '' : 'muted'}">${esc(QA.unitsWhole(x.why || x.summary || ''))}</span>`;
-      const no = s === 'measured' ? (x.limitsOff && x.graded !== false ? 'no verdict: Limits was off' : x.graded === false ? 'no verdict: Limit checking disabled for this step'
+      if (s === 'failed' && x.why && (x.incomplete || x.aborted)) return esc(QA.unitsWhole([head, x.why].filter(Boolean).join(' · '))) + warned(x);
+      // why it has no verdict: the API's own words (no limit, limits off, not judged and its cause), else from what it saved
+      const said = x.noVerdict || (s === 'measured' || s === 'not judged' ? x.why : '');
+      const no = s === 'measured' || s === 'not judged' ? (said || (x.limitsOff && x.graded !== false ? 'No verdict: limits were off.' : x.graded === false ? 'No verdict: limits are off for this step.'
         // (0.52.0) a limit in force that could not judge a channel: said with its words, never "no limit"
-        : x.ungraded ? 'no verdict: not judged. ' + ['L', 'R'].filter((c) => x.ungraded[c]).map((c) => x.ungraded[c]).join(' ') : 'no verdict: no limit') : '';
+        : x.ungraded ? ['L', 'R'].filter((c) => x.ungraded[c]).map((c) => x.ungraded[c]).join(' ') : 'No verdict: no limit.')) : '';
       return esc(QA.unitsWhole(head)) + (no ? ` <span class="muted">· ${esc(no)}</span>` : '') + warned(x);
     };
     // the ticks: the project's for the next run of this sequence, changed while nothing runs; a rest has none (it runs
@@ -2454,7 +2491,8 @@
     const verdicts = verdictWords(steps);
     const at = live ? QA.stepOf(job) : null;
     // (ended: the run's own line under the head counts every step, so the head says its level and when)
-    const stepLine = !live && !fresh && !se ? '' : fresh ? 'not run in this project yet · ' + k.of + ' step' + (k.of === 1 ? '' : 's') + ' to run' : live ? 'step ' + at.k + ' of ' + at.n
+    const willRun = steps.filter((x) => QA.statusOf(x) !== 'turned off').length;
+    const stepLine = !live && !fresh && !se ? '' : fresh ? 'not run in this project yet · ' + willRun + ' of its ' + steps.length + ' steps to run' : live ? 'step ' + at.k + ' of ' + at.n
       : state === 'done' ? [k.couldnt ? k.couldnt + ' couldn’t run' : '', verdicts].filter(Boolean).join(' · ') || (k.ran < k.of ? k.ran + ' of ' + k.of + ' steps run' : k.of + ' step' + (k.of === 1 ? '' : 's') + ' run')
         : k.ran + ' of ' + k.of + ' steps run' + (k.couldnt ? ', ' + k.couldnt + ' couldn’t run' : '') + (verdicts ? ' · ' + verdicts : '');
     let head = [fresh ? '' : passWords(job, kept), stepLine, live || fresh ? '' : (now.job ? '' : 'the last sequence run here · ') + when(started)].filter(Boolean).join(' · '), roundsRow = '';
@@ -2477,24 +2515,30 @@
     let endBlock = '';
     const ended = !running && !fresh;
     if (ended) {
-      const n = {};
-      steps.filter((x) => !x.rest && x.state !== 'once').forEach((x) => { const s = QA.statusOf(x); if (s) n[s] = (n[s] || 0) + 1; });
-      const marg = steps.filter((x) => !x.rest && QA.statusOf(x) === 'passed' && x.marginal).length;
-      const total = QA.STATUS_ORDER.filter((s) => n[s]).map((s) => n[s] + ' ' + QA.STEP_STATUS[s].word.toLowerCase() + (s === 'passed' && marg ? ' (' + marg + ' marginal)' : '')).join(', ');
+      // why it ended early, in the stop's own words ("Stopped at step 4: …"), then every row counted once
       const whyEnd = (kept && kept.endedWhy) || (job && job.recipe && job.recipe.endedWhy) || '';
       const again = steps.filter((x) => !x.rest && ['failed', "couldn't run", 'aborted'].indexOf(QA.statusOf(x)) >= 0).map((x) => x.i);
       const deps = ((R || {}).steps || []).map((x, i) => ({ i, uses: x.uses || [] }));
-      const more = deps.filter((d) => again.indexOf(d.i) < 0 && d.uses.some((u) => again.indexOf(u) >= 0)).map((d) => d.i);
+      const more = [];
+      for (let grew = true; grew;) {                  // the steps that use their results, through a chain too
+        grew = false;
+        deps.forEach((d) => { if (again.indexOf(d.i) < 0 && more.indexOf(d.i) < 0 && d.uses.some((u) => again.indexOf(u) >= 0 || more.indexOf(u) >= 0)) { more.push(d.i); grew = true; } });
+      }
       const list = again.concat(more).sort((a, b) => a - b);
       const nums = (xs) => (xs.length > 1 ? xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1] : String(xs[0]));
       const can = R && !QA.jobActive(st.job) && st.analyzer && st.analyzer.connected;
-      const rerun = list.length && R && !se ? `<button type="button" class="small-btn" data-act="recipe-rerun" data-id="${esc(rid)}" data-steps="${list.join(',')}" ${can ? '' : 'disabled'} title="${esc(can ? 'Runs again what failed, couldn’t run or was aborted' + (more.length ? ', with the step' + (more.length > 1 ? 's' : '') + ' that use' + (more.length > 1 ? '' : 's') + ' those results' : '') + ', and any step whose result they use, through the same Run sheet as a whole run' : 'Something is running, or the analyzer isn’t connected')}">Run step${list.length > 1 ? 's ' : ' '}${esc(nums(list.map((x) => x + 1)))} again</button>` : '';
-      endBlock = `<div class="rr-summary"><b class="rr-total">${esc(k.of + ' step' + (k.of === 1 ? '' : 's') + (total ? ': ' + total : ''))}</b>${whyEnd ? `<span class="rr-why">${esc(whyEnd)}</span>` : ''}${rerun}</div>`;
+      // a run whose sequence was edited since (its steps no longer match by place, measurement and name) is not run again
+      // from here: which steps those were is no longer sure
+      const cur = (R || {}).steps || [], written = kept && kept.written;
+      const edited = !!R && !!kept && (kept.steps.length !== cur.length || kept.steps.some((x, i) => x.meas !== (cur[i] || {}).meas)
+        || (Array.isArray(written) && written.some((w, i) => w !== ((cur[i] || {}).nameTpl || (cur[i] || {}).name))));
+      const rerun = !list.length || !R || se ? '' : edited ? '<span class="muted rr-why">This sequence was edited since this run, so its steps can’t be run again from here: run it from its card.</span>'
+        : `<button type="button" class="small-btn" data-act="recipe-rerun" data-id="${esc(rid)}" data-steps="${list.join(',')}" ${can ? '' : 'disabled'} title="${esc(can ? 'Runs again the steps that failed, could not run or were aborted, with the steps they depend on. The Run sheet opens as for a first run.' : 'Something is running, or the analyzer isn’t connected')}">Run step${list.length > 1 ? 's ' : ' '}${esc(nums(list.map((x) => x + 1)))} again</button>`;
+      endBlock = `<div class="rr-summary">${whyEnd ? `<span class="rr-why">${esc(whyEnd)}</span>` : ''}<b class="rr-total">${esc(QA.totalsLine(steps))}</b>${rerun}</div>`;
     }
     // a report of what the table shows, or of the whole series
     const report = !running && kept ? `<button type="button" class="small-btn" data-act="recipe-report" data-run="${esc(kept.id)}"${se ? ` data-series="${esc(se.jid)}"` : ''} title="${se ? 'A PDF of this round, or of the whole series' : 'A PDF of this sequence run'}: its steps’ runs, grouped under it">Report this run…</button>` : '';
-    const abort = live && job.progress && job.progress.measurement ? (restNow ? `<button type="button" class="small-btn" data-act="rest-skip" data-job="${esc(job.id)}" data-i="${restNow.step}" title="Ends the rest now: the next step starts">Skip the rest</button>`
-      : `<button type="button" class="small-btn" data-act="step-abort" data-job="${esc(job.id)}" data-i="${job.progress.index}" title="Ends this step alone, the outputs silent: it is saved as Stop would save it (cut short, not graded), and the sequence goes on with the next step">Abort this step</button>`) : '';
+    const abort = live ? QA.stepButtons(job) : '';
     const runIt = !running && R ? `<button type="button" class="small-btn" data-act="recipe-run" data-id="${esc(rid)}" ${QA.jobActive(st.job) || !(st.analyzer && st.analyzer.connected) ? 'disabled' : ''} title="Runs the ticked steps, through the Run sheet; the levels are those on its card">Run</button>` : '';
     const notes = [];
     [job && (job.recipe.note || job.error), now.job && now.job !== job && (now.job.recipe.note || now.job.error), kept && kept.note].forEach((n) => { if (n && notes.indexOf(n) < 0 && !(ended && n === ((kept && kept.endedWhy) || (job && job.recipe.endedWhy)))) notes.push(n); });

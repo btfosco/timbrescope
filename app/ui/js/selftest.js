@@ -1702,7 +1702,7 @@
       await click('[data-act="recipe-steps"][data-id="phono-solid"]');
       await until('its six steps in the table, each ticked', () => $('.recipe-run') && $$('.recipe-run .table-row').length === 6 && $$('.recipe-run [data-act="step-tick"]:checked').length === 6);
       await click('.recipe-run [data-act="step-tick"][data-i="0"]');
-      await until('the noise step, which uses its gain, turned off with it, said with Undo', () => $('.rr-notice') && /Also turned off: step 2, /.test($('.rr-notice').textContent) && $$('.recipe-run [data-act="step-tick"]:checked').length === 4);
+      await until('the noise step, which uses its gain, turned off with it, said with Undo', () => $('.rr-notice') && /Step 2 uses the gain that step 1 measures, so it is turned off too\./.test($('.rr-notice').textContent) && $$('.recipe-run [data-act="step-tick"]:checked').length === 4);
       if (JSON.stringify((QA.S.server.recipeOff || {})['phono-solid']) !== '[0,1]') throw new Error('saved in the project: ' + JSON.stringify(QA.S.server.recipeOff));
       if ($$('.recipe-run .rr-out').filter((x) => /Turned off/.test(x.textContent)).length !== 2) throw new Error('two steps should read Turned off');
       await click('.rr-notice [data-act="step-undo"]');

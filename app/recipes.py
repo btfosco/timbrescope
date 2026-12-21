@@ -36,7 +36,9 @@ In a run at every level in turn, a step that doesn't follow the level runs once 
 `series`, "first" or "last", places it in the first round or after the last one, in place of the app's rule. A step's
 `askAfterPrevious` (true) says its `ask` undoes what the step before it changed on the bench ("connect the analyzer
 again" after "short the inputs"): it is shown right after that step, and nowhere else (where the step itself doesn't
-run next, before whatever does). A step's `switch` names a level that is a switch (levels.is_switch): the step runs only
+run next, before whatever does). A step's `usesPrevious` (true, since 0.52.0) says it takes a value from the result of
+the step before it (not a rest) by other means than a setting can say ("turn the volume down to a third of what it
+reached in the step before"): it is turned off, skipped and run again with that step (depends_on). A step's `switch` names a level that is a switch (levels.is_switch): the step runs only
 while that level's pick is an entry that is on.
 
 DACs [design 12.5]. A step sets its own group, `path` and the `dac` group (but never dac.device, the audio
@@ -65,7 +67,7 @@ FAIL_ACTIONS = ("continue", "stop")
 BASES = ("page", "defaults")
 MAX_STEPS = 40
 STEP_KEYS = ("name", "meas", "settings", "preset", "load", "ask", "note", "limit", "marginal", "onFail", "base", "series", "askAfterPrevious",
-             "switch", "noteRequired", "bench", "seconds")
+             "switch", "noteRequired", "bench", "seconds", "usesPrevious")
 # A timed rest (since 0.52.0): a step that measures nothing, {"meas": "rest", "name": ..., "seconds": 120}. It waits
 # with the outputs silent, counting down, and goes on by itself when the time is up (or at Skip). It runs right before
 # the next step that runs after it, and never stands in the plan the run's checks walk (controller.run_recipe).
@@ -75,8 +77,10 @@ REST_DEFAULT_S = 120.0
 REST_NAME = "Rest, the outputs silent"
 REST_TITLE = "Timed rest"
 # (0.52.0) a step's status on the Test sequences page, in the API as in the window (controller.Job.step_statuses)
-STEP_STATUSES = ("not run yet", "running", "waiting for you", "passed", "failed", "measured", "done", "couldn't run",
-                 "skipped", "aborted", "turned off")                              # what the window calls the kind of step, where a measurement's title stands
+# (a finished rest reads "rested"; "done" is the word for a whole run. "not judged": it ran under a limit in force that
+# couldn't judge it; "measured": no limit was in force)
+STEP_STATUSES = ("not run yet", "running", "waiting for you", "passed", "failed", "not judged", "measured", "rested",
+                 "couldn't run", "skipped", "aborted", "turned off")                              # what the window calls the kind of step, where a measurement's title stands
 # a step's `bench`: how its ask changes the bench, for the prompt to draw it ("swap": the leads at the analyzer's inputs
 # crossed left for right; "swapBack": put back as the hookup has them)
 BENCH_CHANGES = ("swap", "swapBack")
@@ -787,6 +791,14 @@ def check(recipe: Any) -> dict:
                 raise RecipeError(f"{where}: a cable swap is a step of its own: put the wiring or load change in the step "
                                   "before it", i, "bench")
             step["bench"] = bench
+        prev = st.get("usesPrevious")
+        if prev is not None and not isinstance(prev, bool):
+            raise RecipeError(f"{where}: usesPrevious is true (the step takes a value from the result of the step before "
+                              "it, and is turned off, skipped and run again with it) or false", i, "usesPrevious")
+        if prev is True:
+            if not any(isinstance(x, dict) and x.get("meas") != REST for x in steps[:i]):
+                raise RecipeError(f"{where}: usesPrevious: there is no step before it (a timed rest has no result)", i, "usesPrevious")
+            step["usesPrevious"] = True
         req = st.get("noteRequired")
         if req is not None and not isinstance(req, bool):      # (1 and 0 are not true and false here)
             raise RecipeError(f"{where}: noteRequired is true (its note must be typed before Continue is taken) or false "
@@ -878,7 +890,7 @@ def _rest_step(st: dict, i: int, steps: list) -> dict:
     for k, empty in (("settings", ({}, None)), ("preset", ("", None)), ("load", (None,)), ("ask", ("", None)),
                      ("note", ("", None)), ("series", ("", None, False)), ("askAfterPrevious", (None, False)),
                      ("switch", ("", None, False)), ("noteRequired", (None, False)), ("bench", ("", None)),
-                     ("base", ("page", None, "")), ("marginal", (None, True)), ("limit", (None, False))):
+                     ("usesPrevious", (None, False)), ("base", ("page", None, "")), ("marginal", (None, True)), ("limit", (None, False))):
         if k in st and st[k] not in empty:
             raise RecipeError(f"{where}: a timed rest has a name and its length in seconds only, not {k}", i, k)
     if st.get("onFail") not in (None, "continue"):
@@ -905,26 +917,36 @@ def depends_on(steps: List[dict]) -> Dict[int, List[dict]]:
     """Which steps use another step's result, and how: {step: [{step: the one it uses, uses: in words}]} (0-based).
     A step whose settings hold fromGain uses the gain of the last Level & distortion step before it; one that holds
     fromL1, and every step after a DAC check in a sequence that has one, uses the last DAC check before it (its L1 and
-    L2, which every DAC measurement reads). A rest uses nothing."""
+    L2, which every DAC measurement reads); one with usesPrevious uses the result of the step before it (not a rest):
+    the built-in sequences' input overload step turns the volume down to a third of the maximum output the step
+    before it reached. A rest uses nothing."""
     out: Dict[int, List[dict]] = {}
     last_thd: Optional[int] = None
     last_dac: Optional[int] = None
+    last: Optional[int] = None
     for i, st in enumerate(steps or []):
         if not isinstance(st, dict) or is_rest(st):
             continue
         txt = json.dumps(st.get("settings") or {}, default=str)
         uses: List[dict] = []
         if '"fromGain"' in txt and last_thd is not None:
-            uses.append({"step": last_thd, "uses": f"the gain step {last_thd + 1} measures"})
+            uses.append({"step": last_thd, "uses": f"the gain that step {last_thd + 1} measures"})
         if st.get("meas") != "dac" and last_dac is not None:
-            uses.append({"step": last_dac, "uses": f"the DAC check of step {last_dac + 1} (its maximum input level)"})
+            uses.append({"step": last_dac, "uses": f"the maximum input level that the DAC check of step {last_dac + 1} finds"})
+        if st.get("usesPrevious") is True and last is not None and all(u["step"] != last for u in uses):
+            uses.append({"step": last, "uses": f"{RESULT_WORDS.get(steps[last].get('meas'), 'the result')} that step {last + 1} measures"})
         if uses:
             out[i] = uses
         if st.get("meas") == "thd":
             last_thd = i
         elif st.get("meas") == "dac":
             last_dac = i
+        last = i
     return out
+
+
+# what a step that uses the step before takes from it, by that step's measurement (depends_on's words)
+RESULT_WORDS = {"maxout": "the maximum output", "thd": "the gain", "tvl": "the level sweep", "fr": "the response"}
 
 
 def dependents(steps: List[dict], of: Iterable[int]) -> List[int]:
@@ -1635,9 +1657,10 @@ STEP_FIELDS = (("meas", "Measurement"), ("name", "Name"), ("base", "Settings the
                ("load", "Load to connect"), ("ask", "Instruction shown first"), ("askAfterPrevious", "The instruction undoes the step before"),
                ("note", "Reading asked for"), ("limit", "Limit"), ("marginal", "Marginal grade"), ("onFail", "On a fail"), ("series", "In a run at each entry in turn"),
                ("switch", "Switched on by"), ("noteRequired", "The reading must be typed"),
-               ("bench", "The bench change drawn with the instruction"), ("seconds", "Length of the rest, s"))
+               ("bench", "The bench change drawn with the instruction"), ("seconds", "Length of the rest, s"),
+               ("usesPrevious", "Uses the result of the step before"))
 STEP_FIELD_DEFAULTS = {"base": "page", "preset": "", "ask": "", "note": "", "onFail": "continue", "series": "", "askAfterPrevious": False,
-                       "switch": "", "noteRequired": False, "bench": ""}
+                       "switch": "", "noteRequired": False, "bench": "", "usesPrevious": False}
 # the creator's own words for a step's bench, as the change summary says them
 BENCH_WORDS = {"": "none drawn", "swap": "the leads at the analyzer's inputs crossed, left for right",
                "swapBack": "the leads at the analyzer's inputs put back"}
@@ -1700,6 +1723,7 @@ def _pair_changes(o: Any, d: Any, presets: Optional[dict] = None) -> List[dict]:
                      "series": lambda x: SERIES_WORDS.get(x, str(x)),
                      "switch": lambda x: f"the level “{x}”" if x else "none (it always runs)",
                      "askAfterPrevious": lambda x: "yes, shown only right after the step before" if x is True else "no, shown whenever the step runs",
+                     "usesPrevious": lambda x: "yes, turned off and run again with it" if x is True else "no",
                      "bench": lambda x: BENCH_WORDS.get(x, str(x)),
                      "load": lambda x: "as it is" if x is None else _fmt(x, "Ω")}.get(k, lambda x: f"“{x}”" if isinstance(x, str) else _fmt(x))
             out.append({"field": k, "was": copy.deepcopy(was), "now": copy.deepcopy(now), "text": f"{label}: was {words(was)}, now {words(now)}"})

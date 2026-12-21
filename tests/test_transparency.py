@@ -192,6 +192,11 @@ REST = "a timed rest before the power bandwidth in place of asking the person to
 for _rid, _i in REST_ADDED.items():
     ALLOWED[(_rid, f"steps[{_i[0]}].ask")] += "; " + REST
     ALLOWED[(_rid, "before")] += "; " + REST
+# (0.52.0, the fix round) the input overload step declares that it takes the maximum output the step before reached
+# (usesPrevious), so it is turned off, skipped and run again with that step; nothing it measures or asks changes
+USES = "the input overload step declares its use of the step before's maximum output (usesPrevious, 0.52.0)"
+for _rid, _i in (("line-valve", 6), ("line-solid", 6), ("headphone-valve", 6), ("headphone-solid", 5)):
+    ALLOWED[(_rid, f"steps[{_i}].usesPrevious")] = USES
 
 
 def test_each_canned_file_at_its_default_level_is_the_recipe_it_was():
@@ -251,8 +256,9 @@ def test_a_headphone_recipe_at_1_v_is_today_s_recipe_exactly():
         pinned = ["steps[0].settings.noise.floors", "steps[0].settings.noise.outputs", "steps[0].settings.noise.settleTime",
                   "steps[1].askAfterPrevious", "steps[1].settings.thd.release", "steps[2].settings.fr.sweeps", "steps[2].settings.fr.target"]
         # ... and what is to be set before it starts, on the Run sheet now (`before`), its first stop the bench change alone
+        uses = ["steps[6].usesPrevious"] if rid == "headphone-valve" else ["steps[5].usesPrevious"]     # (0.52.0: USES)
         assert [d[0] for d in diffs] == ["before"] + (["about", "needs", "steps[0].ask", "steps[0].name"] if rid == "headphone-valve"
-                                                      else ["about", "steps[0].ask", "steps[0].name"]) + pinned[:4] + ["steps[1].ask"] + pinned[4:]
+                                                      else ["about", "steps[0].ask", "steps[0].name"]) + pinned[:4] + ["steps[1].ask"] + pinned[4:] + uses
         assert new["steps"][0]["name"] == "Noise and hum, as SNR re 1 V"
         assert "were set at 1 V and apply at the level chosen" in new["about"]      # ... saying where the limits came from
 

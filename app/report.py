@@ -1372,7 +1372,9 @@ def _regraded(rec: dict, results: dict) -> Optional[dict]:
     """A run's verdict against the limits the report took with its settings (_as_now's `_limits`)."""
     from .controller import _graded
     lim = rec.get("_limits") or {}
-    return _graded(rec["meas"], results, lim.get("limits") or {}, lim.get("moreLimits"), marginal=lim.get("marginal", True))
+    # (a run cut short is told by its record's own field, whatever its results' words: the fix round, S8)
+    return _graded(rec["meas"], results, lim.get("limits") or {}, lim.get("moreLimits"), marginal=lim.get("marginal", True),
+                   incomplete=rec.get("incomplete"))
 
 
 def _fetched(ctl, rid: str, analysis: str) -> dict:

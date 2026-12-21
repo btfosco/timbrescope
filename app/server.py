@@ -648,12 +648,12 @@ class Handler(BaseHTTPRequestHandler):
         b = self._body()
         self._json(200, self.ctl.set_recipe_levels(rid, b.get("levels"), **({"every": b["every"]} if "every" in b else {})))
 
-    @route("POST", r"/api/v1/recipes/([A-Za-z0-9_-]+)/run", "Run a sequence as one job (202). It waits wherever a step asks something: POST /jobs/{id}/continue. {show?: bool, levels?: {level: choice id or a number}, every?: a level's name or true, only?: [steps, from 0]}: only (since 0.52.0) runs those steps alone, with the steps whose results they use, each in its place, through the same checks as a whole run (the window's Run again what failed); without it, the steps the project keeps turned off (PUT /recipes/{id}/steps) don't run (every step off: 409 all_steps_off); a timed rest runs before the step after it; with every, the sequence runs at each entry of that level in turn, a round each, saved as a sequence run of its own (a step that doesn't follow the level runs once; an entry that comes to the same level as one before is left out); left out, every is as the project saves it for the sequence: the window goes to the Test sequences page as it starts, and stays there, unless show is false; a level not given runs at the one the project saves for the sequence (PUT /recipes/{id}/levels), else at its default.")
+    @route("POST", r"/api/v1/recipes/([A-Za-z0-9_-]+)/run", "Run a sequence as one job (202). It waits wherever a step asks something: POST /jobs/{id}/continue. {show?: bool, levels?: {level: choice id or a number}, every?: a level's name or true, only?: [steps, from 0]}: only (since 0.52.0) runs those steps alone, with the steps whose results they use, each in its place, through the same checks as a whole run (the window's Run again what failed); without it, the steps the project has saved as turned off (PUT /recipes/{id}/steps) don't run (every step off: 409 all_steps_off); a timed rest runs before the step after it; with every, the sequence runs at each entry of that level in turn, a round each, saved as a sequence run of its own (a step that doesn't follow the level runs once; an entry that comes to the same level as one before is left out); left out, every is as the project saves it for the sequence: the window goes to the Test sequences page as it starts, and stays there, unless show is false; a level not given runs at the one the project saves for the sequence (PUT /recipes/{id}/levels), else at its default.")
     def post_recipe_run(self, rid):
         b = self._body()
         self._json(202, self.ctl.run_recipe(rid, b.get("show"), b.get("levels"), b.get("every"), b.get("only")))
 
-    @route("GET", r"/api/v1/recipes/([A-Za-z0-9_-]+)/steps", "Which steps of a sequence the open project keeps turned off (since 0.52.0): {id, off: [steps, from 0], added: [], dependsOn: [{step, uses, words}]} (dependsOn: a step that uses another step's result, and which).")
+    @route("GET", r"/api/v1/recipes/([A-Za-z0-9_-]+)/steps", "Which steps of a sequence the open project has saved as turned off (since 0.52.0): {id, off: [steps, from 0], added: [], dependsOn: [{step, uses, words}]} (dependsOn: a step that uses another step's result, and which).")
     def get_recipe_steps(self, rid):
         self._json(200, self.ctl.recipe_steps(rid))
 
@@ -665,13 +665,15 @@ class Handler(BaseHTTPRequestHandler):
     def post_recipe_export(self, rid):
         self._json(200, self.ctl.export_recipe(rid, self._body().get("path")))
 
-    @route("POST", r"/api/v1/jobs/([A-Za-z0-9]+)/abort-step", "Abort this step (since 0.52.0): end the step of a test sequence now running, {step: its index, from 0, as the job's progress.index names it}, the outputs silenced at once; it is saved as a Stop would save it (a sweep kept as far as it got, not graded), reads aborted, and the sequence goes on with the next step; a step that uses its result is skipped. On a timed rest it skips the rest. Another step running: 409 step_changed; no step running: 409 not_running. A Stop (POST /jobs/{id}/cancel) still ends the whole sequence.")
+    @route("POST", r"/api/v1/jobs/([A-Za-z0-9]+)/abort-step", "Abort this step (since 0.52.0): end the step of a test sequence now running, {step: its index, from 0, as the job's progress.index names it, round?: the round, as progress.recipe.round names it, required in a run at every level}, the outputs silenced at once and made sure of; it is saved as a Stop would save it (a sweep saved as far as it got, not graded), reads aborted, and the sequence goes on with the next step; a step that uses its result is skipped. On a timed rest it skips the rest. Taken only while the step measures or waits at its prompt: once its result is being saved, a second time, another step or another round, 409 step_changed; no step running: 409 not_running. A Stop (POST /jobs/{id}/cancel) still ends the whole sequence.")
     def post_job_abort_step(self, jid):
-        self._json(200, self.ctl.abort_step(jid, self._body().get("step")))
+        b = self._body()
+        self._json(200, self.ctl.abort_step(jid, b.get("step"), b.get("round")))
 
-    @route("POST", r"/api/v1/jobs/([A-Za-z0-9]+)/skip-rest", "Skip a timed rest counting down (since 0.52.0): {step: the rest's index, from 0}; the sequence goes on at once. Another step: 409 step_changed, or 409 not_resting.")
+    @route("POST", r"/api/v1/jobs/([A-Za-z0-9]+)/skip-rest", "Skip a timed rest counting down (since 0.52.0): {step: the rest's index, from 0, round? as for abort-step}; the sequence goes on at once. Another step, a rest already skipped or ended: 409 step_changed; not a rest: 409 not_resting.")
     def post_job_skip_rest(self, jid):
-        self._json(200, self.ctl.skip_rest(jid, self._body().get("step")))
+        b = self._body()
+        self._json(200, self.ctl.skip_rest(jid, b.get("step"), b.get("round")))
 
     @route("POST", r"/api/v1/jobs/([A-Za-z0-9]+)/continue", "A waiting job (state waiting, its prompt says what to do at the bench): carry on, {prompt, by?, answer?, choice?}. Only once the person at the bench has done it. prompt: the number of the prompt answered (the job's prompt.n, as shown to them): one no longer up is 409 prompt_changed and nothing carries on. by: who said so, and how; without a usable one it is recorded as the project's operator, else this computer's user. A plain Continue is never taken as an answer: a prompt whose needs is choice takes choice (the id of one of its choices), answer takes something typed in answer (its note names what), choice or answer either; without it the Continue is refused, 400 answer_needed, saying what is needed, and the prompt stays up.")
     def post_job_continue(self, jid):
@@ -1356,8 +1358,8 @@ BODY: Dict[str, tuple] = {
     "put_recipe_levels": ("levels", "every"),
     "post_recipe_run": ("show", "levels", "every", "only"),
     "put_recipe_steps": ("off",),
-    "post_job_abort_step": ("step",),
-    "post_job_skip_rest": ("step",),
+    "post_job_abort_step": ("step", "round"),
+    "post_job_skip_rest": ("step", "round"),
     "post_recipe_export": ("path",),
     "post_job_continue": ("prompt", "by", "answer", "choice"),
     "post_live_start": ("measurement", "show"),

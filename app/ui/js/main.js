@@ -1499,6 +1499,7 @@
   });
   // -- recipes ---------------------------------------------------------------------------------------------------------------
   QA.on('recipe-run', async (t) => {
+    await QA.tickWrites;                                           // the last tick written first: the run takes it
     const r = QA.recipeOf(t.dataset.id), ask = r ? QA.levelRun(r) : {};
     if (ask === null) { QA.toast('Type the level first: a number in its unit.'); return; }
     // (0.52.0) Run again what failed sends its steps (data-steps); Run, every ticked step. The sheet and its gates are the same
@@ -1529,32 +1530,43 @@
   });
   QA.on('recipe-rerun', (t) => QA.actions['recipe-run'](t));
   // (0.52.0) the Test sequences page's table: a sequence's steps shown (a card's Steps), its ticks, Undo of the steps
-  // turned off with one, Abort this step and Skip the rest
+  // turned off with one, Abort this step and Skip this rest
   QA.on('recipe-steps', (t) => { QA.S.ui.recipeFocus = t.dataset.id; QA.S.ui.roundPick = null; QA.render(); setTimeout(() => { const c = document.getElementById('recipeRun'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'start' }); }, 50); });
-  QA.on('step-tick', async (t) => {
+  // (the fix round, S9) a tick is written before the next one is sent, each from the list the write before left: none
+  // lost; Run waits for the last write (QA.tickWrites)
+  QA.tickWrites = Promise.resolve();
+  const tickWrite = (fn) => { const next = QA.tickWrites.then(fn, fn); QA.tickWrites = next.catch(() => null); return next; };
+  // why each step turned off with another is: its own use of a step that is off now, in words ("Step 2 uses the gain
+  // that step 1 measures, so it is turned off too."), through a chain too
+  QA.tickWhy = (r) => {
+    const off = r.off || [];
+    return (r.added || []).map((a) => {
+      const d = (r.dependsOn || []).find((x) => x.step === a && off.indexOf(x.uses) >= 0 && (r.added.indexOf(x.uses) < 0 || x.uses < a));
+      return 'Step ' + (a + 1) + ' uses ' + (d ? d.words : 'the result of a step turned off') + ', so it is turned off too.';
+    }).join(' ');
+  };
+  QA.on('step-tick', (t) => tickWrite(async () => {
     const rid = t.dataset.id, i = +t.dataset.i, was = (((QA.S.server || {}).recipeOff || {})[rid] || []).slice();
     const off = t.checked ? was.filter((k) => k !== i) : was.concat([i]);
     const r = await call(() => QA.put('/api/v1/recipes/' + rid + '/steps', { off }));
     if (!r) { QA.render(); return; }
     if (QA.S.server) QA.S.server.recipeOff = Object.assign({}, QA.S.server.recipeOff || {}, { [rid]: r.off });
-    const R = QA.recipeOf(rid), nm = (k) => 'step ' + (k + 1) + ', ' + ((((R || {}).steps || [])[k] || {}).name || '');
-    if ((r.added || []).length) {
-      const why = (r.dependsOn || []).filter((d) => r.added.indexOf(d.step) >= 0 && d.uses === i).map((d) => d.words)[0] || 'the result of step ' + (i + 1);
-      QA.S.ui.tickNotice = { rid, was, text: 'Also turned off: ' + r.added.map(nm).join('; ') + '. ' + (r.added.length > 1 ? 'They use ' : 'It uses ') + why + '.' };
-    } else QA.S.ui.tickNotice = null;
+    QA.S.ui.tickNotice = (r.added || []).length ? { rid, was, text: QA.tickWhy(r) } : null;
     QA.render();
-  });
-  QA.on('step-undo', async () => {
+  }));
+  QA.on('step-undo', () => tickWrite(async () => {
     const n = QA.S.ui.tickNotice;
     if (!n) return;
     const r = await call(() => QA.put('/api/v1/recipes/' + n.rid + '/steps', { off: n.was }));
     if (r && QA.S.server) QA.S.server.recipeOff = Object.assign({}, QA.S.server.recipeOff || {}, { [n.rid]: r.off });
     QA.S.ui.tickNotice = null;
     QA.render();
-  });
+  }));
   QA.on('step-notice-close', () => { QA.S.ui.tickNotice = null; QA.render(); });
-  QA.on('step-abort', (t) => call(() => QA.post('/api/v1/jobs/' + t.dataset.job + '/abort-step', { step: +t.dataset.i })));
-  QA.on('rest-skip', (t) => call(() => QA.post('/api/v1/jobs/' + t.dataset.job + '/skip-rest', { step: +t.dataset.i })));
+  // (the round sent where the job runs rounds: a late click never lands on the same step of the next round)
+  const roundOf = (t) => (t.dataset.round !== undefined && t.dataset.round !== '' ? +t.dataset.round : undefined);
+  QA.on('step-abort', (t) => call(() => QA.post('/api/v1/jobs/' + t.dataset.job + '/abort-step', { step: +t.dataset.i, round: roundOf(t) })));
+  QA.on('rest-skip', (t) => call(() => QA.post('/api/v1/jobs/' + t.dataset.job + '/skip-rest', { step: +t.dataset.i, round: roundOf(t) })));
   QA.on('before-check', (t) => { const sh = QA.S.ui.sheet; if (!sh) return; if (sh.committing) { if (t) t.checked = !!sh.beforeOk; return; } sh.beforeOk = !sh.beforeOk; QA.render(); });
   // The recipe creator (creator.js): open it new, on a copy of any recipe (nothing saved until Save), or on one of yours
   QA.on('creator-open', (t) => QA.creator.open(t.dataset.edit ? { edit: t.dataset.edit } : t.dataset.from ? { from: t.dataset.from } : {}));

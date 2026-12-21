@@ -2120,7 +2120,7 @@ of yours `made` and `changed`, a sequence that offers its level as a choice `lev
 [Levels](#a-sequences-levels)), and one run once for each format of the DAC page's list `everyFormat` (below). The answer is `{recipes, folder, unreadable}`: `folder` is the sequence folder (below), and
 `unreadable` lists the files in it that can't be read as sequences, `[{file, error}]`, each with why.
 
-A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, note?, limit?, marginal?, onFail?, base?, series?, switch?}`:
+A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, usesPrevious?, note?, limit?, marginal?, onFail?, base?, series?, switch?}`:
 - `meas`: the measurement (any but `imp`); the same one may appear as often as wanted. Since 0.52.0 a step may instead
   be a timed rest, `{meas: "rest", name?, seconds?}` (see [the Test sequences page](#the-test-sequences-page-each-steps-status-its-tick-abort-this-step-and-a-timed-rest)).
 - `settings`: `{group: {key: value}}` for the measurement's own group (and `path`, the wiring it needs, and `dac`, the DAC
@@ -2259,6 +2259,11 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   `field` `askAfterPrevious`) on the first step, on a step without an `ask`, and
   as anything but `true` or `false`; `false` keeps nothing. The built-in amplifier, line and headphone sequences mark their
   step 2, the phono sequences their step 3.
+- `usesPrevious` (since 0.52.0): `true` says the step takes a value from the result of the step before it (not a timed
+  rest) by other means than a setting can say: turned off, skipped and run again with that step (see [The Test sequences
+  page](#the-test-sequences-page-each-steps-status-its-tick-abort-this-step-and-a-timed-rest)). Refused (400
+  `bad_recipe`, `field` `usesPrevious`) as anything but `true` or `false`, and with no step before it. The built-in line
+  stage and headphone sequences mark their input overload step.
 - `switch`: the name of one of the sequence's levels that is a switch (see [Levels](#a-sequences-levels)): the step runs only
   while that level's pick is an entry that is on, and otherwise in no round (it stays in the sequence's steps, read back
   with `off: true`, as in the job's `recipe.steps`, and its saved sequence run lists it `not run` with `off: true`). Anything else is refused (400
@@ -2745,49 +2750,91 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
 ### The Test sequences page: each step's status, its tick, Abort this step and a timed rest
 
 Since 0.52.0. Each step of a sequence's job (`job.recipe.steps[]`) and of a saved sequence run (`recipeRuns[].steps[]`)
-carries `status`, one of `not run yet`, `running`, `waiting for you`, `passed`, `failed`, `measured` (it ran, with
-no verdict: no limit, Limits off, or Limit checking disabled for the step), `couldn't run`, `skipped`, `aborted` and
-`turned off`, and for a timed rest `done` once it rested its time (the window shows the same words: "Couldn’t run" is
-its word for a step that could not be measured), with `why` where it didn't run
-through (`You turned it off.`, `You aborted it: what it measured is saved, cut short and not graded.`, `It uses the gain
-step 1 measures, which was aborted.`), `headline` (the one or two figures the step is for, from its summary: the table
-shows that alone, the whole result being on the step's page), `marginal` (a pass inside its margin) and `enabled`
-(false for a step turned off for this run). The fields before stay as they were (`state`, `pass`, `summary`, `why` of
-a step that couldn't run). A step a run at every level runs once in another round has no `status` in that round. A
-run saved before 0.52.0 has none: the window reads one from what it saved. `job.recipe.endedWhy` and a saved run's
-`endedWhy` say why it ended before its last step ("You stopped the sequence at step 4, …", a stop at a failed step, an
-error); `job.recipe.only` lists the steps of a run of some steps again (else null). `job.progress.recipe` gains `step`
-and `steps` (its place among the steps this run runs, steps turned off and rests left out: "step 4 of 10", where
-`progress.index` and `progress.of` stay the recipe's own) and `status`.
+carries `status`, one of these words, each meaning one thing (the window shows the same words, capitalised; "Couldn’t
+run" is its spelling of `couldn't run`):
+
+- `not run yet`: it hasn't run in this run.
+- `running`: it runs now (a timed rest counting down too).
+- `waiting for you`: it waits at the bench, the outputs silent.
+- `passed`: it ran and passed its limit (`marginal` true: inside its margin).
+- `failed`: it ran and failed its limit; also a step of several levels aborted at a later level where an earlier one
+  failed.
+- `not judged`: it ran under a limit in force that could not judge it; `why` (a saved run: `noVerdict`) gives the cause.
+- `measured`: it ran with no limit in force; `why` (a saved run: `noVerdict`) is `No verdict: no limit.`, `No verdict:
+  limits were off.` or `No verdict: limits are off for this step.`
+- `rested`: a timed rest that ran its time.
+- `couldn't run`: it could not be measured; `why` says why.
+- `skipped`: it did not run; `why` says why (`You skipped it.`, `It uses the gain that step 1 measures, which was
+  aborted.`, `The sequence was stopped before it.`).
+- `aborted`: ended before its end by Abort this step or a Stop, with no verdict (`pass` null); `why` is `You aborted this
+  step. Nothing was saved.` or `You aborted this step. The part of the sweep that was measured is saved without a
+  verdict.` (a Stop's step: `The sequence was stopped during this step. …`).
+- `turned off`: it doesn't run in this run; `why` says why (`You turned it off.`, `This step was not part of the run.`).
+
+Besides `status`: `headline` (the one or two figures the step is for, from its summary: the table shows that alone),
+`enabled` (false for a step turned off for this run), `aborted` (true: ended by Abort this step) and `incomplete` (true:
+it ended before its end, so it has no verdict; a saved step's `state` is then `cancelled`). A run a step saved cut short
+carries `incomplete: true` in its own record: it is never graded, in a regrade or a report either, and no later step
+takes a gain or a level from it. The fields before stay as they were (`state`, `pass`, `summary`, `why` of a step that
+couldn't run). A step a run at every level runs once in another round has no `status` in that round. A run saved before
+0.52.0 has none: the window reads one from what it saved. `job.recipe.endedWhy` and a saved run's `endedWhy` say why it
+ended before its last step, in the stop's own words, after the step's number (`Stopped at step 4: you stopped the
+sequence.`, `Stopped at step 2: the analyzer stopped answering (unplugged?).`; a stop at a failed step says `Stopped
+after step 3, …`). `job.recipe.only` lists the steps of a run of some steps again (else null); a saved run's `written`
+lists each step's name as the sequence writes it, so a run whose sequence was edited since is known. A step is named by
+its row in the table: `job.progress.recipe` gains `step` and `steps` (`progress.index` + 1, of the recipe's steps, a rest
+and a step turned off among them: "step 5 of 9") and `status`.
 
 Which steps run: `GET /api/v1/recipes/{id}/steps` gives `{id, off, added, dependsOn}`: `off`, the steps (from 0) the
 open project keeps turned off for the sequence, and `dependsOn`, `[{step, uses, words}]`, each step that uses another
 step's result (a step with `fromGain` uses the gain of the last Level & distortion step before it; every step after a
-DAC check uses that check's maximum input level, as does `fromL1`). `PUT /api/v1/recipes/{id}/steps {off}` saves the
-list in the project file (as `recipeOff`, each step with its measurement, so a sequence changed since has its other
-steps ticked again; a sequence's file is never written). A step that uses the result of one turned off is turned off
-with it, listed in `added`; sending the earlier list undoes it. GET /state carries `recipeOff` `{id: [steps]}`, and
-each step of `GET /api/v1/recipes` its `uses` (the steps whose results it uses). A step turned off runs as a step its
-switch turns off does: it is left out of the plan and of the check before the run. Where it would have connected a
-load or set the wiring, each step after it that runs on that load or wiring names it itself, so the run stops for it
-as the whole sequence would. The hookup a run needs is worked out from every step, turned off or not, as before.
-Every step turned off: 409 `all_steps_off`. `POST /recipes/{id}/run {only: [steps]}` runs those steps alone, with the
-steps whose results they use, through the same checks as a whole run; the others read `turned off` for that run.
+DAC check uses the maximum input level that check finds, as does `fromL1`; a step with `usesPrevious` uses the result of
+the step before it). `PUT /api/v1/recipes/{id}/steps {off}` saves the list in the project file (as `recipeOff`, each
+step with its place, its measurement and its name: a tick whose step is no longer there after the sequence was edited is
+dropped, and that step runs; a sequence's file is never written). A step that uses the result of one turned off is
+turned off with it, listed in `added`; sending the earlier list undoes it. While a sequence runs: 409 `busy`, nothing
+saved. Whatever the project file holds, every start of a run turns off the steps that use the result of a step turned
+off, worked out from the sequence as it stands. GET /state carries `recipeOff` `{id: [steps]}`, and each step of `GET
+/api/v1/recipes` its `uses` (the steps whose results it uses). A step turned off runs as a step its switch turns off
+does: it is left out of the plan and of the check before the run. Where it would have connected a load or set the
+wiring, each step after it that runs on that load or wiring names it itself, so the run stops for it as the whole
+sequence would. The hookup a run needs is worked out from every step, turned off or not, as before. Every step turned
+off: 409 `all_steps_off`. `POST /recipes/{id}/run {only: [steps]}` runs those steps alone, with the steps whose results
+they use, through the same checks as a whole run; the others read `turned off` for that run.
 
-`POST /api/v1/jobs/{id}/abort-step {step}` (the index of the step running, from 0, as `progress.index` names it)
-ends that step alone: the outputs silenced at once, the step saved as a Stop would save it (a sweep kept as far as it
-got, cut short and not graded; a stop at the bench given up), `status` `aborted`, and the sequence goes on with the
-next step; a step that uses its result is `skipped`, `why` saying so. A step that has ended or another running: 409
-`step_changed`; no step of a sequence running: 409 `not_running`. A Stop (`POST /jobs/{id}/cancel`) still ends the whole
-sequence; a lost hookup, a stop at the analyzer's input limit, a DAC part refused for its peak or a lost analyzer still
-end it, whatever was aborted.
+`POST /api/v1/jobs/{id}/abort-step {step, round?}` (the index of the step running, from 0, as `progress.index` names
+it; `round`, as `progress.recipe.round` names it, required in a run at every level) ends that step alone. The outputs
+are silenced at once and then made sure of: the generator disarmed and read as disarmed, a DAC's stream and this
+computer's player of the test files stopped; where any of those fails, the sequence ends there (`failed`), saying so.
+With `dac.player` "I play them" the run then stops (`prompt.step` `player`: "Stop your player. Then continue.") before
+the next step or a rest. The step is saved as a Stop would save it (a sweep kept as far as it got, `incomplete`, no
+verdict; anything else not saved), `status` `aborted`, and the sequence goes on with the next step; a step that uses its
+result (in the round that measured it) is `skipped`, `why` saying so. A step of several levels aborted at a later level
+is `aborted` with no verdict, unless an earlier level failed: it stays `failed`, and its `onFail` `stop` still stops the
+sequence. A stop at the bench it was aborted at stays owed: the bench put back, an instruction that undoes the step
+before (or its own, which may have been done) is asked again before the next step plays; aborted at its load or wiring
+stop, the steps after it name that load and wiring themselves, and the next step asks for its bench before it plays.
+Taken only while the step measures or waits at its prompt (the prompt is put away at once, and a Continue for it is 409
+`not_waiting`): once its acquisition has ended and its result is being saved, a second time for the same step, another
+step or another round, 409 `step_changed`, nothing done, and the step is saved as it is; no step of a sequence running:
+409 `not_running`. A Stop (`POST /jobs/{id}/cancel`) still ends the whole sequence; a lost hookup, a stop at the
+analyzer's input limit, a DAC part refused for its peak or a lost analyzer still end it, Abort or not, and so does any
+other fault that comes with an Abort, as it would without one. After a stop at the analyzer's input limit no later step
+runs, and the sequence never ends `done`. Keep playing (`analyzer.idle`) follows a sequence only where its last step ran
+to its end and nothing was aborted.
 
 A timed rest is a step `{meas: "rest", name?, seconds}` (5 to 3600 s; 120 when left out): it waits with the outputs
 silent, counting down (`progress.measurement` `rest`, `progress.rest {step, seconds, left}`), and goes on by itself
-when the time is up. `POST /api/v1/jobs/{id}/skip-rest {step}` ends it at once (it reads `skipped`; Abort this step
-does the same on a rest). It runs right before the next step after it that runs, and not at all where that step is
+when the time is up. `POST /api/v1/jobs/{id}/skip-rest {step, round?}` ends it at once (it reads `skipped`; Abort this
+step does the same on a rest); a rest already skipped or ended: 409 `step_changed`. A Stop, a withdrawn hookup or a lost
+analyzer ends it at once. It runs right before the next step after it that runs, and not at all where that step is
 turned off; it has no tick of its own, no settings, load, ask or limit, can't be the last step, and the step after it
 can't be `askAfterPrevious`. The two power amplifier sequences have one, of 2 minutes, before Power bandwidth.
+
+A step's `usesPrevious` (true) says it takes a value from the result of the step before it (not a rest) by other means
+than a setting can say: the built-in line stage and headphone sequences' "Input overload, the volume turned down" turns
+the volume down to a third of the maximum output the step before reached. It is turned off, skipped and run again with
+that step.
 
 With `show` (the default as the window's preference has it), a sequence's job puts the window on the Test sequences
 page as it starts and leaves it there; it no longer goes to each step's page.

@@ -334,13 +334,14 @@ class Client:
         off is turned off with it (the answer's added)."""
         return self.request("PUT", f"/api/v1/recipes/{recipe_id}/steps", {"off": list(off)})
 
-    def abort_step(self, jid: str, step: int):
-        """Abort this step: end the step of a test sequence now running (its index, from 0), the sequence going on."""
-        return self.request("POST", f"/api/v1/jobs/{jid}/abort-step", {"step": step})
+    def abort_step(self, jid: str, step: int, round: int = None):  # noqa: A002
+        """Abort this step: end the step of a test sequence now running (its index, from 0; round: in a run at every
+        level, the round running), the sequence going on."""
+        return self.request("POST", f"/api/v1/jobs/{jid}/abort-step", {"step": step, "round": round})
 
-    def skip_rest(self, jid: str, step: int):
-        """Skip a timed rest counting down (its index, from 0)."""
-        return self.request("POST", f"/api/v1/jobs/{jid}/skip-rest", {"step": step})
+    def skip_rest(self, jid: str, step: int, round: int = None):  # noqa: A002
+        """Skip a timed rest counting down (its index, from 0; round as for abort_step)."""
+        return self.request("POST", f"/api/v1/jobs/{jid}/skip-rest", {"step": step, "round": round})
 
     def recipe_runs(self):
         """The open project's runs of recipes, oldest first: which recipe, when, how it ended, each step's outcome."""

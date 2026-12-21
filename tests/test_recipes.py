@@ -503,7 +503,7 @@ def test_an_amplifier_recipe_runs_every_step_into_8_ohms(tmp_path, rid):
     # it rests at once): a run each
     rest = [i for i, st in enumerate(c.recipe(rid)["steps"]) if st["meas"] == RC.REST]
     n = len(c.recipe(rid)["steps"]) - len(rest)
-    assert len(rest) == 1 and j["recipe"]["steps"][rest[0]]["status"] == "done"
+    assert len(rest) == 1 and j["recipe"]["steps"][rest[0]]["status"] == "rested"
     assert j["state"] == "done" and not j.get("error") and len(j["runIds"]) == n, (j["state"], j.get("error"), j["recipe"].get("note"))
     kept = c.recipe_runs()[-1]
     assert kept["state"] == "done" and [s["state"] for k, s in enumerate(kept["steps"]) if k not in rest] == ["done"] * n

@@ -190,6 +190,7 @@
   },
   {
    "name": "Input overload, the volume turned down",
+   "usesPrevious": true,
    "meas": "maxout",
    "settings": {
     "maxout": {

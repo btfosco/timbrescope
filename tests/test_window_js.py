@@ -222,9 +222,10 @@ def test_an_ended_recipe_is_drawn_from_its_kept_run_and_the_left_list_says_it_co
     # plain green done; the step that couldn't run is amber too, not a Fail's red
     assert job["state"] == "done"
     # (0.52.0: the counts in the line over the table, each step by its status, a word and a colour)
-    assert 'var(--warn)">Done, 1 of 2 ran</span>' in card and ">Done<" not in card and "2 steps: 1 passed, 1 couldn’t run" in card
+    # (the fix round: the mark carries no count the table could contradict; amber says not every ticked step ran through)
+    assert 'var(--warn)">Done</span>' in card and 'var(--ok)">Done<' not in card and "2 steps: 1 passed, 1 couldn’t run" in card
     assert 'class="status-tag st st-warn" title="It could not be measured: the result column says why.">Couldn’t run</span>' in card and 'st-danger" title="It could not be measured' not in card
-    assert ans["line"] == "Two steps · done, 1 of 2 ran, 1 couldn’t run · 1 passed, 0 failed"     # not "1 passed, 0 failed" alone
+    assert ans["line"] == "Two steps · done · 2 steps: 1 passed, 1 couldn’t run"     # not "1 passed, 0 failed" alone
     # with no recipe job in the state (another project's, a restart), the project's last kept run, drawn the same way
     ans2 = run(tmp, c, ctl, "var st = QA.S.server; st.job = null; return { card: QA.recipeRunCard(st), line: QA.recipeLine(st) };")
     assert "Couldn’t run" in ans2["card"] and "the last sequence run here" in ans2["card"] and ans2["line"] == ans["line"]
@@ -335,10 +336,10 @@ def test_with_limits_off_the_recipe_card_neither_shows_nor_counts_a_step_graded_
     assert kept["steps"][0]["pass"] is None and (kept["passed"], kept["failed"]) == (0, 0)
     ans = run(tmp, c, ctl, "var st = QA.S.server; return { card: QA.recipeRunCard(st), line: QA.recipeLine(st) };")
     # (0.52.0: Measured, with no verdict, its result saying why)
-    assert ">Failed<" not in ans["card"] and ">Measured</span>" in ans["card"] and "no verdict: Limits was off" in ans["card"] and "no limit" not in ans["card"]
+    assert ">Failed<" not in ans["card"] and ">Measured</span>" in ans["card"] and "No verdict: limits were off." in ans["card"] and "No verdict: no limit." not in ans["card"]
     assert " failed" not in ans["card"] and " failed" not in ans["line"]
     live = run(tmp, c, ctl, "var st = QA.S.server; st.recipeRuns = []; return QA.recipeRunCard(st);")
-    assert ">Failed<" not in live and "no verdict: Limits was off" in live and "no limit" not in live and " failed" not in live
+    assert ">Failed<" not in live and "No verdict: limits were off." in live and "No verdict: no limit." not in live and " failed" not in live
 
 
 # a number and its unit kept together; a word that only starts like a unit, or a lone number, left as it is
@@ -831,7 +832,7 @@ def test_a_round_that_couldn_t_run_is_counted_and_said_in_the_pulldown(app):
     ans = window_js(tmp, "var st = QA.S.server; return { card: QA.recipeRunCard(st), line: QA.recipeLine(st) };", st, c.schema())
     assert "3 rounds: 1 passed, 1 failed, 1 couldn’t run through" in ans["card"]
     assert ">round 2 of 3 · at 0.3 V · couldn’t run through</option>" in ans["card"]
-    assert ans["line"] == "Iteration check · done, 2 of 3 ran · 3 rounds: 1 passed, 1 failed, 1 couldn’t run through"     # led by how it ended (R5)
+    assert ans["line"] == "Iteration check · done · 3 rounds: 1 passed, 1 failed, 1 couldn’t run through"     # led by how it ended (R5)
 
 
 def test_from_twelve_recipe_runs_the_whole_list_is_asked_for_and_counted(app):
@@ -1457,20 +1458,21 @@ def test_a_round_s_steps_say_why_they_couldn_t_run_and_where_a_step_that_runs_on
                      {"name": "At 0.5 V", "meas": "thd", "runId": "r0003", "summary": "THD+N −100 dB", "state": "cancelled", "pass": None}])
     st["recipeRuns"] = [r1, r2]
     one = window_js(tmp, "return QA.recipeRunCard(QA.S.server);", st, c.schema(), ui={"roundPick": "q0001"}).replace("\u00a0", " ")
-    assert "1 V is above the project’s ceiling" in one and ">Done, 1 of 2 ran</span>" in one and "1 couldn’t run" in one
-    assert ">round 1 of 2 · at 1 V · done, 1 of 2 ran</option>" in one             # the rounds' list says it too (R5)
+    # (the fix round: the mark and the rounds' list carry no count the table could contradict: amber Done)
+    assert "1 V is above the project’s ceiling" in one and 'var(--warn)">Done</span>' in one and "1 couldn’t run" in one
+    assert ">round 1 of 2 · at 1 V · done</option>" in one             # the rounds' list says it too (R5)
     # a round that ended done with a step that couldn't run is counted as its own mark says it, never as couldn't run
     # through (the words of a round where not one step could)
     assert "2 rounds: 1 passed, 1 done (1 of 2 ran)" in one and "couldn’t run through" not in one
     two = window_js(tmp, "return QA.recipeRunCard(QA.S.server);", st, c.schema(), ui={"roundPick": "q0002"}).replace("\u00a0", " ")
     assert '<div class="table-row rr once">' in two and "ran once, in round 1" in two      # a muted row saying where it ran (R3)
     # (0.52.0: a step a Stop cut short reads Aborted, and why)
-    assert "The sequence was stopped during it: what it measured is saved, cut short and not graded." in two and ">Aborted</span>" in two
+    assert "The sequence was stopped during this step." in two and ">Aborted</span>" in two
     assert ">Done</span>" in two and "1 step run" in two                             # the step run in another round isn't counted here
     # the left list leads the series' line with how it ended, as its mark beside Recipes says it
     body = "var st = QA.S.server; return { line: QA.recipeLine(st), nav: QA.pages.nav() };"
     ans = window_js(tmp, body, st, c.schema())
-    assert ans["line"] == "Line stage · done, 2 of 3 ran · 2 rounds: 1 passed, 1 done (1 of 2 ran)"
+    assert ans["line"] == "Line stage · done · 2 rounds: 1 passed, 1 done (1 of 2 ran)"
     assert 'var(--warn)">Done</span>' in ans["nav"].split('data-page="recipes"')[1].split("</button>")[0]
     # a step run once in a round that couldn't run it: said in the past once that round is kept
     st["recipeRuns"] = [dict(r1, steps=[dict(r1["steps"][0], state="failed", why="above the ceiling", runId=None, summary=None, **{"pass": None}), r1["steps"][1]]), r2]
@@ -1568,9 +1570,10 @@ def test_how_a_run_ended_is_a_state_never_a_verdict_in_the_left_list_and_the_rou
     assert 'var(--ok)">Done</span>' in a["card"] and a["line"] == "Line stage · 2 passed, 0 failed"
     st["recipeRuns"] = [dict(base, id="q0001", job="j0001", passed=1, failed=0, steps=[ran, bad])]
     a = window_js(tmp, body, st, c.schema())
-    assert a["mark"] == {"words": "done, 1 of 2 ran", "tone": "warn"} and 'var(--warn)">Done</span>' in recipes_item(a["nav"])
-    assert a["line"] == "Line stage · done, 1 of 2 ran, 1 couldn’t run · 1 passed, 0 failed"
-    assert 'var(--warn)">Done, 1 of 2 ran</span>' in a["card"] and 'class="status-tag st st-warn" title="It could not be measured: the result column says why.">Couldn’t run</span>' in a["card"] and "Failed</span>" not in a["card"]
+    # (the fix round: the mark carries no count; the left line counts the table's rows as its end line does)
+    assert a["mark"] == {"words": "done", "tone": "warn"} and 'var(--warn)">Done</span>' in recipes_item(a["nav"])
+    assert a["line"] == "Line stage · done · 2 steps: 1 passed, 1 couldn’t run"
+    assert 'var(--warn)">Done</span>' in a["card"] and 'class="status-tag st st-warn" title="It could not be measured: the result column says why.">Couldn’t run</span>' in a["card"] and "Failed</span>" not in a["card"]
     st["recipeRuns"] = [dict(base, id="q0001", job="j0001", state="stopped", passed=0, failed=1, steps=[dict(ran, pass_=None, **{"pass": False}), dict(ran, state="not run", runId=None, summary="")])]
     a = window_js(tmp, body, st, c.schema())
     assert a["mark"]["tone"] == "warn" and 'var(--warn)">Stopped</span>' in recipes_item(a["nav"]) and ">Failed</span>" in a["card"]
@@ -1579,7 +1582,7 @@ def test_how_a_run_ended_is_a_state_never_a_verdict_in_the_left_list_and_the_rou
                                                                                        dict(ran, name="Noise into 4 Ω", state="not run", summary="", **{"pass": None})])]
     a = window_js(tmp, body, st, c.schema())
     # (0.52.0: the steps counted by their status in the line over the table, the head keeping its level and when)
-    assert 'var(--warn)">Done, 2 of 3 ran</span>' in a["card"] and '<b class="rr-total">3 steps: 2 measured, 1 skipped</b>' in a["card"]
+    assert 'var(--warn)">Done</span>' in a["card"] and '<b class="rr-total">3 steps: 2 measured, 1 skipped</b>' in a["card"]
     # not one step could run: the mark beside Recipes says it in the card's words
     st["recipeRuns"] = [dict(base, id="q0001", job="j0001", state="failed", passed=0, failed=0, steps=[bad, dict(bad, name="At 6 V")])]
     a = window_js(tmp, body, st, c.schema())
@@ -1592,8 +1595,8 @@ def test_how_a_run_ended_is_a_state_never_a_verdict_in_the_left_list_and_the_rou
                                             series={"level": "level", "index": i, "of": 2}, steps=steps)
     st["recipeRuns"] = [r(0, [ran, bad]), r(1, [dict(ran, state="once", round=0, summary=""), dict(ran, name="Gain")])]
     a = window_js(tmp, body, st, c.schema())
-    assert ">round 1 of 2 · at 1 V · done, 1 of 2 ran</option>" in a["card"] and ">round 2 of 2 · at 2 V</option>" in a["card"]
-    assert a["mark"] == {"words": "done, 2 of 3 ran", "tone": "warn"} and 'var(--warn)">Done, 2 of 3 ran</span>' in a["card"]
+    assert ">round 1 of 2 · at 1 V · done</option>" in a["card"] and ">round 2 of 2 · at 2 V</option>" in a["card"]
+    assert a["mark"] == {"words": "done", "tone": "warn"} and 'var(--warn)">Done</span>' in a["card"]
     st["recipeRuns"] = [r(0, [ran, dict(ran, name="Gain")]), r(1, [dict(ran, state="once", round=0, summary=""), dict(ran, name="Gain")])]
     assert window_js(tmp, body, st, c.schema())["mark"] == {"words": "done", "tone": "ok"}
 

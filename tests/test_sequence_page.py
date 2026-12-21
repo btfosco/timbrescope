@@ -69,7 +69,7 @@ def statuses(j):
 # -- the words ----------------------------------------------------------------------------------------------------------
 def test_one_word_per_status_in_the_api_and_the_window():
     js = (ROOT / "app" / "ui" / "js" / "pages.js").read_text(encoding="utf-8")
-    block = js[js.index("QA.STEP_STATUS = {"):js.index("QA.STATUS_ORDER")]
+    block = js[js.index("QA.STEP_STATUS = {"):js.index("QA.STATUS_ORDER =")]
     keys = re.findall(r"^\s+(?:'([^']+)'|\"([^\"]+)\"|(\w+)): \{ word: '([^']+)'", block, re.M)
     shown = {(a or b or c): w for a, b, c, w in keys}
     assert set(shown) == set(RC.STEP_STATUSES)
@@ -85,11 +85,13 @@ def test_a_tick_turned_off_takes_its_dependents_with_it_is_saved_in_the_project_
     file = canned.CANNED_DIR / "phono-solid.json"
     before = file.read_bytes()
     deps = RC.depends_on(RC.check(next(r for r in canned.load() if r["id"] == "phono-solid"))["steps"])
-    assert deps == {1: [{"step": 0, "uses": "the gain step 1 measures"}]}     # the noise's SNR from the gain step 1 reads
+    assert deps == {1: [{"step": 0, "uses": "the gain that step 1 measures"}]}     # the noise's SNR from the gain step 1 reads
     a = c.set_recipe_steps("phono-solid", [0])
     assert a["off"] == [0, 1] and a["added"] == [1]
-    assert a["dependsOn"] == [{"step": 1, "uses": 0, "words": "the gain step 1 measures"}]
-    assert c.session.data["recipeOff"]["phono-solid"] == [{"step": 0, "meas": "thd"}, {"step": 1, "meas": "noise"}]
+    assert a["dependsOn"] == [{"step": 1, "uses": 0, "words": "the gain that step 1 measures"}]
+    names = [s["name"] for s in RC.check(next(r for r in canned.load() if r["id"] == "phono-solid"))["steps"]]
+    assert c.session.data["recipeOff"]["phono-solid"] == [{"step": 0, "meas": "thd", "name": names[0]},
+                                                          {"step": 1, "meas": "noise", "name": names[1]}]
     assert c.recipe_steps("phono-solid")["off"] == [0, 1]
     assert file.read_bytes() == before                  # the built-in file is never written
     assert c.set_recipe_steps("phono-solid", [])["off"] == []      # Undo: the list as it was
@@ -97,7 +99,7 @@ def test_a_tick_turned_off_takes_its_dependents_with_it_is_saved_in_the_project_
     # a dependent turned on again while its step is off goes off with it again
     assert c.set_recipe_steps("phono-solid", [0])["off"] == [0, 1]
     # a recipe changed since: an entry whose place holds another measurement is let go (its step ticked again)
-    c.session.data["recipeOff"]["phono-solid"] = [{"step": 2, "meas": "thd"}]
+    c.session.data["recipeOff"]["phono-solid"] = [{"step": 2, "meas": "thd", "name": names[0]}]
     assert c.recipe_steps("phono-solid")["off"] == []
     with pytest.raises(ApiError) as e:
         c.set_recipe_steps("phono-solid", [99])
@@ -119,8 +121,8 @@ def test_a_step_turned_off_doesn_t_run_reads_turned_off_and_the_counts_leave_it_
     assert all(s in ("passed", "failed", "measured", "couldn't run") for k, s in enumerate(st) if k not in (3, 8))
     ran = {r.get("step") for r in j["results"]}
     assert 3 not in ran and 8 not in ran
-    assert {n for _, n in seen if n} == {7}             # "step k of 7": the 9 steps less the 2 turned off
-    assert max(k for k, _ in seen if k) == 7            # never "7 of 8", nor "8 of 9" at the end
+    assert {n for _, n in seen if n} == {9}             # "step k of 9": a step is named by its row, of the table's rows
+    assert {k for k, _ in seen if k} <= {1, 2, 3, 5, 6, 7, 8}     # never the rows of the steps turned off
     kept = c.recipe_runs()[-1]
     assert [s.get("status") for s in kept["steps"]] == st
     c.shutdown()
@@ -174,12 +176,12 @@ def test_a_rest_counts_down_with_the_outputs_silent_and_skip_ends_it(tmp_path):
 
     def watch(j):
         p = j["progress"]
-        if p.get("measurement") == "rest":
+        if p.get("measurement") == "rest" and p.get("rest"):            # (none once it has ended)
             seen.append((p["rest"]["left"], c.qa.armed_channels if getattr(c.qa, "ceiling_dbv", None) is not None else None,
                          statuses(j)[1], p["recipe"]["step"]))
     j = through(c, jid := c.run_recipe(rid, show=False)["id"], watch)
     assert j["state"] == "done" and time.monotonic() - t0 >= 2.5
-    assert statuses(j) == ["passed" if j["recipe"]["steps"][0]["status"] == "passed" else j["recipe"]["steps"][0]["status"], "done",
+    assert statuses(j) == ["passed" if j["recipe"]["steps"][0]["status"] == "passed" else j["recipe"]["steps"][0]["status"], "rested",
                            j["recipe"]["steps"][2]["status"]]
     assert seen and all(s == "running" for _, _, s, _ in seen) and all(k == 2 for *_, k in seen)
     assert seen[0][0] <= 60.0 and seen[-1][0] < seen[0][0]                  # it counts down, in the rest's own seconds
@@ -189,8 +191,12 @@ def test_a_rest_counts_down_with_the_outputs_silent_and_skip_ends_it(tmp_path):
 
     def skip(j):
         p = j["progress"]
-        if p.get("measurement") == "rest":
-            c.skip_rest(jid2, p["index"])
+        if p.get("measurement") == "rest" and not skipped:
+            skipped.append(c.skip_rest(jid2, p["index"]))
+            with pytest.raises(ApiError) as e:             # a second Skip for the same rest does nothing
+                c.skip_rest(jid2, p["index"])
+            assert e.value.code == "step_changed"
+    skipped = []
     jid2 = c.run_recipe(rid, show=False)["id"]
     j = through(c, jid2, skip)
     assert statuses(j)[1] == "skipped" and j["recipe"]["steps"][1]["why"] == "You skipped it." and time.monotonic() - t0 < 2.5
@@ -214,7 +220,7 @@ def test_abort_this_step_ends_it_alone_and_the_sequence_goes_on(tmp_path, monkey
     assert j["state"] == "done"
     st = statuses(j)
     assert st[4] == "aborted" and j["recipe"]["steps"][4].get("aborted") is True
-    assert "You aborted it" in j["recipe"]["steps"][4]["why"]
+    assert j["recipe"]["steps"][4]["why"].startswith("You aborted this step.")
     rows = [r for r in j["results"] if r.get("step") == 4]
     assert all(r.get("cancelled") and r["verdict"] is None for r in rows)    # saved as a Stop saves it: cut short, ungraded
     assert all(s not in ("not run yet", "skipped") for s in st[5:])          # the rest of the sequence ran
@@ -243,7 +249,7 @@ def test_a_step_that_uses_an_aborted_step_s_result_is_skipped_with_the_cause(tmp
     j = through(c, jid)
     st = statuses(j)
     assert st[0] == "aborted" and st[1] == "skipped"
-    assert j["recipe"]["steps"][1]["why"] == "It uses the gain step 1 measures, which was aborted."
+    assert j["recipe"]["steps"][1]["why"] == "It uses the gain that step 1 measures, which was aborted."
     assert not [r for r in j["results"] if r.get("step") == 1]               # nothing played for it
     c.shutdown()
 
@@ -263,7 +269,7 @@ def test_stop_still_ends_the_whole_sequence_and_says_why(tmp_path, monkeypatch):
     assert j["state"] == "cancelled"
     st = statuses(j)
     assert st[2] == "aborted" and all(s == "skipped" for s in st[3:])
-    assert j["recipe"]["endedWhy"] == "You stopped the sequence at step 3, Response."
+    assert j["recipe"]["endedWhy"] == "Stopped at step 3: you stopped the sequence."
     assert j["recipe"]["steps"][3]["why"] == "The sequence was stopped before it."
     assert c.recipe_runs()[-1]["endedWhy"] == j["recipe"]["endedWhy"]
     c.shutdown()
@@ -281,7 +287,7 @@ def test_run_again_runs_the_steps_named_with_those_whose_results_they_use_throug
     st = statuses(j)
     assert st[2:] == ["turned off"] * 4 and st[0] != "turned off" and st[1] != "turned off"
     assert j["recipe"]["only"] == [0, 1]                # step 1's gain, which step 2 uses, measured again with it
-    assert j["recipe"]["steps"][2]["why"] == "Not in this run: only the steps run again ran."
+    assert j["recipe"]["steps"][2]["why"] == "This step was not part of the run."
     assert {r.get("step") for r in j["results"]} <= {0, 1}
     for bad in ([], [99], "1", [True]):
         with pytest.raises(ApiError):
@@ -391,3 +397,615 @@ def test_a_whole_sequence_saves_the_same_runs_and_figures_as_0_51_0(tmp_path, ri
     assert (got["state"], got["error"]) == (want["state"], want["error"])
     assert [{k: v for k, v in x.items()} for x in got["runs"]] == want["runs"]
     assert [[dict(s, why=norm(s["why"])) for s in k] for k in got["kept"]] == [[dict(s, why=norm(s["why"])) for s in k] for k in want["kept"]]
+
+
+# -- the fix round: the safety of a sequence run (S1 to S9) -------------------------------------------------------------------
+def seq(c, name, steps, session=None):
+    """A sequence of the user's own, saved, its id."""
+    c.save_recipe(dict({"name": name, "steps": steps}, **({"session": session} if session else {})))
+    return next(r["id"] for r in c.recipes() if r["name"] == name)
+
+
+def bench_log(c):
+    """Every arming of the analyzer's outputs, in order with the stops shown (drive adds those): [("arm", step)]."""
+    ev = []
+    real = c.qa.arm
+
+    def arm(*a, **k):
+        ev.append(("arm", c.job.step.get("index") if c.job is not None else None))
+        return real(*a, **k)
+    c.qa.arm = arm
+    return ev
+
+
+def drive(c, jid, ev, on_prompt=None, during=None, timeout=240.0):
+    """As `through`, each new stop logged in ev as ("prompt", its step kind, its recipe step, its words); on_prompt(j, p)
+    returning true has acted on it (Abort): it is not continued."""
+    end = time.monotonic() + timeout
+    seen = set()
+    while True:
+        j = c.job_info(jid)
+        if j["state"] in ("done", "failed", "cancelled"):
+            return j
+        if during is not None:
+            during(j)
+        if j["state"] == "waiting" and j["prompt"]:
+            p = j["prompt"]
+            if p["n"] not in seen:
+                seen.add(p["n"])
+                ev.append(("prompt", p.get("step"), p.get("recipeStep"), p.get("text") or ""))
+                if on_prompt is not None and on_prompt(j, p):
+                    time.sleep(0.02)
+                    continue
+            kw = {"choice": p["choices"][0]["id"]} if "choice" in (p.get("needs") or "") else {"answer": "x"} if "answer" in (p.get("needs") or "") else {}
+            try:
+                c.continue_job(jid, by=BY, prompt=p["n"], **kw)
+            except ApiError:
+                pass
+        assert time.monotonic() < end, j
+        time.sleep(0.02)
+
+
+def first_after(ev, mark, step):
+    """What came first for `step` after the event at index `mark`: ("prompt", kind, ...) or ("arm", step)."""
+    return next((e for e in ev[mark + 1:] if (e[0] == "arm" and e[1] == step) or (e[0] == "prompt" and e[2] == step)), None)
+
+
+def _trip(c, words="IN L read 52 V peak"):
+    c.qa.input_over = {"read": words, "words": f"The input read {words}: the outputs were stopped.", "told": False}
+
+
+@pytest.mark.parametrize("how", ["abort, NotArmed", "abort, MeasureError", "no abort, MeasureError", "no abort, the block ends"])
+def test_s1_an_input_limit_trip_ends_the_whole_sequence_whatever_abort_does(tmp_path, monkeypatch, how):
+    from qa403.errors import NotArmed
+    c = device(tmp_path)
+    rid = seq(c, "Trip", [{"meas": "thd", "name": "Tone"}, {"meas": "noise", "name": "Noise after"},
+                          {"meas": "noise", "name": "Noise again"}])
+    jid = None
+    real = E.ACQUIRE["thd"]
+
+    def thd(ctx):
+        raw = real(ctx)
+        _trip(c)
+        if how.startswith("abort"):
+            c.abort_step(jid, 0)
+        if how.endswith("NotArmed"):
+            raise NotArmed(c.qa.input_over["words"])
+        if how.endswith("MeasureError"):
+            raise E.MeasureError(c.qa.input_over["words"])     # (a DAC run says its trip so)
+        return raw
+    monkeypatch.setitem(E.ACQUIRE, "thd", thd)
+    confirm(c)
+    jid = c.run_recipe(rid, show=False)["id"]
+    j = through(c, jid)
+    assert j["state"] == "failed", j["state"]                  # never Done, never a step Abort ended
+    assert c.hookup is None                                    # the hookup withdrawn
+    assert not [r for r in j["results"] if r.get("step") in (1, 2)]      # no later step ran
+    st = statuses(j)
+    assert st[1] == st[2] == "skipped" and st[0] != "aborted"
+    assert "52 V" in j["recipe"]["endedWhy"]
+    c.shutdown()
+
+
+def test_s1_a_transfer_error_with_abort_ends_as_it_would_without(tmp_path, monkeypatch):
+    c = device(tmp_path)
+    rid = seq(c, "Fault", [{"meas": "thd", "name": "Tone"}, {"meas": "noise", "name": "Noise after"}])
+    jid = None
+
+    def thd(ctx):
+        c.abort_step(jid, 0)
+        raise OSError("transfer error on the USB pipe")
+    monkeypatch.setitem(E.ACQUIRE, "thd", thd)
+    confirm(c)
+    jid = c.run_recipe(rid, show=False)["id"]
+    j = through(c, jid)
+    assert j["state"] == "failed" and "transfer error" in j["error"]
+    assert statuses(j)[1] == "skipped"
+    c.shutdown()
+
+
+def _abort_at(kind, step):
+    def act(j, p):
+        if p.get("step") == kind and p.get("recipeStep") == step:
+            act.mark = act.ev_len()
+            c = act.c
+            c.abort_step(j["id"], step)
+            return True
+        return False
+    return act
+
+
+def _run_aborting(c, rid, kind, step, ev):
+    act = _abort_at(kind, step)
+    act.c, act.ev_len, act.mark = c, (lambda: len(ev) - 1), None
+    j = drive(c, c.run_recipe(rid, show=False)["id"], ev, act)
+    assert act.mark is not None, ev
+    return j, act.mark
+
+
+def test_s2_abort_at_a_restore_prompt_leaves_the_restore_owed(tmp_path):
+    c = device(tmp_path)
+    rid = seq(c, "Restore", [{"meas": "zout", "name": "Impedance", "settings": {"zout": {"drive": "Output volts", "load2": {"timesLoad": 10.0},
+                                                                                       "outV": 0.5, "pts": "1", "side": "Output", "start": 1000.0, "stop": 2000.0}}},
+                             {"meas": "thd", "name": "Tone A"}, {"meas": "thd", "name": "Tone B"}])
+    confirm(c)
+    ev = bench_log(c)
+    j, mark = _run_aborting(c, rid, "restore", 1, ev)
+    first = first_after(ev, mark, 2)
+    assert first is not None and first[:3] == ("prompt", "restore", 2), ev[mark:]
+    assert statuses(j)[1] == "aborted"
+    c.shutdown()
+
+
+def test_s2_abort_at_a_carried_prompt_leaves_it_owed(tmp_path):
+    c = device(tmp_path)
+    rid = seq(c, "Carried", [{"meas": "noise", "name": "Shorted", "ask": "Put shorting plugs in the inputs."},
+                             {"meas": "thd", "name": "Plugs out", "ask": "Take the shorting plugs out.", "askAfterPrevious": True},
+                             {"meas": "thd", "name": "Tone A"}, {"meas": "thd", "name": "Tone B"}])
+    c.set_recipe_steps(rid, [1])
+    confirm(c)
+    ev = bench_log(c)
+    j, mark = _run_aborting(c, rid, "prompt", 2, ev)
+    first = first_after(ev, mark, 3)
+    assert first is not None and first[0] == "prompt" and "shorting plugs out" in first[3], ev[mark:]
+    c.shutdown()
+
+
+def test_s2_abort_at_a_step_s_own_instruction_leaves_its_undo_owed(tmp_path):
+    """line-solid's shorting plugs: Abort at "Put shorting plugs in" (the plugs may be in): the next step still asks for
+    them to be taken out before anything plays."""
+    c = device(tmp_path)
+    rid = seq(c, "Plugs", [{"meas": "noise", "name": "Shorted", "ask": "Put shorting plugs in the inputs."},
+                           {"meas": "thd", "name": "Plugs out", "ask": "Take the shorting plugs out.", "askAfterPrevious": True}])
+    confirm(c)
+    ev = bench_log(c)
+    j, mark = _run_aborting(c, rid, "prompt", 0, ev)
+    first = first_after(ev, mark, 1)
+    assert first is not None and first[0] == "prompt" and "shorting plugs out" in first[3], ev[mark:]
+    c.shutdown()
+
+
+@pytest.mark.parametrize("kind", ["load", "wiring"])
+def test_s2_abort_at_a_load_or_wiring_prompt_has_the_next_step_ask_for_its_bench(tmp_path, kind):
+    c = device(tmp_path)
+    first_step = ({"meas": "thd", "name": "Into 4.7 k", "load": 4700.0} if kind == "load"
+                  else {"meas": "thd", "name": "Left only", "settings": {"path": {"chan": "Left"}}})
+    rid = seq(c, "Bench " + kind, [first_step, {"meas": "thd", "name": "Tone B"}])
+    confirm(c)
+    ev = bench_log(c)
+    j, mark = _run_aborting(c, rid, kind, 0, ev)
+    first = first_after(ev, mark, 1)
+    assert first is not None and first[0] == "prompt", ev[mark:]
+    if kind == "load":                                 # the load it was planned to run on, by name, before anything plays
+        assert first[1] == "load" and "4.7 kΩ" in first[3], first
+    else:
+        assert "OUT R" in first[3] or "both" in first[3].lower(), first
+    c.shutdown()
+
+
+def test_s3_abort_checks_the_outputs_silent_and_a_failed_disarm_ends_the_sequence(tmp_path, monkeypatch):
+    c = device(tmp_path)
+    rid = seq(c, "Silent", [{"meas": "thd", "name": "Tone"}, {"meas": "noise", "name": "Noise after"}])
+    jid = None
+    real = E.ACQUIRE["thd"]
+
+    def thd(ctx):
+        c.abort_step(jid, 0)
+        def stuck():                                   # the outputs won't go silent from here on
+            raise OSError("the analyzer didn't take the disarm")
+        c.qa.disarm = stuck
+        return real(ctx)
+    monkeypatch.setitem(E.ACQUIRE, "thd", thd)
+    confirm(c)
+    jid = c.run_recipe(rid, show=False)["id"]
+    j = through(c, jid)
+    assert j["state"] == "failed" and statuses(j)[1] == "skipped"
+    assert "silent" in (j["error"] or "") or "disarm" in (j["error"] or "")
+    c.shutdown()
+
+
+def test_s3_keep_playing_never_follows_an_aborted_last_step(tmp_path, monkeypatch):
+    c = device(tmp_path)
+    c.patch_settings({"analyzer": {"idle": "Keep playing"}})
+    rid = seq(c, "Two tones", [{"meas": "thd", "name": "Tone A"}, {"meas": "thd", "name": "Tone B"}])
+    jid = None
+    real = E.ACQUIRE["thd"]
+
+    def thd(ctx):
+        if c.jobs[jid].step["index"] == 1:
+            c.abort_step(jid, 1)
+        return real(ctx)
+    monkeypatch.setitem(E.ACQUIRE, "thd", thd)
+    confirm(c)
+    jid = c.run_recipe(rid, show=False)["id"]
+    j = through(c, jid)
+    assert j["state"] == "done" and statuses(j) == ["passed" if statuses(j)[0] == "passed" else statuses(j)[0], "aborted"]
+    assert c.idle is None                               # step 1's tone was never started again
+    c.shutdown()
+
+
+def test_s3_abort_with_i_play_them_asks_the_player_stopped_before_the_next_step(_native3, tmp_path, monkeypatch):
+    from test_dac_three_tone import _controller as dac_controller
+    ctl = dac_controller(tmp_path, source="Test files", player="I play them")
+    ctl.dac_testfiles(str(tmp_path / "files"), ["thd"])
+    ctl.patch_settings({"session": {"dut": "device"}})
+    rid = seq(ctl, "Files", [{"meas": "thd", "name": "Files A"}, {"meas": "thd", "name": "Files B"}])
+    info = ctl.hookup_info()
+    ctl.confirm_hookup([True] * len(info["checks"]), by=BY, key=info.get("key"))
+    jid = None
+    real = E.ACQUIRE["thd"]
+
+    def thd(ctx):
+        if ctl.jobs[jid].step["index"] == 0:
+            ctl.abort_step(jid, 0)
+        return real(ctx)
+    monkeypatch.setitem(E.ACQUIRE, "thd", thd)
+    ev = []
+    jid = ctl.run_recipe(rid, show=False)["id"]
+    j = drive(ctl, jid, ev)
+    asked = [e for e in ev if e[0] == "prompt" and e[3] == "Stop your player. Then continue."]
+    assert asked and asked[0][2] == 0, ev
+    assert statuses(j)[0] == "aborted"
+    ctl.shutdown()
+
+
+@pytest.fixture(scope="module")
+def _native3(tmp_path_factory):
+    pytest.importorskip("dac.native")
+    import dac.native as N
+    from conftest import run_native_dir
+    mp = pytest.MonkeyPatch()
+    mp.setenv(N.ENV_DIR, run_native_dir())
+    mp.delenv(N.ENV_SWITCH, raising=False)
+    N.reset()
+    yield
+    mp.undo()
+    N.reset()
+
+
+def _nested(c, limit):
+    return seq(c, f"Nested {limit}", [
+        {"meas": "tvf", "name": "Two levels", "limit": limit, "onFail": "stop",
+         "settings": {"tvf": {"drive": "Generator", "level": -20.0, "nest": "-30", "pts": "1", "start": 1000.0, "stop": 2000.0}}},
+        {"meas": "noise", "name": "Noise after"}])
+
+
+@pytest.mark.parametrize("first", ["passes", "fails"])
+def test_s4_a_step_of_two_levels_aborted_at_the_second(tmp_path, monkeypatch, first):
+    c = device(tmp_path)
+    rid = _nested(c, 0.0 if first == "passes" else -190.0)
+    jid = None
+    real = E.ACQUIRE["tvf"]
+    calls = []
+
+    def tvf(ctx):
+        calls.append(1)
+        if len(calls) == 2:
+            c.abort_step(jid, 0)
+            raise E.Cancelled("cancelled")             # before the second level saved anything
+        return real(ctx)
+    monkeypatch.setitem(E.ACQUIRE, "tvf", tvf)
+    confirm(c)
+    jid = c.run_recipe(rid, show=False)["id"]
+    j = through(c, jid)
+    s0 = j["recipe"]["steps"][0]
+    kept = c.recipe_runs()[-1]["steps"][0]
+    if first == "passes":
+        assert s0["status"] == "aborted" and s0.get("aborted") is True
+        assert kept["status"] == "aborted" and kept["pass"] is None and kept.get("incomplete") is True
+        assert statuses(j)[1] != "skipped"                # the sequence went on
+    else:
+        assert s0["status"] == "failed" and kept["pass"] is False      # the earlier part's fail stays a fail
+        assert statuses(j)[1] == "skipped"                # and its onFail stop still stops the sequence
+        assert not [r for r in j["results"] if r.get("step") == 1]
+    c.shutdown()
+
+
+def test_s5_a_saved_tick_names_its_step_and_one_for_an_edited_sequence_is_dropped(tmp_path):
+    c = device(tmp_path)
+    rid = seq(c, "Edited", [{"meas": "thd", "name": "Tone A"}, {"meas": "thd", "name": "Tone B"}, {"meas": "noise", "name": "Noise"}])
+    c.set_recipe_steps(rid, [1])
+    assert c.session.data["recipeOff"][rid] == [{"step": 1, "meas": "thd", "name": "Tone B"}]
+    # the two steps of one measurement swapped: the tick follows no step by place alone
+    c.save_recipe({"name": "Edited", "steps": [{"meas": "thd", "name": "Tone B"}, {"meas": "thd", "name": "Tone A"},
+                                               {"meas": "noise", "name": "Noise"}]}, rid=rid)
+    assert c.recipe_steps(rid)["off"] == []
+    c.shutdown()
+
+
+def test_s5_dependents_are_worked_out_at_every_start_whatever_the_project_file_says(tmp_path):
+    c = device(tmp_path)
+    c.patch_settings({"session": {"load": 47000.0}})
+    steps = RC.check(next(r for r in canned.load() if r["id"] == "phono-solid"))["steps"]
+    # a project file that turns off step 1 alone (the noise step that uses its gain left ticked)
+    c.session.data["recipeOff"] = {"phono-solid": [{"step": 0, "meas": "thd", "name": steps[0]["name"]}]}
+    with c.lock:
+        assert c._kept_off("phono-solid", steps) == [0, 1]
+    confirm(c)
+    j = through(c, c.run_recipe("phono-solid", show=False)["id"])
+    assert statuses(j)[:2] == ["turned off", "turned off"]
+    assert not [r for r in j["results"] if r.get("step") in (0, 1)]
+    c.shutdown()
+
+
+def test_s5_a_dac_check_turned_off_turns_off_a_new_step_that_needs_it(tmp_path):
+    c = device(tmp_path)
+    rid = seq(c, "Checked", [{"meas": "dac", "name": "The check"}, {"meas": "noise", "name": "Noise"}])
+    c.set_recipe_steps(rid, [0])
+    c.save_recipe({"name": "Checked", "steps": [{"meas": "dac", "name": "The check"}, {"meas": "noise", "name": "Noise"},
+                                                {"meas": "thd", "name": "Added"}]}, rid=rid)
+    steps = RC.check(c._stored_recipe(rid))["steps"]
+    with c.lock:
+        assert c._kept_off(rid, steps) == [0, 1, 2]
+    c.shutdown()
+
+
+def test_s6_the_input_overload_step_declares_the_maximum_output_it_uses():
+    for rid in ("line-solid", "line-valve", "headphone-solid", "headphone-valve"):
+        steps = RC.check(next(r for r in canned.load() if r["id"] == rid))["steps"]
+        k = next(i for i, s in enumerate(steps) if s["name"].startswith("Input overload"))
+        deps = RC.depends_on(steps)
+        assert {"step": k - 1, "uses": f"the maximum output that step {k} measures"} in deps[k], (rid, deps.get(k))
+        assert k in RC.dependents(steps, [k - 1]) and k - 1 in RC.needed_by(steps, [k])
+    # every other use of another step's result in the built-in sequences is declared: none is left in words alone
+    for r in canned.load():
+        steps = RC.check(r)["steps"]
+        deps = RC.depends_on(steps)
+        for i, s in enumerate(steps):
+            if re.search(r"step before|what it reached|the previous step", s.get("ask") or "") and not s.get("askAfterPrevious"):
+                assert i in deps, (r["id"], i, s["ask"])
+
+
+def _rest_seq(c, seconds=60):
+    return seq(c, "Rest " + str(seconds), [{"meas": "noise", "name": "Noise first"}, {"meas": "rest", "name": "A rest", "seconds": seconds},
+                                          {"meas": "noise", "name": "Noise again"}])
+
+
+@pytest.mark.parametrize("how", ["stop", "lost", "withdrawn", "abort", "skip"])
+def test_s7_a_rest_ends_at_once_however_the_run_ends(tmp_path, how):
+    c = device(tmp_path, realtime=1)                    # a minute of rest is a minute of wall time
+    rid = _rest_seq(c)
+    confirm(c)
+    jid = c.run_recipe(rid, show=False)["id"]
+    acted = []
+
+    def act(j):
+        if j["progress"].get("measurement") == "rest" and not acted:
+            acted.append(time.monotonic())
+            if how == "stop":
+                c.cancel_job(jid)
+            elif how == "lost":
+                with c.lock:
+                    c._lost(c.qa)
+            elif how == "withdrawn":
+                c.revoke_hookup()
+            elif how == "abort":
+                c.abort_step(jid, j["progress"]["index"])
+            else:
+                c.skip_rest(jid, j["progress"]["index"])
+    j = through(c, jid, act, timeout=50)
+    assert acted and time.monotonic() - acted[0] < 10
+    assert c.jobs[jid].resting is None
+    if how in ("abort", "skip"):
+        assert statuses(j)[1] == "skipped"
+    else:
+        assert j["state"] == "cancelled" and statuses(j)[2] == "skipped"
+    c.shutdown()
+
+
+def test_s8_a_cut_short_sweep_is_saved_incomplete_and_gives_no_gain(tmp_path, monkeypatch):
+    from app.controller import Controller as C
+    c = device(tmp_path)
+    jid = None
+    real = E.ACQUIRE["tvl"]
+
+    def tvl(ctx):                                      # aborted once two levels are measured: a sweep cut short
+        seen = []
+        own = ctx.point
+
+        def point(p):
+            seen.append(p)
+            if len(seen) == 2:
+                c.abort_step(jid, c.jobs[jid].step["index"])
+            return own(p)
+        ctx.point = point
+        return real(ctx)
+    monkeypatch.setitem(E.ACQUIRE, "tvl", tvl)
+    real_gain = C._gain_read
+    monkeypatch.setattr(C, "_gain_read", staticmethod(lambda m, raw, res: {"hz": 1000.0, "gain": 99.0} if raw.meta.get("cancelled")
+                                                       else real_gain(m, raw, res)))
+    confirm(c)
+    jid = c.run_recipe("line-solid", show=False)["id"]
+    j = through(c, jid)
+    rows = [r for r in j["results"] if r.get("step") == 4]
+    assert rows and all(r.get("cancelled") for r in rows)
+    assert all(c.run_record(r["runId"]).get("incomplete") is True for r in rows)
+    assert all(g["gain"] != 99.0 for g in c.jobs[jid].gains)       # nothing later takes a gain from it
+    # graded again (a report, a regrade): incomplete by its own field, whatever its results' words say
+    from app.controller import _graded
+    rec = c.run_record(rows[0]["runId"])
+    res = dict(rec["results"], stopped=None)
+    assert _graded("tvl", res, {"on": True, "tvl": -40.0}, None, incomplete=True) is None
+    c.shutdown()
+
+
+def test_s8_a_later_round_s_good_result_is_used(tmp_path):
+    from app.controller import Job
+    c = device(tmp_path)
+    job = Job("jx", "recipe", [])
+    job.recipe = {"steps": [{"name": "Gain", "meas": "thd"}, {"name": "Noise", "meas": "noise"}]}
+    job.deps = {1: [{"step": 0, "uses": "the gain that step 1 measures"}]}
+    job.aborted[(0, 0)] = "You aborted this step. Nothing was saved."
+    with c.lock:
+        assert c._after_aborted(job, 1, 1) is None       # round 2 measured its own gain
+        assert c._after_aborted(job, 0, 1) is not None
+    job.once_in = {0: 0}                                 # a gain measured once, in round 1, for every round
+    with c.lock:
+        assert c._after_aborted(job, 1, 1) is not None
+    c.shutdown()
+
+
+def test_s9_abort_once_the_acquisition_has_ended_is_refused_and_the_step_saved_as_it_is(tmp_path, monkeypatch):
+    c = device(tmp_path)
+    rid = seq(c, "Late", [{"meas": "thd", "name": "Tone"}, {"meas": "noise", "name": "Noise after"}])
+    jid = None
+    real = E.ANALYSE["thd"]
+    said = []
+
+    def analyse(raw, s):
+        if c.jobs.get(jid) is not None and c.jobs[jid].step.get("index") == 0 and not said:
+            with pytest.raises(ApiError) as e:
+                c.abort_step(jid, 0)
+            said.append(e.value.code)
+        return real(raw, s)
+    monkeypatch.setitem(E.ANALYSE, "thd", analyse)
+    confirm(c)
+    jid = c.run_recipe(rid, show=False)["id"]
+    j = through(c, jid)
+    assert said == ["step_changed"]
+    assert statuses(j)[0] in ("passed", "failed", "measured", "not judged") and not j["recipe"]["steps"][0].get("aborted")
+    assert not any("aborted" in str(x.get("text") or "") for x in c.log(everything=True) if x.get("job") == jid)
+    c.shutdown()
+
+
+def test_s9_a_second_abort_continue_after_abort_and_skip_twice_are_refused(tmp_path, monkeypatch):
+    c = device(tmp_path)
+    rid = seq(c, "Twice", [{"meas": "thd", "name": "Asks", "ask": "Check the stage is warm."}, {"meas": "noise", "name": "Noise after"}])
+    confirm(c)
+    jid = c.run_recipe(rid, show=False)["id"]
+    codes = []
+
+    def act(j, p):
+        if p.get("recipeStep") == 0 and p.get("step") == "prompt":
+            c.abort_step(jid, 0)                       # wakes the prompt: Continue is refused from now on
+            for f in (lambda: c.abort_step(jid, 0), lambda: c.continue_job(jid, by=BY, prompt=p["n"])):
+                try:
+                    f()
+                    codes.append("taken")
+                except ApiError as e:
+                    codes.append(e.code)
+            return True
+        return False
+    j = drive(c, jid, [], act)
+    assert codes[0] == "step_changed" and codes[1] in ("not_waiting", "step_changed"), codes
+    assert statuses(j)[0] == "aborted"
+    with pytest.raises(ApiError) as e:                  # a round that isn't the one running
+        c.abort_step(jid, 0, round=3)
+    assert e.value.status in (409, 400)
+    c.shutdown()
+
+
+def test_s9_ticks_are_not_changed_while_a_sequence_runs(tmp_path, monkeypatch):
+    c = device(tmp_path)
+    rid = seq(c, "Busy", [{"meas": "thd", "name": "Asks", "ask": "Wait here."}, {"meas": "noise", "name": "Noise"}])
+    confirm(c)
+    jid = c.run_recipe(rid, show=False)["id"]
+    codes = []
+
+    def act(j, p):
+        try:
+            c.set_recipe_steps(rid, [1])
+        except ApiError as e:
+            codes.append((e.status, e.code))
+        return False
+    drive(c, jid, [], act)
+    assert codes == [(409, "busy")]
+    assert c.recipe_steps(rid)["off"] == []
+    c.shutdown()
+
+
+# -- the fix round: the page (P1 to P8) ----------------------------------------------------------------------------------------
+def _schema(c, tmp_path):
+    """The settings' schema as the window gets it (GET /schema)."""
+    srv = AppServer(c, port=0, api_file=tmp_path / "schema_api.json").start()
+    try:
+        return Client(api_file=tmp_path / "schema_api.json").schema()
+    finally:
+        srv.stop()
+
+
+def _page_run(tmp_path):
+    """A sequence of five rows, a rest and a step turned off among them, run through on the simulation at 24 times the
+    wall clock's pace; the state as the window has it during the rest, during the step after it, and at the end."""
+    c = device(tmp_path, realtime=24)
+    rid = seq(c, "Five rows", [{"meas": "noise", "name": "Noise A"}, {"meas": "rest", "name": "Cool down", "seconds": 30},
+                               {"meas": "noise", "name": "Noise B"}, {"meas": "thd", "name": "Tone off"}, {"meas": "noise", "name": "Noise D"}])
+    c.set_recipe_steps(rid, [3])
+    confirm(c)
+    seen = {}
+
+    def watch(j):
+        p = j["progress"]
+        if p.get("measurement") == "rest" and "rest" not in seen and p.get("rest"):
+            seen["rest"] = c.state()
+        if p.get("index") == 2 and p.get("measurement") == "noise" and "step" not in seen:
+            seen["step"] = c.state()
+    j = through(c, c.run_recipe(rid, show=False)["id"], watch)
+    assert j["state"] == "done", j["state"]
+    seen["end"] = c.state()
+    return c, rid, seen
+
+
+def test_p1_to_p8_the_page_numbers_rows_counts_them_once_and_says_what_it_shows(tmp_path):
+    from test_window_js import window_js
+    c, rid, seen = _page_run(tmp_path)
+    schema = _schema(c, tmp_path)
+    # P1: a step is named by its row, of the table's rows, in the API as in the window; a rest is a row like any other
+    pr = seen["step"]["job"]["progress"]["recipe"]
+    assert (pr["step"], pr["steps"]) == (3, 5)
+    rest = window_js(tmp_path, "var j = QA.S.server.job; return { live: QA.liveStep(j, true), head: QA.progressHead(j) };", seen["rest"], schema)
+    assert rest["live"] == "step 2 of 5, Cool down: resting", rest
+    live = window_js(tmp_path, """var st = QA.S.server, j = st.job; st.view = Object.assign({}, st.view, { page: 'recipes' });
+      return { head: QA.progressHead(j), live: QA.liveStep(j), buttons: QA.seqButtons(j, false), card: QA.recipeRunCard(st), mine: QA.stepButtons(j) };""",
+                     seen["step"], schema)
+    assert live["live"] == "step 3 of 5, Noise B: Running"
+    # P3: the progress strip names the step, as the left list does, never its measurement's title in its place
+    assert live["head"].endswith("step 3 of 5 · Noise B"), live["head"]
+    # P5: each control once on the page: on the Test sequences page, in the head of the table alone
+    assert live["buttons"] == "" and live["card"].count(">Abort this step<") == 1 and live["card"].count(">Stop the sequence<") == 1
+    # P4: Skip this rest, never "Skip the rest"
+    rest_btn = window_js(tmp_path, "return QA.stepButtons(QA.S.server.job);", seen["rest"], schema)
+    assert ">Skip this rest<" in rest_btn and "Skip the rest" not in rest_btn
+    # P2: the end line counts every row once, the counts adding up to the number it names; the mark carries no count
+    end = window_js(tmp_path, "var st = QA.S.server; return { card: QA.recipeRunCard(st), line: QA.recipeLine(st), mark: QA.recipeMark(st) };",
+                    seen["end"], schema)
+    total = re.search(r'<b class="rr-total">(\d+) steps: ([^<]+)</b>', end["card"])
+    assert total and int(total.group(1)) == 5 == end["card"].count('<div class="table-row rr')
+    assert sum(int(n) for n in re.findall(r"(\d+) [a-z’ ]+", total.group(2))) == 5, total.group(2)
+    assert "1 rested" in total.group(2) and "1 turned off" in total.group(2)
+    assert end["mark"] == {"words": "done", "tone": "ok"} and 'var(--ok)">Done</span>' in end["card"]
+    assert not re.search(r"\d", end["line"].split(" · ", 1)[1].replace("5 steps", "")) or "5 steps" in end["line"]
+    # P7: the words: a finished rest Rested, a step with no limit in force Measured with its cause
+    assert ">Rested</span>" in end["card"] and "No verdict: limits were off." in end["card"]      # (the project's limits not shown)
+    # P6: the Run sheet's count: the rows that will run, the rest among them (the step turned off, not)
+    plays = window_js(tmp_path, f"return QA.recipePlays(QA.recipeOf({json.dumps(rid)}));", seen["end"], schema)
+    assert "runs 4 steps" in plays, plays
+    c.shutdown()
+
+
+def test_p7_p8_the_status_words_and_the_sentences(tmp_path):
+    from test_window_js import window_js
+    c = device(tmp_path)
+    st, schema = c.state(), _schema(c, tmp_path)
+    words = window_js(tmp_path, """return { words: Object.keys(QA.STEP_STATUS).map(function (k) { return QA.STEP_STATUS[k].word; }),
+      why: QA.tickWhy({ off: [0, 1, 2], added: [1, 2], dependsOn: [{ step: 1, uses: 0, words: 'the gain that step 1 measures' },
+                                                                  { step: 2, uses: 1, words: 'the maximum output that step 2 measures' }] }) };""", st, schema)
+    assert "Rested" in words["words"] and "Not judged" in words["words"] and "Done" not in words["words"]
+    assert words["why"] == ("Step 2 uses the gain that step 1 measures, so it is turned off too. "
+                            "Step 3 uses the maximum output that step 2 measures, so it is turned off too.")
+    # Run … again: its tooltip; not offered for a run whose sequence was edited since, the cause beside it
+    rid = seq(c, "Again", [{"meas": "noise", "name": "One"}, {"meas": "noise", "name": "Two"}])
+    c.patch_settings({"session": {"dut": "device"}})
+    j = through(c, c.run_recipe(rid, show=False)["id"])
+    assert j["state"] == "done"
+    st = c.state()
+    body = """var st = QA.S.server, k = st.recipeRuns[st.recipeRuns.length - 1]; st.job = null; k.steps[1].status = 'aborted'; k.steps[1].why = 'You aborted this step. Nothing was saved.';
+      var a = QA.recipeRunCard(st); QA.recipeOf(k.recipe).steps[1].name = 'Two, edited'; return { a: a, b: QA.recipeRunCard(st) };"""
+    ans = window_js(tmp_path, body, st, schema)
+    assert 'title="Runs again the steps that failed, could not run or were aborted, with the steps they depend on. The Run sheet opens as for a first run."' in ans["a"]
+    assert "You aborted this step. Nothing was saved." in ans["a"]
+    assert 'data-act="recipe-rerun"' not in ans["b"] and "edited since this run" in ans["b"]
+    # a step left out of a run of some steps again, and a run ended early: their own sentences
+    j = through(c, c.run_recipe(rid, show=False, only=[1])["id"])
+    assert j["recipe"]["steps"][0]["why"] == "This step was not part of the run."
+    c.shutdown()
