@@ -572,7 +572,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "ratio": N("run", 4.0, "Amplitude ratio", 0.1, 20.0, ":1", "imd_std", relevant=cond('std == "Custom"', lambda g: g["std"] == "Custom")),
         "kind": E("run", "Sidebands", "IMD products", ("Sidebands", "Difference"), "imd_std", relevant=cond('std == "Custom"', lambda g: g["std"] == "Custom")),
         # (0.49.0) Three-tone: three typed tones, R. Cordell's in-band test by default; the middle and upper in dB against the lower
-        "tf1": N("run", 9000.0, "Lower tone frequency", 10.0, 96000.0, "Hz", "imd_three", relevant=cond('std == "Three-tone"', lambda g: g["std"] == "Three-tone")),
+        "tf1": N("run", 9000.0, "Lower tone frequency", 20.0, 96000.0, "Hz", "imd_three", relevant=cond('std == "Three-tone"', lambda g: g["std"] == "Three-tone")),
         "tf2": N("run", 10050.0, "Middle tone frequency", 10.0, 96000.0, "Hz", "imd_three", relevant=cond('std == "Three-tone"', lambda g: g["std"] == "Three-tone")),
         "tf3": N("run", 20000.0, "Upper tone frequency", 10.0, 96000.0, "Hz", "imd_three", relevant=cond('std == "Three-tone"', lambda g: g["std"] == "Three-tone")),
         "tl2": N("run", 0.0, "Middle tone level", -40.0, 20.0, "dB", "imd_three", relevant=cond('std == "Three-tone"', lambda g: g["std"] == "Three-tone")),
@@ -1048,9 +1048,10 @@ def without_retired(s: Any) -> Any:
 
 def older_multitone(g: Any, grp: Any) -> Any:
     """A group of settings as kept before Multitone spacing (imd.mtSpacing, 0.49.0) existed, holding a multitone (its
-    type, or its tones per octave) but no spacing: it meant Tones per octave, the only spacing there was, so it is given
+    type in any case, or its tones per octave) but no spacing and no number of tones: it meant Tones per octave, the only spacing there was, so it is given
     that spacing, not left to inherit a typed number of tones in force (a preset, a template, a sequence step)."""
-    if g == "imd" and isinstance(grp, dict) and "mtSpacing" not in grp and (grp.get("std") == "Multitone" or "mtDensity" in grp):
+    if (g == "imd" and isinstance(grp, dict) and "mtSpacing" not in grp and "mtCount" not in grp
+            and (str(grp.get("std")).strip().lower() == "multitone" or "mtDensity" in grp)):
         return dict(grp, mtSpacing="Tones per octave")
     return grp
 

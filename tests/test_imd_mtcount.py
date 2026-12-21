@@ -71,7 +71,7 @@ def test_a_number_typed_spreads_that_many_tones_by_today_s_rules_and_every_readi
     assert L["imd"] is not None and L["td"] is not None and len(L["tones"]) == count
     assert r["crosstalk"] is not None and L["snr"] is not None
     rows = {row[0]: row for row in readings_rows("imd", r)}
-    assert rows["  tones played"][1].startswith(f"{count}, typed, logarithmically spaced")
+    assert rows["  tones played"][1].startswith(f"{count}, the number typed")
     figs = {f["id"]: f for f in PP.analogue("imd", r, {})["figures"]}
     assert dict(figs["imd"]["detail"])["Tones"].startswith(f"{count} tones, the number typed")
 

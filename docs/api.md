@@ -1000,8 +1000,8 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   peak, as for every IMD signal: the three tones' peaks added equal that sine's peak. `imd.maxOrder` applies
   ("Standard": orders 2 and 3; 2: the second order alone; any other order, set for another type, is read as
   "Standard"); `imd.ccifRef` applies ("Both, RMS": the three tones' RMS sum; "One tone": the loudest as played, the
-  upper when they are equal; "Both tones": their voltages summed, read where saved and not offered); `imd.sum`
-  does not (every product adds as a power). Refused, `PATCH` (400): "the middle tone must be above the lower one",
+  upper when they are equal; "Both tones": their voltages summed, used where it is already set, and listed in the
+  window only then); `imd.sum` does not (every product adds as a power). Refused, `PATCH` (400): "the middle tone must be above the lower one",
   "the upper tone must be above the middle one", "below … Hz at this sample rate", "Three tones have no rule for moving
   together across the band: at one level, or against level" (Frequency mode). Refused before anything plays, as
   `POST /api/v1/run` answers 202 with the job and the job then fails (`state` "failed", `error` the words as given):

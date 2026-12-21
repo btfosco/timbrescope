@@ -536,7 +536,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `f2` | Upper tone frequency | 20 … 96000 | `7000.0` | Hz | run | std == "Custom" |
 | `ratio` | Amplitude ratio | 0.1 … 20 | `4.0` | :1 | run | std == "Custom" |
 | `kind` | IMD products | "Sidebands", "Difference" | `"Sidebands"` |  | run | std == "Custom" |
-| `tf1` | Lower tone frequency | 10 … 96000 | `9000.0` | Hz | run | std == "Three-tone" |
+| `tf1` | Lower tone frequency | 20 … 96000 | `9000.0` | Hz | run | std == "Three-tone" |
 | `tf2` | Middle tone frequency | 10 … 96000 | `10050.0` | Hz | run | std == "Three-tone" |
 | `tf3` | Upper tone frequency | 10 … 96000 | `20000.0` | Hz | run | std == "Three-tone" |
 | `tl2` | Middle tone level | -40 … 20 | `0.0` | dB | run | std == "Three-tone" |

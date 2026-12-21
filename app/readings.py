@@ -969,7 +969,7 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
                 # from the lowest tone to the highest
                 band = f", {_hz(r['f1'])} to {_hz(r['f2'])}" if r.get("f1") is not None and r.get("f2") is not None else ""
                 # (imd.mtCount: a number typed, spread on a log scale)
-                how = "typed, logarithmically spaced" if r.get("mtCount") else f"{r.get('mtDensity') or 3} to an octave"
+                how = "the number typed" if r.get("mtCount") else f"{r.get('mtDensity') or 3} to an octave"
                 rows.append(["  tones played", f"{r['tonesN']}, {how}{band}", ""])
             if r.get("humInTdn") is not None:
                 # imd.mtHum: the hum counted in TD+N, the noise and the SNR, or left out of them; both TD+N figures given

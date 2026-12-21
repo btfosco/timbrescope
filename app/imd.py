@@ -1762,10 +1762,10 @@ def three_mains_multiple(f: float, fs: int, n: int, mains: float) -> Optional[in
     """The multiple of the mains (up to E.HUM_TOP_HZ) a product at f lies on, None where none: within the clearance a
     product's reading takes (CLEAR_BINS bins less a half: the read sums a lobe of 4 bins either side of a peak it seeks a
     bin either way, so a hum line 6 to 8 bins off still adds to it)."""
-    if not mains or f > E.HUM_TOP_HZ:
+    if not mains:
         return None
     m = int(round(f / mains))
-    return m if m >= 1 and abs(f - m * mains) < (CLEAR_BINS - 0.5) * fs / n else None
+    return m if m >= 1 and m * mains <= E.HUM_TOP_HZ and abs(f - m * mains) < (CLEAR_BINS - 0.5) * fs / n else None
 
 
 def three_products(hz: List[float], fs: int, n: int, top: int = 3, mains: float = 0.0) -> List[dict]:
@@ -3403,8 +3403,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             listed = ", ".join(items[:-1]) + " and " + items[-1] if many else items[0]
             checks.append({"level": "warn", "text": f"Three-tone's {listed} {'lie on multiples' if many else 'lies on a multiple'} of the "
                                                     f"{mains:g} Hz mains: a hum or buzz line there reads as the product. "
-                                                    f"{'They are' if many else 'It is'} read and counted in the totals, and marked in the "
-                                                    "products table."})
+                                                    f"{'They are' if many else 'It is'} read and counted in the totals; a run at one level marks "
+                                                    f"{'them' if many else 'it'} in its products table."})
     if mains and n_blk > 0:
         # the Mains setting against the recording (RULINGS 5): the other nominal's family standing where the set one's doesn't
         blocks = []

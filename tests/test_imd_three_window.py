@@ -7,6 +7,8 @@ import re
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_window_js import app, bench, run, window_js        # noqa: E402,F401  (app: the fixture)
 
@@ -100,7 +102,11 @@ def test_the_tone_fields_quote_the_tones_as_played_the_right_triple_beat_and_a_r
     st["settings"]["imd"].update(tf1=9000.0, tf2=10050.0, tf3=30000.0)
     h = text(html.unescape(window_js(tmp, "return QA.panels('imd');", st, c.schema())))
     assert "Above what 48 kHz reads (0.45 of the rate)" in h
-    h = text(panel(c, ctl, tmp, tf1=15.0, tf2=10050.0, tf3=20000.0))
+    # a lower tone under 20 Hz can't be typed (the settings refuse it); the state as a window would hold it otherwise
+    with pytest.raises(Exception, match="imd.tf1: at least 20 Hz"):
+        c.set(imd={"tf1": 15.0})
+    st["settings"]["imd"].update(tf1=15.0, tf2=10050.0, tf3=20000.0)
+    h = text(html.unescape(window_js(tmp, "return QA.panels('imd');", st, c.schema())))
     assert "At least 20 Hz at this FFT size and rate: nearer 0 Hz its lobe meets its own image" in h
 
 

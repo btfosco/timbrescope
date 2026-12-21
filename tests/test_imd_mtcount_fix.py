@@ -132,3 +132,18 @@ def test_two_tones_name_the_response_s_reference_as_played():
     # Tones per octave says what it said
     r31 = read(std="Multitone", fft=32768)
     assert "Response, lowest against 1 kHz" in [row[0] for row in readings_rows("imd", r31)]
+
+
+def test_an_older_multitone_is_known_in_any_case_and_a_group_naming_a_number_of_tones_is_not_one():
+    from app import settings as ST2
+    assert ST2.older_multitone("imd", {"std": "multitone"})["mtSpacing"] == "Tones per octave"
+    assert ST2.older_multitone("imd", {"std": " MULTITONE "})["mtSpacing"] == "Tones per octave"
+    assert ST2.older_multitone("imd", {"mtDensity": 6})["mtSpacing"] == "Tones per octave"
+    assert "mtSpacing" not in ST2.older_multitone("imd", {"std": "Multitone", "mtCount": 9})
+    assert "mtSpacing" not in ST2.older_multitone("imd", {"std": "SMPTE"})
+    assert ST2.older_multitone("imd", {"std": "Multitone", "mtSpacing": "Number of tones"})["mtSpacing"] == "Number of tones"
+
+
+def test_the_lower_tone_cannot_be_typed_under_20_hz():
+    from app import settings as ST2
+    assert ST2.SCHEMA["imd"]["tf1"].lo == 20.0

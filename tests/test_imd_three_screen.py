@@ -179,3 +179,14 @@ def test_the_help_says_what_the_level_means_for_three_tones():
     topic = _json.loads((Path(__file__).resolve().parent.parent / "app" / "ui" / "help.json").read_text(encoding="utf-8"))
     paras = " ".join(topic["topics"]["imd_three"]["paras"])
     assert "the three tones’ peaks added equal the peak of a sine at the level set" in paras
+
+
+def test_a_product_a_bin_above_the_last_mains_multiple_read_is_marked_on_it():
+    # 48 kHz on 65536 points, 50 Hz mains: f2 − f1 is 4097 bins, 3000.73 Hz, one bin above the 60th multiple (3 kHz, the
+    # last one read): its reading takes 3000 Hz in, so it is marked
+    b = 48000 / 65536
+    rows = {p["name"]: p for p in I.three_products([11001 * b, 15098 * b, 27307 * b], 48000, 65536, 3, 50.0)}
+    assert rows["f2 − f1"]["on"] is None and rows["f2 − f1"]["mains"] == 60
+    # and a product clear of every multiple up to 3 kHz is not
+    assert I.three_mains_multiple(3025.0, 48000, 65536, 50.0) is None
+    assert I.three_mains_multiple(3049.9, 48000, 65536, 50.0) is None      # (the 61st is past the last one read)
