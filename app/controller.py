@@ -13374,13 +13374,17 @@ class Controller:
         key = (rid, mode, g.get("win"), g.get("fft"), lin, part, zoom)
         wanted = [x.get("id") for x in PR.dac_stimuli(res)] if part is None else []
         sess = self.session
+        # (0.50.0) the three tones' description gives no frequency of the setting where the run found the test files
+        # played hold the other set
+        other = next((((x.get("record") or {}).get("playedOther")) for x in ((res or {}).get("dac") or {}).get("results") or []
+                      if isinstance(x, dict) and x.get("procedure") == "spectra.three_tone"), None)
 
         def work():
             raw = sess.raw(rid)
             parts = DD.kept(raw)
             if part is not None:
-                return DD.part_spectrum(raw, part, s, zoom, lin) if part in parts else None
-            got = {p: DD.part_spectrum(raw, p, s, None, lin) for p in parts if p in wanted}
+                return DD.part_spectrum(raw, part, s, zoom, lin, other) if part in parts else None
+            got = {p: DD.part_spectrum(raw, p, s, None, lin, other) for p in parts if p in wanted}
             return {"spectrum": {k: v for k, v in got.items() if v}} if any(got.values()) else None
         return key, work
 

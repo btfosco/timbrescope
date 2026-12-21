@@ -95,10 +95,12 @@ def kept(raw: Any) -> list:
 
 
 def part_spectrum(raw: Any, part: str, settings: Dict[str, Any], zoom: Optional[Tuple[float, float]] = None,
-                  linear: bool = False) -> Optional[Dict[str, Any]]:
+                  linear: bool = False, played_other: Optional[str] = None) -> Optional[Dict[str, Any]]:
     """The columns of part `part`'s spectrum, both channels, in dBFS: {fmin, fmax, cols, lin, binHz, unit, toneHz,
     window, points, averages, Lmx, Lmn, Lav, Rmx, Rmn, Rav}; None where the capture or its full scale is not kept.
-    The window and the FFT size are the run's own (its Level & distortion settings); the blocks are power averaged."""
+    The window and the FFT size are the run's own (its Level & distortion settings); the blocks are power averaged.
+    played_other: for three tones, the set the run found the test files played hold in place of the setting's (its
+    Three-tone record's playedOther): no frequency of the setting is then given (hz None), that set named instead."""
     entry = _parts(raw).get(part)
     if entry is None or part not in kept(raw):
         return None
@@ -128,8 +130,10 @@ def part_spectrum(raw: Any, part: str, settings: Dict[str, Any], zoom: Optional[
     if three:
         params = spec.get("params") or {}
         out.update(unit="dBV" if volts else "dBFS", toneHz=None,
-                   hz=[float(params[k]) for k in ("f1", "f2", "f3") if k in params], window=g.get("win") or "Hann",
-                   points=n_used, averages=blocks_used, display=True)
+                   hz=None if played_other else [float(params[k]) for k in ("f1", "f2", "f3") if k in params],
+                   window=g.get("win") or "Hann", points=n_used, averages=blocks_used, display=True)
+        if played_other:
+            out["playedOther"] = str(played_other)
         return out
     out.update(unit="dBFS", toneHz=float((entry.get("spec") or {}).get("freq")), window=g.get("win") or "Hann",
                points=n_used, averages=blocks_used, display=True)

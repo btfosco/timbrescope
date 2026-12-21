@@ -2950,40 +2950,61 @@ THREE_NOT_IN_SET = ("not in these test files, which were written before Three-to
 THREE_OTHER_WORDS = ("the test files played hold other Three-tone frequencies, {played}, than the setting, {asked}: write "
                      "the test files again, or set Three-tone frequencies back to {played}")
 THREE_NOT_FOUND = "the three tones were not found in the capture"
-THREE_STAND_DB = 30.0           # a tone stands this far over the capture's median bin to count as played (_three_played)
+THREE_STAND_DB = 30.0           # a tone stands this far over its channel's median bin to count as heard (_three_heard)
+THREE_NEAR_BINS = 2             # ... at its bin as the run's clock puts it, or this many bins beside it (a Hann lobe)
 
 
-def _three_played(part: Part) -> Optional[Tuple[str, str]]:
-    """Where the capture holds another set of dac.signals.THREE_TONES than the one asked and not the one asked (test
-    files written under another Three-tone frequencies, played after the setting changed): (the set played, the set
-    asked), by the words the setting gives them; else None. Read on the raw capture, both channels summed, by a Hann
-    spectrum of the whole record: each tone counts as played where a bin within four of it stands THREE_STAND_DB over
-    the median bin of the band."""
+def _three_heard(part: Part) -> Tuple[str, Optional[Tuple[str, str]]]:
+    """Which set of dac.signals.THREE_TONES the capture holds: ("other", (the set played, the set asked), by the words the
+    setting gives them) where on at least one channel all three tones of another set stand out and the setting's three
+    do not (test files written under another Three-tone frequencies, played after the setting changed); else ("unsure",
+    None) where on a channel both sets stand out, ("neither", None) where on no channel the setting's three stand out
+    (the plain result for both: a tone not found, nothing read against tones that may not be the ones played); else
+    ("asked", None): the reading goes on, and says per channel where a tone was not found. Read channel by channel on the raw capture (channels of opposite polarity never cancel), by a Hann spectrum
+    of the whole record: a tone stands out where a bin within THREE_NEAR_BINS of where the run's clock puts it (the part's
+    grid fit; with none, anywhere over the clock offset the run looks for its lines over, dac.clock.fit.OFFSET_SEARCH_PPM)
+    stands THREE_STAND_DB over the median bin of the band."""
+    from dac.clock.fit import OFFSET_SEARCH_PPM
     from dac.signals import THREE_TONES
     asked = tuple(float(part.spec.p(k, d)) for k, d in zip(("f1", "f2", "f3"), next(iter(THREE_TONES.values()))))
-    x = np.asarray(part.capture.left, dtype=float) + np.asarray(part.capture.right, dtype=float)
+    others = [(name, hz) for name, hz in THREE_TONES.items() if not all(abs(a - b) < 1.0 for a, b in zip(hz, asked))]
     fs = float(part.capture.fs)
-    if len(x) < 4096 or not np.any(x):
-        return None
-    pw = np.abs(np.fft.rfft((x - x.mean()) * np.hanning(len(x)))) ** 2
-    bin_hz = fs / len(x)
-    band = pw[int(100.0 / bin_hz):int(0.45 * fs / bin_hz)]
-    floor = float(np.median(band)) if len(band) else 0.0
-
-    def stands(f: float) -> bool:
-        k = int(round(f / bin_hz))
-        seg = pw[max(0, k - 4):k + 5]
-        return len(seg) > 0 and floor > 0 and float(seg.max()) > floor * 10.0 ** (THREE_STAND_DB / 10.0)
-    if all(stands(f) for f in asked):
-        return None
+    ratio = float(part.grid.fit.a[1]) if part.grid is not None else None     # capture hertz per hertz of the DAC's clock
+    spread = 0.0 if ratio is not None else OFFSET_SEARCH_PPM * 1e-6
 
     def name_of(hz: Sequence[float]) -> str:
         return next((k for k, v in THREE_TONES.items() if all(abs(a - b) < 1.0 for a, b in zip(v, hz))),
                     ", ".join(f"{f / 1000:.5g}" for f in hz[:2]) + f" and {hz[2] / 1000:.5g} kHz")
-    for name, hz in THREE_TONES.items():
-        if not all(abs(a - b) < 1.0 for a, b in zip(hz, asked)) and all(stands(f) for f in hz):
-            return name, name_of(asked)
-    return None
+    unsure = heard = False
+    for ch in _channels(part):
+        x = np.asarray(part.capture.left if ch == "L" else part.capture.right, dtype=float)
+        if len(x) < 4096 or not np.any(x):
+            continue
+        pw = np.abs(np.fft.rfft((x - x.mean()) * np.hanning(len(x)))) ** 2
+        bin_hz = fs / len(x)
+        band = pw[int(100.0 / bin_hz):int(0.45 * fs / bin_hz)]
+        floor = float(np.median(band)) if len(band) else 0.0
+        if not floor > 0:
+            continue
+
+        def stands(f: float) -> bool:
+            at = f * (ratio if ratio is not None else 1.0)
+            lo = max(1, int(math.floor(at * (1.0 - spread) / bin_hz)) - THREE_NEAR_BINS)
+            hi = min(len(pw) - 2, int(math.ceil(at * (1.0 + spread) / bin_hz)) + THREE_NEAR_BINS)
+            if hi < lo:
+                return False
+            k = lo + int(np.argmax(pw[lo:hi + 1]))
+            # a line of its own: a peak over its neighbours, never the skirt of a louder line beside the stretch
+            return (lo < k < hi or pw[k] >= max(pw[k - 1], pw[k + 1])) and \
+                float(pw[k]) > floor * 10.0 ** (THREE_STAND_DB / 10.0)
+        mine = all(stands(f) for f in asked)
+        heard = heard or mine
+        for name, hz in others:
+            if all(stands(f) for f in hz):
+                if not mine:
+                    return "other", (name, name_of(asked))
+                unsure = True
+    return ("unsure" if unsure else "asked" if heard else "neither"), None
 
 
 def _app_imd():
@@ -3026,7 +3047,16 @@ def three_tone(inp: MeasInput) -> Result:
         res.record = {"three": None, "absent": why}
         res.summary = f"Three-tone: {why}."
         return res
-    played = None if part.capture.overloaded else _three_played(part)
+    heard, played = ("asked", None) if part.capture.overloaded else _three_heard(part)
+    if heard in ("unsure", "neither"):
+        # (both sets stand out on a channel, or the setting's on none: the plain result, a tone not found, nothing read
+        # against tones that may not be the ones played and no frequency given as played)
+        for keys, unit in ((THREE_TOTAL_KEYS, "dB"), (THREE_TONE_KEYS, "dBV")):
+            for key, _k, label in keys:
+                res.readings += _absent(key, label, unit, "a tone was not found", _channels(part))
+        res.record = _record(inp, {THREE_PART: part}, three=None, absent=THREE_NOT_FOUND)
+        res.summary = f"Three-tone: {THREE_NOT_FOUND}."
+        return res
     if played is not None:
         # (test files written under the other Three-tone frequencies, played after the setting changed: nothing of
         # them is read against tones that were not played, and no frequency of the setting is given as played)

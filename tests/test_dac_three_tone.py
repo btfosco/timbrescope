@@ -1183,3 +1183,115 @@ def test_n4_files_missed_before_the_new_part_are_refused_in_the_words_used_befor
         assert job["state"] != "done" and words in json.dumps(job, ensure_ascii=False), job
     finally:
         ctl.shutdown()
+
+
+def _synthetic(hz_played, *, asked=None, fs=48000, seconds=2.0, ppm=0.0, gains=(1.0, 1.0), noise=1e-6, extra=(),
+               fit=False, seed=4):
+    """A Three-tone part made by hand: three tones (each 0.3 V RMS) at hz_played, on a DAC clock ppm off, each channel
+    times its gain (a negative one: opposite polarity), white noise, and extra (Hz, V RMS) lines on both channels alike;
+    the part asks for `asked` (the setting's tones). fit: the part carries the run's clock fit, as a run's grid does."""
+    import types
+    from dac.model import Capture, ClockFit, Part
+    asked = asked or hz_played
+    sp = spec("three-tone", 48000, bits=24, level=-1.0, params=dict(zip(("f1", "f2", "f3"), asked)))
+    n = int(fs * seconds)
+    t = np.arange(n) / fs
+    rng = np.random.default_rng(seed)
+    tones = sum(0.3 * math.sqrt(2) * np.sin(2 * np.pi * f * (1 + ppm * 1e-6) * t + i) for i, f in enumerate(hz_played))
+    common = sum(v * math.sqrt(2) * np.sin(2 * np.pi * f * t) for f, v in extra) if extra else 0.0
+    left = gains[0] * tones + common + noise * rng.standard_normal(n)
+    right = gains[1] * tones + common + noise * rng.standard_normal(n)
+    cap = Capture(fs, left, right, 0, False, sp, "made by hand", {})
+    grid = types.SimpleNamespace(fit=ClockFit.of(fs, 48000, ppm=ppm), periods=1, fs=48000) if fit else None
+    return Part("threetone", sp, None, cap, grid=grid)
+
+
+DEFAULT_HZ, SECOND_HZ = SETS[0][1], SETS[1][1]
+
+
+def _three_of(part):
+    from dac.meas import spectra as SP
+    from dac.model import MeasInput
+    return SP.three_tone(MeasInput(parts={"threetone": part}, settings={"mainsHz": 50.0}, analyzer=None, l1_dbfs=None,
+                                   l2_v=None, record={}))
+
+
+def _names_no_frequency(res, hz):
+    words = json.dumps(res.to_json(), ensure_ascii=False)
+    return not any(w in words for f in hz for w in (f"{f:g} Hz", f"{f / 1000:g} kHz", f"{f / 1000:g},"))
+
+
+def test_n5_channels_of_opposite_polarity_are_told_apart_channel_by_channel():
+    from dac.meas import spectra as SP
+    # the other set played in antiphase: summed, the channels cancel; each alone holds it
+    p = _synthetic(SECOND_HZ, asked=DEFAULT_HZ, gains=(1.0, -1.0))
+    assert SP._three_heard(p) == ("other", (SETS[1][0], SETS[0][0]))
+    # the setting's own tones in antiphase, beside three common-mode lines at the other set's places: never "the other set"
+    p = _synthetic(DEFAULT_HZ, gains=(1.0, -1.0), extra=[(f, 1e-4) for f in SECOND_HZ])
+    assert SP._three_heard(p)[0] != "other"
+    assert SP._three_heard(_synthetic(DEFAULT_HZ, gains=(1.0, -1.0)))[0] == "asked"
+
+
+@pytest.mark.parametrize("fit", [True, False], ids=["the run's clock fit", "no fit: the offset the run allows"])
+def test_n5_a_dac_clock_500_ppm_off_in_a_noisy_10_second_capture(fit):
+    from dac.meas import spectra as SP
+    # 500 ppm moves 20 kHz by 10 Hz, a hundred bins of a 10 s record
+    p = _synthetic(SECOND_HZ, asked=DEFAULT_HZ, ppm=500.0, seconds=10.0, noise=1e-4, fit=fit)
+    assert SP._three_heard(p) == ("other", (SETS[1][0], SETS[0][0]))
+    res = _three_of(p)
+    assert res.record["playedOther"] == SETS[1][0] and res.record["three"] is None
+    assert SP._three_heard(_synthetic(DEFAULT_HZ, ppm=500.0, seconds=10.0, noise=1e-4, fit=fit))[0] == "asked"
+
+
+def test_n5_three_weak_lines_at_the_setting_s_places_beside_the_other_set_give_the_plain_result():
+    from dac.meas import spectra as SP
+    p = _synthetic(SECOND_HZ, asked=DEFAULT_HZ, extra=[(f, 3e-4) for f in DEFAULT_HZ])   # (60 dB under the tones)
+    assert SP._three_heard(p) == ("unsure", None)
+    res = _three_of(p)
+    assert res.record["three"] is None and res.record["absent"] == SP.THREE_NOT_FOUND
+    assert all(r.value is None and r.reason == "a tone was not found" for r in res.readings)
+    assert _names_no_frequency(res, DEFAULT_HZ) and "playedOther" not in res.record
+
+
+def test_n5_a_noisy_capture_with_neither_set_gives_the_plain_result():
+    from dac.meas import spectra as SP
+    p = _synthetic(DEFAULT_HZ, gains=(0.0, 0.0), noise=1e-3, seconds=10.0)
+    assert SP._three_heard(p) == ("neither", None)
+    res = _three_of(p)
+    assert res.record["three"] is None and res.record["absent"] == SP.THREE_NOT_FOUND
+    assert all(r.value is None and r.reason == "a tone was not found" for r in res.readings)
+    assert _names_no_frequency(res, DEFAULT_HZ)
+
+
+def test_n5_where_the_other_set_is_confirmed_the_record_the_display_and_the_description_say_so(_native, tmp_path,
+                                                                                                monkeypatch):
+    """Old test files (the default tones) played after the setting changed to the second set: the signal's record, the
+    record's row of it and the display of the capture give none of the setting's frequencies as played, and say the
+    files hold the other set; the page shows the one line under the cards that its documents say it shows."""
+    from app import dacsource as DS
+    from app import dacviews as DV
+    from app import present as PR
+    ctl = _controller(tmp_path, source="Test files", player="I play them")
+    try:
+        old = tmp_path / "old set"
+        ctl.dac_testfiles(str(old), ["imd"])
+        ctl.patch_settings({"dac": {"threeTones": SECOND}})
+        real = DS.demo_player
+        monkeypatch.setattr(DS, "demo_player", lambda folder, sim, **kw: (lambda play: (lambda n, where=None: play(n, old)))(
+            real(folder, sim, **kw)))
+        res = _run(ctl)
+        sig = res["results"]["dac"]["record"]["signals"]["threetone"]
+        assert "the test files played hold the other Three-tone frequencies, 9, 10.05 and 20 kHz" in sig["description"]
+        assert not any(w in json.dumps(sig, ensure_ascii=False).replace(json.dumps(sig.get("spec")), "")
+                       for w in ("8600", "9725", "19313", "8.6 kHz"))
+        row = next(r for r in DV._record_rows(res["results"], DV._Levels(res["results"])) if r[0] == "Signal threetone")
+        assert "other Three-tone frequencies, 9, 10.05 and 20 kHz" in row[1] and "8600" not in row[1]
+        disp = (res.get("display") or {}).get("spectrum") or {}
+        if "threetone" in disp:
+            assert disp["threetone"]["hz"] is None and disp["threetone"]["playedOther"] == "9, 10.05 and 20 kHz"
+        p = PR.present("imd", res)
+        assert not [f for f in p["figures"] if f["card"] and f["id"] == "threeImd" and f["id"] not in
+                    [x["id"] for x in p["missing"]]]
+        assert [x["id"] for x in p["missing"] if x["id"].startswith("three")] == ["threeImd"]
+    finally:
+        ctl.shutdown()

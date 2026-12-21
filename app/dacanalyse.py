@@ -514,6 +514,25 @@ def _strong_tone(part: _M.Part) -> Optional[Tuple[float, str, List[float], float
     return float(pick.freq), pick.channel, others, float(pick.amp)
 
 
+THREE_OTHER_SAID = "the test files played hold the other Three-tone frequencies, {played}"
+
+
+def _three_played_other(results: Sequence[_M.Result], record: Dict[str, Any]) -> None:
+    """(0.50.0) Where Three-tone's procedure found the test files played hold the other set of its tones (its record's
+    playedOther), the signal's record says so in place of the setting's frequencies, and keeps no note that gives them
+    as played."""
+    other = next((r.record.get("playedOther") for r in results
+                  if r.procedure == "spectra.three_tone" and isinstance(r.record, dict)), None)
+    from . import dacsource as _DS
+    sig = (record.get("signals") or {}).get(_DS.THREE_PART)
+    if not other or not isinstance(sig, dict):
+        return
+    said = THREE_OTHER_SAID.format(played=other)
+    desc = str(sig.get("description") or "")
+    sig["description"] = re.sub(r"\(f1 [^()]*\)", f"({said})", desc) if "(f1 " in desc else f"{desc}, {said}"
+    sig.pop("notes", None)
+
+
 def _block_check(part: _M.Part, single_clock: bool) -> Tuple[Optional[Any], Optional[str]]:
     """Part.blocks from dac.clock.blocks.block_check [design 7.3], on the part's tone; (report, why not)."""
     if part.grid is None:
@@ -2396,6 +2415,7 @@ def analyse(raw: Any, s: dict) -> dict:
     from dac.pathcheck import LEVELS_NOW
     record.pop(LEVELS_NOW, None)
     _own_blocks(results, parts, record.get("points") or {})
+    _three_played_other(results, record)
 
     if pkey.endswith("/dsd"):
         for res in results:
