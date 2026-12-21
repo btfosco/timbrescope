@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 20 December 2026, at version 0.49.0.
+Last updated: 20 December 2026, at version 0.50.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -33,7 +33,8 @@ Last updated: 20 December 2026, at version 0.49.0.
    agreed changes of behaviour (0.44.0); a quiet first reading on the pages that play with no probe (0.45.0);
    the parts the pages share, for a first-time reader (0.46.0); the Analyzer page, for a first-time reader (0.47.0);
    the analogue measurement pages, for a first-time reader, with the names decided (0.48.0);
-   three-tone intermodulation and a typed number of multitone tones, for analogue devices (0.49.0).
+   three-tone intermodulation and a typed number of multitone tones, for analogue devices (0.49.0);
+   three-tone intermodulation for a DAC project (0.50.0).
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. **Released in 0.22.0**, on the simulated analyzer only: its
    first bench run is the owner's. With it, the parts too weak to time themselves (Noise modulation's low levels
@@ -104,9 +105,9 @@ Last updated: 20 December 2026, at version 0.49.0.
          What these passes left is listed under "Left from" each version.)
    - [ ] **Cross-correlation for a DAC's measurements** (converter projects, whose analysis is a path of its own),
          and **for Level & distortion** (its figures need definitions of their own): not yet placed in the order.
-   - [ ] **Three-tone intermodulation**, and **a number of multitone tones set freely** beside Tones per octave,
-         which stays as it is. (0.49.0: both built for an analogue device. Open: the same for a DAC project, see
-         "Left from 0.49.0".)
+   - [x] **Three-tone intermodulation**, and **a number of multitone tones set freely** beside Tones per octave,
+         which stays as it is. (0.49.0: both built for an analogue device. 0.50.0: Three-tone built for a DAC
+         project; a DAC has no typed number of multitone tones unless the owner asks for one.)
    - [ ] **Then the characterisation for DAC measurements with balanced inputs** (item 9 of the plan of record).
          The owner, 16 December, shown the next five items: "Put balanced DAC char between 4 and 5", that is
          after the three above and before the Test sequence table's Status and Enable columns (item 5 of the
@@ -256,6 +257,7 @@ and feedback are queued in issue #6.
 - [x] 0.48.0 the sixteen analogue measurement pages reworded for a first-time reader, and thirteen results and
       views given the names decided: words and names only
 - [x] 0.49.0 three-tone intermodulation and a multitone with a typed number of tones, for analogue devices
+- [x] 0.50.0 three-tone intermodulation for a DAC project
 
 ## 1. The plan of record (issue #5), in order
 
@@ -410,13 +412,31 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.50.0 (three-tone intermodulation for a DAC project); for later builds:
+    - [ ] open for the owner (issue #6): which set of tones is the default for a DAC. Built: 9, 10.05 and 20 kHz,
+          as on the analogue page; the other choice, 8.6, 9.725 and 19.313 kHz, is clear of 50 and 60 Hz mains
+          multiples and below 0.45 of a 44.1 kHz rate
+    - [ ] a DAC run does not work out, before a signal plays, the peak the DAC will put on the analyzer's inputs:
+          the run is stopped after the first record past the limit, the test-file route takes the highest input
+          range where no range holds the predicted peak instead of refusing, and with "I play them" the player
+          plays on until the person stops it. Found in this build, present before it, not changed. Proposed: a
+          check before each signal plays, from the maximum output the DAC check measured
+    - [ ] test files played by hand after a DAC setting was changed (Generator level, dither, word length) are
+          read as the new setting's: a run names the pairs at the new level though the old files played.
+          Three-tone alone finds this and says so. Proposed: the run says that the files were written with other
+          settings, for every signal
+    - [ ] a DAC reading other than Three-tone's totals is graded by a limit as printed, after rounding: −100.6 dB
+          printed as −101 dB passes a limit of −101 dB
+    - [ ] the view Spectrum of a DAC project's Intermodulation page draws three stems on a narrow scale, not a
+          spectrum; Three-tone spectrum shows what such a view should be for the other signals
+    - [ ] a limit set on both channels passes on one channel's figure where the other channel shows a dash or a
+          bound it cannot judge: so for every reading of every page, analogue and DAC, found in this build and not
+          changed
   - Left from 0.49.0 (three-tone intermodulation, a typed number of multitone tones); for later builds:
-    - [x] **the same two things for a DAC project** (0.50.0: Three-tone built; no typed number of multitone tones for
-          a DAC, by the owner's decision): its Intermodulation page plays a fixed set from the
-          test file and takes no setting from the page. Planned: one more fixed signal, three equal tones with a
-          combined peak of −1 dBFS; the AES17 multitone stays. Open for the owner: which tones at 44.1 kHz
-          (9, 10.05 and 20 kHz, or a set that keeps the upper tone below 0.45 of the rate), and whether a typed
-          number of tones is wanted for a DAC at all
+    - [x] **the same two things for a DAC project** (0.50.0): Three-tone built as one more fixed signal of the
+          Intermodulation set, three equal tones with a combined peak of −1 dBFS, with two sets of tones to choose
+          from. A DAC has no typed number of multitone tones and the AES17 multitone stays: the assumption put to
+          the owner in issue #6, who has not asked for one
     - [ ] the two-tone types (SMPTE, DIN, CCIF, Custom) keep three small faults that Three-tone does not have: a
           product under the noise is printed below the noise, not below the level at which it would be seen; a
           total shown as a range is graded by its lower end; a bound is graded after rounding. A level sweep's

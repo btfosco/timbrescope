@@ -3,6 +3,97 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.50.0, 20 December 2026: three-tone intermodulation for a DAC project
+
+**What changed.** A DAC project's Intermodulation run now plays the Three-tone signal that version 0.49.0 added for
+analogue devices. It is one more fixed signal in a PCM run's set, played last, after the multitone.
+
+The signal. Three equal sine tones whose peaks meet at −1 dBFS before dither, so each tone is at −10.54 dBFS and the
+signal cannot clip. The pairs follow the same level rule. A new setting on the DAC page, Three-tone frequencies,
+chooses the tones. The default is 9, 10.05 and 20 kHz, the analogue page's tones, from the in-band test that Robert
+Cordell proposed in 1981; four of its low products fall on multiples of 50 Hz, so on 50 Hz mains they are marked. The
+other choice is 8.6, 9.725 and 19.313 kHz: every tone is below 0.45 of a 44.1 kHz rate, and the low products (137,
+988, 1125 and 2113 Hz) are at least 12 Hz from every multiple of 50 Hz and of 60 Hz. Each tone moves to a bin of the
+signal's loop, by a few thousandths of a per cent, and the page gives the frequencies as played.
+
+How it is read. The analogue page's own code reads it, on the DAC's own clock: the same 22 products of second and
+third order, with the same exclusions (on a tone, on a tone's harmonic, beside another product, outside the band) and
+the same four totals: Three-tone IMD, Second-order IMD, Third-order IMD and Triple beat. The reference is the RMS sum
+of the three tones as measured, so a filter that lowers the upper tone lowers the reference with it. Each tone's level
+is shown in dBFS where the run found the DAC's full scale on every channel, and in dBV where it did not. The cards,
+the table, the spectrum and its markers all use that one scale. Products are counted up to the highest frequency the
+capture can read, as for the other pairs on the page. For a 44.1 or 48 kHz file this includes the sum products above
+half the DAC's rate; the products table says so. A product on an image of a tone is excluded, as one on a harmonic is.
+A product on a mains multiple is read, counted and marked, and the run warns with the check Products clear of the
+mains.
+
+How it is shown. As the analogue Three-tone result is: four cards, each tone's level, and the products table with its
+note. All ten cards of the page now show at once. A new view, Three-tone spectrum, draws the capture of the three
+tones with each tone and product marked. Limits, the readings table, the CSV and the report take the new readings as
+they take the pairs'. A limit grades a total shown as a range by its upper end, and every total by its unrounded
+figure, as on the analogue page. A total whose range has no upper end is not judged against a maximum. Where a run
+withholds the Three-tone readings, for example because the DAC's clock was steered during the run, the products table
+and the markers give no figures either, and they say why.
+
+Test files. A set of test files written before this version has no three-tone file. A run still plays that set and
+reads everything else; the line under the cards, Not measured in this run, names Three-tone IMD and says to write the
+test files again. Nothing forces new files. If Three-tone frequencies is changed after the test files were written and
+the old files are then played by hand, the run gives no Three-tone figures and names no tone that was not played: it
+says that the files hold the other set, and to write the test files again or to put the setting back. The run decides
+this on each channel, at the frequencies its own clock gives. It says so only where the other set's three tones stand
+out in the capture and the setting's three do not; in every other case it says that a tone was not found.
+
+Help. The Three-tone help topic now says who Cordell is, names his paper and says what the test is for. The hints say
+"the default tones" where they used the bare surname.
+
+What does not change. Every other result of a DAC's Intermodulation run is the same as before, on the audio-device
+route and the test-file route, including when the three tones are the loudest signal in the set. The new signal never
+times the run's clock. A test-file run in which the earlier files were not heard is refused as before, before the new
+file plays. The check that compares the two ways of timing the clock leaves the three tones out, as it leaves out the
+multitone. The AES17 multitone stays as it was, and a DAC has no typed number of multitone tones. A DSD run has no
+Three-tone: it plays AES17's two pairs alone, and the page says so. A stored run made before this version shows as it
+did. The views Spectrum and Products, pair by pair, show what they showed. The inputs' protection treats the new
+signal as it treats the pairs: the three peaks are added.
+
+Two smaller changes. The warning of an analogue Three-tone run about a product on a mains multiple is now named as the
+check Products clear of the mains; before, it showed as a note saved with the run. The check of a stream's continuity
+in a DAC run now covers the record of the three tones too, and its words name it.
+
+**Why.** The owner measures DACs above all, and 0.49.0 had Three-tone for analogue devices only. The second set of
+tones exists because the published set puts its upper tone at 20 kHz, in the roll-off of a slow filter at 44.1 kHz,
+and puts four products on multiples of 50 Hz.
+
+**How far readings move.** No existing reading moves. Against a simulated DAC with a known polynomial nonlinearity,
+every product and total agreed with an independent calculation within 0.003 dB, for both sets of tones.
+
+**What programs read now.** New setting: `dac.threeTones`. The settings saved with every run, preset and template now
+include it. A DAC's Intermodulation result gains the procedure `spectra.three_tone` with the readings `threeImd`,
+`threeD2`, `threeD3`, `threeBeat` and `threeTone1` to `threeTone3`, and its record holds the products as an analogue
+Three-tone result gives them. The page's presentation gains the cards, the table `products3`, `cardsMost` and the view
+`three`. The run's checks can gain the warning `three.mains`. A set of test files written earlier gives `notInSet`,
+and files that hold the other set of tones give `record.playedOther`. `POST /api/v1/export/png` takes the stimulus
+`threetone` with the view `three`. `POST /api/v1/dac/testfiles` with `imd` now writes the `threetone` file last. No
+existing key, value or CSV column changes. `docs/api.md`, under "Since 0.50.0", has the details.
+
+**Checked.** Built and tested on the simulated analyzer and a simulated DAC: no analyzer and no DAC was used. The
+products' levels were compared with an independent calculation for a DAC with known second- and third-order curvature,
+for both sets of tones. The change was examined twice before release. The first examination found the signal, its
+level and the analysis right, and led to these corrections: the check that compares two ways of timing the clock had
+gained a line, and the run's clock could be timed on the new signal, either of which could change an existing result;
+the detection threshold now counts both inputs; a total shown as a range is graded by its upper end; old test files
+played after the setting changed are named as such instead of being read as noise; the second set of tones was
+replaced by one that is clear of both 50 Hz and 60 Hz mains multiples; all four cards show; the spectrum view was
+added. The second examination, after those corrections, led to these: every level of the signal is on one scale
+(before, a tone's volts could be worked out against a different full scale from its dBFS figure); where a run
+withholds the readings, the products table and the markers withhold their figures too; the picture export of the new
+view works; the new signal never times the run's clock, and a test-file run that was refused before is refused still;
+the decision that old files hold the other set is made on each channel, at the frequencies the run's clock gives, and
+only when it is clear; a range without an upper end is not judged against a maximum; and four sentences were made
+true. The whole check ran on this version's code: 10,074 tests passed and two failed during the full run. Both are
+timing-dependent tests of the window that this change does not touch (the top bar's layout, and a setting put back
+during a sweep's analysis), and both passed when their files were run again alone. All 13 parts of the window's
+self-test passed.
+
 ## Version 0.49.0, 20 December 2026: three-tone intermodulation, and a multitone with a number of tones you type
 
 **What changed.** Two additions to the Intermodulation page, for an analogue device driven by the analyzer's
