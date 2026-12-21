@@ -41,12 +41,14 @@
   const ruleShort = (label) => { const t = String(label || '').replace(/\s*\([^)]*\)/g, '').trim(); return t ? t[0].toLowerCase() + t.slice(1) : ''; };
   const sch = (g) => (QA.S.schema && QA.S.schema.groups[g]) || {};
   const cur = () => QA.S.ui.creator || null;
-  const title = (m) => QA.titles[m] || m;
+  const title = (m) => (m === 'rest' ? 'Timed rest' : QA.titles[m] || m);
   const sentence = (t) => { const s = String(t || '').trim(); return s ? s.charAt(0).toUpperCase() + s.slice(1) + (/[.!?…]$/.test(s) ? '' : '.') : ''; };
   const show = (v) => (v === null || v === undefined ? 'nothing' : isTok(v) ? 'a value worked out when it runs' : typeof v === 'boolean' ? (v ? 'On' : 'Off') : String(v));
   const MAX_STEPS = 40;
 
-  C.blankStep = (meas) => ({ name: '', meas: meas || 'thd', settings: {}, preset: '', load: null, ask: '', note: '', limit: null, onFail: 'continue', base: 'defaults' });
+  // (0.52.0) a timed rest: a name and its length, nothing else (recipes.check)
+  C.blankStep = (meas) => (meas === 'rest' ? { name: '', meas: 'rest', seconds: 120 }
+    : { name: '', meas: meas || 'thd', settings: {}, preset: '', load: null, ask: '', note: '', limit: null, onFail: 'continue', base: 'defaults' });
   C.blank = () => ({ name: '', about: '', needs: '', session: { dut: 'device' }, steps: [C.blankStep()] });
   const fresh = (mode) => ({ mode, id: null, original: null, originalId: null, originalName: '', fileName: '', draft: C.blank(), open: 0, check: null, checkRev: -1, checkErr: null, rev: 0,
     ask: null, err: null, picks: {}, menuOpen: {}, origin: QA.S.server && QA.S.server.project ? 'project' : 'welcome', fieldErr: {}, summary: 'defaults', addMeas: 'thd', follow: '', copyFrom: '',
@@ -406,7 +408,12 @@
     const c = cur(), st = stepOf(i);
     if (!c || !st) return;
     const key = i + ':' + k, txt = String(raw);
-    if (k === 'load' || k === 'limit') {
+    if (k === 'seconds') {
+      const x = QA.num(txt);
+      if (!isFinite(x) || x < 5 || x > 3600) { c.fieldErr[key] = { text: '“' + txt + '” isn’t a length from 5 to 3600 seconds. Not changed.', typed: txt }; QA.render(); return; }
+      delete c.fieldErr[key];
+      st.seconds = x;
+    } else if (k === 'load' || k === 'limit') {
       const x = txt.trim() === '' ? null : k === 'load' ? QA.parseTyped(txt, 'Ω') : QA.num(txt);
       if (x !== null && (!isFinite(x) || (k === 'load' && !(x > 0)))) {
         c.fieldErr[key] = { text: k === 'load' ? '“' + txt + '” isn’t a resistance (100, 4k7, 1 MΩ). Not changed.' : '“' + txt + '” isn’t a number. Not changed.', typed: txt };
@@ -953,10 +960,24 @@
       + `<label class="cr-f"><span>Runs with</span><select data-creator="dut" aria-label="What the sequence runs with">${opt('device', 'A device between the outputs and inputs', dut === 'device')}${opt('none', 'Cables only, no device', dut === 'none')}${opt('', 'Either', !dut)}</select></label></section>`
       + levelsHtml(c)
       + `<section class="cr-sec"><div class="cr-h"><b>Steps</b><span class="muted num">${d.steps.length} of ${MAX_STEPS} at most</span>${QA.infoBtn('recipe_step', 'About a sequence’s steps')}</div><ol class="cr-steps">${steps}</ol>`
-      + `<div class="cr-row"><select data-creator="addMeas" aria-label="The measurement of the step to add">${QA.MEAS.filter((x) => x !== 'imp').map((x) => opt(x, title(x), x === c.addMeas)).join('')}</select><button type="button" class="tool" data-act="creator-step-add" ${d.steps.length >= MAX_STEPS ? 'disabled' : ''}>Add a step</button></div></section>`
+      + `<div class="cr-row"><select data-creator="addMeas" aria-label="The measurement of the step to add">${QA.MEAS.filter((x) => x !== 'imp').map((x) => opt(x, title(x), x === c.addMeas)).join('')}${opt('rest', 'Timed rest', c.addMeas === 'rest')}</select><button type="button" class="tool" data-act="creator-step-add" ${d.steps.length >= MAX_STEPS ? 'disabled' : ''}>Add a step</button></div></section>`
       + changesHtml(c) + '</div>';
   };
+  // (0.52.0) a timed rest: its name and how long it waits, the outputs silent, before the step after it
+  const restHtml = (c) => {
+    const d = c.draft, i = c.open, s = d.steps[i], fe = c.fieldErr[i + ':seconds'];
+    return `<div class="cr-main"><div class="cr-stephead"><b class="num">Step ${i + 1} of ${d.steps.length}</b><b>Timed rest</b>`
+      + `<button type="button" class="tool" data-act="creator-step-move" data-i="${i}" data-d="-1" ${i ? '' : 'disabled'} title="Earlier" aria-label="Move the step earlier">↑</button>`
+      + `<button type="button" class="tool" data-act="creator-step-move" data-i="${i}" data-d="1" ${i < d.steps.length - 1 ? '' : 'disabled'} title="Later" aria-label="Move the step later">↓</button>`
+      + `<button type="button" class="tool" data-act="creator-step-dup" data-i="${i}" title="The same step again, to change" ${d.steps.length >= MAX_STEPS ? 'disabled' : ''}>Duplicate</button>`
+      + `<button type="button" class="tool" data-act="creator-step-del" data-i="${i}" ${d.steps.length > 1 ? '' : 'disabled'}>Remove</button>`
+      + `<span class="muted" style="order: 1; flex: 1 1 100%; margin-bottom: -4px">Step name</span><span class="field"><input id="crStepName" data-cs="name" data-i="${i}" data-live value="${esc(s.name || '')}" placeholder="Rest, the outputs silent" maxlength="80" aria-label="The step’s name"></span></div>`
+      + `<section class="cr-box"><div class="cr-grid"><label class="cr-f"><span>Length, seconds</span><span class="field cr-short${fe ? ' bad' : ''}"><input class="num" data-cs="seconds" data-i="${i}" value="${esc(fe ? fe.typed : String(s.seconds === undefined ? 120 : s.seconds))}" aria-label="How long the rest lasts, in seconds"></span><small class="cr-hint">From 5 to 3600 s. The run waits this long with the outputs silent, counting down, then goes on by itself; Skip the rest goes on at once.</small></label></div>`
+      + (fe ? `<div class="hint bad">${esc(fe.text)}</div>` : '')
+      + `<p class="cr-note">A rest runs right before the step after it, and not at all when that step is turned off. It has no tick of its own, and can’t be the last step.</p></section></div>`;
+  };
   const stepHtml = (c) => {
+    if (((c.draft.steps[c.open] || {}).meas) === 'rest') return restHtml(c);
     const st = QA.S.server, d = c.draft, i = c.open, s = d.steps[i], m = s.meas, f = sch(m), base = s.base || 'page';
     const ctx = C.ctx(c, i), S = ctx.S, lim = sch('limits')[m];
     const limitUnit = lim ? (m === 'noise' && S.noise && S.noise.grade && S.noise.grade !== 'Level' ? 'dB' : lim.unit) : '';

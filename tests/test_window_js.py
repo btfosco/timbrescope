@@ -221,8 +221,9 @@ def test_an_ended_recipe_is_drawn_from_its_kept_run_and_the_left_list_says_it_co
     # a state, never a verdict (17 Nov, R5): done with a step that couldn't run reads "done, 1 of 2 ran", in amber, never a
     # plain green done; the step that couldn't run is amber too, not a Fail's red
     assert job["state"] == "done"
-    assert 'var(--warn)">Done, 1 of 2 ran</span>' in card and ">Done<" not in card and "1 couldn’t run · 1 passed, 0 failed" in card
-    assert 'var(--warn)">Couldn’t run</span>' in card and 'var(--danger)">Couldn’t run' not in card
+    # (0.52.0: the counts in the line over the table, each step by its status, a word and a colour)
+    assert 'var(--warn)">Done, 1 of 2 ran</span>' in card and ">Done<" not in card and "2 steps: 1 passed, 1 couldn’t run" in card
+    assert 'class="status-tag st st-warn" title="It could not be measured: the result column says why.">Couldn’t run</span>' in card and 'st-danger" title="It could not be measured' not in card
     assert ans["line"] == "Two steps · done, 1 of 2 ran, 1 couldn’t run · 1 passed, 0 failed"     # not "1 passed, 0 failed" alone
     # with no recipe job in the state (another project's, a restart), the project's last kept run, drawn the same way
     ans2 = run(tmp, c, ctl, "var st = QA.S.server; st.job = null; return { card: QA.recipeRunCard(st), line: QA.recipeLine(st) };")
@@ -302,8 +303,9 @@ def test_the_recipe_card_says_a_marginal_pass_a_step_s_warnings_and_a_fail_at_an
     c.run_recipe(rid, wait=True, timeout=120, show=False)
     assert c.recipe_runs()[-1]["steps"][0]["marginal"] is True
     ans = run(tmp, c, ctl, "var st = QA.S.server; return { card: QA.recipeRunCard(st), line: QA.recipeLine(st) };")
-    assert 'var(--warn)" title="It passed, inside its margin">Marginal</span>' in ans["card"] and "✓ Pass" not in ans["card"]
-    assert "0 passed, 1 marginal, 0 failed" in ans["card"] and ans["line"].endswith("· 0 passed, 1 marginal, 0 failed")
+    # (0.52.0: the status Passed, said marginal, in amber; the line over the table counts it among the passed, said apart)
+    assert 'st-warn" title="It passed, inside its margin">Passed, marginal</span>' in ans["card"] and "✓ Pass" not in ans["card"]
+    assert "1 step: 1 passed (1 marginal)" in ans["card"] and ans["line"].endswith("· 0 passed, 1 marginal, 0 failed")
     card = run(tmp, c, ctl, "var st = QA.S.server, k = st.recipeRuns[st.recipeRuns.length - 1]; k.steps[0].checks = [{ level: 'warn', text: 'A warning of its run.' }];"
                             " return QA.recipeRunCard(st);")
     assert 'var(--warn)" title="A warning of its run.">1 warning</span>' in card
@@ -313,7 +315,9 @@ def test_the_recipe_card_says_a_marginal_pass_a_step_s_warnings_and_a_fail_at_an
                                           checks: [{ level: 'bad', text: 'The input clipped.' }] }),
                    Object.assign({}, r, { summary: '-20 dBV: worst THD+N -74.9 dB' })];
       return QA.recipeRunCard(st);""")
-    assert "✕ Fail" in live and "Marginal<" not in live and "+0 dBV: worst THD+N -30.9 dB; -20 dBV: worst THD+N -74.9 dB" in live.replace("\u00a0", " ")
+    # (0.52.0: Failed, and the headline only: the first level's figures; every level's on the step's page)
+    assert ">Failed</span>" in live and "marginal<" not in live and "+0 dBV: worst THD+N -30.9 dB" in live.replace("\u00a0", " ")
+    assert "-20 dBV: worst THD+N -74.9 dB" not in live.replace("\u00a0", " ")
     assert 'var(--danger)" title="The input clipped.">1 warning</span>' in live
 
 
@@ -330,10 +334,11 @@ def test_with_limits_off_the_recipe_card_neither_shows_nor_counts_a_step_graded_
     kept = c.recipe_runs()[-1]
     assert kept["steps"][0]["pass"] is None and (kept["passed"], kept["failed"]) == (0, 0)
     ans = run(tmp, c, ctl, "var st = QA.S.server; return { card: QA.recipeRunCard(st), line: QA.recipeLine(st) };")
-    assert "✕ Fail" not in ans["card"] and ">Limits off<" in ans["card"] and "No limit" not in ans["card"]
+    # (0.52.0: Measured, with no verdict, its result saying why)
+    assert ">Failed<" not in ans["card"] and ">Measured</span>" in ans["card"] and "no verdict: Limits was off" in ans["card"] and "no limit" not in ans["card"]
     assert " failed" not in ans["card"] and " failed" not in ans["line"]
     live = run(tmp, c, ctl, "var st = QA.S.server; st.recipeRuns = []; return QA.recipeRunCard(st);")
-    assert "✕ Fail" not in live and ">Limits off<" in live and "No limit" not in live and " failed" not in live
+    assert ">Failed<" not in live and "no verdict: Limits was off" in live and "no limit" not in live and " failed" not in live
 
 
 # a number and its unit kept together; a word that only starts like a unit, or a lone number, left as it is
@@ -353,7 +358,8 @@ def test_a_waiting_series_says_its_round_in_the_left_list_and_its_card(app):
     job = c.run_recipe(rid, wait=True, timeout=120, show=False)
     assert job["state"] == "waiting"
     ans = run(tmp, c, ctl, "var st = QA.S.server; return { card: QA.recipeRunCard(st), line: QA.recipeLine(st), due: QA.bannerDue(null, st) };")
-    assert ans["line"] == "Every level · round 1 of 2 · step 1 of 1"          # one go of the series is a round (16 Nov decisions)
+    # one go of the series is a round (16 Nov decisions); the step running named, with its status (0.52.0)
+    assert ans["line"] == "Every level · round 1 of 2 · step 1 of 1, Reading at 0.1 V: Waiting for you"
     assert "round 1 of 2 · at 0.1 V · step 1 of 1" in ans["card"] and "Waiting for you" in ans["card"]
     assert ans["due"] is True                                           # the banner with Done: continue is brought into view
     # the card of the recipe, ticked to run at every level: the level's label quoted whatever its shape (Ω kept), About and
@@ -383,12 +389,13 @@ def test_the_hookup_sheet_before_a_recipe_says_what_the_recipe_does(app):
     # the loads a recipe stops for, worked out against the project's load; with none named, said against it
     c.set(session={"load": 8})
     plays = run(tmp, c, ctl, "return ['amp-valve', 'amp-solid', 'headphone-sbaf'].map(function (id) { return QA.recipePlays(QA.recipeOf(id)); });")
-    assert "It stops to ask for a second load of 16 Ω (twice the first, 8 Ω) at step 12." in plays[0]
-    assert "It stops to ask for a second load of 4 Ω (half the first, 8 Ω) at step 11." in plays[1]
+    # (0.52.0: a step later, after the rest before the power bandwidth)
+    assert "It stops to ask for a second load of 16 Ω (twice the first, 8 Ω) at step 13." in plays[0]
+    assert "It stops to ask for a second load of 4 Ω (half the first, 8 Ω) at step 12." in plays[1]
     assert "It stops to ask for a load of 330 Ω before step 1 and a load of 33 Ω before step 9." in plays[2]
     c.set(session={"load": 0})
     plays = run(tmp, c, ctl, "return QA.recipePlays(QA.recipeOf('amp-valve'));")
-    assert "It stops to ask for a second load, twice the load named on the Project page, at step 12." in plays
+    assert "It stops to ask for a second load, twice the load named on the Project page, at step 13." in plays
     # the wiring a step sets, where its hookup is another than the one before it (the attenuator alone, then the left
     # channel; a step that sets what is already so stops for nothing)
     wired = {"name": "Wiring by step", "session": {"dut": "device"}, "steps": [
@@ -1457,7 +1464,8 @@ def test_a_round_s_steps_say_why_they_couldn_t_run_and_where_a_step_that_runs_on
     assert "2 rounds: 1 passed, 1 done (1 of 2 ran)" in one and "couldn’t run through" not in one
     two = window_js(tmp, "return QA.recipeRunCard(QA.S.server);", st, c.schema(), ui={"roundPick": "q0002"}).replace("\u00a0", " ")
     assert '<div class="table-row rr once">' in two and "ran once, in round 1" in two      # a muted row saying where it ran (R3)
-    assert "cut short by a cancel: no verdict" in two and ">Cancelled</span>" in two
+    # (0.52.0: a step a Stop cut short reads Aborted, and why)
+    assert "The sequence was stopped during it: what it measured is saved, cut short and not graded." in two and ">Aborted</span>" in two
     assert ">Done</span>" in two and "1 step run" in two                             # the step run in another round isn't counted here
     # the left list leads the series' line with how it ended, as its mark beside Recipes says it
     body = "var st = QA.S.server; return { line: QA.recipeLine(st), nav: QA.pages.nav() };"
@@ -1562,15 +1570,16 @@ def test_how_a_run_ended_is_a_state_never_a_verdict_in_the_left_list_and_the_rou
     a = window_js(tmp, body, st, c.schema())
     assert a["mark"] == {"words": "done, 1 of 2 ran", "tone": "warn"} and 'var(--warn)">Done</span>' in recipes_item(a["nav"])
     assert a["line"] == "Line stage · done, 1 of 2 ran, 1 couldn’t run · 1 passed, 0 failed"
-    assert 'var(--warn)">Done, 1 of 2 ran</span>' in a["card"] and 'var(--warn)">Couldn’t run</span>' in a["card"] and "failed</span>" not in a["card"]
+    assert 'var(--warn)">Done, 1 of 2 ran</span>' in a["card"] and 'class="status-tag st st-warn" title="It could not be measured: the result column says why.">Couldn’t run</span>' in a["card"] and "Failed</span>" not in a["card"]
     st["recipeRuns"] = [dict(base, id="q0001", job="j0001", state="stopped", passed=0, failed=1, steps=[dict(ran, pass_=None, **{"pass": False}), dict(ran, state="not run", runId=None, summary="")])]
     a = window_js(tmp, body, st, c.schema())
-    assert a["mark"]["tone"] == "warn" and 'var(--warn)">Stopped</span>' in recipes_item(a["nav"]) and "✕ Fail" in a["card"]
+    assert a["mark"]["tone"] == "warn" and 'var(--warn)">Stopped</span>' in recipes_item(a["nav"]) and ">Failed</span>" in a["card"]
     # done with a step that didn't run, nothing graded and nothing that couldn't run: the heading counts the steps that ran
     st["recipeRuns"] = [dict(base, id="q0001", job="j0001", passed=0, failed=0, steps=[dict(ran, **{"pass": None}), dict(ran, name="Gain", **{"pass": None}),
                                                                                        dict(ran, name="Noise into 4 Ω", state="not run", summary="", **{"pass": None})])]
     a = window_js(tmp, body, st, c.schema())
-    assert 'var(--warn)">Done, 2 of 3 ran</span>' in a["card"] and 'class="muted num rr-head">2 of 3 steps run · ' in a["card"]
+    # (0.52.0: the steps counted by their status in the line over the table, the head keeping its level and when)
+    assert 'var(--warn)">Done, 2 of 3 ran</span>' in a["card"] and '<b class="rr-total">3 steps: 2 measured, 1 skipped</b>' in a["card"]
     # not one step could run: the mark beside Recipes says it in the card's words
     st["recipeRuns"] = [dict(base, id="q0001", job="j0001", state="failed", passed=0, failed=0, steps=[bad, dict(bad, name="At 6 V")])]
     a = window_js(tmp, body, st, c.schema())
@@ -1618,7 +1627,7 @@ def test_a_round_s_table_keeps_every_step_the_ones_run_once_muted_saying_where(a
         assert rows[0].startswith(' once">') and "ran once, in round 1" in rows[0] and ">—</span>" in rows[0]
         assert '<span class="num rr-load"></span>' in rows[0]                              # no load: as the kept rounds keep it
         assert rows[1].startswith('">') and rows[2].startswith(' current">')               # the step waiting now: never a once row
-        assert ">Waiting</span>" in rows[2] and "Waiting for you" in rows[2] and "NaN" not in "".join(rows)
+        assert ">Waiting for you</span>" in rows[2] and "Waiting for you at the bench" in rows[2] and "NaN" not in "".join(rows)
     first = [x["id"] for x in c.recipe_runs() if x.get("job") == job["id"]][0]
     ans = run(tmp, c, ctl, "return QA.recipeRunCard(QA.S.server).replace(/\\u00a0/g, ' ');", ui={"roundPick": first})
     assert "runs once, after the rounds" in ans.split('<div class="table-row rr')[3]          # not run yet
@@ -1876,6 +1885,7 @@ SEQUENCE = [
     "a raised ceiling: on the Project page, asked about in the hookup check, where the search for maximum output stops",
     "the tone kept between runs: the output light stops it, and so does its setting",
     "sequences: a built-in one run through, a copy changed and run with a question and a note, and deleted",
+    "the Test sequences table: a step’s tick, the step that uses its result turned off with it and Undo, each status a word",
     "the bench’s parts: a load with its rating saved, chosen, and a level beyond it refused",
     "readings by hand: three typed and read, the balance, the table, and Finish ends it",
     "a limit curve made by hand: from the run on show, a point changed until it fails, saved, removed",
@@ -1934,7 +1944,7 @@ def test_the_self_test_s_shards_hold_every_step_of_the_sequence_once_in_its_orde
     the first (which starts as the sequence does, on the welcome screen) says what it sets up."""
     from app.__main__ import SMOKE_SHARDS
     t = selftest_table(tmp_path)
-    assert t["demo"] == SEQUENCE and len(SEQUENCE) == 122        # (a saved run's recording read off the window's path, two steps, since the saved-runs build; the DAC's five pages visited, and run from a simulated DAC, since 23 Nov 2026; the hookup drawn at four widths; Level & distortion read at two widths; the four analogue-only pages read with a run on show, since 0.15.0)
+    assert t["demo"] == SEQUENCE and len(SEQUENCE) == 123        # (the Test sequences table's ticks and statuses, since 0.52.0; a saved run's recording read off the window's path, two steps, since the saved-runs build; the DAC's five pages visited, and run from a simulated DAC, since 23 Nov 2026; the hookup drawn at four widths; Level & distortion read at two widths; the four analogue-only pages read with a run on show, since 0.15.0)
     flat = [n for s in t["shards"] for n in s["steps"]]
     assert sorted(flat) == sorted(SEQUENCE) and len(set(flat)) == len(flat)
     for s in t["shards"]:
@@ -3382,7 +3392,7 @@ def test_a_pass_with_a_channel_not_graded_says_which_channel_it_covers(app):
               " k.steps[0].ungraded = { L: " + json.dumps(why) + " }; var card = QA.recipeRunCard(st), line = QA.recipeLine(st);"
               " return { tiles: QA.tiles('thd'), card: card, line: line };")
     assert re.search(r'<span class="fv pass" title="[^"]*L is not graded\.">PASS on R</span>', ans["tiles"]), ans["tiles"]
-    assert ">✓ Pass on R, L not judged</span>" in ans["card"] and "L is not graded." in ans["card"]
+    assert ">Passed, on R only</span>" in ans["card"] and "L is not graded." in ans["card"]       # (0.52.0: the status, the channel it covers)
     assert ans["line"].endswith("1 passed (1 on one channel only), 0 failed"), ans["line"]
     assert QA_partly_none(tmp, c, ctl)
 

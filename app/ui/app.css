@@ -600,12 +600,32 @@ details.menu > summary::-webkit-details-marker { display: none; }
 .rc-buttons { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: auto; padding-top: 6px; }
 .rc-buttons .primary { height: 30px; padding: 0 14px; border-radius: 8px; font-size: 12.5px; }
 .recipe-run .table-row.current { background: var(--accent-weak); }
+/* (0.52.0) a step's status: a word and a colour, never the colour alone; Running pulses slowly (its dot), not at all
+   where the system asks for reduced motion */
+.status-tag.st { display: inline-flex; align-items: center; gap: 5px; margin-top: 0; font-size: 11px; padding: 1px 7px; white-space: nowrap; }
+.st-ok { background: var(--ok-weak); color: var(--ok); }
+.st-danger { background: var(--danger-weak); color: var(--danger); }
+.st-warn { background: var(--warn-weak); color: var(--warn); }
+.st-accent { background: var(--accent-weak); color: var(--accent); }
+.st-plain { background: var(--panel-2); color: var(--text-2); }
+.st-muted { background: transparent; color: var(--text-3); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.st-pulse::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: pulse 2.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .st-pulse::before { animation: none; } }
+.recipe-run .table-row.rr.off { color: var(--text-3); }
+.recipe-run .table-row.rr.off b { font-weight: 500; }
+.rr-tick-c { display: flex; align-items: flex-start; justify-content: center; }
+.rr-tick { margin: 3px 0 0; width: 15px; height: 15px; }
+.rr-summary { display: flex; align-items: baseline; gap: 6px 14px; flex-wrap: wrap; padding: 2px 16px 10px; font-size: 12.5px; }
+.rr-summary .rr-why { color: var(--text-2); flex: 1 1 320px; min-width: 0; }
+.rr-notice { display: flex; align-items: center; gap: 8px; margin: 0 16px 10px; padding: 8px 12px; font-size: 12.5px; }
+.seq-chip { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 10px; border-radius: 15px; border: 1px solid var(--line-strong); background: var(--panel); color: var(--text); font: inherit; font-size: 12.5px; white-space: nowrap; cursor: pointer; flex: 0 0 auto; }
+.seq-chip b { font-weight: 500; }
 /* The Recipes page: the run card above the list of recipes, each as wide as the page. The run's table: a row per step
    while the card is wide enough; narrower, each step on three lines (name and outcome, measurement and load, result),
    so no heading is broken inside a word and nothing prints over its neighbour. */
 #panels.recipes-page { display: flex; flex-direction: column; gap: 14px; }
 .recipe-run { container-type: inline-size; width: 100%; box-sizing: border-box; align-self: stretch; }      /* (B, 0.39.0: a size container takes no width from its content: given its column's, never squeezed to nothing) */
-.recipe-run .rr { grid-template-columns: 34px minmax(0, 1.4fr) minmax(0, 1.1fr) 64px minmax(0, 2.2fr) 112px; }
+.recipe-run .rr { grid-template-columns: 34px 30px minmax(0, 1.4fr) minmax(0, 1fr) 56px minmax(0, 2fr) 132px; }
 .recipe-run .table-head { position: static; }
 .recipe-run .table-head > span { overflow-wrap: normal; }
 .recipe-run .rr > span { min-width: 0; overflow-wrap: break-word; }
@@ -627,7 +647,8 @@ details.menu > summary::-webkit-details-marker { display: none; }
 .nav-item b:has(.rr-end) { display: flow-root; }   /* the title's line holds its mark: the line under it starts below both */
 @container (max-width: 640px) {
   .recipe-run .table-head.rr { display: none; }
-  .recipe-run .table-row.rr { grid-template-columns: 22px minmax(0, 1fr) auto; grid-template-areas: "n name out" ". meas load" ". res res"; row-gap: 2px; padding: 7px 12px; }
+  .recipe-run .table-row.rr { grid-template-columns: 22px 22px minmax(0, 1fr) auto; grid-template-areas: "tick n name out" ". . meas load" ". . res res"; row-gap: 2px; padding: 7px 12px; }
+  .recipe-run .rr-tick-c { grid-area: tick; }
   .recipe-run .rr-n { grid-area: n; } .recipe-run .rr-name { grid-area: name; } .recipe-run .rr-out { grid-area: out; text-align: right; }
   .recipe-run .rr-meas { grid-area: meas; color: var(--text-3); } .recipe-run .rr-load { grid-area: load; color: var(--text-3); text-align: right; }
   .recipe-run .rr-res { grid-area: res; }

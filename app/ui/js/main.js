@@ -1199,10 +1199,11 @@
   async function go(action, page) {
     QA.S.ui.refused = null;                       // (a refusal said on the page goes once Run is pressed again)
     try {
-      // started here, a recipe leaves the window on the page it shows (show: false); started from outside, the window goes with it
-      // the window goes to each step as it runs, or stays here, as the preference says (Scripts and the API, Analyzer page)
+      // a sequence brings up the Test sequences page and stays there, or the window stays where it is, as the preference
+      // says (Scripts and the API, Analyzer page; since 0.52.0 never each step's page in turn)
       if (action === 'recipe') await QA.post('/api/v1/recipes/' + QA.S.ui.pendingRecipe + '/run', Object.assign({}, QA.S.ui.pendingLevels && Object.keys(QA.S.ui.pendingLevels).length ? { levels: QA.S.ui.pendingLevels } : {},
-        ((QA.S.ui.recipeEvery || {})[QA.S.ui.pendingRecipe] !== undefined ? { every: QA.S.ui.recipeEvery[QA.S.ui.pendingRecipe] || false } : {})));
+        ((QA.S.ui.recipeEvery || {})[QA.S.ui.pendingRecipe] !== undefined ? { every: QA.S.ui.recipeEvery[QA.S.ui.pendingRecipe] || false } : {}),
+        (QA.S.ui.pendingOnly ? { only: QA.S.ui.pendingOnly } : {})));     // (0.52.0) Run again what failed: those steps
       else if (action === 'live') await QA.post('/api/v1/live/start', { measurement: page });
       else if (action === 'repeat') await QA.post('/api/v1/repeat', { measurement: page });
       else await QA.post('/api/v1/run', { measurement: page });
@@ -1500,6 +1501,10 @@
   QA.on('recipe-run', async (t) => {
     const r = QA.recipeOf(t.dataset.id), ask = r ? QA.levelRun(r) : {};
     if (ask === null) { QA.toast('Type the level first: a number in its unit.'); return; }
+    // (0.52.0) Run again what failed sends its steps (data-steps); Run, every ticked step. The sheet and its gates are the same
+    QA.S.ui.pendingOnly = t.dataset.steps ? t.dataset.steps.split(',').map((x) => +x) : null;
+    QA.S.ui.recipeFocus = t.dataset.id;
+    QA.S.ui.tickNotice = null;
     QA.S.ui.pendingRecipe = t.dataset.id;
     QA.S.ui.pendingLevels = ask;                                    // every level's pick, as the card shows it
     const hk = await call(() => QA.get('/api/v1/hookup'));        // the checks follow the latest settings
@@ -1522,6 +1527,34 @@
     if (before) { QA.S.ui.sheet = { action: 'recipe', meas: QA.page(), checks: [], why: false, key: QA.S.server.hookup.key, before, beforeOk: false, hookupHeld: true }; QA.render(); return; }
     go('recipe', QA.page());
   });
+  QA.on('recipe-rerun', (t) => QA.actions['recipe-run'](t));
+  // (0.52.0) the Test sequences page's table: a sequence's steps shown (a card's Steps), its ticks, Undo of the steps
+  // turned off with one, Abort this step and Skip the rest
+  QA.on('recipe-steps', (t) => { QA.S.ui.recipeFocus = t.dataset.id; QA.S.ui.roundPick = null; QA.render(); setTimeout(() => { const c = document.getElementById('recipeRun'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'start' }); }, 50); });
+  QA.on('step-tick', async (t) => {
+    const rid = t.dataset.id, i = +t.dataset.i, was = (((QA.S.server || {}).recipeOff || {})[rid] || []).slice();
+    const off = t.checked ? was.filter((k) => k !== i) : was.concat([i]);
+    const r = await call(() => QA.put('/api/v1/recipes/' + rid + '/steps', { off }));
+    if (!r) { QA.render(); return; }
+    if (QA.S.server) QA.S.server.recipeOff = Object.assign({}, QA.S.server.recipeOff || {}, { [rid]: r.off });
+    const R = QA.recipeOf(rid), nm = (k) => 'step ' + (k + 1) + ', ' + ((((R || {}).steps || [])[k] || {}).name || '');
+    if ((r.added || []).length) {
+      const why = (r.dependsOn || []).filter((d) => r.added.indexOf(d.step) >= 0 && d.uses === i).map((d) => d.words)[0] || 'the result of step ' + (i + 1);
+      QA.S.ui.tickNotice = { rid, was, text: 'Also turned off: ' + r.added.map(nm).join('; ') + '. ' + (r.added.length > 1 ? 'They use ' : 'It uses ') + why + '.' };
+    } else QA.S.ui.tickNotice = null;
+    QA.render();
+  });
+  QA.on('step-undo', async () => {
+    const n = QA.S.ui.tickNotice;
+    if (!n) return;
+    const r = await call(() => QA.put('/api/v1/recipes/' + n.rid + '/steps', { off: n.was }));
+    if (r && QA.S.server) QA.S.server.recipeOff = Object.assign({}, QA.S.server.recipeOff || {}, { [n.rid]: r.off });
+    QA.S.ui.tickNotice = null;
+    QA.render();
+  });
+  QA.on('step-notice-close', () => { QA.S.ui.tickNotice = null; QA.render(); });
+  QA.on('step-abort', (t) => call(() => QA.post('/api/v1/jobs/' + t.dataset.job + '/abort-step', { step: +t.dataset.i })));
+  QA.on('rest-skip', (t) => call(() => QA.post('/api/v1/jobs/' + t.dataset.job + '/skip-rest', { step: +t.dataset.i })));
   QA.on('before-check', (t) => { const sh = QA.S.ui.sheet; if (!sh) return; if (sh.committing) { if (t) t.checked = !!sh.beforeOk; return; } sh.beforeOk = !sh.beforeOk; QA.render(); });
   // The recipe creator (creator.js): open it new, on a copy of any recipe (nothing saved until Save), or on one of yours
   QA.on('creator-open', (t) => QA.creator.open(t.dataset.edit ? { edit: t.dataset.edit } : t.dataset.from ? { from: t.dataset.from } : {}));

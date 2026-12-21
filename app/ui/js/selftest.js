@@ -1243,9 +1243,9 @@
       if (j.state !== 'done') throw new Error('job ' + j.state + ': ' + (j.error || ''));
       if (asked.join() !== '0 load 4,2 load 8') throw new Error('it asked ' + asked.join() + ' (its before is never a stop)');
       if (j.runIds.length !== 4 || j.results.map((r) => r.load).join() !== '4,4,8,8') throw new Error('runs ' + j.runIds.join() + ' into ' + j.results.map((r) => r.load).join());
-      // the window followed the recipe (the preference is on): it ends on the last step's page, its result on show
-      await until('the window on the last step’s page, its result on show', () => QA.page() === 'noise' && QA.S.results.noise && QA.S.results.noise.runId === j.runIds[3]);
-      await click('[data-act="nav"][data-page="recipes"]');
+      // the window followed the recipe (the preference is on): since 0.52.0 to the Test sequences page, where it stays;
+      // the last step's run is the one its page shows
+      await until('the window on the Test sequences page, the last step’s run on its page', () => QA.page() === 'recipes' && QA.S.server.current.noise === j.runIds[3]);
       await until('four rows on its card', () => $('.recipe-run') && $$('.recipe-run .table-row').length === 4);
       if (QA.S.server.hookup.confirmed) throw new Error('the hookup should lapse after the loads were swapped');
       if (QA.settings().session.load !== 8) throw new Error('the Project page’s load should have followed to 8 Ω: ' + QA.settings().session.load);
@@ -1631,10 +1631,9 @@
       if ($('#sheet:not(.hidden) .dialog')) await confirmSheet();
       const j = await jobDone(240000, before);
       if (j.kind !== 'recipe' || j.results.length !== 5 || !j.results.filter((r) => r.measurement !== 'wave').every((r) => r.verdict && r.verdict.pass)) throw new Error('Check the analyzer: ' + JSON.stringify(j.results.map((r) => [r.name, r.verdict && r.verdict.pass])));
-      // the window followed the recipe (the preference is on): it ends on the last step's page; the card is back on Recipes
-      await until('the window on the last step’s page', () => QA.page() === j.results[j.results.length - 1].measurement);
-      await click('[data-act="nav"][data-page="recipes"]');
-      await until('its run on the page, four passes of five steps', () => $('.recipe-run') && $$('.recipe-run .table-row').length === 5 && ($('.recipe-run').textContent.match(/✓ Pass/g) || []).length === 4);
+      // the window followed the recipe (the preference is on): since 0.52.0 to the Test sequences page, where it stays
+      await until('the window on the Test sequences page', () => QA.page() === 'recipes');
+      await until('its run on the page, four passes of five steps', () => $('.recipe-run') && $$('.recipe-run .table-row').length === 5 && $$('.recipe-run .rr-out .st-ok').length === 4);
       // it passed: its readings are the analyzer's baseline, and a noise run on the same loopback can't be told from it
       const base = await until('the baseline saved and on its card', () => QA.S.server.baseline && /Baseline saved/.test(($('.rc-baseline') || {}).textContent || '') && QA.S.server.baseline);
       if (Object.keys(base.floors).length !== 8) throw new Error('the baseline has the floor of ' + Object.keys(base.floors).length + ' ranges, not 8');
@@ -1682,6 +1681,21 @@
       await QA.set('session', 'dut', was.dut);
       if (was.dut === 'device') { await QA.set('session', 'device', was.device); await QA.set('session', 'load', was.load); }
       return 'Check the analyzer: 4 of 4 pass · a copy changed in the sequence editor asked, noted “42” and ran';
+    });
+    def('the Test sequences table: a step’s tick, the step that uses its result turned off with it and Undo, each status a word', async () => {
+      await nav('recipes');
+      await click('[data-act="recipe-steps"][data-id="phono-solid"]');
+      await until('its six steps in the table, each ticked', () => $('.recipe-run') && $$('.recipe-run .table-row').length === 6 && $$('.recipe-run [data-act="step-tick"]:checked').length === 6);
+      await click('.recipe-run [data-act="step-tick"][data-i="0"]');
+      await until('the noise step, which uses its gain, turned off with it, said with Undo', () => $('.rr-notice') && /Also turned off: step 2, /.test($('.rr-notice').textContent) && $$('.recipe-run [data-act="step-tick"]:checked').length === 4);
+      if (JSON.stringify((QA.S.server.recipeOff || {})['phono-solid']) !== '[0,1]') throw new Error('saved in the project: ' + JSON.stringify(QA.S.server.recipeOff));
+      if ($$('.recipe-run .rr-out').filter((x) => /Turned off/.test(x.textContent)).length !== 2) throw new Error('two steps should read Turned off');
+      await click('.rr-notice [data-act="step-undo"]');
+      await until('every step ticked again, the notice gone', () => !$('.rr-notice') && $$('.recipe-run [data-act="step-tick"]:checked').length === 6 && !((QA.S.server.recipeOff || {})['phono-solid'] || []).length);
+      const words = $$('.recipe-run .rr-out .status-tag').map((x) => x.textContent);
+      const known = Object.keys(QA.STEP_STATUS).map((k) => QA.STEP_STATUS[k].word);
+      if (words.length !== 6 || words.some((w) => !known.some((k) => w.indexOf(k) === 0))) throw new Error('each status a word: ' + words.join(', '));
+      return 'step 1 off took step 2 with it; Undo put both back; ' + words.join(', ');
     });
     def('the bench’s parts: a load with its rating saved, chosen, and a level beyond it refused', async () => {
       const was = { dut: QA.settings().session.dut, device: QA.settings().session.device, load: QA.settings().session.load, watts: QA.settings().session.loadWatts };
@@ -2838,6 +2852,7 @@
       ] },
       recipes: { setup: ['a project, the demo, the hookup, a response on show', async () => { await bench(); await made('fr'); }], steps: [
         'sequences: a built-in one run through, a copy changed and run with a question and a note, and deleted',
+        'the Test sequences table: a step’s tick, the step that uses its result turned off with it and Undo, each status a word',
         'the bench’s parts: a load with its rating saved, chosen, and a level beyond it refused',
         'readings by hand: three typed and read, the balance, the table, and Finish ends it',
         'a limit curve made by hand: from the run on show, a point changed until it fails, saved, removed',
