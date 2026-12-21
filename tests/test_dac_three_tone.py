@@ -888,3 +888,58 @@ def test_a_stored_run_read_back_after_the_setting_changed_keeps_its_own_tones(ru
     finally:
         ctl.patch_settings({"dac": {"threeTones": was}})
 
+
+def test_the_three_tones_spectrum_is_a_view_of_its_own_drawn_from_the_capture_with_its_markers(runs, unequal_runs):
+    """The view Three-tone spectrum: the three tones' capture drawn for display (app.dacdisplay), in dBFS where the run
+    fitted the DAC's full scale, its tones' and products' levels for the markers in the same unit; the pairs' view
+    holds the pairs alone, and the page's Spectrum is drawn as the run kept it, as before."""
+    from app import present as PR
+    ctl, now, before, rid = runs
+    got = ctl.results("imd")
+    disp = got["display"]["spectrum"]
+    assert list(disp) == ["threetone"] and disp["threetone"]["unit"] == "dBFS"
+    assert disp["threetone"]["hz"] == [9000.0, 10050.0, 20000.0] and disp["threetone"]["toneHz"] is None
+    p = PR.present("imd", got)
+    views = {v["id"]: v for v in p["views"]}
+    assert views["three"]["name"] == "Three-tone spectrum" and views["three"]["trace"] == "full"
+    assert views["spectrum"] == {"id": "spectrum", "name": "Spectrum", "trace": "reduced", "stimuli": None, "per": None,
+                                 "reduced": None}
+    assert p["three"]["unit"] == "dBFS"
+    for c in "LR":
+        ch = p["three"]["channels"][c]
+        # (each −10.54 dBFS as written, read against the full scale the run fitted: within a dB, and equal)
+        assert all(ch[k] == pytest.approx(-10.54, abs=1.0) for k in ("tone1", "tone2", "tone3"))
+        assert max(ch[k] for k in ("tone1", "tone2", "tone3")) - min(ch[k] for k in ("tone1", "tone2", "tone3")) < 0.1
+        assert len(ch["products"]) == 22 and all("level" in q for q in ch["products"])
+    res = unequal_runs[0]["results"]          # (a DAC with a little distortion: products read, each a stem)
+    stems = [s for q in res["dac"]["results"] for s in q.get("series") or [] if "threetone" in str(s.get("key"))]
+    assert stems and all(s["view"] == "three" for s in stems)
+    assert not [s for s in (res["graph"]["views"].get("imd") or {}).get("series") or [] if "threetone" in str(s.get("key"))]
+
+
+def test_without_the_dac_s_full_scale_the_three_tones_spectrum_and_its_markers_are_in_dbv(runs, unequal_runs):
+    from app import dacdisplay as DD
+    from app import present as PR
+    ctl, _now, before, rid = runs
+    now = unequal_runs[0]                     # (a DAC with a little distortion: products read, each with its level)
+    raw = ctl.session.raw(rid)
+    entry = next(x for x in raw.meta["parts"] if x["name"] == "threetone")
+    was = dict(entry["meta"])
+    try:
+        entry["meta"].pop("fitFullScaleV", None)
+        assert "threetone" in DD.kept(raw)
+        sp = DD.part_spectrum(raw, "threetone", ctl.settings)
+        assert sp["unit"] == "dBV"
+    finally:
+        entry["meta"].clear()
+        entry["meta"].update(was)
+    res = json.loads(json.dumps(now))
+    _procs(res)["spectra.three_tone"]["record"]["three"]["fullScaleV"] = {"L": None, "R": None}
+    p = PR.present("imd", res)
+    three = _procs(res)["spectra.three_tone"]["record"]["three"]
+    assert p["three"]["unit"] == "dBV"
+    assert p["three"]["channels"]["L"]["tone1"] == pytest.approx(three["channels"]["L"]["tone1"])
+    read = [q for q in three["channels"]["L"]["products"] if q.get("dbv") is not None]
+    assert read and all(m["level"] == pytest.approx(q["dbv"]) for q, m in zip(
+        three["channels"]["L"]["products"], p["three"]["channels"]["L"]["products"]) if q.get("dbv") is not None)
+

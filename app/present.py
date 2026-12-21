@@ -1743,6 +1743,7 @@ REDUCED_WHY = "the raw capture was not saved: what the run saved is drawn, the f
 
 # the names of the views the other DAC pages keep of their own (app.dacviews), plain and distinct
 PAGE_VIEW_NAMES = {"phase": "Deviation from linear phase", "delay": "Group delay", "imd": "Products, pair by pair",
+                   "three": "Three-tone spectrum",
                    "mtdist": "Multitone TD+N vs frequency", "impulse": "Impulse response", "stability": "Gain over time", "clock-s-ns": "Clock timing over time",
                    "lowpass": "With and without the low-pass",
                    "autocorr": "Autocorrelation"}
@@ -1758,6 +1759,11 @@ def _dac_views(res: Dict[str, Any], stimuli: List[Dict[str, Any]], display: Opti
     views = ((res.get("graph") or {}).get("views")) or {}
     procs = (res.get("dac") or {}).get("results") or []
     shown = ((display or {}).get("spectrum")) or {}
+    three_full = False
+    if page == "imd":
+        # (0.50.0) the IMD page's Spectrum is drawn as the run kept it, as before; the three tones' capture is drawn in a
+        # view of its own, Three-tone spectrum
+        three_full, shown = bool(shown.get("threetone")), {}
     names = DAC_VIEW_NAMES
     out = []
     spectrum_keys: List[str] = []
@@ -1797,14 +1803,18 @@ def _dac_views(res: Dict[str, Any], stimuli: List[Dict[str, Any]], display: Opti
                 o.update(trace="reduced", stimuli=None, per=None, reduced=None)
         if page == "noise" or page in DAC_ONLY:
             out = [o for o in out if o["id"] != "kept"]
+        if three_full and "three" not in views:
+            # (0.50.0: the three tones' capture drawn though no product stood over the noise to be kept as a stem)
+            views = dict(views, three={"title": "three"})
         kept_only = {str(s.get("view")): {"title": str(s.get("view"))} for p in procs for s in p.get("series") or []
                      if s.get("view") and str(s.get("view")) not in views} if page in DAC_ONLY or page in CHECK else {}
         # (the check page too: an older check's series kept only by its procedure has a view to select it)
         for vid, v in list(views.items()) + list(kept_only.items()):
             if vid in names or vid in ("spectrum-near", "spectrum-log") or any(o["id"] == vid for o in out):
                 continue
-            out.append({"id": vid, "name": PAGE_VIEW_NAMES.get(vid) or str(v.get("title") or vid).split(":")[0], "trace": "reduced",
-                        "stimuli": None, "per": None, "reduced": None})
+            out.append({"id": vid, "name": PAGE_VIEW_NAMES.get(vid) or str(v.get("title") or vid).split(":")[0],
+                        "trace": "full" if vid == "three" and three_full else "reduced", "stimuli": None, "per": None,
+                        "reduced": None})
     if page in DAC_ONLY:
         # a page only a DAC plays: its own views first, in the order its Graph setting lists them, a view with nothing
         # kept left out; two views of one name told apart by what they draw

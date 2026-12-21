@@ -67,16 +67,21 @@ def _full_scale_v(raw: Any, entry: Dict[str, Any], c: str) -> Optional[float]:
     return None
 
 
+THREE_KIND = "three-tone"        # (0.50.0) a DAC IMD run's three tones: drawn in dBV where no full scale is known
+
+
 def kept(raw: Any) -> list:
-    """The parts of a run that a picture can be drawn of: a tone captured on both channels, with a full scale."""
+    """The parts of a run that a picture can be drawn of: a tone captured on both channels, with a full scale; and the
+    three tones of an Intermodulation run (THREE_KIND), with or without one."""
     out = []
     if raw is None:
         return out
     for name, entry in _parts(raw).items():
         spec = entry.get("spec") or {}
-        if spec.get("kind") != "sine" or spec.get("freq") is None:
+        three = spec.get("kind") == THREE_KIND
+        if not three and (spec.get("kind") != "sine" or spec.get("freq") is None):
             continue
-        if all(f"{name}:{c}" in raw.arrays and _full_scale_v(raw, entry, c) for c in "LR"):
+        if all(f"{name}:{c}" in raw.arrays and (three or _full_scale_v(raw, entry, c)) for c in "LR"):
             out.append(name)
     return out
 
@@ -93,6 +98,10 @@ def part_spectrum(raw: Any, part: str, settings: Dict[str, Any], zoom: Optional[
     win = WINDOW_KEYS.get(g.get("win") or "Hann", "hann")
     fs = int(((entry.get("meta") or {}).get("fsCapture")) or raw.fs)
     sps, n_used, blocks_used = {}, None, None
+    spec = entry.get("spec") or {}
+    three = spec.get("kind") == THREE_KIND
+    # three tones with no full scale known on a channel: both drawn in dBV, as read (app.present_pages' marks the same)
+    volts = three and not all(_full_scale_v(raw, entry, c) for c in "LR")
     for c in "LR":
         x = np.asarray(raw.arrays[f"{part}:{c}"], dtype=float)
         if ((entry.get("meta") or {}).get("plan") or {}).get("pilots"):
@@ -101,12 +110,17 @@ def part_spectrum(raw: Any, part: str, settings: Dict[str, Any], zoom: Optional[
         k = max(1, len(x) // n)
         blocks = [x[i * n:(i + 1) * n] for i in range(k)]
         sp = M.average_spectra(blocks, fs, win, "power") if k > 1 else M.spectrum(blocks[0], fs, win)
-        vfs = _full_scale_v(raw, entry, c)
-        ref = vfs                                           # the RMS of a full-scale sine: 0 dBFS
+        ref = 1.0 if volts else _full_scale_v(raw, entry, c)   # the RMS of a full-scale sine: 0 dBFS; else 1 V: 0 dBV
         sp = M.Spectrum(sp.f, sp.amp / ref, sp.pwr / (ref * ref), sp.fs, sp.window, sp.averages,
                         None if sp.peak_amp is None else sp.peak_amp / ref)
         sps[c], n_used, blocks_used = sp, n, k
     out = E.spectrum_graph(sps, fs, zoom, linear)
+    if three:
+        params = spec.get("params") or {}
+        out.update(unit="dBV" if volts else "dBFS", toneHz=None,
+                   hz=[float(params[k]) for k in ("f1", "f2", "f3") if k in params], window=g.get("win") or "Hann",
+                   points=n_used, averages=blocks_used, display=True)
+        return out
     out.update(unit="dBFS", toneHz=float((entry.get("spec") or {}).get("freq")), window=g.get("win") or "Hann",
                points=n_used, averages=blocks_used, display=True)
     return out

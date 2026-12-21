@@ -3114,8 +3114,9 @@ def three_tone(inp: MeasInput) -> Result:
         xs = [float(p["hz"]) for p in got["products"] if p.get("dbc") is not None]
         ys = [float(p["dbc"]) for p in got["products"] if p.get("dbc") is not None]
         if xs:
-            res.series.append(Series(key=f"{THREE_PART}:{ch}", label="Products of the three tones", view="imd", x=xs, y=ys,
-                                     x_unit="Hz", y_unit="dB", channel=ch, kind="stem"))
+            # (a view of its own, the three tones' spectrum: the pairs' view, Products, pair by pair, holds the pairs alone)
+            res.series.append(Series(key=f"{THREE_PART}:{ch}", label="Products of the three tones", view="three", x=xs,
+                                     y=ys, x_unit="Hz", y_unit="dB", channel=ch, kind="stem"))
     if not chans or all(c.get("noSignal") for c in chans.values()):
         # (no channel read, or no tone found on any: no frequency of the setting is given as played, and the card says
         # why)

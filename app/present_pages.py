@@ -1488,8 +1488,8 @@ def _dac_three(res: Dict[str, Any], by: Dict[str, Dict[str, Any]], dsd: bool) ->
     tones' levels and the products table with its note, made from the analogue-shaped result the DAC's procedure
     (spectra.three_tone) kept; the tones' levels in dBFS where the run knew the DAC's full scale. A figure the DAC's
     gate or a broken record withheld keeps the DAC's cell. A run whose set lacked the three tones (test files written
-    before them) gives one card saying why and what to do; a run made before them, or a DSD run, nothing. Also what the
-    window's markers on the tone's spectrum need: {hz, channels {c: {tone1..3, products [{hz, order, dbfs}]}}}."""
+    before them, or played after the setting changed) gives one card saying why and what to do; a run made before them,
+    or a DSD run, nothing. Also what the view Three-tone spectrum marks: {hz, unit, reference, channels {c: {tone1..3, products [{hz, order, level, ...}]}}}."""
     p = next((x for x in (res.get("dac") or {}).get("results") or [] if x.get("procedure") == "spectra.three_tone"), None)
     three = ((p or {}).get("record") or {}).get("three")
     if not isinstance(three, dict) or not isinstance(three.get("channels"), dict) or not three["channels"]:
@@ -1544,15 +1544,20 @@ def _dac_three(res: Dict[str, Any], by: Dict[str, Dict[str, Any]], dsd: bool) ->
     level = three.get("levelDbfs")
     if _ok(level):
         figs[0]["detail"] = [d for d in figs[0]["detail"]] + [["Level", f"{NM.level_name(float(level))}, the sine with the same peak, as written in the file"]]
-    marks = {"hz": hz, "channels": {c: {"tone1": (x.get("tone1") - dbfs[c]) if _ok(x.get("tone1")) and dbfs.get(c) is not None else None,
-                                        "tone2": (x.get("tone2") - dbfs[c]) if _ok(x.get("tone2")) and dbfs.get(c) is not None else None,
-                                        "tone3": (x.get("tone3") - dbfs[c]) if _ok(x.get("tone3")) and dbfs.get(c) is not None else None,
-                                        "products": [{"hz": q.get("hz"), "order": q.get("order"), "name": q.get("name"), "dbc": q.get("dbc"),
-                                                      "boundDbc": q.get("boundDbc"), "why": q.get("why"), "hum": q.get("hum"),
-                                                      "dbv": (float(q["dbv"]) - dbfs[c]) if _ok(q.get("dbv")) and dbfs.get(c) is not None else None}
-                                                     for q in x.get("products") or []]}
-                                    for c, x in chans.items()},
-             "reference": three.get("reference")}
+    # what the view Three-tone spectrum marks (app/ui/js/graph.js, by the analogue painter): each tone's level and each
+    # product's, in dBFS where the run fitted the DAC's full scale on every channel, else in dBV as read, as the capture's
+    # spectrum is drawn (app.dacdisplay); a product's dB against the reference as read
+    unit = "dBFS" if chans and all(dbfs.get(c) is not None for c in chans) else "dBV"
+
+    def lv(v, c):
+        return None if not _ok(v) else float(v) - (dbfs[c] if unit == "dBFS" else 0.0)
+    marks = {"hz": hz, "unit": unit, "reference": three.get("reference"),
+             "channels": {c: {"tone1": lv(x.get("tone1"), c), "tone2": lv(x.get("tone2"), c), "tone3": lv(x.get("tone3"), c),
+                              "products": [{"hz": q.get("hz"), "order": q.get("order"), "name": q.get("name"),
+                                            "dbc": q.get("dbc"), "boundDbc": q.get("boundDbc"), "why": q.get("why"),
+                                            "hum": q.get("hum"), "level": lv(q.get("dbv"), c)}
+                                           for q in x.get("products") or []]}
+                          for c, x in chans.items()}}
     return figs, [prod], marks
 
 

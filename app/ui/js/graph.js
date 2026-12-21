@@ -1847,9 +1847,12 @@
   // run kept (the near view's finer points zoomed under its top, the log view on a log axis), the run's own view of
   // series drawn (`drawn`), the fitted tones. The painter draws it and every writer is asked for it (QA.graph.selection).
   const dacPick = (page, r, S) => {
-    const P = QA.present, res = r.results, v = P.view(page), st = P.stim(page);
+    const P = QA.present, res = r.results, v = P.view(page);
+    // (0.50.0) the IMD page's Three-tone spectrum: the three tones' part, whichever tone the other views show
+    const three = page === 'imd' && v === 'three';
+    const st = three ? ((r.present || {}).stimuli || []).find((x) => x.id === 'threetone') || null : P.stim(page);
     const spec = v === 'spectrum' || v === 'kept';
-    const disp = v === 'spectrum' && st && r.display && r.display.spectrum && r.display.spectrum[st.id] || null;
+    const disp = (v === 'spectrum' || three) && st && r.display && r.display.spectrum && r.display.spectrum[st.id] || null;
     let drawn = v, zk = null;
     if (spec && !disp) {
       const zsk = QA.zoom.stack(page, { kind: 'dac', title: 'Spectrum' });
@@ -1870,11 +1873,14 @@
     const leftOut = (M) => { if (M && ovs && ovs.length) M.ovLeftOut = ovs.map((o) => ({ id: o.id, why: 'not drawn on one tone of a DAC run' })); return M; };
     // (a DAC sweep's views: an earlier sweep is laid on where both runs have the view, model0 does it)
     if (SWEEP_PAGES.indexOf(page) >= 0 && v !== 'spectrum' && v !== 'kept') return genericModel(page, only(v), v);
-    if ((v !== 'spectrum' && v !== 'kept') || !((P.viewOf(page) || {}).per)) {
+    if (!(v === 'three' && pick.disp) && ((v !== 'spectrum' && v !== 'kept') || !((P.viewOf(page) || {}).per))) {
       // every view from the run's own series of it (an older run's from its procedures'), the tone's alone where one is
       // chosen; a spectrum the run kept of no one tone, whole
       const M = genericModel(page, only(v), v);
       if (M && st && v === 'density') M.title += ' · ' + st.name;
+      // (the three tones' capture not saved, or being read: their products as the run saved them, each a stem in dB)
+      if (M && v === 'three') M.hint = (st ? st.name + ' · ' : '') + (QA.readingOf(page, 'spectrum') ? 'its products as saved, drawn until the raw capture is read'
+        : 'its products as saved, each a stem in dB against the three tones: the raw capture was not saved, so no spectrum is drawn') + ' · ' + M.hint;
       return leftOut(M);
     }
     if (!st) return null;
@@ -1895,17 +1901,20 @@
         }
         chans[c] = { fundamental: st.level ? st.level.value : null, harmonics: hs };
       });
-      // (0.50.0) the three tones of a DAC's Intermodulation run: each tone and each product read alone marked as the
-      // analogue Three-tone result marks them, at their levels in dBFS (present's `three`)
-      const T3 = page === 'imd' && p.three && st.id === p.three.stimulus && p.three.channels && (p.three.hz || []).length === 3 ? p.three : null;
-      if (T3) ['L', 'R'].forEach((c) => { const x = T3.channels[c]; chans[c] = x ? { tone1: x.tone1, tone2: x.tone2, tone3: x.tone3, products: x.products, harmonics: [] } : null; });
+      // (0.50.0) the three tones of a DAC's Intermodulation run, in the view Three-tone spectrum: each tone and each
+      // product read alone marked as the analogue Three-tone result marks them, at their levels in the unit the capture
+      // is drawn in (present's `three`: dBFS where the run fitted the DAC's full scale, else dBV)
+      const T3 = v === 'three' && p.three && st.id === p.three.stimulus && p.three.channels && (p.three.hz || []).length === 3 ? p.three : null;
+      const U3 = T3 ? T3.unit || disp.unit || 'dBFS' : 'dBFS';
+      if (T3) ['L', 'R'].forEach((c) => { const x = T3.channels[c]; chans[c] = x ? { tone1: x.tone1, tone2: x.tone2, tone3: x.tone3, harmonics: [],
+        products: (x.products || []).map((q) => Object.assign({}, q, { dbv: q.level })) } : null; });
       if (T3 && !chans.L) delete chans.L;
       if (T3 && !chans.R) delete chans.R;
       const pseudo = Object.assign({ graph: { spectrum: disp }, channels: chans, fundamentalHz: disp.toneHz, window: disp.window, averages: disp.averages },
         T3 ? { std: 'Three-tone', f1: T3.hz[0], f2: T3.hz[1], f3: T3.hz[2] } : {});
       const M = spectrumModel(page, pseudo, Object.assign({}, S, { peak: 'Off', units: 'V' }), []);
       // (titled as the analogue spectrum is: one zoom for the page's spectrum, kept from tone to tone)
-      M.hint = st.name + ' · dBFS per bin, for display only · ' + (disp.lin ? 'linear frequency · ' : 'log frequency · ') + QA.termChoice('thd', 'win', disp.window) + ' window · ' + disp.points + ' points' + (disp.averages > 1 ? ', ' + disp.averages + ' averages, power' : '');
+      M.hint = st.name + ' · ' + (T3 ? U3 : 'dBFS') + ' per bin, for display only · ' + (disp.lin ? 'linear frequency · ' : 'log frequency · ') + QA.termChoice('thd', 'win', disp.window) + ' window · ' + disp.points + ' points' + (disp.averages > 1 ? ', ' + disp.averages + ' averages, power' : '');
       const th = fig('thdn');
       const thText = th ? th.name + ' ' + Object.keys(th.per).map((c) => (c === 'LR' ? '' : c + ' ') + th.per[c].text).join(', ') : '';
       // each harmonic as its cell says it (a bound rounded outward, as the run gave it), never rounded again here
@@ -1930,13 +1939,13 @@
         if (T3 && /^t[123]$/.test(mk.id)) {
           const j = +mk.id[1];
           return { title: ['The lower tone', 'The middle tone', 'The upper tone'][j - 1], sub: QA.hz(T3.hz[j - 1]),
-            rows: ['L', 'R'].filter((c) => T3.channels[c]).map((c) => ({ c, t: ok(T3.channels[c]['tone' + j]) ? m(T3.channels[c]['tone' + j], 1) + ' dBFS' : 'not read' })),
-            note: 'Its level as it came back, against the DAC’s full scale. The products are read against ' + (T3.reference || 'the three tones') + '.' };
+            rows: ['L', 'R'].filter((c) => T3.channels[c]).map((c) => ({ c, t: ok(T3.channels[c]['tone' + j]) ? m(T3.channels[c]['tone' + j], 1) + ' ' + U3 : 'not read' })),
+            note: 'Its level as it came back' + (U3 === 'dBFS' ? ', against the DAC’s full scale' : ', in dBV: the run did not find the DAC’s full scale') + '. The products are read against ' + (T3.reference || 'the three tones') + '.' };
         }
         if (T3 && mk.id[0] === 'p') {
           const k = parseInt(mk.id.slice(1), 10), p0 = (T3.channels.L || T3.channels.R).products[k];
           return { title: 'Product ' + p0.name + ', order ' + p0.order, sub: QA.hz(p0.hz),
-            rows: ['L', 'R'].filter((c) => T3.channels[c]).map((c) => { const q = T3.channels[c].products[k]; return { c, t: q && ok(q.dbc) ? m(q.dbc, 1) + ' dB' + (ok(q.dbv) ? ' · ' + m(q.dbv, 1) + ' dBFS' : '') : 'below the noise' + (q && ok(q.boundDbc) ? ', <\u2009' + m(QA.roundOut(q.boundDbc, 0, true), 0) + ' dB' : '') }; }),
+            rows: ['L', 'R'].filter((c) => T3.channels[c]).map((c) => { const q = T3.channels[c].products[k]; return { c, t: q && ok(q.dbc) ? m(q.dbc, 1) + ' dB' + (ok(q.level) ? ' · ' + m(q.level, 1) + ' ' + U3 : '') : 'below the noise' + (q && ok(q.boundDbc) ? ', <\u2009' + m(QA.roundOut(q.boundDbc, 0, true), 0) + ' dB' : '') }; }),
             note: 'f1, f2 and f3 are the lower, middle and upper tone; dB against ' + (T3.reference || 'the three tones') + '.' + (p0.hum ? ' ' + p0.hum[0].toUpperCase() + p0.hum.slice(1) + ': it may include hum.' : '') };
         }
         if (mk.id === 'tone') {

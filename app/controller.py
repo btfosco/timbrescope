@@ -13047,7 +13047,9 @@ class Controller:
             if measured is not None:
                 out["gradedNow"] = measured["gradedNow"]
                 out["drawnAgain"] = measured["drawnAgain"]
-            if E.is_generic(res) and rid and m not in PR.TONELESS:     # (a sweep's page draws no tone's spectrum, nor a log's)
+            # (a sweep's page draws no tone's spectrum, nor a log's; the IMD page draws its three tones', 0.50.0)
+            if E.is_generic(res) and rid and (m not in PR.TONELESS or (m == "imd" and any(
+                    s.get("id") == "threetone" for s in PR.dac_stimuli(res)))):
                 if display == "read":
                     disp = self._display(m, rid, res, mode, defer=reads)
                 else:                                  # (an export: what is made already, never a read under the lock)
