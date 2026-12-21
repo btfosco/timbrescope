@@ -72,7 +72,8 @@ CHECK_PAGE_FAMILIES = {"lock and switching": "dsdlock"}
 # the reason each of the run's own checks stands for, where a run kept before reasons were recorded holds its id alone
 RUN_REASONS = {"stream.slip": "slip", "stream.glitch": "glitch", "procedure.failed": "procedure-failed",
                "dac.mute": "mute-suspected", "clock.gate": "gated", "not.built": "not-built",
-               "part.unreadable": "part-unreadable", "part.left": "left-out", "three.mains": "product-on-mains"}
+               "part.unreadable": "part-unreadable", "part.left": "left-out", "three.mains": "product-on-mains",
+               "part.olderFiles": "older-files"}
 # an older run's own checks, kept before they carried an id: each read by its words as the check it is (the window,
 # the report and the film strip read them by this one list)
 RUN_WARNINGS = (
@@ -111,6 +112,8 @@ def run_check_id(c: Dict[str, Any]) -> Optional[str]:
 RUN_CHECKS = {"stream.slip": "continuity", "stream.glitch": "continuity", "procedure.failed": "procedure",
               "reading.limited": "limited", "dac.mute": "mute", "clock.gate": "gate", "not.built": "notbuilt",
               "part.unreadable": "parts", "part.left": "parts",
+              # (0.52.0: test files played by hand that were written with other settings, app.dacanalyse)
+              "part.olderFiles": "parts",
               # (0.50.0: Three-tone's products on a mains multiple, the analogue run's own check, app.present names it so)
               "three.mains": "imdmains"}
 # each family: its plain name, its hover line (what the check does, at most HOVER_MAX words) and the scope its producer
@@ -183,7 +186,7 @@ FAMILIES = {
     "notbuilt": ("Readings not made yet", "Results this version of the program does not make yet.", "run"),
     # dac.meas.dsd.s11_lock (the DoP check again, on the run's DSD tones, as dac.pathcheck._dop makes it)
     "dsdlock": ("DSD locks and stays locked", "DoP decoded on every DSD tone, with no moment of hiss.", "run"),
-    # app.dacanalyse (part.unreadable, part.left)
+    # app.dacanalyse (part.unreadable, part.left, part.olderFiles)
     "parts": ("Every test signal analysed", "Whether each signal played was heard and analysed.", "run"),
 }
 # what each check compares, what each result means and what to do, two or three sentences (behind its (i))
@@ -1335,6 +1338,10 @@ REASONS = {
                   "Nothing in the records could show a slip."),
     "left-out": _r("missing", "never heard", "A signal played was never heard, so it was left out.",
                    "A part was left out of the run: it was never heard."),
+    # (0.52.0) test files played by hand written with other settings than the run's (app.dacanalyse)
+    "older-files": _r("inconclusive", "old test files", "Your player's test files were written with other settings.",
+                      "The test files written for your player were written with other settings than this run's.",
+                      "Write the test files again and play the new ones."),
     "not-measured": _r("missing", "not measured", "Nothing was measured for this check in this run.",
                        "Nothing was measured for this check."),
     "not-built": _r("missing", "not in this version", "This version does not make these results yet.",

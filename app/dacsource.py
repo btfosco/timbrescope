@@ -214,6 +214,83 @@ THREE_DBFS = -1.0
 ADDED_PARTS = {THREE_PART: "0.50.0"}
 NOT_IN_SET_WORDS = ("Not in these test files, which were written before Three-tone was added: write the test files "
                     "again to measure it.")
+# (0.52.0) Test files played by hand after a setting of the dac group was changed. The header holds the file's number
+# alone, so a set written for the player with other settings (the set _exported_set did not take) gives the same
+# numbers as the run's own: each part of it is found as Three-tone finds the other set of its tones, from what the
+# capture holds against the two signals it may be (_FileListener.older_played). The level shows: the part's tone against
+# the header's pilot of the same play (the pilot is at PILOT_DBFS in every file, so the DAC's gain cancels), within
+# OLDER_TOL_DB (the cabling check's tolerance) of the setting's level, or nearer the old set's and more than that from
+# the setting's. Dither, word length and the seed do not show in a capture at a tone's level: where they alone differ,
+# or the capture lies between the two levels, the run cannot tell which set played and says so. A part found played
+# from the old set is marked as Three-tone marks it: each reading made from it a dash with OLDER_WORDS, the run going on.
+OLDER_TOL_DB = 1.5
+OLDER_WORDS = ("the test files played were written with other settings ({said}): write the test files again and play "
+               "the new ones")
+OLDER_MAYBE_WORDS = ("The test files written for your player hold this signal with other settings ({said}), and its "
+                     "capture can’t show which set was played: if you played those, write the test files again and play "
+                     "the new ones.")
+# what of a signal's description must match for the old set's file to be the same signal with other settings (a tone's
+# frequency and a part's frequencies within the move an undithered tone may be given, TONE_MOVE_MOST)
+_OLDER_SAME = ("kind", "rate", "channels", "fmt", "profile")       # (`zero` follows the dither)
+
+
+def _older_near(a: Any, b: Any) -> bool:
+    if isinstance(a, bool) or isinstance(b, bool) or not (isinstance(a, (int, float)) and isinstance(b, (int, float))):
+        if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
+            return len(a) == len(b) and all(_older_near(x, y) for x, y in zip(a, b))
+        return a == b
+    return abs(float(a) - float(b)) <= 2.0 * TONE_MOVE_MOST * max(abs(float(a)), abs(float(b)), 1e-12)
+
+
+def older_said(new: _M.SignalSpec, old: _M.SignalSpec) -> Tuple[str, bool]:
+    """How the old set's signal differs from the setting's, in words (the old value first), and whether the level is
+    among the differences (the one a capture shows); ("", False) where the old file holds another signal altogether, or
+    the same one."""
+    from dac import names as _NM
+    if any(getattr(new, k) != getattr(old, k) for k in _OLDER_SAME) or not _older_near(new.freq, old.freq) \
+            or dict(new.params).keys() != dict(old.params).keys() \
+            or not all(_older_near(v, dict(old.params)[k]) for k, v in dict(new.params).items()):
+        return "", False
+    bits: List[str] = []
+    level = new.level is not None and old.level is not None and abs(float(new.level) - float(old.level)) > 1e-6
+    if level:
+        bits.append(f"{_NM.level_name(old.level, old.fmt)} where the setting gives {_NM.level_name(new.level, new.fmt)}")
+    if int(old.bits) != int(new.bits):
+        bits.append(f"{int(old.bits)}-bit words where the setting gives {int(new.bits)}-bit")
+    if old.dither != new.dither:
+        said = {"tpdf": "TPDF dither", "off": "no dither"}
+        bits.append(f"{said.get(old.dither, old.dither)} where the setting gives "
+                    + ("none" if new.dither == "off" else said.get(new.dither, new.dither)))
+    if int(old.seed) != int(new.seed):
+        bits.append(f"random seed {int(old.seed)} where the setting gives {int(new.seed)}")
+    return "; ".join(bits), level
+
+
+def _older_files(folders: Sequence[Any], ps: Sequence[Plan], written: Sequence[Tuple[Any, Any]]) -> Dict[str, Dict[str, Any]]:
+    """(0.52.0) Each part of the run's own set whose number a set written for the player (`folders`, as _exported_set
+    reads them) gives to a file of the same part with another signal: {part: {"number", "spec"}} (the first set that
+    has it)."""
+    from dac.errors import Refused as _Refused
+    from dac.sink.files import earlier_set, folder_lock
+    out: Dict[str, Dict[str, Any]] = {}
+    for folder in folders:
+        if folder is None or not Path(folder).is_dir():
+            continue
+        try:
+            with folder_lock(folder):
+                man = earlier_set(folder)
+        except (_Refused, OSError):
+            continue
+        if man is None:
+            continue
+        for plan, (entry, _sent) in zip(ps, written):
+            if plan.name in out:
+                continue
+            e = next((f for f in man.files if f.name == plan.name), None)
+            if e is None or e.spec is None or int(e.number) != int(entry.number) or e.digest == entry.digest:
+                continue
+            out[plan.name] = {"number": int(e.number), "spec": dict(e.spec)}
+    return out
 # [design 10.4 K4; AP 2700 p. 105], only with dac.checks "All": the known-distortion signal [design 5.3] with its
 # harmonic's phase stepped through a turn, the tone kept at its own level (level_of "tone"). Its figures are not given
 # by the design (an assumption each): the thd run's first level, harmonic 2 at -100 dBc (near a DAC's own, so the
@@ -2513,6 +2590,7 @@ def _acquire_files(ctx, meas, d, ps, meta, characterisation, mains) -> List[Tupl
         # for and listened for (its numbers, its files); else the run's own set
         found = _exported_set(getattr(ctx, "dac_export_dirs", None) or (), d, ps, getattr(ctx, "dac_cache_dir", None),
                               relay_s(ctx.qa))
+        older: Dict[str, Dict[str, Any]] = {}
         try:
             if found is not None:
                 from dac.sink.files import FileSink
@@ -2527,6 +2605,9 @@ def _acquire_files(ctx, meas, d, ps, meta, characterisation, mains) -> List[Tupl
                 sink = FileSink(folder, fmt=files_fmt(d), _earlier=kept)
             else:
                 sink, written = _write_files(folder, d, ps, getattr(ctx, "dac_cache_dir", None), relay_s(ctx.qa))
+                if player is None:
+                    # (0.52.0) a set written for the player with other settings: its tracks carry this set's numbers
+                    older = _older_files(getattr(ctx, "dac_export_dirs", None) or (), ps, written)
         except Refused as e:
             raise _refusal_of(e) from None
         from dac.sink.files import NO_READBACK_WORDS
@@ -2644,6 +2725,11 @@ def _acquire_files(ctx, meas, d, ps, meta, characterisation, mains) -> List[Tupl
                         raise Refusal(CODE_NOT_HEARD, " ".join(x["words"] for x in left), leftOut=left)
                     continue
                 heard = True
+                if plan.name in older:
+                    # (0.52.0) the part's capture against the signal the old set holds under the same number
+                    got = fl.older_played(plan, part, older[plan.name])
+                    if got is not None:
+                        meta.setdefault("olderFiles", []).append(got)
                 tries = int(part.capture.meta.get("play", {}).get("tries", 1))
                 plays["tries"] += tries
                 if tries > 1:
@@ -2948,6 +3034,49 @@ class _FileListener:
             peak = max(float(np.max(np.abs(left - left.mean()))) * 10 ** (g[0] / 20.0),
                        float(np.max(np.abs(right - right.mean()))) * 10 ** (g[1] / 20.0))
             return self._pilot_rms(left, right, self.fs), peak, took
+
+    def older_played(self, plan: Plan, part: Any, old: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """(0.52.0) Whether the play just taken was of the old set's file of this part (OLDER_WORDS's header comment):
+        {name, part, number, said, found ("other", "asked" or "cannot tell"), words, seenDb {c: the part's level
+        against its pilot less the setting's, dB}}; None where the old file holds another signal (Three-tone's other set
+        of tones is its own procedure's to find)."""
+        from dac import pathcheck as _PC
+        try:
+            was = _M.SignalSpec.from_json(old["spec"])
+        except (KeyError, TypeError, ValueError):
+            return None
+        said, level = older_said(plan.spec, was)
+        if not said or plan.spec.fmt == "dsd":
+            return None
+        out: Dict[str, Any] = {"name": plan.name, "part": part_words(plan.name), "number": int(old["number"]),
+                               "said": _X.minus(said)}
+        found = "cannot tell"
+        if level:
+            try:
+                by = _PC.full_scale_per_channel(part) or {}
+            except (ValueError, ArithmeticError, AttributeError, TypeError):
+                by = {}
+            g = self._ext()
+            gap = float(was.level) - float(plan.spec.level)
+            seen: Dict[str, float] = {}
+            for c, v in by.items():
+                pf = self._pilot_fs.get(c)
+                if c not in ("L", "R") or not pf or pf[1] != plan.name or pf[2] != "pilot" or not (v and v > 0):
+                    continue
+                peak = float(v) * math.sqrt(2.0) * 10 ** (g[0 if c == "L" else 1] / 20.0)
+                seen[c] = 20.0 * math.log10(peak / float(pf[0]))
+            ways = ["asked" if abs(x) <= OLDER_TOL_DB else "other" if abs(x - gap) <= OLDER_TOL_DB else "unsure"
+                    for x in seen.values()]
+            if ways and all(w == "asked" for w in ways):
+                found = "asked"
+            elif "other" in ways and "asked" not in ways:
+                found = "other"
+            if seen:
+                out["seenDb"] = {c: round(x, 3) for c, x in sorted(seen.items())}
+        out["found"] = found
+        out["words"] = (_X.minus(OLDER_WORDS.format(said=said)) if found == "other" else
+                        _X.minus(OLDER_MAYBE_WORDS.format(said=said)) if found == "cannot tell" else "")
+        return out
 
     def _ext(self) -> Tuple[float, float]:
         """The gain before IN L, IN R (Signal path), which the recordings were divided by: volts at the device."""

@@ -2823,6 +2823,19 @@ value changes; only which verdict a figure gets.
   CSV and `GET /results/{m}` alike; a regrade (`POST /api/v1/results/{m}/analysis` with `regrade` true, the window's
   Regrade against current limits) grades it by these. No saved file is rewritten.
 
+### Small points of behaviour
+
+Since 0.52.0:
+- Test files played by hand after a setting of the `dac` group changed: where a set written for the player (`POST
+  /dac/testfiles`) holds a part with another level, dither, word length or seed under the number the run's own set
+  gives it, the run's `record.olderFiles` lists each such part `{name, part, number, said, found, words, seenDb?}`:
+  `found` is `other` (the capture's level, against its own header's pilot, is the old set's: every reading made from
+  the part is a dash whose reason is `words`, "the test files played were written with other settings (…): write the
+  test files again and play the new ones", its series are left out and its signal's description says so), `asked`
+  (the new file was played: nothing changes) or `cannot tell` (the capture can't tell the two apart: dither, word
+  length or the seed alone, or a level in between; the readings stand). Each `other` and `cannot tell` is a warning
+  among the run's checks (`id` `part.olderFiles`).
+
 ### The sequence folder
 
 Every sequence is a JSON file, named by its id: `~/.timbrescope/recipes/<id>.json` (the state's `recipeFolder`, the

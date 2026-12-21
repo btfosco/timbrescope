@@ -131,3 +131,90 @@ def test_t3_the_stored_unbalanced_record_is_unchanged_by_the_check():
     want = json.loads(G.GOLDEN.read_text(encoding="utf-8"))
     rec, _ = G.unbalanced_record()
     assert json.loads(json.dumps(G.normal(rec), sort_keys=True, ensure_ascii=False)) == want["record"]
+
+
+# -- T1: test files played by hand after a DAC setting was changed ----------------------------------------------------------
+
+from test_dac_three_tone import _controller as _dac_controller, _native, _procs, _run as _dac_run  # noqa: E402,F401
+
+X16 = ("pair:60-7k", "pair:19-20k", "pair:700-1700")      # the pairs played at the Generator level (dac.level)
+
+
+def _old_files_run(tmp_path, monkeypatch, change, old_played=True, meas="imd"):
+    """Test files written for the player with the settings as they were, `change` then made to the dac group, and a
+    run with "I play them" in which the person plays the old files (the demo's person plays from the old folder), or,
+    old_played False, the files the run asks for."""
+    from app import dacsource as DS
+    ctl = _dac_controller(tmp_path, source="Test files", player="I play them")
+    old = tmp_path / "old set"
+    ctl.dac_testfiles(str(old), [meas])
+    ctl.patch_settings({"dac": change})
+    from test_dac_window_pages import dac_checked
+    dac_checked(ctl)                                      # (a check for the format now in force)
+    if old_played:
+        real = DS.demo_player
+        monkeypatch.setattr(DS, "demo_player", lambda folder, sim, **kw: (lambda play: (lambda n, where=None: play(n, old)))(
+            real(folder, sim, **kw)))
+    return ctl, _dac_run(ctl, meas)
+
+
+def _readings_of(res, part):
+    """The readings made from a part: its stimulus, or its code in the key ("pairProduct:60-7k:…")."""
+    code = part.split(":", 1)[-1]
+    return [r for p in res["results"]["dac"]["results"] for r in p["readings"]
+            if (r.get("stimulus") or {}).get("part") == part
+            or (not r.get("stimulus") and code in str(r["key"]).split(":"))]
+
+
+def test_t1_old_files_at_another_level_are_found_and_every_reading_of_them_says_so(_native, tmp_path, monkeypatch):
+    ctl, res = _old_files_run(tmp_path, monkeypatch, {"level": -7.0})
+    try:
+        words = ("the test files played were written with other settings (−1 dBFS where the setting gives −7 dBFS): "
+                 "write the test files again and play the new ones")
+        rec = res["results"]["dac"]["record"]
+        found = {x["name"]: x for x in rec.get("olderFiles") or []}
+        assert set(found) == set(X16), found
+        assert all(found[n]["found"] == "other" and found[n]["words"] == words for n in X16)
+        for n in X16:
+            rs = _readings_of(res, n)
+            assert rs and all(r["value"] is None and r["reason"] == words for r in rs), (n, rs[:2])
+            assert words in rec["signals"][n]["description"]
+        # the pairs at L1 and the multitone, the same in both sets, are read
+        assert any(r["value"] is not None for r in _readings_of(res, "pair:hf"))
+        assert any(r["value"] is not None for r in _procs(res)["spectra.x17_multitone"]["readings"])
+        # the page's checks say it, the part named
+        from app import present as PR
+        p = PR.present("imd", res)
+        assert any(words in json.dumps(c, ensure_ascii=False) for c in p.get("checks") or []) or \
+            any(words in json.dumps(f, ensure_ascii=False) for f in p["figures"])
+    finally:
+        ctl.shutdown()
+
+
+def test_t1_the_new_files_played_after_the_change_are_read_as_ever(_native, tmp_path, monkeypatch):
+    ctl, res = _old_files_run(tmp_path, monkeypatch, {"level": -7.0}, old_played=False)
+    try:
+        rec = res["results"]["dac"]["record"]
+        assert {x["found"] for x in rec.get("olderFiles") or []} <= {"asked"}
+        for n in X16:
+            assert any(r["value"] is not None for r in _readings_of(res, n))
+    finally:
+        ctl.shutdown()
+
+
+@pytest.mark.parametrize("change, said, meas", [
+    ({"dither": "Off"}, "TPDF dither where the setting gives none", "noise"),
+    ({"bits": 16}, "24-bit words where the setting gives 16-bit", "imd"),
+])
+def test_t1_a_change_the_capture_cannot_show_is_said_and_the_readings_stand(_native, tmp_path, monkeypatch, change, said,
+                                                                             meas):
+    ctl, res = _old_files_run(tmp_path, monkeypatch, change, meas=meas)
+    try:
+        rec = res["results"]["dac"]["record"]
+        items = rec.get("olderFiles") or []
+        assert items and all(x["found"] == "cannot tell" and said in x["said"] for x in items), items
+        assert any(r["value"] is not None for p in res["results"]["dac"]["results"] for r in p["readings"])
+        checks = json.dumps(res["results"]["dac"].get("preChecks") or res["results"], ensure_ascii=False)
+        assert "can’t show which set was played" in checks or "can't show which set was played" in checks
+    finally:
+        ctl.shutdown()
