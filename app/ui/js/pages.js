@@ -2213,11 +2213,11 @@
   const verdictWords = (steps) => {
     const marginal = steps.filter((x) => x.pass === true && x.marginal).length, passed = steps.filter((x) => x.pass === true).length - marginal;
     const failed = steps.filter((x) => x.pass === false).length, part = steps.filter((x) => x.pass === true && !x.marginal && x.ungraded).length;
-    // (a step that ran and was not graded, its limit check off or no limit in force, counted too: never left out of a
+    // (a step that ran with no verdict, its limit check off or no limit in force, counted too, as measured: never left out of a
     // tally that would read as all passed)
     const notGraded = steps.filter((x) => x.state === 'done' && typeof x.pass !== 'boolean').length;
     // a pass on one channel only (the other not graded: IMD, Crosstalk) is counted apart, as the report's tally does
-    return passed || failed || marginal ? passed + ' passed' + (part ? ' (' + part + ' on one channel only)' : '') + ', ' + (marginal ? marginal + ' marginal, ' : '') + failed + ' failed' + (notGraded ? ', ' + notGraded + ' not graded' : '') : '';
+    return passed || failed || marginal ? passed + ' passed' + (part ? ' (' + part + ' on one channel only)' : '') + ', ' + (marginal ? marginal + ' marginal, ' : '') + failed + ' failed' + (notGraded ? ', ' + notGraded + ' measured' : '') : '';
   };
   // A step of the run, whichever it is drawn from: its name and measurement, the load, the result, its outcome, its run
   const shownSteps = (job, kept) => {
@@ -2408,7 +2408,7 @@
     // the result: the step's headline only (its whole result is a click away, on its page); why, where it didn't run
     // through; the step running, how far it is; a rest counting down, with Skip
     const result = (x) => {
-      if (x.rest && restNow && restNow.step === x.i) return `<span class="num">${esc(QA.restLeft(restNow.left))} left of ${esc(QA.restLeft(restNow.seconds))}, the outputs silent</span> <button type="button" class="small-btn" data-act="rest-skip" data-job="${esc(job.id)}" data-i="${x.i}" title="Ends the rest now: the next step starts">Skip the rest</button>`;
+      if (x.rest && restNow && restNow.step === x.i) return `<span class="num">${esc(QA.restLeft(restNow.left))} left of ${esc(QA.restLeft(restNow.seconds))}, the outputs silent</span>`;     // (Skip the rest: in the card's head)
       if (x.rest) return esc((x.status === 'done' ? 'Rested ' : 'Rests ') + QA.restLeft(x.rest) + ', the outputs silent' + (x.why && x.status !== 'done' ? ' · ' + x.why : ''));
       if (x.now) return esc(job.state === 'waiting' ? 'Waiting for you at the bench' : QA.progressWords(job.progress) || 'Running');
       if (x.state === 'once') return esc(QA.unitsWhole(stepResult(x, se)));

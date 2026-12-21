@@ -86,6 +86,7 @@ def test_each_canned_file_is_written_as_every_recipe_file_is():
             keys = ["name", "meas", "settings", "preset", "load", "ask", "note", "limit", "onFail"] + (["askAfterPrevious"] if "askAfterPrevious" in st else []) \
                 + (["switch"] if "switch" in st else []) \
                 + (["bench"] if "bench" in st else [])                         # a step a switch turns on, its switch last as well; a bench change after it
+            keys += ["seconds"] if st.get("meas") == "rest" else []        # (0.52.0) a timed rest's length, last
             assert list(st) == keys, (p.name, st["name"])
         orders.append(d["order"])
     assert len(set(orders)) == len(orders) == 17
@@ -206,13 +207,14 @@ def test_a_power_amplifier_at_each_level():
         "Gain and distortion at 2.83 V", "Response at 2.83 V", "IMD at 2.83 V",
         "High-frequency intermodulation at 2.83 V", "Crosstalk at 2.83 V"]
     assert LV.resolve(b["steps"][1]["settings"]["thd"]["outW"], eight) == 1.001                 # 2.83 V into 8 ohms
+    # (0.52.0: the steps after the power bandwidth one later, after the timed rest put before it)
     third = LV.apply(r, {"level": "third"})
-    assert LV.resolve(third["steps"][7]["settings"]["imd"]["outW"], eight) == 20.0                  # a third of 60 W
+    assert LV.resolve(third["steps"][8]["settings"]["imd"]["outW"], eight) == 20.0                  # a third of 60 W
     rated = LV.apply(RAW["amp-valve"], {"level": "rated"})
-    assert LV.resolve(rated["steps"][10]["settings"]["xtalk"]["outW"], eight) == 60.0
+    assert LV.resolve(rated["steps"][11]["settings"]["xtalk"]["outW"], eight) == 60.0
     assert rated["steps"][2]["name"] == "Response at rated power"
     own = LV.apply(r, {"level": 5})
-    assert [own["steps"][i]["settings"][g]["outW"] for i, g in ((1, "thd"), (2, "fr"), (7, "imd"), (8, "imd"), (9, "xtalk"))] == [5.0] * 5
+    assert [own["steps"][i]["settings"][g]["outW"] for i, g in ((1, "thd"), (2, "fr"), (8, "imd"), (9, "imd"), (10, "xtalk"))] == [5.0] * 5
     assert "a reading at 1 W, the response at 1 W, distortion across the band at half the rated power" in LV.apply(r)["about"]
     for amp in ("amp-valve", "amp-solid"):                                              # the modest level and the rated ones stay
         z = LV.apply(RAW[amp], {"level": "rated"})["steps"][-1]["settings"]["zout"]

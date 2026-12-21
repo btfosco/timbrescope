@@ -9080,7 +9080,7 @@ class Controller:
             job.capture = None
             if job.state == "waiting":
                 job.state, job.prompt = "running", None
-            job.aborted[(pi, i)] = "You aborted it."
+            job.aborted[(pi, i)] = "You aborted it before it had measured anything: nothing of it is saved."
             name = rstep["name"] if rstep else job.recipe["steps"][i]["name"]
             self._log("job", f"Step {i + 1}, {name}, was aborted: the sequence goes on with the next step.", job=job.id)
             self._bump()

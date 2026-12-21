@@ -255,7 +255,14 @@
   {
    "name": "Rest before the power bandwidth, the outputs silent",
    "meas": "rest",
-   "seconds": 120
+   "settings": {},
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": false,
+   "onFail": "continue",
+   "seconds": 120.0
   },
   {
    "name": "Power bandwidth",

@@ -689,7 +689,9 @@ def test_a_series_runs_the_steps_that_don_t_follow_the_level_once_and_the_load_s
         j, seen, progress = _through_series(c, job)
         assert j["state"] == "done", j.get("error")
         assert seen == [("zout", 8.0, 4.0)]                                          # one swap, at the end: the first load never came back
-        assert progress == [{"name": "Series check", "stepName": "Output impedance", "round": 1, "rounds": 2, "level": "1 W"}]
+        # (0.52.0: with the step's place among those its round runs, and its status)
+        assert progress == [{"name": "Series check", "stepName": "Output impedance", "round": 1, "rounds": 2, "level": "1 W",
+                             "step": 2, "steps": 2, "status": "waiting for you"}]
         assert c._demo_stage.load_ohm == 8.0 and not c.hookup_info()["confirmed"]
         assert [(r["pass"], r["step"]) for r in j["results"]] == [(0, 0), (0, 1), (0, 3), (1, 1), (1, 2)]
         assert [r["load"] for r in j["results"]] == [8.0, 8.0, 8.0, 8.0, 8.0]

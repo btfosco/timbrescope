@@ -620,6 +620,7 @@ details.menu > summary::-webkit-details-marker { display: none; }
 .rr-notice { display: flex; align-items: center; gap: 8px; margin: 0 16px 10px; padding: 8px 12px; font-size: 12.5px; }
 .seq-chip { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 10px; border-radius: 15px; border: 1px solid var(--line-strong); background: var(--panel); color: var(--text); font: inherit; font-size: 12.5px; white-space: nowrap; cursor: pointer; flex: 0 0 auto; }
 .seq-chip b { font-weight: 500; }
+.recipe-run .rr-res .status-tag { white-space: nowrap; }      /* "1 warning" never split between its words */
 /* The Recipes page: the run card above the list of recipes, each as wide as the page. The run's table: a row per step
    while the card is wide enough; narrower, each step on three lines (name and outcome, measurement and load, result),
    so no heading is broken inside a word and nothing prints over its neighbour. */

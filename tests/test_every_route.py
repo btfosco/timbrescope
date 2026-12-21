@@ -198,6 +198,14 @@ def test_every_route_answers_over_http(tmp_path, monkeypatch):
         c.confirm_hookup(key=c.hookup()["key"], by=BY)
         done = c.run_recipe(own["id"], wait=True)
         assert done["state"] == "done" and c.recipe_runs()
+        # (0.52.0) a step's tick, the step that uses its result turned off with it; Abort this step and Skip the rest
+        # answer only for a step running
+        assert c.set_recipe_steps("phono-solid", [0])["added"] == [1] and c.recipe_steps("phono-solid")["off"] == [0, 1]
+        assert c.set_recipe_steps("phono-solid", [])["off"] == []
+        for ask in (c.abort_step, c.skip_rest):
+            with pytest.raises(ClientError) as e:
+                ask(done["id"], 0)
+            assert e.value.code == "not_running"
         c.delete_recipe(own["id"])
         c.confirm_hookup(key=c.hookup()["key"], by=BY)
         check = c.run_recipe("analyzer", wait=True, timeout=300)                    # Check the analyzer: passing it keeps the baseline
