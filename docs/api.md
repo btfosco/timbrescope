@@ -702,7 +702,7 @@ while one runs, and the quarter of an hour counts from when a try can first be m
     settings at hand can leave out the project's, and the window collects more of its own (the runs list's names
     and notes, the project as it stands);
   - where a limit could not judge a figure: the window's chip "Not judged", and the words the program writes:
-    "PASS on R, L not judged", "so L is not judged." in `verdict.unsure`, `ungraded` and a run's warn check, "not
+    "PASS on R, L not judged" (a run saved before 0.52.0), "so L is not judged." in `verdict.unsure`, `ungraded` and a run's warn check, "not
     judged at 20 Hz" for a limit curve (the window, the report and the command line's verdict lines), the IMD check's
     cell and detail `not judged`, a sweep's summary "1 point left out (…), not judged". A run saved earlier keeps the
     words it stored; a step marked not to be graded (`limit: false`) is unchanged;
@@ -2792,6 +2792,37 @@ can't be `askAfterPrevious`. The two power amplifier sequences have one, of 2 mi
 With `show` (the default as the window's preference has it), a sequence's job puts the window on the Test sequences
 page as it starts and leaves it there; it no longer goes to each step's page.
 
+### How a reading is graded
+
+Since 0.52.0 every reading of both sources is held against a limit by the rules Three-tone's totals were built with
+(0.49.0, 0.50.0); the help's topic "How a reading is graded" says them for a person. No key is renamed and no stored
+value changes; only which verdict a figure gets.
+- A figure is graded before rounding. A converter's every reading is graded on its own value (before, as printed:
+  −100.6 dB, printed −101 dB, passed "at most −101"); `verdict.more[].values` gives that value. An analogue row the run
+  keeps no value behind is graded as printed, and is not judged where the limit lies within its rounding. Where the
+  page's own figure, printed on its card, reaches its limit or seems past it, `present.grade.atLimit` `{L, R}` gives it
+  with the decimals that show its side ("−79.96 dB"), and the line's `limit` text and the report's grade line say it.
+- A reading given as a range (an IMD whose products under the noise could add 0.5 dB or more: "−81.0 to −78.0 dB", a
+  sweep's Worst IMD "−81.0 dB (< −78.0 dB with what is under the noise)", a converter's reading with an `interval`) is
+  graded by its upper end under "at most" and its lower end over "at least": a range the limit cuts fails, as
+  Three-tone's totals did. Before, the two-tone types and Worst IMD were graded by the lower end.
+- An analogue two-tone IMD (SMPTE, DIN, CCIF, Custom) under the noise is "<" the level a product must pass to be seen
+  (its `bound`, each order's `orderBounds`), rounded up, and a rule grades that level unrounded; before, "<" that figure
+  rounded either way. The products table, and the spectrum's marker, give a product under the noise below its own
+  threshold, worked out from its `floorDbc` and `seenDb` (0.11 dB higher for their rounding), with Three-tone's note.
+  The page's own IMD limit passes a channel under the noise where that level is under the limit
+  (`verdict.upperBound`), and leaves it not judged where it is over.
+- A limit on both channels is never passed on one channel's figure. A fail on either channel is a fail; otherwise,
+  where a channel the run measured has no figure, or a bound, a range or a rounding that can't settle the limit,
+  `verdict` is null and `ungraded {L, R}` (`GET /results/{m}`) gives the words naming the channel, and the window says
+  "Not judged" ("PASS on R, L not judged" before, `verdict.unsure` with `pass` true). A rule left so has `state`
+  `not read`, `ok` null and `unsure {L, R}` with its words, in a verdict that failed on another limit. A channel the run
+  did not measure plays no part. A sequence's step left so has no verdict: `status` `measured`, `pass` null, and
+  `ungraded {L, R}` with the words; a job's result for that run carries `notJudged {L, R}`.
+- A run saved before 0.52.0 keeps the verdict it saved, graded by its version's rules, in the window, the report, the
+  CSV and `GET /results/{m}` alike; a regrade (`POST /api/v1/results/{m}/analysis` with `regrade` true, the window's
+  Regrade against current limits) grades it by these. No saved file is rewritten.
+
 ### The sequence folder
 
 Every sequence is a JSON file, named by its id: `~/.timbrescope/recipes/<id>.json` (the state's `recipeFolder`, the
@@ -3815,9 +3846,11 @@ today's name. A run saved earlier is shown under the new names; its record is no
   verdict, changes, annotations, own, headline}` (`created`: when the run was made; the window keeps a run's checks off
   the banners while a job started after it runs, as they are that run's). `headline {text, good}` is the run in a sentence of plain words (what
   the reading is, what it is mostly made of, whether it is the analyzer's own) and the figures usual for that kind of
-  reading: a yardstick, not a verdict. `ungraded {L, R}` is there only where limits are on, the measurement has a limit,
-  and no channel could be graded against it (IMD, Crosstalk: each one's range straddles the limit, so `verdict` is null):
-  the words for each channel; the window says "Not judged" where the verdict would stand, the words in its title.
+  reading: a yardstick, not a verdict. `ungraded {L, R}` is there only where limits are on, nothing failed, and a channel
+  could not be judged against a limit for this measurement (since 0.52.0 any channel with no figure, or a bound, a range
+  or a rounding that can't settle a limit, its own or a rule's; before, IMD and Crosstalk where each channel's range
+  straddled the page's limit), so `verdict` is null: the words for each channel; the window says "Not judged" where the
+  verdict would stand, the words in its title.
 - Level & distortion (`thd`), from either source, also carries how its page shows the run: `analysis` is `"as
   measured"` (the run's stored results and grade, never recalculated: the default for every run put on show) or
   `"analysed again"` (under today's analysis settings: so after an analysis setting is changed, or when asked; see
