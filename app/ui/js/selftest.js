@@ -1070,6 +1070,21 @@
       await click('[data-set="imd.std"][data-v="SMPTE"]');
       return r.results.summary + ' · ' + s.results.summary;
     });
+    def('intermodulation: Three-tone at one level, its three tones and products marked', async () => {
+      await nav('imd');
+      await click('[data-set="imd.std"][data-v="Three-tone"]');
+      await choose('select[data-set="imd.fft"]', 32768);
+      await until('settings', () => QA.settings().imd.std === 'Three-tone' && QA.settings().imd.fft === 32768 && QA.settings().imd.mode === 'Single');
+      const r = await runOnce('imd');
+      await until('the spectrum with the three tones marked', () => { const M = QA.graph.model(); return M && M.kind === 'spectrum' && ['t1', 't2', 't3'].every((id) => M.markers.some((x) => x.id === id)); });
+      const C = r.results.channels || {};
+      if (!(C.L || C.R) || !((C.L || C.R).products || []).length) throw new Error('no product of the three tones in the result');
+      const bad = QA.unreadable();
+      if (bad.length) throw new Error('not readable: ' + bad.slice(0, 4).join(' · '));
+      await click('[data-set="imd.std"][data-v="SMPTE"]');
+      await until('SMPTE again', () => QA.settings().imd.std === 'SMPTE');
+      return r.results.summary;
+    });
     def('square and triangle: a period, the edges, the readings', async () => {
       await nav('wave');
       await choose('select[data-set="wave.fft"]', 16384);
@@ -2492,6 +2507,26 @@
       await click('#graphHead [data-act="present-view"][data-v="spectrum"]');
       return cards.length + ' cards, ' + named + ' naming their stimulus, ' + judged + ' with their standing; ' + tones.length + ' tones, ' + vs.length + ' views';
     });
+    def('Intermodulation played from the DAC: Three-tone spectrum with its three tones marked, each pair’s spectrum with its two tones', async () => {
+      const r = await dacRun('imd');
+      await until('its cards', () => $('#tiles .pc'));
+      const bad = QA.unreadable();
+      if (bad.length) throw new Error('not readable: ' + bad.slice(0, 4).join(' · '));
+      if (!$$('#tiles .pc').some((x) => /Three-tone IMD/.test(x.textContent))) throw new Error('no Three-tone IMD card');
+      const more = $('#graphHead [data-act="present-views-more"][aria-expanded="false"]');
+      if (more) { more.click(); await frame(); }
+      await click('#graphHead [data-act="present-view"][data-v="three"]');
+      await until('Three-tone spectrum, its tones marked', () => { const M = QA.graph.model(); return QA.present.view('imd') === 'three' && M && M.kind === 'spectrum' && ['t1', 't2', 't3'].every((id) => M.markers.some((x) => x.id === id)); });
+      await click('#graphHead [data-act="present-view"][data-v="spectrum"]');
+      await until('the Spectrum view', () => QA.present.view('imd') === 'spectrum');
+      const pairs = $$('#graphHead [data-act="present-stim"]').map((b) => b.getAttribute('data-v')).filter((v) => /^pair:/.test(v));
+      if (!pairs.length) throw new Error('no pair offered in the Spectrum view');
+      for (const s of pairs) {
+        await click('#graphHead [data-act="present-stim"][data-v="' + CSS.escape(s) + '"]');
+        await until('the pair ' + s + ', its two tones marked', () => { const M = QA.graph.model(); return M && M.kind === 'spectrum' && (QA.present.stim('imd') || {}).id === s && ['t1', 't2'].every((id) => M.markers.some((x) => x.id === id)); });
+      }
+      return r.results.summary.split('. ')[0] + ' · the three tones and ' + pairs.length + ' pairs drawn from their capture';
+    });
     def(READ_AT_TITLE, async () => {
       const said = [];
       for (const pg of READ_AT_PAGES) said.push(pg + ': ' + await readAtSizes(pg));
@@ -2832,6 +2867,7 @@
         'an attenuator after the outputs: typed on the Signal path page, levels stay the device’s, the hookup asked again, a run reads the device',
         'maximum output: the search for 1 % THD+N',
         'intermodulation: SMPTE at one level, CCIF against level',
+        'intermodulation: Three-tone at one level, its three tones and products marked',
         'square and triangle: a period, the edges, the readings',
         'an overlay on the square wave: an earlier run under the one on show',
         'output impedance: the load swap waits for Continue, then the hookup lapses',
@@ -2917,6 +2953,7 @@
                      async () => { await bench(); await settings({ dac: DAC_QUICK.dac }); await until('the DAC as the source', () => QA.settings().dac.source === DAC_QUICK.dac.source); await confirmHookup(); }], steps: [
         'DAC: device and path, checked on a simulated DAC through its hookup sheet: its verdict line and summary table first, a row a check in its result word, the cards with the maximum input level and the output there, every view drawn',
         'Level & distortion played from the DAC: each card with its stimulus and standing in words, every tone and view drawn',
+        'Intermodulation played from the DAC: Three-tone spectrum with its three tones marked, each pair’s spectrum with its two tones',
         READ_AT_TITLE,
       ] },
       dacmore: { setup: ['a project, the demo, a simulated DAC as the source with quick checks, its hookup confirmed, the DAC checked',

@@ -5,6 +5,7 @@ of the analogue pages and Three-tone's steps in the window's self-test.
 Demo mode and the simulated analyzer and DAC only; nothing is played to the computer's audio devices, and the store and
 config folders are the test's own."""
 import json
+from pathlib import Path
 
 import pytest
 
@@ -287,3 +288,136 @@ def test_t2_the_dac_imd_presentations_of_main_move_only_by_the_pairs_markers():
             assert MK.digest(pr) == main[f"{n}|imd"]
             seen += 1
     assert seen == 2
+
+
+# -- T4: six points of the analogue pages (the window's own code, run as tests/test_window_js.py runs it) -----------------
+
+@pytest.fixture
+def win(tmp_path):
+    pytest.importorskip("matplotlib")
+    import shutil
+    import sys
+    if sys.platform != "darwin" or not shutil.which("osascript"):
+        pytest.skip("the window's scripts are run in JavaScriptCore through osascript (macOS)")
+    from app.client import Client
+    from app.controller import Controller
+    from app.server import AppServer
+    from app.store import Store
+    ctl = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    srv = AppServer(ctl, port=0, api_file=tmp_path / "api.json").start()
+    c = Client(api_file=tmp_path / "api.json")
+    c.new_project("Small points", dut="device", device="A line stage")
+    c.connect(demo=True)
+    c.set(analyzer={"settle": 0.1})
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the test")
+    yield c, ctl, tmp_path
+    ctl.shutdown()
+    srv.stop()
+
+
+def _js(win, body, ui=None):
+    from test_window_js import window_js
+    c, ctl, tmp = win
+    return window_js(tmp, body, ctl.state(), c.schema(), ui)
+
+
+def test_t4a_a_card_hidden_on_the_live_tiles_stays_hidden_on_the_run_s_cards_and_the_menus_stay(win):
+    c, ctl, tmp = win
+    c.set(thd={"fft": 8192, "xtalk": "Off"})
+    c.run("thd", wait=True)
+    thd = c.results("thd")
+    ans = _js(win, "QA.S.results.thd = " + json.dumps(thd) + """;
+      QA.S.ui.tilesOff = { thd: ['snr'] }; QA.S.ui.cardsOff = {};
+      const p = QA.present.of('thd'), c1 = QA.present.cards('thd', p);
+      QA.S.ui.tilesOff = {}; QA.S.ui.cardsOff = { thd: ['thdn'] };
+      return { offs: c1.offs, snr: (p.figures.find((f) => f.id === 'snr') || {}).tile, tiles: QA.tilesOffOf('thd'),
+               html: QA.tiles('thd') };""", ui={})
+    assert ans["snr"] == "snr" and "snr" in ans["offs"]          # hidden on the live tiles: hidden on the run's cards
+    assert "thdn" in ans["tiles"]                                 # hidden on the run's cards: hidden on the live tiles
+    c.set(thd={"fft": 8192})
+    ans = _js(win, "QA.S.results.thd = " + json.dumps(thd) + "; QA.S.ui.cardsOff = {}; return QA.tiles('thd');", ui={})
+    assert 'class="tmenus"' in ans and 'data-set="thd.band"' in ans and 'data-set="thd.weight"' in ans
+
+
+def test_t4b_spacing_is_off_with_its_cause_for_an_iso_list(win):
+    c, ctl, tmp = win
+    c.set(tvf={"pts": "ISO"})
+    html = _js(win, "return QA.panels('tvf');")
+    row = html[html.index('data-set="tvf.spacing"') - 400: html.index('data-set="tvf.spacing"') + 400]
+    assert "disabled" in row and "Not used: the ISO frequencies are log-spaced already." in html
+    c.set(tvf={"pts": "PPO"})
+    html = _js(win, "return QA.panels('tvf');")
+    i = html.index('data-set="tvf.spacing"')
+    assert "disabled" not in html[i - 60: i + 20]
+
+
+def test_t4c_the_analyzer_input_impedance_is_one_value_on_both_pages(win):
+    c, ctl, tmp = win
+    for rin, words in ((100000, "100 kΩ from IN+ to ground"), (200000, "200 kΩ across IN+ and IN−")):
+        c.set(zout={"rin": rin}, imp={"rin": rin})
+        html = _js(win, "return QA.panels('signal');")
+        assert words + ", each channel" in html
+    c.set(zout={"rin": 200000}, imp={"rin": 100000})
+    assert "Impedance takes 100 kΩ from IN+ to ground" in _js(win, "return QA.panels('signal');")
+
+
+def test_t4d_a_run_waiting_for_the_person_says_so_and_counts_the_points_measured(win):
+    ans = _js(win, """
+      const p = { measurement: 'cmrr', index: 0, of: 1, k: 8, n: 18, message: 'Differential: 16000 Hz', points: 9, series: 1 };
+      QA.S.server.job = { id: 'j1', state: 'waiting', progress: p, prompt: { n: 1, text: 'x' } };
+      return { count: QA.progressCount(p), none: QA.progressCount({ k: 3, n: 10, points: 0 }), frac: QA.progressFrac(p) };""")
+    assert ans["count"] == 9 and ans["none"] == 3 and abs(ans["frac"] - 9 / 18) < 1e-9
+    graph = (Path(__file__).resolve().parents[1] / "app" / "ui" / "js" / "graph.js").read_text(encoding="utf-8")
+    assert "waitingHere ? '<span class=\"verdict\"" in graph and ">Waiting for you</span>" in graph
+
+
+def test_t4e_recalculate_is_off_with_its_cause_on_a_data_logging_run(win):
+    from app import present as PR
+    c, ctl, tmp = win
+    c.set(trend={"duration": 2, "fft": 8192})
+    c.run("trend", wait=True)
+    got = c.results("trend")
+    p = PR.present("trend", got)
+    assert p["mode"]["recalc"] is False and p["mode"]["recalcWhy"] == PR.RECALC_NONE_WHY
+    html = _js(win, "QA.S.results.trend = " + json.dumps(got) + "; return QA.tiles('trend');", ui={})
+    assert 'data-v="analysed again"' not in html and "nothing to read again" in html
+    # Level & distortion keeps a recording: Recalculate is offered
+    c.set(thd={"fft": 8192, "xtalk": "Off"})
+    c.run("thd", wait=True)
+    assert "recalc" not in PR.present("thd", c.results("thd"))["mode"]
+
+
+def test_t4f_the_signal_generator_has_one_bar_and_its_times_named(win):
+    root = Path(__file__).resolve().parents[1]
+    gen = (root / "app" / "gen.py").read_text(encoding="utf-8")
+    assert 'f"Playing {text} · {el:.0f} of {dur:.0f} s measured · IN L' in gen
+    ans = _js(win, """
+      const p = { measurement: 'gen', index: 0, of: 1, k: 2, n: 12, message: 'Playing sine, 1000.12 Hz · 3 of 12 s measured · IN L −10.0 dBV' };
+      QA.S.server.job = { id: 'j1', state: 'running', progress: p, measurements: ['gen'] };
+      QA.S.ui.page = 'gen';
+      return { banners: QA.pages.banners('gen') };""")
+    line = ans["banners"]
+    assert "3 of 12 s measured" in line and " · 2 of 12" not in line
+    graph = (root / "app" / "ui" / "js" / "graph.js").read_text(encoding="utf-8")
+    assert "const bar = waiting || p.measurement === 'gen' ? ''" in graph
+    panels = (root / "app" / "ui" / "js" / "panels.js").read_text(encoding="utf-8")
+    assert "'Play time about ' + QA.secs(P.s)" in panels
+
+
+# -- T5: Three-tone's steps in the window's self-test -----------------------------------------------------------------------
+
+def test_t5_three_tone_has_a_step_of_its_own_in_the_self_test_on_both_pages():
+    import re
+    src = (Path(__file__).resolve().parents[1] / "app" / "ui" / "js" / "selftest.js").read_text(encoding="utf-8")
+    analogue = "intermodulation: Three-tone at one level, its three tones and products marked"
+    dac = ("Intermodulation played from the DAC: Three-tone spectrum with its three tones marked, each pair’s spectrum with "
+           "its two tones")
+    for name in (analogue, dac):
+        assert src.count(f"def('{name}'") == 1, name
+        assert src.count(f"        '{name}',\n") == 1, name           # in one shard
+    shard = lambda k: src[src.index(f"      {k}: {{ setup:"):]                 # noqa: E731
+    assert shard("more").index(f"'{analogue}'") < shard("more").index("] },")
+    assert shard("dac").index(f"'{dac}'") < shard("dac").index("] },")
+    body = src[src.index(f"def('{analogue}'"):src.index("def('square and triangle")]
+    assert "imd.std\"][data-v=\"Three-tone\"" in body and "['t1', 't2', 't3']" in body
+    assert re.search(r"present-view\"\]\[data-v=\"three\"", src[src.index(f"def('{dac}'"):])
