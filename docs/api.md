@@ -993,6 +993,32 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   …"). One thing stored changes: a baseline saved at a rate and wiring keeps the sample-rate settling wait timed there
   (`relock`, `relockReadings`, `relockAt`, from `POST /api/v1/analyzer/relock`), which was lost when the entry was
   written anew.
+  Since 0.51.0, the analyzer is characterised for DAC measurements with balanced inputs too (see "Characterising the
+  analyzer"), and a DAC run read with balanced inputs is judged against the record saved for balanced inputs, as an
+  unbalanced run is against the unbalanced record; neither is ever judged against the other's. `POST
+  /api/v1/analyzer/characterise` takes `wiring` ("unbalanced", the default when left out, or "balanced"; anything
+  else `400 bad_request`): the inputs the run's DAC figures are for. A balanced run asks for the same steps (`steps`
+  keys unchanged) on the balanced loopback, its prompts' `step` `loopback-balanced`, `rate-wait-balanced` and
+  `swap-balanced` (the shorted inputs and the polarity keep `shorted` and `polarity`), arms the outputs `balanced`, and
+  saves each part per rate under the wiring "balanced"; a baseline of the other wiring is read after its swap, on its
+  own loopback, as a balanced baseline is in an unbalanced run. `GET /api/v1/analyzer/characterisation`: `wirings[]`,
+  `chars.balanced.dac[]` and `dacJudged` for balanced inputs give `current`, `skipped`, `outOfDate`, `partial` or
+  `none` where they gave `notBuilt`; `notBuilt` stays a state for a wiring this version cannot characterise, and none
+  is now. New members: `stepsBalanced` (the steps as the balanced procedure asks for them, each with its `prompt` id),
+  `readoutsByWiring` `{unbalanced: {rate: readout}, balanced: {rate: readout}}`, `sheet.stagesBalanced` (a balanced
+  run's cabling in its order) and `sheet.minutes.balanced`; the sheet's `balanced` part is enabled (greyed only, as the
+  unbalanced one, with a DAC as the source), ticked where a rate lacks a balanced record, its `beside` the balanced
+  standing's `words`; `sheet.plans` gains the keys with `balanced` in the place of `unbalanced`. Words a program could
+  match that changed: a balanced standing's `words` ("Balanced: not characterised. DAC readings with balanced inputs
+  will read 'not judged' until it is." where they said "not supported in this version"); `words` with no DAC
+  characterisation for balanced inputs ("No DAC characterisation is saved for this analyzer at 48 kHz with balanced
+  inputs: …"); the window's banner names the inputs ("The analyzer is not characterised for unbalanced inputs at
+  192 kHz, …"); a balanced-input DAC run's notice and "What to do" are the check's own (they redirected to unbalanced
+  inputs); a balanced record's clip point not reached reads "the balanced procedure plays at most +16.5 dBV across the
+  inputs, as the unbalanced one does" and its `notReadRows` row has that cause. The CLI's `characterise` takes
+  `--wiring`, the Python client's `characterise(wiring=...)`. Everything for unbalanced inputs (its steps, prompts,
+  levels, records and the judging of every DAC result) is as in 0.50.0, and a record saved by an earlier version reads
+  as it did.
   Since 0.50.0, a converter project's Intermodulation run plays Three-tone too: one more fixed signal of its set, the
   part `threetone` (kind `three-tone`), played last in a PCM run's set, after the multitone, its three equal tones'
   peaks meeting at −1 dBFS before dither (each tone −10.54 dBFS; dither adds at most 1.5 LSB). PCM only: a DSD run
@@ -3380,10 +3406,27 @@ simulated player plays each file when asked, and nobody is asked.
 ### Characterising the analyzer
 
 The standings need the analyzer's own figures, measured once per unit and saved beside its baseline.
-`POST /api/v1/analyzer/characterise` `{by?, steps?, baseline?, confirm, level?, check384?}` → `202` with the job (kind
-`characterise`). Every part is read at each of the rates the analyzer plays at, 48, 96 and 192 kHz, in the one job;
-`check384: true` also reads the 384 kHz check with nothing playing on the shorted inputs (left out, false: a
-program's job is never taken to 384 kHz unasked; the window's sheet sends it while its tick is on).
+`POST /api/v1/analyzer/characterise` `{by?, steps?, baseline?, confirm, level?, check384?, wiring?}` → `202` with the
+job (kind `characterise`). Every part is read at each of the rates the analyzer plays at, 48, 96 and 192 kHz, in the
+one job; `check384: true` also reads the 384 kHz check with nothing playing on the shorted inputs (left out, false: a
+program's job is never taken to 384 kHz unasked; the window's sheet sends it while its tick is on). `wiring` (since
+0.51.0): the inputs the DAC figures are for, `unbalanced` (left out) or `balanced`, one wiring per job.
+
+**For balanced inputs** (`wiring: "balanced"`), every step is read by the same method as for unbalanced ones, at the
+same rates, on the balanced loopback: OUT L+ to IN L+ and OUT L− to IN L−, the same for R (`prompt.step`
+`loopback-balanced`, and `rate-wait-balanced` for the rate waits on it), then the swap with both legs of each input
+crossed, OUT L± to IN R± and OUT R± to IN L± (`swap-balanced`). The shorted inputs (all four capped) and the polarity
+(the cell on IN+) are the same steps, `shorted` and `polarity`: the analyzer reads IN+ less IN− either way. The outputs
+are armed `balanced`, each leg playing half the voltage, and every tone is played at the same level across the input
+pair as the unbalanced procedure plays it, so it reads at the same distance under the same input range; each output
+leg then plays 6.02 dB less than the unbalanced OUT+, and no tone across the inputs is louder than the unbalanced
+procedure's loudest (+16.5 dBV), so the clip points above it stay unread for the same cause (`notReadRows`: "The most
+the balanced procedure plays, +16.5 dBV across the inputs, as the unbalanced one does"). The generator is held 8 to 18
+dB under its output range's full scale judged on each leg, so a balanced run reads some harmonics nearer the tops of
+the +12 and +18 dBV ranges than the unbalanced generator plays cleanly. The level chosen on the sheet is the ceiling
+across the pair, as for unbalanced inputs; nothing about the inputs' protection changes. Each part is saved per rate
+for balanced inputs alone: a DAC run read with balanced inputs is judged against it, never against the unbalanced
+record, nor the other way round.
 
 **Its own hookup, always** (`confirm`, as the window's sheet "Characterise this analyzer" sends it): a request
 without `confirm` is `400 confirm_needed`, saying to fetch `GET /api/v1/analyzer/characterisation`, read the checks of
@@ -3438,7 +3481,10 @@ part first when the run is at 192 kHz), then the unbalanced loopback (at each ra
 straight reading and the unbalanced baseline, then the rate waits; for an unbalanced baseline alone `prompt.step` `baseline` where the characterisation's own loopback didn't ask for it: its
 prompt arms nothing, each of its tone steps arms itself on a hookup checked again, its noise step reads with the
 outputs off), then the swap, then a balanced loopback for a balanced baseline
-(`prompt.step` `baseline-balanced`), then the cell. Each part is saved per rate as soon as it is finished there, each rate's noise and wait as it is read, while the
+(`prompt.step` `baseline-balanced`), then the cell. A balanced run (since 0.51.0) keeps the same order on its own
+cabling: the shorted inputs, the balanced loopback (with the balanced baseline on it, or `baseline-balanced` where its
+own loopback didn't ask for it), the rate waits, the balanced swap, an unbalanced baseline's own loopback (`baseline`),
+then the cell. Each part is saved per rate as soon as it is finished there, each rate's noise and wait as it is read, while the
 job still runs: a run stopped part way (a Cancel, the hookup withdrawn, a failure, the program's process ended) keeps
 every rate saved before it and loses only the part in progress; a part that can't be saved (the settings folder can't
 be written) stops the job there. The outputs are armed only while a part that plays is read (never across a change of
@@ -3505,7 +3551,7 @@ cell: `needs` `choice`, Continue with `choice` `check` to check it now, `skip` t
 when it ends. Each prompt carries its cabling as `steps` (each thing to do, in order) and `reads` (what is read next);
 the first takes the loopback cables off IN L+ and IN R+ before the shorting caps go on.
 
-`GET /api/v1/analyzer/characterisation`: `{rate, wiring, figures, steps: [{key, ask, needs, default, do, reads}]}`
+`GET /api/v1/analyzer/characterisation`: `{rate, wiring, figures, steps: [{key, ask, needs, default, do, reads}], stepsBalanced}`
 for the connected unit at the capture rate and input wiring in use; `figures` null (and `words` saying what to do) when
 none is saved. The unit's serial is never in the answer. Beside them, what the welcome screen's card, the Analyzer
 page's section "Analyzer characterisation" (a row per input wiring, a column per purpose: "Characterised <day>", "Not
@@ -3515,24 +3561,27 @@ characterised", or "Not supported in this version") and the sheet show:
 |---|---|
 | `connected` | false: no analyzer connected (`words` says so); `others` is still listed |
 | `unit` | `{label}`: the unit's label (the one its exports carry), never the serial |
-| `wirings` | per wiring, unbalanced then balanced, at `cardRate`: `{wiring, state, made, rates, words, short, why, savedRates, action}`. `state`: `current`; `outOfDate` (made by an earlier version that read less, a capture rate's noise missing, or a part not run: `words` says which, and what is not judged until it is made again); `skipped` (made, with points left out: `short` is one line, "Points above 0 dBV not read (the level played to); polarity not checked.", the level that of the parts that left them out); `none`; `notBuilt` (balanced inputs, not supported in this version: their DAC readings run, and read `not judged`). `why`: since 0.35.0, each reason an `outOfDate` one is out of date, apart (`[]` otherwise), as the card's cell says them; `words` stays the whole line, as a DAC run's note quotes it. `action`: `view`, `again`, `characterise` or null |
+| `wirings` | per wiring, unbalanced then balanced, at `cardRate`: `{wiring, state, made, rates, words, short, why, savedRates, action}`. `state`: `current`; `outOfDate` (made by an earlier version that read less, a capture rate's noise missing, or a part not run: `words` says which, and what is not judged until it is made again); `skipped` (made, with points left out: `short` is one line, "Points above 0 dBV not read (the level played to); polarity not checked.", the level that of the parts that left them out); `none`; `notBuilt` (a wiring this version cannot characterise, its DAC readings run and read `not judged`: balanced inputs before 0.51.0, none now). `why`: since 0.35.0, each reason an `outOfDate` one is out of date, apart (`[]` otherwise), as the card's cell says them; `words` stays the whole line, as a DAC run's note quotes it. `action`: `view`, `again`, `characterise` or null |
 | `readout` | what is saved for unbalanced inputs, as tables: `{made, wiring, rates, noise: [{range, byRate {rate: {L, R}}}] (dBV, 20 Hz to 20 kHz), ranges: [{range, thd {L, R} (dB: H2 to H20 read nearest the range's top, power summed), thdUnderDb, clip {L, R} (dBV), clipShared (true: a record saved before each input's own clip point was read, one bound for both), stepDb, stepTo}], channelDiff {levelDb, phaseDeg, sense: "L less R"}, polarity, polarityKnown, stepsRun, notRead (the notes, each thing not read and why), notReadRows [{cause, what, fix}] (the same grouped by cause: the level each part played to, the generator's own limit, a real failure each its own row (an input overloaded, the polarity's cell not seen, a rate this run couldn't change to, a wait that couldn't be timed), and only then what was not asked for), higherCeiling {points, needsDbv, inForceDbv, what} (what a higher level would add), parts [{step, made, firmware, levelDbv}], waits, missingRates}`; null with none saved. A figure not read is null (a dash in the window) |
 | `baseline`, `baselines` | the baseline at this rate for the page's input wiring, and for each wiring: `{state (current, flagged, none), at, rate, wiring, flags, savedRates, words}`; `savedRates` (since 0.35.0): `[{rate, at}]`, every sample rate a baseline for that wiring is saved at, so one saved at another rate only is said ("Balanced, 48 kHz: not characterised (characterised at 96 kHz).") |
 | `others` | the other units with figures saved, by label: `{label, wirings, baseline, baselines}` (`baselines` since 0.35.0, one per wiring) |
 | `charRates`, `chars` | since 0.37.0: the rates the card shows (48000, 96000, 192000), and per wiring and kind one state per rate, each from that rate's own record: `{wiring: {analogue: [{kind, wiring, rate, state (current, flagged, none), made, flags, why}], dac: [{kind, wiring, rate, state (current, skipped, outOfDate, partial, none, notBuilt), made, steps, why, short, words}]}}` (also in each of `others`) |
 | `check384` | since 0.37.0: the card's 384 kHz line, the 384 kHz check's own state: `{rate, available, case, words, checkedAt, parts [{key, name, state, made}], failed {part, words} or null, notJudged}` (`notJudged`: since 0.38.0 the line's one sentence, "Capture only: the analyzer does not play at 384 kHz, so it cannot be characterised at this rate."; its member keeps its name) |
 | `dacJudged` | since 0.37.0: the DAC kind's state at `dacCapture.rate` for the input wiring in use (`notSupported` at 384 kHz), what the banner and a DAC result's notice say |
-| `readouts` | since 0.37.0: `{rate: readout}`, each rate's own record holding its loopback |
+| `readouts` | since 0.37.0: `{rate: readout}`, each rate's own record holding its loopback (unbalanced inputs) |
+| `readoutsByWiring` | since 0.51.0: `{unbalanced: {rate: readout}, balanced: {rate: readout}}`, each wiring's own records |
+| `stepsBalanced` | since 0.51.0: `steps` as the balanced procedure asks for them, each with its `prompt` id and drawing |
 | `hookup` | the characterisation's own hookup, for `confirm` |
-| `sheet` | `{parts, options, levels, level, playsBlocked, minutes, stages}`: `parts` (baseline, with its `wiring` and `wirings`; unbalanced; balanced, `enabled` false; and with a DAC as the source, `shorted`, the shorted inputs' noise alone, the parts that play greyed) and `options` (polarity; check384, the 384 kHz check with nothing playing; rate-wait) each `{key, label, enabled, ticked, beside}`, ticked where missing or out of date; `levels` as above; `stages`: the cabling each part needs, `{stage, for, words}` in the order the run asks for it |
+| `sheet` | `{parts, options, levels, level, playsBlocked, minutes, stages, stagesBalanced}`: `parts` (baseline, with its `wiring` and `wirings`; unbalanced; balanced (enabled since 0.51.0: the window offers the one of the wiring chosen on the card); and with a DAC as the source, `shorted`, the shorted inputs' noise alone, the parts that play greyed) and `options` (polarity; check384, the 384 kHz check with nothing playing; rate-wait) each `{key, label, enabled, ticked, beside}`, ticked where missing or out of date; `levels` as above; `minutes` each part's time (`balanced` since 0.51.0, from the balanced records); `stages`: the cabling each part needs, `{stage, for, words}` in the order an unbalanced run asks for it, and `stagesBalanced` in the order a balanced run asks for it |
 
-The characterisation is made with the loopback wired unbalanced, whatever wiring the Project page names: the outputs
-are armed unbalanced and the inputs taken as unbalanced for the whole job, and the figures are saved for unbalanced
-inputs. A DAC run looks the characterisation up by the project's input wiring, so a project whose inputs are wired
-balanced has none to be judged against, and a DAC run read with balanced inputs gives its readings as `not judged`.
-The generator is held at least 8 dB under its output range's full scale, so the analyzer's own harmonics are read up
-to about +10 dBV (3.2 V), and only at a level of +10 dBV or more chosen on the sheet: a DAC output louder than that is not
-judged at full level (its THD+N, harmonics, SINAD and ENOB there read `not judged`).
+The characterisation is made on the loopback of the wiring the job is for (`wiring`), whatever wiring the Project
+page names: the outputs are armed for it and the inputs taken as it for the whole job, and the figures are saved for
+it. A DAC run looks the characterisation up by the project's input wiring, so a project whose inputs are wired
+balanced is judged against the balanced record, and a DAC run read with balanced inputs gives its readings as `not
+judged` only where no balanced record stands (none saved, or out of date). The generator is held at least 8 dB under
+its output range's full scale, so the analyzer's own harmonics are read up to about +10 dBV (3.2 V) with unbalanced
+inputs and about +16 dBV (6.3 V) with balanced ones, and only at a level that high chosen on the sheet: a DAC output
+louder than that is not judged at full level (its THD+N, harmonics, SINAD and ENOB there read `not judged`).
 
 ### The 384 kHz sample rate: the analyzer's own check
 

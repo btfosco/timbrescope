@@ -1,12 +1,13 @@
 """The standing topic says where THD+N at full level can be judged, and why a figure reads "not judged" [design 2.2,
 7.6, 11.2; AES17 5.2.11].
 
-The characterisation holds the generator GEN_UNDER_MIN_DB under its output range's full scale [design 7.6], and it is
-always made with the loopback wired unbalanced (Controller._characterise_main arms the outputs and sets the inputs
-unbalanced, whatever the project's wiring), so its loudest harmonics tone is about +10 dBV (3.2 V), and only with the
-project's ceiling raised that far (Controller.char_armed_dbv). It is kept for unbalanced inputs only: a run read with
-balanced inputs looks up a characterisation for balanced inputs (CH.kept by the project's input wiring), finds none,
-and its figures are not judged. A DAC's tone louder than any characterised point on its range is judged against no
+The characterisation holds the generator GEN_UNDER_MIN_DB under its output range's full scale [design 7.6], judged on
+each output leg, and it is made on the loopback of the wiring it is for (since 0.51.0 unbalanced or balanced,
+Controller.characterise's `wiring`, unbalanced when left out, whatever the project's wiring), so its loudest harmonics
+tone is about +10 dBV (3.2 V) unbalanced and about +16 dBV (6.3 V) balanced, where each leg plays half the voltage, and
+only with the level chosen on its sheet that high (never above an open project's ceiling: Controller.char_armed_dbv). A
+run read with balanced inputs looks up the characterisation for balanced inputs (CH.kept by the project's input
+wiring), and is judged against it alone. A DAC's tone louder than any characterised point on its range is judged against no
 figure: a figure held from a quieter tone is not judged (dac.meas.aes17.held_standing). The analyzer's own gain
 non-linearity is not in the characterisation at all, so 6.3.7 reads not judged on every run whatever the person does
 (LIN_ACCURACY_UNKNOWN)."""
@@ -44,6 +45,7 @@ def _top_dbv(out_scale: float) -> float:
 
 def test_the_characterised_level_is_about_10_dbv_unbalanced():
     assert _top_dbv(1.0) == 10.0
+    assert _top_dbv(0.5) == 16.0          # balanced: each leg half the voltage (since 0.51.0)
     # not reached under the project's ceiling as it stands unless raised
     assert Controller.char_armed_dbv(ST.defaults()) == ST.CEILING_DBV == 0.0
 
@@ -72,8 +74,9 @@ def _wait(c, jid, states, timeout=120.0):
 
 
 def test_a_balanced_project_has_no_characterisation_to_be_judged_against(ctl):
-    """Control on the code the help describes: a characterisation made under a balanced project is kept for
-    unbalanced inputs, and the project's balanced inputs find none."""
+    """Control on the code the help describes: a characterisation made under a balanced project without `wiring` is
+    kept for unbalanced inputs (the API's default), and the project's balanced inputs find none: never the other
+    wiring's."""
     ctl.patch_settings({"path": {"mode": "Balanced"}})
     ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="test")
     ctl.qa.settle_s = 0.0
@@ -98,10 +101,12 @@ def test_a_tone_above_the_characterised_levels_is_not_judged():
     assert st.word == "not judged"
 
 
-def test_the_help_names_no_balanced_characterisation():
+def test_the_help_names_the_balanced_characterisation_truly():
+    # (changed on purpose, 0.51.0: balanced inputs are characterised, their loudest harmonics tone about +16 dBV)
     text = _standing()
     assert "for outputs of 2 to 5 V" not in text, text
-    assert "16 dBV" not in text and "6.3 V" not in text, text       # no characterisation reaches it
+    v_bal = 10 ** (_top_dbv(0.5) / 20)
+    assert f"+{_top_dbv(0.5):.0f} dBV ({v_bal:.1f} V) with balanced ones" in text, text
     assert "wired balanced" not in text, text
 
 
@@ -109,13 +114,14 @@ def test_the_help_says_what_a_louder_output_and_a_balanced_run_get():
     text = _standing()
     v_unbal = 10 ** (_top_dbv(1.0) / 20)
     assert f"+{_top_dbv(1.0):.0f} dBV ({v_unbal:.1f} V)" in text, text
-    assert "loopback wired unbalanced" in text, text
+    # (changed on purpose, 0.51.0: each wiring its own characterisation, a run judged against its wiring's alone)
+    assert "made on that wiring’s own loopback" in text, text
     assert "ceiling" in text
     assert "SINAD" in text and "ENOB" in text           # what a louder tone leaves not judged
-    assert "read with balanced inputs has no characterisation" in text, text
+    assert "judged only against the one saved for the wiring it reads with" in text, text
     para = next(p for p in HELP["topics"]["dac_standing"]["paras"] if "Not judged" in p)
     nj = para[para.index("Not judged"):]
-    assert "balanced inputs" in nj, nj
+    assert "each wiring has its own" in nj, nj
 
 
 def test_not_judged_says_characterising_does_not_clear_gain_non_linearity():
