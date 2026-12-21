@@ -28,9 +28,16 @@ def test_the_empty_set_is_the_measured_set_pcm_and_dsd():
                          ("dc_nmod", "nmod", False), ("dc_oob_dsd", "oob", True), ("dc_lowlevel_dsd", "lowlevel", True),
                          ("dc_noise", "noise", False), ("dc_imd", "imd", False), ("dc_trend", "trend", False)):
         measured[(m, dsd)] = pres(name)
+    three = ["Three-tone IMD", "Second-order IMD", "Third-order IMD", "Triple beat"]
     for (m, dsd), p in measured.items():
         pl = PR.dac_planned(m, dsd=dsd)
-        assert [f["name"] for f in pl["figures"]] == _shown(p), (m, dsd)
+        names = [f["name"] for f in pl["figures"]]
+        if m == "imd":
+            # (the measured run is one made before 0.50.0, whose set had no three tones: a run now adds Three-tone's
+            # four cards last, and every card of the set shows)
+            assert names[-4:] == three and pl["cardsMost"] == len(names)
+            names = names[:-4]
+        assert names == _shown(p), (m, dsd)
     # (the PCM comparisons as first written, each against a measured run: Level & distortion's cards by id, Noise &
     # hum's mains line, the views by name)
     assert [f["id"] for f in PR.dac_planned("thd")["figures"]] == ["thdn", "dynamicRange", "enob", "gainMatching", "polarityTwoTone"]
