@@ -3028,11 +3028,19 @@ def three_tone(inp: MeasInput) -> Result:
             elif not t.get("productsRead"):
                 res.readings.append(dash(key, label, "dB", "no product of it can be read alone", channel=ch))
             elif t.get("imd") is not None:
+                under = (f"{int(t['productsRead']) - int(t['productsSeen'])} of {int(t['productsRead'])} products under "
+                         f"the noise")
                 more = [] if t.get("imdMax") is None else [
-                    f"{int(t['productsRead']) - int(t['productsSeen'])} of {int(t['productsRead'])} products under the "
-                    f"noise: {_W.db(float(t['imdMax']), 'dB')} with each at its threshold"]
-                res.readings.append(_value(key, label, float(t["imd"]), "dB", ch, reason="nothing read",
-                                           notes=notes + more))
+                    f"{under}: {_W.db(float(t['imdMax']), 'dB')} with each at its threshold"]
+                r = _value(key, label, float(t["imd"]), "dB", ch, reason="nothing read", notes=notes + more)
+                if t.get("imdMax") is not None and float(t["imdMax"]) - float(t["imd"]) >= 0.5:
+                    # (as the analogue page shows it: where the products under the noise could add 0.5 dB or more,
+                    # the total lies between what was seen and that with each of them at its threshold; a rule grades
+                    # the upper end, app.dacviews.graded_raw)
+                    r = dataclasses.replace(r, interval=(float(t["imd"]), float(t["imdMax"])),
+                                            standing=Standing("interval", None, None, f"{under}: the total lies between "
+                                                              "what was seen and that with each at its threshold"))
+                res.readings.append(r)
             else:
                 res.readings.append(_value(key, label, t.get("bound"), "dB", ch, reason="no product was read",
                                            bound="<", notes=notes + ["no product stood over the noise: a bound at its "

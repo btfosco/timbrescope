@@ -1464,6 +1464,35 @@ def readings_rows(res: dict) -> List[List[str]]:
     return [list(r) for b in _sections(res) for r in b["rows"]]
 
 
+# (0.50.0) Three-tone's four totals: a rule grades each by its unrounded figure, as the analogue page's readings table
+# keeps them (app.readings, Three-tone): a range's upper end, the most the products can make; a bound or a figure as read
+THREE_GRADED = ("threeImd", "threeD2", "threeD3", "threeBeat")
+
+
+def graded_raw(res: dict, rows: Sequence[Sequence[str]]) -> Tuple[Dict[Tuple[str, str], float], Dict[Tuple[int, str], float]]:
+    """({(label, channel): value}, {(row, channel): value}) of what a rule grades for each Three-tone total in rows
+    (readings_rows' rows of res), where it is not the printed figure: the upper end of a range (its interval), else the
+    bound or the figure unrounded. Empty for a run without Three-tone."""
+    raw: Dict[Tuple[str, str], float] = {}
+    raw_rows: Dict[Tuple[int, str], float] = {}
+    got = next((r for r in _results(res) if r.get("procedure") == "spectra.three_tone"), None)
+    if got is None:
+        return raw, raw_rows
+    for key in THREE_GRADED:
+        for r in _readings(got):
+            if r.get("key") != key or _is_dash(r) or r.get("channel") not in ("L", "R"):
+                continue
+            lab = label(r)
+            at = next((i for i, row in enumerate(rows) if row and row[0] == lab), None)
+            iv = r.get("interval")
+            v = _finite(iv[1]) if iv and len(iv) > 1 and iv[1] is not None else _finite(r.get("value"))
+            if at is None or v is None:
+                continue
+            raw[(lab, r["channel"])] = v
+            raw_rows[(at, r["channel"])] = v
+    return raw, raw_rows
+
+
 def headline(res: dict) -> Optional[dict]:
     """{"text", "good"} as app.headline.headline answers: the first headline reading with its standing. "good" is
     empty: a DAC result carries no yardstick and no grade [design 11.3, 1.2]."""

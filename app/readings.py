@@ -333,11 +333,13 @@ def readings_rows_raw(m: str, r: dict, g: Optional[dict] = None) -> tuple:
     call made in between."""
     if _generic(r):
         # a digital run's generic result [design 12.4, 11.1]: its rows are app.dacviews', before anything analogue reads it;
-        # its cells are words already, so no raw values stand behind them
+        # its cells are words already, so no raw values stand behind them, but for Three-tone's totals
         from . import dacviews
         rows = [list(x) for x in dacviews.readings_rows(r)]
-        _LAST.raw, _LAST.raw_rows, _LAST.raw_least = {}, {}, {}
-        return rows, {}, {}, {}
+        # (0.50.0) Three-tone's totals graded by their unrounded figures, a range by its upper end, as on the analogue page
+        raw, raw_rows = dacviews.graded_raw(r, rows)
+        _LAST.raw, _LAST.raw_rows, _LAST.raw_least = dict(raw), dict(raw_rows), {}
+        return rows, raw, raw_rows, {}
     rows = _rows(m, r, g)
     _LAST.raw, _LAST.raw_rows, _LAST.raw_least = rows.raw, rows.raw_rows, rows.raw_least
     return list(rows), dict(rows.raw), dict(rows.raw_rows), dict(rows.raw_least)

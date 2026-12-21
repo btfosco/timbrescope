@@ -577,6 +577,39 @@ def test_a_limit_grades_each_total_and_the_stored_run_reads_back_and_regrades(ru
     assert [f["id"] for f in PR.present("imd", stored)["figures"]] == [f["id"] for f in PR.present("imd", now)["figures"]]
 
 
+@pytest.mark.parametrize("name,key", [("Three-tone IMD", "threeImd"), ("Second-order IMD", "threeD2"),
+                                      ("Third-order IMD", "threeD3"), ("Triple beat", "threeBeat")])
+def test_a_limit_grades_a_total_s_range_by_its_upper_end_and_a_figure_unrounded(runs, name, key):
+    """As on the analogue page: a total between −81 and −78 dB (products under the noise could add 3 dB) fails a limit
+    of −80 dB; −100.6 dB, printed −101 dB, fails a limit of −101 dB; a bound is graded as read, unrounded."""
+    from app import limits as LM
+    ctl, now, before, rid = runs
+    rule = [{"meas": "imd", "reading": name, "channel": "LR", "min": None, "max": -80.0, "margin": 0.0}]
+
+    def with_(**fields):
+        seen = json.loads(json.dumps(now["results"]))
+        for r in _procs({"results": seen})["spectra.three_tone"]["readings"]:
+            if r["key"] == key:
+                r.update(dict(bound=None, interval=None, standing=None), **fields)
+        return seen
+    ranged = with_(value=-81.0, interval=[-81.0, -78.0], standing={"word": "interval", "marginDb": None, "ownDb": None,
+                                                                    "text": "3 of 22 products under the noise"})
+    from app.readings import readings_rows
+    row = next(r for r in readings_rows("imd", ranged) if r[0] == name)
+    assert row[1] == "−81 dB (between −81 and −78 dB)"
+    g = LM.grade_rules("imd", ranged, rule)[0]
+    assert g["state"] == "fail" and g["values"] == {"L": -78.0, "R": -78.0}, g
+    assert LM.grade_rules("imd", ranged, [dict(rule[0], max=-77.5)])[0]["state"] == "pass"
+    edge = with_(value=-100.6)
+    assert next(r for r in readings_rows("imd", edge) if r[0] == name)[1] == "−101 dB"
+    g = LM.grade_rules("imd", edge, [dict(rule[0], max=-101.0)])[0]
+    assert g["state"] == "fail" and g["values"]["L"] == pytest.approx(-100.6), g
+    bound = with_(value=-100.6, bound="<")
+    assert next(r for r in readings_rows("imd", bound) if r[0] == name)[1] == "< −100 dB"
+    assert LM.grade_rules("imd", bound, [dict(rule[0], max=-100.5)])[0]["state"] == "pass"
+    assert LM.grade_rules("imd", bound, [dict(rule[0], max=-101.0)])[0]["state"] == "not read"
+
+
 def test_a_run_made_before_three_tone_is_shown_as_it_was(runs):
     from app import present as PR
     ctl, now, before, rid = runs
