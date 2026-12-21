@@ -318,6 +318,9 @@ SCHEMA_ALLOWED = {
 # Power the default still
 SCHEMA_ALLOWED[("noise", "avgType")] = ({"choices": ["Power", "Exponential", "Cross-correlation"]}, set(),
                                         "Cross-correlation added last: the cross-spectrum of the two inputs averaged (0.36.0)")
+# Three-tone appended to the IMD types (0.49.0): every earlier type as it was, in its place, SMPTE the default still
+SCHEMA_ALLOWED[("imd", "std")] = ({"choices": ["SMPTE", "DIN", "CCIF", "DIM30", "DIM100", "Custom", "Multitone", "NPR", "Three-tone"]}, set(),
+                                  "Three-tone added last: three typed tones, their second- and third-order products (0.49.0)")
 # Frequency response's views: Waterfall and Burst decay taken out (GONE above, the owner's decision of 15 December 2026),
 # Spectrogram added last (the log sweep's spectrogram, 0.32.0); every other view as it was, in its place
 SCHEMA_ALLOWED[("fr", "view")] = ({"choices": [c for c in SCHEMA["fr"]["view"]["choices"] if c not in ("Waterfall", "Burst decay")] + ["Spectrogram"]},
