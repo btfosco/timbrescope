@@ -708,8 +708,9 @@ def test_a_limit_grades_each_total_and_the_stored_run_reads_back_and_regrades(ru
 @pytest.mark.parametrize("name,key", [("Three-tone IMD", "threeImd"), ("Second-order IMD", "threeD2"),
                                       ("Third-order IMD", "threeD3"), ("Triple beat", "threeBeat")])
 def test_a_limit_grades_a_total_s_range_by_its_upper_end_and_a_figure_unrounded(runs, name, key):
-    """As on the analogue page: a total between −81 and −78 dB (products under the noise could add 3 dB) fails a limit
-    of −80 dB; −100.6 dB, printed −101 dB, fails a limit of −101 dB; a bound is graded as read, unrounded."""
+    """As on the analogue page: a total between −81 and −78 dB (products under the noise could add 3 dB) is not judged
+    against a limit of −80 dB that cuts it (0.52.0: it failed before), fails one of −82 dB and passes one of −77.5 dB;
+    −100.6 dB, printed −101 dB, fails a limit of −101 dB; a bound is graded as read, unrounded."""
     from app import limits as LM
     ctl, now, before, rid = runs
     rule = [{"meas": "imd", "reading": name, "channel": "LR", "min": None, "max": -80.0, "margin": 0.0}]
@@ -726,7 +727,10 @@ def test_a_limit_grades_a_total_s_range_by_its_upper_end_and_a_figure_unrounded(
     row = next(r for r in readings_rows("imd", ranged) if r[0] == name)
     assert row[1] == "−81 dB (between −81 and −78 dB)"
     g = LM.grade_rules("imd", ranged, rule)[0]
-    assert g["state"] == "fail" and g["values"] == {"L": -78.0, "R": -78.0}, g
+    assert g["state"] == "not read" and g["ok"] is None and set(g["unsure"]) == {"L", "R"}, g
+    assert "the limit lies inside the range −81.0 to −78.0 dB" in g["unsure"]["L"]
+    g = LM.grade_rules("imd", ranged, [dict(rule[0], max=-82.0)])[0]
+    assert g["state"] == "fail" and g["values"] == {"L": -81.0, "R": -81.0}, g
     assert LM.grade_rules("imd", ranged, [dict(rule[0], max=-77.5)])[0]["state"] == "pass"
     edge = with_(value=-100.6)
     assert next(r for r in readings_rows("imd", edge) if r[0] == name)[1] == "−101 dB"

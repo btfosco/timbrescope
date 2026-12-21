@@ -13872,7 +13872,8 @@ class Controller:
             # (the limits the verdict shown was graded against: the run's own as measured, unless regraded on request)
             lim = measured["limits"] if measured is not None else copy.deepcopy(self.settings.get("limits"))
             out = self._page_input(m, rid, res, v, "as measured" if measured is not None else "analysed again" if rid else "as measured",
-                                   measured, reads, limits=lim, gain_mode="as measured" if measured is not None else "analysed again")
+                                   measured, reads, limits=lim, gain_mode="as measured" if measured is not None else "analysed again",
+                                   more=measured["moreLimits"] if measured is not None else None)
             if m in PR.PAGES:
                 got = self._present_got(m, rid, out, measured is not None)
                 if rid and "extGain" in ST.SCHEMA.get(m, {}):
@@ -13886,13 +13887,15 @@ class Controller:
 
     def _page_input(self, m: str, rid: Optional[str], res: dict, v: Optional[dict], mode: str, measured: Optional[dict] = None,
                     reads: Optional[list] = None, limits: Optional[dict] = None, display: str = "read",
-                    gain_mode: Optional[str] = None) -> dict:
+                    gain_mode: Optional[str] = None, more: Optional[dict] = None) -> dict:
         """(the lock held) A run's page's result as the window gets it (GET /results) and as the exports take it
         (present_of): its result and verdict, when and by which version it was made, what changed since, its notes,
         its own figures beside the analyzer's (own), its headline, the external gain its figures are said with
         (extGainShown), why a limit could not be graded (ungraded), the mode it is shown in, and a DAC tone's display
         (display "read": read as the window reads it, `reads` as there; "kept": only one already made, never read here).
-        limits: those the ungraded reasons are read against (today's where None)."""
+        limits: those the ungraded reasons are read against (today's where None); more: the limits on readings with them
+        (the run's saved ones for a run shown as measured, today's where None). (0.52.0, G4) `gradedAgainst` says which
+        limits the verdict shown was graded against: "saved" (the limits saved with the run) or "today"."""
         own = self._own(m, rid, res)
         # when the run on show was made: the window hides its checks while a later job runs (they are that run's)
         made = next((r for r in (self.session.runs if self.session is not None else []) if r.get("id") == rid), {})
@@ -13917,9 +13920,12 @@ class Controller:
         # a limit set (limits on) that no channel could be graded against: which, and why, where the verdict would stand
         lim = self.settings["limits"] if limits is None else limits
         # (0.52.0) the page's own limit and the limits on its readings, as limits.grade judges them
-        ug = None if v is not None or _cut_short(res) or not (lim or {}).get("on") else LM.ungraded(m, res, lim, self.settings.get("moreLimits"))
+        ug = None if v is not None or _cut_short(res) or not (lim or {}).get("on") else \
+            LM.ungraded(m, res, lim, self.settings.get("moreLimits") if more is None else more)
         if ug:
             out["ungraded"] = ug
+        saved = mode == "as measured" and (measured is None or not measured.get("gradedNow")) and rid is not None
+        out["gradedAgainst"] = "saved" if saved else "today"
         if m in PR.PAGES:
             out["analysis"] = mode
             if measured is not None:
@@ -14040,6 +14046,11 @@ class Controller:
             return None
         with self.lock:                                # (what the window's page is made from, taken under the lock)
             lim = copy.deepcopy(self.settings.get("limits") if limits is None else limits)
+            # (0.52.0, G4) the limits on readings with them: today's for a verdict graded against today's limits (analysed
+            # again, or a run regraded on its page: rec's _gradedAgainst "today"), else those saved with the run
+            against = rec.get("_gradedAgainst") or ("today" if mode == "analysed again" else "saved")
+            more = copy.deepcopy(self.settings.get("moreLimits") if against == "today"
+                                 else (rec.get("settings") or {}).get("moreLimits") or {})
             # (the open project's run only where its number AND when it was made are this record's: another project's
             # r0001 is not this one's)
             mine = next((r for r in (self.session.runs if self.session is not None else []) if r.get("id") == rid), None)
@@ -14048,11 +14059,17 @@ class Controller:
                     raise LookupError(rid)
                 if rec.get("createdUtc") and self.session.run_record(rid).get("createdUtc") != rec.get("createdUtc"):
                     raise LookupError(rid)                 # (made in the same second: told apart by the instant it was made)
-                out = self._page_input(m, rid, rec["results"], rec.get("verdict"), mode, limits=lim, display="kept")
+                out = self._page_input(m, rid, rec["results"], rec.get("verdict"), mode, limits=lim, display="kept", more=more)
+                out["gradedAgainst"] = against
                 got = self._present_got(m, rid, out, mode == "as measured")
             except Exception:                          # noqa: BLE001  (a run not in the open project: its own record alone)
                 got = {"measurement": m, "runId": rid, "created": rec.get("created"), "appVersion": rec.get("appVersion"),
-                       "results": rec["results"], "verdict": rec.get("verdict"), "analysis": mode, "settings": rec.get("settings") or {}}
+                       "results": rec["results"], "verdict": rec.get("verdict"), "analysis": mode, "settings": rec.get("settings") or {},
+                       "gradedAgainst": against}
+                if rec.get("verdict") is None and (lim or {}).get("on") and not _cut_short(rec["results"], rec.get("incomplete")):
+                    ug = LM.ungraded(m, rec["results"], lim, more)
+                    if ug:
+                        got["ungraded"] = ug
         return PR.present(m, got, mode, lim)           # (made with it released)
 
     def _read_said(self, m: str, rid: Optional[str], busy, reads: Optional[list], out: dict) -> dict:
@@ -14186,6 +14203,8 @@ class Controller:
                 drawn = True
         return {"results": res, "verdict": v, "gradedNow": graded_now, "drawnAgain": drawn,
                 "limits": copy.deepcopy(self.settings.get("limits")) if graded_now else copy.deepcopy(snap.get("limits") or {}),
+                # (0.52.0, G4) the limits on readings it was graded with: the run's own as saved, today's once regraded
+                "moreLimits": copy.deepcopy(self.settings.get("moreLimits")) if graded_now else copy.deepcopy(snap.get("moreLimits") or {}),
                 "curve": None if graded_now else copy.deepcopy(((snap.get("moreLimits") or {}).get("curves") or {}).get(m))}
 
     def _display_settings(self, m: str, rid: str, mode: str) -> dict:
@@ -14588,6 +14607,14 @@ class Controller:
                 same_project()
                 if not got.get("noResults"):
                     rec.update(results=got["results"], verdict=got["verdict"])
+                    with self.lock:
+                        # (0.52.0, G4) the run on show regraded against today's limits on its page: the CSV carries that
+                        # verdict, and says so, as the window does
+                        if self.current.get(rec["meas"]) == rid and self._regraded_on(rec["meas"], rid):
+                            today_lim = copy.deepcopy(self.settings.get("limits"))
+                            rec["verdict"] = _graded(rec["meas"], got["results"], today_lim, copy.deepcopy(self.settings.get("moreLimits")),
+                                                     marginal=self._marginal_on(rid), incomplete=rec.get("incomplete"))
+                            rec["_gradedAgainst"], rec["_todayLimits"] = "today", today_lim
             except ApiError as e:
                 if e.code == "project_changed":
                     raise
@@ -14616,7 +14643,7 @@ class Controller:
         view = None
         try:                                           # its words its page's in the window (app.runpage)
             from . import runpage as RPG
-            pres = self.present_of(rec, mode, None if mode == "analysed again" else (rec.get("settings") or {}).get("limits"))
+            pres = self.present_of(rec, mode, None if mode == "analysed again" else rec.get("_todayLimits") or (rec.get("settings") or {}).get("limits"))
             view = RPG.page(rec["meas"], rec, pres, self.typed_words()) if pres is not None else None
         except Exception:                              # noqa: BLE001  (a record its page cannot present: its readings as kept)
             view = None

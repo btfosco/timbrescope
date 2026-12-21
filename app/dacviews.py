@@ -1529,12 +1529,14 @@ def graded_raw(res: dict, rows: Sequence[Sequence[str]]) -> Tuple[Dict[Tuple[str
     return raw, raw_rows
 
 
-def graded_values(res: dict) -> Tuple[List[List[str]], Dict[Tuple[int, str], float], Dict[Tuple[int, str], Tuple[float, float]]]:
+def graded_values(res: dict) -> Tuple[List[List[str]], Dict[Tuple[int, str], float], Dict[Tuple[int, str], Tuple[float, float]],
+                                      Dict[Tuple[int, str], str]]:
     """(0.52.0) What a limit grades on each row of readings_rows (the same rows, made the same way): (rows, {(row,
     channel): the reading's own figure, unrounded}, {(row, channel): (low, high)} for a reading given as a range, its
-    interval's two ends). A bound's figure is its own (the cell says which side), a Three-tone total whose range has no
-    upper end its lower end (its cell a ">" bound). A reading given in words, or a time the cell writes in another unit,
-    has none: it is graded as its cell prints it. For grading alone: runs side by side keep graded_raw's."""
+    interval's two ends), {(row, channel): the reading's own unit} where its cell prints it in another (a time in ns
+    printed in ps: graded in ns, the unit a limit on it is given in). A bound's figure is its own (the cell says which
+    side), a Three-tone total whose range has no upper end its lower end (its cell a ">" bound). A reading given in
+    words has none: it is graded as its cell prints it. For grading alone: runs side by side keep graded_raw's."""
     from dac.meas import aes17 as A17
     token = _ROW_SOURCES.set({})
     try:
@@ -1545,11 +1547,14 @@ def graded_values(res: dict) -> Tuple[List[List[str]], Dict[Tuple[int, str], flo
     rows = [r for b in blocks for r in b["rows"]]
     vals: Dict[Tuple[int, str], float] = {}
     ranges: Dict[Tuple[int, str], Tuple[float, float]] = {}
+    units: Dict[Tuple[int, str], str] = {}
     for i, row in enumerate(rows):
         for c, r in (src.get(id(row)) or {}).items():
             r = _json(r)
-            if _is_dash(r) or A17.reading_word(r) is not None or str(r.get("unit") or "") == "ns":
+            if _is_dash(r) or A17.reading_word(r) is not None:
                 continue
+            if str(r.get("unit") or "") == "ns":
+                units[(i, c)] = "ns"                     # (0.52.0, G3) graded in its own unit, never as printed in ps
             lo = three_open_range(r)
             iv = r.get("interval")
             if lo is not None:
@@ -1560,7 +1565,7 @@ def graded_values(res: dict) -> Tuple[List[List[str]], Dict[Tuple[int, str], flo
                 vals[(i, c)] = _finite(r.get("value"))
             else:
                 vals[(i, c)] = _finite(r.get("value"))
-    return [list(r) for r in rows], vals, ranges
+    return [list(r) for r in rows], vals, ranges, units
 
 
 def headline(res: dict) -> Optional[dict]:

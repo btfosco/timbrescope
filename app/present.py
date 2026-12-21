@@ -447,8 +447,15 @@ def card_said(f: Dict[str, Any], own_reason: Optional[str], names: Dict[str, str
     noisy = {c: bool(re.search(r"\bnoise\b", str((x or {}).get("why") or ""))) for c, x in (f.get("per") or {}).items()}
     if one == "a bound" and all(noisy.get(c) for c in st) and re.fullmatch(r"(?:[LR]: )?(?:under|below) the noise(?: there)?", reason or ""):
         reason = ""
+    # (0.52.0, G-c) a channel measured with nothing read: one cause, one wording, its pill "no reading" (never "not
+    # measured" beside a line "R: no reading")
+    # measured "no reading" beside a channel with a figure: the pill says the cause the line below it said
+    blank = {c for c, x in (f.get("per") or {}).items() if (x or {}).get("standing") == "not measured"
+             and str((x or {}).get("why") or "").strip() == "no reading"} if not one else set()
+    if blank and re.fullmatch(r"(?:[LR]: )?no reading", reason or ""):
+        reason = ""
     out = {"standing": one, "per": None if one or not words else st, "reason": reason}
-    said = {c: STANDING_WORDS(w, of.get(c), sign.get(c), noisy.get(c)) for c, w in st.items() if w}
+    said = {c: ("no reading" if c in blank else STANDING_WORDS(w, of.get(c), sign.get(c), noisy.get(c))) for c, w in st.items() if w}
     if one and len({of.get(c) for c in st}) == 1:
         out["words"] = said[next(iter(st))]
     elif not one and words:
@@ -2379,7 +2386,7 @@ def _grade(v: Optional[Dict[str, Any]], ungraded: Optional[Dict[str, Any]], out:
         if fig and not any(f["id"] == fig for f in out.get("figures") or []):
             fig = None
         return {"state": "ungraded", "metric": None, "figure": fig, "channels": {}, "inForce": True,
-                "why": " ".join(str(x) for x in (ungraded or {}).values())}
+                "why": " ".join(plain_why(str(x)) for x in (ungraded or {}).values())}
     unsure = v.get("unsure") or {}
     rules, curve = v.get("more") or [], v.get("curve")
     # the page's own limit apart from the limits on other readings and the curve (limits.grade folds them into pass and
@@ -2421,6 +2428,25 @@ def _grade(v: Optional[Dict[str, Any]], ungraded: Optional[Dict[str, Any]], out:
     return out_g
 
 
+# (0.52.0, G4) which limits the verdict shown was graded against: "saved" (the verdict saved with the run, shown as
+# measured), "today" (analysed again, or regraded on request). The window reads it from the results' `gradedAgainst`,
+# the CSV and the report from the record: never part of the presentation, whose words are the run's whatever grades it
+BASIS_WORDS = {"saved": "graded against the limits saved with the run", "today": "graded against today’s limits"}
+
+
+def plain_why(w: str) -> str:
+    """(0.52.0) A channel's not-judged words as one plain cause: "R: THD+N has no figure on R, so R is not judged." was
+    said "THD+N has no figure on R."; words that name their channel only at their head keep it ("L: IMD lies between
+    … can't be told.")."""
+    import re as _re
+    w = str(w).strip()
+    m = _re.match(r"^([LR]): (.*?),? so \1 is not judged\.$", w)
+    if not m:
+        return w
+    rest = m.group(2).rstrip(":;, ")
+    return (rest if _re.search(rf"\bon {m.group(1)}\b", rest) else f"{m.group(1)}: {rest}") + "."
+
+
 def _at_limit(v: Dict[str, Any], fig: Optional[str], out: Dict[str, Any]) -> Dict[str, str]:
     """(0.52.0) Each channel whose graded figure, as its card prints it, reaches its limit or lies on the wrong side of
     it ("−80.0 dB" for −79.96 against at most −80 dB, a fail): the figure with enough decimals to show on which side it
@@ -2459,7 +2485,8 @@ def rule_words(m: Optional[str], v: Optional[Dict[str, Any]]) -> str:
         return str(v["metric"])
     least = bool(v.get("atLeast"))
     unit = ("dB" if least else "dBV") if m == "noise" else RULE_UNIT.get(str(m), "")
-    lim_t = _plain_sig(float(lim)) if m in RULE_SIG else _m(float(lim), 1)
+    # (0.52.0, G-a) the limit to its own decimals, at least one: −80.02 dB is never said "−80.0 dB"
+    lim_t = _plain_sig(float(lim)) if m in RULE_SIG else _m(float(lim), next((d for d in range(1, 7) if abs(round(float(lim), d) - float(lim)) < 1e-9), 6))
     return f"{v['metric']}, {'at least' if least else 'at most'} {lim_t}{(' ' + unit) if unit else ''}"
 
 
@@ -2932,7 +2959,7 @@ def _line(out: Dict[str, Any], res: Optional[Dict[str, Any]] = None) -> Dict[str
             limit = (f"limit PASS: {g.get('rule') or g.get('metric')}" if g.get("metric") else "limit PASS") + (f" ({near})" if near else "")
     if not limit and g.get("state") == "ungraded" and g.get("why"):
         # (0.52.0) a limit set that could not judge a channel, and nothing failed: no verdict, and why, as the chip says it
-        limit = f"limit not judged: {g['why']}"
+        limit = f"Limit not judged: {g['why']}"
     text = lambda *xs: " · ".join(x for x in xs if x)          # noqa: E731
     stopped = out.get("stopped")
     failed = [r for r in rows if r["label"] == "failed"]
@@ -2943,7 +2970,7 @@ def _line(out: Dict[str, Any], res: Optional[Dict[str, Any]] = None) -> Dict[str
         line = {"level": "bad", "head": f"{len(failed)} check{'s' if len(failed) > 1 else ''} failed", "text": text(said, limit)}
     elif not rows and out.get("kind") in ("sweep", "tables") and out.get("source") == "analogue" and not out["notices"]:
         # an analogue sweep keeps a check only where it found something: none kept is nothing to report, not a warning
-        line = {"level": "bad" if limit.startswith("limit FAIL") else "warn" if limit.startswith("limit not judged") else "ok", "head": "Nothing to report",
+        line = {"level": "bad" if limit.startswith("limit FAIL") else "warn" if limit.startswith("Limit not judged") else "ok", "head": "Nothing to report",
                 "text": text("the after-run checks found nothing to say", limit)}
     elif not rows and not out["notices"]:
         line = {"level": "bad" if limit.startswith("limit FAIL") else "warn", "head": "No checks made",
@@ -2953,7 +2980,7 @@ def _line(out: Dict[str, Any], res: Optional[Dict[str, Any]] = None) -> Dict[str
         line = {"level": "bad" if bad else "warn", "head": "Read with caveats", "text": text(said, limit)}
     else:
         # (a pass said only to show a figure's side is no "but")
-        lvl = "ok" if not limit or limit.startswith("limit PASS: ") else "warn" if limit.startswith("limit not judged") else "bad"
+        lvl = "ok" if not limit or limit.startswith("limit PASS: ") else "warn" if limit.startswith("Limit not judged") else "bad"
         line = {"level": lvl, "head": "Measured cleanly" if lvl == "ok" else "Measured cleanly, but",
                 "text": text(said, limit)}
     line["limit"] = limit

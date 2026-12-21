@@ -328,9 +328,12 @@ def test_the_navigator_s_channels_come_from_the_saved_verdict_as_its_pass_does(c
     try:
         cl = Client(api_file=tmp_path / "api.json")
         res = cl.results("thd")
-        for how in ({"gradedNow": True}, {"analysis": "analysed again"}):  # a regrade's, a recalculation's: not the saved
-            got = window_js(tmp_path, NAV_ON % json.dumps(dict(res, **how)), ctl.state(), cl.schema())
-            assert got == [True, None], (how, got)                         # the runs list's pass, on both channels
+        # a recalculation's: not the saved verdict, the runs list's pass, on both channels
+        got = window_js(tmp_path, NAV_ON % json.dumps(dict(res, analysis="analysed again")), ctl.state(), cl.schema())
+        assert got == [True, None], got
+        # (0.52.0, G-b) a regrade on its page: the navigator follows the page's verdict, so no reader sees two
+        got = window_js(tmp_path, NAV_ON % json.dumps(dict(res, gradedNow=True)), ctl.state(), cl.schema())
+        assert got[0] is True and got[1]["on"] == "L", got
         got = window_js(tmp_path, NAV_ON % json.dumps(res), ctl.state(), cl.schema())
         assert got[0] is True and got[1]["on"] == "L"                      # the saved verdict's own, partly
     finally:

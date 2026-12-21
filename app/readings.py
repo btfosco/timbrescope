@@ -357,19 +357,20 @@ def readings_rows_raw(m: str, r: dict, g: Optional[dict] = None) -> tuple:
 
 
 def readings_graded(m: str, r: dict) -> tuple:
-    """(0.52.0) What a limit on a reading grades: (rows, raw, raw_rows, raw_least, ranges), readings_rows_raw's with
-    `ranges` {(row index, channel): (low, high)} for a reading given as a range. A digital run's rows carry every
+    """(0.52.0) What a limit on a reading grades: (rows, raw, raw_rows, raw_least, ranges, units), readings_rows_raw's
+    with `ranges` {(row index, channel): (low, high)} for a reading given as a range and `units` {(row index, channel):
+    unit} where a figure is graded in another unit than its cell prints (a DAC's time in ns, printed in ps). A digital run's rows carry every
     reading's own figure, unrounded (app.dacviews.graded_values), where readings_rows_raw keeps Three-tone's alone
     (runs side by side difference by those, as before)."""
     if _generic(r):
         from . import dacviews
-        rows, vals, ranges = dacviews.graded_values(r)
+        rows, vals, ranges, units = dacviews.graded_values(r)
         last = {row[0]: i for i, row in enumerate(rows)}                       # (a name given twice: its last row, as rules find it)
         raw = {(name, c): vals[(i, c)] for name, i in last.items() for c in "LR" if (i, c) in vals}
-        return rows, raw, vals, {}, ranges
+        return rows, raw, vals, {}, ranges, units
     rows, raw, raw_rows, least = readings_rows_raw(m, r)
     ranges = dict(getattr(_LAST, "raw_range", {})) if getattr(_LAST, "range_for", None) == id(rows) else {}
-    return rows, raw, raw_rows, least, ranges
+    return rows, raw, raw_rows, least, ranges, {}
 
 
 def _generic(r) -> bool:
@@ -415,7 +416,9 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
     rows = _Rows()
     def both(label, key, dp=3, unit=""):
         for c in "LR":
-            _keep(rows, label, c, (ch.get(c) or {}).get(key))
+            # (0.52.0, G3) the figure as measured where the run keeps it beside its rounding (Level & distortion's)
+            x = ch.get(c) or {}
+            _keep(rows, label, c, (x.get("exact") or {}).get(key, x.get(key)) if isinstance(x.get("exact"), dict) else x.get(key))
         rows.append([label] + [_cell((ch.get(c) or {}).get(key), dp, unit) for c in "LR"])
     d = r.get("drive")
     if d:
@@ -436,7 +439,7 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
         both("Fundamental", "fundamental", 1, "dBV"); both("Gain", "gain", 3, "dB")
         for c in "LR":                                 # (0.52.0) a limit grades the figure, or the bound, unrounded
             x = ch.get(c) or {}
-            _keep(rows, "THD", c, x.get("thd") if x.get("thd") is not None else x.get("thdBound"))
+            _keep(rows, "THD", c, (x.get("exact") or {}).get("thd", x["thd"]) if x.get("thd") is not None else x.get("thdBound"))
         rows.append(["THD"] + [(_fmt(x["thd"], 1, "dB") if x.get("thd") is not None else ("< " + _fmt(x["thdBound"], 1, "dB") + ", no harmonic above the noise") if x.get("thdBound") is not None else "—")
                               for x in ((ch.get(c) or {}) for c in "LR")])
         both("THD+N", "thdn", 1, "dB"); both("SNR", "snr", 1, "dB")
@@ -924,7 +927,16 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
         ends = r.get("ends")
         # the top: the series' last tone, named for what it was (16 kHz for ISO's 2/3 octaves), else 20 kHz as read
         top = ("atHi", "At " + _hz(ends["hi"])) if ends and ends.get("hi") else ("at20k", "At 20 kHz")
+        def raw(d, key):
+            # (0.52.0, G3) the figure behind each cell, unrounded: a reading's dB, a bound's own level (the cell rounds
+            # it up to whole dB), so a limit grades the figure, never a whole-dB rounding with half a step more on it
+            v = (D.get(d) or {}).get(key) or {}
+            if not v:
+                return (D.get(d) or {}).get("boundMax") if key == "worst" else None
+            return v.get("db") if v.get("db") is not None else v.get("floor")
         for key, label in (("worst", "Worst"), ("at1k", "At 1 kHz"), ("at10k", "At 10 kHz"), top):
+            for c, d in (("L", "LR"), ("R", "RL")):
+                _keep(rows, label + ", L→R / R→L", c, raw(d, key))
             rows.append([label + ", L→R / R→L", x("LR", key), x("RL", key)])
         def worst_at(d):
             w = (D.get(d) or {}).get("worst") or {}
@@ -990,6 +1002,15 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
                     dp = 1 if _fmt(a, 1) != _fmt(b, 1) else 2
                     return f"between {_fmt(a, dp)} and {_fmt(b, dp, 'dBV')}"
                 return _fmt(x.get("dbv"), 1, "dBV")
+            for c in "LR":
+                # (0.52.0, G3) the level itself, or the two steps it lies between as a range: never its tenth of a dB
+                x = (ch.get(c) or {}).get("levelAt1pct") or {}
+                if x.get("between"):
+                    a, b = (e.get("dbv") for e in x["between"])
+                    if a is not None and b is not None:
+                        _keep_range(rows, c, min(a, b), max(a, b))
+                else:
+                    _keep(rows, "Where IMD reaches 1 %", c, x.get("dbv"))
             rows.append(["Where IMD reaches 1 %"] + [at1pct(c) for c in "LR"])
         std = r.get("std")
         if std == "Multitone":
@@ -1523,8 +1544,40 @@ def view_of(m: str, rec: dict) -> Optional[dict]:
         return None
     got = {k: rec.get(k) for k in ("results", "verdict", "settings", "appVersion", "name", "note")}
     got["runId"] = rec.get("id")
-    pres = PR.present(m, got, rec.get("_mode") or "as measured", ((rec.get("settings") or {}).get("limits")))
+    lim = (rec.get("settings") or {}).get("limits")
+    stopped = (rec.get("results") or {}).get("stopped")
+    if rec.get("verdict") is None and (lim or {}).get("on") and rec.get("incomplete") is not True \
+            and not (isinstance(stopped, str) and stopped.startswith("cancelled")):
+        # (0.52.0, G4) no verdict because a limit saved with it could not judge a channel: said, as the window says it
+        from . import limits as LM
+        try:
+            ug = LM.ungraded(m, rec["results"], lim, (rec.get("settings") or {}).get("moreLimits"))
+        except Exception:                              # noqa: BLE001  (a record too old to grade: nothing said of it)
+            ug = None
+        if ug:
+            got["ungraded"] = ug
+    pres = PR.present(m, got, rec.get("_mode") or "as measured", lim)
     return RPG.page(m, rec, pres) if pres is not None else None
+
+
+def verdict_said(view: Optional[dict], rec: Optional[dict] = None) -> str:
+    """(0.52.0, G4) A run's verdict in force as its page says it, for its CSV: "PASS", "FAIL: THD+N", "Not judged: THD+N
+    has no figure on R.", with the limits it was graded against ("graded against the limits saved with the run" or
+    "graded against today's limits"); "" where no verdict is in force."""
+    p = getattr((view or {}).get("page"), "p", None) or {}
+    g = p.get("grade") or {}
+    if not g.get("inForce"):
+        return ""
+    if g.get("state") == "ungraded":
+        said = "Not judged" + (f": {g['why']}" if g.get("why") else "")
+    else:
+        word = {"fail": "FAIL", "marginal": "MARGINAL"}.get(str(g.get("overall") or g.get("state")), "PASS")
+        lim = str((p.get("line") or {}).get("limit") or "")
+        said = word + (f": {lim.split(': ', 1)[1]}" if word == "FAIL" and lim.startswith("limit FAIL: ") else "")
+    from . import present as PR
+    rec = rec or {}
+    against = rec.get("_gradedAgainst") or ("today" if rec.get("_mode") == "analysed again" else "saved")
+    return f"{said} ({PR.BASIS_WORDS[against]})"
 
 
 CSV_READINGS_HEAD = ["reading", "L", "R", "how it stands", "table"]
@@ -1911,6 +1964,9 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None, 
                 w.writerow([key, value])
         for x in (view or {}).get("notices") or []:       # the run's notices, as its page says them
             w.writerow(["notice", x["text"]])
+        said = verdict_said(view, rec)
+        if said:                                       # (0.52.0, G4) the verdict, its cause and which limits, as the window says
+            w.writerow(["verdict", said])
         if generic and m == "xtalk":                  # (a DAC's crosstalk reading is the channel that heard it)
             w.writerow(["crosstalk readings", "each is the channel that heard it: L is R→L (heard on L), R is L→R (heard on R)"])
         w.writerow([])

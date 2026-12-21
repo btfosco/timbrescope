@@ -819,6 +819,7 @@ def _series_table(b: dict, records: dict, margin: float) -> dict:
                 cell.update(kind="ran", text=fig, mark=g["grade"] if g else None,
                             grade=("cancelled part-way" if state == "cancelled" else _cell_grade(g, margin) if g else
                                    "Limit checking disabled" if st.get("graded") is False else
+                                   "not judged" if st.get("ungraded") else       # (0.52.0, G4) a limit that could not judge it
                                    "" if _had_limit(rec) else "no limit"))     # a limit, and nothing it could read: no grade
                 if st.get("after"):                    # run once after the last round: not at this round's level
                     cell["where"] = "once, after the rounds"
@@ -1158,6 +1159,8 @@ def _page_of(ctl, rec: dict, how: str, typed=()) -> dict:
         rec["verdict"] = None
     mode = rec.get("_mode") or "as measured"
     limits = None if how == "now" and mode != "as measured" else (rec.get("settings") or {}).get("limits")
+    if rec.get("_gradedAgainst") == "today":          # (regraded on its page: today's limits, those the report took)
+        limits = copy.deepcopy((rec.get("_limits") or {}).get("limits"))
     try:
         pres = ctl.present_of(rec, mode, limits)
     except Exception as e:                             # noqa: BLE001  (a record its page cannot present: said, not hidden)
@@ -1262,7 +1265,11 @@ def _write_report(fmt, out_dir, recs, blocks, records, labels, entry_of, margin,
         if g is not None:
             # (which verdict it is: the one saved with the run, or a recalculation's against today's limits)
             grades.append(dict(g, runId=rec["id"], measurement=rec["meas"],
-                               basis="recalculated" if rec.get("_mode") == "analysed again" else "saved"))
+                               basis="recalculated" if rec.get("_mode") == "analysed again" else rec.get("_gradedAgainst") or "saved"))
+        else:
+            nj = _not_judged_of(rec)
+            if nj:
+                rec["_notJudged"] = nj                 # (0.52.0, G4) not judged, with its cause, in its lines too
     tables = {b["group"]: _series_table(b, records, margin) for b in blocks if b["kind"] == "series"}
     heads = {b["group"]: f"{_series_title(b['rounds'], labels[b['group']])} · {b['rounds'][0].get('job')}" for b in blocks if b["kind"] == "series"}
     files, pages = [], 0
@@ -1329,7 +1336,9 @@ def _as_now(ctl, recs: List[dict], made, sel_of=lambda rec: None) -> List[dict]:
         rec["_limits"] = {"limits": copy.deepcopy(ctl.settings.get("limits")), "moreLimits": copy.deepcopy(ctl.settings.get("moreLimits")),
                           "marginal": ctl._marginal_on(rid)}
         if mode == "as measured":                      # (its results fetched after, the lock released: _as_shown)
-            rec["_shown"] = {"limits": {k: copy.deepcopy(ctl.settings.get(k)) for k in ("limits", "moreLimits")}}
+            rec["_shown"] = {"limits": {k: copy.deepcopy(ctl.settings.get(k)) for k in ("limits", "moreLimits")},
+                             # (0.52.0, G4) regraded against today's limits on its page: the report carries that verdict
+                             "regraded": ctl.current.get(m) == rid and ctl._regraded_on(m, rid)}
             try:
                 rec["_shown"]["again"] = ctl._analysis_settings(m, rid)
             except Exception:                          # noqa: BLE001  (settings an older run's kept no longer fit)
@@ -1366,6 +1375,9 @@ def _as_shown(ctl, rec: dict, made) -> None:
     rec["verdict"] = copy.deepcopy(rec.get("verdict"))  # (as kept, with its own settings and the limits it was graded with)
     rec["settings"] = kept
     rec["analysis"] = as_shown_measured_words(rec.get("created"), made, False)
+    if shown.get("regraded"):
+        # (0.52.0, G4) the window shows it regraded against today's limits: the report gives that verdict, and says so
+        rec["verdict"], rec["_gradedAgainst"] = _regraded(rec, rec["results"]), "today"
 
 
 def _regraded(rec: dict, results: dict) -> Optional[dict]:
@@ -1487,7 +1499,9 @@ def _grade_line(g: dict, head: Optional[str] = None, margin_db: float = MARGIN_D
         # a crosstalk bound (upperBound) as the readings give it, '<' in whole dB rounded up: never a bare figure
         def said(c, v):
             if (g.get("upperBound") or {}).get(c):
-                return f"< {W.fixed(math.ceil(float(v) - 1e-9), 0)}"
+                # (0.52.0, G4) to the decimals its reading has: Crosstalk's whole dB, IMD's tenth, rounded up
+                dp = 0 if g["measurement"] == "xtalk" else 1
+                return f"< {W.fixed(math.ceil(float(v) * 10 ** dp - 1e-9) / 10 ** dp, dp)}"
             text = _shown_num(v, unit, tol, (g.get('shown') or {}).get(c), bool((g.get('lowerBound') or {}).get(c))).rsplit(' ', 1)[0]
             if len((g.get("shown") or {}).get(c) or [v]) == 1 and not (g.get("lowerBound") or {}).get(c) and unit in ("dB", "dBV", "dBu", "dBr"):
                 # (0.52.0) a figure its one decimal would print onto its limit: with the decimals that show its side
@@ -1530,7 +1544,50 @@ def _grade_line(g: dict, head: Optional[str] = None, margin_db: float = MARGIN_D
     skip = f" (limit curve not judged at {', '.join(W.hz(h) for h in ug)}: no THD+N reading there)" if ug else ""
     return W.minus(f"{g['runId']} · {what} · {own} · {word}{':' if by and not by.startswith(('by', 'passes by')) else ''} "
                    f"{by}").rstrip() + (f" ({'; '.join(why)})" if why else "") + more + skip + W.minus(
-        "".join(f" ({g['unsure'][c]})" for c in part[1]) if part else "")
+        "".join(f" ({g['unsure'][c]})" for c in part[1]) if part else "") + _basis_words(g)
+
+
+# (0.52.0, G4) which limits a verdict in the report was graded against, said on its line as the window and the CSV say it
+BASIS = {"saved": "graded against the limits saved with the run", "today": "graded against today's limits",
+         "recalculated": "graded against today's limits"}
+
+
+def _basis_of(rec: dict) -> str:
+    return "recalculated" if rec.get("_mode") == "analysed again" else rec.get("_gradedAgainst") or "saved"
+
+
+def _not_judged_line(rec: dict, head: Optional[str] = None) -> str:
+    """(0.52.0, G4) A run not judged, in a line as a graded one is: its run, its measurement, Not judged and the cause,
+    and which limits."""
+    what = ST.TITLES[rec["meas"]] if head is None else f"{head} ({ST.TITLES[rec['meas']]})"
+    return W.minus(f"{rec['id']} · {what} · Not judged: {rec['_notJudged']}") + _basis_words({"basis": _basis_of(rec)})
+
+
+def _basis_words(g: dict) -> str:
+    return f" · {BASIS[g['basis']]}" if g.get("basis") in BASIS else ""
+
+
+def _not_judged_of(rec: dict) -> Optional[str]:
+    """(0.52.0, G4) A run with no verdict because a limit in force could not judge a channel: the cause, in the words the
+    window's line says it with ("THD+N has no figure on R."); None for any other run. Worked out against the limits its
+    verdict would be graded with: today's where it is graded against them (analysed again, regraded on its page), else
+    those saved with the run, as the window does."""
+    from .controller import _cut_short
+    from . import present as PR
+    res = rec.get("results")
+    if rec.get("verdict") is not None or not isinstance(res, dict) or _cut_short(res, rec.get("incomplete")):
+        return None
+    if rec.get("_mode") == "analysed again" or rec.get("_gradedAgainst") == "today":
+        lim, more = (rec.get("_limits") or {}).get("limits"), (rec.get("_limits") or {}).get("moreLimits")
+    else:
+        lim, more = (rec.get("settings") or {}).get("limits"), (rec.get("settings") or {}).get("moreLimits")
+    if not (lim or {}).get("on"):
+        return None
+    try:
+        why = LM.ungraded(rec["meas"], res, lim, more)
+    except Exception:                                  # noqa: BLE001  (a record too old to grade: nothing said of it)
+        return None
+    return " ".join(PR.plain_why(str(x)) for x in (why or {}).values()) or None
 
 
 def _failed_words(what: str, g: dict) -> str:
@@ -1576,6 +1633,8 @@ def _write(book, job: dict, toc_in: Optional[list]) -> list:
                 job["analyzer"].lstrip("*") + f" · {made}"] if sec["cover"] else [title]
         if sec["grades"] and job["grades"]:
             report_head.append("Against the limits: " + _grade_line(job["grades"][0], None, job["margin"]))
+        elif sec["grades"] and recs[0].get("_notJudged"):
+            report_head.append("Against the limits: " + _not_judged_line(recs[0]))
     elif sec["cover"]:
         lines += [f"**Project: {session.get('name', '')}",
                   "Device under test: " + (kinds[0] if len(kinds) == 1 else "several: " + "; ".join(kinds)),
@@ -1595,8 +1654,10 @@ def _write(book, job: dict, toc_in: Optional[list]) -> list:
 
         def run_line(rec, pad=""):
             v = rec.get("verdict")
-            verdict = "" if v is None else (" · PASS" if v["pass"] else " · FAIL") + _part_words(v) + f" ({_verdict_words(rec['meas'], v)})" \
-                + (" · recalculated, against today's limits" if rec.get("_mode") == "analysed again" else "")
+            verdict = ((f" · Not judged: {rec['_notJudged']}" + _basis_words({"basis": _basis_of(rec)})) if rec.get("_notJudged") else "") \
+                if v is None else (" · PASS" if v["pass"] else " · FAIL") + _part_words(v) + f" ({_verdict_words(rec['meas'], v)})" \
+                + (" · recalculated, against today's limits" if rec.get("_mode") == "analysed again" else
+                   " · graded against today's limits" if rec.get("_gradedAgainst") == "today" else "")
             head = _run_title(rec)
             what = head if _ref(rec) is None else f"{head} ({ST.TITLES[rec['meas']]})"
             origin = _origin_words(rec)
@@ -1626,6 +1687,10 @@ def _write(book, job: dict, toc_in: Optional[list]) -> list:
             lines.append("**Runs not from a sequence")
         lines += [run_line(rec) for rec in loose]
         lines.append(None)
+    unjudged = [r for r in recs if r.get("_notJudged")]
+    if sec["grades"] and not job["grades"] and unjudged and not single:
+        lines.append(f"**Against the limits: {len(unjudged)} not judged")
+        lines += [_not_judged_line(r, _run_title(r) if _ref(r) is not None else None) for r in unjudged]
     if sec["grades"] and job["grades"] and not single:
         gs = job["grades"]
         heads = {r["id"]: _run_title(r) for r in recs if _ref(r) is not None}
@@ -1633,12 +1698,14 @@ def _write(book, job: dict, toc_in: Optional[list]) -> list:
         again = sum(1 for g in gs if g.get("basis") == "recalculated")
         said = "" if not again else (f" ({again} of them recalculated against today's limits, the rest as saved with each run)"
                                      if again < len(gs) else " (recalculated against today's limits)")
-        lines.append(f"**Against the limits: {tally['pass']} pass, {tally['marginal']} marginal, {tally['fail']} fail{said}"
+        lines.append(f"**Against the limits: {tally['pass']} pass, {tally['marginal']} marginal, {tally['fail']} fail"
+                     + (f", {len(unjudged)} not judged" if unjudged else "") + f"{said}"
                      f"  (marginal: passes by less than {job['margin']:g} dB, uses more than three quarters of a ± tolerance or of a "
                      f"response's limit curve, or passes a limit on a reading inside its own margin; a tolerance under "
                      f"±{LM.TOLERANCE_FLOOR:g} dB and a step graded pass or fail only are never marginal)")
         lines += [_grade_line(g, heads.get(g["runId"]), job["margin"]) for g in sorted(gs, key=lambda g: (g["grade"] != "fail", g["grade"] != "marginal",
                                                                                              g["byDb"] if g["byDb"] is not None else 999))]   # the worst first
+        lines += [_not_judged_line(r, heads.get(r["id"])) for r in unjudged]
     per_run = any(sec[k] for k in ("graph", "harmonics", "readings", "checks", "settings", "notes", "record"))
     groups = {}
     for rec in recs:
@@ -3049,7 +3116,8 @@ def _together_page(book, m: str, recs: List[dict], theme: str, pages_of: Optiona
         v = rec.get("verdict")
         a = _wrap(lab(rec), cols[1] - cols[0] - 0.01, 8.5)
         said = ((pages_of or {}).get(rec["id"]) or {}).get("headline") or W.minus(str(rec["results"].get("summary", "")))
-        c = _wrap(said + ("" if v is None else (" · PASS" if v["pass"] else " · FAIL") + _part_words(v)), RIGHT - cols[2], 8.5)
+        c = _wrap(said + (" · Not judged" if v is None and rec.get("_notJudged") else "" if v is None else
+                          (" · PASS" if v["pass"] else " · FAIL") + _part_words(v)), RIGHT - cols[2], 8.5)
         lines_n = max(len(a), len(c))
         if y - pitch - extra * (lines_n - 1) < BOTTOM:             # the list goes on over the page
             book.save(fig)

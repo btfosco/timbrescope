@@ -110,16 +110,17 @@ def test_g1_analogue_thd_bound_kept_unrounded():
 
 
 def test_g1_a_figure_saved_only_as_printed_is_not_judged_where_its_rounding_reaches_the_limit():
-    """A row with no figure behind its text (Where IMD reaches 1 %: "2.4 dBV"): graded as printed where its rounding
+    """A row with no figure behind its text (a sweep's FM component: "-77.9 dB"): graded as printed where its rounding
     can't reach the limit, not judged where it can."""
     r = sweep()
-    cell = row_of("imd", r, "Where IMD reaches 1 %")[1]
-    assert cell == "2.4 dBV"
-    assert LM.grade_rules("imd", r, [rule("imd", "Where IMD reaches 1 %", mn=2.0)])[0]["state"] == "pass"
-    assert LM.grade_rules("imd", r, [rule("imd", "Where IMD reaches 1 %", mn=3.0)])[0]["state"] == "fail"
-    g = LM.grade_rules("imd", r, [rule("imd", "Where IMD reaches 1 %", mn=2.4)])[0]
+    cell = row_of("imd", r, "  FM component")[1]
+    assert cell == "-77.9 dB"
+    assert LM.grade_rules("imd", r, [rule("imd", "  FM component", mn=-78.5)])[0]["state"] == "pass"
+    assert LM.grade_rules("imd", r, [rule("imd", "  FM component", mn=-77.0)])[0]["state"] == "fail"
+    g = LM.grade_rules("imd", r, [rule("imd", "  FM component", mn=-77.9)])[0]
     assert g["ok"] is None and set(g["unsure"]) == {"L", "R"}, g
-    assert "within their rounding" in g["unsure"]["L"] and "so L is not judged" in g["unsure"]["L"]
+    assert g["unsure"]["L"] == ("FM component on L is saved only to the digits shown, −77.9 dB, and the limit (at least "
+                                "−77.9 dB) lies within their rounding.")
 
 
 def test_g1_the_verdicts_line_gives_a_figure_at_its_limit_with_enough_decimals():
@@ -149,24 +150,29 @@ def test_g2_analogue_two_tone_range_inside_outside_and_cut():
     assert row_of("imd", r, "IMD")[1].startswith("-81.0 to -78.0 dB")
     assert LM.grade_rules("imd", r, [rule("imd", "IMD", mx=-77.5)])[0]["state"] == "pass"     # wholly under
     assert LM.grade_rules("imd", r, [rule("imd", "IMD", mx=-82.0)])[0]["state"] == "fail"     # wholly over
-    g = LM.grade_rules("imd", r, [rule("imd", "IMD", mx=-80.0)])[0]                            # cut: as Three-tone, no pass
-    assert g["state"] == "fail" and g["values"]["L"] == pytest.approx(-78.0), g
-    # an "at least" is held to the range's lower end, the end that can break it
-    assert LM.grade_rules("imd", r, [rule("imd", "IMD", mn=-80.0)])[0]["state"] == "fail"
+    assert LM.grade_rules("imd", r, [rule("imd", "IMD", mx=-82.0)])[0]["values"]["L"] == pytest.approx(-81.0)
+    g = LM.grade_rules("imd", r, [rule("imd", "IMD", mx=-80.0)])[0]                            # cut: not judged (G1)
+    assert g["state"] == "not read" and g["ok"] is None and set(g["unsure"]) == {"L", "R"}, g
+    assert g["unsure"]["L"] == ("IMD on L: the limit lies inside the range −81.0 to −78.0 dB: whether it is at most −80 dB "
+                                "can't be told.")
+    # an "at least": passed only by the whole range over it, failed only by the whole range under it
+    assert LM.grade_rules("imd", r, [rule("imd", "IMD", mn=-80.0)])[0]["ok"] is None
     assert LM.grade_rules("imd", r, [rule("imd", "IMD", mn=-82.0)])[0]["state"] == "pass"
+    assert LM.grade_rules("imd", r, [rule("imd", "IMD", mn=-77.0)])[0]["state"] == "fail"
 
 
 def test_g2_a_sweeps_worst_imd_is_graded_by_the_most_it_can_be():
     r = sweep(L={"worst": -81.0, "worstMax": -78.0}, R={"worst": -81.0, "worstMax": -78.0})
     assert row_of("imd", r, "Worst IMD")[1].startswith("-81.0 dB (< -78.0 dB")
-    assert LM.grade_rules("imd", r, [rule("imd", "Worst IMD", mx=-80.0)])[0]["state"] == "fail"
+    assert LM.grade_rules("imd", r, [rule("imd", "Worst IMD", mx=-80.0)])[0]["ok"] is None      # cut: not judged
     assert LM.grade_rules("imd", r, [rule("imd", "Worst IMD", mx=-77.0)])[0]["state"] == "pass"
+    assert LM.grade_rules("imd", r, [rule("imd", "Worst IMD", mx=-82.0)])[0]["state"] == "fail"
 
 
 def test_g2_dac_a_reading_given_as_a_range():
     iv = {"value": -81.0, "interval": [-81.0, -78.0], "standing": {"word": "interval", "text": "between"}}
     r = dac(L=dict(iv), R=dict(iv))
-    assert LM.grade_rules("thd", r, [rule("thd", NARROW, mx=-80.0)])[0]["state"] == "fail"
+    assert LM.grade_rules("thd", r, [rule("thd", NARROW, mx=-80.0)])[0]["ok"] is None          # cut: not judged
     assert LM.grade_rules("thd", r, [rule("thd", NARROW, mx=-77.0)])[0]["state"] == "pass"
     assert LM.grade_rules("thd", r, [rule("thd", NARROW, mx=-82.0)])[0]["state"] == "fail"
 
@@ -201,7 +207,7 @@ def test_g4_analogue_own_limit_one_channel_without_a_figure():
     lim = {"thd": -80.0, "on": True}
     assert LM.grade("thd", r, lim) is None
     why = LM.ungraded("thd", r, lim)
-    assert set(why) == {"R"} and why["R"].startswith("R:") and "so R is not judged" in why["R"]
+    assert why == {"R": "THD+N has no figure on R."}
     bad = thd(L={"thdn": -70.0}, R={"thdn": None})
     assert LM.grade("thd", bad, lim)["pass"] is False                   # a fail on either channel is a fail
     one = thd(R={"thdn": None})
@@ -279,4 +285,238 @@ def test_g4_the_window_says_not_judged_on_the_figure_and_in_the_line():
     got = {"results": r, "verdict": None, "ungraded": LM.ungraded("thd", r, lim), "runId": "r1", "analysis": "as measured"}
     p = PR.present("thd", got, limits=lim)
     assert p["grade"]["state"] == "ungraded" and p["grade"]["inForce"] is True and p["grade"]["figure"] == "thdn"
-    assert p["line"]["limit"] == "limit not judged: R: THD+N has no figure on R, so R is not judged."
+    assert p["line"]["limit"] == "Limit not judged: THD+N has no figure on R."           # (G-c: one plain cause)
+    from app.present import plain_why
+    assert plain_why("R: THD+N has no figure on R, so R is not judged.") == "THD+N has no figure on R."
+    assert plain_why("L: IMD lies between -81.0 and -78.0 dB: whether it is under the -80 dB limit can't be told, so L "
+                     "is not judged.") == "L: IMD lies between -81.0 and -78.0 dB: whether it is under the -80 dB limit can't be told."
+
+
+# == The fix round (part B): one rule for a range or a bound, everywhere; no pass on one channel; nothing graded rounded ==
+
+def test_b_g1_one_evaluator_for_a_range_and_a_bound():
+    """engine.span_judged: pass only where the whole span passes, fail only where the whole of it fails, else None."""
+    from app import engine as E
+    J = E.span_judged
+    assert J(-81.0, -78.0, most=-77.5) == (True, -78.0)          # wholly under an "at most"
+    assert J(-81.0, -78.0, most=-82.0) == (False, -81.0)         # wholly over it
+    assert J(-81.0, -78.0, most=-80.0) == (None, None)           # cut by it
+    assert J(-81.0, -78.0, least=-82.0) == (True, -81.0)
+    assert J(-81.0, -78.0, least=-77.0) == (False, -78.0)
+    assert J(-81.0, -78.0, least=-80.0) == (None, None)
+    assert J(None, -95.0, most=-90.0, hi_open=True)[0] is True   # "< −95" under an "at most −90": a pass
+    assert J(None, -95.0, most=-100.0, hi_open=True)[0] is None  # above it: not judged
+    assert J(None, -95.0, least=-95.0, hi_open=True)[0] is False   # "< −95" at an "at least −95": a fail
+    assert J(None, -95.0, least=-90.0, hi_open=True)[0] is False   # under it: a fail
+    assert J(None, -95.0, least=-100.0, hi_open=True)[0] is None
+    assert J(48.5, None, least=40.0, lo_open=True)[0] is True     # "> 48.5" over an "at least 40"
+
+
+def test_b_g1_the_pages_own_limit_grades_a_range_as_a_rule_does():
+    """The page's own IMD limit and a rule on the IMD row give the same verdict on a range: inside, outside and cut."""
+    r = ccif(L=dict(RANGED), R=dict(RANGED))
+    for lim, want in ((-77.5, True), (-82.0, False), (-80.0, None)):
+        v = LM.grade("imd", r, {"imd": lim, "on": True})
+        own = None if v is None else v["pass"]
+        rule_ = LM.grade_rules("imd", r, [rule("imd", "IMD", mx=lim)])[0]["ok"]
+        assert own is want and rule_ is want, (lim, v, rule_)
+    assert "−81.0" in " ".join(LM.ungraded("imd", r, {"imd": -80.0, "on": True}).values()).replace("-", "−")
+
+
+def test_b_g2_a_placed_rule_with_one_channel_dashed_is_not_judged_on_that_channel():
+    """Crosstalk's "  worst at" (a placed rule) where R names no one tone (none stands clear): R is not judged, so the
+    rule is, where L alone passed it before."""
+    x = copy.deepcopy(_load("sweep_aw_xtalk.json.gz")["results"])
+    x["directions"]["RL"]["worst"]["noneClear"] = True
+    placed_rule = dict(rule("xtalk", "worst at", mn=1000.0), under=["At 20 kHz, L→R / R→L"])
+    g = LM.grade_rules("xtalk", x, [placed_rule])[0]
+    assert g["passes"] == {"L": True} and g["ok"] is None and g["unsure"] == {"R": "worst at has no figure on R."}, g
+    # a channel the run did not measure plays no part: the same rule on L alone passes
+    assert LM.grade_rules("xtalk", x, [dict(placed_rule, channel="L")])[0]["state"] == "pass"
+
+
+def test_b_g2_an_absent_channel_entry_and_a_curve_without_a_series_are_not_judged():
+    r = thd()
+    del r["channels"]["R"]                                       # played on both, no entry for R at all
+    lim = {"thd": -80.0, "on": True}
+    assert LM.grade("thd", r, lim) is None and LM.ungraded("thd", r, lim) == {"R": "THD+N has no figure on R."}
+    one = thd()
+    del one["channels"]["R"]
+    one["channelsPlayed"] = "L"                                  # a run that played L alone: R no part of it
+    assert LM.grade("thd", one, lim)["pass"] is True
+    # a response with no series on R: the curve is not judged on R, never passed on L alone
+    f = [20.0, 100.0, 1000.0, 10000.0, 20000.0]
+    fr = {"channelsPlayed": "LR", "refHz": 1000.0, "channels": {c: {"flatMin": -0.1, "flatMax": 0.1} for c in "LR"},
+          "graph": {"L": {"f": f, "gain": [0.0] * 5}}}
+    curve = {"name": "Flat", "points": [[20.0, -1.0, 1.0], [20000.0, -1.0, 1.0]]}
+    extra = {"curves": {"fr": curve}}
+    assert LM.grade("fr", fr, {"on": True}, extra) is None
+    assert LM.ungraded("fr", fr, {"on": True}, extra) == {"R": "The limit curve has no figure on R."}
+
+
+def test_b_g2_two_withheld_cells_of_a_dac_reading_are_not_judged():
+    r = dac(L={"value": None, "reason": "withheld"}, R={"value": None, "reason": "withheld"})
+    extra = {"rules": [rule("thd", NARROW, mx=-100.0)]}
+    assert LM.grade("thd", r, {"on": True}, extra) is None
+    assert set(LM.ungraded("thd", r, {"on": True}, extra)) == {"L", "R"}
+
+
+def test_b_g3_a_figure_a_hair_over_its_limit_is_graded_unrounded():
+    """−79.9996 dB fails at most −80 dB: the run stores THD+N rounded to −80.000 (a pass, graded so before) and keeps it
+    as measured beside, which every limit grades; the verdict gives the figure graded where the rounding hides its side."""
+    from app import engine as E
+    assert E.exact(-79.9996) == -79.9996 and E.num(-79.9996, 3) == -80.0
+    r = thd(L={"thdn": -80.0, "exact": {"thdn": -79.9996}}, R={"thdn": -90.0, "exact": {"thdn": -90.0001}})
+    v = LM.grade("thd", r, {"thd": -80.0, "on": True})
+    assert v["pass"] is False and v["values"] == {"L": -79.9996, "R": -90.0}, v
+    assert LM.grade_rules("thd", r, [rule("thd", "THD+N", mx=-80.0)])[0]["state"] == "fail"
+    held = thd(L={"thdn": -80.0, "exact": {"thdn": -80.0004}}, R={"thdn": -90.0})
+    assert LM.grade("thd", held, {"thd": -80.0, "on": True})["pass"] is True
+
+
+def test_b_g3_a_new_thd_run_keeps_its_graded_figures_unrounded(tmp_path):
+    from app.controller import Controller
+    from app.store import Store
+    c = Controller(Store(tmp_path / "p", config_dir=tmp_path / "c"), demo=True, fake_realtime=False)
+    try:
+        c.new_project("Unrounded")
+        c.patch_settings({"analyzer": {"settle": 0.1}, "thd": {"fft": 8192}})
+        c.connect()
+        c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="test")
+        c.wait_job(c.run("thd")["id"], 120)
+        ch = c.results("thd")["results"]["channels"]["L"]
+        ex = ch["exact"]                       # (beside the figures rounded to the thousandth, which stay as they were)
+        assert ch["thdn"] == round(ch["thdn"], 3) and ex["thdn"] != round(ex["thdn"], 3) and round(ex["thdn"], 3) == ch["thdn"]
+        # the verdict holds the figure as measured: a limit a hair under it fails, though its rounding equals the limit
+        lim = round(ex["thdn"], 3)
+        r = c.results("thd")["results"]
+        v = LM.grade("thd", r, {"thd": lim, "on": True})
+        assert v["perChannel"]["L"] is (ex["thdn"] <= lim) and (v["values"]["L"] == ex["thdn"] or ex["thdn"] <= lim), v
+    finally:
+        c.shutdown()
+
+
+def test_b_g3_a_dac_time_in_ns_printed_in_ps_is_graded_in_ns():
+    r = copy.deepcopy(_load("dac_thd.json")["results"])
+
+    def walk(o):
+        if isinstance(o, dict):
+            if o.get("key") == "smallestSlipNs":
+                o["value"] = 0.0214
+            for v in o.values():
+                walk(v)
+        elif isinstance(o, list):
+            for v in o:
+                walk(v)
+    walk(r)
+    name = "Smallest slip the records could show"
+    assert row_of("thd", r, name)[1] == "21.4 ps"
+    g = LM.grade_rules("thd", r, [rule("thd", name, mx=1.0, channel="L")])[0]          # a limit in ns
+    assert g["state"] == "pass" and g["unit"] == "ns" and g["values"]["L"] == pytest.approx(0.0214), g
+    assert LM.grade_rules("thd", r, [rule("thd", name, mx=0.02, channel="L")])[0]["state"] == "fail"
+
+
+def test_b_g3_crosstalk_and_the_1pct_level_hold_their_figures():
+    """Crosstalk's rows are graded on their figure, a bound on its own level (never a whole dB rounded up with half a
+    step more); the level where IMD reaches 1 % on its own figure."""
+    x = copy.deepcopy(_load("sweep_aw_xtalk.json.gz")["results"])
+    x["directions"]["LR"]["worst"] = {"hz": 10000.0, "db": -105.28, "bound": True, "dp": 1}
+    x["directions"]["RL"]["worst"] = {"hz": 10000.0, "db": -105.28, "bound": True, "dp": 1}
+    row = row_of("xtalk", x, "Worst, L→R / R→L")
+    assert row[1].startswith("< -105 dB")
+    g = LM.grade_rules("xtalk", x, [rule("xtalk", "Worst, L→R / R→L", mx=-105.2)])[0]
+    assert g["state"] == "pass" and g["values"]["L"] == pytest.approx(-105.28), g       # (−104.5 graded before: not judged)
+    s = sweep()
+    s["channels"]["L"]["levelAt1pct"] = {"dbv": 2.44}
+    s["channels"]["R"]["levelAt1pct"] = {"dbv": 2.44}
+    assert LM.grade_rules("imd", s, [rule("imd", "Where IMD reaches 1 %", mn=2.43)])[0]["state"] == "pass"
+    assert LM.grade_rules("imd", s, [rule("imd", "Where IMD reaches 1 %", mn=2.45)])[0]["state"] == "fail"
+
+
+def test_b_g5_the_cards_limit_line_gives_the_limit_and_figure_with_the_decimals_that_show_the_side():
+    """−80.04 dB printed −80.0 against at most −80.02 dB: the limit said to its own decimals, the figure graded to two."""
+    from app import present as PR
+    r = thd(L={"thdn": -80.04}, R={"thdn": -90.0})
+    lim = {"thd": -80.02, "on": True}
+    v = LM.grade("thd", r, lim)
+    p = PR.present("thd", {"results": r, "verdict": v, "runId": "r1", "analysis": "as measured"}, limits=lim)
+    assert p["grade"]["rule"].endswith("at most −80.02 dB"), p["grade"]["rule"]
+    assert p["grade"]["atLimit"] == {"L": "−80.04 dB"}
+
+
+def test_b_g5_one_cause_one_wording_on_a_card_with_a_channel_dashed():
+    from app import present as PR
+    r = thd(R={"thdn": None})
+    lim = {"thd": -80.0, "on": True}
+    p = PR.present("thd", {"results": r, "verdict": None, "ungraded": LM.ungraded("thd", r, lim), "runId": "r1",
+                           "analysis": "as measured"}, limits=lim)
+    f = next(x for x in p["figures"] if x["id"] == "thdn")
+    said = f.get("said") or {}
+    assert (said.get("perWords") or {}).get("R") in (None, "no reading") and "no reading" not in str(said.get("reason") or ""), said
+
+
+def _report_text(monkeypatch, ctl, rid):
+    from app import report as RP
+    got = []
+    save = RP._Book.save
+
+    def keep(book, fig):
+        if not book.dry:
+            got.append(" ".join(t.get_text() for t in fig.texts))
+        save(book, fig)
+    monkeypatch.setattr(RP._Book, "save", keep)
+    out = RP.make_report(ctl, "pdf", [rid])
+    return " ".join(" ".join(got).split()), out
+
+
+def test_b_g4_one_run_one_account_in_the_window_the_api_the_report_and_the_csv(tmp_path, monkeypatch):
+    """A THD+N run with no figure on R under a THD+N limit: not judged, with the cause and the limits it was graded
+    against, alike in the window's data (its presentation), the API (results), the report and the CSV; after Regrade
+    against today's limits (a rule failing L added), every one of the four says FAIL and that it was graded against
+    today's limits."""
+    from app import engine as E
+    from app import present as PR
+    from app.controller import Controller
+    from app.store import Store
+    orig = E.ANALYSE["thd"]
+
+    def blank_r(raw, s, _o=orig):
+        out = _o(raw, s)
+        out["channels"]["R"]["thdn"] = None
+        return out
+    monkeypatch.setitem(E.ANALYSE, "thd", blank_r)
+    c = Controller(Store(tmp_path / "p", config_dir=tmp_path / "c"), demo=True, fake_realtime=False)
+    try:
+        c.new_project("One account")
+        c.patch_settings({"analyzer": {"settle": 0.1}, "thd": {"fft": 8192}, "limits": {"on": True, "thd": -40.0}})
+        c.connect()
+        c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="test")
+        c.wait_job(c.run("thd")["id"], 120)
+        got = c.results("thd")
+        rid = got["runId"]
+        cause = "THD+N has no figure on R."
+        # the API and the window's data
+        assert got["verdict"] is None and got["gradedAgainst"] == "saved" and set(got["ungraded"]) == {"R"}
+        p = got["present"]
+        assert p["grade"]["state"] == "ungraded" and p["line"]["limit"] == "Limit not judged: " + cause
+        # the CSV
+        csv = c.run_csv(rid)
+        assert "verdict,Not judged: " + cause + " (graded against the limits saved with the run)" in csv, csv[:3000]
+        # the report
+        text, out = _report_text(monkeypatch, c, rid)
+        assert "Not judged: " + cause + " · graded against the limits saved with the run" in text, text[:2000]
+        # Regrade against today's limits, a rule that L fails added: FAIL everywhere, said as today's
+        c.set_limit_rules([{"meas": "thd", "reading": "THD+N", "channel": "LR", "max": -200.0}])
+        now = c.set_analysis("thd", "as measured", regrade=True, run=rid)
+        now = c.results("thd")
+        assert now["gradedAgainst"] == "today" and now["verdict"]["pass"] is False
+        csv = c.run_csv(rid)
+        assert "verdict,FAIL: THD+N (graded against today" in csv, csv[:3000]
+        text, out = _report_text(monkeypatch, c, rid)
+        assert [g["grade"] for g in out["grades"]] == ["fail"] and out["grades"][0]["basis"] == "today"
+        assert "graded against today's limits" in text.replace("’", "'")
+        # Show the saved verdict: back to not judged, everywhere
+        c.set_analysis("thd", "as measured", regrade=False, run=rid)
+        assert c.results("thd")["verdict"] is None and "verdict,Not judged: " + cause in c.run_csv(rid)
+    finally:
+        c.shutdown()

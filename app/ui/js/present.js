@@ -592,7 +592,9 @@
     return `<div class="pc${on ? ' on' : ''}${off ? ' off' : ''}${bad ? ' bad' : ''}" data-fig="${esc(f.id)}" data-tile="${esc(f.tile || '')}" role="group" aria-label="${esc(f.name + (sn ? ', ' + sn : ''))}"><div class="tile-head">${name}${sn ? `<span class="pc-stim">· ${esc(sn)}</span>` : ''}<span class="grow"></span>${gradeChip(p, f, r)}</div>`
       + `<div class="pc-figs">${cellHtml(page, f, p)}</div>`
 
-      + (gradeChip(p, f, r) && (p.grade || {}).rule && !/ungraded/.test(gradeChip(p, f, r)) ? `<div class="pc-rule muted">Limit check: ${escNb(p.grade.rule)}</div>` : '')
+      // (0.52.0, G-a) where rounding hides on which side of the limit the figure lies, the line gives the figure graded with
+      // the decimals that show it ("Limit check: THD+N, at most −80.02 dB · graded L −80.04 dB")
+      + (gradeChip(p, f, r) && (p.grade || {}).rule && !/ungraded/.test(gradeChip(p, f, r)) ? `<div class="pc-rule muted">Limit check: ${escNb(p.grade.rule)}${Object.keys(p.grade.atLimit || {}).length ? escNb(' · graded ' + Object.keys(p.grade.atLimit).map((c) => c + ' ' + p.grade.atLimit[c]).join(', ')) : ''}</div>` : '')
       // (where its figure is read, said on the card where the page's figures are of two planes: an external gain typed)
       + (f.note ? `<div class="pc-rule muted pc-note">${escNb(f.note)}</div>` : '')
       + `<div class="pc-foot">${chips(f, tabled(p))}${reason}<span class="grow"></span>${toggle}${tabled(p) || figureHtml(page, p, f, tiles) !== '' ? `<button type="button" class="pc-detail" data-act="present-detail" data-fig="${esc(f.id)}" aria-expanded="${on}" aria-label="Detail of ${esc(f.name)}">Detail ${on ? '▴' : '▸'}</button>` : ''}</div></div>`;
@@ -1071,6 +1073,12 @@
     const inner = (words.length ? esc(words.join(' ')) + ' ' : '') + `<span class="nw">${esc(last)}${r.topic ? QA.infoBtn(r.topic, 'About ' + r.name) : ''}</span>`;
     return r.hover ? `<th scope="row" class="what ck-name" tabindex="0" data-tip="${esc(r.hover)}" aria-describedby="${tipId(r.hover)}">${inner}</th>` : `<th scope="row" class="what">${inner}</th>`;
   };
+  // (0.52.0, G4) which limits the verdict shown was graded against, from the results' gradedAgainst, as the report and
+  // the CSV say it (app.present.BASIS_WORDS)
+  const basisOf = (page) => {
+    const g = ((QA.S.results || {})[page] || {}).gradedAgainst;
+    return g === 'today' ? 'graded against today’s limits' : g === 'saved' ? 'graded against the limits saved with the run' : '';
+  };
   const summaryHtml = (page, p) => {
     const t = p.checkTable || { run: [], tone: [], counts: {}, marks: {} };
     const L = p.line || {};
@@ -1085,7 +1093,7 @@
     });
     const said = [p.stopped ? `<span class="ck-limit">${esc(L.head + ': ' + p.stopped)}</span>` : '']
       .concat(counts.length ? counts : [`<span>${esc(L.head === 'No checks made' ? 'No checks made' : 'Nothing to report: the after-run checks found nothing to say')}</span>`])
-      .concat(L.limit && (p.grade || {}).inForce ? [`<span class="ck-limit">${esc(L.limit)}</span>`] : []).filter(Boolean)
+      .concat(L.limit && (p.grade || {}).inForce ? [`<span class="ck-limit">${esc(L.limit)}${basisOf(page) ? ` <span class="muted">(${esc(basisOf(page))})</span>` : ''}</span>`] : []).filter(Boolean)
       .join('<span class="sep" aria-hidden="true"> · </span>');
     const open = P.checksOpen(page);
     const toggle = counts.length ? `<button type="button" class="ck-toggle" data-act="present-checks" aria-expanded="${open}">${open ? 'Hide checks ▴' : 'Show checks ▸'}</button>` : '';

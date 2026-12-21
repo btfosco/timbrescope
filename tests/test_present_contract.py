@@ -6,6 +6,7 @@ standing against the analyzer's own a channel's own, and none under a weighting 
 a run is shown as measured (its stored results and grade, never analysed again) unless the person asks, or an
 analysis setting changed since; the page says which."""
 import copy
+import re
 import sys
 from pathlib import Path
 
@@ -526,7 +527,8 @@ def test_a_report_of_the_run_on_show_as_the_window_shows_it_uses_its_stored_read
     ctl.open_run(rid)
     ctl.patch_settings({"limits": {"on": True, "thd": -150.0}})
     # (changed on purpose, 0.44.0: the page and the report give the verdict saved with the run (made with Limits off:
-    # none in force), the page today's only on request, the report never)
+    # none in force), the page today's only on request; 0.52.0: one run, one account, so a report made while the page
+    # shows today's grading carries today's, and says so)
     assert ctl.results("thd")["gradedNow"] is False and ctl.results("thd")["verdict"]["limitsOn"] is False
     assert ctl.set_analysis("thd", "as measured", regrade=True, run=ctl.current["thd"])["verdict"]["pass"] is False
 
@@ -534,9 +536,12 @@ def test_a_report_of_the_run_on_show_as_the_window_shows_it_uses_its_stored_read
         raise AssertionError("analysed again")
     monkeypatch.setitem(E.ANALYSE, "thd", refuse)
     r = make_report(ctl, "csv", [rid], analysis="now")
-    assert not r["grades"]
+    assert [(g["grade"], g["basis"]) for g in r["grades"]] == [("fail", "today")]
     text = Path(r["files"][0]).read_text(encoding="utf-8")
-    assert "As measured" in text and "graded again" not in text and "Recalculated" not in text
+    assert "As measured" in text and not re.search(r"\bgraded again\b", text) and "Recalculated" not in text
+    assert re.search(r'verdict,"?FAIL', text) and "graded against today" in text
+    ctl.set_analysis("thd", "as measured", regrade=False, run=rid)          # the saved verdict on show: none in force
+    assert not make_report(ctl, "csv", [rid], analysis="now")["grades"]
 
 
 def test_a_report_under_today_s_settings_never_takes_the_controller_s_cached_result(ctl):

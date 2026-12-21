@@ -106,6 +106,34 @@ def num(v, dp: int = 4) -> Optional[float]:
     return round(v, dp) if math.isfinite(v) else None
 
 
+def exact(v) -> Optional[float]:
+    """(0.52.0) A figure a limit grades, kept as measured: never rounded before it is graded (−79.9996 dB, rounded to
+    −80.000, passed at most −80 dB). None where there is none."""
+    if v is None:
+        return None
+    v = float(v)
+    return v if math.isfinite(v) else None
+
+
+def span_judged(lo: Optional[float], hi: Optional[float], least: Optional[float] = None, most: Optional[float] = None,
+                lo_open: bool = False, hi_open: bool = False) -> Tuple[Optional[bool], Optional[float]]:
+    """(0.52.0) The one rule a figure that is a range or a bound is graded by, for every limit (the page's own, a limit on
+    a reading, Three-tone's totals): (True, the end with the least room) where the whole of [lo, hi] meets the limit
+    (at least `least`, at most `most`), (False, the end nearest it) where the whole of it breaks it, else (None, None):
+    not judged. A figure is the range [v, v]; "< b" is [−∞, b] with its top open (under b: at or under an "at least"
+    of b it fails), "> b" [b, +∞] with its bottom open; "at least b" [b, +∞]. A range the limit cuts is not judged."""
+    lo = -math.inf if lo is None else float(lo)
+    hi = math.inf if hi is None else float(hi)
+    if (least is None or lo >= least) and (most is None or hi <= most):
+        ends = ([(most - hi, hi)] if most is not None else []) + ([(lo - least, lo)] if least is not None else [])
+        return True, (min(ends)[1] if ends else lo)
+    if least is not None and (hi < least or (hi == least and hi_open)):
+        return False, hi
+    if most is not None and (lo > most or (lo == most and lo_open)):
+        return False, lo
+    return None, None
+
+
 BAND_EDGES = {"20-20k": (20.0, 20000.0), "22-22k": (22.0, 22000.0), "10-24k": (10.0, 24000.0),
               "20-30k": (20.0, 30000.0), "20-80k": (20.0, 80000.0)}     # 30 and 80 kHz: "common values of high-frequency cutoff" (AMH p.31)
 
@@ -3457,6 +3485,12 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                     # SINAD: the tone against everything else, THD+N upside down; ENOB: the bits an ideal converter
                     # with that SINAD would have, (SINAD - 1.76) / 6.02
                     "sinad": num(-rn.thdn_db, 3), "enob": num((-rn.thdn_db - 1.76) / 6.02, 3),
+                    # (0.52.0, G3) the figures a limit grades, as measured: the ones above are rounded to the thousandth
+                    # for the cards and the record, and −79.9996 dB, rounded to −80.000, passed at most −80 dB
+                    "exact": {k: x for k, x in (("thd", exact(r.thd_db)), ("thdn", exact(rn.thdn_db)), ("snr", exact(rn.snr_db)),
+                                                ("sinad", exact(-rn.thdn_db) if rn.thdn_db is not None else None),
+                                                ("enob", exact((-rn.thdn_db - 1.76) / 6.02) if rn.thdn_db is not None else None))
+                              if x is not None},
                     "leakageDbc": num(rn.leakage_dbc, 2),
                     "leakageOver": bool(rn.leakage_over),           # THD+N or SNR read nothing: the leakage stood over what it left
                     "notchHz": num(rn.notch_hz, 3),                 # the half-width of the notch THD+N and SNR were read with
@@ -8962,13 +8996,16 @@ def imd_judged(results: dict, c: str, lim: float) -> Tuple[Optional[float], Opti
         b = r.get("bound") if single else (r.get("worstMax") if r.get("worstMax") is not None else r.get("unseenBound"))
         if b is None:
             return None, None
-        if b <= lim:
+        if span_judged(None, b, most=lim, hi_open=True)[0] is True:
             return b, None
         return None, (f"{c}: {'IMD' if single else 'the worst IMD'} is only known to be under "
                       f"{math.ceil(b * 10 - 1e-9) / 10:.1f} dB (below the noise): whether it is under the {lim:g} dB "
                       f"limit can't be told, so {c} is not judged.")
-    if lo is None or hi is None or hi <= lo or hi <= lim or lo > lim:
-        return (hi if lo is not None and hi is not None and lo < hi <= lim else lo), None
+    if lo is None or hi is None or hi <= lo:
+        return lo, None
+    ok, end = span_judged(lo, hi, most=lim)             # (0.52.0) the one rule: the whole range, a range the limit cuts not judged
+    if ok is not None:
+        return end, None
     up = math.ceil(hi * 10 - 1e-9) / 10
     return None, (f"{c}: {'IMD' if single else 'the worst IMD'} lies between {lo:.1f} and {up:.1f} dB (products under the noise "
                   f"can add up to the higher): whether it is under the {lim:g} dB limit can't be told, so {c} is not judged.")
@@ -9013,10 +9050,11 @@ def xtalk_judged(results: dict, c: str, lim: float):
         return None, None, False
     if r.get("worst") is not None and not r.get("worstIsBound"):
         return v, None, False
-    if v <= lim:
-        return v, None, False
     lo = r.get("worstAtLeast")
-    if lo is not None and lo > lim:
+    ok, _end = span_judged(lo, v, most=lim, hi_open=True)          # (0.52.0) the one rule for a range or a bound
+    if ok is True:
+        return v, None, False
+    if ok is False:
         return lo, None, True
     way = {"L": "L→R", "R": "R→L"}.get(c, c)
     return None, (f"{c}: the worst crosstalk {way} is only known to be under {math.ceil(v - 1e-9):.0f} dB"
@@ -9070,6 +9108,7 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
     vals = {}
     unsure: Dict[str, str] = {}                       # IMD, Crosstalk: channels whose range straddles the limit; any: a played channel that read nothing (noSignal); with the words
     shown: Dict[str, list] = {}                       # IMD: the reading graded, as the readings show it (imd_shown)
+    exact_of: Dict[str, float] = {}                   # (0.52.0) THD+N as measured, where the run keeps it beside its rounding
     least: Dict[str, bool] = {}                       # IMD, Crosstalk: channels whose value is a lower bound (imd_at_least, xtalk_judged)
     upper: Dict[str, bool] = {}                       # Crosstalk: channels whose value is a bound, the worst under it (xtalk_judged)
     for c in "LR":
@@ -9084,6 +9123,9 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
             continue
         if meas == "thd":
             v = r.get("thdn")
+            ex = (r.get("exact") or {}).get("thdn")
+            if v is not None and isinstance(ex, (int, float)):
+                exact_of[c] = float(ex)               # (0.52.0, G3) graded as measured, not as rounded
         elif meas == "noise":
             if results.get("grade") == "S/N against the reference":
                 v = r.get("snr")                      # the S/N against noise.snrRef: the limit is a floor (C10)
@@ -9135,7 +9177,12 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
     floor_rule = meas == "noise" and results.get("grade") == "S/N against the reference"
     if floor_rule:
         metric = "S/N against " + snr_ref_words(float(results.get("snrRef") or 0.0), results.get("ratedDbv"), results.get("rated"))
-    passes = {c: (v >= lim if floor_rule else v <= lim) for c, v in vals.items()}
+    # (0.52.0, G3) graded on the figure as measured where the run keeps it; the value given is the rounded one the run
+    # stores, unless its rounding puts it on the limit or on the other side of it: then the one graded, so the side shows
+    for c, ex in exact_of.items():
+        if c in vals and (vals[c] == lim or (vals[c] <= lim) != (ex <= lim)):
+            vals[c] = ex
+    passes = {c: ((exact_of.get(c, v) >= lim) if floor_rule else (exact_of.get(c, v) <= lim)) for c, v in vals.items()}
     out = {"metric": metric, "limit": lim, "values": vals, "pass": all(passes.values()), "perChannel": passes, "atLeast": floor_rule}
     if unsure:
         out["unsure"] = unsure

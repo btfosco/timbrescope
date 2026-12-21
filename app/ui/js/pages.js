@@ -1225,7 +1225,8 @@
     const st = QA.S.server, rid = st.current[m];
     if (!rid) return null;
     const p = QA.S.results[m];
-    if (QA.resultsFresh && QA.resultsFresh(m) && p.runId === rid && p.analysis === 'as measured' && !p.gradedNow) {
+    // (0.52.0, G-b) regraded against today's limits on its page: the page's verdict, so no reader sees two verdicts of one run
+    if (QA.resultsFresh && QA.resultsFresh(m) && p.runId === rid && p.analysis === 'as measured') {
       const v = p.verdict;
       return v && v.limitsOn !== false && typeof v.pass === 'boolean' ? v.pass : null;
     }
@@ -1238,7 +1239,7 @@
   QA.shownPassOn = (m) => {
     if (QA.shownVerdict(m) !== true) return null;
     const st = QA.S.server, rid = st.current[m], p = QA.S.results[m];
-    if (QA.resultsFresh && QA.resultsFresh(m) && p.runId === rid && p.analysis === 'as measured' && !p.gradedNow) return QA.partlyGraded(p.verdict);
+    if (QA.resultsFresh && QA.resultsFresh(m) && p.runId === rid && p.analysis === 'as measured') return QA.partlyGraded(p.verdict);
     const r = (st.runs || []).find((x) => x.id === rid);
     return r && r.passOn ? { on: r.passOn, why: 'the other channel not judged' } : null;
   };
@@ -1309,12 +1310,13 @@
       const fl = (x) => (x === r && pr && pr.noResults && page === 'dac' ? [] : x === r && pf ? pf : x.flags || []);
       // (every card's verdict is the one saved with its run (0.44.0): the run on show's as its page shows it as measured,
       // never a regrade against today's limits nor a recalculation)
-      const prSaved = !!(pr && pr.analysis === 'as measured' && !pr.gradedNow);
+      // (0.52.0, G-b) the run on show regraded on its page: its card says the page's verdict, and says so
+      const prSaved = !!(pr && pr.analysis === 'as measured');
       const verdict = prSaved ? (pv && pv.limitsOn !== false && typeof pv.pass === 'boolean' ? pv.pass : null)
         : (typeof r.verdict === 'boolean' && r.limitsOn !== false ? r.verdict : null);      // (on where an older record does not say)
       // a pass on some channels only (IMD, Crosstalk): said, the why in its title where the page's verdict is to hand
       const part = verdict !== true ? null : prSaved ? QA.partlyGraded(pv) : r.passOn ? { on: r.passOn, why: 'the other channel not judged' } : null;
-      const vTitle = 'As measured, against the limits then' + (part ? ' · ' + part.why : '');
+      const vTitle = (prSaved && pr.gradedNow ? 'Graded against today’s limits' : 'As measured, against the limits then') + (part ? ' · ' + part.why : '');
       const ovOn = ovs.indexOf(r.id) >= 0;
       const k = ovs.indexOf(r.id);
       const noteOn = QA.S.ui.noteEdit && QA.S.ui.noteEdit.id === r.id;
@@ -2192,6 +2194,13 @@
     aborted: { word: 'Aborted', tone: 'warn', tip: 'It was ended before it finished, with no verdict: the result column says what was saved.' },
     'turned off': { word: 'Turned off', tone: 'muted', tip: 'It doesn’t run: its tick is off, or a choice of the sequence turns it off.' },
   };
+  // (0.52.0, G-c) a channel's not-judged words as one plain cause, as app.present.plain_why says them
+  QA.plainWhy = (w) => {
+    const m = /^([LR]): (.*?),? so \1 is not judged\.$/.exec(String(w || '').trim());
+    if (!m) return String(w || '').trim();
+    const rest = m[2].replace(/[:;, ]+$/, '');
+    return (new RegExp('\\bon ' + m[1] + '\\b').test(rest) ? rest : m[1] + ': ' + rest) + '.';
+  };
   QA.STATUS_ORDER = ['passed', 'failed', 'not judged', 'measured', 'rested', "couldn't run", 'aborted', 'skipped', 'turned off', 'not run yet', 'running', 'waiting for you'];
   QA.statusOf = (x) => {
     if (x.status === 'done' && x.rest) return 'rested';
@@ -2244,6 +2253,8 @@
     // a pass that covers some channels only (IMD, Crosstalk): the channels not graded, with the words (_step_outcome's ungraded)
     const ungraded = {};
     if (pass === true) vs.forEach((v) => Object.keys(v.unsure || {}).forEach((c) => { if (!(c in ungraded)) ungraded[c] = v.unsure[c]; }));
+    // (0.52.0, G4) no verdict because a limit in force could not judge a channel: the job's own words for it (notJudged), kept
+    if (pass === null) rs.forEach((y) => Object.keys(y.notJudged || {}).forEach((c) => { if (!(c in ungraded)) ungraded[c] = y.notJudged[c]; }));
     return { pass, marginal: pass === true && vs.some((v) => !!v.marginal), checks, ungraded: Object.keys(ungraded).length ? ungraded : null,
              summary: rs.length > 1 ? rs.map((y) => y.summary).filter(Boolean).join('; ') : r ? r.summary || '' : '' };
   };
@@ -2274,7 +2285,7 @@
                pass: x.incomplete ? (out.pass === false ? false : null) : out.pass, marginal: out.marginal && !x.incomplete, checks: out.checks, ungraded: out.ungraded, graded: r ? r.graded : undefined, limitsOff: !!(r && r.limitsOff), state: r ? (x.incomplete ? 'cancelled' : 'done') : failed ? 'failed' : 'not run', now,
                // (from its rows while they are whole; the job's own word for a step ended before its end, and for one its
                // limit couldn't judge)
-               status: r && !rs.some((y) => y.cancelled) && !x.incomplete ? (out.pass === true ? 'passed' : out.pass === false ? 'failed' : x.status === 'not judged' ? 'not judged' : 'measured') : x.status || '',
+               status: r && !rs.some((y) => y.cancelled) && !x.incomplete ? (out.pass === true ? 'passed' : out.pass === false ? 'failed' : x.status === 'not judged' || out.ungraded ? 'not judged' : 'measured') : x.status || '',
                why: x.why || '', headline: x.headline || '', off: !!x.off, rest: x.rest || null, enabled: x.enabled, aborted: !!x.aborted };
     });
   };
@@ -2463,7 +2474,7 @@
       const said = x.noVerdict || (s === 'measured' || s === 'not judged' ? x.why : '');
       const no = s === 'measured' || s === 'not judged' ? (said || (x.limitsOff && x.graded !== false ? 'No verdict: limits were off.' : x.graded === false ? 'No verdict: limits are off for this step.'
         // (0.52.0) a limit in force that could not judge a channel: said with its words, never "no limit"
-        : x.ungraded ? ['L', 'R'].filter((c) => x.ungraded[c]).map((c) => x.ungraded[c]).join(' ') : 'No verdict: no limit.')) : '';
+        : x.ungraded ? 'Not judged: ' + ['L', 'R'].filter((c) => x.ungraded[c]).map((c) => QA.plainWhy(x.ungraded[c])).join(' ') : s === 'not judged' ? 'Not judged.' : 'No verdict: no limit.')) : '';
       return esc(QA.unitsWhole(head)) + (no ? ` <span class="muted">· ${esc(no)}</span>` : '') + warned(x);
     };
     // the ticks: the project's for the next run of this sequence, changed while nothing runs; a rest has none (it runs

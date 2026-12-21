@@ -171,7 +171,7 @@ def test_a_rule_on_an_npr_bound_settles_only_on_its_passing_side():
     g = LM.grade_rules("imd", res, rule(80.0, None))[0]
     # (0.52.0, G4) R's pass alone is no pass of a limit on both channels: the rule is not judged, and says why for L
     assert "L" not in g["passes"] and g["passes"] == {"R": True} and g["state"] == "not read" and g["ok"] is None
-    assert set(g["unsure"]) == {"L"} and "so L is not judged" in g["unsure"]["L"]
+    assert set(g["unsure"]) == {"L"} and g["unsure"]["L"] == "NPR, worst notch on L is only known to be over 48.5 dB: whether it is at least 80 dB can't be told."
     g = LM.grade_rules("imd", res, rule(40.0, None))[0]
     assert g["passes"] == {"L": True, "R": True} and g["bounds"] == {"L": True}
     g = LM.grade_rules("imd", res, rule(None, 60.0))[0]

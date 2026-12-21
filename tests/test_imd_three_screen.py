@@ -157,13 +157,17 @@ def _rule(r, label, mx):
 
 
 def test_a_rule_grades_a_range_by_its_upper_end_and_a_bound_unrounded():
-    """A total shown as a range (−90.0 to −80.0 dB) is graded by −80, its upper end, not −90; a bound of −79.96 dB is
-    printed "< −79.9 dB" and does not pass an 'at most −80 dB' rule."""
+    """A total shown as a range (−90.0 to −80.0 dB) is graded by the whole range: wholly over a limit it fails, wholly
+    under it passes, and (0.52.0, one rule for every limit) cut by it, it is not judged (it failed before); a bound of
+    −79.96 dB is printed "< −79.9 dB" and does not pass an 'at most −80 dB' rule."""
     r, _, _ = run(qa_with(distortion=(A2, A3)))
     _with_total(r, "d2", -90.0, -80.0, -95.0)
     row = next(x for x in readings_rows("imd", r) if x[0] == "Second-order IMD")
     assert row[1].replace("-", "−").startswith("−90.0 to −80.0 dB")
-    assert _rule(r, "Second-order IMD", -85.0)["more"][0]["state"] == "fail"
+    assert _rule(r, "Second-order IMD", -85.0) is None                        # cut: not judged (0.52.0)
+    rules = LM.check_rules([{"meas": "imd", "reading": "Second-order IMD", "channel": "LR", "max": -85.0}])
+    assert LM.grade_rules("imd", r, rules)[0]["state"] == "not read"
+    assert _rule(r, "Second-order IMD", -91.0)["more"][0]["state"] == "fail"   # wholly over the limit
     assert _rule(r, "Second-order IMD", -79.0)["pass"] is True
     _with_total(r, "beat", None, None, -79.96)
     row = next(x for x in readings_rows("imd", r) if x[0] == "Triple beat")

@@ -29,6 +29,7 @@ reading there is never marginal. The report grades a pass with more than three q
 from __future__ import annotations
 
 import math
+import re
 from typing import Any, Dict, List, Optional
 
 import numpy as np
@@ -486,11 +487,19 @@ def grade_curve(m: str, results: dict, curve: dict) -> Optional[dict]:
             # dropped, or the run read PASS on its own limit with the curve set and unread
             chans[c] = {"pass": None, "by": None, "at": None, "points": 0, "whole": False, "covered": None,
                         "ungraded": [E.num(h, 4) for h in ungraded[c]]}
-    if not chans:
+    # (0.52.0, G2) a channel the run measured that has nothing to hold against the curve (no series, no reference, no step
+    # with a figure on it at all): not judged, never a pass of the curve on the other channel alone
+    missing = {}
+    for c in E.graded_channels(m, results):
+        if c in "LR" and c not in chans and (m == "fr" or not any(st.get(c) for st in steps)):
+            missing[c] = f"The limit curve has no figure on {c}."
+    if not chans and not missing:
         return None
     passes = [ch["pass"] for ch in chans.values()]
     out = {"name": curve["name"], "pass": False if False in passes else (None if None in passes else True), "channels": chans,
-           "from": c_from, "to": c_to, "whole": all(ch["whole"] for ch in chans.values())}
+           "from": c_from, "to": c_to, "whole": bool(chans) and all(ch["whole"] for ch in chans.values())}
+    if missing:
+        out["unsure"] = missing
     if m != "fr":
         out["ungraded"] = sorted({h for ch in chans.values() for h in ch["ungraded"]})
     return out
@@ -562,6 +571,21 @@ def _limit_words(r: dict, unit: str) -> str:
     return "at least " + _num_words(r["min"], unit)
 
 
+def _unit_word(rest: Optional[str]) -> str:
+    """The unit a cell prints after its number ("dB" of "dB (< −78.0 dB …)", of "to −78.0 dB" and of "dB, below …")."""
+    rest = str(rest or "").replace("−", "-")
+    if rest.startswith("to "):
+        rest = re.sub(r"^to\s*[+-]?[\d.]+\s*", "", rest)
+    m = re.match(r"^([^\s,;:(]*)", rest)
+    return m.group(1) if m else ""
+
+
+def _end_words(v: float, unit: str = "") -> str:
+    """An end of a range in a sentence, to the tenth its cell prints a level in dB to (else six figures), its unit after."""
+    t = f"{float(v):.1f}" if unit in ("", "dB", "dBV", "dBu", "dBr", "dBc", "dBFS") else W.sig(float(v), 6)
+    return W.minus(f"{t} {unit}".strip())
+
+
 def _half_step(text: str) -> float:
     """Half the last printed digit of a figure as its cell writes it ("−80.0 dB": 0.05; "2.4 dBV": 0.05; "117 dB": 0.5): how
     far the figure itself may lie from what is printed. None for a figure written with an exponent."""
@@ -609,7 +633,7 @@ def grade_rules(m: str, results: dict, rules: List[dict]) -> List[dict]:
         # the input clipped: no reading of the run is the device's (as engine.verdict), so no rule is read for it
         return [dict(r, reading=TM.rule_reading(m, r["reading"]), values={}, unit="", passes={}, marginal={}, by={}, bounds={}, least={},
                      state="not read", ok=None) for r in mine]
-    rows_, raw, raw_rows, raw_least, ranges = RD.readings_graded(m, results)      # this call's own values
+    rows_, raw, raw_rows, raw_least, ranges, units = RD.readings_graded(m, results)      # this call's own values
     rows = {row[0]: row for row in rows_}
     last = {row[0]: i for i, row in enumerate(rows_)}
     graded = E.graded_channels(m, results)          # a channel that did not play has no figure to grade (as the verdict)
@@ -632,11 +656,13 @@ def grade_rules(m: str, results: dict, rules: List[dict]) -> List[dict]:
         unsure: Dict[str, str] = {}
         blank: List[str] = []                           # channels measured with no figure at all (a dash, words)
 
-        def judge(c: str, v: float, unit: str, bound: bool = False, at_least: bool = False) -> None:
+        nm = str(name).strip()                          # (a sub-row's name in a sentence, its indent dropped)
+
+        def judge(c: str, v: float, unit: str, ok: bool, bound: bool = False, at_least: bool = False) -> None:
             by = min(v - r["min"] if r["min"] is not None else math.inf, r["max"] - v if r["max"] is not None else math.inf)
             item["values"][c], item["unit"] = v, unit
-            item["passes"][c], item["by"][c] = by >= 0, round(by, 6)
-            item["marginal"][c] = (not bound) and 0 <= by < r["margin"]
+            item["passes"][c], item["by"][c] = bool(ok), round(by, 6)
+            item["marginal"][c] = bool(ok) and (not bound) and 0 <= by < r["margin"]
             if bound:
                 item["bounds"][c] = True
             if at_least:
@@ -647,7 +673,7 @@ def grade_rules(m: str, results: dict, rules: List[dict]) -> List[dict]:
                 continue
             # a row with nothing under R holds a figure of the run under L (how many readings, over how long): it is the
             # run's, read whichever channel played, so it is graded though L was silent; a channel's own figure, and one
-            # of the pair (R−L, a balance) which needs L, are held back for a silent channel
+            # of the pair (R−L, a balance) which needs L, are held back for a silent channel (no part of the verdict)
             run = c == "L" and len(row) > 2 and row[2] == "" and "R−L" not in row[0] and "balance" not in row[0].lower()
             if c not in graded and not run:
                 continue
@@ -656,75 +682,63 @@ def grade_rules(m: str, results: dict, rules: List[dict]) -> List[dict]:
                 continue
             v, unit, _ = _parse(row[k])
             rawv = raw_rows.get((at, c)) if at is not None else raw.get((name, c))
-            if at is not None and rawv is None and (at, c) not in ranges:
-                continue                        # (a placed rule judges the raw value alone: none behind this cell, not read)
+            u = units.get((idx, c)) if idx is not None and (idx, c) in units else _unit_word(unit)
             least = raw_least.get((row[0], c)) if at is not None else raw_least.get((name, c))
+            rng = ranges.get((idx, c)) if idx is not None else None
+            # (0.52.0) every figure as the span it may lie in, graded by the one rule (engine.span_judged): pass only where
+            # the whole span passes, fail only where the whole of it fails, else not judged, with the cause
+            lo_open = hi_open = bound = at_least = False
+            shown = None                                # the figure the rule's value gives (else the deciding end)
             if cell[:1] == "—" and least is not None:
                 # a dash with a lower bound beside it ('— (not given at 8 steps: …; at least -60.4 dB)', a Multitone
-                # sweep's worst): it is at least the bound, so a rule is settled where the bound already breaks its 'at
-                # most', or already meets an 'at least' with nothing over it; as the measurement's own limit is graded
-                if r["max"] is not None and least > r["max"]:
-                    judge(c, least, "dB", bound=True, at_least=True)
-                elif r["min"] is not None and r["max"] is None and least >= r["min"]:
-                    judge(c, least, "dB", bound=True, at_least=True)
-                else:
-                    unsure[c] = (f"{c}: {name} is only known to be at least {_num_words(least, 'dB')}: whether it is "
-                                 f"{_limit_words(r, 'dB')} can't be told, so {c} is not judged.")
-                continue
-            rng = ranges.get((idx, c)) if idx is not None else None
-            if rng is not None:
-                # (G2) a range, graded by the whole of it as Three-tone's totals are: the end that can break the limit
+                # sweep's worst): it is at least the bound
+                lo, hi, u, bound, at_least = least, None, "dB", True, True
+                cause = f"{nm} on {c} is only known to be at least {_num_words(least, 'dB')}"
+            elif rng is not None:
+                # a range (products under the noise can add up to its top), graded by the whole of it (G1)
                 lo, hi = rng
-                u = (unit or "dB").split(" ")[0]
-                by_lo = lo - r["min"] if r["min"] is not None else math.inf
-                by_hi = r["max"] - hi if r["max"] is not None else math.inf
-                judge(c, lo if by_lo < by_hi else hi, u)
-                continue
-            if cell[:1] in ("<", ">"):
-                # a bound ('< -95 dB, below the noise'; '> 48.9 dB', an NPR a hum line fills): it settles the rule on its
-                # passing side, under an 'at most' or over an 'at least', and fails it where it already lies past the
-                # limit; else the channel is not judged (graded as a figure, 'NPR > 48.9 dB' failed 'at least 80 dB'
-                # though the device may well pass it)
-                b, unit, _ = _parse(cell[1:])
+                u = u or "dB"
+                cause = f"{nm} on {c}: the limit lies inside the range {_end_words(lo)} to {_end_words(hi, u)}"
+            elif cell[:1] in ("<", ">"):
+                # a bound ('< -95 dB, below the noise'; '> 48.9 dB', an NPR a hum line fills): under it, or over it
+                b, bu, _ = _parse(cell[1:])
                 if b is None and rawv is None:
                     blank.append(c)
                     continue
                 under = cell[0] == "<"
+                if (idx, c) not in units:
+                    u = _unit_word(bu)
                 if rawv is not None:
                     b = rawv
                 else:
                     # (no figure behind the cell: the bound as printed may be rounded either way)
                     b = b + (_half_step(cell[1:]) if under else -_half_step(cell[1:]))
-                if under and r["max"] is not None and b <= r["max"] and r["min"] is None:
-                    judge(c, b, unit, bound=True)
-                elif not under and r["min"] is not None and b >= r["min"] and r["max"] is None:
-                    judge(c, b, unit, bound=True)
-                elif under and r["min"] is not None and b < r["min"]:
-                    judge(c, b, unit, bound=True)               # under a bound that is already under its least: a fail
-                elif not under and r["max"] is not None and b > r["max"]:
-                    judge(c, b, unit, bound=True)               # over a bound already over its most: a fail
-                else:
-                    unsure[c] = (f"{c}: {name} is only known to be {'under' if under else 'over'} "
-                                 f"{_num_words(b, (unit or '').split(' ')[0])}: whether it is {_limit_words(r, (unit or '').split(' ')[0])} "
-                                 f"can't be told, so {c} is not judged.")
+                lo, hi = (None, b) if under else (b, None)
+                hi_open, lo_open, bound = under, not under, True
+                cause = f"{nm} on {c} is only known to be {'under' if under else 'over'} {_num_words(b, u)}"
+            elif rawv is not None:
+                lo = hi = rawv                          # the value itself, not its printed rounding
+                cause = ""
+            elif v is None:
+                blank.append(c)                         # a measured channel with no figure (a dash, words)
                 continue
-            if rawv is not None:
-                judge(c, rawv, unit)                    # the value itself, not its printed rounding
+            else:
+                # no figure behind the cell: the span its printing's rounding covers, so a limit inside it is not judged
+                h = _half_step(row[k])
+                lo, hi, shown = v - h, v + h, v
+                cause = (f"{nm} on {c} is saved only to the digits shown, {W.minus(cell.split(' (')[0])}, and the limit "
+                         f"({_limit_words(r, u)}) lies within their rounding")
+            ok, end = E.span_judged(lo, hi, r["min"], r["max"], lo_open, hi_open)
+            if ok is None:
+                if not cause.endswith("rounding"):
+                    cause += f": whether it is {_limit_words(r, u)} can't be told"
+                unsure[c] = cause + "."
                 continue
-            if v is None:
-                blank.append(c)
-                continue
-            # (G1) no figure behind the cell: graded as printed, but not where its rounding reaches the limit
-            h = _half_step(row[k])
-            if any(x is not None and abs(v - x) <= h + 1e-12 for x in (r["min"], r["max"])):
-                unsure[c] = (f"{c}: {name} is saved only to the digits shown, {W.minus(cell.split(' (')[0])}, and the limit "
-                             f"({_limit_words(r, (unit or '').split(' ')[0])}) lies within their rounding, so {c} is not judged.")
-                continue
-            judge(c, v, unit)
-        if (item["values"] or unsure) and blank:
-            # (G4) a channel the run measured with no figure, beside one with a figure: no pass on the other's alone
+            judge(c, shown if shown is not None else end, u, ok, bound=bound, at_least=at_least)
+        if blank:
+            # (G2) a channel the run measured with no figure: never passed on the other channel's alone
             for c in blank:
-                unsure[c] = f"{c}: {name} has no figure on {c}, so {c} is not judged."
+                unsure[c] = f"{nm} has no figure on {c}."
         if any(p is False for p in item["passes"].values()):
             item["ok"], item["state"] = False, "fail"
         elif unsure:
@@ -790,12 +804,13 @@ def ungraded(m: str, results: Optional[dict], limits: Optional[dict], extra: Opt
 
 def _own_unsure(m: str, results: dict, v: dict) -> Dict[str, str]:
     """The page's own limit's channels not judged: those engine.verdict says (a range that straddles it, nothing came
-    back), and (G4) a channel the run measured with no figure for it beside a channel that has one."""
+    back), and (G4) a channel the run measured with no figure for it beside a channel that has one, whether the run
+    holds an entry for that channel or none."""
     unsure = dict(v.get("unsure") or {})
-    chans = results.get("channels") or {}
     for c in E.graded_channels(m, results):
-        if c in "LR" and chans.get(c) is not None and c not in (v.get("values") or {}) and c not in unsure:
-            unsure[c] = f"{c}: {v.get('metric') or 'the reading'} has no figure on {c}, so {c} is not judged."
+        # (a channel the run measured, its entry there or not: one it did not measure is no part of graded_channels)
+        if c in "LR" and c not in (v.get("values") or {}) and c not in unsure:
+            unsure[c] = f"{v.get('metric') or 'The reading'} has no figure on {c}."
     return unsure
 
 
@@ -815,7 +830,7 @@ def _graded(m: str, results: Optional[dict], limits: dict, extra: Optional[dict]
         return v, why
     more = grade_rules(m, results, extra.get("rules") or [])
     curve = grade_curve(m, results, extra["curves"][m]) if (extra.get("curves") or {}).get(m) and m in CURVED else None
-    for x in more:
+    for x in more + ([curve] if curve and curve.get("unsure") else []):
         for c, w in (x.get("unsure") or {}).items():
             why[c] = f"{why[c]} {w}" if c in why else w
     graded = [x for x in more if x["ok"] is not None]

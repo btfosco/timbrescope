@@ -63,11 +63,16 @@ def test_a_run_saved_with_limits_off_shows_none_and_the_report_gives_the_saved_v
     assert got["verdict"]["limitsOn"] is False and not got["present"]["grade"]["inForce"] and got["gradedNow"] is False
     ctl.patch_settings({"limits": {"thd": -150.0}})
     ctl.open_run(rid)
-    ctl.set_analysis("thd", "as measured", regrade=True, run=ctl.current["thd"])                # regraded in the window: the report keeps the saved
+    ctl.set_analysis("thd", "as measured", regrade=True, run=ctl.current["thd"])
+    # (0.52.0: regraded in the window, the report gives today's verdict and says so, as the window does; shown with its
+    # saved verdict, the saved one)
     r = make_report(ctl, "csv", [rid], analysis="now")
-    assert [(g["runId"], g["grade"]) for g in r["grades"]] == [(rid, "pass")]
+    assert [(g["runId"], g["grade"], g["basis"]) for g in r["grades"]] == [(rid, "fail", "today")]
+    ctl.set_analysis("thd", "as measured", regrade=False, run=rid)
+    r = make_report(ctl, "csv", [rid], analysis="now")
+    assert [(g["runId"], g["grade"], g["basis"]) for g in r["grades"]] == [(rid, "pass", "saved")]
     text = "".join(Path(f).read_text(encoding="utf-8") for f in r["files"])
-    assert "graded again" not in text
+    assert not re.search(r"\bgraded again\b", text)
     assert not make_report(ctl, "csv", [off], analysis="measured")["grades"]      # saved with Limits off: none
 
 

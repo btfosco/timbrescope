@@ -297,6 +297,9 @@ class Page:
         """The page's own limit's grade on the figure it graded (present.js gradeChip), with the rule it was graded by."""
         g = self.p.get("grade") or {}
         v = self.rec.get("verdict")
+        if g and g.get("state") == "ungraded" and g.get("inForce") and not v and g.get("figure") == f.get("id"):
+            # (0.52.0, G4) no verdict: not judged, with its cause, as the window's chip and line say it
+            return "Not judged" + (f" ({_s(g['why'])})" if g.get("why") else "")
         if not g or not g.get("inForce") or not v or not g.get("own"):
             return ""
         if g.get("figure") != f.get("id") and f.get("id") not in (g.get("figures") or []):

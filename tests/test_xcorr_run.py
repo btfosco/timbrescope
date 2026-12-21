@@ -233,9 +233,13 @@ def test_the_csv_the_comparison_and_a_limit_carry_the_figures(tmp_path):
         c.edit_limit_rule({"rule": {"meas": "noise", "reading": fg["name"], "channel": "LR", "min": None, "max": fg["value"] - 10.0, "margin": 0.0}})
         # (0.44.0: the run on show keeps its saved verdict, which has no such rule; today's limits grade it on request)
         assert not [x for x in (c.results("noise")["verdict"] or {}).get("more") or [] if x.get("reading") == fg["name"]]
-        v = c.set_analysis("noise", "as measured", regrade=True, run=c.current["noise"])["verdict"]
-        more = [x for x in (v or {}).get("more") or [] if x.get("reading") == fg["name"]]
-        assert more and more[0]["state"] == "not read"
+        c.patch_settings({"limits": {"on": True}})       # (a verdict in force: limits on, as a grade is shown)
+        got = c.set_analysis("noise", "as measured", regrade=True, run=c.current["noise"])
+        # (0.52.0: a "<" bound above an "at most" limit is not judged, and with nothing failed the run is not judged as a
+        # whole, the cause named: it read PASS on its own limit with this rule "not read" before)
+        assert got["verdict"] is None and got["gradedAgainst"] == "today"
+        assert set(got["ungraded"]) == {"L", "R"} and all(fg["name"] in w and "is only known to be under" in w
+                                                         for w in got["ungraded"].values()), got["ungraded"]
     finally:
         c.shutdown()
 
