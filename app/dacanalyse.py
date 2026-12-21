@@ -2170,29 +2170,36 @@ def analyse(raw: Any, s: dict) -> dict:
     # [design 8.4]: the session's clock verdict from its strongest tone; a part that is not a sine (a square) only
     # when no sine part was checked (the program's own rule)
     from dac import pathcheck as _PC0
-    sines = {n for n, p in parts.items() if reports.get(n) is not None and _PC0.timed_as_sine(p)}
     # [design 7.3]: a record whose stream broke scatters by the break, not the clock: a whole one gives the verdict
     # where there is one
     broken = _broken(parts)
     glitched = _glitched(parts)
     broken_first = {n for n, w, _ in broken + glitched if not w}
-    whole = {n for n in (sines or set(reports)) if reports.get(n) is not None and n not in broken_first
-             and _strong_tone(parts[n]) is not None}
     best, best_amp, best_hz = None, -1.0, None
-    for n, p in parts.items():
-        if reports.get(n) is None or (sines and n not in sines) or (whole and n not in whole):
-            continue
-        t = _strong_tone(p)
-        if t is None:
-            continue
-        amp = t[3]
-        if p.split is not None:
-            fits = [lf for lf in p.split.lines.get(t[1], []) if lf.line.role == "tone"
-                    and abs(float(lf.line.freq) - t[0]) < 1e-6 * max(t[0], 1.0)]
-            if fits:
-                amp = float(fits[0].amp_v)
-        if amp > best_amp:
-            best, best_amp, best_hz = n, amp, t[0]
+    # (0.50.0) a part added to a measurement's set after it was first built (app.dacsource.ADDED_PARTS: Three-tone)
+    # times the run only where no part the set held before can: the choice among those is as it was
+    from . import dacsource as _DS
+    added = {n for n in parts if n in _DS.ADDED_PARTS}
+    for pool in ({n: p for n, p in parts.items() if n not in added}, parts):
+        sines = {n for n, p in pool.items() if reports.get(n) is not None and _PC0.timed_as_sine(p)}
+        whole = {n for n in (sines or {n for n in reports if n in pool}) if reports.get(n) is not None
+                 and n not in broken_first and _strong_tone(parts[n]) is not None}
+        for n, p in pool.items():
+            if reports.get(n) is None or (sines and n not in sines) or (whole and n not in whole):
+                continue
+            t = _strong_tone(p)
+            if t is None:
+                continue
+            amp = t[3]
+            if p.split is not None:
+                fits = [lf for lf in p.split.lines.get(t[1], []) if lf.line.role == "tone"
+                        and abs(float(lf.line.freq) - t[0]) < 1e-6 * max(t[0], 1.0)]
+                if fits:
+                    amp = float(fits[0].amp_v)
+            if amp > best_amp:
+                best, best_amp, best_hz = n, amp, t[0]
+        if best is not None or len(pool) == len(parts):
+            break
     rep0 = reports.get(best) if best is not None else None
     if best is None:
         # no tone was checked block by block: the offset still comes from the first part timed by its own lines

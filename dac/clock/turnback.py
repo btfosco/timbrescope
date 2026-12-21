@@ -85,8 +85,9 @@ RESAMPLING = "resampling (8.2)"
 TURNBACK = "blocks turned back (8.6)"
 NOT_ANALYSED = "the part was not analysed onto the DAC's grid"
 NO_TONE = "no part with a tone was measured in this run"
-SKIPPED_KINDS = ("multitone",)    # [design X17]: what lies between a multitone's tones is the reading, not
-                                  # harmonics of one
+SKIPPED_KINDS = ("multitone", "three-tone")    # [design X17]: what lies between a multitone's tones is the reading,
+                                               # not harmonics of one; so with three tones (0.50.0), whose line list
+                                               # (dac.clock.coherent) holds no harmonics to compare
 
 
 @functools.lru_cache(maxsize=None)
@@ -833,7 +834,7 @@ def k5_methods(inp: MeasInput) -> Result:
     is reported with both levels) or one method puts at zero a line the other finds plainly, and "cannot tell" when no
     harmonic is strong enough, a listed harmonic has no level, or a tone or the part could not be read. The
     resampling method's figure is the one reported elsewhere [design Decision 16]; this procedure reports only the
-    comparison. A multitone is not read: what lies between its tones is its reading [design X17]."""
+    comparison. A multitone is not read: what lies between its tones is its reading [design X17]; nor are three tones."""
     res = Result(procedure="turnback.k5_methods")
     parts: Dict[str, Any] = {}
     skipped: List[str] = []

@@ -377,24 +377,116 @@ def _procs(res):
     return {p["procedure"]: p for p in res["results"]["dac"]["results"]}
 
 
-def test_every_result_the_set_gave_before_is_unchanged_bit_for_bit(runs):
-    ctl, now, before, rid = runs
+def _unequal_dac(mp):
+    """The first demo DAC made with channels 1 dB apart and a little second- and third-order distortion."""
+    from dac.sim import presets as PS
+    from dac.sim.dac import SimulatedDac
+    dev, _mk = PS.DEMO_DACS[0]
+    mp.setattr(PS, "DEMO_DACS", ((dev, lambda: SimulatedDac(
+        name="Unequal DAC", full_scale_v=2.0, ppm=12.3, drift_ppm_per_s=0.002, wander_ppm=0.001, wander_hz=0.05, seed=11,
+        filter="sharp", noise_v=2.0e-6, a2=3e-4, a3=1e-3, channel_gain_db=(0.0, -1.0))),) + PS.DEMO_DACS[1:])
+
+
+def _with_and_without(root, *, l1=-0.5, unequal=False, **dac):
+    """The same run twice on fresh projects with the same simulated DAC, seed and settings: with the three tones, and
+    with the plan as it was before them (the part left out of the plan; checked once against version 0.49.0's own
+    code, whose results it equals field for field). (now, before)."""
+    from app import dacsource as DS
+    from tests.test_dac_window_pages import dac_checked
+    mp = pytest.MonkeyPatch()
+    try:
+        if unequal:
+            _unequal_dac(mp)
+        got = []
+        for drop in (False, True):
+            ctl = _controller(root / ("before" if drop else "now"), **dac)
+            try:
+                if l1 != -0.5:
+                    dac_checked(ctl, l1=l1)
+                if drop:
+                    real = DS.plans
+                    mp.setattr(DS, "plans", lambda meas, s, **kw: [p for p in real(meas, s, **kw) if p.name != "threetone"])
+                got.append(_run(ctl))
+            finally:
+                ctl.shutdown()
+        return got[0], got[1]
+    finally:
+        mp.undo()
+
+
+def _without_part(o, name="threetone"):
+    """o with every mention of the part taken out: its key in a dict, its name in a list, ", name" in a sentence and
+    a "; name checked ..." clause."""
+    import re
+    if isinstance(o, dict):
+        return {k: _without_part(v, name) for k, v in o.items() if k != name}
+    if isinstance(o, list):
+        return [_without_part(v, name) for v in o if v != name]
+    if isinstance(o, str):
+        return re.sub(rf"; {name} checked by [^;]*?(\.?)(?=;|$)", r"\1", o.replace(f", {name}", ""))
+    return o
+
+
+def _unchanged(before, now):
+    """Every procedure of the Intermodulation run but Three-tone's own, whole (readings, series, checks, summary,
+    record), the run's clock and its checks, as before the part. Two procedures read every part: K5 skips the three
+    tones as it skips the multitone (its list of parts skipped names them); continuity proves the stream of every
+    record, so it names the new record too, and is otherwise as before."""
     a, b = _procs(before), _procs(now)
     assert set(b) == set(a)
-    # before the part was played, Three-tone is a dash, not measured; every other result as before
-    assert all(r["value"] is None and r["reason"] == "not measured in this run" for r in a["spectra.three_tone"]["readings"])
     for name, p in a.items():
         if name == "spectra.three_tone":
             continue
         q = b[name]
-        if name in ("turnback.k5_methods", "path.continuity"):
-            # (the two that read every part: the new part's readings and records added, every other as before)
-            assert [r for r in q["readings"] if ":threetone" not in str(r["key"])] == p["readings"], name
-            continue
-        assert q["readings"] == p["readings"] and q["series"] == p["series"], name
+        assert set(q) == set(p), name
+        for k in p:
+            if name == "turnback.k5_methods" and k == "record":
+                assert q[k]["methods"]["skipped"] == p[k]["methods"]["skipped"] + ["threetone"]
+                assert dict(q[k]["methods"], skipped=None) == dict(p[k]["methods"], skipped=None)
+            elif name == "path.continuity" and k in ("summary", "checks", "record"):
+                assert _without_part(q[k]) == p[k], (name, k)
+            else:
+                assert q[k] == p[k], (name, k)
+    assert now["results"]["dac"]["clock"] == before["results"]["dac"]["clock"]
+    ca = [c for c in before["results"]["checks"]]
+    cb = [_without_part(c) for c in now["results"]["checks"] if c.get("id") != "three.mains"]
+    assert cb == ca
+
+
+@pytest.fixture(scope="module")
+def unequal_runs(_native, tmp_path_factory):
+    """Generator level −6 dBFS, the maximum input level 6 dB under full scale, the channels 1 dB apart: the pairs'
+    tones each under the three tones' −10.54 dBFS, so the three tones are the loudest part of the set."""
+    return _with_and_without(tmp_path_factory.mktemp("unequal"), l1=-6.0, unequal=True, level=-6.0)
+
+
+@pytest.fixture(scope="module")
+def file_runs(_native, tmp_path_factory):
+    return _with_and_without(tmp_path_factory.mktemp("files"), source="Test files", player="This computer")
+
+
+def test_every_result_the_set_gave_before_is_unchanged_bit_for_bit(runs):
+    ctl, now, before, rid = runs
+    # before the part was played, Three-tone is a dash, not measured; every other result as before
+    assert all(r["value"] is None and r["reason"] == "not measured in this run"
+               for r in _procs(before)["spectra.three_tone"]["readings"])
+    _unchanged(before, now)
     parts = [x["name"] for x in ctl.session.raw(rid).meta["parts"]]
     assert parts[-1] == "threetone" and parts[:-1] == ["pair:hf", "pair:mod", "pair:60-7k", "pair:19-20k", "pair:700-1700",
                                                    "multitone"]
+
+
+def test_on_the_test_file_route_every_result_the_set_gave_before_is_unchanged(file_runs):
+    now, before = file_runs
+    _unchanged(before, now)
+    assert any(r["value"] is not None for r in _procs(now)["spectra.three_tone"]["readings"])
+
+
+def test_with_the_three_tones_the_loudest_part_the_clock_and_every_other_result_are_as_before(unequal_runs):
+    now, before = unequal_runs
+    _unchanged(before, now)
+    # the clock is still timed on a part the set held before, never on the three tones
+    assert now["results"]["dac"]["clock"]["fromPart"] != "threetone"
 
 
 def test_the_three_tones_are_played_on_the_range_a_pair_at_the_same_peak_takes(runs):
