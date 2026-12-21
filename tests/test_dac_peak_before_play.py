@@ -520,6 +520,11 @@ def test_a_refusal_once_the_file_had_started_withdraws_the_hookup_alerts_and_end
                for e in ctl.log())
     played = [e for e in ctl.log() if "simulated player plays" in e["text"] or "plays file" in e["text"]]
     assert len(played) <= 1                        # file 2 never played
+    # the window's banner heads it as worked out, not read: the inputs did not read it (pictured in this round's run)
+    from pathlib import Path
+    pages = (Path(__file__).resolve().parent.parent / "app" / "ui" / "js" / "pages.js").read_text(encoding="utf-8")
+    assert "/ was due /.test(al.inputLimit.where" in pages
+    assert "A file that had started to play would pass the analyzer’s input limit" in pages
 
 
 def test_a_refusal_before_anything_played_keeps_the_hookup_and_ends_a_recipe_at_its_step(ctl, monkeypatch):
