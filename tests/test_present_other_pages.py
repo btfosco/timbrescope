@@ -64,6 +64,9 @@ MEANT: dict = {                                      # "<fixture>|<page>": what 
     # (0.52.0, small points T2) a DAC's Intermodulation presentation gains `pairs`, each pair's products for the markers of
     # its Spectrum view; with that key taken out the hash is main's (tests/test_small_points_052.py)
     **{f"pages_{n}.json.gz|imd": "the pairs' products for the Spectrum view's markers" for n in ("dc_imd", "dx_imd")},
+    # (0.52.0, small points T4e) an analogue Data logging run's `mode` gains `recalc` false and `recalcWhy`: with those two
+    # taken out the hash is main's (tests/test_small_points_052.py)
+    **{f"pages_{n}.json.gz|trend": "Recalculate offered off, with its cause" for n in ("an_trend", "an_trend_stopped", "ax_trend_hand")},
 }
 
 

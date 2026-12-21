@@ -421,3 +421,20 @@ def test_t5_three_tone_has_a_step_of_its_own_in_the_self_test_on_both_pages():
     body = src[src.index(f"def('{analogue}'"):src.index("def('square and triangle")]
     assert "imd.std\"][data-v=\"Three-tone\"" in body and "['t1', 't2', 't3']" in body
     assert re.search(r"present-view\"\]\[data-v=\"three\"", src[src.index(f"def('{dac}'"):])
+
+
+def test_t4e_the_stored_data_logging_presentations_of_main_move_only_by_the_recalculate_flag():
+    import sys
+    from app import present as PR
+    here = Path(__file__).resolve().parent / "fixtures" / "present"
+    sys.path.insert(0, str(here))
+    import make_main_presentations as MK
+    main = json.loads((here / "main_presentations.json").read_text(encoding="utf-8"))
+    seen = 0
+    for n, r in MK.fixtures():
+        if n in ("pages_an_trend.json.gz", "pages_an_trend_stopped.json.gz", "pages_ax_trend_hand.json.gz"):
+            pr = PR.present("trend", MK.got_of(r))
+            assert pr["mode"].pop("recalc") is False and pr["mode"].pop("recalcWhy") == PR.RECALC_NONE_WHY
+            assert MK.digest(pr) == main[f"{n}|trend"]
+            seen += 1
+    assert seen == 3
