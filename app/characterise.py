@@ -1168,6 +1168,17 @@ def _last_step(t_s: np.ndarray, d_s: np.ndarray, block_s: float, thr_s: float,
     return start, start + block_s
 
 
+def _tone_there(x: Any, fs: int, f0: float, tone_dbv: float) -> bool:
+    """Whether a record holds the tone it was played with: its level at f0 (over the whole record) no more than
+    CABLING_QUIET_DB under the level sent, as the cabling check hears a tone."""
+    x = np.asarray(x, float)
+    if len(x) == 0:
+        return False
+    k = np.arange(len(x))
+    amp = 2.0 * abs(np.dot(x - x.mean(), np.exp(-2j * np.pi * f0 * k / fs))) / len(x)
+    return 20.0 * math.log10(max(amp / math.sqrt(2.0), 1e-12)) > tone_dbv - CABLING_QUIET_DB
+
+
 def _rate_waits(job: _Job, on_rate: Optional[Callable[[int], Any]] = None) -> None:
     """[design 7.4, 7.6]: for each rate the generator plays at, a change into it, then RATE_WAIT_S of a loopback tone
     read block by block on one clock (dac.clock.blocks.block_check, single_clock). The reading is right from the end of the
@@ -1236,6 +1247,11 @@ def _rate_waits(job: _Job, on_rate: Optional[Callable[[int], Any]] = None) -> No
         start = streamed[0] if streamed else ended - float(getattr(rec, "seconds", 0.0) or 0.0)
         since = None if changed is None else max(0.0, start - changed) + rec.block_start / fs
         f0 = float(rec.tone_hz)
+        if not _tone_there(rec.left, fs, f0, tone):
+            # no tone to time: a record of silence (a cable off) would read settled from its start
+            job.note(f"After the change into {_W.num(fs / 1000, 'kHz')} no tone arrived on IN L: the wait was not "
+                     "timed. Check the loopback cables, then run it again.")
+            continue
         rep = _B.block_check(rec.left, fs, f0, _F.unity(fs, fs), single_clock=True, since_change_s=since)
         base = since or 0.0
         step = _last_step(rep.t_s, rep.deviations_s, rep.block_s, rep.threshold_s, 1.0 / f0)
@@ -1623,6 +1639,13 @@ def run(ctx, steps=None, rates=None) -> Dict[str, Any]:
                     job.begin("rate-wait")
                     if plays:
                         _ask(ctx, "rate-wait", None, wiring)
+                    if wiring == "balanced" and not cabled["loopback"]:
+                        # the loopback's own check did not run in this run: the balanced cabling checked before the
+                        # waits, its prompt returned where it is wrong
+                        arm()
+                        _cabled(ctx, job, "loopback", LOOPBACK_READS["rate-wait"], wiring, False, arm, disarm)
+                        cabled["loopback"] = True
+                        disarm()
                     _rate_waits(job, on_rate=wait_read)
                     settle()
                     if job.readings["waits"]:

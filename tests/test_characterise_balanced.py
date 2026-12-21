@@ -656,3 +656,52 @@ def test_the_unbalanced_procedure_has_no_cabling_check(monkeypatch):
     monkeypatch.setattr(CH, "_cabling_check", lambda job, swapped: calls.append(swapped))
     _run("unbalanced", ["loopback", "swap"])
     assert calls == []
+
+
+# -- the rate waits alone: the cabling checked first, and a wait timed only on a tone that is there ------------------------
+
+def _with_rates(ctx, wiring):
+    """ctx able to change the analyzer's rate (ctx.set_rate), the bench as it was."""
+    def set_rate(rate):
+        ctx.qa.close()
+        qa = QA403(ctx.fake, sample_rate=int(rate), settle_s=0.0, relock_s=0.0)
+        qa.connect()
+        qa.input_wiring = wiring
+        qa.arm(16.5, output=wiring, channels="LR")
+        ctx.qa = qa
+    ctx.set_rate = set_rate
+    return ctx
+
+
+def test_the_rate_waits_alone_with_balanced_inputs_check_the_cabling_first(monkeypatch):
+    """Only the sample-rate settling time ticked, with balanced inputs and IN L's cables off: the balanced cabling is
+    checked before the rate waits (the loopback's own check did not run in this run), and the loopback's prompt returns
+    saying so; once right, every rate's wait is timed on the tone."""
+    monkeypatch.setattr(CH, "RATE_WAIT_S", 1.2)
+    ctx = _with_rates(_Cabled("balanced", wrong={("loopback-balanced", 1): {"IN L": None, "IN R": "OUT R±"}}),
+                      "balanced")
+    try:
+        out = CH.run(ctx, steps=["rate-wait"])
+    finally:
+        ctx.qa.close()
+        _Crossing.crossed = {}
+    assert _again(ctx) == [("loopback-balanced", "The left output arrives on neither input: its cables are off. Nothing "
+                                                 "was saved for this step: put the cables right, then continue.")]
+    assert set(out["waitsS"]) == {"48000", "96000", "192000"}
+
+
+@pytest.mark.parametrize("wiring", ("unbalanced", "balanced"))
+def test_a_rate_wait_is_timed_only_on_a_tone_that_is_there(monkeypatch, wiring):
+    """IN L's cable off for the waits (the cabling check passed over here, as the unbalanced procedure has none): no
+    tone arrives, and no wait is timed on the silence (it would read settled at once); the run says so."""
+    monkeypatch.setattr(CH, "RATE_WAIT_S", 1.2)
+    monkeypatch.setattr(CH, "_cabling_check", lambda job, swapped: None)
+    prompt = "loopback-balanced" if wiring == "balanced" else "loopback"
+    ctx = _with_rates(_Cabled(wiring, wrong={(prompt, 1): {"IN L": None, "IN R": LOOP[prompt]["IN R"]}}), wiring)
+    try:
+        out = CH.run(ctx, steps=["rate-wait"])
+    finally:
+        ctx.qa.close()
+    assert not out.get("waitsS"), out.get("waitsS")
+    assert any("no tone arrived on IN L" in n for n in out.get("notes") or []), out.get("notes")
+
