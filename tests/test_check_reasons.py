@@ -158,9 +158,12 @@ def test_every_check_this_version_makes_has_a_name_what_it_guards_and_a_scope():
         assert fam is not None and plain != NM.UNKNOWN_CHECK, n
         assert fam in NM.FAMILIES and NM.guards(fam) and NM.scope(fam) in ("run", "tone", "channel"), n
     for cid, fam in NM.RUN_CHECKS.items():
-        # (or, for a check of a measurement common to both kinds of project, the analogue run's own family: Three-tone's
-        # products on the mains, 0.50.0)
-        assert fam in NM.FAMILIES or any(v and v[0] == fam for v in NM.ANALOGUE.values()), cid
+        # (one check alone belongs to an analogue run's family, for a measurement common to both kinds of project:
+        # Three-tone's products on the mains, the analogue run's "imdmains", 0.50.0)
+        if cid == "three.mains":
+            assert fam == "imdmains" and fam not in NM.FAMILIES and NM.ANALOGUE["imd.three_on_mains"][0] == fam, cid
+            continue
+        assert fam in NM.FAMILIES, cid
     src = (ROOT / "app/dacanalyse.py").read_text(encoding="utf-8")
     for cid in set(re.findall(r'"id": "([a-z.]+)"', src)):
         assert cid in NM.RUN_CHECKS, cid
