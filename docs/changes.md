@@ -3,6 +3,130 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.51.0, 21 December 2026: balanced inputs characterised for DAC runs; a DAC run works out the peak first
+
+**What changed.** Two things. The analyzer can now be characterised for DAC measurements with balanced inputs, so a
+DAC run with balanced inputs is judged against the analyzer's own figures. And a DAC run now works out, before each
+signal plays, the peak voltage that the signal will put on the analyzer's inputs, and refuses the signal if that peak
+would exceed the limit.
+
+**1. The characterisation for balanced inputs**
+
+Before, a DAC run with balanced inputs ran, but every result was marked "not judged". Now you choose Balanced inputs
+under Characterise on the Analyzer page and press Characterise…. The sheet offers "For DAC measurements, balanced
+inputs", with the baseline for analogue measurements and the same options as for unbalanced inputs.
+
+What it measures. Every figure that the unbalanced procedure measures, by the same method, at 48, 96 and 192 kHz in
+one run. With all four inputs shorted: each input range's noise and the power-line figure. On the balanced loopback
+(OUT L+ to IN L+, OUT L− to IN L−, and the same for R): the harmonics of 997 Hz, the low-frequency second harmonic,
+the modulation distortion, the range steps and how well they repeat, the close-in skirt and each input's clip point.
+With the cables swapped left for right at the inputs: the difference between the two inputs. When ticked: the
+sample-rate settling time, and the polarity with a dry cell on IN+. Part 1 of the 384 kHz check is measured on the
+shorted inputs, as in an unbalanced run. The balanced baseline is measured on the same loopback in the same run.
+
+Levels. The balanced outputs play half the voltage on each leg, in opposite polarity, so the input pair sees the level
+asked for. Every tone reaches the inputs at the same level as in the unbalanced procedure, and each output leg plays 6
+dB less than the unbalanced procedure's one leg. No tone across the inputs is louder than the unbalanced procedure's
+loudest, +16.5 dBV. Because each leg plays less, the balanced procedure can also measure a few points near the tops of
+the +12 and +18 dBV ranges that the unbalanced generator cannot play cleanly. So with balanced inputs THD+N at full
+level is judged for a DAC output up to about +16 dBV (6.3 V RMS) when +16.5 dBV is chosen on the sheet, against about
++10 dBV (3.2 V RMS) with unbalanced inputs.
+
+The cabling is checked. Before the balanced loopback is measured, and again before the swap is measured, the left
+output pair and then the right output pair play alone at −8 dBV. The procedure checks that each tone arrives on the
+right input, at the right level and in the right polarity, and that the other input stays quiet. If it finds a fault,
+it saves nothing for that step, says what it found (for example "IN L reads 6 dB low: one of its two cables is off or
+on the wrong connector") and asks for the cabling again. The same check runs before the settling-time part when that
+part runs alone.
+
+One record for each wiring. A run with balanced inputs is judged against the balanced record only, and a run with
+unbalanced inputs against the unbalanced record only. The Analyzer page shows each wiring's own state for each sample
+rate. The sheet's ticks and its estimate of the time come from the wiring you chose.
+
+A note on unbalanced DAC outputs. An unbalanced DAC output connected to balanced inputs puts half its voltage on both
+legs in common, which the balanced loopback does not. In such a run the analyzer's own second harmonic may be a little
+higher than the record says. The help says so.
+
+**2. A DAC run works out the peak before a signal plays**
+
+Before, a DAC run was stopped only after the first record whose peak exceeded the limit. With test files that you play
+yourself, your player then played on into the inputs until you stopped it.
+
+What it does now. Before each signal plays, on every route (an audio device, test files that this computer plays, test
+files that you play), the run multiplies the DAC's full-scale voltage by the signal's peak relative to full scale. If
+the result is past 40.46 V peak (40 V and 0.1 dB, the point at which a record is stopped), the signal is not played
+and the whole job ends, a test sequence included. Before the first signal plays, every signal of the run is judged, so
+you are never asked to play half a set of files.
+
+Which full-scale voltage. On each input, the larger of two figures: the maximum output that the DAC check measured,
+and the figure that this run has measured so far (an earlier signal, or a test file's pilot tone). The pilot tone is
+counted on both inputs, and each input's Probe / preamp gain is applied. The pilot tone's figure comes from the
+pilot's own line at 997 Hz, so ultrasonic noise beside it does not raise the figure. A pilot tone that clips the input
+range gives a lower bound for the full scale, but only when it clips on both polarities in most of its cycles; a
+single transient gives none, and the run goes on as before. Where the run knows no figure yet (no saved DAC check, or
+a DSD run before a pilot tone has been measured), nothing is refused on that ground, as before.
+
+When a file has already started. A test file's own pilot tone can only be measured once the file is playing. If that
+pilot shows a higher voltage than the DAC check did, this computer's player is stopped at once; if you play the files,
+the run tells you to stop your player now. The inputs may then already have had more than the limit on them, so the
+hookup confirmation is withdrawn and the input-limit warning is raised, exactly as after the existing stop.
+
+A DAC check belongs to its input wiring. A check made with unbalanced inputs on one leg of a balanced DAC measures
+half the voltage that balanced inputs then see. So a run with balanced inputs no longer uses a DAC check made with
+unbalanced inputs, or the reverse: the DAC page says "Not checked as set up now" and the run asks you to run the DAC
+check again. A check saved before this version counts as made with unbalanced inputs. A newer DAC check that failed,
+with either wiring, still refuses the run, as before.
+
+After a clipped record. Before, a signal that clipped the +24 dBV range or a lower one could hide a peak past the
+limit from the stop. Now the next record after such a clip is always taken on a range that shows the limit (+30 dBV or
+higher). Where the run's own next record is already on such a range, that record serves, at the moment the run would
+have taken it. Otherwise a short record on +30 dBV comes first, and the wait for the input to settle starts again
+after it. A signal that the audio-device route plays once between two pilot tones has ended when its record ends, so
+no such record follows it, and a run that is not refused takes the same records as in 0.50.0.
+
+The words. The refusal says the same thing in the window, the job, the log and the API (new error code
+`dac_peak_over_limit`). For example: "The 997 Hz tone at −1 dBFS would put 45.2 V peak on IN L. The limit is 40 V
+peak. The figure comes from the DAC's full-scale voltage as the DAC check of 21 Dec 2026, 14:05 measured it. Nothing
+played. Lower the DAC's output level, or put an attenuator after the DAC and enter its loss under Probe / preamp gain
+on the Signal path page. Then run the DAC check again."
+
+**What does not change.** For unbalanced inputs: the characterisation's steps, prompts, levels and saved records, and
+the judging of every DAC result, compared figure for figure with version 0.50.0 on a fixed simulated unit. The stop
+after a record past the limit, on every route. The limit itself and every ceiling. The hookup confirmation of a
+measurement run. A run that the prediction passes and that clips nowhere plays, measures and is stored exactly as
+before.
+
+**Why.** The owner has balanced cables now and wants DAC runs with balanced inputs judged. The check before a signal
+plays was proposed with version 0.50.0, when the gap was found: a DAC with a large output could put more than the
+limit on the inputs before anything stopped it.
+
+**How far readings move.** No existing reading moves. A DAC run with balanced inputs, which was marked "not judged",
+is judged once balanced inputs are characterised.
+
+**What programs read now.** `POST /api/v1/analyzer/characterise` takes `wiring` ("unbalanced", the default, or
+"balanced"); a balanced run's prompts have the steps `loopback-balanced`, `rate-wait-balanced` and `swap-balanced`.
+`GET /api/v1/analyzer/characterisation` gives balanced inputs real states where it gave `notBuilt`. A DAC run's job
+can end with `409 dac_peak_over_limit`. A saved DAC check records the input wiring. The command line's `characterise`
+takes `--wiring`. `docs/api.md`, under "Since 0.51.0", has the details.
+
+**Checked.** Built and tested on the simulated analyzer and simulated DACs: no analyzer and no DAC was used, and the
+first run of each part on real equipment is the owner's. The change was examined twice before release. The first
+examination found the balanced levels and the records right, and led to these corrections: a refusal that comes after
+a file has started now withdraws the hookup confirmation and raises the warning, as the stop does; the pilot tone is
+counted on both inputs; a pilot tone that clipped the input range no longer switches the prediction off; the larger of
+the two full-scale figures is used; a DAC check belongs to its input wiring; the balanced cabling is checked before a
+record is saved; the sheet's ticks come from the wiring chosen. The second examination led to these: the extra record
+after a clip never delays a record that already shows the limit; the wait for the input to settle starts again after
+that extra record; a newer DAC check that failed is not undone by an older pass made with the other wiring; a clipped
+pilot tone gives a bound only when it truly clipped, and each input is learned on its own; the pilot tone's figure is
+taken from its own line; two DSD figures were put right; the settling-time part, run alone, checks the balanced
+cabling first and times only a tone that is there; and several sentences were made true. The whole check then found
+one more fault, which was corrected: the extra record also followed a signal that had already ended (one played once
+between two pilot tones), where it read only silence and changed the records of a run that is not refused. The whole
+check ran on this version's code: 10,177 tests passed and one failed during the full run. It is a timing-dependent
+test of the window that this change does not touch (a setting put back during a sweep's analysis), and it passed when
+its file was run again alone. All 13 parts of the window's self-test passed.
+
 ## Version 0.50.0, 20 December 2026: three-tone intermodulation for a DAC project
 
 **What changed.** A DAC project's Intermodulation run now plays the Three-tone signal that version 0.49.0 added for

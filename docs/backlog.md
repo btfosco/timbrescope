@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 20 December 2026, at version 0.50.0.
+Last updated: 21 December 2026, at version 0.51.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -34,7 +34,9 @@ Last updated: 20 December 2026, at version 0.50.0.
    the parts the pages share, for a first-time reader (0.46.0); the Analyzer page, for a first-time reader (0.47.0);
    the analogue measurement pages, for a first-time reader, with the names decided (0.48.0);
    three-tone intermodulation and a typed number of multitone tones, for analogue devices (0.49.0);
-   three-tone intermodulation for a DAC project (0.50.0).
+   three-tone intermodulation for a DAC project (0.50.0);
+   the characterisation for DAC measurements with balanced inputs, and a DAC run that works out the peak on the
+   inputs before a signal plays (0.51.0).
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. **Released in 0.22.0**, on the simulated analyzer only: its
    first bench run is the owner's. With it, the parts too weak to time themselves (Noise modulation's low levels
@@ -108,7 +110,8 @@ Last updated: 20 December 2026, at version 0.50.0.
    - [x] **Three-tone intermodulation**, and **a number of multitone tones set freely** beside Tones per octave,
          which stays as it is. (0.49.0: both built for an analogue device. 0.50.0: Three-tone built for a DAC
          project; a DAC has no typed number of multitone tones unless the owner asks for one.)
-   - [ ] **Then the characterisation for DAC measurements with balanced inputs** (item 9 of the plan of record).
+   - [x] **Then the characterisation for DAC measurements with balanced inputs** (item 9 of the plan of record;
+         built in 0.51.0 on the simulated analyzer: its first run on a real analyzer is the owner's).
          The owner, 16 December, shown the next five items: "Put balanced DAC char between 4 and 5", that is
          after the three above and before the Test sequence table's Status and Enable columns (item 5 of the
          plan of record). He has balanced XLR-to-BNC cables since that day.
@@ -258,6 +261,8 @@ and feedback are queued in issue #6.
       views given the names decided: words and names only
 - [x] 0.49.0 three-tone intermodulation and a multitone with a typed number of tones, for analogue devices
 - [x] 0.50.0 three-tone intermodulation for a DAC project
+- [x] 0.51.0 the characterisation for DAC measurements with balanced inputs; a DAC run works out the peak on the
+      inputs before a signal plays
 
 ## 1. The plan of record (issue #5), in order
 
@@ -412,11 +417,30 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.51.0 (balanced characterisation; the peak worked out before a DAC signal plays); for later builds:
+    - [ ] open for the owner (issue #6): whether the refusal before a signal plays acts past 40.46 V peak, the
+          point where the run stops a record (built), or past 40.00 V
+    - [ ] open for the owner (issue #6): a test file's signal starts abruptly, and through the DAC's filter its
+          first peak is up to 1 dB over its steady peak. Built: the prediction is exact to the steady signal and
+          the stop after a record catches the rest. The other choices: charge 1 dB for a file's start, or give
+          test files a short fade-in (which changes every file written)
+    - [ ] the prediction charges a signal's true peak, which a DAC that clips peaks between samples never
+          reaches: such a DAC can be refused a few signals it would have played under the limit. It matters only
+          for a DAC whose full scale is near 40 V peak
+    - [ ] the unbalanced procedure does not check its cabling before it saves a record, as the balanced one now
+          does
+    - [ ] in demo mode an attenuator entered for the project acts on the simulated outputs during a
+          characterisation, so its simulated record is lower by that much
+    - [ ] the wait after a change of rate is taken from the unbalanced baseline only; the card's 384 kHz line
+          stands under Unbalanced inputs though the check does not depend on the wiring
+    - [ ] the first run of the balanced characterisation on a real analyzer, and of the refusal with a real
+          DAC, are the owner's: everything was built on the simulated analyzer and DAC
   - Left from 0.50.0 (three-tone intermodulation for a DAC project); for later builds:
     - [ ] open for the owner (issue #6): which set of tones is the default for a DAC. Built: 9, 10.05 and 20 kHz,
           as on the analogue page; the other choice, 8.6, 9.725 and 19.313 kHz, is clear of 50 and 60 Hz mains
           multiples and below 0.45 of a 44.1 kHz rate
-    - [ ] a DAC run does not work out, before a signal plays, the peak the DAC will put on the analyzer's inputs:
+    - [x] (0.51.0: built; the run refuses before the signal plays, and the stop after a record stays) a DAC run
+          did not work out, before a signal plays, the peak the DAC will put on the analyzer's inputs:
           the run is stopped after the first record past the limit, the test-file route takes the highest input
           range where no range holds the predicted peak instead of refusing, and with "I play them" the player
           plays on until the person stops it. Found in this build, present before it, not changed. Proposed: a
@@ -1124,8 +1148,8 @@ and feedback are queued in issue #6.
       analogue user meets, written into `docs/changes.md`; corrections to `docs/api.md`
 - [ ] **8. The review points left unfixed** (145; full text in issue #5, "Document 3 of 4"), the six marked
       "worth doing first" first
-- [ ] **9. Balanced characterisation**, when balanced inputs are to be judged (placed by the owner on
-      16 December: see "Next", after the free number of multitone tones)
+- [x] **9. Balanced characterisation**, when balanced inputs are to be judged (placed by the owner on
+      16 December: see "Next", after the free number of multitone tones). Built in 0.51.0
 
 ## 2. Open questions (issue #6)
 
