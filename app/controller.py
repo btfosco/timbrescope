@@ -9906,7 +9906,7 @@ class Controller:
                          "nearest the tops of the +6 dBV range and up) are left out and listed in the results."),
                    (10.0, "The +6 dBV range in full (its harmonics and clip point), and the +12 dBV range's points up to "
                           "+10 dBV: its clip point, above that, is not read."),
-                   (16.5, "Everything: every point the generator can play."))
+                   (16.5, "Every point the procedure plays, up to +16.5 dBV."))
     CHAR_PREPARE_WAIT_S = 15.0         # how long prepare waits for what was playing to stop before it says it couldn't
 
     @staticmethod
@@ -9955,7 +9955,8 @@ class Controller:
         words = self.char_level_words(level)
         if level > 1e-9:
             rms = 10 ** (level / 20.0)
-            words += f" ({rms:.2f} V RMS, {rms * math.sqrt(2):.2f} V peak at the outputs)"
+            words += (f" ({rms:.2f} V RMS, {rms * math.sqrt(2):.2f} V peak at the outputs; with balanced inputs across "
+                      "each output pair, half on each leg)")
         checks = ["Nothing but the analyzer: no device, attenuator or divider is connected to its outputs or inputs. "
                   "Each step says which loopback cables and shorting caps to fit, and when.",
                   f"It plays tones up to {words} from the analyzer's own outputs into its own inputs, the level chosen "
@@ -11437,14 +11438,18 @@ class Controller:
         # (the balanced procedure timed from its own records, figs_bal: the waits after a change of rate are the
         # driver's, whatever the inputs' wiring)
         minutes = CH.run_minutes(figs_at, waits.get(192000, 0.0), base_s, q.get("seconds"), figs_bal=figs_bal or {})
-        plans = {}
+        # (a balanced run's sheet: the shorted inputs, the rate waits and the polarity timed from the balanced records)
+        by = minutes.pop("byWiring", {}) or {}
+        minutes_b = dict(minutes, **(by.get("balanced") or {}))
+        plans, plans_b = {}, {}
         opts = [("shorted",), ("unbalanced", "balanced"), ("baseline:unbalanced", "baseline:balanced"), ("rate-wait",),
                 ("polarity",), ("check384",)]
         for pick in itertools.product(*[[None] + list(o) for o in opts]):
             ticked = [k for k in pick if k]
             if ticked:
                 plans[",".join(ticked)] = CH.run_plan(ticked, start, minutes, waits)
-        return minutes, plans
+                plans_b[",".join(ticked)] = CH.run_plan(ticked, start, minutes_b, waits)
+        return minutes, plans, minutes_b, plans_b
 
     def _char_384_row(self, serial: str, firmware: Any) -> dict:
         """(the lock held) The characterisation's 384 kHz row: the 384 kHz capture check's own state (CK.state, the
@@ -11597,7 +11602,7 @@ class Controller:
             # (each naming that rate), as the judging reads it
             dj = self.char_state(mine, wiring, cap, "dac", firmware=fw)[0]
             c384 = self._char_384_row(mine, fw)
-            minutes, plans = self._char_plans(mine, allb, figs_at, rate, figs_bal)
+            minutes, plans, minutes_b, plans_b = self._char_plans(mine, allb, figs_at, rate, figs_bal)
             blocked = (f"The Signal source is {TM.choice_label('dac', 'source', cs['dac']['source'])}: the analyzer's outputs are not "
                        "to play, so only the shorted inputs and the polarity can be read. Choose Generator first "
                        "for the rest." if ST.dac_digital(cs) else None)
@@ -11637,13 +11642,19 @@ class Controller:
                     # with a DAC as the source the shorted inputs' noise is a part of its own (it plays nothing): the
                     # parts that play are greyed
                     + ([{"key": "shorted", "label": "For DAC measurements: the shorted inputs' noise only", "enabled": True,
-                         "ticked": unb_st["state"] in ("none", "outOfDate"),
+                         # (each wiring's own record: the sheet ticks it for the wiring chosen, tickedBy)
+                         "ticked": (bal_st if wiring == "balanced" else unb_st)["state"] in ("none", "outOfDate"),
+                         "tickedBy": {"unbalanced": unb_st["state"] in ("none", "outOfDate"),
+                                      "balanced": bal_st["state"] in ("none", "outOfDate")},
                          "beside": "Every input range's own noise at each analyzer sample rate: it plays nothing, so it can be "
                                    "read while the signal comes from a DAC. The rest of the characterisation waits for "
                                    "the analyzer's outputs."}] if blocked else []),
                     "options": [
                         {"key": "polarity", "label": "Polarity, with a 1.5 V dry cell", "enabled": True,
-                         "ticked": not all((f or {}).get("polarityKnown") for f in figs_at.values()),
+                         "ticked": not all((f or {}).get("polarityKnown")
+                                           for f in (figs_bal if wiring == "balanced" else figs_at).values()),
+                         "tickedBy": {"unbalanced": not all((f or {}).get("polarityKnown") for f in figs_at.values()),
+                                      "balanced": not all((f or {}).get("polarityKnown") for f in figs_bal.values())},
                          "beside": "Needs a 1.5 V dry cell to hand. Once both inputs pass it, DAC results judged "
                                    "against this characterisation give absolute polarity, not polarity relative to an "
                                    "unchecked input."},
@@ -11663,9 +11674,12 @@ class Controller:
                     # how long each part takes with its rewiring: this unit's own time where a run has kept one, else
                     # the program's plain estimate, said as one (CH.part_minutes)
                     "minutes": minutes,
+                    # (since 0.51.0) the same for a run whose DAC characterisation is for balanced inputs: its shorted
+                    # inputs, rate waits and polarity timed from the balanced records
+                    "minutesBalanced": minutes_b,
                     # the whole run's time for each set of ticks, from the rate the analyzer is at (CH.run_plan: its
                     # changes of rate counted as the run makes them, each with its destination's own wait)
-                    "plans": plans,
+                    "plans": plans, "plansBalanced": plans_b,
                     "rates": list(CH.CHAR_RATES),
                     # the cabling each part needs, in the order the run asks for it (the program's order, to rewire as
                     # little as possible: shorted, the unbalanced loopback, the swap, the balanced loopback, the cell)
@@ -11698,7 +11712,7 @@ class Controller:
                         {"stage": "rate-wait-balanced", "for": ["rate-wait"], "words": "The loopback left as it is for a "
                                                                                        "few minutes"},
                         {"stage": "swap-balanced", "for": ["balanced"], "words": "The cables swapped left for right at "
-                                                                                 "the inputs, both legs of each"},
+                                                                                 "the inputs: + stays on +, − on −"},
                         {"stage": "baseline", "for": ["baseline:unbalanced"],
                          "words": "Two loopback cables, unbalanced: OUT L+ to IN L+ and OUT R+ to IN R+, shorting caps "
                                   "on IN L− and IN R−"},

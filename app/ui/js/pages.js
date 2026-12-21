@@ -732,7 +732,9 @@
     const hasCont = needs !== 'choice';
     const choices = (p.choices || []).map((c, k) => `<button type="button" class="${k === 0 && !hasCont ? 'primary' : 'tool'}" data-act="job-choose" data-id="${esc(c.id)}"${at}>${esc(c.label)}</button>`).join('');
     const cont = !hasCont ? '' : `<button type="button" class="primary" data-act="job-continue"${at}${wantsTyping ? ' data-needs="answer"' : ''}${wantsTyping && !typed ? ' disabled title="Type ' + esc(p.note || 'the answer') + ' first"' : ''}>${esc(p.continueLabel || 'Done: continue')}</button>`;
-    const said = `<b>${esc(head)} is waiting for you${p.head ? ': ' + esc(p.head) : ''}.</b>${words} The outputs are silent until then.`;
+    // (a characterisation's prompt is a change of the cables: the outputs stay off through it)
+    const silent = p.measurement === 'characterise' ? ' The outputs stay off while you change the cables.' : ' The outputs are silent until then.';
+    const said = `<b>${esc(head)} is waiting for you${p.head ? ': ' + esc(p.head) : ''}.</b>${words}${silent}`;
     const body = drawn ? `<span class="wait-body"><span class="wait-text">${list}</span><span class="wait-drawing">${drawn}</span></span>` : list;
     return `<div class="banner warn wait"><span class="dot live pulse"></span><span class="grow">${said}${body}</span>${ans}${cont}${choices}<button type="button" class="small-btn" data-act="stop" data-job="${esc(job.id)}" title="${esc(QA.stopSays(job, true))}">Cancel</button>${QA.infoBtn('job_wait', 'About this pause')}</div>`;
   };
@@ -2579,9 +2581,11 @@
   // shorted inputs' noise) with the options as the app ticks them; the other wiring's DAC characterisation is a run of
   // its own (since 0.51.0 both wirings are characterised, one per run)
   const CH_PLAYS_ONLY = { baseline: 1, unbalanced: 1, balanced: 1, 'rate-wait': 1 };
+  // a part's or option's own tick for the wiring chosen (polarity and the shorted inputs: each wiring's own records)
+  QA.charTickedFor = (p, w) => !!(p.tickedBy && Object.prototype.hasOwnProperty.call(p.tickedBy, w) ? p.tickedBy[w] : p.ticked);
   QA.charStartTicks = (C, w) => {
     const ticks = {}, other = w === 'balanced' ? 'unbalanced' : 'balanced';
-    C.sheet.parts.concat(C.sheet.options).forEach((p) => { if (p.enabled || (C.sheet.playsBlocked && CH_PLAYS_ONLY[p.key])) ticks[p.key] = !!p.ticked; });
+    C.sheet.parts.concat(C.sheet.options).forEach((p) => { if (p.enabled || (C.sheet.playsBlocked && CH_PLAYS_ONLY[p.key])) ticks[p.key] = QA.charTickedFor(p, w); });
     Object.keys(ticks).forEach((k) => { ticks[k] = k === other ? false : (k === 'baseline' || k === w || k === 'shorted' ? true : ticks[k]); });
     return ticks;
   };
@@ -2699,7 +2703,7 @@
     sh.level = lv.dbv;
     if (sh.key !== hk.key) { sh.key = hk.key; sh.checks = hk.checks.map(() => false); }
     const blocked = C.sheet.playsBlocked, eff = QA.charTicks(sh);
-    if (sh.ticks.shorted === undefined) { const p = C.sheet.parts.find((x) => x.key === 'shorted'); if (p) sh.ticks.shorted = !!p.ticked; }
+    if (sh.ticks.shorted === undefined) { const p = C.sheet.parts.find((x) => x.key === 'shorted'); if (p) sh.ticks.shorted = QA.charTickedFor(p, QA.charSheetWiring(sh)); }
     const on = (p) => p.enabled && !(blocked && CH_PLAYS[p.key]) && (p.key !== 'check384' || !!(eff.unbalanced || eff.balanced || eff.shorted));
     const bw = (C.baselines || []).find((x) => x.wiring === sh.baselineWiring);
     // beside the 384 kHz check's tick: its part with nothing playing as saved (the tick reads that part again)
@@ -2717,7 +2721,7 @@
     const stages = ((QA.charSheetWiring(sh) === 'balanced' && C.sheet.stagesBalanced) || C.sheet.stages).filter((x) => x.for.some((f) => ticked.indexOf(f) >= 0));
     // the whole run's time as the app plans it for these ticks from the rate the analyzer is at (its changes of rate
     // counted as the run makes them, each with its own wait), shown as given
-    const plan = ((C.sheet.plans || {})[ticked.join(',')]) || null;
+    const plan = (((QA.charSheetWiring(sh) === 'balanced' && C.sheet.plansBalanced) || C.sheet.plans || {})[ticked.join(',')]) || null;
     const mins = plan ? plan.minutes : 0, waits = plan ? plan.waitMinutes : 0;
     const nm = (x) => `${Math.max(1, Math.round(x))} minute${Math.max(1, Math.round(x)) === 1 ? '' : 's'}`;
     // (no wait after a change of rate only in demo mode or with Sample-rate settling time at Don't wait: said which)

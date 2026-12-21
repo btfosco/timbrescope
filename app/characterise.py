@@ -348,23 +348,25 @@ def _pause(ctx, step: str, text: str, **info) -> Optional[str]:
     return pause(text, dict(info, measurement=PROMPT, step=step))
 
 
-def _ask(ctx, key: str, reads: Optional[str] = None, wiring: str = "unbalanced") -> Optional[str]:
+def _ask(ctx, key: str, reads: Optional[str] = None, wiring: str = "unbalanced",
+         found: Optional[str] = None) -> Optional[str]:
     """A guided step's own prompt: its words, its list of things to do (bench_do: from the bench the steps run before
     it left, ctx.char_bench), what is read next (`reads`, where the plan reads something else next than the step's
     own), what to know first, and its choices. Its one line (the API's and the log's) is the same words in order.
-    wiring "balanced": the balanced procedure's own prompt where its cabling differs (BALANCED_PROMPT's id, its words)."""
+    wiring "balanced": the balanced procedure's own prompt where its cabling differs (BALANCED_PROMPT's id, its words).
+    found: what the cabling check found wrong (_cabling_check), said first when the prompt returns for it."""
     st = _step_of(key)
     own = BALANCED_STEPS.get(key, {}) if wiring == "balanced" else {}
     pid = BALANCED_PROMPT.get(key, key) if wiring == "balanced" else key
     do = bench_do(key, getattr(ctx, "char_bench", None), wiring)
     extra = {"head": own.get("head", st["head"]), "steps": do, "reads": reads or st["reads"]}
-    if st.get("caution"):
-        extra["caution"] = list(st["caution"])
+    if st.get("caution") or found:
+        extra["caution"] = ([found] if found else []) + list(st.get("caution") or [])
     if own.get("done", st.get("done")):
         extra["continueLabel"] = own.get("done", st.get("done"))
     if st.get("choices"):
         extra["choices"] = [dict(c) for c in st["choices"]]
-    text = " ".join(list(st.get("caution") or []) + do + [reads or st["reads"]])
+    text = " ".join(([found] if found else []) + list(st.get("caution") or []) + do + [reads or st["reads"]])
     if pid in BENCH_AFTER:
         try:
             ctx.char_bench = BENCH_AFTER[pid]
@@ -1012,6 +1014,79 @@ def _clip_points(job: _Job) -> None:
         job.note("Those ranges keep the starting value, their name plus " + _W.db(_T.RANGE_CLIP_ABOVE_NAME_DB) + ".")
 
 
+# The balanced procedure's check of its cabling (the program's own), before the balanced loopback's figures and again
+# before the balanced swap's: each output pair driven alone at the swap's level (−8 dBV across the pair, on the 0 dBV
+# range), and each input read for where the tone arrives, at what level and in which polarity. The four leads of each
+# balanced connection can be wrong in ways a tone on both pairs hides; a record read so is never saved.
+CABLING_TOL_DB = 1.5            # the input that should take the tone reads it within this of the level sent
+CABLING_QUIET_DB = 30.0         # the other input stays at least this far under it
+CABLING_LEG_DB = (4.5, 7.5)     # a reading this far low: one leg of the pair (6.02 dB) missing
+
+
+def _cabling_check(job: _Job, swapped: bool) -> Optional[str]:
+    """What is wrong with the balanced cabling, in plain words, or None where it is as the step says: the loopback
+    (each output pair to the input pair of its side) or, swapped, each to the other side's. Each pair is driven alone:
+    the input it should reach must read the level sent within CABLING_TOL_DB, not inverted (its phase against the
+    generator, the analyzer's own delay taken off), and the other input must stay quiet."""
+    from qa403.sweep import LOOPBACK_DELAY_FRAMES, phase_against_generator
+    qa = job.qa
+    rng = _C.RANGES_DBV[0]
+    tone = rng - SWAP_UNDER_DB
+    if not _fits(job, tone):
+        return None
+    gen = _gen_range(tone, qa.out_scale)
+    fs = int(qa.sample_rate)
+    delay = (getattr(qa, "unit", None) or {}).get("loopbackDelayFrames") or LOOPBACK_DELAY_FRAMES.get(fs)
+    found: List[str] = []
+    for out in "LR":
+        side = "left" if out == "L" else "right"
+        want = ("R" if out == "L" else "L") if swapped else out
+        other = "L" if want == "R" else "R"
+        rec, blk, k = _tone(job, rng, HARMONIC_TONE_HZ, tone, pin=None if gen is None else gen[0], channels=out)
+        x = {"L": np.asarray(rec.left, float), "R": np.asarray(rec.right, float)}
+        lv = {c: 20.0 * math.log10(max(abs(_bins(x[c], blk)[k]), 1e-12)) for c in "LR"}
+        heard = [c for c in "LR" if lv[c] > tone - CABLING_QUIET_DB]
+        if want not in heard:
+            if heard:
+                found.append(f"the {side} output arrives on IN {heard[0]}: the cables are "
+                             + ("not swapped" if swapped else "swapped"))
+            else:
+                found.append(f"the {side} output arrives on neither input: its cables are off")
+            continue
+        if other in heard:
+            found.append(f"the {side} output arrives on IN {other} as well as on IN {want}: a cable of IN {other} is on "
+                         f"the {side} output")
+        d = lv[want] - tone
+        if abs(d) > CABLING_TOL_DB:
+            if CABLING_LEG_DB[0] <= -d <= CABLING_LEG_DB[1]:
+                found.append(f"IN {want} reads 6 dB low: one of its two cables is off or on the wrong connector")
+            else:
+                found.append(f"IN {want} reads {_W.db(abs(d))} {'low' if d < 0 else 'high'}: check its two cables")
+        ph = phase_against_generator(x[want], float(rec.tone_hz), fs, int(getattr(rec, "block_start", 0) or 0), delay)
+        if ph is not None and abs(ph) > 90.0:
+            found.append(f"IN {want} is inverted: its + and − cables are crossed")
+    if not found:
+        return None
+    return (". ".join(f[:1].upper() + f[1:] for f in found)
+            + ". Nothing was saved for this step: put the cables right, then continue.")
+
+
+def _cabled(ctx, job: _Job, key: str, reads: Optional[str], wiring: str, swapped: bool,
+            arm: Callable[[], None], disarm: Callable[[], None]) -> None:
+    """The balanced cabling checked (_cabling_check) with the outputs armed; where it is wrong, the step's prompt returns
+    saying what was found, and the check is made again once it is answered, until it passes (or the run is stopped).
+    With no one to ask, the run ends there in those words."""
+    while True:
+        found = _cabling_check(job, swapped)
+        if not found:
+            return
+        disarm()
+        if getattr(ctx, "pause", None) is None:
+            raise E.MeasureError(found)
+        _ask(ctx, key, reads, wiring, found=found)
+        arm()
+
+
 def _swap_reading(job: _Job) -> Dict[str, Dict[str, float]]:
     """Left less right, level (dB) and phase (degrees), of the same tone played on both outputs, at each swap
     frequency."""
@@ -1398,6 +1473,7 @@ def run(ctx, steps=None, rates=None) -> Dict[str, Any]:
     pol: Dict[str, Any] = {"v": None}
     back: Dict[str, Any] = {"ok": True}
     straight_s: Dict[int, float] = {}
+    cabled = {"loopback": False, "swap": False}   # the balanced cabling checked at its first rate (_cabled)
 
     def outs(partial: bool, only: Optional[Sequence[int]] = None) -> Dict[int, Dict[str, Any]]:
         got = {}
@@ -1520,6 +1596,11 @@ def run(ctx, steps=None, rates=None) -> Dict[str, Any]:
                         continue
                     if "loopback" in keys or "swap" in keys:
                         arm()
+                        if wiring == "balanced" and not cabled["loopback"]:
+                            # the balanced loopback's cabling, checked before any of its figures is read
+                            _cabled(ctx, own, "loopback", None if "loopback" in keys else
+                                    LOOPBACK_READS["swap" if "swap" in keys else "rate-wait"], wiring, False, arm, disarm)
+                            cabled["loopback"] = True
                     own.ceiling = job.ceiling
                     if "loopback" in keys:
                         own.begin("loopback")
@@ -1567,6 +1648,9 @@ def run(ctx, steps=None, rates=None) -> Dict[str, Any]:
                     if not at(r):
                         continue
                     arm()
+                    if wiring == "balanced" and not cabled["swap"]:
+                        _cabled(ctx, own, "swap", None, wiring, True, arm, disarm)     # the balanced swap's, before it
+                        cabled["swap"] = True
                     swapped[r] = _swap_reading(own)
                     if straight[r] and swapped[r]:
                         own.__dict__.setdefault("extra_s", {})["swap"] = straight_s.get(r, 0.0)
@@ -2036,6 +2120,10 @@ def for_dac(fig: Optional[Dict[str, Any]], wiring: str, firmware: Any = None) ->
     on its own, as standing() says)."""
     if not fig:
         return None, "The analyzer is not characterised for these inputs: DAC figures are not judged against it."
+    if str(fig.get("wiring") or "unbalanced") != str(wiring):
+        # a record of the other wiring is never handed over, whatever asked for it (one that says no wiring was made
+        # with unbalanced inputs, as every record was before balanced inputs were characterised)
+        return None, "The analyzer is not characterised for these inputs: DAC figures are not judged against it."
     st = standing(fig, wiring, firmware=firmware)
     if st["state"] == "none":
         return None, "The analyzer is not characterised for these inputs: DAC figures are not judged against it."
@@ -2266,6 +2354,11 @@ def run_plan(ticked: Sequence[str], start: int, part_min: Dict[str, Dict[str, An
             "measured": bool(parts) and all(p["measured"] for p in parts), "everyRate": every}
 
 
+# The parts whose times a record keeps for its own wiring beside the DAC characterisation: a balanced run's sheet times
+# them from the balanced records (run_minutes' byWiring), an unbalanced run's from the unbalanced ones.
+WIRING_PARTS = ("shorted", "rate-wait", "polarity")
+
+
 def run_minutes(figs_at: Dict[int, Optional[Dict[str, Any]]], relock_s: float,
                 base_s: Optional[Dict[str, List[Optional[float]]]] = None,
                 c384_s: Optional[float] = None,
@@ -2275,10 +2368,13 @@ def run_minutes(figs_at: Dict[int, Optional[Dict[str, Any]]], relock_s: float,
     "polarity", "check384" (the 384 kHz check with nothing playing); and "rateChange" {minutes}: each change of rate's
     wait (the driver's relock wait, relock_s), which the sheet counts for the stages ticked. figs_at: each rate's record
     (its parts' seconds, where saved). figs_bal: each rate's record for balanced inputs, which gives "balanced" (the
-    balanced procedure, timed as "unbalanced" is from its own records)."""
+    balanced procedure, timed as "unbalanced" is from its own records) and "byWiring" {"balanced": {part: ...}}: the
+    parts each wiring's record times on its own (WIRING_PARTS), from the balanced records, for a balanced run's sheet."""
     if figs_bal is not None:
         out_b = run_minutes(figs_at, relock_s, base_s, c384_s)
-        out_b["balanced"] = run_minutes(figs_bal, relock_s, base_s, c384_s)["unbalanced"]
+        bal = run_minutes(figs_bal, relock_s, base_s, c384_s)
+        out_b["balanced"] = bal["unbalanced"]
+        out_b["byWiring"] = {"balanced": {k: bal[k] for k in WIRING_PARTS}}
         return out_b
     def secs(step: str, rate: Optional[int] = None) -> Optional[float]:
         for r, f in figs_at.items():
@@ -2401,8 +2497,8 @@ def not_read_rows(fig: Optional[Dict[str, Any]]) -> List[Dict[str, str]]:
     every = [g for p in (fig.get("parts") or {}).values() for g in (p.get("genLeft") or [])]
     gen = [g for g in every if not g.get("held")]
     for g in (g for g in every if g.get("held")):      # (balanced inputs: the procedure's own hold, _gen_top_of)
-        rows.append({"cause": "The most the balanced procedure plays, " + _dbv_words(float(g.get("topDbv") or 0.0))
-                     + " across the inputs, as the unbalanced one does",
+        rows.append({"cause": "Not reached: the balanced procedure plays no more than "
+                     + _dbv_words(float(g.get("topDbv") or 0.0)) + " across the inputs, as the unbalanced one does",
                      "what": f"{KIND_WORDS.get(g['what'], g['what'])}: " + ", ".join(g.get("where") or []),
                      "fix": "Nothing: a clip point not reached keeps its starting value, the range's name plus "
                             + _W.db(_T.RANGE_CLIP_ABOVE_NAME_DB)})

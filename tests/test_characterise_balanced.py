@@ -17,6 +17,7 @@ import pytest
 
 import dac.native as N
 from app import characterise as CH
+from app import engine as E
 from app import hookupdraw as HD
 from app.controller import ApiError, Controller
 from app.store import Store
@@ -85,7 +86,23 @@ def _run(wiring, steps=None, level=16.5):
 
 @pytest.fixture(scope="module")
 def both():
-    return {w: _run(w) for w in ("unbalanced", "balanced")}
+    """Each wiring's whole run; the balanced one's cabling check (_cabling_check) drawing its tones with the simulated
+    analyzer's noise left where it was (its streams' count put back), so that both runs' records are of the same noise
+    samples, as before the check (that the check changes nothing else is its own test's)."""
+    real = CH._cabling_check
+
+    def quiet(job, swapped):
+        fake = job.qa.transport
+        n = fake.streams
+        try:
+            return real(job, swapped)
+        finally:
+            fake.streams = n
+    CH._cabling_check = quiet
+    try:
+        return {w: _run(w) for w in ("unbalanced", "balanced")}
+    finally:
+        CH._cabling_check = real
 
 
 # -- what stays: the unbalanced procedure's record and a DAC run's whole result, as 0.50.0 made them ------------------------
@@ -220,8 +237,9 @@ def test_the_clip_points_not_reached_balanced_are_said_as_the_procedures_own_hol
     assert gl and gl[0].get("held") is True and gl[0]["where"] == [g for g in u["parts"]["loopback"]["genLeft"]
                                                                    if g["what"] == "clip"][0]["where"]
     rows = CH.not_read_rows(b)
-    held = [r for r in rows if r["cause"].startswith("The most the balanced procedure plays")]
-    assert held == [{"cause": "The most the balanced procedure plays, +16.5 dBV across the inputs, as the unbalanced one does",
+    held = [r for r in rows if r["cause"].startswith("Not reached: the balanced procedure plays")]
+    assert held == [{"cause": "Not reached: the balanced procedure plays no more than +16.5 dBV across the inputs, as the "
+                              "unbalanced one does",
                      "what": "clip points: +18 dBV, +24 dBV, +30 dBV, +36 dBV, +42 dBV",
                      "fix": "Nothing: a clip point not reached keeps its starting value, the range's name plus 0.5 dB"}]
     assert any("the balanced procedure plays at most +16.5 dBV across the inputs, as the unbalanced one does" in n
@@ -419,3 +437,201 @@ def test_the_sheet_for_balanced_inputs_offers_the_balanced_procedure_and_sends_i
     u = window_js(tmp, SHEET % (json.dumps(char), "unbalanced", "unbalanced", "unbalanced"), ctl.state(), {})
     assert 'data-key="unbalanced"' in u["sheet"] and 'data-key="balanced"' not in u["sheet"]
     assert "wiring" not in u["body"] and u["ticked"] == ["unbalanced", "baseline:unbalanced", "polarity", "check384"]
+
+
+# -- A1: polarity, the shorted part and the sheet's minutes from the wiring chosen --------------------------------------
+
+def test_the_sheet_ticks_polarity_and_times_its_parts_from_the_wiring_chosen(app, tmp_path):
+    """Unbalanced records at every rate with the polarity known and their parts timed; nothing saved for balanced inputs:
+    the balanced sheet ticks Polarity (its record has none) where the unbalanced one does not, and a balanced run's
+    shorted inputs, rate waits and polarity are timed from the balanced records (here: none, the plain estimate)."""
+    c, ctl, tmp = app
+    c.connect(demo=True)
+    serial = ctl.qa.info.serial
+    for r in CH.CHAR_RATES:
+        f = dict(_figs(ctl, "unbalanced"), rate=r, polarityKnown=True,
+                 polarity={"L": "non-inverting", "R": "non-inverting"})
+        f["parts"] = dict(f.get("parts") or {})
+        for k, sec in (("shorted", 600.0), ("rate-wait", 900.0), ("polarity", 300.0)):
+            f["parts"][k] = dict(f["parts"].get(k) or {"made": "2026-12-20T10:00:00Z", "firmware": ctl.qa.firmware},
+                                 seconds=sec)
+        CH.keep(ctl.store, r, "unbalanced", f, unit=serial)
+    char = json.loads(json.dumps(ctl.characterisation()))
+    pol = next(o for o in char["sheet"]["options"] if o["key"] == "polarity")
+    assert pol["tickedBy"] == {"unbalanced": False, "balanced": True}
+    m, mb = char["sheet"]["minutes"], char["sheet"]["minutesBalanced"]
+    assert m["polarity"]["measured"] is True and mb["polarity"]["measured"] is False
+    assert m["shorted"]["minutes"] != mb["shorted"]["minutes"] and mb["shorted"]["measured"] is False
+    assert char["sheet"]["plansBalanced"]["shorted,polarity"]["minutes"] != char["sheet"]["plans"]["shorted,polarity"]["minutes"]
+    b = window_js(tmp, SHEET % (json.dumps(char), "balanced", "balanced", "balanced"), ctl.state(), {})
+    u = window_js(tmp, SHEET % (json.dumps(char), "unbalanced", "unbalanced", "unbalanced"), ctl.state(), {})
+    assert "polarity" in b["ticked"] and "polarity" not in u["ticked"]
+
+
+# -- A3: a record of the other wiring is never handed over ----------------------------------------------------------------
+
+def test_a_record_of_the_other_wiring_is_refused_where_it_is_handed_over(ctl):
+    fb = _figs(ctl, "balanced")
+    fu = _figs(ctl, "unbalanced")
+    fw = ctl.qa.firmware
+    assert CH.for_dac(fu, "unbalanced", fw)[0] is not None and CH.for_dac(fb, "balanced", fw)[0] is not None
+    for fig, asked in ((fb, "unbalanced"), (fu, "balanced")):
+        got, why = CH.for_dac(fig, asked, fw)
+        assert got is None and why == "The analyzer is not characterised for these inputs: DAC figures are not judged against it."
+    legacy = {k: v for k, v in fu.items() if k != "wiring"}       # a record that says no wiring: unbalanced
+    assert CH.for_dac(legacy, "unbalanced", fw)[0] is not None and CH.for_dac(legacy, "balanced", fw)[0] is None
+
+
+# -- A4: the sentences -----------------------------------------------------------------------------------------------------
+
+def test_the_sentences_say_what_each_wiring_does(ctl):
+    got = ctl.characterisation()
+    adds = {lv["dbv"]: lv["adds"] for lv in got["sheet"]["levels"]}
+    assert adds[16.5] == "Every point the procedure plays, up to +16.5 dBV."
+    hk = next(lv["hookup"] for lv in got["sheet"]["levels"] if lv["dbv"] == 16.5)
+    assert ("(6.68 V RMS, 9.45 V peak at the outputs; with balanced inputs across each output pair, half on each leg)"
+            in hk["checks"][1])
+    sw = next(s for s in got["sheet"]["stagesBalanced"] if s["stage"] == "swap-balanced")
+    assert sw["words"] == "The cables swapped left for right at the inputs: + stays on +, − on −"
+    import json as _json
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    pages = (root / "app" / "ui" / "js" / "pages.js").read_text(encoding="utf-8")
+    assert "The outputs stay off while you change the cables." in pages
+    topics = _json.loads((root / "app" / "ui" / "help.json").read_text(encoding="utf-8"))["topics"]
+    pick = " ".join(topics["char_pick"]["paras"])
+    assert ("An unbalanced DAC output connected to balanced inputs puts half its voltage on both legs in common, which the "
+            "balanced loopback does not") in pick
+    doc = (root / "docs" / "api.md").read_text(encoding="utf-8")
+    assert "characterise [--by \"who\"] [--step KEY ...] [--baseline unbalanced|balanced] [--wiring unbalanced|balanced] " \
+           "[--check384]" in doc
+
+
+# -- A2: the balanced cabling checked before a record is saved -------------------------------------------------------------
+
+class _Crossing(FakeAnalyzer):
+    """The simulated analyzer with the + and − cables of the inputs named in `crossed` (by prompt step) swapped: what
+    arrives at that input arrives inverted."""
+
+    crossed = {}
+    step = None
+
+    def _at_input(self, v, name, fs, in_range, adc_db, started, frames_before, rng, connected):
+        if name in self.crossed.get(self.step, ()):
+            v = -v
+        return super()._at_input(v, name, fs, in_range, adc_db, started, frames_before, rng, connected)
+
+
+class _Cabled(_Ctx):
+    """_Ctx with the bench as the person leaves it at each prompt, wrong as `wrong` says at the n-th time each step is
+    asked ({(step, n): wiring}), and the + and − cables crossed where `crossed` says ({(step, n): inputs})."""
+
+    def __init__(self, wiring, wrong=None, crossed=None):
+        super().__init__(wiring)
+        fake = _Crossing(realtime=False, distortion=(1e-4, 1e-3), seed=7, crosstalk_db_1k=-110.0)
+        self.qa.close()
+        self.fake = fake
+        self.qa = QA403(fake, sample_rate=48000, settle_s=0.0, relock_s=0.0)
+        self.qa.connect()
+        self.qa.input_wiring = wiring
+        self.qa.arm(16.5, output=wiring, channels="LR")
+        self.wrong, self.crossings, self.n = dict(wrong or {}), dict(crossed or {}), {}
+
+    def pause(self, text, info):
+        assert info["measurement"] == "characterise" and text
+        self.asked.append(dict(info, text=text))
+        st = info["step"]
+        n = self.n[st] = self.n.get(st, 0) + 1
+        if st in LOOP:
+            self.fake.wiring = dict(self.wrong.get((st, n), LOOP[st]))
+            _Crossing.crossed = {st: self.crossings.get((st, n), ())}
+            self.fake.step = st
+        return "skip" if st == "polarity" else None
+
+
+def _cabled_run(wrong=None, crossed=None, steps=("shorted", "loopback", "swap")):
+    ctx = _Cabled("balanced", wrong, crossed)
+    try:
+        out = CH.run(ctx, steps=list(steps), rates=[48000])
+    finally:
+        ctx.qa.close()
+        _Crossing.crossed = {}
+    return ctx, out
+
+
+def _again(ctx):
+    """Each prompt asked again for the cabling, with what it says was found."""
+    return [(a["step"], a["caution"][0]) for a in ctx.asked if a.get("caution")]
+
+
+@pytest.mark.parametrize("case, step, said", [
+    ({"wrong": {("loopback-balanced", 1): {"IN L": "OUT L", "IN R": "OUT R±"}}}, "loopback-balanced",
+     "IN L reads 6 dB low: one of its two cables is off or on the wrong connector."),
+    ({"crossed": {("loopback-balanced", 1): ("IN R",)}}, "loopback-balanced",
+     "IN R is inverted: its + and − cables are crossed."),
+    ({"wrong": {("loopback-balanced", 1): {"IN L": "OUT R±", "IN R": "OUT L±"}}}, "loopback-balanced",
+     "The left output arrives on IN R: the cables are swapped. The right output arrives on IN L: the cables are swapped."),
+    ({"wrong": {("swap-balanced", 1): {"IN L": "OUT L±", "IN R": "OUT R±"}}}, "swap-balanced",
+     "The left output arrives on IN L: the cables are not swapped. The right output arrives on IN R: the cables are not "
+     "swapped."),
+    ({"wrong": {("swap-balanced", 1): {"IN L": "OUT R±", "IN R": "OUT L"}}}, "swap-balanced",
+     "IN R reads 6 dB low: one of its two cables is off or on the wrong connector."),
+])
+def test_a_wrong_balanced_cabling_is_found_and_its_prompt_returns_before_anything_is_saved(case, step, said):
+    ctx, out = _cabled_run(**case)
+    assert _again(ctx) == [(step, said + " Nothing was saved for this step: put the cables right, then continue.")]
+    steps = [a["step"] for a in ctx.asked]
+    assert steps.count(step) == 2                          # asked again once, and right the second time
+    assert out["stepsRun"] == ["shorted", "loopback", "swap"]
+    assert abs(out["channelDiff"]["levelDb"]) < 0.05 and all(abs(v) < 5.0 for v in out["channelDiff"]["phaseDeg"].values())
+
+
+def test_crossed_in_both_the_loopback_and_the_swap_is_found_at_each():
+    """One pair's + and − crossed in the loopback and left crossed for the swap: found at the loopback, and again at the
+    swap where it is still crossed (the inputs' difference read only once both are right)."""
+    ctx, out = _cabled_run(crossed={("loopback-balanced", 1): ("IN L",), ("swap-balanced", 1): ("IN R",)})
+    assert [s for s, _ in _again(ctx)] == ["loopback-balanced", "swap-balanced"]
+    assert all("is inverted: its + and − cables are crossed" in w for _, w in _again(ctx))
+    assert all(abs(v) < 5.0 for v in out["channelDiff"]["phaseDeg"].values())
+
+
+def test_with_no_one_to_ask_a_wrong_cabling_ends_the_run_saving_nothing_of_the_step():
+    ctx = _Cabled("balanced", wrong={("loopback-balanced", 1): {"IN L": "OUT L", "IN R": "OUT R±"}})
+    saved = []
+    ctx.part_done = saved.append
+    ctx.pause = None
+    try:
+        with pytest.raises(E.MeasureError) as e:
+            CH.run(ctx, steps=["loopback"], rates=[48000])
+    finally:
+        ctx.qa.close()
+    assert str(e.value).startswith("IN L reads 6 dB low") and saved == []
+
+
+def test_a_correct_cabling_passes_and_its_record_is_the_one_read_without_the_check(monkeypatch):
+    """Cabled right, the check asks nothing again, and the record is the one a run without the check reads: its tones'
+    records drawn here with the simulated analyzer's noise left where it was (its streams' count put back), so that the
+    check's own records change nothing of what follows."""
+    real = CH._cabling_check
+
+    def quiet(job, swapped):
+        fake = job.qa.transport
+        n = fake.streams
+        try:
+            return real(job, swapped)
+        finally:
+            fake.streams = n
+    monkeypatch.setattr(CH, "_cabling_check", quiet)
+    ctx, with_check = _cabled_run()
+    assert _again(ctx) == []
+    monkeypatch.setattr(CH, "_cabling_check", lambda job, swapped: None)
+    _, without = _cabled_run()
+    strip = lambda f: {k: v for k, v in f.items() if k not in ("made", "parts", "byRate")}   # noqa: E731
+    assert strip(with_check) == strip(without)
+
+
+def test_the_unbalanced_procedure_has_no_cabling_check(monkeypatch):
+    calls = []
+    monkeypatch.setattr(CH, "_cabling_check", lambda job, swapped: calls.append(swapped))
+    _run("unbalanced", ["loopback", "swap"])
+    assert calls == []
