@@ -610,6 +610,54 @@ def test_a_limit_grades_a_total_s_range_by_its_upper_end_and_a_figure_unrounded(
     assert LM.grade_rules("imd", bound, [dict(rule[0], max=-101.0)])[0]["state"] == "not read"
 
 
+def _cells(f):
+    """A figure's cells channel by channel, a cell for both counted for each."""
+    return {c: f["per"]["LR"] for c in "LR"} if "LR" in f["per"] else dict(f["per"])
+
+
+def test_channels_that_differ_keep_their_own_figures_and_a_withheld_one_its_reason(unequal_runs):
+    from app import present as PR
+    now, before = unequal_runs
+    by = {f["id"]: f for f in PR.present("imd", now)["figures"]}
+    three = _procs(now)["spectra.three_tone"]
+    for i in (1, 2, 3):
+        c = _cells(by[f"threeTone{i}"])
+        assert c["L"]["unit"] == c["R"]["unit"] == "dBFS"
+        # the channels 1 dB apart: each its own level, as read
+        assert c["L"]["value"] - c["R"]["value"] == pytest.approx(1.0, abs=0.05)
+        for ch in "LR":
+            r = next(r for r in three["readings"] if r["key"] == f"threeTone{i}" and r["channel"] == ch)
+            assert c[ch]["value"] == pytest.approx(r["value"], abs=1e-9)
+    # the clock's gate withholds L alone, then both alike: each withheld cell where it was withheld, the other's figure
+    # where it was not
+    why = "withheld: a slip in the stream was found in the record of three tones (7.3)"
+    for chans in ("L", "LR"):
+        res = json.loads(json.dumps(now))
+        for r in _procs(res)["spectra.three_tone"]["readings"]:
+            if r["key"] == "threeImd" and r["channel"] in chans:
+                r.update(value=None, bound=None, interval=None, standing=None, reason=why)
+        c = _cells({f["id"]: f for f in PR.present("imd", res)["figures"]}["threeImd"])
+        assert [c[ch]["standing"] == "withheld" and c[ch]["why"].startswith("withheld: a slip") and c[ch]["value"] is None
+                for ch in "LR"] == [True, chans == "LR"], chans
+        if chans == "L":
+            assert c["R"]["value"] is not None
+
+
+def test_without_the_dac_s_full_scale_each_tone_is_in_dbv_and_equal_channels_are_one_figure(runs):
+    from app import present as PR
+    ctl, now, before, rid = runs
+    res = json.loads(json.dumps(now))
+    three = _procs(res)["spectra.three_tone"]["record"]["three"]
+    three["fullScaleV"] = {"L": None, "R": None}
+    for k in ("tone1", "tone2", "tone3"):
+        three["channels"]["R"][k] = three["channels"]["L"][k]
+    by = {f["id"]: f for f in PR.present("imd", res)["figures"]}
+    for i in (1, 2, 3):
+        f = by[f"threeTone{i}"]
+        assert list(f["per"]) == ["LR"], f["per"]
+        assert f["per"]["LR"]["unit"] == "dBV" and f["per"]["LR"]["value"] == pytest.approx(three["channels"]["L"][f"tone{i}"])
+
+
 def test_a_run_made_before_three_tone_is_shown_as_it_was(runs):
     from app import present as PR
     ctl, now, before, rid = runs

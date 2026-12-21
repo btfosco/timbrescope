@@ -1468,6 +1468,17 @@ def three_words(hz: Any) -> str:
     return ", ".join(_hz4(f) for f in hz[:2]) + " and " + _hz4(hz[2])
 
 
+def _channel_cells(per: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
+    """A figure's cells channel by channel: the two channels a cell for both was written from (app.present.merged's
+    held), or that cell for each, or the cells as they are."""
+    held = getattr(per, "held", None)
+    if isinstance(held, dict) and held:
+        return {c: dict(x) for c, x in held.items()}
+    if "LR" in per:
+        return {c: dict(per["LR"]) for c in "LR"}
+    return {c: dict(x) for c, x in per.items()}
+
+
 def _dac_three(res: Dict[str, Any], by: Dict[str, Dict[str, Any]], dsd: bool) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], Optional[Dict[str, Any]]]:
     """(0.50.0) A DAC run's Three-tone, presented by the analogue result's own code (_imd_three): its four cards, the three
     tones' levels and the products table with its note, made from the analogue-shaped result the DAC's procedure
@@ -1509,18 +1520,21 @@ def _dac_three(res: Dict[str, Any], by: Dict[str, Dict[str, Any]], dsd: bool) ->
             f["table"] = "products3"
         if k.startswith("tone") and len(hz) == 3:    # (each tone said to the figures the loop's bin moved it by)
             f["detail"] = [["Frequency", _hz4(hz[int(k[-1]) - 1]) + " as played"]]
-        if k.startswith("tone"):                     # (a tone's level as the DAC pages give levels: dBFS, its volts beside)
-            f["per"].pop("LR", None)
-            for c, x in chans.items():
+        # each channel's own cell first (the presentation writes equal channels as one), changed channel by channel,
+        # then equal ones written as one again
+        cells = _channel_cells(f["per"])
+        if k.startswith("tone"):                     # (a tone's level as the DAC pages give levels: dBFS, its volts beside;
+            for c, x in chans.items():               # in dBV, as read, where the run did not fit the DAC's full scale)
                 v = x.get(k)
                 if _ok(v) and dbfs.get(c) is not None:
-                    f["per"][c] = PR.cell(float(v) - dbfs[c], _m(float(v) - dbfs[c], 1), "dBFS", "level", standing="measured",
-                                          alt=_db(v, 1, unit="dBV"))
-        dacf = by.get(f["id"]) or {}
-        for c, x in (dacf.get("per") or {}).items():  # (gated by the clock or withheld for a broken record: the DAC's cell)
-            if c in f["per"] and isinstance(x, dict) and x.get("value") is None and (
+                    cells[c] = PR.cell(float(v) - dbfs[c], _m(float(v) - dbfs[c], 1), "dBFS", "level", standing="measured",
+                                       alt=_db(v, 1, unit="dBV"))
+        for c, x in _channel_cells((by.get(f["id"]) or {}).get("per") or {}).items():
+            # (gated by the clock or withheld for a broken record: the DAC's cell)
+            if c in cells and isinstance(x, dict) and x.get("value") is None and (
                     x.get("standing") == "withheld" or "clock" in str(x.get("why") or "")):
-                f["per"][c] = x
+                cells[c] = x
+        f["per"] = PR._merge(cells)
     if len(hz) == 3:
         figs[0]["detail"] = [["Tones", f"{three_words(hz)}, equal"] if d[0] == "Tones" else d for d in figs[0]["detail"]]
     level = three.get("levelDbfs")
