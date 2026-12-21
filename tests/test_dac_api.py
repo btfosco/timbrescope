@@ -348,7 +348,7 @@ def test_the_dac_refusals_table_matches_the_controller_and_a_stray_refusal_keeps
     contract = {"dac_source_needed": 400, "dac_hookup_not_confirmed": 409, "dac_not_checked": 409,
                 "dac_path_not_exact": 409, "dac_device_busy": 409, "dac_device_gone": 409,
                 "dac_format_not_offered": 400, "dop_not_locked": 409, "dac_not_built": 409,
-                "dac_file_not_heard": 409, "dac_no_person": 409, "dac_refused": 409}
+                "dac_file_not_heard": 409, "dac_no_person": 409, "dac_peak_over_limit": 409, "dac_refused": 409}
     assert table == contract                                    # the refusals docs/api.md lists, statuses included
     for code, status in table.items():                                # as the controller answers each from the sink
         assert Controller._dac_error(DE.Refused(code, "words")).status == status, code

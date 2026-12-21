@@ -119,6 +119,7 @@ CODE_BUSY = "dac_device_busy"
 CODE_GONE = "dac_device_gone"
 CODE_NOT_HEARD = "dac_file_not_heard"
 CODE_NO_PERSON = "dac_no_person"
+CODE_PEAK = "dac_peak_over_limit"
 
 # ---------------------------------------------------------------------------------------------------------------------
 # What the parts play: each constant cites the clause or design section that sets it. Levels "re L1" are relative to
@@ -325,6 +326,24 @@ COMPUTER_NO_DSD_WORDS = ("This computer's player plays PCM only: DSD by DoP need
                          "Choose Manual under Playback mode, and play the files on such a player.")
 INPUT_OVER_PLAYED_WORDS = ("{read}, more than the {limit:g} V peak this app lets the analyzer's inputs take: the "
                            "player was stopped, and nothing more plays.")
+# docs/api.md, the rules, item 3: before a part plays, the peak it will put on each of the analyzer's inputs, worked out
+# from the DAC's full scale as best known then (peak_check); a part past the point where a record of it would be
+# stopped (input_over_of's) is refused, and the run with it. One sentence wherever it shows: the run's notice, the job's
+# error, the API's code CODE_PEAK, the log.
+PEAK_WORDS = ("{part} would put {volts} V peak on IN {channel}, more than the {limit:g} V peak this app lets the "
+              "analyzer's inputs take (worked out from the DAC's full scale as {source} measured it): {then}. Lower "
+              "the DAC's output level, or put an attenuator after the DAC and enter its loss under Probe / preamp gain "
+              "on the Signal path page, then run the DAC check again.")
+PEAK_SOURCE_WORDS = {"check": "the DAC check of {when}", "check-undated": "the last DAC check",
+                     "pilot": "this file's pilot", "earlier-pilot": "an earlier file's pilot in this run",
+                     "part": "an earlier part of this run"}
+PEAK_THEN_WORDS = {"before": "the run was refused before anything played",
+                   "direct": "it was not played, the DAC's stream was stopped, and nothing more plays to it",
+                   "computer": "it was not played, and nothing more plays",
+                   "person": "it is not asked for, nor any file after it",
+                   # the pilot is read with the span that holds it, which ends after the signal has begun
+                   "computer-pilot": "the player was stopped, and nothing more plays",
+                   "person-pilot": "stop the player now; no other file is asked for"}
 STAB_PLAYED_TIME_WORDS = ("Its time from the first reading is from the computer's clock, as each reading was taken: no "
                           "stream counts the time between the parts' plays.")
 # A play that gave no reading, by what went wrong: its words in the run's record
@@ -1746,6 +1765,108 @@ def offset_dc_words(plan: Plan, d: Dict[str, Any], levels: Optional[Dict[str, An
     return DC_WORDS.format(fs=_fs_words(x), volts=volts)
 
 
+# ---------------------------------------------------------------------------------------------------------------------
+# The peak a part will put on the analyzer's inputs, worked out before it plays (docs/api.md, the rules, item 3)
+
+def over_stop_point(volts: float) -> bool:
+    """Whether a peak on an input is past the point where a record of it is stopped (qa403.analyzer.input_over_of: more
+    than INPUT_PEAK_LIMIT_V by more than INPUT_OVER_DB), compared as that test compares it, unrounded."""
+    from qa403.analyzer import INPUT_OVER_MARGIN
+    return float(volts) > E.INPUT_PEAK_LIMIT_V * INPUT_OVER_MARGIN
+
+
+def _peak_ratio(sent: Any, pilot: bool) -> Optional[float]:
+    """A part's peak against its format's full-scale peak, as _FileListener._range_for charges it: PCM, the larger of
+    its true peak and its peak by formula (a fraction of full scale; a part of several tones by the sum of their
+    peaks); a DSD stream, its peak in dB SA-CD (the pilot's level where it has none), on the run's own pilot alone.
+    With `pilot` (a part that plays a pilot: the file's header, pilots around it) the pilot's level too where it is
+    the larger. None where the signal gives no figure."""
+    pil = 10 ** (_T.PILOT_DBFS / 20.0)
+    try:
+        if isinstance(sent, _M.DsdStream):
+            pk_db = (sent.figures or {}).get("peakDbSacd")
+            r = 10 ** (float(pk_db) / 20.0) if pk_db is not None else pil
+        else:
+            fig = sent.figures
+            r = max(float(fig.true_peak), float(fig.peak_formula))
+    except (AttributeError, TypeError, ValueError):
+        return None
+    if not math.isfinite(r) or r <= 0:
+        return None
+    return max(r, pil) if pilot else r
+
+
+def check_full_scale(ctx: Any, d: Dict[str, Any], meas: str) -> Optional[Dict[str, float]]:
+    """The DAC's full-scale peak in volts at each analyzer input, from the saved DAC check (L2 raised by L1, per channel
+    where it kept L2 per channel: fit_full_scale), the gain before each input (Signal path) put on as on the recordings
+    it divides: {channel: V}, or None. Not the maker's stated figure (never measured), nor for the DAC check itself (it
+    measures the figure anew, and the DAC may have been turned down since), nor in DSD (the check's volts are PCM's)."""
+    levels = getattr(ctx, "dac_levels", None)
+    if meas == "dac" or d.get("format") == "DSD" or not isinstance(levels, dict):
+        return None
+    v, how = full_scale_volts(d, levels)
+    if v is None or how != "levels":
+        return None
+    by = fit_full_scale(d, levels)
+    g = getattr(ctx.qa, "ext_db", None) or (0.0, 0.0)
+    out = {}
+    for k, c in enumerate("LR"):
+        rms = float(by[c]) if isinstance(by, dict) and by.get(c) else float(v)
+        out[c] = rms * math.sqrt(2.0) * 10 ** (float(g[k] or 0.0) / 20.0)
+    return out
+
+
+def peak_on_inputs(plan: Plan, sent: Any, full: Dict[str, Tuple[float, str]], *, pilot: bool = False) \
+        -> Optional[Tuple[str, float, str]]:
+    """(input, peak volts, where its full scale came from) of the higher of the inputs the part plays on (plan.spec's
+    channels), each the full scale known for it (full: {channel: (peak volts at the input, source)}) times the part's
+    peak (_peak_ratio); None where neither is known."""
+    r = _peak_ratio(sent, pilot or bool(plan.pilots))
+    if r is None:
+        return None
+    best = None
+    for c in "LR":
+        if c in str(plan.spec.channels) and c in full:
+            v = float(full[c][0]) * r
+            if best is None or v > best[1]:
+                best = (c, v, full[c][1])
+    return best
+
+
+def peak_refusal(plan: Plan, got: Tuple[str, float, str], then: str, when: Optional[str] = None) -> Refusal:
+    """The refusal of a part whose peak on an input (peak_on_inputs) is past the stop point, in PEAK_WORDS."""
+    c, v, source = got
+    if source == "check" and not when:
+        source = "check-undated"
+    volts = f"{v:.0f}" if v >= 999.5 else f"{v:.3g}"
+    words = PEAK_WORDS.format(part=part_words(plan.name), volts=volts, channel=c, limit=E.INPUT_PEAK_LIMIT_V,
+                              source=PEAK_SOURCE_WORDS[source].format(when=when or ""), then=PEAK_THEN_WORDS[then])
+    return Refusal(CODE_PEAK, words, part=plan.name, channel=c, peakV=round(v, 3), source=source,
+                   limitV=E.INPUT_PEAK_LIMIT_V)
+
+
+def _merged(measured: Dict[str, Tuple[float, str]], check: Optional[Dict[str, float]]) -> Dict[str, Tuple[float, str]]:
+    """Each input's full scale as best known: this run's own figure where it has one, else the saved check's."""
+    out = {c: (float(v), "check") for c, v in (check or {}).items()}
+    out.update(measured)
+    return out
+
+
+def _peaks_before(ps_sent: Sequence[Tuple[Plan, Any]], check: Optional[Dict[str, float]], when: Optional[str],
+                  *, pilot: bool = False) -> None:
+    """Before the run's first part plays: every part's peak from the saved check's full scale; the run refused, naming
+    the part with the highest peak past the stop point, where any is (the person never plays half a set)."""
+    if not check:
+        return
+    worst = None
+    for plan, sent in ps_sent:
+        got = peak_on_inputs(plan, sent, _merged({}, check), pilot=pilot)
+        if got is not None and over_stop_point(got[1]) and (worst is None or got[1] > worst[1][1]):
+            worst = (plan, got)
+    if worst is not None:
+        raise peak_refusal(worst[0], worst[1], "before", when)
+
+
 def acquire(ctx: Any, meas: str) -> E.Raw:
     """Play and capture measurement `meas` through the digital source the settings name, and return the run's Raw (as
     app.dacanalyse reads it). Refusals are Refusal (an engine.MeasureError with its code); a stop is
@@ -1884,12 +2005,39 @@ def _acquire_direct(ctx, meas, d, ps, meta, characterisation, mains) -> List[Tup
         _live_or_refuse(stream, rb0)
         clock = run_clock(ctx, sink)
         played = _DsdStreamFor(stream) if d.get("format") == "DSD" else stream
+        # the peak each part will put on the analyzer's inputs, before it plays: from this run's own parts where they
+        # have shown the DAC's full scale (PCM: the volts a DSD part shows are not known against its level), else from
+        # the saved check
+        check = check_full_scale(ctx, d, meas)
+        when = getattr(ctx, "dac_check_when", None)
+        g = getattr(ctx.qa, "ext_db", None) or (0.0, 0.0)
+
+        def before_play(plan: Plan, sent: Any, measured: Dict[str, float]) -> None:
+            if plan.spec.fmt == "dsd":
+                return
+            seen = {c: (float(v) * math.sqrt(2.0) * 10 ** (float(g[0 if c == "L" else 1] or 0.0) / 20.0), "part")
+                    for c, v in measured.items() if c in ("L", "R")}
+            got = peak_on_inputs(plan, sent, _merged(seen, check))
+            if got is not None and over_stop_point(got[1]):
+                raise peak_refusal(plan, got, "direct", when)
         runner = _RUN.Runner(ctx.qa, played, characterisation=characterisation, progress=told,
                              should_stop=ctx.should_stop, mains_hz=mains,
                              dsd_cache_dir=getattr(ctx, "dac_cache_dir", None),
                              gate=getattr(ctx, "play_gate", None), live=lambda: _live_or_refuse(stream),
                              full_scale_v=fit_full_scale(d, getattr(ctx, "dac_levels", None)),
-                             settle_s=float(d.get("settleS", ST.DAC_SETTLE_S)), clock=clock)
+                             settle_s=float(d.get("settleS", ST.DAC_SETTLE_S)), clock=clock,
+                             before_play=before_play)
+        if check:
+            # before the first part plays, every part from the saved check (made now, as the runner would make it)
+            sents = []
+            for plan in ps:
+                if plan.spec.fmt == "dsd":
+                    continue
+                try:
+                    sents.append((plan, runner.sent(plan.spec)))
+                except Exception:               # noqa: BLE001  a part that can't be made is refused as it comes
+                    continue
+            _peaks_before(sents, check, when)
         every = (_stab(ctx.settings, float(d.get("acquisitionS", _T.ACQUISITION_S_DEFAULT))).step_s
                  if any(p.name.startswith("stab:") for p in ps) else 0.0)
         if dc_words:
@@ -2327,6 +2475,11 @@ def _acquire_files(ctx, meas, d, ps, meta, characterisation, mains) -> List[Tupl
                     raise E.MeasureError(WAIT_TOO_LONG_WORDS.format(
                         secs=_X.num(float(plan.seconds), "s"), rate=_X.num(fs / 1000.0, "kHz"),
                         most=_X.num((_RUN.MAX_FRAMES - WAIT_PIECE_S * fs) / float(fs), "s", n=3)))
+        # the peak each part will put on the analyzer's inputs (its header's pilot with it), before anyone is asked or
+        # anything plays: every part from the saved check's full scale; then each before it plays, and again from its
+        # own pilot as the span reads it (_FileListener.part, _after_span)
+        fl.check_fs, fl.check_when = check_full_scale(ctx, d, meas), getattr(ctx, "dac_check_when", None)
+        _peaks_before([(p, sent) for p, (_, sent) in zip(ps, written)], fl.check_fs, fl.check_when, pilot=True)
         # the lead-in that worked for this DAC in its last check is where this run's plays start [design 4.3]
         was = (fl.levels or {}).get("leadIn") if isinstance(fl.levels, dict) else None
         if player is not None and isinstance(was, (list, tuple)) and len(was) == 2:
@@ -2601,6 +2754,11 @@ class _FileListener:
         self._settle = 0.0                       # ... as the part under way takes it (0 for a DSD stream)
         self._read_lead_s = READ_LEAD_S          # the part's reading starts this long into its signal, at least
         self._changed_at: Optional[float] = None   # when this listener last changed the input range (_clock_now)
+        self.check_fs: Optional[Dict[str, float]] = None   # the saved check's full-scale peak at each input
+                                                 # (check_full_scale), and when the check was made
+        self.check_when: Optional[str] = None
+        self._pilot_fs: Dict[str, Tuple[float, str]] = {}   # each input's full-scale peak from the last pilot read on
+                                                 # it in this run, and the part whose file played it
 
     # -- the analyzer
     def _set_range(self, rng: int, seq: List[int]) -> None:
@@ -3041,6 +3199,37 @@ class _FileListener:
             return None
         return self._pilot_rms(np.asarray(rec.left, float)[a:b], np.asarray(rec.right, float)[a:b], self.fs, self._ext())
 
+    def _learn_pilot(self, rec, hr, name: str) -> None:
+        """Each input's full-scale peak, volts at the analyzer, from the pilot the span holds (as _span_pilot_rms reads
+        it, each input alone): the pilot plays at PILOT_DBFS, the level of a sine with its peak [design 4.3]."""
+        if hr.pilot_end is None:
+            return
+        b = int(float(hr.pilot_end) - SPAN_PILOT_GUARD_S * self.fs)
+        a = max(0, int(float(hr.pilot_end) - (_T.PILOT_S - SPAN_PILOT_GUARD_S) * self.fs))
+        if b - a < SPAN_PILOT_LEAST_S * self.fs:
+            return
+        g = self._ext()
+        for c, x, e in (("L", rec.left, g[0]), ("R", rec.right, g[1])):
+            seg = np.asarray(x, float)[a:b]
+            rms = self._pilot_rms(seg, seg, self.fs, (e, e))        # (the one input, read as both)
+            if rms is not None and rms > 0:
+                self._pilot_fs[c] = (float(rms) * math.sqrt(2.0) / 10 ** (_T.PILOT_DBFS / 20.0), name)
+
+    def _peak_check(self, plan: Plan, sent: Any, then: str, pilot: bool = False) -> None:
+        """Refuse the part (peak_refusal) where the peak it will put on an input is past the stop point, from this run's
+        pilots where they have shown the full scale on that input, else from the saved check (check_fs). On refusal
+        after the pilot, the program's player is stopped at once."""
+        seen = {c: (v, "pilot" if name == plan.name else "earlier-pilot") for c, (v, name) in self._pilot_fs.items()}
+        got = peak_on_inputs(plan, sent, _merged(seen, self.check_fs), pilot=pilot)
+        if got is None or not over_stop_point(got[1]):
+            return
+        if then == "computer-pilot" and self.player is not None:
+            try:
+                self.player.halt()
+            except Exception:                  # noqa: BLE001  a player already gone: nothing plays
+                pass
+        raise peak_refusal(plan, got, then, self.check_when)
+
     def _range_for(self, pilot_peak: float, sent: Any, *, with_pilot: bool = True) -> int:
         """The lowest range that holds the signal's peak [design 7.2 item 1], and the pilot's too with_pilot (the span
         that holds the header); the signal's peak scaled from the pilot's ([design 4.3]: the pilot at PILOT_DBFS, the
@@ -3221,6 +3410,8 @@ class _FileListener:
             used = min(self._lead_from + attempt, len(LEAD_INS) - 1)
             lead = LEAD_INS[used] if played else ("", 0.0)
             self._last_rec = None
+            # before it is asked for or played, the peak it will put on the inputs, from the best figure known now
+            self._peak_check(plan, sent, "computer" if played else "person", pilot=True)
             if not played:
                 title = _plain_title(plan.name)
                 words = PLAY_FILE_WORDS.format(number=entry.number, name=title)
@@ -3652,6 +3843,11 @@ class _FileListener:
         if level is not None:                 # which goes on the highest range (its level isn't known)
             # (a record that clipped on the signal after the header still read its pilot whole: its level stands)
             self._pilot_seen, self._span_top = float(level), False
+            # the DAC's full scale as this file's pilot shows it, on each input: the signal still to come judged by it.
+            # The pilot is known only once the span is read, and the span runs on past the header into the signal, so
+            # on refusal the program's player is stopped at once, and the person is told to stop theirs
+            self._learn_pilot(rec, hr, plan.name)
+            self._peak_check(plan, sent, "computer-pilot" if self.player is not None else "person-pilot")
         read_rng = self._lift(self._range_for(level * math.sqrt(2.0), sent, with_pilot=False) if level is not None
                               else int(_T.RANGES_DBV[-1]) if clipped else read_fallback())
         whole = planned and read_rng == span_rng

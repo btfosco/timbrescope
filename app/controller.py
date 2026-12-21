@@ -9496,6 +9496,10 @@ class Controller:
             # DAC feed's start are taken under it, so no feed starts after a withdrawal has returned
             ctx.play_gate = self.lock
             ctx.dac_levels = self._dac_levels(snap)
+            # when that check was made, in the window's words: a part refused for the peak it would put on the
+            # analyzer's inputs names the check its figure came from (app.dacsource.peak_refusal)
+            last = self._dac_last(snap) if ctx.dac_levels is not None else None
+            ctx.dac_check_when = self._when_words(last[1]) if last is not None else None
             ctx.dac_dsd_rates = self._dac_dsd_rates(snap) if d.get("format") == "DSD" else None
             ctx.characterisation, ctx.characterisation_why = self._char_for_dac(int(qa.sample_rate),
                                                                                 ST.wiring(snap["path"])["in"])

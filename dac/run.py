@@ -631,7 +631,10 @@ class Runner:
     settle_s: the least time from the last disturbance of the input (a signal starting, the range changing) to a
     reading's record (_reading_record; 0, the default: none; the app gives its setting, SETTLE_S by default). clock: the run's clock in seconds, the one its parts are timed on
     (app.dacsource.run_clock), which the wait counts on and each capture is stamped with ("acquiredS"); None: the
-    seconds the analyzer has recorded, which never count the time between records, so the wait is never shorter."""
+    seconds the analyzer has recorded, which never count the time between records, so the wait is never shorter.
+    before_play(plan, sent, measured): asked before each capture of a part plays (or plays on) its signal, with the
+    DAC's full scale as this run's own parts have shown it so far (measured_full_scale); it raises to refuse the part,
+    before anything of it plays (None: not asked)."""
 
     def __init__(self, qa: Analyzer, stream: Any, *, characterisation: Optional[_CP.Characterisation] = None,
                  progress: Optional[Callable[[int, int, str], None]] = None,
@@ -639,7 +642,8 @@ class Runner:
                  single_clock: bool = False, dsd_cache_dir: Any = None, mains_hz: Optional[float] = None,
                  gate: Any = None, live: Optional[Callable[[], None]] = None,
                  full_scale_v: Union[None, float, Mapping[str, float]] = None, settle_s: float = 0.0,
-                 clock: Optional[Callable[[], float]] = None):
+                 clock: Optional[Callable[[], float]] = None,
+                 before_play: Optional[Callable[[Plan, Any, Dict[str, float]], None]] = None):
         self.qa = qa
         self.stream = stream
         self.characterisation = characterisation
@@ -661,6 +665,10 @@ class Runner:
         self._recorded_s = 0.0                   # seconds recorded so far: the clock where none is given
         self._disturbed_at: Optional[float] = None   # the clock at the last signal start or range change
         self._fs_read: Dict[str, Tuple[float, Dict[str, float]]] = {}   # per format: (the level sent, {channel: V})
+        # per format and channel: (the level sent, V), from the loudest part each channel has shown so far (the peak a
+        # part will put on the inputs is worked out from it before the part plays: before_play)
+        self._fs_seen: Dict[str, Dict[str, Tuple[float, float]]] = {}
+        self.before_play = before_play
         self._captures = 0
         self._sent: Dict[Tuple[str, Optional[float]], Any] = {}
         self._playing: Optional[str] = None     # the key of what the stream plays now (a feed played once: None)
@@ -981,6 +989,8 @@ class Runner:
         if range_dbv is not None and int(range_dbv) not in _T.RANGES_DBV:
             raise ValueError(f"an input range is one of {_T.RANGES_DBV} dBV, not {range_dbv!r}")
         sent = self.sent(plan.spec)
+        if self.before_play is not None:
+            self.before_play(plan, sent, self.measured_full_scale(str(plan.spec.fmt)))
         if plan.pilots:
             if isinstance(sent, _M.DsdStream):
                 raise NotBuilt("Pilots around a DSD stream are not built yet: DSD parts are timed by their own lines.")
@@ -1312,7 +1322,9 @@ class Runner:
             return
         top = max(abs(float(ln.amp)) for ln in lines)
         fmt = str(part.spec.fmt)
-        if fmt in self._fs_read and self._fs_read[fmt][0] > top:
+        keep = not (fmt in self._fs_read and self._fs_read[fmt][0] > top)
+        seen = self._fs_seen.setdefault(fmt, {})
+        if not keep and all(c in seen and seen[c][0] > top for c in "LR"):
             return
         from dac import pathcheck as _PC
         try:
@@ -1320,8 +1332,16 @@ class Runner:
         except (ValueError, ArithmeticError):
             return                               # a figure the run can do without: the fit then goes on as before
         got = {str(c): float(v) for c, v in by.items() if math.isfinite(v) and v > 0}
-        if got:
+        if got and keep:
             self._fs_read[fmt] = (top, got)
+        for c, v in got.items():                 # each channel's own, from the loudest part it has shown
+            if c not in seen or seen[c][0] <= top:
+                seen[c] = (top, v)
+
+    def measured_full_scale(self, fmt: str) -> Dict[str, float]:
+        """The DAC's RMS volts of a full-scale sine at its output, per channel, as this run's own parts of format fmt
+        have shown it so far (each channel's from the loudest part it has shown; _learn_full_scale): {} before any."""
+        return {c: v for c, (_, v) in (self._fs_seen.get(fmt) or {}).items()}
 
     def parts(self, plans: Sequence[Plan]) -> Dict[str, _M.Part]:
         """Each plan's Part, by name, in order."""
