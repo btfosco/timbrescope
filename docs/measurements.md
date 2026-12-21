@@ -31,7 +31,7 @@ Timbrescope names standards. The README has the summary.
 - **CMRR**: common-mode rejection.
 - **Square & triangle response**: rise time, overshoot, ringing and tilt.
 - **IMD**: SMPTE, DIN, CCIF, DIM, tones of your own, multitone, noise power ratio and three tones, against level or
-  frequency. A DAC's Intermodulation run plays AES17's pairs, three other pairs, the AES17 multitone and three tones.
+  frequency. A DAC's Intermodulation run plays AES17's pairs, three other pairs, the AES17 multitone and, from PCM, three tones.
 - **Maximum output**: the level at a given distortion, at one frequency, across the band, or with bursts based on
   CEA-2006.
 - **Data logging**: readings over time, logged at set intervals or by hand.

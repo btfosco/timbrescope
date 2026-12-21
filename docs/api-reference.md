@@ -751,7 +751,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `modDither` | Modulator dither | "As profiled", "Off" | `"As profiled"` |  | run | format == "DSD" |
 | `seed` | Random seed | 0 … 2147483647 | `1` |  | run | always |
 | `level` | Generator level | -140 … 0 | `-1.0` | dBFS | run | always |
-| `threeTones` | Three-tone frequencies | "9, 10.05 and 20 kHz", "8.5, 9.57 and 19.03 kHz" | `"9, 10.05 and 20 kHz"` |  | run | format == "PCM" |
+| `threeTones` | Three-tone frequencies | "9, 10.05 and 20 kHz", "8.6, 9.725 and 19.313 kHz" | `"9, 10.05 and 20 kHz"` |  | run | format == "PCM" |
 | `bandEdge` | Upper band-edge frequency | 10000 … 96000 | `20000.0` | Hz | analysis | always |
 | `capture` | Analyzer sample rate | 192000, 384000 | `192000` | Hz | run | always |
 | `acquisitionS` | Acquisition length | 0.25 … 60 | `1.4` | s | run | always |

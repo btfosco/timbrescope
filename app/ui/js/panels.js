@@ -973,11 +973,11 @@
     // pages play outside the AES17 set, and DSD's file kind off the test-file route)
     const level = R.inp('dac', 'level', 'Generator level', 'dBFS', 'dac_level', lw[0], lw[1], lw[1] === 'bad');
     // (0.50.0) the three tones the Intermodulation set's Three-tone plays: a DAC run's setting, so it lives here, PCM only
-    const THREE_SAID = { '9, 10.05 and 20 kHz': 'R. Cordell’s in-band test, as on an analogue device’s IMD page: its products land near 1 kHz.',
-      '8.5, 9.57 and 19.03 kHz': 'All three under 0.45 of 44.1 kHz, below where a slow or non-oversampling filter rolls off.' };
+    const THREE_SAID = { '9, 10.05 and 20 kHz': 'The default tones, Cordell’s in-band test (see the help); four low products lie on multiples of 50 Hz.',
+      '8.6, 9.725 and 19.313 kHz': 'All three below 0.45 of 44.1 kHz; the low products clear of the multiples of 50 and 60 Hz.' };
     // (shown, not folded: the IMD page takes it from here)
     const three = dsd ? null : R.seg('dac', 'threeTones', 'Three-tone frequencies', choicesOf('dac', 'threeTones').map((v) => ({ v, label: v, tip: THREE_SAID[v] || v })), 'dac_three_tones',
-      (THREE_SAID[d.threeTones] || '') + ' Played at −1 dBFS on the IMD page.');
+      (THREE_SAID[d.threeTones] || '') + ' Played last on the IMD page, their peaks meeting at −1 dBFS.');
     const unread = page === 'dac' ? [level].concat(dsd && d.source !== 'Test files' ? [R.seg('dac', 'dsdFile', 'DSD file format', choicesOf('dac', 'dsdFile'), 'dac_dsd_file', 'For test files written for a player.')] : []) : [];
     const inIds = [];
     if (chg) unread.join('').replace(/ data-chg="([^"]+)"/g, (a, id) => { if (inIds.indexOf(id) < 0) inIds.push(id); chg.folded[id] = 1; return a; });
@@ -1008,7 +1008,7 @@
       (S.dac.format === 'DSD' && (pg === 'nmod' || pg === 'jtest') ? 'This page has no DSD form: choose PCM on the DAC page to run it.'
         : S.dac.format === 'DSD' && (pg === 'oob' || pg === 'lowlevel') ? 'A DSD run plays a set of its own here: it reads nothing from this page, its format and level from the DAC page.'
         // (0.50.0: Three-tone is made for PCM test files; the DSD set reads its two pairs by a procedure of its own)
-        : S.dac.format === 'DSD' && pg === 'imd' ? 'A DSD run plays AES17’s two pairs alone, without Three-tone, which is made for PCM: it reads nothing from this page, its format and level from the DAC page.'
+        : S.dac.format === 'DSD' && pg === 'imd' ? 'A DSD run plays AES17’s two pairs alone, at −1 dB SA-CD; the other pairs, the multitone and Three-tone are PCM only. It takes its format from the DAC page and nothing from this page.'
         // (A5: one sentence form on every page: which of this page's settings a DAC run takes)
         : OWN_READS[pg] ? 'A DAC run takes ' + (typeof OWN_READS[pg] === 'function' ? OWN_READS[pg]() : OWN_READS[pg]) + ' from this page; everything else from the DAC page.' : 'A DAC run takes nothing from this page: its settings are the DAC page’s.')),
     `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Format and level on the DAC page', 'nav', 'data-page="dac" title="The DAC page: its format, level, capture and what you say of it"')}</div></div>`];
@@ -1463,7 +1463,7 @@
         // (Three-tone: three tones have no rule for moving together across the band, so no frequency sweep)
         // (the hints quote the tones as played, each on its bin, and the refusal where a run would refuse them:
         // app/imd.py three_refusal)
-        ...(three ? [R.inp('imd', 'tf1', 'Lower tone frequency', 'Hz', 'imd_three', tbad[0] || 'Plays ' + QA.hzShort(tb[0]) + '. Cordell’s in-band test plays 9, 10.05 and 20 kHz.', tbad[0] ? 'bad' : ''),
+        ...(three ? [R.inp('imd', 'tf1', 'Lower tone frequency', 'Hz', 'imd_three', tbad[0] || 'Plays ' + QA.hzShort(tb[0]) + '. Cordell’s in-band test (see the help) plays 9, 10.05 and 20 kHz.', tbad[0] ? 'bad' : ''),
           R.inp('imd', 'tf2', 'Middle tone frequency', 'Hz', 'imd_three', !(I.tf2 > I.tf1) ? 'Above the lower tone.' : tbad[1] || 'Plays ' + QA.hzShort(tb[1]) + '; f2 − f1 lands at ' + QA.hzShort(tb[1] - tb[0]) + '.', !(I.tf2 > I.tf1) || tbad[1] ? 'bad' : '', !(I.tf2 > I.tf1)),
           R.inp('imd', 'tf3', 'Upper tone frequency', 'Hz', 'imd_three', !(I.tf3 > I.tf2) ? 'Above the middle tone.' : tbad[2] || 'Plays ' + QA.hzShort(tb[2]) + (Math.abs(tb[2] - tb[1] - tb[0]) < 8.5 * tbin ? '.' : '; the triple beat ' + (tb[2] > tb[1] + tb[0] ? 'f3 − f2 − f1' : 'f2 + f1 − f3') + ' lands at ' + QA.hzShort(Math.abs(tb[2] - tb[1] - tb[0])) + '.'), !(I.tf3 > I.tf2) || tbad[2] ? 'bad' : '', !(I.tf3 > I.tf2)),
           R.inp('imd', 'tl2', 'Middle tone level', 'dB', 'imd_three', +I.tl2 === 0 ? 'Against the lower tone: equal.' : 'Against the lower tone.', '', false, (v) => QA.sg(v, 1)),

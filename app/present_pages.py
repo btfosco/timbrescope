@@ -1543,7 +1543,16 @@ def _dac_three(res: Dict[str, Any], by: Dict[str, Dict[str, Any]], dsd: bool) ->
         figs[0]["detail"] = [["Tones", f"{three_words(hz)}, equal"] if d[0] == "Tones" else d for d in figs[0]["detail"]]
     level = three.get("levelDbfs")
     if _ok(level):
-        figs[0]["detail"] = [d for d in figs[0]["detail"]] + [["Level", f"{NM.level_name(float(level))}, the sine with the same peak, as written in the file"]]
+        figs[0]["detail"] = [d for d in figs[0]["detail"]] + [["Level", f"{NM.level_name(float(level))}, where the three tones' "
+                                                                         "peaks meet, before dither"]]
+    if _ok(three.get("bandHz")):
+        # (as the pairs on this page count theirs: to the capture's reach, the sums above half the DAC's rate among them)
+        rate = next((float(x.get("rate")) for x in ((p or {}).get("record") or {}).get("parts", {}).values()
+                     if isinstance(x, dict) and _ok(x.get("rate"))), None)
+        said = f"up to {_hz4(float(three['bandHz']))}, the capture's reach" + (
+            f", so the sums above {_hz4(rate / 2)}, half the DAC's rate, count too" if rate else "")
+        figs[0]["detail"] = figs[0]["detail"] + [["Band", said]]
+        prod["note"] = str(prod.get("note") or "").rstrip() + f" Products are counted {said}."
     # what the view Three-tone spectrum marks (app/ui/js/graph.js, by the analogue painter): each tone's level and each
     # product's, in dBFS where the run fitted the DAC's full scale on every channel, else in dBV as read, as the capture's
     # spectrum is drawn (app.dacdisplay); a product's dB against the reference as read

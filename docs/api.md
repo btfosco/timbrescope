@@ -994,31 +994,48 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   (`relock`, `relockReadings`, `relockAt`, from `POST /api/v1/analyzer/relock`), which was lost when the entry was
   written anew.
   Since 0.50.0, a converter project's Intermodulation run plays Three-tone too: one more fixed signal of its set, the
-  part `threetone` (kind `three-tone`), played last, after the multitone, at a fixed −1 dBFS, the level of a sine with the
-  same peak (each tone −10.54 dBFS). PCM only: a DSD run's set is unchanged. New setting, an addition: `dac.threeTones`
-  ("Three-tone frequencies"; "9, 10.05 and 20 kHz", the default, or "8.5, 9.57 and 19.03 kHz"; topic
-  `dac_three_tones`). Each tone moves to a bin of the file's loop, as the pairs' do; a part's record says where.
-  The result gains the procedure `spectra.three_tone` in `dac.results`, after every other: readings `threeImd`
-  ("Three-tone IMD"), `threeD2` ("Second-order IMD"), `threeD3` ("Third-order IMD"), `threeBeat` ("Triple beat"),
-  each per channel in dB against the three tones' RMS sum as measured, a "<" bound at the products' detection
-  thresholds summed where none stood over the noise; and `threeTone1` to `threeTone3` ("Lower tone", "Middle tone",
-  "Upper tone"), in dBFS against the full scale the run was timed by, else in dBV. Its `record.three` holds the
-  analogue-shaped reading: `hz` (as played), `relDb`, `levelDbfs`, `reference`, `maxOrder` (3), `bandHz` (the capture's
-  reach), `mainsHz`, `fullScaleV` per channel and `channels` {L, R}, each as a three-tone channel of an analogue run
-  gives it (`products[]` with `name`, `formula`, `hz`, `order`, `cls`, `coeff`, `on`, `why`, `mains`, `hum`, `dbc`,
-  `dbv`, `boundDbc`; `totals`; `tone1` to `tone3` in dBV; `refDb`). A product's `on` may also be "image" (on an image
-  of a tone, j × the rate ± the tone, which the DAC's filter leaves: left out of the totals). A product read alone on a
-  mains multiple is counted and marked, and the run's checks gain one warning, `id` "three.mains". The presentation
-  of `imd` adds the figures `threeImd`, `threeD2`, `threeD3`, `threeBeat` (cards) and `threeTone1` to `threeTone3`, the
-  table `products3` (the analogue Three-tone products table's columns and note) and a member `three` {`stimulus`,
-  `hz`, `reference`, `channels` {L, R: {`tone1`…`tone3`, `products`}}}, levels in dBFS, for the markers on the tone's
-  spectrum. `turnback.k5_methods` and `path.continuity` read the new part as they read every part (`methodsDiff:threetone`
-  added); every other procedure's readings and series are as in 0.49.0. A set of test files written for a player
-  before 0.50.0 holds no `threetone` file: a run takes that set and plays every other part, its raw meta and record gain
-  `notInSet` [{`name`, `part`, `since`, `words`}], and Three-tone's readings are dashes "not in these test files, which
-  were written before Three-tone was added: write the test files again to measure it", shown as one card on the page.
-  A run made before 0.50.0, stored, reads, shows and exports as it did. `POST /api/v1/dac/testfiles` with `imd` now
-  writes the `threetone` file last. The settings snapshot a run, a preset and a template save holds `dac.threeTones`.
+  part `threetone` (kind `three-tone`), played last in a PCM run's set, after the multitone, its three equal tones'
+  peaks meeting at −1 dBFS before dither (each tone −10.54 dBFS; dither adds at most 1.5 LSB). PCM only: a DSD run
+  plays AES17's two pairs alone, as before. New setting, an addition: `dac.threeTones` ("Three-tone frequencies";
+  "9, 10.05 and 20 kHz", the default, or "8.6, 9.725 and 19.313 kHz"; topic `dac_three_tones`). Each tone moves to
+  the nearest bin of the signal's loop that shares no factor with the loop's length, as the pairs' do; a part's record
+  says where. The result gains the procedure `spectra.three_tone` in `dac.results`, after every other: readings
+  `threeImd` ("Three-tone IMD"), `threeD2` ("Second-order IMD"), `threeD3` ("Third-order IMD"), `threeBeat` ("Triple
+  beat"), each per channel in dB against the three tones' RMS sum as measured: a figure; a figure with an `interval`
+  [seen, upper end] and the standing "interval" where the products under the noise could add 0.5 dB or more (a rule
+  grades the upper end, unrounded); or a "<" bound at the products' detection thresholds summed where none stood over
+  the noise. Each product's threshold is set for the products tested on both channels, as on the analogue page. And
+  `threeTone1` to `threeTone3` ("Lower tone", "Middle tone", "Upper tone"), in dBFS against the DAC's full scale the run
+  fitted (the capture's `fitFullScaleV`), else in dBV. Its `record.three` holds the analogue-shaped reading: `hz` (as
+  played), `relDb`, `levelDbfs`, `reference`, `maxOrder` (3), `bandHz` (the capture's reach: products are counted up to
+  it, as the other pairs' are, so the sums above half the DAC's rate are among them), `mainsHz`, `fullScaleV` per
+  channel and `channels` {L, R}, each as a three-tone channel of an analogue run gives it (`products[]` with `name`,
+  `formula`, `hz`, `order`, `cls`, `coeff`, `on`, `why`, `mains`, `hum`, `dbc`, `dbv`, `boundDbc`; `totals`; `tone1`
+  to `tone3` in dBV; `refDb`). A product's `on` may also be "image" (on an image of a tone, a multiple of the DAC's
+  rate less or plus the tone: left out of the totals). Where the three tones were not read, `record.three` is null and
+  `record.absent` says why; where the capture holds the other set of tones (test files written under the other choice,
+  played after the setting changed), `record.playedOther` names that set, every reading is a dash saying "the test
+  files played hold other Three-tone frequencies, … than the setting, …: write the test files again, or set Three-tone
+  frequencies back to …", and no frequency of the setting is given as played. A product read alone on a mains
+  multiple is counted and marked, and the run's checks gain one warning, `id` "three.mains" (reason
+  "product-on-mains", `affects` the four totals), named on the page and in the report as the check "Products clear of
+  the mains", as an analogue Three-tone run's warning now is too (its `imdmains` family). The presentation of `imd`
+  adds the figures `threeImd`, `threeD2`, `threeD3`, `threeBeat` (cards) and `threeTone1` to `threeTone3`, the table
+  `products3` (the analogue Three-tone products table's columns and note), `cardsMost` (10: every card of the set at
+  once, where a page otherwise shows at most 8) and a member `three` {`stimulus`, `hz`, `unit` ("dBFS" where the run
+  fitted the DAC's full scale on every channel, else "dBV"), `reference`, `channels` {L, R: {`tone1`…`tone3`,
+  `products` with `level`}}}, the levels in `unit`, for the markers of the view `three` ("Three-tone spectrum"): the
+  three tones' capture drawn for display, `display.spectrum.threetone`, in that unit. The view "Products, pair by pair"
+  and the view "Spectrum" are as before. The run's clock is timed on a part the set held before wherever one can be,
+  as before; `turnback.k5_methods` skips the three tones as it skips the multitone (its record's `skipped` names
+  them), and `path.continuity` proves the stream of the new record with every other (its words and record name it).
+  Every other procedure's readings, series, checks and summary are as in 0.49.0, on both routes. A set of test files
+  written for a player before 0.50.0 holds no `threetone` file: a run takes that set and plays every other part, its
+  raw meta and record gain `notInSet` [{`name`, `part`, `since`, `words`}], and Three-tone's readings are dashes "not
+  in these test files, which were written before Three-tone was added: write the test files again to measure it": the
+  page shows no card for it but the line "Not measured in this run: Three-tone IMD (…)" under the cards. A run made
+  before 0.50.0, stored, reads, shows and exports as it did. `POST /api/v1/dac/testfiles` with `imd` now writes the
+  `threetone` file last. The settings snapshot a run, a preset and a template save holds `dac.threeTones`.
   Since 0.49.0, Intermodulation has a type "Three-tone" (`imd.std`; on an analogue device, played by the analyzer's
   generator). New settings, each an addition: `imd.tf1`, `imd.tf2`, `imd.tf3` (Lower, Middle and Upper tone
   frequency, Hz; 9000, 10050 and 20000 by default, rising, under 0.9 of half the rate), `imd.tl2`, `imd.tl3` (Middle
