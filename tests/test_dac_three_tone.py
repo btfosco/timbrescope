@@ -112,12 +112,12 @@ def test_the_imd_set_ends_with_three_tones_at_minus_1_dbfs_and_every_other_part_
     from app import dacsource as DS
     ps = DS.plans("imd", _dac_settings(threeTones=name, level=-6.0))
     assert [p.name for p in ps] == ["pair:hf", "pair:mod", "pair:60-7k", "pair:19-20k", "pair:700-1700", "multitone",
-                                    "three"]
+                                    "threetone"]
     three = ps[-1]
     assert three.spec.kind == "three-tone" and three.spec.level == -1.0      # fixed: not the generator level
     assert (three.spec.p("f1"), three.spec.p("f2"), three.spec.p("f3")) == hz
     assert three.ranges == "one" and not three.pilots
-    assert DS.part_words("three") == "Three tones"
+    assert DS.part_words("threetone") == "Three tones"
     # the other parts' descriptions do not depend on the new setting
     other = DS.plans("imd", _dac_settings(threeTones=SETS[1 - SETS.index((name, hz))][0], level=-6.0))
     assert [p.spec for p in other[:-1]] == [p.spec for p in ps[:-1]]
@@ -158,7 +158,7 @@ def _three_run(tmp_path, hz, *, rate=48000, fs=192000, mains=60, a2=0.0, a3=0.0,
     b.dac.a2, b.dac.filter = float(a2), filt
     try:
         sp = spec("three-tone", rate, bits=24, level=-1.0, params=dict(zip(("f1", "f2", "f3"), hz)))
-        raw = TA.make_raw(b, "imd", [RUN.Plan("three", sp, seconds, "one")], mains=float(mains))
+        raw = TA.make_raw(b, "imd", [RUN.Plan("threetone", sp, seconds, "one")], mains=float(mains))
     finally:
         b.close()
     s = TA.settings(rate=rate)
@@ -362,7 +362,7 @@ def runs(_native, tmp_path_factory):
         rid = ctl.current["imd"]
         real = DS.plans
         mp = pytest.MonkeyPatch()
-        mp.setattr(DS, "plans", lambda meas, s, **kw: [p for p in real(meas, s, **kw) if p.name != "three"])
+        mp.setattr(DS, "plans", lambda meas, s, **kw: [p for p in real(meas, s, **kw) if p.name != "threetone"])
         try:
             before = _run(old)
         finally:
@@ -389,11 +389,11 @@ def test_every_result_the_set_gave_before_is_unchanged_bit_for_bit(runs):
         q = b[name]
         if name in ("turnback.k5_methods", "path.continuity"):
             # (the two that read every part: the new part's readings and records added, every other as before)
-            assert [r for r in q["readings"] if ":three" not in str(r["key"])] == p["readings"], name
+            assert [r for r in q["readings"] if ":threetone" not in str(r["key"])] == p["readings"], name
             continue
         assert q["readings"] == p["readings"] and q["series"] == p["series"], name
     parts = [x["name"] for x in ctl.session.raw(rid).meta["parts"]]
-    assert parts[-1] == "three" and parts[:-1] == ["pair:hf", "pair:mod", "pair:60-7k", "pair:19-20k", "pair:700-1700",
+    assert parts[-1] == "threetone" and parts[:-1] == ["pair:hf", "pair:mod", "pair:60-7k", "pair:19-20k", "pair:700-1700",
                                                    "multitone"]
 
 
@@ -401,8 +401,8 @@ def test_the_three_tones_are_played_on_the_range_a_pair_at_the_same_peak_takes(r
     ctl, now, before, rid = runs
     parts = {x["name"]: x for x in ctl.session.raw(rid).meta["parts"]}
     # the same −1 dBFS peak as the 19 and 20 kHz pair: the inputs' protection picks the same range for it
-    assert parts["three"]["range"] == parts["pair:19-20k"]["range"] and not parts["three"]["overloaded"]
-    assert parts["three"]["spec"]["level"] == -1.0
+    assert parts["threetone"]["range"] == parts["pair:19-20k"]["range"] and not parts["threetone"]["overloaded"]
+    assert parts["threetone"]["spec"]["level"] == -1.0
 
 
 def test_the_page_shows_the_analogue_cards_tones_products_table_and_markers(runs):
@@ -429,9 +429,9 @@ def test_the_page_shows_the_analogue_cards_tones_products_table_and_markers(runs
     assert row[-1] == "On the 21st multiple of the 50 Hz mains: may include hum"
     assert any(c.get("id") == "three.mains" for c in now["results"]["checks"])
     # the signal named by its tones as played and its level; the markers' data for the tone's spectrum
-    st = next(x for x in p["stimuli"] if x["id"] == "three")
+    st = next(x for x in p["stimuli"] if x["id"] == "threetone")
     assert st["name"] == "9, 10.05 and 20 kHz at −1 dBFS"
-    assert p["three"]["stimulus"] == "three" and len(p["three"]["hz"]) == 3
+    assert p["three"]["stimulus"] == "threetone" and len(p["three"]["hz"]) == 3
     assert len(p["three"]["channels"]["L"]["products"]) == 22 and p["three"]["channels"]["L"]["tone1"] is not None
 
 
@@ -476,16 +476,16 @@ def test_test_files_written_before_three_tone_are_played_without_it_and_the_page
     try:
         real = DS.plans
         mp = pytest.MonkeyPatch()
-        mp.setattr(DS, "plans", lambda meas, s, **kw: [p for p in real(meas, s, **kw) if p.name != "three"])
+        mp.setattr(DS, "plans", lambda meas, s, **kw: [p for p in real(meas, s, **kw) if p.name != "threetone"])
         try:
             man = ctl.dac_testfiles(str(tmp_path / "older set"), ["imd"])
         finally:
             mp.undo()
         names = [f["name"] for f in man["files"]]
-        assert "three" not in names and "pair:700-1700" in names
+        assert "threetone" not in names and "pair:700-1700" in names
         res = _run(ctl)
         raw = ctl.session.raw(ctl.current["imd"])
-        assert [x["name"] for x in raw.meta["notInSet"]] == ["three"]
+        assert [x["name"] for x in raw.meta["notInSet"]] == ["threetone"]
         assert [x["name"] for x in raw.meta["parts"]] == names                 # the older set's own files, played
         p = PR.present("imd", res)
         card = next(f for f in p["figures"] if f["id"] == "threeImd")
@@ -502,6 +502,6 @@ def test_test_files_written_before_three_tone_are_played_without_it_and_the_page
         assert any(r["value"] is not None for r in procs["spectra.x17_multitone"]["readings"])
         # a set written now holds the three tones, and a run plays them
         man2 = ctl.dac_testfiles(str(tmp_path / "new set"), ["imd"])
-        assert [f["name"] for f in man2["files"]][-1] == "three"
+        assert [f["name"] for f in man2["files"]][-1] == "threetone"
     finally:
         ctl.shutdown()

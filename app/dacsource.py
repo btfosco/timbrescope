@@ -204,7 +204,7 @@ PAIRS_X16 = ("60-7k", "19-20k", "700-1700")   # [design 10.2 X16] ([design 5.3]'
 # (0.50.0) Three-tone: three equal tones (dac.signals.tones' "three-tone"), the set chosen under Three-tone frequencies
 # (dac.threeTones, dac.signals.THREE_TONES), their peaks meeting at a fixed -1 dBFS (each tone -10.54 dBFS), the level
 # rule of the pairs; played last, so every part played before it is played as it was
-THREE_PART = "three"
+THREE_PART = "threetone"
 THREE_DBFS = -1.0
 # Parts added to a measurement's set after sets of test files were first written, and the version that added each: a
 # set written for a player before then holds every other part, and is played without it (the run says so) rather than
@@ -367,7 +367,7 @@ _SIMPLE_PART_WORDS = {
     "staircase": "Staircase", "slow": "Slow sweep", "slow:under": "Slow sweep under a tone", "floor": "Noise floor "
     "under a tone", "trunc": "Truncation", "jtest": "J-test", "jtest:control": "J-test, its control",
     "pol": "Polarity", "pol:two-tone": "Polarity, two tones", "pol:burst": "Polarity, burst", "multitone": "Multitone",
-    "pair:hf": "Two tones, high-frequency pair", "pair:mod": "Two tones, modulation pair", "three": "Three tones",
+    "pair:hf": "Two tones, high-frequency pair", "pair:mod": "Two tones, modulation pair", "threetone": "Three tones",
 }
 
 

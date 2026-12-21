@@ -994,7 +994,7 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   (`relock`, `relockReadings`, `relockAt`, from `POST /api/v1/analyzer/relock`), which was lost when the entry was
   written anew.
   Since 0.50.0, a converter project's Intermodulation run plays Three-tone too: one more fixed signal of its set, the
-  part `three` (kind `three-tone`), played last, after the multitone, at a fixed −1 dBFS, the level of a sine with the
+  part `threetone` (kind `three-tone`), played last, after the multitone, at a fixed −1 dBFS, the level of a sine with the
   same peak (each tone −10.54 dBFS). PCM only: a DSD run's set is unchanged. New setting, an addition: `dac.threeTones`
   ("Three-tone frequencies"; "9, 10.05 and 20 kHz", the default, or "8.5, 9.57 and 19.03 kHz"; topic
   `dac_three_tones`). Each tone moves to a bin of the file's loop, as the pairs' do; a part's record says where.
@@ -1012,13 +1012,13 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   of `imd` adds the figures `threeImd`, `threeD2`, `threeD3`, `threeBeat` (cards) and `threeTone1` to `threeTone3`, the
   table `products3` (the analogue Three-tone products table's columns and note) and a member `three` {`stimulus`,
   `hz`, `reference`, `channels` {L, R: {`tone1`…`tone3`, `products`}}}, levels in dBFS, for the markers on the tone's
-  spectrum. `turnback.k5_methods` and `path.continuity` read the new part as they read every part (`methodsDiff:three`
+  spectrum. `turnback.k5_methods` and `path.continuity` read the new part as they read every part (`methodsDiff:threetone`
   added); every other procedure's readings and series are as in 0.49.0. A set of test files written for a player
-  before 0.50.0 holds no `three` file: a run takes that set and plays every other part, its raw meta and record gain
+  before 0.50.0 holds no `threetone` file: a run takes that set and plays every other part, its raw meta and record gain
   `notInSet` [{`name`, `part`, `since`, `words`}], and Three-tone's readings are dashes "not in these test files, which
   were written before Three-tone was added: write the test files again to measure it", shown as one card on the page.
   A run made before 0.50.0, stored, reads, shows and exports as it did. `POST /api/v1/dac/testfiles` with `imd` now
-  writes the `three` file last. The settings snapshot a run, a preset and a template save holds `dac.threeTones`.
+  writes the `threetone` file last. The settings snapshot a run, a preset and a template save holds `dac.threeTones`.
   Since 0.49.0, Intermodulation has a type "Three-tone" (`imd.std`; on an analogue device, played by the analyzer's
   generator). New settings, each an addition: `imd.tf1`, `imd.tf2`, `imd.tf3` (Lower, Middle and Upper tone
   frequency, Hz; 9000, 10050 and 20000 by default, rising, under 0.9 of half the rate), `imd.tl2`, `imd.tl3` (Middle

@@ -2936,7 +2936,7 @@ def x16_pairs(inp: MeasInput) -> Result:
 # Three-tone (0.50.0): the analogue Intermodulation page's three-tone reading, on a DAC's part
 # ---------------------------------------------------------------------------------------------------------------------
 
-THREE_PART = "three"                       # app.dacsource.THREE_PART
+THREE_PART = "threetone"                   # app.dacsource.THREE_PART
 # the readings, by key: the four totals (app.imd.THREE_TOTALS, in dB against the reference), then each tone's level;
 # the names are the analogue page's
 THREE_TOTAL_KEYS = (("threeImd", "imd", "Three-tone IMD"), ("threeD2", "d2", "Second-order IMD"),
@@ -2963,7 +2963,7 @@ def _three_image_words(im: Tuple[float, int, int, float], hz: Sequence[float], r
 
 
 def three_tone(inp: MeasInput) -> Result:
-    """Three equal tones (part "three", 0.50.0), read by the analogue Intermodulation page's own code
+    """Three equal tones (part "threetone", 0.50.0), read by the analogue Intermodulation page's own code
     (app.imd.analyse_three_block, its products from app.imd.three_products): every product of orders 2 and 3 a row,
     each screened as there (on a tone, on a tone's harmonic, on another product, outside the band; on a mains multiple
     read, counted and marked), and the four totals ("Three-tone IMD", "Second-order IMD", "Third-order IMD", "Triple
@@ -3049,7 +3049,7 @@ def three_tone(inp: MeasInput) -> Result:
         xs = [float(p["hz"]) for p in got["products"] if p.get("dbc") is not None]
         ys = [float(p["dbc"]) for p in got["products"] if p.get("dbc") is not None]
         if xs:
-            res.series.append(Series(key=f"three:{ch}", label="Products of the three tones", view="imd", x=xs, y=ys,
+            res.series.append(Series(key=f"{THREE_PART}:{ch}", label="Products of the three tones", view="imd", x=xs, y=ys,
                                      x_unit="Hz", y_unit="dB", channel=ch, kind="stem"))
     seen = {}
     for p in hits:

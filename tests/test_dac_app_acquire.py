@@ -150,7 +150,7 @@ def test_plans_follow_76_and_every_signal_can_be_made():
     assert names["tvl"][10] == "lin:-5" and names["tvl"][-1] == "lin:-125"
     # AES17's two pairs [AES17 6.3.5, 6.3.6], then [design 10.2 X16]'s other three, then the multitone [AES17 6.8.3]
     # (0.50.0: Three-tone's three equal tones, played last)
-    assert names["imd"] == ["pair:hf", "pair:mod", "pair:60-7k", "pair:19-20k", "pair:700-1700", "multitone", "three"]
+    assert names["imd"] == ["pair:hf", "pair:mod", "pair:60-7k", "pair:19-20k", "pair:700-1700", "multitone", "threetone"]
     # [AES17 6.4.5]: digital zero first, then 41 Hz from -40 dB re L1 in 10 dB steps to the 24-bit floor
     assert names["nmod"] == ["sigmod", "zero"] + [f"lowmod:{-k}" for k in range(40, 131, 10)]
     # [design 10.2 X15]: the high tone again 20 dB lower, and digital zero (nothing that stays there is jitter)

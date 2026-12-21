@@ -1390,7 +1390,7 @@ def dac_stimulus_names(stimuli: List[Dict[str, Any]]) -> None:
             s["name"] = pair_words(i.split(":", 1)[1]) + (f" at {s['name'].split(',')[0]}" if s.get("name") else "")
         elif i == "multitone":
             s["name"] = "multitone" + (f" at {s['name'].split(',')[0]}" if s.get("name") else "")
-        elif i == "three":                   # (three tones by their frequencies as played, and the level written)
+        elif i == "threetone":                   # (three tones by their frequencies as played, and the level written)
             s["name"] = three_words(s.get("_hz")) + (f" at {s['name'].split(',')[0]}" if s.get("name") else "")
         elif i.startswith("stab:"):
             s["name"] = f"reading {int(i.split(':')[1]) + 1}"
@@ -1544,7 +1544,7 @@ def dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     if m not in PR.DAC_ONLY:                           # (a page only a DAC plays has its parts named in app.present._dac)
         p3 = next((x for x in (res.get("dac") or {}).get("results") or [] if x.get("procedure") == "spectra.three_tone"), None)
         for x in out["stimuli"]:
-            if x["id"] == "three":
+            if x["id"] == "threetone":
                 x["_hz"] = (((p3 or {}).get("record") or {}).get("three") or {}).get("hz")
         dac_stimulus_names(out["stimuli"])
         for x in out["stimuli"]:
@@ -1621,7 +1621,7 @@ def dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         tf, three_tables, marks = _dac_three(res, by, dsd)
         figs += tf
         if marks:
-            out["three"] = dict(marks, stimulus="three")
+            out["three"] = dict(marks, stimulus="threetone")
     # the idle noise's margin over the analyzer's own, said on its card (beside it where it is clear of it; its
     # standing's reason says it where it is not), never on a card of its own
     marg = next((f for f in figs if f["id"] == "#ownMargin"), None)

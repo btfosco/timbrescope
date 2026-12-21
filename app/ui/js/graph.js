@@ -1897,7 +1897,7 @@
       });
       // (0.50.0) the three tones of a DAC's Intermodulation run: each tone and each product read alone marked as the
       // analogue Three-tone result marks them, at their levels in dBFS (present's `three`)
-      const T3 = page === 'imd' && st.id === 'three' && p.three && p.three.channels && (p.three.hz || []).length === 3 ? p.three : null;
+      const T3 = page === 'imd' && p.three && st.id === p.three.stimulus && p.three.channels && (p.three.hz || []).length === 3 ? p.three : null;
       if (T3) ['L', 'R'].forEach((c) => { const x = T3.channels[c]; chans[c] = x ? { tone1: x.tone1, tone2: x.tone2, tone3: x.tone3, products: x.products, harmonics: [] } : null; });
       if (T3 && !chans.L) delete chans.L;
       if (T3 && !chans.R) delete chans.R;
