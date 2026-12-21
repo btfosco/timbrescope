@@ -72,7 +72,7 @@ CHECK_PAGE_FAMILIES = {"lock and switching": "dsdlock"}
 # the reason each of the run's own checks stands for, where a run kept before reasons were recorded holds its id alone
 RUN_REASONS = {"stream.slip": "slip", "stream.glitch": "glitch", "procedure.failed": "procedure-failed",
                "dac.mute": "mute-suspected", "clock.gate": "gated", "not.built": "not-built",
-               "part.unreadable": "part-unreadable", "part.left": "left-out"}
+               "part.unreadable": "part-unreadable", "part.left": "left-out", "three.mains": "product-on-mains"}
 # an older run's own checks, kept before they carried an id: each read by its words as the check it is (the window,
 # the report and the film strip read them by this one list)
 RUN_WARNINGS = (
@@ -110,7 +110,9 @@ def run_check_id(c: Dict[str, Any]) -> Optional[str]:
     return None
 RUN_CHECKS = {"stream.slip": "continuity", "stream.glitch": "continuity", "procedure.failed": "procedure",
               "reading.limited": "limited", "dac.mute": "mute", "clock.gate": "gate", "not.built": "notbuilt",
-              "part.unreadable": "parts", "part.left": "parts"}
+              "part.unreadable": "parts", "part.left": "parts",
+              # (0.50.0: Three-tone's products on a mains multiple, the analogue run's own check, app.present names it so)
+              "three.mains": "imdmains"}
 # each family: its plain name, its hover line (what the check does, at most HOVER_MAX words) and the scope its producer
 # makes it at: the whole run, a tone (one check per part played), a channel. Each name and line is written from what
 # the producer compares (the function named beside it), never from its code; INFO says it in two or three sentences
@@ -481,7 +483,7 @@ ANALOGUE = {
     "xcorr.same": _XCORR, "xcorr.live": _XCORR,                                   # engine._xcorr_check_entry, xcorr_noise
     # (kept without an id by their producers: UNNAMED_CHECKS reads each by its opening words)
     "run.clipped": _RUNCLIP, "imd.low_on_mains": _IMDMAINS, "imd.product_on_mains": _IMDMAINS,
-    "imd.sidebands_on_mains": _IMDMAINS, "imd.bins_coarse": _IMDBINS, "imd.hum_unread": _IMDHUM, "imd.hum_left": _IMDHUM,
+    "imd.three_on_mains": _IMDMAINS, "imd.sidebands_on_mains": _IMDMAINS, "imd.bins_coarse": _IMDBINS, "imd.hum_unread": _IMDHUM, "imd.hum_left": _IMDHUM,
     "imd.not_given": _IMDHUM, "npr.line_in_notch": _NPRHUM, "npr.near_mains": _NPRHUM, "npr.other_mains": _NPRHUM,
     "imd.product_shared": _IMDORDER, "imd.product_unread": _IMDORDER, "imd.unheard": _HEARD, "imd.ungraded": _IMDGRADED,
     "imd.stopped": _IMDSTOP, "imd.short_of_target": _IMDSTOP, "trend.stopped": _TRENDSTOP,
@@ -507,6 +509,9 @@ UNNAMED_CHECKS = {
             (re.compile(r"^The low tone \([\d.]+ Hz\) sits on "), "imd.low_on_mains", "low-tone-on-mains"),
             (re.compile(r" lies on the \w+ multiple of the [\d.]+ Hz mains: a hum or buzz line there reads as "), "imd.product_on_mains",
              "product-on-mains"),
+            # (Three-tone's, since 0.49.0: app.imd.three_mains_words)
+            (re.compile(r"^Three-tone's .+ (?:lies on a multiple|lie on multiples) of the [\d.]+ Hz mains: "),
+             "imd.three_on_mains", "product-on-mains"),
             (re.compile(r"^Orders? [\d, and]+ of the sidebands \("), "imd.sidebands_on_mains", "sidebands-on-mains"),
             (re.compile(r"^Lines stand at [\d.]+ Hz multiples"), "mains.other", "mains-other"),
             (re.compile(r"^The bins are [\d.]+ Hz wide at this FFT size"), "imd.bins_coarse", "bins-coarse"),

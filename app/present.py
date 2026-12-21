@@ -1170,6 +1170,7 @@ _LEVEL_WORD = {"ok": "noted", "warn": "cannot tell", "bad": "failed"}
 UNNAMED_AFFECTS = {"run.clipped": ["*"], "mains.other": ["hum", "largestLine", "hiss", "imd", "npr"],
                    "imd.low_on_mains": ["imd", "d2", "d3", "higher", "worst", "best", "last"],
                    "imd.product_on_mains": ["imd", "d2", "d3", "higher", "worst", "best", "last"],
+                   "imd.three_on_mains": ["imd", "d2", "d3", "beat"],
                    "imd.sidebands_on_mains": ["imd", "d2", "d3", "higher", "worst", "best", "last"],
                    "imd.bins_coarse": ["imd", "even", "odd"], "imd.hum_unread": ["noiseWith"],
                    "imd.hum_left": ["imd", "even", "odd", "noiseWith"], "imd.not_given": ["imd", "worst", "best", "at1pct"],
@@ -2184,7 +2185,9 @@ def _dac_checks(res: Dict[str, Any], version: Optional[str] = None, page: Option
             continue                               # a procedure's check, already listed as its producer gave it
         word = c.get("outcome") if c.get("outcome") in VERDICTS else _LEVEL_WORD.get(c.get("level"), "cannot tell")
         fam = NM.RUN_CHECKS.get(cid)
-        plain = NM.FAMILIES[fam][0] if fam in NM.FAMILIES else NM.UNKNOWN_CHECK
+        # (a family of the analogue pages' checks where the run's own check is theirs: Three-tone's products on the mains)
+        plain = NM.FAMILIES[fam][0] if fam in NM.FAMILIES else next(
+            (v[1] for v in NM.ANALOGUE.values() if v and v[0] == fam), NM.UNKNOWN_CHECK) if fam else NM.UNKNOWN_CHECK
         part = c.get("part") or NM.code_in(text, tests)
         stim = stim_of(part)
         reason = c.get("reason") or NM.RUN_REASONS.get(cid)

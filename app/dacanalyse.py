@@ -2000,7 +2000,8 @@ def _checks(results: Sequence[_M.Result], gated: Dict[str, int], gate_reason: Op
         if res.record.get("mainsWords"):
             # (0.50.0) Three-tone: a product read alone on a mains multiple is read, counted and marked, as on an analogue
             # run, with the run's warning
-            out.append({"level": "warn", "id": "three.mains", "reason": "mains-product", "text": _W.minus(str(res.record["mainsWords"]))})
+            out.append({"level": "warn", "id": "three.mains", "reason": "product-on-mains", "procedure": res.procedure,
+                        "affects": ["threeImd", "threeD2", "threeD3", "threeBeat"], "text": _W.minus(str(res.record["mainsWords"]))})
         if res.record.get("muteSuspected"):
             by = res.record.get("muteSuspectedBy") or {}
             chs = [k for k, v in by.items() if v] if isinstance(by, dict) else []

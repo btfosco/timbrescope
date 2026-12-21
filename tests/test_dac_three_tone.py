@@ -270,7 +270,7 @@ def test_a_product_on_a_mains_multiple_is_counted_marked_and_warned(_native, tmp
     assert all(p["on"] is None and p["dbc"] is not None for p in on.values())
     assert on["f2 − f1"]["hum"] == "on the 21st multiple of the 50 Hz mains"
     warn = [k for k in res["checks"] if k.get("id") == "three.mains"]
-    assert len(warn) == 1 and warn[0]["level"] == "warn"
+    assert len(warn) == 1 and warn[0]["level"] == "warn" and warn[0]["reason"] == "product-on-mains"
     assert "lie on multiples of the 50 Hz mains" in warn[0]["text"] and "f2 − f1 (1049." in warn[0]["text"]
     # counted: Three-tone IMD holds every product read alone, those on the mains among them
     assert c["totals"]["imd"]["productsRead"] == 22 and c["totals"]["imd"]["productsSeen"] == 22
@@ -315,6 +315,37 @@ def test_each_product_s_threshold_is_set_for_both_inputs_as_the_analogue_page_se
     assert [p.get("boundDbc") for p in mine] == [p.get("boundDbc") for p in same["products"]]
     assert sum(p.get("boundDbc") is not None for p in mine) > 10
     assert [p.get("boundDbc") for p in mine] != [p.get("boundDbc") for p in lone["products"]]
+
+
+def test_a_product_on_a_tone_s_image_is_marked_end_to_end_and_images_are_listed_past_the_band_s_top(_native, tmp_path,
+                                                                                                    monkeypatch):
+    """Through spectra.three_tone on a simulated DAC at 48 kHz: with 9, 10.05 and 19.95 kHz, f2 + 2 f1 (28.05 kHz) falls
+    on the upper tone's image (48 − 19.95 kHz): marked, its why the image, left out of every total. The images are
+    listed to the band's top and the screen's clearance past it, as the pairs list theirs."""
+    from app import engine  # noqa: F401
+    from app import imd as I
+    from dac.meas import spectra as SP
+    tops = []
+    real = SP._tone_images
+
+    def spy(tones, rate, top):
+        tops.append(top)
+        return real(tones, rate, top)
+    monkeypatch.setattr(SP, "_tone_images", spy)
+    lens = []
+    real3 = I.analyse_three_block
+    monkeypatch.setattr(I, "analyse_three_block", lambda x, fs, *a: (lens.append((len(x), fs)), real3(x, fs, *a))[1])
+    res, got, dac = _three_run(tmp_path, (9000.0, 10050.0, 19950.0), a2=0.01, a3=0.02)
+    three = got.record["three"]
+    for ch in "LR":
+        c = three["channels"][ch]
+        by = {p["name"]: p for p in c["products"]}
+        p = by["f2 + 2 f1"]
+        assert p["on"] == "image" and p["dbc"] is None, p
+        assert p["why"].startswith("on an image of the upper tone (48 kHz − 19.95 kHz = 28.05 kHz")
+        assert c["totals"]["imd"]["productsRead"] == 22 - sum(1 for q in c["products"] if q["on"])
+    assert tops == [pytest.approx(three["bandHz"] + (I.CLEAR_BINS - 0.5) * fs / n) for n, fs in lens]
+    assert three["bandHz"] == pytest.approx(0.45 * 192000)
 
 
 def test_a_product_on_an_image_or_on_another_product_is_marked_and_left_out_of_the_totals():
@@ -554,6 +585,26 @@ def test_the_page_shows_the_analogue_cards_tones_products_table_and_markers(runs
     assert st["name"] == "9, 10.05 and 20 kHz at −1 dBFS"
     assert p["three"]["stimulus"] == "threetone" and len(p["three"]["hz"]) == 3
     assert len(p["three"]["channels"]["L"]["products"]) == 22 and p["three"]["channels"]["L"]["tone1"] is not None
+
+
+def test_the_mains_warning_is_named_as_the_analogue_run_s_in_the_window_and_the_report(runs):
+    """The run's warning for products on a mains multiple is the check "Products clear of the mains", with the four
+    totals as what it bears on, in the window and the report; an analogue Three-tone run names its own warning the same."""
+    from app import present as PR
+    from app import report as RP
+    from tests import test_imd_three as T3
+    ctl, now, before, rid = runs
+    k = [c for c in PR.present("imd", now)["checks"] if c["family"] == "imdmains"]
+    assert len(k) == 1 and k[0]["name"] == "Products clear of the mains" and k[0]["topic"] == "check_imdmains"
+    assert k[0]["affects"] == ["threeImd", "threeD2", "threeD3", "threeBeat"] and k[0]["reason"] == "product-on-mains"
+    assert k[0]["cell"] == "a product on the mains" and k[0]["verdict"] == "cannot tell"
+    # (the report's line: its verdict's mark and word, never "reason not recorded")
+    line = next(x for x in RP._check_lines(now["results"], above=False) if "Hz mains" in x)
+    assert line.startswith("? inconclusive: Three-tone's ")
+    r, s, raw = T3.run(T3.qa_with(distortion=(T3.A2, T3.A3)), mains=50)
+    a = [c for c in PR.present("imd", {"meas": "imd", "results": r, "settings": s})["checks"] if "Hz mains" in str(c.get("evidence"))]
+    assert len(a) == 1 and a[0]["family"] == "imdmains" and a[0]["name"] == k[0]["name"]
+    assert a[0]["affects"] == ["imd", "d2", "d3", "beat"] and a[0]["cell"] == k[0]["cell"]
 
 
 def test_a_limit_grades_each_total_and_the_stored_run_reads_back_and_regrades(runs):

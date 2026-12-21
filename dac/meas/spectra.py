@@ -2958,8 +2958,10 @@ def _three_image_words(im: Tuple[float, int, int, float], hz: Sequence[float], r
     f, j, sgn, t = im
     THREE_TONE_NAMES = _app_imd().THREE_TONE_NAMES
     i = min(range(len(hz)), key=lambda k: abs(float(hz[k]) - t))
-    return (f"on an image of {THREE_TONE_NAMES[i]} ({'' if j == 1 else f'{j} × '}{_khz(rate)} {'−' if sgn < 0 else '+'} "
-            f"{_khz(t)} = {_khz(f)})")
+    def k4(x: float) -> str:                 # (four figures: 19.95 kHz, never 19.9)
+        return f"{float(x) / 1000:.4g} kHz"
+    return (f"on an image of {THREE_TONE_NAMES[i]} ({'' if j == 1 else f'{j} × '}{k4(rate)} {'−' if sgn < 0 else '+'} "
+            f"{k4(t)} = {k4(f)})")
 
 
 def three_tone(inp: MeasInput) -> Result:
@@ -3007,7 +3009,10 @@ def three_tone(inp: MeasInput) -> Result:
         reach = _reach(part)
         fs = _fs(part)
         x = np.asarray(part.grid.left if ch == "L" else part.grid.right, dtype=float)
-        images = [(im[0], _three_image_words(im, hz, rate)) for im in _tone_images(hz, rate, reach)]
+        # the tones' images to the band's top and the screen's clearance past it, as x16_pairs lists them to its top and
+        # its products' half width: an image just past the top still covers a product just under it
+        clear = (_IMD.CLEAR_BINS - 0.5) * fs / len(x)
+        images = [(im[0], _three_image_words(im, hz, rate)) for im in _tone_images(hz, rate, reach + clear)]
         # family: the products are tested on every channel played, so each product's threshold is set for that many
         # trials, as the analogue page sets it for a run at one level (app.imd.analyse: steps times channels)
         got = _IMD.analyse_three_block(x, fs, hz, rel, {"max_order": 3, "ref": "rms", "mains": mains,
