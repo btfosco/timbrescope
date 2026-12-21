@@ -1003,20 +1003,29 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   `threeImd` ("Three-tone IMD"), `threeD2` ("Second-order IMD"), `threeD3` ("Third-order IMD"), `threeBeat` ("Triple
   beat"), each per channel in dB against the three tones' RMS sum as measured: a figure; a figure with an `interval`
   [seen, upper end] and the standing "interval" where the products under the noise could add 0.5 dB or more (a rule
-  grades the upper end, unrounded); or a "<" bound at the products' detection thresholds summed where none stood over
-  the noise. Each product's threshold is set for the products tested on both channels, as on the analogue page. And
+  grades the upper end, unrounded; a range kept with no upper end is given as a ">" bound at its lower end, and no
+  maximum judges it); or a "<" bound at the products' detection thresholds summed where none stood over the noise. Each product's threshold is set for the products tested on both channels, as on the analogue page. And
   `threeTone1` to `threeTone3` ("Lower tone", "Middle tone", "Upper tone"), in dBFS against the DAC's full scale the run
-  fitted (the capture's `fitFullScaleV`), else in dBV. Its `record.three` holds the analogue-shaped reading: `hz` (as
-  played), `relDb`, `levelDbfs`, `reference`, `maxOrder` (3), `bandHz` (the capture's reach: products are counted up to
-  it, as the other pairs' are, so the sums above half the DAC's rate are among them), `mainsHz`, `fullScaleV` per
+  fitted (the capture's `fitFullScaleV`) where it is known on every channel, else in dBV: one full scale for every level
+  of the part (the volts beside a tone, the cards, the markers and the spectrum take the same, never the gain of the
+  DAC check). Its `record.three` holds the analogue-shaped reading: `hz` (as
+  played), `relDb`, `levelDbfs`, `reference`, `maxOrder` (3), `bandHz` (the highest frequency the capture reads:
+  products are counted up to it, as the other pairs' are, which for a 44.1 or 48 kHz file includes the sum products
+  above half the DAC's rate), `mainsHz`, `fullScaleV` per
   channel and `channels` {L, R}, each as a three-tone channel of an analogue run gives it (`products[]` with `name`,
   `formula`, `hz`, `order`, `cls`, `coeff`, `on`, `why`, `mains`, `hum`, `dbc`, `dbv`, `boundDbc`; `totals`; `tone1`
   to `tone3` in dBV; `refDb`). A product's `on` may also be "image" (on an image of a tone, a multiple of the DAC's
   rate less or plus the tone: left out of the totals). Where the three tones were not read, `record.three` is null and
-  `record.absent` says why; where the capture holds the other set of tones (test files written under the other choice,
-  played after the setting changed), `record.playedOther` names that set, every reading is a dash saying "the test
-  files played hold other Three-tone frequencies, … than the setting, …: write the test files again, or set Three-tone
-  frequencies back to …", and no frequency of the setting is given as played. A product read alone on a mains
+  `record.absent` says why. Which set the capture holds is told channel by channel, at each tone's place on the run's
+  clock (its fit; with none, over the clock offset the run looks for its lines over): where, on a channel, all three
+  tones of the other set stand out and the setting's do not (test files written under the other choice, played after
+  the setting changed), `record.playedOther` names that set, every reading is a dash saying "the test files played hold
+  other Three-tone frequencies, … than the setting, …: write the test files again, or set Three-tone frequencies back
+  to …", and no frequency of the setting is given as played: the signal's record says the files hold the other set,
+  `display.spectrum.threetone` has `hz` null and `playedOther`, and the page shows no card for Three-tone but the line
+  "Not measured in this run: Three-tone IMD (…)" under the cards. Where both sets stand out on a channel, or neither,
+  the result is the plain one: `record.absent` "the three tones were not found in the capture", every reading a dash,
+  no frequency given as played. A product read alone on a mains
   multiple is counted and marked, and the run's checks gain one warning, `id` "three.mains" (reason
   "product-on-mains", `affects` the four totals), named on the page and in the report as the check "Products clear of
   the mains", as an analogue Three-tone run's warning now is too (its `imdmains` family). The presentation of `imd`
@@ -1025,11 +1034,20 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   once, where a page otherwise shows at most 8) and a member `three` {`stimulus`, `hz`, `unit` ("dBFS" where the run
   fitted the DAC's full scale on every channel, else "dBV"), `reference`, `channels` {L, R: {`tone1`…`tone3`,
   `products` with `level`}}}, the levels in `unit`, for the markers of the view `three` ("Three-tone spectrum"): the
-  three tones' capture drawn for display, `display.spectrum.threetone`, in that unit. The view "Products, pair by pair"
-  and the view "Spectrum" are as before. The run's clock is timed on a part the set held before wherever one can be,
-  as before; `turnback.k5_methods` skips the three tones as it skips the multitone (its record's `skipped` names
-  them), and `path.continuity` proves the stream of the new record with every other (its words and record name it).
-  Every other procedure's readings, series, checks and summary are as in 0.49.0, on both routes. A set of test files
+  three tones' capture drawn for display, `display.spectrum.threetone`, in that unit. Where the run withholds a channel's
+  totals (the clock's gate, a break in the stream), `products3` and the markers give no figure for that channel either:
+  with every channel withheld the table has no rows and its `empty` gives the cards' cause, and each marker's channel
+  has `withheld` (a tone's own, `tonesWithheld`). `POST /api/v1/export/png` with `stimulus` "threetone" and `view`
+  "three" draws that capture, as the view does. The view "Products, pair by pair" and the view "Spectrum" are as
+  before. The three tones never time the run's clock: it is timed on a part the set held before, and where none can be
+  timed block by block, the run takes the offset from the first part timed by its own lines and gates as 0.49.0 does;
+  the three tones are read on whatever clock the run has. `turnback.k5_methods` skips the three tones as it skips the
+  multitone (its record's `skipped` names them), and `path.continuity` covers the new record as it covers every
+  record (its words and record name it), so a break in that record fails the check. Every other procedure's readings,
+  series, checks and summary are as in 0.49.0, on both routes, unless the new record's stream broke. On the test-file
+  route, a run in which every file before the new one was missed is refused before the new one plays, in 0.49.0's
+  words. A stored run analysed again reads the three tones as played from its own record, whatever the setting holds
+  now. A set of test files
   written for a player before 0.50.0 holds no `threetone` file: a run takes that set and plays every other part, its
   raw meta and record gain `notInSet` [{`name`, `part`, `since`, `words`}], and Three-tone's readings are dashes "not
   in these test files, which were written before Three-tone was added: write the test files again to measure it": the

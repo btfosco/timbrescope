@@ -1569,11 +1569,13 @@ def _dac_three(res: Dict[str, Any], by: Dict[str, Dict[str, Any]], dsd: bool) ->
         figs[0]["detail"] = [d for d in figs[0]["detail"]] + [["Level", f"{NM.level_name(float(level))}, where the three tones' "
                                                                          "peaks meet, before dither"]]
     if _ok(three.get("bandHz")):
-        # (as the pairs on this page count theirs: to the capture's reach, the sums above half the DAC's rate among them)
+        # (as the pairs on this page count theirs: to the capture's reach, the sums above half the DAC's rate among them
+        # only where it reaches past it, as for a 44.1 or 48 kHz file)
         rate = next((float(x.get("rate")) for x in ((p or {}).get("record") or {}).get("parts", {}).values()
                      if isinstance(x, dict) and _ok(x.get("rate"))), None)
         said = f"up to {_hz4(float(three['bandHz']))}, the capture's reach" + (
-            f", so the sums above {_hz4(rate / 2)}, half the DAC's rate, count too" if rate else "")
+            f", so the sums above {_hz4(rate / 2)}, half the DAC's rate, count too"
+            if rate and float(three["bandHz"]) > rate / 2 else "")
         figs[0]["detail"] = figs[0]["detail"] + [["Band", said]]
         prod["note"] = str(prod.get("note") or "").rstrip() + f" Products are counted {said}."
     # what the view Three-tone spectrum marks (app/ui/js/graph.js, by the analogue painter): each tone's level and each
