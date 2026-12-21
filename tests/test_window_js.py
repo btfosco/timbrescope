@@ -1858,6 +1858,7 @@ SEQUENCE = [
     "an attenuator after the outputs: typed on the Signal path page, levels stay the device’s, the hookup asked again, a run reads the device",
     "maximum output: the search for 1 % THD+N",
     "intermodulation: SMPTE at one level, CCIF against level",
+    "intermodulation: Three-tone at one level, its three tones and products marked",
     "square and triangle: a period, the edges, the readings",
     "an overlay on the square wave: an earlier run under the one on show",
     "output impedance: the load swap waits for Continue, then the hookup lapses",
@@ -1912,6 +1913,7 @@ SEQUENCE = [
     # a simulated DAC fed digital codes (23 Nov 2026): its check, Level & distortion from it, and its four pages of its own
     "DAC: device and path, checked on a simulated DAC through its hookup sheet: its verdict line and summary table first, a row a check in its result word, the cards with the maximum input level and the output there, every view drawn",
     "Level & distortion played from the DAC: each card with its stimulus and standing in words, every tone and view drawn",
+    "Intermodulation played from the DAC: Three-tone spectrum with its three tones marked, each pair’s spectrum with its two tones",
     "Level & distortion, Noise & hum, Intermodulation and Readings over time at 1280 and 1440 wide, as opened and with their checks and a Detail open: nothing runs past its box",
     "Noise modulation from the DAC, quick: its cards and checks readable, every view of its result drawn",
     "Out-of-band tests from the DAC, quick: its cards and checks readable, every view of its result drawn",
@@ -1947,7 +1949,7 @@ def test_the_self_test_s_shards_hold_every_step_of_the_sequence_once_in_its_orde
     the first (which starts as the sequence does, on the welcome screen) says what it sets up."""
     from app.__main__ import SMOKE_SHARDS
     t = selftest_table(tmp_path)
-    assert t["demo"] == SEQUENCE and len(SEQUENCE) == 123        # (the Test sequences table's ticks and statuses, since 0.52.0; a saved run's recording read off the window's path, two steps, since the saved-runs build; the DAC's five pages visited, and run from a simulated DAC, since 23 Nov 2026; the hookup drawn at four widths; Level & distortion read at two widths; the four analogue-only pages read with a run on show, since 0.15.0)
+    assert t["demo"] == SEQUENCE and len(SEQUENCE) == 125        # (Three-tone's own steps, on the analogue and on a DAC's Intermodulation page, since 0.52.0; the Test sequences table's ticks and statuses, since 0.52.0; a saved run's recording read off the window's path, two steps, since the saved-runs build; the DAC's five pages visited, and run from a simulated DAC, since 23 Nov 2026; the hookup drawn at four widths; Level & distortion read at two widths; the four analogue-only pages read with a run on show, since 0.15.0)
     flat = [n for s in t["shards"] for n in s["steps"]]
     assert sorted(flat) == sorted(SEQUENCE) and len(set(flat)) == len(flat)
     for s in t["shards"]:
