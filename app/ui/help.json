@@ -3396,12 +3396,12 @@
    ]
   },
   "dac_three_tones": {
-   "hover": "The three tones a DAC's Intermodulation run plays as Three-tone.",
+   "hover": "The three tones a DAC's IMD run plays as Three-tone.",
    "title": "Three-tone frequencies",
    "paras": [
-    "The three tones a DAC project’s Intermodulation run plays as Three-tone, at a fixed −1 dBFS: their peaks meet at −1 dBFS, so each tone is 9.54 dB lower, at −10.54 dBFS, and the file cannot clip. They are written into the test files with the pairs and the multitone, and read as on the analogue page: every product of second and third order on its own, and the totals Three-tone IMD, Second-order IMD, Third-order IMD and Triple beat.",
-    "9, 10.05 and 20 kHz, the default, is R. Cordell’s in-band test, the analogue page’s tones: its products land near 1 kHz, where a filter can’t hide them. At 44.1 kHz the 20 kHz tone lies above 0.45 of the rate, where a slow or non-oversampling filter already rolls it off, so the three tones reach the products unequal; the reference is the tones as measured, and each tone’s level is shown.",
-    "8.5, 9.57 and 19.03 kHz keeps all three under 0.45 of 44.1 kHz (19.85 kHz), so even a slow filter passes them nearly equal. Its main products fall near 960 and 1070 Hz, clear of the multiples of 50 Hz; on 60 Hz mains, 960 Hz is the 16th multiple, so that product is marked and the run warns, as for any product on a mains multiple.",
+    "The three tones a DAC project’s IMD run plays as Three-tone, at a fixed −1 dBFS: their peaks meet at −1 dBFS, so each tone is 9.54 dB lower, at −10.54 dBFS, and the file cannot clip. They are written into the test files with the pairs and the multitone, and read as on the analogue page: every product of second and third order on its own, and the totals Three-tone IMD, Second-order IMD, Third-order IMD and Triple beat.",
+    "9, 10.05 and 20 kHz, the default, is R. Cordell’s in-band test, the analogue IMD page’s tones: its products land near 1 kHz, where a filter can’t hide them. At 44.1 kHz the 20 kHz tone lies above 0.45 of the rate, where a slow or non-oversampling filter already rolls it off, so the three tones reach the products unequal; the reference is the tones as measured, and each tone’s level is shown.",
+    "8.5, 9.57 and 19.03 kHz has all three under 0.45 of 44.1 kHz (19.85 kHz), so even a slow filter passes them nearly equal. Its main products fall near 960 and 1070 Hz, clear of the multiples of 50 Hz; on 60 Hz mains, 960 Hz is the 16th multiple, so that product is marked and the run warns, as for any product on a mains multiple.",
     "Each tone moves to the nearest bin of the file’s loop, a few thousandths of a per cent, and the results say the frequencies as played. A DSD run has no Three-tone: its set plays AES17’s two pairs alone."
    ]
   },
@@ -5584,7 +5584,7 @@
     "Three-tone IMD adds every product read alone, as powers. Second-order IMD holds the sums and differences of two tones (f2 − f1 and the like). Third-order IMD holds every third-order product: twice one tone plus or minus another (2 f1 − f2 and the like) and the triple beats. Triple beat holds f1 ± f2 ± f3 alone. Maximum IMD order: Standard reads orders 2 and 3, 2nd only the second order alone; an order set for another IMD type is read as Standard. The summation method is for pairs of sidebands round a carrier, which three tones don’t make, so it doesn’t apply here.",
     "No standard fixes a reference for three tones. IMD reference gives two: the three tones together, the root of the sum of their squares (the default, as CCIF’s pair is read), or one tone, the loudest as played (the upper when the three are equal), which reads 4.8 dB higher for three equal tones. If IMD reference is already set to CCIF’s Both tones, summed, it stays in use and is listed until you choose another: the three voltages added, which reads 4.8 dB lower for three equal tones. The cards and the report say which is in use.",
     "Measurement mode: at one level, or against level. There is no frequency sweep: three tones have no rule for moving together across the band.",
-    "On a DAC project the page plays no tones of its own: the Intermodulation set’s test files hold three equal tones at a fixed −1 dBFS (each −10.54 dBFS), chosen on the DAC page under Three-tone frequencies: 9, 10.05 and 20 kHz, or 8.5, 9.57 and 19.03 kHz, all three under 0.45 of 44.1 kHz where a slow filter rolls off. They are read by the same rules on the DAC’s own clock, against the three tones as measured; a product on an image of a tone, which the DAC’s filter leaves above half its rate, is left out like one on a harmonic. Test files written before Three-tone existed don’t hold it: the page says so, and writing the test files again adds it."
+    "On a DAC project the page plays no tones of its own: the IMD set’s test files hold three equal tones at a fixed −1 dBFS (each −10.54 dBFS), chosen on the DAC page under Three-tone frequencies: 9, 10.05 and 20 kHz, or 8.5, 9.57 and 19.03 kHz, all three under 0.45 of 44.1 kHz where a slow filter rolls off. They are read by the same rules on the DAC’s own clock, against the three tones as measured; a product on an image of a tone, which the DAC’s filter leaves above half its rate, is left out like one on a harmonic. Test files written before Three-tone existed don’t hold it: the page says so, and writing the test files again adds it."
    ]
   },
   "card_imd3": {
@@ -5744,7 +5744,7 @@
    ]
   },
   "imd": {
-   "what": "Plays two tones at once, three tones, or a multitone or notched noise, and measures the products a nonlinear device makes between them: at one level, against level, or against frequency. Fed from a DAC (Audio device or File playback), it plays AES17-2020’s two pairs with their peak that of a sine at the maximum input level, three other pairs at the DAC page’s level, and the multitone 20 dB under the maximum input level.",
+   "what": "Plays two tones at once, three tones, or a multitone or notched noise, and measures the products a nonlinear device makes between them: at one level, against level, or against frequency. Fed from a DAC (Audio device or File playback), it plays AES17-2020’s two pairs with their peak that of a sine at the maximum input level, three other pairs at the DAC page’s level, the multitone 20 dB under the maximum input level, and, from PCM, three tones peaking at −1 dBFS, chosen on the DAC page under Three-tone frequencies.",
    "steps": [
     "Choose the standard: SMPTE for an amplifier, CCIF for the top of the band, DIM for slewing, Three-tone for products in the midrange from tones high in the band, Multitone or NPR for a load like music",
     "At one level for the spectrum, against level or against frequency for a curve",

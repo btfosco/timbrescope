@@ -727,6 +727,15 @@ alone), and **Lower tone**, **Middle tone** and **Upper tone** for each tone's l
 in the tones' names ("f3 − f2 − f1"); f1, f2 and f3 are the lower, middle and upper tone, as the products table's note
 says once.
 
+## Three-tone for a DAC project (built in 0.50.0)
+
+The names of 0.49.0, one thing one name, on a DAC project's Intermodulation page: the results **Three-tone IMD**,
+**Second-order IMD**, **Third-order IMD**, **Triple beat**, and **Lower tone**, **Middle tone** and **Upper tone**.
+One setting is added, on the DAC page: **Three-tone frequencies** (`dac.threeTones`), its choices named by the tones
+themselves, **9, 10.05 and 20 kHz** (R. Cordell's in-band test, the analogue page's tones) and **8.5, 9.57 and 19.03
+kHz** (all three under 0.45 of 44.1 kHz). The signal is named by its tones and level, "9, 10.05 and 20 kHz at −1
+dBFS"; its part, as the person who plays the files hears it, "Three tones".
+
 ## Names added in 0.30.0, not yet decided
 
 The program playing to a DAC itself added these; the two record rows are on the list (`app/ui/terms.json`, kind

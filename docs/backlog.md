@@ -411,7 +411,8 @@ and feedback are queued in issue #6.
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
   - Left from 0.49.0 (three-tone intermodulation, a typed number of multitone tones); for later builds:
-    - [ ] **the same two things for a DAC project** (next): its Intermodulation page plays a fixed set from the
+    - [x] **the same two things for a DAC project** (0.50.0: Three-tone built; no typed number of multitone tones for
+          a DAC, by the owner's decision): its Intermodulation page plays a fixed set from the
           test file and takes no setting from the page. Planned: one more fixed signal, three equal tones with a
           combined peak of −1 dBFS; the AES17 multitone stays. Open for the owner: which tones at 44.1 kHz
           (9, 10.05 and 20 kHz, or a set that keeps the upper tone below 0.45 of the rate), and whether a typed

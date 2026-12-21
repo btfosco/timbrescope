@@ -973,11 +973,11 @@
     // pages play outside the AES17 set, and DSD's file kind off the test-file route)
     const level = R.inp('dac', 'level', 'Generator level', 'dBFS', 'dac_level', lw[0], lw[1], lw[1] === 'bad');
     // (0.50.0) the three tones the Intermodulation set's Three-tone plays: a DAC run's setting, so it lives here, PCM only
-    const THREE_SAID = { '9, 10.05 and 20 kHz': 'R. Cordell’s in-band test, as on the analogue Intermodulation page: its products land near 1 kHz.',
+    const THREE_SAID = { '9, 10.05 and 20 kHz': 'R. Cordell’s in-band test, as on an analogue device’s IMD page: its products land near 1 kHz.',
       '8.5, 9.57 and 19.03 kHz': 'All three under 0.45 of 44.1 kHz, below where a slow or non-oversampling filter rolls off.' };
-    // (shown, not folded: the Intermodulation page takes it from here)
+    // (shown, not folded: the IMD page takes it from here)
     const three = dsd ? null : R.seg('dac', 'threeTones', 'Three-tone frequencies', choicesOf('dac', 'threeTones').map((v) => ({ v, label: v, tip: THREE_SAID[v] || v })), 'dac_three_tones',
-      (THREE_SAID[d.threeTones] || '') + ' Played at −1 dBFS on the Intermodulation page.');
+      (THREE_SAID[d.threeTones] || '') + ' Played at −1 dBFS on the IMD page.');
     const unread = page === 'dac' ? [level].concat(dsd && d.source !== 'Test files' ? [R.seg('dac', 'dsdFile', 'DSD file format', choicesOf('dac', 'dsdFile'), 'dac_dsd_file', 'For test files written for a player.')] : []) : [];
     const inIds = [];
     if (chg) unread.join('').replace(/ data-chg="([^"]+)"/g, (a, id) => { if (inIds.indexOf(id) < 0) inIds.push(id); chg.folded[id] = 1; return a; });
