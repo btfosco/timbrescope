@@ -644,6 +644,54 @@ def test_a_dac_check_made_with_unbalanced_inputs_is_not_a_balanced_runs_and_it_a
         assert ctl._dac_key(s) == ctl._dac_key(ctl.settings)
 
 
+def _checked_failing(c, l2, l1=-0.5, path="Sample rate"):
+    res = {"summary": "", "checks": [], "channels": {"L": {}, "R": {}},
+           "dac": {"record": {"l1Dbfs": l1, "l2V": l2}, "paths": [{"name": path, "word": "failed"}], "l1Dbfs": l1,
+                   "l2V": l2}}
+    return c.session.add_run("dac", c.settings, E.Raw("dac", 192000, {}), res, None)
+
+
+def test_a_newer_failed_check_with_the_other_wiring_is_not_undone_by_an_older_pass(ctl):
+    """A check with unbalanced inputs passes; a check of the same DAC, output and format with balanced inputs fails its
+    sample-rate test; the project goes back to unbalanced inputs. The newest check of that DAC as set up failed, so the
+    run is refused as main refuses after a failed check, in main's words; a pass with the other wiring never stands for
+    a balanced run, and the unbalanced pass stands again once a newer unbalanced check passes."""
+    from app.controller import ApiError
+    ctl.patch_settings({"dac": {"source": "Audio device", "device": "sim-slow-filter"}, "path": {"mode": "Unbalanced"}})
+    _checked_at(ctl, 30.0)
+    ctl.patch_settings({"path": {"mode": "Balanced"}})
+    _checked_failing(ctl, 30.0)
+    failed_id = ctl.session.runs[-1]["id"]
+    ctl.patch_settings({"path": {"mode": "Unbalanced"}})
+    with ctl.lock:
+        why = ctl._dac_not_checked("thd", ctl.settings)
+        say = ctl._dac_not_checked_say(ctl.settings)
+        dev, fmt = ctl._dac_ident(ctl.settings)
+        dev = ctl._dac_device_name(ctl.settings) or dev
+    assert why is not None and why.startswith(f"the last DAC check for “{dev}” at {fmt}, run {failed_id}")
+    assert why.endswith("failed its path check (Sample rate), so a measurement through that path would be of the path. "
+                        "Put right what it found, then run the DAC check again.")
+    assert say == (f"Not run: the last DAC check at {fmt} failed (Sample rate). Put right what it found, then open DAC: "
+                   "device and path and press Run.")
+    _confirmed(ctl)
+    with pytest.raises(ApiError) as e:
+        ctl.run("thd", show=False)
+    assert e.value.code == "dac_not_checked"
+    # a check that could not be made with balanced inputs, newer than every check: refused with unbalanced ones too
+    ctl.patch_settings({"path": {"mode": "Unbalanced"}})
+    _checked_at(ctl, 30.0)
+    with ctl.lock:
+        assert ctl._dac_not_checked("thd", ctl.settings) is None
+        bal = json.loads(json.dumps(ctl.settings))
+        bal["path"]["mode"] = "Balanced"
+        import time
+        time.sleep(1.1)
+        from app import controller as C
+        ctl._dac_check_failed[ctl._dac_key(bal)] = (C._now(), "the DAC was not heard")
+        why = ctl._dac_not_checked("thd", ctl.settings)
+    assert why is not None and "could not be made (the DAC was not heard)" in why
+
+
 # ---- B2: the pilot is charged where it plays ---------------------------------------------------------------------------
 
 def test_the_pilot_is_charged_on_both_inputs_with_each_inputs_own_gain():

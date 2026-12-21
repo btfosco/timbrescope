@@ -8789,9 +8789,10 @@ class Controller:
             return None
         dev, fmt = self._dac_ident(s)
         dev = self._dac_device_name(s) or dev            # (said by its name, never its id)
-        failed = getattr(self, "_dac_check_failed", {}).get(self._dac_key(s))
+        failed = self._dac_failed_any(s)
         last = self._dac_last(s)
-        if failed is not None and (last is None or str(last[1] or "") <= failed[0]):
+        newest = self._dac_newest_any(s)
+        if failed is not None and (newest is None or str(newest[1] or "") <= failed[0]):
             # the latest check for this DAC and format could not be made: an older one doesn't stand for it
             when = self._when_words(failed[0])
             return (f"the latest DAC check for “{dev}” at {fmt}" + (f", tried {when}," if when else "")
@@ -8800,6 +8801,8 @@ class Controller:
                     f"check again.")
         if checked_here:
             return None
+        if self._dac_newer_failed(newest, last):
+            last = newest                                # (as main: the newest check, made with the other wiring, failed)
         made = self._dac_checked_otherwise(s) if last is None else None
         if made:
             return (f"this project's DAC check for “{dev}” at {fmt} was made {made}, so its maximum input level and the path aren't "
@@ -8825,10 +8828,13 @@ class Controller:
         keeps its pointer for programs)."""
         dev, fmt = self._dac_ident(s)
         go = "Open DAC: device and path and press Run."
-        failed = getattr(self, "_dac_check_failed", {}).get(self._dac_key(s))
+        failed = self._dac_failed_any(s)
         last = self._dac_last(s)
-        if failed is not None and (last is None or str(last[1] or "") <= failed[0]):
+        newest = self._dac_newest_any(s)
+        if failed is not None and (newest is None or str(newest[1] or "") <= failed[0]):
             return f"Not run: the latest DAC check at {fmt} could not be made ({failed[1].rstrip('.')}). Put right what it found, then {go[0].lower()}{go[1:]}"
+        if self._dac_newer_failed(newest, last):
+            last = newest
         if last is None and self._dac_checked_otherwise(s):
             return f"Not run: this DAC has not been checked as it is set up now, at {fmt}. {go}"
         bad = self._dac_failed_paths(last[2]) if last is not None else []
@@ -8836,6 +8842,41 @@ class Controller:
             return (f"Not run: the last DAC check at {fmt} failed ({', '.join(bad)}). Put right what it found, then "
                     f"{go[0].lower()}{go[1:]}")
         return f"Not run: this DAC has not been checked at {fmt}. {go}"
+
+    @staticmethod
+    def _rig_any(rig: Any) -> Any:
+        """A _dac_key's rig with the analyzer's input wiring left out (main's key, which had none)."""
+        return rig.replace("|in balanced", "") if isinstance(rig, str) else rig
+
+    def _dac_failed_any(self, s: dict) -> Optional[Tuple[str, str]]:
+        """(the lock held) The newest DAC check for the DAC of settings s as set up, whatever the analyzer's input wiring,
+        that could not be made: (when, why), or None. A check's levels are its wiring's own, but a check that could not
+        be made, or failed, stops a run with either wiring, as on main (one check for both)."""
+        want = self._dac_key(s)
+        got = [v for k, v in (getattr(self, "_dac_check_failed", {}) or {}).items()
+               if k[:2] == want[:2] and self._rig_any(k[2]) == self._rig_any(want[2])]
+        return max(got, key=lambda v: str(v[0])) if got else None
+
+    def _dac_newest_any(self, s: dict) -> Optional[Tuple[str, Optional[str], dict]]:
+        """(the lock held) The open project's newest `dac` run for the DAC of settings s as set up, whatever the
+        analyzer's input wiring it was made with: (its id, when it was made, its results), or None."""
+        sess = self.session
+        if sess is None:
+            return None
+        want = self._dac_key(s)
+        for r in reversed(sess.runs):
+            if r.get("meas") != "dac":
+                continue
+            got = self._dac_run_read(sess, r["id"])
+            if got is not None and got[2][:2] == want[:2] and got[2][2] is not None \
+                    and self._rig_any(got[2][2]) == self._rig_any(want[2]):
+                return r["id"], got[0], got[1]
+        return None
+
+    def _dac_newer_failed(self, newest: Optional[tuple], last: Optional[tuple]) -> bool:
+        """Whether the newest check of the DAC as set up (_dac_newest_any) is not the last of its own wiring
+        (_dac_last) and failed a path check: the run is then refused for it, as main refused after a failed check."""
+        return newest is not None and (last is None or newest[0] != last[0]) and bool(self._dac_failed_paths(newest[2]))
 
     @staticmethod
     def _dac_failed_paths(res: dict) -> List[str]:
