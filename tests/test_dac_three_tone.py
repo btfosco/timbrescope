@@ -943,3 +943,103 @@ def test_without_the_dac_s_full_scale_the_three_tones_spectrum_and_its_markers_a
     assert read and all(m["level"] == pytest.approx(q["dbv"]) for q, m in zip(
         three["channels"]["L"]["products"], p["three"]["channels"]["L"]["products"]) if q.get("dbv") is not None)
 
+
+# ---------------------------------------------------------------------------------------------------------------------
+# The closing read's points: one scale for one part, withheld everywhere, the picture, nothing decided for the rest,
+# the set heard told soundly, a range without an upper end
+# ---------------------------------------------------------------------------------------------------------------------
+
+@pytest.fixture(scope="module")
+def distorted(_native, tmp_path_factory):
+    """One run on the simulated DAC with a little distortion and channels 1 dB apart (products read on both), its
+    controller kept open for its raw capture. (ctl, results, run id)."""
+    mp = pytest.MonkeyPatch()
+    _unequal_dac(mp)
+    ctl = _controller(tmp_path_factory.mktemp("distorted"))
+    try:
+        got = _run(ctl)
+        yield ctl, got, ctl.current["imd"]
+    finally:
+        ctl.shutdown()
+        mp.undo()
+
+
+@pytest.fixture(scope="module")
+def steered(_native, tmp_path_factory):
+    """The Intermodulation set as a run plays it, on a simulated DAC whose clock wanders (some 220 ns of scatter against
+    the fit: over the 100 ns gate), captured without and with its seventh part, the three tones. (settings, raw)."""
+    from app import dacsource as DS
+    from tests import test_dac_app_analyse as TA
+    b = TA.Bench(tmp_path_factory.mktemp("steered"), fs=96000, wander_ppm=2.5, wander_hz=5.0)
+    s = TA.settings(acquisitionS=1.0)
+    try:
+        plans = DS.plans("imd", s, l1_dbfs=-0.5)
+        assert plans[-1].name == "threetone" and len(plans) == 7
+        raw = TA.make_raw(b, "imd", plans, l1=-0.5, l2=1.9)
+    finally:
+        b.close()
+    return s, raw
+
+
+def _without_three(raw):
+    from app import engine as E
+    meta = dict(raw.meta, parts=[x for x in raw.meta["parts"] if x["name"] != "threetone"])
+    return E.Raw(raw.meas, raw.fs, {k: v for k, v in raw.arrays.items() if not k.startswith("threetone")}, meta)
+
+
+def test_n4_a_steered_three_tone_part_never_times_the_run(steered, monkeypatch):
+    """Six usable parts that give no block report (each timed by its own lines alone) and a seventh, the three tones, on
+    a steered clock: the run does what it did without the seventh part (the offset-only clock and no gate), so every
+    other procedure is as without it; the three tones are read on the clock the run has."""
+    from app import dacanalyse as DA
+    s, raw = steered
+    real = DA._block_check
+    monkeypatch.setattr(DA, "_block_check", lambda part, single: real(part, single) if part.name == "threetone"
+                        else (None, "no tone to time"))
+    DA.clear_cache()
+    try:
+        now = DA.analyse(raw, s)
+        DA.clear_cache()
+        before = DA.analyse(_without_three(raw), s)
+    finally:
+        DA.clear_cache()
+    assert now["dac"]["clock"] == before["dac"]["clock"]
+    assert now["dac"]["clock"].get("fromPart") != "threetone"
+    a = {p["procedure"]: p for p in before["dac"]["results"]}
+    b = {p["procedure"]: p for p in now["dac"]["results"]}
+    for name, q in a.items():
+        if name in ("spectra.three_tone", "path.continuity", "turnback.k5_methods"):
+            continue
+        assert b[name]["readings"] == q["readings"], name
+        assert b[name]["summary"] == q["summary"], name
+    assert any(r["value"] is not None for r in b["spectra.three_tone"]["readings"])
+
+
+def test_n4_files_missed_before_the_new_part_are_refused_in_the_words_used_before(_native, tmp_path, monkeypatch):
+    """On the test-file route, the six files before the three tones played, each missed with its pilot heard: the run is
+    refused before the seventh plays, in the words a set without it was refused with, whatever the seventh would give."""
+    from app import dacsource as DS
+    why = "the pilot was heard but held too short a time"
+    ctl = _controller(tmp_path, source="Test files", player="This computer")
+    try:
+        real = DS._FileListener.part
+        played = []
+
+        def part(self, plan, entry, sent):
+            played.append(plan.name)
+            if plan.name != "threetone":
+                raise DS._NotHeard(why + ".", [{"kind": "short", "why": why}])
+            return real(self, plan, entry, sent)
+        monkeypatch.setattr(DS._FileListener, "part", part)
+        job = ctl.run("imd")
+        for _ in range(8):
+            job = ctl.wait_job(job["id"], 600)
+            if job["state"] != "waiting":
+                break
+            ctl.continue_job(job["id"], by="the three-tone test")
+        names = ["pair:hf", "pair:mod", "pair:60-7k", "pair:19-20k", "pair:700-1700", "multitone"]
+        assert played == names, played
+        words = " ".join(DS.LEFT_OUT_WORDS.format(part=DS.part_words(n), plays=1, why=why) for n in names)
+        assert job["state"] != "done" and words in json.dumps(job, ensure_ascii=False), job
+    finally:
+        ctl.shutdown()

@@ -2387,7 +2387,11 @@ def _acquire_files(ctx, meas, d, ps, meta, characterisation, mains) -> List[Tupl
                             pass
                     if player is not None:
                         player.stop()
-                    if (not heard and len(left) >= NOTHING_HEARD_PARTS) or (not out and len(left) == len(ps)):
+                    # (0.50.0) counted over the parts the set held before ADDED_PARTS, played first: a run refused
+                    # without them is refused before them, in the same words, whatever they would give
+                    names = {p.name for p in ps if p.name not in ADDED_PARTS} or {p.name for p in ps}
+                    olds = [x for x in left if x["name"] in names]
+                    if (not heard and len(olds) >= NOTHING_HEARD_PARTS) or (not out and len(olds) == len(names)):
                         # the parts and their plays go with the refusal (the job's record) as well as the log
                         if player is None:              # the person is told which file, as they were asked
                             first = left[0]

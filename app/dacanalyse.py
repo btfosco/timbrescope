@@ -2179,35 +2179,33 @@ def analyse(raw: Any, s: dict) -> dict:
     broken = _broken(parts)
     glitched = _glitched(parts)
     broken_first = {n for n, w, _ in broken + glitched if not w}
-    best, best_amp, best_hz = None, -1.0, None
     # (0.50.0) a part added to a measurement's set after it was first built (app.dacsource.ADDED_PARTS: Three-tone)
-    # times the run only where no part the set held before can: the choice among those is as it was
+    # never times the run: the choice, its offset-only fallback and so the gates are as they were without it, whatever
+    # it holds; its own analysis uses the clock the run has
     from . import dacsource as _DS
-    added = {n for n in parts if n in _DS.ADDED_PARTS}
-    for pool in ({n: p for n, p in parts.items() if n not in added}, parts):
-        sines = {n for n, p in pool.items() if reports.get(n) is not None and _PC0.timed_as_sine(p)}
-        whole = {n for n in (sines or {n for n in reports if n in pool}) if reports.get(n) is not None
-                 and n not in broken_first and _strong_tone(parts[n]) is not None}
-        for n, p in pool.items():
-            if reports.get(n) is None or (sines and n not in sines) or (whole and n not in whole):
-                continue
-            t = _strong_tone(p)
-            if t is None:
-                continue
-            amp = t[3]
-            if p.split is not None:
-                fits = [lf for lf in p.split.lines.get(t[1], []) if lf.line.role == "tone"
-                        and abs(float(lf.line.freq) - t[0]) < 1e-6 * max(t[0], 1.0)]
-                if fits:
-                    amp = float(fits[0].amp_v)
-            if amp > best_amp:
-                best, best_amp, best_hz = n, amp, t[0]
-        if best is not None or len(pool) == len(parts):
-            break
+    timing = {n: p for n, p in parts.items() if n not in _DS.ADDED_PARTS}
+    sines = {n for n, p in timing.items() if reports.get(n) is not None and _PC0.timed_as_sine(p)}
+    whole = {n for n in (sines or {n for n in reports if n in timing}) if reports.get(n) is not None
+             and n not in broken_first and _strong_tone(parts[n]) is not None}
+    best, best_amp, best_hz = None, -1.0, None
+    for n, p in timing.items():
+        if reports.get(n) is None or (sines and n not in sines) or (whole and n not in whole):
+            continue
+        t = _strong_tone(p)
+        if t is None:
+            continue
+        amp = t[3]
+        if p.split is not None:
+            fits = [lf for lf in p.split.lines.get(t[1], []) if lf.line.role == "tone"
+                    and abs(float(lf.line.freq) - t[0]) < 1e-6 * max(t[0], 1.0)]
+            if fits:
+                amp = float(fits[0].amp_v)
+        if amp > best_amp:
+            best, best_amp, best_hz = n, amp, t[0]
     rep0 = reports.get(best) if best is not None else None
     if best is None:
         # no tone was checked block by block: the offset still comes from the first part timed by its own lines
-        best = next((n for n, p in parts.items() if p.grid is not None
+        best = next((n for n, p in timing.items() if p.grid is not None
                      and (p.capture.meta.get("analysis") or {}).get("fit") in ("own", "unity", "pilots")), None)
     excess_max_s = float(dac.get("gateExcessNs") or _T.GATE_EXCESS_MAX_S * 1e9) * 1e-9
     margin_db = float(dac.get("gateMarginDb") if dac.get("gateMarginDb") is not None else _T.GATE_MARGIN_DB)
