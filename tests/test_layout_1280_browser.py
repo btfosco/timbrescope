@@ -105,7 +105,12 @@ GRAPH_FIRST = {
 FITTED = {"dc": {"thd": (300, 372)}, "an": {"fr": (365, 380), "thd": (305, 358), "wave": (339, 380)}}
 # the notices each fixture's run has, and the keyboard's stops among them (their Evidence buttons): over the graph with it
 # first, under the cards' place otherwise; the same in both
-NOTICES = {"dc": {"dac": (2, 2), "noise": (1, 1), "pop": (1, 0), "thd": (2, 2), "wf": (2, 2)},
+# (0.51.0: the dc fixture's inputs are balanced, now characterised for DAC measurements: with none saved, its pages that
+# judge against the analyzer gain the next run's notice with its Characterise button (imd, tvf, tvl, xtalk: one notice,
+# one stop), and a characterisation notice keeps its Characterise button, which a balanced run's lost before (noise
+# and thd: a stop more))
+NOTICES = {"dc": {"dac": (2, 2), "imd": (1, 1), "noise": (1, 2), "pop": (1, 0), "thd": (2, 3), "tvf": (1, 1), "tvl": (1, 1),
+                  "wf": (2, 2), "xtalk": (1, 1)},
            "an": {"fr": (1, 1), "imd": (1, 1), "imp": (1, 1), "thd": (1, 1), "tvf": (2, 2), "tvl": (1, 1), "wave": (2, 2), "xtalk": (1, 1),
                   "zout": (1, 1)}}
 # the next run's rows on each fixture's page, as the window writes them (each after the first led by an arrow, but a
